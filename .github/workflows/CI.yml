@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+# One run per ref: a newer push supersedes a running or queued one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # The operating systems are chosen for their instruction sets: the Linux
+    # runner is x86-64 with AVX2 or AVX-512, and the macOS runner is Apple
+    # Silicon with NEON. SIMD kernels are tested on both vector widths.
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '1.11'
+          - '1'
+        os:
+          - ubuntu-latest
+          - macos-latest
+    env:
+      # The kernels are single-threaded, and the reference BLAS is set to one
+      # thread in `test/runtests.jl`; these cover the driver process as well.
+      JULIA_NUM_THREADS: 1
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v2
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          annotate: true
