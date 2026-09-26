@@ -53,7 +53,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Runs every suite of the benchmark harness at its smallest sizes, with one
     # sample per case, a quick calibration, InnerBLAS and OpenBLAS, and one and
-    # two callers, then prints the report. It checks that the harness works;
+    # two callers, measures the specialization budget, then prints the report. It checks that the harness works;
     # its timings on shared runners support no performance claim.
     strategy:
       fail-fast: false
@@ -76,5 +76,7 @@ jobs:
           for suite in level1 level2 composed; do
             julia --project=bench bench/compare.jl $suite --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
           done
+      - name: Specialization budget
+        run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"

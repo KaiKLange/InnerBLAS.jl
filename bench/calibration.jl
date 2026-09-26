@@ -286,29 +286,6 @@ function empty_call_seconds()
 end
 
 """
-    power_mode() -> String
-
-The power setting that limits the clock: `"low power"` or `"normal"` from
-`pmset` on macOS, the frequency governor of CPU 0 on Linux, or `"unknown"`. A
-calibration in a low-power mode does not represent the machine and does not
-support a performance claim.
-"""
-function power_mode()
-    if Sys.isapple()
-        out = try
-            read(pipeline(`pmset -g`; stderr=devnull), String)
-        catch
-            return "unknown"
-        end
-        m = match(r"lowpowermode\s+(\d)", out)
-        m === nothing && return "unknown"
-        return m.captures[1] == "1" ? "low power" : "normal"
-    end
-    path = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
-    return isfile(path) ? "governor " * strip(read(path, String)) : "unknown"
-end
-
-"""
     calibrate(; callers = [1], quick = false) -> Dict
 
 A calibration for the given caller counts. With `quick`, the sweeps are

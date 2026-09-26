@@ -81,6 +81,8 @@ with each run; no application data or separate repository is required.
 - `bench/compare.jl`: starts one Julia process per backend (section 2.2), runs
   `run.jl` in each, and collects the records.
 - `bench/report.jl`: prints Markdown tables from one or more records.
+- `bench/budget.jl`: the specialization budget of section 3.2, measured in
+  fresh processes with InnerBLAS precompiled into a temporary depot.
 - `bench/tune_gemm.jl`: the parameter sweep of stage 8.
 - `dev/asm.jl`: code inspection (section 1.6).
 - `doc/measurements/`: records, named
@@ -783,6 +785,9 @@ the harness can measure, and fixes the interfaces that later kernels share.
   measurement. A kernel design states how many specializations it generates per
   element type, and a change that adds many states its cost in these
   quantities.
+  `bench/budget.jl` measures these quantities and the number of method
+  specializations that the first calls compile, for every kernel and BLAS
+  element type, and writes a record with the suite `budget`.
 - **Other argument handling.** Dimension checks, and the aliasing rule: aliased
   arguments are unsupported unless a docstring says otherwise, and are not
   checked.

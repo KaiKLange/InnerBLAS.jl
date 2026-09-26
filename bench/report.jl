@@ -32,7 +32,8 @@ function load_records(paths)
         end
     end
     records = [TOML.parsefile(f) for f in sort!(files)]
-    return filter(r -> r["suite"] != "calibration", records)
+    # Calibration and budget records hold no measured cases.
+    return filter(r -> !(r["suite"] in ("calibration", "budget")), records)
 end
 
 """
