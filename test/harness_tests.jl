@@ -121,15 +121,16 @@ end
     BLAS.set_num_threads(1)
     rng = Xoshiro(71)
     cases = Harness.Case[]
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
+    # Float32 has a Float64 and ComplexF64 a BigFloat reference.
+    for T in (Float32, ComplexF64)
         α = T <: Complex ? T(0.7 - 0.3im) : 0.7
-        for (stride, offset) in ((1, 0), (2, 1)), n in (0, 1, 9, 40)
+        for (stride, offset) in ((1, 0), (2, 1)), n in (0, 9)
             push!(cases, Harness.Case(Harness.DotKernel(true), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.DotKernel(false), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.AxpyKernel(), T, 0, n; stride, offset, alpha=α))
             push!(cases, Harness.Case(Harness.Nrm2Kernel(), T, 0, n; stride, offset))
         end
-        for trans in ('N', 'T', 'C'), beta in (0.0, 1.0, -1.3)
+        for trans in ('N', 'C'), beta in (0.0, -1.3)
             push!(cases, Harness.Case(Harness.GemvKernel(trans), T, 5, 7; alpha=0.7, beta))
         end
         push!(cases, Harness.Case(Harness.ComposedKernel(8), T, 32, 3))

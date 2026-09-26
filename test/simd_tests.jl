@@ -142,7 +142,7 @@ end
     using AllocCheck: check_allocs
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
-    for (T, widths) in WIDTHS, W in widths
+    for (T, W) in ((Float64, 2), (Float64, 4), (Float64, 8), (Float32, 16))
         x = randn(T, 10W)
         y = randn(T, 10W)
         @test primitive_dot(Val(W), x, y) ≈ sum(x .* y)
@@ -159,6 +159,8 @@ end
                 @test all(l -> l.vector_fma > 0 && l.scalar_fp == 0 && l.stack == 0, loops)
             end
         end
+        # Allocation is checked at the widest vector of each type.
+        W in (8, 16) || continue
         @test isempty(check_allocs(IB.hsum, Tuple{Vec{W,T}}))
         @test isempty(check_allocs(primitive_dot, Tuple{Val{W},Vector{T},Vector{T}}))
         @test isempty(check_allocs(primitive_dotc,

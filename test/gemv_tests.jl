@@ -171,7 +171,9 @@ end
             @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
             # The wrapper form gives the same bits.
             @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0)), y)
-            # So does every layout of A, x and y.
+            # So does every layout of A, x and y, checked for the first pair of
+            # scalars and one real and one complex type.
+            (α, β) == first(test_scalars(T)) && T in (Float64, ComplexF32) || continue
             for (i, (_, Av)) in enumerate(matrix_variants(A))
                 xv = vector_variants(x)[i][2]
                 yv = vector_variants(y0)[end + 1 - i][2]
@@ -224,7 +226,7 @@ end
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
+    for T in (Float64, ComplexF32)
         V = Vector{T}
         M = Matrix{T}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))

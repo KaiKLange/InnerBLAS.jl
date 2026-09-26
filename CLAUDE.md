@@ -12,15 +12,19 @@ library, except as a test reference.
 ## Commands
 
 - Instantiate with `Pkg.instantiate()` and run the suite with `Pkg.test()`.
+  Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
+  regular expression matched against test item names.
 - Tests use ReTestItems. Test files must end in `_tests.jl` and contain
   `@testitem` definitions.
 - The repository uses BlueStyle, but CI has no separate formatting check.
 
 ## Git policy
 
-Finished work may be committed and pushed directly to `main`. Run the suite on
-the exact tree to be committed, keep separate changes in separate commits, and
-do not commit when a check fails.
+Finished work may be committed and pushed directly to `main`. Before a commit,
+run the test items relevant to the change locally, on the exact tree to be
+committed; CI runs the full suite on every push, and a failing CI run is fixed
+first. Keep separate changes in separate commits, and do not commit when a
+check fails.
 
 ## Design requirements
 

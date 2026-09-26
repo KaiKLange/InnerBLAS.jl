@@ -13,4 +13,11 @@ using ReTestItems
 # item's logs with the environment variable RETESTITEMS_LOGS=eager.
 BLAS.set_num_threads(1)
 
-ReTestItems.runtests(InnerBLAS; nworkers=0)
+# Arguments select test items by name: each is a regular expression, and
+# `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
+# "gemv" or "SIMD". Without arguments every item runs, as in CI.
+if isempty(ARGS)
+    ReTestItems.runtests(InnerBLAS; nworkers=0)
+else
+    ReTestItems.runtests(InnerBLAS; nworkers=0, name=Regex(join(ARGS, "|")))
+end

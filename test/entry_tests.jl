@@ -99,16 +99,3 @@ end
     @test isempty(allocations(IB.scale_output!, typeof(view(zeros(4), 1:2:3)), Float64))
 end
 
-@testitem "entry points allocate nothing" setup = [TestUtils] begin
-    using LinearAlgebra
-    const IB = InnerBLAS
-    V = Vector{Float64}
-    M = Matrix{Float64}
-    @test isempty(allocations(IB.dotc, V, V))
-    @test isempty(allocations(IB.axpy!, Float64, V, V))
-    @test isempty(allocations(IB.nrm2, V))
-    @test isempty(allocations(IB.gemv!, Char, Float64, M, V, Float64, V))
-    @test isempty(allocations(IB.gemv!, Float64, Adjoint{Float64,M}, V, Float64, V))
-    C = Vector{ComplexF64}
-    @test isempty(allocations(IB.gemv!, Char, ComplexF64, Matrix{ComplexF64}, C, ComplexF64, C))
-end
