@@ -34,3 +34,26 @@ result depends only on the kernel and the types of `args`, never on global
 state. Every kernel currently defaults to [`Reference`](@ref).
 """
 default_algorithm(kernel, args...) = Reference()
+
+"""
+    DEFAULT_VECTOR_BYTES = 64
+
+The size in bytes of the vectors of the default algorithms, the same on every
+target. LLVM splits a vector wider than the hardware's into the vectors it
+has without changing any lane's arithmetic, so a width fixed in bytes gives
+the default parameters the same order of operations, and the same results,
+on every machine, needs no detection of the instruction set, and cannot be
+reused wrongly from a package image compiled on another machine. On 128-bit
+NEON a 64-byte vector occupies four registers, which a kernel design counts.
+"""
+const DEFAULT_VECTOR_BYTES = 64
+
+"""
+    default_width(T) -> Int
+
+The number of lanes `W` of a default vector for data of element type `T`:
+`DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))`, so 8 for `Float64` and 16 for
+`Float32`. For complex data the vectors hold real or imaginary parts
+(`load_split`), so the width counts complex elements.
+"""
+default_width(::Type{T}) where {T<:Number} = DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))

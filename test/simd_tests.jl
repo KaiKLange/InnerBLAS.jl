@@ -154,8 +154,9 @@ end
                               (primitive_dotc, (Val{W}, Vector{Complex{T}}, Vector{Complex{T}})))
                 loops = inspect_code(f, args; name="loop", outdir=dir)
                 @test !isempty(loops)
-                # The innermost loop does its arithmetic in vector FMAs only.
-                @test all(l -> l.vector_fma > 0 && l.scalar_fp == 0, loops)
+                # The innermost loop does its arithmetic in vector FMAs only
+                # and keeps its values in registers.
+                @test all(l -> l.vector_fma > 0 && l.scalar_fp == 0 && l.stack == 0, loops)
             end
         end
         @test isempty(check_allocs(IB.hsum, Tuple{Vec{W,T}}))
@@ -165,4 +166,17 @@ end
         @test isempty(check_allocs(IB.gather_vec,
                                    Tuple{Type{Vec{W,T}},typeof(view(x, 1:2:9)),Int}))
     end
+end
+
+@testitem "SIMD: default width" begin
+    const IB = InnerBLAS
+    @test IB.DEFAULT_VECTOR_BYTES == 64
+    @test IB.default_width(Float64) == 8 && IB.default_width(ComplexF64) == 8
+    @test IB.default_width(Float32) == 16 && IB.default_width(ComplexF32) == 16
+    # The width is a constant of the type, so a kernel's default algorithm is
+    # inferred without a run-time value.
+    @test Base.return_types(IB.default_width, (Type{Float64},)) == [Int]
+    width_of(::Type{T}) where {T} = Val(IB.default_width(T))
+    @test (@inferred width_of(Float32)) === Val(16)
+    @test (@inferred width_of(ComplexF64)) === Val(8)
 end

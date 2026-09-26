@@ -43,6 +43,9 @@ do not commit when a check fails.
 - A choice that changes floating-point association, such as a block edge, an
   unroll width or an accumulator count, is a stated input. For fixed inputs and
   parameters a kernel returns bitwise identical results on every call.
+- Default parameters do not depend on the machine. The default vector width is
+  fixed in bytes, 64 on every target (`DEFAULT_VECTOR_BYTES`), and LLVM splits
+  it into the hardware's vectors; no kernel detects the instruction set.
 - Kernels mutate their output in place and follow BLAS conventions: products
   take `alpha` and `beta`, and `beta == 0` overwrites the output without reading
   it, so NaN or uninitialized values in the output do not propagate.

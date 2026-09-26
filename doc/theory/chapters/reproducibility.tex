@@ -64,6 +64,11 @@ The design fixes the operation sequence within the required environment.
     unpacked and packed paths. A choice that fixes the shape of the generated
     code is a type parameter, and a choice that only sets loop bounds is a
     field of a parameter argument. Both are recorded with every measurement.
+  \item Default parameters do not depend on the machine. The default vector
+    width is fixed in bytes, 64 on every target, so a default call has the
+    same operation sequence on every machine; the hardware's vector width
+    changes only how the compiler splits the vectors, not the arithmetic of
+    any lane.
   \item No kernel peels for alignment. Alignment of the workspace changes
     speed only (\cref{sec:workspace}).
   \item No parameter is read from global mutable state or from the environment.
