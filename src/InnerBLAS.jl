@@ -24,6 +24,7 @@ type's own global settings, such as the `BigFloat` precision.
 module InnerBLAS
 
 using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
+using SIMD: SIMD, Vec, shufflevector, vload, vstore
 
 public Algorithm, Reference, default_algorithm
 public NoTrans, Trans, ConjTrans
@@ -32,6 +33,7 @@ public dot, dotc, dotu, axpy!, nrm2, gemv!
 
 include("algorithms.jl")
 include("arithmetic.jl")
+include("simd.jl")
 include("flags.jl")
 include("layout.jl")
 include("checks.jl")

@@ -1,0 +1,168 @@
+# Tests of the vector primitives (implementation plan, section 3.3) for the
+# widths W = 2, 4 and 8, and 16 for Float32, on every machine: LLVM splits a
+# vector wider than the hardware's without changing any lane's arithmetic.
+
+@testsetup module SIMDCases
+using InnerBLAS: InnerBLAS, load_vec, load_split, split_fma, hsum
+using SIMD: Vec
+export WIDTHS, tree_reference, primitive_dot, primitive_dotc
+
+# The widths under test for each real type.
+const WIDTHS = ((Float32, (2, 4, 8, 16)), (Float64, (2, 4, 8)))
+
+# The balanced tree of `hsum`, on a plain vector: add the halves lane by lane
+# until one element remains.
+function tree_reference(v::Vector)
+    length(v) == 1 && return v[1]
+    h = length(v) ÷ 2
+    return tree_reference(v[1:h] .+ v[(h + 1):end])
+end
+
+# A reduction built from the primitives, for the code inspection: one vector
+# accumulator over full vectors, then the horizontal sum.
+function primitive_dot(::Val{W}, x::Vector{T}, y::Vector{T}) where {W,T}
+    acc = zero(Vec{W,T})
+    i = 1
+    while i + W - 1 <= length(x)
+        acc = fma(load_vec(Vec{W,T}, x, i), load_vec(Vec{W,T}, y, i), acc)
+        i += W
+    end
+    return hsum(acc)
+end
+
+# The same for complex data with the split multiply-add.
+function primitive_dotc(::Val{W}, x::Vector{Complex{R}}, y::Vector{Complex{R}}) where {W,R}
+    sr = zero(Vec{W,R})
+    si = zero(Vec{W,R})
+    i = 1
+    while i + W - 1 <= length(x)
+        ar, ai = load_split(Vec{W,R}, x, i)
+        br, bi = load_split(Vec{W,R}, y, i)
+        sr, si = split_fma(Val(true), sr, si, ar, ai, br, bi)
+        i += W
+    end
+    return complex(hsum(sr), hsum(si))
+end
+end
+
+@testitem "SIMD: loads, stores, gathers and scatters" setup = [SIMDCases] begin
+    using Random, SIMD
+    const IB = InnerBLAS
+    rng = Xoshiro(80)
+    for (T, widths) in WIDTHS, W in widths
+        x = randn(rng, T, 3W + 1)
+        @test Tuple(IB.load_vec(Vec{W,T}, x, 2)) == Tuple(x[2:(W + 1)])
+        # An offset view does not start on an aligned address.
+        v = view(x, 2:length(x))
+        @test Tuple(IB.load_vec(Vec{W,T}, v, 1)) == Tuple(x[2:(W + 1)])
+        z = zeros(T, 3W + 1)
+        IB.store_vec!(view(z, 2:length(z)), W + 1, IB.load_vec(Vec{W,T}, x, 1))
+        @test z[(W + 2):(2W + 1)] == x[1:W] && count(!iszero, z) == W
+        # Gathers read through the view's indexing, so they apply the stride.
+        s = view(x, 1:2:length(x))
+        @test Tuple(IB.gather_vec(Vec{W,T}, s, 2)) == Tuple(s[2:(W + 1)])
+        w = zeros(T, 2W + 2)
+        IB.scatter_vec!(view(w, 2:2:length(w)), 1, IB.gather_vec(Vec{W,T}, s, 2))
+        @test w[2:2:(2W)] == s[2:(W + 1)] && count(!iszero, w) == W
+    end
+end
+
+@testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases] begin
+    using Random, SIMD
+    const IB = InnerBLAS
+    rng = Xoshiro(81)
+    for (T, widths) in WIDTHS, W in widths, _ in 1:200
+        # Magnitudes that differ widely, so that the order of the additions
+        # changes the result.
+        lanes = randn(rng, T, W) .* T(2) .^ rand(rng, -30:30, W)
+        v = Vec{W,T}(Tuple(lanes))
+        @test IB.hsum(v) === tree_reference(lanes)
+    end
+    a, b, c, d = (1.0, 1e-16, -1.0, 1e-16)
+    @test IB.hsum(Vec{4,Float64}((a, b, c, d))) === (a + c) + (b + d)
+    @test IB.hsum(Vec{1,Float64}((3.0,))) === 3.0
+    lo, hi = IB.split_halves(Vec{4,Float64}((1.0, 2.0, 3.0, 4.0)))
+    @test Tuple(lo) == (1.0, 2.0) && Tuple(hi) == (3.0, 4.0)
+    @test IB.tree_sum((1.0, 1e-16, -1.0, 1e-16)) === (1.0 + 1e-16) + (-1.0 + 1e-16)
+    @test IB.tree_sum((1.0, 2.0, 3.0)) === (1.0 + 2.0) + 3.0
+    @test IB.tree_sum((5.0,)) === 5.0
+    vs = ntuple(k -> Vec{2,Float64}((k, -k / 3)), 5)
+    @test Tuple(IB.tree_sum(vs)) == Tuple(((vs[1] + vs[2]) + vs[3]) + (vs[4] + vs[5]))
+end
+
+@testitem "SIMD: split complex data" setup = [SIMDCases] begin
+    using Random, SIMD
+    const IB = InnerBLAS
+    rng = Xoshiro(82)
+    for (R, widths) in WIDTHS, W in widths
+        x = randn(rng, Complex{R}, 2W + 1)
+        re, im = IB.load_split(Vec{W,R}, x, 2)
+        @test Tuple(re) == Tuple(real.(x[2:(W + 1)])) && Tuple(im) == Tuple(imag.(x[2:(W + 1)]))
+        @test Tuple(IB.interleave(re, im)) ==
+              Tuple(reinterpret(R, x[2:(W + 1)]))
+        z = zeros(Complex{R}, 2W + 1)
+        IB.store_split!(z, 3, re, im)
+        @test z[3:(W + 2)] == x[2:(W + 1)] && count(!iszero, z) == W
+        s = view(x, 1:2:length(x))
+        gr, gi = IB.gather_split(Vec{W,R}, s, 1)
+        @test Tuple(gr) == Tuple(real.(s[1:W])) && Tuple(gi) == Tuple(imag.(s[1:W]))
+        # Each lane of the split multiply-add has the bits of the reference
+        # kernel's update, conjugated and not.
+        for conj_a in (false, true), _ in 1:50
+            a = randn(rng, Complex{R}, W)
+            b = randn(rng, Complex{R}, W)
+            s0 = randn(rng, Complex{R}, W)
+            sr, si = IB.split_fma(Val(conj_a), Vec{W,R}(Tuple(real.(s0))),
+                                  Vec{W,R}(Tuple(imag.(s0))), Vec{W,R}(Tuple(real.(a))),
+                                  Vec{W,R}(Tuple(imag.(a))), Vec{W,R}(Tuple(real.(b))),
+                                  Vec{W,R}(Tuple(imag.(b))))
+            expected = IB.fma_dot.(s0, conj_a ? conj.(a) : a, b)
+            @test all(k -> complex(sr[k], si[k]) === expected[k], 1:W)
+        end
+    end
+end
+
+@testitem "SIMD: tails of halving width" begin
+    const IB = InnerBLAS
+    width(::Val{w}) where {w} = w
+    for W in (2, 4, 8, 16), start in (1, 5), r in 0:(W - 1)
+        steps = Tuple{Int,Int}[]
+        IB.foreach_tail((v, i) -> push!(steps, (width(v), i)), Val(W), start, start + r - 1)
+        widths = first.(steps)
+        @test sum(widths; init=0) == r
+        @test issorted(widths; rev=true) && allunique(widths) && all(ispow2, widths)
+        @test all(w -> w < W, widths)
+        # The steps cover the tail in order, without gaps.
+        @test last.(steps) == start .+ cumsum([0; widths[1:(end - 1)]])[1:length(steps)]
+    end
+end
+
+@testitem "SIMD: primitive loops vectorize and allocate nothing" setup = [SIMDCases] begin
+    using SIMD
+    using AllocCheck: check_allocs
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    const IB = InnerBLAS
+    for (T, widths) in WIDTHS, W in widths
+        x = randn(T, 10W)
+        y = randn(T, 10W)
+        @test primitive_dot(Val(W), x, y) ≈ sum(x .* y)
+        cx = randn(Complex{T}, 10W)
+        cy = randn(Complex{T}, 10W)
+        @test primitive_dotc(Val(W), cx, cy) ≈ sum(conj.(cx) .* cy)
+        mktempdir() do dir
+            for (f, args) in ((primitive_dot, (Val{W}, Vector{T}, Vector{T})),
+                              (primitive_dotc, (Val{W}, Vector{Complex{T}}, Vector{Complex{T}})))
+                loops = inspect_code(f, args; name="loop", outdir=dir)
+                @test !isempty(loops)
+                # The innermost loop does its arithmetic in vector FMAs only.
+                @test all(l -> l.vector_fma > 0 && l.scalar_fp == 0, loops)
+            end
+        end
+        @test isempty(check_allocs(IB.hsum, Tuple{Vec{W,T}}))
+        @test isempty(check_allocs(primitive_dot, Tuple{Val{W},Vector{T},Vector{T}}))
+        @test isempty(check_allocs(primitive_dotc,
+                                   Tuple{Val{W},Vector{Complex{T}},Vector{Complex{T}}}))
+        @test isempty(check_allocs(IB.gather_vec,
+                                   Tuple{Type{Vec{W,T}},typeof(view(x, 1:2:9)),Int}))
+    end
+end
