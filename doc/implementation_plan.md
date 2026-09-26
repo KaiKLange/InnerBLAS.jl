@@ -302,7 +302,9 @@ machine, settings and generated inputs needed to repeat the run.
     from before and after the run;
   - source: `innerblas_commit`, `innerblas_dirty` (whether the working tree has
     uncommitted changes) and, for a dirty tree, a hash of the binary diff and
-    untracked file paths, types and contents; ignored files are excluded;
+    untracked file paths, types and contents; ignored files and the generated
+    records in `doc/measurements/` are excluded, so that writing a record does
+    not change the identity of the source;
   - dependencies: `julia` (version and commit), a hash of `bench/Manifest.toml`,
     `backend`, `backend_version`, and the backend's reported configuration
     (`BLAS.get_config()`, the BLIS configuration name);

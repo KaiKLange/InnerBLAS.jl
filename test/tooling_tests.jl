@@ -42,6 +42,15 @@
 
         write(joinpath(root, "ignored.jl"), "ignored() = 1\n")
         @test git_state(root) == clean
+        # Generated records do not change the fingerprint; a source file next
+        # to them in another directory does.
+        mkpath(joinpath(root, "doc", "measurements"))
+        write(joinpath(root, "doc", "measurements", "level1_x.toml"), "suite = 1\n")
+        @test git_state(root) == clean
+        write(joinpath(root, "doc", "notes.md"), "notes\n")
+        @test git_state(root).dirty
+        rm(joinpath(root, "doc", "notes.md"))
+        @test git_state(root; exclude=()).dirty
         write(joinpath(root, "tracked.bin"), UInt8[0, 3, 4])
         binary = git_state(root)
         @test binary.dirty && !isempty(binary.diff_hash)
