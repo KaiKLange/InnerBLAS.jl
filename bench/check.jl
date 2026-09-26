@@ -22,9 +22,9 @@ reference_type(::Type{Complex{T}}) where {T} = Complex{reference_type(T)}
 The outcome of an accuracy check: the depth and whether the backend's bound is
 justified, the flag (`"ok"`, `"loose"`, `"inconclusive"` or `"diagnostic"`),
 the largest ratio of error to the deterministic bound and to the probabilistic
-bound with parameter `λ`, and the number of rounding-error terms that the
-probabilistic model covers. `passed` is false only for a ratio above 1 under a
-justified, defined bound.
+bound with parameter `λ`, over all checked results, the number of rounding-error
+terms that the probabilistic model covers, and the number of results checked.
+`passed` is false only for a ratio above 1 under a justified, defined bound.
 """
 struct CheckResult
     depth::Int
@@ -34,13 +34,14 @@ struct CheckResult
     prob_ratio::Float64
     terms::Int
     passed::Bool
+    results::Int
 end
 
 function check_fields(r::CheckResult)
     return Dict{String,Any}("depth" => r.depth, "bound_justified" => r.justified,
                             "check_flag" => r.flag, "error_ratio" => r.ratio,
                             "prob_error_ratio" => r.prob_ratio, "prob_terms" => r.terms,
-                            "check_passed" => r.passed)
+                            "check_passed" => r.passed, "checked_results" => r.results)
 end
 
 # The bound K γ S + (1 + γ)/2 μ η and its probabilistic counterpart, in the
@@ -62,10 +63,10 @@ complex_factor(::Type{T}, α, β) where {T} =
 ratio(err, bound) = iszero(err) ? 0.0 : isnan(bound) ? NaN : iszero(bound) ? Inf :
                     Float64(err / bound)
 
-function finish(D, justified, u, worst, worst_prob, terms)
+function finish(D, justified, u, worst, worst_prob, terms, nresults)
     flag = check_flag(D, u; justified)
     passed = !(flag in ("ok", "loose")) || worst <= 1
-    return CheckResult(D, justified, flag, worst, worst_prob, terms, passed)
+    return CheckResult(D, justified, flag, worst, worst_prob, terms, passed, nresults)
 end
 
 """
@@ -74,7 +75,18 @@ end
 Check `result`, the value that `call!(backend, case, ops)` returned on restored
 operands, against the higher-precision result.
 """
-function check(b::Backend, c::Case{DotKernel,T}, ops, result; λ::Real=6.0) where {T}
+check(b::Backend, c::Case, ops, result; λ::Real=6.0) = check_results(b, c, ops, [result]; λ)
+
+"""
+    check_results(backend, case, ops, results; λ = 6.0) -> CheckResult
+
+Check several results of the same case on operands with the values of `ops`,
+such as the results of concurrent callers, against one higher-precision
+result: the ratios are the largest over all results. An array result is
+copied from its output before the next call overwrites it.
+"""
+function check_results(b::Backend, c::Case{DotKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
     R = reference_type(T)
     op = c.kernel.conj && T <: Complex ? :dotc : :dotu
     D, μ, justified = depth_weight(b, op, T, one(T), c.n)
@@ -87,12 +99,13 @@ function check(b::Backend, c::Case{DotKernel,T}, ops, result; λ::Real=6.0) wher
         S += abs(a) * abs(v)
     end
     bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
-    err = abs(R(result) - s)
-    return finish(D, justified, eps(real(T)) / 2, ratio(err, bound(S)), ratio(err, pbound(S)),
-                  counts(c).terms)
+    errs = [abs(R(r) - s) for r in results]
+    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(S)), errs),
+                  maximum(e -> ratio(e, pbound(S)), errs), counts(c).terms, length(results))
 end
 
-function check(b::Backend, c::Case{AxpyKernel,T}, ops, result; λ::Real=6.0) where {T}
+function check_results(b::Backend, c::Case{AxpyKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :axpy!, T, c.alpha, c.n)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 1), μ, λ)
@@ -103,14 +116,18 @@ function check(b::Backend, c::Case{AxpyKernel,T}, ops, result; λ::Real=6.0) whe
         y0 = R(ops.y0[i])
         exact = α * x + y0
         S = abs(α) * abs(x) + abs(y0)
-        err = abs(R(result[i]) - exact)
-        worst = max(worst, ratio(err, bound(S)))
-        worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        for result in results
+            err = abs(R(result[i]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
     end
-    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
 end
 
-function check(b::Backend, c::Case{Nrm2Kernel,T}, ops, result; λ::Real=6.0) where {T}
+function check_results(b::Backend, c::Case{Nrm2Kernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
     R = real(reference_type(T))
     D, μ, justified = depth_weight(b, :nrm2, T, one(T), c.n)
     sumsq = zero(R)
@@ -119,12 +136,14 @@ function check(b::Backend, c::Case{Nrm2Kernel,T}, ops, result; λ::Real=6.0) whe
     end
     exact = sqrt(sumsq)
     bound, pbound = bounds(T, D, 1, μ, λ)
-    err = abs(R(result) - exact)
-    return finish(D, justified, eps(real(T)) / 2, ratio(err, bound(exact)),
-                  ratio(err, pbound(exact)), counts(c).terms)
+    errs = [abs(R(r) - exact) for r in results]
+    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(exact)), errs),
+                  maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
+                  length(results))
 end
 
-function check(b::Backend, c::Case{GemvKernel,T}, ops, result; λ::Real=6.0) where {T}
+function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :gemv!, T, c.alpha, c.m, c.n)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
@@ -148,15 +167,18 @@ function check(b::Backend, c::Case{GemvKernel,T}, ops, result; λ::Real=6.0) whe
             exact += β * y0
             S += abs(β) * abs(y0)
         end
-        err = abs(R(result[i]) - exact)
-        worst = max(worst, ratio(err, bound(S)))
-        worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        for result in results
+            err = abs(R(result[i]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
     end
-    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
 end
 
 """
-    check(backend, case::Case{ComposedKernel}, ops, result)
+    check_results(backend, case::Case{ComposedKernel}, ops, [result])
 
 The composed workload is checked through its parts, each against the exact
 result of the exact inputs, with errors carried forward:
@@ -173,7 +195,12 @@ result of the exact inputs, with errors carried forward:
 The inputs are normally distributed and do not underflow, so the underflow
 terms are omitted. The check is justified only if every part is.
 """
-function check(b::Backend, c::Case{ComposedKernel,T}, ops, result; λ::Real=6.0) where {T}
+function check_results(b::Backend, c::Case{ComposedKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    # The parts h and y are read from `ops`, so only the result of the call
+    # that wrote them can be checked.
+    length(results) == 1 || error("composed: check one result at a time")
+    result = only(results)
     R = reference_type(T)
     RR = real(R)
     n, k, L = c.m, c.n, c.kernel.chunk
@@ -234,5 +261,5 @@ function check(b::Backend, c::Case{ComposedKernel,T}, ops, result; λ::Real=6.0)
     worst = max(worst, ratio(err, γ(Dr) * r_hat + abs(r_hat - r)))
     worst_prob = max(worst_prob, ratio(err, γp(Dr) * r_hat + abs(r_hat - r)))
     D = max(Dh, Dy, Ds, Dr)
-    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms, 1)
 end

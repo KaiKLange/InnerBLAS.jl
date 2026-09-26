@@ -145,6 +145,19 @@ end
     wrong = Harness.call!(b, c, ops) * (1 + 1e-12)
     r = Harness.check(b, c, ops, wrong)
     @test !r.passed && r.ratio > 1
+    # Every result of a set is checked: a worker that returns zeros fails.
+    c = Harness.Case(Harness.GemvKernel('N'), Float64, 6, 5; alpha=0.7, beta=1.0)
+    ops = Harness.make_operands(c, rng)
+    good = collect(Harness.call!(b, c, Harness.restore!(c, ops)))
+    r = Harness.check_results(b, c, ops, [good, copy(good)])
+    @test r.passed && r.results == 2
+    r = Harness.check_results(b, c, ops, [good, zeros(6)])
+    @test !r.passed && r.ratio > 1
+    c = Harness.Case(Harness.Nrm2Kernel(), Float64, 0, 9)
+    ops = Harness.make_operands(c, rng)
+    good = Harness.call!(b, c, ops)
+    @test !Harness.check_results(b, c, ops, [good, 0.0]).passed
+    @test Harness.check_results(b, c, ops, [good, good]).passed
     # The composed workload with two callers gives the same bits as with one.
     if Threads.nthreads() >= 2
         c = Harness.Case(Harness.ComposedKernel(8), Float64, 64, 4)

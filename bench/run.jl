@@ -55,6 +55,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     row["input_index"] = index
     row["algorithm"] = b isa InnerBLASBackend ? "Reference" : ""
     composed = c.kernel isa ComposedKernel
+    worker_results = Any[]
     ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)
     if callers == 1 || composed
         timing = time_case(b, c, ops; seconds=opts["seconds"], quick)
@@ -81,10 +82,13 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "per_caller_relative" => single.seconds_median / many.seconds_median,
             "aggregate_calls_per_second" => callers / many.seconds_median))
         row["allocated"] = allocated_bytes(b, c, ops) > 0
+        worker_results = [single.results; many.results]
     end
-    # The accuracy check, on restored operands.
-    result = call!(b, c, restore!(c, ops))
-    merge!(row, check_fields(check(b, c, ops, result; λ=opts["lambda"])))
+    # The accuracy check, on restored operands, of this call and of every
+    # concurrent caller's call on operands with the same values.
+    result = snapshot(call!(b, c, restore!(c, ops)))
+    results = [Any[result]; worker_results]
+    merge!(row, check_fields(check_results(b, c, ops, results; λ=opts["lambda"])))
     # The model. The composed workload divides its work among the callers.
     k = counts(c; line)
     share = composed ? callers : 1

@@ -141,12 +141,14 @@ end
 
 """
     time_rounds(backend, case, make_ops, callers; rounds, seconds_per_round)
-        -> (; seconds_median, seconds_min, batch)
+        -> (; seconds_median, seconds_min, batch, results)
 
 Time `case` with `callers` concurrent callers, one per Julia thread, each with
 its own operands from `make_ops()`. Every round restores the operands, passes
 a barrier and times a batch of calls on each caller. Returns the median and
-minimum over rounds and callers of the time per call.
+minimum over rounds and callers of the time per call, and the result of one
+more call by each caller on restored operands, made after the rounds and
+outside the timed interval, for the accuracy check.
 """
 function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::Integer=30,
                      seconds_per_round::Real=2e-4)
@@ -161,6 +163,7 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
         nb = max(1, min(nb, 16 * 2^20 ÷ max(output_bytes(probe), 1)))
     end
     times = zeros(rounds, callers)
+    results = Vector{Any}(undef, callers)
     bar = SpinBarrier(callers)
     Threads.@threads :static for w in 1:callers
         ops = make_ops()
@@ -173,9 +176,15 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
             run_round(b, c, copies, nb)
             times[r, w] = (time_ns() - t0) / 1e9 / nb
         end
+        o = copies[1]
+        results[w] = snapshot(call!(b, c, restore!(c, o)))
     end
-    return (; seconds_median=median(times), seconds_min=minimum(times), batch=nb)
+    return (; seconds_median=median(times), seconds_min=minimum(times), batch=nb, results)
 end
+
+# A result that later calls cannot change: a copy of an output array.
+snapshot(r::AbstractArray) = collect(r)
+snapshot(r) = r
 
 function run_round(b::Backend, c::Case, copies, nb::Integer)
     if length(copies) == 1
