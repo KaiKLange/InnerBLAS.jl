@@ -357,16 +357,27 @@ the reference.
 ### 1.8 Continuous integration
 
 CI checks correctness and harness operation; it does not enforce performance
-targets. A harness smoke run on each push, on Linux and macOS, runs every
-suite with `--quick`: the smallest sizes, one sample per case, a reduced
-calibration, InnerBLAS and OpenBLAS as the only backends, and one and two
-callers, then prints the report. Performance claims use records from machines
-whose load and calibration satisfy section 1.2.
+targets. The repository is private, so its Actions minutes are limited, and a
+macOS minute counts as ten. CI therefore runs in two tiers:
 
-CI runs the test suite with one Julia thread and again with four, so that the
-concurrency tests of section 3.1 run their callers in parallel. With one thread
-the callers of a concurrency test run one after another, because a kernel never
-yields, so that configuration alone does not exercise parallel execution.
+- On every push and pull request, one Linux job runs the full test suite with
+  the current Julia release and four threads, so that the concurrency tests
+  of section 3.1 run their callers in parallel. Changes to documentation only
+  run nothing.
+- Weekly and on a manual trigger, the other configurations run: macOS on Apple
+  Silicon (NEON) and Linux on x86-64 (AVX2 or AVX-512), the minimum Julia
+  version 1.11 and the current release, and one thread and four; each version
+  and each thread count runs on at least one system. With one thread the
+  callers of a concurrency test run one after another, because a kernel never
+  yields, so that configuration alone does not exercise parallel execution.
+  The harness smoke run, on Linux and macOS, runs every suite with `--quick`:
+  the smallest sizes, one sample per case, a reduced calibration, InnerBLAS
+  and OpenBLAS as the only backends, and one and two callers, then measures
+  the specialization budget and prints the report.
+
+Between weekly runs, Apple Silicon is covered by the tests run locally on the
+development machine. Performance claims use records from machines whose load
+and calibration satisfy section 1.2.
 
 ### 1.9 Concurrent callers
 
