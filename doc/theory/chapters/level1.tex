@@ -306,7 +306,16 @@ $t_{\mathrm{sml}}\le\abs{x_i}\le t_{\mathrm{big}}$ the square lies between
 $2^{-1022} = \code{floatmin}$ and $2^{972}$, so it neither underflows nor
 overflows, and a sum of fewer than about $2^{52}$ such squares stays below
 \code{floatmax}. The upper threshold is lower than $\sqrt{\code{floatmax}}$
-by the factor $2^{(p-1)/2}$ that provides this room. The scale factors map the
+by the factor $2^{(p-1)/2}$ that provides this room. The room is about
+$2^{p-2}$ squares in general: ample for \code{Float64}, but only about $2^{22}$
+for \code{Float32}, where $2^{24}$ entries equal to $2^{52}$ overflow the
+accumulator although their norm $2^{64}$ is representable. InnerBLAS
+therefore moves an accumulator that exceeds $h = 2^{e_{\max}}$ to the next
+scaled accumulator, $a_{\mathrm{med}}$ into $a_{\mathrm{big}}$ after scaling
+by $s_{\mathrm{big}}^2$ and $a_{\mathrm{sml}}$ into $a_{\mathrm{med}}$ after
+scaling by $s_{\mathrm{sml}}^{-2}$. The scalings are exact because the scaled
+values are normal, and each move adds one rounding; a move needs at least
+$2^{p-2}$ squares, so for \code{Float64} it never happens in practice. The scale factors map the
 outer ranges into safe ranges in the same way. At the end, the accumulators are
 combined: if $a_{\mathrm{big}}$ is nonzero, $a_{\mathrm{med}}$ is scaled into
 its range and added, and $a_{\mathrm{sml}}$ is negligible; otherwise

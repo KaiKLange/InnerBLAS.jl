@@ -13,18 +13,32 @@
 # smallest subnormal number, so the accumulation does not underflow. A NaN
 # component gives NaN; otherwise an infinite component gives Inf.
 #
+# Long vectors. A square added to `a_med` is below `t_big²`, about 2^(e_max -
+# p + 2), so LAPACK's accumulators leave room for only about 2^(p - 2) such
+# squares before they overflow: enough for Float64, not for Float32 or
+# Float16. When `a_med` exceeds `h = 2^e_max`, about half of `floatmax`, it is
+# moved to `a_big` by `fma(a_med * s_big, s_big, a_big)` and restarts at zero;
+# when `a_sml` exceeds `h`, it is moved to `a_med` by
+# `fma(a_sml * s_sml⁻¹, s_sml⁻¹, a_med)`. The scalings are exact, because the
+# moved values are at least `h` and their scaled values are normal
+# (`nrm2_constants` checks this). `a_big` needs no move: it overflows only if
+# the norm exceeds `floatmax`.
+#
 # Rounding depth. With m real components (m = n for a real and 2n for a
-# complex type), `D = m + 5` bounds the relative error as `γ(D) r`. Each
-# accumulator's value is its exact sum of squares times a product of at most
-# m rounding factors (1 + δ)^±1. The worst case combines `a_med` and `a_sml`,
-# each with at most m - 1 terms: their square roots, the quotient of the
+# complex type), `D = m + 5 + t` bounds the relative error as `γ(D) r`, where
+# `t` bounds the number of moves: a move of `a_med` needs at least
+# `h / t_big²` squares, and one of `a_sml` at least `h / (t_sml s_sml)²`
+# (`nrm2_moves`). Each accumulator's value is its exact sum of squares times a
+# product of at most m + t rounding factors (1 + δ)^±1. The worst case
+# combines `a_med` and `a_sml`: their square roots, the quotient of the
 # smaller by the larger, its square, the sum with one, the square of the
-# larger and the product give the sum of squares with at most 2m + 6 factors,
-# and the final square root halves that count and adds one: m + 4. The last
-# rounding covers the relative effect of the underflows that the combination
-# can produce in the quotient, its square and `a_med * s_big`, each far below
-# the unit roundoff, and of the small accumulator that is discarded when
-# `a_big` is nonzero.
+# larger and the product give the sum of squares with at most 2(m + t) + 6
+# factors, and the final square root halves that count and adds one: m + t +
+# 4. The last rounding covers the relative effect of the underflows that the
+# combination can produce in the quotient, its square and `a_med * s_big`,
+# each far below the unit roundoff, and of the small accumulator that is
+# discarded when `a_big` is nonzero. For Float64, `t = 0` below 2^51
+# components.
 #
 # Underflow: the only absolute errors are one subnormal rounding of
 # `sqrt(a_sml) / s_sml`, either the result or the smaller root of the combined
@@ -33,6 +47,8 @@
 function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
     R = nrm2_result_type(x)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
+    h = nrm2_move_threshold(R)
+    ssml_inv = inv(ssml)
     asml = amed = abig = zero(R)
     @inbounds for i in eachindex(x)
         for a in real_components(x[i])
@@ -43,8 +59,16 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
             elseif ax < tsml
                 v = ax * ssml
                 asml = fma(v, v, asml)
+                if asml > h
+                    amed = fma(asml * ssml_inv, ssml_inv, amed)
+                    asml = zero(R)
+                end
             else
                 amed = fma(ax, ax, amed)
+            end
+            if amed > h
+                abig = fma(amed * sbig, sbig, abig)
+                amed = zero(R)
             end
         end
     end
@@ -67,7 +91,35 @@ function nrm2_constants(::Type{R}) where {R<:AbstractFloat}
     tbig = ldexp(one(R), fld(emax - p + 2, 2))
     ssml = ldexp(one(R), -fld(emin - p + 1, 2))
     sbig = ldexp(one(R), -cld(emax + p, 2))
+    # The moves of long vectors scale values of at least h = 2^e_max; the
+    # scaled values must be normal for the scaling to be exact.
+    h = nrm2_move_threshold(R)
+    (h * sbig * sbig >= floatmin(R) && h * inv(ssml) * inv(ssml) >= floatmin(R)) ||
+        error("nrm2: the scalings of $R are not exact")
     return (tsml, tbig, ssml, sbig)
+end
+
+"""
+    nrm2_move_threshold(R) -> R
+
+`h = 2^e_max`: an accumulator above `h` is moved to the next scaled one.
+"""
+nrm2_move_threshold(::Type{R}) where {R<:AbstractFloat} = ldexp(one(R), exponent(floatmax(R)))
+
+"""
+    nrm2_moves(R, m) -> Int
+
+An upper bound of the number of moves between accumulators in a norm of `m`
+real components of type `R`: a move of `a_med` needs more than `h / t_big²`
+squares and one of `a_sml` more than `h / (t_sml s_sml)²`.
+"""
+function nrm2_moves(::Type{R}, m::Integer) where {R<:AbstractFloat}
+    tsml, tbig, ssml, _ = nrm2_constants(R)
+    e = exponent(nrm2_move_threshold(R))
+    per_med = e - 2 * exponent(tbig)
+    per_sml = e - 2 * exponent(tsml * ssml)
+    moves(per) = per >= 62 ? 0 : fld(Int(m), 1 << per)
+    return moves(per_med) + moves(per_sml)
 end
 
 # The combination of LAPACK's dnrm2. The small accumulator is not used when
@@ -96,7 +148,8 @@ function rounding_depth(::typeof(nrm2), ::Reference, ::Type{T},
     check_dims(n)
     n == 0 && return 0
     m = T <: Complex ? 2 * Int(n) : Int(n)
-    return m + 5
+    R = typeof(sqrt(abs2(zero(T))))
+    return m + 5 + nrm2_moves(R, m)
 end
 
 function underflow_weight(::typeof(nrm2), ::Reference, ::Type{T},

@@ -3,8 +3,10 @@
 
 The Euclidean norm `sqrt(Σᵢ |xᵢ|²)` of a vector. Safe scaling avoids
 intermediate overflow and harmful underflow for finite inputs when the norm
-is representable, following LAPACK 3.10 (Anderson 2017). A NaN entry gives
-NaN; otherwise an infinite entry gives `Inf`.
+is representable, following LAPACK 3.10 (Anderson 2017); an accumulator that
+exceeds half of the overflow threshold is moved to the next scaled one, so
+that long vectors do not overflow either. A NaN entry gives NaN; otherwise an
+infinite entry gives `Inf`.
 
 Returns zero for an empty vector without reading it. Raises an
 `ArgumentError` for arrays with offset axes. `alg` defaults to

@@ -96,6 +96,34 @@ end
     end
 end
 
+@testitem "nrm2: long vectors" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    alg = IB.Reference()
+    # The medium accumulator would overflow without the moves: 1024 squares of
+    # 64 exceed floatmax(Float16), and 2^24 squares of 2^104 exceed floatmax
+    # of Float32.
+    @test IB.nrm2(fill(Float16(8), 1024)) === Float16(256)
+    @test IB.nrm2(fill(2.0f0^52, 2^24)) === 2.0f0^64
+    @test IB.nrm2(fill(complex(2.0f0^52, 2.0f0^52), 2^23)) === 2.0f0^64
+    # The small accumulator of Float16 would overflow after about 64 squares.
+    for (v, n) in ((Float16(2^-8), 1000), (Float16(8), 1500), (Float16(100), 50))
+        x = fill(v, n)
+        r = IB.nrm2(x)
+        exact = sqrt(big(n)) * big(v)
+        D = IB.rounding_depth(IB.nrm2, alg, Float16, n)
+        u = big(eps(Float16)) / 2
+        @test D * u < 1
+        bound = D * u / (1 - D * u) * exact + big(nextfloat(zero(Float16)))
+        @test abs(big(r) - exact) <= bound
+        @test isfinite(r)
+    end
+    # The moves count in the depth where they can occur.
+    @test IB.nrm2_moves(Float64, 10^9) == 0
+    @test IB.nrm2_moves(Float32, 2^24) == 2
+    @test IB.rounding_depth(IB.nrm2, alg, Float32, 2^24) == 2^24 + 7
+    @test IB.nrm2_moves(Float16, 1024) == 1024 ÷ 512 + 1024 ÷ 32
+end
+
 @testitem "nrm2: Inf and NaN" setup = [TestUtils] begin
     const IB = InnerBLAS
     for R in (Float32, Float64)
