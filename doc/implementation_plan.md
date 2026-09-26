@@ -793,6 +793,12 @@ the harness can measure, and fixes the interfaces that later kernels share.
   `bench/budget.jl` measures these quantities and the number of method
   specializations that the first calls compile, for every kernel and BLAS
   element type, and writes a record with the suite `budget`.
+  A PrecompileTools workload (`src/precompile.jl`) compiles every public
+  kernel for the four BLAS element types on `Vector` and `Matrix` arguments,
+  with scalars of the converted types, into the package image, so that such
+  a first call does not compile; a test checks this in a fresh process with
+  Julia's compile-time counter. A kernel that adds specializations extends the
+  workload, and its cost shows in the precompile time and image size.
 - **Other argument handling.** Dimension checks, and the aliasing rule: aliased
   arguments are unsupported unless a docstring says otherwise, and are not
   checked.

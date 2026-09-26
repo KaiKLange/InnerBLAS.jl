@@ -39,6 +39,11 @@ Implementation proceeds from BLAS level 1 and level 2 kernels to an unpacked
 register-tiled matrix product, packed and blocked level 3 kernels with
 caller-owned workspace, and blocked factorizations.
 
+The package image contains the kernels compiled for `Float32`, `Float64`,
+`ComplexF32` and `ComplexF64` on `Vector` and `Matrix` arguments, so their
+first calls do not compile. Set the PrecompileTools preference
+`precompile_workload = false` to skip this during development.
+
 ## Requirements
 
 InnerBLAS requires Julia 1.11 or later. From the repository root:

@@ -1,0 +1,28 @@
+@testitem "precompiled kernels run without compiling" begin
+    # A fresh process calls every kernel of the precompile workload once and
+    # reads Julia's cumulative compile time around each call. The calls are
+    # top-level statements, which the interpreter runs, so they add no code of
+    # their own to compile; any compile time comes from the kernel.
+    calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)",
+             "IB.axpy!(a, x, y)", "IB.gemv!('N', a, A, x, a, y)",
+             "IB.gemv!('C', a, A, x, a, y)", "IB.gemv!(a, At, x, a, y)",
+             "IB.gemv!(a, Ah, x, a, y)"]
+    lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
+             "Base.cumulative_compile_timing(true)"]
+    for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")
+        # The wrappers are made outside the measured calls: LinearAlgebra may
+        # compile `adjoint` itself on its first use.
+        push!(lines, "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = one(real($T))",
+              "At = transpose(A); Ah = adjoint(A)")
+        for call in calls
+            push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
+                  "$call",
+                  "Base.cumulative_compile_time_ns()[1] > t && push!(compiled, \"$T $(escape_string(call))\")")
+        end
+    end
+    push!(lines, "print(join(compiled, '\\n'))")
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $(join(lines, '\n'))`
+    compiled = read(cmd, String)
+    @test compiled == ""
+    isempty(compiled) || println("calls that compiled:\n", compiled)
+end

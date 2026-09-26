@@ -24,6 +24,7 @@ type's own global settings, such as the `BigFloat` precision.
 module InnerBLAS
 
 using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
+using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore
 
 public Algorithm, Reference, default_algorithm
@@ -49,5 +50,7 @@ include("reference/dot.jl")
 include("reference/axpy.jl")
 include("reference/nrm2.jl")
 include("reference/gemv.jl")
+
+include("precompile.jl")
 
 end

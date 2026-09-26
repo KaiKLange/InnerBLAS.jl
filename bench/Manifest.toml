@@ -35,7 +35,7 @@ uuid = "ade2ca70-3891-5945-98fb-dc099432e06a"
 version = "1.11.0"
 
 [[deps.InnerBLAS]]
-deps = ["LinearAlgebra", "SIMD"]
+deps = ["LinearAlgebra", "PrecompileTools", "SIMD"]
 path = ".."
 uuid = "d522fac0-8683-41d7-a386-117235532a7f"
 version = "0.0.1"
