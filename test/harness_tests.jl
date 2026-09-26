@@ -10,6 +10,7 @@ include(joinpath(BENCH, "model.jl"))
 include(joinpath(BENCH, "backends.jl"))
 include(joinpath(BENCH, "kernels.jl"))
 include(joinpath(BENCH, "check.jl"))
+include(joinpath(BENCH, "calibration.jl"))
 
 # A calibration dictionary with round numbers: one cache level of 1 MB shared
 # by two callers, and memory.
@@ -233,4 +234,38 @@ end
     row["class"] = "bandwidth"
     row["useful_gbytes_per_second"] = 1.5
     @test Report.headline(row) == "1.5 GB/s –"
+end
+
+@testitem "harness: calibration" setup = [Harness] begin
+    using .Harness, SIMD
+    # The ring is a single cycle through every node, one node per cache line.
+    next = Harness.chase_ring(16 * 128, 128)
+    @test length(next) == 16 * 16
+    visited = Int[]
+    i = 1
+    for _ in 1:16
+        push!(visited, i)
+        i = next[i]
+    end
+    @test i == 1 && allunique(visited) && all(v -> (v - 1) % 16 == 0, visited)
+    @test Harness.chase(next, 16) == 1
+    # Per-level summaries of a synthetic sweep: L1 of 1 KB, L2 of 8 KB.
+    levels = [Dict{String,Any}("name" => "L1", "bytes" => 1024, "shared_by" => 1),
+              Dict{String,Any}("name" => "L2", "bytes" => 8192, "shared_by" => 2)]
+    points = [[256.0, 1.0], [512.0, 1.2], [2048.0, 5.0], [4096.0, 6.0], [65536.0, 90.0]]
+    v = Harness.level_values(points, levels, 1)
+    @test v["L1"] == 1.1 && v["L2"] == 5.5 && v["memory"] == 90.0
+    # With two callers the shared L2 holds half as much per caller.
+    @test Harness.level_values(points, levels, 2)["L2"] == 5.0
+    # The measurement functions run and return positive rates.
+    a = Vec{2,Float64}(1 - 2.0^-10)
+    b = Vec{2,Float64}(1e-3)
+    @test isfinite(Harness.fma_chains(Val(3), a, b, 10))
+    @test isfinite(Harness.split_chains(Val(2), b, b, 10))
+    sc = Harness.split_calibration(Float64, 2; chains=1:2, vector_fmas=2^10)
+    @test sc["peak_gflops"] > 0 && sc["chains_needed"] in (1, 2)
+    ld = Harness.load_calibration(Float64, 2, sc["peak_gflops"])
+    @test ld["vector_loads_per_second"] > 0 && ld["loads_per_fma"] > 0
+    lat = Harness.latency_sweep([4096, 8192], 64; min_seconds=1e-4)
+    @test length(lat) == 2 && all(p -> p[2] > 0, lat)
 end

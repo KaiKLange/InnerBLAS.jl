@@ -316,3 +316,33 @@ function power_mode()
     path = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
     return isfile(path) ? "governor " * strip(read(path, String)) : "unknown"
 end
+
+"""
+    SpinBarrier(n)
+
+A reusable barrier for `n` tasks on distinct threads, which spin while they
+wait, so that a round starts on every thread within a short time. The spin
+loop reaches a garbage-collector safepoint in every iteration; without one, a
+waiting thread would block a collection that another thread has started, and
+both would wait forever.
+"""
+mutable struct SpinBarrier
+    const n::Int
+    @atomic count::Int
+    @atomic generation::Int
+end
+SpinBarrier(n::Integer) = SpinBarrier(n, 0, 0)
+
+function wait_barrier(bar::SpinBarrier)
+    gen = @atomic bar.generation
+    if (@atomic bar.count += 1) == bar.n
+        @atomic bar.count = 0
+        @atomic bar.generation += 1
+    else
+        while (@atomic bar.generation) == gen
+            ccall(:jl_cpu_pause, Cvoid, ())
+            GC.safepoint()
+        end
+    end
+    return nothing
+end

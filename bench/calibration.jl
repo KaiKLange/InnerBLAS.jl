@@ -1,10 +1,14 @@
 # Machine calibration (implementation plan, section 1.2): the FMA peak and the
-# number of independent chains that reach it, the bandwidth per cache level for
-# a read-only sum, a copy and a triad with one caller and with several, and the
-# time of an empty call, which sets the latency threshold `t_min`. The result
+# number of independent chains that reach it, the same for the split complex
+# multiply-add, the vector loads per FMA slot from L1, the bandwidth per cache
+# level for a read-only sum, a copy and a triad with one caller and with
+# several, the load latency per level, and the time of an empty call, which
+# sets the latency threshold `t_min`. The result
 # is a dictionary that a record stores and `Machine` (bench/model.jl) reads.
 
+using InnerBLAS
 using LinearAlgebra
+using Random: Xoshiro
 using SIMD
 
 """
@@ -110,6 +114,169 @@ function concurrent_fma_rate(::Type{T}, W, K, c; vector_fmas) where {T}
         rates[w] = 2W * K * iters / best
     end
     return minimum(rates)
+end
+
+"""
+    split_chains(Val(K), a, b, iters) -> Float64
+
+Run `K` independent chains of the split complex multiply-add `split_fma`, the
+sequence of the complex kernels, on vectors of real and imaginary parts for
+`iters` steps, and return a sum of the results. Each step of a chain is four
+vector FMAs, two dependent ones per part.
+"""
+@generated function split_chains(::Val{K}, a::V, b::V, iters::Int) where {K,V<:Vec}
+    re = [Symbol(:re, i) for i in 1:K]
+    im = [Symbol(:im, i) for i in 1:K]
+    init = [:($(re[i]) = b * convert(eltype(V), $i); $(im[i]) = a * convert(eltype(V), $i))
+            for i in 1:K]
+    body = [:(($(re[i]), $(im[i])) = InnerBLAS.split_fma(Val(false), $(re[i]), $(im[i]),
+                                                            a, b, b, a)) for i in 1:K]
+    total = foldl((x, y) -> :($x + $y), [re; im])
+    return quote
+        $(init...)
+        for _ in 1:iters
+            $(body...)
+        end
+        return Float64(sum($total))
+    end
+end
+
+"""
+    split_calibration(T, W; chains, vector_fmas) -> Dict
+
+The rate of the split complex multiply-add for `K` chains of `Vec{W,T}`, each
+step counted as `8W` flops, for every `K` in `chains`; the peak and the
+smallest chain count that reaches 95% of it.
+"""
+function split_calibration(::Type{T}, W::Integer; chains=1:16,
+                           vector_fmas::Integer=2^22) where {T}
+    a = Vec{W,T}(T(1e-3))
+    b = Vec{W,T}(T(2e-3))
+    rates = Dict{Int,Float64}()
+    for K in chains
+        iters = max(1, vector_fmas ÷ (4K))
+        split_chains(Val(K), a, b, 1)
+        t = best_seconds(() -> split_chains(Val(K), a, b, iters), 5)
+        rates[K] = 8W * K * iters / t
+    end
+    peak = maximum(values(rates))
+    return Dict{String,Any}("width" => W, "peak_gflops" => peak / 1e9,
+                            "chains_needed" => minimum(K for (K, r) in rates if r >= 0.95peak),
+                            "sweep" => [[K, rates[K] / 1e9] for K in sort!(collect(keys(rates)))])
+end
+
+"""
+    load_sum(Vec{W,T}, x, reps) -> Float64
+
+Sum a buffer held in L1 with eight independent vector accumulators, `reps`
+times: a loop whose rate is set by the vector loads it issues.
+"""
+function load_sum(::Type{Vec{W,T}}, x::Vector{T}, reps::Int) where {W,T}
+    z = zero(Vec{W,T})
+    s1 = s2 = s3 = s4 = s5 = s6 = s7 = s8 = z
+    n = length(x)
+    GC.@preserve x for _ in 1:reps
+        i = 1
+        while i + 8W - 1 <= n
+            p = pointer(x, i)
+            s1 += vload(Vec{W,T}, p)
+            s2 += vload(Vec{W,T}, p + W * sizeof(T))
+            s3 += vload(Vec{W,T}, p + 2W * sizeof(T))
+            s4 += vload(Vec{W,T}, p + 3W * sizeof(T))
+            s5 += vload(Vec{W,T}, p + 4W * sizeof(T))
+            s6 += vload(Vec{W,T}, p + 5W * sizeof(T))
+            s7 += vload(Vec{W,T}, p + 6W * sizeof(T))
+            s8 += vload(Vec{W,T}, p + 7W * sizeof(T))
+            i += 8W
+        end
+    end
+    return Float64(sum(((s1 + s2) + (s3 + s4)) + ((s5 + s6) + (s7 + s8))))
+end
+
+"""
+    load_calibration(T, W, fma_peak_gflops) -> Dict
+
+The rate of vector loads of `Vec{W,T}` from a buffer of 8 KB, held in L1 on
+every target, and its ratio to the rate of vector FMAs at the FMA peak. The
+ratio is `N_ld / P` of the machine model, independent of the clock: a kernel
+that needs `l` loads per FMA reaches at most `min(1, ratio / l)` of the FMA
+peak (plan, section 1.2). The loop adds each loaded vector to an accumulator,
+so on a core whose additions are slower than its loads the ratio is a lower
+bound.
+"""
+function load_calibration(::Type{T}, W::Integer, fma_peak_gflops::Real) where {T}
+    x = rand(T, 8192 ÷ sizeof(T))
+    loads_per_rep = 8 * (length(x) ÷ (8W))
+    reps = max(1, 2^22 ÷ loads_per_rep)
+    load_sum(Vec{W,T}, x, 1)
+    t = best_seconds(() -> load_sum(Vec{W,T}, x, reps), 5)
+    rate = loads_per_rep * reps / t
+    fma_rate = 1e9 * fma_peak_gflops / (2W)
+    return Dict{String,Any}("width" => W, "vector_loads_per_second" => rate,
+                            "loads_per_fma" => rate / fma_rate)
+end
+
+"""
+    chase_ring(bytes, line; rng) -> Vector{Int}
+
+A pointer-chasing ring over a working set of `bytes` bytes: one node per cache
+line of `line` bytes, each holding the index of the next node, in the order
+of a random single cycle (Sattolo's algorithm), so that the prefetchers
+cannot predict the next address and every node is visited before the ring
+repeats.
+"""
+function chase_ring(bytes::Integer, line::Integer; rng=Xoshiro(3))
+    stride = max(1, line ÷ 8)
+    nodes = max(2, bytes ÷ line)
+    order = collect(1:nodes)
+    for i in nodes:-1:2
+        j = rand(rng, 1:(i - 1))
+        order[i], order[j] = order[j], order[i]
+    end
+    next = zeros(Int, nodes * stride)
+    for k in 1:nodes
+        next[(k - 1) * stride + 1] = (order[k] - 1) * stride + 1
+    end
+    return next
+end
+
+# Follow the ring for `steps` steps and return the last index.
+function chase(next::Vector{Int}, steps::Int)
+    i = 1
+    @inbounds for _ in 1:steps
+        i = next[i]
+    end
+    return i
+end
+
+"""
+    latency_sweep(sizes, line; min_seconds) -> Vector
+
+The load latency in nanoseconds for each working-set size in `sizes`, by a
+pointer chase: pairs `[bytes, ns]`.
+"""
+function latency_sweep(sizes, line::Integer; min_seconds::Real=2e-3)
+    points = Vector{Float64}[]
+    sink = 0
+    for bytes in sizes
+        next = chase_ring(bytes, line)
+        steps = 2 * length(next) ÷ max(1, line ÷ 8)
+        sink += chase(next, steps)
+        best = Inf
+        for _ in 1:3
+            n = 0
+            t0 = time_ns()
+            while (time_ns() - t0) / 1e9 < min_seconds
+                # The result is used, so that the chase is not removed.
+                sink += chase(next, steps)
+                n += steps
+            end
+            best = min(best, (time_ns() - t0) / n)
+        end
+        push!(points, [bytes, best])
+    end
+    sink == -1 && println(sink)
+    return points
 end
 
 # Streaming kernels of the bandwidth sweep, over the first `n` elements of
@@ -227,40 +394,45 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-3)
 end
 
 """
+    level_values(points, levels, callers) -> Dict
+
+The value of each cache level and of memory from a sweep of `[bytes, value]`
+pairs with `callers` callers: for a cache level, the median over the working
+sets that exceed the previous level's share and fit in half of its own share,
+where a shared level is divided among the callers; for memory, the median
+over the working sets of at least four times the last level. A level without
+a working set in its range takes the one nearest to a quarter of its share.
+"""
+function level_values(points, levels, callers::Integer)
+    result = Dict{String,Any}()
+    lower = 0.0
+    for level in levels
+        share = level["bytes"] / min(callers, level["shared_by"])
+        inside = [p[2] for p in points if lower < p[1] <= share / 2]
+        if isempty(inside)
+            target = share / 4
+            inside = [argmin(p -> abs(log(p[1] / target)), points)[2]]
+        end
+        result[level["name"]] = median(inside)
+        lower = share
+    end
+    last_share = isempty(levels) ? 0.0 : levels[end]["bytes"]
+    outside = [p[2] for p in points if p[1] >= 4 * last_share]
+    isempty(outside) && (outside = [points[end][2]])
+    result["memory"] = median(outside)
+    return result
+end
+
+"""
     level_bandwidth(sweep, levels, callers) -> Dict
 
-The bandwidth of each cache level and of memory from a sweep with `callers`
-callers: for a cache level, the median over the working sets that exceed the
-previous level's share and fit in half of its own share, where a shared level
-is divided among the callers; for memory, the median over the
-working sets of at least four times the last level. A level without a
-working set in its range takes the one nearest to a quarter of its share.
+The bandwidth of each level and kind from a bandwidth sweep, as
+`level => kind => GB/s`, by `level_values`.
 """
 function level_bandwidth(sweep::AbstractDict, levels, callers::Integer)
-    result = Dict{String,Any}()
-    for kind in ("sum", "copy", "triad")
-        points = sweep[kind]
-        by_level = Dict{String,Any}()
-        lower = 0.0
-        for level in levels
-            share = level["bytes"] / min(callers, level["shared_by"])
-            inside = [p[2] for p in points if lower < p[1] <= share / 2]
-            if isempty(inside)
-                target = share / 4
-                inside = [argmin(p -> abs(log(p[1] / target)), points)[2]]
-            end
-            by_level[level["name"]] = median(inside)
-            lower = share
-        end
-        last_share = isempty(levels) ? 0.0 : levels[end]["bytes"]
-        outside = [p[2] for p in points if p[1] >= 4 * last_share]
-        isempty(outside) && (outside = [points[end][2]])
-        by_level["memory"] = median(outside)
-        result[kind] = by_level
-    end
-    # Arrange as level => kind => GB/s.
+    by_kind = Dict(k => level_values(sweep[k], levels, callers) for k in ("sum", "copy", "triad"))
     names = [[l["name"] for l in levels]; "memory"]
-    return Dict{String,Any}(n => Dict{String,Any}(k => result[k][n] for k in keys(result))
+    return Dict{String,Any}(n => Dict{String,Any}(k => by_kind[k][n] for k in keys(by_kind))
                             for n in names)
 end
 
@@ -303,6 +475,14 @@ function calibrate(; callers=[1], quick::Bool=false)
     fma = Dict{String,Any}(
         "Float64" => fma_calibration(Float64; widths=(2, 4, 8), chains, callers, vector_fmas),
         "Float32" => fma_calibration(Float32; widths=(4, 8, 16), chains, callers, vector_fmas))
+    split_complex = Dict{String,Any}()
+    loads = Dict{String,Any}()
+    for (name, T) in (("Float64", Float64), ("Float32", Float32))
+        W = fma[name]["best_width"]
+        split_complex[name] = split_calibration(T, W; chains=quick ? (1:2:9) : (1:16),
+                                                vector_fmas)
+        loads[name] = load_calibration(T, W, fma[name]["peak_gflops"])
+    end
     last = isempty(levels) ? 32 * 2^20 : levels[end]["bytes"]
     max_bytes = quick ? max(8 * last, 32 * 2^20) : max(8 * last, 256 * 2^20)
     step = quick ? 2.0 : sqrt(2.0)
@@ -315,8 +495,13 @@ function calibrate(; callers=[1], quick::Bool=false)
         bandwidth[string(c)] = sweep
         per_level[string(c)] = level_bandwidth(sweep, levels, c)
     end
+    line = cache_line_bytes()
+    latency = latency_sweep(sizes, line; min_seconds)
     t_empty = empty_call_seconds()
-    return Dict{String,Any}("fma" => fma, "bandwidth" => bandwidth,
+    return Dict{String,Any}("fma" => fma, "split_complex" => split_complex,
+                            "loads" => loads, "latency" => latency,
+                            "level_latency_ns" => level_values(latency, levels, 1),
+                            "bandwidth" => bandwidth,
                             "level_bandwidth" => per_level, "levels" => levels,
                             "cache_line" => cache_line_bytes(),
                             "empty_call_seconds" => t_empty,

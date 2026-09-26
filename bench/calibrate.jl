@@ -1,14 +1,14 @@
 # Machine calibration (implementation plan, section 1.2): FMA throughput and
-# latency for independent chains of `fma` on `Vec{W,T}`, and the bandwidth per
-# cache level for a read-only sum, a copy and a triad, with one caller and with
-# every caller count up to the number of Julia threads. Writes a calibration
-# record, whose header holds the calibration and which has no rows.
+# latency for independent chains of `fma` on `Vec{W,T}`, the split complex
+# multiply-add, vector loads per FMA slot, the bandwidth per cache level for a
+# read-only sum, a copy and a triad, with one caller and with every caller
+# count up to the number of Julia threads, and the load latency per level.
+# Writes a calibration record, whose header holds the calibration and which has
+# no rows.
 #
 # Usage: julia --project=bench -t <threads> bench/calibrate.jl [--quick] [--out=dir]
 #
-# Start Julia with as many threads as the measured core class has cores. The
-# load latency by pointer chase and the split complex multiply-add sequence are
-# added in stage 1.
+# Start Julia with as many threads as the measured core class has cores.
 
 include("harness.jl")
 
@@ -31,9 +31,18 @@ function main(args)
                 "$(f["best_width"]), $(f["chains_needed"]) chains needed, FMA latency ",
                 "$(round(f["latency_ns"]; digits=2)) ns")
     end
-    for c in callers, (level, kinds) in sort!(collect(cal["level_bandwidth"][string(c)]))
+    for T in ("Float64", "Float32")
+        sc = cal["split_complex"][T]
+        ld = cal["loads"][T]
+        println("$T split complex: peak $(round(sc["peak_gflops"]; digits=1)) GFLOP/s, ",
+                "$(sc["chains_needed"]) chains needed; ",
+                "$(round(ld["loads_per_fma"]; digits=2)) vector loads per FMA slot")
+    end
+    println("load latency: ", join(["$l $(round(v; digits=1)) ns"
+                                    for (l, v) in sort!(collect(cal["level_latency_ns"]); by=first)], ", "))
+    for c in callers, (level, kinds) in sort!(collect(cal["level_bandwidth"][string(c)]); by=first)
         println("$c caller(s), $level: ",
-                join(["$k $(round(v; digits=1)) GB/s" for (k, v) in sort!(collect(kinds))], ", "))
+                join(["$k $(round(v; digits=1)) GB/s" for (k, v) in sort!(collect(kinds); by=first)], ", "))
     end
     println("t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, power mode $(cal["power_mode"])")
     println("record: ", path)
