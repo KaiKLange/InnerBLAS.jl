@@ -1,0 +1,134 @@
+\chapter{Measuring performance}
+\label{ch:measurement}
+
+The models of \cref{ch:machine,ch:roofline} bound performance in terms of
+machine parameters. This chapter explains how to measure those parameters,
+time a kernel and compare its performance with the bounds.
+
+\section{Calibration}
+\label{sec:calibration}
+
+\paragraph{Arithmetic.} Run $c$ independent chains of vector FMAs on values held
+in registers, for $c = 1, 2, \dots, 32$, and measure the number of FMAs per
+cycle. By \eqref{eq:chains} the result is $c/L$ for small $c$ and saturates at
+$P$. The slope of the first part gives the latency $L$, the plateau gives the
+throughput $P$ and hence the peak $\pi$, and the knee at $c = PL$ gives the
+number of accumulators needed to reach FMA throughput
+(\cref{fig:calibration}). Loads can lower this requirement in an actual
+reduction (\cref{eq:fma-rate}). Exclude cases that spill registers and inspect
+the generated code to check that the intended chains remain independent.
+A single chain ($c = 1$) measures the latency directly.
+
+\begin{figure}[h]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.62\textwidth,height=5cm,
+        xmin=0,xmax=32,ymin=0,ymax=4.6,
+        xlabel={independent chains $c$},ylabel={vector FMAs per cycle},
+        xtick={0,4,8,12,16,20,24,28,32},ytick={0,1,2,3,4},
+        grid=major,grid style={gray!20}]
+      \addplot[very thick,blue!70!black,domain=0:32,samples=129] {min(4, x/4)};
+      \draw[dashed] (axis cs:16,0) -- (axis cs:16,4);
+      \node[anchor=west,font=\small] at (axis cs:16.5,1.2) {$c = PL = 16$};
+      \node[anchor=south,font=\small] at (axis cs:25,4) {$P = 4$};
+      \node[anchor=west,font=\small,rotate=33] at (axis cs:3,1.0) {slope $1/L$};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{The model \eqref{eq:chains} for $P = 4$ and $L = 4$. A calibration
+  measures this curve and reads off $L$, $P$ and $PL$.}
+  \label{fig:calibration}
+\end{figure}
+
+\paragraph{Bandwidth.} Stream through a buffer with a read-only sum, a copy and
+a triad ($a_i = b_i + \sigma c_i$), for buffer sizes from a few KB to hundreds of
+MB. The measured bandwidth forms plateaus, one per level of the hierarchy, and
+the steps between them mark the capacities that one thread can use. Repeating
+the sweep with several threads, each on its own buffer, gives the bandwidth
+and capacity available to each caller when the others are active.
+
+\paragraph{Latency.} Follow a chain of pointers through a buffer, where each
+element holds the index of the next. If the chain visits the elements in the
+order of a random cyclic permutation, each load depends on the previous one and
+the prefetchers cannot predict the next address, so the time per step is the
+load latency of the level that holds the buffer. The permutation must be a
+single cycle so that the chain visits every element before it repeats.
+
+A calibration runs before and after each set of measurements. If the two
+disagree by more than a few percent, something disturbed the run, such as
+thermal limiting or another process. The run is marked as disturbed, and its
+measurements cannot support a performance claim.
+
+\section{Timing a kernel}
+
+\paragraph{Noise.} Interrupts and competing processes can delay a call.
+Clock frequency and cache state also vary between samples. For a warm-cache
+case under stable conditions, report the \emph{minimum} over many samples as
+an estimate of the undisturbed time. For a cold-cache case, report the
+\emph{median}: variation in memory access time is part of the workload.
+Retain the timing distribution so that either summary can be assessed.
+
+\paragraph{Evaluations per sample.} Short calls are timed in groups: a sample
+runs the call several times and divides the time. For a kernel that writes an
+operand it also reads, the repeated calls change the data. Repeated
+\code{axpy!} with $y \leftarrow \alpha x + y$ gives $y_0 + r\alpha x$ after $r$
+calls, which can grow until it overflows. Repeated \code{scal!} with $\alpha = 1/2$
+gives $2^{-r}x$, which becomes subnormal after about a thousand calls in
+\code{Float64}, and subnormal arithmetic is slow on some processors. Such a
+kernel is timed either with one call per sample and the operands restored
+between samples, or with a batch of independent copies of the operands, one call
+per copy. With Chairmarks, both policies set \code{evals} to one: setup runs once
+per sample, so repeating an entire batch would reuse changed operands.
+
+\paragraph{Warm and cold caches.} A warm case reuses the same operands, which
+stay in cache. A cold case cycles through a ring of copies of the operands
+whose total size is several times the last cache level, so each call finds its
+operands in memory. Both are relevant: a kernel called in a loop on the same
+small data runs warm, and a kernel that sweeps over a large data set runs cold.
+
+\section{Interpreting the timing}
+
+Each case has a nominal flop count $F$ and useful bytes $Q$
+(\cref{ch:roofline}), and a roofline time $t_{\mathrm{roof}}$ from
+\eqref{eq:roofline} with the bandwidth of the level that holds its operands.
+\begin{itemize}
+  \item If $t_{\mathrm{roof}} < t_{\min}$, the case is \emph{latency-bound}, and
+    it is reported as time per call.
+  \item Otherwise, if $I > I^*$, it is \emph{compute-bound}, and it is reported
+    as a fraction of $\pi$.
+  \item Otherwise it is \emph{bandwidth-bound}, and it is reported as a fraction
+    of the bandwidth.
+\end{itemize}
+Report a comparison with another library beside the roofline fraction. The
+model estimates the remaining room for improvement; the comparison shows what
+another implementation achieves on the same case.
+
+Useful bytes are a lower bound on the actual traffic. Strided access
+\eqref{eq:stride-waste}, packing, and the repeated reading of $C$ in a blocked
+product (\cref{sec:five-loops}) add to it. A traffic model that counts these
+effects explains the distance between a measured bandwidth-bound case and its
+roofline.
+
+\section{Concurrent callers}
+
+When several threads call InnerBLAS at once, they compete for shared caches
+and memory bandwidth. A measurement with $c$ callers reports the aggregate
+rate and the rate per caller relative to one caller alone. A falling rate per
+caller can indicate a shared-resource limit. Compare it with calibration at
+the same concurrency, and account for scheduling and frequency changes before
+attributing the loss to bandwidth or cache capacity.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:scal-subnormal}
+  After how many calls of \code{scal!} with $\alpha = 1/2$ does an entry
+  $x_i = 1$ become subnormal in \code{Float64}? When does it become zero?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:ring-size}
+  A cold case for \code{gemv!} with a $512\times 512$ \code{Float64} matrix
+  runs on a machine whose last cache level holds 12 MB. How many copies of the
+  matrix must the ring hold so that its total size is four times the cache?
+\end{exercise}

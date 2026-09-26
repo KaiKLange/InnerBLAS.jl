@@ -1,0 +1,339 @@
+\chapter{The operations}
+\label{ch:operations}
+
+This chapter defines the operations covered by the InnerBLAS design, their
+memory layouts and their BLAS conventions. BLAS groups operations by their
+operands: level 1 operates on vectors, level 2 on a matrix and vectors, and
+level 3 on matrices.
+
+\section{Scalars, vectors and matrices}
+
+The element type $T$ of a kernel is a real type ($\F \subset \R$) or a complex
+type whose real and imaginary parts are floating-point numbers of the same real
+type. The four standard types are \code{Float32}, \code{Float64},
+\code{ComplexF32} and \code{ComplexF64}. Chapter~\ref{ch:floating-point}
+describes the numbers in these types.
+
+For a complex number $z = a + \mathrm{i} b$ we write $\bar z = a - \mathrm{i}b$
+for the conjugate, $\re z = a$, $\im z = b$, and $\abs{z} = \sqrt{a^2+b^2}$ for
+the modulus. For a matrix $A$, $A^\T$ is the transpose, $\bar A$ the elementwise
+conjugate and $A^\Hm = \bar A^\T$ the conjugate transpose. For real matrices
+$A^\Hm = A^\T$. The absolute value of a matrix or vector is taken elementwise:
+$\abs{A}_{ij} = \abs{a_{ij}}$. Inequalities between matrices or vectors, such as
+$\abs{A} \le \abs{B}$, hold elementwise.
+
+\section{Storage in memory}
+\label{sec:storage}
+
+Memory is a sequence of bytes with consecutive addresses. An element of type
+$T$ occupies $s = \code{sizeof}(T)$ bytes: 4 for \code{Float32}, 8 for
+\code{Float64} and \code{ComplexF32}, 16 for \code{ComplexF64}.
+
+\paragraph{Vectors.} A vector $x$ of length $n$ with \emph{stride} $\sigma$ and
+first element at address $p$ stores $x_i$ at address
+\begin{equation}
+  p + (i-1)\,\sigma\, s, \qquad i = 1,\dots,n.
+  \label{eq:vector-address}
+\end{equation}
+A stride of 1 means that the elements are adjacent: the vector is
+\emph{contiguous}, or has \emph{unit stride}. The stride is counted in elements.
+A view of every second element of an array has stride 2, and a reversed view has
+stride $-1$.
+
+\paragraph{Matrices.} Julia and the BLAS store matrices in
+\emph{column-major} order: the elements of a column are adjacent, and the
+columns follow each other. A general strided matrix has two strides $\sigma_1$
+(between rows) and $\sigma_2$ (between columns), and stores $a_{ij}$ at address
+\begin{equation}
+  p + \bigl((i-1)\,\sigma_1 + (j-1)\,\sigma_2\bigr)\, s.
+  \label{eq:matrix-address}
+\end{equation}
+A matrix with $\sigma_1 = 1$ is the BLAS case: its column stride
+$\sigma_2$ is called the \emph{leading dimension} and written $\mathrm{ld}A$.
+An $m\times n$ submatrix of a larger $M\times N$ matrix, such as the view
+\code{@view A[r, :]} for a contiguous range of rows $r$, has $\sigma_1 = 1$ and $\mathrm{ld}A = M
+\ge m$. \Cref{fig:column-major} shows the layout.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=0.55, every node/.style={font=\scriptsize}]
+    % Parent matrix 6 x 5, view of rows 2..4, cols 2..4.
+    \foreach \j in {0,...,4} {
+      \foreach \i in {0,...,5} {
+        \draw[gray!60] (\j,-\i) rectangle ++(1,-1);
+      }
+    }
+    \fill[blue!15] (1,-1) rectangle (4,-4);
+    \draw[thick,blue!70!black] (1,-1) rectangle (4,-4);
+    \foreach \j in {1,2,3} {
+      \foreach \i in {1,2,3} {
+        \pgfmathtruncatemacro{\ii}{\i}
+        \pgfmathtruncatemacro{\jj}{\j}
+        \node at (\j+0.5,-\i-0.5) {$a_{\ii\jj}$};
+      }
+    }
+    \node[anchor=east] at (-0.2,-3) {$M = 6$ rows};
+    \node[anchor=south] at (2.5,0.1) {parent array, column-major};
+    % Memory line: the first four columns of the parent, 24 elements.
+    \begin{scope}[shift={(6.5,-2.5)}]
+      \foreach \k in {0,...,23} {
+        \pgfmathtruncatemacro{\col}{int(\k/6)}
+        \pgfmathtruncatemacro{\row}{mod(\k,6)}
+        \ifnum\col>0 \ifnum\row>0 \ifnum\row<4
+          \fill[blue!15] (\k*0.45,0) rectangle ++(0.45,1);
+        \fi\fi\fi
+        \draw[gray!60] (\k*0.45,0) rectangle ++(0.45,1);
+      }
+      \foreach \c in {0,...,3} {
+        \draw[thick] (\c*6*0.45,-0.15) -- (\c*6*0.45,1.15);
+        \pgfmathtruncatemacro{\cc}{\c+1}
+        \node[font=\scriptsize,anchor=south] at (\c*6*0.45+1.35,1.05)
+          {column \cc};
+      }
+      \draw[-{Latex}] (7*0.45+0.22,-0.2) to[bend right=25]
+        node[below,font=\scriptsize] {$\mathrm{ld}A = 6$ elements}
+        (13*0.45+0.22,-0.2);
+      \node[anchor=south,font=\small] at (5.4,1.9)
+        {memory, addresses increase to the right};
+      \node[anchor=north,font=\scriptsize] at (5.4,-1.5)
+        {view: $3\times 3$, $\sigma_1 = 1$, $\sigma_2 = 6$};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{A $3\times 3$ view (shaded) of a $6\times 5$ column-major array. The
+  three elements of a column of the view are adjacent in memory. The next column
+  of the view starts $\mathrm{ld}A = 6$ elements later.}
+  \label{fig:column-major}
+\end{figure}
+
+A matrix view can also have $\sigma_1 \ne 1$, for example a view that takes
+every second row. Such a matrix is strided but is not a BLAS matrix. InnerBLAS
+accepts it through the strided path (\cref{sec:dispatch}).
+
+\paragraph{Complex numbers} are stored \emph{interleaved}: the real part of
+$z_i$ is followed by its imaginary part, and then by the real part of
+$z_{i+1}$. \Cref{sec:complex-kernels} shows how vector kernels separate the two
+parts.
+
+\section{Transposes and conjugates}
+\label{sec:op}
+
+Many operations take a matrix together with a flag that selects
+\[
+  \op(A) \in \{A,\ A^\T,\ A^\Hm\},
+\]
+and some also allow $\bar A$. No data is moved: a kernel for $A^\T x$ reads the
+stored $A$ along its columns instead of its rows. The flag therefore selects a
+different loop order, and \cref{ch:level2,ch:gemm} show that the best loop order
+for $A x$ and for $A^\T x$ are different. For real types the conjugated variants
+are equal to the plain ones.
+
+\section{The operations}
+
+\Cref{tab:level1,tab:level2,tab:level3} list the operations. In the tables, $x$
+and $y$ are vectors of length $n$ (or $m$), $A$ is $m\times n$ unless stated,
+$\alpha,\beta$ have the element type $T$ except for the real scalars in
+Hermitian updates, and $T_\triangle$ is a triangular matrix.
+
+\begin{table}[t]
+  \centering
+  \caption{Level 1 operations. Flop counts are for real types; see
+  \cref{sec:flops} for complex types.}
+  \label{tab:level1}
+  \begin{tabular}{lll}
+    \toprule
+    Name & Operation & Real flops \\
+    \midrule
+    \code{dotu} & $x^\T y = \sum_i x_i y_i$ & $2n$ \\
+    \code{dot}, \code{dotc} & $x^\Hm y = \sum_i \bar x_i y_i$ & $2n$ \\
+    \code{axpy!} & $y \leftarrow \alpha x + y$ & $2n$ \\
+    \code{axpby!} & $y \leftarrow \alpha x + \beta y$ & $3n$ \\
+    \code{scal!} & $x \leftarrow \alpha x$ & $n$ \\
+    \code{copy!}, \code{swap!} & $y \leftarrow x$; $x \leftrightarrow y$ & 0 \\
+    \code{nrm2} & $\norm{x}_2 = \bigl(\sum_i \abs{x_i}^2\bigr)^{1/2}$ & $2n$ \\
+    \code{asum} & $\sum_i \bigl(\abs{\re x_i} + \abs{\im x_i}\bigr)$ & $n$ \\
+    \code{iamax} & first $i$ with the largest $\abs{\re x_i} + \abs{\im x_i}$ &
+      0 \\
+    \code{rot!} & $\begin{bmatrix} x_i \\ y_i\end{bmatrix} \leftarrow
+      \begin{bmatrix} c & s \\ -\bar s & c\end{bmatrix}
+      \begin{bmatrix} x_i \\ y_i\end{bmatrix}$ & $6n$ \\
+    \code{rotg} & $c, s, r$ with
+      $\begin{bmatrix} c & s \\ -\bar s & c\end{bmatrix}
+      \begin{bmatrix} a \\ b\end{bmatrix} = \begin{bmatrix} r \\ 0\end{bmatrix}$
+      & $O(1)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Level 2 operations.}
+  \label{tab:level2}
+  \begin{tabular}{lll}
+    \toprule
+    Name & Operation & Real flops \\
+    \midrule
+    \code{gemv!} & $y \leftarrow \alpha \op(A) x + \beta y$ & $2mn$ \\
+    \code{ger!}, \code{geru!}, \code{gerc!} & $A \leftarrow \alpha x y^\T + A$ or
+      $\alpha x y^\Hm + A$ & $2mn$ \\
+    \code{trmv!} & $x \leftarrow \op(T_\triangle) x$, $T_\triangle$ is $n\times n$
+      & $n^2$ \\
+    \code{trsv!} & $x \leftarrow \op(T_\triangle)^{-1} x$ & $n^2$ \\
+    \code{symv!}, \code{hemv!} & $y \leftarrow \alpha A x + \beta y$,
+      $A = A^\T$ or $A = A^\Hm$ & $2n^2$ \\
+    \code{syr!}, \code{her!} & $A \leftarrow \alpha x x^\T + A$ or
+      $\alpha x x^\Hm + A$ & $n^2$ \\
+    \code{syr2!}, \code{her2!} & $A \leftarrow \alpha x y^\T + \alpha y x^\T + A$
+      (and Hermitian form) & $2n^2$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Level 3 operations. $C$ is $m\times n$, $\op(A)$ is $m\times k$ and
+  $\op(B)$ is $k\times n$.}
+  \label{tab:level3}
+  \begin{tabular}{lll}
+    \toprule
+    Name & Operation & Real flops \\
+    \midrule
+    \code{gemm!} & $C \leftarrow \alpha \op(A)\op(B) + \beta C$ & $2mnk$ \\
+    \code{syrk!}, \code{herk!} & $C \leftarrow \alpha A A^\T + \beta C$ or
+      $\alpha A A^\Hm + \beta C$, one triangle of $C$ & $n^2 k$ \\
+    \code{trsm!} & $B \leftarrow \alpha \op(T_\triangle)^{-1} B$ & $m^2 n$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Hermitian operations read only one stored triangle and treat the diagonal as
+real. The scalar $\alpha$ is real in \code{her!}, and both $\alpha$ and $\beta$
+are real in \code{herk!}. These restrictions keep the updated matrix Hermitian.
+For \code{her2!}, $\alpha$ may be complex and the update is
+\[
+  A \leftarrow \alpha xy^\Hm + \bar\alpha yx^\Hm + A.
+\]
+The stored diagonal of a Hermitian update is real.
+
+In \code{rot!} the cosine $c$ is real and the sine $s$ has
+type $T$; for real types $\bar s = s$ and the matrix is a rotation of the plane.
+
+\section{The \texorpdfstring{$\alpha$, $\beta$}{alpha, beta} convention}
+\label{sec:alpha-beta}
+
+Products update their output: $C \leftarrow \alpha\,\op(A)\op(B) + \beta C$.
+The scalars make one kernel serve several uses. With $\alpha = 1, \beta = 0$ it
+computes a plain product, with $\beta = 1$ it accumulates into $C$, and with
+$\alpha = -1, \beta = 1$ it subtracts, as a blocked triangular solve needs.
+
+The BLAS gives $\beta = 0$ a special meaning: the output is \emph{written but
+not read}. The value that is stored is $\alpha\op(A)\op(B)$, whatever the old
+contents of $C$ were. The literal formula $0\cdot c_{ij}$ would not give this
+result when $c_{ij}$ is not finite, because in floating-point arithmetic
+$0\cdot\mathrm{NaN} = \mathrm{NaN}$ and $0\cdot\infty = \mathrm{NaN}$
+(\cref{sec:special-values}). The rule lets a caller pass newly allocated,
+uninitialized memory as the output. A kernel must therefore test $\beta = 0$ and
+take a separate path that never loads $C$.
+
+The same idea gives the \emph{quick paths} of the reference BLAS:
+\begin{itemize}
+  \item If the output is empty ($m = 0$ or $n = 0$), nothing is read or written.
+  \item If $\alpha = 0$ or the inner dimension $k$ is zero, the result is
+    $\beta C$: $C$ is filled with zeros if $\beta = 0$, left unchanged if
+    $\beta = 1$, and scaled otherwise. $A$ and $B$ are not read, so NaN values
+    in them do not reach $C$.
+\end{itemize}
+The quick paths are part of the definition of the operation, not an
+optimization. A test fills every operand that a quick path must not read with
+NaN and checks the output exactly.
+
+\paragraph{Types of the scalars.} The BLAS takes $\alpha$ and $\beta$ in the
+element type. InnerBLAS accepts any number and converts it once, when the
+kernel is called, for the type $T$ in which the kernel computes, the promotion
+of the element types of its arrays: a real scalar to the real type of $T$ and a
+complex scalar to $T$. A real scalar therefore stays real, and a complex kernel
+omits the products with its zero imaginary part; this is what gives the smaller
+factor $K = \sqrt2$ of \cref{thm:complex-product-bound} for real scalars. The
+kernel computes with the converted value, so a \code{Float64} scalar passed
+with \code{Float32} data is rounded to \code{Float32} once, and the quick path
+for $\alpha = 0$ tests the converted value. A complex scalar with a nonzero
+imaginary part cannot be used with real data and raises an error.
+
+\section{Aliasing}
+\label{sec:aliasing}
+
+Two arguments \emph{alias} when they share memory. Kernels assume that an
+output does not alias any input. The reason is that a kernel overwrites its
+output while it still needs its inputs.
+
+\begin{example}
+Let $y = A x$ be computed row by row with $y$ and $x$ the same vector. The first
+step stores $y_1 = \sum_j a_{1j} x_j$, which overwrites $x_1$. The second step
+computes $y_2 = \sum_j a_{2j} x_j$ with the new value of $x_1$, which is wrong.
+An implementation that computes the rows in another order is wrong in a
+different way, so the result of an aliased call depends on the implementation.
+\end{example}
+
+The BLAS does not check for aliasing, because a check costs time on every call
+and cannot detect every overlap of general strided views. InnerBLAS follows the
+same rule. A kernel that supports aliasing, such as an in-place scaling, says so
+in its documentation.
+
+\section{Counting flops}
+\label{sec:flops}
+
+A \emph{flop} is one real floating-point addition, subtraction, multiplication
+or division. A fused multiply-add (\cref{sec:fma}) counts as two flops, because
+it does the work of a multiplication and an addition. Speeds are stated in flops
+per second, and the count used is the \emph{nominal} count of the operation, not
+the number of instructions a particular implementation executes. With nominal
+counts, the speeds of two implementations compare directly.
+
+The inner step of a real product is a multiply-add, $c \leftarrow c + a b$: two
+flops. A complex multiply-add expands into real operations as
+\[
+  (c_r + \mathrm{i}c_i) + (a_r + \mathrm{i}a_i)(b_r + \mathrm{i}b_i)
+  = (c_r + a_r b_r - a_i b_i) + \mathrm{i}\,(c_i + a_r b_i + a_i b_r),
+\]
+which is four real multiplications and four real additions: eight flops.
+Thus multiply-add dominated products have four times the leading real flop
+count: a real \code{gemm} costs $2mnk$ flops and a complex one $8mnk$.
+Other operations need separate counts. Multiplication by a complex scalar
+uses four multiplications and two additions, so complex \code{scal!} costs
+$6n$ flops; multiplication of complex data by a real scalar costs $2n$.
+A complex squared norm also costs about $4n$ flops, from its $2n$ real
+components, before scaling and the final square root.
+
+The flop count of a triangular operation is half that of the full one:
+$\code{trsv!}$ on an $n\times n$ matrix performs about $n^2/2$ multiply-adds,
+which is $n^2$ flops (\cref{ex:trsv-flops}).
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:view-strides}
+  A \code{Float64} array has size $100\times 50$. Give the strides
+  $(\sigma_1, \sigma_2)$, in elements, of \code{@view A[3:2:21, 5:10]} and
+  \code{transpose(A)}, and say which of them is a BLAS matrix.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:gemv-empty}
+  Let $A$ be $0\times n$ and $y$ of length $n$. What is
+  $\alpha A^\T x + \beta y$? Explain why an implementation that returns early
+  whenever a dimension of $A$ is zero is wrong for this operation.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:trsv-flops}
+  Show that forward substitution for $L x = b$ with an $n\times n$ lower
+  triangular $L$ with nonunit diagonal uses $n(n-1)/2$ multiplications,
+  $n(n-1)/2$ subtractions and $n$ divisions, so about $n^2$ flops.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:complex-flops}
+  How many real flops does \code{dotc} on complex vectors of length $n$ take?
+  How many does \code{nrm2} take on a complex vector, and why is it not four
+  times the real count?
+\end{exercise}

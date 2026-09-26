@@ -1,0 +1,176 @@
+\chapter{Testing kernels}
+\label{ch:testing}
+
+A test of a numerical kernel has two jobs: accept every result that a correct
+kernel can produce, and reject the results of likely defects. This chapter
+turns the error bounds of \cref{ch:error-analysis} into test criteria and
+explains how test inputs are chosen.
+
+\section{Accuracy checks}
+
+\paragraph{The criterion.} For a product or reduction, the test compares the
+computed $\hat C$ with the exact $C$ elementwise:
+\begin{equation}
+  \abs{\hat c_{ij} - c_{ij}} \le K\gamma_D\,S_{ij} + \mu\,\etamin,
+  \qquad S = \abs\alpha\abs{\op(A)}\abs{\op(B)} + \abs\beta\abs{C_0},
+  \label{eq:test-criterion}
+\end{equation}
+with $K = 1$ for real types and $K = \sqrt2$ or $2$ for complex types
+(\cref{thm:product-bound,thm:complex-product-bound}). The underflow term
+$\mu\etamin$ is counted for the kernel by \cref{prop:underflow}: $\mu = \abs\alpha
+k + 2$ for a real product that applies $\alpha$ after the accumulation
+\eqref{eq:product-bound-underflow}, and other values for blocked and complex
+kernels (\cref{sec:underflow-bounds}). The test utilities evaluate the
+underflow term in the form $\tfrac12(1+\gamma_D)\,\mu\etamin$ of
+\cref{prop:underflow}, which is at most $\mu\etamin$ when $D\urd\le1/2$.
+$D$ is the rounding depth of the kernel
+under test, computed from its parameters and dimensions by a function supplied
+with the kernel, as in \eqref{eq:dot-depth} and \eqref{eq:gemm-depth}. The
+test reports the largest
+ratio of error to bound, which shows how close a correct kernel comes to its
+bound and how much room a defect has to hide.
+
+\paragraph{The exact result.} $C$ and $S$ are computed in higher precision:
+\code{Float64} for \code{Float32} data, and \code{BigFloat} for \code{Float64}
+data, by running the reference implementation of the kernel, plain loops with
+a fixed evaluation, on operands converted to that type. The reference must be
+accurate enough that its own error is negligible beside the bound. A \code{Float64} computation of a \code{Float32} problem has
+an error bound $2^{29}$ times smaller than the one being tested. $S$ must also
+be computed in higher precision: computed in $T$, it can overflow, which makes
+the bound infinite and accepts any result, or underflow to zero, which rejects
+correct results.
+
+\paragraph{Library comparison.} Each kernel is also compared with
+\code{LinearAlgebra.BLAS} or \code{LinearAlgebra.LAPACK}. That result is not
+exact: it has an error bound $K\gamma_{D'}S$ of its own, where $D'$ is the
+depth of the library's kernel, which is unknown. The two results can then
+differ by up to $K(\gamma_D + \gamma_{D'})S$ plus the underflow terms, and the
+tolerance must allow it. For a classical real product accumulated in the
+input precision, with scaling and a final addition, $D'=k+2$ is a conservative
+choice. For the complex one-accumulator chain of \cref{rem:complex-depth},
+allow two more real rounding levels for complex scaling and one for the final
+addition: $D'=2k+3$, with $K=2$. These bounds assume the corresponding classical
+evaluation forms; they are not guarantees for an arbitrary library algorithm.
+The benchmark adapter documents its backend's arithmetic and bound. Without
+a justified bound, the comparison is diagnostic. Use inputs with no underflow
+or overflow, and retain the higher-precision check as the primary test.
+
+\paragraph{Why not compare bits?} A reference library uses a different order of
+summation, so its result differs from a correct InnerBLAS result in the last
+bits. Bitwise comparison is used only where the result is exactly defined: for
+the quick paths, for \code{iamax}, for elementwise kernels against the
+reference implementation, whose evaluation is fixed with explicit \code{fma} or
+explicitly unfused operations, and for repeated calls of the same kernel.
+
+\paragraph{Large problems.} As $D\urd$ grows, $\gamma_D$ grows faster than the
+actual errors (\cref{sec:probabilistic}), and for $D\urd\ge1$ it is undefined.
+Tests normally use sizes with $D\urd\le 1/10$. The deterministic bound remains
+the criterion at every size: a case with $D\urd > 1/10$ is flagged as loose,
+because the bound then detects only gross errors, and a case with $D\urd\ge1$
+as inconclusive, because the stated bound is undefined. The probabilistic bound of
+\cref{thm:probabilistic} is reported beside it as a diagnostic; random inputs
+alone do not justify its assumptions. Smaller cases with useful bounds remain
+necessary.
+
+\paragraph{Checking a projection.} Checking every element of a large product in
+\code{BigFloat} costs $O(mnk)$ operations in slow arithmetic. A cheaper check
+multiplies by a random vector $x$ and compares $\hat Cx$ with
+$\alpha\op(A)(\op(B)x) + \beta C_0x$, computed in higher precision in $O(mk +
+kn + mn)$ operations. If every element satisfies \eqref{eq:test-criterion}, then
+\[
+  \abs{\hat Cx - Cx} \le \abs{\hat C - C}\,\abs x
+  \le K\gamma_D\,S\abs x + \mu\,\etamin\,\sum_j\abs{x_j}\,\mathbf 1,
+\]
+which the test evaluates. Conversely, an error matrix $E = \hat C - C$ that is
+not zero gives $Ex = 0$ only for $x$ in a subspace of lower dimension, which a
+random $x$ with a continuous distribution avoids with probability 1. This is
+the idea of Freivalds' algorithm \cite{freivalds1977}. The check detects a
+large error reliably; an error close to the bound can cancel in $Ex$, so the
+check complements, not replaces, the elementwise checks on smaller sizes.
+
+\paragraph{Triangular solves.} For real arithmetic without underflow, check
+$\abs{b - L\hat x}\le\gamma_d\abs L\abs{\hat x}$ in higher precision, with $d$
+derived for the evaluation order (\cref{thm:trsv-backward}). Complex arithmetic
+and underflow use the local residual bounds of \cref{sec:trsv-error}, including
+the error of the chosen division algorithm. Compare solutions with another
+library only for well-conditioned matrices.
+
+\paragraph{Floating-point environment.} Tests establish round-to-nearest,
+ties-to-even and gradual underflow on every calling thread. These are
+preconditions of the accuracy bounds and reproducibility checks
+(\cref{ch:reproducibility}); kernels do not change the thread's environment.
+Both settings are per-thread hardware state. Flush-to-zero is set by
+\code{set\_zero\_subnormals}, and the rounding mode, which Julia's public
+interface does not change for \code{Float32} and \code{Float64}, can still be
+changed through \code{Base.Rounding.setrounding\_raw}. The tests assert
+\code{get\_zero\_subnormals() == false} and \code{rounding(T) == RoundNearest}
+for both types on every thread first.
+
+\section{Choosing sizes}
+\label{sec:test-sizes}
+
+A kernel with vector width $W$ and unroll width $U$ runs different code for
+different values of $q = \floor{n/(UW)}$ and $r = n\bmod UW$
+(\cref{sec:streaming}). Most defects are in the parts selected by $r$, in the
+transitions between parts, or in state carried from one main iteration to the
+next. The sizes $n = 0, 1, \dots, 3UW$ run every remainder $r$ with no main
+iteration ($q = 0$), with exactly one ($q = 1$), and with more than one
+($q = 2$). Size 0 checks that nothing is read or written. For matrix kernels
+the same applies to each dimension that is split into tiles: every edge size of
+the register tile, every $\kc$ from 1 to three times the unroll width of the $p$
+loop, and sizes that cross the cache block boundaries. Larger random sizes
+cover the rest.
+
+\section{Layouts and variants}
+
+Every kernel is tested with contiguous arrays, with non-unit strides, with
+views offset by one element so that the data does not start on an aligned
+address, and with every transpose and conjugation variant. The fast path, the
+strided path and the generic path (\cref{sec:dispatch}) are each reached by at
+least one case.
+
+\section{Exact checks}
+
+Some properties are exact and are checked exactly.
+\begin{itemize}
+  \item \textbf{$\beta = 0$.} The output is filled with NaN before the call. Any
+    NaN in the result shows that the kernel read the output.
+  \item \textbf{Quick paths.} With $\alpha = 0$ the inputs are filled with NaN;
+    with $k = 0$ they are empty. The result must be $\beta C_0$, computed with
+    the same rule, and $C$ must be zero-filled without being read if $\beta = 0$.
+  \item \textbf{Exceptional values.} Inputs contain $\pm\infty$ and NaN at chosen
+    positions. Each output element must be NaN where the reference gives NaN
+    and $\pm\infty$ with the same sign where the reference gives $\pm\infty$. The
+    finite entries are small enough that no order of summation overflows, so
+    the expected class of each element does not depend on the order.
+  \item \textbf{Workspace.} A buffer of exactly the required length, at every
+    byte offset from 0 to $a-1$ inside a larger allocation, gives identical
+    results. A buffer one byte shorter raises an error and leaves the output
+    unchanged. The bytes around the workspace hold a guard pattern that must be
+    unchanged after the call.
+  \item \textbf{Reproducibility and concurrency.} A repeated call gives the same
+    bits, and calls from many concurrent tasks, each with its own output and
+    workspace, give the same bits as a call made alone and leave the shared
+    inputs unchanged (\cref{ch:reproducibility}).
+  \item \textbf{Allocation.} A static check proves that the compiled kernel
+    contains no allocation, for the element types whose arithmetic does not
+    allocate. Arithmetic on \code{BigFloat} allocates in any implementation,
+    so the higher-precision references are excluded from this check.
+\end{itemize}
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:test-sizes}
+  A dot product has $W = 2$ and $U = 16$. How many sizes does the rule of
+  \cref{sec:test-sizes} require? Give a defect that sizes up to $2UW$ would
+  miss but $3UW$ would find.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:reference-precision}
+  Why is a \code{Float64} reference not good enough as the exact result in
+  \eqref{eq:test-criterion} for a \code{Float64} kernel, even if the reference
+  uses a different summation order from the kernel?
+\end{exercise}

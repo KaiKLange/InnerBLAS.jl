@@ -1,0 +1,71 @@
+\chapter{Notation}
+\label{app:notation}
+
+\begin{center}
+\begin{longtable}{p{0.16\textwidth}p{0.56\textwidth}l}
+  \toprule
+  Symbol & Meaning & Defined in \\
+  \midrule
+  \endhead
+  \multicolumn{3}{l}{\emph{Operations and storage}} \\
+  $T$ & element type of a kernel & \cref{ch:operations} \\
+  $s$ & size of one element in bytes & \cref{sec:storage} \\
+  $\sigma, \sigma_1, \sigma_2$ & strides in elements & \cref{sec:storage} \\
+  $\mathrm{ld}A$ & leading dimension (column stride) of $A$ & \cref{sec:storage} \\
+  $\op(A)$ & $A$, $A^\T$ or $A^\Hm$ & \cref{sec:op} \\
+  $\bar z$, $A^\Hm$ & complex conjugate, conjugate transpose & \cref{ch:operations} \\
+  $\abs{A}$ & elementwise absolute value & \cref{ch:operations} \\
+  $\alpha, \beta$ & scalars of a product $\alpha\op(A)\op(B) + \beta C$ &
+    \cref{sec:alpha-beta} \\
+  $m, n, k$ & dimensions: $C$ is $m\times n$, the inner dimension is $k$ &
+    \cref{ch:operations} \\
+  \midrule
+  \multicolumn{3}{l}{\emph{Floating-point arithmetic}} \\
+  $p$ & precision in bits & \cref{ch:floating-point} \\
+  $e_{\min}, e_{\max}$ & exponent range & \cref{ch:floating-point} \\
+  $\urd$ & unit roundoff $2^{-p}$ & \cref{ch:floating-point} \\
+  $\eps$ & machine epsilon $2^{1-p}$, \code{eps(T)} & \cref{ch:floating-point} \\
+  $\etamin$ & smallest positive subnormal number & \cref{ch:floating-point} \\
+  $\fl(\cdot)$ & computed value of an expression & \cref{ch:floating-point} \\
+  $\delta$, $\varepsilon$ & relative rounding errors, $\abs\delta\le\urd$ &
+    \cref{sec:standard-model} \\
+  $\xi$ & absolute rounding error in the subnormal range & \cref{sec:underflow} \\
+  $\gamma_n$ & $n\urd/(1-n\urd)$ & \cref{ch:error-analysis} \\
+  $\theta_n$ & a quantity with $\abs{\theta_n}\le\gamma_n$ & \cref{lem:gamma} \\
+  $\tilde\gamma_n(\lambda)$ & probabilistic counterpart of $\gamma_n$ &
+    \cref{thm:probabilistic} \\
+  $d_i$, $D$ & rounding depth of a term, of a computation &
+    \cref{sec:rounding-depth} \\
+  $S$ & $\abs\alpha\abs{\op(A)}\abs{\op(B)} + \abs\beta\abs{C_0}$ &
+    \cref{sec:alpha-beta-bound} \\
+  $\mu$ & weight of the underflow term & \cref{sec:underflow-bounds} \\
+  $K$ & 1 for real, $\sqrt2$ or 2 for complex types &
+    \cref{thm:complex-product-bound} \\
+  \midrule
+  \multicolumn{3}{l}{\emph{Machine model}} \\
+  $f$ & clock frequency & \cref{ch:machine} \\
+  $W$ & lanes per vector register & \cref{sec:simd} \\
+  $P$ & number of vector FMA pipelines & \cref{sec:latency-throughput} \\
+  $L$ & FMA latency in cycles & \cref{sec:latency-throughput} \\
+  $R$ & number of vector registers & \cref{sec:registers} \\
+  $N_{\mathrm{ld}}$ & vector loads per cycle & \cref{sec:latency-throughput} \\
+  $r$ & attainable FMAs per cycle, $\le P$ & \cref{sec:latency-throughput} \\
+  $\pi$ & peak arithmetic rate $2WPf$ & \cref{sec:simd} \\
+  $\ell$ & cache line size in bytes & \cref{sec:memory-hierarchy} \\
+  $B$ & bandwidth of a memory level & \cref{ch:roofline} \\
+  $F$, $Q$, $I$ & flops, useful bytes, arithmetic intensity & \cref{ch:roofline} \\
+  $I^*$ & ridge point $\pi/B$ & \cref{ch:roofline} \\
+  $M$ & capacity of a fast memory in words & \cref{sec:io-lower-bound} \\
+  \midrule
+  \multicolumn{3}{l}{\emph{Kernel parameters}} \\
+  $U$ & unroll width (vectors per main-loop iteration) & \cref{sec:streaming} \\
+  $A$ & number of vector accumulators & \cref{sec:level1-reductions} \\
+  $m_b, n_b$ & register or cache block sizes of level 2 kernels &
+    \cref{ch:level2} \\
+  $\mr\times\nr$ & register tile of the matrix multiplication microkernel &
+    \cref{sec:microkernel} \\
+  $\mc, \kc, \nc$ & cache blocks of matrix multiplication & \cref{sec:five-loops} \\
+  $a$ & alignment of a packed buffer in bytes & \cref{sec:workspace} \\
+  \bottomrule
+\end{longtable}
+\end{center}

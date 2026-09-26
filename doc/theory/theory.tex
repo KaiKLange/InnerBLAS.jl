@@ -1,0 +1,127 @@
+% The theory behind InnerBLAS kernels: operations, floating-point error
+% analysis, the machine model, and the design of level 1, 2 and 3 kernels.
+% Build with `latexmk` in this directory; the PDF is written to build/.
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.7cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning,patterns,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% Algorithm line numbers restart in each float; PDF destinations must be unique.
+\makeatletter
+\providecommand{\theHALG@line}{}
+\renewcommand{\theHALG@line}{\thealgorithm.\arabic{ALG@line}}
+\makeatother
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlength{\emergencystretch}{3em}
+
+% Theorem environments.
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{exercise}{Exercise}[chapter]
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\crefname{exercise}{Exercise}{Exercises}
+
+% Notation.
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\fl}{\operatorname{fl}}
+\newcommand{\op}{\operatorname{op}}
+\newcommand{\re}{\operatorname{Re}}
+\newcommand{\im}{\operatorname{Im}}
+\newcommand{\cld}{\operatorname{cld}}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\ceil}[1]{\lceil #1\rceil}
+\newcommand{\floor}[1]{\lfloor #1\rfloor}
+\newcommand{\urd}{\mathbf{u}}
+\newcommand{\eps}{\epsilon}
+\newcommand{\etamin}{\eta}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\Hm}{\mathsf{H}}
+\newcommand{\mr}{m_r}
+\newcommand{\nr}{n_r}
+\newcommand{\mc}{m_c}
+\newcommand{\kc}{k_c}
+\newcommand{\nc}{n_c}
+\newcommand{\code}[1]{\texttt{\upshape #1}}
+
+\title{The Theory of InnerBLAS\\[4pt]
+  \large Dense linear-algebra kernels on one core:\\
+  rounding errors, machine models and blocked algorithms}
+\author{InnerBLAS.jl}
+\date{}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\maketitle
+
+\begin{abstract}
+  This document develops the design and analysis of the planned InnerBLAS.jl
+  kernels. It defines the BLAS operations and their conventions, develops the
+  rounding-error analysis of sums, inner products, matrix products and
+  triangular solves from the axioms of floating-point arithmetic, and derives
+  the error bounds for their tests. It then builds a simple model of
+  one processor core, with pipelined vector units, registers and a cache
+  hierarchy, and uses it to explain the roofline model, the lower bound on data
+  movement for matrix multiplication, and the design of vector, matrix--vector
+  and blocked matrix--matrix kernels. The last chapters cover reproducibility,
+  measurement and testing. The only prerequisites are linear algebra and
+  elementary calculus. The text distinguishes proved bounds, machine models
+  and diagnostic estimates, and states the assumptions under which each applies.
+\end{abstract}
+
+\clearpage
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/introduction}
+\input{chapters/operations}
+\input{chapters/floating_point}
+\input{chapters/error_analysis}
+\input{chapters/machine}
+\input{chapters/roofline}
+\input{chapters/level1}
+\input{chapters/level2}
+\input{chapters/gemm}
+\input{chapters/reproducibility}
+\input{chapters/measurement}
+\input{chapters/testing}
+
+\appendix
+\input{chapters/notation}
+\input{chapters/solutions}
+
+\input{chapters/references}
+
+\end{document}

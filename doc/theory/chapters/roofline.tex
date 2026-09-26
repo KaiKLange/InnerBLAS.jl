@@ -1,0 +1,309 @@
+\chapter{Performance bounds}
+\label{ch:roofline}
+
+This chapter combines the arithmetic rate and the bandwidths of
+\cref{ch:machine} into a bound on the speed of a kernel: the roofline model. It
+then explains why large level 1 and level 2 operations are usually limited
+by bandwidth, and why matrix multiplication can be limited by arithmetic if it is
+organized to reuse data. A lower bound on data movement shows how much reuse is
+possible.
+
+\section{Arithmetic intensity}
+
+\begin{definition}
+  The \emph{useful bytes} $Q$ of an operation are its compulsory traffic: every
+  input element read once, and every output element written once and read once
+  if the operation reads it. The \emph{arithmetic intensity} of the operation is
+  \[
+    I = \frac{F}{Q}\quad\text{flops per byte},
+  \]
+  where $F$ is its nominal flop count (\cref{sec:flops}).
+\end{definition}
+
+The intensity is a property of the operation and its size, not of an
+implementation. An implementation that moves more data than $Q$, for example
+because it reads an operand twice or loads whole cache lines of strided data,
+has a lower \emph{effective} intensity.
+
+\Cref{tab:intensity} lists intensities for real types. For complex products
+such as \code{dot}, \code{gemv!} and \code{gemm!}, the leading flop count is four
+times larger and each element occupies twice as many bytes, so the intensity
+doubles. Other kernels use their own counts (\cref{sec:flops}). For example,
+\code{scal!} with a complex scalar has intensity $6/(2\cdot16)=3/16$ for
+\code{ComplexF64}, three times the \code{Float64} value.
+
+\begin{table}[t]
+  \centering
+  \caption{Nominal flops, useful bytes and arithmetic intensity for real
+  element types of size $s$ bytes. For \code{gemv!} and \code{gemm!} with
+  $\beta\ne0$. The last column is for \code{Float64} ($s = 8$).}
+  \label{tab:intensity}
+  \begin{tabular}{llll}
+    \toprule
+    Operation & $F$ & $Q/s$ & $I$ for $s = 8$ \\
+    \midrule
+    \code{dot} & $2n$ & $2n$ & $1/8$ \\
+    \code{axpy!} & $2n$ & $3n$ & $1/12$ \\
+    \code{scal!} & $n$ & $2n$ & $1/16$ \\
+    \code{gemv!} & $2mn$ & $mn + n + 2m$ & $\approx 1/4$ \\
+    \code{ger!} & $2mn$ & $2mn + m + n$ & $\approx 1/8$ \\
+    \code{symv!} (one triangle read) & $2n^2$ & $\approx n^2/2$ & $\approx 1/2$ \\
+    \code{gemm!}, $m = n = k$ & $2n^3$ & $4n^2$ & $n/16$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{The roofline model}
+
+A kernel that performs $F$ flops and moves $Q$ bytes from a level with
+bandwidth $B$ needs at least $F/\pi$ seconds for the arithmetic and at least
+$Q/B$ seconds for the data. If the core overlaps the two perfectly, the time is
+at least the larger of the two:
+\begin{equation}
+  t \ge t_{\mathrm{roof}} = \max\Bigl(\frac F\pi,\ \frac QB\Bigr),
+  \qquad
+  \frac{F}{t} \le \min(\pi,\ I\,B).
+  \label{eq:roofline}
+\end{equation}
+This is the \emph{roofline model} \cite{williams2009}. On a log--log plot of
+attainable rate against intensity, the bound is a sloped line $IB$ that meets
+the horizontal line $\pi$ at the \emph{ridge point}
+\[
+  I^* = \pi/B .
+\]
+In this model, an operation with $I < I^*$ is \emph{bandwidth-bound}: the data
+transfer limits its rate below the arithmetic peak. With $I > I^*$, arithmetic
+sets the lower bound on time. Reaching that peak still requires enough
+independent operations and effective data reuse.
+Each level of the memory hierarchy has its own bandwidth and its own sloped
+line; the one that applies is the level that holds the operands
+(\cref{fig:roofline}).
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{loglogaxis}[
+        width=0.7\textwidth, height=7cm,
+        xmin=1/32, xmax=64, ymin=1, ymax=100,
+        xlabel={arithmetic intensity $I$ (flops/byte)},
+        ylabel={attainable GFLOP/s},
+        log basis x=2,
+        xtick={0.03125,0.125,0.5,2,8,32},
+        xticklabels={$1/32$,$1/8$,$1/2$,$2$,$8$,$32$},
+        ytick={1,10,51.2,100},
+        yticklabels={1,10,51.2,100},
+        grid=major, grid style={gray!20},
+        legend pos=outer north east, legend style={font=\small},
+        legend cell align=left]
+      \addplot[very thick, black, domain=1/32:64, samples=200]
+        {min(51.2, 150*x)};
+      \addlegendentry{L1, 150 GB/s}
+      \addplot[very thick, blue!70!black, dashed, domain=1/32:64, samples=200]
+        {min(51.2, 100*x)};
+      \addlegendentry{L2, 100 GB/s}
+      \addplot[very thick, red!70!black, dotted, domain=1/32:64, samples=200]
+        {min(51.2, 60*x)};
+      \addlegendentry{memory, 60 GB/s}
+      \draw[gray] (axis cs:0.0833,1) -- (axis cs:0.0833,60);
+      \node[rotate=90,anchor=west,font=\scriptsize] at (axis cs:0.0833,1.1)
+        {axpy};
+      \draw[gray] (axis cs:0.125,1) -- (axis cs:0.125,60);
+      \node[rotate=90,anchor=west,font=\scriptsize] at (axis cs:0.125,1.1)
+        {dot};
+      \draw[gray] (axis cs:0.25,1) -- (axis cs:0.25,60);
+      \node[rotate=90,anchor=west,font=\scriptsize] at (axis cs:0.25,1.1)
+        {gemv};
+      \draw[gray] (axis cs:4,1) -- (axis cs:4,60);
+      \node[rotate=90,anchor=west,font=\scriptsize] at (axis cs:4,1.1)
+        {gemm, $n = 64$};
+      \draw[gray] (axis cs:32,1) -- (axis cs:32,60);
+      \node[rotate=90,anchor=west,font=\scriptsize] at (axis cs:32,1.1)
+        {gemm, $n = 512$};
+    \end{loglogaxis}
+  \end{tikzpicture}
+  \caption{Roofline of one core with a \code{Float64} peak of 51.2 GFLOP/s and
+  illustrative bandwidths for data held in L1, in L2 and in memory. Vertical
+  lines mark the intensities of \cref{tab:intensity}. The bandwidths are
+  examples, not measurements; the calibration of \cref{sec:calibration}
+  measures them.}
+  \label{fig:roofline}
+\end{figure}
+
+\section{Consequences for the three levels}
+
+\paragraph{Level 1 and level 2.} Their intensity approaches a small constant
+as the problem grows, so large cases are usually bandwidth-bound. The limit
+still depends on the operation, element type and cache level. In
+\cref{fig:roofline}, for example, the L1 ridge point is $51.2/150\approx0.341$
+flops per byte, below the real \code{symv!} intensity of about $1/2$.
+That case is compute-bound in this model. For bandwidth-bound cases the aim is
+to stream operands at the available bandwidth. \Cref{ch:level1,ch:level2}
+explain how to keep loads in flight, avoid redundant traffic and use unit
+stride where possible.
+
+For data in L1 the bandwidth is so high that other limits appear first: the
+number of loads the core can issue per cycle, and the latency of dependent
+FMAs (\cref{ex:dot-load-bound}). The roofline still gives the target; the
+machine model explains the distance to it.
+
+\paragraph{Level 3.} The intensity of \code{gemm!} grows linearly with the
+size. For square \code{Float64} matrices it exceeds a ridge point of about 1
+flop per byte already at $n \approx 16$. This intensity counts each input
+element once, plus one read and one write of each output element when
+$\beta\ne0$. The simple triple loop
+\[
+  c_{ij} \leftarrow c_{ij} + a_{ip}b_{pj}\quad\text{for all } i, j, p
+\]
+loads $a_{ip}$ and $b_{pj}$ for every multiply-add, which is two loads per two
+flops. Its effective intensity is $1/s$, like a dot product, unless the
+elements are reused from a faster level. Level 3 kernels are compute-bound
+\emph{only if they reuse data}. The next section shows how much reuse is
+possible, and \cref{ch:gemm} how to obtain it.
+
+\section{A lower bound on data movement}
+\label{sec:io-lower-bound}
+
+Consider a machine with a \emph{fast memory} of $M$ words and an unlimited
+\emph{slow memory}. Arithmetic uses operands in fast memory only. The cost we
+count is the number $Q$ of words moved between the two memories, in either
+direction. Fast memory can stand for the registers (with slow memory the L1
+cache), for the L1 cache (with slow memory the L2), and so on. We consider
+algorithms that compute every product $a_{ip}b_{pj}$ of $C = AB$ explicitly,
+each once, and add them in any order; this excludes Strassen-type algorithms.
+
+The bound uses a geometric inequality. For a finite set $V\subset\mathbb Z^3$,
+let $V_{xy}$, $V_{xz}$ and $V_{yz}$ be its projections onto the three coordinate
+planes.
+
+\begin{lemma}[Loomis--Whitney \cite{loomis1949}]
+  \label{lem:loomis-whitney}
+  $\abs{V} \le \sqrt{\abs{V_{xy}}\,\abs{V_{xz}}\,\abs{V_{yz}}}$.
+\end{lemma}
+
+\begin{proof}
+  For each $z$, let $S_z = \{(x,y) : (x,y,z)\in V\}$ be the slice at height $z$,
+  and let $a_z$ and $b_z$ be the numbers of distinct $x$ and $y$ values in
+  $S_z$. Then $\abs{S_z} \le a_zb_z$, because $S_z$ lies in a product of sets of
+  sizes $a_z$ and $b_z$, and $\abs{S_z}\le\abs{V_{xy}}$, because the projection
+  of $V$ onto the $xy$ plane contains $S_z$. Hence
+  $\abs{S_z} \le \sqrt{\abs{V_{xy}}\,a_zb_z}$, and by the Cauchy--Schwarz
+  inequality
+  \[
+    \abs V = \sum_z\abs{S_z}
+    \le \sqrt{\abs{V_{xy}}}\sum_z\sqrt{a_z}\sqrt{b_z}
+    \le \sqrt{\abs{V_{xy}}}\Bigl(\sum_z a_z\Bigr)^{1/2}
+      \Bigl(\sum_z b_z\Bigr)^{1/2}.
+  \]
+  Finally $\sum_z a_z = \abs{V_{xz}}$ and $\sum_z b_z = \abs{V_{yz}}$.
+\end{proof}
+
+\begin{theorem}[Hong and Kung \cite{hongkung1981}; Irony, Toledo and Tiskin \cite{irony2004}]
+  \label{thm:io-lower-bound}
+  Every such algorithm for $C = AB$ with $A$ of size $m\times k$ and $B$ of size
+  $k\times n$ moves
+  \[
+    Q \ge \frac{mnk}{2\sqrt2\,\sqrt M} - M
+  \]
+  words between fast and slow memory.
+\end{theorem}
+
+\begin{proof}
+  Identify each multiply-add $a_{ip}b_{pj}$ with the point $(i,j,p)$. Divide the
+  execution into consecutive \emph{segments} that each contain exactly $M$ word
+  transfers, except the last. Consider one segment and the set $V$ of
+  multiply-adds performed in it.
+  \begin{itemize}
+    \item Every element of $A$ used in the segment is in fast memory at its
+      start or is loaded during it: at most $M + M = 2M$ elements. The same
+      holds for $B$.
+    \item Every element of $C$ that receives a contribution in the segment has a
+      partial sum that is either still in fast memory at the end of the segment
+      or is stored during it: at most $2M$ elements.
+  \end{itemize}
+  The projections of $V$ are the sets of elements of $C$ (coordinates $i,j$),
+  of $A$ ($i,p$) and of $B$ ($p,j$) used in the segment, so by
+  \cref{lem:loomis-whitney}, $\abs V \le (2M)^{3/2}$. All $mnk$ multiply-adds
+  must be performed, so there are at least $mnk/(2M)^{3/2}$ segments, and all
+  of them except possibly the last contain $M$ transfers:
+  \[
+    Q \ge M\Bigl(\frac{mnk}{(2M)^{3/2}} - 1\Bigr)
+      = \frac{mnk}{2\sqrt2\sqrt M} - M. \qedhere
+  \]
+\end{proof}
+
+The theorem limits the average work per word transferred to
+$O(\sqrt M)$ multiply-adds when the cubic term dominates. The constant is not
+the best possible: the bound $2mnk/\sqrt M - 2M$ also holds, and it is attained up to lower-order terms
+\cite{smith2019}.
+
+\paragraph{An algorithm that attains the order.} Divide $C$, $A$ and $B$ into
+square blocks of size $b\times b$ with $3b^2 \le M$, so one block of each fits
+in fast memory. For each block of $C$: load it, then for each of the $k/b$
+block pairs of $A$ and $B$ load both blocks and multiply, and finally store the
+block of $C$. With $m = n = k$ this moves
+\[
+  Q = \Bigl(\frac nb\Bigr)^2\Bigl(2b^2 + \frac nb\,2b^2\Bigr)
+    = \frac{2n^3}{b} + 2n^2
+  \approx 2\sqrt3\,\frac{n^3}{\sqrt M}
+\]
+words for $b = \sqrt{M/3}$. This is within a constant factor of
+\cref{thm:io-lower-bound}. A better constant comes from keeping only a block
+of $C$ in fast memory and streaming $A$ and $B$ through it one column and one
+row at a time: then $b^2 + 2b \le M$, $b\approx\sqrt M$ and $Q \approx
+2n^3/\sqrt M$. This is exactly the structure of the matrix multiplication
+microkernel of \cref{ch:gemm}, where the fast memory is the register file.
+
+The effective intensity of such an algorithm with respect to the slow level is
+\[
+  \frac{2n^3}{Q\,s} \approx \frac{\sqrt M}{s}\quad\text{flops per byte},
+\]
+which grows with the capacity of the fast level. Each level of the hierarchy
+multiplies the reuse, and a blocked algorithm uses all of them
+(\cref{sec:five-loops}).
+
+\section{The latency-bound regime}
+\label{sec:latency-bound}
+
+For small problems the roofline time $t_{\mathrm{roof}}$ is shorter than the
+fixed costs of a call: the function call itself, argument checks, loop setup,
+tail handling and the final reduction of accumulators. A \code{Float64}
+$1\times1$ product at half of the M1 peak would take about 0.08 ns, less than
+one cycle. Such cases are \emph{latency-bound}. Their rate is not a useful
+measure, and they are reported as time per call. Reducing fixed costs is the
+main optimization target, for example by avoiding a foreign-function
+call, by specializing code on small sizes, or by handling tails without extra
+passes. The boundary is set by a threshold time $t_{\min}$: a case is
+latency-bound if $t_{\mathrm{roof}} < t_{\min}$.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:complex-gemv-intensity}
+  Compute the intensity of \code{gemv!} for \code{ComplexF64}. Is it
+  bandwidth-bound on the example machine of \cref{fig:roofline}?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:symv-intensity}
+  Show that \code{symv!} reading one triangle has about twice the intensity of
+  \code{gemv!}. What is the attainable rate for $n = 4000$ in \code{Float64}
+  from memory at 60 GB/s?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:lower-bound-l1}
+  Apply \cref{thm:io-lower-bound} with $M$ equal to the number of
+  \code{Float64} words in a 128 KB cache, for $m = n = k = 1000$. How many
+  bytes must move between L1 and L2 at least? Compare with the $3\cdot 8\cdot
+  10^6$ bytes of the three matrices.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:naive-gemm}
+  Estimate the rate of the triple loop $c_{ij}\leftarrow c_{ij} + a_{ip}b_{pj}$
+  with the $p$ loop innermost, for $n = 2000$ in \code{Float64}, when each
+  $b_{pj}$ comes from L1 but each $a_{ip}$ comes from memory at a stride of
+  $n$ elements. Use \eqref{eq:stride-waste} with 128-byte lines and a memory
+  bandwidth of 60 GB/s.
+\end{exercise}

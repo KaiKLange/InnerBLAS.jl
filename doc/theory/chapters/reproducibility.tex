@@ -1,0 +1,165 @@
+\chapter{Reproducible results}
+\label{ch:reproducibility}
+
+A kernel is \emph{reproducible} if it returns bitwise identical results
+whenever it is called with the same inputs, layouts and parameters under the
+same floating-point environment. The contract requires round-to-nearest,
+ties-to-even and gradual underflow on every calling thread. For an element
+type with settings of its own, such as the precision and rounding mode of
+\code{BigFloat}, those settings are part of the environment. The caller
+establishes these settings; kernels neither inspect nor change them. This
+chapter explains which implementation choices preserve that contract.
+
+\section{Why the same program gives the same bits}
+
+IEEE 754 defines the result of each basic operation exactly: the correctly
+rounded value of the exact result (\cref{ch:floating-point}). A fixed sequence of
+operations on fixed inputs therefore produces the same finite results under
+the same rounding and subnormal rules. NaN payloads are outside this guarantee.
+A change in the \emph{sequence of operations} can change the result even when
+the mathematical expression is unchanged (\cref{sec:nonassociativity}).
+
+\section{Sources of variation}
+\label{sec:reproducibility-sources}
+
+Libraries change the sequence of operations for reasons that are invisible to
+the caller.
+\begin{itemize}
+  \item \emph{Thread count.} A threaded library divides a reduction among its
+    threads, and the partial sums are combined in an order that depends on the
+    number of threads, or on which thread finishes first.
+  \item \emph{Run-time selection of code paths.} A library that selects a
+    kernel for the host processor, for example with AVX2 on one machine and
+    AVX-512 on another, uses different vector widths $W$ and therefore
+    different accumulators.
+  \item \emph{Alignment peeling.} A kernel that processes scalar elements until
+    its data reaches an aligned address assigns elements to vector lanes
+    according to the address. The same data at another address gives different
+    bits (\cref{sec:level1-reductions}).
+  \item \emph{Dynamic block sizes.} Block sizes computed at run time from cache
+    queries, from the problem size, or from environment variables change the
+    order of summation (\cref{sec:gemm-rounding}).
+  \item \emph{Fused or unfused evaluation.} A compiler that is allowed to
+    contract $ab + c$ into an FMA may do so in one build and not in another.
+  \item \emph{Compiler reassociation.} A library reduction that carries a
+    reassociation flag leaves the order of the horizontal sum to the compiler.
+    A vector reduction lowered to an LLVM intrinsic with the \code{reassoc}
+    flag can change order between targets or compiler versions, or when a
+    wide vector is split into the vectors the hardware supports. Inspect the
+    generated code rather than assuming that a library reduction fixes its
+    association.
+  \item \emph{Subnormal handling.} Some processors can be set to flush subnormal
+    results to zero, which changes results for tiny data. The setting is
+    global state of the thread (in Julia, \code{set\_zero\_subnormals}).
+\end{itemize}
+
+\section{Reproducibility by design}
+
+The design fixes the operation sequence within the required environment.
+\begin{itemize}
+  \item Kernels run on the calling thread and never divide work among threads.
+  \item Every choice that changes the order of operations is an input: the
+    vector width, the unroll width and accumulator count, the register tile,
+    the cache blocks, the triangular block size, and the switch between the
+    unpacked and packed paths. A choice that fixes the shape of the generated
+    code is a type parameter, and a choice that only sets loop bounds is a
+    field of a parameter argument. Both are recorded with every measurement.
+  \item No kernel peels for alignment. Alignment of the workspace changes
+    speed only (\cref{sec:workspace}).
+  \item No parameter is read from global mutable state or from the environment.
+  \item Kernels that rely on fusion call \code{fma} explicitly.
+  \item Horizontal reductions and the trees over accumulators are written as
+    explicit lane shuffles and vector additions, never as library reductions
+    with a reassociation flag.
+\end{itemize}
+Within this contract, the result depends on the input values, element types,
+layouts and parameters. Different layouts may select different evaluation
+paths. The tests check that a repeated call gives the same bits,
+a call with the workspace at every byte offset gives the same bits, and calls
+from many concurrent tasks give the same bits as a call made alone.
+
+\section{The cost of the rules}
+\label{sec:reproducibility-cost}
+
+These rules constrain how a kernel is written, but do not by themselves
+determine its speed. The main tradeoffs are below; measurements and generated
+code establish their cost on each target.
+\begin{itemize}
+  \item \emph{Fixed accumulator count and unroll width.} Calibration selects
+    these values for the target machine (\cref{ch:measurement}); the caller
+    then supplies them as parameters. Retuning is allowed, but a changed
+    reduction order can change the result.
+  \item \emph{Explicit reduction trees.} A balanced tree has depth
+    $\ceil{\log_2 W}$, compared with $W-1$ for a serial sum of $W$ lanes.
+    Explicit shuffles and additions preserve this tree without permitting
+    compiler reassociation. Instruction counts and latency depend on how the
+    compiler maps the tree to the target's instructions.
+  \item \emph{No alignment peeling.} A vector load that crosses a cache-line
+    boundary is a split load. In a contiguous stream of 16-byte vectors with
+    128-byte lines, at most one load in eight splits. With 64-byte vectors and
+    64-byte lines, every unaligned load splits. The cost depends on the
+    processor and on whether loads limit the kernel. Callers may align their
+    buffers to reduce this cost without changing the arithmetic sequence.
+  \item \emph{Explicit \code{fma}.} On a supported target, a vector FMA can
+    provide both the specified rounding and high throughput. Software
+    emulation can be much slower. Calibration uses the same operation as the
+    kernels, and code inspection checks its lowering.
+  \item \emph{Parameters as arguments, no global state.} Type parameters
+    allow compile-time specialization. Fields of an immutable argument supply
+    loop bounds without global lookups. Inspect the generated loop for
+    repeated loads or branches that could have been moved outside it.
+  \item \emph{One thread per call.} A call has no internal thread scheduling
+    or synchronization. The caller supplies parallelism; concurrent calls
+    can still compete for caches and memory bandwidth
+    (\cref{sec:memory-hierarchy}).
+  \item \emph{Fixed cache block $\kc$.} The caller can tune $\kc$, accepting
+    the corresponding change in rounding. For the outer-product microkernel
+    of \cref{sec:gemm-rounding}, changing the register tile or the other cache
+    blocks preserves the operation sequence for each output element.
+\end{itemize}
+
+\section{Concurrent callers}
+
+Concurrent calls preserve each other's results when each writes only its own
+output and workspace, reads only its inputs, and uses no global mutable state.
+No call may write memory that another call reads or writes. This is the
+aliasing rule
+(\cref{sec:aliasing}) extended across threads: callers may share read-only
+inputs, but each needs its own output and workspace. Each calling thread must
+also meet the floating-point preconditions. Under these rules, the result of a
+call is the same whether other calls run or not. Only its speed
+changes, through the shared caches and memory bandwidth
+(\cref{sec:memory-hierarchy}).
+
+\section{Limits}
+
+Reproducibility as defined here is a property of one kernel with one set of
+parameters. It does not make two different parameter sets agree, and it does
+not make InnerBLAS agree with other libraries: their order of summation is
+different, and so are their bits. Agreement with other libraries is checked
+with the error bounds of \cref{ch:error-analysis}, not bit for bit.
+
+Results on two machines agree when they use the same formats, floating-point
+environment and sequence of operations, including fusion and reduction order.
+Matching parameters, including vector width, is necessary but does not by
+itself establish this. A vector width unsupported by the hardware may be
+implemented by splitting vectors into smaller operations. This preserves the
+result only if each lane operation and the reduction order remain unchanged.
+Cross-machine checks compare NaN classification, not payload bits.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:peeling}
+  A dot product with $W = 2$ peels one scalar element when $x$ starts at an
+  address that is not a multiple of 16 bytes. For $n = 5$, write down which
+  elements go to which lane in the two cases, and give the two summation trees.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:threads}
+  A threaded dot product splits $n$ elements into $t$ contiguous chunks, sums
+  each chunk serially, and adds the chunk sums in order. Give the rounding depth
+  as a function of $n$ and $t$. Why does its result depend on $t$?
+\end{exercise}

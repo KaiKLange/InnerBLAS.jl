@@ -1,0 +1,701 @@
+\chapter{Rounding-error analysis}
+\label{ch:error-analysis}
+
+This chapter bounds the difference between the result of a kernel and the exact
+result. The bounds serve two purposes. They show that a kernel is accurate, and
+they give the tolerance with which a test compares the kernel with a reference.
+A tolerance that is too small rejects correct kernels; one that is too large
+accepts wrong ones. The bounds below are rigorous, depend only on quantities
+the test can compute, and follow the structure of the kernel.
+
+The analysis uses the standard model \eqref{eq:standard-model}, and in
+\cref{sec:underflow-bounds} the model with underflow
+\eqref{eq:underflow-model}. Unless stated otherwise we assume that no overflow
+occurs.
+
+\section{Products of rounding factors}
+
+A computed result collects one factor $(1+\delta)$ for every rounding it passes
+through. The following lemma replaces a product of such factors by a single
+quantity.
+
+\begin{definition}
+  For an integer $n \ge 0$ with $n\urd < 1$,
+  \[
+    \gamma_n = \frac{n\urd}{1 - n\urd}.
+  \]
+\end{definition}
+
+For $n\urd \le 0.01$, $\gamma_n \le 1.0102\, n\urd$, so $\gamma_n$ is $n\urd$ for
+all practical purposes. The exact form makes the following lemma hold without
+any approximation.
+
+\begin{lemma}
+  \label{lem:gamma}
+  Let $\abs{\delta_i} \le \urd$ and $\rho_i \in \{+1, -1\}$ for
+  $i = 1,\dots,n$, and let $n\urd < 1$. Then
+  \[
+    \prod_{i=1}^n (1+\delta_i)^{\rho_i} = 1 + \theta_n,
+    \qquad \abs{\theta_n} \le \gamma_n .
+  \]
+\end{lemma}
+
+\begin{proof}
+  Let $a$ be the number of factors with $\rho_i = +1$ and $b = n - a$. Since
+  $(1+\urd)(1-\urd) = 1 - \urd^2 \le 1$, we have $1 + \urd \le (1-\urd)^{-1}$.
+  Since $(1+\urd)(1-\urd) \le 1$ also gives $(1+\urd)^{-1} \ge 1 - \urd$,
+  \[
+    (1-\urd)^n \le (1-\urd)^a (1+\urd)^{-b}
+    \le \prod_{i=1}^n (1+\delta_i)^{\rho_i}
+    \le (1+\urd)^a (1-\urd)^{-b} \le (1-\urd)^{-n} .
+  \]
+  By Bernoulli's inequality, $(1-\urd)^n \ge 1 - n\urd$. So the product lies in
+  $[1 - n\urd,\ (1-n\urd)^{-1}]$. The upper end is $1 + \gamma_n$, and the lower
+  end is at least $1 - \gamma_n$ because $n\urd \le \gamma_n$.
+\end{proof}
+
+We write $\theta_n$ for any quantity bounded by $\gamma_n$ in absolute value;
+two occurrences of $\theta_n$ may stand for different values. The following
+rules are used without comment (\cref{ex:gamma-rules}):
+\begin{equation}
+  (1+\theta_a)(1+\theta_b) = 1 + \theta_{a+b},
+  \qquad \gamma_a \le \gamma_b \text{ for } a \le b,
+  \qquad \gamma_a + \gamma_b + \gamma_a\gamma_b \le \gamma_{a+b}.
+  \label{eq:gamma-rules}
+\end{equation}
+
+\section{Summation}
+\label{sec:summation}
+
+Consider the sum $s = \sum_{i=1}^n t_i$ of $n$ floating-point numbers. Any
+algorithm that adds two numbers at a time performs $n-1$ additions, and the
+order of the additions is described by a binary tree: the leaves are the $t_i$,
+each inner node is one addition, and the root is the result.
+\Cref{fig:summation-trees} shows three trees for $n = 8$.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      leaf/.style={circle,draw,inner sep=1pt,minimum size=13pt,font=\scriptsize},
+      add/.style={circle,fill=black,inner sep=0pt,minimum size=4pt},
+      scale=0.72]
+    % Serial.
+    \begin{scope}
+      \foreach \i in {1,...,8} \node[leaf] (s\i) at (\i*0.9,0) {$t_{\i}$};
+      \node[add] (a2) at (1.35,1) {};
+      \draw (s1) -- (a2) -- (s2);
+      \node[add] (a3) at (2.2,1.8) {};
+      \draw (a2) -- (a3) -- (s3);
+      \node[add] (a4) at (3.05,2.6) {};
+      \draw (a3) -- (a4) -- (s4);
+      \node[add] (a5) at (3.9,3.4) {};
+      \draw (a4) -- (a5) -- (s5);
+      \node[add] (a6) at (4.75,4.2) {};
+      \draw (a5) -- (a6) -- (s6);
+      \node[add] (a7) at (5.6,5.0) {};
+      \draw (a6) -- (a7) -- (s7);
+      \node[add] (a8) at (6.45,5.8) {};
+      \draw (a7) -- (a8) -- (s8);
+      \node[font=\small] at (4,-1) {serial, depth 7};
+    \end{scope}
+    % Pairwise.
+    \begin{scope}[shift={(8.5,0)}]
+      \foreach \i in {1,...,8} \node[leaf] (p\i) at (\i*0.9,0) {$t_{\i}$};
+      \foreach \j/\a/\b in {1/1/2,2/3/4,3/5/6,4/7/8} {
+        \node[add] (q\j) at ($(p\a)!0.5!(p\b)+(0,1.2)$) {};
+        \draw (p\a) -- (q\j) -- (p\b);
+      }
+      \node[add] (r1) at ($(q1)!0.5!(q2)+(0,1.2)$) {};
+      \draw (q1) -- (r1) -- (q2);
+      \node[add] (r2) at ($(q3)!0.5!(q4)+(0,1.2)$) {};
+      \draw (q3) -- (r2) -- (q4);
+      \node[add] (root) at ($(r1)!0.5!(r2)+(0,1.2)$) {};
+      \draw (r1) -- (root) -- (r2);
+      \node[font=\small] at (4,-1) {pairwise, depth 3};
+    \end{scope}
+  \end{tikzpicture}
+
+  \vspace{8pt}
+  \begin{tikzpicture}[
+      leaf/.style={circle,draw,inner sep=1pt,minimum size=13pt,font=\scriptsize},
+      add/.style={circle,fill=black,inner sep=0pt,minimum size=4pt},
+      scale=0.72]
+    % Two accumulators: odd and even terms, then combined.
+    \foreach \i in {1,...,8} \node[leaf] (t\i) at (\i*0.9,0) {$t_{\i}$};
+    \node[add] (o1) at (2.0,1.0) {};  \draw[blue!70!black] (t1) -- (o1) -- (t3);
+    \node[add] (o2) at (3.3,1.8) {};  \draw[blue!70!black] (o1) -- (o2) -- (t5);
+    \node[add] (o3) at (4.6,2.6) {};  \draw[blue!70!black] (o2) -- (o3) -- (t7);
+    \node[add] (e1) at (2.9,0.8) {};  \draw[red!70!black] (t2) -- (e1) -- (t4);
+    \node[add] (e2) at (4.2,1.4) {};  \draw[red!70!black] (e1) -- (e2) -- (t6);
+    \node[add] (e3) at (5.8,2.0) {};  \draw[red!70!black] (e2) -- (e3) -- (t8);
+    \node[add] (rt) at (5.4,3.4) {};  \draw (o3) -- (rt) -- (e3);
+    \node[font=\small,align=center] at (4,-1.1)
+      {two accumulators (odd terms blue, even terms red), depth $4 = 3 + 1$};
+  \end{tikzpicture}
+  \caption{Summation trees for eight terms. Each dot is one rounded addition.
+  The depth of a leaf is the number of dots on its path to the root.}
+  \label{fig:summation-trees}
+\end{figure}
+
+\begin{definition}
+  The \emph{depth} $d_i$ of the term $t_i$ is the number of additions on the
+  path from the leaf $t_i$ to the root.
+\end{definition}
+
+\begin{theorem}
+  \label{thm:summation}
+  Let $\hat s$ be computed by any summation tree without overflow, with
+  $d_i$ the depth of $t_i$ and $D = \max_i d_i$, $D\urd < 1$. Then
+  \[
+    \hat s = \sum_{i=1}^n t_i\,(1+\theta_{d_i}), \qquad
+    \abs{\hat s - s} \le \gamma_D \sum_{i=1}^n \abs{t_i} .
+  \]
+\end{theorem}
+
+\begin{proof}
+  We show by induction over the tree that the value $\hat v$ computed at a node
+  $v$ satisfies $\hat v = \sum_{i \in I(v)} t_i \prod_{r \in P_i(v)}(1+\delta_r)$,
+  where $I(v)$ is the set of leaves below $v$ and $P_i(v)$ the set of additions
+  on the path from $t_i$ up to $v$. For a leaf this holds with an empty product.
+  At an addition $v$ with children $w$ and $w'$,
+  $\hat v = \fl(\hat w + \hat w') = (\hat w + \hat w')(1+\delta_v)$; the leaf
+  sets of $w$ and $w'$ are disjoint, so every term below $v$ gains the one
+  factor $(1+\delta_v)$. At the root, $P_i$ has $d_i$ elements, and
+  \cref{lem:gamma} gives $1 + \theta_{d_i}$. The bound follows from
+  $\abs{\hat s - s} = \abs{\sum_i t_i\theta_{d_i}} \le
+  \sum_i \gamma_{d_i}\abs{t_i}$ and $\gamma_{d_i}\le\gamma_D$.
+\end{proof}
+
+The bound depends on the tree only through its depth.
+\begin{itemize}
+  \item \emph{Serial summation}, $((t_1 + t_2) + t_3) + \cdots$, has
+    $d_1 = d_2 = n-1$ and $d_i = n - i + 1$ for $i \ge 2$, so $D = n-1$.
+  \item \emph{Pairwise summation}, which adds neighbours in a balanced tree, has
+    $D = \ceil{\log_2 n}$.
+  \item \emph{Summation with $p$ accumulators}, where term $i$ goes to
+    accumulator $((i-1)\bmod p) + 1$ and the accumulators are then added in a
+    balanced tree, has $D \le \ceil{n/p} - 1 + \ceil{\log_2 p}$
+    (\cref{ex:depth-accumulators}).
+\end{itemize}
+
+Using more accumulators makes the bound smaller. \Cref{ch:machine} shows that
+it also makes the kernel faster, for a different reason.
+
+\begin{remark}
+  \label{rem:positive-sum}
+  If all $t_i \ge 0$, then $\sum_i\abs{t_i} = s$ and the bound is a relative
+  one: $\abs{\hat s - s} \le \gamma_D\, s$. If the terms have both signs, the
+  sum can be much smaller than $\sum_i\abs{t_i}$, and the relative error of
+  $\hat s$ can be large. This is \emph{cancellation}. It is a property of the
+  data, not a defect of the algorithm: the bound shows that the computed sum is
+  the exact sum of slightly perturbed terms $t_i(1+\theta_{d_i})$.
+\end{remark}
+
+\section{A general framework: the rounding depth}
+\label{sec:rounding-depth}
+
+Kernels do more than add numbers. They form products, fuse multiplications
+into additions, and scale partial results by $\alpha$ and $\beta$. The
+argument of \cref{thm:summation} extends to all of these, as long as the exact
+result is a sum of \emph{terms} and every operation acts linearly on the
+terms that pass through it.
+
+\begin{definition}
+  \label{def:linear-computation}
+  A \emph{term computation} for $c = \sum_{i} t_i$, where each term $t_i$ is a
+  product of input values, is a sequence of floating-point operations of the
+  following kinds. Each operation rounds once.
+  \begin{enumerate}
+    \item[(a)] \emph{Product:} form a term, or a factor of a term, as the
+      product of inputs or of an input and a partial product of the same term.
+    \item[(b)] \emph{Sum:} add or subtract two intermediate values that contain
+      disjoint sets of terms.
+    \item[(c)] \emph{Scaling:} multiply an intermediate value by an input
+      scalar, for example $\alpha$. The terms of the value are redefined to
+      include the scalar.
+    \item[(d)] \emph{Fused multiply-add:} compute $ab + v$ in one rounding,
+      where $v$ is an intermediate value and either $ab$ is a new term, or $a$
+      is an input scalar and $b$ an intermediate value whose terms are disjoint
+      from those of $v$ (a fused scaling).
+  \end{enumerate}
+  Every term enters the computation once and reaches the result. The
+  \emph{rounding depth} $d_i$ of $t_i$ is the number of roundings on the path
+  from the operation that creates it to the result, including that
+  operation. The rounding depth of the computation is $D = \max_i d_i$.
+\end{definition}
+
+\begin{theorem}
+  \label{thm:term-computation}
+  For a term computation without underflow and overflow, with $D\urd < 1$,
+  \[
+    \hat c = \sum_i t_i\,(1+\theta_{d_i}), \qquad
+    \abs{\hat c - c} \le \gamma_D \sum_i \abs{t_i}.
+  \]
+\end{theorem}
+
+\begin{proof}
+  The induction of \cref{thm:summation} carries over. A product creates the
+  term with one factor $(1+\delta)$ per rounding. A sum multiplies all terms of
+  both operands by one factor. A scaling $\fl(\alpha\hat v) =
+  \alpha \hat v(1+\delta)$ multiplies each term by $\alpha$ and adds one factor.
+  A fused multiply-add $\fl(ab + \hat v) = (ab + \hat v)(1+\delta)$ creates the
+  term $ab$ with one factor and adds one factor to every term of $\hat v$. A
+  fused scaling $\fl(\alpha\hat w + \hat v)$ multiplies the terms of $\hat w$ by
+  $\alpha$ and adds one factor to the terms of both operands.
+\end{proof}
+
+The depth of a term is easy to read off a kernel: follow the term through the
+code and count the roundings. The next sections do this for the kernels of
+InnerBLAS.
+
+\section{Inner products}
+\label{sec:inner-products}
+
+The inner product $s = \sum_{i=1}^k x_i y_i$ has the terms $t_i = x_iy_i$.
+
+\paragraph{Unfused serial evaluation.} $\hat s \leftarrow 0$; for each $i$,
+$\hat s \leftarrow \fl(\hat s + \fl(x_iy_i))$. Term $t_1$ is rounded by its
+product and then by the additions of $t_2,\dots,t_k$ (the addition of $t_1$ to
+the initial zero is exact). So $d_1 = 1 + (k-1) = k$, and $d_i = 1 + (k-i+1)$
+for $i\ge 2$, which is at most $k$.
+
+\paragraph{Fused serial evaluation.} $\hat s \leftarrow 0$; for each $i$,
+$\hat s \leftarrow \fl(x_iy_i + \hat s)$. Term $t_i$ is created by the $i$th FMA
+and rounded by it and the $k - i$ later ones: $d_i = k-i+1$, and $D = k$.
+
+Both give
+\begin{equation}
+  \abs{\hat s - s} \le \gamma_k \sum_{i=1}^k \abs{x_i}\abs{y_i}
+  = \gamma_k\, \abs{x}^\T\abs{y}.
+  \label{eq:dot-bound}
+\end{equation}
+The FMA does not change the worst-case bound, but it lowers the depth of every
+term except the first by one, and it halves the number of instructions.
+
+\paragraph{Multiple accumulators.} A fast kernel keeps $p$ independent partial
+sums, for example $A$ vector registers of $W$ lanes each, so $p = AW$
+(\cref{ch:machine}). Each partial sum is a fused serial inner product over at
+most $\ceil{k/p}$ terms. At the end the $p$ partial sums are combined by a
+reduction tree of depth $r$, with $r = \ceil{\log_2 p}$ for a balanced tree.
+Every term then has depth at most
+\begin{equation}
+  D = \ceil{k/p} + r .
+  \label{eq:depth-accumulators}
+\end{equation}
+
+\begin{example}
+  For $k = 10^4$ in \code{Float64}: serial evaluation has $D = 10^4$ and
+  $\gamma_D \approx 1.1\cdot 10^{-12}$. With 16 vector accumulators of 2 lanes,
+  $p = 32$, $D = 313 + 5 = 318$ and $\gamma_D \approx 3.5\cdot 10^{-14}$.
+\end{example}
+
+A real kernel has more structure than \eqref{eq:depth-accumulators}: the main
+loop may be unrolled, and the elements left over after the last full vector
+step (the \emph{tail}) may be added by separate code. The rounding depth must
+be counted for the kernel as written. \Cref{ch:level1} does this for a
+concrete dot product.
+
+\section{The update \texorpdfstring{$\alpha\,s + \beta c_0$}{alpha s + beta c0}}
+\label{sec:alpha-beta-bound}
+
+Each element of the output of \code{gemv!} and \code{gemm!} is
+\[
+  c = \alpha \sum_{p=1}^k a_p b_p + \beta c_0,
+\]
+where $a_p, b_p$ run along a row of $\op(A)$ and a column of $\op(B)$, and $c_0$
+is the old value. This is a term computation with the $k+1$ terms
+$\alpha a_pb_p$ and $\beta c_0$. A typical kernel first accumulates
+$\hat s = \sum_p a_pb_p$ with depth $D_s$ and then stores
+\[
+  \hat c = \fl\bigl(\alpha\hat s + \fl(\beta c_0)\bigr) \quad\text{(one FMA)}
+  \qquad\text{or}\qquad
+  \hat c = \fl\bigl(\fl(\alpha\hat s) + \fl(\beta c_0)\bigr).
+\]
+The product terms have depth $D_s + 1$ in the first form and $D_s + 2$ in the
+second; the term $\beta c_0$ has depth 2 in both.
+
+\begin{theorem}
+  \label{thm:product-bound}
+  Let a real kernel compute $c = \alpha\sum_{p=1}^k a_pb_p + \beta c_0$ as a
+  term computation of depth $D$, without underflow and overflow. Then
+  \begin{equation}
+    \abs{\hat c - c} \le \gamma_D\, S, \qquad
+    S = \abs{\alpha}\sum_{p=1}^k \abs{a_p}\abs{b_p} + \abs{\beta}\abs{c_0}.
+    \label{eq:product-bound}
+  \end{equation}
+  In matrix form, for $\hat C$ computed by \code{gemm!},
+  $\abs{\hat C - C} \le \gamma_D\bigl(\abs{\alpha}\abs{\op(A)}\abs{\op(B)} +
+  \abs{\beta}\abs{C_0}\bigr)$ elementwise, where $D$ is the largest depth over
+  all elements.
+\end{theorem}
+
+\begin{proof}
+  \Cref{thm:term-computation} with the terms $\alpha a_pb_p$ and $\beta c_0$.
+\end{proof}
+
+If $\beta = 0$, the term $\beta c_0$ is absent: the kernel does not read $c_0$,
+and the bound holds with $S = \abs\alpha\sum_p\abs{a_p}\abs{b_p}$.
+
+\section{Underflow}
+\label{sec:underflow-bounds}
+
+With the model \eqref{eq:underflow-model}, a rounding in the subnormal range
+adds an absolute error $\xi$ with $\abs\xi\le\etamin/2$ instead of a relative
+one. By \cref{lem:subnormal-add}, additions and subtractions never do this.
+Only products, scalings, divisions and FMAs do.
+
+\begin{proposition}
+  \label{prop:underflow}
+  For a term computation of depth $D$ without overflow, with $D\urd \le 1/2$,
+  \[
+    \abs{\hat c - c} \le \gamma_D \sum_i\abs{t_i}
+    + \frac{\etamin}{2}(1+\gamma_D)\sum_{r} \mu_r ,
+  \]
+  where $r$ runs over the product, scaling and FMA roundings of the
+  computation, and $\mu_r$ is the product of the absolute values of the scalars
+  (such as $\abs\alpha$) by which the result of rounding $r$ is later
+  multiplied.
+\end{proposition}
+
+\begin{proof}
+  In the induction of \cref{thm:term-computation}, each rounding either
+  multiplies the value by $(1+\delta)$ or adds an absolute error $\xi_r$. An
+  absolute error introduced at rounding $r$ is carried to the result like a
+  term: it is multiplied by the later scalars and by at most $D$ later factors
+  $(1+\delta)$, whose product is at most $1+\gamma_D$ by \cref{lem:gamma}.
+\end{proof}
+
+For the update of \cref{sec:alpha-beta-bound} with $\alpha$ applied after the
+accumulation, the accumulation has at most $k$ product or FMA roundings, each
+later multiplied by $\alpha$, and the store has at most two more (the scaling
+by $\beta$ and the final FMA or scaling). With $\gamma_D \le 1$,
+\begin{equation}
+  \abs{\hat c - c} \le \gamma_D\,S + \bigl(\abs\alpha k + 2\bigr)\etamin .
+  \label{eq:product-bound-underflow}
+\end{equation}
+The count depends on the kernel, and \cref{prop:underflow} gives it for any
+term computation. Two cases need more than \eqref{eq:product-bound-underflow}.
+\begin{itemize}
+  \item The blocked product of \cref{ch:gemm} stores into $C$ once per block of
+    length $\kc$, with an FMA $\fl(\alpha\,\mathrm{acc} + c)$ that can
+    underflow. Its term is $(\abs\alpha k + \ceil{k/\kc} + 1)\,\etamin$.
+  \item For complex types, apply \cref{prop:underflow} to each real part. Each
+    part has $2k$ product or FMA roundings in its accumulation, and the errors
+    of $\re\hat s$ and $\im\hat s$ are multiplied by $\abs{\re\alpha}$ and
+    $\abs{\im\alpha}$, whose sum is at most $\sqrt2\abs\alpha$. With $c_s$
+    store roundings per part, each part has an underflow error of at most
+    $(2\sqrt2\abs\alpha k + c_s)\etamin$, and the complex error at most
+    $\sqrt2$ times that: $(4\abs\alpha k + \sqrt2 c_s)\,\etamin$.
+\end{itemize}
+A kernel that applies $\alpha$ to an input before the accumulation, as the axpy
+form of \code{gemv!} may do with $\alpha x_j$, multiplies the error of that
+rounding by matrix elements instead of $\alpha$, and its term must be counted
+in the same way.
+
+The extra term is negligible unless the data is tiny, but without it the bound
+for data in the subnormal range is nearly zero, and a test would reject
+correct results. The term is needed, for example, when two kernels differ only
+in whether they fuse a product. Take $a = \etamin$, $b = 1/2$ and
+$c = \etamin$. The product $ab = \etamin/2$ is a tie between $0$ and $\etamin$
+and rounds to the even neighbour $0$, so the unfused evaluation gives
+$\fl(\fl(ab) + c) = \etamin$, whereas one FMA gives $\fl(ab + c) =
+\fl(3\etamin/2) = 2\etamin$. Each rounding has an error of at most $\etamin/2$,
+but the results differ by $\etamin$.
+
+\section{Complex arithmetic}
+\label{sec:complex-error}
+
+A complex operation is carried out by real operations on the real and
+imaginary parts. Addition is exact componentwise up to one rounding in each
+part:
+\[
+  \fl(x + y) = (x+y)(1+\delta), \qquad \abs\delta\le\urd,\ \delta\in\C,
+\]
+because each part has relative error at most $\urd$. Multiplication is less
+simple.
+
+\begin{lemma}
+  \label{lem:complex-mul}
+  Let $x = a+\mathrm{i}b$ and $y = c + \mathrm{i}d$, and let $xy$ be computed as
+  $\fl(ac - bd) + \mathrm{i}\,\fl(ad + bc)$, with or without FMAs. Then
+  $\fl(xy) = xy(1+\varepsilon)$ with $\abs\varepsilon \le \sqrt2\,\gamma_2$.
+\end{lemma}
+
+\begin{proof}
+  The real part is a term computation with the terms $ac$ and $-bd$ and depth
+  at most 2, so its error is at most $\gamma_2(\abs{ac} + \abs{bd})$. The
+  imaginary part has error at most $\gamma_2(\abs{ad} + \abs{bc})$. Now
+  \begin{align*}
+    (\abs{ac}+\abs{bd})^2 + (\abs{ad}+\abs{bc})^2
+    &= (a^2+b^2)(c^2+d^2) + 4\abs{abcd} \\
+    &\le 2(a^2+b^2)(c^2+d^2) = 2\abs{x}^2\abs{y}^2,
+  \end{align*}
+  using $2\abs{ab}\le a^2+b^2$ and $2\abs{cd}\le c^2+d^2$. So the error has
+  modulus at most $\sqrt2\gamma_2\abs{x}\abs{y}$.
+\end{proof}
+
+The factor $\sqrt 2$ comes from measuring a complex error by its modulus while
+the two parts are rounded independently. The same argument handles a complete
+kernel. The idea is to analyze the real computations that produce $\re\hat c$
+and $\im\hat c$ as real term computations.
+
+\begin{theorem}
+  \label{thm:complex-product-bound}
+  Let a kernel compute $c = \alpha\sum_{p=1}^k a_pb_p + \beta c_0$ in complex
+  arithmetic, by real operations such that the computations of $\re\hat c$ and
+  of $\im\hat c$ are real term computations of depth at most $D$, without
+  underflow and overflow. Let
+  $S = \abs\alpha\sum_p\abs{a_p}\abs{b_p} + \abs\beta\abs{c_0}$, with moduli of
+  complex numbers. Then
+  \[
+    \abs{\hat c - c} \le \sqrt2\,\gamma_D\, S \quad\text{if $\alpha$ and $\beta$
+    are real,}\qquad
+    \abs{\hat c - c} \le 2\gamma_D\, S \quad\text{in general.}
+  \]
+\end{theorem}
+
+\begin{proof}
+  Write $a_p = a_p^r + \mathrm{i}a_p^i$ and similarly for the other quantities.
+  First let $\alpha,\beta$ be real. The real terms of $\re c$ are $\alpha
+  a_p^rb_p^r$, $-\alpha a_p^ib_p^i$ and $\beta c_0^r$, and those of $\im c$ are
+  $\alpha a_p^rb_p^i$, $\alpha a_p^ib_p^r$ and $\beta c_0^i$. By
+  \cref{thm:term-computation}, the error vector $e = (\re(\hat c - c),
+  \im(\hat c - c))$ satisfies, componentwise,
+  \[
+    \abs{e} \le \gamma_D\Bigl(\abs\alpha\sum_p u_p + \abs\beta v\Bigr),
+    \quad
+    u_p = \begin{pmatrix}\abs{a_p^rb_p^r} + \abs{a_p^ib_p^i}\\
+          \abs{a_p^rb_p^i} + \abs{a_p^ib_p^r}\end{pmatrix},
+    \quad
+    v = \begin{pmatrix}\abs{c_0^r}\\ \abs{c_0^i}\end{pmatrix}.
+  \]
+  The proof of \cref{lem:complex-mul} shows $\norm{u_p}_2 \le
+  \sqrt2\abs{a_p}\abs{b_p}$, and $\norm{v}_2 = \abs{c_0}$. The triangle
+  inequality gives $\abs{\hat c - c} = \norm{e}_2 \le \gamma_D(\sqrt2\abs\alpha
+  \sum_p\abs{a_p}\abs{b_p} + \abs\beta\abs{c_0}) \le \sqrt2\gamma_DS$.
+
+  For complex $\alpha$, each product term $\alpha a_pb_p$ splits into four real
+  terms in each part. The sums of their absolute values are
+  $R = \abs{\alpha^r}P + \abs{\alpha^i}Q$ for the real part and
+  $I = \abs{\alpha^r}Q + \abs{\alpha^i}P$ for the imaginary part, where
+  $P = \abs{a^rb^r} + \abs{a^ib^i}$ and $Q = \abs{a^rb^i} + \abs{a^ib^r}$
+  (index $p$ omitted). Then
+  \[
+    R^2 + I^2 = \abs\alpha^2(P^2+Q^2) + 4\abs{\alpha^r\alpha^i}PQ
+    \le \abs\alpha^2(P+Q)^2 \le 4\abs\alpha^2\abs{a}^2\abs{b}^2,
+  \]
+  since $2\abs{\alpha^r\alpha^i}\le\abs\alpha^2$ and $P + Q =
+  (\abs{a^r}+\abs{a^i})(\abs{b^r}+\abs{b^i}) \le 2\abs a\abs b$. For complex
+  $\beta$ the term $\beta c_0$ contributes a vector of norm at most
+  $\sqrt2\abs\beta\abs{c_0}$, as in \cref{lem:complex-mul}. The triangle
+  inequality gives the bound $\gamma_D(2\abs\alpha\sum_p\abs{a_p}\abs{b_p} +
+  \sqrt2\abs\beta\abs{c_0}) \le 2\gamma_DS$.
+\end{proof}
+
+\begin{remark}
+  \label{rem:complex-depth}
+  The depth $D$ counts real roundings, and it depends on how the kernel
+  arranges the real products.
+  \begin{itemize}
+    \item A kernel that keeps \emph{one} real accumulator per part and adds
+      both real products of each complex product to it, for example
+      $s^r \leftarrow \fl(a^rb^r + s^r)$, then
+      $s^r \leftarrow \fl(-a^ib^i + s^r)$, has $2k$ FMAs in the chain of each
+      part, so $D_s = 2k$.
+    \item A kernel that keeps \emph{two} accumulators per part, one for
+      $\sum_p a^r_pb^r_p$ and one for $\sum_p a^i_pb^i_p$, and subtracts them at
+      the end, has $D_s = k + 1$.
+    \item If each complex product is formed first and the products are then
+      added in complex arithmetic with at most $d_+$ additions on each path,
+      \cref{lem:complex-mul} and \cref{lem:gamma} give
+      $\abs{\hat s - s} \le \sqrt2\gamma_{d_+ + 2}\sum_p\abs{a_p}\abs{b_p}$ for
+      the accumulation. For serial summation $d_+ = k-1$, which gives
+      $\sqrt2\gamma_{k+1}$. Higham \cite[section 3.6]{higham2002} treats complex
+      bounds of this kind.
+  \end{itemize}
+  A test states which arrangement its kernel uses and computes $D$
+  accordingly.
+\end{remark}
+
+\section{Triangular solves}
+\label{sec:trsv-error}
+
+The solution of $Lx = b$ with a lower triangular $n\times n$ matrix $L$ by
+\emph{forward substitution} is
+\[
+  x_i = \Bigl(b_i - \sum_{j=1}^{i-1} l_{ij}x_j\Bigr)\Big/ l_{ii},
+  \qquad i = 1,\dots,n .
+\]
+Each $x_i$ depends on the computed $\hat x_j$ with $j<i$, so errors propagate.
+A forward error bound must account for that propagation. A bound on the
+\emph{residual} does not.
+
+\begin{theorem}
+  \label{thm:trsv-backward}
+  Let $L$ be a nonsingular real lower triangular matrix and $b$ a real vector.
+  Compute $\hat x$ by forward substitution, starting each row at $b_i$ and
+  subtracting $l_{ij}\hat x_j$ in increasing $j$, with or without FMAs.
+  Assume no underflow or overflow and $n\urd < 1$. Then
+  \[
+    (L + \Delta L)\hat x = b, \qquad \abs{\Delta L} \le \gamma_n\abs{L},
+  \]
+  and hence $\abs{b - L\hat x} \le \gamma_n\,\abs{L}\,\abs{\hat x}$.
+\end{theorem}
+
+\begin{proof}
+  Fix $i$ and write $s_0 = b_i$ and
+  $s_j = \fl(s_{j-1} - l_{ij}\hat x_j)$ for $j = 1,\dots,i-1$. Then
+  $s_j = (s_{j-1} - l_{ij}\hat x_j(1+\varepsilon_j))(1+\delta_j)$, where
+  $\varepsilon_j$ is the rounding of the product ($\varepsilon_j = 0$ with an
+  FMA). Divide by $\prod_{q\le j}(1+\delta_q)$ and sum the resulting telescoping
+  identities:
+  \[
+    s_{i-1}\prod_{q=1}^{i-1}(1+\delta_q)^{-1}
+    = b_i - \sum_{j=1}^{i-1} l_{ij}\hat x_j(1+\varepsilon_j)
+      \prod_{q=1}^{j-1}(1+\delta_q)^{-1}.
+  \]
+  The division gives $\hat x_i = (s_{i-1}/l_{ii})(1+\delta_0)$, so
+  $s_{i-1} = l_{ii}\hat x_i(1+\delta_0)^{-1}$. Therefore
+  \[
+    b_i = l_{ii}\hat x_i(1+\theta^{(i)}) + \sum_{j=1}^{i-1} l_{ij}\hat x_j
+      (1+\theta^{(j)}),
+  \]
+  where the diagonal term carries $i$ factors of the form
+  $(1+\delta)^{\pm1}$ and the term $j$ carries $j$ factors. By
+  \cref{lem:gamma}, $\abs{\theta^{(j)}}\le\gamma_j\le\gamma_n$ for all
+  $j\le i$. Setting $\Delta l_{ij} = l_{ij}\theta^{(j)}$ gives the result.
+\end{proof}
+
+The same argument applies to any order of evaluation and to blocked solvers
+that update $b$ with matrix--vector products: $\gamma_n$ is replaced by
+$\gamma_d$, where $d$ is the largest number of rounding factors that any term
+carries after the rearrangement of the proof \cite[chapter 8]{higham2002}.
+
+\paragraph{Complex arithmetic and underflow.}
+The theorem uses the real multiplication and division model. It does not
+apply unchanged to complex division or to operations that underflow.
+A local residual bound handles these cases. Let $\hat s_i$ be the computed
+numerator before division, and suppose the implementation supplies bounds
+\[
+  \Bigl\lvert\hat s_i - \bigl(b_i-\sum_{j<i}l_{ij}\hat x_j\bigr)\Bigr\rvert
+  \le E_i,\qquad
+  \abs{\hat x_i-\hat s_i/l_{ii}}\le F_i.
+\]
+Then the triangle inequality gives
+\[
+  \abs{b_i-\sum_{j\le i}l_{ij}\hat x_j}
+  \le E_i + \abs{l_{ii}}F_i.
+\]
+Compute $E_i$ from the real or complex term-computation bound, including
+propagated underflow errors. Derive $F_i$ for the division algorithm used by
+the kernel; complex division is not one correctly rounded real operation.
+For real correctly rounded division, one may use
+$F_i\le\urd\abs{\hat s_i/l_{ii}}+\etamin/2$ when no overflow occurs.
+For a unit diagonal there is no division and $F_i=0$. Blocked solvers must
+also account for the local errors in earlier updates of the right-hand side.
+All bounds are evaluated in higher precision. Even a real scalar solve needs
+an underflow allowance: $2x=\etamin$ rounds to $\hat x=0$, with residual
+$\etamin$ despite $\abs L\abs{\hat x}=0$.
+
+\paragraph{Forward error and conditioning.} Under the assumptions of
+\cref{thm:trsv-backward}, $L(x - \hat x) = b - L\hat x$ gives
+\[
+  \abs{x - \hat x} \le \abs{L^{-1}}\abs{b - L\hat x}
+  \le \gamma_n\,\abs{L^{-1}}\abs{L}\abs{\hat x}.
+\]
+The forward error is small when $\abs{L^{-1}}\abs{L}$ is small, that is, when
+$L$ is well conditioned. Random triangular matrices are not: for $L$ with
+independent standard normal entries, the condition number $\kappa_n$ grows
+exponentially, with $\kappa_n^{1/n}\to 2$ almost surely
+\cite{viswanath1998}. For $n = 100$ a solution can then differ from another
+correct solution in every digit. A test therefore checks the residual bound of
+\cref{thm:trsv-backward}, which holds for every nonsingular $L$, and compares
+solutions only for well-conditioned matrices, such as diagonally dominant ones.
+
+\section{Probabilistic bounds}
+\label{sec:probabilistic}
+
+The bound $\gamma_D\approx D\urd$ assumes that all rounding errors have the
+same sign and the largest possible size. For most data the errors have both
+signs and partly cancel, and the actual error grows like $\sqrt D\,\urd$. For
+large problems the worst-case bound can be so loose that a test based on it
+does not detect a wrong result. For example, for \code{Float32} and
+$D = 2^{24}$, $D\urd = 1$ and $\gamma_D$ is not defined.
+
+Higham and Mary \cite{higham2019} made the $\sqrt D$ behaviour precise under a
+model in which the rounding errors are random.
+
+\begin{theorem}[Higham and Mary]
+  \label{thm:probabilistic}
+  Let $\delta_1,\dots,\delta_n$ be independent random variables with mean zero
+  and $\abs{\delta_i}\le\urd$, and $\rho_i\in\{+1,-1\}$. For every
+  $\lambda > 0$,
+  \[
+    \Bigl\lvert\prod_{i=1}^n(1+\delta_i)^{\rho_i} - 1\Bigr\rvert
+    \le \tilde\gamma_n(\lambda)
+    = \exp\Bigl(\lambda\sqrt n\,\urd + \frac{n\urd^2}{1-\urd}\Bigr) - 1
+    = \lambda\sqrt n\,\urd + O(\urd^2)
+  \]
+  with probability at least $1 - 2\exp\bigl(-\lambda^2(1-\urd)^2/2\bigr)$.
+\end{theorem}
+
+The idea of the proof is that $\log\prod(1+\delta_i)^{\rho_i} =
+\sum_i\rho_i\log(1+\delta_i)$ is a sum of independent bounded variables, and
+such a sum concentrates within $O(\sqrt n)$ of its mean (Hoeffding's
+inequality). A union bound over the $k$ terms of an inner product gives
+\[
+  \abs{\hat s - s} \le \tilde\gamma_D(\lambda)\sum_i\abs{t_i}
+  \quad\text{with probability at least } 1 - 2k\exp\bigl(-\lambda^2(1-\urd)^2/2\bigr).
+\]
+
+The hypothesis is a model, not a theorem about hardware. Rounding errors are
+deterministic, and for special data they are far from independent: in
+\cref{ex:stagnation} every error has the same sign. Random inputs do not
+establish the hypothesis either. Higham and Mary \cite[section 4.2]{higham2019}
+give random nonnegative vectors for which rounding errors become biased as
+the sum grows. This matters for long \code{asum} and squared-norm reductions.
+The probabilistic bound is therefore a diagnostic reported beside the
+deterministic bound, which remains the criterion at every size. Where
+$D\urd \ge 1$, the stated $\gamma_D$ bound is undefined; a case using it is
+reported as inconclusive unless another deterministic bound is supplied.
+Any probability reported under the model states $\lambda$ and includes a
+union bound over all comparisons to which it applies.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:gamma-rules}
+  Prove the three rules \eqref{eq:gamma-rules}.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:depth-accumulators}
+  Show that summation with $p$ accumulators and a balanced final tree has depth
+  $\ceil{n/p} - 1 + \ceil{\log_2 p}$ when each accumulator starts from its first
+  term, and $\ceil{n/p} + \ceil{\log_2 p}$ for the fused inner product
+  \eqref{eq:depth-accumulators}, where each accumulator starts from zero. Why
+  do the two differ by one?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:dot-float32}
+  Evaluate the bound \eqref{eq:dot-bound} for a \code{Float32} dot product of
+  length $k = 10^6$, computed serially and with $p = 64$ accumulators. For
+  which of the two is the bound meaningful?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:unit-trsv}
+  State and prove \cref{thm:trsv-backward} for a unit lower triangular matrix
+  ($l_{ii} = 1$, no division). What replaces $\gamma_n$?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:blocked-depth}
+  A product $c = \sum_{p=1}^k a_pb_p$ is computed in blocks of length $k_c$:
+  each block is a fused serial inner product starting from zero, and the block
+  results are added in order to the running result. Show that the depth is at
+  most $k_c + \ceil{k/k_c} - 1$, and that it is smallest for $k_c \approx
+  \sqrt k$.
+\end{exercise}

@@ -1,0 +1,241 @@
+\chapter{Solutions to the exercises}
+\label{app:solutions}
+
+\newcommand{\sol}[1]{\paragraph{\Cref{#1}.}}
+
+\section*{\Cref{ch:operations}}
+
+\sol{ex:view-strides} The parent has strides $(1, 100)$. \code{@view A[3:2:21, 5:10]}
+has $\sigma_1 = 2$ and $\sigma_2 = 100$; it is strided but not a BLAS matrix,
+because $\sigma_1\ne1$. \code{transpose(A)} is $50\times100$ with strides
+$(100, 1)$. It is not a BLAS matrix either, but it is the transpose of one: a
+kernel handles it as $\op(A) = A^\T$ of the parent.
+
+\sol{ex:gemv-empty} $A^\T$ is $n\times 0$ and $x$ is empty, so $A^\T x$ is the
+zero vector of length $n$ and the result is $\beta y$. An early return leaves
+$y$ unchanged, which is wrong unless $\beta = 1$.
+
+\sol{ex:trsv-flops} Step $i$ computes $i - 1$ products, $i - 1$ subtractions
+and one division. Summing over $i$ gives $n(n-1)/2$ of each of the first two
+and $n$ divisions, $n(n-1) + n = n^2$ flops.
+
+\sol{ex:complex-flops} \code{dotc} performs $n$ complex multiply-adds, $8n$
+flops; the conjugation only changes signs. \code{nrm2} adds $(\re x_i)^2 +
+(\im x_i)^2$, which is two multiply-adds, $4n$ flops, twice the real count: the
+squared modulus needs no cross products.
+
+\section*{\Cref{ch:floating-point}}
+
+\sol{ex:count-floats} $[1,2)$ holds the numbers $M\cdot2^{-52}$ with
+$2^{52}\le M<2^{53}$: $2^{52}\approx 4.5\cdot10^{15}$ numbers. The positive
+normal numbers occupy the $e_{\max} - e_{\min} + 1 = 2046$ intervals
+$[2^e,2^{e+1})$, so there are $2046\cdot 2^{52}\approx 9.2\cdot10^{18}$ of them.
+
+\sol{ex:power-of-two} If $x = M\cdot2^{e-p+1}$ with $2^{p-1}\le M<2^p$, then
+$2^kx = M\cdot2^{(e+k)-p+1}$, a normal number whenever $e_{\min}\le e+k\le
+e_{\max}$. Example: $x = (1+2^{-52})\,2^{-1022}$ is normal, with $M = 2^{52}+1$.
+Then $x/2 = (2^{52}+1)\,2^{-1075}$ is not an integer multiple of $\etamin =
+2^{-1074}$, because $2^{52}+1$ is odd, so it is not a floating-point number.
+
+\sol{ex:stagnation-f64} At $2^{53}\approx 9.0\cdot10^{15}$, where the spacing
+becomes 2. At $10^9$ additions per second, about $9\cdot10^6$ seconds, or 104
+days.
+
+\sol{ex:fma-error} The exact product is $ab = 1 - 2^{-54}$, which lies halfway
+between $1 - 2^{-53}$ and $1$. The tie goes to 1 (even significand), so
+$\fl(\fl(ab) + c) = \fl(1 - 1) = 0$. The FMA rounds the exact value
+$ab + c = -2^{-54}$, which is a floating-point number, so it returns
+$-2^{-54}$ exactly. The unfused result has relative error 1.
+
+\section*{\Cref{ch:error-analysis}}
+
+\sol{ex:gamma-rules} Since $1 + \gamma_n = (1 - n\urd)^{-1}$,
+\[
+  (1+\gamma_a)(1+\gamma_b) = \frac{1}{(1-a\urd)(1-b\urd)}
+  \le \frac{1}{1-(a+b)\urd} = 1 + \gamma_{a+b},
+\]
+because $(1-a\urd)(1-b\urd) = 1 - (a+b)\urd + ab\urd^2 \ge 1-(a+b)\urd$.
+Expanding the left side gives the third rule. The first follows from it:
+$\abs{(1+\theta_a)(1+\theta_b) - 1}\le\gamma_a+\gamma_b+\gamma_a\gamma_b\le
+\gamma_{a+b}$. The second holds because $x\mapsto x/(1-x)$ is increasing on
+$[0,1)$.
+
+\sol{ex:depth-accumulators} Each accumulator receives at most $\ceil{n/p}$
+terms. If it starts from its first term, that term passes through the
+$\ceil{n/p}-1$ later additions of its accumulator and then through the
+$\ceil{\log_2p}$ additions of the final tree. In the fused inner product each
+accumulator starts from zero, and the first FMA rounds the first product: one
+more rounding. In plain summation the terms are exact inputs and the addition
+of the first term to zero is exact.
+
+\sol{ex:dot-float32} $\urd = 2^{-24}\approx 5.96\cdot10^{-8}$. Serial: $D =
+10^6$, $D\urd\approx0.060$, $\gamma_D\approx0.063$: the bound allows an error of
+6\% of $\sum\abs{x_i}\abs{y_i}$, which is too weak to detect many defects.
+With 64 accumulators: $D = 15625 + 6 = 15631$, $\gamma_D\approx9.3\cdot10^{-4}$,
+about 68 times smaller. Both are defined, but only the second is a useful test.
+
+\sol{ex:unit-trsv} Without the division, $\hat x_i = s_{i-1}$, and the diagonal
+term carries the $i-1$ factors of the subtractions only. All terms carry at
+most $i-1\le n-1$ factors, so $(L+\Delta L)\hat x = b$ with $\abs{\Delta
+L}\le\gamma_{n-1}\abs L$: $\gamma_{n-1}$ replaces $\gamma_n$.
+
+\sol{ex:blocked-depth} A term of the first block is rounded by the at most $k_c$
+FMAs of its block. The first block result becomes the running result without
+rounding, and each of the $\ceil{k/k_c}-1$ later blocks adds one rounding. So
+$D\le k_c + \ceil{k/k_c}-1$. The function $x + k/x$ is smallest at
+$x = \sqrt k$, where $D\approx2\sqrt k$.
+
+\section*{\Cref{ch:machine}}
+
+\sol{ex:avx512-peak} $\pi = 2\cdot8\cdot2\cdot3.0\cdot10^9 = 96$ GFLOP/s. A
+reduction needs $PL = 8$ independent vector accumulators.
+
+\sol{ex:outstanding} By Little's law, the number of lines in flight is
+bandwidth times latency divided by the line size:
+$60\cdot10^9\ \mathrm{B/s}\times10^{-7}\ \mathrm{s}/128\ \mathrm B\approx 46.9$.
+
+\sol{ex:dot-load-bound} At most $N_{\mathrm{ld}}/2 = 1.5$ vector FMAs per cycle,
+which is $1.5/4 = 37.5\%$ of peak. The accumulators still matter: 1.5 FMAs per
+cycle with latency 4 need at least 6 independent chains.
+
+\sol{ex:conflict} All leading dimensions that are multiples of 512, since then
+$8\,\mathrm{ld}A$ is a multiple of 4096. For $\mathrm{ld}A = 513$ consecutive
+row elements are 4104 bytes apart, and the set index advances by one every 8
+elements. Each set then holds 8 elements of the row, which fits an 8-way cache,
+so a row of up to 512 elements fits without conflict misses.
+
+\section*{\Cref{ch:roofline}}
+
+\sol{ex:complex-gemv-intensity} $F = 8mn$ and $Q\approx16mn$, so $I\approx1/2$.
+The ridge points in \cref{fig:roofline} are $51.2/60\approx0.85$ (memory),
+$0.51$ (L2) and $0.34$ (L1). The product is bandwidth-bound from memory and
+from L2, and compute-bound for data in L1.
+
+\sol{ex:symv-intensity} \code{symv!} reads $n^2/2$ elements, $4n^2$ bytes, for
+$2n^2$ flops: $I = 1/2$, twice the $1/4$ of \code{gemv!}. For $n = 4000$ the
+triangle takes 64 MB, so it comes from memory: $0.5\times60 = 30$ GFLOP/s.
+
+\sol{ex:lower-bound-l1} $M = 16384$ words and $\sqrt M = 128$. The bound gives
+$Q\ge10^9/(2\sqrt2\cdot128) - 16384\approx2.75\cdot10^6$ words, 22 MB, about the
+size of the three matrices (24 MB). The sharper bound $2mnk/\sqrt M - 2M$ of
+\cite{smith2019} gives $1.56\cdot10^7$ words, 125 MB: each element must pass
+through L1 about five times.
+
+\sol{ex:naive-gemm} Each multiply-add loads one element of $A$ with stride
+$n\ge16$, so each load brings a 128-byte line for 8 useful bytes. The memory
+traffic is 128 bytes per 2 flops, and the rate at most $2\cdot60/128\approx0.94$
+GFLOP/s, under 2\% of peak.
+
+\section*{\Cref{ch:level1}}
+
+\sol{ex:dot-depth} $AW = 16$, $\ceil{\log_2A} = \ceil{\log_2W} = 2$, so $D\le
+\max(\ceil{n/16} + 5, 4)$: 6 for $n = 7$ and $n = 16$, and 62505 for
+$n = 10^6$. The tail term 4 never dominates here, because the first term is at
+least 6. It dominates for wide vectors with few accumulators and small $n$.
+
+\sol{ex:iamax-nan} Left:
+$(3,1)\oplus(\mathrm{NaN},2)$: $3 > \mathrm{NaN}$ is false and so is
+$3 = \mathrm{NaN}$, so the result is $(\mathrm{NaN},2)$; then
+$(\mathrm{NaN},2)\oplus(1,3) = (1,3)$ for the same reason. Right:
+$(\mathrm{NaN},2)\oplus(1,3) = (1,3)$ and $(3,1)\oplus(1,3) = (3,1)$. The two
+orders return indices 3 and 1, and neither points to the NaN.
+
+\sol{ex:nrm2-float32} With $e_{\min} = -126$, $e_{\max} = 127$, $p = 24$:
+$t_{\mathrm{sml}} = 2^{-63}$, $t_{\mathrm{big}} = 2^{52}$,
+$s_{\mathrm{sml}} = 2^{75}$, $s_{\mathrm{big}} = 2^{-76}$.
+
+\sol{ex:axpy-invariance} Each $y_i$ is computed by one operation on $x_i$ and
+$y_i$ alone. The vector width and unrolling decide only which instruction
+performs that operation, not its operands, so every element gets the same bits.
+In \code{dot} the lane of a term decides which partial sum it enters, and so the
+summation tree.
+
+\section*{\Cref{ch:level2}}
+
+\sol{ex:gemv-traffic} $A$: $mn$; $x$: $n$; $y$: $2m\ceil{n/n_b}$. The ratio to
+the useful traffic is about $1 + 2/n_b$ for large $m$ and $n$, so $n_b\ge20$
+keeps the overhead below 10\%. The traffic for $y$ is served from L1 when $y$
+fits there. It then costs load and store instructions rather than memory
+bandwidth, and a smaller $n_b$ can be acceptable.
+
+\sol{ex:substitution-orders} Row form: for $i$, $t\leftarrow b_i$; for $j<i$,
+$t\leftarrow\fl(t - l_{ij}x_j)$; $x_i\leftarrow\fl(t/l_{ii})$. Column form: for
+$j$, $x_j\leftarrow\fl(b_j/l_{jj})$; for $i>j$, $b_i\leftarrow\fl(b_i -
+l_{ij}x_j)$. In the column form, $b_i$ is updated when $j = 1, 2, \dots, i-1$, in
+this order and with the same operands, and then divided by $l_{ii}$. This is
+the sequence of the row form.
+
+\sol{ex:trsv-blocked-flops} The $N$ diagonal blocks cost about $n_b^2$ flops
+each, $Nn_b^2 = nn_b$ in total, out of $n^2$. The \code{gemv!} fraction is
+$1 - n_b/n = 15/16\approx94\%$.
+
+\section*{\Cref{ch:gemm}}
+
+\sol{ex:register-counts} NEON with lane-indexed FMAs uses
+$\mr\nr/2 + \mr/2 + \nr/2$ registers: $16+4+2 = 22$, $16+2+4 = 22$,
+$24+4+3 = 31$, $24+6+2 = 32$. AVX2 with one broadcast register uses
+$\mr\nr/4 + \mr/4 + 1$: $12+2+1 = 15$, $12+3+1 = 16$. AVX-512 uses
+$\mr\nr/8 + \mr/8 + 1$: $24+2+1 = 27$, $24+3+1 = 28$, $24+4+1 = 29$.
+
+\sol{ex:reuse-counts} In one iteration of loop 2, all of $\tilde A$ ($\mc\kc$
+elements) streams from L2 and is used for $2\mc\nr\kc$ flops: $2\nr$ per
+element. A micro-panel of $\tilde B$ ($\kc\nr$ elements) is loaded into L1 once
+per iteration of loops 3 and 2 and used for $2\mc\nr\kc$ flops: $2\mc$ per
+element. Each element of $A$ is packed into $\tilde A$ once per iteration of
+loop 5 and used for $2\nc$ flops. A tile of $C$ ($\mr\nr$ elements) is loaded
+and stored once per iteration of loop 4, $2\mr\nr$ transfers for $2\mr\nr\kc$
+flops: $\kc$ per element.
+
+\sol{ex:gemm-invariance} Fix $c_{ij}$. In block $p_c$ it is one lane of one
+accumulator, which starts at zero and receives the FMAs with
+$\tilde a_{ip}\tilde b_{pj}$ for $p$ in the block, in increasing order. The
+values $\tilde a_{ip}$ and $\tilde b_{pj}$ are the original elements, copied
+exactly by packing. The store steps apply the same operations in the order of
+$p_c$. None of this depends on $\mr,\nr,\mc,\nc$. Zero padding only adds lanes
+that are not stored. The argument uses that each element of $C$ has its own
+lane and that its terms enter it in the order of $p$.
+
+\sol{ex:packing-overhead} With $\nc\ge n$, $\ceil{n/\nc} = 1$, and $kn + mk =
+524288$ elements are copied for $2\cdot512^3\approx2.7\cdot10^8$ flops, about
+$1/512$ per flop. The microkernel takes $2.7\cdot10^8/(0.9\cdot51.2\cdot10^9)
+\approx5.8$ ms and packing $524288/(4\cdot10^9)\approx0.13$ ms, about 2\% of
+the total.
+
+\section*{\Cref{ch:reproducibility}}
+
+\sol{ex:peeling} Without peeling, lane 1 gets $x_1, x_3$, lane 2 gets
+$x_2, x_4$, and $x_5$ is the tail: $\hat s = ((t_1 + t_3) + (t_2 + t_4)) + t_5$,
+with the lane sums formed by FMAs. With one peeled element, $t_1$ is scalar,
+lane 1 gets $x_2, x_4$ and lane 2 gets $x_3, x_5$: $\hat s = t_1 + ((t_2 +
+t_4) + (t_3 + t_5))$. The trees differ, so the results can differ.
+
+\sol{ex:threads} Each chunk is a fused serial inner product of at most
+$\ceil{n/t}$ terms, and the chunk sums pass through up to $t-1$ additions:
+$D = \ceil{n/t} + t - 1$. Both the chunk boundaries and the final chain change
+with $t$, so the summation tree does.
+
+\section*{\Cref{ch:measurement}}
+
+\sol{ex:scal-subnormal} After $r$ calls the entry is $2^{-r}$. It is subnormal
+for $r\ge1023$, since \code{floatmin} $= 2^{-1022}$. The value $2^{-1075}$ lies
+halfway between 0 and $\etamin = 2^{-1074}$ and rounds to 0 (even), so the entry
+becomes zero at call 1075.
+
+\sol{ex:ring-size} One matrix takes $512^2\cdot8$ bytes $= 2$ MB. Four times the
+cache is 48 MB, so the ring needs 24 copies.
+
+\section*{\Cref{ch:testing}}
+
+\sol{ex:test-sizes} $3UW = 96$, so the 97 sizes $0,\dots,96$. Example defect: the
+remainder code starts at element $\min(q,1)\,UW + 1$ instead of $qUW + 1$. It
+is correct for $q\le1$. For $q = 2$ it fails when there is a remainder, that is for $n$
+from 65 to 95. Up to $2UW = 64$ the only size with $q = 2$ is 64, which has no
+remainder, so the defect goes undetected.
+
+\sol{ex:reference-precision} A \code{Float64} reference has its own error of the
+same size as the bound, $\gamma_{D'}S$. The difference between two correct
+results can then be up to $(\gamma_D + \gamma_{D'})S$, and a test would have to
+double its tolerance, which lets defects of that size pass. A \code{Float64}
+computation of $S$ can also overflow or underflow. A \code{BigFloat} reference
+makes both effects negligible. A \code{Float64} library is still a useful
+second reference, with the wider tolerance of \cref{ch:testing}.

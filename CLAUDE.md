@@ -25,20 +25,32 @@ do not commit when a check fails.
 ## Design requirements
 
 - A kernel runs on the calling thread. It never starts tasks or threads.
-- A kernel allocates nothing. Every exported kernel has an AllocCheck
-  `@check_allocs` test. A kernel that needs scratch memory takes a workspace
+- A kernel allocates nothing. Every public kernel has an AllocCheck
+  `@check_allocs` test. The contract covers element types whose arithmetic
+  does not allocate. For a type whose arithmetic allocates, such as
+  `BigFloat`, a kernel allocates only what that arithmetic allocates; such
+  types are supported for correctness, for example as higher-precision test
+  references, and the AllocCheck tests use the non-allocating types. A kernel
+  that needs scratch memory takes a workspace
   argument, and a companion function returns the required workspace size for
   given dimensions and parameters. The kernel checks that the workspace is
   large enough and raises an explicit error when it is not.
 - No global mutable state. Blocking parameters, register-tile sizes and similar
   choices are arguments or fields of an argument, never module-level mutable
-  values and never read from the environment.
+  values and never read from the environment. An element type that carries
+  global settings of its own, such as the precision and rounding mode of
+  `BigFloat`, makes results depend on those settings.
 - A choice that changes floating-point association, such as a block edge, an
   unroll width or an accumulator count, is a stated input. For fixed inputs and
   parameters a kernel returns bitwise identical results on every call.
 - Kernels mutate their output in place and follow BLAS conventions: products
   take `alpha` and `beta`, and `beta == 0` overwrites the output without reading
   it, so NaN or uninitialized values in the output do not propagate.
+- A kernel computes in `T`, the promotion of the element types of its array
+  arguments. Scalars are converted at entry: a real scalar to `real(T)`, so it
+  stays real, and a complex scalar to `T`. The kernel computes with the
+  converted value. A complex scalar with a nonzero imaginary part for a real
+  `T`, or a complex `T` with a real output, raises an `ArgumentError`.
 - Arguments that alias each other are unsupported unless a kernel's docstring
   states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are
@@ -64,9 +76,22 @@ do not commit when a check fails.
 - Cover non-unit strides, views, and every transpose and conjugation variant.
 - Check `beta == 0` with a NaN-filled output.
 
+## Design documents
+
+- `doc/implementation_plan.md`: the measurement harness, the comparison with
+  other BLAS libraries, and the build order from vector primitives to a blocked
+  `gemm`, with the completion criteria of each stage.
+- `doc/theory/theory.tex`: the theory behind the kernels: floating-point
+  rounding-error analysis and the test tolerances derived from it, the machine
+  and roofline models, and the design of vector, matrix-vector and blocked
+  matrix kernels. Build it with `latexmk` in `doc/theory`; the PDF is written
+  to `doc/theory/build/`.
+
 ## Prose
 
 Use simple technical English in documentation, comments, docstrings, errors,
 and test names. State the current behavior, assumptions, limits, and reason for
 a constraint. Describe the current system without development narrative. Keep
-comments for information that the code does not state directly.
+comments for information that the code does not state directly. Examples,
+benchmark inputs and validation procedures must be reproducible from this
+repository without data or infrastructure from another project.

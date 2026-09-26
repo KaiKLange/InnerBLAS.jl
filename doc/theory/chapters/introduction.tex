@@ -1,0 +1,90 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{What this document covers}
+
+This document specifies the design of InnerBLAS, a pure-Julia library of dense
+linear-algebra kernels: inner products, vector updates, matrix--vector
+products, triangular solves and matrix--matrix products. Every kernel runs on
+the thread that calls it, allocates no memory,
+and reads or writes no global mutable state. For an element type whose
+arithmetic allocates, such as \code{BigFloat}, a kernel allocates only what
+that arithmetic allocates, and its results depend on the type's own settings,
+such as its precision; such types serve as higher-precision references in the
+tests. Callers control parallelism and
+provide any scratch memory. Independent calls can therefore run on separate
+threads without creating nested thread pools. The document also defines the
+correctness and performance checks for each kernel.
+
+Three questions guide the design.
+\begin{enumerate}
+  \item \emph{What does the kernel compute, exactly?} Floating-point arithmetic
+    is not associative, so two correct programs for the same mathematical
+    operation can return different numbers. The design specifies how far a
+    computed result may be from the exact one and which choices change its bits.
+  \item \emph{How fast can the kernel be?} The answer depends on how many
+    arithmetic operations the processor can start per cycle and on how fast it
+    can move data between memory, caches and registers. A model of the machine
+    gives an upper bound on speed. Comparing measurements with that bound
+    helps identify useful optimizations.
+  \item \emph{How is the kernel checked?} Numerical tests use the error bounds
+    of the first question, with their stated assumptions. Structural tests
+    cover indexing, argument handling, allocation and reproducibility.
+\end{enumerate}
+
+The chapters follow these questions. \Cref{ch:operations} defines the
+operations and the conventions of the BLAS (Basic Linear Algebra Subprograms)
+that InnerBLAS follows. \Cref{ch:floating-point,ch:error-analysis} build
+the floating-point model and derive error bounds for the main kernel forms.
+\Cref{ch:machine,ch:roofline} build the machine model and the
+performance bounds. \Cref{ch:level1,ch:level2,ch:gemm} apply both to vector
+kernels, matrix--vector kernels and matrix multiplication.
+\Cref{ch:reproducibility,ch:measurement,ch:testing} cover reproducible results,
+the measurement of speed and the design of tests.
+
+\section{Prerequisites and conventions}
+
+The reader should know matrix algebra (products, transposes, triangular
+matrices, norms) and elementary calculus. No knowledge of computer architecture
+or numerical analysis is assumed. Terms from these fields are defined where
+they first appear, and \cref{app:notation} lists the notation.
+
+Each chapter ends with exercises. Solutions are in \cref{app:solutions}. The
+exercises are not required to follow later chapters, but several of them work
+through details that the text states without calculation.
+
+Numbers for a specific machine are given for the performance cores of the Apple
+M1 processor. They come from published microbenchmark tables and from operating
+system queries, and they illustrate the models. They are not measurements made
+for this document. A kernel parameter is chosen from measurements made on the
+target machine, never from these example values.
+
+\section{Relation to the implementation}
+
+The design rules of the package follow from results in this document. The table
+below lists the main rules and where each is justified.
+
+\begin{center}
+\begin{tabular}{p{0.52\textwidth}p{0.36\textwidth}}
+  \toprule
+  Rule & Reason \\
+  \midrule
+  $\beta = 0$ overwrites the output without reading it. &
+    \Cref{sec:alpha-beta,sec:special-values} \\
+  Block sizes, unroll widths and accumulator counts are stated inputs. &
+    \Cref{sec:nonassociativity,sec:reproducibility-sources} \\
+  Tests compare with a tolerance scaled by a summation depth and the unit
+    roundoff. & \Cref{ch:error-analysis,ch:testing} \\
+  A dot product uses many independent accumulators. &
+    \Cref{sec:latency-throughput,sec:level1-reductions} \\
+  Performance targets follow the operation's intensity and the available
+    bandwidth and arithmetic rate. & \Cref{ch:roofline} \\
+  Matrix multiplication keeps an $\mr\times\nr$ tile of the result in
+    registers and packs its operands. & \Cref{ch:gemm} \\
+  A kernel that needs scratch memory takes it from the caller. &
+    \Cref{sec:workspace} \\
+  Triangular solves are tested by their residual, not by their solution. &
+    \Cref{sec:trsv-error} \\
+  \bottomrule
+\end{tabular}
+\end{center}

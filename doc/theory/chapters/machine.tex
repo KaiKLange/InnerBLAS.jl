@@ -1,0 +1,309 @@
+\chapter{A model of one processor core}
+\label{ch:machine}
+
+The speed of a kernel is limited by the rate at which the core can execute
+arithmetic and by the rate at which it can move data. This chapter describes
+both with a small number of parameters: instruction latency and throughput,
+register capacity, cache capacity and bandwidth. These parameters explain the
+main choices in dense linear-algebra kernel design.
+
+\section{Instructions and cycles}
+
+A core executes a stream of instructions, driven by a clock of frequency $f$
+(about 3.2 GHz for the M1 performance cores). A modern core is
+\emph{superscalar}: it can start several instructions in one cycle, if they use
+different execution units and do not depend on each other. It is also
+\emph{out of order}: it looks ahead in the instruction stream and starts an
+instruction as soon as its operands are ready, not in program order. The
+programmer writes a sequence of instructions; the core can overlap independent
+instructions within it. Kernel design exposes enough independent work to keep
+the execution units busy.
+
+\section{Latency and throughput}
+\label{sec:latency-throughput}
+
+An arithmetic unit is a \emph{pipeline}: an operation passes through several
+stages, one per cycle, and a new operation can enter the first stage every
+cycle. Two numbers describe it.
+\begin{itemize}
+  \item The \emph{latency} $L$ is the number of cycles from the start of an
+    operation to the cycle in which its result can be used by another operation.
+  \item The \emph{throughput} is the number of operations that can start per
+    cycle. With $P$ identical pipelines it is $P$ per cycle.
+\end{itemize}
+For vector FMAs on the M1, published tables give $L = 4$ and $P = 4$. On
+typical x86 cores with AVX2, $L = 4$ and $P = 2$.
+
+An operation whose operand is the result of the previous one must wait for it.
+A chain of dependent operations, such as the accumulation
+$s \leftarrow \fl(x_iy_i + s)$, therefore runs at one operation every $L$
+cycles, whatever $P$ is (\cref{fig:pipeline}).
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[x=0.55cm,y=0.5cm]
+    \foreach \c in {0,...,16} \node[font=\tiny,gray] at (\c+0.5,1) {\c};
+    \node[anchor=east,font=\small] at (-0.3,1) {cycle};
+    % One chain.
+    \node[anchor=east,font=\small] at (-0.3,0) {1 chain};
+    \foreach \k in {0,1,2,3} {
+      \fill[blue!30] (\k*4,-0.4) rectangle ++(4,0.8);
+      \draw (\k*4,-0.4) rectangle ++(4,0.8);
+      \node[font=\scriptsize] at (\k*4+2,0) {FMA$_{\the\numexpr\k+1\relax}$};
+    }
+    % Four chains, one pipe.
+    \node[anchor=east,font=\small] at (-0.3,-1.5) {4 chains};
+    \foreach \k in {0,...,15} {
+      \pgfmathtruncatemacro{\ch}{mod(\k,4)}
+      \pgfmathsetmacro{\col}{\ch==0 ? "blue!30" : (\ch==1 ? "red!25" :
+        (\ch==2 ? "green!25" : "orange!30"))}
+      \fill[\col] (\k,-1.9) rectangle ++(1,0.8);
+      \draw (\k,-1.9) rectangle ++(1,0.8);
+    }
+    \node[anchor=west,font=\scriptsize,align=left] at (16.4,0)
+      {one result every $L = 4$ cycles};
+    \node[anchor=west,font=\scriptsize,align=left] at (16.4,-1.5)
+      {one result per cycle\\(one pipe busy)};
+  \end{tikzpicture}
+  \caption{Start times of FMAs on one pipeline with latency $L = 4$. A single
+  dependent chain (top) starts one FMA every four cycles, because each FMA needs
+  the result of the previous one. Four independent chains (bottom, one colour
+  each) start one FMA every cycle. With $P$ pipelines, $PL$ chains are needed to
+  start $P$ FMAs every cycle.}
+  \label{fig:pipeline}
+\end{figure}
+
+With $c$ independent chains, the core starts at most $c$ operations every $L$
+cycles and at most $P$ per cycle:
+\begin{equation}
+  \text{FMAs per cycle} = \min\Bigl(P,\ \frac{c}{L}\Bigr).
+  \label{eq:chains}
+\end{equation}
+The pipelines are saturated when $c \ge PL$. This is an instance of
+\emph{Little's law} \cite{little1961}: the average number of operations in progress equals the
+rate at which they start times the time each one takes. To keep $P$ operations
+starting per cycle, each taking $L$ cycles, $PL$ operations must be in progress.
+
+\begin{example}
+  On the M1, $PL = 16$. A dot product with one vector accumulator reaches at
+  most $1/16$ of the FMA peak, and one with four vector accumulators at most $1/4$,
+  even if all data is in the fastest cache. On an AVX2 core, $PL = 8$.
+\end{example}
+
+$PL$ chains are needed only if the FMAs can start at the full rate $P$. Other
+limits can lower the rate first: a dot product needs two vector loads per FMA,
+so a core that issues $N_{\mathrm{ld}}$ vector loads per cycle starts at most
+$N_{\mathrm{ld}}/2$ of its FMAs per cycle (\cref{ex:dot-load-bound}). In
+general a kernel that can reach $r \le P$ FMAs per cycle needs $rL$ independent
+chains, with
+\begin{equation}
+  r = \min\Bigl(P,\ \frac{N_{\mathrm{ld}}}{\text{vector loads per FMA}}\Bigr)
+  \label{eq:fma-rate}
+\end{equation}
+for data in L1. Only a kernel with much reuse from registers, such as the
+matrix multiplication microkernel of \cref{ch:gemm}, reaches $r = P$ and needs
+all $PL$ chains. On the M1, published tables give three vector loads per
+cycle, so a dot product starts at most $1.5$ FMAs per cycle, three eighths of
+peak, and needs about six chains rather than sixteen.
+
+The number of accumulators is the number of independent partial sums, so it
+changes the order of summation (\cref{sec:inner-products}). The speed of a
+reduction and the bits of its result are therefore tied together: both are
+functions of the accumulator count.
+
+\section{Vector instructions}
+\label{sec:simd}
+
+A \emph{vector} (SIMD, single instruction multiple data) register holds $W$
+elements, called \emph{lanes}, and one vector instruction applies the same
+operation to all lanes. The number of lanes is the register width divided by
+the element width:
+\begin{center}
+  \begin{tabular}{lccc}
+    \toprule
+    Instruction set & register bits & $W$ for \code{Float64} &
+      $W$ for \code{Float32} \\
+    \midrule
+    NEON (AArch64, M1) & 128 & 2 & 4 \\
+    AVX2 (x86) & 256 & 4 & 8 \\
+    AVX-512 (x86) & 512 & 8 & 16 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+A vector FMA performs $W$ multiply-adds, which is $2W$ flops. The \emph{peak}
+arithmetic rate of one core is therefore
+\begin{equation}
+  \pi = 2\,W\,P\,f \quad\text{flops per second}.
+  \label{eq:peak}
+\end{equation}
+For the M1 with \code{Float64}: $\pi = 2\cdot 2\cdot 4\cdot 3.2\cdot 10^9 =
+51.2$ GFLOP/s. For \code{Float32}, $W$ doubles and so does $\pi$.
+
+Vector instructions load and store $W$ adjacent elements at once. When the
+number of elements $n$ is not a multiple of $W$, the last $n \bmod W$ elements,
+the \emph{tail}, need other code: a narrower vector step, scalar steps, or, on
+instruction sets that have them, \emph{masked} loads and stores that touch only
+selected lanes. NEON has no masked loads.
+
+A complex number occupies two lanes. Vector code for complex data either works
+on interleaved real and imaginary parts and rearranges lanes (\emph{shuffles}),
+or first separates the parts into different registers. \Cref{sec:complex-kernels}
+compares the two.
+
+\section{Registers}
+\label{sec:registers}
+
+Arithmetic instructions take their operands from registers. A core has $R$
+vector registers: 32 on NEON and AVX-512, 16 on AVX2. A value that does not fit
+in the registers is stored to memory and loaded again later (a \emph{spill}),
+which costs load and store instructions and adds latency. The register file is
+the smallest and fastest level of the memory hierarchy, and a kernel that uses
+it well keeps its most reused values there. \Cref{ch:gemm} shows that the
+register file sets the shape of the matrix multiplication kernel.
+
+\section{The memory hierarchy}
+\label{sec:memory-hierarchy}
+
+Main memory is large and slow. Between it and the registers lie several levels
+of \emph{cache}: smaller, faster memories that hold copies of recently used
+data. \Cref{tab:m1-hierarchy} lists typical values.
+
+\begin{table}[t]
+  \centering
+  \caption{The memory hierarchy of an M1 performance core. Capacities and the
+  line size are reported by the operating system; the latencies are orders of
+  magnitude.}
+  \label{tab:m1-hierarchy}
+  \begin{tabular}{llll}
+    \toprule
+    Level & Capacity & Shared by & Latency \\
+    \midrule
+    Registers & $32\times 16$ bytes & one core & 0 \\
+    L1 data cache & 128 KB & one core & a few cycles \\
+    L2 cache & 12 MB & four performance cores & tens of cycles \\
+    Main memory & GB & all cores & about 100 ns, hundreds of cycles \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Cache lines.} Caches move data in blocks of $\ell$ adjacent bytes,
+called \emph{lines}, aligned to multiples of $\ell$ in memory: $\ell = 128$ on
+the M1 and $\ell = 64$ on current x86 cores. A load of one element brings the
+whole line into the cache.
+
+\paragraph{Locality.} Caches help a program that uses the same data again soon
+(\emph{temporal locality}) and that uses data near data it has just used
+(\emph{spatial locality}). A unit-stride loop has perfect spatial locality: it
+uses every byte of every line it loads. A loop with stride $\sigma$ elements uses
+one element of $s$ bytes per $\sigma s$ bytes, so each line it loads carries
+\begin{equation}
+  \min\Bigl(\sigma,\ \frac{\ell}{s}\Bigr)
+  \label{eq:stride-waste}
+\end{equation}
+times as many bytes as the loop uses. For \code{Float64} on the M1 a loop with
+stride 16 or more loads 16 times the data it needs.
+
+\paragraph{Bandwidth and prefetching.} The \emph{bandwidth} of a level is the
+number of bytes per second it can deliver to the core. It decreases from L1 to
+main memory. A load that misses in a cache waits for the next level. Cores hide
+part of this latency with hardware \emph{prefetchers}, which detect sequential
+or constant-stride access and request lines before the program needs them. A
+streaming kernel with a simple access pattern therefore runs at the bandwidth
+of the level that holds its data, not at the latency.
+
+Little's law applies here too. If a core can have at most $N$ line requests
+outstanding and each takes time $t_{\mathrm{mem}}$, its bandwidth is at most
+$N\ell/t_{\mathrm{mem}}$. With 128-byte lines and $t_{\mathrm{mem}} = 100$ ns,
+reaching 60 GB/s needs about 47 outstanding lines (\cref{ex:outstanding}). This
+is why one core usually cannot use the full memory bandwidth of a chip, and why
+the bandwidth available to one caller must be measured, not taken from a data
+sheet.
+
+\paragraph{Associativity and conflict misses.} A set-associative cache is
+divided into $S$ \emph{sets} of $E$ lines each (it is \emph{$E$-way
+associative}). In a simple indexing model, a line with address $a$ maps to set
+$\floor{a/\ell}\bmod S$. If a program
+uses more than $E$ lines that map to the same set, they evict each other even
+when the cache as a whole has space: a \emph{conflict miss}. This happens with
+matrices whose leading dimension times the element size is a multiple of
+$S\ell$.
+
+\begin{example}
+  A 32 KB, 8-way cache with 64-byte lines has $S = 64$ sets, and addresses that
+  differ by a multiple of $S\ell = 4096$ bytes map to the same set. A row of a
+  \code{Float64} matrix with $\mathrm{ld}A = 512$ has its elements 4096 bytes
+  apart, so all of them map to one set, and only 8 of them can be in the cache
+  at once.
+\end{example}
+
+\paragraph{Pages and the TLB.} Programs use virtual addresses, which the core
+translates to physical ones in units of \emph{pages} (4 KB on most x86 systems,
+16 KB on the M1). Recent translations are kept in a small cache, the
+\emph{TLB}. A kernel that touches many pages, for example by walking along a row
+of a large matrix, can spend time on translation misses. Copying the data that
+a kernel reuses into a contiguous buffer (\emph{packing}, \cref{sec:packing})
+greatly reduces both conflict misses and translation misses, because the
+reused data then occupies consecutive lines and few pages.
+
+\paragraph{Shared levels.} Some levels are shared by several cores: the M1 L2 is
+shared by the four performance cores. For $c$ callers with similar working
+sets, allocating about $1/c$ of a shared cache to each is a useful sizing
+model; the hardware does not guarantee equal shares. A block size chosen to
+fill half of L2 for one caller overfills it for four. Parameters that depend
+on shared-cache capacity therefore need measurements with the intended number
+of concurrent callers.
+
+\section{Summary of the model}
+
+\begin{center}
+  \begin{tabular}{lll}
+    \toprule
+    Symbol & Meaning & M1, \code{Float64} \\
+    \midrule
+    $f$ & clock frequency & 3.2 GHz \\
+    $W$ & lanes per vector & 2 \\
+    $P$ & vector FMA pipelines & 4 \\
+    $L$ & FMA latency (cycles) & 4 \\
+    $PL$ & independent chains needed & 16 \\
+    $R$ & vector registers & 32 \\
+    $N_{\mathrm{ld}}$ & vector loads per cycle & 3 \\
+    $\pi$ & peak rate $2WPf$ & 51.2 GFLOP/s \\
+    $\ell$ & cache line & 128 bytes \\
+    $s$ & element size & 8 bytes \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+Bandwidths per level are not listed. They are measured on the machine for one
+caller and for several (\cref{ch:measurement}).
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:avx512-peak}
+  An x86 core runs at 3.0 GHz and has two AVX-512 FMA pipelines with latency 4.
+  What is its \code{Float64} peak? How many independent vector accumulators does
+  a reduction need to reach it?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:outstanding}
+  Derive the number 47 in \cref{sec:memory-hierarchy}.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:dot-load-bound}
+  A dot product needs two vector loads per vector FMA. If a core can issue at
+  most $N_{\mathrm{ld}}$ vector loads per cycle, what fraction of the FMA peak
+  can a dot product reach on data in L1, for $P = 4$ and $N_{\mathrm{ld}} = 3$?
+  Does the number of accumulators still matter?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:conflict}
+  For the cache of the example in \cref{sec:memory-hierarchy}, which leading
+  dimensions of a \code{Float64} matrix map a whole row to a single set? What
+  happens with $\mathrm{ld}A = 513$?
+\end{exercise}

@@ -1,0 +1,334 @@
+\chapter{Floating-point arithmetic}
+\label{ch:floating-point}
+
+A computer represents real numbers by a finite set of \emph{floating-point
+numbers}, and every arithmetic operation returns a floating-point number close
+to the exact result. This chapter defines the set, the rounding rule and the few
+properties that the error analysis of \cref{ch:error-analysis} needs. The
+analysis uses the IEEE 754 binary32 and binary64 formats \cite{ieee754},
+corresponding to \code{Float32} and \code{Float64}.
+
+\section{Floating-point numbers}
+
+\begin{definition}
+  A binary floating-point format has a \emph{precision} $p \ge 2$ and an
+  exponent range $e_{\min} \le e \le e_{\max}$. Its finite numbers are $0$ and
+  \begin{equation}
+    x = \pm\, M \cdot 2^{\,e - p + 1},
+    \label{eq:fp-number}
+  \end{equation}
+  where $M$ is an integer, the \emph{significand}, and either
+  \begin{itemize}
+    \item $2^{p-1} \le M < 2^p$ and $e_{\min} \le e \le e_{\max}$ (a
+      \emph{normal} number), or
+    \item $0 < M < 2^{p-1}$ and $e = e_{\min}$ (a \emph{subnormal} number).
+  \end{itemize}
+\end{definition}
+
+A normal number has exactly $p$ significant bits and lies in
+$[2^e, 2^{e+1})$ in absolute value. The significand of a normal number always
+has its leading bit set, so the formats store only the $p-1$ bits after it.
+
+\begin{table}[h]
+  \centering
+  \caption{Parameters of the two IEEE formats. $\urd$, $\eps$ and $\etamin$ are
+  defined in this chapter.}
+  \label{tab:formats}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Format & $p$ & $e_{\min}$ & $e_{\max}$ & $\urd = 2^{-p}$ &
+      $\eps = 2^{1-p}$ & $\etamin = 2^{e_{\min}-p+1}$ \\
+    \midrule
+    \code{Float32} & 24 & $-126$ & 127 & $2^{-24}\approx 6.0\cdot 10^{-8}$
+      & $2^{-23}$ & $2^{-149}$ \\
+    \code{Float64} & 53 & $-1022$ & 1023 & $2^{-53}\approx 1.1\cdot 10^{-16}$
+      & $2^{-52}$ & $2^{-1074}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Four quantities describe the range:
+\begin{itemize}
+  \item the smallest positive normal number,
+    $\code{floatmin} = 2^{e_{\min}}$;
+  \item the largest finite number,
+    $\code{floatmax} = (2 - 2^{1-p})\,2^{e_{\max}}$;
+  \item the smallest positive subnormal number,
+    $\etamin = 2^{e_{\min}-p+1}$, which Julia returns as
+    \code{nextfloat(zero(T))};
+  \item the \emph{machine epsilon} $\eps = 2^{1-p}$, the distance from 1 to the
+    next larger number, which Julia returns as \code{eps(T)}.
+\end{itemize}
+
+Between $2^e$ and $2^{e+1}$ the normal numbers are equally spaced, with spacing
+$2^{e-p+1} = \eps\, 2^{e}$. The spacing doubles at every power of two
+(\cref{fig:number-line}). The subnormal numbers fill the gap between 0 and
+$\code{floatmin}$ with the same spacing $\etamin$ as the normal numbers in
+$[2^{e_{\min}}, 2^{e_{\min}+1})$.
+
+\begin{figure}[h]
+  \centering
+  \begin{tikzpicture}[x=1.4cm]
+    \draw[-{Latex}] (0,0) -- (8.6,0);
+    % p = 3: numbers M * 2^(e-2), M in 4..7; e_min = -1.
+    % Subnormals: M in 1..3, e = -1 -> M * 2^-3.
+    \foreach \x in {0.125,0.25,0.375} \draw[red!70!black] (\x,-0.12) -- (\x,0.12);
+    \foreach \x in {0.5,0.625,0.75,0.875} \draw (\x,-0.15) -- (\x,0.15);
+    \foreach \x in {1,1.25,1.5,1.75} \draw (\x,-0.15) -- (\x,0.15);
+    \foreach \x in {2,2.5,3,3.5} \draw (\x,-0.15) -- (\x,0.15);
+    \foreach \x in {4,5,6,7} \draw (\x,-0.15) -- (\x,0.15);
+    \draw (8,-0.15) -- (8,0.15);
+    \draw[thick] (0,-0.2) -- (0,0.2);
+    \node[below] at (0,-0.2) {$0$};
+    \node[below] at (0.5,-0.2) {$\tfrac12$};
+    \node[below] at (1,-0.2) {$1$};
+    \node[below] at (2,-0.2) {$2$};
+    \node[below] at (4,-0.2) {$4$};
+    \node[below] at (8,-0.2) {$8$};
+    \node[above,red!70!black,font=\small] at (0.25,0.2) {subnormal};
+    \draw[decorate,decoration={brace,amplitude=4pt}] (4,0.3) -- (5,0.3)
+      node[midway,above,font=\small] {spacing $2^{2-p+1} = 1$};
+  \end{tikzpicture}
+  \caption{The nonnegative numbers of a toy format with $p = 3$,
+  $e_{\min} = -1$, $e_{\max} = 2$. Each interval $[2^e, 2^{e+1})$ holds
+  $2^{p-1} = 4$ equally spaced numbers. The subnormal numbers (red) continue the
+  spacing of the lowest interval down to 0. The largest number is
+  $7 = (2 - 2^{-2})\,2^2$.}
+  \label{fig:number-line}
+\end{figure}
+
+\section{Rounding}
+
+The result of an operation on floating-point numbers is usually not a
+floating-point number: the product of two numbers with $p$ significant bits has
+up to $2p$ bits. IEEE 754 requires that the basic operations are \emph{correctly
+rounded}: the result is the exact result rounded to a floating-point number.
+
+\begin{definition}
+  For a real number $x$ with $\abs{x} \le \code{floatmax}$, $\fl(x)$ is the
+  floating-point number nearest to $x$. If two numbers are equally near,
+  $\fl(x)$ is the one whose significand $M$ is even (\emph{round to nearest,
+  ties to even}). A result with larger magnitude than the largest finite number
+  by at least half a spacing \emph{overflows}: it is rounded to $\pm\infty$.
+\end{definition}
+
+The \emph{unit roundoff} is $\urd = 2^{-p} = \eps/2$. It bounds the relative
+error of rounding.
+
+\begin{theorem}
+  \label{thm:rounding}
+  If $\code{floatmin} \le \abs{x} \le \code{floatmax}$, then
+  \[
+    \fl(x) = x(1+\delta), \qquad \abs{\delta} \le \urd .
+  \]
+\end{theorem}
+
+\begin{proof}
+  Let $2^e \le \abs{x} < 2^{e+1}$ with $e_{\min} \le e \le e_{\max}$. The
+  floating-point numbers in $[2^e, 2^{e+1}]$ are spaced $2^{e-p+1}$ apart, and
+  the endpoints are floating-point numbers (or $2^{e+1}$ is just above
+  \code{floatmax}, in which case $\abs{x} \le \code{floatmax}$ is at distance at
+  most half a spacing from \code{floatmax}). So the nearest number is at
+  distance at most $2^{e-p}$ from $x$, and
+  \[
+    \abs{\delta} = \frac{\abs{\fl(x) - x}}{\abs{x}} \le \frac{2^{e-p}}{2^e}
+    = 2^{-p} = \urd. \qedhere
+  \]
+\end{proof}
+
+\begin{remark}
+  The same argument shows that $\fl(x) = x/(1+\delta')$ with
+  $\abs{\delta'} \le \urd$, because the error is also at most $\urd$ relative
+  to $\fl(x)$. We use both forms.
+\end{remark}
+
+\section{The standard model}
+\label{sec:standard-model}
+
+Correct rounding and \cref{thm:rounding} give the model on which all error
+analysis in this document rests.
+
+\begin{definition}[Standard model]
+  For floating-point numbers $x, y$ and $\circ \in \{+,-,\times,/\}$,
+  \begin{equation}
+    \fl(x \circ y) = (x\circ y)(1+\delta), \qquad \abs{\delta}\le \urd,
+    \label{eq:standard-model}
+  \end{equation}
+  and $\fl(\sqrt{x}) = \sqrt{x}\,(1+\delta)$ with $\abs\delta \le \urd$, as long
+  as the exact result lies in the normal range.
+\end{definition}
+
+The value of $\delta$ depends on $x$, $y$ and the operation. The analysis never
+uses its value, only the bound. This is what makes the analysis possible: a
+program with $N$ operations produces a result that is an exact function of the
+data and of $N$ unknown numbers $\delta_1,\dots,\delta_N$, each bounded by
+$\urd$.
+
+\section{The fused multiply-add}
+\label{sec:fma}
+
+Current processors provide a \emph{fused multiply-add} (FMA), which computes
+$a b + c$ with a single rounding:
+\begin{equation}
+  \fl(ab + c) = (ab + c)(1+\delta), \qquad \abs{\delta} \le \urd .
+  \label{eq:fma}
+\end{equation}
+The product $ab$ is not rounded before the addition. An FMA is as fast as a
+single multiplication on these processors, so it doubles the arithmetic rate of
+code whose work is multiply-adds, and it removes one rounding from each step.
+
+In Julia, \code{fma(a, b, c)} always computes a fused multiply-add, and
+\code{muladd(a, b, c)} lets the compiler choose a fused or an unfused
+evaluation. The choice changes the result in the last bits. A kernel whose
+results must be reproducible states which evaluation it uses and uses
+\code{fma} where it relies on fusion (\cref{ch:reproducibility}).
+
+\section{Underflow}
+\label{sec:underflow}
+
+\Cref{thm:rounding} does not hold below \code{floatmin}. There the spacing of
+the numbers is the constant $\etamin$, so the \emph{absolute} error of rounding
+is at most $\etamin/2$, and the \emph{relative} error can be as large as 1: a
+positive product smaller than $\etamin/2$ rounds to zero. This is
+\emph{underflow}.
+
+\begin{definition}[Model with underflow]
+  For a real $x$ with $\abs{x}\le\code{floatmax}$,
+  \begin{equation}
+    \fl(x) = x(1+\delta) + \xi, \qquad
+    \abs{\delta}\le\urd,\quad \abs{\xi}\le \etamin/2,\quad \delta\,\xi = 0 .
+    \label{eq:underflow-model}
+  \end{equation}
+\end{definition}
+
+The condition $\delta\xi = 0$ says that each rounding has either a relative
+error (normal range) or an absolute error (subnormal range), never both.
+
+Additions behave better than multiplications in the subnormal range.
+
+\begin{lemma}
+  \label{lem:subnormal-add}
+  If $x$ and $y$ are floating-point numbers and $\abs{x+y} < \code{floatmin}$,
+  then $x + y$ is a floating-point number, so $\fl(x+y) = x+y$ exactly.
+\end{lemma}
+
+\begin{proof}
+  Every floating-point number, normal or subnormal, is an integer multiple of
+  $\etamin$, because the exponent $e - p + 1$ in \eqref{eq:fp-number} is at
+  least $e_{\min} - p + 1$. So $x + y$ is an integer multiple of $\etamin$. The
+  subnormal numbers are exactly the multiples $M\etamin$ with
+  $0 < \abs{M} < 2^{p-1}$, and $\abs{x+y} < \code{floatmin} = 2^{p-1}\etamin$.
+\end{proof}
+
+This property holds because the formats have subnormal numbers (\emph{gradual
+underflow}). Without them, the gap between 0 and \code{floatmin} would be
+$2^{p-1}$ times larger than the spacing just above it. In the error bounds of
+\cref{ch:error-analysis}, therefore, only multiplications (including scalings
+by a constant), divisions and FMAs contribute absolute errors $\xi$.
+
+\section{Infinities, NaN and signed zeros}
+\label{sec:special-values}
+
+IEEE arithmetic is closed: every operation returns a value of the format.
+Besides the finite numbers, the formats contain $+\infty$, $-\infty$, a
+\emph{not-a-number} value NaN, and two zeros $+0$ and $-0$.
+
+\begin{itemize}
+  \item Overflow produces $\pm\infty$, and $\infty$ behaves as the limit:
+    $\infty + 1 = \infty$, $1/\infty = 0$, $1/0 = \infty$.
+  \item Operations without a meaningful limit produce NaN: $\infty - \infty$,
+    $0\cdot\infty$, $0/0$, $\sqrt{-1}$. Every arithmetic operation with a NaN
+    operand returns NaN. In particular
+    \[
+      0 \cdot \mathrm{NaN} = \mathrm{NaN}.
+    \]
+    This is why the $\beta = 0$ rule of \cref{sec:alpha-beta} needs a separate
+    code path.
+  \item Every ordered comparison and every equality test with NaN is false:
+    $\mathrm{NaN} < x$, $\mathrm{NaN} > x$ and $\mathrm{NaN} = \mathrm{NaN}$ are
+    all false, and $\mathrm{NaN}\ne\mathrm{NaN}$ is true. A search
+    for a maximum that uses \code{a > b} therefore treats NaN in a way that
+    depends on the position of the NaN, unless the search tests for NaN
+    explicitly. \Cref{sec:iamax} returns to this.
+  \item $-0$ and $+0$ compare equal but differ in sign:
+    $1/(-0) = -\infty$. The sign of a zero result depends on the operation, for
+    example $(-0) + (+0) = +0$ and $(-1)\cdot 0 = -0$.
+\end{itemize}
+
+\section{Exact operations}
+\label{sec:exact-ops}
+
+Some operations never round.
+\begin{itemize}
+  \item Negation and absolute value change only the sign bit.
+  \item Multiplication by a power of two $2^k$ changes only the exponent, so
+    $\fl(2^k x) = 2^k x$ as long as the result is a normal number
+    (\cref{ex:power-of-two}). The overflow-safe norm of \cref{sec:nrm2} scales
+    by powers of two for this reason.
+  \item Multiplication by 1 and addition of 0 are exact. Addition of $-0$ is
+    also exact: $x + (-0) = x$ for every $x$, including $x = +0$.
+\end{itemize}
+
+\section{Floating-point addition is not associative}
+\label{sec:nonassociativity}
+
+In exact arithmetic the sum of $n$ numbers does not depend on the order of the
+additions. In floating-point arithmetic it does.
+
+\begin{example}
+  \label{ex:nonassoc}
+  In \code{Float64}, with $\urd = 2^{-53}$:
+  \[
+    (1 + \urd) + \urd = 1, \qquad 1 + (\urd + \urd) = 1 + 2^{-52}.
+  \]
+  The exact value $1 + 2^{-53}$ lies halfway between the neighbours $1$ and
+  $1 + 2^{-52}$. The tie goes to 1, whose significand is even, and so does the
+  second addition. On the right, $\urd + \urd = 2^{-52}$ is exact and
+  $1 + 2^{-52}$ is a floating-point number.
+\end{example}
+
+\begin{example}[Stagnation]
+  \label{ex:stagnation}
+  Add $n = 2^{25}$ ones in \code{Float32}, one after another, into one
+  accumulator. The partial sums are exact up to $2^{24}$. Above $2^{24}$ the
+  spacing is 2, so $2^{24} + 1$ is a tie and rounds back to $2^{24}$ (even
+  significand). The result is $2^{24}$, half of the exact sum. If instead the
+  ones are added into 16 accumulators in turn, each accumulator reaches
+  $2^{21}$ exactly, and the sum of the 16 accumulators is exactly $2^{25}$.
+\end{example}
+
+Both examples show that the order in which a sum is formed is part of the
+algorithm. A kernel that uses a different number of accumulators, a different
+unroll width, or a different block size forms its sums in a different order and
+returns a different result. Both results are correct in the sense of
+\cref{ch:error-analysis}, but they are not the same bits. InnerBLAS therefore
+treats every choice that changes the order of summation as an input of the
+kernel (\cref{ch:reproducibility}).
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:count-floats}
+  How many \code{Float64} numbers lie in $[1, 2)$? In $[2^{-1022}, 2^{1024})$?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:power-of-two}
+  Show that if $x$ is a normal floating-point number and $2^k x$ lies in the
+  normal range, then $2^k x$ is a floating-point number. Give an example where
+  $2^k x$ is subnormal and not a floating-point number.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:stagnation-f64}
+  Serial summation of ones in \code{Float64} stagnates at which value? How long
+  would a loop that adds $10^9$ ones per second take to get there?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:fma-error}
+  Let $a = 1 + 2^{-27}$ and $b = 1 - 2^{-27}$ in \code{Float64}, and
+  $c = -1$. Compute $\fl(\fl(ab) + c)$ and $\fl(ab + c)$ (one FMA). What is the
+  exact value of $ab + c$?
+\end{exercise}

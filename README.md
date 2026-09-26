@@ -8,29 +8,55 @@ InnerBLAS is a pure-Julia package of dense linear-algebra kernels meant to be
 called from inside threaded code. Every kernel:
 
 - runs on the calling thread only;
-- allocates nothing, which the test suite checks with AllocCheck;
+- allocates nothing for element types whose arithmetic does not allocate,
+  which the test suite checks with AllocCheck;
 - takes any workspace from the caller, with a function that states the size;
 - reads and writes no global state.
 
-A multithreaded BLAS sets its thread count for the whole process, so a
-threaded program that calls it from many tasks must either oversubscribe the
-cores or change a setting that every other caller shares. InnerBLAS avoids the
-question: the caller owns the parallelism, and each kernel is one thread's
-worth of work.
+Nested threading can oversubscribe the cores, and process-wide BLAS thread
+settings are shared by all callers. InnerBLAS leaves parallelism to the
+calling code: each kernel runs on one thread with caller-owned storage.
 
 ## Status
 
-The package has no kernels yet. The planned order is the BLAS level 1 and
-level 2 kernels, then an unpacked register-tiled matrix product, then packed
-and blocked level 3 kernels with caller-owned workspace, then blocked
-factorizations.
+The package provides `dot`, `dotc`, `dotu`, `axpy!`, `nrm2` and `gemv!`,
+implemented by reference kernels: plain loops with a fixed evaluation order
+and explicit `fma`, tested in higher precision against their stated error
+bounds and against `LinearAlgebra.BLAS`. Optimized SIMD kernels follow. The
+test utilities, measurement metadata and assembly inspection tools are
+available; the benchmark runners remain stubs.
+
+Element types such as `BigFloat` are supported, but their arithmetic
+allocates, so the allocation-free contract covers only element types whose
+arithmetic does not allocate. A kernel computes in the promotion of its array
+element types, and converts the scalars `α` and `β` at entry: a real scalar to
+the real type of that element type and a complex scalar to the element type.
+
+Implementation proceeds from BLAS level 1 and level 2 kernels to an unpacked
+register-tiled matrix product, packed and blocked level 3 kernels with
+caller-owned workspace, and blocked factorizations.
 
 ## Requirements
 
 InnerBLAS requires Julia 1.11 or later. From the repository root:
 
-```julia
-using Pkg
-Pkg.instantiate()
-Pkg.test()
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
+
+## Design documents
+
+- [Implementation plan](doc/implementation_plan.md): implementation stages,
+  generated benchmark workloads, measurement records and test requirements.
+- [Theory](doc/theory/theory.tex): operations, error bounds, machine models
+  and kernel design, with exercises and references.
+
+Build the theory document from the repository root with:
+
+```sh
+cd doc/theory
+latexmk
+```
+
+The PDF is written to `doc/theory/build/theory.pdf`. The planned benchmarks
+use generated inputs and record their dimensions and seeds for reproducibility.

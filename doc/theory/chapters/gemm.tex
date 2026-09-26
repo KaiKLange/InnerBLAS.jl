@@ -1,0 +1,558 @@
+\chapter{Matrix multiplication}
+\label{ch:gemm}
+
+Large matrix products can approach the arithmetic peak when they reuse data at
+every level of the memory hierarchy (\cref{sec:io-lower-bound}). This chapter
+describes an implementation in the form introduced by Goto and van de Geijn
+\cite{goto2008} and used by BLIS \cite{vanzee2015}: a small \emph{microkernel}
+that keeps a tile of $C$ in registers, surrounded by loops that pack blocks of
+$A$ and $B$ into buffers sized for the caches.
+
+Throughout, $C$ is $m\times n$, $\op(A)$ is $m\times k$, $\op(B)$ is $k\times n$,
+and the operation is $C\leftarrow\alpha\op(A)\op(B) + \beta C$.
+
+\section{Loop orders}
+
+The product is three nested loops around $c_{ij}\leftarrow c_{ij} +
+a_{ip}b_{pj}$. The six orders of the loops fall into three groups by the
+innermost loop:
+\begin{center}
+  \begin{tabular}{lll}
+    \toprule
+    Innermost index & Inner operation & View of the product \\
+    \midrule
+    $p$ & dot product of a row of $A$ and a column of $B$ & $c_{ij} =
+      a_{i:}b_{:j}$ \\
+    $i$ & axpy with a column of $A$ & $c_{:j} = \sum_p b_{pj}a_{:p}$ \\
+    $j$ & axpy with a row of $B$ & $c_{i:} = \sum_p a_{ip}b_{p:}$ \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+With $p$ outermost, the product is a sequence of $k$ rank-one updates
+$C\leftarrow C + a_{:p}b_{p:}$ (the \emph{outer-product} form). None of the six
+orders controls reuse at every level of the memory hierarchy. As
+\cref{ex:naive-gemm} illustrates, strided loads can keep a simple triple loop
+far below peak. Blocking the outer-product form provides reuse in registers
+and caches.
+
+\section{The microkernel}
+\label{sec:microkernel}
+
+\subsection{The register tile}
+
+The microkernel computes
+\[
+  C_{\mathrm{tile}} \leftarrow C_{\mathrm{tile}} + A_{\mathrm{panel}}\,
+  B_{\mathrm{panel}},
+\]
+where $C_{\mathrm{tile}}$ is $\mr\times\nr$, $A_{\mathrm{panel}}$ is
+$\mr\times\kc$ and $B_{\mathrm{panel}}$ is $\kc\times\nr$. It holds the whole
+tile of $C$ in $\mr\nr/W$ vector registers, the \emph{accumulators}, for the
+duration of the loop over $p = 1,\dots,\kc$. Each step of the loop is a rank-one
+update of the tile (\cref{fig:microkernel}):
+\begin{enumerate}
+  \item load column $p$ of $A_{\mathrm{panel}}$: $\mr/W$ vector loads;
+  \item for each of the $\nr$ elements $b_{pj}$ of row $p$ of $B_{\mathrm{panel}}$,
+    multiply the column by $b_{pj}$ and add it to column $j$ of the tile: $\mr/W$
+    vector FMAs per element, $\mr\nr/W$ in total.
+\end{enumerate}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=0.5]
+    % C tile 8 x 4, as 4 x 4 vectors of W=2.
+    \foreach \j in {0,...,3} {
+      \foreach \v in {0,...,3} {
+        \draw[fill=blue!15] (\j*1.2, -\v*2) rectangle ++(1.2,-2);
+      }
+    }
+    \node at (2.4,1.5) {$C_{\mathrm{tile}}$, $8\times4$};
+    \node[font=\scriptsize,align=center] at (2.4,-8.9)
+      {16 accumulators\\($W = 2$ lanes each)};
+    % A column.
+    \begin{scope}[shift={(-3.2,0)}]
+      \foreach \v in {0,...,3} \draw[fill=green!20] (0,-\v*2) rectangle ++(1.2,-2);
+      \node at (0.6,1.5) {$a_{:p}$};
+      \node[font=\scriptsize,align=center] at (0.6,-8.9) {4 vector\\loads};
+    \end{scope}
+    % B row.
+    \begin{scope}[shift={(0,3.0)}]
+      \foreach \j in {0,...,3} \draw[fill=red!20] (\j*1.2,0) rectangle ++(1.2,0.9);
+      \node[anchor=west] at (5.0,0.45) {$b_{p:}$, 4 elements};
+    \end{scope}
+    \node[anchor=west,font=\small] at (-3.2,5.2)
+      {$C_{\mathrm{tile}} \mathrel{+}= a_{:p}\,b_{p:}$ for $p = 1,\dots,\kc$};
+    % Panels on the right.
+    \begin{scope}[shift={(9,0.5)}]
+      \draw[fill=green!10] (0,0) rectangle (6,-4);
+      \fill[green!30] (2,0) rectangle (2.4,-4);
+      \node[font=\small] at (3,0.5) {$A_{\mathrm{panel}}$: $\mr\times\kc$};
+      \draw[-{Latex}] (0.2,-4.4) -- (5.8,-4.4) node[midway,below,font=\scriptsize]
+        {$p = 1,\dots,\kc$, column $p$ contiguous};
+      \draw[fill=red!10] (0,-6) rectangle (3,-12);
+      \fill[red!30] (0,-8) rectangle (3,-8.4);
+      \node[font=\small,anchor=west] at (3.3,-9) {$B_{\mathrm{panel}}$: $\kc\times\nr$};
+      \draw[-{Latex}] (-0.4,-6.2) -- (-0.4,-11.8) node[midway,left,font=\scriptsize,
+        align=right] {row $p$\\contiguous};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{One step of an $8\times4$ \code{Float64} microkernel on NEON
+  ($W = 2$). Column $p$ of the $A$ panel (4 vectors) and row $p$ of the $B$
+  panel (4 elements, 2 vectors) are loaded; 16 vector FMAs update the 16
+  accumulators that hold the tile of $C$. Packed panels are stored in the order
+  in which the steps read them.}
+  \label{fig:microkernel}
+\end{figure}
+
+The elements of $B$ enter the FMAs as scalars applied to all lanes. On x86 each
+is \emph{broadcast} into a register, one at a time. NEON has an FMA that takes
+one lane of a vector register as the scalar (\code{fmla v.2d, v.2d, v.d[lane]}),
+so the row of $B$ can be loaded as $\nr/W$ vectors and used lane by lane.
+
+After the loop, the \emph{store step} computes $C_{\mathrm{tile}} \leftarrow
+\beta C_{\mathrm{tile}} + \alpha\,\mathrm{acc}$ from the accumulators, which
+start at zero. If $\beta = 0$, it writes $\alpha\,\mathrm{acc}$ without loading
+$C$ (\cref{sec:alpha-beta}).
+
+\subsection{Constraints on the tile size}
+
+Four conditions determine good values of $\mr$ and $\nr$.
+
+\paragraph{Registers.} The accumulators, the column of $A$ and the elements of
+$B$ must fit in the $R$ vector registers:
+\begin{equation}
+  \frac{\mr\nr}{W} + \frac{\mr}{W} + r_B \le R,
+  \label{eq:register-constraint}
+\end{equation}
+with $r_B = \nr/W$ for lane-indexed FMAs and $r_B = 1$ when one broadcast
+register is reused. If the tile does not fit, accumulators spill to memory, and
+the kernel loses most of its speed.
+
+\paragraph{Latency.} Each accumulator is a chain of dependent FMAs, one per step.
+By \eqref{eq:chains} the pipelines are saturated only if
+\begin{equation}
+  \frac{\mr\nr}{W} \ge PL .
+  \label{eq:latency-constraint}
+\end{equation}
+
+\paragraph{Loads.} Each step issues $\mr/W + r_B'$ loads, with $r_B' = \nr/W$ on
+NEON and $\nr$ broadcasts on x86, for $\mr\nr/W$ FMAs. At $P$ FMAs per cycle
+the core must sustain
+\[
+  P\,\frac{\mr/W + r_B'}{\mr\nr/W}
+\]
+loads per cycle. For an $8\times4$ tile on NEON this is $4\cdot 6/16 = 1.5$.
+
+\paragraph{Reuse.} Per step the kernel loads $\mr + \nr$ elements and performs
+$2\mr\nr$ flops. The ratio $2\mr\nr/(\mr+\nr)$ is the arithmetic intensity of
+the kernel with respect to L1, in flops per element. For a fixed number of
+accumulators $\mr\nr/W$ it is largest when $\mr\approx\nr$. This is the
+register-level version of the square-block argument of
+\cref{sec:io-lower-bound}.
+
+\Cref{tab:tiles} lists tile candidates that satisfy the conditions.
+Which of them is fastest is decided by measurement and by inspection of the
+generated code. A tile that uses every vector register leaves no room for
+extra vector temporaries and may spill.
+
+\begin{table}[t]
+  \centering
+  \caption{Register tiles for \code{Float64}. Accumulators are $\mr\nr/W$;
+  registers used are the left side of \eqref{eq:register-constraint}. All
+  candidates satisfy \eqref{eq:latency-constraint} for $PL = 16$ (NEON) and
+  $PL = 8$ (x86, $P = 2$, $L = 4$).}
+  \label{tab:tiles}
+  \begin{tabular}{llllll}
+    \toprule
+    Target & $R$ & $W$ & $\mr\times\nr$ & Accumulators & Registers used \\
+    \midrule
+    NEON & 32 & 2 & $8\times4$, $4\times8$, $8\times6$, $12\times4$ &
+      16, 16, 24, 24 & 22, 22, 31, 32 \\
+    AVX2 & 16 & 4 & $8\times6$, $12\times4$ & 12, 12 & 15, 16 \\
+    AVX-512 & 32 & 8 & $16\times12$, $24\times8$, $32\times6$ & 24, 24, 24 &
+      27, 28, 29 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Rounding in the microkernel}
+
+Each element of the tile is one lane of one accumulator. It receives exactly one
+FMA per step, in the order $p = 1,\dots,\kc$. So within a microkernel call each
+element of $C$ is a fused serial inner product of length $\kc$, and the tile
+size does not change the order of its terms. This fact is used in
+\cref{sec:gemm-rounding}.
+
+\section{The unpacked driver}
+\label{sec:unpacked}
+
+The simplest complete \code{gemm!} applies the microkernel directly to $A$ and
+$B$ in memory: for each $\mr\times\nr$ tile of $C$, one call with $\kc = k$. For
+$C = AB$ in column-major storage, a column of $A$ is contiguous and can be
+loaded as vectors, and the elements of a row of $B$ are $\mathrm{ld}B$ apart.
+A broadcast microkernel loads them one at a time anyway; a lane-indexed one
+must first gather them into vectors.
+
+The transpose variants change which operand is contiguous along $p$:
+\begin{itemize}
+  \item $C = A^\T B$: both $A$ and $B$ are contiguous along $p$. A microkernel in
+    \emph{dot form} keeps accumulators that run along $p$ and reduces each one
+    horizontally after the loop. It is a separate kernel with its own tile
+    sizes, and its order of summation for an element of $C$ is that of a dot
+    product with several lanes (\cref{sec:level1-reductions}), not a serial one.
+  \item $C = AB^\T$ and $C = A^\T B^\T$: rows of $\op(B)$ are columns of $B$
+    and contiguous; the $A$ side is as in the first two cases.
+\end{itemize}
+
+When $m$ or $n$ is not a multiple of $\mr$ or $\nr$, the tiles at the lower and
+right edges of $C$ are smaller. Edge tiles can be handled by kernels generated
+for each edge size, which is $\mr\nr - 1$ extra kernels per variant (47 for
+$8\times6$), or by kernels with a partial last vector and a run-time loop over
+columns. Most defects in matrix multiplication are in edge handling, and the
+tests cover every edge size.
+
+The unpacked driver avoids the copying and workspace setup needed for packing,
+so it is a useful candidate for small matrices. For large matrices, strided
+access and insufficient cache reuse can limit its speed. Measurements determine
+where a packed path becomes faster.
+
+\section{Packing}
+\label{sec:packing}
+
+\emph{Packing} copies a block of an operand into a contiguous buffer in the
+exact order in which the microkernel reads it (\cref{fig:packing}).
+\begin{itemize}
+  \item A block of $\op(A)$ of size $\mc\times\kc$ is stored as a sequence of
+    $\mr\times\kc$ \emph{micro-panels}. Within a micro-panel, column $p$ is
+    stored as $\mr$ consecutive elements, followed by column $p+1$. The last
+    micro-panel is padded with zero rows to a full $\mr$ rows.
+  \item A block of $\op(B)$ of size $\kc\times\nc$ is stored as $\kc\times\nr$
+    micro-panels, row by row, each row as $\nr$ consecutive elements, with the
+    last micro-panel padded with zero columns.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=0.5]
+    % Block of op(A): kc = 7 columns, three micro-panels; the last one has
+    % fewer real rows and is padded.
+    \fill[green!45] (0,0) rectangle (5.6,-2.4);
+    \fill[green!25] (0,-2.4) rectangle (5.6,-4.8);
+    \fill[green!10] (0,-4.8) rectangle (5.6,-5.6);
+    \fill[pattern=north east lines,pattern color=gray] (0,-5.6) rectangle (5.6,-7.2);
+    \draw (0,0) rectangle (5.6,-5.6);
+    \draw[dashed] (0,-5.6) -- (0,-7.2) -- (5.6,-7.2) -- (5.6,-5.6);
+    \draw[dashed] (0,-2.4) -- (5.6,-2.4);
+    \draw[dashed] (0,-4.8) -- (5.6,-4.8);
+    \foreach \x in {0.8,1.6,2.4,3.2,4.0,4.8} \draw[gray!50] (\x,0) -- (\x,-7.2);
+    \node[font=\scriptsize,fill=green!45,inner sep=1pt] at (2.8,-1.2) {micro-panel 1};
+    \node[font=\scriptsize,fill=green!25,inner sep=1pt] at (2.8,-3.6) {micro-panel 2};
+    \node[font=\scriptsize,fill=green!10,inner sep=1pt] at (2.8,-5.2) {micro-panel 3};
+    \node[font=\scriptsize,fill=white,inner sep=1pt] at (2.8,-6.4) {zero padding};
+    \node[anchor=south] at (2.8,0.1) {block of $\op(A)$, $\mc\times\kc$};
+    \draw[decorate,decoration={brace,amplitude=4pt}] (-0.2,-2.4) -- (-0.2,0)
+      node[midway,left=4pt,font=\scriptsize] {$\mr$ rows};
+    % Packed buffer, below: one cell per column of a micro-panel.
+    \begin{scope}[shift={(-4.55,-9.5)}]
+      \foreach \k in {0,...,20} {
+        \pgfmathsetmacro{\c}{\k<7 ? "green!45" : (\k<14 ? "green!25" : "green!10")}
+        \draw[fill=\c] (\k*0.7,0) rectangle ++(0.7,1);
+        \pgfmathtruncatemacro{\kk}{mod(\k,7)+1}
+        \node[font=\tiny] at (\k*0.7+0.35,0.5) {\kk};
+      }
+      \draw[decorate,decoration={brace,amplitude=4pt,mirror}] (0.05,-0.1) -- (4.85,-0.1)
+        node[midway,below=4pt,font=\scriptsize] {panel 1};
+      \draw[decorate,decoration={brace,amplitude=4pt,mirror}] (4.95,-0.1) -- (9.75,-0.1)
+        node[midway,below=4pt,font=\scriptsize] {panel 2};
+      \draw[decorate,decoration={brace,amplitude=4pt,mirror}] (9.85,-0.1) -- (14.65,-0.1)
+        node[midway,below=4pt,font=\scriptsize] {panel 3, padded};
+      \node[anchor=south,font=\scriptsize] at (7.35,1.05)
+        {packed buffer, contiguous; cell $p$ holds column $p$ of a micro-panel};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Packing a block of $\op(A)$ with $\kc = 7$. Each micro-panel of $\mr$
+  rows is stored column after column: cell $p$ of the buffer holds the $\mr$
+  elements of column $p$ of the micro-panel. The micro-panels follow each other.
+  The last micro-panel is padded with zero rows to a full $\mr$ rows.}
+  \label{fig:packing}
+\end{figure}
+
+Packing has several effects.
+\begin{itemize}
+  \item The microkernel reads both operands at unit stride from contiguous
+    memory, which greatly reduces conflict misses and translation misses
+    (\cref{sec:memory-hierarchy}).
+  \item Transposition and conjugation are done while packing: the routine reads
+    $A$, $A^\T$ or $A^\Hm$ and always writes the same layout. One microkernel
+    then serves every transpose and conjugation variant.
+  \item Edge tiles are handled by the zero padding. The padded rows and columns
+    of the tile are computed but not stored. They do not affect the stored
+    elements, because each element of the tile depends only on its own row of
+    $A$ and column of $B$.
+  \item For complex types, packing can separate real and imaginary parts, so
+    that the complex microkernel works on split data without shuffles.
+\end{itemize}
+
+\paragraph{Cost.} In the blocked algorithm of the next section, every element
+of $B$ is packed once, and every element of $A$ is packed once per block of
+$\nc$ columns of $C$. The number of copied elements per flop is therefore
+\[
+  \frac{kn + mk\ceil{n/\nc}}{2mnk} \approx \frac{1}{2m} + \frac{1}{2\nc}.
+\]
+For large $m$ and $\nc$, the copying cost per flop is small. For small
+matrices, packing can cost more than the reuse saves. The crossover size is a
+parameter determined by measurement.
+
+\subsection{Workspace}
+\label{sec:workspace}
+
+The packed buffers are scratch memory supplied by the caller as a byte buffer.
+A companion function returns the required workspace size. For \code{gemm!}
+the buffers are a packed block of $\op(A)$ with
+$\ceil{\min(\mc, m)/\mr}\,\mr$ rows and $\min(\kc, k)$ columns, and a packed block
+of $\op(B)$ with $\min(\kc,k)$ rows and $\ceil{\min(\nc,n)/\nr}\,\nr$ columns.
+
+Each buffer should start at an address that is a multiple of an alignment $a$,
+for example the cache line. The start of the caller's buffer can have any
+remainder modulo $a$, and rounding the start up to the next multiple of $a$
+skips up to $a - 1$ bytes. The required size is therefore the sum of the buffer
+sizes plus $a-1$ bytes per buffer. This size does not depend on the address of
+the workspace, so any buffer of this length works. The kernel checks the length
+before it writes anything.
+
+Alignment affects speed only. The packed layout and the order of operations are
+the same at every address, so results do not depend on where the workspace
+lies.
+
+\section{The five loops}
+\label{sec:five-loops}
+
+\Cref{alg:gemm} places the microkernel inside five loops. Each loop level
+selects a block whose size is chosen so that the block stays in one level of
+the memory hierarchy while it is reused (\cref{fig:gemm-blocking}).
+
+\begin{algorithm}[htbp]
+  \caption{Blocked \code{gemm!}: $C\leftarrow\alpha\op(A)\op(B)+\beta C$.}
+  \label{alg:gemm}
+  \begin{algorithmic}[1]
+    \If{$m = 0$ or $n = 0$} \Return \EndIf
+    \If{$\alpha = 0$ or $k = 0$}
+      \State $C \leftarrow \beta C$ \Comment{zero fill without reading $C$ if
+        $\beta = 0$}
+      \State \Return
+    \EndIf
+    \For{$j_c = 1, 1+\nc, \dots$} \Comment{loop 5: $\nc$ columns of $B$ and $C$}
+      \For{$p_c = 1, 1+\kc, \dots$} \Comment{loop 4: $\kc$ along the inner
+        dimension}
+        \State $\beta' \leftarrow \beta$ if $p_c = 1$, else $1$
+        \State pack $\op(B)[p_c:p_c+\kc-1,\ j_c:j_c+\nc-1]$ into $\tilde B$
+          \Comment{$\tilde B$ in L3 or memory}
+        \For{$i_c = 1, 1+\mc, \dots$} \Comment{loop 3: $\mc$ rows of $A$ and $C$}
+          \State pack $\op(A)[i_c:i_c+\mc-1,\ p_c:p_c+\kc-1]$ into $\tilde A$
+            \Comment{$\tilde A$ in L2}
+          \For{$j_r = 1, 1+\nr, \dots$} \Comment{loop 2: micro-panel of
+            $\tilde B$, in L1}
+            \For{$i_r = 1, 1+\mr, \dots$} \Comment{loop 1: micro-panel of
+              $\tilde A$}
+              \State microkernel on the tile of $C$ at $(i_c+i_r-1,\
+                j_c+j_r-1)$ with $\alpha$, $\beta'$
+            \EndFor
+          \EndFor
+        \EndFor
+      \EndFor
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=0.42]
+    % C
+    \draw (0,0) rectangle (10,-8);
+    \node at (5,0.6) {$C$};
+    \fill[blue!10] (4,0) rectangle (10,-8);
+    \fill[blue!25] (4,-2) rectangle (10,-5);
+    \fill[blue!50] (6,-2) rectangle (6.8,-3.2);
+    \draw (4,0) -- (4,-8);
+    \draw[dashed] (4,-2) -- (10,-2);
+    \draw[dashed] (4,-5) -- (10,-5);
+    \node[font=\scriptsize,anchor=north] at (7,-8.1) {$\nc$ columns};
+    \node[font=\scriptsize,anchor=west] at (10.1,-3.5) {$\mc$ rows};
+    \node[font=\scriptsize,anchor=south east] at (6,-2.0) {tile};
+    % A
+    \begin{scope}[shift={(-9,0)}]
+      \draw (0,0) rectangle (7,-8);
+      \node at (3.5,0.6) {$\op(A)$};
+      \fill[green!25] (2,-2) rectangle (4.5,-5);
+      \fill[green!50] (2,-2) rectangle (4.5,-3.2);
+      \node[font=\scriptsize,anchor=north] at (3.25,-8.1) {$\kc$};
+      \node[font=\scriptsize,align=center] at (3.25,-6.5) {$\tilde A$ in L2};
+    \end{scope}
+    % B
+    \begin{scope}[shift={(0,6.5)}]
+      \draw (0,0) rectangle (10,-5.5);
+      \node[anchor=east] at (-0.2,-2.75) {$\op(B)$};
+      \fill[red!20] (4,-1.5) rectangle (10,-4);
+      \fill[red!45] (6,-1.5) rectangle (6.8,-4);
+      \node[font=\scriptsize,anchor=west] at (10.1,-2.75) {$\kc$};
+      \node[font=\scriptsize] at (8.4,-4.6) {$\tilde B$ in L3 / memory};
+      \node[font=\scriptsize,anchor=south] at (6.4,-1.5) {in L1};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{The blocks of \cref{alg:gemm}. A $\kc\times\nc$ block of $\op(B)$ is
+  packed into $\tilde B$; an $\mc\times\kc$ block of $\op(A)$ is packed into
+  $\tilde A$. One micro-panel of $\tilde B$ (dark red, $\kc\times\nr$) stays in
+  L1 while all micro-panels of $\tilde A$ stream past it, each producing one
+  $\mr\times\nr$ tile of $C$.}
+  \label{fig:gemm-blocking}
+\end{figure}
+
+\subsection{Reuse at each level}
+
+Count, for each operand, the number of flops performed per element moved into a
+level (\cref{ex:reuse-counts}):
+\begin{center}
+  \begin{tabular}{lllll}
+    \toprule
+    Data & From & To & Repeated for & Flops per element \\
+    \midrule
+    micro-panels of $\tilde A$ & L2 & registers & $j_r$ & $2\nr$ \\
+    micro-panel of $\tilde B$ & L3 or memory & L1 & $i_c$ and $j_r$ & $2\mc$ \\
+    block of $A$, packed & memory & L2 ($\tilde A$) & $j_c$ & $2\nc$ \\
+    tile of $C$ & memory & registers & $p_c$ (load and store) & $\kc$ \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+Each line gives a bandwidth requirement: at peak rate $\pi$, the level must
+deliver $\pi/(\text{flops per element})$ elements per second. For the M1 with
+$\nr = 4$, $\tilde A$ must stream from L2 at $51.2/8 = 6.4$ G elements per
+second, or 51 GB/s. A larger $\nr$ lowers this requirement, a larger $\kc$
+lowers the cost of $C$, and so on.
+
+\subsection{Choosing the block sizes}
+
+Each block must fit, with room to spare, in the level where it is reused.
+\begin{itemize}
+  \item \textbf{$\kc$ from L1.} A micro-panel of $\tilde B$ ($\kc\nr$ elements)
+    must stay in L1 while micro-panels of $\tilde A$ ($\kc\mr$ elements each)
+    stream through it; with room for two $A$ micro-panels at once,
+    $(\nr + 2\mr)\kc s$ should be at most about half of L1. For the M1 with
+    $8\times4$ tiles, $\kc\le 65536/(20\cdot8)\approx 409$.
+  \item \textbf{$\mc$ from L2.} $\tilde A$ ($\mc\kc$ elements) should use about
+    half of the caller's share of L2. On the M1 with $\kc = 384$: $\mc\approx
+    6\text{ MB}/(384\cdot 8) = 2048$ for one caller, and a quarter of that with
+    four callers.
+  \item \textbf{$\nc$ from L3 or memory.} $\tilde B$ ($\kc\nc$ elements) lives
+    in the last level of cache or in memory. $\nc$ is large, several thousand,
+    and is limited mostly by the workspace the caller provides.
+\end{itemize}
+These capacity rules give starting values. Low et al.\ \cite{low2016} derive
+the block sizes from the cache parameters with a more detailed model, and the
+final values come from measurement on each machine, for each number of
+concurrent callers.
+
+\paragraph{The factor $\beta$.} The first $p_c$ block computes
+$C\leftarrow\beta C + \alpha\op(A)_{:,1:\kc}\op(B)_{1:\kc,:}$, and each later
+block adds its contribution with $\beta' = 1$. With the quick paths first, $k >
+0$, so the first block always runs, and $\beta = 0$ never reads $C$.
+
+\subsection{Rounding in the blocked algorithm}
+\label{sec:gemm-rounding}
+
+Follow one element $c_{ij}$ through \cref{alg:gemm}. In each $p_c$ block it is
+one lane of an accumulator, which receives $\min(\kc, k - p_c + 1)$ FMAs in the
+order of $p$ (\cref{sec:microkernel}). The store step of the first block
+computes $\fl(\alpha\,\mathrm{acc} + \fl(\beta c_0))$ with one FMA, and each
+later block $\fl(\alpha\,\mathrm{acc} + c)$. A term of the first block
+therefore has rounding depth at most
+$\min(\kc,k) + 1 + (\ceil{k/\kc} - 1)$, and the term
+$\beta c_0$ has depth at most $2 + (\ceil{k/\kc}-1)$. So
+\begin{equation}
+  D = \min(\kc, k) + \ceil{k/\kc}
+  \label{eq:gemm-depth}
+\end{equation}
+for $k\ge1$. Under the real arithmetic model of
+\cref{thm:product-bound}, without overflow or underflow, this gives
+$\abs{\hat C - C}\le\gamma_D(\abs\alpha\abs{\op(A)}\abs{\op(B)} +
+\abs\beta\abs{C_0})$. An unfused store step adds one to $D$. For $k = 4096$ and
+$\kc = 256$, $D = 272$, against $D = 4097$ for a serial inner product: blocking
+along $k$ gives a smaller worst-case error bound
+(\cref{ex:blocked-depth}).
+
+The derivation shows more: the arithmetic applied to $c_{ij}$ depends on $\kc$
+and on how the store step is evaluated, but not on $\mr$, $\nr$, $\mc$ or
+$\nc$. These change which elements are computed together, not the order of the
+terms of any element. For this microkernel form the computed $C$ is therefore
+the same, bit for bit, for all tile and cache block sizes with the same $\kc$
+(\cref{ex:gemm-invariance}). A dot-form microkernel, or an unpacked path that
+does not block along $k$, orders the terms differently; the size at which a
+kernel switches between paths therefore also changes the bits.
+
+\section{Complex matrix multiplication}
+
+A complex multiply-add is four real FMAs (\cref{sec:flops}). With split packed
+data, the microkernel keeps real and imaginary accumulators for each element of
+the tile and updates them with
+\[
+  c^r \mathrel{+}= a^rb^r,\quad c^r \mathrel{-}= a^ib^i,\quad
+  c^i \mathrel{+}= a^rb^i,\quad c^i \mathrel{+}= a^ib^r .
+\]
+Conjugation of $A$ or $B$ changes only the signs of these FMAs, so it can be
+handled in the microkernel as well as in packing. A complex tile of $\mr\times
+\nr$ elements needs $2\mr\nr/W$ accumulators, so complex tiles are half the size
+of real tiles for the same register file. The real depth of each part is
+$2\kc$ per block with two accumulators per element, or $\kc + 1$ with four
+(\cref{rem:complex-depth}), and \cref{thm:complex-product-bound} bounds the
+error.
+
+\section{Small and skinny products}
+\label{sec:skinny}
+
+Two regimes fall outside the analysis above.
+
+\paragraph{Small matrices.} For dimensions of a few tens or less, packing and
+loop setup can cost more than the arithmetic. Such cases are often
+latency-bound (\cref{sec:latency-bound}). The unpacked driver and edge kernels
+specialized on small sizes are candidates to compare by measurement.
+
+\paragraph{Skinny matrices.} Consider $V^\T W$ with $V, W$ of size
+$m\times n$, $m\gg n$, and $VY$ with $Y$ of size $n\times n$. These shapes
+have different data access patterns. The useful-byte intensity of $VY$ for
+$\beta\ne0$ is
+\[
+  \frac{2mn^2}{(mn + n^2 + 2mn)s} \approx \frac{2n}{3s},
+\]
+which for $n = 16$ in \code{Float64} is about 1.3 flops per byte. Compare this
+value with the measured ridge point to identify the likely limit. Reusing
+$Y$ from cache or registers while streaming $V$ avoids redundant traffic.
+For $V^\T W$, the output consists of $n^2$ dot products of length $m$.
+A dot-form microkernel can process a tile of these outputs together, with
+independent accumulators for each output.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:register-counts}
+  Verify the register counts of \cref{tab:tiles}.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:reuse-counts}
+  Derive the four rows of the reuse table in \cref{sec:five-loops}.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:gemm-invariance}
+  Show that two runs of \cref{alg:gemm} with the same $\kc$ and store step but
+  different $\mr,\nr,\mc,\nc$ compute the same bits for every element of $C$.
+  Which property of the microkernel does the argument use?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:packing-overhead}
+  For $m = n = k = 512$ and $\nc = 4096$, estimate the number of copied elements
+  per flop. If the microkernel runs at 90\% of the 51.2 GFLOP/s peak and packing
+  copies $4\cdot 10^9$ elements per second, what fraction of the time is spent
+  packing?
+\end{exercise}

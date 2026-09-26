@@ -1,0 +1,227 @@
+\chapter{Matrix--vector kernels}
+\label{ch:level2}
+
+Level 2 kernels read a matrix once and do a constant number of flops per
+element. They are bandwidth-bound (\cref{tab:intensity}), and the goal is to
+read the matrix at the bandwidth of the level that holds it, with every other
+access served from registers or L1. This chapter shows that the best loop order
+depends on whether the matrix is used transposed, and how triangular and
+symmetric kernels are built from the same parts.
+
+\section{Two forms of the matrix--vector product}
+\label{sec:gemv-forms}
+
+The product $y = Ax$ can be written in two ways:
+\begin{align*}
+  \text{dot form:}\quad & y_i = \sum_{j} a_{ij}x_j
+    && \text{(row $i$ of $A$ times $x$)},\\
+  \text{axpy form:}\quad & y = \sum_j x_j\,a_{:j}
+    && \text{(a combination of the columns of $A$)}.
+\end{align*}
+Both perform the same multiply-adds, and for each $y_i$ they add the terms in
+the same order $j = 1, 2, \dots$ if written as simple loops. They differ in
+the memory access. In column-major storage the columns $a_{:j}$ are contiguous
+and the rows are strided by $\mathrm{ld}A$. The axpy form therefore reads $A$ at
+unit stride, and the dot form at stride $\mathrm{ld}A$, which by
+\eqref{eq:stride-waste} loads up to $\ell/s$ times the useful data.
+
+For the transposed product $y = A^\T x$ the roles swap: $y_j = \sum_i
+a_{ij}x_i$ is a dot product of the contiguous column $a_{:j}$ with $x$. So:
+\begin{center}
+  \begin{tabular}{lll}
+    \toprule
+    Operation & Form with unit-stride access to $A$ & Inner operation \\
+    \midrule
+    $y \leftarrow \alpha Ax + \beta y$ & axpy form & $y \leftarrow y + x_ja_{:j}$ \\
+    $y \leftarrow \alpha A^\T x + \beta y$ & dot form & $y_j \leftarrow a_{:j}^\T x$ \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\subsection{The axpy form and register blocking}
+
+A direct axpy form reads and writes all of $y$ once per column: $2m$ elements
+of traffic for $m$ elements of $A$. That triples the traffic. The remedy is
+\emph{register blocking} (\cref{fig:gemv-blocking}, left): a block of $m_b$
+elements of $y$, held in $m_b/W$ vector registers, stays in registers while a
+group of $n_b$ columns streams past. For each column of the group, the kernel
+loads $m_b/W$ vectors of $A$ and issues $m_b/W$ FMAs with the broadcast value
+$x_j$. The block of $y$ is loaded and stored once per group, so the traffic for
+$y$ falls from $2mn$ to $2mn/n_b$ elements.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=0.42]
+    % Left: axpy form.
+    \draw (0,0) rectangle (8,-10);
+    \fill[blue!15] (2,-3) rectangle (5,-6);
+    \draw[thick,blue!70!black] (2,-3) rectangle (5,-6);
+    \foreach \x in {2.5,3.5,4.5} \draw[-{Latex},blue!70!black] (\x,-3.2) -- (\x,-5.8);
+    \node at (4,0.7) {$A$};
+    \draw (9,0) rectangle (10,-10);
+    \fill[red!20] (9,-3) rectangle (10,-6);
+    \draw[thick,red!70!black] (9,-3) rectangle (10,-6);
+    \node at (9.5,0.7) {$y$};
+    \node[font=\scriptsize,align=left,anchor=west] at (10.3,-4.5)
+      {$m_b$ elements\\in registers};
+    \draw (2,1.8) rectangle (5,2.8);
+    \fill[green!20] (2,1.8) rectangle (5,2.8);
+    \node at (1.2,2.3) {$x^\T$};
+    \node[font=\scriptsize] at (3.5,-7) {$n_b$ columns};
+    \node[font=\small] at (5,-11.2) {axpy form, $y = Ax$};
+    % Right: dot form.
+    \begin{scope}[shift={(17,0)}]
+      \draw (0,0) rectangle (8,-10);
+      \fill[blue!15] (2,0) rectangle (5,-10);
+      \draw[thick,blue!70!black] (2,0) rectangle (5,-10);
+      \foreach \x in {2.5,3.5,4.5} \draw[-{Latex},blue!70!black] (\x,-0.3) -- (\x,-9.7);
+      \node at (4,0.7) {$A$};
+      \draw (-2,0) rectangle (-1,-10);
+      \fill[green!20] (-2,0) rectangle (-1,-10);
+      \node at (-1.5,0.7) {$x$};
+      \draw (2,1.8) rectangle (5,2.8);
+      \fill[red!20] (2,1.8) rectangle (5,2.8);
+      \node at (0.9,2.3) {$y^\T$};
+      \node[font=\scriptsize,align=center] at (3.5,-10.9)
+        {$n_b$ columns, each with its own accumulators};
+      \node[font=\small] at (4,-12.2) {dot form, $y = A^\T x$};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Register blocking in the two forms of \code{gemv!}. Arrows show the
+  direction in which $A$ is read, always down a column. Left: a block of $y$ stays
+  in registers while $n_b$ columns stream past. Right: $n_b$ columns are read
+  together, so each loaded vector of $x$ serves $n_b$ dot products.}
+  \label{fig:gemv-blocking}
+\end{figure}
+
+Each register of $y$ receives one FMA per column, so the block provides $m_b/W$
+independent chains. On data in L1 the chains must hide the FMA latency at the
+rate that the loads allow: with about one vector load of $A$ per FMA, $r\approx
+\min(P, N_{\mathrm{ld}})$ in \eqref{eq:fma-rate}, and $m_b/W \ge rL$. On data in
+L2 or memory, bandwidth limits the rate further, and fewer chains suffice. $m_b$ and $n_b$ are parameters.
+
+\subsection{The dot form}
+
+In the dot form each column needs its own accumulators and a horizontal
+reduction at the end. The kernel processes a group of $n_b$ columns together
+(\cref{fig:gemv-blocking}, right): each loaded vector of $x$ serves $n_b$ FMAs,
+one per column, so $x$ is loaded once per group instead of once per column. With
+$a$ accumulators per column the kernel has $n_b\,a$ chains, which must reach
+$rL$ on data in L1, with $r$ from \eqref{eq:fma-rate}.
+
+Both forms read $A$ once at unit stride. A good implementation reaches the same
+fraction of the bandwidth for both, so neither the transposed nor the
+untransposed product is a slow path.
+
+\subsection{Rounding}
+
+For the axpy form, element $y_i$ collects its terms in the order of the
+columns: with the scaled starting value $\beta y_i$ in the register, each
+column adds one FMA. The depth is $n + 1$: the term $\beta y_i$ is rounded
+by the scaling and by the $n$ FMAs, and the term $\alpha a_{i1}x_1$ by the
+rounding of $\alpha x_1$ (if $\alpha$ is applied to $x$ first) and by the $n$
+FMAs. Register blocking does not change this order. A kernel that splits the
+column loop into several partial sums per row, for example to create chains
+when $m$ is small, changes both the order and the depth; the split is then a
+parameter. For the dot form the depth is that of the dot product
+(\cref{sec:level1-reductions}) plus the store step
+(\cref{sec:alpha-beta-bound}).
+
+\section{Rank-one updates}
+
+\code{ger!} computes $A \leftarrow A + \alpha xy^\T$, one axpy per column:
+$a_{:j}\leftarrow a_{:j} + (\alpha y_j)x$. It reads and writes $A$, so its
+traffic is $2mn$ elements and its intensity half that of \code{gemv!}. Each
+element of $A$ receives exactly one FMA, so like \code{axpy!} the result does
+not depend on blocking or vector width. The complex variants use $y^\T$
+(\code{geru!}) or $y^\Hm$ (\code{gerc!}).
+
+\section{Triangular kernels}
+\label{sec:triangular}
+
+\subsection{Loop order}
+
+Forward substitution for $Lx = b$ can also be written in two forms:
+\begin{itemize}
+  \item \emph{row-oriented}: for $i = 1,\dots,n$, start $s=b_i$, subtract
+    $l_{ij}x_j$ for $j=1,\dots,i-1$, then set $x_i=s/l_{ii}$;
+  \item \emph{column-oriented}: for $j = 1,\dots,n$, $x_j = b_j/l_{jj}$, then
+    $b_{j+1:n}\leftarrow b_{j+1:n} - x_j\,l_{j+1:n,j}$, an axpy with column $j$.
+\end{itemize}
+In the column-oriented form, $b_i$ is updated by $j = 1, 2, \dots, i-1$ in
+this order, which is the order of the row-oriented form. The two loop orders
+therefore perform the same operations on each $b_i$ in the same order, and
+return the same bits if both fuse the same operations (\cref{ex:substitution-orders}).
+Computing the dot product separately and subtracting it from $b_i$ only at the
+end is a different evaluation order and need not give the same bits.
+The column-oriented form reads $L$ at unit stride, so it is the one to use
+for $Lx = b$ with column-major $L$. For $L^\T x = b$ the row-oriented form reads
+columns of $L$ and is the one to use. Upper triangular matrices run the loops
+backwards. The combinations of upper and lower, transposed and not, give the
+same two forms.
+
+\subsection{Blocking}
+
+A blocked solver partitions
+\[
+  L = \begin{bmatrix} L_{11} & 0\\ L_{21} & L_{22}\end{bmatrix},\qquad
+  x = \begin{bmatrix} x_1\\ x_2\end{bmatrix},\qquad
+  b = \begin{bmatrix} b_1\\ b_2\end{bmatrix},
+\]
+with $L_{11}$ of size $n_b\times n_b$, and computes
+\begin{enumerate}
+  \item $x_1 = L_{11}^{-1}b_1$ with a small unblocked kernel,
+  \item $b_2 \leftarrow b_2 - L_{21}x_1$ with \code{gemv!} ($\alpha = -1$,
+    $\beta = 1$),
+  \item $x_2 = L_{22}^{-1}b_2$ by the same method, recursively or in a loop.
+\end{enumerate}
+For many blocks, most flops are in step 2, which uses \code{gemv!}.
+The evaluation order depends on that kernel. The axpy form that starts at
+$b_i$ and subtracts terms in increasing column order preserves the unblocked
+sequence. A form that first sums each block and then subtracts its result
+changes the sequence when $n_b$ changes. The block size is an explicit
+parameter, and the residual bound counts the operations of the chosen update.
+
+The error test checks the residual in higher precision. For real arithmetic
+without underflow, use $\abs{b - L\hat x}\le\gamma_d\abs{L}\abs{\hat x}$ from
+\cref{thm:trsv-backward}. Complex arithmetic and underflow use the local error
+bounds of \cref{sec:trsv-error,ch:testing}.
+
+\section{Symmetric and Hermitian kernels}
+
+\code{symv!} computes $y\leftarrow\alpha Ax + \beta y$ for a symmetric $A$ of
+which only one triangle, say the lower, is stored and read. An element $a_{ij}$
+with $i > j$ contributes $a_{ij}x_j$ to $y_i$ and $a_{ij}x_i$ to $y_j$. One
+pass over column $j$ of the lower triangle does both:
+\[
+  y_{j+1:n} \leftarrow y_{j+1:n} + x_j\,a_{j+1:n,j}\ \text{(axpy)},\qquad
+  y_j \leftarrow y_j + a_{j+1:n,j}^\T\,x_{j+1:n}\ \text{(dot)},
+\]
+plus the diagonal term. Each loaded element serves two FMAs, so the kernel
+reads $n^2/2$ elements for $2n^2$ flops, twice the intensity of \code{gemv!}.
+For \code{hemv!} the contribution to $y_j$ uses $\bar a_{ij}$, and the diagonal
+is real. The rank-one and rank-two updates \code{syr!}, \code{her!},
+\code{syr2!} and \code{her2!} update one triangle with axpys over its columns.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:gemv-traffic}
+  Compute the total traffic in elements of the axpy form of \code{gemv!} for
+  an $m\times n$ matrix with register blocks of $n_b$ columns, and the ratio to
+  the useful traffic $mn + n + 2m$. What value of $n_b$ keeps the overhead below
+  10\%?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:substitution-orders}
+  Write both forms of forward substitution as loops and show that, for each
+  $i$, they apply the same sequence of floating-point operations to $b_i$.
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:trsv-blocked-flops}
+  For a blocked lower triangular solve with $n = N n_b$, what fraction of the
+  flops is done by \code{gemv!}? Evaluate it for $n = 1024$ and $n_b = 64$.
+\end{exercise}
