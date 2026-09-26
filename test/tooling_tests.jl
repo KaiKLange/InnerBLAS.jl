@@ -1,0 +1,81 @@
+@testitem "measurement source fingerprints" begin
+    include(joinpath(@__DIR__, "..", "bench", "common.jl"))
+    mktempdir() do root
+        git(args...) = run(pipeline(`git -C $root $args`; stdout=devnull))
+        git("init", "-q")
+        write(joinpath(root, "tracked.bin"), UInt8[0, 1, 2])
+        write(joinpath(root, ".gitignore"), "ignored.jl\n")
+        git("add", ".")
+        git("-c", "user.name=InnerBLAS tests", "-c", "user.email=tests@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+            "commit", "-qm", "Test fixture")
+        clean = git_state(root)
+        @test !clean.dirty && isempty(clean.diff_hash)
+
+        path = joinpath(root, "new kernel\n.jl")
+        write(path, "kernel() = 1\n")
+        first = git_state(root)
+        @test first.dirty && !isempty(first.diff_hash)
+        @test first.commit == clean.commit
+        @test git_state(root) == first
+        write(path, "kernel() = 2\n")
+        second = git_state(root)
+        @test second.diff_hash != first.diff_hash
+        renamed = joinpath(root, "renamed.jl")
+        mv(path, renamed)
+        @test git_state(root).diff_hash != second.diff_hash
+        rm(renamed)
+        @test git_state(root) == clean
+
+        link = joinpath(root, "link.jl")
+        symlink("tracked.bin", link)
+        linked = git_state(root)
+        rm(link)
+        symlink("missing.jl", link)
+        dangling = git_state(root)
+        @test dangling.diff_hash != linked.diff_hash
+        rm(link)
+        write(link, "missing.jl")
+        @test git_state(root).diff_hash != dangling.diff_hash
+        rm(link)
+        @test git_state(root) == clean
+
+        write(joinpath(root, "ignored.jl"), "ignored() = 1\n")
+        @test git_state(root) == clean
+        write(joinpath(root, "tracked.bin"), UInt8[0, 3, 4])
+        binary = git_state(root)
+        @test binary.dirty && !isempty(binary.diff_hash)
+        write(joinpath(root, "tracked.bin"), UInt8[0, 5, 6])
+        @test git_state(root).diff_hash != binary.diff_hash
+    end
+end
+
+@testitem "assembly instruction counts" begin
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    x86 = [
+        "\tvmovupd (%rdi), %ymm0",
+        "\tvmovupd %ymm0, 32(%rsi)",
+        "\tvmovsd 8(%rsp), %xmm0",
+    ]
+    counts = summarize(x86, eachindex(x86))
+    @test counts.vector_load == 1
+    @test counts.vector_store == 1
+    @test counts.stack == 1
+
+    arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]"]
+    counts = summarize(arm, eachindex(arm))
+    @test counts.vector_load == 1
+    @test counts.vector_store == 1
+    @test counts.stack == 1
+
+    mktempdir() do outdir
+        inspect_code(x -> x + 1.0, (Float64,); name="scalar", outdir)
+        @test isfile(joinpath(outdir, "scalar.ll"))
+        assembly = read(joinpath(outdir, "scalar.s"), String)
+        @test !isempty(assembly)
+        if Sys.ARCH in (:x86_64, :i686)
+            @test occursin("%xmm", assembly)
+            @test !occursin(".intel_syntax", assembly)
+        end
+    end
+end

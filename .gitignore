@@ -14,3 +14,6 @@ LocalPreferences.toml
 
 # macOS finder metadata.
 .DS_Store
+
+# Output of dev/asm.jl.
+/dev/asm/

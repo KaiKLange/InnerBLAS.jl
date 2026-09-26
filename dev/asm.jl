@@ -1,0 +1,107 @@
+# Compile a kernel for one element type and write its LLVM IR and assembly to
+# dev/asm/ (implementation plan, section 1.6). Summarize each innermost loop:
+# vector FMAs, vector loads and stores, stack accesses and scalar arithmetic.
+# Stack accesses may indicate spills; scalar arithmetic may indicate missed
+# vectorization. Inspect the listing to interpret these heuristic counts.
+#
+# Usage: julia --project=. dev/asm.jl <kernel> <eltype>
+# Example: julia --project=. dev/asm.jl dotc Float64
+
+using InnerBLAS
+using InteractiveUtils
+using LinearAlgebra
+
+# Argument types with which each kernel is compiled.
+const KERNEL_ARGS = Dict{String,Function}(
+    "dot" => T -> (Vector{T}, Vector{T}),
+    "dotc" => T -> (Vector{T}, Vector{T}),
+    "dotu" => T -> (Vector{T}, Vector{T}),
+    "axpy!" => T -> (T, Vector{T}, Vector{T}),
+    "nrm2" => T -> (Vector{T},),
+    "gemv!" => T -> (Char, T, Matrix{T}, Vector{T}, T, Vector{T}),
+)
+
+const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
+                     "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
+
+# Instruction patterns for AArch64 and x86-64 (AT&T syntax). AArch64 NEON
+# instructions appear in two syntaxes: `fmla v0.2d, v1.2d, v2.2d` and, from the
+# Apple toolchain, `fmla.2d v0, v1, v2`.
+const PATTERNS = (
+    vector_fma=r"\bfml[as](\.\d+[sdh])?\s+v\d+|\bvf(n)?m(add|sub)\w*p[sdh]\b",
+    scalar_fp=r"\bf(add|sub|mul|div|madd|msub|nmadd|nmsub|sqrt)\s+[sdh]\d|\bv?(add|sub|mul|div|sqrt)s[sd]\b|\bvf(n)?m(add|sub)\w*s[sd]\b",
+    vector_load=r"\bld[rp]\s+q\d|\bld[1-4](\.\w+)?\s+(\{|v\d)|\bvmov[ua]p[sd]\s+-?\w*\(|\bvbroadcasts[sd]\s+-?\w*\(",
+    vector_store=r"\bst[rp]\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|\bvmov[ua]p[sd]\s+%[xyz]mm\d+,\s*-?\w*\(",
+    stack=r"\[sp\b|\[x29\b|\(%rsp\)|\(%rbp\)",
+)
+
+is_instruction(line) = occursin(r"^\s+[a-z]", line) && !occursin(r"^\s*[.;#]", line)
+
+"""
+    innermost_loops(lines) -> Vector{UnitRange{Int}}
+
+Line ranges of loops that contain no other loop. A loop is a branch to a label
+that appears earlier in the listing.
+"""
+function innermost_loops(lines::Vector{<:AbstractString})
+    labels = Dict{String,Int}()
+    loops = UnitRange{Int}[]
+    for (i, line) in enumerate(lines)
+        m = match(r"^([.\w$]+):", line)
+        if m !== nothing
+            labels[m.captures[1]] = i
+            continue
+        end
+        is_instruction(line) || continue
+        for (name, start) in labels
+            if occursin(Regex("\\b(b|j|cbn?z|tbn?z)[\\w.]*\\s+.*\\Q" * name * "\\E\\s*(;.*)?\$"), line)
+                push!(loops, start:i)
+            end
+        end
+    end
+    return filter(l -> !any(o -> o != l && issubset(o, l), loops), unique(loops))
+end
+
+function summarize(lines::Vector{<:AbstractString}, range)
+    body = filter(is_instruction, lines[range])
+    counts = map(p -> count(l -> occursin(p, l), body), PATTERNS)
+    return (; instructions=length(body), counts...)
+end
+
+"""
+    inspect_code(f, argtypes; name, outdir) -> Vector
+
+Write the LLVM IR and native code of `f` for `argtypes` to `outdir` and return
+the summary of each innermost loop.
+"""
+function inspect_code(f, argtypes::Tuple; name::AbstractString,
+                      outdir::AbstractString=joinpath(@__DIR__, "asm"))
+    mkpath(outdir)
+    llvm = sprint(io -> code_llvm(io, f, argtypes; debuginfo=:none))
+    native = sprint(io -> code_native(io, f, argtypes; debuginfo=:none, syntax=:att))
+    write(joinpath(outdir, "$name.ll"), llvm)
+    write(joinpath(outdir, "$name.s"), native)
+    lines = split(native, '\n')
+    return [(; lines=r, summarize(lines, r)...) for r in innermost_loops(lines)]
+end
+
+function main(args)
+    length(args) == 2 || error("usage: julia --project=. dev/asm.jl <kernel> <eltype>")
+    kernel, tname = args
+    haskey(KERNEL_ARGS, kernel) ||
+        error("unknown kernel $kernel; known: $(join(sort!(collect(keys(KERNEL_ARGS))), ", "))")
+    haskey(ELTYPES, tname) ||
+        error("unknown element type $tname; known: $(join(sort!(collect(keys(ELTYPES))), ", "))")
+    f = getfield(InnerBLAS, Symbol(kernel))
+    argtypes = KERNEL_ARGS[kernel](ELTYPES[tname])
+    loops = inspect_code(f, argtypes; name="$(kernel)_$(tname)")
+    println("$kernel($(join(argtypes, ", "))): $(length(loops)) innermost loop(s)")
+    for l in loops
+        println("  lines $(l.lines): $(l.instructions) instructions, $(l.vector_fma) vector FMA, ",
+                "$(l.vector_load) vector loads, $(l.vector_store) vector stores, ",
+                "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point")
+    end
+    return loops
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)
