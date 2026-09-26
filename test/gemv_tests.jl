@@ -1,0 +1,174 @@
+# Tests of `gemv!` with the Reference algorithm: accuracy in higher precision
+# for every transpose flag and both scalar forms, comparison with
+# LinearAlgebra.BLAS, β == 0 with a NaN-filled output, layouts, the wrapper
+# form, reproducibility, allocation and concurrent calls.
+
+@testsetup module GemvCases
+using LinearAlgebra
+export op_matrix, test_scalars
+# `op(A)` as a LinearAlgebra wrapper, for a BLAS character.
+op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+# Pairs (α, β) with β in {0, 1, other}, and a complex α and β for complex T.
+function test_scalars(::Type{T}) where {T}
+    R = real(T)
+    pairs = Any[(R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))]
+    if T <: Complex
+        push!(pairs, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)),
+              (T(-1.2 + 0.4im), T(0.6 - 0.2im)))
+    end
+    return pairs
+end
+end
+
+@testitem "gemv!: accuracy" setup = [TestUtils, GemvCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(60)
+    alg = IB.Reference()
+    shapes = [[(m, n) for m in 0:3 for n in 0:3];
+              collect(zip(random_sizes(rng, 3, 4, 40), random_sizes(rng, 3, 4, 40)))]
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+        for trans in ('N', 'T', 'C'), (α, β) in test_scalars(T)
+            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
+            x = randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+            y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
+            yref = iszero(β) ? zeros(reference_type(T), m) : to_reference(y0)
+            exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
+                             to_reference(β), yref)
+            S = abs(to_reference(α)) .* abs_matvec(op_matrix(trans, A), x)
+            iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(y0)))
+            D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
+            μ = IB.underflow_weight(IB.gemv!, alg, T, α, m, n)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            @test error_ratio(y, exact, bound) <= 1
+            # The reference BLAS leaves y unscaled when op(A) has no columns;
+            # the quick path is tested separately.
+            if m > 0 && n > 0
+                ylib = iszero(β) ? zeros(T, m) : copy(y0)
+                library = BLAS.gemv!(trans, T(α), A, x, T(β), ylib)
+                @test error_ratio(y, to_reference(library), library_bound(S, D, n, T)) <= 1
+            end
+        end
+    end
+end
+
+@testitem "gemv!: subnormal products" setup = [TestUtils, GemvCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(61)
+    alg = IB.Reference()
+    for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-540), (ComplexF32, 2.0f0^-70),
+                   (ComplexF64, 2.0^-540))
+        for trans in ('N', 'C'), (α, β) in test_scalars(T)
+            A = s .* randn(rng, T, 6, 6)
+            x = s .* randn(rng, T, 6)
+            y0 = s^2 .* randn(rng, T, 6)
+            y = IB.gemv!(trans, α, A, x, β, copy(y0))
+            exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
+                             to_reference(β), to_reference(y0))
+            S = abs(to_reference(α)) .* abs_matvec(op_matrix(trans, A), x) .+
+                abs(to_reference(β)) .* abs.(to_reference(y0))
+            D = IB.rounding_depth(IB.gemv!, alg, T, 6, 6)
+            μ = IB.underflow_weight(IB.gemv!, alg, T, α, 6, 6)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            @test error_ratio(y, exact, bound) <= 1
+        end
+    end
+end
+
+@testitem "gemv!: evaluation, layouts and wrapper form" setup = [TestUtils, GemvCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    rng = Xoshiro(62)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
+        for (α, β) in test_scalars(T)
+            m, n = 7, 5
+            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
+            x = randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+            y = IB.gemv!(trans, α, A, x, β, copy(y0))
+            # The documented evaluation of one element, written out.
+            opA = op_matrix(trans, A)
+            s = zero(T)
+            for j in 1:n
+                s = IB.fma_dot(s, opA[3, j], x[j])
+            end
+            t = iszero(β) ? -zero(T) : IB.scale(β, y0[3])
+            @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
+            # The wrapper form gives the same bits.
+            @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0)), y)
+            # So does every layout of A, x and y.
+            for (i, (_, Av)) in enumerate(matrix_variants(A))
+                xv = vector_variants(x)[i][2]
+                yv = vector_variants(y0)[end + 1 - i][2]
+                IB.gemv!(trans, α, Av, xv, β, yv)
+                @test bits_equal(collect(yv), y)
+            end
+        end
+    end
+    # For a real matrix, 'C' and adjoint are the same operation as 'T'.
+    A = randn(rng, 4, 6)
+    x = randn(rng, 4)
+    yt = IB.gemv!('T', 1.5, A, x, 0.0, zeros(6))
+    @test bits_equal(IB.gemv!('C', 1.5, A, x, 0.0, zeros(6)), yt)
+    @test bits_equal(IB.gemv!(1.5, A', x, 0.0, zeros(6)), yt)
+    # β == 0 writes the rounded product α*s, including a negative zero.
+    @test bits_equal(IB.gemv!('N', -1.0, [0.0;;], [1.0], 0.0, [NaN]), [-0.0])
+end
+
+@testitem "gemv!: mixed element types" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(63)
+    A = randn(rng, Float32, 5, 4)
+    x = randn(rng, ComplexF64, 4)
+    y = zeros(ComplexF64, 5)
+    IB.gemv!('N', 2, A, x, 0, y)
+    @test y ≈ 2 .* (Float64.(A) * x)
+    # A real matrix and vector with a complex output and a complex β.
+    y0 = randn(rng, ComplexF64, 5)
+    y = IB.gemv!('N', 1.0, randn(rng, 5, 4), randn(rng, 4), 0.5im, copy(y0))
+    @test y isa Vector{ComplexF64}
+    B = big.([1.0 2.0; 3.0 4.0])
+    @test IB.gemv!('T', 1.0, B, big.([1.0, 1.0]), 0.0, zeros(BigFloat, 2)) == [4, 6]
+end
+
+@testitem "gemv!: allocation and concurrent calls" setup = [TestUtils] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        V = Vector{T}
+        M = Matrix{T}
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        W = typeof(view(zeros(T, 4), 1:2:3))
+        R = real(T)
+        @test isempty(allocations(IB.gemv!, Char, T, M, V, T, V))
+        @test isempty(allocations(IB.gemv!, Char, R, Ms, W, R, V))
+        @test isempty(allocations(IB.gemv!, Char, Int, M, V, Float64, W, IB.Reference))
+        @test isempty(allocations(IB.gemv!, T, Transpose{T,M}, V, T, V))
+        @test isempty(allocations(IB.gemv!, R, Adjoint{T,M}, W, R, V))
+    end
+    rng = Xoshiro(64)
+    A = randn(rng, ComplexF64, 40, 30)
+    x = randn(rng, ComplexF64, 40)
+    call(out) = IB.gemv!('C', 0.5 - 1im, A, x, 0.0, out)
+    @test concurrent_results_match(call, () -> fill(complex(NaN, NaN), 30), (A, x))
+end
+
+@testitem "gemv!: depth and underflow weight" begin
+    const IB = InnerBLAS
+    alg = IB.Reference()
+    @test IB.rounding_depth(IB.gemv!, alg, Float64, 0, 5) == 0
+    @test IB.rounding_depth(IB.gemv!, alg, Float64, 3, 0) == 1
+    @test IB.rounding_depth(IB.gemv!, alg, Float64, 3, 5) == 6
+    @test IB.rounding_depth(IB.gemv!, alg, ComplexF32, 3, 0) == 2
+    @test IB.rounding_depth(IB.gemv!, alg, ComplexF32, 3, 5) == 12
+    μ = IB.underflow_weight(IB.gemv!, alg, Float64, -0.5, 3, 5)
+    @test 4.5 <= μ <= 4.5 * (1 + 1e-14)
+    μ = IB.underflow_weight(IB.gemv!, alg, ComplexF64, 1 - 2im, 3, 5)
+    @test sqrt(big(2)) * 34 <= μ <= sqrt(big(2)) * 34 * (1 + 1e-14)
+    @test_throws ArgumentError IB.underflow_weight(IB.gemv!, alg, Float64, 1im, 3, 5)
+end

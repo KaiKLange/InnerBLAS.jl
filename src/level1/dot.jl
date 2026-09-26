@@ -2,7 +2,8 @@
     InnerBLAS.dotc(x, y[, alg]) -> Number
 
 The conjugated inner product `xᴴy = Σᵢ conj(xᵢ) yᵢ` of two vectors of equal
-length. For real element types it equals [`dotu`](@ref).
+length. For real element types it equals [`dotu`](@ref). The result and the
+accumulators have the type of a sum of products of the two element types.
 
 Returns `zero` of the result type for empty vectors without reading them.
 Raises a `DimensionMismatch` if the lengths differ and an `ArgumentError` for
@@ -39,8 +40,7 @@ The inner product `Σᵢ conj(xᵢ) yᵢ`, the same as [`dotc`](@ref) and as
 dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y)) =
     dotc(x, y, alg)
 
-dot_result_type(x::AbstractVector, y::AbstractVector) =
-    typeof(zero(eltype(x)) * zero(eltype(y)) + zero(eltype(x)) * zero(eltype(y)))
+dot_result_type(x::AbstractVector, y::AbstractVector) = product_type(eltype(x), eltype(y))
 
 """
     dot_kernel(alg, layout, flag, x, y)

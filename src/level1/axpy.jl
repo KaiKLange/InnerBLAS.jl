@@ -4,24 +4,33 @@
 Overwrite `y` with `α*x + y`. `x` and `y` must have equal length and must not
 alias.
 
-With `α == 0` or empty vectors, returns `y` unchanged without reading `x`, as
-the reference BLAS does. Raises a `DimensionMismatch` if the lengths differ and
-an `ArgumentError` for arrays with offset axes. `alg` defaults to
-[`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
+The kernel computes in `T`, the promotion of the element types of `x` and `y`.
+`α` is converted to `real(T)` if it is real and to `T` otherwise, and the
+kernel computes with the converted value.
+
+With `α == 0` after conversion or empty vectors, returns `y` unchanged without
+reading `x`, as the reference BLAS does. Raises a `DimensionMismatch` if the
+lengths differ, and an `ArgumentError` for arrays with offset axes, for a
+complex `α` with a real `T`, and for a complex `T` with a real `y`. `alg`
+defaults to [`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
 """
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(axpy!, x, y))
     check_one_based(:axpy!, x, y)
     check_lengths(:axpy!, x, y)
-    (isempty(y) || iszero(α)) && return y
-    axpy_kernel!(alg, layout(x, y), α, x, y)
+    T = compute_type(x, y)
+    check_output_type(:axpy!, T, y)
+    αT = convert_scalar(:axpy!, :α, T, α)
+    (isempty(y) || iszero(αT)) && return y
+    axpy_kernel!(alg, layout(x, y), αT, x, y)
     return y
 end
 
 """
     axpy_kernel!(alg, layout, α, x, y)
 
-Overwrite nonempty `y` with `α*x + y` for nonzero `α`. Methods are defined per
-algorithm and layout.
+Overwrite nonempty `y` with `α*x + y` for nonzero `α`, which the entry point
+has converted to the compute type. Methods are defined per algorithm and
+layout.
 """
 function axpy_kernel! end

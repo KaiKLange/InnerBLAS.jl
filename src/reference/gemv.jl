@@ -2,19 +2,59 @@
 #
 # Evaluation: for each output element, the sum `s` over the inner index in
 # increasing order, accumulated from zero with explicit `fma` on real
-# components as in the reference `dot_kernel`, and then stored. For a real type
-# the store is `y[i] = fma(α, s, β*y[i])`, or `y[i] = α*s` when `β == 0`,
-# without reading `y[i]`. For a complex type the store is the corresponding
-# real operations, written out: `tr = fma(-βi, yi, βr*yr)` and
-# `ti = fma(βi, yr, βr*yi)` (`tr = ti = 0` when `β == 0`, without reading
-# `y[i]`), then `yr = fma(αr, sr, fma(-αi, si, tr))` and
-# `yi = fma(αr, si, fma(αi, sr, ti))`; with a real `α` or `β` the products
-# with its imaginary part are omitted. The product terms then have depth
-# `k + 1` for a real type and `2k + 2` for a complex type, and the term
-# `β*y[i]` has depth 2 and 4. The element of `op(A)` is conjugated for
-# `ConjTrans()`.
+# components as in the reference `dot_kernel` (`fma_dot`), and then stored. For
+# a real type the store is `y[i] = fma(α, s, β*y[i])`, or `y[i] = α*s` when
+# `β == 0`, without reading `y[i]`. For a complex type the store is the
+# corresponding real operations, written out (`scale` and `fma_axpy`):
+# `tr = fma(-βi, yi, βr*yr)` and `ti = fma(βi, yr, βr*yi)`, then
+# `yr = fma(αr, sr, fma(-αi, si, tr))` and `yi = fma(αr, si, fma(αi, sr, ti))`;
+# with a real `α` or `β` the products with its imaginary part are omitted. With
+# `β == 0` the store adds `-0.0` in place of `β*y[i]`, which is exact, and does
+# not read `y[i]`. The element of `op(A)` is conjugated for `ConjTrans()`.
+#
+# Rounding depth, with k the number of columns of op(A): for k >= 1, the
+# product terms have depth `k + 1` for a real type and `2k + 2` for a complex
+# type, and the term `β*y[i]` has depth 2 and 4, so `D = k + 1` and
+# `D = 2k + 2`. For k = 0 the quick path computes `β*y[i]`, with depth 1 and 2.
+#
+# Underflow: a real element has k accumulation roundings, each later
+# multiplied by `α`, and two store roundings: `μ = |α| k + 2`. A complex
+# component has 2k accumulation roundings, multiplied by `|αr|` or `|αi|`, and
+# at most four store roundings: `μ = √2 (2k (|αr| + |αi|) + 4)`.
 
 function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::AbstractMatrix,
                       x::AbstractVector, β::Number, y::AbstractVector)
-    throw(ErrorException("InnerBLAS.gemv!: the Reference kernel has no implementation"))
+    m, n = op_size(flag, A)
+    S = product_type(eltype(A), eltype(x))
+    negzero = -zero(typeof(scale(β, zero(eltype(y)))))
+    @inbounds for i in 1:m
+        s = zero(S)
+        for j in 1:n
+            s = fma_dot(s, op_getindex(flag, A, i, j), x[j])
+        end
+        t = iszero(β) ? negzero : scale(β, y[i])
+        y[i] = fma_axpy(α, s, t)
+    end
+    return y
+end
+
+function rounding_depth(::typeof(gemv!), ::Reference, ::Type{T}, m::Integer,
+                        k::Integer) where {T<:Number}
+    check_dims(m, k)
+    m == 0 && return 0
+    if T <: Complex
+        return k == 0 ? 2 : 2 * Int(k) + 2
+    end
+    return k == 0 ? 1 : Int(k) + 1
+end
+
+function underflow_weight(::typeof(gemv!), ::Reference, ::Type{T}, α::Number, m::Integer,
+                          k::Integer) where {T<:Number}
+    check_dims(m, k)
+    αT = convert_scalar(:gemv!, :α, T, α)
+    if T <: Complex
+        a = αT isa Real ? up(abs(αT)) : add_up(up(abs(real(αT))), up(abs(imag(αT))))
+        return mul_up(SQRT2_UP, add_up(mul_up(up(2k), a), 4.0))
+    end
+    return add_up(mul_up(up(abs(αT)), up(k)), 2.0)
 end

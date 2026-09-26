@@ -1,0 +1,96 @@
+# Conversion of scalar arguments at the entry points: a real scalar to
+# `real(T)` and a complex one to `T`, where `T` is the promotion of the array
+# element types. A kernel called with an unconverted scalar gives the same bits
+# as one called with the converted scalar.
+
+@testitem "scalar conversion" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    @test IB.compute_type(zeros(Float32, 2), zeros(Float64, 2)) === Float64
+    @test IB.compute_type(zeros(3, 3), zeros(ComplexF32, 3), zeros(ComplexF64, 3)) ===
+          ComplexF64
+    @test IB.convert_scalar(:k, :α, Float32, 0.1) === 0.1f0
+    @test IB.convert_scalar(:k, :α, ComplexF32, 0.1) === 0.1f0
+    @test IB.convert_scalar(:k, :α, ComplexF32, 0.1 + 2im) === ComplexF32(0.1, 2)
+    @test IB.convert_scalar(:k, :α, Float64, 2 + 0im) === 2.0
+    @test IB.convert_scalar(:k, :α, Float64, big"0.1") === 0.1
+    @test IB.convert_scalar(:k, :α, Float64, 3) === 3.0
+    @test IB.convert_scalar(:k, :α, BigFloat, 0.5) isa BigFloat
+    @test_throws ArgumentError IB.convert_scalar(:k, :α, Float64, 1.0 + 1e-300im)
+    @test_throws InexactError IB.convert_scalar(:k, :α, Int, 0.5)
+    @test IB.check_output_type(:k, ComplexF64, zeros(ComplexF32, 1)) === nothing
+    @test_throws ArgumentError IB.check_output_type(:k, ComplexF64, zeros(1))
+end
+
+@testitem "entry points compute with converted scalars" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(20)
+    x = randn(rng, Float32, 9)
+    y0 = randn(rng, Float32, 9)
+    A = randn(rng, Float32, 9, 9)
+    y = copy(y0)
+    z = copy(y0)
+    IB.axpy!(0.1, x, y)
+    IB.axpy!(0.1f0, x, z)
+    @test bits_equal(y, z)
+    y = copy(y0)
+    z = copy(y0)
+    IB.gemv!('T', big"0.3", A, x, 1 // 3, y)
+    IB.gemv!('T', 0.3f0, A, x, Float32(1 // 3), z)
+    @test bits_equal(y, z)
+    # A real scalar for complex data stays real; `2 + 0im` is converted to a
+    # complex scalar with a zero imaginary part and gives the same values here.
+    xc = randn(rng, ComplexF64, 9)
+    yc0 = randn(rng, ComplexF64, 9)
+    y = copy(yc0)
+    z = copy(yc0)
+    IB.axpy!(2, xc, y)
+    IB.axpy!(2.0, xc, z)
+    @test bits_equal(y, z)
+    # The quick path uses the converted β.
+    y = copy(y0)
+    IB.gemv!('N', 0, A, x, 0.1, y)
+    @test bits_equal(y, 0.1f0 .* y0)
+    # The α == 0 test is made after conversion.
+    y = copy(y0)
+    @test IB.axpy!(big"1e-400", nan_filled(Float32, 9), y) === y
+    @test bits_equal(y, y0)
+end
+
+@testitem "unsupported scalar and output types" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    x = randn(4)
+    y = randn(4)
+    A = randn(4, 4)
+    @test_throws ArgumentError IB.axpy!(1.0im, x, y)
+    @test_throws ArgumentError IB.gemv!('N', 1.0im, A, x, 0.0, y)
+    @test_throws ArgumentError IB.gemv!('N', 1.0, A, x, 2.0im, y)
+    @test_throws ArgumentError IB.gemv!('N', 1.0, complex.(A), x, 0.0, y)
+    @test_throws ArgumentError IB.axpy!(1.0, complex.(x), y)
+    # The checks do not depend on the sizes: an empty y raises as well.
+    @test_throws ArgumentError IB.gemv!('N', 1.0im, zeros(0, 0), Float64[], 0.0, Float64[])
+    # A complex scalar with a zero imaginary part is accepted for real data.
+    z = copy(y)
+    IB.axpy!(2.0 + 0im, x, z)
+    @test z == 2.0 .* x .+ y
+    # Error messages name the kernel and the argument.
+    err = try
+        IB.gemv!('N', 1.0, A, x, 2.0im, y)
+    catch e
+        e
+    end
+    @test occursin("gemv!", err.msg) && occursin("β", err.msg)
+end
+
+@testitem "scale_output! evaluation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    # A complex β on complex data uses the fixed fma form of `scale`.
+    β = 0.3 - 0.7im
+    y = [1.1 + 2.3im, -0.4 + 1e-3im]
+    expected = [complex(fma(-imag(β), imag(v), real(β) * real(v)),
+                        fma(imag(β), real(v), real(β) * imag(v))) for v in y]
+    @test bits_equal(IB.scale_output!(copy(y), β), expected)
+    # A real β multiplies each component once.
+    @test bits_equal(IB.scale_output!(copy(y), 0.5), 0.5 .* y)
+    @test isempty(allocations(IB.scale_output!, Vector{ComplexF64}, ComplexF64))
+end

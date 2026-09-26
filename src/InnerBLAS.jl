@@ -10,6 +10,16 @@ exported names of `LinearAlgebra`. A matrix operand is given either with a BLAS
 character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
 `adjoint` wrapper. Every kernel takes an optional last argument, an
 [`Algorithm`](@ref), that selects the implementation and carries its parameters.
+
+A kernel computes in `T`, the promotion of the element types of its array
+arguments. Scalars `α` and `β` are converted at entry: a real scalar to
+`real(T)` and a complex scalar to `T`, and the kernel computes with the
+converted value.
+
+The kernels allocate nothing for element types whose arithmetic does not
+allocate. For a type whose arithmetic allocates, such as `BigFloat`, a kernel
+allocates only what that arithmetic allocates, and its results depend on the
+type's own global settings, such as the `BigFloat` precision.
 """
 module InnerBLAS
 
@@ -21,6 +31,7 @@ public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!
 
 include("algorithms.jl")
+include("arithmetic.jl")
 include("flags.jl")
 include("layout.jl")
 include("checks.jl")

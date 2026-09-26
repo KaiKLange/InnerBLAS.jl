@@ -1,0 +1,97 @@
+# Scalar arithmetic with a fixed evaluation. A complex operation is written as
+# real operations with explicit `fma`, so that the rounding of every real
+# component is fixed by this source and not by the compiler or by the complex
+# arithmetic of Base. A real factor of a mixed real and complex operation
+# multiplies each component once; it is not treated as a complex number with a
+# zero imaginary part, which would add roundings and turn `0 * Inf` into NaN.
+
+"""
+    fma_dot(s, a, b)
+
+`s + a*b` for an accumulator `s`, with explicit `fma` on real components. A
+complex product adds both of its real products to the same component of `s`,
+the product of the real parts first:
+
+    sr = fma(-ai, bi, fma(ar, br, sr))
+    si = fma(ai, br, fma(ar, bi, si))
+
+A real `a` or `b` contributes one `fma` per component of `s`.
+"""
+@inline fma_dot(s::Real, a::Real, b::Real) = fma(a, b, s)
+@inline function fma_dot(s::Complex, a::Complex, b::Complex)
+    sr, si = reim(s)
+    ar, ai = reim(a)
+    br, bi = reim(b)
+    return complex(fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
+end
+@inline function fma_dot(s::Complex, a::Real, b::Complex)
+    return complex(fma(a, real(b), real(s)), fma(a, imag(b), imag(s)))
+end
+@inline function fma_dot(s::Complex, a::Complex, b::Real)
+    return complex(fma(real(a), b, real(s)), fma(imag(a), b, imag(s)))
+end
+@inline fma_dot(s::Complex, a::Real, b::Real) = complex(fma(a, b, real(s)), imag(s))
+
+"""
+    fma_axpy(α, x, y)
+
+`α*x + y` with explicit `fma` on real components. For complex `α` and `x` the
+product with the imaginary part of `α` is added first:
+
+    yr = fma(αr, xr, fma(-αi, xi, yr))
+    yi = fma(αr, xi, fma(αi, xr, yi))
+
+A real `α` or `x` contributes one `fma` per component of `y`. With `y = -0.0`
+the result is the rounded product `α*x`, including its sign, because adding
+`-0.0` is exact.
+"""
+@inline fma_axpy(α::Real, x::Real, y::Real) = fma(α, x, y)
+@inline function fma_axpy(α::Complex, x::Complex, y::Complex)
+    αr, αi = reim(α)
+    xr, xi = reim(x)
+    yr, yi = reim(y)
+    return complex(fma(αr, xr, fma(-αi, xi, yr)), fma(αr, xi, fma(αi, xr, yi)))
+end
+@inline function fma_axpy(α::Real, x::Complex, y::Complex)
+    return complex(fma(α, real(x), real(y)), fma(α, imag(x), imag(y)))
+end
+@inline function fma_axpy(α::Complex, x::Real, y::Complex)
+    return complex(fma(real(α), x, real(y)), fma(imag(α), x, imag(y)))
+end
+@inline fma_axpy(α::Real, x::Real, y::Complex) = complex(fma(α, x, real(y)), imag(y))
+
+"""
+    scale(β, y)
+
+`β*y` with a fixed evaluation. For complex `β` and `y`:
+
+    tr = fma(-βi, yi, βr*yr)
+    ti = fma(βi, yr, βr*yi)
+
+A real factor multiplies each component of the other once.
+"""
+@inline scale(β::Real, y::Real) = β * y
+@inline scale(β::Real, y::Complex) = complex(β * real(y), β * imag(y))
+@inline scale(β::Complex, y::Real) = complex(real(β) * y, imag(β) * y)
+@inline function scale(β::Complex, y::Complex)
+    βr, βi = reim(β)
+    yr, yi = reim(y)
+    return complex(fma(-βi, yi, βr * yr), fma(βi, yr, βr * yi))
+end
+
+"""
+    real_components(a) -> Tuple
+
+`(a,)` for a real `a` and `(real(a), imag(a))` for a complex `a`.
+"""
+@inline real_components(a::Real) = (a,)
+@inline real_components(a::Complex) = reim(a)
+
+"""
+    product_type(Ta, Tb) -> Type
+
+The type of a sum of products of an element of type `Ta` and one of type `Tb`:
+the type of the accumulators of an inner product.
+"""
+product_type(::Type{Ta}, ::Type{Tb}) where {Ta,Tb} =
+    typeof(zero(Ta) * zero(Tb) + zero(Ta) * zero(Tb))

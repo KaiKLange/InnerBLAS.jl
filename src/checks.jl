@@ -39,12 +39,56 @@ function check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector, y::
 end
 
 """
+    compute_type(arrays...) -> Type
+
+The element type `T` in which a kernel computes: the promotion of the element
+types of its array arguments. Scalars are converted to it by
+[`convert_scalar`](@ref).
+"""
+compute_type(arrays::AbstractArray...) = promote_type(map(eltype, arrays)...)
+
+"""
+    convert_scalar(kernel::Symbol, name::Symbol, T::Type, a::Number)
+
+Convert the scalar argument `name` of `kernel` for the compute type `T`: a real
+`a` to `real(T)`, so that it stays real and a complex kernel skips the products
+with its imaginary part, and a complex `a` to `T`. The kernel computes with
+the converted value; a `Float64` scalar for `Float32` data is rounded to
+`Float32` once, here. Raise an `ArgumentError` for a complex `a` with a nonzero
+imaginary part when `T` is real. A conversion that the type does not allow,
+such as `0.5` for integer data, raises the error of `convert`.
+"""
+function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) where {T}
+    a isa Real && return convert(real(T), a)
+    if T <: Real && !isreal(a)
+        throw(ArgumentError("$kernel: $name = $a is complex, " *
+                            "but the element type $T is real"))
+    end
+    return convert(T, a)
+end
+
+"""
+    check_output_type(kernel::Symbol, T::Type, y::AbstractArray)
+
+Raise an `ArgumentError` if the compute type `T` is complex and the output `y`
+has a real element type, which cannot hold the result.
+"""
+function check_output_type(kernel::Symbol, ::Type{T}, y::AbstractArray) where {T}
+    if T <: Complex && !(eltype(y) <: Complex)
+        throw(ArgumentError("$kernel: the result has the complex element type $T, " *
+                            "but y has the real element type $(eltype(y))"))
+    end
+    return nothing
+end
+
+"""
     scale_output!(y::AbstractArray, β)
 
-The quick path of a product whose other term vanishes: set `y = β*y`. With
-`β == 0` the elements are set to zero without being read, so NaN or
-uninitialized values in `y` do not propagate; with `β == 1`, `y` is not
-written.
+The quick path of a product whose other term vanishes: set `y = β*y`, each
+element computed by [`scale`](@ref). With `β == 0` the elements are set to zero
+without being read, so NaN or uninitialized values in `y` do not propagate;
+with `β == 1`, `y` is not written. `β` is the converted scalar of the entry
+point.
 """
 function scale_output!(y::AbstractArray, β::Number)
     if iszero(β)
@@ -54,7 +98,7 @@ function scale_output!(y::AbstractArray, β::Number)
         end
     elseif !isone(β)
         @inbounds for i in eachindex(y)
-            y[i] = β * y[i]
+            y[i] = scale(β, y[i])
         end
     end
     return y

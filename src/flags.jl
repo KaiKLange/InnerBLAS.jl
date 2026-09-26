@@ -96,3 +96,13 @@ applies to one element of the stored matrix.
 op_conj(::ConjTrans, a) = conj(a)
 op_conj(::Union{NoTrans,Trans}, a) = a
 
+"""
+    op_getindex(flag::OpFlag, A::AbstractMatrix, i, j)
+
+The element `(i, j)` of `op(A)`, where `A` is the stored matrix.
+"""
+@inline op_getindex(::NoTrans, A::AbstractMatrix, i::Integer, j::Integer) = A[i, j]
+@inline function op_getindex(flag::Union{Trans,ConjTrans}, A::AbstractMatrix, i::Integer,
+                             j::Integer)
+    return op_conj(flag, A[j, i])
+end
