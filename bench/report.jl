@@ -1,9 +1,16 @@
 # Prints Markdown tables from one or more records: the headline value of each
-# case's class per kernel, element type, caller count, size and backend, and
-# geometric-mean time ratios of InnerBLAS to each other backend per class
-# (implementation plan, section 2.5).
+# case's class per comparison, kernel, element type, caller count, size and
+# backend, and geometric-mean time ratios of InnerBLAS to each other backend
+# per class (implementation plan, section 2.5).
 #
 # Usage: julia --project=bench bench/report.jl <record.toml or directory>...
+#
+# Records are grouped by comparison: the records of one bench/compare.jl
+# invocation share its `compare_id`, and a record of a single bench/run.jl
+# invocation forms its own group. Tables and ratios never combine records of
+# different groups. A group whose records differ in source tree, machine,
+# suite or input seed, or that holds two records of the same backend, pass and
+# caller count, is rejected.
 #
 # A headline value is the time per call for a latency-bound case, the GFLOP/s
 # and the fraction of the FMA peak for a compute-bound case, and the useful
@@ -28,6 +35,46 @@ function load_records(paths)
     return filter(r -> r["suite"] != "calibration", records)
 end
 
+"""
+    comparison_key(record) -> String
+
+The group of a record: its `compare_id`, or its `run_id` if it was not part of
+a comparison.
+"""
+comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
+
+# The fields that every record of one comparison must share.
+const SHARED_FIELDS = ("suite", "cpu", "innerblas_commit", "innerblas_diff_hash", "input_seed")
+
+"""
+    group_records(records) -> Vector{Pair{String,Vector}}
+
+The records grouped by comparison, in the order of their keys. Raise an error
+for a group whose records differ in a field of `SHARED_FIELDS`, or that holds
+two records with the same backend, pass and caller count.
+"""
+function group_records(records)
+    groups = Dict{String,Vector{Any}}()
+    for r in records
+        push!(get!(groups, comparison_key(r), Any[]), r)
+    end
+    for (key, rs) in groups
+        for field in SHARED_FIELDS
+            values = unique(r[field] for r in rs)
+            length(values) == 1 ||
+                error("comparison $key: the records differ in $field: $(join(values, ", "))")
+        end
+        seen = Set{Tuple{String,Int,Int}}()
+        for r in rs
+            id = (r["backend"], r["pass"], r["callers"])
+            id in seen && error("comparison $key: two records of backend $(id[1]), pass " *
+                                "$(id[2]) and $(id[3]) caller(s)")
+            push!(seen, id)
+        end
+    end
+    return sort!(collect(groups); by=first)
+end
+
 function case_label(row)
     k = row["kernel"]
     if k == "gemv!"
@@ -45,13 +92,13 @@ case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "tra
 
 function headline(row)
     t = row["seconds_min"]
+    fraction = "$(round(Int, 100 * row["roofline_fraction"]))%"
     text = if row["class"] == "latency"
         "$(round(1e9 * t; sigdigits=3)) ns"
     elseif row["class"] == "compute"
-        "$(round(row["gflops"]; sigdigits=3)) GF/s $(round(Int, 100 * row["roofline_fraction"]))%"
+        "$(round(row["gflops"]; sigdigits=3)) GF/s $fraction"
     else
-        "$(round(row["useful_gbytes_per_second"]; sigdigits=3)) GB/s " *
-        "$(round(Int, 100 * row["roofline_fraction"]))%"
+        "$(round(row["useful_gbytes_per_second"]; sigdigits=3)) GB/s $fraction"
     end
     haskey(row, "per_caller_relative") &&
         (text *= " rel $(round(row["per_caller_relative"]; digits=2))")
@@ -63,55 +110,80 @@ end
 
 category(row) = row["class"] == "latency" ? "latency" : row["level"]
 
-unit_roundoff(eltype::AbstractString) = occursin("32", eltype) ? eps(Float32) / 2 : eps(Float64) / 2
+unit_roundoff(eltype::AbstractString) = occursin("32", eltype) ? eps(Float32) / 2 :
+                                        eps(Float64) / 2
 
-function main(args)
-    isempty(args) && error("usage: julia --project=bench bench/report.jl <record or directory>...")
-    records = load_records(args)
-    isempty(records) && error("no measurement records found")
+"""
+    tables(records) -> Dict
 
-    println("## Records\n")
-    println("| suite | backend | callers | pass | position | power mode | drift | disturbed | ",
-            "Float64 peak GF/s | memory GB/s | t_min ns | model P(fail) | source |")
-    println("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-    for r in records
+The tables of one comparison: for each (kernel, element type, caller count),
+the rows by case and column (`"<backend> p<pass>"`), and the columns.
+"""
+function tables(records)
+    result = Dict{Tuple{String,String,Int},Any}()
+    for r in records, row in r["rows"]
+        key = (row["kernel"], row["eltype"], r["callers"])
+        t = get!(() -> (; cases=Dict{Any,Dict{String,Any}}(), columns=String[],
+                        drift=r["drift_threshold"]), result, key)
+        column = "$(r["backend"]) p$(r["pass"])"
+        get!(t.cases, case_key(row), Dict{String,Any}())[column] = row
+        column in t.columns || push!(t.columns, column)
+    end
+    return result
+end
+
+"""
+    time_ratios(cases, other) -> Dict{String,Vector{Float64}}
+
+The ratios of the InnerBLAS time to the time of backend `other` in the first
+pass, by the class of the other backend's case, over the cases of one table.
+"""
+function time_ratios(cases, other::AbstractString)
+    ratios = Dict{String,Vector{Float64}}()
+    for entries in values(cases)
+        haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
+        a = entries["innerblas p1"]
+        b = entries["$other p1"]
+        push!(get!(ratios, category(b), Float64[]), a["seconds_min"] / b["seconds_min"])
+    end
+    return ratios
+end
+
+geomean(v) = exp(sum(log, v) / length(v))
+
+function print_group(key, records)
+    first_record = first(records)
+    src = first_record["innerblas_dirty"] ? "$(first_record["innerblas_commit"][1:8]) dirty" :
+          first_record["innerblas_commit"][1:8]
+    println("\n# Comparison $key\n")
+    println("Suite $(first_record["suite"]), cpu $(first_record["cpu"]), source $src, ",
+            "input seed $(first_record["input_seed"]).\n")
+    println("| backend | callers | pass | position | power mode | drift | disturbed | ",
+            "Float64 peak GF/s | memory GB/s | t_min ns | model P(fail) |")
+    println("|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in sort(records; by=r -> (r["callers"], r["pass"], r["position"]))
         cal = r["calibration_before"]
         mem = cal["level_bandwidth"]["1"]["memory"]["sum"]
-        λ = r["check_lambda"]
-        pfail = min(1.0, sum((prob_failure(row["prob_terms"], unit_roundoff(row["eltype"]), λ)
-                              for row in r["rows"]); init=0.0))
-        src = r["innerblas_dirty"] ? "dirty" : r["innerblas_commit"][1:8]
-        println("| $(r["suite"]) | $(r["backend"]) | $(r["callers"]) | $(r["pass"]) | ",
-                "$(r["position"]) | $(get(cal, "power_mode", "unknown")) | ",
+        pfail = min(1.0, sum((prob_failure(row["prob_terms"], unit_roundoff(row["eltype"]),
+                                           r["check_lambda"]) for row in r["rows"]);
+                             init=0.0))
+        println("| $(r["backend"]) | $(r["callers"]) | $(r["pass"]) | $(r["position"]) | ",
+                "$(get(cal, "power_mode", "unknown")) | ",
                 "$(round(100 * r["calibration_drift"]; digits=1))% | $(r["disturbed"]) | ",
                 "$(round(cal["fma"]["Float64"]["peak_gflops"]; digits=1)) | ",
                 "$(round(mem; digits=1)) | $(round(1e9 * r["t_min"]; digits=1)) | ",
-                "$(round(pfail; sigdigits=2)) | $src |")
+                "$(round(pfail; sigdigits=2)) |")
     end
-
-    # Rows keyed by table (kernel, eltype, callers), then case, then column.
-    tables = Dict{Tuple{String,String,Int},Dict{Any,Dict{String,Any}}}()
-    columns = Dict{Tuple{String,String,Int},Vector{String}}()
-    drift = Dict{Tuple,Float64}()
-    for r in records, row in r["rows"]
-        tkey = (row["kernel"], row["eltype"], r["callers"])
-        column = "$(r["backend"]) p$(r["pass"])"
-        cases = get!(tables, tkey, Dict{Any,Dict{String,Any}}())
-        get!(cases, case_key(row), Dict{String,Any}())[column] = row
-        cols = get!(columns, tkey, String[])
-        column in cols || push!(cols, column)
-        drift[(tkey, r["backend"])] = r["drift_threshold"]
-    end
-    for tkey in sort!(collect(keys(tables)))
+    ts = tables(records)
+    for tkey in sort!(collect(keys(ts)))
         kernel, T, callers = tkey
-        cols = sort(columns[tkey])
+        t = ts[tkey]
+        cols = sort(t.columns)
         println("\n## $kernel, $T, $callers caller(s)\n")
         println("| case | ", join(cols, " | "), " |")
         println("|---", "|---"^length(cols), "|")
-        cases = tables[tkey]
-        for key in sort!(collect(keys(cases)))
-            entries = cases[key]
-            label = case_label(first(values(entries)))
+        for ckey in sort!(collect(keys(t.cases)))
+            entries = t.cases[ckey]
             cells = map(cols) do col
                 haskey(entries, col) || return ""
                 row = entries[col]
@@ -120,24 +192,17 @@ function main(args)
                 text = headline(row)
                 if haskey(entries, other)
                     a, b = row["seconds_min"], entries[other]["seconds_min"]
-                    abs(a - b) / min(a, b) > drift[(tkey, backend)] && (text *= " ≠")
+                    abs(a - b) / min(a, b) > t.drift && (text *= " ≠")
                 end
                 text
             end
-            println("| $label | ", join(cells, " | "), " |")
+            println("| $(case_label(first(values(entries)))) | ", join(cells, " | "), " |")
         end
-        # Geometric mean of time ratios of InnerBLAS to each other backend.
         others = unique(first.(split.(filter(c -> !startswith(c, "innerblas"), cols), " p")))
         for other in others
-            ratios = Dict{String,Vector{Float64}}()
-            for entries in values(cases)
-                haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
-                a = entries["innerblas p1"]
-                b = entries["$other p1"]
-                push!(get!(ratios, category(b), Float64[]), a["seconds_min"] / b["seconds_min"])
-            end
+            ratios = time_ratios(t.cases, other)
             isempty(ratios) && continue
-            summary = ["$cat $(round(exp(sum(log, v) / length(v)); sigdigits=3)) ($(length(v)))"
+            summary = ["$cat $(round(geomean(v); sigdigits=3)) ($(length(v)))"
                        for (cat, v) in sort!(collect(ratios))]
             println("\nTime of InnerBLAS / $other, geometric mean by class (cases): ",
                     join(summary, ", "), ". Below 1, InnerBLAS is faster.")
@@ -146,4 +211,14 @@ function main(args)
     return nothing
 end
 
-main(ARGS)
+function main(args)
+    isempty(args) && error("usage: julia --project=bench bench/report.jl <record or directory>...")
+    records = load_records(args)
+    isempty(records) && error("no measurement records found")
+    for (key, group) in group_records(records)
+        print_group(key, group)
+    end
+    return nothing
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)
