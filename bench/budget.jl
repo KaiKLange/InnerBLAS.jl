@@ -31,12 +31,17 @@ const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"
 const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
               "α = real(T)(0.5); β = real(T)(0.25)"
 
-# The output of `code` run in a fresh process of the package environment, with
-# `depot` in front of the default depots, so that InnerBLAS is compiled there.
+# The output of `code` run in a fresh process of the benchmark environment,
+# whose committed manifest records the version of every dependency, with
+# `depot` in front of this process's depots, so that InnerBLAS is compiled
+# there and its dependencies are found where they are installed. (A trailing
+# separator in JULIA_DEPOT_PATH would add only the bundled depots, not the
+# user's.)
 function run_fresh(code::AbstractString, depot::AbstractString)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$REPO_ROOT -e $code`
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) -e $code`
     sep = Sys.iswindows() ? ";" : ":"
-    return strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => depot * sep), String))
+    return strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep)),
+                      String))
 end
 
 # The compiled files of InnerBLAS in `depot`, by extension, in bytes.
