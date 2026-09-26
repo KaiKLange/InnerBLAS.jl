@@ -2,7 +2,9 @@
 #
 # Evaluation: for each output element, the sum `s` over the inner index in
 # increasing order, accumulated from zero with explicit `fma` on real
-# components as in the reference `dot_kernel` (`fma_dot`), and then stored. For
+# components as in the reference `dot_kernel` (`fma_dot`), and then stored. The
+# accumulator has the precision of the compute type, the promotion of the
+# element types of `A`, `x` and `y` (`accumulator_type`). For
 # a real type the store is `y[i] = fma(α, s, β*y[i])`, or `y[i] = α*s` when
 # `β == 0`, without reading `y[i]`. For a complex type the store is the
 # corresponding real operations, written out (`scale` and `fma_axpy`):
@@ -25,7 +27,7 @@
 function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::AbstractMatrix,
                       x::AbstractVector, β::Number, y::AbstractVector)
     m, n = op_size(flag, A)
-    S = product_type(eltype(A), eltype(x))
+    S = accumulator_type(eltype(A), eltype(x), eltype(y))
     negzero = -zero(typeof(scale(β, zero(eltype(y)))))
     @inbounds for i in 1:m
         s = zero(S)

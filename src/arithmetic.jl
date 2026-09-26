@@ -95,3 +95,15 @@ the type of the accumulators of an inner product.
 """
 product_type(::Type{Ta}, ::Type{Tb}) where {Ta,Tb} =
     typeof(zero(Ta) * zero(Tb) + zero(Ta) * zero(Tb))
+
+"""
+    accumulator_type(Ta, Tb, To) -> Type
+
+The type of the accumulators of an inner product of elements of types `Ta` and
+`Tb` whose result is stored in an output of type `To`: the type of a sum of
+products after each factor is promoted with the real type of `To`. The
+accumulators thus have the precision of the compute type, the promotion of all
+three types, and are complex only if a factor is complex.
+"""
+accumulator_type(::Type{Ta}, ::Type{Tb}, ::Type{To}) where {Ta,Tb,To} =
+    product_type(promote_type(Ta, real(To)), promote_type(Tb, real(To)))
