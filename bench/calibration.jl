@@ -470,7 +470,9 @@ function calibrate(; callers=[1], quick::Bool=false)
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
         error("calibrating $maxc callers needs at least $maxc Julia threads")
-    chains = quick ? (1:2:15) : (1:32)
+    # The quick sweep keeps the chain counts that cores typically need, powers
+    # of two up to 32 and 12 and 24 between them, so that it finds the peak.
+    chains = quick ? [1, 2, 4, 8, 12, 16, 24, 32] : (1:32)
     vector_fmas = quick ? 2^18 : 2^22
     fma = Dict{String,Any}(
         "Float64" => fma_calibration(Float64; widths=(2, 4, 8), chains, callers, vector_fmas),

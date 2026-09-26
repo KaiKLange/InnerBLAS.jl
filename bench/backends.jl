@@ -54,9 +54,12 @@ backend_config(::OpenBLASBackend) = string(BLAS.get_config())
 
 Set the backend to one thread and confirm that the setting took effect. For
 OpenBLAS: `BLAS.get_config()` names OpenBLAS, `BLAS.get_num_threads()` is 1,
-and a 1024 × 1024 Float64 product runs at most 1.25 times the calibrated
-single-caller peak `peak_flops`, which a library that ignored its thread
-setting would exceed (plan, section 2.2).
+and a 1024 × 1024 Float64 product runs at most 1.5 times the calibrated
+single-caller peak `peak_flops` (plan, section 2.2). A library that ignored
+its thread setting would run on two or more cores and exceed this, unless the
+calibration underestimated the peak by more than a quarter; the margin
+allows for a calibration a little below the true peak, as a short one on a
+shared machine can be.
 """
 function prepare_backend!(::InnerBLASBackend, peak_flops::Real)
     BLAS.set_num_threads(1)
@@ -76,7 +79,7 @@ function prepare_backend!(::OpenBLASBackend, peak_flops::Real)
     mul!(C, A, B)
     t = minimum(@elapsed(mul!(C, A, B)) for _ in 1:3)
     rate = 2n^3 / t
-    rate <= 1.25 * peak_flops ||
+    rate <= 1.5 * peak_flops ||
         error("OpenBLAS dgemm ran at $(round(rate / 1e9; digits=1)) GFLOP/s, above the " *
               "single-caller peak of $(round(peak_flops / 1e9; digits=1)); " *
               "it does not run on one thread")
