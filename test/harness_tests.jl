@@ -223,4 +223,14 @@ end
                                                           commit="def")])
     @test length(Report.group_records([rec(; compare_id="A"),
                                        rec(; compare_id="A", pass=2)])) == 1
+    # A time below the timer's resolution has undefined rates.
+    row = merge(rec()["rows"][1], Dict{String,Any}(
+        "seconds_min" => 0.0, "roofline_fraction" => NaN, "gflops" => NaN,
+        "useful_gbytes_per_second" => NaN, "check_passed" => true, "allocated" => false,
+        "check_flag" => "ok"))
+    @test Report.headline(row) == "below timer resolution"
+    row["seconds_min"] = 2e-7
+    row["class"] = "bandwidth"
+    row["useful_gbytes_per_second"] = 1.5
+    @test Report.headline(row) == "1.5 GB/s –"
 end

@@ -92,8 +92,11 @@ case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "tra
 
 function headline(row)
     t = row["seconds_min"]
-    fraction = "$(round(Int, 100 * row["roofline_fraction"]))%"
-    text = if row["class"] == "latency"
+    f = row["roofline_fraction"]
+    fraction = isfinite(f) ? "$(round(Int, 100 * f))%" : "–"
+    text = if t == 0
+        "below timer resolution"
+    elseif row["class"] == "latency"
         "$(round(1e9 * t; sigdigits=3)) ns"
     elseif row["class"] == "compute"
         "$(round(row["gflops"]; sigdigits=3)) GF/s $fraction"

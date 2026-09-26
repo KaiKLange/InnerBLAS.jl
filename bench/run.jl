@@ -98,11 +98,14 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
                   callers)
     t = headline_seconds(row["seconds_min"], row["seconds_median"], row["cache"])
     class = performance_class(rf.t_roof, rf.intensity, rf.ridge, m.t_min)
+    # A time of zero is below the timer's resolution, as a single evaluation of
+    # a tiny case can be; its rates are then undefined and recorded as NaN.
+    rate(x) = t > 0 ? x / t : NaN
     merge!(row, Dict{String,Any}(
         "flops" => k.flops, "useful_bytes" => k.bytes, "footprint_bytes" => k.footprint,
-        "gflops" => k.flops / t / 1e9, "useful_gbytes_per_second" => k.bytes / t / 1e9,
+        "gflops" => rate(k.flops) / 1e9, "useful_gbytes_per_second" => rate(k.bytes) / 1e9,
         "class" => class, "level" => rf.level, "bandwidth_kind" => k.kind,
-        "t_roof" => rf.t_roof, "roofline_fraction" => rf.t_roof / t))
+        "t_roof" => rf.t_roof, "roofline_fraction" => rate(rf.t_roof)))
     k.modeled_bytes != k.bytes && (row["modeled_gbytes"] = k.modeled_bytes / 1e9)
     return row
 end
