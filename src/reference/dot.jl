@@ -6,7 +6,9 @@
 # of each complex product enter the same accumulator, real parts first:
 # `sr = fma(xr, yr, sr); sr = fma(-xi, yi, sr); si = fma(xr, yi, si);
 # si = fma(xi, yr, si)`, with the signs of `xi` flipped for `dotc`. The
-# accumulators have the type of a sum of products of the two element types.
+# accumulators have the type of a sum of products of the two element types, and
+# each element is converted to their real type before it is conjugated or
+# negated (`widen_to`).
 #
 # Rounding depth: a term created by the i-th update is rounded by that `fma`
 # and every later one of its chain, so `D = n` for a real and `D = 2n` for a
@@ -16,8 +18,9 @@
 function dot_kernel(::Reference, ::Layout, flag::Union{Trans,ConjTrans},
                     x::AbstractVector, y::AbstractVector)
     s = zero(dot_result_type(x, y))
+    R = real(typeof(s))
     @inbounds for i in eachindex(x, y)
-        s = fma_dot(s, op_conj(flag, x[i]), y[i])
+        s = fma_dot(s, op_conj(flag, widen_to(R, x[i])), widen_to(R, y[i]))
     end
     return s
 end

@@ -212,6 +212,10 @@ end
     @test IB.accumulator_type(Float32, Float32, Float64) === Float64
     @test IB.accumulator_type(Float32, Float32, ComplexF64) === Float64
     @test IB.accumulator_type(ComplexF32, Float32, Float64) === ComplexF64
+    # Elements are promoted before conjugation and negation.
+    A8 = [Complex{Int8}(0, -128);;]
+    @test IB.gemv!('C', 1.0, A8, [1.0 + 0im], 0.0, zeros(ComplexF64, 1)) == [128.0im]
+    @test IB.gemv!('T', 1.0, A8, [1.0im], 0.0, zeros(ComplexF64, 1)) == [128.0 + 0im]
     B = big.([1.0 2.0; 3.0 4.0])
     @test IB.gemv!('T', 1.0, B, big.([1.0, 1.0]), 0.0, zeros(BigFloat, 2)) == [4, 6]
 end

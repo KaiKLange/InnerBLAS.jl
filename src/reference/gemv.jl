@@ -4,7 +4,8 @@
 # increasing order, accumulated from zero with explicit `fma` on real
 # components as in the reference `dot_kernel` (`fma_dot`), and then stored. The
 # accumulator has the precision of the compute type, the promotion of the
-# element types of `A`, `x` and `y` (`accumulator_type`). For
+# element types of `A`, `x` and `y` (`accumulator_type`), and each element is
+# converted to its real type before it is conjugated or negated. For
 # a real type the store is `y[i] = fma(α, s, β*y[i])`, or `y[i] = α*s` when
 # `β == 0`, without reading `y[i]`. For a complex type the store is the
 # corresponding real operations, written out (`scale` and `fma_axpy`):
@@ -28,11 +29,13 @@ function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::Abstra
                       x::AbstractVector, β::Number, y::AbstractVector)
     m, n = op_size(flag, A)
     S = accumulator_type(eltype(A), eltype(x), eltype(y))
+    R = real(S)
     negzero = -zero(typeof(scale(β, zero(eltype(y)))))
     @inbounds for i in 1:m
         s = zero(S)
         for j in 1:n
-            s = fma_dot(s, op_getindex(flag, A, i, j), x[j])
+            a = widen_to(R, flag isa NoTrans ? A[i, j] : A[j, i])
+            s = fma_dot(s, op_conj(flag, a), widen_to(R, x[j]))
         end
         t = iszero(β) ? negzero : scale(β, y[i])
         y[i] = fma_axpy(α, s, t)

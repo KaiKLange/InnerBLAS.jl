@@ -107,3 +107,16 @@ three types, and are complex only if a factor is complex.
 """
 accumulator_type(::Type{Ta}, ::Type{Tb}, ::Type{To}) where {Ta,Tb,To} =
     product_type(promote_type(Ta, real(To)), promote_type(Tb, real(To)))
+
+"""
+    widen_to(R, a)
+
+`a` with its components converted to the real type `R`: a real number becomes
+an `R` and a complex number a `Complex{R}`. The kernels widen each element to
+the real type of their accumulators before they conjugate or negate it, so
+that these operations happen in the compute type; in `Int8`, `-Int8(-128)`
+overflows to `-128`. When the compute type itself is too narrow for the
+result, its own arithmetic applies.
+"""
+@inline widen_to(::Type{R}, a::Real) where {R<:Real} = convert(R, a)
+@inline widen_to(::Type{R}, a::Complex) where {R<:Real} = convert(Complex{R}, a)

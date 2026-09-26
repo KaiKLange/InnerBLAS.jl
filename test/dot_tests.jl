@@ -138,6 +138,11 @@ end
     @test IB.dotc([2.0], [complex(Inf, 0.0)]) === complex(Inf, 0.0)
     @test IB.dotu([complex(Inf, 0.0)], [2.0]) === complex(Inf, 0.0)
     @test IB.dotc(big.([1.0, 2.0]), big.([3.0, 4.0])) == 11
+    # Elements are promoted before conjugation and negation: in Int8,
+    # -Int8(-128) is -128.
+    @test IB.dotc([Complex{Int8}(0, -128)], [1.0]) === complex(0.0, 128.0)
+    @test IB.dotu([Complex{Int8}(0, -128)], [complex(0.0, 1.0)]) === complex(128.0, 0.0)
+    @test IB.dotc([Int8(-128)], [complex(0.0, 1.0)]) === complex(0.0, -128.0)
 end
 
 @testitem "dot: allocation and concurrent calls" setup = [TestUtils] begin

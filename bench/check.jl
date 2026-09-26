@@ -81,7 +81,7 @@ function check(b::Backend, c::Case{DotKernel,T}, ops, result; λ::Real=6.0) wher
     s = zero(R)
     S = zero(real(R))
     for i in eachindex(ops.x, ops.y)
-        a = R(c.kernel.conj ? conj(ops.x[i]) : ops.x[i])
+        a = c.kernel.conj ? conj(R(ops.x[i])) : R(ops.x[i])
         v = R(ops.y[i])
         s = InnerBLAS.fma_dot(s, a, v)
         S += abs(a) * abs(v)
@@ -136,7 +136,7 @@ function check(b::Backend, c::Case{GemvKernel,T}, ops, result; λ::Real=6.0) whe
         s = zero(R)
         S = zero(real(R))
         for j in 1:c.n
-            a = R(InnerBLAS.op_getindex(flag, ops.A, i, j))
+            a = InnerBLAS.op_conj(flag, R(c.kernel.trans == 'N' ? ops.A[i, j] : ops.A[j, i]))
             v = R(ops.x[j])
             s = InnerBLAS.fma_dot(s, a, v)
             S += abs(a) * abs(v)
