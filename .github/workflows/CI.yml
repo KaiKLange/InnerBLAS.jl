@@ -48,3 +48,33 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         with:
           annotate: true
+  harness:
+    name: Harness smoke run - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # Runs every suite of the benchmark harness at its smallest sizes, with one
+    # sample per case, a quick calibration, InnerBLAS and OpenBLAS, and one and
+    # two callers, then prints the report. It checks that the harness works;
+    # its timings on shared runners support no performance claim.
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+    env:
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v2
+      - name: Instantiate the benchmark environment
+        run: julia --project=bench -e 'using Pkg; Pkg.instantiate()'
+      - name: Run the suites
+        run: |
+          for suite in level1 level2 composed; do
+            julia --project=bench bench/compare.jl $suite --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
+          done
+      - name: Report
+        run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"

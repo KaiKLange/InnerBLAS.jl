@@ -23,8 +23,9 @@ The package provides `dot`, `dotc`, `dotu`, `axpy!`, `nrm2` and `gemv!`,
 implemented by reference kernels: plain loops with a fixed evaluation order
 and explicit `fma`, tested in higher precision against their stated error
 bounds and against `LinearAlgebra.BLAS`. Optimized SIMD kernels follow. The
-test utilities, measurement metadata and assembly inspection tools are
-available; the benchmark runners remain stubs.
+benchmark harness in `bench/` calibrates the machine, measures the kernels and
+OpenBLAS with one or several concurrent callers, checks every result in higher
+precision, and writes records; see the implementation plan for its use.
 
 Element types such as `BigFloat` are supported, but their arithmetic
 allocates, so the allocation-free contract covers only element types whose

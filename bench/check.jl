@@ -1,0 +1,238 @@
+# The accuracy check of every measured case (implementation plan, section
+# 1.3): the backend's output is compared with a result computed in higher
+# precision, with the deterministic bound `K γ(D) S + (1 + γ(D))/2 μ η` of the
+# backend's depth and weight. The higher-precision result is computed element
+# by element, with the arithmetic of the InnerBLAS reference kernels on
+# converted scalars, so that large cases do not hold arrays of BigFloat.
+# Standard library and InnerBLAS only.
+
+"""
+    reference_type(T)
+
+`Float64` for `Float32` data, `BigFloat` for `Float64` data, and the complex
+type of the corresponding real type for complex data.
+"""
+reference_type(::Type{Float32}) = Float64
+reference_type(::Type{Float64}) = BigFloat
+reference_type(::Type{Complex{T}}) where {T} = Complex{reference_type(T)}
+
+"""
+    CheckResult
+
+The outcome of an accuracy check: the depth and whether the backend's bound is
+justified, the flag (`"ok"`, `"loose"`, `"inconclusive"` or `"diagnostic"`),
+the largest ratio of error to the deterministic bound and to the probabilistic
+bound with parameter `λ`, and the number of rounding-error terms that the
+probabilistic model covers. `passed` is false only for a ratio above 1 under a
+justified, defined bound.
+"""
+struct CheckResult
+    depth::Int
+    justified::Bool
+    flag::String
+    ratio::Float64
+    prob_ratio::Float64
+    terms::Int
+    passed::Bool
+end
+
+function check_fields(r::CheckResult)
+    return Dict{String,Any}("depth" => r.depth, "bound_justified" => r.justified,
+                            "check_flag" => r.flag, "error_ratio" => r.ratio,
+                            "prob_error_ratio" => r.prob_ratio, "prob_terms" => r.terms,
+                            "check_passed" => r.passed)
+end
+
+# The bound K γ S + (1 + γ)/2 μ η and its probabilistic counterpart, in the
+# reference precision R. Returns (bound, prob_bound); a bound is NaN where γ
+# is undefined.
+function bounds(::Type{T}, D::Integer, K, μ::Real, λ::Real) where {T}
+    R = real(reference_type(T))
+    u = R(eps(real(T))) / 2
+    η = R(nextfloat(zero(real(T))))
+    Du = D * u
+    γ = Du < 1 ? Du / (1 - Du) : R(NaN)
+    γp = R(gamma_prob(D, Float64(u), λ))
+    return (S -> K * γ * S + (1 + γ) / 2 * R(μ) * η, S -> K * γp * S + (1 + γp) / 2 * R(μ) * η)
+end
+
+complex_factor(::Type{T}, α, β) where {T} =
+    T <: Real ? 1 : (α isa Real && β isa Real ? sqrt(real(reference_type(T))(2)) : 2)
+
+ratio(err, bound) = iszero(err) ? 0.0 : isnan(bound) ? NaN : iszero(bound) ? Inf :
+                    Float64(err / bound)
+
+function finish(D, justified, u, worst, worst_prob, terms)
+    flag = check_flag(D, u; justified)
+    passed = !(flag in ("ok", "loose")) || worst <= 1
+    return CheckResult(D, justified, flag, worst, worst_prob, terms, passed)
+end
+
+"""
+    check(backend, case, ops, result; λ = 6.0) -> CheckResult
+
+Check `result`, the value that `call!(backend, case, ops)` returned on restored
+operands, against the higher-precision result.
+"""
+function check(b::Backend, c::Case{DotKernel,T}, ops, result; λ::Real=6.0) where {T}
+    R = reference_type(T)
+    op = c.kernel.conj && T <: Complex ? :dotc : :dotu
+    D, μ, justified = depth_weight(b, op, T, one(T), c.n)
+    s = zero(R)
+    S = zero(real(R))
+    for i in eachindex(ops.x, ops.y)
+        a = R(c.kernel.conj ? conj(ops.x[i]) : ops.x[i])
+        v = R(ops.y[i])
+        s = InnerBLAS.fma_dot(s, a, v)
+        S += abs(a) * abs(v)
+    end
+    bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
+    err = abs(R(result) - s)
+    return finish(D, justified, eps(real(T)) / 2, ratio(err, bound(S)), ratio(err, pbound(S)),
+                  counts(c).terms)
+end
+
+function check(b::Backend, c::Case{AxpyKernel,T}, ops, result; λ::Real=6.0) where {T}
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :axpy!, T, c.alpha, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 1), μ, λ)
+    α = R(c.alpha)
+    worst = worst_prob = 0.0
+    for i in eachindex(ops.x, ops.y0)
+        x = R(ops.x[i])
+        y0 = R(ops.y0[i])
+        exact = α * x + y0
+        S = abs(α) * abs(x) + abs(y0)
+        err = abs(R(result[i]) - exact)
+        worst = max(worst, ratio(err, bound(S)))
+        worst_prob = max(worst_prob, ratio(err, pbound(S)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+end
+
+function check(b::Backend, c::Case{Nrm2Kernel,T}, ops, result; λ::Real=6.0) where {T}
+    R = real(reference_type(T))
+    D, μ, justified = depth_weight(b, :nrm2, T, one(T), c.n)
+    sumsq = zero(R)
+    for v in ops.x
+        sumsq += abs2(reference_type(T)(v))
+    end
+    exact = sqrt(sumsq)
+    bound, pbound = bounds(T, D, 1, μ, λ)
+    err = abs(R(result) - exact)
+    return finish(D, justified, eps(real(T)) / 2, ratio(err, bound(exact)),
+                  ratio(err, pbound(exact)), counts(c).terms)
+end
+
+function check(b::Backend, c::Case{GemvKernel,T}, ops, result; λ::Real=6.0) where {T}
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :gemv!, T, c.alpha, c.m, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    flag = InnerBLAS.op_flag(c.kernel.trans, T)
+    α = R(c.alpha)
+    β = R(c.beta)
+    worst = worst_prob = 0.0
+    for i in 1:c.m
+        s = zero(R)
+        S = zero(real(R))
+        for j in 1:c.n
+            a = R(InnerBLAS.op_getindex(flag, ops.A, i, j))
+            v = R(ops.x[j])
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = R(ops.y0[i])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        err = abs(R(result[i]) - exact)
+        worst = max(worst, ratio(err, bound(S)))
+        worst_prob = max(worst_prob, ratio(err, pbound(S)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+end
+
+"""
+    check(backend, case::Case{ComposedKernel}, ops, result)
+
+The composed workload is checked through its parts, each against the exact
+result of the exact inputs, with errors carried forward:
+
+- `h`, a sum over chunks of partial products combined by `axpy!`, with depth
+  `D_h = D_gemv(n, L) + (nchunks - 1) D_axpy`: `|ĥ - h| <= K γ(D_h) |V|'|x|`;
+- `y = x - V h`: `|ŷ - y| <= K γ(D_y) (|x| + |V||ĥ|) + |V| e_h`, with `e_h`
+  the bound of `h`;
+- `s = Σ y'y`: `|ŝ - s| <= K γ(D_s) Σ|ŷ|² + |Σŷ'ŷ - Σy'y|`, the second term
+  computed exactly from `ŷ`;
+- `r = ‖y‖`: `|r̂ - r| <= γ(D_r) ‖ŷ‖ + |‖ŷ‖ - ‖y‖|`, with `D_r` the sum of the
+  depths of the chunk norms and of their norm.
+
+The inputs are normally distributed and do not underflow, so the underflow
+terms are omitted. The check is justified only if every part is.
+"""
+function check(b::Backend, c::Case{ComposedKernel,T}, ops, result; λ::Real=6.0) where {T}
+    R = reference_type(T)
+    RR = real(R)
+    n, k, L = c.m, c.n, c.kernel.chunk
+    nchunks = n ÷ L
+    Dg1, _, j1 = depth_weight(b, :gemv!, T, one(real(T)), k, L)
+    Dax, _, j2 = depth_weight(b, :axpy!, T, one(real(T)), k)
+    Dy, _, j3 = depth_weight(b, :gemv!, T, -one(real(T)), L, k)
+    Dd, _, j4 = depth_weight(b, :dotc, T, one(T), L)
+    Dc, _, j5 = depth_weight(b, :nrm2, T, one(T), L)
+    Dn, _, j6 = depth_weight(b, :nrm2, real(T), one(real(T)), nchunks)
+    Dh = Dg1 + (nchunks - 1) * Dax
+    Ds = Dd + nchunks - 1
+    Dr = Dc + Dn
+    justified = j1 && j2 && j3 && j4 && j5 && j6
+    K = complex_factor(T, 1, 0)
+    u = RR(eps(real(T))) / 2
+    γ(D) = D * u < 1 ? D * u / (1 - D * u) : RR(NaN)
+    γp(D) = RR(gamma_prob(D, Float64(u), λ))
+    V = ops.V
+    # Exact h and its bound.
+    h = [sum(conj(R(V[i, j])) * R(ops.x[i]) for i in 1:n) for j in 1:k]
+    Sh = [sum(abs(R(V[i, j])) * abs(R(ops.x[i])) for i in 1:n) for j in 1:k]
+    worst = worst_prob = 0.0
+    for j in 1:k
+        err = abs(R(ops.h[j]) - h[j])
+        worst = max(worst, ratio(err, K * γ(Dh) * Sh[j]))
+        worst_prob = max(worst_prob, ratio(err, K * γp(Dh) * Sh[j]))
+    end
+    # y, with the error of ĥ carried through V.
+    ĥ = R.(ops.h)
+    ysq_hat = zero(R)
+    ysq = zero(R)
+    nrm_hat = zero(RR)
+    nrm = zero(RR)
+    Sy2 = zero(RR)
+    for i in 1:n
+        x = R(ops.x[i])
+        y = x - sum(R(V[i, j]) * h[j] for j in 1:k)
+        Sy = abs(x) + sum(abs(R(V[i, j])) * abs(ĥ[j]) for j in 1:k)
+        carry = sum(abs(R(V[i, j])) * K * γ(Dh) * Sh[j] for j in 1:k)
+        carry_p = sum(abs(R(V[i, j])) * K * γp(Dh) * Sh[j] for j in 1:k)
+        ŷ = R(ops.y[i])
+        err = abs(ŷ - y)
+        worst = max(worst, ratio(err, K * γ(Dy) * Sy + carry))
+        worst_prob = max(worst_prob, ratio(err, K * γp(Dy) * Sy + carry_p))
+        ysq_hat += conj(ŷ) * ŷ
+        ysq += conj(y) * y
+        Sy2 += abs2(ŷ)
+    end
+    # s and r.
+    err = abs(R(result.s) - ysq)
+    diff = abs(ysq_hat - ysq)
+    worst = max(worst, ratio(err, K * γ(Ds) * Sy2 + diff))
+    worst_prob = max(worst_prob, ratio(err, K * γp(Ds) * Sy2 + diff))
+    r_hat = sqrt(real(ysq_hat))
+    r = sqrt(real(ysq))
+    err = abs(RR(result.r) - r)
+    worst = max(worst, ratio(err, γ(Dr) * r_hat + abs(r_hat - r)))
+    worst_prob = max(worst_prob, ratio(err, γp(Dr) * r_hat + abs(r_hat - r)))
+    D = max(Dh, Dy, Ds, Dr)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms)
+end

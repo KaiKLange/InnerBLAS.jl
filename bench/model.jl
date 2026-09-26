@@ -1,0 +1,140 @@
+# The performance and accuracy model of the harness (implementation plan,
+# sections 1.3 and 1.4): the cache level that holds a case's operands, its
+# roofline time and performance class, and the flags of its accuracy check.
+# Standard library only, so that the test suite can include it.
+
+"""
+    Machine
+
+The quantities of a calibration record that the model uses: the FMA peak in
+flops per second per caller, by real element type and caller count; the data
+caches; the bandwidth in bytes per second per caller, by caller count, level
+and kind (`"sum"`, `"copy"`, `"triad"`); and `t_min`, the threshold of the
+latency-bound class in seconds.
+"""
+struct Machine
+    peak::Dict{String,Dict{Int,Float64}}
+    levels::Vector{Dict{String,Any}}
+    bandwidth::Dict{Int,Dict{String,Dict{String,Float64}}}
+    t_min::Float64
+end
+
+"""
+    Machine(calibration::AbstractDict) -> Machine
+
+Read the model quantities from a calibration dictionary as written by
+`calibrate` (bench/calibration.jl).
+"""
+function Machine(cal::AbstractDict)
+    peak = Dict{String,Dict{Int,Float64}}()
+    for (T, d) in cal["fma"]
+        peak[T] = Dict(parse(Int, c) => 1e9 * g for (c, g) in d["peak_gflops_per_caller"])
+    end
+    bandwidth = Dict{Int,Dict{String,Dict{String,Float64}}}()
+    for (c, levels) in cal["level_bandwidth"]
+        bandwidth[parse(Int, c)] = Dict(level => Dict(k => 1e9 * v for (k, v) in kinds)
+                                        for (level, kinds) in levels)
+    end
+    return Machine(peak, cal["levels"], bandwidth, cal["t_min"])
+end
+
+"""
+    holding_level(machine, footprint, callers) -> String
+
+The level that holds a warm working set of `footprint` bytes for one of
+`callers` concurrent callers: the first cache level whose capacity, divided
+among the callers that share it, is at least the footprint, or `"memory"`.
+"""
+function holding_level(m::Machine, footprint::Real, callers::Integer)
+    for level in m.levels
+        share = min(callers, level["shared_by"])
+        footprint <= level["bytes"] / share && return level["name"]
+    end
+    return "memory"
+end
+
+"""
+    roofline(machine; flops, bytes, footprint, realtype, kind, callers)
+        -> (; t_roof, level, bandwidth, peak, intensity, ridge)
+
+The roofline time `max(F/π, Q/B)` of a case with `flops` nominal flops and
+`bytes` useful bytes, for one of `callers` callers: `π` is the FMA peak of
+`realtype` per caller, and `B` the bandwidth of kind `kind` of the level that
+holds `footprint` bytes. Caller counts without a calibration use the nearest
+calibrated count below.
+"""
+function roofline(m::Machine; flops::Real, bytes::Real, footprint::Real,
+                  realtype::AbstractString, kind::AbstractString, callers::Integer)
+    level = holding_level(m, footprint, callers)
+    c_peak = nearest_count(keys(m.peak[realtype]), callers)
+    c_bw = nearest_count(keys(m.bandwidth), callers)
+    π_ = m.peak[realtype][c_peak]
+    B = m.bandwidth[c_bw][level][kind]
+    t_roof = max(flops / π_, bytes / B)
+    intensity = bytes == 0 ? Inf : flops / bytes
+    return (; t_roof, level, bandwidth=B, peak=π_, intensity, ridge=π_ / B)
+end
+
+nearest_count(counts, c) = maximum(filter(<=(c), collect(counts)); init=minimum(counts))
+
+"""
+    performance_class(t_roof, intensity, ridge, t_min) -> String
+
+`"latency"` if `t_roof < t_min`, otherwise `"compute"` if the intensity is
+above the ridge point and `"bandwidth"` if not (plan, section 1.4).
+"""
+function performance_class(t_roof::Real, intensity::Real, ridge::Real, t_min::Real)
+    t_roof < t_min && return "latency"
+    return intensity > ridge ? "compute" : "bandwidth"
+end
+
+"""
+    headline_seconds(seconds_min, seconds_median, cache) -> Float64
+
+The time that a case's headline value uses: the minimum for a warm case and
+the median for a cold one.
+"""
+headline_seconds(tmin, tmed, cache) = cache == "cold" ? tmed : tmin
+
+"""
+    check_flag(D, u; justified = true) -> String
+
+The flag of an accuracy check with depth `D` and unit roundoff `u`:
+`"inconclusive"` if `D u >= 1`, where `γ(D)` is undefined; `"diagnostic"` if
+the backend has no justified bound; `"loose"` if `D u > 1/10`, where the bound
+detects only gross errors; and `"ok"` otherwise (plan, section 1.3).
+"""
+function check_flag(D::Integer, u::Real; justified::Bool=true)
+    D * u >= 1 && return "inconclusive"
+    justified || return "diagnostic"
+    return D * u > 1 / 10 ? "loose" : "ok"
+end
+
+"""
+    gamma_prob(D, u, λ) -> Float64
+
+The probabilistic counterpart `γ̃(D) = exp(λ √D u + D u²/(1 - u)) - 1` of
+Higham and Mary (2019), a diagnostic reported beside the deterministic bound.
+"""
+gamma_prob(D::Integer, u::Real, λ::Real) = expm1(λ * sqrt(D) * u + D * u^2 / (1 - u))
+
+"""
+    prob_failure(terms, u, λ) -> Float64
+
+The model probability `2 terms exp(-λ²(1 - u)²/2)` that at least one of
+`terms` rounding-error products exceeds `γ̃`, the union bound of Higham and
+Mary; at most 1.
+"""
+prob_failure(terms::Integer, u::Real, λ::Real) = min(1.0, 2 * terms * exp(-λ^2 * (1 - u)^2 / 2))
+
+"""
+    median(v) -> Float64
+
+The median of a nonempty collection of numbers, such as a vector or a matrix.
+"""
+function median(v)
+    s = sort!(vec(Float64.(collect(v))))
+    n = length(s)
+    n > 0 || throw(ArgumentError("median of an empty collection"))
+    return isodd(n) ? s[(n + 1) ÷ 2] : (s[n ÷ 2] + s[n ÷ 2 + 1]) / 2
+end

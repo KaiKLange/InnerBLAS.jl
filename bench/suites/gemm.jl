@@ -1,10 +1,9 @@
 # Suite of matrix products: square and rectangular shapes, every transpose
 # and conjugation, traffic model of the blocked product (implementation plan,
-# sections 1.4 and 2.4).
+# sections 1.4 and 2.4). InnerBLAS has no gemm! before stage 5.
 #
-# A suite file defines `cases()`, the cases to measure, each with its kernel,
-# element type, shape, layout, flop and byte counts and evaluation policy.
+# A suite file defines `cases(; quick, eltypes)`, the cases to measure.
 
-function cases()
-    error("bench/suites/gemm.jl: the gemm suite has no cases")
+function cases(; quick::Bool=false, eltypes=[Float64])
+    error("bench/suites/gemm.jl: the gemm suite has no cases; gemm! is built in stage 5")
 end

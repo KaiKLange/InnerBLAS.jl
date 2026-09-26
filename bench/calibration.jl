@@ -1,0 +1,368 @@
+# Machine calibration (implementation plan, section 1.2): the FMA peak and the
+# number of independent chains that reach it, the bandwidth per cache level for
+# a read-only sum, a copy and a triad with one caller and with several, and the
+# time of an empty call, which sets the latency threshold `t_min`. The result
+# is a dictionary that a record stores and `Machine` (bench/model.jl) reads.
+
+using LinearAlgebra
+using SIMD
+
+"""
+    fma_chains(Val(K), a, b, iters) -> Float64
+
+Run `K` independent chains `acc = fma(a, b, acc)` on vectors `a` and `b` for
+`iters` steps and return a sum of the results, so that the loop is not
+removed. The accumulator is the addend, as in the kernels: on some cores a
+chain through the multiplicand has a longer latency and a lower throughput.
+With small `a b` the values grow slowly and stay normal.
+"""
+@generated function fma_chains(::Val{K}, a::V, b::V, iters::Int) where {K,V<:Vec}
+    accs = [Symbol(:acc, i) for i in 1:K]
+    init = [:($(accs[i]) = b * convert(eltype(V), $i)) for i in 1:K]
+    body = [:($(accs[i]) = fma(a, b, $(accs[i]))) for i in 1:K]
+    total = foldl((x, y) -> :($x + $y), accs)
+    return quote
+        $(init...)
+        for _ in 1:iters
+            $(body...)
+        end
+        return Float64(sum($total))
+    end
+end
+
+# Seconds per call of `f()`: the minimum over `reps` repetitions.
+best_seconds(f, reps::Integer) = minimum(@elapsed(f()) for _ in 1:reps)
+
+"""
+    fma_rate(T, W, K; vector_fmas = 2^22) -> Float64
+
+The rate in flops per second of `K` independent chains of `Vec{W,T}` FMAs,
+each FMA counted as `2W` flops.
+"""
+function fma_rate(::Type{T}, W::Integer, K::Integer; vector_fmas::Integer=2^22) where {T}
+    a = Vec{W,T}(T(1 - 2.0^-10))
+    b = Vec{W,T}(T(1e-3))
+    iters = max(1, vector_fmas ÷ K)
+    fma_chains(Val(K), a, b, 1)
+    t = best_seconds(() -> fma_chains(Val(K), a, b, iters), 5)
+    return 2W * K * iters / t
+end
+
+"""
+    fma_calibration(T; widths, chains, callers) -> Dict
+
+The FMA sweep for the real type `T`. The rate of 16 chains for every vector
+width in `widths` selects the width; widths beyond the hardware's are split by
+LLVM into the vectors it has, so the native width shows as the fastest or as
+one no slower than a wider one. At that width, the rate of every chain count
+in `chains` gives the peak and the smallest chain count that reaches 95% of
+it. Also: the latency of one dependent FMA of the narrowest width in
+nanoseconds, and the peak per caller with each count in `callers` running the
+best width and chain count at once.
+"""
+function fma_calibration(::Type{T}; widths, chains=1:32, callers=[1],
+                         vector_fmas::Integer=2^22) where {T}
+    by_width = [(W, fma_rate(T, W, 16; vector_fmas)) for W in widths]
+    best_rate = maximum(last, by_width)
+    # The narrowest width within 5% of the best: wider vectors only add work
+    # per instruction when the hardware splits them.
+    Wb = first(first(filter(p -> p[2] >= 0.95 * best_rate, by_width)))
+    sweep = [Float64[W, 16, r / 1e9] for (W, r) in by_width]
+    rates = Dict{Int,Float64}()
+    for K in chains
+        rates[K] = fma_rate(T, Wb, K; vector_fmas)
+        push!(sweep, [Wb, K, rates[K] / 1e9])
+    end
+    Kb, peak = argmax(last, collect(rates)) |> p -> (p[1], p[2])
+    needed = minimum(K for (K, r) in rates if r >= 0.95 * peak)
+    Wmin = minimum(widths)
+    iters = max(1, vector_fmas)
+    a = Vec{Wmin,T}(T(1 - 2.0^-10))
+    b = Vec{Wmin,T}(T(1e-3))
+    fma_chains(Val(1), a, b, 1)
+    latency = best_seconds(() -> fma_chains(Val(1), a, b, iters), 3) / iters
+    per_caller = Dict{String,Any}()
+    for c in callers
+        per_caller[string(c)] = concurrent_fma_rate(T, Wb, Kb, c; vector_fmas) / 1e9
+    end
+    return Dict{String,Any}("sweep" => sweep, "peak_gflops" => peak / 1e9,
+                            "best_width" => Wb, "best_chains" => Kb,
+                            "chains_needed" => needed, "latency_ns" => 1e9 * latency,
+                            "peak_gflops_per_caller" => per_caller)
+end
+
+# The FMA rate per caller with `c` callers running at once: the minimum over
+# the callers of their rate.
+function concurrent_fma_rate(::Type{T}, W, K, c; vector_fmas) where {T}
+    c == 1 && return fma_rate(T, W, K; vector_fmas)
+    rates = zeros(c)
+    bar = SpinBarrier(c)
+    Threads.@threads :static for w in 1:c
+        a = Vec{W,T}(T(1 - 2.0^-10))
+        b = Vec{W,T}(T(1e-3))
+        iters = max(1, vector_fmas ÷ K)
+        fma_chains(Val(K), a, b, 1)
+        best = Inf
+        for _ in 1:5
+            wait_barrier(bar)
+            best = min(best, @elapsed(fma_chains(Val(K), a, b, iters)))
+        end
+        rates[w] = 2W * K * iters / best
+    end
+    return minimum(rates)
+end
+
+# Streaming kernels of the bandwidth sweep, over the first `n` elements of
+# their buffers. Each touches its working set once per pass; the byte counts
+# are the bytes read and written. The sum keeps four accumulators of eight
+# lanes, so that loads, not the latency of the additions, limit it on every
+# target.
+function stream_sum(a::Vector{Float64}, n::Int)
+    V = Vec{8,Float64}
+    s1 = s2 = s3 = s4 = zero(V)
+    i = 1
+    @inbounds while i + 31 <= n
+        s1 += vload(V, a, i)
+        s2 += vload(V, a, i + 8)
+        s3 += vload(V, a, i + 16)
+        s4 += vload(V, a, i + 24)
+        i += 32
+    end
+    s = sum((s1 + s2) + (s3 + s4))
+    @inbounds while i <= n
+        s += a[i]
+        i += 1
+    end
+    return s
+end
+function stream_copy(dst::Vector{Float64}, src::Vector{Float64}, n::Int)
+    unsafe_copyto!(dst, 1, src, 1, n)
+    return nothing
+end
+function stream_triad(a::Vector{Float64}, b::Vector{Float64}, c::Vector{Float64}, n::Int)
+    @inbounds @simd for i in 1:n
+        a[i] = b[i] + 0.5 * c[i]
+    end
+    return nothing
+end
+
+"""
+    stream_buffers(kind, max_bytes) -> NamedTuple
+
+The buffers of the kernel `kind` for working sets up to `max_bytes` bytes,
+filled so that their pages are mapped.
+"""
+function stream_buffers(kind::String, max_bytes::Integer)
+    arrays = kind == "sum" ? 1 : kind == "copy" ? 2 : 3
+    n = max(32, max_bytes ÷ (8 * arrays))
+    return (; a=rand(n), b=rand(n), c=arrays == 3 ? rand(n) : Float64[])
+end
+
+"""
+    stream_pass(kind, buffers, bytes) -> (run, bytes_moved)
+
+A closure that makes one pass of the kernel `kind` over a working set of
+`bytes` bytes in `buffers`, and the bytes it reads and writes per pass.
+"""
+function stream_pass(kind::String, buf, bytes::Integer)
+    if kind == "sum"
+        n = max(1, bytes ÷ 8)
+        return (() -> stream_sum(buf.a, n), 8n)
+    elseif kind == "copy"
+        n = max(1, bytes ÷ 16)
+        return (() -> stream_copy(buf.b, buf.a, n), 16n)
+    else
+        n = max(1, bytes ÷ 24)
+        return (() -> stream_triad(buf.a, buf.b, buf.c, n), 24n)
+    end
+end
+
+# Seconds per pass: the minimum over batches of passes, each batch long enough
+# (about 20 µs) that reading the clock is negligible, until at least
+# `min_seconds` and five batches have elapsed.
+function seconds_per_pass(run; min_seconds::Real=2e-3)
+    run()
+    t0 = time_ns()
+    run()
+    single = max((time_ns() - t0) / 1e9, 1e-9)
+    reps = max(1, ceil(Int, 2e-5 / single))
+    best = Inf
+    batches = 0
+    start = time_ns()
+    while batches < 5 || (time_ns() - start) / 1e9 < min_seconds
+        t0 = time_ns()
+        for _ in 1:reps
+            run()
+        end
+        best = min(best, (time_ns() - t0) / 1e9 / reps)
+        batches += 1
+    end
+    return best
+end
+
+"""
+    bandwidth_sweep(sizes, callers; min_seconds) -> Dict
+
+The bandwidth per caller in GB/s of each kernel (`"sum"`, `"copy"`,
+`"triad"`) for each working-set size in bytes, with `callers` callers at
+once, each on its own buffers. Each entry is a pair `[bytes, GB/s]`.
+"""
+function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-3)
+    result = Dict{String,Any}()
+    for kind in ("sum", "copy", "triad")
+        rates = zeros(length(sizes), callers)
+        bar = SpinBarrier(callers)
+        Threads.@threads :static for w in 1:callers
+            buf = stream_buffers(kind, maximum(sizes))
+            for (i, bytes) in enumerate(sizes)
+                run, moved = stream_pass(kind, buf, bytes)
+                run()
+                wait_barrier(bar)
+                rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+            end
+        end
+        result[kind] = [[bytes, minimum(rates[i, :]) / 1e9] for (i, bytes) in enumerate(sizes)]
+    end
+    return result
+end
+
+"""
+    level_bandwidth(sweep, levels, callers) -> Dict
+
+The bandwidth of each cache level and of memory from a sweep with `callers`
+callers: for a cache level, the median over the working sets that exceed the
+previous level's share and fit in half of its own share, where a shared level
+is divided among the callers; for memory, the median over the
+working sets of at least four times the last level. A level without a
+working set in its range takes the one nearest to a quarter of its share.
+"""
+function level_bandwidth(sweep::AbstractDict, levels, callers::Integer)
+    result = Dict{String,Any}()
+    for kind in ("sum", "copy", "triad")
+        points = sweep[kind]
+        by_level = Dict{String,Any}()
+        lower = 0.0
+        for level in levels
+            share = level["bytes"] / min(callers, level["shared_by"])
+            inside = [p[2] for p in points if lower < p[1] <= share / 2]
+            if isempty(inside)
+                target = share / 4
+                inside = [argmin(p -> abs(log(p[1] / target)), points)[2]]
+            end
+            by_level[level["name"]] = median(inside)
+            lower = share
+        end
+        last_share = isempty(levels) ? 0.0 : levels[end]["bytes"]
+        outside = [p[2] for p in points if p[1] >= 4 * last_share]
+        isempty(outside) && (outside = [points[end][2]])
+        by_level["memory"] = median(outside)
+        result[kind] = by_level
+    end
+    # Arrange as level => kind => GB/s.
+    names = [[l["name"] for l in levels]; "memory"]
+    return Dict{String,Any}(n => Dict{String,Any}(k => result[k][n] for k in keys(result))
+                            for n in names)
+end
+
+"""
+    empty_call_seconds() -> Float64
+
+The time of `LinearAlgebra.BLAS.dot` on empty Float64 vectors, the call
+overhead of a library call through the BLAS wrappers: the minimum over many
+calls.
+"""
+function empty_call_seconds()
+    x = Float64[]
+    BLAS.dot(x, x)
+    best = Inf
+    for _ in 1:1000
+        t0 = time_ns()
+        for _ in 1:100
+            BLAS.dot(x, x)
+        end
+        best = min(best, (time_ns() - t0) / 1e9 / 100)
+    end
+    return best
+end
+
+"""
+    power_mode() -> String
+
+The power setting that limits the clock: `"low power"` or `"normal"` from
+`pmset` on macOS, the frequency governor of CPU 0 on Linux, or `"unknown"`. A
+calibration in a low-power mode does not represent the machine and does not
+support a performance claim.
+"""
+function power_mode()
+    if Sys.isapple()
+        out = try
+            read(pipeline(`pmset -g`; stderr=devnull), String)
+        catch
+            return "unknown"
+        end
+        m = match(r"lowpowermode\s+(\d)", out)
+        m === nothing && return "unknown"
+        return m.captures[1] == "1" ? "low power" : "normal"
+    end
+    path = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+    return isfile(path) ? "governor " * strip(read(path, String)) : "unknown"
+end
+
+"""
+    calibrate(; callers = [1], quick = false) -> Dict
+
+A calibration for the given caller counts. With `quick`, the sweeps are
+reduced to a few points, for smoke runs; such a calibration does not support
+a performance claim. The latency threshold is `t_min = max(50 ns, 5 t_empty)`
+(plan, section 1.4).
+"""
+function calibrate(; callers=[1], quick::Bool=false)
+    levels = cache_levels()
+    maxc = maximum(callers)
+    maxc <= Threads.nthreads() ||
+        error("calibrating $maxc callers needs at least $maxc Julia threads")
+    chains = quick ? (1:2:15) : (1:32)
+    vector_fmas = quick ? 2^18 : 2^22
+    fma = Dict{String,Any}(
+        "Float64" => fma_calibration(Float64; widths=(2, 4, 8), chains, callers, vector_fmas),
+        "Float32" => fma_calibration(Float32; widths=(4, 8, 16), chains, callers, vector_fmas))
+    last = isempty(levels) ? 32 * 2^20 : levels[end]["bytes"]
+    max_bytes = quick ? max(8 * last, 32 * 2^20) : max(8 * last, 256 * 2^20)
+    step = quick ? 2.0 : sqrt(2.0)
+    sizes = unique(round.(Int, 4096 .* step .^ (0:floor(Int, log(max_bytes / 4096) / log(step)))))
+    min_seconds = quick ? 5e-4 : 2e-3
+    bandwidth = Dict{String,Any}()
+    per_level = Dict{String,Any}()
+    for c in callers
+        sweep = bandwidth_sweep(sizes, c; min_seconds)
+        bandwidth[string(c)] = sweep
+        per_level[string(c)] = level_bandwidth(sweep, levels, c)
+    end
+    t_empty = empty_call_seconds()
+    return Dict{String,Any}("fma" => fma, "bandwidth" => bandwidth,
+                            "level_bandwidth" => per_level, "levels" => levels,
+                            "cache_line" => cache_line_bytes(),
+                            "empty_call_seconds" => t_empty,
+                            "t_min" => max(50e-9, 5 * t_empty), "quick" => quick,
+                            "threads" => Threads.nthreads(), "power_mode" => power_mode(),
+                            "core_class" => Sys.isapple() ? "perflevel0, not pinned" :
+                                            "not pinned")
+end
+
+"""
+    calibration_drift(before, after) -> Float64
+
+The largest relative difference between two calibrations in the single-caller
+FMA peaks and the single-caller bandwidths of every level and kind.
+"""
+function calibration_drift(before::AbstractDict, after::AbstractDict)
+    rel(a, b) = abs(a - b) / max(abs(a), abs(b))
+    drift = 0.0
+    for T in keys(before["fma"])
+        drift = max(drift, rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
+    end
+    for (level, kinds) in before["level_bandwidth"]["1"], (kind, v) in kinds
+        drift = max(drift, rel(v, after["level_bandwidth"]["1"][level][kind]))
+    end
+    return drift
+end

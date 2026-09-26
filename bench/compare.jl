@@ -1,14 +1,83 @@
-# Runs a suite for every backend, one Julia process per backend, twice with the
-# backend order reversed, and collects the records (implementation plan,
-# section 2.2).
+# Runs a suite for every backend, one Julia process per backend, one process at
+# a time, twice with the backend order reversed, and collects the records
+# (implementation plan, section 2.2). A process that fails does not stop the
+# others; its status is reported at the end.
 #
-# Usage: julia --project=bench bench/compare.jl <suite>
+# Usage: julia --project=bench bench/compare.jl <suite> [options]
+#
+# Options:
+#   --backends=innerblas,openblas   backends, in the order of the first pass
+#   --callers=1                     caller counts, each a separate set of runs
+#   --passes=2                      1 or 2; the second pass reverses the order
+#   --eltypes, --quick, --seconds, --rounds, --input-seed, --order-seed,
+#   --out, --lambda, --drift        passed to bench/run.jl
+#
+# Each process runs with as many Julia threads as its caller count and with
+# OPENBLAS_NUM_THREADS=1.
 
 include("common.jl")
 
+const DEFAULTS = Dict{String,Any}(
+    "backends" => ["innerblas", "openblas"], "callers" => ["1"], "passes" => 2,
+    "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
+    "input-seed" => 1, "order-seed" => 2, "out" => MEASUREMENT_DIR, "lambda" => 6.0,
+    "drift" => 0.05)
+
+const PASSED_ON = ("eltypes", "quick", "seconds", "rounds", "input-seed", "order-seed", "out",
+                   "lambda", "drift")
+
+function option_args(opts)
+    args = String[]
+    for key in PASSED_ON
+        v = opts[key]
+        if v isa Bool
+            v && push!(args, "--$key")
+        elseif v isa AbstractVector
+            push!(args, "--$key=$(join(v, ','))")
+        else
+            push!(args, "--$key=$v")
+        end
+    end
+    return args
+end
+
+# Run a command, echo its output and return (success, record path).
+function run_and_collect(cmd::Cmd)
+    path = ""
+    process = open(cmd; read=true)
+    for line in eachline(process)
+        println(line)
+        startswith(line, "record: ") && (path = strip(line[9:end]))
+    end
+    wait(process)
+    return (success(process), path)
+end
+
 function main(args)
-    check_measurement_settings()
-    error("bench/compare.jl: comparing backends is not implemented")
+    opts = parse_args(args, ["suite"], DEFAULTS)
+    opts["passes"] in (1, 2) || error("--passes must be 1 or 2")
+    compare_id = string(uuid4())
+    run_jl = joinpath(@__DIR__, "run.jl")
+    julia = Base.julia_cmd()
+    results = Tuple{String,Int,Int,Bool,String}[]
+    for c in parse.(Int, opts["callers"]), pass in 1:opts["passes"]
+        order = pass == 1 ? opts["backends"] : reverse(opts["backends"])
+        for (position, backend) in enumerate(order)
+            cmd = `$julia --project=$(@__DIR__) -t $c $run_jl $(opts["suite"]) $backend $c
+                   --compare-id=$compare_id --pass=$pass --position=$position
+                   $(option_args(opts))`
+            cmd = addenv(cmd, "OPENBLAS_NUM_THREADS" => "1")
+            println("== $(opts["suite"]) $backend, $c caller(s), pass $pass, position $position")
+            ok, path = run_and_collect(ignorestatus(cmd))
+            push!(results, (backend, c, pass, ok, path))
+        end
+    end
+    println("\ncompare_id $compare_id")
+    for (backend, c, pass, ok, path) in results
+        println(rpad(backend, 11), " callers $c pass $pass  ", ok ? "ok    " : "FAILED", "  ", path)
+    end
+    all(r -> r[4], results) || exit(1)
+    return results
 end
 
 main(ARGS)

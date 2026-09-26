@@ -1,0 +1,162 @@
+# Tests of the parts of the benchmark harness that need only the standard
+# library and InnerBLAS: argument parsing, record names, the performance model,
+# the cases, the backends and the accuracy check. The timing and the
+# calibration need the benchmark environment and run in the CI smoke run.
+
+@testsetup module Harness
+const BENCH = joinpath(@__DIR__, "..", "bench")
+include(joinpath(BENCH, "common.jl"))
+include(joinpath(BENCH, "model.jl"))
+include(joinpath(BENCH, "backends.jl"))
+include(joinpath(BENCH, "kernels.jl"))
+include(joinpath(BENCH, "check.jl"))
+
+# A calibration dictionary with round numbers: one cache level of 1 MB shared
+# by two callers, and memory.
+function synthetic_calibration()
+    fma = Dict("peak_gflops_per_caller" => Dict("1" => 10.0, "2" => 10.0))
+    bw(x) = Dict("sum" => x, "copy" => x / 2, "triad" => x / 3)
+    return Dict{String,Any}(
+        "fma" => Dict("Float64" => fma, "Float32" => fma),
+        "levels" => [Dict{String,Any}("name" => "L2", "bytes" => 2^20, "shared_by" => 2)],
+        "level_bandwidth" => Dict("1" => Dict("L2" => bw(100.0), "memory" => bw(10.0)),
+                                  "2" => Dict("L2" => bw(50.0), "memory" => bw(5.0))),
+        "t_min" => 50e-9)
+end
+end
+
+@testitem "harness: arguments and record names" setup = [Harness] begin
+    using .Harness
+    d = Dict{String,Any}("quick" => false, "seconds" => 0.1, "rounds" => 30,
+                         "eltypes" => ["Float64"], "out" => "x")
+    p = Harness.parse_args(["level1", "--quick", "--seconds=0.5", "openblas",
+                            "--eltypes=Float32,ComplexF64", "--rounds=3"],
+                           ["suite", "backend"], d)
+    @test p["suite"] == "level1" && p["backend"] == "openblas"
+    @test p["quick"] === true && p["seconds"] == 0.5 && p["rounds"] === 3
+    @test p["eltypes"] == ["Float32", "ComplexF64"] && p["out"] == "x"
+    @test_throws ErrorException Harness.parse_args(["a", "--nope=1"], ["suite"], d)
+    @test_throws ErrorException Harness.parse_args(String[], ["suite"], d)
+    @test_throws ErrorException Harness.parse_args(["a", "--seconds"], ["suite"], d)
+    path = Harness.record_path("level1", "openblas", 4, "0123456789abcdef"; dir="/tmp/r",
+                               cpu="cpu", date=Harness.Date(2026, 9, 26))
+    @test path == "/tmp/r/level1_cpu_20260926_openblas_c4_01234567.toml"
+    @test Harness.parse_size("48K") == 48 * 1024 && Harness.parse_size("30M") == 30 * 2^20
+    @test Harness.cpu_list_length("0-3,8-11") == 8 && Harness.cpu_list_length("5") == 1
+    levels = Harness.cache_levels()
+    @test all(l -> l["bytes"] > 0 && l["shared_by"] >= 1, levels)
+    @test Harness.cache_line_bytes() in (32, 64, 128, 256)
+end
+
+@testitem "harness: performance model" setup = [Harness] begin
+    using .Harness
+    m = Harness.Machine(Harness.synthetic_calibration())
+    @test m.peak["Float64"][1] == 1e10 && m.t_min == 50e-9
+    @test Harness.holding_level(m, 2^20, 1) == "L2"
+    @test Harness.holding_level(m, 2^20, 2) == "memory"
+    @test Harness.holding_level(m, 2^19, 4) == "L2"
+    # A read of 1 MB from L2 at 100 GB/s with 2 Mflop at 10 GF/s: 10.5 µs vs 200 µs.
+    r = Harness.roofline(m; flops=2e6, bytes=2^20, footprint=2^20, realtype="Float64",
+                         kind="sum", callers=1)
+    @test r.level == "L2" && r.t_roof ≈ 2e6 / 1e10
+    @test Harness.performance_class(r.t_roof, r.intensity, r.ridge, m.t_min) == "compute"
+    r = Harness.roofline(m; flops=1e3, bytes=2^20, footprint=2^20, realtype="Float64",
+                         kind="triad", callers=3)
+    @test r.level == "memory" && r.bandwidth == 5e9 / 3 && r.peak == 1e10
+    @test Harness.performance_class(r.t_roof, r.intensity, r.ridge, m.t_min) == "bandwidth"
+    @test Harness.performance_class(1e-8, 1.0, 0.5, m.t_min) == "latency"
+    u = eps(Float64) / 2
+    @test Harness.check_flag(10, u) == "ok"
+    @test Harness.check_flag(10, u; justified=false) == "diagnostic"
+    @test Harness.check_flag(2^52, u) == "loose"
+    @test Harness.check_flag(2^53, u) == "inconclusive"
+    @test Harness.gamma_prob(100, u, 6.0) ≈ 6 * 10 * u rtol = 1e-6
+    @test Harness.prob_failure(10, u, 6.0) ≈ 20 * exp(-18) rtol = 1e-6
+    @test Harness.prob_failure(10^12, u, 1.0) == 1
+    @test Harness.median([3, 1, 2]) == 2 && Harness.median([4, 1, 2, 3]) == 2.5
+    @test Harness.median([1.0 4.0; 3.0 2.0]) == 2.5
+end
+
+@testitem "harness: cases and counts" setup = [Harness] begin
+    using .Harness, Random
+    rng = Xoshiro(70)
+    c = Harness.Case(Harness.DotKernel(true), ComplexF64, 0, 5; stride=2, offset=1)
+    ops = Harness.make_operands(c, rng)
+    @test length(ops.x) == 5 && stride(ops.x, 1) == 2 && parentindices(ops.x)[1][1] == 2
+    @test Harness.kernel_name(c) == "dotc" && !Harness.reads_output(c)
+    k = Harness.counts(c; line=64)
+    @test k.flops == 40 && k.bytes == 160 && k.modeled_bytes == 320 && k.kind == "sum"
+    @test Harness.case_fields(c)["eltype"] == "ComplexF64"
+    a = Harness.Case(Harness.AxpyKernel(), Float32, 0, 4; alpha=0.5)
+    @test a.alpha === 0.5f0 && Harness.reads_output(a)
+    ops = Harness.make_operands(a, rng)
+    y = copy(ops.y)
+    ops.y .= 0
+    Harness.restore!(a, ops)
+    @test ops.y == y
+    v = view(zeros(9), 2:2:8)
+    w = Harness.layout_copy(v)
+    @test parentindices(w) == parentindices(v) && parent(w) !== parent(v)
+    g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
+    ops = Harness.make_operands(g, rng)
+    @test size(ops.A) == (7, 3) && length(ops.x) == 7 && length(ops.y) == 3
+    @test !Harness.reads_output(g)
+    @test Harness.counts(g).bytes == (21 + 7 + 3) * 8
+    comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
+    ops = Harness.make_operands(comp, rng; callers=2)
+    @test size(ops.H) == (3, 4) && ops.callers == 2
+    @test_throws ErrorException Harness.make_operands(Harness.Case(Harness.ComposedKernel(5),
+                                                                   Float64, 16, 3), rng)
+end
+
+@testitem "harness: backends and accuracy checks" setup = [Harness] begin
+    using .Harness, Random, LinearAlgebra
+    BLAS.set_num_threads(1)
+    rng = Xoshiro(71)
+    cases = Harness.Case[]
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        α = T <: Complex ? T(0.7 - 0.3im) : 0.7
+        for (stride, offset) in ((1, 0), (2, 1)), n in (0, 1, 9, 40)
+            push!(cases, Harness.Case(Harness.DotKernel(true), T, 0, n; stride, offset))
+            push!(cases, Harness.Case(Harness.DotKernel(false), T, 0, n; stride, offset))
+            push!(cases, Harness.Case(Harness.AxpyKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.Nrm2Kernel(), T, 0, n; stride, offset))
+        end
+        for trans in ('N', 'T', 'C'), beta in (0.0, 1.0, -1.3)
+            push!(cases, Harness.Case(Harness.GemvKernel(trans), T, 5, 7; alpha=0.7, beta))
+        end
+        push!(cases, Harness.Case(Harness.ComposedKernel(8), T, 32, 3))
+    end
+    for b in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()), c in cases
+        ops = Harness.make_operands(c, rng)
+        result = Harness.call!(b, c, Harness.restore!(c, ops))
+        r = Harness.check(b, c, ops, result)
+        @test r.passed
+        @test r.ratio <= 1
+        expected = b isa Harness.OpenBLASBackend &&
+                   (c.kernel isa Harness.Nrm2Kernel || c.kernel isa Harness.ComposedKernel) ?
+                   "diagnostic" : "ok"
+        @test r.flag == expected
+    end
+    # A wrong result fails the check.
+    c = Harness.Case(Harness.DotKernel(true), Float64, 0, 20)
+    ops = Harness.make_operands(c, rng)
+    b = Harness.InnerBLASBackend()
+    wrong = Harness.call!(b, c, ops) * (1 + 1e-12)
+    r = Harness.check(b, c, ops, wrong)
+    @test !r.passed && r.ratio > 1
+    # The composed workload with two callers gives the same bits as with one.
+    if Threads.nthreads() >= 2
+        c = Harness.Case(Harness.ComposedKernel(8), Float64, 64, 4)
+        one = Harness.make_operands(c, Xoshiro(72); callers=1)
+        two = Harness.make_operands(c, Xoshiro(72); callers=2)
+        r1 = Harness.call!(b, c, one)
+        r2 = Harness.call!(b, c, two)
+        @test r1 == r2 && one.y == two.y
+    end
+    # Depths of the adapters.
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0, 3, 5)[1] == 13
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :dotc, Float64, 1.0, 5)[1] == 7
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :gemv!, Float64, 1.0, 3, 5)[1] == 6
+    @test !Harness.depth_weight(Harness.OpenBLASBackend(), :nrm2, Float64, 1.0, 5)[3]
+end

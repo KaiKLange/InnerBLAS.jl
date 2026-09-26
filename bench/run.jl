@@ -2,13 +2,173 @@
 # given number of concurrent callers, and writes a record (implementation plan,
 # sections 1.3 to 1.5 and 1.9).
 #
-# Usage: julia --project=bench bench/run.jl <suite> <backend> <callers>
+# Usage: julia --project=bench -t <threads> bench/run.jl <suite> <backend> <callers> [options]
+#
+# Options:
+#   --eltypes=Float64,ComplexF64   element types (default Float64)
+#   --quick                        smallest sizes, one sample, reduced calibration
+#   --seconds=0.1                  Chairmarks time budget per case
+#   --rounds=30                    rounds per case with several callers
+#   --input-seed=1 --order-seed=2  seeds of the inputs and of the case order
+#   --compare-id= --pass=1 --position=1   set by bench/compare.jl
+#   --out=doc/measurements         directory of the record
+#   --lambda=6.0                   parameter of the probabilistic diagnostic
+#   --drift=0.05                   calibration drift that marks a run disturbed
+#
+# With one caller, each case is timed with Chairmarks. With c > 1 callers, each
+# of c Julia threads runs the case on its own operands in synchronized rounds,
+# and the case is also timed in rounds with one caller, for the throughput per
+# caller relative to one caller; the composed workload instead divides its
+# chunks among the callers. The process exits with status 1 if a check fails or
+# a timed call allocates; the record is written in any case.
 
-include("common.jl")
+include("harness.jl")
+using Random: shuffle
+using StableRNGs
+
+const DEFAULTS = Dict{String,Any}(
+    "eltypes" => ["Float64"], "quick" => false, "seconds" => 0.1, "rounds" => 30,
+    "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
+    "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05)
+
+const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
+                     "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
+
+function parse_eltype(name::AbstractString)
+    haskey(ELTYPES, name) || error("unknown element type $name; known: " *
+                                   join(sort!(collect(keys(ELTYPES))), ", "))
+    return ELTYPES[name]
+end
+
+# Inputs depend only on the input seed and the case's position in the suite,
+# so every backend and every pass receives the same numbers.
+input_rng(seed::Integer, index::Integer) = StableRNG(seed * 1_000_003 + index)
+
+allocated_bytes(b, c, ops) = (call!(b, c, restore!(c, ops)); @allocated call!(b, c, ops))
+
+function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers::Integer,
+                  line::Integer)
+    T = eltype_of(c)
+    seed = opts["input-seed"]
+    quick = opts["quick"]
+    row = case_fields(c)
+    row["input_index"] = index
+    row["algorithm"] = b isa InnerBLASBackend ? "Reference" : ""
+    composed = c.kernel isa ComposedKernel
+    ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)
+    if callers == 1 || composed
+        timing = time_case(b, c, ops; seconds=opts["seconds"], quick)
+        merge!(row, timing_fields(timing))
+        if composed && callers > 1
+            ops1 = make_operands(c, input_rng(seed, index); callers=1)
+            single = time_case(b, c, ops1; seconds=opts["seconds"], quick)
+            row["seconds_min_one_caller"] = single.seconds_min
+            row["speedup"] = single.seconds_min / timing.seconds_min
+            row["allocated"] = single.allocated || allocated_bytes(b, c, ops1) > 0
+        else
+            row["allocated"] = timing.allocated || allocated_bytes(b, c, ops) > 0
+        end
+    else
+        rounds = quick ? 3 : opts["rounds"]
+        make = () -> make_operands(c, input_rng(seed, index))
+        single = time_rounds(b, c, make, 1; rounds)
+        many = time_rounds(b, c, make, callers; rounds)
+        merge!(row, Dict{String,Any}(
+            "seconds_min" => many.seconds_min, "seconds_median" => many.seconds_median,
+            "samples" => rounds * callers, "policy" => "rounds", "evals" => 1,
+            "batch" => many.batch, "ring_copies" => 0, "cache" => "warm",
+            "seconds_median_one_caller" => single.seconds_median,
+            "per_caller_relative" => single.seconds_median / many.seconds_median,
+            "aggregate_calls_per_second" => callers / many.seconds_median))
+        row["allocated"] = allocated_bytes(b, c, ops) > 0
+    end
+    # The accuracy check, on restored operands.
+    result = call!(b, c, restore!(c, ops))
+    merge!(row, check_fields(check(b, c, ops, result; λ=opts["lambda"])))
+    # The model. The composed workload divides its work among the callers.
+    k = counts(c; line)
+    share = composed ? callers : 1
+    rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,
+                  footprint=k.footprint / share, realtype=string(real(T)), kind=k.kind,
+                  callers)
+    t = headline_seconds(row["seconds_min"], row["seconds_median"], row["cache"])
+    class = performance_class(rf.t_roof, rf.intensity, rf.ridge, m.t_min)
+    merge!(row, Dict{String,Any}(
+        "flops" => k.flops, "useful_bytes" => k.bytes, "footprint_bytes" => k.footprint,
+        "gflops" => k.flops / t / 1e9, "useful_gbytes_per_second" => k.bytes / t / 1e9,
+        "class" => class, "level" => rf.level, "bandwidth_kind" => k.kind,
+        "t_roof" => rf.t_roof, "roofline_fraction" => rf.t_roof / t))
+    k.modeled_bytes != k.bytes && (row["modeled_gbytes"] = k.modeled_bytes / 1e9)
+    return row
+end
 
 function main(args)
     check_measurement_settings()
-    error("bench/run.jl: running a suite is not implemented")
+    opts = parse_args(args, ["suite", "backend", "callers"], DEFAULTS)
+    suite = opts["suite"]
+    callers = parse(Int, opts["callers"])
+    callers >= 1 || error("callers must be at least 1")
+    callers <= Threads.nthreads() ||
+        error("$callers callers need at least $callers Julia threads; start Julia with -t $callers")
+    file = joinpath(@__DIR__, "suites", "$suite.jl")
+    isfile(file) || error("unknown suite $suite; see bench/suites/")
+    include(file)
+    eltypes = parse_eltype.(opts["eltypes"])
+    suite_cases = Base.invokelatest(getglobal, @__MODULE__, :cases)
+    list = Base.invokelatest(suite_cases; quick=opts["quick"], eltypes)
+    backend = backend_from_name(opts["backend"])
+    counts_c = unique([1, callers])
+
+    println("calibrating ($(opts["quick"] ? "quick" : "full"), callers $(counts_c))")
+    before = calibrate(; callers=counts_c, quick=opts["quick"])
+    if before["power_mode"] in ("low power", "governor powersave")
+        println("warning: the power mode is $(before["power_mode"]); the measurements do " *
+                "not represent the machine and do not support a performance claim")
+    end
+    machine = Machine(before)
+    prepare_backend!(backend, machine.peak["Float64"][1])
+    line = before["cache_line"]
+
+    order = shuffle(StableRNG(opts["order-seed"]), collect(eachindex(list)))
+    rows = Dict{String,Any}[]
+    failures = 0
+    for (i, index) in enumerate(order)
+        c = list[index]
+        row = run_case(backend, c, index, machine, opts, callers, line)
+        failed = !row["check_passed"] || row["allocated"]
+        failures += failed
+        push!(rows, row)
+        println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
+                rpad(row["eltype"], 11), rpad("m=$(c.m) n=$(c.n)", 20),
+                rpad(string(round(1e9 * row["seconds_min"]; sigdigits=4), " ns"), 14),
+                rpad(row["class"], 10), "ratio ", round(row["error_ratio"]; sigdigits=3),
+                " ", row["check_flag"], failed ? "  FAILED" : "")
+    end
+
+    println("calibrating again")
+    after = calibrate(; callers=counts_c, quick=opts["quick"])
+    drift = calibration_drift(before, after)
+    header = record_header(; suite, backend=backend_name(backend),
+                           backend_version=backend_version(backend),
+                           backend_config=backend_config(backend), callers,
+                           t_min=machine.t_min, input_seed=opts["input-seed"],
+                           order_seed=opts["order-seed"], compare_id=opts["compare-id"],
+                           pass=opts["pass"], position=opts["position"],
+                           calibration_before=before, calibration_after=after,
+                           extra=Dict{String,Any}(
+                               "calibration_drift" => drift,
+                               "disturbed" => drift > opts["drift"],
+                               "drift_threshold" => opts["drift"],
+                               "quick" => opts["quick"], "seconds_budget" => opts["seconds"],
+                               "eltypes" => opts["eltypes"], "check_lambda" => opts["lambda"],
+                               "failures" => failures))
+    path = write_record(record_path(suite, backend_name(backend), callers, header["run_id"];
+                                    dir=opts["out"]), header, rows)
+    drift > opts["drift"] &&
+        println("calibration drift $(round(100drift; digits=1))% marks the run disturbed")
+    println("record: ", path)
+    failures > 0 && (println("$failures case(s) failed"); exit(1))
+    return path
 end
 
 main(ARGS)

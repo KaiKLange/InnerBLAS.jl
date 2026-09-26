@@ -1,9 +1,29 @@
-# Suite of level 2 kernels: size grid, flop and byte counts, evaluation
-# policies and traffic models (implementation plan, sections 1.3, 1.4 and 2.4).
+# Suite of level 2 kernels (implementation plan, section 2.4): gemv! on square
+# matrices of every size from 1 to 64 and powers of two up to 4096, and on tall
+# matrices with m = 2^10, 2^14 and 2^18 rows and n in {1, 2, 4, 8, 16, 32}
+# columns, used as stored and transposed; every transpose flag, and β in
+# {0, 1, other}. The matrices are contiguous.
 #
-# A suite file defines `cases()`, the cases to measure, each with its kernel,
-# element type, shape, layout, flop and byte counts and evaluation policy.
+# A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
+# `quick`, only the smallest sizes run, for smoke runs.
 
-function cases()
-    error("bench/suites/level2.jl: the level2 suite has no cases")
+function cases(; quick::Bool=false, eltypes=[Float64])
+    square = quick ? [1, 7, 64] : [collect(1:64); [2^k for k in 7:12]]
+    tall = quick ? [(1024, 4)] : [(2^k, n) for k in (10, 14, 18) for n in (1, 2, 4, 8, 16, 32)]
+    list = Case[]
+    for T in eltypes
+        flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
+        for trans in flags, beta in (0.0, 1.0, -1.3)
+            k = GemvKernel(trans)
+            for n in square
+                push!(list, Case(k, T, n, n; alpha=0.7, beta))
+            end
+            # The stored matrix is m × n; op(A) is n × m when transposed.
+            for (m, n) in tall
+                dims = trans == 'N' ? (m, n) : (n, m)
+                push!(list, Case(k, T, dims...; alpha=0.7, beta))
+            end
+        end
+    end
+    return list
 end

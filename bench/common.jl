@@ -17,15 +17,23 @@ const MEASUREMENT_DIR = joinpath(REPO_ROOT, "doc", "measurements")
 Raise an error if the process runs with settings under which timings are not
 valid: bounds checking forced on (as under `Pkg.test`, which disables
 `@inbounds`), or flush-to-zero or a rounding mode other than round-to-nearest on
-the calling thread.
+the calling thread or on any thread of the default pool.
 """
 function check_measurement_settings()
     Base.JLOptions().check_bounds == 1 &&
         error("measurements must not run with --check-bounds=yes")
-    get_zero_subnormals() && error("measurements require gradual underflow")
-    rounding(Float64) == RoundNearest || error("measurements require round-to-nearest")
+    ok = zeros(Bool, Threads.nthreads())
+    Threads.@threads :static for i in 1:Threads.nthreads()
+        ok[i] = default_fp_environment()
+    end
+    (all(ok) && default_fp_environment()) ||
+        error("measurements require gradual underflow and round-to-nearest on every thread")
     return nothing
 end
+
+default_fp_environment() =
+    !get_zero_subnormals() && rounding(Float64) == RoundNearest &&
+    rounding(Float32) == RoundNearest
 
 """
     git_state(root = REPO_ROOT) -> (commit, dirty, diff_hash)
@@ -79,21 +87,25 @@ function julia_settings()
 end
 
 """
-    record_header(; suite, backend, backend_version, callers, t_min, input_seed,
-                  order_seed, compare_id = "", pass = 1, position = 1,
-                  calibration_before = Dict(), calibration_after = Dict()) -> Dict
+    record_header(; suite, backend, backend_version, backend_config, callers, t_min,
+                  input_seed, order_seed, compare_id = "", pass = 1, position = 1,
+                  calibration_before = Dict(), calibration_after = Dict(),
+                  extra = Dict()) -> Dict
 
 The top-level fields of a measurement record: run identity, machine, source,
-dependencies, settings and seeds.
+dependencies, settings and seeds. `extra` adds run-specific fields, such as the
+calibration drift.
 """
 function record_header(; suite::AbstractString, backend::AbstractString,
-                       backend_version::AbstractString, callers::Integer, t_min::Real,
-                       input_seed::Integer, order_seed::Integer,
-                       compare_id::AbstractString="", pass::Integer=1, position::Integer=1,
+                       backend_version::AbstractString, backend_config::AbstractString,
+                       callers::Integer, t_min::Real, input_seed::Integer,
+                       order_seed::Integer, compare_id::AbstractString="",
+                       pass::Integer=1, position::Integer=1,
                        calibration_before::AbstractDict=Dict{String,Any}(),
-                       calibration_after::AbstractDict=Dict{String,Any}())
+                       calibration_after::AbstractDict=Dict{String,Any}(),
+                       extra::AbstractDict=Dict{String,Any}())
     src = git_state()
-    return Dict{String,Any}(
+    header = Dict{String,Any}(
         "suite" => suite,
         "run_id" => string(uuid4()),
         "compare_id" => compare_id,
@@ -113,24 +125,32 @@ function record_header(; suite::AbstractString, backend::AbstractString,
         "manifest_hash" => file_hash(joinpath(@__DIR__, "Manifest.toml")),
         "backend" => backend,
         "backend_version" => backend_version,
-        "backend_config" => string(BLAS.get_config()),
+        "backend_config" => backend_config,
         "backend_threads" => BLAS.get_num_threads(),
         "settings" => julia_settings(),
         "callers" => callers,
         "t_min" => t_min,
         "input_seed" => input_seed,
         "order_seed" => order_seed,
+        "bigfloat_precision" => precision(BigFloat),
     )
+    return merge(header, extra)
 end
 
 """
-    record_path(suite, cpu = Sys.CPU_NAME, date = today()) -> String
+    record_path(suite, backend, callers, run_id; dir = MEASUREMENT_DIR,
+                cpu = Sys.CPU_NAME, date = today()) -> String
 
-The path `doc/measurements/<suite>_<cpu>_<yyyymmdd>.toml`.
+The path `<dir>/<suite>_<cpu>_<yyyymmdd>_<backend>_c<callers>_<id>.toml`, where
+`<id>` is the first eight characters of the run identifier, so that the
+records of one day, one backend and one caller count do not collide.
 """
-function record_path(suite::AbstractString, cpu::AbstractString=Sys.CPU_NAME,
-                     date::Date=today())
-    return joinpath(MEASUREMENT_DIR, "$(suite)_$(cpu)_$(Dates.format(date, "yyyymmdd")).toml")
+function record_path(suite::AbstractString, backend::AbstractString, callers::Integer,
+                     run_id::AbstractString; dir::AbstractString=MEASUREMENT_DIR,
+                     cpu::AbstractString=Sys.CPU_NAME, date::Date=today())
+    day = Dates.format(date, "yyyymmdd")
+    name = "$(suite)_$(cpu)_$(day)_$(backend)_c$(callers)_$(first(run_id, 8)).toml"
+    return joinpath(dir, name)
 end
 
 """
@@ -147,4 +167,129 @@ function write_record(path::AbstractString, header::AbstractDict,
     record["rows"] = collect(rows)
     open(io -> TOML.print(io, record; sorted=true), path, "w")
     return path
+end
+
+"""
+    parse_args(args, positional::Vector{String}, defaults::Dict) -> Dict{String,Any}
+
+Parse command-line arguments: the positional arguments named in `positional`,
+in order, and options `--key=value` or `--flag`, whose keys must appear in
+`defaults`. A value is converted to the type of its default; a flag sets a
+`Bool` default to true. Raise an error for an unknown option or a missing
+positional argument.
+"""
+function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{String},
+                    defaults::AbstractDict)
+    parsed = Dict{String,Any}(defaults)
+    values = String[]
+    for a in args
+        if startswith(a, "--")
+            key, value = occursin('=', a) ? split(a[3:end], '='; limit=2) : (a[3:end], nothing)
+            haskey(defaults, key) || error("unknown option --$key; known: " *
+                                           join(sort!(collect(keys(defaults))), ", "))
+            d = defaults[key]
+            parsed[key] = if value === nothing
+                d isa Bool || error("option --$key needs a value")
+                true
+            elseif d isa Bool
+                parse(Bool, value)
+            elseif d isa Integer
+                parse(Int, value)
+            elseif d isa AbstractFloat
+                parse(Float64, value)
+            elseif d isa AbstractVector
+                String.(split(value, ','; keepempty=false))
+            else
+                String(value)
+            end
+        else
+            push!(values, a)
+        end
+    end
+    length(values) == length(positional) ||
+        error("expected arguments: $(join(positional, " ")); got $(length(values))")
+    for (name, value) in zip(positional, values)
+        parsed[name] = String(value)
+    end
+    return parsed
+end
+
+"""
+    cache_levels() -> Vector{Dict{String,Any}}
+
+The data caches of the core that runs the process, as reported by the
+operating system: one entry per level with `name` (`"L1"`, `"L2"`, ...),
+`bytes` and `shared_by`, the number of logical processors that share it. On
+macOS the values of the performance cores (`hw.perflevel0`) are used; on
+Linux those of CPU 0. An empty result means that the sizes are unknown.
+"""
+function cache_levels()
+    levels = Dict{String,Any}[]
+    if Sys.isapple()
+        l1 = sysctl_int("hw.perflevel0.l1dcachesize")
+        l2 = sysctl_int("hw.perflevel0.l2cachesize")
+        per_l2 = sysctl_int("hw.perflevel0.cpusperl2")
+        l1 === nothing || push!(levels, Dict{String,Any}("name" => "L1", "bytes" => l1,
+                                                          "shared_by" => 1))
+        l2 === nothing || push!(levels, Dict{String,Any}("name" => "L2", "bytes" => l2,
+                                                          "shared_by" => something(per_l2, 1)))
+    elseif Sys.islinux()
+        root = "/sys/devices/system/cpu/cpu0/cache"
+        isdir(root) || return levels
+        for index in sort!(filter(startswith("index"), readdir(root)))
+            dir = joinpath(root, index)
+            kind = strip(read(joinpath(dir, "type"), String))
+            kind in ("Data", "Unified") || continue
+            level = parse(Int, strip(read(joinpath(dir, "level"), String)))
+            bytes = parse_size(strip(read(joinpath(dir, "size"), String)))
+            shared = cpu_list_length(strip(read(joinpath(dir, "shared_cpu_list"), String)))
+            push!(levels, Dict{String,Any}("name" => "L$level", "bytes" => bytes,
+                                           "shared_by" => shared))
+        end
+    end
+    return levels
+end
+
+"""
+    cache_line_bytes() -> Int
+
+The cache line size reported by the operating system, or 64 if unknown.
+"""
+function cache_line_bytes()
+    if Sys.isapple()
+        return something(sysctl_int("hw.cachelinesize"), 64)
+    end
+    path = "/sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size"
+    return isfile(path) ? parse(Int, strip(read(path, String))) : 64
+end
+
+function sysctl_int(name::AbstractString)
+    out = try
+        read(pipeline(`sysctl -n $name`; stderr=devnull), String)
+    catch
+        return nothing
+    end
+    value = tryparse(Int, strip(out))
+    return value
+end
+
+# "48K", "1280K", "30M" or a plain number of bytes.
+function parse_size(s::AbstractString)
+    factor = endswith(s, "K") ? 1024 : endswith(s, "M") ? 1024^2 : endswith(s, "G") ? 1024^3 : 1
+    digits = factor == 1 ? s : s[1:end-1]
+    return parse(Int, digits) * factor
+end
+
+# The number of CPUs in a list such as "0-3,8-11".
+function cpu_list_length(s::AbstractString)
+    n = 0
+    for part in split(s, ','; keepempty=false)
+        if occursin('-', part)
+            a, b = parse.(Int, split(part, '-'))
+            n += b - a + 1
+        else
+            n += 1
+        end
+    end
+    return n
 end
