@@ -379,7 +379,11 @@ Independent products are timed in rounds rather than with Chairmarks: in each
 round every caller restores its operands, all callers pass a barrier, and each
 times a batch of calls on its own operands. The case is also timed in rounds
 with one caller, so that the throughput per caller relative to one caller
-compares the same method. The composed workload divides its chunks among the
+compares the same method. A round ends when its slowest caller ends, so the
+aggregate throughput of a round is the number of callers divided by the
+slowest caller's time per call, and the record gives its median over the
+rounds; the throughput per caller relative to one caller divides the
+one-caller time per call by the median slowest time. The composed workload divides its chunks among the
 callers inside one call, which Chairmarks times as with one caller.
 
 ## 2. Comparison with other libraries

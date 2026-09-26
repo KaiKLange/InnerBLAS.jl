@@ -138,3 +138,21 @@ function median(v)
     n > 0 || throw(ArgumentError("median of an empty collection"))
     return isodd(n) ? s[(n + 1) ÷ 2] : (s[n ÷ 2] + s[n ÷ 2 + 1]) / 2
 end
+
+"""
+    rounds_summary(times) -> (; seconds_median, seconds_min, slowest_median, calls_per_second)
+
+Summarize synchronized rounds, where `times[r, w]` is the time per call of
+caller `w` in round `r`. A round ends when its slowest caller ends, so the
+aggregate throughput of a round is the number of callers divided by the
+slowest caller's time per call; `calls_per_second` is its median over the
+rounds, and `slowest_median` the median of the slowest times. The median and
+minimum of all times per call describe the latency of one call.
+"""
+function rounds_summary(times::AbstractMatrix)
+    callers = size(times, 2)
+    slowest = [maximum(view(times, r, :)) for r in axes(times, 1)]
+    slowest_median = median(slowest)
+    return (; seconds_median=median(times), seconds_min=minimum(times), slowest_median,
+            calls_per_second=callers / slowest_median)
+end

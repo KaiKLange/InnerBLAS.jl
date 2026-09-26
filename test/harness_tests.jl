@@ -75,6 +75,12 @@ end
     @test Harness.prob_failure(10^12, u, 1.0) == 1
     @test Harness.median([3, 1, 2]) == 2 && Harness.median([4, 1, 2, 3]) == 2.5
     @test Harness.median([1.0 4.0; 3.0 2.0]) == 2.5
+    # Three callers at 10 µs and one at 1 ms per call: a synchronized round
+    # lasts 1 ms per call, so at most 4000 calls per second complete.
+    times = repeat([1e-5 1e-5 1e-5 1e-3], 5)
+    s = Harness.rounds_summary(times)
+    @test s.calls_per_second ≈ 4000 && s.slowest_median == 1e-3
+    @test s.seconds_min == 1e-5 && s.seconds_median == 1e-5
 end
 
 @testitem "harness: cases and counts" setup = [Harness] begin

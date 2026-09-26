@@ -141,12 +141,12 @@ end
 
 """
     time_rounds(backend, case, make_ops, callers; rounds, seconds_per_round)
-        -> (; seconds_median, seconds_min, batch, results)
+        -> (; seconds_median, seconds_min, slowest_median, calls_per_second, batch, results)
 
 Time `case` with `callers` concurrent callers, one per Julia thread, each with
 its own operands from `make_ops()`. Every round restores the operands, passes
-a barrier and times a batch of calls on each caller. Returns the median and
-minimum over rounds and callers of the time per call, and the result of one
+a barrier and times a batch of calls on each caller. Returns the summary of
+the rounds (`rounds_summary`), the batch size, and the result of one
 more call by each caller on restored operands, made after the rounds and
 outside the timed interval, for the accuracy check.
 """
@@ -179,7 +179,7 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
         o = copies[1]
         results[w] = snapshot(call!(b, c, restore!(c, o)))
     end
-    return (; seconds_median=median(times), seconds_min=minimum(times), batch=nb, results)
+    return (; rounds_summary(times)..., batch=nb, results)
 end
 
 # A result that later calls cannot change: a copy of an output array.

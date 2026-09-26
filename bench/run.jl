@@ -79,8 +79,9 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "samples" => rounds * callers, "policy" => "rounds", "evals" => 1,
             "batch" => many.batch, "ring_copies" => 0, "cache" => "warm",
             "seconds_median_one_caller" => single.seconds_median,
-            "per_caller_relative" => single.seconds_median / many.seconds_median,
-            "aggregate_calls_per_second" => callers / many.seconds_median))
+            "seconds_slowest_median" => many.slowest_median,
+            "per_caller_relative" => single.seconds_median / many.slowest_median,
+            "aggregate_calls_per_second" => many.calls_per_second))
         row["allocated"] = allocated_bytes(b, c, ops) > 0
         worker_results = [single.results; many.results]
     end
