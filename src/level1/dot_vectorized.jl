@@ -1,0 +1,142 @@
+# The Vectorized kernel of `dotc`, `dotu` and `dot`.
+#
+# Evaluation (theory, algorithm "Dot product with A vector accumulators"):
+#
+# 1. `U` vector accumulators of `W` lanes start at zero. Each main-loop
+#    iteration adds `U` consecutive vectors of products, vector `u` to
+#    accumulator `u`, lane by lane with `fma`.
+# 2. The remaining full vectors, fewer than `U`, go to accumulators 1, 2, ...
+#    in order.
+# 3. The accumulators are summed by `tree_sum`, a fixed balanced tree, and the
+#    lanes of the result by `hsum`, a fixed balanced tree of shuffles.
+# 4. The tail of fewer than `W` elements is accumulated serially into a scalar
+#    `t` from zero, as in the reference kernel, and the result is `s + t`.
+#
+# For a complex type each accumulator is a pair of vectors of real and
+# imaginary parts, updated by `split_fma`, the reference kernel's operations
+# lane by lane, and the result is `complex(s_re, s_im) + t`.
+#
+# Rounding depth, with `k = ⌈n/(U W)⌉`: a term in an accumulator is rounded by
+# at most `k` fmas of its lane (`2k` for a complex type, two per product), then
+# by `⌈log₂ U⌉` additions of the accumulator tree, `log₂ W` of the lane tree
+# and the final addition. A tail term is rounded by at most `W - 1` fmas
+# (`2(W - 1)`) and the final addition. So
+#
+#     D = max(k + ⌈log₂ U⌉ + log₂ W + 1, W)             for a real type,
+#     D = max(2k + ⌈log₂ U⌉ + log₂ W + 1, 2W - 1)       for a complex type.
+#
+# The underflow weight is that of the reference kernel: every fma can
+# underflow once, and additions in the subnormal range are exact.
+
+# The defaults: vectors of 64 bytes, four accumulators for a real and one for
+# a complex type. The rule: the accumulators and the operands of one iteration
+# take at most 384 bytes, three quarters of the 512 bytes of vector registers
+# of both 128-bit NEON and AVX2, leaving room for temporaries. A real
+# iteration holds 4 accumulators and 2 operands of 64 bytes; a complex one 2
+# accumulators (real and imaginary parts) and 4 operands. With two complex
+# accumulators the M1 code spills. On NEON the real default keeps 16
+# independent chains of 2 lanes, and the complex one 8 chains of two
+# dependent fmas per part.
+function default_algorithm(::DotKernel, x::AbstractVector{T},
+                           y::AbstractVector{T}) where {T<:BlasFloat}
+    return Vectorized{default_width(T),T <: Complex ? 1 : 4}()
+end
+
+function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
+                    x::AbstractVector{T}, y::AbstractVector) where {W,U,T}
+    check_vectorized(:dot, x, y)
+    return vdot(Val(W), Val(U), lay, flag, x, y)
+end
+
+function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
+              y::AbstractVector{T}) where {W,U,T<:Real}
+    V = Vec{W,T}
+    n = length(x)
+    accs = ntuple(_ -> zero(V), Val(U))
+    i = 1
+    @inbounds begin
+        while i + U * W - 1 <= n
+            accs = dot_block(accs, lay, x, y, i, typemax(Int))
+            i += U * W
+        end
+        # Fewer than U full vectors remain: accumulator u takes the one at
+        # i + (u - 1) W if it exists.
+        accs = dot_block(accs, lay, x, y, i, n)
+        i += W * ((n - i + 1) ÷ W)
+        s = hsum(tree_sum(accs))
+        t = zero(T)
+        while i <= n
+            t = fma(x[i], y[i], t)
+            i += 1
+        end
+    end
+    return s + t
+end
+
+function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
+              y::AbstractVector{T}) where {W,U,T<:Complex}
+    V = Vec{W,real(T)}
+    conj_x = Val(flag isa ConjTrans)
+    n = length(x)
+    res = ntuple(_ -> zero(V), Val(U))
+    ims = ntuple(_ -> zero(V), Val(U))
+    i = 1
+    @inbounds begin
+        while i + U * W - 1 <= n
+            res, ims = dot_block(conj_x, res, ims, lay, x, y, i, typemax(Int))
+            i += U * W
+        end
+        res, ims = dot_block(conj_x, res, ims, lay, x, y, i, n)
+        i += W * ((n - i + 1) ÷ W)
+        s = complex(hsum(tree_sum(res)), hsum(tree_sum(ims)))
+        t = zero(T)
+        while i <= n
+            t = fma_dot(t, op_conj(flag, x[i]), y[i])
+            i += 1
+        end
+    end
+    return s + t
+end
+
+# Add the vectors at i, i + W, ..., i + (U - 1) W to accumulators 1, ..., U,
+# each vector only if all its elements are within 1:n. The main loop passes
+# n = typemax(Int), for which the compiler removes the tests. The accumulator
+# index of each vector is known at compile time, and the loop index is an
+# argument, so that the accumulators stay in registers.
+@inline function dot_block(accs::Tuple{V,Vararg{V}}, lay::Layout, x, y, i::Int,
+                           n::Int) where {W,T,V<:Vec{W,T}}
+    return ntuple(@inline(u -> dot_step(accs[u], lay, x, y, i + (u - 1) * W, n)),
+                  Val(length(accs)))
+end
+@inline function dot_block(conj_x::Val, res::Tuple{V,Vararg{V}}, ims::Tuple{V,Vararg{V}},
+                           lay::Layout, x, y, i::Int, n::Int) where {W,R,V<:Vec{W,R}}
+    pairs = ntuple(@inline(u -> dot_step(conj_x, res[u], ims[u], lay, x, y, i + (u - 1) * W, n)),
+                   Val(length(res)))
+    return (map(first, pairs), map(last, pairs))
+end
+
+# One accumulator's update by the vector at j, if it lies within 1:n. Named and
+# inlined, so that the loop keeps its accumulators in registers.
+@inline function dot_step(acc::V, lay::Layout, x, y, j::Int, n::Int) where {W,T,V<:Vec{W,T}}
+    j + W - 1 <= n || return acc
+    return fma(vget(lay, V, x, j), vget(lay, V, y, j), acc)
+end
+@inline function dot_step(conj_x::Val, re::V, im::V, lay::Layout, x, y, j::Int,
+                          n::Int) where {W,R,V<:Vec{W,R}}
+    j + W - 1 <= n || return (re, im)
+    ar, ai = sget(lay, V, x, j)
+    br, bi = sget(lay, V, y, j)
+    return split_fma(conj_x, re, im, ar, ai, br, bi)
+end
+
+function rounding_depth(::DotKernel, ::Vectorized{W,U}, ::Type{T},
+                        n::Integer) where {W,U,T<:Number}
+    check_dims(n)
+    n == 0 && return 0
+    k = cld(Int(n), U * W)
+    trees = (U == 1 ? 0 : ceil(Int, log2(U))) + trailing_zeros(W) + 1
+    return T <: Complex ? max(2k + trees, 2W - 1) : max(k + trees, W)
+end
+
+underflow_weight(f::DotKernel, ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, n)

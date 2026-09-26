@@ -53,7 +53,11 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     quick = opts["quick"]
     row = case_fields(c)
     row["input_index"] = index
-    row["algorithm"] = b isa InnerBLASBackend ? "Reference" : ""
+    op = Dict("dot" => :dotc, "dotc" => :dotc, "dotu" => :dotu, "axpy!" => :axpy!,
+              "nrm2" => :nrm2, "gemv!" => :gemv!)
+    name = row["kernel"]
+    row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
+                       string(innerblas_algorithm(op[name], T)) : ""
     composed = c.kernel isa ComposedKernel
     worker_results = Any[]
     ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)

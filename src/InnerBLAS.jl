@@ -27,16 +27,16 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore
 
-public Algorithm, Reference, default_algorithm
+public Algorithm, Reference, Vectorized, default_algorithm
 public NoTrans, Trans, ConjTrans
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!
 
 include("algorithms.jl")
 include("arithmetic.jl")
-include("simd.jl")
 include("flags.jl")
 include("layout.jl")
+include("simd.jl")
 include("checks.jl")
 include("workspace.jl")
 include("depth.jl")
@@ -50,6 +50,9 @@ include("reference/dot.jl")
 include("reference/axpy.jl")
 include("reference/nrm2.jl")
 include("reference/gemv.jl")
+
+include("level1/axpy_vectorized.jl")
+include("level1/dot_vectorized.jl")
 
 include("precompile.jl")
 

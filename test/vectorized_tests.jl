@@ -1,0 +1,138 @@
+# Tests of the Vectorized kernels of level 1 (implementation plan, sections 3.1
+# and 3.4): every size up to three times U W, with larger random sizes, for
+# several widths and unroll counts, every layout, and the defaults' code.
+
+@testsetup module VectorizedCases
+# Width and unroll pairs: the defaults and small ones whose remainders and
+# tails are short.
+const PARAMS = ((2, 1), (4, 3), (8, 2), (8, 4))
+export PARAMS
+end
+
+@testitem "Vectorized: axpy! equals the reference bit for bit" setup = [TestUtils,
+                                                                        VectorizedCases] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(90)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+        alg = IB.Vectorized{W,U}()
+        scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], α in scalars
+            x = randn(rng, T, n)
+            y0 = randn(rng, T, n)
+            expected = IB.axpy!(α, x, copy(y0), IB.Reference())
+            @test bits_equal(IB.axpy!(α, x, copy(y0), alg), expected)
+            n == 0 && continue
+            # Every layout: strided, offset, reversed and generic vectors.
+            for ((_, xv), (_, yv)) in zip(vector_variants(x), vector_variants(y0))
+                IB.axpy!(α, xv, yv, alg)
+                @test bits_equal(collect(yv), expected)
+            end
+        end
+    end
+end
+
+@testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(91)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+        alg = IB.Vectorized{W,U}()
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 2000)]
+            x = randn(rng, T, n)
+            y = randn(rng, T, n)
+            S = abs_dot(x, y)
+            for f in (IB.dotc, IB.dotu)
+                computed = f(x, y, alg)
+                exact = f(to_reference(x), to_reference(y))
+                D = IB.rounding_depth(f, alg, T, n)
+                μ = IB.underflow_weight(f, alg, T, n)
+                bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
+                @test record!(worst, (nameof(f), T, W, U), error_ratio(computed, exact, bound)) <= 1
+                # Every layout gives the same bits, as does a repeated call.
+                for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
+                    @test bits_equal(f(xv, yv, alg), computed)
+                end
+                @test bits_equal(f(x, y, alg), computed)
+            end
+            # The documented order for n = 2 U W + W + 1: two main iterations,
+            # one remainder vector into accumulator 1, and a tail of one.
+            if T == Float64 && n == 2U * W + W + 1
+                accs = [zeros(W) for _ in 1:U]
+                for it in 0:1, u in 1:U, k in 1:W
+                    j = it * U * W + (u - 1) * W + k
+                    accs[u][k] = fma(x[j], y[j], accs[u][k])
+                end
+                for k in 1:W
+                    j = 2U * W + k
+                    accs[1][k] = fma(x[j], y[j], accs[1][k])
+                end
+                tree(v) = length(v) == 1 ? v[1] :
+                          tree(v[1:cld(length(v), 2)]) + tree(v[(cld(length(v), 2) + 1):end])
+                lanes = tree(accs)
+                # The lane tree of hsum: halves added lane by lane.
+                halves(v) = length(v) == 1 ? v[1] :
+                            halves(v[1:(length(v) ÷ 2)] .+ v[(length(v) ÷ 2 + 1):end])
+                s = halves(lanes)
+                t = fma(x[n], y[n], 0.0)
+                @test bits_equal(IB.dotc(x, y, alg), s + t)
+            end
+        end
+    end
+    report(worst, "Vectorized dot")
+end
+
+@testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    alg = IB.Vectorized{8,4}()
+    # n = 1000: 32 fmas per lane, 2 levels of accumulator tree, 3 of lane tree
+    # and the final addition.
+    @test IB.rounding_depth(IB.dotc, alg, Float64, 1000) == 38
+    @test IB.rounding_depth(IB.dotc, alg, Float64, 5) == 8
+    @test IB.rounding_depth(IB.dotc, IB.Vectorized{8,1}(), ComplexF64, 1000) == 2 * 125 + 4
+    @test IB.rounding_depth(IB.dotc, IB.Vectorized{8,1}(), ComplexF64, 3) == 15
+    @test IB.rounding_depth(IB.axpy!, alg, ComplexF64, 9) == 2
+    @test IB.default_algorithm(IB.dotc, zeros(4), zeros(4)) === IB.Vectorized{8,4}()
+    @test IB.default_algorithm(IB.dotu, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
+          IB.Vectorized{16,1}()
+    @test IB.default_algorithm(IB.axpy!, zeros(4), zeros(4)) === IB.Vectorized{8,2}()
+    @test IB.default_algorithm(IB.dotc, zeros(Float32, 4), zeros(4)) === IB.Reference()
+    @test IB.default_algorithm(IB.dotc, big.(zeros(2)), big.(zeros(2))) === IB.Reference()
+    @test_throws ArgumentError IB.Vectorized{3,1}()
+    @test_throws ArgumentError IB.Vectorized{4,0}()
+    @test_throws ArgumentError IB.dotc(big.(ones(2)), big.(ones(2)), IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.axpy!(1.0, ones(Float32, 2), ones(2), IB.Vectorized{2,1}())
+end
+
+@testitem "Vectorized: default kernels vectorize and allocate nothing" setup = [TestUtils] begin
+    using LinearAlgebra
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        V = Vector{T}
+        S = typeof(view(zeros(T, 4), 1:2:3))
+        @test isempty(allocations(IB.dotc, V, V))
+        @test isempty(allocations(IB.dotu, S, V))
+        @test isempty(allocations(IB.axpy!, T, V, V))
+        @test isempty(allocations(IB.axpy!, real(T), S, S))
+    end
+    # The main loops of the defaults on unit-stride vectors: vector FMAs, no
+    # scalar arithmetic, and no register spills.
+    mktempdir() do dir
+        for T in (Float64, ComplexF64)
+            flag = T <: Complex ? IB.ConjTrans : IB.Trans
+            W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+            loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
+                                           Vector{T}); name="dot", outdir=dir)
+            main = argmax(l -> l.vector_fma, loops)
+            @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+            alg = IB.default_algorithm(IB.axpy!, zeros(T, 1), zeros(T, 1))
+            loops = inspect_code(IB.axpy_kernel!, (typeof(alg), IB.UnitStride, T, Vector{T},
+                                                   Vector{T}); name="axpy", outdir=dir)
+            main = argmax(l -> l.vector_fma, loops)
+            @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+        end
+    end
+end

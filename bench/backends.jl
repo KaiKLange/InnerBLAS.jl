@@ -103,6 +103,20 @@ function bl_gemv!(::OpenBLASBackend, trans, α, A::AbstractMatrix{T}, x, β, y) 
 end
 
 """
+    innerblas_algorithm(op::Symbol, T) -> InnerBLAS.Algorithm
+
+The algorithm that InnerBLAS's `op` uses by default for arrays of element
+type `T`.
+"""
+function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
+    f = getfield(InnerBLAS, op)
+    v = zeros(T, 0)
+    op === :nrm2 && return InnerBLAS.default_algorithm(f, v)
+    op === :gemv! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
+    return InnerBLAS.default_algorithm(f, v, v)
+end
+
+"""
     depth_weight(backend, op::Symbol, T, α, dims...) -> (D, μ, justified)
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
@@ -112,7 +126,7 @@ justified. The dimensions are those of `InnerBLAS.rounding_depth`.
 """
 function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...) where {T}
     f = getfield(InnerBLAS, op)
-    alg = InnerBLAS.Reference()
+    alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
     μ = op in (:axpy!, :gemv!) ? InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
         InnerBLAS.underflow_weight(f, alg, T, dims...)

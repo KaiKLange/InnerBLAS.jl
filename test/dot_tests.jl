@@ -38,7 +38,6 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(35)
-    alg = IB.Reference()
     worst = WorstRatios()
     for (T, n) in ((Float32, 200_000), (ComplexF32, 100_000), (Float64, 20_000),
                    (ComplexF64, 10_000))
@@ -46,6 +45,8 @@ end
         y = randn(rng, T, n)
         S = abs_dot(x, y)
         for f in (IB.dotc, IB.dotu)
+            # The default algorithm, with its own depth.
+            alg = IB.default_algorithm(f, x, y)
             D = IB.rounding_depth(f, alg, T, n)
             # The bound stays useful: D u <= 1/10.
             @test D * unit_roundoff(T) <= 1 / 10
@@ -90,7 +91,6 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(31)
-    alg = IB.Reference()
     # The products lie in the subnormal range, where the underflow term governs.
     for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-540), (ComplexF32, 2.0f0^-70),
                    (ComplexF64, 2.0^-540))
@@ -98,10 +98,12 @@ end
             x = s .* randn(rng, T, n)
             y = s .* randn(rng, T, n)
             exact = IB.dotc(to_reference(x), to_reference(y))
-            D = IB.rounding_depth(IB.dotc, alg, T, n)
-            μ = IB.underflow_weight(IB.dotc, alg, T, n)
-            bound = product_bound(abs_dot(x, y), D, complex_factor(T, 1, 0), μ, T)
-            @test error_ratio(IB.dotc(x, y), exact, bound) <= 1
+            for alg in (IB.Reference(), IB.default_algorithm(IB.dotc, x, y))
+                D = IB.rounding_depth(IB.dotc, alg, T, n)
+                μ = IB.underflow_weight(IB.dotc, alg, T, n)
+                bound = product_bound(abs_dot(x, y), D, complex_factor(T, 1, 0), μ, T)
+                @test error_ratio(IB.dotc(x, y, alg), exact, bound) <= 1
+            end
         end
     end
 end
@@ -119,7 +121,7 @@ end
         for i in 1:13
             s = IB.fma_dot(s, conj(x[i]), y[i])
         end
-        @test bits_equal(IB.dotc(x, y), s)
+        @test bits_equal(IB.dotc(x, y, IB.Reference()), s)
         @test bits_equal(IB.dot(x, y), IB.dotc(x, y))
         T <: Real && @test bits_equal(IB.dotu(x, y), IB.dotc(x, y))
         # Every layout gives the same bits, as does a repeated call.

@@ -179,6 +179,9 @@ end
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0, 3, 5)[1] == 13
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :dotc, Float64, 1.0, 5)[1] == 7
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :gemv!, Float64, 1.0, 3, 5)[1] == 6
+    # InnerBLAS's bounds use the depth of its default algorithm.
+    @test Harness.innerblas_algorithm(:dotc, Float64) === InnerBLAS.Vectorized{8,4}()
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0, 1000)[1] == 38
     @test !Harness.depth_weight(Harness.OpenBLASBackend(), :nrm2, Float64, 1.0, 5)[3]
 end
 

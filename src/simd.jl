@@ -8,13 +8,43 @@
 # fixed order, and none is used.
 
 """
+    Contiguous(x)
+
+The first element's address of a unit-stride array, for the loops of kernels
+that store to one array and load from another: with the address in a
+register, the compiler need not reload it from the array after each store,
+which it must do for an array because the store could change the array. It
+supports scalar indexing, and `pointer` for the vector loads and stores. The
+caller keeps `x` alive with `GC.@preserve` while it is used.
+"""
+struct Contiguous{T}
+    p::Ptr{T}
+end
+Contiguous(x::AbstractArray{T}) where {T} = Contiguous{T}(pointer(x))
+Base.eltype(::Type{Contiguous{T}}) where {T} = T
+@inline Base.pointer(c::Contiguous{T}, i::Integer) where {T} = c.p + (i - 1) * sizeof(T)
+@inline Base.getindex(c::Contiguous, i::Integer) = unsafe_load(c.p, i)
+@inline function Base.setindex!(c::Contiguous{T}, v, i::Integer) where {T}
+    unsafe_store!(c.p, convert(T, v), i)
+    return c
+end
+
+"""
+    VecLike{T}
+
+A vector or a `Contiguous` address with element type `T`: the operands of the
+vectorized loops.
+"""
+const VecLike{T} = Union{AbstractVector{T},Contiguous{T}}
+
+"""
     load_vec(Vec{W,T}, x, i) -> Vec{W,T}
 
 The `W` elements `x[i], ..., x[i + W - 1]` of a unit-stride array `x` as one
 vector, by an unaligned load from memory. The caller ensures that the elements
 exist.
 """
-@inline function load_vec(::Type{Vec{W,T}}, x::AbstractArray{T}, i::Integer) where {W,T}
+@inline function load_vec(::Type{Vec{W,T}}, x, i::Integer) where {W,T}
     return GC.@preserve x vload(Vec{W,T}, pointer(x, i))
 end
 
@@ -23,7 +53,7 @@ end
 
 Store the lanes of `v` to `x[i], ..., x[i + W - 1]` of a unit-stride array.
 """
-@inline function store_vec!(x::AbstractArray{T}, i::Integer, v::Vec{W,T}) where {W,T}
+@inline function store_vec!(x, i::Integer, v::Vec{W,T}) where {W,T}
     GC.@preserve x vstore(v, pointer(x, i))
     return nothing
 end
@@ -118,8 +148,7 @@ The complex elements `x[i], ..., x[i + W - 1]` of a unit-stride array with
 element type `Complex{R}`, loaded as `2W` real lanes and separated into the
 vectors of their real and imaginary parts.
 """
-@inline function load_split(::Type{Vec{W,R}}, x::AbstractArray{Complex{R}},
-                            i::Integer) where {W,R}
+@inline function load_split(::Type{Vec{W,R}}, x, i::Integer) where {W,R}
     v = GC.@preserve x vload(Vec{2W,R}, Ptr{R}(pointer(x, i)))
     return deinterleave(v)
 end
@@ -130,8 +159,7 @@ end
 Store `W` complex numbers with the given parts to `x[i], ..., x[i + W - 1]` of
 a unit-stride array with element type `Complex{R}`.
 """
-@inline function store_split!(x::AbstractArray{Complex{R}}, i::Integer, re::Vec{W,R},
-                              im::Vec{W,R}) where {W,R}
+@inline function store_split!(x, i::Integer, re::Vec{W,R}, im::Vec{W,R}) where {W,R}
     GC.@preserve x vstore(interleave(re, im), Ptr{R}(pointer(x, i)))
     return nothing
 end
@@ -146,6 +174,45 @@ complex vector, loaded one element at a time.
     re = Vec{W,R}(ntuple(k -> @inbounds(R(real(x[i + k - 1]))), Val(W)))
     im = Vec{W,R}(ntuple(k -> @inbounds(R(imag(x[i + k - 1]))), Val(W)))
     return (re, im)
+end
+
+"""
+    scatter_split!(x, i, re::Vec{W,R}, im::Vec{W,R})
+
+Store `W` complex numbers with the given parts one at a time to
+`x[i], ..., x[i + W - 1]`.
+"""
+@inline function scatter_split!(x::AbstractVector, i::Integer, re::Vec{W,R},
+                                im::Vec{W,R}) where {W,R}
+    for k in 1:W
+        @inbounds x[i + k - 1] = complex(re[k], im[k])
+    end
+    return nothing
+end
+
+# Vector access by layout: unit-stride arrays by vector loads and stores, other
+# arrays one element at a time. Both give the same lanes.
+@inline vget(::UnitStride, ::Type{V}, x, i) where {V<:Vec} = load_vec(V, x, i)
+@inline vget(::Layout, ::Type{V}, x, i) where {V<:Vec} = gather_vec(V, x, i)
+@inline vput!(::UnitStride, x, i, v::Vec) = store_vec!(x, i, v)
+@inline vput!(::Layout, x, i, v::Vec) = scatter_vec!(x, i, v)
+@inline sget(::UnitStride, ::Type{V}, x, i) where {V<:Vec} = load_split(V, x, i)
+@inline sget(::Layout, ::Type{V}, x, i) where {V<:Vec} = gather_split(V, x, i)
+@inline sput!(::UnitStride, x, i, re::Vec, im::Vec) = store_split!(x, i, re, im)
+@inline sput!(::Layout, x, i, re::Vec, im::Vec) = scatter_split!(x, i, re, im)
+
+"""
+    check_vectorized(kernel::Symbol, arrays...)
+
+Raise an `ArgumentError` unless all arrays have the same element type among
+the four BLAS types, as `Vectorized` requires.
+"""
+function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
+    T = eltype(first(arrays))
+    (T <: BlasFloat && all(a -> eltype(a) === T, arrays)) && return nothing
+    throw(ArgumentError("$kernel: Vectorized needs arrays of one element type among " *
+                        "Float32, Float64, ComplexF32 and ComplexF64, got " *
+                        join(map(a -> string(eltype(a)), arrays), ", ")))
 end
 
 """

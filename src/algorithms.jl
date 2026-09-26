@@ -27,11 +27,35 @@ results.
 struct Reference <: Algorithm end
 
 """
+    Vectorized{W,U}() <: Algorithm
+
+The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
+main-loop iteration. For a reduction, `U` is also the number of independent
+vector accumulators. Unit-stride arrays are read with vector loads; other
+strided and generic arrays with loads of one element at a time into the same
+vectors, so every layout gives the same results. Each kernel's docstring
+states its order of operations and its default `U`. The element types must
+be one of the four BLAS types and the same for all arrays; other types raise
+an `ArgumentError`.
+"""
+struct Vectorized{W,U} <: Algorithm
+    function Vectorized{W,U}() where {W,U}
+        (W isa Int && ispow2(W) && U isa Int && U >= 1) ||
+            throw(ArgumentError("Vectorized{W,U} needs a power of two W and U >= 1, " *
+                                "got W = $W, U = $U"))
+        return new{W,U}()
+    end
+end
+
+"""
     default_algorithm(kernel, args...) -> Algorithm
 
 Return the algorithm that `kernel` uses when the caller does not pass one. The
 result depends only on the kernel and the types of `args`, never on global
-state. Every kernel currently defaults to [`Reference`](@ref).
+state or on the machine. A kernel with an optimized implementation defaults to
+[`Vectorized`](@ref) with the width `default_width(T)` when all its arrays
+have the same element type `T` among the four BLAS types; every other call
+defaults to [`Reference`](@ref).
 """
 default_algorithm(kernel, args...) = Reference()
 

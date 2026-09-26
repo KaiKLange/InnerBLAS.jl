@@ -22,9 +22,9 @@ calling code: each kernel runs on one thread with caller-owned storage.
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `nrm2` and `gemv!`,
 implemented by reference kernels: plain loops with a fixed evaluation order
 and explicit `fma`, tested in higher precision against their stated error
-bounds and against `LinearAlgebra.BLAS`. The vector primitives of the optimized
-kernels, built on SIMD.jl, are in place and tested; the optimized kernels
-follow. The
+bounds and against `LinearAlgebra.BLAS`. For the four BLAS element types,
+`dot`, `dotc`, `dotu` and `axpy!` run optimized SIMD kernels built on SIMD.jl;
+the other kernels follow. The
 benchmark harness in `bench/` calibrates the machine, measures the kernels and
 OpenBLAS with one or several concurrent callers, checks every result in higher
 precision, and writes records; see the implementation plan for its use.
