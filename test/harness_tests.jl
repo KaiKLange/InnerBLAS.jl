@@ -220,6 +220,19 @@ end
     r = Report.ratios([rec(; seconds=[1e-6]), rec(; backend="openblas", seconds=[NaN])])
     @test isempty(r.ratios) && r.excluded["unresolved"] == 1
     @test occursin("1 with a time below", Report.excluded_note(r.excluded))
+    # A failed or allocating result does not enter the ratios: a wrong result
+    # at 1 ns against a correct one at 1 µs is not a speedup.
+    fast_wrong = rec(; seconds=[1e-9, 2e-6, 3e-6])
+    fast_wrong["rows"][1]["check_passed"] = false
+    fast_wrong["rows"][2]["allocated"] = true
+    r = Report.ratios([fast_wrong, rec(; backend="openblas", seconds=[1e-6, 1e-6, 1e-6])])
+    @test r.ratios["latency"] == [3.0] && r.excluded == Dict("failed" => 2)
+    slow = rec(; backend="openblas", seconds=[1e-6])
+    slow["rows"][1]["check_passed"] = false
+    @test Report.ratios([rec(; seconds=[1e-6]), slow]).excluded == Dict("failed" => 1)
+    @test Report.excluded_note(Dict("failed" => 2, "unresolved" => 1)) ==
+          " Excluded pairs: 2 with a failed check or an allocating call, 1 with a time " *
+          "below the timer resolution."
     # A run outside a comparison forms its own group.
     solo = [rec(; run_id="x"), rec(; run_id="y", backend="openblas")]
     @test first.(Report.group_records(solo)) == ["x", "y"]

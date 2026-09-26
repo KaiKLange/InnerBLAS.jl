@@ -141,9 +141,11 @@ end
 
 The ratios of the InnerBLAS time to the time of backend `other` in the first
 pass, by the class of the other backend's case, over the cases of one table.
-A pair enters only if both times are finite and positive; `excluded` counts
-the other pairs by reason, `"unresolved"` for a time below the timer
-resolution or undefined.
+A pair enters only if both results passed their accuracy check without
+allocating and both times are finite and positive; `excluded` counts the
+other pairs by reason: `"failed"` for a failed check or an allocating call on
+either side, `"unresolved"` for a time below the timer resolution or
+undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -152,6 +154,10 @@ function time_ratios(cases, other::AbstractString)
         haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
         a = entries["innerblas p1"]
         b = entries["$other p1"]
+        if !valid_result(a) || !valid_result(b)
+            excluded["failed"] = get(excluded, "failed", 0) + 1
+            continue
+        end
         ta, tb = a["seconds_min"], b["seconds_min"]
         if !(isfinite(ta) && isfinite(tb) && ta > 0 && tb > 0)
             excluded["unresolved"] = get(excluded, "unresolved", 0) + 1
@@ -164,7 +170,12 @@ end
 
 geomean(v) = exp(sum(log, v) / length(v))
 
-const EXCLUSION_REASONS = Dict("unresolved" => "a time below the timer resolution")
+const EXCLUSION_REASONS = Dict("failed" => "a failed check or an allocating call",
+                               "unresolved" => "a time below the timer resolution")
+
+# A result that may enter a performance summary: its accuracy check passed and
+# the timed call allocated nothing.
+valid_result(row) = row["check_passed"] && !row["allocated"]
 
 function excluded_note(excluded)
     isempty(excluded) && return ""
