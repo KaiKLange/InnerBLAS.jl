@@ -137,23 +137,40 @@ function tables(records)
 end
 
 """
-    time_ratios(cases, other) -> Dict{String,Vector{Float64}}
+    time_ratios(cases, other) -> (; ratios, excluded)
 
 The ratios of the InnerBLAS time to the time of backend `other` in the first
 pass, by the class of the other backend's case, over the cases of one table.
+A pair enters only if both times are finite and positive; `excluded` counts
+the other pairs by reason, `"unresolved"` for a time below the timer
+resolution or undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
+    excluded = Dict{String,Int}()
     for entries in values(cases)
         haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
         a = entries["innerblas p1"]
         b = entries["$other p1"]
-        push!(get!(ratios, category(b), Float64[]), a["seconds_min"] / b["seconds_min"])
+        ta, tb = a["seconds_min"], b["seconds_min"]
+        if !(isfinite(ta) && isfinite(tb) && ta > 0 && tb > 0)
+            excluded["unresolved"] = get(excluded, "unresolved", 0) + 1
+            continue
+        end
+        push!(get!(ratios, category(b), Float64[]), ta / tb)
     end
-    return ratios
+    return (; ratios, excluded)
 end
 
 geomean(v) = exp(sum(log, v) / length(v))
+
+const EXCLUSION_REASONS = Dict("unresolved" => "a time below the timer resolution")
+
+function excluded_note(excluded)
+    isempty(excluded) && return ""
+    parts = ["$n with $(EXCLUSION_REASONS[reason])" for (reason, n) in sort!(collect(excluded))]
+    return " Excluded pairs: " * join(parts, ", ") * "."
+end
 
 function print_group(key, records)
     first_record = first(records)
@@ -204,12 +221,14 @@ function print_group(key, records)
         end
         others = unique(first.(split.(filter(c -> !startswith(c, "innerblas"), cols), " p")))
         for other in others
-            ratios = time_ratios(t.cases, other)
-            isempty(ratios) && continue
+            ratios, excluded = time_ratios(t.cases, other)
+            isempty(ratios) && isempty(excluded) && continue
             summary = ["$cat $(round(geomean(v); sigdigits=3)) ($(length(v)))"
                        for (cat, v) in sort!(collect(ratios))]
             println("\nTime of InnerBLAS / $other, geometric mean by class (cases): ",
-                    join(summary, ", "), ". Below 1, InnerBLAS is faster.")
+                    isempty(summary) ? "none" : join(summary, ", "),
+                    ". Below 1, InnerBLAS is faster.",
+                    excluded_note(excluded))
         end
     end
     return nothing

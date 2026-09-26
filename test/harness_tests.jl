@@ -185,18 +185,21 @@ end
 @testsetup module Report
 include(joinpath(@__DIR__, "..", "bench", "report.jl"))
 
-# A minimal record of one dot case.
+# A minimal record of dot cases, one per element of `seconds`, with n = 8, 9, ...
 function record(; compare_id="", run_id="r", backend="innerblas", pass=1, callers=1,
                 seconds=1e-6, commit="abc")
-    row = Dict{String,Any}("kernel" => "dot", "eltype" => "Float64", "m" => 0, "n" => 8,
-                           "stride" => 1, "offset" => 0, "beta" => "0.0",
-                           "seconds_min" => seconds, "class" => "latency", "level" => "L1")
+    rows = [Dict{String,Any}("kernel" => "dot", "eltype" => "Float64", "m" => 0, "n" => 7 + i,
+                             "stride" => 1, "offset" => 0, "beta" => "0.0",
+                             "seconds_min" => t, "class" => "latency", "level" => "L1",
+                             "check_passed" => true, "allocated" => false)
+            for (i, t) in enumerate(seconds)]
     return Dict{String,Any}("suite" => "level1", "cpu" => "cpu", "innerblas_commit" => commit,
                             "innerblas_diff_hash" => "", "input_seed" => 1,
                             "compare_id" => compare_id, "run_id" => run_id,
                             "backend" => backend, "pass" => pass, "callers" => callers,
-                            "drift_threshold" => 0.05, "rows" => [row])
+                            "drift_threshold" => 0.05, "rows" => rows)
 end
+ratios(records) = time_ratios(only(values(tables(records))).cases, "openblas")
 end
 
 @testitem "harness: report groups records by comparison" setup = [Report] begin
@@ -209,11 +212,14 @@ end
                rec(; compare_id="B", backend="openblas", seconds=2e-6)]
     groups = Report.group_records(records)
     @test first.(groups) == ["A", "B"]
-    ratios = map(groups) do (_, rs)
-        t = only(values(Report.tables(rs)))
-        only(Report.time_ratios(t.cases, "openblas")["latency"])
-    end
-    @test ratios == [2.0, 0.5]
+    @test [only(Report.ratios(rs).ratios["latency"]) for (_, rs) in groups] == [2.0, 0.5]
+    # A time below the timer resolution does not enter the ratios: with
+    # ratios 2 and 0/1, the mean is 2 and one pair is excluded.
+    r = Report.ratios([rec(; seconds=[2e-6, 0.0]), rec(; backend="openblas", seconds=[1e-6, 1e-6])])
+    @test r.ratios["latency"] == [2.0] && r.excluded == Dict("unresolved" => 1)
+    r = Report.ratios([rec(; seconds=[1e-6]), rec(; backend="openblas", seconds=[NaN])])
+    @test isempty(r.ratios) && r.excluded["unresolved"] == 1
+    @test occursin("1 with a time below", Report.excluded_note(r.excluded))
     # A run outside a comparison forms its own group.
     solo = [rec(; run_id="x"), rec(; run_id="y", backend="openblas")]
     @test first.(Report.group_records(solo)) == ["x", "y"]
