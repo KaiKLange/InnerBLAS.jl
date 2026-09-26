@@ -1,0 +1,51 @@
+"""
+    InnerBLAS.dotc(x, y[, alg]) -> Number
+
+The conjugated inner product `xᴴy = Σᵢ conj(xᵢ) yᵢ` of two vectors of equal
+length. For real element types it equals [`dotu`](@ref).
+
+Returns `zero` of the result type for empty vectors without reading them.
+Raises a `DimensionMismatch` if the lengths differ and an `ArgumentError` for
+arrays with offset axes. `alg` defaults to
+[`default_algorithm(dotc, x, y)`](@ref default_algorithm).
+"""
+function dotc(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y))
+    check_one_based(:dotc, x, y)
+    check_lengths(:dotc, x, y)
+    isempty(x) && return zero(dot_result_type(x, y))
+    flag = eltype(x) <: Real ? Trans() : ConjTrans()
+    return dot_kernel(alg, layout(x, y), flag, x, y)
+end
+
+"""
+    InnerBLAS.dotu(x, y[, alg]) -> Number
+
+The unconjugated inner product `xᵀy = Σᵢ xᵢ yᵢ` of two vectors of equal
+length. Otherwise as [`dotc`](@ref).
+"""
+function dotu(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotu, x, y))
+    check_one_based(:dotu, x, y)
+    check_lengths(:dotu, x, y)
+    isempty(x) && return zero(dot_result_type(x, y))
+    return dot_kernel(alg, layout(x, y), Trans(), x, y)
+end
+
+"""
+    InnerBLAS.dot(x, y[, alg]) -> Number
+
+The inner product `Σᵢ conj(xᵢ) yᵢ`, the same as [`dotc`](@ref) and as
+`LinearAlgebra.dot` for vectors of numbers: the first argument is conjugated.
+"""
+dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y)) =
+    dotc(x, y, alg)
+
+dot_result_type(x::AbstractVector, y::AbstractVector) =
+    typeof(zero(eltype(x)) * zero(eltype(y)) + zero(eltype(x)) * zero(eltype(y)))
+
+"""
+    dot_kernel(alg, layout, flag, x, y)
+
+The inner product of nonempty `x` and `y` of equal length, with `x` conjugated
+if `flag` is `ConjTrans()`. Methods are defined per algorithm and layout.
+"""
+function dot_kernel end

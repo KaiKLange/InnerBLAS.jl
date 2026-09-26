@@ -3,6 +3,9 @@ uuid = "d522fac0-8683-41d7-a386-117235532a7f"
 version = "0.0.1"
 authors = ["Kai Kaarvann Lange <152218627+KaiKLange@users.noreply.github.com> and contributors"]
 
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+
 [compat]
 AllocCheck = "0.2"
 Aqua = "0.8"
@@ -22,7 +25,6 @@ AllocCheck = "9b6a8646-10ed-4001-bbdc-1d2f46dfbb1a"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
 InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
-LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 ReTestItems = "817f1d60-ba6b-4fd5-9520-3cf149f6a823"
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
@@ -31,4 +33,4 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
 
 [targets]
-test = ["AllocCheck", "Aqua", "Dates", "InteractiveUtils", "LinearAlgebra", "Random", "ReTestItems", "SHA", "TOML", "Test", "UUIDs"]
+test = ["AllocCheck", "Aqua", "Dates", "InteractiveUtils", "Random", "ReTestItems", "SHA", "TOML", "Test", "UUIDs"]

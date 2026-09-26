@@ -1,0 +1,167 @@
+@testitem "floating-point environment check" setup = [TestUtils] begin
+    @test assert_fp_environment() === nothing
+    old = get_zero_subnormals()
+    try
+        set_zero_subnormals(true) || @test_skip "flush-to-zero is not settable here"
+        get_zero_subnormals() && @test_throws ErrorException assert_fp_environment()
+    finally
+        set_zero_subnormals(old)
+    end
+    @test assert_fp_environment() === nothing
+end
+
+@testitem "precision and bounds" setup = [TestUtils] begin
+    @test reference_type(Float32) === Float64
+    @test reference_type(Float64) === BigFloat
+    @test reference_type(ComplexF32) === ComplexF64
+    @test reference_type(ComplexF64) === Complex{BigFloat}
+    @test unit_roundoff(Float64) == 2.0^-53
+    @test unit_roundoff(ComplexF32) == 2.0f0^-24
+    @test smallest_subnormal(Float64) == 2.0^-1074
+    u = big(2.0)^-53
+    @test gamma_bound(1, Float64) == u / (1 - u)
+    @test gamma_bound(10, Float64) == 10u / (1 - 10u)
+    @test_throws ErrorException gamma_bound(2^24, Float32)
+    @test complex_factor(Float64, 2.0, 0.5) == 1
+    @test complex_factor(ComplexF64, 2.0, 0.5) == sqrt(big(2))
+    @test complex_factor(ComplexF64, 2.0 + 1im, 0.5) == 2
+    @test library_depth(Float64, 10) == 12
+    @test library_depth(ComplexF32, 10) == 23
+    # With D u <= 1/2 the underflow term is at most μ η.
+    b = product_bound(0.0, 4, 1, 3, Float64)
+    @test 3 * big(2.0)^-1075 <= b <= 3 * big(2.0)^-1074
+end
+
+@testitem "error ratio and S" setup = [TestUtils] begin
+    @test error_ratio([1.0, 2.0], big.([1.0, 2.0]), big.([0.0, 0.0])) == 0.0
+    @test error_ratio([1.0, 2.5], big.([1.0, 2.0]), big.([1.0, 1.0])) == 0.5
+    @test error_ratio(1.0, big(2.0), big(0.0)) == Inf
+    @test error_ratio(Float64[], BigFloat[], BigFloat[]) == 0.0
+    @test_throws DimensionMismatch error_ratio([1.0, 999.0], big.([1.0]), big.([0.0, 0.0]))
+    @test_throws DimensionMismatch error_ratio(Float64[], big.([1.0]), big.([0.0]))
+    @test_throws DimensionMismatch error_ratio([1.0], big.([1.0]), BigFloat[])
+    @test_throws DimensionMismatch error_ratio(ones(2, 2), big.(ones(4)), big.(ones(2, 2)))
+    x = [1.0, -2.0]; y = [3.0, 4.0]
+    @test abs_dot(x, y) == 11
+    @test abs_dot(x, y) isa BigFloat
+    A = [1.0 -2.0; -3.0 4.0]
+    @test abs_matvec(transpose(A), x) == [7.0, 10.0]
+end
+
+@testitem "concurrent calls finish before returning or throwing" setup = [TestUtils] begin
+    for fail_with_exception in (false, true)
+        calls = Threads.Atomic{Int}(0)
+        completed = Channel{Nothing}(1)
+        function call(out)
+            id = Threads.atomic_add!(calls, 1) + 1
+            if id == 2
+                fail_with_exception && error("test task failed")
+                out[1] = 1.0
+            elseif id == 3
+                # Keep one task active after the other has failed.
+                sleep(0.1)
+                put!(completed, nothing)
+            end
+            return out
+        end
+        try
+            if fail_with_exception
+                @test_throws CompositeException concurrent_results_match(
+                    call, () -> zeros(1), (); ntasks=2, repeats=1
+                )
+            else
+                @test !concurrent_results_match(call, () -> zeros(1), (); ntasks=2, repeats=1)
+            end
+            @test isready(completed)
+        finally
+            # Also join the delayed call if the regression check fails.
+            take!(completed)
+        end
+    end
+end
+
+@testitem "sizes" setup = [TestUtils] begin
+    using Random
+    @test sizes_upto(4, 2) == 0:24
+    s = random_sizes(Xoshiro(1), 5, 100, 200)
+    @test length(s) == 5 && issorted(s) && all(in(100:200), s)
+end
+
+@testitem "layout variants" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(2)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        x = randn(rng, T, 7)
+        expected = Dict("contiguous" => IB.UnitStride(), "stride 2" => IB.NonUnitStride(),
+                        "offset 1" => IB.UnitStride(), "reversed" => IB.NonUnitStride(),
+                        "generic" => IB.GenericLayout())
+        for (name, v) in vector_variants(x)
+            @test collect(v) == x
+            @test IB.layout(v) === expected[name]
+        end
+        A = randn(rng, T, 5, 3)
+        expected = Dict("contiguous" => IB.UnitStride(), "submatrix" => IB.UnitStride(),
+                        "row stride 2" => IB.NonUnitStride(), "generic" => IB.GenericLayout())
+        for (name, M) in matrix_variants(A)
+            @test collect(M) == A
+            @test IB.layout(M) === expected[name]
+        end
+    end
+    # The offset variant does not start where its parent does.
+    v = vector_variants(zeros(4))[3].second
+    @test pointer(v) == pointer(parent(v)) + sizeof(Float64)
+end
+
+@testitem "NaN and guarded buffers" setup = [TestUtils] begin
+    @test all(isnan, nan_filled(Float32, 3))
+    z = nan_filled(ComplexF64, 2, 2)
+    @test all(c -> isnan(real(c)) && isnan(imag(c)), z)
+    g = GuardedBuffer(10; offset=3)
+    ws = workspace_view(g)
+    @test length(ws) == 10
+    @test ws isa InnerBLAS.Workspace
+    @test guards_intact(g)
+    fill!(ws, 0x00)
+    @test guards_intact(g)
+    g.storage[g.first - 1] = 0x00
+    @test !guards_intact(g)
+    # Offsets 0:align-1 give every address residue.
+    for o in (0, 1, 63, 127)
+        @test UInt(pointer(workspace_view(GuardedBuffer(8; offset=o)))) % 128 == o
+    end
+    @test_throws ArgumentError GuardedBuffer(8; offset=128)
+end
+
+@testitem "bitwise comparison" setup = [TestUtils] begin
+    @test bits_equal(1.0, 1.0)
+    @test !bits_equal(0.0, -0.0)
+    @test !bits_equal(1.0, 1.0f0)
+    @test bits_equal(NaN, NaN)
+    @test !bits_equal(NaN, reinterpret(Float64, reinterpret(UInt64, NaN) | 1))
+    @test bits_equal([1.0 + 2im, -0.0im], [1.0 + 2im, -0.0im])
+    @test !bits_equal([1.0 + 2im, -0.0im], [1.0 + 2im, 0.0im])
+    @test !bits_equal([1.0, 2.0], [1.0, 2.0, 3.0])
+end
+
+@testitem "allocation check" setup = [TestUtils] begin
+    function sum_loop(x)
+        s = zero(eltype(x))
+        @inbounds for i in eachindex(x)
+            s += x[i]
+        end
+        return s
+    end
+    @test isempty(allocations(sum_loop, Vector{Float64}))
+    @test !isempty(allocations(n -> zeros(n), Int))
+end
+
+@testitem "concurrent calls" setup = [TestUtils] begin
+    x = collect(1.0:100.0)
+    call(out) = (out .= 2 .* x; out)
+    @test concurrent_results_match(call, () -> zeros(100), (x,))
+    # A call that writes a shared input is detected.
+    shared = zeros(3)
+    bad(out) = (shared[1] += 1; out)
+    @test !concurrent_results_match(bad, () -> zeros(1), (shared,); ntasks=2, repeats=1)
+end

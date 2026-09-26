@@ -1,0 +1,114 @@
+# Argument checks and quick paths of the entry points. These run before any
+# kernel, so they are tested independently of the kernels; NaN-filled operands
+# show that a quick path reads nothing it must not read.
+
+@testitem "argument checks" begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    x = randn(3)
+    @test_throws DimensionMismatch IB.dotc(x, randn(4))
+    @test_throws DimensionMismatch IB.dotu(x, randn(4))
+    @test_throws DimensionMismatch IB.dot(x, randn(4))
+    @test_throws DimensionMismatch IB.axpy!(1.0, x, randn(4))
+    A = randn(3, 2)
+    @test_throws DimensionMismatch IB.gemv!('N', 1.0, A, randn(3), 0.0, randn(3))
+    @test_throws DimensionMismatch IB.gemv!('T', 1.0, A, randn(2), 0.0, randn(2))
+    @test_throws DimensionMismatch IB.gemv!(1.0, transpose(A), randn(2), 0.0, randn(2))
+    @test_throws ArgumentError IB.gemv!('X', 1.0, A, randn(2), 0.0, randn(3))
+    Z = randn(ComplexF64, 3, 3)
+    @test_throws ArgumentError IB.gemv!(1.0, transpose(Z'), randn(ComplexF64, 3), 0.0,
+                                        randn(ComplexF64, 3))
+    # Offset axes: a view indexed by an IdentityUnitRange keeps the axes 2:3.
+    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    @test Base.has_offset_axes(v)
+    @test_throws ArgumentError IB.dotc(v, v)
+    @test_throws ArgumentError IB.nrm2(v)
+    @test_throws ArgumentError IB.axpy!(1.0, v, v)
+end
+
+@testitem "gemv! quick paths" setup = [TestUtils] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        # op(A) has no columns: y = β*y without reading A or x, also for trans = 'T'.
+        y = nan_filled(T, 3)
+        @test IB.gemv!('N', one(T), nan_filled(T, 3, 0), T[], zero(T), y) === y
+        @test all(iszero, y)
+        y = nan_filled(T, 3)
+        IB.gemv!('T', one(T), nan_filled(T, 0, 3), T[], zero(T), y)
+        @test all(iszero, y)
+        y0 = T[1, 2, 3]
+        y = copy(y0)
+        IB.gemv!('C', one(T), nan_filled(T, 0, 3), T[], T(2), y)
+        @test y == 2 .* y0
+        # α == 0: A and x are not read. The wrapper form gets a wrapper whose
+        # parent is NaN-filled; `transpose(transpose(A))` would be `A` itself.
+        for (form, β) in ((:char, zero(T)), (:wrapper, one(T)), (:char, T(3)))
+            y = copy(y0)
+            x = nan_filled(T, 4)
+            if form === :char
+                IB.gemv!('N', zero(T), nan_filled(T, 3, 4), x, β, y)
+            else
+                IB.gemv!(zero(T), transpose(nan_filled(T, 4, 3)), x, β, y)
+            end
+            @test y == β .* y0
+        end
+        # β == 1 leaves y unwritten, bit for bit.
+        y = T[-0.0, 1, NaN]
+        IB.gemv!('T', zero(T), nan_filled(T, 2, 3), nan_filled(T, 2), one(T), y)
+        @test bits_equal(y, T[-0.0, 1, NaN])
+        # β == 0 overwrites NaN without reading it.
+        y = nan_filled(T, 2)
+        IB.gemv!('N', zero(T), nan_filled(T, 2, 5), nan_filled(T, 5), zero(T), y)
+        @test all(iszero, y)
+        y = nan_filled(T, 5)
+        IB.gemv!(zero(T), nan_filled(T, 2, 5)', nan_filled(T, 2), zero(T), y)
+        @test all(iszero, y)
+        # Empty y: nothing is read or written.
+        y = T[]
+        @test IB.gemv!('N', one(T), nan_filled(T, 0, 3), nan_filled(T, 3), T(NaN), y) === y
+    end
+end
+
+@testitem "level 1 quick paths" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float32, ComplexF64)
+        @test IB.dotc(T[], T[]) === zero(T)
+        @test IB.dotu(T[], T[]) === zero(T)
+        @test IB.dot(T[], T[]) === zero(T)
+        @test IB.nrm2(T[]) === zero(real(T))
+        y = T[1, 2]
+        @test IB.axpy!(zero(T), nan_filled(T, 2), y) === y
+        @test y == T[1, 2]
+        @test IB.axpy!(one(T), T[], T[]) == T[]
+    end
+end
+
+@testitem "scale_output!" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    y = nan_filled(Float64, 4)
+    @test IB.scale_output!(y, 0.0) === y
+    @test all(iszero, y)
+    y = [1.0, -2.0]
+    IB.scale_output!(y, 3.0)
+    @test y == [3.0, -6.0]
+    y = [NaN, -0.0]
+    IB.scale_output!(y, 1.0)
+    @test bits_equal(y, [NaN, -0.0])
+    @test isempty(allocations(IB.scale_output!, Vector{Float64}, Float64))
+    @test isempty(allocations(IB.scale_output!, typeof(view(zeros(4), 1:2:3)), Float64))
+end
+
+@testitem "entry points allocate nothing" setup = [TestUtils] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    V = Vector{Float64}
+    M = Matrix{Float64}
+    @test isempty(allocations(IB.dotc, V, V))
+    @test isempty(allocations(IB.axpy!, Float64, V, V))
+    @test isempty(allocations(IB.nrm2, V))
+    @test isempty(allocations(IB.gemv!, Char, Float64, M, V, Float64, V))
+    @test isempty(allocations(IB.gemv!, Float64, Adjoint{Float64,M}, V, Float64, V))
+    C = Vector{ComplexF64}
+    @test isempty(allocations(IB.gemv!, Char, ComplexF64, Matrix{ComplexF64}, C, ComplexF64, C))
+end

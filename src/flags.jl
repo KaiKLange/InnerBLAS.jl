@@ -1,0 +1,98 @@
+"""
+    OpFlag
+
+The operation applied to a matrix operand: [`NoTrans`](@ref), [`Trans`](@ref)
+or [`ConjTrans`](@ref). The public entry points accept a BLAS character or a
+`LinearAlgebra` wrapper and convert it once to an `OpFlag`; the code below the
+entry point dispatches on the flag type, so no loop tests a flag.
+"""
+abstract type OpFlag end
+
+"""
+    NoTrans() <: OpFlag
+
+The matrix is used as stored: `op(A) = A`.
+"""
+struct NoTrans <: OpFlag end
+
+"""
+    Trans() <: OpFlag
+
+The matrix is used transposed: `op(A) = transpose(A)`.
+"""
+struct Trans <: OpFlag end
+
+"""
+    ConjTrans() <: OpFlag
+
+The matrix is used conjugated and transposed: `op(A) = adjoint(A)`. For a real
+element type this is the same as [`Trans`](@ref), and [`op_flag`](@ref) and
+[`unwrap_op`](@ref) return `Trans()` instead.
+"""
+struct ConjTrans <: OpFlag end
+
+"""
+    op_flag(c::AbstractChar, ::Type{T}) -> OpFlag
+
+Convert a BLAS character flag for a matrix with element type `T`: `'N'` gives
+`NoTrans()`, `'T'` gives `Trans()`, and `'C'` gives `ConjTrans()` for complex
+`T` and `Trans()` for real `T`. Lowercase letters are accepted, as in the
+reference BLAS. Any other character raises an `ArgumentError`.
+"""
+function op_flag(c::AbstractChar, ::Type{T}) where {T}
+    if c == 'N' || c == 'n'
+        return NoTrans()
+    elseif c == 'T' || c == 't'
+        return Trans()
+    elseif c == 'C' || c == 'c'
+        return T <: Real ? Trans() : ConjTrans()
+    end
+    throw(ArgumentError("transpose flag must be 'N', 'T' or 'C', got $(repr(c))"))
+end
+
+"""
+    unwrap_op(A::AbstractMatrix) -> (flag::OpFlag, parent::AbstractMatrix)
+
+Split a matrix operand given as a `LinearAlgebra` wrapper into the operation
+and the stored matrix: `transpose(P)` gives `(Trans(), P)`, `adjoint(P)` gives
+`(ConjTrans(), P)` for a complex `P` and `(Trans(), P)` for a real one, and any
+other matrix `A` gives `(NoTrans(), A)`.
+
+A wrapper around a vector, such as `transpose(x)` for a vector `x`, is a
+`1 × n` matrix without a stored matrix behind it; it is returned unchanged
+with `NoTrans()` and takes the generic path. A transpose of an adjoint, or an
+adjoint of a transpose, of a complex matrix is the conjugate without
+transposition, which BLAS does not provide; it raises an `ArgumentError`. For
+a real matrix the two wrappers cancel.
+"""
+unwrap_op(A::AbstractMatrix) = (NoTrans(), A)
+unwrap_op(A::Transpose{<:Any,<:AbstractMatrix}) = (Trans(), parent(A))
+function unwrap_op(A::Adjoint{T,<:AbstractMatrix}) where {T}
+    return T <: Real ? (Trans(), parent(A)) : (ConjTrans(), parent(A))
+end
+unwrap_op(A::Transpose{<:Any,<:Adjoint{<:Any,<:AbstractMatrix}}) = _unwrap_double(A)
+unwrap_op(A::Adjoint{<:Any,<:Transpose{<:Any,<:AbstractMatrix}}) = _unwrap_double(A)
+
+function _unwrap_double(A::AbstractMatrix{T}) where {T}
+    T <: Real && return (NoTrans(), parent(parent(A)))
+    throw(ArgumentError("conjugation without transposition is not supported; " *
+                        "pass the conjugated matrix instead"))
+end
+
+"""
+    op_size(flag::OpFlag, A::AbstractMatrix) -> (m, n)
+
+The size of `op(A)`, where `A` is the stored matrix.
+"""
+op_size(::NoTrans, A::AbstractMatrix) = size(A)
+op_size(::Union{Trans,ConjTrans}, A::AbstractMatrix) = reverse(size(A))
+
+"""
+    op_conj(flag::OpFlag, a)
+
+`conj(a)` for [`ConjTrans`](@ref), `a` otherwise: the conjugation that `op`
+applies to one element of the stored matrix.
+"""
+op_conj(::ConjTrans, a) = conj(a)
+op_conj(::Union{NoTrans,Trans}, a) = a
+

@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads
     runs-on: ${{ matrix.os }}
     # The operating systems are chosen for their instruction sets: the Linux
     # runner is x86-64 with AVX2 or AVX-512, and the macOS runner is Apple
@@ -28,10 +28,15 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
+        # With one thread the concurrency tests run their callers one after
+        # another; with four they run in parallel.
+        threads:
+          - 1
+          - 4
     env:
       # The kernels are single-threaded, and the reference BLAS is set to one
-      # thread in `test/runtests.jl`; these cover the driver process as well.
-      JULIA_NUM_THREADS: 1
+      # thread in `test/runtests.jl`; this covers the driver process as well.
+      JULIA_NUM_THREADS: ${{ matrix.threads }}
       OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v5
