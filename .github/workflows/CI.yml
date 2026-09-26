@@ -45,9 +45,12 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v2
       - uses: julia-actions/julia-buildpkg@v1
+      # Without code coverage, which nothing reads: coverage slows the tests
+      # and prevents the use of precompiled native code, which a test checks.
       - uses: julia-actions/julia-runtest@v1
         with:
           annotate: true
+          coverage: false
   harness:
     name: Harness smoke run - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

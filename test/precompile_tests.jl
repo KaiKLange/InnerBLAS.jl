@@ -21,8 +21,17 @@
         end
     end
     push!(lines, "print(join(compiled, '\\n'))")
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $(join(lines, '\n'))`
-    compiled = read(cmd, String)
-    @test compiled == ""
-    isempty(compiled) || println("calls that compiled:\n", compiled)
+    # Code coverage and disabled package images make Julia compile every call
+    # instead of using the native code in the package image; the fresh process
+    # inherits these options.
+    opts = Base.JLOptions()
+    if opts.code_coverage != 0 || opts.use_pkgimages == 0
+        @info "skipped: code coverage or disabled package images prevent native code caching"
+        @test_skip false
+    else
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $(join(lines, '\n'))`
+        compiled = read(cmd, String)
+        @test compiled == ""
+        isempty(compiled) || println("calls that compiled:\n", compiled)
+    end
 end
