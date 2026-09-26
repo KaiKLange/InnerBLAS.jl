@@ -8,6 +8,9 @@ using ReTestItems
 # count changes how floating-point reductions associate. The items run in this
 # process, so the setting here holds for all of them. The concurrency tests run
 # their callers in parallel only when Julia starts with more than one thread.
+# The accuracy tests log the largest ratio of error to bound per kernel and
+# element type; ReTestItems prints the logs of an item that fails, and every
+# item's logs with the environment variable RETESTITEMS_LOGS=eager.
 BLAS.set_num_threads(1)
 
 ReTestItems.runtests(InnerBLAS; nworkers=0)

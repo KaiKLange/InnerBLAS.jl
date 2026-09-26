@@ -1,7 +1,8 @@
 # Tests of `gemv!` with the Reference algorithm: accuracy in higher precision
 # for every transpose flag and both scalar forms, comparison with
-# LinearAlgebra.BLAS, β == 0 with a NaN-filled output, layouts, the wrapper
-# form, reproducibility, allocation and concurrent calls.
+# LinearAlgebra.BLAS, β == 0 with a NaN-filled output, large sizes,
+# exceptional values, layouts, the wrapper form, reproducibility, allocation
+# and concurrent calls.
 
 @testsetup module GemvCases
 using LinearAlgebra
@@ -26,6 +27,7 @@ end
     assert_fp_environment()
     rng = Xoshiro(60)
     alg = IB.Reference()
+    worst = WorstRatios()
     shapes = [[(m, n) for m in 0:3 for n in 0:3];
               collect(zip(random_sizes(rng, 3, 4, 40), random_sizes(rng, 3, 4, 40)))]
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
@@ -42,14 +44,82 @@ end
             D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
             μ = IB.underflow_weight(IB.gemv!, alg, T, α, m, n)
             bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
-            @test error_ratio(y, exact, bound) <= 1
+            @test record!(worst, (T, trans), error_ratio(y, exact, bound)) <= 1
             # The reference BLAS leaves y unscaled when op(A) has no columns;
             # the quick path is tested separately.
             if m > 0 && n > 0
                 ylib = iszero(β) ? zeros(T, m) : copy(y0)
                 library = BLAS.gemv!(trans, T(α), A, x, T(β), ylib)
-                @test error_ratio(y, to_reference(library), library_bound(S, D, n, T)) <= 1
+                ratio = error_ratio(y, to_reference(library), library_bound(S, D, n, T))
+                @test record!(worst, (T, trans, :BLAS), ratio) <= 1
             end
+        end
+    end
+    report(worst, "gemv!")
+end
+
+@testitem "gemv!: large sizes" setup = [TestUtils, GemvCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(65)
+    alg = IB.Reference()
+    worst = WorstRatios()
+    for (T, m, n) in ((Float32, 40, 50_000), (ComplexF32, 20, 20_000), (Float64, 20, 5_000),
+                      (ComplexF64, 10, 2_000))
+        for trans in ('N', 'C')
+            α, β = last(test_scalars(T))
+            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
+            x = randn(rng, T, n)
+            y0 = randn(rng, T, m)
+            D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
+            @test D * unit_roundoff(T) <= 1 / 10
+            y = IB.gemv!(trans, α, A, x, β, copy(y0))
+            exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
+                             to_reference(β), to_reference(y0))
+            S = abs(to_reference(α)) .* abs_matvec(op_matrix(trans, A), x) .+
+                abs(to_reference(β)) .* abs.(to_reference(y0))
+            μ = IB.underflow_weight(IB.gemv!, alg, T, α, m, n)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            @test record!(worst, (T, trans, m, n), error_ratio(y, exact, bound)) <= 1
+        end
+    end
+    report(worst, "gemv!, large sizes")
+end
+
+@testitem "gemv!: exceptional values" setup = [TestUtils, GemvCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(66)
+    # Compared with the reference kernel in higher precision and with the plain
+    # expression α*(op(A)*x) + β*y, summed term by term, which forms the same
+    # real products. With β == 0 the output holds NaN and is not read.
+    function plain(trans, α, A, x, β, y)
+        opA = op_matrix(trans, to_reference(A))
+        xr = to_reference(x)
+        s = [sum(opA[i, j] * xr[j] for j in eachindex(xr); init=zero(eltype(opA)))
+             for i in axes(opA, 1)]
+        return iszero(β) ? to_reference(α) .* s :
+               to_reference(α) .* s .+ to_reference(β) .* to_reference(y)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
+        A0 = trans == 'N' ? randn(rng, T, 4, 3) : randn(rng, T, 3, 4)
+        x0 = randn(rng, T, 3)
+        y0 = randn(rng, T, 4)
+        excA = exceptional_copies(A0)
+        excx = exceptional_copies(x0)
+        cases = [[(A0, x0, y0)]; [(A, x0, y0) for A in excA]; [(A0, x, y0) for x in excx];
+                 [(A0, x0, y) for y in exceptional_copies(y0)];
+                 [(A, x, y0) for (A, x) in zip(excA, Iterators.cycle(reverse(excx)))]]
+        for (α, β) in test_scalars(T), (A, x, y) in cases
+            iszero(β) && (y = nan_filled(T, 4))
+            computed = IB.gemv!(trans, α, A, x, β, copy(y))
+            yref = iszero(β) ? zeros(reference_type(T), 4) : to_reference(y)
+            reference = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
+                                 to_reference(β), yref)
+            @test classes_match(computed, reference)
+            @test classes_match(computed, plain(trans, α, A, x, β, y))
         end
     end
 end
@@ -82,6 +152,7 @@ end
 @testitem "gemv!: evaluation, layouts and wrapper form" setup = [TestUtils, GemvCases] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
+    assert_fp_environment()
     rng = Xoshiro(62)
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
         for (α, β) in test_scalars(T)
@@ -139,6 +210,7 @@ end
 @testitem "gemv!: allocation and concurrent calls" setup = [TestUtils] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
+    assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         M = Matrix{T}

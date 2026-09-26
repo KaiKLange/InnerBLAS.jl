@@ -6,6 +6,7 @@
     assert_fp_environment()
     rng = Xoshiro(40)
     alg = IB.Reference()
+    worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 3, 4, 300)], α in scalars
@@ -17,9 +18,58 @@
             D = IB.rounding_depth(IB.axpy!, alg, T, n)
             μ = IB.underflow_weight(IB.axpy!, alg, T, α, n)
             bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
-            @test error_ratio(y, exact, bound) <= 1
+            @test record!(worst, (T, typeof(α)), error_ratio(y, exact, bound)) <= 1
             library = BLAS.axpy!(T(α), x, copy(y0))
-            @test error_ratio(y, to_reference(library), library_bound(S, D, 1, T)) <= 1
+            ratio = error_ratio(y, to_reference(library), library_bound(S, D, 1, T))
+            @test record!(worst, (T, typeof(α), :BLAS), ratio) <= 1
+        end
+    end
+    report(worst, "axpy!")
+end
+
+@testitem "axpy!: large sizes" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(44)
+    alg = IB.Reference()
+    worst = WorstRatios()
+    for (T, α) in ((Float32, 0.7f0), (Float64, -1.9), (ComplexF32, ComplexF32(0.3, -1.1)),
+                   (ComplexF64, 0.5))
+        n = 100_000
+        x = randn(rng, T, n)
+        y0 = randn(rng, T, n)
+        y = IB.axpy!(α, x, copy(y0))
+        exact = IB.axpy!(to_reference(α), to_reference(x), to_reference(y0))
+        S = abs(to_reference(α)) .* abs.(to_reference(x)) .+ abs.(to_reference(y0))
+        D = IB.rounding_depth(IB.axpy!, alg, T, n)
+        μ = IB.underflow_weight(IB.axpy!, alg, T, α, n)
+        bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
+        @test record!(worst, (T, n), error_ratio(y, exact, bound)) <= 1
+    end
+    report(worst, "axpy!, large sizes")
+end
+
+@testitem "axpy!: exceptional values" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(45)
+    # Compared with the reference kernel in higher precision and with the
+    # plain expression α*x + y, which forms the same real products.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
+        x0 = randn(rng, T, 7)
+        y0 = randn(rng, T, 7)
+        xs = [[x0]; exceptional_copies(x0)]
+        ys = [[y0]; exceptional_copies(y0)]
+        for α in scalars, x in xs, y in ys
+            computed = IB.axpy!(α, x, copy(y))
+            αr = to_reference(α)
+            xr = to_reference(x)
+            yr = to_reference(y)
+            @test classes_match(computed, IB.axpy!(αr, xr, copy(yr)))
+            @test classes_match(computed, αr .* xr .+ yr)
         end
     end
 end
@@ -27,6 +77,7 @@ end
 @testitem "axpy!: evaluation and layouts" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
+    assert_fp_environment()
     rng = Xoshiro(41)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
@@ -57,6 +108,7 @@ end
 @testitem "axpy!: allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
+    assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         W = typeof(view(zeros(T, 4), 1:2:3))

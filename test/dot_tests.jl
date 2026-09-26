@@ -1,7 +1,7 @@
 # Tests of `dotc`, `dotu` and `dot` with the Reference algorithm: accuracy in
 # higher precision with the kernel's depth and underflow weight, comparison
-# with LinearAlgebra.BLAS, layouts, reproducibility, allocation and concurrent
-# calls.
+# with LinearAlgebra.BLAS, large sizes, exceptional values, layouts,
+# reproducibility, allocation and concurrent calls.
 
 @testitem "dot: accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random
@@ -9,6 +9,7 @@
     assert_fp_environment()
     rng = Xoshiro(30)
     alg = IB.Reference()
+    worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 4, 4, 400)]
             x = randn(rng, T, n)
@@ -20,10 +21,65 @@
                 D = IB.rounding_depth(f, alg, T, n)
                 μ = IB.underflow_weight(f, alg, T, n)
                 bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
-                @test error_ratio(computed, exact, bound) <= 1
+                ratio = error_ratio(computed, exact, bound)
+                @test record!(worst, (nameof(f), T), ratio) <= 1
                 library = f === IB.dotu && T <: Complex ? BLAS.dotu(x, y) : dot(x, y)
-                @test error_ratio(computed, to_reference(library),
-                                  library_bound(S, D, n, T)) <= 1
+                bound = library_bound(S, D, n, T)
+                ratio = error_ratio(computed, to_reference(library), bound)
+                @test record!(worst, (nameof(f), T, :BLAS), ratio) <= 1
+            end
+        end
+    end
+    report(worst, "dot")
+end
+
+@testitem "dot: large sizes" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(35)
+    alg = IB.Reference()
+    worst = WorstRatios()
+    for (T, n) in ((Float32, 200_000), (ComplexF32, 100_000), (Float64, 20_000),
+                   (ComplexF64, 10_000))
+        x = randn(rng, T, n)
+        y = randn(rng, T, n)
+        S = abs_dot(x, y)
+        for f in (IB.dotc, IB.dotu)
+            D = IB.rounding_depth(f, alg, T, n)
+            # The bound stays useful: D u <= 1/10.
+            @test D * unit_roundoff(T) <= 1 / 10
+            μ = IB.underflow_weight(f, alg, T, n)
+            bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
+            ratio = error_ratio(f(x, y), f(to_reference(x), to_reference(y)), bound)
+            @test record!(worst, (nameof(f), T, n), ratio) <= 1
+        end
+    end
+    report(worst, "dot, large sizes")
+end
+
+@testitem "dot: exceptional values" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(36)
+    # The class of each component is compared with the reference kernel in
+    # higher precision and with the plain sum of products, which forms the same
+    # real products in another order.
+    function plain(conjugate, x, y)
+        xr = to_reference(x)
+        yr = to_reference(y)
+        init = zero(eltype(xr)) * zero(eltype(yr))
+        return sum((conjugate ? conj(a) : a) * b for (a, b) in zip(xr, yr); init)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        x0 = randn(rng, T, 7)
+        y0 = randn(rng, T, 7)
+        for x in [[x0]; exceptional_copies(x0)], y in [[y0]; exceptional_copies(y0)]
+            for (f, conjugate) in ((IB.dotc, true), (IB.dotu, false))
+                computed = f(x, y)
+                @test classes_match([computed], [f(to_reference(x), to_reference(y))])
+                @test classes_match([computed], [plain(conjugate, x, y)])
             end
         end
     end
@@ -53,6 +109,7 @@ end
 @testitem "dot: evaluation, layouts and mixed types" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
+    assert_fp_environment()
     rng = Xoshiro(32)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         x = randn(rng, T, 13)
@@ -86,6 +143,7 @@ end
 @testitem "dot: allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
+    assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         W = typeof(view(zeros(T, 4), 1:2:3))

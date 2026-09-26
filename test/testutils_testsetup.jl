@@ -1,6 +1,7 @@
 # Utilities shared by the kernel tests: the floating-point environment check,
-# error bounds in higher precision, size grids, array layouts, NaN-filled and
-# guarded buffers, bitwise comparison, allocation checks and concurrent calls.
+# error bounds in higher precision, the report of the largest error ratios,
+# size grids, array layouts, NaN-filled and guarded buffers, exceptional values,
+# bitwise comparison, allocation checks and concurrent calls.
 # The bounds follow the implementation plan, section 3.1, and the theory,
 # chapters "Rounding-error analysis" and "Testing kernels".
 @testsetup module TestUtils
@@ -15,9 +16,11 @@ export assert_fp_environment
 export unit_roundoff, smallest_subnormal, reference_type, to_reference
 export gamma_bound, complex_factor, product_bound, library_depth, library_bound
 export error_ratio, abs_dot, abs_matvec
+export WorstRatios, record!, report
 export sizes_upto, random_sizes
 export GenericVector, GenericMatrix, vector_variants, matrix_variants
 export nan_value, nan_filled
+export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, allocations, concurrent_results_match
 
@@ -187,6 +190,44 @@ for example `transpose(A)`.
 """
 abs_matvec(opA::AbstractMatrix, x::AbstractVector) = abs.(to_reference(opA)) * abs.(to_reference(x))
 
+# Report of the largest error ratios.
+
+"""
+    WorstRatios()
+
+The largest ratio of error to bound seen for each key, such as a kernel and
+an element type. A depth or weight that is too loose shows as a small ratio,
+and one that is wrong as a ratio above 1.
+"""
+struct WorstRatios
+    ratios::Dict{Any,Float64}
+end
+WorstRatios() = WorstRatios(Dict{Any,Float64}())
+
+"""
+    record!(w::WorstRatios, key, ratio) -> ratio
+
+Record `ratio` under `key` and return it, so that a test can write
+`@test record!(w, key, error_ratio(...)) <= 1`.
+"""
+function record!(w::WorstRatios, key, ratio::Real)
+    w.ratios[key] = max(get(w.ratios, key, 0.0), Float64(ratio))
+    return ratio
+end
+
+"""
+    report(w::WorstRatios, title) -> String
+
+Log the recorded ratios, one line per key in sorted order, and return the
+text.
+"""
+function report(w::WorstRatios, title::AbstractString)
+    lines = sort!([string(k) * ": " * string(round(r; sigdigits=3)) for (k, r) in w.ratios])
+    text = join(lines, "\n")
+    @info "$title: largest ratio of error to bound\n$text"
+    return text
+end
+
 # Sizes.
 
 """
@@ -281,6 +322,62 @@ An array filled with `nan_value(T)`: an output that a kernel must not read, or
 an input that a quick path must not read.
 """
 nan_filled(::Type{T}, dims::Integer...) where {T} = fill(nan_value(T), dims...)
+
+"""
+    EXCEPTIONAL_VALUES
+
+`(Inf, -Inf, NaN)`, the values that the exceptional-value tests place in the
+operands.
+"""
+const EXCEPTIONAL_VALUES = (Inf, -Inf, NaN)
+
+"""
+    exceptional_copies(A) -> Vector
+
+Copies of the array `A`, each with one element replaced: every value of
+[`EXCEPTIONAL_VALUES`](@ref) at the first, middle and last linear index, in
+the real part and, for a complex `A`, in the imaginary part.
+"""
+function exceptional_copies(A::AbstractArray{T}) where {T}
+    copies = typeof(A)[]
+    isempty(A) && return copies
+    positions = unique((1, cld(length(A), 2), length(A)))
+    for v in EXCEPTIONAL_VALUES, p in positions, part in (T <: Complex ? (1, 2) : (1,))
+        C = copy(A)
+        C[p] = _replace_part(C[p], part, v)
+        push!(copies, C)
+    end
+    return copies
+end
+
+_replace_part(a::Real, _, v) = oftype(a, v)
+function _replace_part(a::Complex, part, v)
+    part == 1 && return complex(oftype(real(a), v), imag(a))
+    return complex(real(a), oftype(imag(a), v))
+end
+
+"""
+    value_class(a)
+
+`:nan`, `:posinf`, `:neginf` or `:finite` for a real `a`, and the pair of the
+classes of the real and imaginary parts for a complex `a`.
+"""
+value_class(a::Real) = isnan(a) ? :nan : isinf(a) ? (a > 0 ? :posinf : :neginf) : :finite
+value_class(a::Complex) = (value_class(real(a)), value_class(imag(a)))
+
+"""
+    classes_match(computed, reference) -> Bool
+
+Whether every element of `computed` has the class of the corresponding element
+of `reference`: NaN where the reference is NaN, `±Inf` with the same sign
+where the reference is `±Inf`, and finite where it is finite, for each real
+component. The finite entries of the tests are small enough that no order of
+evaluation overflows, so the class does not depend on the order.
+"""
+function classes_match(computed, reference)
+    size(computed) == size(reference) || return false
+    return all(value_class(c) == value_class(r) for (c, r) in zip(computed, reference))
+end
 
 const GUARD_BYTE = 0xa5
 

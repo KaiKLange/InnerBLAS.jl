@@ -8,6 +8,7 @@
     assert_fp_environment()
     rng = Xoshiro(50)
     alg = IB.Reference()
+    worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 4, 4, 400)]
             x = randn(rng, T, n)
@@ -18,16 +19,38 @@
             @test exact ≈ sqrt(sum(abs2, to_reference(x); init=zero(R)))
             D = IB.rounding_depth(IB.nrm2, alg, T, n)
             μ = IB.underflow_weight(IB.nrm2, alg, T, n)
-            @test error_ratio(r, exact, product_bound(exact, D, 1, μ, T)) <= 1
+            ratio = error_ratio(r, exact, product_bound(exact, D, 1, μ, T))
+            @test record!(worst, T, ratio) <= 1
             # OpenBLAS computes a scaled sum of squares whose order is unknown;
             # up to four roundings per component, then the square root and
             # the scaling, are allowed.
             m = T <: Complex ? 2n : n
             library = BLAS.nrm2(x)
             bound = (gamma_bound(D, T) + gamma_bound(4m + 2, T)) * exact
-            @test error_ratio(r, to_reference(library), bound) <= 1
+            ratio = error_ratio(r, to_reference(library), bound)
+            @test record!(worst, (T, :BLAS), ratio) <= 1
         end
     end
+    report(worst, "nrm2")
+end
+
+@testitem "nrm2: large sizes" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(52)
+    alg = IB.Reference()
+    worst = WorstRatios()
+    for (T, n) in ((Float32, 1_000_000), (ComplexF32, 500_000), (Float64, 100_000),
+                   (ComplexF64, 50_000))
+        x = randn(rng, T, n)
+        D = IB.rounding_depth(IB.nrm2, alg, T, n)
+        @test D * unit_roundoff(T) <= 1 / 10
+        exact = IB.nrm2(to_reference(x))
+        bound = product_bound(exact, D, 1, IB.underflow_weight(IB.nrm2, alg, T, n), T)
+        @test record!(worst, (T, n), error_ratio(IB.nrm2(x), exact, bound)) <= 1
+    end
+    report(worst, "nrm2, large sizes")
 end
 
 @testitem "nrm2: extreme magnitudes" setup = [TestUtils] begin
@@ -92,6 +115,7 @@ end
 @testitem "nrm2: layouts, allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
+    assert_fp_environment()
     rng = Xoshiro(51)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         x = randn(rng, T, 23)

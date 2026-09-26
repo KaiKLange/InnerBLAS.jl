@@ -165,3 +165,35 @@ end
     bad(out) = (shared[1] += 1; out)
     @test !concurrent_results_match(bad, () -> zeros(1), (shared,); ntasks=2, repeats=1)
 end
+
+@testitem "exceptional-value classes" setup = [TestUtils] begin
+    @test value_class(1.0) === :finite
+    @test value_class(-Inf32) === :neginf
+    @test value_class(Inf) === :posinf
+    @test value_class(NaN) === :nan
+    @test value_class(complex(Inf, NaN)) === (:posinf, :nan)
+    @test classes_match([1.0, Inf, NaN], big.([2.0, Inf, -NaN]))
+    @test !classes_match([Inf], [-Inf])
+    @test !classes_match([NaN], [Inf])
+    @test !classes_match([complex(1.0, Inf)], [complex(1.0, 2.0)])
+    @test !classes_match([1.0], [1.0, 2.0])
+    c = exceptional_copies([1.0, 2.0, 3.0])
+    @test length(c) == 9
+    @test count(v -> any(isnan, v), c) == 3
+    @test all(v -> count(!isfinite, v) == 1, c)
+    z = exceptional_copies(ComplexF32[1, 2])
+    @test length(z) == 12 && eltype(z) == Vector{ComplexF32}
+    @test any(v -> isinf(imag(v[2])) && isfinite(real(v[2])), z)
+    @test isempty(exceptional_copies(Float64[]))
+    @test length(exceptional_copies(ones(2, 3))) == 9
+end
+
+@testitem "report of error ratios" setup = [TestUtils] begin
+    w = WorstRatios()
+    @test record!(w, ("dot", Float64), 0.25) == 0.25
+    record!(w, ("dot", Float64), 0.125)
+    record!(w, ("dot", Float32), 0.5)
+    @test w.ratios[("dot", Float64)] == 0.25
+    text = report(w, "test")
+    @test occursin("Float32", text) && occursin("0.25", text)
+end
