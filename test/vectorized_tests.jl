@@ -184,6 +184,49 @@ end
     report(worst, "Vectorized asum")
 end
 
+@testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [TestUtils,
+                                                                       VectorizedCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(95)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.nrm2, 1),), T)
+        alg = IB.Vectorized{W,U}()
+        R = real(T)
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 3000)]
+            x = randn(rng, T, n)
+            # Some vectors hold components of every magnitude class, which take
+            # the lane-wise path: large, small, subnormal and medium.
+            if n >= 8 && isodd(n)
+                for (p, v) in zip(rand(rng, 1:n, 4), (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)), R(3)))
+                    x[p] = T(v)
+                end
+            end
+            r = IB.nrm2(x, alg)
+            exact = IB.nrm2(to_reference(x))
+            D = IB.rounding_depth(IB.nrm2, alg, T, n)
+            μ = IB.underflow_weight(IB.nrm2, alg, T, n)
+            @test record!(worst, (T, W, U),
+                          error_ratio(r, exact, product_bound(exact, D, 1, μ, T))) <= 1
+            for (_, xv) in vector_variants(x)
+                @test bits_equal(IB.nrm2(xv, alg), r)
+            end
+        end
+        # Uniform vectors of each magnitude class, long enough to use the
+        # vectors, and a norm near the overflow threshold.
+        n = 5 * U * W + 3
+        for v in (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)), sqrt(floatmin(R)), one(R))
+            x = fill(T(v), n)
+            exact = IB.nrm2(to_reference(x))
+            D = IB.rounding_depth(IB.nrm2, alg, T, n)
+            @test error_ratio(IB.nrm2(x, alg), exact, product_bound(exact, D, 1, 1, T)) <= 1
+        end
+        @test isinf(IB.nrm2(fill(T(floatmax(R)), n), alg))
+    end
+    report(worst, "Vectorized nrm2")
+end
+
 @testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{8,4}()
@@ -273,6 +316,12 @@ end
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
+            W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
+            loops = inspect_code(IB.vnrm2, (Val{W}, Val{U}, IB.UnitStride, Vector{T});
+                                 name="nrm2", outdir=dir)
+            # The loop with the lane-wise path encloses the loop of the path
+            # for medium lanes; both are counted by their vector loads.
+            @test main_loop_ok(loops, :vector_load, "nrm2", dir)
             # The kernels without arithmetic: vector loads and stores only.
             alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
             for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),

@@ -1,26 +1,31 @@
-# Tests of `nrm2` with the Reference algorithm. The bound is relative to the
-# exact norm `r`, `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`, with the depth and
-# weight of the kernel.
+# Tests of `nrm2` with the Reference algorithm and the default algorithm. The
+# bound is relative to the exact norm `r`, `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`,
+# with the depth and weight of the kernel.
 
 @testitem "nrm2: accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(50)
-    alg = IB.Reference()
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 4, 4, 400)]
+        dflt = IB.default_algorithm(IB.nrm2, zeros(T, 1))
+        W, U = typeof(dflt).parameters
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 4, 4, 400)]
             x = randn(rng, T, n)
-            r = IB.nrm2(x, alg)
-            @test r isa real(T)
             exact = IB.nrm2(to_reference(x))
             R = real(reference_type(T))
             @test exact ≈ sqrt(sum(abs2, to_reference(x); init=zero(R)))
-            D = IB.rounding_depth(IB.nrm2, alg, T, n)
-            μ = IB.underflow_weight(IB.nrm2, alg, T, n)
-            ratio = error_ratio(r, exact, product_bound(exact, D, 1, μ, T))
-            @test record!(worst, T, ratio) <= 1
+            for alg in (IB.Reference(), dflt)
+                r = IB.nrm2(x, alg)
+                @test r isa real(T)
+                D = IB.rounding_depth(IB.nrm2, alg, T, n)
+                μ = IB.underflow_weight(IB.nrm2, alg, T, n)
+                ratio = error_ratio(r, exact, product_bound(exact, D, 1, μ, T))
+                @test record!(worst, (T, nameof(typeof(alg))), ratio) <= 1
+            end
+            r = IB.nrm2(x)
+            D = IB.rounding_depth(IB.nrm2, dflt, T, n)
             # OpenBLAS computes a scaled sum of squares whose order is unknown.
             # The library depth D' = 4m + 2, four roundings per real component
             # and then the square root and the scaling, is the assumption that
@@ -41,16 +46,18 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(52)
-    alg = IB.Reference()
     worst = WorstRatios()
     for (T, n) in ((Float32, 1_000_000), (ComplexF32, 500_000), (Float64, 100_000),
                    (ComplexF64, 50_000))
         x = randn(rng, T, n)
-        D = IB.rounding_depth(IB.nrm2, alg, T, n)
-        @test D * unit_roundoff(T) <= 1 / 10
         exact = IB.nrm2(to_reference(x))
-        bound = product_bound(exact, D, 1, IB.underflow_weight(IB.nrm2, alg, T, n), T)
-        @test record!(worst, (T, n), error_ratio(IB.nrm2(x), exact, bound)) <= 1
+        for alg in (IB.Reference(), IB.default_algorithm(IB.nrm2, x))
+            D = IB.rounding_depth(IB.nrm2, alg, T, n)
+            @test D * unit_roundoff(T) <= 1 / 10
+            bound = product_bound(exact, D, 1, IB.underflow_weight(IB.nrm2, alg, T, n), T)
+            @test record!(worst, (T, n, nameof(typeof(alg))),
+                          error_ratio(IB.nrm2(x, alg), exact, bound)) <= 1
+        end
     end
     report(worst, "nrm2, large sizes")
 end
@@ -58,8 +65,8 @@ end
 @testitem "nrm2: extreme magnitudes" setup = [TestUtils] begin
     const IB = InnerBLAS
     assert_fp_environment()
-    alg = IB.Reference()
-    for R in (Float32, Float64)
+    for R in (Float32, Float64), alg in (IB.Reference(), IB.Vectorized{2,1}(),
+                                         IB.Vectorized{2,3}())
         η = nextfloat(zero(R))
         big_ = floatmax(R) / 4
         tiny = floatmin(R)
@@ -93,8 +100,8 @@ end
             # The result is finite and nonzero when the rounded norm is.
             iszero(rounded) || @test isfinite(r) && !iszero(r)
         end
-        @test IB.nrm2([R(3), R(4)]) === R(5)
-        @test IB.nrm2([η, η]) === η
+        @test IB.nrm2([R(3), R(4)], alg) === R(5)
+        @test IB.nrm2([η, η], alg) === η
     end
 end
 
@@ -105,8 +112,10 @@ end
     # 64 exceed floatmax(Float16), and 2^24 squares of 2^104 exceed floatmax
     # of Float32.
     @test IB.nrm2(fill(Float16(8), 1024)) === Float16(256)
-    @test IB.nrm2(fill(2.0f0^52, 2^24)) === 2.0f0^64
-    @test IB.nrm2(fill(complex(2.0f0^52, 2.0f0^52), 2^23)) === 2.0f0^64
+    for alg in (IB.Reference(), IB.Vectorized{16,1}(), IB.Vectorized{4,2}())
+        @test IB.nrm2(fill(2.0f0^52, 2^24), alg) === 2.0f0^64
+        @test IB.nrm2(fill(complex(2.0f0^52, 2.0f0^52), 2^23), alg) === 2.0f0^64
+    end
     # The small accumulator of Float16 would overflow after about 64 squares.
     for (v, n) in ((Float16(2^-8), 1000), (Float16(8), 1500), (Float16(100), 50))
         x = fill(v, n)
@@ -155,9 +164,14 @@ end
                               ([big_, R(-Inf)], R(Inf)), ([R(NaN), one(R)], R(NaN)),
                               ([R(Inf), R(NaN)], R(NaN)), ([R(NaN), R(Inf)], R(NaN)),
                               ([η, R(NaN)], R(NaN)), ([big_, R(NaN), η], R(NaN)))
-            @test isequal(IB.nrm2(x), expected)
-            @test isequal(IB.nrm2(complex.(x, zero(R))), expected)
-            @test isequal(IB.nrm2(complex.(zero(R), x)), expected)
+            # Padded with ones, so that the exceptional values fall in vector
+            # lanes of the Vectorized kernels.
+            padded = [ones(R, 9); x; ones(R, 20)]
+            for alg in (IB.Reference(), IB.Vectorized{2,1}(), IB.Vectorized{4,3}()), v in (x, padded)
+                @test isequal(IB.nrm2(v, alg), expected)
+                @test isequal(IB.nrm2(complex.(v, zero(R)), alg), expected)
+                @test isequal(IB.nrm2(complex.(zero(R), v), alg), expected)
+            end
         end
     end
 end
@@ -196,6 +210,17 @@ end
     @test IB.rounding_depth(IB.nrm2, alg, Float64, 10) == 15
     @test IB.rounding_depth(IB.nrm2, alg, ComplexF64, 10) == 25
     @test IB.underflow_weight(IB.nrm2, alg, Float64, 10) == 1
-    @test_throws ArgumentError IB.nrm2(Float64[], IB.Vectorized{2,1}())
-    @test_throws ArgumentError IB.nrm2([3.0, 4.0], IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.nrm2(Float16[], IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.nrm2(big.([3.0, 4.0]), IB.Vectorized{2,1}())
+    # Lane constants of the default kernels: 16 lanes of Float32 give c = 5.
+    @test IB.nrm2_lane_threshold(Float32, 16) == 2.0f0^122
+    @test IB.nrm2_lane_block(Float32, 16) == 2^16
+    @test IB.nrm2_lane_moves(Float32, 16, 2^20) == 4
+    @test IB.nrm2_lane_moves(Float64, 8, 10^9) == 0
+    # 1000 real components in 8 lanes: 125 squares per lane, no moves, no
+    # accumulator tree, 3 levels of lane tree, 8 + 3 scalar steps and 5 for the
+    # combination.
+    @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 1000) == 125 + 3 + 8 + 3 + 5
+    @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 0) == 0
+    @test IB.underflow_weight(IB.nrm2, IB.Vectorized{8,1}(), Float64, 10) == 1
 end

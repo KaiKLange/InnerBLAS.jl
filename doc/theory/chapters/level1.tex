@@ -373,6 +373,19 @@ For complex vectors, $\abs{x_i}^2 =
 (\re x_i)^2 + (\im x_i)^2$ gives $2n$ real terms. A NaN entry gives a NaN
 result, and an infinite entry without NaN gives $+\infty$, as in LAPACK 3.10.
 
+\paragraph{Vectorized evaluation.} Each vector lane keeps its own three
+accumulators. A vector whose lanes are all medium updates only
+$a_{\mathrm{med}}$; otherwise each lane selects its entry or zero for every
+accumulator before the scaling, so the other accumulators add exact zeros.
+The moves are checked once per block of vectors, with a lane threshold
+$h_L = 2^{e_{\max} - c}$, $2^c \ge 2L$ for $L$ lanes, so that the sum of the
+lanes stays below $h$. A move also scales the selected accumulator or zero.
+A compiler may evaluate a rare branch for every lane and select the result, and
+scaling an unselected small $a_{\mathrm{med}}$ by $s_{\mathrm{big}}^2$ would
+give a subnormal product, which x86 processors handle in microcode at a cost
+of about a hundred cycles (\cref{sec:reproducibility-cost}). The lane trees
+and the moves add their roundings to $D$ as in \cref{sec:level1-reductions}.
+
 \section{Plane rotations}
 
 For real $a$ and $b$, not both zero, the plane rotation

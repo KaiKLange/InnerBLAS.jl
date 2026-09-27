@@ -23,8 +23,8 @@ The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
 `nrm2`, `copy!`, `swap!`, `fill!`, `scal!` and `gemv!`. Each has a reference
 implementation with a fixed evaluation order. Tests compare results with
 higher-precision references using stated error bounds, and with
-`LinearAlgebra.BLAS`. Level 1 kernels other than `nrm2` also have SIMD.jl
-implementations, used by default when all arrays have the same element type
+`LinearAlgebra.BLAS`. The level 1 kernels also have SIMD.jl implementations,
+used by default when all arrays have the same element type
 among `Float32`, `Float64`, `ComplexF32` and `ComplexF64`.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS

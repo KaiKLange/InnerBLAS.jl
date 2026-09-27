@@ -9,9 +9,9 @@ Section 4 describes the work that follows `gemm`.
 The package provides reference implementations of the stage 0 kernels, with
 rounding-depth functions, underflow weights and tests. The level 1 operations
 `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`, `dotc`, `dotu`,
-`asum` and `iamax` also have `Vectorized` implementations. These are the default
-when all arrays have the same element type among the four BLAS types. `nrm2`
-and `gemv!` use their reference implementations.
+`asum`, `iamax` and `nrm2` also have `Vectorized` implementations. These are the
+default when all arrays have the same element type among the four BLAS types.
+`gemv!` uses its reference implementation.
 
 The harness provides machine calibration, level 1, level 2 and composed
 suites, InnerBLAS and OpenBLAS backends, concurrent callers, measurement
@@ -1000,7 +1000,9 @@ complex `dot` with 64-byte vectors. For an elementwise kernel, whose `U`
 does not change the results, it sets the vector width: the complex `axpby!`,
 whose vector needs the split parts of `x` and `y` and four broadcasts, takes
 512 bytes at 64 and defaults to 32-byte vectors (`narrow_width`); every other
-kernel fits at 64. The kernels whose loops store to an array, `copy!`, `swap!`,
+kernel fits at 64. `nrm2` keeps three accumulators per vector, one per
+magnitude class, so its default is `U = 1`, with 32-byte vectors for complex
+types, whose vectors hold `2W` components. The kernels whose loops store to an array, `copy!`, `swap!`,
 `fill!`, `scal!`, `axpy!` and `axpby!`, pass the addresses of their unit-stride
 arrays in registers (`Contiguous`), so that the compiler does not reload them
 after each store; the reductions only load, and index their arrays directly.

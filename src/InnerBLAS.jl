@@ -66,6 +66,7 @@ include("level1/dot_vectorized.jl")
 include("level1/copy_vectorized.jl")
 include("level1/axpby_vectorized.jl")
 include("level1/asum_vectorized.jl")
+include("level1/nrm2_vectorized.jl")
 
 include("precompile.jl")
 

@@ -12,12 +12,12 @@ squares loses terms. A NaN entry gives NaN; otherwise an infinite entry gives
 `Inf`.
 
 Returns zero for an empty vector without reading it. Raises an
-`ArgumentError` for arrays with offset axes or `alg = Vectorized{W,U}()`.
-The default algorithm is [`Reference`](@ref).
+`ArgumentError` for arrays with offset axes. `alg` defaults to
+[`default_algorithm(nrm2, x)`](@ref default_algorithm).
 """
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     check_one_based(:nrm2, x)
-    alg isa Vectorized && throw(ArgumentError("nrm2: Vectorized is not supported"))
+    alg isa Vectorized && check_vectorized(:nrm2, x)
     isempty(x) && return zero(nrm2_result_type(x))
     return nrm2_kernel(alg, layout(x), x)
 end
