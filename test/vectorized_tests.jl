@@ -233,49 +233,57 @@ end
         @test isempty(allocations(IB.axpy!, real(T), S, S))
     end
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
-    # scalar arithmetic, and no register spills.
+    # scalar arithmetic, and no register spills. The main loop is the
+    # innermost loop with the most instructions of the kind `key`. A failure
+    # prints the loop with the CPU name, so that the listing of a CI runner
+    # can be read from its log.
+    function main_loop_ok(loops, key, name, dir)
+        main = argmax(l -> getproperty(l, key), loops)
+        ok = getproperty(main, key) > 0 && main.scalar_fp == 0 && main.stack == 0
+        if !ok
+            listing = split(read(joinpath(dir, "$name.s"), String), '\n')
+            println("$name on $(Sys.CPU_NAME): $main\n", join(listing[main.lines], '\n'))
+        end
+        return ok
+    end
     mktempdir() do dir
         for T in (Float64, ComplexF64)
             flag = T <: Complex ? IB.ConjTrans : IB.Trans
             W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
             loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
                                            Vector{T}); name="dot", outdir=dir)
-            main = argmax(l -> l.vector_fma, loops)
-            @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+            @test main_loop_ok(loops, :vector_fma, "dot", dir)
             alg = IB.default_algorithm(IB.axpy!, zeros(T, 1), zeros(T, 1))
             loops = inspect_code(IB.axpy_kernel!, (typeof(alg), IB.UnitStride, T, Vector{T},
                                                    Vector{T}); name="axpy", outdir=dir)
-            main = argmax(l -> l.vector_fma, loops)
-            @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+            @test main_loop_ok(loops, :vector_fma, "axpy", dir)
             # The reductions asum and iamax: vector loads, no scalar arithmetic.
             for (f, g) in ((IB.asum, IB.vasum), (IB.iamax, IB.viamax))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
-                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T});
-                                     name=string(nameof(f)), outdir=dir)
-                main = argmax(l -> l.vector_load, loops)
-                @test main.vector_load > 0 && main.scalar_fp == 0 && main.stack == 0
+                name = string(nameof(f))
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}); name,
+                                     outdir=dir)
+                @test main_loop_ok(loops, :vector_load, name, dir)
             end
             # The kernels without arithmetic: vector loads and stores only.
             alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
             for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),
                               (IB.swap_kernel!, (Vector{T}, Vector{T})),
                               (IB.fill_kernel!, (T, Vector{T})))
-                loops = inspect_code(f, (typeof(alg), IB.UnitStride, args...);
-                                     name=string(nameof(f)), outdir=dir)
-                main = argmax(l -> l.vector_store, loops)
-                @test main.vector_store > 0 && main.scalar_fp == 0 && main.stack == 0
+                name = string(nameof(f))
+                loops = inspect_code(f, (typeof(alg), IB.UnitStride, args...); name,
+                                     outdir=dir)
+                @test main_loop_ok(loops, :vector_store, name, dir)
             end
             for α in (real(T)(0.5), T(0.5))
                 loops = inspect_code(IB.scal_kernel!, (typeof(alg), IB.UnitStride, typeof(α),
                                                        Vector{T}); name="scal", outdir=dir)
-                main = argmax(l -> l.vector_store, loops)
-                @test main.vector_store > 0 && main.scalar_fp == 0 && main.stack == 0
+                @test main_loop_ok(loops, :vector_store, "scal", dir)
                 for β in (real(T)(0.5), T(0.5))
                     loops = inspect_code(IB.axpby_kernel!,
                                          (typeof(alg), IB.UnitStride, typeof(α), Vector{T},
                                           typeof(β), Vector{T}); name="axpby", outdir=dir)
-                    main = argmax(l -> l.vector_fma, loops)
-                    @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+                    @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end
             end
         end
