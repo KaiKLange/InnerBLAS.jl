@@ -187,6 +187,10 @@ end
     @test IB.nrm2_constants(Float16) == Float16.((2.0^-7, 2.0^6, 2.0^12, 2.0^-13))
     @test IB.nrm2_constants(Float64) == (2.0^-511, 2.0^486, 2.0^537, 2.0^-538)
     @test IB.nrm2_constants(Float32) == (2.0f0^-63, 2.0f0^52, 2.0f0^75, 2.0f0^-76)
+    # Components between two checks for moves.
+    @test IB.nrm2_block(Float16) == 2
+    @test IB.nrm2_block(Float32) == 2^21
+    @test IB.nrm2_block(Float64) == 2^49
     alg = IB.Reference()
     @test IB.rounding_depth(IB.nrm2, alg, Float64, 0) == 0
     @test IB.rounding_depth(IB.nrm2, alg, Float64, 10) == 15

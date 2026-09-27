@@ -17,14 +17,23 @@
 # component gives NaN; otherwise an infinite component gives Inf.
 #
 # A square added to `a_med` is at most `t_big²`. The accumulator can overflow
-# on long vectors, especially with Float16 or Float32. When `a_med` exceeds
-# `h = 2^e_max`, about half of `floatmax`, it is
-# moved to `a_big` by `fma(a_med * s_big, s_big, a_big)` and restarts at zero;
-# when `a_sml` exceeds `h`, it is moved to `a_med` by
-# `fma(a_sml * s_sml⁻¹, s_sml⁻¹, a_med)`. The scalings are exact, because the
-# moved values are at least `h` and their scaled values are normal
+# on long vectors, especially with Float16 or Float32. The components are
+# processed in blocks of `nrm2_block(R)`, and after each block, when `a_sml`
+# exceeds `h = 2^e_max`, about half of `floatmax`, it is moved to `a_med` by
+# `fma(a_sml * s_sml⁻¹, s_sml⁻¹, a_med)` and restarts at zero; then, when
+# `a_med` exceeds `h`, it is moved to `a_big` by
+# `fma(a_med * s_big, s_big, a_big)` and restarts at zero. A block is short
+# enough that neither accumulator overflows within it. The scalings are exact,
+# because the moved values are at least `h` and their scaled values are normal
 # (`nrm2_constants` checks this). `a_big` needs no move: it overflows only if
 # the norm exceeds `floatmax`.
+#
+# The moves are checked once per block, not once per component. A check inside
+# the component loop is compiled without a branch: the move is computed for
+# every component and selected, and for small `a_med` the product
+# `a_med * s_big * s_big` is subnormal. x86 processors handle a subnormal
+# result in microcode, about a hundred cycles, which made every component that
+# slow.
 #
 # Rounding depth. With m real components (m = n for a real and 2n for a
 # complex type), `D = m + 5 + t` bounds the relative error as `γ(D) r`, where
@@ -51,27 +60,32 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
     h = nrm2_move_threshold(R)
     ssml_inv = inv(ssml)
+    # Elements per block; a complex element has two components.
+    b = max(nrm2_block(R) ÷ (eltype(x) <: Complex ? 2 : 1), 1)
     asml = amed = abig = zero(R)
-    @inbounds for i in eachindex(x)
-        for a in real_components(x[i])
-            ax = abs(convert(R, a))
-            if ax > tbig
-                v = ax * sbig
-                abig = fma(v, v, abig)
-            elseif ax < tsml
-                v = ax * ssml
-                asml = fma(v, v, asml)
-                if asml > h
-                    amed = fma(asml * ssml_inv, ssml_inv, amed)
-                    asml = zero(R)
+    n = lastindex(x)
+    for j in firstindex(x):b:n
+        @inbounds for i in j:min(j + b - 1, n)
+            for a in real_components(x[i])
+                ax = abs(convert(R, a))
+                if ax > tbig
+                    v = ax * sbig
+                    abig = fma(v, v, abig)
+                elseif ax < tsml
+                    v = ax * ssml
+                    asml = fma(v, v, asml)
+                else
+                    amed = fma(ax, ax, amed)
                 end
-            else
-                amed = fma(ax, ax, amed)
             end
-            if amed > h
-                abig = fma(amed * sbig, sbig, abig)
-                amed = zero(R)
-            end
+        end
+        if asml > h
+            amed = fma(asml * ssml_inv, ssml_inv, amed)
+            asml = zero(R)
+        end
+        if amed > h
+            abig = fma(amed * sbig, sbig, abig)
+            amed = zero(R)
         end
     end
     return nrm2_combine(asml, amed, abig, ssml, sbig)
@@ -112,6 +126,25 @@ end
 `h = 2^e_max`: an accumulator above `h` is moved to the next scaled one.
 """
 nrm2_move_threshold(::Type{R}) where {R<:AbstractFloat} = ldexp(one(R), exponent(floatmax(R)))
+
+"""
+    nrm2_block(R) -> Int
+
+The number of real components between two checks for moves: the largest power
+of two `B` with `B * t_big² <= h / 4`, `B * (t_sml * s_sml)² <= h / 4` and
+`B <= 2^(p-2)` for the precision `p` of `R`. Within a block, the exact sum of
+an accumulator that starts at most at `h` stays below `1.25 h`, and the
+rounding of `B` additions raises it by a factor below `(1 + u)^B < e^(1/4)`,
+so it stays below `1.65 h < floatmax`. For Float64, `B = 2^49`; for Float16,
+`B = 2`.
+"""
+function nrm2_block(::Type{R}) where {R<:AbstractFloat}
+    tsml, tbig, ssml, _ = nrm2_constants(R)
+    e = exponent(nrm2_move_threshold(R)) - 2
+    k = min(e - 2 * exponent(tbig), e - 2 * exponent(tsml * ssml), precision(R) - 2, 62)
+    k >= 0 || error("nrm2: the exponent range of $R is too narrow")
+    return 1 << k
+end
 
 """
     nrm2_moves(R, m) -> Int
