@@ -48,13 +48,22 @@ commits, and do not commit when a check fails.
 - A choice that changes floating-point association, such as a block edge, an
   unroll width or an accumulator count, is a stated input. For fixed inputs and
   parameters and floating-point environment, a kernel returns bitwise identical
-  results on every call, except that the sign and payload of an arithmetic NaN
-  are unspecified.
-- Default parameters do not depend on the machine. The default vector width is
-  fixed in bytes, the same on every target: 64 (`DEFAULT_VECTOR_BYTES`), or 32
+  results on every call and on every machine, except that the sign and payload
+  of an arithmetic NaN are unspecified.
+- Speed is not given up for bitwise identical results across machines. A
+  default parameter may depend on the target when measurements show a clear
+  gain there; the values for each target come from committed records, and an
+  unmeasured target uses a documented fallback. The target is a property of
+  the compiled code, never a mutable setting or an environment variable. A
+  function returns the parameters that a call uses, records store them, and
+  passing the same parameters explicitly gives the same bits on every machine,
+  because LLVM splits wide vectors into the hardware's without changing any
+  lane's arithmetic. A default chosen at compile time relies on Julia refusing
+  a package image compiled for another target; confirm this before the first
+  target-dependent default. Current defaults are the same on every target:
+  the vector width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32
   (`narrow_width`) for a kernel whose operands and scalar broadcasts of one
-  vector exceed the register budget of 384 bytes at 64, and LLVM splits it
-  into the hardware's vectors; no kernel detects the instruction set.
+  vector exceed the register budget of 384 bytes at 64.
 - Kernels mutate their output in place and follow BLAS conventions: products
   take `alpha` and `beta`, and `beta == 0` overwrites the output without reading
   it, so NaN or uninitialized values in the output do not propagate.

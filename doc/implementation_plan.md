@@ -919,15 +919,17 @@ like the other parameters. When the caller omits the algorithm,
 `default_algorithm` uses a width fixed in bytes, the same on every target:
 `default_width(T) = DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))` with
 `DEFAULT_VECTOR_BYTES = 64`, so `W = 8` for Float64 and 16 for Float32. The
-default parameters therefore give the same order of operations and the same
-results on every machine, no instruction set is detected, and no width is
-baked into a package image that another machine could reuse. The caller can
+current defaults therefore give the same order of operations and the same
+results on every machine, and no instruction set is detected. The caller can
 pass any `W` explicitly, and the harness records the value used. On 128-bit
 NEON a 64-byte vector occupies four registers and on AVX2 two, so a kernel
 design counts registers at the native width; where the stage 2 measurements
-show that a kernel needs a narrower default, its default is again a fixed
-number of bytes, not a property of the host. All code below an entry point is
-compiled for its `W`. As a result, every width can be
+show that a kernel needs a narrower default everywhere, its default is again
+a fixed number of bytes. Identical results across machines do not outrank
+speed: where measurements show that a target needs a different default, that
+target gets its own default (section 5), and the same bits on another machine
+remain available by passing the parameters explicitly. All code below an
+entry point is compiled for its `W`. As a result, every width can be
 compiled and tested on any machine: SIMD.jl emits LLVM vector operations, and
 LLVM splits a `Vec{8,Float64}` into the vectors the hardware has without
 changing any lane's arithmetic or an explicit shuffle tree, so the AVX-512 code
@@ -960,9 +962,10 @@ In order, simplest first:
    sizes held in L1, where a kernel needs `r × L` chains, `r` the FMA rate the
    loads allow (section 1.2): about six vector accumulators on the M1 if three
    vector loads issue per cycle. The default count follows the register rule
-   below, not the calibration, so that it does not depend on the machine; the
-   calibration shows how far a default lies from the chain count a machine
-   needs. More accumulators add registers and a longer remainder and change
+   below, not the calibration of the machine that runs it; the calibration
+   shows how far a default lies from the chain count a machine needs, and a
+   target whose measurements show a clear gain from another count gets its own
+   default (section 5). More accumulators add registers and a longer remainder and change
    the bits without adding speed. The reduction order is fixed by the
    accumulator count and unroll width, which are parameters.
 4. `asum` and `iamax`. For complex types BLAS defines both with `|re| + |im|`
@@ -1255,9 +1258,18 @@ in the docstring of the kernel concerned.
   scalar broadcasts of one vector exceed the register budget at 64, the
   complex `axpby!` (section 3.4). LLVM splits the vectors into the hardware's
   (section 3.3). A width detected at run time would make every call dispatch on a
-  run-time value, and one detected at compile time could be reused from a
-  package image compiled for another instruction set. Recorded in CLAUDE.md
-  and in the docstrings of `DEFAULT_VECTOR_BYTES` and `default_width`.
+  run-time value. Recorded in CLAUDE.md and in the docstrings of
+  `DEFAULT_VECTOR_BYTES` and `default_width`.
+- **Defaults per target (stage 2): settled.** Bitwise identical results across
+  machines are not bought with speed. A default parameter may depend on the
+  target when measurements show a clear gain there, with the values from
+  committed records and a documented fallback for unmeasured targets. The
+  target is a property of the compiled code, not a mutable setting or an
+  environment variable. A function returns the parameters that a call uses,
+  records store them, and passing them explicitly gives the same bits on every
+  machine. A default chosen at compile time relies on Julia refusing a package
+  image compiled for another target; this is confirmed before the first
+  target-dependent default. Recorded in CLAUDE.md.
 - **`scal!` with `alpha == 0` (stage 2): settled.** `x` is set to zero
   without being read, by the rule for `beta == 0`, although the reference
   BLAS multiplies. Recorded in the docstring of `scal!`.
