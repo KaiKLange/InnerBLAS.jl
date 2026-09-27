@@ -31,7 +31,7 @@ public Algorithm, Reference, Vectorized, default_algorithm
 public NoTrans, Trans, ConjTrans
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!
-public copy!, swap!, fill!, scal!, axpby!
+public copy!, swap!, fill!, scal!, axpby!, asum, iamax
 
 include("algorithms.jl")
 include("arithmetic.jl")
@@ -48,6 +48,7 @@ include("level1/nrm2.jl")
 include("level1/copy.jl")
 include("level1/scal.jl")
 include("level1/axpby.jl")
+include("level1/asum.jl")
 include("level2/gemv.jl")
 
 include("reference/dot.jl")
@@ -56,12 +57,14 @@ include("reference/nrm2.jl")
 include("reference/copy.jl")
 include("reference/scal.jl")
 include("reference/axpby.jl")
+include("reference/asum.jl")
 include("reference/gemv.jl")
 
 include("level1/axpy_vectorized.jl")
 include("level1/dot_vectorized.jl")
 include("level1/copy_vectorized.jl")
 include("level1/axpby_vectorized.jl")
+include("level1/asum_vectorized.jl")
 
 include("precompile.jl")
 

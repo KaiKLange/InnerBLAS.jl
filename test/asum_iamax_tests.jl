@@ -1,0 +1,166 @@
+# Tests of `asum` and `iamax` with the Reference algorithm and the default
+# algorithm. `iamax` is exact, so every result is compared exactly.
+
+@testitem "asum: accuracy" setup = [TestUtils] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(100)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        dflt = IB.default_algorithm(IB.asum, zeros(T, 1))
+        W, U = typeof(dflt).parameters
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 4, 200, 5000)]
+            x = randn(rng, T, n)
+            exact = IB.asum(to_reference(x))
+            for alg in (IB.Reference(), dflt)
+                s = IB.asum(x, alg)
+                @test s isa real(T)
+                D = IB.rounding_depth(IB.asum, alg, T, n)
+                μ = IB.underflow_weight(IB.asum, alg, T, n)
+                bound = product_bound(exact, D, 1, μ, T)
+                @test record!(worst, (T, nameof(typeof(alg))), error_ratio(s, exact, bound)) <= 1
+            end
+            library = BLAS.asum(x)
+            D = IB.rounding_depth(IB.asum, dflt, T, n)
+            ratio = error_ratio(IB.asum(x), to_reference(library), library_bound(exact, D, n, T))
+            @test record!(worst, (T, :BLAS), ratio) <= 1
+        end
+    end
+    report(worst, "asum")
+end
+
+@testitem "asum: layouts, exceptional values and generic types" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(101)
+    for T in (Float32, ComplexF64)
+        x = randn(rng, T, 57)
+        for alg in (IB.Reference(), IB.default_algorithm(IB.asum, x))
+            s = IB.asum(x, alg)
+            for (_, xv) in vector_variants(x)
+                @test bits_equal(IB.asum(xv, alg), s)
+            end
+            @test bits_equal(IB.asum(x, alg), s)
+            for y in exceptional_copies(x)
+                expected = any(isnan, reinterpret(real(T), y)) ? :nan : :posinf
+                @test value_class(IB.asum(y, alg)) == expected
+            end
+            # A sum beyond the largest finite value overflows to Inf.
+            @test IB.asum(fill(T(floatmax(real(T))), 3), alg) == Inf
+        end
+    end
+    # The reference evaluation: (s + |re|) + |im| per element.
+    x = [1.0 - 2.0im, -0.5 + 1e-17im]
+    @test bits_equal(IB.asum(x, IB.Reference()), ((((0.0 + 1.0) + 2.0) + 0.5) + 1e-17))
+    @test IB.asum(big.([1.5, -2.5])) == 4
+    @test IB.asum([-3, 4]) === 7
+    @test IB.asum(Float32[]) === 0.0f0
+    @test IB.asum(ComplexF64[]) === 0.0
+end
+
+@testitem "iamax: first index of the largest key" setup = [TestUtils] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    rng = Xoshiro(102)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        dflt = IB.default_algorithm(IB.iamax, zeros(T, 1))
+        W, U = typeof(dflt).parameters
+        # The block of the vectorized search holds 32 U W elements; sizes cover
+        # several blocks.
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 6, 200, 40 * U * W)]
+            n == 0 && continue
+            x = randn(rng, T, n)
+            r = IB.iamax(x, IB.Reference())
+            @test IB.iamax(x) == r
+            @test BLAS.iamax(x) == r
+            # Repeated maxima at chosen positions: the first one wins.
+            for positions in ([n], [1, n], [cld(n, 2), n], unique([2, W + 2, 2W + 1, n]))
+                all(<=(n), positions) || continue
+                y = copy(x)
+                for p in positions
+                    y[p] = T(p % 2 == 0 ? 9 : -9)
+                end
+                @test IB.iamax(y, IB.Reference()) == minimum(positions)
+                @test IB.iamax(y) == minimum(positions)
+            end
+        end
+    end
+end
+
+@testitem "iamax: NaN, Inf, ties of complex keys, layouts" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(103)
+    for T in (Float32, ComplexF64)
+        dflt = IB.default_algorithm(IB.iamax, zeros(T, 1))
+        W, U = typeof(dflt).parameters
+        n = 70 * U * W + 5
+        x = randn(rng, T, n)
+        for alg in (IB.Reference(), dflt)
+            # The first NaN key wins, before and after larger finite keys and Inf.
+            for (nanpos, bigpos) in ((5, 3), (3, 5), (n, 1), (40 * U * W + 1, 2), (7, n))
+                y = copy(x)
+                y[bigpos] = T(Inf)
+                y[nanpos] = T(NaN)
+                y[end - 1] = T(NaN)
+                @test IB.iamax(y, alg) == min(nanpos, n - 1)
+            end
+            y = copy(x)
+            y[17] = T(-Inf)
+            y[33] = T(Inf)
+            @test IB.iamax(y, alg) == 17
+            @test IB.iamax(T[NaN], alg) == 1
+            @test IB.iamax(zeros(T, 9), alg) == 1
+            for (_, xv) in vector_variants(x)
+                @test IB.iamax(xv, alg) == IB.iamax(x, IB.Reference())
+            end
+        end
+        if T <: Complex
+            # |re| + |im| ties: 3 + 4i and 5 + 2i have the key 7; the modulus
+            # would pick the second.
+            y = zeros(T, 20)
+            y[4] = 3 + 4im
+            y[12] = 5 + 2im
+            @test IB.iamax(y) == 4 && IB.iamax(y, IB.Reference()) == 4
+            # Keys that overflow to Inf are equal.
+            y[15] = complex(floatmax(Float64), floatmax(Float64))
+            y[18] = complex(Inf, 0)
+            @test IB.iamax(y) == 15 && IB.iamax(y, IB.Reference()) == 15
+        end
+    end
+    @test IB.iamax(Float64[]) == 0
+    @test IB.iamax(big.([1.0, -3.0, 3.0])) == 2
+    @test IB.iamax([2, -5, 5]) == 2
+end
+
+@testitem "asum, iamax: errors, allocation and concurrent calls" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    @test_throws ArgumentError IB.asum(v)
+    @test_throws ArgumentError IB.iamax(v)
+    @test_throws ArgumentError IB.asum(big.(ones(2)), IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.iamax([1, 2], IB.Vectorized{2,1}())
+    for T in (Float64, ComplexF32)
+        V = Vector{T}
+        S = typeof(view(zeros(T, 4), 1:2:3))
+        for A in (V, S)
+            @test isempty(allocations(IB.asum, A))
+            @test isempty(allocations(IB.iamax, A))
+        end
+        @test isempty(allocations(IB.asum, Vector{Int}, IB.Reference))
+    end
+    x = randn(Xoshiro(104), 3000)
+    @test concurrent_results_match(_ -> IB.asum(x), () -> nothing, (x,))
+    @test concurrent_results_match(_ -> IB.iamax(x), () -> nothing, (x,))
+    alg = IB.Vectorized{8,3}()
+    # n = 1000: 42 additions per lane, 2 levels of accumulator tree, 3 of lane
+    # tree and the final addition.
+    @test IB.rounding_depth(IB.asum, alg, Float64, 1000) == 48
+    @test IB.rounding_depth(IB.asum, alg, Float64, 5) == 8
+    @test IB.rounding_depth(IB.asum, IB.Vectorized{8,1}(), ComplexF64, 1000) == 125 + 5
+    @test IB.rounding_depth(IB.asum, IB.Vectorized{8,1}(), ComplexF64, 3) == 15
+    @test IB.rounding_depth(IB.asum, IB.Reference(), ComplexF64, 7) == 14
+    @test IB.underflow_weight(IB.asum, alg, Float64, 7) == 0
+end

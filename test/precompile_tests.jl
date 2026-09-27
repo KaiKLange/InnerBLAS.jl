@@ -3,7 +3,7 @@
     # reads Julia's cumulative compile time around each call. The calls are
     # top-level statements, which the interpreter runs, so they add no code of
     # their own to compile; any compile time comes from the kernel.
-    calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)",
+    calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)", "IB.asum(x)", "IB.iamax(x)",
              "IB.axpy!(a, x, y)", "IB.copy!(y, x)", "IB.swap!(x, y)", "IB.fill!(x, a)",
              "IB.scal!(a, x)", "IB.axpby!(a, x, a, y)", "IB.gemv!('N', a, A, x, a, y)",
              "IB.gemv!('C', a, A, x, a, y)", "IB.gemv!(a, At, x, a, y)",

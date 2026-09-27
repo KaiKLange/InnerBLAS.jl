@@ -19,6 +19,8 @@
             dotu(x, y)
             dot(x, y)
             nrm2(x)
+            asum(x)
+            iamax(x)
             copy!(y, x)
             swap!(x, y)
             for α in scalars

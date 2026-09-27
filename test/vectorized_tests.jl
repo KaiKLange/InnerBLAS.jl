@@ -125,6 +125,41 @@ end
     report(worst, "Vectorized dot")
 end
 
+@testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [TestUtils,
+                                                                                VectorizedCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(93)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+        alg = IB.Vectorized{W,U}()
+        # iamax works in blocks of 32 U W elements; the random sizes span
+        # several blocks.
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 100 * U * W)]
+            x = randn(rng, T, n)
+            s = IB.asum(x, alg)
+            exact = IB.asum(to_reference(x))
+            D = IB.rounding_depth(IB.asum, alg, T, n)
+            bound = product_bound(exact, D, 1, 0, T)
+            @test record!(worst, (T, W, U), error_ratio(s, exact, bound)) <= 1
+            n == 0 && continue
+            # Ties in different lanes, accumulators and blocks.
+            for p in unique(clamp.([n, 2, W + 1, U * W + 1, 32 * U * W + 1], 1, n))
+                x[p] = T(-9)
+            end
+            r = IB.iamax(x, IB.Reference())
+            for (_, xv) in vector_variants(x)
+                @test bits_equal(IB.asum(xv, alg), IB.asum(x, alg))
+                @test IB.iamax(xv, alg) == r
+            end
+            x[rand(rng, 1:n)] = nan_value(T)
+            @test IB.iamax(x, alg) == IB.iamax(x, IB.Reference())
+        end
+    end
+    report(worst, "Vectorized asum")
+end
+
 @testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{8,4}()
@@ -144,6 +179,11 @@ end
               IB.Vectorized{16,2}()
         @test IB.default_algorithm(f, zeros(4), zeros(Float32, 4)) === IB.Reference()
     end
+    @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
+    @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
+    @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,2}()
+    @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,1}()
+    @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()
     for f in (IB.fill!, IB.scal!)
         @test IB.default_algorithm(f, zeros(ComplexF64, 4)) === IB.Vectorized{8,2}()
         @test IB.default_algorithm(f, zeros(Int, 4)) === IB.Reference()
@@ -183,6 +223,14 @@ end
                                                    Vector{T}); name="axpy", outdir=dir)
             main = argmax(l -> l.vector_fma, loops)
             @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+            # The reductions asum and iamax: vector loads, no scalar arithmetic.
+            for (f, g) in ((IB.asum, IB.vasum), (IB.iamax, IB.viamax))
+                W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T});
+                                     name=string(nameof(f)), outdir=dir)
+                main = argmax(l -> l.vector_load, loops)
+                @test main.vector_load > 0 && main.scalar_fp == 0 && main.stack == 0
+            end
             # The kernels without arithmetic: vector loads and stores only.
             alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
             for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),

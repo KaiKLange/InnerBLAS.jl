@@ -19,15 +19,16 @@ calling code: each kernel runs on one thread with caller-owned storage.
 
 ## Status
 
-The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `nrm2`, `copy!`,
-`swap!`, `fill!`, `scal!` and `gemv!`, implemented by reference kernels: plain
-loops with a fixed evaluation order and explicit `fma`, tested in higher
-precision against their stated error bounds and against `LinearAlgebra.BLAS`.
-For the four BLAS element types, the level 1 kernels other than `nrm2` run
-optimized SIMD kernels built on SIMD.jl; the other kernels follow. The
-benchmark harness in `bench/` calibrates the machine, measures the kernels and
-OpenBLAS with one or several concurrent callers, checks every result in higher
-precision, and writes records; see the implementation plan for its use.
+The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
+`nrm2`, `copy!`, `swap!`, `fill!`, `scal!` and `gemv!`, implemented by
+reference kernels: plain loops with a fixed evaluation order and explicit
+`fma`, tested in higher precision against their stated error bounds and against
+`LinearAlgebra.BLAS`. For the four BLAS element types, the level 1 kernels
+other than `nrm2` run optimized SIMD kernels built on SIMD.jl; the other
+kernels follow. The benchmark harness in `bench/` calibrates the machine,
+measures the kernels and OpenBLAS with one or several concurrent callers,
+checks every result in higher precision, and writes records; see the
+implementation plan for its use.
 
 Element types such as `BigFloat` are supported, but their arithmetic
 allocates, so the allocation-free contract covers only element types whose
