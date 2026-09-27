@@ -61,14 +61,21 @@ end
 
 @testitem "assembly instruction counts" begin
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    # Loads: a move from memory, and the memory source operand of an
+    # arithmetic instruction; stores include the integer moves of AVX-512.
     x86 = [
         "\tvmovupd (%rdi), %ymm0",
+        "\tvandpd -160(%rdx,%rcx,8), %ymm6, %ymm8",
+        "\tvfmadd231pd 32(%rdx), %ymm3, %ymm4",
         "\tvmovupd %ymm0, 32(%rsi)",
+        "\tvmovdqu64 %zmm0, -128(%rsi)",
         "\tvmovsd 8(%rsp), %xmm0",
+        "\tvaddpd %ymm4, %ymm8, %ymm4",
     ]
     counts = summarize(x86, eachindex(x86))
-    @test counts.vector_load == 1
-    @test counts.vector_store == 1
+    @test counts.vector_load == 3
+    @test counts.vector_store == 2
+    @test counts.vector_fma == 1
     @test counts.stack == 1
 
     arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]"]
