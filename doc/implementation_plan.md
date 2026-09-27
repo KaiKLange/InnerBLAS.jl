@@ -6,12 +6,13 @@ matrix-vector product. Later stages add SIMD primitives, the remaining level
 1 and level 2 operations, and a packed, blocked matrix product (`gemm`).
 Section 4 describes the work that follows `gemm`.
 
-The package provides reference implementations of the stage 0 kernels, with
-rounding-depth functions, underflow weights and tests. The level 1 operations
-`copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`, `dotc`, `dotu`,
-`asum`, `iamax` and `nrm2` also have `Vectorized` implementations. These are the
-default when all arrays have the same element type among the four BLAS types.
-`gemv!` uses its reference implementation.
+The package provides reference implementations of the stage 0 and stage 2
+kernels, with rounding-depth functions, underflow weights and tests. The level
+1 operations `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`,
+`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!` also have `Vectorized`
+implementations. These are the default when all arrays have the same element
+type among the four BLAS types. `rotg` is scalar, and `gemv!` uses its
+reference implementation.
 
 The harness provides machine calibration, level 1, level 2 and composed
 suites, InnerBLAS and OpenBLAS backends, concurrent callers, measurement
@@ -21,9 +22,10 @@ interfaces and checks below describe the requirements of each stage.
 Benchmark inputs are generated from dimensions and seeds recorded with each
 run.
 
-No measurement record exists yet: `doc/measurements/` is created by the first
-harness run that writes there. The completion criteria that cite records, those
-of stage 0 and the performance criteria of stages 1 and 2, are therefore unmet,
+`doc/measurements/` holds the records of one run on a Xeon W-2145, made before
+the `Vectorized` `nrm2` and `rot!` existed and with calibration drift above the
+threshold in most passes. The completion criteria that cite records, those of
+stage 0 and the performance criteria of stages 1 and 2, have not been assessed,
 while the kernels, tests and harness of stages 0 to 2 exist as described above.
 Stages 3 and later have not begun.
 
@@ -999,10 +1001,10 @@ For the reductions this sets `U`: `U = 4` for a real and `U = 1` for a
 complex `dot` with 64-byte vectors. For an elementwise kernel, whose `U`
 does not change the results, it sets the vector width: the complex `axpby!`,
 whose vector needs the split parts of `x` and `y` and four broadcasts, takes
-512 bytes at 64 and defaults to 32-byte vectors (`narrow_width`); every other
-kernel fits at 64. `nrm2` keeps three accumulators per vector, one per
-magnitude class, so its default is `U = 1`, with 32-byte vectors for complex
-types, whose vectors hold `2W` components. The kernels whose loops store to an array, `copy!`, `swap!`,
+512 bytes at 64 and defaults to 32-byte vectors (`narrow_width`), and so does
+the complex `rot!`; every other kernel fits at 64. `nrm2` keeps three
+accumulators per vector, one per magnitude class, so its default is `U = 1`,
+with 32-byte vectors for complex types, whose vectors hold `2W` components. The kernels whose loops store to an array, `copy!`, `swap!`,
 `fill!`, `scal!`, `axpy!` and `axpby!`, pass the addresses of their unit-stride
 arrays in registers (`Contiguous`), so that the compiler does not reload them
 after each store; the reductions only load, and index their arrays directly.

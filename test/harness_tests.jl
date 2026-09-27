@@ -138,6 +138,16 @@ end
     copies = Harness.with_output_copy(s, ops)
     @test parent(copies.x) !== parent(ops.x) && parent(copies.y) !== parent(ops.y)
     @test Harness.output_bytes(s, ops) == 2 * 6 * sizeof(ComplexF32)
+    r = Harness.Case(Harness.RotKernel(), ComplexF64, 0, 5; stride=2, alpha=0.6,
+                     beta=0.48 - 0.64im)
+    ops = Harness.make_operands(r, rng)
+    @test Harness.kernel_name(r) == "rot!" && Harness.reads_output(r)
+    @test Harness.counts(r).bytes == 4 * 5 * 16 && Harness.counts(r).flops == 20 * 5
+    Harness.call!(Harness.InnerBLASBackend(), r, ops)
+    @test ops.x != ops.x0
+    Harness.restore!(r, ops)
+    @test ops.x == ops.x0 && ops.y == ops.y0
+    @test Harness.output_bytes(r, ops) == 2 * 5 * sizeof(ComplexF64)
     ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
     @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
@@ -203,6 +213,10 @@ end
             push!(cases, Harness.Case(Harness.AsumKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.IamaxKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.Nrm2Kernel(), T, 0, n; stride, offset))
+            for sn in (0.8, T <: Complex ? T(0.48 - 0.64im) : -0.8)
+                push!(cases, Harness.Case(Harness.RotKernel(), T, 0, n; stride, offset,
+                                          alpha=0.6, beta=sn))
+            end
         end
         for trans in ('N', 'C'), beta in (0.0, -1.3)
             push!(cases, Harness.Case(Harness.GemvKernel(trans), T, 5, 7; alpha=0.7, beta))
@@ -265,6 +279,17 @@ end
                                                                           InnerBLAS.Reference(),
                                                                           ComplexF64, 1.0,
                                                                           2.0im, 5))
+    # rot! uses k = 2 for OpenBLAS and the kernel's own depth for InnerBLAS.
+    @test Harness.depth_weight(openblas, :rot!, Float64, 0.6, 5; β=0.8)[1] == 4
+    @test Harness.depth_weight(openblas, :rot!, ComplexF64, 0.6, 5; β=0.8im)[1] == 7
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :rot!, ComplexF64, 0.6, 5;
+                               β=0.8im)[1] == 3
+    c = Harness.Case(Harness.RotKernel(), Float64, 0, 6; alpha=0.6, beta=0.8)
+    ops = Harness.make_operands(c, rng)
+    good = map(collect, Harness.call!(b, c, Harness.restore!(c, ops)))
+    @test Harness.check_results(b, c, ops, [good]).passed
+    @test !Harness.check_results(b, c, ops, [(good[2], good[1])]).passed
+    @test_throws DimensionMismatch Harness.check_results(b, c, ops, [good[1]])
     # A wrong copy, exchange or index fails the exact check.
     for (k, wrong) in ((Harness.CopyKernel(), ops -> zeros(5)),
                        (Harness.SwapKernel(), ops -> (collect(ops.x0), collect(ops.y0))),

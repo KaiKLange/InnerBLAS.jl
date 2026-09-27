@@ -2,7 +2,7 @@
 # to 64, then powers of two from 128 to 2^24, each with 2^k - 1 and 2^k + 1;
 # unit stride, stride 2, and a unit-stride view offset by one element. The
 # kernels are dot (dotc and dotu for complex types), axpy!, axpby!, scal!,
-# copy!, swap!, fill!, asum, iamax and nrm2.
+# copy!, swap!, fill!, asum, iamax, nrm2 and rot!.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only the smallest sizes run, for smoke runs.
@@ -28,6 +28,9 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         push!(list, Case(AsumKernel(), T, 0, n; stride, offset))
         push!(list, Case(IamaxKernel(), T, 0, n; stride, offset))
         push!(list, Case(Nrm2Kernel(), T, 0, n; stride, offset))
+        # A rotation with c² + |s|² = 1; complex types take a complex s.
+        s = T <: Complex ? T(0.48 - 0.64im) : 0.8
+        push!(list, Case(RotKernel(), T, 0, n; stride, offset, alpha=0.6, beta=s))
     end
     return list
 end

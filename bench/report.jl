@@ -96,6 +96,7 @@ function case_label(row)
     row["offset"] == 0 || (layout *= " offset $(row["offset"])")
     scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
     k == "axpby!" && (scalars *= " β=$(row["beta"])")
+    k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
     return "n=$(row["n"])$layout$scalars"
 end
 

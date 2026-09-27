@@ -189,6 +189,33 @@ function check_results(b::Backend, c::Case{AsumKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+function check_results(b::Backend, c::Case{RotKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    all(r -> r isa Tuple && length(r) == 2, results) ||
+        throw(DimensionMismatch("rot!: each result must contain two output vectors"))
+    check_result_axes([r[1] for r in results], ops.x)
+    check_result_axes([r[2] for r in results], ops.y)
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :rot!, T, c.alpha, c.n; β=c.beta)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    cr = R(c.alpha)
+    sr = R(c.beta)
+    worst = worst_prob = 0.0
+    for i in eachindex(ops.x0, ops.y0)
+        x = R(ops.x0[i])
+        y = R(ops.y0[i])
+        exact = (cr * x + sr * y, cr * y - conj(sr) * x)
+        S = (abs(cr) * abs(x) + abs(sr) * abs(y), abs(cr) * abs(y) + abs(sr) * abs(x))
+        for result in results, k in 1:2
+            err = abs(R(result[k][i]) - exact[k])
+            worst = max(worst, ratio(err, bound(S[k])))
+            worst_prob = max(worst_prob, ratio(err, pbound(S[k])))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 # The kernels without rounding: copies, exchanges, fills and the index of the
 # largest entry are compared exactly, with depth 0. A mismatch has the ratio
 # Inf.

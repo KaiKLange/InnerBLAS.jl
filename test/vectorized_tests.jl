@@ -184,6 +184,29 @@ end
     report(worst, "Vectorized asum")
 end
 
+@testitem "Vectorized: rot! equals the reference bit for bit" setup = [TestUtils,
+                                                                       VectorizedCases] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(94)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.rot!, 2),), T)
+        alg = IB.Vectorized{W,U}()
+        sines = T <: Complex ? (real(T)(0.8), T(0.48 - 0.64im)) : (T(0.8),)
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], s in sines
+            x0 = randn(rng, T, n)
+            y0 = randn(rng, T, n)
+            ex, ey = IB.rot!(copy(x0), copy(y0), real(T)(0.6), s, IB.Reference())
+            x, y = IB.rot!(copy(x0), copy(y0), real(T)(0.6), s, alg)
+            @test bits_equal(x, ex) && bits_equal(y, ey)
+            n == 0 && continue
+            for ((_, xv), (_, yv)) in zip(vector_variants(x0), reverse(vector_variants(y0)))
+                IB.rot!(xv, yv, real(T)(0.6), s, alg)
+                @test bits_equal(collect(xv), ex) && bits_equal(collect(yv), ey)
+            end
+        end
+    end
+end
+
 @testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [TestUtils,
                                                                        VectorizedCases] begin
     using Random
@@ -322,6 +345,13 @@ end
             # The loop with the lane-wise path encloses the loop of the path
             # for medium lanes; both are counted by their vector loads.
             @test main_loop_ok(loops, :vector_load, "nrm2", dir)
+            alg_rot = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
+            for s in (real(T)(0.5), T(0.5))
+                loops = inspect_code(IB.rot_kernel!, (typeof(alg_rot), IB.UnitStride, real(T),
+                                                      typeof(s), Vector{T}, Vector{T});
+                                     name="rot", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "rot", dir)
+            end
             # The kernels without arithmetic: vector loads and stores only.
             alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
             for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),

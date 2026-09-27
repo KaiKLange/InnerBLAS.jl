@@ -13,10 +13,11 @@ function pilot_seconds(b::Backend, c::Case, ops)
     return median(times)
 end
 
-# Output storage copied for a batch. `swap!` copies both operands.
+# Output storage copied for a batch. `swap!` and `rot!` copy both operands.
 output_bytes(ops) = hasproperty(ops, :y) ? sizeof(eltype(ops.y)) * length(ops.y) : 0
 output_bytes(c::Case, ops) = output_bytes(ops)
-output_bytes(::Case{SwapKernel}, ops) = output_bytes(ops) + sizeof(eltype(ops.x)) * length(ops.x)
+output_bytes(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
+    output_bytes(ops) + sizeof(eltype(ops.x)) * length(ops.x)
 
 # Warm the call, then measure it on restored operands. Restoration is outside
 # the allocation count, as it is outside the timed interval.

@@ -25,6 +25,8 @@ struct FillKernel <: BenchKernel end
 struct AsumKernel <: BenchKernel end
 struct IamaxKernel <: BenchKernel end
 struct Nrm2Kernel <: BenchKernel end
+"""The plane rotation of `x` and `y` with `c = alpha` and `s = beta`."""
+struct RotKernel <: BenchKernel end
 """Matrix-vector product with the BLAS transpose character `trans`."""
 struct GemvKernel <: BenchKernel
     trans::Char
@@ -79,6 +81,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa AsumKernel && return "asum"
     k isa IamaxKernel && return "iamax"
     k isa Nrm2Kernel && return "nrm2"
+    k isa RotKernel && return "rot!"
     k isa GemvKernel && return "gemv!"
     return "composed"
 end
@@ -151,7 +154,8 @@ function make_operands(c::Case{CopyKernel,T}, rng::AbstractRNG; callers::Integer
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y)
 end
-function make_operands(c::Case{SwapKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{<:Union{SwapKernel,RotKernel},T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     x = strided_vector(rng, T, c.n, c.stride, c.offset)
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y, x0=collect(x), y0=collect(y))
@@ -184,12 +188,12 @@ end
     reads_output(case) -> Bool
 
 Whether the kernel reads the output that it writes, so that repeated calls
-work on changed data: `axpy!`, `scal!`, `swap!`, and `axpby!` and `gemv!` with
-`β != 0`.
+work on changed data: `axpy!`, `scal!`, `swap!`, `rot!`, and `axpby!` and
+`gemv!` with `β != 0`.
 """
 reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = false
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
-reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel}}) = true
+reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{GemvKernel}) = !iszero(c.beta)
 reads_output(::Case{ComposedKernel}) = false
@@ -204,7 +208,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel}},
     copyto!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{SwapKernel}, ops)
+function restore!(::Case{<:Union{SwapKernel,RotKernel}}, ops)
     copyto!(ops.x, ops.x0)
     copyto!(ops.y, ops.y0)
     return ops
@@ -217,8 +221,8 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
-with_output_copy(::Case{SwapKernel}, ops) = merge(ops, (; x=layout_copy(ops.x),
-                                                       y=layout_copy(ops.y)))
+with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
+    merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
 
 """
     call!(backend, case, ops)
@@ -236,6 +240,7 @@ call!(b::Backend, c::Case{FillKernel}, ops) = bl_fill!(b, ops.y, c.alpha)
 call!(b::Backend, c::Case{AsumKernel}, ops) = bl_asum(b, ops.x)
 call!(b::Backend, c::Case{IamaxKernel}, ops) = bl_iamax(b, ops.x)
 call!(b::Backend, c::Case{Nrm2Kernel}, ops) = bl_nrm2(b, ops.x)
+call!(b::Backend, c::Case{RotKernel}, ops) = bl_rot!(b, ops.x, ops.y, c.alpha, c.beta)
 function call!(b::Backend, c::Case{GemvKernel}, ops)
     return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y)
 end
@@ -351,6 +356,13 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = n * s
         return (; flops=(cx ? 4 : 2) * n, bytes, modeled_bytes=bytes * waste,
                 footprint=span(n), kind="sum", terms=(cx ? 2 : 1) * n)
+    elseif k isa RotKernel
+        # Each output is c times one input plus s times the other: 3 flops
+        # per real component with a real s, and 5 with a complex s.
+        bytes = 4n * s
+        flops = cx ? (c.beta isa Complex ? 20 : 12) * n : 6n
+        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=2span(n), kind="copy",
+                terms=4n)
     elseif k isa GemvKernel
         bytes = (m * n + n + m + (iszero(c.beta) ? 0 : m)) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,

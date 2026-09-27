@@ -23,10 +23,12 @@
             iamax(x)
             copy!(y, x)
             swap!(x, y)
+            rotg(x[1], y[1])
             for α in scalars
                 fill!(x, α)
                 scal!(α, x)
                 axpy!(α, x, y)
+                rot!(x, y, one(real(T)), α)
                 for β in scalars
                     axpby!(α, x, β, y)
                 end

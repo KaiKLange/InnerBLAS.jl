@@ -1,0 +1,95 @@
+"""
+    InnerBLAS.rot!(x, y, c, s[, alg]) -> (x, y)
+
+Apply the plane rotation `[c s; -conj(s) c]` to the pairs `(xᵢ, yᵢ)`:
+overwrite `x` with `c*x + s*y` and `y` with `c*y - conj(s)*x`, each pair
+computed from its old values. `x` and `y` must have equal length and must not
+alias. `c` is real, and `s` is real or complex.
+
+The kernel computes in `T`, the promotion of the element types of `x` and `y`.
+`c` is converted to `real(T)`, and `s` to `real(T)` if it is real and to `T`
+otherwise; the kernel computes with the converted values. Each pair is
+`x = fma_axpy(s, y, scale(c, x))` and `y = fma_axpy(-conj(s), x, scale(c, y))`
+from the old `x` and `y`: for real data, `fma(s, y, c*x)` and
+`fma(-s, x, c*y)`. There are no quick paths, as in the BLAS: `c == 1` with
+`s == 0` still reads and writes both vectors, so NaN and Inf entries
+propagate.
+
+Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError`
+for arrays with offset axes, for a `c` with a nonzero imaginary part, for a
+complex `s` with a nonzero imaginary part when `T` is real, and for a complex
+`T` with a real `x` or `y`. `alg` defaults to
+[`default_algorithm(rot!, x, y)`](@ref default_algorithm).
+"""
+function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
+              alg::Algorithm=default_algorithm(rot!, x, y))
+    check_one_based(:rot!, x, y)
+    check_lengths(:rot!, x, y)
+    alg isa Vectorized && check_vectorized(:rot!, x, y)
+    T = compute_type(x, y)
+    check_output_type(:rot!, T, x)
+    check_output_type(:rot!, T, y)
+    cT = convert_cosine(:rot!, T, c)
+    sT = convert_scalar(:rot!, :s, T, s)
+    isempty(x) && return (x, y)
+    rot_kernel!(alg, layout(x, y), cT, sT, x, y)
+    return (x, y)
+end
+
+"""
+    convert_cosine(kernel::Symbol, T::Type, c::Number) -> real(T)
+
+The cosine of a plane rotation converted to `real(T)`. Raises an
+`ArgumentError` for a `c` with a nonzero imaginary part.
+"""
+function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
+    isreal(c) || throw(ArgumentError("$kernel: c = $c must be real"))
+    return convert(real(T), real(c))
+end
+
+"""
+    rot_kernel!(alg, layout, c, s, x, y)
+
+Apply the plane rotation with the converted `c` and `s` to nonempty `x` and
+`y`. Methods are defined per algorithm and layout.
+"""
+function rot_kernel! end
+
+"""
+    InnerBLAS.rotg(a, b[, alg]) -> (c, s, r)
+
+The plane rotation that zeros `b`: `c`, `s` and `r` with
+`[c s; -conj(s) c] * [a; b] = [r; 0]` and `c² + |s|² = 1`, by the algorithm
+of Anderson (2017) as in the reference BLAS `drotg` and `zrotg` since LAPACK
+3.10. Scaling keeps intermediate results from overflowing or underflowing
+harmfully when `r` is representable.
+
+The inputs are converted to `T`, the floating-point type of their promotion;
+`c` has type `real(T)`, and `s` and `r` have type `T`. The conventions are
+those of the reference BLAS:
+
+- `b == 0`: `c = 1`, `s = 0` and `r = a`, also for a NaN `a`.
+- For real data with `a == 0` and `b != 0`: `c = 0`, `s = 1` and `r = b`.
+  Otherwise `r` has the sign of the input of larger magnitude, of `b` on a
+  tie, and `c = a/r`, `s = b/r`.
+- For complex data with `a == 0` and `b != 0`: `c = 0`, `r = |b|` and
+  `s = conj(b)/|b|`. Otherwise `c > 0` and `r = a/c`, with the phase of `a`.
+
+Another NaN or an infinite input gives NaN in the results. Unlike `drotg`,
+`rotg` does not return the value `z` from which the BLAS reconstructs `c` and
+`s`. Raises an `ArgumentError` for an algorithm other than
+[`Reference`](@ref).
+"""
+function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
+    alg isa Reference || throw(ArgumentError("rotg: only the Reference algorithm is supported"))
+    T = float(promote_type(typeof(a), typeof(b)))
+    return rotg_kernel(alg, convert(T, a), convert(T, b))
+end
+
+"""
+    rotg_kernel(alg, a, b) -> (c, s, r)
+
+The plane rotation for `a` and `b` of one floating-point type. Methods are
+defined per algorithm and for real and complex types.
+"""
+function rotg_kernel end

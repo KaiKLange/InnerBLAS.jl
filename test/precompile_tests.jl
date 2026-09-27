@@ -12,7 +12,8 @@
              "IB.gemv!(a, At, x, a, y)", "IB.gemv!(a, Ah, x, a, y)",
              "IB.fill!(x, b)", "IB.scal!(b, x)", "IB.axpy!(b, x, y)", "IB.axpby!(b, x, b, y)",
              "IB.axpby!(a, x, b, y)", "IB.gemv!('N', b, A, x, b, y)",
-             "IB.gemv!('T', b, A, x, a, y)", "IB.gemv!(b, Ah, x, b, y)"]
+             "IB.gemv!('T', b, A, x, a, y)", "IB.gemv!(b, Ah, x, b, y)",
+             "IB.rot!(x, y, a, a)", "IB.rot!(x, y, a, b)", "IB.rotg(b, b)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")

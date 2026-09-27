@@ -28,6 +28,7 @@ const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"
                ("copy!", "InnerBLAS.copy!(y, x)"), ("swap!", "InnerBLAS.swap!(x, y)"),
                ("fill!", "InnerBLAS.fill!(x, α)"), ("asum", "InnerBLAS.asum(x)"),
                ("iamax", "InnerBLAS.iamax(x)"), ("nrm2", "InnerBLAS.nrm2(x)"),
+               ("rot!", "InnerBLAS.rot!(x, y, α, β)"),
                ("gemv! character", "InnerBLAS.gemv!('N', α, A, x, β, y)"),
                ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"))
 

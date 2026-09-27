@@ -23,7 +23,8 @@ struct InnerBLASBackend <: Backend end
 OpenBLAS through the `LinearAlgebra.BLAS` wrappers, with one BLAS thread. Its
 bounds assume classical arithmetic in the input precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k` (plan,
-section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!`;
+section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!` and
+`k = 2` for `rot!`, whose outputs are each a sum of two products;
 `m` for `asum`, a sum of `m` nonnegative terms (`2n` for complex data), whose
 depth is at most `m` in any order; and `4m + 2` for `nrm2` with `m` real
 components, the assumption of at most four roundings per component in a
@@ -101,6 +102,7 @@ bl_fill!(::InnerBLASBackend, y, a) = InnerBLAS.fill!(y, a)
 bl_asum(::InnerBLASBackend, x) = InnerBLAS.asum(x)
 bl_iamax(::InnerBLASBackend, x) = InnerBLAS.iamax(x)
 bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
+bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
 
 function bl_dot(::OpenBLASBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
@@ -120,6 +122,9 @@ bl_fill!(::OpenBLASBackend, y::AbstractVector{T}, a) where {T} = openblas_fill!(
 bl_asum(::OpenBLASBackend, x) = BLAS.asum(x)
 bl_iamax(::OpenBLASBackend, x) = BLAS.iamax(x)
 bl_nrm2(::OpenBLASBackend, x) = BLAS.nrm2(x)
+function bl_rot!(::OpenBLASBackend, x::AbstractVector{T}, y, c, s) where {T}
+    return BLAS.rot!(length(x), x, stride(x, 1), y, stride(y, 1), real(T)(c), s)
+end
 
 # `LinearAlgebra.BLAS` has no wrapper of `swap` and the BLAS has no fill; the
 # calls go through the same library interface as the wrappers. The fill is
@@ -168,9 +173,10 @@ end
     depth_weight(backend, op::Symbol, T, α, dims...; β = 0) -> (D, μ, justified)
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
-(`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2` or
-`:gemv!`) in the compute type `T`, with the scalar `α` (ignored by kernels
-without one) and, for `:axpby!`, `β`, and whether the bound is justified. The
+(`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2`, `:rot!`
+or `:gemv!`) in the compute type `T`, with the scalar `α` (ignored by kernels
+without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
+whether the bound is justified. The
 dimensions are those of `InnerBLAS.rounding_depth`.
 """
 function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
@@ -178,7 +184,7 @@ function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integ
     f = getfield(InnerBLAS, op)
     alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
-    μ = op === :axpby! ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
+    μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
         op in (:axpy!, :scal!, :gemv!) ? InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
         InnerBLAS.underflow_weight(f, alg, T, dims...)
     return (D, Float64(μ), true)
@@ -200,7 +206,8 @@ function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Intege
         # at most m - 1 additions, which cannot underflow harmfully.
         return (complexT ? 2 * dims[1] : dims[1], 0.0, true)
     end
-    k = op in (:axpy!, :axpby!, :scal!) ? 1 : op === :gemv! ? dims[2] : dims[1]
+    k = op in (:axpy!, :axpby!, :scal!) ? 1 : op === :rot! ? 2 :
+        op === :gemv! ? dims[2] : dims[1]
     D = complexT ? 2k + 3 : k + 2
     # The classical product with α applied after the accumulation (plan,
     # section 3.1); the inputs of the harness do not underflow. `axpby!` adds
