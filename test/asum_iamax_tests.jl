@@ -21,9 +21,15 @@
                 bound = product_bound(exact, D, 1, μ, T)
                 @test record!(worst, (T, nameof(typeof(alg))), error_ratio(s, exact, bound)) <= 1
             end
+            # OpenBLAS adds the m nonnegative terms in an unknown order, so each
+            # passes through at most m - 1 additions: D' = m, and the bound is
+            # relative with K = 1 (plan, section 3.1; the harness adapter in
+            # bench/backends.jl states the same depth).
             library = BLAS.asum(x)
             D = IB.rounding_depth(IB.asum, dflt, T, n)
-            ratio = error_ratio(IB.asum(x), to_reference(library), library_bound(exact, D, n, T))
+            m = T <: Complex ? 2n : n
+            bound = (gamma_bound(D, T) + gamma_bound(m, T)) * exact
+            ratio = error_ratio(IB.asum(x), to_reference(library), bound)
             @test record!(worst, (T, :BLAS), ratio) <= 1
         end
     end
@@ -50,9 +56,11 @@ end
             @test IB.asum(fill(T(floatmax(real(T))), 3), alg) == Inf
         end
     end
-    # The reference evaluation: (s + |re|) + |im| per element.
-    x = [1.0 - 2.0im, -0.5 + 1e-17im]
-    @test bits_equal(IB.asum(x, IB.Reference()), ((((0.0 + 1.0) + 2.0) + 0.5) + 1e-17))
+    # The reference evaluation: (s + |re|) + |im| per element. Adding the
+    # parts of the second element first would give 1 + 2^-52 instead.
+    x = [complex(1.0, 0.0), complex(2.0^-53, 2.0^-53)]
+    @test bits_equal(IB.asum(x, IB.Reference()), 1.0)
+    @test IB.asum(x, IB.Reference()) != 1.0 + 2.0^-52
     @test IB.asum(big.([1.5, -2.5])) == 4
     @test IB.asum([-3, 4]) === 7
     @test IB.asum(Float32[]) === 0.0f0
@@ -142,6 +150,10 @@ end
     @test_throws ArgumentError IB.iamax(v)
     @test_throws ArgumentError IB.asum(big.(ones(2)), IB.Vectorized{2,1}())
     @test_throws ArgumentError IB.iamax([1, 2], IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.asum(BigFloat[], IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.iamax(Int[], IB.Vectorized{2,1}())
+    @test IB.asum(Float32[], IB.Vectorized{2,1}()) === 0.0f0
+    @test IB.iamax(Float32[], IB.Vectorized{2,1}()) == 0
     for T in (Float64, ComplexF32)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))

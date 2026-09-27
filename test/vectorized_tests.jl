@@ -3,10 +3,28 @@
 # several widths and unroll counts, every layout, and the defaults' code.
 
 @testsetup module VectorizedCases
-# Width and unroll pairs: the defaults and small ones whose remainders and
-# tails are short.
-const PARAMS = ((2, 1), (4, 3), (8, 2), (8, 4))
-export PARAMS
+using InnerBLAS
+# Width and unroll pairs: small ones whose remainders and tails are short, and
+# the default of each kernel for the element type, so that the shipped code
+# runs at every size up to three times its U W.
+const SMALL = [(2, 1), (4, 3), (8, 2)]
+
+"""
+    params(kernels, T) -> Vector{Tuple{Int,Int}}
+
+`SMALL` and the `(W, U)` of the default algorithm of each of `kernels` for
+vectors of element type `T`.
+"""
+function params(kernels, T)
+    pairs = copy(SMALL)
+    for (f, nargs) in kernels
+        args = ntuple(_ -> zeros(T, 1), nargs)
+        W, U = typeof(InnerBLAS.default_algorithm(f, args...)).parameters
+        (W, U) in pairs || push!(pairs, (W, U))
+    end
+    return pairs
+end
+export params
 end
 
 @testitem "Vectorized: axpy! equals the reference bit for bit" setup = [TestUtils,
@@ -14,7 +32,7 @@ end
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(90)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.axpy!, 2),), T)
         alg = IB.Vectorized{W,U}()
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], α in scalars
@@ -23,8 +41,9 @@ end
             expected = IB.axpy!(α, x, copy(y0), IB.Reference())
             @test bits_equal(IB.axpy!(α, x, copy(y0), alg), expected)
             n == 0 && continue
-            # Every layout: strided, offset, reversed and generic vectors.
-            for ((_, xv), (_, yv)) in zip(vector_variants(x), vector_variants(y0))
+            # Every layout, paired so that the two arrays differ in layout:
+            # strided, offset, reversed and generic vectors.
+            for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y0)))
                 IB.axpy!(α, xv, yv, alg)
                 @test bits_equal(collect(yv), expected)
             end
@@ -37,7 +56,8 @@ end
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(92)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+    kernels = ((IB.copy!, 2), (IB.swap!, 2), (IB.fill!, 1), (IB.scal!, 1), (IB.axpby!, 2))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(kernels, T)
         alg = IB.Vectorized{W,U}()
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
@@ -79,9 +99,12 @@ end
     assert_fp_environment()
     rng = Xoshiro(91)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.dotc, 2),), T)
         alg = IB.Vectorized{W,U}()
-        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 2000)]
+        # The size 2 U W + W + 1 of the order check below lies beyond 3 U W
+        # for W = 2 and U = 1.
+        sizes = [collect(sizes_upto(U, W)); 2U * W + W + 1; random_sizes(rng, 2, 100, 2000)]
+        for n in unique(sizes)
             x = randn(rng, T, n)
             y = randn(rng, T, n)
             S = abs_dot(x, y)
@@ -132,7 +155,8 @@ end
     assert_fp_environment()
     rng = Xoshiro(93)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+    kernels = ((IB.asum, 1), (IB.iamax, 1))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(kernels, T)
         alg = IB.Vectorized{W,U}()
         # iamax works in blocks of 32 U W elements; the random sizes span
         # several blocks.

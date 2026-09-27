@@ -13,6 +13,7 @@ arrays with offset axes. `alg` defaults to
 function dotc(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y))
     check_one_based(:dotc, x, y)
     check_lengths(:dotc, x, y)
+    alg isa Vectorized && check_vectorized(:dotc, x, y)
     isempty(x) && return zero(dot_result_type(x, y))
     flag = eltype(x) <: Real ? Trans() : ConjTrans()
     return dot_kernel(alg, layout(x, y), flag, x, y)
@@ -27,6 +28,7 @@ length. Otherwise as [`dotc`](@ref).
 function dotu(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotu, x, y))
     check_one_based(:dotu, x, y)
     check_lengths(:dotu, x, y)
+    alg isa Vectorized && check_vectorized(:dotu, x, y)
     isempty(x) && return zero(dot_result_type(x, y))
     return dot_kernel(alg, layout(x, y), Trans(), x, y)
 end

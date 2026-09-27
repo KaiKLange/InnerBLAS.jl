@@ -6,8 +6,9 @@ not alias.
 
 The kernel computes in `T`, the promotion of the element types of `x` and `y`.
 `α` and `β` are converted to `real(T)` if they are real and to `T` otherwise,
-and the kernel computes with the converted values. Each element is
-`fma_axpy(α, x[i], scale(β, y[i]))`: for real data `fma(α, x[i], β*y[i])`.
+and the kernel computes with the converted values. With nonzero `α` and `β`,
+each element is `fma_axpy(α, x[i], scale(β, y[i]))`: for real data,
+`fma(α, x[i], β*y[i])`.
 
 Quick paths, tested after conversion: with `α == 0`, `x` is not read and `y`
 becomes `β*y`, which with `β == 0` sets `y` to zero without reading it and
@@ -16,14 +17,15 @@ with `β == 1` leaves `y` unwritten. With `β == 0` and `α != 0`, `y` becomes
 propagate. Empty vectors return `y` unchanged.
 
 Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError`
-for arrays with offset axes, for a complex `α` or `β` with a real `T`, and for
-a complex `T` with a real `y`. `alg` defaults to
+for arrays with offset axes, for a complex `α` or `β` with a nonzero imaginary
+part when `T` is real, and for a complex `T` with a real `y`. `alg` defaults to
 [`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
 """
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
     check_one_based(:axpby!, x, y)
     check_lengths(:axpby!, x, y)
+    alg isa Vectorized && check_vectorized(:axpby!, x, y)
     T = compute_type(x, y)
     check_output_type(:axpby!, T, y)
     αT = convert_scalar(:axpby!, :α, T, α)

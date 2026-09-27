@@ -8,25 +8,27 @@
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(30)
-    alg = IB.Reference()
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 4, 4, 400)]
             x = randn(rng, T, n)
             y = randn(rng, T, n)
             S = abs_dot(x, y)
-            for f in (IB.dotc, IB.dotu, IB.dot)
+            # The reference algorithm and the default, each with its own depth.
+            for f in (IB.dotc, IB.dotu, IB.dot),
+                alg in (IB.Reference(), IB.default_algorithm(f, x, y))
+
                 computed = f(x, y, alg)
                 exact = f(to_reference(x), to_reference(y))
                 D = IB.rounding_depth(f, alg, T, n)
                 μ = IB.underflow_weight(f, alg, T, n)
                 bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
                 ratio = error_ratio(computed, exact, bound)
-                @test record!(worst, (nameof(f), T), ratio) <= 1
+                @test record!(worst, (nameof(f), T, nameof(typeof(alg))), ratio) <= 1
                 library = f === IB.dotu && T <: Complex ? BLAS.dotu(x, y) : dot(x, y)
                 bound = library_bound(S, D, n, T)
                 ratio = error_ratio(computed, to_reference(library), bound)
-                @test record!(worst, (nameof(f), T, :BLAS), ratio) <= 1
+                @test record!(worst, (nameof(f), T, nameof(typeof(alg)), :BLAS), ratio) <= 1
             end
         end
     end
@@ -39,14 +41,18 @@ end
     assert_fp_environment()
     rng = Xoshiro(35)
     worst = WorstRatios()
-    for (T, n) in ((Float32, 200_000), (ComplexF32, 100_000), (Float64, 20_000),
-                   (ComplexF64, 10_000))
+    # Sizes that are not multiples of the default U W, so that the remainder
+    # vectors and the scalar tail run after many main-loop iterations.
+    for (T, n) in ((Float32, 200_003), (ComplexF32, 100_005), (Float64, 20_011),
+                   (ComplexF64, 10_007))
         x = randn(rng, T, n)
         y = randn(rng, T, n)
         S = abs_dot(x, y)
         for f in (IB.dotc, IB.dotu)
             # The default algorithm, with its own depth.
             alg = IB.default_algorithm(f, x, y)
+            W, U = typeof(alg).parameters
+            @test n % (U * W) != 0
             D = IB.rounding_depth(f, alg, T, n)
             # The bound stays useful: D u <= 1/10.
             @test D * unit_roundoff(T) <= 1 / 10
@@ -177,4 +183,14 @@ end
     @test IB.underflow_weight(IB.dotc, alg, Float64, 10) == 10
     @test IB.underflow_weight(IB.dotc, alg, ComplexF64, 10) >= 20 * sqrt(big(2))
     @test_throws ArgumentError IB.rounding_depth(IB.dotc, alg, Float64, -1)
+end
+
+@testitem "dot: empty inputs still validate the algorithm" begin
+    const IB = InnerBLAS
+    alg = IB.Vectorized{2,1}()
+    for f in (IB.dot, IB.dotc, IB.dotu)
+        @test_throws ArgumentError f(BigFloat[], BigFloat[], alg)
+        @test_throws ArgumentError f(Float32[], Float64[], alg)
+        @test f(Float32[], Float32[], alg) === 0.0f0
+    end
 end

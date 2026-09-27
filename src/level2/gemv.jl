@@ -14,16 +14,18 @@ The kernel computes in `T`, the promotion of the element types of `A`, `x` and
 and the kernel computes with the converted values; a real scalar therefore
 stays real, and a complex kernel skips the products with its imaginary part.
 
-With `β == 0` after conversion, `y` is written without being read, so NaN or uninitialized
-values in `y` do not propagate. If `op(A)` has no columns or `α == 0`, the
-result is `β*y` and `A` and `x` are not read; this includes `op(A)` of size
-`m × 0`, where the reference BLAS would leave `y` unscaled. If `y` is empty,
-nothing is read or written. `y` must not alias `A` or `x`.
+With `β == 0` after conversion, `y` is written without being read, so NaN or
+uninitialized values in `y` do not propagate. If `op(A)` has no columns or
+`α == 0`, the result is `β*y` and `A` and `x` are not read. This includes
+`op(A)` of size `m × 0`, where the reference BLAS would leave `y` unscaled.
+If `y` is empty, nothing is read or written. `y` must not alias `A` or `x`.
 
 Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError`
 for an invalid `trans`, for arrays with offset axes, for conjugation without
 transposition (`transpose(adjoint(A))` of a complex `A`), for a complex scalar
-with a real `T`, and for a complex `T` with a real `y`. `alg` defaults to
+with a nonzero imaginary part when `T` is real, and for a complex `T` with a
+real `y`. `Vectorized` is not supported for this kernel and raises an
+`ArgumentError`. `alg` defaults to
 [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
@@ -41,6 +43,8 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
                        β::Number, y::AbstractVector, alg::Algorithm)
     check_one_based(:gemv!, A, x, y)
     check_gemv_dims(flag, A, x, y)
+    alg isa Vectorized &&
+        throw(ArgumentError("gemv!: Vectorized is not supported; use Reference()"))
     T = compute_type(A, x, y)
     check_output_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)

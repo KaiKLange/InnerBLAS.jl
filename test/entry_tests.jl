@@ -26,6 +26,20 @@
     @test_throws ArgumentError IB.axpy!(1.0, v, v)
 end
 
+@testitem "gemv! rejects unsupported Vectorized before quick paths" begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    for (m, n, α) in ((0, 2, 1.0), (2, 0, 1.0), (2, 2, 0.0), (2, 2, 1.0))
+        A, x, y = ones(m, n), ones(n), ones(m)
+        for alg in (IB.Vectorized{2,1}(), IB.Vectorized{8,4}())
+            @test_throws ArgumentError IB.gemv!('N', α, A, x, 1.0, y, alg)
+            @test_throws ArgumentError IB.gemv!(α, transpose(A), y, 1.0, x, alg)
+            @test y == ones(m)
+            @test x == ones(n)
+        end
+    end
+end
+
 @testitem "gemv! quick paths" setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
@@ -98,4 +112,3 @@ end
     @test isempty(allocations(IB.scale_output!, Vector{Float64}, Float64))
     @test isempty(allocations(IB.scale_output!, typeof(view(zeros(4), 1:2:3)), Float64))
 end
-

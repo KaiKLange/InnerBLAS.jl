@@ -3,18 +3,23 @@
     # reads Julia's cumulative compile time around each call. The calls are
     # top-level statements, which the interpreter runs, so they add no code of
     # their own to compile; any compile time comes from the kernel.
+    # `a` is the real scalar type of the workload and `b` its complex one,
+    # `one(T)`, the same as `a` for a real `T`.
     calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)", "IB.asum(x)", "IB.iamax(x)",
              "IB.axpy!(a, x, y)", "IB.copy!(y, x)", "IB.swap!(x, y)", "IB.fill!(x, a)",
              "IB.scal!(a, x)", "IB.axpby!(a, x, a, y)", "IB.gemv!('N', a, A, x, a, y)",
-             "IB.gemv!('C', a, A, x, a, y)", "IB.gemv!(a, At, x, a, y)",
-             "IB.gemv!(a, Ah, x, a, y)"]
+             "IB.gemv!('T', a, A, x, a, y)", "IB.gemv!('C', a, A, x, a, y)",
+             "IB.gemv!(a, At, x, a, y)", "IB.gemv!(a, Ah, x, a, y)",
+             "IB.fill!(x, b)", "IB.scal!(b, x)", "IB.axpy!(b, x, y)", "IB.axpby!(b, x, b, y)",
+             "IB.axpby!(a, x, b, y)", "IB.gemv!('N', b, A, x, b, y)",
+             "IB.gemv!('T', b, A, x, a, y)", "IB.gemv!(b, Ah, x, b, y)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")
         # The wrappers are made outside the measured calls: LinearAlgebra may
         # compile `adjoint` itself on its first use.
         push!(lines, "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = one(real($T))",
-              "At = transpose(A); Ah = adjoint(A)")
+              "b = one($T); At = transpose(A); Ah = adjoint(A)")
         for call in calls
             push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
                   "$call",

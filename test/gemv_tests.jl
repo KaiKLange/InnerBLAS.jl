@@ -171,11 +171,14 @@ end
             @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
             # The wrapper form gives the same bits.
             @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0)), y)
-            # So does every layout of A, x and y, checked for the first pair of
-            # scalars and one real and one complex type.
-            (α, β) == first(test_scalars(T)) && T in (Float64, ComplexF32) || continue
-            for (i, (_, Av)) in enumerate(matrix_variants(A))
-                xv = vector_variants(x)[i][2]
+            # So does every layout of A, x and y, with β == 0 and with β == 1,
+            # which reads y, for one real and one complex type. Each of the
+            # vector layouts of x is paired with a matrix layout and with a
+            # different vector layout of y.
+            T in (Float64, ComplexF32) && (α, β) in test_scalars(T)[1:2] || continue
+            matrices = matrix_variants(A)
+            for (i, (_, xv)) in enumerate(vector_variants(x))
+                Av = matrices[mod1(i, length(matrices))][2]
                 yv = vector_variants(y0)[end + 1 - i][2]
                 IB.gemv!(trans, α, Av, xv, β, yv)
                 @test bits_equal(collect(yv), y)

@@ -11,13 +11,15 @@ kernel computes with the converted value.
 With `α == 0` after conversion or empty vectors, returns `y` unchanged without
 reading `x`, as the reference BLAS does. Raises a `DimensionMismatch` if the
 lengths differ, and an `ArgumentError` for arrays with offset axes, for a
-complex `α` with a real `T`, and for a complex `T` with a real `y`. `alg`
-defaults to [`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
+complex `α` with a nonzero imaginary part when `T` is real, and for a complex
+`T` with a real `y`. `alg` defaults to
+[`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
 """
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(axpy!, x, y))
     check_one_based(:axpy!, x, y)
     check_lengths(:axpy!, x, y)
+    alg isa Vectorized && check_vectorized(:axpy!, x, y)
     T = compute_type(x, y)
     check_output_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)

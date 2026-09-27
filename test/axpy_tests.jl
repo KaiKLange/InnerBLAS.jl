@@ -5,23 +5,26 @@
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(40)
-    alg = IB.Reference()
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 3, 4, 300)], α in scalars
             x = randn(rng, T, n)
             y0 = randn(rng, T, n)
-            y = IB.axpy!(α, x, copy(y0), alg)
             exact = IB.axpy!(to_reference(α), to_reference(x), to_reference(y0))
             S = abs(to_reference(α)) .* abs.(to_reference(x)) .+ abs.(to_reference(y0))
-            D = IB.rounding_depth(IB.axpy!, alg, T, n)
-            μ = IB.underflow_weight(IB.axpy!, alg, T, α, n)
-            bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
-            @test record!(worst, (T, typeof(α)), error_ratio(y, exact, bound)) <= 1
             library = BLAS.axpy!(T(α), x, copy(y0))
-            ratio = error_ratio(y, to_reference(library), library_bound(S, D, 1, T))
-            @test record!(worst, (T, typeof(α), :BLAS), ratio) <= 1
+            # The reference algorithm and the default, each with its own depth.
+            for alg in (IB.Reference(), IB.default_algorithm(IB.axpy!, x, y0))
+                y = IB.axpy!(α, x, copy(y0), alg)
+                D = IB.rounding_depth(IB.axpy!, alg, T, n)
+                μ = IB.underflow_weight(IB.axpy!, alg, T, α, n)
+                bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
+                key = (T, typeof(α), nameof(typeof(alg)))
+                @test record!(worst, key, error_ratio(y, exact, bound)) <= 1
+                ratio = error_ratio(y, to_reference(library), library_bound(S, D, 1, T))
+                @test record!(worst, (key..., :BLAS), ratio) <= 1
+            end
         end
     end
     report(worst, "axpy!")
@@ -36,9 +39,13 @@ end
     worst = WorstRatios()
     for (T, α) in ((Float32, 0.7f0), (Float64, -1.9), (ComplexF32, ComplexF32(0.3, -1.1)),
                    (ComplexF64, 0.5))
-        n = 100_000
+        # Not a multiple of the default U W, so that the remainder vectors and
+        # the tail run after many main-loop iterations.
+        n = 100_003
         x = randn(rng, T, n)
         y0 = randn(rng, T, n)
+        W, U = typeof(IB.default_algorithm(IB.axpy!, x, y0)).parameters
+        @test n % (U * W) != 0
         y = IB.axpy!(α, x, copy(y0))
         exact = IB.axpy!(to_reference(α), to_reference(x), to_reference(y0))
         S = abs(to_reference(α)) .* abs.(to_reference(x)) .+ abs.(to_reference(y0))
@@ -93,7 +100,9 @@ end
                 @test bits_equal(y[3], complex(fma(αr, xr, fma(-αi, xi, yr)),
                                                fma(αr, xi, fma(αi, xr, yi))))
             end
-            for ((_, xv), (_, yv)) in zip(vector_variants(x), vector_variants(y0))
+            # Every layout, paired so that the two arrays differ in layout and
+            # the common layout is not that of either one alone.
+            for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y0)))
                 IB.axpy!(α, xv, yv)
                 @test bits_equal(collect(yv), y)
             end

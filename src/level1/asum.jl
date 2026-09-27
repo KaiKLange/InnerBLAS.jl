@@ -2,12 +2,13 @@
     InnerBLAS.asum(x[, alg]) -> Real
 
 The sum of the absolute values of the real components of `x`:
-`Σᵢ |xᵢ|` for real and `Σᵢ (|re xᵢ| + |im xᵢ|)` for complex data, as in the
-BLAS, not the sum of the moduli. The result has the real type of the element
-type. A sum of nonnegative terms has a relative error bound,
-`|ŝ - s| <= γ(D) s` for the depth `D` of [`rounding_depth`](@ref). A NaN
-entry gives NaN; otherwise an infinite entry gives `Inf`, and a sum beyond the
-largest finite value overflows to `Inf`.
+`Σᵢ |xᵢ|` for real data and `Σᵢ (|re xᵢ| + |im xᵢ|)` for complex data.
+The result has the type of a sum of two absolute real components. For
+floating-point inputs without overflow, the relative error satisfies
+`|ŝ - s| <= γ(D) s`, where `D` is [`rounding_depth`](@ref), provided
+`D*u < 1` for unit roundoff `u`. A NaN entry gives NaN; otherwise an infinite
+entry gives `Inf`. A floating-point sum beyond the largest finite value
+overflows to `Inf`; integer inputs use their type's integer arithmetic.
 
 Returns zero for an empty vector without reading it. Raises an
 `ArgumentError` for arrays with offset axes. `alg` defaults to
@@ -15,6 +16,7 @@ Returns zero for an empty vector without reading it. Raises an
 """
 function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     check_one_based(:asum, x)
+    alg isa Vectorized && check_vectorized(:asum, x)
     isempty(x) && return zero(asum_result_type(x))
     return asum_kernel(alg, layout(x), x)
 end
@@ -26,14 +28,15 @@ asum_result_type(x::AbstractVector) = typeof(abs(zero(real(eltype(x)))) + abs(ze
 
 The index of the first element of `x` with the largest key, where the key is
 `|xᵢ|` for real and `|re xᵢ| + |im xᵢ|` for complex data, as in the BLAS,
-computed in the real type of the element type. The index counts elements of
-`x`, from 1, whatever its stride.
+computed with the arithmetic of the element's real components. The index
+counts elements of `x` from 1, whatever its stride.
 
 If a key is NaN, the result is the index of the first NaN key, so that a NaN
 is never hidden behind a larger finite entry; implementations of the BLAS
 differ on NaN. A complex key can overflow to `Inf` for finite parts, as in
-the BLAS; such keys are equal. The result is exact and the same for every
-algorithm.
+the BLAS; such keys are equal. Fixed-width integer keys can also overflow,
+including `abs(typemin(T))` for a signed integer type `T`. Comparisons of the
+computed keys are exact, and every algorithm selects the same index.
 
 Returns 0 for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes. `alg` defaults to
@@ -41,6 +44,7 @@ for arrays with offset axes. `alg` defaults to
 """
 function iamax(x::AbstractVector, alg::Algorithm=default_algorithm(iamax, x))
     check_one_based(:iamax, x)
+    alg isa Vectorized && check_vectorized(:iamax, x)
     isempty(x) && return 0
     return iamax_kernel(alg, layout(x), x)
 end

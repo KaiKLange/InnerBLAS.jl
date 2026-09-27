@@ -38,15 +38,19 @@ end
     IB.gemv!('T', big"0.3", A, x, 1 // 3, y)
     IB.gemv!('T', 0.3f0, A, x, Float32(1 // 3), z)
     @test bits_equal(y, z)
-    # A real scalar for complex data stays real; `2 + 0im` is converted to a
-    # complex scalar with a zero imaginary part and gives the same values here.
+    # A real scalar for complex data stays real. `2 + 0im` is converted to a
+    # complex scalar with a zero imaginary part, whose products with the zero
+    # part are exact for finite data, so it gives the same values here.
     xc = randn(rng, ComplexF64, 9)
     yc0 = randn(rng, ComplexF64, 9)
     y = copy(yc0)
     z = copy(yc0)
+    w = copy(yc0)
     IB.axpy!(2, xc, y)
     IB.axpy!(2.0, xc, z)
+    IB.axpy!(2 + 0im, xc, w)
     @test bits_equal(y, z)
+    @test bits_equal(w, z)
     # The quick path uses the converted β.
     y = copy(y0)
     IB.gemv!('N', 0, A, x, 0.1, y)
@@ -93,4 +97,34 @@ end
     # A real β multiplies each component once.
     @test bits_equal(IB.scale_output!(copy(y), 0.5), 0.5 .* y)
     @test isempty(allocations(IB.scale_output!, Vector{ComplexF64}, ComplexF64))
+end
+
+@testitem "Vectorized update quick paths validate element types" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    alg = IB.Vectorized{4,1}()
+    # A zero coefficient must not bypass the algorithm's type restrictions.
+    # Rounding this Float64 beta to Float32 before multiplication changes y.
+    β = 1.0 + 2.0^-24
+    for n in (0, 1, 8)
+        x = fill(NaN, n)
+        y = fill(nextfloat(1.0f0), n)
+        expected = fill(nextfloat(nextfloat(1.0f0)), n)
+        @test bits_equal(IB.axpby!(0, x, β, copy(y), IB.Reference()), expected)
+        @test bits_equal(IB.axpby!(0, x, β, copy(y)), expected)
+        for b in (0, 1, β)
+            out = copy(y)
+            @test_throws ArgumentError IB.axpby!(0, x, b, out, alg)
+            @test bits_equal(out, y)
+        end
+        @test_throws ArgumentError IB.axpy!(0, x, copy(y), alg)
+        @test_throws ArgumentError IB.copy!(copy(y), x, alg)
+    end
+    for n in (0, 3)
+        x = fill(1, n)
+        for α in (0, 1, 2)
+            @test_throws ArgumentError IB.scal!(α, copy(x), alg)
+        end
+        @test_throws ArgumentError IB.swap!(copy(x), copy(x), alg)
+        @test_throws ArgumentError IB.fill!(copy(x), 0, alg)
+    end
 end
