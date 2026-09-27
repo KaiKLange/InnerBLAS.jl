@@ -1,0 +1,92 @@
+"""
+    InnerBLAS.copy!(y, x[, alg]) -> y
+
+Overwrite `y` with `x`, element by element: the BLAS `copy`, with the
+destination first as in Julia's `copy!(dst, src)`. `x` and `y` must have equal
+length and must not alias. Each element is converted to the element type of
+`y` as by `setindex!`; for equal element types the copy is exact.
+
+Returns `y` unchanged for empty vectors. Raises a `DimensionMismatch` if the
+lengths differ, and an `ArgumentError` for arrays with offset axes and for a
+complex `x` with a real `y`. A conversion that the types do not allow, such as
+`0.5` to an integer type, raises the error of `convert` after the elements
+before it have been copied. `alg` defaults to
+[`default_algorithm(copy!, y, x)`](@ref default_algorithm).
+"""
+function copy!(y::AbstractVector, x::AbstractVector,
+               alg::Algorithm=default_algorithm(copy!, y, x))
+    check_one_based(:copy!, y, x)
+    check_lengths(:copy!, x, y)
+    check_output_type(:copy!, compute_type(x, y), y)
+    isempty(y) && return y
+    copy_kernel!(alg, layout(x, y), y, x)
+    return y
+end
+
+"""
+    InnerBLAS.swap!(x, y[, alg]) -> (x, y)
+
+Exchange the elements of `x` and `y`, which must have equal length and the
+same element type, and must not alias. The exchange is exact.
+
+Returns `(x, y)` unchanged for empty vectors. Raises a `DimensionMismatch` if
+the lengths differ, and an `ArgumentError` for arrays with offset axes and
+for different element types. `alg` defaults to
+[`default_algorithm(swap!, x, y)`](@ref default_algorithm).
+"""
+function swap!(x::AbstractVector, y::AbstractVector,
+               alg::Algorithm=default_algorithm(swap!, x, y))
+    check_one_based(:swap!, x, y)
+    check_lengths(:swap!, x, y)
+    eltype(x) === eltype(y) ||
+        throw(ArgumentError("swap!: x has element type $(eltype(x)), y has element " *
+                            "type $(eltype(y)); an exchange needs equal types"))
+    isempty(x) && return (x, y)
+    swap_kernel!(alg, layout(x, y), x, y)
+    return (x, y)
+end
+
+"""
+    InnerBLAS.fill!(x, a[, alg]) -> x
+
+Set every element of `x` to `a`, converted once to the element type of `x`.
+`fill!(x, 0)` zeroes `x` without reading it.
+
+Raises an `ArgumentError` for arrays with offset axes and for a complex `a`
+with a nonzero imaginary part when `x` is real. A conversion that the type
+does not allow, such as `0.5` for integer data, raises the error of `convert`
+before anything is written. `alg` defaults to
+[`default_algorithm(fill!, x)`](@ref default_algorithm).
+"""
+function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
+    check_one_based(:fill!, x)
+    T = eltype(x)
+    aT = convert(T, convert_scalar(:fill!, :a, T, a))
+    isempty(x) && return x
+    fill_kernel!(alg, layout(x), aT, x)
+    return x
+end
+
+"""
+    copy_kernel!(alg, layout, y, x)
+
+Overwrite nonempty `y` with `x` of equal length. Methods are defined per
+algorithm and layout.
+"""
+function copy_kernel! end
+
+"""
+    swap_kernel!(alg, layout, x, y)
+
+Exchange the elements of nonempty `x` and `y` of equal length and element
+type. Methods are defined per algorithm and layout.
+"""
+function swap_kernel! end
+
+"""
+    fill_kernel!(alg, layout, a, x)
+
+Set every element of nonempty `x` to `a`, of the element type of `x`, without
+reading `x`. Methods are defined per algorithm and layout.
+"""
+function fill_kernel! end

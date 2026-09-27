@@ -7,7 +7,7 @@
 # one `fma` per part with a real `α`. The main loop handles `U` vectors of `W`
 # elements per iteration, then single vectors, then the tail of fewer than `W`
 # elements in vector steps of halving width and at most one scalar step
-# (`foreach_tail`). No element depends on another, so the result is the same,
+# (`foreach_vector`). No element depends on another, so the result is the same,
 # bit for bit, as the reference kernel's for every `W`, `U` and layout, and the
 # depth and underflow weight are those of the reference kernel.
 
@@ -32,22 +32,8 @@ end
 # Inlined into `axpy_kernel!`, where the `Contiguous` addresses are made, so
 # that they are values in registers rather than arguments in memory, which
 # the compiler would reload after each store.
-@inline function axpy_loop!(::Vectorized{W,U}, lay::Layout, α::Number, x, y,
-                            n::Int) where {W,U}
-    i = 1
-    @inbounds begin
-        while i + U * W - 1 <= n
-            for u in 0:(U - 1)
-                axpy_step!(lay, Val(W), α, x, y, i + u * W)
-            end
-            i += U * W
-        end
-        while i + W - 1 <= n
-            axpy_step!(lay, Val(W), α, x, y, i)
-            i += W
-        end
-        foreach_tail((v, j) -> axpy_step!(lay, v, α, x, y, j), Val(W), i, n)
-    end
+@inline function axpy_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int)
+    foreach_vector(@inline((v, i) -> axpy_step!(lay, v, α, x, y, i)), alg, n)
     return nothing
 end
 

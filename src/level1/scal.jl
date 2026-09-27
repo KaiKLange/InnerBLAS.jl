@@ -1,0 +1,38 @@
+"""
+    InnerBLAS.scal!(α, x[, alg]) -> x
+
+Overwrite `x` with `α*x`.
+
+The kernel computes in `T`, the element type of `x`. `α` is converted to
+`real(T)` if it is real and to `T` otherwise, and the kernel computes with the
+converted value: a real `α` multiplies each real component once, and a complex
+`α` of complex data uses the fixed form `(αr xr - αi xi, αr xi + αi xr)` with
+one `fma` per component (`scale`).
+
+Quick paths, tested after conversion: with `α == 0`, `x` is set to zero
+without being read, so NaN and Inf entries do not propagate; the reference
+BLAS multiplies instead. With `α == 1`, or an empty `x`, `x` is neither read
+nor written. Raises an `ArgumentError` for arrays with offset axes and for a
+complex `α` with a nonzero imaginary part when `x` is real. `alg` defaults to
+[`default_algorithm(scal!, x)`](@ref default_algorithm).
+"""
+function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
+    check_one_based(:scal!, x)
+    αT = convert_scalar(:scal!, :α, compute_type(x), α)
+    (isempty(x) || isone(αT)) && return x
+    if iszero(αT)
+        fill_kernel!(alg, layout(x), zero(eltype(x)), x)
+    else
+        scal_kernel!(alg, layout(x), αT, x)
+    end
+    return x
+end
+
+"""
+    scal_kernel!(alg, layout, α, x)
+
+Overwrite nonempty `x` with `α*x` for `α` other than 0 and 1, which the entry
+point has converted to the compute type. Methods are defined per algorithm and
+layout.
+"""
+function scal_kernel! end

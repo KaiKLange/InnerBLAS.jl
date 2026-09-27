@@ -100,7 +100,8 @@ The quick paths of \cref{sec:alpha-beta} apply: \code{axpy!} with $\alpha = 0$
 returns without reading $x$. For \code{scal!} with $\alpha = 0$ the reference
 BLAS multiplies, so NaN and infinite entries of $x$ become NaN; a kernel that
 fills with zeros instead is faster but differs for such entries. Either rule is
-acceptable if it is documented.
+acceptable if it is documented. InnerBLAS fills with zeros without reading $x$,
+the rule of $\beta = 0$.
 
 \section{Reductions: the dot product}
 \label{sec:level1-reductions}
@@ -258,9 +259,10 @@ this.
 
 With NaN the order is not total: every comparison with NaN is false
 (\cref{sec:special-values}), and the result of the rule above depends on the
-position of the NaN (\cref{ex:iamax-nan}). A kernel must choose a rule, for
-example ``the first NaN wins'', implement it with explicit NaN tests, and
-document it. The keys themselves are computed element by element in $T$, so
+position of the NaN (\cref{ex:iamax-nan}). A kernel must choose a rule,
+implement it with explicit NaN tests, and document it. InnerBLAS uses ``the
+first NaN wins'': the result is the index of the first NaN key, so a NaN is
+never hidden behind a larger finite key. The keys themselves are computed element by element in $T$, so
 they are the same in every order, and the comparison of keys is exact.
 
 \section{The Euclidean norm}

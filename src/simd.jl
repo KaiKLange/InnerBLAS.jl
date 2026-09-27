@@ -255,3 +255,81 @@ instead.
     end
     return foreach_tail(f, Val(w), i, n)
 end
+
+"""
+    foreach_vector(f, Vectorized{W,U}(), n)
+
+The loop of an elementwise kernel over the indices `1:n`: `f(Val(W), i)` for
+`U` consecutive vectors per main-loop iteration, then for the remaining full
+vectors one at a time, then [`foreach_tail`](@ref) for the fewer than `W`
+elements left. Each index is passed to exactly one call. `f` handles a vector
+of `w` elements at index `i`, and one element at a time for `w = 1`.
+"""
+@inline function foreach_vector(f::F, ::Vectorized{W,U}, n::Int) where {F,W,U}
+    i = 1
+    while i + U * W - 1 <= n
+        for u in 0:(U - 1)
+            f(Val(W), i + u * W)
+        end
+        i += U * W
+    end
+    while i + W - 1 <= n
+        f(Val(W), i)
+        i += W
+    end
+    foreach_tail(f, Val(W), i, n)
+    return nothing
+end
+
+"""
+    raw_type(Val(w), T) -> Type{<:Vec}
+
+The vector of the real components of `w` elements of type `T` in storage
+order: `Vec{w,T}` for a real `T`, and `Vec{2w,R}` for `T = Complex{R}`, with
+the real and imaginary parts interleaved. Kernels that do not combine the
+parts of an element, such as copies and scaling by a real number, work on
+these vectors.
+"""
+raw_type(::Val{w}, ::Type{T}) where {w,T<:Real} = Vec{w,T}
+raw_type(::Val{w}, ::Type{Complex{R}}) where {w,R} = Vec{2w,R}
+
+"""
+    rget(layout, Val(w), x, i) -> Vec
+
+The components of `x[i], ..., x[i + w - 1]` as one vector of
+[`raw_type`](@ref): a vector load for unit stride, loads of one element at a
+time otherwise.
+"""
+@inline function rget(::UnitStride, ::Val{w}, x, i::Integer) where {w}
+    V = raw_type(Val(w), eltype(x))
+    return GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i)))
+end
+@inline rget(::Layout, ::Val{w}, x, i::Integer) where {w} = gather_raw(Val(w), x, i)
+@inline gather_raw(::Val{w}, x::AbstractVector{T}, i::Integer) where {w,T<:Real} =
+    gather_vec(Vec{w,T}, x, i)
+@inline gather_raw(::Val{w}, x::AbstractVector{Complex{R}}, i::Integer) where {w,R} =
+    interleave(gather_split(Vec{w,R}, x, i)...)
+
+"""
+    rput!(layout, x, i, v::Vec)
+
+Store the components in `v`, in the order of [`raw_type`](@ref), to
+`x[i], ...`: the inverse of [`rget`](@ref).
+"""
+@inline function rput!(::UnitStride, x, i::Integer, v::Vec)
+    GC.@preserve x vstore(v, Ptr{eltype(v)}(pointer(x, i)))
+    return nothing
+end
+@inline rput!(::Layout, x, i::Integer, v::Vec) = scatter_raw!(x, i, v)
+@inline scatter_raw!(x::AbstractVector{<:Real}, i::Integer, v::Vec) = scatter_vec!(x, i, v)
+@inline scatter_raw!(x::AbstractVector{<:Complex}, i::Integer, v::Vec) =
+    scatter_split!(x, i, deinterleave(v)...)
+
+"""
+    raw_fill(Val(w), a) -> Vec
+
+The vector of [`raw_type`](@ref) that holds `w` copies of `a`.
+"""
+@inline raw_fill(::Val{w}, a::T) where {w,T<:Real} = Vec{w,T}(a)
+@inline raw_fill(::Val{w}, a::Complex{R}) where {w,R} =
+    interleave(Vec{w,R}(real(a)), Vec{w,R}(imag(a)))

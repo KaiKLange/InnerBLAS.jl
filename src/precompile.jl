@@ -19,7 +19,11 @@
             dotu(x, y)
             dot(x, y)
             nrm2(x)
+            copy!(y, x)
+            swap!(x, y)
             for α in scalars
+                fill!(x, α)
+                scal!(α, x)
                 axpy!(α, x, y)
                 for β in scalars, trans in ('N', 'T', 'C')
                     gemv!(trans, α, A, x, β, y)

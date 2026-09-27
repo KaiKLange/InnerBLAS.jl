@@ -32,6 +32,36 @@ end
     end
 end
 
+@testitem "Vectorized: copy!, swap!, fill!, scal! equal the reference bit for bit" setup = [TestUtils,
+                                                                                    VectorizedCases] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(92)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in PARAMS
+        alg = IB.Vectorized{W,U}()
+        scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
+            x = randn(rng, T, n)
+            y = randn(rng, T, n)
+            n >= 2 && (x[2] = nan_value(T); y[1] = -zero(T))
+            scaled = [IB.scal!(α, copy(x), IB.Reference()) for α in scalars]
+            for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
+                @test bits_equal(collect(IB.copy!(yv, xv, alg)), x)
+                copyto!(yv, y)
+                IB.swap!(xv, yv, alg)
+                @test bits_equal(collect(xv), y) && bits_equal(collect(yv), x)
+                IB.fill!(xv, T <: Complex ? T(1.5, -2) : T(1.5), alg)
+                @test all(==(T <: Complex ? T(1.5, -2) : T(1.5)), xv)
+                for (α, expected) in zip(scalars, scaled)
+                    copyto!(yv, x)
+                    IB.scal!(α, yv, alg)
+                    @test bits_equal(collect(yv), expected)
+                end
+            end
+        end
+    end
+end
+
 @testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
@@ -98,6 +128,15 @@ end
     @test IB.default_algorithm(IB.dotu, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
           IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.axpy!, zeros(4), zeros(4)) === IB.Vectorized{8,2}()
+    for f in (IB.copy!, IB.swap!)
+        @test IB.default_algorithm(f, zeros(Float32, 4), zeros(Float32, 4)) ===
+              IB.Vectorized{16,2}()
+        @test IB.default_algorithm(f, zeros(4), zeros(Float32, 4)) === IB.Reference()
+    end
+    for f in (IB.fill!, IB.scal!)
+        @test IB.default_algorithm(f, zeros(ComplexF64, 4)) === IB.Vectorized{8,2}()
+        @test IB.default_algorithm(f, zeros(Int, 4)) === IB.Reference()
+    end
     @test IB.default_algorithm(IB.dotc, zeros(Float32, 4), zeros(4)) === IB.Reference()
     @test IB.default_algorithm(IB.dotc, big.(zeros(2)), big.(zeros(2))) === IB.Reference()
     @test_throws ArgumentError IB.Vectorized{3,1}()
@@ -133,6 +172,22 @@ end
                                                    Vector{T}); name="axpy", outdir=dir)
             main = argmax(l -> l.vector_fma, loops)
             @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+            # The kernels without arithmetic: vector loads and stores only.
+            alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
+            for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),
+                              (IB.swap_kernel!, (Vector{T}, Vector{T})),
+                              (IB.fill_kernel!, (T, Vector{T})))
+                loops = inspect_code(f, (typeof(alg), IB.UnitStride, args...);
+                                     name=string(nameof(f)), outdir=dir)
+                main = argmax(l -> l.vector_store, loops)
+                @test main.vector_store > 0 && main.scalar_fp == 0 && main.stack == 0
+            end
+            for α in (real(T)(0.5), T(0.5))
+                loops = inspect_code(IB.scal_kernel!, (typeof(alg), IB.UnitStride, typeof(α),
+                                                       Vector{T}); name="scal", outdir=dir)
+                main = argmax(l -> l.vector_store, loops)
+                @test main.vector_store > 0 && main.scalar_fp == 0 && main.stack == 0
+            end
         end
     end
 end
