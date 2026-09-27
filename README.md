@@ -47,7 +47,7 @@ first calls do not compile. Set the PrecompileTools preference
 
 ## Requirements
 
-InnerBLAS requires Julia 1.11 or later. From the repository root:
+InnerBLAS requires Julia 1.12 or later. From the repository root:
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'

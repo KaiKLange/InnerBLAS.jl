@@ -369,7 +369,7 @@ macOS minute counts as ten. CI therefore runs in two tiers:
   run nothing.
 - Weekly and on a manual trigger, the other configurations run: macOS on Apple
   Silicon (NEON) and Linux on x86-64 (AVX2 or AVX-512), the minimum Julia
-  version 1.11 and the current release, and one thread and four; each version
+  version 1.12 and the current release, and one thread and four; each version
   and each thread count runs on at least one system. With one thread the
   callers of a concurrency test run one after another, because a kernel never
   yields, so that configuration alone does not exercise parallel execution.
@@ -1250,8 +1250,8 @@ in the docstring of the kernel concerned.
   generic and run on `BigFloat` in tests from stage 0 (rule 1). Decide which
   types beyond the four BLAS types, such as double-double numbers, get
   optimized paths.
-- **Minimum Julia version.** Currently 1.11; the compatibility of SIMD.jl and
-  AllocCheck may raise it.
+- **Minimum Julia version: settled.** Julia 1.12, the oldest version that CI
+  tests (section 1.8). Recorded in `Project.toml` and the README.
 
 ## References
 
