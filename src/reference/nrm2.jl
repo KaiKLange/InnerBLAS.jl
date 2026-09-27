@@ -28,12 +28,11 @@
 # (`nrm2_constants` checks this). `a_big` needs no move: it overflows only if
 # the norm exceeds `floatmax`.
 #
-# The moves are checked once per block, not once per component. A check inside
-# the component loop is compiled without a branch: the move is computed for
-# every component and selected, and for small `a_med` the product
-# `a_med * s_big * s_big` is subnormal. x86 processors handle a subnormal
-# result in microcode, about a hundred cycles, which made every component that
-# slow.
+# The moves are checked once per block, not once per component, and a move
+# scales the selected accumulator or zero (`nrm2_move`). The compiler may
+# evaluate a rare branch for every component and select the result; scaling
+# an unselected small `a_med` by `s_big²` would give a subnormal product, which
+# x86 processors handle in microcode, about a hundred cycles.
 #
 # Rounding depth. With m real components (m = n for a real and 2n for a
 # complex type), `D = m + 5 + t` bounds the relative error as `γ(D) r`, where
@@ -67,28 +66,44 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
     for j in firstindex(x):b:n
         @inbounds for i in j:min(j + b - 1, n)
             for a in real_components(x[i])
-                ax = abs(convert(R, a))
-                if ax > tbig
-                    v = ax * sbig
-                    abig = fma(v, v, abig)
-                elseif ax < tsml
-                    v = ax * ssml
-                    asml = fma(v, v, asml)
-                else
-                    amed = fma(ax, ax, amed)
-                end
+                asml, amed, abig = nrm2_add(asml, amed, abig, abs(convert(R, a)), tsml, tbig,
+                                            ssml, sbig)
             end
         end
-        if asml > h
-            amed = fma(asml * ssml_inv, ssml_inv, amed)
-            asml = zero(R)
-        end
-        if amed > h
-            abig = fma(amed * sbig, sbig, abig)
-            amed = zero(R)
-        end
+        asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
     end
     return nrm2_combine(asml, amed, abig, ssml, sbig)
+end
+
+# Add the square of the absolute component `ax` to the accumulator of its
+# magnitude, scaled for the large and the small one.
+@inline function nrm2_add(asml::R, amed::R, abig::R, ax::R, tsml::R, tbig::R, ssml::R,
+                          sbig::R) where {R}
+    if ax > tbig
+        v = ax * sbig
+        abig = fma(v, v, abig)
+    elseif ax < tsml
+        v = ax * ssml
+        asml = fma(v, v, asml)
+    else
+        amed = fma(ax, ax, amed)
+    end
+    return (asml, amed, abig)
+end
+
+# Move `a_sml` to `a_med` if it exceeds `h`, then `a_med` to `a_big`. The value
+# to move is selected before it is scaled: zero when no move is due, whose
+# scaling and addition are exact. The compiler may evaluate the move without a
+# branch, and scaling an unselected small accumulator would give a subnormal
+# product.
+@inline function nrm2_move(asml::R, amed::R, abig::R, h::R, ssml_inv::R, sbig::R) where {R}
+    over = asml > h
+    amed = fma(ifelse(over, asml, zero(R)) * ssml_inv, ssml_inv, amed)
+    asml = ifelse(over, zero(R), asml)
+    over = amed > h
+    abig = fma(ifelse(over, amed, zero(R)) * sbig, sbig, abig)
+    amed = ifelse(over, zero(R), amed)
+    return (asml, amed, abig)
 end
 
 """
