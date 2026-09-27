@@ -102,16 +102,21 @@ function concurrent_fma_rate(::Type{T}, W, K, c; vector_fmas) where {T}
     rates = zeros(c)
     bar = SpinBarrier(c)
     Threads.@threads :static for w in 1:c
-        a = Vec{W,T}(T(1 - 2.0^-10))
-        b = Vec{W,T}(T(1e-3))
-        iters = max(1, vector_fmas ÷ K)
-        fma_chains(Val(K), a, b, 1)
-        best = Inf
-        for _ in 1:5
-            wait_barrier(bar)
-            best = min(best, @elapsed(fma_chains(Val(K), a, b, iters)))
+        try
+            a = Vec{W,T}(T(1 - 2.0^-10))
+            b = Vec{W,T}(T(1e-3))
+            iters = max(1, vector_fmas ÷ K)
+            fma_chains(Val(K), a, b, 1)
+            best = Inf
+            for _ in 1:5
+                wait_barrier(bar)
+                best = min(best, @elapsed(fma_chains(Val(K), a, b, iters)))
+            end
+            rates[w] = 2W * K * iters / best
+        catch
+            abort_barrier!(bar)
+            rethrow()
         end
-        rates[w] = 2W * K * iters / best
     end
     return minimum(rates)
 end
@@ -260,7 +265,10 @@ function latency_sweep(sizes, line::Integer; min_seconds::Real=2e-3)
     sink = 0
     for bytes in sizes
         next = chase_ring(bytes, line)
-        steps = 2 * length(next) ÷ max(1, line ÷ 8)
+        # Steps per timed block: at least twice around the ring, and at least
+        # 2^14 loads, so that the clock read after each block is a negligible
+        # part of the block's time on the smallest rings.
+        steps = max(2 * length(next) ÷ max(1, line ÷ 8), 1 << 14)
         sink += chase(next, steps)
         best = Inf
         for _ in 1:3
@@ -380,12 +388,17 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-3)
         rates = zeros(length(sizes), callers)
         bar = SpinBarrier(callers)
         Threads.@threads :static for w in 1:callers
-            buf = stream_buffers(kind, maximum(sizes))
-            for (i, bytes) in enumerate(sizes)
-                run, moved = stream_pass(kind, buf, bytes)
-                run()
-                wait_barrier(bar)
-                rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+            try
+                buf = stream_buffers(kind, maximum(sizes))
+                for (i, bytes) in enumerate(sizes)
+                    run, moved = stream_pass(kind, buf, bytes)
+                    run()
+                    wait_barrier(bar)
+                    rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+                end
+            catch
+                abort_barrier!(bar)
+                rethrow()
             end
         end
         result[kind] = [[bytes, minimum(rates[i, :]) / 1e9] for (i, bytes) in enumerate(sizes)]

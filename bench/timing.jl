@@ -39,26 +39,12 @@ function timing_fields(t::Timing)
                             "ring_copies" => 0, "cache" => "warm", "allocated" => t.allocated)
 end
 
-# The time of one call on restored operands: the median of a few calls.
-function pilot_seconds(b::Backend, c::Case, ops)
-    call!(b, c, restore!(c, ops))
-    times = map(1:5) do _
-        restore!(c, ops)
-        t0 = time_ns()
-        call!(b, c, ops)
-        (time_ns() - t0) / 1e9
-    end
-    return median(times)
-end
-
 # The batch size for a call that takes `t` seconds: enough calls for about
 # 2 µs per sample, at most 256, and at most 16 MB of output copies.
 function batch_size(t::Real, output_bytes::Integer)
     b = clamp(ceil(Int, 2e-6 / max(t, 1e-9)), 2, 256)
     return max(1, min(b, 16 * 2^20 ÷ max(output_bytes, 1)))
 end
-
-output_bytes(ops) = hasproperty(ops, :y) ? sizeof(eltype(ops.y)) * length(ops.y) : 0
 
 """
     time_case(backend, case, ops; seconds, quick) -> Timing
@@ -87,7 +73,7 @@ function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=fals
                                      (quick ? (; samples=1) : (; seconds))...)
         return summarize(bench, "restore", 1)
     end
-    nb = batch_size(t, output_bytes(ops))
+    nb = batch_size(t, output_bytes(c, ops))
     copies = [with_output_copy(c, ops) for _ in 1:nb]
     setup = let c = c, copies = copies
         () -> (foreach(o -> restore!(c, o), copies); copies)
@@ -107,67 +93,4 @@ function summarize(bench, policy::String, batch::Int)
     evals = Int(first(bench.samples).evals)
     allocated = any(s -> s.allocs > 0 || s.bytes > 0, bench.samples)
     return Timing(minimum(times), median(times), length(times), policy, evals, batch, allocated)
-end
-
-"""
-    time_rounds(backend, case, make_ops, callers; rounds, seconds_per_round)
-        -> (; seconds_median, seconds_min, slowest_median, calls_per_second, batch, results)
-
-Time `case` with `callers` concurrent callers, one per Julia thread, each with
-its own operands from `make_ops()`. Every round restores the operands, passes
-a barrier and times a batch of calls on each caller. Returns the summary of
-the rounds (`rounds_summary`), the batch size, and the result of one
-more call by each caller on restored operands, made after the rounds and
-outside the timed interval, for the accuracy check.
-"""
-function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::Integer=30,
-                     seconds_per_round::Real=2e-4)
-    callers <= Threads.nthreads() ||
-        error("$callers callers need at least $callers Julia threads; start Julia with -t $callers")
-    probe = make_ops()
-    t = pilot_seconds(b, c, probe)
-    # Calls per round: about `seconds_per_round`, and for a kernel that reads
-    # its output at most 16 MB of output copies.
-    nb = clamp(ceil(Int, seconds_per_round / max(t, 1e-9)), 1, 4096)
-    if reads_output(c)
-        nb = max(1, min(nb, 16 * 2^20 ÷ max(output_bytes(probe), 1)))
-    end
-    times = zeros(rounds, callers)
-    results = Vector{Any}(undef, callers)
-    bar = SpinBarrier(callers)
-    Threads.@threads :static for w in 1:callers
-        ops = make_ops()
-        copies = reads_output(c) ? [with_output_copy(c, ops) for _ in 1:nb] : [ops]
-        run_round(b, c, copies, nb)  # warm-up and compilation
-        for r in 1:rounds
-            foreach(o -> restore!(c, o), copies)
-            wait_barrier(bar)
-            t0 = time_ns()
-            run_round(b, c, copies, nb)
-            times[r, w] = (time_ns() - t0) / 1e9 / nb
-        end
-        o = copies[1]
-        results[w] = snapshot(call!(b, c, restore!(c, o)))
-    end
-    return (; rounds_summary(times)..., batch=nb, results)
-end
-
-# A result that later calls cannot change: a copy of an output array, or of
-# each output of a kernel with several, such as `swap!`.
-snapshot(r::AbstractArray) = collect(r)
-snapshot(r::Tuple) = map(snapshot, r)
-snapshot(r) = r
-
-function run_round(b::Backend, c::Case, copies, nb::Integer)
-    if length(copies) == 1
-        o = copies[1]
-        for _ in 1:nb
-            call!(b, c, o)
-        end
-    else
-        for o in copies
-            call!(b, c, o)
-        end
-    end
-    return nothing
 end

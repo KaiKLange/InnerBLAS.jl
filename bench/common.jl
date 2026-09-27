@@ -228,11 +228,12 @@ end
 """
     cache_levels() -> Vector{Dict{String,Any}}
 
-The data caches of the core that runs the process, as reported by the
-operating system: one entry per level with `name` (`"L1"`, `"L2"`, ...),
+The data caches reported by the operating system: one entry per level with
+`name` (`"L1"`, `"L2"`, ...),
 `bytes` and `shared_by`, the number of logical processors that share it. On
 macOS the values of the performance cores (`hw.perflevel0`) are used; on
-Linux those of CPU 0. An empty result means that the sizes are unknown.
+Linux those of CPU 0. The process is not pinned to either core class. An
+empty result means that the sizes are unknown.
 """
 function cache_levels()
     levels = Dict{String,Any}[]
@@ -341,16 +342,26 @@ mutable struct SpinBarrier
     const n::Int
     @atomic count::Int
     @atomic generation::Int
+    @atomic failed::Bool
 end
-SpinBarrier(n::Integer) = SpinBarrier(n, 0, 0)
+function SpinBarrier(n::Integer)
+    n >= 1 || throw(ArgumentError("a barrier needs at least one caller"))
+    return SpinBarrier(n, 0, 0, false)
+end
+
+# Release waiting callers when another caller fails before reaching the barrier.
+abort_barrier!(bar::SpinBarrier) = (@atomic bar.failed = true; nothing)
 
 function wait_barrier(bar::SpinBarrier)
+    (@atomic bar.failed) && error("another caller failed during the concurrent measurement")
     gen = @atomic bar.generation
     if (@atomic bar.count += 1) == bar.n
         @atomic bar.count = 0
         @atomic bar.generation += 1
     else
         while (@atomic bar.generation) == gen
+            (@atomic bar.failed) &&
+                error("another caller failed during the concurrent measurement")
             ccall(:jl_cpu_pause, Cvoid, ())
             GC.safepoint()
         end

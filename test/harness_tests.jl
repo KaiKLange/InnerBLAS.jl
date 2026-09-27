@@ -10,7 +10,26 @@ include(joinpath(BENCH, "model.jl"))
 include(joinpath(BENCH, "backends.jl"))
 include(joinpath(BENCH, "kernels.jl"))
 include(joinpath(BENCH, "check.jl"))
+include(joinpath(BENCH, "rounds.jl"))
 include(joinpath(BENCH, "calibration.jl"))
+
+# These backends differ only on one worker, so a main-thread check cannot
+# detect their allocation or failure.
+mutable struct AllocatingBackend <: Backend
+    thread::Int
+    saved::Vector{Float64}
+end
+function bl_dot(b::AllocatingBackend, conjugate::Bool, x, y)
+    Threads.threadid() == b.thread && (b.saved = collect(x))
+    return InnerBLAS.dotc(x, y)
+end
+struct FailingBackend <: Backend
+    thread::Int
+end
+function bl_dot(b::FailingBackend, conjugate::Bool, x, y)
+    Threads.threadid() == b.thread && error("worker failed")
+    return InnerBLAS.dotc(x, y)
+end
 
 # A calibration dictionary with round numbers: one cache level of 1 MB shared
 # by two callers, and memory.
@@ -82,6 +101,11 @@ end
     s = Harness.rounds_summary(times)
     @test s.calls_per_second ≈ 4000 && s.slowest_median == 1e-3
     @test s.seconds_min == 1e-5 && s.seconds_median == 1e-5
+    # The throughput is the median of the rounds' throughputs, not the
+    # callers divided by the median slowest time: with an even number of
+    # rounds the two differ.
+    s = Harness.rounds_summary([1e-3 1e-3; 3e-3 3e-3])
+    @test s.calls_per_second ≈ (2000 + 2000 / 3) / 2 && s.slowest_median == 2e-3
 end
 
 @testitem "harness: cases and counts" setup = [Harness] begin
@@ -113,6 +137,7 @@ end
     @test ops.x == ops.x0 && ops.y == ops.y0
     copies = Harness.with_output_copy(s, ops)
     @test parent(copies.x) !== parent(ops.x) && parent(copies.y) !== parent(ops.y)
+    @test Harness.output_bytes(s, ops) == 2 * 6 * sizeof(ComplexF32)
     ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
     @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
@@ -125,6 +150,34 @@ end
     @test size(ops.H) == (3, 4) && ops.callers == 2
     @test_throws ErrorException Harness.make_operands(Harness.Case(Harness.ComposedKernel(5),
                                                                    Float64, 16, 3), rng)
+end
+
+@testitem "harness: concurrent timing checks every worker" setup = [Harness] begin
+    using .Harness, Random
+    c = Harness.Case(Harness.DotKernel(true), Float64, 0, 8)
+    make = () -> Harness.make_operands(c, Xoshiro(17))
+    @test_throws ArgumentError Harness.time_rounds(Harness.InnerBLASBackend(), c, make, 0)
+    @test_throws ArgumentError Harness.time_rounds(Harness.InnerBLASBackend(), c, make, 1;
+                                                  rounds=0)
+    if Threads.nthreads() >= 2
+        workers = zeros(Int, 2)
+        Threads.@threads :static for w in 1:2
+            workers[w] = Threads.threadid()
+        end
+        normal = Harness.time_rounds(Harness.InnerBLASBackend(), c, make, 2;
+                                      rounds=2, seconds_per_round=1e-6)
+        @test !normal.allocated && length(normal.results) == 2
+        @test normal.results[1] == normal.results[2]
+        backend = Harness.AllocatingBackend(workers[2], Float64[])
+        allocating = Harness.time_rounds(backend, c, make, 2;
+                                          rounds=2, seconds_per_round=1e-6)
+        @test allocating.allocated
+        @test length(backend.saved) == 8
+        @test_throws CompositeException Harness.time_rounds(Harness.FailingBackend(workers[2]),
+                                                             c, make, 2; rounds=2)
+    else
+        @test_skip false  # concurrent callers need at least two threads
+    end
 end
 
 @testitem "harness: backends and accuracy checks" setup = [Harness] begin
@@ -162,10 +215,7 @@ end
         r = Harness.check(b, c, ops, result)
         @test r.passed
         @test r.ratio <= 1
-        expected = b isa Harness.OpenBLASBackend &&
-                   (c.kernel isa Harness.Nrm2Kernel || c.kernel isa Harness.ComposedKernel) ?
-                   "diagnostic" : "ok"
-        @test r.flag == expected
+        @test r.flag == "ok"
     end
     # A wrong result fails the check.
     c = Harness.Case(Harness.DotKernel(true), Float64, 0, 20)
@@ -195,6 +245,8 @@ end
         r1 = Harness.call!(b, c, one)
         r2 = Harness.call!(b, c, two)
         @test r1 == r2 && one.y == two.y
+    else
+        @test_skip false  # the composed workload with two callers needs two threads
     end
     # Depths of the adapters.
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0, 3, 5)[1] == 13
@@ -203,7 +255,10 @@ end
     # InnerBLAS's bounds use the depth of its default algorithm.
     @test Harness.innerblas_algorithm(:dotc, Float64) === InnerBLAS.Vectorized{8,4}()
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0, 1000)[1] == 38
-    @test !Harness.depth_weight(Harness.OpenBLASBackend(), :nrm2, Float64, 1.0, 5)[3]
+    # nrm2 states the same assumed depth as test/nrm2_tests.jl, 4m + 2.
+    openblas = Harness.OpenBLASBackend()
+    @test Harness.depth_weight(openblas, :nrm2, Float64, 1.0, 5) == (22, 1.0, true)
+    @test Harness.depth_weight(openblas, :nrm2, ComplexF32, 1.0, 5)[1] == 42
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :asum, ComplexF64, 1.0, 5)[1] == 10
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :axpby!, ComplexF64, 1.0, 5;
                                β=2.0im)[1:2] == (4, InnerBLAS.underflow_weight(InnerBLAS.axpby!,
@@ -222,6 +277,23 @@ end
         r = Harness.check_results(b, c, ops, [good, wrong(ops)])
         @test !r.passed && r.results == 2
     end
+    # Missing or extra entries cannot pass an accuracy check. This also
+    # covers fill!, whose elementwise check is true for an empty vector.
+    for k in (Harness.AxpyKernel(), Harness.AxpbyKernel(), Harness.ScalKernel(),
+              Harness.CopyKernel(), Harness.FillKernel(), Harness.GemvKernel('N'))
+        c = Harness.Case(k, Float64, 5, 5)
+        ops = Harness.make_operands(c, rng)
+        good = collect(Harness.call!(b, c, Harness.restore!(c, ops)))
+        @test_throws DimensionMismatch Harness.check_results(b, c, ops, [Float64[]])
+        @test_throws DimensionMismatch Harness.check_results(b, c, ops, [[good; 0.0]])
+        @test_throws ArgumentError Harness.check_results(b, c, ops, Any[])
+    end
+    # Copies and fills preserve signed zero and accept a copied NaN.
+    c = Harness.Case(Harness.FillKernel(), Float64, 0, 3; alpha=-0.0)
+    ops = Harness.make_operands(c, rng)
+    @test !Harness.check_results(b, c, ops, [zeros(3)]).passed
+    c = Harness.Case(Harness.FillKernel(), Float64, 0, 3; alpha=NaN)
+    @test Harness.check_results(b, c, ops, [fill(NaN, 3)]).passed
 end
 
 @testsetup module Report
@@ -286,6 +358,29 @@ end
                                                           commit="def")])
     @test length(Report.group_records([rec(; compare_id="A"),
                                        rec(; compare_id="A", pass=2)])) == 1
+    a, b = rec(; compare_id="A"), rec(; compare_id="A", backend="openblas")
+    a["julia"] = "1.12.0"
+    b["julia"] = "1.12.1"
+    @test_throws ErrorException Report.group_records([a, b])
+    a, b = rec(; compare_id="A"), rec(; compare_id="A", backend="openblas")
+    a["settings"] = Dict("opt_level" => 2, "threads" => 1)
+    b["settings"] = Dict("opt_level" => 3, "threads" => 1)
+    @test_throws ErrorException Report.group_records([a, b])
+    # Scalars identify cases; duplicated cases and mismatched input seeds
+    # must not silently overwrite or pair rows.
+    r = rec(; seconds=[1e-6, 2e-6])
+    r["rows"][2] = merge(copy(r["rows"][1]), Dict("alpha" => "2.0"))
+    r["rows"][1]["alpha"] = "1.0"
+    @test length(only(values(Report.tables([r]))).cases) == 2
+    push!(r["rows"], copy(r["rows"][1]))
+    @test_throws ErrorException Report.tables([r])
+    a, b = rec(), rec(; backend="openblas")
+    a["rows"][1]["input_index"] = 1
+    b["rows"][1]["input_index"] = 2
+    @test_throws ErrorException Report.tables([a, b])
+    label = merge(copy(a["rows"][1]), Dict("kernel" => "axpby!", "stride" => 2,
+                                          "offset" => 1, "alpha" => "0.5"))
+    @test Report.case_label(label) == "n=8 stride 2 offset 1 α=0.5 β=0.0"
     # A time below the timer's resolution has undefined rates.
     row = merge(rec()["rows"][1], Dict{String,Any}(
         "seconds_min" => 0.0, "roofline_fraction" => NaN, "gflops" => NaN,

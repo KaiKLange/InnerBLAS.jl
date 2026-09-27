@@ -2,7 +2,7 @@
 # precompile InnerBLAS, the size of the compiled package image, the time to
 # load it, the time of the first and second call of each kernel for each BLAS
 # element type, and the number of method specializations that these calls
-# compile. Each quantity is measured in fresh Julia processes, with the
+# retain. Each quantity is measured in fresh Julia processes, with the
 # package precompiled into a temporary depot, so the user's compile cache is
 # not changed. Writes a record with suite `budget` and one row per quantity.
 #
@@ -90,7 +90,8 @@ function main(args)
             println(rpad("first call $name, $T:", 40), round(1e3 * t1; digits=2), " ms, then ",
                     round(1e6 * t2; digits=2), " µs")
         end
-        # The specializations that the calls compile for all element types.
+        # Retained method specializations after the calls for all element
+        # types. This includes inferred instances without emitted native code.
         calls = join(["let T = $T; $SETUP; $call; end" for T in ELTYPE_NAMES
                       for (_, call) in CALLS], "; ")
         code = "using InnerBLAS, LinearAlgebra; $calls; let n = 0; " *
@@ -100,7 +101,7 @@ function main(args)
                "n += count(_ -> true, Base.specializations(m)); end; end; print(n); end"
         n = parse(Int, run_fresh(code, depot))
         push!(rows, Dict{String,Any}("quantity" => "specializations", "count" => n))
-        println("specializations compiled by the calls: $n")
+        println("method specializations retained after the calls: $n")
     end
     header = record_header(; suite="budget", backend="innerblas",
                            backend_version=string(pkgversion_innerblas()), backend_config="",

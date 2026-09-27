@@ -144,15 +144,15 @@ end
 
 Summarize synchronized rounds, where `times[r, w]` is the time per call of
 caller `w` in round `r`. A round ends when its slowest caller ends, so the
-aggregate throughput of a round is the number of callers divided by the
-slowest caller's time per call; `calls_per_second` is its median over the
-rounds, and `slowest_median` the median of the slowest times. The median and
-minimum of all times per call describe the latency of one call.
+aggregate throughput of a round is the number of callers divided by its
+slowest time per call; `calls_per_second` is the median of the rounds'
+throughputs, and `slowest_median` the median of the slowest times (plan,
+section 1.9). The median and minimum of all times per call describe the
+latency of one call.
 """
 function rounds_summary(times::AbstractMatrix)
     callers = size(times, 2)
     slowest = [maximum(view(times, r, :)) for r in axes(times, 1)]
-    slowest_median = median(slowest)
-    return (; seconds_median=median(times), seconds_min=minimum(times), slowest_median,
-            calls_per_second=callers / slowest_median)
+    return (; seconds_median=median(times), seconds_min=minimum(times),
+            slowest_median=median(slowest), calls_per_second=median(callers ./ slowest))
 end

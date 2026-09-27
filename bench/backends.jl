@@ -23,10 +23,12 @@ struct InnerBLASBackend <: Backend end
 OpenBLAS through the `LinearAlgebra.BLAS` wrappers, with one BLAS thread. Its
 bounds assume classical arithmetic in the input precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k` (plan,
-section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!`, and
+section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!`;
 `m` for `asum`, a sum of `m` nonnegative terms (`2n` for complex data), whose
-depth is at most `m` in any order. No bound is justified for `nrm2`, whose algorithm OpenBLAS does
-not document; its check is diagnostic.
+depth is at most `m` in any order; and `4m + 2` for `nrm2` with `m` real
+components, the assumption of at most four roundings per component in a
+scaled sum of squares, then the square root and the scaling, which the package
+test of `nrm2` states as well.
 """
 struct OpenBLASBackend <: Backend end
 
@@ -58,11 +60,10 @@ backend_config(::OpenBLASBackend) = string(BLAS.get_config())
 Set the backend to one thread and confirm that the setting took effect. For
 OpenBLAS: `BLAS.get_config()` names OpenBLAS, `BLAS.get_num_threads()` is 1,
 and a 1024 × 1024 Float64 product runs at most 1.5 times the calibrated
-single-caller peak `peak_flops` (plan, section 2.2). A library that ignored
-its thread setting would run on two or more cores and exceed this, unless the
-calibration underestimated the peak by more than a quarter; the margin
-allows for a calibration a little below the true peak, as a short one on a
-shared machine can be.
+single-caller peak `peak_flops` (plan, section 2.2). Exceeding that limit can
+indicate extra threads or an underestimated calibration. This rate check is
+a diagnostic; a low rate alone does not prove that the library uses one
+thread.
 """
 function prepare_backend!(::InnerBLASBackend, peak_flops::Real)
     BLAS.set_num_threads(1)
@@ -85,7 +86,7 @@ function prepare_backend!(::OpenBLASBackend, peak_flops::Real)
     rate <= 1.5 * peak_flops ||
         error("OpenBLAS dgemm ran at $(round(rate / 1e9; digits=1)) GFLOP/s, above the " *
               "single-caller peak of $(round(peak_flops / 1e9; digits=1)); " *
-              "it does not run on one thread")
+              "verify the thread setting and repeat the calibration")
     return nothing
 end
 
@@ -187,10 +188,12 @@ function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Intege
                       β=0) where {T}
     complexT = T <: Complex
     if op === :nrm2
-        # Up to four roundings per real component in a scaled sum of squares,
-        # then the square root and the scaling: an assumption, not a bound.
+        # A scaled sum of squares in an unknown order: at most four roundings
+        # per real component, then the square root and the scaling. An
+        # assumption about the library's algorithm, the same as in the package
+        # test of nrm2, rather than a bound derived from its code.
         m = complexT ? 2 * dims[1] : dims[1]
-        return (4m + 2, 1.0, false)
+        return (4m + 2, 1.0, true)
     end
     if op === :asum
         # A sum of m nonnegative terms in any order: each term passes through

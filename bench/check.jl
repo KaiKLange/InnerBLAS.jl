@@ -83,7 +83,9 @@ check(b::Backend, c::Case, ops, result; λ::Real=6.0) = check_results(b, c, ops,
 Check several results of the same case on operands with the values of `ops`,
 such as the results of concurrent callers, against one higher-precision
 result: the ratios are the largest over all results. An array result is
-copied from its output before the next call overwrites it.
+copied from its output before the next call overwrites it. An empty set of
+results or an output with different axes raises an error; neither provides
+a valid comparison.
 """
 function check_results(b::Backend, c::Case{DotKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
@@ -106,6 +108,7 @@ end
 
 function check_results(b::Backend, c::Case{AxpyKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :axpy!, T, c.alpha, c.n)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 1), μ, λ)
@@ -128,6 +131,7 @@ end
 
 function check_results(b::Backend, c::Case{AxpbyKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :axpby!, T, c.alpha, c.n; β=c.beta)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
@@ -151,6 +155,7 @@ end
 
 function check_results(b::Backend, c::Case{ScalKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :scal!, T, c.alpha, c.n)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 0), μ, λ)
@@ -188,22 +193,29 @@ end
 # largest entry are compared exactly, with depth 0. A mismatch has the ratio
 # Inf.
 function exact_check(c::Case{K,T}, matches::AbstractVector{Bool}) where {K,T}
+    isempty(matches) && throw(ArgumentError("an accuracy check needs at least one result"))
     worst = all(matches) ? 0.0 : Inf
     return finish(0, true, eps(real(T)) / 2, worst, worst, 0, length(matches))
 end
 
 function check_results(b::Backend, c::Case{CopyKernel}, ops, results::AbstractVector;
                        λ::Real=6.0)
-    return exact_check(c, [collect(r) == collect(ops.x) for r in results])
+    check_result_axes(results, ops.y)
+    return exact_check(c, [isequal(collect(r), collect(ops.x)) for r in results])
 end
 function check_results(b::Backend, c::Case{SwapKernel}, ops, results::AbstractVector;
                        λ::Real=6.0)
-    return exact_check(c, [collect(r[1]) == ops.y0 && collect(r[2]) == ops.x0
+    all(r -> r isa Tuple && length(r) == 2, results) ||
+        throw(DimensionMismatch("swap!: each result must contain two output vectors"))
+    check_result_axes([r[1] for r in results], ops.x)
+    check_result_axes([r[2] for r in results], ops.y)
+    return exact_check(c, [isequal(collect(r[1]), ops.y0) && isequal(collect(r[2]), ops.x0)
                            for r in results])
 end
 function check_results(b::Backend, c::Case{FillKernel}, ops, results::AbstractVector;
                        λ::Real=6.0)
-    return exact_check(c, [all(==(c.alpha), r) for r in results])
+    check_result_axes(results, ops.y)
+    return exact_check(c, [all(isequal(eltype_of(c)(c.alpha)), r) for r in results])
 end
 function check_results(b::Backend, c::Case{IamaxKernel}, ops, results::AbstractVector;
                        λ::Real=6.0)
@@ -229,6 +241,7 @@ end
 
 function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
     R = reference_type(T)
     D, μ, justified = depth_weight(b, :gemv!, T, c.alpha, c.m, c.n)
     bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
@@ -260,6 +273,17 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
                   length(results))
+end
+
+# Check the entire output, including its shape, before indexing it. In
+# particular, an empty or oversized vector cannot pass a partial comparison.
+function check_result_axes(results, output)
+    isempty(results) && throw(ArgumentError("an accuracy check needs at least one result"))
+    for result in results
+        result isa AbstractArray && axes(result) == axes(output) ||
+            throw(DimensionMismatch("accuracy check: result axes must match the output"))
+    end
+    return nothing
 end
 
 """

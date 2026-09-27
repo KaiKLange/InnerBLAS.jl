@@ -17,7 +17,8 @@
 # GB/s and the fraction of the bandwidth for a bandwidth-bound case. Marks:
 # `✗` a failed check or an allocating call, `loose`, `inconclusive` and
 # `diagnostic` the flag of the check, and `≠` a case whose two passes differ by
-# more than the calibration drift threshold.
+# more than the calibration drift threshold. A case whose measurement raised
+# an error shows the error text instead of a value.
 
 include("common.jl")
 include("model.jl")
@@ -32,8 +33,10 @@ function load_records(paths)
         end
     end
     records = [TOML.parsefile(f) for f in sort!(files)]
+    # A TOML file without a suite, such as a manifest, is not a record.
     # Calibration and budget records hold no measured cases.
-    return filter(r -> !(r["suite"] in ("calibration", "budget")), records)
+    return filter(r -> haskey(r, "suite") && !(r["suite"] in ("calibration", "budget")),
+                  records)
 end
 
 """
@@ -45,7 +48,9 @@ a comparison.
 comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
 
 # The fields that every record of one comparison must share.
-const SHARED_FIELDS = ("suite", "cpu", "innerblas_commit", "innerblas_diff_hash", "input_seed")
+const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit", "innerblas_diff_hash",
+                       "input_seed", "julia", "julia_commit", "manifest_hash",
+                       "bigfloat_precision", "quick", "eltypes", "check_lambda")
 
 """
     group_records(records) -> Vector{Pair{String,Vector}}
@@ -61,10 +66,13 @@ function group_records(records)
     end
     for (key, rs) in groups
         for field in SHARED_FIELDS
-            values = unique(r[field] for r in rs)
+            values = unique(get(r, field, nothing) for r in rs)
             length(values) == 1 ||
                 error("comparison $key: the records differ in $field: $(join(values, ", "))")
         end
+        settings = unique(Dict(k => v for (k, v) in get(r, "settings", Dict())
+                               if k != "threads") for r in rs)
+        length(settings) == 1 || error("comparison $key: compiler settings differ")
         seen = Set{Tuple{String,Int,Int}}()
         for r in rs
             id = (r["backend"], r["pass"], r["callers"])
@@ -78,20 +86,24 @@ end
 
 function case_label(row)
     k = row["kernel"]
+    alpha = get(row, "alpha", "")
     if k == "gemv!"
-        return "$(row["trans"]) $(row["m"])×$(row["n"]) β=$(row["beta"])"
+        return "$(row["trans"]) $(row["m"])×$(row["n"]) α=$alpha β=$(row["beta"])"
     elseif k == "composed"
         return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
     end
-    layout = row["stride"] == 1 && row["offset"] == 0 ? "" :
-             row["offset"] != 0 ? " offset $(row["offset"])" : " stride $(row["stride"])"
-    return "n=$(row["n"])$layout"
+    layout = row["stride"] == 1 ? "" : " stride $(row["stride"])"
+    row["offset"] == 0 || (layout *= " offset $(row["offset"])")
+    scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
+    k == "axpby!" && (scalars *= " β=$(row["beta"])")
+    return "n=$(row["n"])$layout$scalars"
 end
 
 case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "trans", ""),
-                 row["beta"], get(row, "chunk", 0))
+                 get(row, "alpha", ""), row["beta"], get(row, "chunk", 0))
 
 function headline(row)
+    haskey(row, "error") && return "error: $(row["error"]) ✗"
     t = row["seconds_min"]
     f = row["roofline_fraction"]
     fraction = isfinite(f) ? "$(round(Int, 100 * f))%" : "–"
@@ -130,7 +142,14 @@ function tables(records)
         t = get!(() -> (; cases=Dict{Any,Dict{String,Any}}(), columns=String[],
                         drift=r["drift_threshold"]), result, key)
         column = "$(r["backend"]) p$(r["pass"])"
-        get!(t.cases, case_key(row), Dict{String,Any}())[column] = row
+        entries = get!(t.cases, case_key(row), Dict{String,Any}())
+        haskey(entries, column) &&
+            error("duplicate case $(case_label(row)) for $column")
+        # The input index is part of the RNG seed. Matching shapes and
+        # scalars alone do not establish that two backends received the same data.
+        all(other -> get(other, "input_index", nothing) == get(row, "input_index", nothing),
+            values(entries)) || error("case $(case_label(row)): input indices differ")
+        entries[column] = row
         column in t.columns || push!(t.columns, column)
     end
     return result
@@ -185,8 +204,8 @@ end
 
 function print_group(key, records)
     first_record = first(records)
-    src = first_record["innerblas_dirty"] ? "$(first_record["innerblas_commit"][1:8]) dirty" :
-          first_record["innerblas_commit"][1:8]
+    commit = first(first_record["innerblas_commit"], 8)
+    src = first_record["innerblas_dirty"] ? "$commit dirty" : commit
     println("\n# Comparison $key\n")
     println("Suite $(first_record["suite"]), cpu $(first_record["cpu"]), source $src, ",
             "input seed $(first_record["input_seed"]).\n")

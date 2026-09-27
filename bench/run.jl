@@ -19,8 +19,10 @@
 # of c Julia threads runs the case on its own operands in synchronized rounds,
 # and the case is also timed in rounds with one caller, for the throughput per
 # caller relative to one caller; the composed workload instead divides its
-# chunks among the callers. The process exits with status 1 if a check fails or
-# a timed call allocates; the record is written in any case.
+# chunks among the callers. The process exits with status 1 if a check fails, a
+# timed call allocates or the measurement of a case raises an error; the record
+# is written in any case, and the row of a case that raised an error holds the
+# error text in place of its measurements.
 
 include("harness.jl")
 using Random: shuffle
@@ -43,8 +45,6 @@ end
 # Inputs depend only on the input seed and the case's position in the suite,
 # so every backend and every pass receives the same numbers.
 input_rng(seed::Integer, index::Integer) = StableRNG(seed * 1_000_003 + index)
-
-allocated_bytes(b, c, ops) = (call!(b, c, restore!(c, ops)); @allocated call!(b, c, ops))
 
 function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers::Integer,
                   line::Integer)
@@ -88,7 +88,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "seconds_slowest_median" => many.slowest_median,
             "per_caller_relative" => single.seconds_median / many.slowest_median,
             "aggregate_calls_per_second" => many.calls_per_second))
-        row["allocated"] = allocated_bytes(b, c, ops) > 0
+        row["allocated"] = single.allocated || many.allocated
         worker_results = [single.results; many.results]
     end
     # The accuracy check, on restored operands, of this call and of every
@@ -96,11 +96,16 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     result = snapshot(call!(b, c, restore!(c, ops)))
     results = [Any[result]; worker_results]
     merge!(row, check_fields(check_results(b, c, ops, results; λ=opts["lambda"])))
-    # The model. The composed workload divides its work among the callers.
+    # The model. The composed workload divides its work among the callers. The
+    # batch and rounds policies call the kernel on copies of its output, which
+    # enlarge the working set of the timed calls beyond one copy of the
+    # operands; the holding level is that of the timed footprint.
     k = counts(c; line)
     share = composed ? callers : 1
+    copies = reads_output(c) && row["policy"] in ("batch", "rounds") ? row["batch"] : 1
+    timed_footprint = k.footprint / share + (copies - 1) * output_bytes(c, ops)
     rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,
-                  footprint=k.footprint / share, realtype=string(real(T)), kind=k.kind,
+                  footprint=timed_footprint, realtype=string(real(T)), kind=k.kind,
                   callers)
     t = headline_seconds(row["seconds_min"], row["seconds_median"], row["cache"])
     class = performance_class(rf.t_roof, rf.intensity, rf.ridge, m.t_min)
@@ -109,10 +114,30 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     rate(x) = t > 0 ? x / t : NaN
     merge!(row, Dict{String,Any}(
         "flops" => k.flops, "useful_bytes" => k.bytes, "footprint_bytes" => k.footprint,
+        "timed_footprint_bytes" => timed_footprint,
         "gflops" => rate(k.flops) / 1e9, "useful_gbytes_per_second" => rate(k.bytes) / 1e9,
         "class" => class, "level" => rf.level, "bandwidth_kind" => k.kind,
         "t_roof" => rf.t_roof, "roofline_fraction" => rate(rf.t_roof)))
     k.modeled_bytes != k.bytes && (row["modeled_gbytes"] = k.modeled_bytes / 1e9)
+    return row
+end
+
+# The row of a case whose measurement raised an error: the case's identity,
+# the error text, a failed check and no measurements, so that the record keeps
+# the other cases and the report shows the failure.
+function error_row(c::Case, index::Integer, err)
+    row = case_fields(c)
+    row["input_index"] = index
+    row["error"] = sprint(showerror, err)
+    merge!(row, Dict{String,Any}(
+        "seconds_min" => NaN, "seconds_median" => NaN, "samples" => 0, "policy" => "none",
+        "evals" => 0, "batch" => 0, "ring_copies" => 0, "cache" => "warm",
+        "allocated" => false, "depth" => 0, "bound_justified" => false,
+        "check_flag" => "error", "error_ratio" => NaN, "prob_error_ratio" => NaN,
+        "prob_terms" => 0, "check_passed" => false, "checked_results" => 0, "flops" => NaN,
+        "useful_bytes" => NaN, "footprint_bytes" => NaN, "timed_footprint_bytes" => NaN,
+        "gflops" => NaN, "useful_gbytes_per_second" => NaN, "class" => "error",
+        "level" => "", "bandwidth_kind" => "", "t_roof" => NaN, "roofline_fraction" => NaN))
     return row
 end
 
@@ -148,15 +173,23 @@ function main(args)
     failures = 0
     for (i, index) in enumerate(order)
         c = list[index]
-        row = run_case(backend, c, index, machine, opts, callers, line)
+        # An error in one case, such as a backend call that rejects its
+        # arguments, fails that case and keeps the other rows.
+        row = try
+            run_case(backend, c, index, machine, opts, callers, line)
+        catch err
+            err isa InterruptException && rethrow()
+            error_row(c, index, err)
+        end
         failed = !row["check_passed"] || row["allocated"]
         failures += failed
         push!(rows, row)
+        status = haskey(row, "error") ? "  ERROR: $(row["error"])" : failed ? "  FAILED" : ""
         println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
                 rpad(row["eltype"], 11), rpad("m=$(c.m) n=$(c.n)", 20),
                 rpad(string(round(1e9 * row["seconds_min"]; sigdigits=4), " ns"), 14),
                 rpad(row["class"], 10), "ratio ", round(row["error_ratio"]; sigdigits=3),
-                " ", row["check_flag"], failed ? "  FAILED" : "")
+                " ", row["check_flag"], status)
     end
 
     println("calibrating again")
@@ -185,4 +218,4 @@ function main(args)
     return path
 end
 
-main(ARGS)
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)
