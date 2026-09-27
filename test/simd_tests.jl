@@ -137,6 +137,43 @@ end
     end
 end
 
+@testitem "SIMD: elementwise loops and raw components" begin
+    using Random
+    const IB = InnerBLAS
+    width(::Val{w}) where {w} = w
+    # foreach_vector passes every index to exactly one call, in order, with
+    # full vectors first.
+    for (W, U) in ((1, 1), (2, 1), (4, 3), (8, 2)), n in 0:(3 * U * W + W)
+        steps = Tuple{Int,Int}[]
+        IB.foreach_vector((v, i) -> push!(steps, (width(v), i)), IB.Vectorized{W,U}(), n)
+        covered = reduce(vcat, [collect(i:(i + w - 1)) for (w, i) in steps]; init=Int[])
+        @test covered == 1:n
+        full = count(s -> s[1] == W, steps)
+        @test full == n ÷ W && all(s -> s[1] == W, steps[1:full])
+    end
+    # rget and rput! move the components of w elements unchanged, in storage
+    # order, for every layout; raw_fill repeats one element.
+    rng = Xoshiro(55)
+    for T in (Float32, ComplexF64), w in (1, 2, 4)
+        x = randn(rng, T, 9)
+        x[3] = T <: Complex ? complex(-0.0, NaN) : T(NaN)
+        V = IB.raw_type(Val(w), T)
+        @test V === (T <: Complex ? IB.Vec{2w,real(T)} : IB.Vec{w,T})
+        stored = collect(reinterpret(real(T), x[2:(w + 1)]))
+        for (lay, v) in ((IB.UnitStride(), x), (IB.NonUnitStride(), view(x, 1:1:9)),
+                         (IB.GenericLayout(), x))
+            r = IB.rget(lay, Val(w), v, 2)
+            @test isequal(collect(Tuple(r)), stored)
+            y = zeros(T, 9)
+            IB.rput!(lay, lay isa IB.NonUnitStride ? view(y, 1:1:9) : y, 5, r)
+            @test isequal(y[5:(w + 4)], x[2:(w + 1)]) && all(iszero, y[1:4])
+        end
+        a = T <: Complex ? T(1.5, -2) : T(1.5)
+        @test collect(Tuple(IB.raw_fill(Val(w), a))) ==
+              collect(reinterpret(real(T), fill(a, w)))
+    end
+end
+
 @testitem "SIMD: primitive loops vectorize and allocate nothing" setup = [SIMDCases] begin
     using SIMD
     using AllocCheck: check_allocs
