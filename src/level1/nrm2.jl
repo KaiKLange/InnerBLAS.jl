@@ -1,19 +1,23 @@
 """
     InnerBLAS.nrm2(x[, alg]) -> Real
 
-The Euclidean norm `sqrt(Σᵢ |xᵢ|²)` of a vector. Safe scaling avoids
-intermediate overflow and harmful underflow for finite inputs when the norm
-is representable, following LAPACK 3.10 (Anderson 2017); an accumulator that
-exceeds half of the overflow threshold is moved to the next scaled one, so
-that long vectors do not overflow either. A NaN entry gives NaN; otherwise an
-infinite entry gives `Inf`.
+The Euclidean norm `sqrt(Σᵢ |xᵢ|²)` of a vector. Scaling follows LAPACK 3.10
+(Anderson 2017), with thresholds adjusted for `Float16` and accumulator
+transfers for long vectors. These avoid intermediate overflow and harmful
+underflow for finite inputs when the norm is representable. The relative
+error is bounded by `γ(D)`, where `D` is [`rounding_depth`](@ref), provided
+`D*u < 1` for the unit roundoff `u` of the result type; with `Float16` this
+holds only up to about two thousand real components, beyond which the sum of
+squares loses terms. A NaN entry gives NaN; otherwise an infinite entry gives
+`Inf`.
 
 Returns zero for an empty vector without reading it. Raises an
-`ArgumentError` for arrays with offset axes. `alg` defaults to
-[`default_algorithm(nrm2, x)`](@ref default_algorithm).
+`ArgumentError` for arrays with offset axes or `alg = Vectorized{W,U}()`.
+The default algorithm is [`Reference`](@ref).
 """
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     check_one_based(:nrm2, x)
+    alg isa Vectorized && throw(ArgumentError("nrm2: Vectorized is not supported"))
     isempty(x) && return zero(nrm2_result_type(x))
     return nrm2_kernel(alg, layout(x), x)
 end

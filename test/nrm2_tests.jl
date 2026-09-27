@@ -21,9 +21,11 @@
             μ = IB.underflow_weight(IB.nrm2, alg, T, n)
             ratio = error_ratio(r, exact, product_bound(exact, D, 1, μ, T))
             @test record!(worst, T, ratio) <= 1
-            # OpenBLAS computes a scaled sum of squares whose order is unknown;
-            # up to four roundings per component, then the square root and
-            # the scaling, are allowed.
+            # OpenBLAS computes a scaled sum of squares whose order is unknown.
+            # The library depth D' = 4m + 2, four roundings per real component
+            # and then the square root and the scaling, is the assumption that
+            # the plan (section 3.1) and the harness adapter in
+            # bench/backends.jl state for it.
             m = T <: Complex ? 2n : n
             library = BLAS.nrm2(x)
             bound = (gamma_bound(D, T) + gamma_bound(4m + 2, T)) * exact
@@ -121,7 +123,27 @@ end
     @test IB.nrm2_moves(Float64, 10^9) == 0
     @test IB.nrm2_moves(Float32, 2^24) == 2
     @test IB.rounding_depth(IB.nrm2, alg, Float32, 2^24) == 2^24 + 7
-    @test IB.nrm2_moves(Float16, 1024) == 1024 ÷ 512 + 1024 ÷ 32
+    @test IB.nrm2_moves(Float16, 1024) == 1024 ÷ 8 + 1024 ÷ 32
+end
+
+@testitem "nrm2: Float16 scaling" begin
+    const IB = InnerBLAS
+    # Every finite nonnegative Float16 value, including the boundary between
+    # medium and large components. Scaled squares must retain relative accuracy.
+    D = IB.rounding_depth(IB.nrm2, IB.Reference(), Float16, 1)
+    u = Float64(eps(Float16)) / 2
+    γ = D * u / (1 - D * u)
+    η = Float64(nextfloat(zero(Float16)))
+    for bits in UInt16(0):UInt16(0x7bff)
+        x = reinterpret(Float16, bits)
+        r = IB.nrm2([x])
+        @test isfinite(r)
+        @test abs(Float64(r) - Float64(x)) <= γ * Float64(x) + (1 + γ) * η / 2
+    end
+    @test IB.nrm2(Float16[8.125]) === Float16(8.125)
+    # The adjusted threshold still leaves room to move a medium accumulator
+    # before its next update overflows.
+    @test IB.nrm2(fill(Float16(64), 16)) === Float16(256)
 end
 
 @testitem "nrm2: Inf and NaN" setup = [TestUtils] begin
@@ -162,6 +184,7 @@ end
 
 @testitem "nrm2: constants and depth" begin
     const IB = InnerBLAS
+    @test IB.nrm2_constants(Float16) == Float16.((2.0^-7, 2.0^6, 2.0^12, 2.0^-13))
     @test IB.nrm2_constants(Float64) == (2.0^-511, 2.0^486, 2.0^537, 2.0^-538)
     @test IB.nrm2_constants(Float32) == (2.0f0^-63, 2.0f0^52, 2.0f0^75, 2.0f0^-76)
     alg = IB.Reference()
@@ -169,4 +192,6 @@ end
     @test IB.rounding_depth(IB.nrm2, alg, Float64, 10) == 15
     @test IB.rounding_depth(IB.nrm2, alg, ComplexF64, 10) == 25
     @test IB.underflow_weight(IB.nrm2, alg, Float64, 10) == 1
+    @test_throws ArgumentError IB.nrm2(Float64[], IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.nrm2([3.0, 4.0], IB.Vectorized{2,1}())
 end

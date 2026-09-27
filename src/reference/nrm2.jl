@@ -8,15 +8,17 @@
 # accumulators are then combined as in LAPACK's `dnrm2`, with `a_med` added to
 # `a_big` by `fma(a_med * s_big, s_big, a_big)`. The thresholds and scale
 # factors are powers of two computed from the precision and exponent range of
-# R (theory, section "The Euclidean norm"). The scalings of the components are
+# R (theory, section "The Euclidean norm"). The large threshold is at least
+# `t_sml / s_big`, so even the smallest square in `a_big` is normal. This
+# raises the LAPACK threshold for Float16, whose exponent range is narrow
+# relative to its precision. The scalings of the components are
 # exact, and a square in `a_sml` that is subnormal is a multiple of the
 # smallest subnormal number, so the accumulation does not underflow. A NaN
 # component gives NaN; otherwise an infinite component gives Inf.
 #
-# Long vectors. A square added to `a_med` is below `t_big²`, about 2^(e_max -
-# p + 2), so LAPACK's accumulators leave room for only about 2^(p - 2) such
-# squares before they overflow: enough for Float64, not for Float32 or
-# Float16. When `a_med` exceeds `h = 2^e_max`, about half of `floatmax`, it is
+# A square added to `a_med` is at most `t_big²`. The accumulator can overflow
+# on long vectors, especially with Float16 or Float32. When `a_med` exceeds
+# `h = 2^e_max`, about half of `floatmax`, it is
 # moved to `a_big` by `fma(a_med * s_big, s_big, a_big)` and restarts at zero;
 # when `a_sml` exceeds `h`, it is moved to `a_med` by
 # `fma(a_sml * s_sml⁻¹, s_sml⁻¹, a_med)`. The scalings are exact, because the
@@ -78,24 +80,29 @@ end
 """
     nrm2_constants(R) -> (t_sml, t_big, s_sml, s_big)
 
-The thresholds and scale factors of the LAPACK 3.10 norm for the floating-point
-type `R` with precision `p` and exponent range `e_min` to `e_max`:
-`t_sml = 2^⌈e_min/2⌉`, `t_big = 2^⌊(e_max - p + 2)/2⌋`,
-`s_sml = 2^-⌊(e_min - p + 1)/2⌋` and `s_big = 2^-⌈(e_max + p)/2⌉`.
+The thresholds and scale factors for a floating-point type `R` with precision
+`p` and exponent range `e_min` to `e_max`. The LAPACK 3.10 formulas are
+`t_sml = 2^⌈e_min/2⌉`, `s_sml = 2^-⌊(e_min - p + 1)/2⌋` and
+`s_big = 2^-⌈(e_max + p)/2⌉`. The large threshold is
+`t_big = max(2^⌊(e_max - p + 2)/2⌋, t_sml / s_big)`; the second term keeps
+scaled large squares normal for types with a narrow exponent range, such as
+`Float16`.
 """
 function nrm2_constants(::Type{R}) where {R<:AbstractFloat}
     p = precision(R)
     emin = exponent(floatmin(R))
     emax = exponent(floatmax(R))
     tsml = ldexp(one(R), cld(emin, 2))
-    tbig = ldexp(one(R), fld(emax - p + 2, 2))
     ssml = ldexp(one(R), -fld(emin - p + 1, 2))
     sbig = ldexp(one(R), -cld(emax + p, 2))
+    tbig = max(ldexp(one(R), fld(emax - p + 2, 2)), tsml / sbig)
     # The moves of long vectors scale values of at least h = 2^e_max; the
     # scaled values must be normal for the scaling to be exact.
     h = nrm2_move_threshold(R)
     (h * sbig * sbig >= floatmin(R) && h * inv(ssml) * inv(ssml) >= floatmin(R)) ||
         error("nrm2: the scalings of $R are not exact")
+    # The accumulator can reach h before the next square triggers a move.
+    tbig * tbig < h || error("nrm2: the exponent range of $R is too narrow")
     return (tsml, tbig, ssml, sbig)
 end
 
