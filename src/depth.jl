@@ -17,10 +17,11 @@ example `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`.
 function rounding_depth end
 
 """
-    underflow_weight(kernel, alg::Algorithm, T::Type, [α,] dims...) -> Real
+    underflow_weight(kernel, alg::Algorithm, T::Type, [α, [β,]] dims...) -> Real
 
 The weight `μ` of the underflow term of `kernel` computed with `alg` in the
-compute type `T`, for a kernel with the scalar `α` if it takes one: the sum,
+compute type `T`, for a kernel with the scalar `α` if it takes one, and `β`
+for `axpby!`, whose weight depends on both: the sum,
 over the product, scaling, division and FMA roundings on a path to one output
 element, of the product of the absolute values of the scalars applied after
 that rounding (theory, proposition on underflow). Additions contribute
@@ -30,9 +31,9 @@ weights of the two real components are added separately and multiplied by
 to the bound, where `η` is the smallest positive subnormal number; for a real
 product that applies `α` after the accumulation, `μ = |α| k + 2`.
 
-`α` is converted as the kernel converts it. A weight that is not an integer is
-returned as a `Float64` upper bound: each operation is rounded to nearest and
-then increased by one unit in the last place.
+The scalars are converted as the kernel converts them. A weight that is not
+an integer is returned as a `Float64` upper bound: each operation is rounded
+to nearest and then increased by one unit in the last place.
 """
 function underflow_weight end
 

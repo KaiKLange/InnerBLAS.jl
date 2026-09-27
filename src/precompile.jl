@@ -25,6 +25,9 @@
                 fill!(x, α)
                 scal!(α, x)
                 axpy!(α, x, y)
+                for β in scalars
+                    axpby!(α, x, β, y)
+                end
                 for β in scalars, trans in ('N', 'T', 'C')
                     gemv!(trans, α, A, x, β, y)
                 end

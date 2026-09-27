@@ -5,7 +5,7 @@
     # their own to compile; any compile time comes from the kernel.
     calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)",
              "IB.axpy!(a, x, y)", "IB.copy!(y, x)", "IB.swap!(x, y)", "IB.fill!(x, a)",
-             "IB.scal!(a, x)", "IB.gemv!('N', a, A, x, a, y)",
+             "IB.scal!(a, x)", "IB.axpby!(a, x, a, y)", "IB.gemv!('N', a, A, x, a, y)",
              "IB.gemv!('C', a, A, x, a, y)", "IB.gemv!(a, At, x, a, y)",
              "IB.gemv!(a, Ah, x, a, y)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",

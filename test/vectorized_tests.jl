@@ -32,7 +32,7 @@ end
     end
 end
 
-@testitem "Vectorized: copy!, swap!, fill!, scal! equal the reference bit for bit" setup = [TestUtils,
+@testitem "Vectorized: copy!, swap!, fill!, scal!, axpby! equal the reference bit for bit" setup = [TestUtils,
                                                                                     VectorizedCases] begin
     using Random
     const IB = InnerBLAS
@@ -43,6 +43,8 @@ end
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
             x = randn(rng, T, n)
             y = randn(rng, T, n)
+            # A NaN is moved exactly by copy!, swap! and fill!; the arithmetic
+            # kernels give a NaN of unspecified sign and payload.
             n >= 2 && (x[2] = nan_value(T); y[1] = -zero(T))
             scaled = [IB.scal!(α, copy(x), IB.Reference()) for α in scalars]
             for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
@@ -55,7 +57,16 @@ end
                 for (α, expected) in zip(scalars, scaled)
                     copyto!(yv, x)
                     IB.scal!(α, yv, alg)
-                    @test bits_equal(collect(yv), expected)
+                    @test bits_equal(collect(yv), expected; nan_bits=false)
+                end
+                # axpby! with every combination of real and complex scalars,
+                # and with β == 0.
+                copyto!(xv, x)
+                for α in scalars, β in (scalars..., zero(T))
+                    copyto!(yv, y)
+                    IB.axpby!(α, xv, β, yv, alg)
+                    @test bits_equal(collect(yv), IB.axpby!(α, x, β, copy(y), IB.Reference());
+                                     nan_bits=false)
                 end
             end
         end
@@ -128,7 +139,7 @@ end
     @test IB.default_algorithm(IB.dotu, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
           IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.axpy!, zeros(4), zeros(4)) === IB.Vectorized{8,2}()
-    for f in (IB.copy!, IB.swap!)
+    for f in (IB.copy!, IB.swap!, IB.axpby!)
         @test IB.default_algorithm(f, zeros(Float32, 4), zeros(Float32, 4)) ===
               IB.Vectorized{16,2}()
         @test IB.default_algorithm(f, zeros(4), zeros(Float32, 4)) === IB.Reference()
@@ -187,6 +198,13 @@ end
                                                        Vector{T}); name="scal", outdir=dir)
                 main = argmax(l -> l.vector_store, loops)
                 @test main.vector_store > 0 && main.scalar_fp == 0 && main.stack == 0
+                for β in (real(T)(0.5), T(0.5))
+                    loops = inspect_code(IB.axpby_kernel!,
+                                         (typeof(alg), IB.UnitStride, typeof(α), Vector{T},
+                                          typeof(β), Vector{T}); name="axpby", outdir=dir)
+                    main = argmax(l -> l.vector_fma, loops)
+                    @test main.vector_fma > 0 && main.scalar_fp == 0 && main.stack == 0
+                end
             end
         end
     end

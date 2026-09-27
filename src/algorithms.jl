@@ -33,7 +33,10 @@ The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
 main-loop iteration. For a reduction, `U` is also the number of independent
 vector accumulators. Unit-stride arrays are read with vector loads; other
 strided and generic arrays with loads of one element at a time into the same
-vectors, so every layout gives the same results. Each kernel's docstring
+vectors, so every layout gives the same results. The sign and payload of a
+NaN result of arithmetic are unspecified: they depend on the instructions
+that the compiler selects, which differ between the scalar and vector code
+of one kernel. Each kernel's docstring
 states its order of operations and its default `U`. The element types must
 be one of the four BLAS types and the same for all arrays; other types raise
 an `ArgumentError`.

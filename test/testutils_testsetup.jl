@@ -435,17 +435,28 @@ _bits(x::Complex) = (_bits(real(x)), _bits(imag(x)))
 _bits(x) = x
 
 """
-    bits_equal(a, b) -> Bool
+    bits_equal(a, b; nan_bits = true) -> Bool
 
 Whether `a` and `b` are bitwise identical: numbers, or arrays of the same size
 compared element by element. `0.0` and `-0.0` differ; NaNs are equal only with
-the same payload. Types without a bit pattern compare with `isequal`.
+the same sign and payload. With `nan_bits = false`, a NaN equals any NaN: the
+sign and payload of a NaN result of arithmetic depend on the instructions the
+compiler selects, for example on whether a negation is applied to the NaN
+operand, and are not part of the results that kernels guarantee. Types
+without a bit pattern compare with `isequal`.
 """
-bits_equal(a::Number, b::Number) = typeof(a) === typeof(b) && isequal(_bits(a), _bits(b))
-function bits_equal(a::AbstractArray, b::AbstractArray)
-    size(a) == size(b) || return false
-    return all(bits_equal(x, y) for (x, y) in zip(a, b))
+function bits_equal(a::Number, b::Number; nan_bits::Bool=true)
+    typeof(a) === typeof(b) || return false
+    nan_bits && return isequal(_bits(a), _bits(b))
+    return all(_part_equal(p, q) for (p, q) in zip(_parts(a), _parts(b)))
 end
+function bits_equal(a::AbstractArray, b::AbstractArray; nan_bits::Bool=true)
+    size(a) == size(b) || return false
+    return all(bits_equal(x, y; nan_bits) for (x, y) in zip(a, b))
+end
+_parts(a::Complex) = reim(a)
+_parts(a::Number) = (a,)
+_part_equal(p, q) = (isnan(p) && isnan(q)) || isequal(_bits(p), _bits(q))
 
 # Allocations.
 

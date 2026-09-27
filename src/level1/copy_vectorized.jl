@@ -1,4 +1,5 @@
-# The Vectorized kernels of `copy!`, `swap!`, `fill!` and `scal!`.
+# The Vectorized kernels of `copy!`, `swap!`, `fill!` and `scal!`, and the
+# scaled copy `y = α x` that `scal!` and `axpby!` share.
 #
 # Evaluation: the loop of `foreach_vector`, `U` vectors of `W` elements per
 # main-loop iteration, then single vectors, then the tail in vector steps of
@@ -7,7 +8,8 @@
 # separation into real and imaginary parts, except for `scal!` with a complex
 # `α`, which uses the reference kernel's operations lane by lane on the
 # separated parts. No element depends on another, so the results are the same,
-# bit for bit, as the reference kernels' for every `W`, `U` and layout, and the
+# bit for bit, as the reference kernels' for every `W`, `U` and layout, except
+# for the sign and payload of NaN results of `scal!` (`Vectorized`), and the
 # depth and underflow weight of `scal!` are those of its reference kernel.
 #
 # The defaults: two vectors of 64 bytes per iteration, as for `axpy!`. The
@@ -112,40 +114,50 @@ function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVecto
     check_vectorized(:scal!, x)
     n = length(x)
     if lay isa UnitStride
-        GC.@preserve x scal_loop!(alg, lay, α, Contiguous(x), n)
+        GC.@preserve x begin
+            c = Contiguous(x)
+            scale_loop!(alg, lay, α, c, c, n)
+        end
     else
-        scal_loop!(alg, lay, α, x, n)
+        scale_loop!(alg, lay, α, x, x, n)
     end
     return x
 end
 
-@inline function scal_loop!(alg::Vectorized, lay::Layout, α::Number, x, n::Int)
-    foreach_vector(@inline((v, i) -> scal_step!(lay, v, α, x, i)), alg, n)
+# y = α x, element by element; `scal!` passes x as y. Each step loads its
+# elements of x before it stores to y, so the same array may be both.
+@inline function scale_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int)
+    foreach_vector(@inline((v, i) -> scale_step!(lay, v, α, x, y, i)), alg, n)
     return nothing
 end
 
 # A real α multiplies every real component; a complex α of complex data needs
 # the separated parts.
-@inline function scal_step!(lay::Layout, ::Val{w}, α::Real, x, i::Int) where {w}
+@inline function scale_step!(lay::Layout, ::Val{w}, α::Real, x, y, i::Int) where {w}
     if w == 1
-        @inbounds x[i] = scale(α, x[i])
+        @inbounds y[i] = scale(α, x[i])
     else
         v = rget(lay, Val(w), x, i)
-        rput!(lay, x, i, typeof(v)(α) * v)
+        rput!(lay, y, i, typeof(v)(α) * v)
     end
     return nothing
 end
-@inline function scal_step!(lay::Layout, ::Val{w}, α::Complex, x, i::Int) where {w}
+@inline function scale_step!(lay::Layout, ::Val{w}, α::Complex, x, y, i::Int) where {w}
     if w == 1
-        @inbounds x[i] = scale(α, x[i])
+        @inbounds y[i] = scale(α, x[i])
     else
         V = Vec{w,real(eltype(x))}
-        xr, xi = sget(lay, V, x, i)
-        ar = V(real(α))
-        ai = V(imag(α))
-        sput!(lay, x, i, fma(-ai, xi, ar * xr), fma(ai, xr, ar * xi))
+        sput!(lay, y, i, split_scale(α, sget(lay, V, x, i)...)...)
     end
     return nothing
+end
+
+# α*x on vectors of real and imaginary parts, in the order of `scale`.
+@inline split_scale(α::Real, xr::V, xi::V) where {V<:Vec} = (V(α) * xr, V(α) * xi)
+@inline function split_scale(α::Complex, xr::V, xi::V) where {V<:Vec}
+    ar = V(real(α))
+    ai = V(imag(α))
+    return (fma(-ai, xi, ar * xr), fma(ai, xr, ar * xi))
 end
 
 rounding_depth(f::typeof(scal!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =

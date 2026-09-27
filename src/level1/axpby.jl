@@ -1,0 +1,61 @@
+"""
+    InnerBLAS.axpby!(α, x, β, y[, alg]) -> y
+
+Overwrite `y` with `α*x + β*y`. `x` and `y` must have equal length and must
+not alias.
+
+The kernel computes in `T`, the promotion of the element types of `x` and `y`.
+`α` and `β` are converted to `real(T)` if they are real and to `T` otherwise,
+and the kernel computes with the converted values. Each element is
+`fma_axpy(α, x[i], scale(β, y[i]))`: for real data `fma(α, x[i], β*y[i])`.
+
+Quick paths, tested after conversion: with `α == 0`, `x` is not read and `y`
+becomes `β*y`, which with `β == 0` sets `y` to zero without reading it and
+with `β == 1` leaves `y` unwritten. With `β == 0` and `α != 0`, `y` becomes
+`α*x` without being read, so NaN or uninitialized values in `y` do not
+propagate. Empty vectors return `y` unchanged.
+
+Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError`
+for arrays with offset axes, for a complex `α` or `β` with a real `T`, and for
+a complex `T` with a real `y`. `alg` defaults to
+[`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
+"""
+function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
+                alg::Algorithm=default_algorithm(axpby!, x, y))
+    check_one_based(:axpby!, x, y)
+    check_lengths(:axpby!, x, y)
+    T = compute_type(x, y)
+    check_output_type(:axpby!, T, y)
+    αT = convert_scalar(:axpby!, :α, T, α)
+    βT = convert_scalar(:axpby!, :β, T, β)
+    isempty(y) && return y
+    if iszero(αT)
+        if iszero(βT)
+            fill_kernel!(alg, layout(y), zero(eltype(y)), y)
+        elseif !isone(βT)
+            scal_kernel!(alg, layout(y), βT, y)
+        end
+    elseif iszero(βT)
+        scale_copy_kernel!(alg, layout(x, y), αT, x, y)
+    else
+        axpby_kernel!(alg, layout(x, y), αT, x, βT, y)
+    end
+    return y
+end
+
+"""
+    axpby_kernel!(alg, layout, α, x, β, y)
+
+Overwrite nonempty `y` with `α*x + β*y` for nonzero `α` and `β`, which the
+entry point has converted to the compute type. Methods are defined per
+algorithm and layout.
+"""
+function axpby_kernel! end
+
+"""
+    scale_copy_kernel!(alg, layout, α, x, y)
+
+Overwrite nonempty `y` with `α*x`, each element computed by `scale`, without
+reading `y`. Methods are defined per algorithm and layout.
+"""
+function scale_copy_kernel! end

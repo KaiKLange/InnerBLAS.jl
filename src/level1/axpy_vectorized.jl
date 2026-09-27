@@ -8,8 +8,9 @@
 # elements per iteration, then single vectors, then the tail of fewer than `W`
 # elements in vector steps of halving width and at most one scalar step
 # (`foreach_vector`). No element depends on another, so the result is the same,
-# bit for bit, as the reference kernel's for every `W`, `U` and layout, and the
-# depth and underflow weight are those of the reference kernel.
+# bit for bit, as the reference kernel's for every `W`, `U` and layout, except
+# for the sign and payload of NaN results (`Vectorized`), and the depth and
+# underflow weight are those of the reference kernel.
 
 # The default: two vectors of 64 bytes per iteration. The kernel is limited by
 # loads and stores, so a longer unroll only lengthens the tail.

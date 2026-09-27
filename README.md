@@ -19,7 +19,7 @@ calling code: each kernel runs on one thread with caller-owned storage.
 
 ## Status
 
-The package provides `dot`, `dotc`, `dotu`, `axpy!`, `nrm2`, `copy!`,
+The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `nrm2`, `copy!`,
 `swap!`, `fill!`, `scal!` and `gemv!`, implemented by reference kernels: plain
 loops with a fixed evaluation order and explicit `fma`, tested in higher
 precision against their stated error bounds and against `LinearAlgebra.BLAS`.
