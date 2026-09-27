@@ -9,10 +9,14 @@ accumulators, tails, blocks and the final scaling and addition (theory, chapter
 operations. The value is an upper bound over the scalars and the quick paths
 of the kernel.
 
-The tests use it in the bound `|ĉ - c| <= K γ(D) S + μ η`, and the benchmark
-harness records it with every case. Each kernel defines its methods next to
-its implementation; the dimensions are those of the kernel's docstring, for
-example `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`.
+The tests use it in the bound `|ĉ - c| <= K γ(D) S + (1 + γ(D))/2 μ η`,
+where `γ(D) = D u / (1 - D u)` requires `D u < 1`. Here `u` is the unit
+roundoff, `S` is the absolute-term scale, `K` accounts for complex arithmetic,
+`μ` is the underflow weight, and `η` is the smallest positive subnormal.
+The benchmark harness records the depth with every case. Each kernel defines
+its methods next to its implementation; the dimensions are those in the
+kernel's docstring, for example
+`rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`.
 """
 function rounding_depth end
 

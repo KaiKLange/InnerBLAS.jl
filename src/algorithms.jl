@@ -36,8 +36,9 @@ strided and generic arrays with loads of one element at a time into the same
 vectors, so every layout gives the same results. The sign and payload of a
 NaN result of arithmetic are unspecified: they depend on the instructions
 that the compiler selects, which differ between the scalar and vector code
-of one kernel. Each kernel's docstring
-states its order of operations and its default `U`. The element types must
+of one kernel. The order of operations and the default `U` of each kernel are
+stated at the top of its source file under `src/level1/`, next to the
+implementation; its docstring lists its quick paths. The element types must
 be one of the four BLAS types and the same for all arrays; other types raise
 an `ArgumentError`.
 """
@@ -66,12 +67,12 @@ default_algorithm(kernel, args...) = Reference()
     DEFAULT_VECTOR_BYTES = 64
 
 The size in bytes of the vectors of the default algorithms, the same on every
-target. LLVM splits a vector wider than the hardware's into the vectors it
-has without changing any lane's arithmetic, so a width fixed in bytes gives
-the default parameters the same order of operations, and the same results,
-on every machine, needs no detection of the instruction set, and cannot be
-reused wrongly from a package image compiled on another machine. On 128-bit
-NEON a 64-byte vector occupies four registers, which a kernel design counts.
+target. LLVM splits wider vectors into the vectors the hardware supports.
+Lane arithmetic and explicit reduction trees retain their order, so default
+parameters do not depend on instruction-set detection or the machine that
+compiled a package image. Results agree under the same floating-point
+environment, except for the sign and payload of arithmetic NaNs. On 128-bit
+NEON a 64-byte vector occupies four registers.
 """
 const DEFAULT_VECTOR_BYTES = 64
 

@@ -23,9 +23,9 @@ library, except as a test reference.
 Finished work may be committed and pushed directly to `main`. Before a commit,
 run the test items relevant to the change locally, on the exact tree to be
 committed; CI runs the full suite on Linux on every push, and macOS, the
-minimum Julia version, one thread and the harness smoke run weekly (the
-repository's Actions minutes are limited). A failing CI run is fixed first. Keep separate changes in separate commits, and do not commit when a
-check fails.
+minimum Julia version, one thread and the harness smoke run weekly. Fix a
+failing CI run before further changes. Keep separate changes in separate
+commits, and do not commit when a check fails.
 
 ## Design requirements
 
@@ -47,7 +47,9 @@ check fails.
   `BigFloat`, makes results depend on those settings.
 - A choice that changes floating-point association, such as a block edge, an
   unroll width or an accumulator count, is a stated input. For fixed inputs and
-  parameters a kernel returns bitwise identical results on every call.
+  parameters and floating-point environment, a kernel returns bitwise identical
+  results on every call, except that the sign and payload of an arithmetic NaN
+  are unspecified.
 - Default parameters do not depend on the machine. The default vector width is
   fixed in bytes, 64 on every target (`DEFAULT_VECTOR_BYTES`), and LLVM splits
   it into the hardware's vectors; no kernel detects the instruction set.

@@ -1,5 +1,5 @@
 name: CompatHelper
-# Weekly: Actions minutes of the private repository are limited.
+# Check dependency compatibility weekly and on a manual trigger.
 on:
   schedule:
     - cron: 0 0 * * 1

@@ -84,7 +84,7 @@
 \maketitle
 
 \begin{abstract}
-  This document develops the design and analysis of the planned InnerBLAS.jl
+  This document develops the design and analysis of InnerBLAS.jl's
   kernels. It defines the BLAS operations and their conventions, develops the
   rounding-error analysis of sums, inner products, matrix products and
   triangular solves from the axioms of floating-point arithmetic, and derives
@@ -96,6 +96,8 @@
   measurement and testing. The only prerequisites are linear algebra and
   elementary calculus. The text distinguishes proved bounds, machine models
   and diagnostic estimates, and states the assumptions under which each applies.
+  The implementation plan records which kernels are available and which remain
+  to be implemented.
 \end{abstract}
 
 \clearpage

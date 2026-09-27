@@ -10,12 +10,11 @@
 """
     Contiguous(x)
 
-The first element's address of a unit-stride array, for the loops of kernels
-that store to one array and load from another: with the address in a
-register, the compiler need not reload it from the array after each store,
-which it must do for an array because the store could change the array. It
-supports scalar indexing, and `pointer` for the vector loads and stores. The
-caller keeps `x` alive with `GC.@preserve` while it is used.
+The first element's address of a unit-stride array. Kernels that load from one
+array and store to another keep this address in a register, avoiding repeated
+loads of array metadata after stores. It supports scalar indexing and
+`pointer` for vector loads and stores. The caller keeps `x` alive with
+`GC.@preserve` while the address is used.
 """
 struct Contiguous{T}
     p::Ptr{T}
@@ -123,8 +122,8 @@ end
 """
     deinterleave(v::Vec{N,R}) -> (re::Vec{N÷2,R}, im::Vec{N÷2,R})
 
-The even and odd lanes of `v`: the real and imaginary parts of `N ÷ 2`
-interleaved complex numbers.
+The lanes `1, 3, ...` and `2, 4, ...` of `v`: the real and imaginary parts of
+`N ÷ 2` interleaved complex numbers.
 """
 @generated function deinterleave(v::Vec{N,R}) where {N,R}
     return :((shufflevector(v, Val($(Tuple(0:2:(N - 1))))),

@@ -11,10 +11,11 @@ character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
 `adjoint` wrapper. Every kernel takes an optional last argument, an
 [`Algorithm`](@ref), that selects the implementation and carries its parameters.
 
-A kernel computes in `T`, the promotion of the element types of its array
-arguments. Scalars `α` and `β` are converted at entry: a real scalar to
+An arithmetic kernel computes in `T`, the promotion of the element types of
+its array arguments. Scalars `α` and `β` are converted at entry: a real scalar to
 `real(T)` and a complex scalar to `T`, and the kernel computes with the
-converted value.
+converted value. Complex scalars for real data must have zero imaginary parts.
+Copying and filling convert directly to the destination element type.
 
 The kernels allocate nothing for element types whose arithmetic does not
 allocate. For a type whose arithmetic allocates, such as `BigFloat`, a kernel

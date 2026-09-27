@@ -1,6 +1,7 @@
 # Reference kernels of `copy!`, `swap!` and `fill!`: one element at a time in
-# increasing index order. They involve no arithmetic, so their results are
-# exact and they have no rounding depth.
+# increasing index order. Copying and exchanging equal element types is
+# exact. A mixed-type copy rounds only when converting to the output type;
+# fill! converts its value once at entry.
 
 function copy_kernel!(::Reference, ::Layout, y::AbstractVector, x::AbstractVector)
     @inbounds for i in eachindex(y, x)

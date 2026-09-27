@@ -4,8 +4,8 @@
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
 
-InnerBLAS is a pure-Julia package of dense linear-algebra kernels meant to be
-called from inside threaded code. Every kernel:
+InnerBLAS is a pure-Julia package of dense linear-algebra kernels for threaded
+code. Every kernel:
 
 - runs on the calling thread only;
 - allocates nothing for element types whose arithmetic does not allocate,
@@ -20,30 +20,54 @@ calling code: each kernel runs on one thread with caller-owned storage.
 ## Status
 
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
-`nrm2`, `copy!`, `swap!`, `fill!`, `scal!` and `gemv!`, implemented by
-reference kernels: plain loops with a fixed evaluation order and explicit
-`fma`, tested in higher precision against their stated error bounds and against
-`LinearAlgebra.BLAS`. For the four BLAS element types, the level 1 kernels
-other than `nrm2` run optimized SIMD kernels built on SIMD.jl; the other
-kernels follow. The benchmark harness in `bench/` calibrates the machine,
-measures the kernels and OpenBLAS with one or several concurrent callers,
-checks every result in higher precision, and writes records; see the
-implementation plan for its use.
+`nrm2`, `copy!`, `swap!`, `fill!`, `scal!` and `gemv!`. Each has a reference
+implementation with a fixed evaluation order. Tests compare results with
+higher-precision references using stated error bounds, and with
+`LinearAlgebra.BLAS`. Level 1 kernels other than `nrm2` also have SIMD.jl
+implementations, used by default when all arrays have the same element type
+among `Float32`, `Float64`, `ComplexF32` and `ComplexF64`.
+
+The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
+and OpenBLAS with one or several concurrent callers, checks results in higher
+precision, and writes measurement records. Its inputs are generated from
+recorded dimensions and seeds. The implementation plan describes how to run it.
 
 Element types such as `BigFloat` are supported, but their arithmetic
 allocates, so the allocation-free contract covers only element types whose
-arithmetic does not allocate. A kernel computes in the promotion of its array
-element types, and converts the scalars `α` and `β` at entry: a real scalar to
-the real type of that element type and a complex scalar to the element type.
+arithmetic does not allocate. Arithmetic kernels compute in the promotion of
+their array element types. They convert `α` and `β` at entry: real scalars to
+the real component type, and complex scalars to the compute type. A complex
+scalar for real data must have a zero imaginary part.
 
 Implementation proceeds from BLAS level 1 and level 2 kernels to an unpacked
 register-tiled matrix product, packed and blocked level 3 kernels with
 caller-owned workspace, and blocked factorizations.
 
-The package image contains the kernels compiled for `Float32`, `Float64`,
-`ComplexF32` and `ComplexF64` on `Vector` and `Matrix` arguments, so their
-first calls do not compile. Set the PrecompileTools preference
+The package image precompiles common calls on `Vector` and `Matrix` arguments
+for the four BLAS element types. Other argument types or algorithm parameters
+may compile on first use. Set the PrecompileTools preference
 `precompile_workload = false` to skip this during development.
+
+## Usage
+
+Kernel names are qualified to avoid clashes with `LinearAlgebra` and `Base`:
+
+```julia
+using InnerBLAS
+
+x = [1.0, 2.0]
+y = [3.0, 4.0]
+InnerBLAS.dot(x, y)                    # 11.0
+InnerBLAS.axpy!(2.0, x, y)             # y = [5.0, 8.0]
+
+A = [1.0 2.0; 3.0 4.0]
+fill!(y, NaN)
+InnerBLAS.gemv!('N', 1.0, A, x, 0.0, y) # y = [5.0, 11.0]
+```
+
+The zero `β` in `gemv!` overwrites `y` without reading it. Pass an algorithm as
+the final argument to choose its evaluation order explicitly, for example
+`InnerBLAS.dot(x, y, InnerBLAS.Reference())`.
 
 ## Requirements
 
@@ -67,5 +91,4 @@ cd doc/theory
 latexmk
 ```
 
-The PDF is written to `doc/theory/build/theory.pdf`. The planned benchmarks
-use generated inputs and record their dimensions and seeds for reproducibility.
+The PDF is written to `doc/theory/build/theory.pdf`.

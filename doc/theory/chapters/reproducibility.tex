@@ -3,7 +3,8 @@
 
 A kernel is \emph{reproducible} if it returns bitwise identical results
 whenever it is called with the same inputs, layouts and parameters under the
-same floating-point environment. The contract requires round-to-nearest,
+same floating-point environment. The sign and payload of arithmetic NaNs are
+unspecified; their classification is preserved. The contract requires round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. For an element
 type with settings of its own, such as the precision and rounding mode of
 \code{BigFloat}, those settings are part of the environment. The caller
@@ -15,7 +16,7 @@ chapter explains which implementation choices preserve that contract.
 IEEE 754 defines the result of each basic operation exactly: the correctly
 rounded value of the exact result (\cref{ch:floating-point}). A fixed sequence of
 operations on fixed inputs therefore produces the same finite results under
-the same rounding and subnormal rules. NaN payloads are outside this guarantee.
+the same rounding and subnormal rules. NaN signs and payloads are outside this guarantee.
 A change in the \emph{sequence of operations} can change the result even when
 the mathematical expression is unchanged (\cref{sec:nonassociativity}).
 
@@ -150,7 +151,7 @@ Matching parameters, including vector width, is necessary but does not by
 itself establish this. A vector width unsupported by the hardware may be
 implemented by splitting vectors into smaller operations. This preserves the
 result only if each lane operation and the reduction order remain unchanged.
-Cross-machine checks compare NaN classification, not payload bits.
+Cross-machine checks compare NaN classification, not sign or payload bits.
 
 \section*{Exercises}
 \addcontentsline{toc}{section}{Exercises}

@@ -190,23 +190,33 @@ There are two ways to compute with them.
     real FMA on full vectors.
 \end{itemize}
 
-With split data, the four real sums of a complex dot product are kept in
-separate accumulators:
+With split data, InnerBLAS keeps one real accumulator per part and adds both
+real products of each complex product to it, in the order of the reference
+kernel. For \code{dotu} the update of a lane is
 \[
-  s_{rr} = \sum_i a_i^rb_i^r,\quad s_{ii} = \sum_i a_i^ib_i^i,\quad
-  s_{ri} = \sum_i a_i^rb_i^i,\quad s_{ir} = \sum_i a_i^ib_i^r.
+  s^r \leftarrow \fl\bigl(-a^ib^i + \fl(a^rb^r + s^r)\bigr),\qquad
+  s^i \leftarrow \fl\bigl(a^ib^r + \fl(a^rb^i + s^i)\bigr),
 \]
-The two dot products differ only in the final combination:
-\begin{align*}
-  \code{dotu}:\ \sum_i a_ib_i &= (s_{rr} - s_{ii}) + \mathrm{i}\,(s_{ri} + s_{ir}),\\
-  \code{dotc}:\ \sum_i \bar a_ib_i &= (s_{rr} + s_{ii}) + \mathrm{i}\,(s_{ri} - s_{ir}).
-\end{align*}
-Each real sum is a real inner product, and the combination adds one rounding,
-so the real depth is one more than that of a real dot product with the same
-accumulator structure. \Cref{thm:complex-product-bound} then bounds the error by
-$\sqrt2\gamma_D\sum_i\abs{a_i}\abs{b_i}$. Keeping two accumulators instead of
-four, by adding $a^rb^r$ and $-a^ib^i$ into the same one, saves registers but
-doubles the length of each chain (\cref{rem:complex-depth}).
+and \code{dotc} reverses the signs of $a^i$; the two dot products differ only
+in these signs. Each part is then a chain of two FMAs per complex product, so
+a complex kernel has the structure of \cref{alg:dot} with every FMA count
+doubled: a term passes through at most $2\ceil{n/(AW)}$ FMAs of its lane, the
+vertical and horizontal trees and the final addition, and a tail term through
+at most $2(W-1)$ FMAs and the final addition,
+\begin{equation}
+  D \le \max\Bigl(2\ceil{\tfrac{n}{AW}} + \ceil{\log_2 A} + \ceil{\log_2 W} + 1,
+    \ 2W - 1\Bigr).
+  \label{eq:complex-dot-depth}
+\end{equation}
+\Cref{thm:complex-product-bound} then bounds the error by
+$\sqrt2\gamma_D\sum_i\abs{a_i}\abs{b_i}$. The alternative keeps the four real
+sums $\sum_i a_i^rb_i^r$, $\sum_i a_i^ib_i^i$, $\sum_i a_i^rb_i^i$ and
+$\sum_i a_i^ib_i^r$ in separate accumulators and combines them at the end,
+which halves the chain length at the cost of twice the accumulator registers
+(\cref{rem:complex-depth}). InnerBLAS uses one accumulator per part because
+registers are the scarcer resource: with 64-byte vectors, which occupy four
+registers each on 128-bit NEON, one complex accumulator and the split operands
+of one iteration already take 24 of the 32 vector registers.
 
 \section{Absolute sums and maximum indices}
 \label{sec:iamax}
@@ -295,29 +305,36 @@ The constants depend only on the format. With $e_{\min}$, $e_{\max}$ and $p$ as
 in \cref{tab:formats},
 \begin{align*}
   t_{\mathrm{sml}} &= 2^{\ceil{e_{\min}/2}}, &
-  t_{\mathrm{big}} &= 2^{\floor{(e_{\max}-p+2)/2}}, \\
+  t_{\mathrm{big}} &= \max\!\left(2^{\floor{(e_{\max}-p+2)/2}},
+                                t_{\mathrm{sml}}/s_{\mathrm{big}}\right), \\
   s_{\mathrm{sml}} &= 2^{-\floor{(e_{\min}-p+1)/2}}, &
   s_{\mathrm{big}} &= 2^{-\ceil{(e_{\max}+p)/2}}.
 \end{align*}
 For \code{Float64} these are $t_{\mathrm{sml}} = 2^{-511}$,
 $t_{\mathrm{big}} = 2^{486}$, $s_{\mathrm{sml}} = 2^{537}$ and
 $s_{\mathrm{big}} = 2^{-538}$.
+The second term in $t_{\mathrm{big}}$ ensures that a scaled large entry has
+a normal square. It raises the \code{Float16} threshold from $2^3$ to $2^6$;
+the \code{Float32} and \code{Float64} constants are unchanged.
+Without it, an entry such as $8.125$ is classified as large, but its scaled
+square is subnormal and loses significant bits.
 
-The thresholds make the middle range safe: for
+For \code{Float64}, the thresholds make the middle range safe: for
 $t_{\mathrm{sml}}\le\abs{x_i}\le t_{\mathrm{big}}$ the square lies between
 $2^{-1022} = \code{floatmin}$ and $2^{972}$, so it neither underflows nor
 overflows, and a sum of fewer than about $2^{52}$ such squares stays below
-\code{floatmax}. The upper threshold is lower than $\sqrt{\code{floatmax}}$
-by the factor $2^{(p-1)/2}$ that provides this room. The room is about
-$2^{p-2}$ squares in general: ample for \code{Float64}, but only about $2^{22}$
-for \code{Float32}, where $2^{24}$ entries equal to $2^{52}$ overflow the
+\code{floatmax}. The ratio $\code{floatmax}/t_{\mathrm{big}}^2$ is about
+$2^{52}$ for \code{Float64} and $2^{24}$ for \code{Float32}. The latter
+capacity can be reached in practice: $2^{24}$ entries equal to $2^{52}$ overflow the
 accumulator although their norm $2^{64}$ is representable. InnerBLAS
 therefore moves an accumulator that exceeds $h = 2^{e_{\max}}$ to the next
 scaled accumulator, $a_{\mathrm{med}}$ into $a_{\mathrm{big}}$ after scaling
 by $s_{\mathrm{big}}^2$ and $a_{\mathrm{sml}}$ into $a_{\mathrm{med}}$ after
 scaling by $s_{\mathrm{sml}}^{-2}$. The scalings are exact because the scaled
-values are normal, and each move adds one rounding; a move needs at least
-$2^{p-2}$ squares, so for \code{Float64} it never happens in practice. The scale factors map the
+values are normal, and each move adds one rounding. The medium accumulator
+needs at least $h/t_{\mathrm{big}}^2$ contributions before a move: eight for
+\code{Float16}, $2^{23}$ for \code{Float32} and $2^{51}$ for \code{Float64}.
+The rounding-depth bound includes these moves. The scale factors map the
 outer ranges into safe ranges in the same way. At the end, the accumulators are
 combined: if $a_{\mathrm{big}}$ is nonzero, $a_{\mathrm{med}}$ is scaled into
 its range and added, and $a_{\mathrm{sml}}$ is negligible; otherwise
