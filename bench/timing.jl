@@ -152,8 +152,10 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
     return (; rounds_summary(times)..., batch=nb, results)
 end
 
-# A result that later calls cannot change: a copy of an output array.
+# A result that later calls cannot change: a copy of an output array, or of
+# each output of a kernel with several, such as `swap!`.
 snapshot(r::AbstractArray) = collect(r)
+snapshot(r::Tuple) = map(snapshot, r)
 snapshot(r) = r
 
 function run_round(b::Backend, c::Case, copies, nb::Integer)

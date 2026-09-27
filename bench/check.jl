@@ -126,6 +126,91 @@ function check_results(b::Backend, c::Case{AxpyKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+function check_results(b::Backend, c::Case{AxpbyKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :axpby!, T, c.alpha, c.n; β=c.beta)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    α = R(c.alpha)
+    β = R(c.beta)
+    worst = worst_prob = 0.0
+    for i in eachindex(ops.x, ops.y0)
+        x = R(ops.x[i])
+        y0 = R(ops.y0[i])
+        exact = α * x + β * y0
+        S = abs(α) * abs(x) + abs(β) * abs(y0)
+        for result in results
+            err = abs(R(result[i]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
+function check_results(b::Backend, c::Case{ScalKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :scal!, T, c.alpha, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 0), μ, λ)
+    α = R(c.alpha)
+    worst = worst_prob = 0.0
+    for i in eachindex(ops.y0)
+        y0 = R(ops.y0[i])
+        S = abs(α) * abs(y0)
+        for result in results
+            err = abs(R(result[i]) - α * y0)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
+function check_results(b::Backend, c::Case{AsumKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    R = real(reference_type(T))
+    D, μ, justified = depth_weight(b, :asum, T, one(T), c.n)
+    exact = zero(R)
+    for v in ops.x
+        exact += abs(R(real(v))) + abs(R(imag(v)))
+    end
+    bound, pbound = bounds(T, D, 1, μ, λ)
+    errs = [abs(R(r) - exact) for r in results]
+    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(exact)), errs),
+                  maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
+                  length(results))
+end
+
+# The kernels without rounding: copies, exchanges, fills and the index of the
+# largest entry are compared exactly, with depth 0. A mismatch has the ratio
+# Inf.
+function exact_check(c::Case{K,T}, matches::AbstractVector{Bool}) where {K,T}
+    worst = all(matches) ? 0.0 : Inf
+    return finish(0, true, eps(real(T)) / 2, worst, worst, 0, length(matches))
+end
+
+function check_results(b::Backend, c::Case{CopyKernel}, ops, results::AbstractVector;
+                       λ::Real=6.0)
+    return exact_check(c, [collect(r) == collect(ops.x) for r in results])
+end
+function check_results(b::Backend, c::Case{SwapKernel}, ops, results::AbstractVector;
+                       λ::Real=6.0)
+    return exact_check(c, [collect(r[1]) == ops.y0 && collect(r[2]) == ops.x0
+                           for r in results])
+end
+function check_results(b::Backend, c::Case{FillKernel}, ops, results::AbstractVector;
+                       λ::Real=6.0)
+    return exact_check(c, [all(==(c.alpha), r) for r in results])
+end
+function check_results(b::Backend, c::Case{IamaxKernel}, ops, results::AbstractVector;
+                       λ::Real=6.0)
+    expected = InnerBLAS.iamax(ops.x, InnerBLAS.Reference())
+    return exact_check(c, [r == expected for r in results])
+end
+
 function check_results(b::Backend, c::Case{Nrm2Kernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     R = real(reference_type(T))

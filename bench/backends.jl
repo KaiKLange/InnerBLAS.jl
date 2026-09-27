@@ -23,7 +23,9 @@ struct InnerBLASBackend <: Backend end
 OpenBLAS through the `LinearAlgebra.BLAS` wrappers, with one BLAS thread. Its
 bounds assume classical arithmetic in the input precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k` (plan,
-section 3.1). No bound is justified for `nrm2`, whose algorithm OpenBLAS does
+section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!`, and
+`m` for `asum`, a sum of `m` nonnegative terms (`2n` for complex data), whose
+depth is at most `m` in any order. No bound is justified for `nrm2`, whose algorithm OpenBLAS does
 not document; its check is diagnostic.
 """
 struct OpenBLASBackend <: Backend end
@@ -46,7 +48,8 @@ function backend_version(::OpenBLASBackend)
     return mod === nothing ? "unknown" : string(pkgversion(mod))
 end
 
-backend_config(::InnerBLASBackend) = "algorithm=Reference"
+# Each row states the algorithm of its kernel (`innerblas_algorithm`).
+backend_config(::InnerBLASBackend) = "default algorithms"
 backend_config(::OpenBLASBackend) = string(BLAS.get_config())
 
 """
@@ -89,6 +92,13 @@ end
 # Kernel calls. `conj` selects dotc over dotu; for real data both are dot.
 bl_dot(::InnerBLASBackend, conj::Bool, x, y) = conj ? InnerBLAS.dotc(x, y) : InnerBLAS.dotu(x, y)
 bl_axpy!(::InnerBLASBackend, α, x, y) = InnerBLAS.axpy!(α, x, y)
+bl_axpby!(::InnerBLASBackend, α, x, β, y) = InnerBLAS.axpby!(α, x, β, y)
+bl_scal!(::InnerBLASBackend, α, y) = InnerBLAS.scal!(α, y)
+bl_copy!(::InnerBLASBackend, y, x) = InnerBLAS.copy!(y, x)
+bl_swap!(::InnerBLASBackend, x, y) = InnerBLAS.swap!(x, y)
+bl_fill!(::InnerBLASBackend, y, a) = InnerBLAS.fill!(y, a)
+bl_asum(::InnerBLASBackend, x) = InnerBLAS.asum(x)
+bl_iamax(::InnerBLASBackend, x) = InnerBLAS.iamax(x)
 bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
 
@@ -97,7 +107,44 @@ function bl_dot(::OpenBLASBackend, conj::Bool, x::AbstractVector{T}, y) where {T
     return conj ? BLAS.dotc(x, y) : BLAS.dotu(x, y)
 end
 bl_axpy!(::OpenBLASBackend, α, x::AbstractVector{T}, y) where {T} = BLAS.axpy!(T(α), x, y)
+function bl_axpby!(::OpenBLASBackend, α, x::AbstractVector{T}, β, y) where {T}
+    return BLAS.axpby!(T(α), x, T(β), y)
+end
+bl_scal!(::OpenBLASBackend, α, y::AbstractVector{T}) where {T} = BLAS.scal!(T(α), y)
+function bl_copy!(::OpenBLASBackend, y, x)
+    return BLAS.blascopy!(length(x), x, stride(x, 1), y, stride(y, 1))
+end
+bl_swap!(::OpenBLASBackend, x, y) = openblas_swap!(x, y)
+bl_fill!(::OpenBLASBackend, y::AbstractVector{T}, a) where {T} = openblas_fill!(y, T(a))
+bl_asum(::OpenBLASBackend, x) = BLAS.asum(x)
+bl_iamax(::OpenBLASBackend, x) = BLAS.iamax(x)
 bl_nrm2(::OpenBLASBackend, x) = BLAS.nrm2(x)
+
+# `LinearAlgebra.BLAS` has no wrapper of `swap` and the BLAS has no fill; the
+# calls go through the same library interface as the wrappers. The fill is
+# `copy` with the source stride 0, which repeats one element; the element is
+# passed by reference from the stack, so the call allocates nothing.
+for (fname, T) in ((:scopy_, Float32), (:dcopy_, Float64), (:ccopy_, ComplexF32),
+                   (:zcopy_, ComplexF64))
+    @eval function openblas_fill!(y::AbstractVector{$T}, a::$T)
+        GC.@preserve y ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
+                             (Ref{BLAS.BlasInt}, Ref{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
+                              Ref{BLAS.BlasInt}),
+                             length(y), a, 0, pointer(y), stride(y, 1))
+        return y
+    end
+end
+for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32),
+                   (:zswap_, ComplexF64))
+    @eval function openblas_swap!(x::AbstractVector{$T}, y::AbstractVector{$T})
+        length(x) == length(y) || throw(DimensionMismatch("swap: lengths differ"))
+        GC.@preserve x y ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
+                               (Ref{BLAS.BlasInt}, Ptr{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
+                                Ref{BLAS.BlasInt}),
+                               length(x), pointer(x), stride(x, 1), pointer(y), stride(y, 1))
+        return (x, y)
+    end
+end
 function bl_gemv!(::OpenBLASBackend, trans, α, A::AbstractMatrix{T}, x, β, y) where {T}
     return BLAS.gemv!(trans, T(α), A, x, T(β), y)
 end
@@ -111,29 +158,33 @@ type `T`.
 function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     f = getfield(InnerBLAS, op)
     v = zeros(T, 0)
-    op === :nrm2 && return InnerBLAS.default_algorithm(f, v)
+    op in (:nrm2, :scal!, :fill!, :asum, :iamax) && return InnerBLAS.default_algorithm(f, v)
     op === :gemv! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     return InnerBLAS.default_algorithm(f, v, v)
 end
 
 """
-    depth_weight(backend, op::Symbol, T, α, dims...) -> (D, μ, justified)
+    depth_weight(backend, op::Symbol, T, α, dims...; β = 0) -> (D, μ, justified)
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
-(`:dotc`, `:dotu`, `:axpy!`, `:nrm2` or `:gemv!`) in the compute type `T`,
-with the scalar `α` (ignored by kernels without one), and whether the bound is
-justified. The dimensions are those of `InnerBLAS.rounding_depth`.
+(`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2` or
+`:gemv!`) in the compute type `T`, with the scalar `α` (ignored by kernels
+without one) and, for `:axpby!`, `β`, and whether the bound is justified. The
+dimensions are those of `InnerBLAS.rounding_depth`.
 """
-function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...) where {T}
+function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
+                      β=0) where {T}
     f = getfield(InnerBLAS, op)
     alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
-    μ = op in (:axpy!, :gemv!) ? InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
+    μ = op === :axpby! ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
+        op in (:axpy!, :scal!, :gemv!) ? InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
         InnerBLAS.underflow_weight(f, alg, T, dims...)
     return (D, Float64(μ), true)
 end
 
-function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...) where {T}
+function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
+                      β=0) where {T}
     complexT = T <: Complex
     if op === :nrm2
         # Up to four roundings per real component in a scaled sum of squares,
@@ -141,11 +192,18 @@ function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Intege
         m = complexT ? 2 * dims[1] : dims[1]
         return (4m + 2, 1.0, false)
     end
-    k = op === :axpy! ? 1 : op === :gemv! ? dims[2] : dims[1]
+    if op === :asum
+        # A sum of m nonnegative terms in any order: each term passes through
+        # at most m - 1 additions, which cannot underflow harmfully.
+        return (complexT ? 2 * dims[1] : dims[1], 0.0, true)
+    end
+    k = op in (:axpy!, :axpby!, :scal!) ? 1 : op === :gemv! ? dims[2] : dims[1]
     D = complexT ? 2k + 3 : k + 2
     # The classical product with α applied after the accumulation (plan,
-    # section 3.1); the inputs of the harness do not underflow.
-    a = op in (:axpy!, :gemv!) ? α : one(T)
+    # section 3.1); the inputs of the harness do not underflow. `axpby!` adds
+    # the roundings of β y.
+    a = op in (:axpy!, :axpby!, :scal!, :gemv!) ? α : one(T)
     μ = complexT ? sqrt(2) * (2k * (abs(real(a)) + abs(imag(a))) + 4) : abs(a) * k + 2
+    op === :axpby! && (μ += complexT ? 4 * sqrt(2) : 2)
     return (D, nextfloat(Float64(μ)), true)
 end

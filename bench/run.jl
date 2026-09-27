@@ -54,7 +54,9 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     row = case_fields(c)
     row["input_index"] = index
     op = Dict("dot" => :dotc, "dotc" => :dotc, "dotu" => :dotu, "axpy!" => :axpy!,
-              "nrm2" => :nrm2, "gemv!" => :gemv!)
+              "axpby!" => :axpby!, "scal!" => :scal!, "copy!" => :copy!, "swap!" => :swap!,
+              "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
+              "gemv!" => :gemv!)
     name = row["kernel"]
     row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
                        string(innerblas_algorithm(op[name], T)) : ""

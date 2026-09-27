@@ -104,6 +104,17 @@ end
     v = view(zeros(9), 2:2:8)
     w = Harness.layout_copy(v)
     @test parentindices(w) == parentindices(v) && parent(w) !== parent(v)
+    s = Harness.Case(Harness.SwapKernel(), ComplexF32, 0, 6; stride=2)
+    ops = Harness.make_operands(s, rng)
+    @test Harness.kernel_name(s) == "swap!" && Harness.reads_output(s)
+    @test Harness.counts(s).bytes == 4 * 6 * 8 && Harness.counts(s).flops == 0
+    Harness.call!(Harness.InnerBLASBackend(), s, ops)
+    Harness.restore!(s, ops)
+    @test ops.x == ops.x0 && ops.y == ops.y0
+    copies = Harness.with_output_copy(s, ops)
+    @test parent(copies.x) !== parent(ops.x) && parent(copies.y) !== parent(ops.y)
+    ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
+    @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
     ops = Harness.make_operands(g, rng)
     @test size(ops.A) == (7, 3) && length(ops.x) == 7 && length(ops.y) == 3
@@ -128,6 +139,16 @@ end
             push!(cases, Harness.Case(Harness.DotKernel(true), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.DotKernel(false), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.AxpyKernel(), T, 0, n; stride, offset, alpha=α))
+            for β in (zero(T), T(-1.3))
+                push!(cases, Harness.Case(Harness.AxpbyKernel(), T, 0, n; stride, offset,
+                                          alpha=α, beta=β))
+            end
+            push!(cases, Harness.Case(Harness.ScalKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.CopyKernel(), T, 0, n; stride, offset))
+            push!(cases, Harness.Case(Harness.SwapKernel(), T, 0, n; stride, offset))
+            push!(cases, Harness.Case(Harness.FillKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.AsumKernel(), T, 0, n; stride, offset))
+            push!(cases, Harness.Case(Harness.IamaxKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.Nrm2Kernel(), T, 0, n; stride, offset))
         end
         for trans in ('N', 'C'), beta in (0.0, -1.3)
@@ -183,6 +204,24 @@ end
     @test Harness.innerblas_algorithm(:dotc, Float64) === InnerBLAS.Vectorized{8,4}()
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0, 1000)[1] == 38
     @test !Harness.depth_weight(Harness.OpenBLASBackend(), :nrm2, Float64, 1.0, 5)[3]
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :asum, ComplexF64, 1.0, 5)[1] == 10
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :axpby!, ComplexF64, 1.0, 5;
+                               β=2.0im)[1:2] == (4, InnerBLAS.underflow_weight(InnerBLAS.axpby!,
+                                                                          InnerBLAS.Reference(),
+                                                                          ComplexF64, 1.0,
+                                                                          2.0im, 5))
+    # A wrong copy, exchange or index fails the exact check.
+    for (k, wrong) in ((Harness.CopyKernel(), ops -> zeros(5)),
+                       (Harness.SwapKernel(), ops -> (collect(ops.x0), collect(ops.y0))),
+                       (Harness.IamaxKernel(), ops -> 0))
+        c = Harness.Case(k, Float64, 0, 5)
+        ops = Harness.make_operands(c, rng)
+        r = Harness.call!(b, c, Harness.restore!(c, ops))
+        good = r isa Tuple ? map(collect, r) : r isa AbstractArray ? collect(r) : r
+        @test Harness.check_results(b, c, ops, [good]).passed
+        r = Harness.check_results(b, c, ops, [good, wrong(ops)])
+        @test !r.passed && r.results == 2
+    end
 end
 
 @testsetup module Report

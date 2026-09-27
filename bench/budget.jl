@@ -24,7 +24,10 @@ const ELTYPE_NAMES = ("Float32", "Float64", "ComplexF32", "ComplexF64")
 # The first calls: a name and the call on the operands of `SETUP`.
 const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"),
                ("dot", "InnerBLAS.dot(x, y)"), ("axpy!", "InnerBLAS.axpy!(α, x, y)"),
-               ("nrm2", "InnerBLAS.nrm2(x)"),
+               ("axpby!", "InnerBLAS.axpby!(α, x, β, y)"), ("scal!", "InnerBLAS.scal!(α, x)"),
+               ("copy!", "InnerBLAS.copy!(y, x)"), ("swap!", "InnerBLAS.swap!(x, y)"),
+               ("fill!", "InnerBLAS.fill!(x, α)"), ("asum", "InnerBLAS.asum(x)"),
+               ("iamax", "InnerBLAS.iamax(x)"), ("nrm2", "InnerBLAS.nrm2(x)"),
                ("gemv! character", "InnerBLAS.gemv!('N', α, A, x, β, y)"),
                ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"))
 

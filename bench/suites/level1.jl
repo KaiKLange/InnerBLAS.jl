@@ -1,7 +1,8 @@
 # Suite of level 1 kernels (implementation plan, section 2.4): every n from 0
 # to 64, then powers of two from 128 to 2^24, each with 2^k - 1 and 2^k + 1;
 # unit stride, stride 2, and a unit-stride view offset by one element. The
-# kernels are dot (dotc and dotu for complex types), axpy! and nrm2.
+# kernels are dot (dotc and dotu for complex types), axpy!, axpby!, scal!,
+# copy!, swap!, fill!, asum, iamax and nrm2.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only the smallest sizes run, for smoke runs.
@@ -17,7 +18,15 @@ function cases(; quick::Bool=false, eltypes=[Float64])
             push!(list, Case(k, T, 0, n; stride, offset))
         end
         alpha = T <: Complex ? T(0.7 - 0.3im) : 0.7
+        beta = T <: Complex ? T(-0.4 + 1.1im) : -1.3
         push!(list, Case(AxpyKernel(), T, 0, n; stride, offset, alpha))
+        push!(list, Case(AxpbyKernel(), T, 0, n; stride, offset, alpha, beta))
+        push!(list, Case(ScalKernel(), T, 0, n; stride, offset, alpha))
+        push!(list, Case(CopyKernel(), T, 0, n; stride, offset))
+        push!(list, Case(SwapKernel(), T, 0, n; stride, offset))
+        push!(list, Case(FillKernel(), T, 0, n; stride, offset, alpha))
+        push!(list, Case(AsumKernel(), T, 0, n; stride, offset))
+        push!(list, Case(IamaxKernel(), T, 0, n; stride, offset))
         push!(list, Case(Nrm2Kernel(), T, 0, n; stride, offset))
     end
     return list

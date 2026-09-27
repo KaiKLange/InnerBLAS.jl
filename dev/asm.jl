@@ -17,6 +17,13 @@ const KERNEL_ARGS = Dict{String,Function}(
     "dotc" => T -> (Vector{T}, Vector{T}),
     "dotu" => T -> (Vector{T}, Vector{T}),
     "axpy!" => T -> (T, Vector{T}, Vector{T}),
+    "axpby!" => T -> (T, Vector{T}, T, Vector{T}),
+    "scal!" => T -> (T, Vector{T}),
+    "copy!" => T -> (Vector{T}, Vector{T}),
+    "swap!" => T -> (Vector{T}, Vector{T}),
+    "fill!" => T -> (Vector{T}, T),
+    "asum" => T -> (Vector{T},),
+    "iamax" => T -> (Vector{T},),
     "nrm2" => T -> (Vector{T},),
     "gemv!" => T -> (Char, T, Matrix{T}, Vector{T}, T, Vector{T}),
 )

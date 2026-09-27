@@ -12,6 +12,18 @@ struct DotKernel <: BenchKernel
     conj::Bool
 end
 struct AxpyKernel <: BenchKernel end
+"""`y = α x + β y`, with `alpha` and `beta` of the case."""
+struct AxpbyKernel <: BenchKernel end
+"""`y = α y`, the output named `y` as for the other updates."""
+struct ScalKernel <: BenchKernel end
+"""`y = x`."""
+struct CopyKernel <: BenchKernel end
+"""The exchange of `x` and `y`."""
+struct SwapKernel <: BenchKernel end
+"""Every element of `y` set to `alpha`."""
+struct FillKernel <: BenchKernel end
+struct AsumKernel <: BenchKernel end
+struct IamaxKernel <: BenchKernel end
 struct Nrm2Kernel <: BenchKernel end
 """Matrix-vector product with the BLAS transpose character `trans`."""
 struct GemvKernel <: BenchKernel
@@ -59,6 +71,13 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k = c.kernel
     k isa DotKernel && return T <: Real ? "dot" : k.conj ? "dotc" : "dotu"
     k isa AxpyKernel && return "axpy!"
+    k isa AxpbyKernel && return "axpby!"
+    k isa ScalKernel && return "scal!"
+    k isa CopyKernel && return "copy!"
+    k isa SwapKernel && return "swap!"
+    k isa FillKernel && return "fill!"
+    k isa AsumKernel && return "asum"
+    k isa IamaxKernel && return "iamax"
     k isa Nrm2Kernel && return "nrm2"
     k isa GemvKernel && return "gemv!"
     return "composed"
@@ -118,7 +137,30 @@ function make_operands(c::Case{AxpyKernel,T}, rng::AbstractRNG; callers::Integer
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y, y0=collect(y))
 end
-function make_operands(c::Case{Nrm2Kernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{AxpbyKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+    x = strided_vector(rng, T, c.n, c.stride, c.offset)
+    y = strided_vector(rng, T, c.n, c.stride, c.offset)
+    return (; x, y, y0=collect(y))
+end
+function make_operands(c::Case{ScalKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+    y = strided_vector(rng, T, c.n, c.stride, c.offset)
+    return (; y, y0=collect(y))
+end
+function make_operands(c::Case{CopyKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+    x = strided_vector(rng, T, c.n, c.stride, c.offset)
+    y = strided_vector(rng, T, c.n, c.stride, c.offset)
+    return (; x, y)
+end
+function make_operands(c::Case{SwapKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+    x = strided_vector(rng, T, c.n, c.stride, c.offset)
+    y = strided_vector(rng, T, c.n, c.stride, c.offset)
+    return (; x, y, x0=collect(x), y0=collect(y))
+end
+function make_operands(c::Case{FillKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+    return (; y=strided_vector(rng, T, c.n, c.stride, c.offset))
+end
+function make_operands(c::Case{<:Union{Nrm2Kernel,AsumKernel,IamaxKernel},T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     return (; x=strided_vector(rng, T, c.n, c.stride, c.offset))
 end
 function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
@@ -142,11 +184,13 @@ end
     reads_output(case) -> Bool
 
 Whether the kernel reads the output that it writes, so that repeated calls
-work on changed data: `axpy!`, and `gemv!` with `β != 0`.
+work on changed data: `axpy!`, `scal!`, `swap!`, and `axpby!` and `gemv!` with
+`β != 0`.
 """
-reads_output(::Case{DotKernel}) = false
-reads_output(::Case{Nrm2Kernel}) = false
-reads_output(::Case{AxpyKernel}) = true
+reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = false
+reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
+reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel}}) = true
+reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{GemvKernel}) = !iszero(c.beta)
 reads_output(::Case{ComposedKernel}) = false
 
@@ -156,7 +200,15 @@ reads_output(::Case{ComposedKernel}) = false
 Restore the output of a kernel that reads it.
 """
 restore!(::Case, ops) = ops
-restore!(::Union{Case{AxpyKernel},Case{GemvKernel}}, ops) = (copyto!(ops.y, ops.y0); ops)
+function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel}}, ops)
+    copyto!(ops.y, ops.y0)
+    return ops
+end
+function restore!(::Case{SwapKernel}, ops)
+    copyto!(ops.x, ops.x0)
+    copyto!(ops.y, ops.y0)
+    return ops
+end
 
 """
     with_output_copy(case, ops) -> NamedTuple
@@ -165,6 +217,8 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
+with_output_copy(::Case{SwapKernel}, ops) = merge(ops, (; x=layout_copy(ops.x),
+                                                       y=layout_copy(ops.y)))
 
 """
     call!(backend, case, ops)
@@ -174,6 +228,13 @@ output.
 """
 call!(b::Backend, c::Case{DotKernel}, ops) = bl_dot(b, c.kernel.conj, ops.x, ops.y)
 call!(b::Backend, c::Case{AxpyKernel}, ops) = bl_axpy!(b, c.alpha, ops.x, ops.y)
+call!(b::Backend, c::Case{AxpbyKernel}, ops) = bl_axpby!(b, c.alpha, ops.x, c.beta, ops.y)
+call!(b::Backend, c::Case{ScalKernel}, ops) = bl_scal!(b, c.alpha, ops.y)
+call!(b::Backend, c::Case{CopyKernel}, ops) = bl_copy!(b, ops.y, ops.x)
+call!(b::Backend, c::Case{SwapKernel}, ops) = bl_swap!(b, ops.x, ops.y)
+call!(b::Backend, c::Case{FillKernel}, ops) = bl_fill!(b, ops.y, c.alpha)
+call!(b::Backend, c::Case{AsumKernel}, ops) = bl_asum(b, ops.x)
+call!(b::Backend, c::Case{IamaxKernel}, ops) = bl_iamax(b, ops.x)
 call!(b::Backend, c::Case{Nrm2Kernel}, ops) = bl_nrm2(b, ops.x)
 function call!(b::Backend, c::Case{GemvKernel}, ops)
     return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y)
@@ -265,6 +326,27 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = 3n * s
         return (; flops=(cx ? 8 : 2) * n, bytes, modeled_bytes=bytes * waste,
                 footprint=2span(n), kind="triad", terms=2n)
+    elseif k isa AxpbyKernel
+        bytes = (iszero(c.beta) ? 2 : 3) * n * s
+        return (; flops=(cx ? 14 : 3) * n, bytes, modeled_bytes=bytes * waste,
+                footprint=2span(n), kind="triad", terms=3n)
+    elseif k isa ScalKernel
+        bytes = 2n * s
+        flops = cx ? (c.alpha isa Complex ? 6 : 2) * n : n
+        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=span(n), kind="copy",
+                terms=n)
+    elseif k isa Union{CopyKernel,SwapKernel}
+        bytes = (k isa SwapKernel ? 4 : 2) * n * s
+        return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=2span(n),
+                kind="copy", terms=0)
+    elseif k isa FillKernel
+        bytes = n * s
+        return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=span(n),
+                kind="copy", terms=0)
+    elseif k isa Union{AsumKernel,IamaxKernel}
+        bytes = n * s
+        return (; flops=(cx ? 2 : 1) * n, bytes, modeled_bytes=bytes * waste,
+                footprint=span(n), kind="sum", terms=k isa AsumKernel ? (cx ? 2 : 1) * n : 0)
     elseif k isa Nrm2Kernel
         bytes = n * s
         return (; flops=(cx ? 4 : 2) * n, bytes, modeled_bytes=bytes * waste,
