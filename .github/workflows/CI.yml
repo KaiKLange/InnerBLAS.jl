@@ -1,9 +1,7 @@
 name: CI
-# The repository is private, so Actions minutes are limited, and a macOS minute
-# counts as ten. Every push and pull request runs the full test suite in one
-# Linux job. The other configurations, macOS, the minimum Julia version, one
-# thread, and the harness smoke run, run weekly and on a manual trigger.
-# Changes to documentation only run nothing.
+# Pushes and pull requests run the full test suite on Linux. macOS, the
+# minimum Julia version, one thread, and the harness smoke run are covered
+# weekly and on a manual trigger. Documentation-only changes skip CI.
 on:
   push:
     branches:
@@ -21,9 +19,11 @@ on:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
-# One run per ref: a newer push supersedes a running or queued one.
+# One run per ref and event: a newer push supersedes a running or queued push
+# run, and a scheduled run and a push run of the same ref do not cancel each
+# other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -45,8 +45,8 @@ jobs:
           version: '1'
       - uses: julia-actions/cache@v2
       - uses: julia-actions/julia-buildpkg@v1
-      # Without code coverage, which nothing reads: coverage slows the tests
-      # and prevents the use of precompiled native code, which a test checks.
+      # Coverage prevents the use of precompiled native code, whose reuse
+      # is checked by the precompilation test.
       - uses: julia-actions/julia-runtest@v1
         with:
           annotate: true
