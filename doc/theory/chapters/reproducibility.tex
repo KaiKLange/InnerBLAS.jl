@@ -114,6 +114,14 @@ code establish their cost on each target.
     provide both the specified rounding and high throughput. Software
     emulation can be much slower. Calibration uses the same operation as the
     kernels, and code inspection checks its lowering.
+  \item \emph{Gradual underflow.} x86 processors handle a subnormal result
+    in microcode, about a hundred cycles per operation. A rare scaled branch
+    that the compiler turns into a computation on every element and a
+    selection can produce a subnormal on every element, which made a
+    per-element overflow check in \code{nrm2} about 40 times slower on a
+    Xeon W-2145. The reference \code{nrm2} therefore checks its accumulators
+    once per block of components. The problem shows only on processors with
+    this penalty, so the kernels are also measured on x86.
   \item \emph{Parameters as arguments, no global state.} Type parameters
     allow compile-time specialization. Fields of an immutable argument supply
     loop bounds without global lookups. Inspect the generated loop for
