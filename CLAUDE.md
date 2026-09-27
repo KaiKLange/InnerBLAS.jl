@@ -51,8 +51,10 @@ commits, and do not commit when a check fails.
   results on every call, except that the sign and payload of an arithmetic NaN
   are unspecified.
 - Default parameters do not depend on the machine. The default vector width is
-  fixed in bytes, 64 on every target (`DEFAULT_VECTOR_BYTES`), and LLVM splits
-  it into the hardware's vectors; no kernel detects the instruction set.
+  fixed in bytes, the same on every target: 64 (`DEFAULT_VECTOR_BYTES`), or 32
+  (`narrow_width`) for a kernel whose operands and scalar broadcasts of one
+  vector exceed the register budget of 384 bytes at 64, and LLVM splits it
+  into the hardware's vectors; no kernel detects the instruction set.
 - Kernels mutate their output in place and follow BLAS conventions: products
   take `alpha` and `beta`, and `beta == 0` overwrites the output without reading
   it, so NaN or uninitialized values in the output do not propagate.

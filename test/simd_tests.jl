@@ -212,6 +212,7 @@ end
     @test IB.DEFAULT_VECTOR_BYTES == 64
     @test IB.default_width(Float64) == 8 && IB.default_width(ComplexF64) == 8
     @test IB.default_width(Float32) == 16 && IB.default_width(ComplexF32) == 16
+    @test IB.narrow_width(Float64) == 4 && IB.narrow_width(ComplexF32) == 8
     # The width is a constant of the type, so a kernel's default algorithm is
     # inferred without a run-time value.
     @test Base.return_types(IB.default_width, (Type{Float64},)) == [Int]

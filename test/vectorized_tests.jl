@@ -203,6 +203,14 @@ end
               IB.Vectorized{16,2}()
         @test IB.default_algorithm(f, zeros(4), zeros(Float32, 4)) === IB.Reference()
     end
+    # The complex axpby! uses 32-byte vectors: its four scalar broadcasts
+    # exceed the register budget at 64 bytes.
+    @test IB.default_algorithm(IB.axpby!, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
+          IB.Vectorized{4,2}()
+    @test IB.default_algorithm(IB.axpby!, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
+          IB.Vectorized{8,2}()
+    @test IB.default_algorithm(IB.copy!, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
+          IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
     @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,2}()
@@ -275,14 +283,17 @@ end
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_store, name, dir)
             end
+            # axpby! has its own default width.
+            alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))
                 loops = inspect_code(IB.scal_kernel!, (typeof(alg), IB.UnitStride, typeof(α),
                                                        Vector{T}); name="scal", outdir=dir)
                 @test main_loop_ok(loops, :vector_store, "scal", dir)
                 for β in (real(T)(0.5), T(0.5))
                     loops = inspect_code(IB.axpby_kernel!,
-                                         (typeof(alg), IB.UnitStride, typeof(α), Vector{T},
-                                          typeof(β), Vector{T}); name="axpby", outdir=dir)
+                                         (typeof(alg_axpby), IB.UnitStride, typeof(α),
+                                          Vector{T}, typeof(β), Vector{T}); name="axpby",
+                                         outdir=dir)
                     @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end
             end

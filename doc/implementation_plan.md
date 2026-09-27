@@ -989,11 +989,15 @@ same bits. A reduction adds its remaining full vectors to accumulators 1, 2,
 adds a scalar tail last, as in the theory's dot product algorithm; an
 elementwise kernel handles its tail in vector steps of halving width, and its
 results equal the reference kernel's bit for bit, except for the sign and
-payload of NaN results. The default `U` follows one
-rule: the accumulators and the operands of one iteration take at most 384
-bytes, three quarters of the 512 bytes of vector registers of 128-bit NEON and
-AVX2, which gives `U = 4` for a real and `U = 1` for a complex `dot` with
-64-byte vectors. The kernels whose loops store to an array, `copy!`, `swap!`,
+payload of NaN results. The defaults follow one rule: the accumulators, the
+operands and the scalar broadcasts of one iteration take at most 384 bytes,
+three quarters of the 512 bytes of vector registers of 128-bit NEON and AVX2.
+For the reductions this sets `U`: `U = 4` for a real and `U = 1` for a
+complex `dot` with 64-byte vectors. For an elementwise kernel, whose `U`
+does not change the results, it sets the vector width: the complex `axpby!`,
+whose vector needs the split parts of `x` and `y` and four broadcasts, takes
+512 bytes at 64 and defaults to 32-byte vectors (`narrow_width`); every other
+kernel fits at 64. The kernels whose loops store to an array, `copy!`, `swap!`,
 `fill!`, `scal!`, `axpy!` and `axpby!`, pass the addresses of their unit-stride
 arrays in registers (`Contiguous`), so that the compiler does not reload them
 after each store; the reductions only load, and index their arrays directly.
@@ -1246,9 +1250,11 @@ in the docstring of the kernel concerned.
   `InnerBLAS` module. `mul!` methods can be added on top later without
   changing these entry points.
 - **How the vector width reaches the kernels (stage 1): settled.** The default
-  width is fixed in bytes, 64 on every target (`DEFAULT_VECTOR_BYTES`,
-  `default_width`), and LLVM splits it into the hardware's vectors (section
-  3.3). A width detected at run time would make every call dispatch on a
+  width is fixed in bytes, the same on every target: 64 (`DEFAULT_VECTOR_BYTES`,
+  `default_width`), or 32 (`narrow_width`) for a kernel whose operands and
+  scalar broadcasts of one vector exceed the register budget at 64, the
+  complex `axpby!` (section 3.4). LLVM splits the vectors into the hardware's
+  (section 3.3). A width detected at run time would make every call dispatch on a
   run-time value, and one detected at compile time could be reused from a
   package image compiled for another instruction set. Recorded in CLAUDE.md
   and in the docstrings of `DEFAULT_VECTOR_BYTES` and `default_width`.

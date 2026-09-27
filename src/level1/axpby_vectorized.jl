@@ -10,10 +10,16 @@
 # (`Vectorized`), and the depth and underflow weight are the reference
 # kernel's.
 #
-# The default: two vectors of 64 bytes per iteration, as for `axpy!`.
+# The default: two vectors per iteration, as for `axpy!`, of 64 bytes for a
+# real and 32 bytes for a complex type. One complex vector needs the split
+# parts of x and y and the four broadcasts of the parts of α and β; with
+# 64-byte vectors these take 512 bytes, all of the vector registers of
+# 128-bit NEON and AVX2, and the compiler spills the broadcasts on AVX2. With
+# 32-byte vectors they take 256 bytes, within the budget of 384 bytes of the
+# reductions' rule. The width does not change the results.
 
 default_algorithm(::typeof(axpby!), x::AbstractVector{T}, y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                        β::Number, y::AbstractVector)

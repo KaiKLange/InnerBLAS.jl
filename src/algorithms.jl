@@ -57,9 +57,10 @@ end
 Return the algorithm that `kernel` uses when the caller does not pass one. The
 result depends only on the kernel and the types of `args`, never on global
 state or on the machine. A kernel with an optimized implementation defaults to
-[`Vectorized`](@ref) with the width `default_width(T)` when all its arrays
-have the same element type `T` among the four BLAS types; every other call
-defaults to [`Reference`](@ref).
+[`Vectorized`](@ref) with the width `default_width(T)`, or `narrow_width(T)`
+where its register budget requires it, when all its arrays have the same
+element type `T` among the four BLAS types; every other call defaults to
+[`Reference`](@ref).
 """
 default_algorithm(kernel, args...) = Reference()
 
@@ -85,3 +86,16 @@ The number of lanes `W` of a default vector for data of element type `T`:
 (`load_split`), so the width counts complex elements.
 """
 default_width(::Type{T}) where {T<:Number} = DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))
+
+"""
+    narrow_width(T) -> Int
+
+The number of lanes of a vector of half the default size, 32 bytes: the
+default width of a kernel whose operands and scalar broadcasts of one vector
+exceed the register budget with 64-byte vectors. The budget is 384 bytes,
+three quarters of the 512 bytes of vector registers of both 128-bit NEON and
+AVX2 (implementation plan, section 3.4). The complex `axpby!` with its four
+scalar broadcasts is the kernel that needs it; like `default_width`, the
+value is the same on every target.
+"""
+narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeof(real(T))
