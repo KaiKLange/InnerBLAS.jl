@@ -1186,13 +1186,17 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   run-time fields of an immutable argument. `beta` is applied during the first
   `pc` block only; later blocks accumulate with `beta = 1`. Because `k > 0`
   after the quick paths, the first block always runs.
-- Default parameters come from a table of measured values keyed by CPU name,
-  element type and caller count, with a fallback computed from cache sizes by
-  the analytical model of Low et al. (2016). The function that returns the
-  defaults takes the number of concurrent callers as an argument, and the
-  fallback divides the shared cache levels between them. The parameters are part
-  of the call and appear in every record, so a result can be reproduced by
-  passing the same parameters.
+- The default `GemmParams` are fixed values, the same on every machine, from
+  the capacity rules of the theory's matrix multiplication chapter applied to
+  the smallest cache configuration among the measured machines; the first
+  sweep of section 3.10 fixes the values. Tuned parameters are an explicit input: the table of
+  section 3.10, keyed by register file, element type and caller count, and
+  the analytical model of Low et al. (2016) applied to a machine's measured
+  cache sizes both yield a `GemmParams` that the caller passes. The function
+  that returns a tuned `GemmParams` takes the number of concurrent callers as
+  an argument and divides the shared cache levels between them. The parameters
+  are part of the call and appear in every record, so a result can be
+  reproduced by passing the same parameters.
 - Starting points on the M1 before tuning, from the capacity rules of the
   theory's matrix multiplication chapter: `kc` such that a `B` micro-panel and
   two `A` micro-panels, `(nr + 2 mr) kc sizeof(T)` bytes, use at most half of
@@ -1231,9 +1235,12 @@ parameters that fix the shape of the generated code, the vector width, the
 accumulator count and the register tile, are type parameters drawn from a
 small closed set that the precompile workload compiles; the loop bounds, the
 cache blocks and the packing threshold, are fields, so a profile for a new
-machine compiles nothing. Records store the profile of every run, tests run
-under a pinned profile, and the harness times any profile on any machine,
-since LLVM runs every width anywhere.
+machine compiles no new kernel code for the argument types that the workload
+covers, which the fresh-process test of section 3.2 checks. A caller extracts
+each kernel's algorithm from the profile before a hot loop, so that its own
+code specializes on the algorithm and not on the whole profile. Records store
+the profile of every run, tests run under a pinned profile, and the harness
+times any profile on any machine, since LLVM runs every width anywhere.
 
 A profile comes from one of three sources, in order of machinery: the table
 in the source, keyed by the register file of the host (128-bit NEON, AVX2 or
@@ -1242,23 +1249,30 @@ unmeasured class; a sweep on the host, such as `bench/tune_gemm.jl`, written
 as a record that the caller loads; or a planner that times a few candidates
 at the caller's setup and returns the fastest, whose choice the caller
 records, because timing noise makes it nondeterministic and the bits of a
-reduction depend on it. Every source measures the host rather than detecting
-it. A value read from the host at compile time is captured once in the
-package image, and a multi-target image carries it to other CPUs; a value
-read at run time describes the host, not the code variant that Julia loaded,
-which is narrower when the image's target list lacks the host's level. A
-mismatch costs speed only: the arithmetic and the recorded parameters are
-those of the parameters passed.
+reduction depend on it. The sweep and the planner measure the process that
+runs them; the table holds earlier measurements, and its class is named by
+the caller or chosen by a setup-time detector of the host's register file
+that lives outside the kernels. No kernel reads the host, and nothing reads
+it at compile time: a value read from the host at compile time is captured
+once in the package image, and a multi-target image carries it to other CPUs;
+a value read at run time describes the host, not the code variant that Julia
+loaded, which is narrower when the image's target list lacks the host's
+level. A mismatch between the table's class and the loaded variant costs
+speed only: the arithmetic and the recorded parameters are those of the
+parameters passed.
 
 The kernels keep no process state. A convenience layer above them, such as
-the `mul!` methods of section 5, may resolve a profile once per process where
-measurements show a gain that a default call would notice.
+the `mul!` methods of section 5, may resolve a profile once per process and
+caller count where measurements show a gain that a default call would notice.
 
 The machine-independent defaults are acceptable when the tuned profile of a
-measured machine gains less than about 10% over them on the level 1 and level
-2 suites. A larger gain on one class is a reason to revise the default for
-every machine when the revision loses little elsewhere, and otherwise a
-reason for a table entry, not for a machine-dependent default.
+measured machine gains less than about 10% over them: the geometric mean of
+the time ratios of the profile to the defaults per class, over the cases of
+the level 1 and level 2 suites, as the report computes it, from records whose
+calibration drift is below the threshold and whose two passes agree within
+it. A larger gain on one class is a reason to revise the default for every
+machine when the revision loses little elsewhere, and otherwise a reason for a
+table entry, not for a machine-dependent default.
 
 ## 4. After `gemm`
 

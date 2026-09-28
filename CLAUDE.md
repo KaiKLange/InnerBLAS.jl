@@ -57,8 +57,9 @@ commits, and do not commit when a check fails.
   register budget of 384 bytes at 64, and the accumulator counts follow the
   same budget.
 - Parameters tuned to a machine are an input, never a default. A caller
-  obtains them once, from the table keyed by the host's register file or from
-  a measurement on the host (plan, section 3.10), and passes them as the
+  obtains them once, from the table keyed by a register file that the caller
+  names or a setup-time detector outside the kernels selects, or from a
+  measurement on the host (plan, section 3.10), and passes them as the
   algorithm argument, as it passes a workspace. Records store the parameters
   of every call, and passing the same parameters on another machine gives the
   same bits, because LLVM splits wide vectors into the hardware's without
