@@ -1280,10 +1280,10 @@ p = IB.profile(IB.host_class(); callers=8)
 p = IB.tune(Float64; callers=8)
 IB.parameters(p)                      # the values, for a log or a record
 
-# Either pass each kernel's algorithm, extracted before the loop, after the
-# workspace ...
-alg_dot = IB.algorithm(p, IB.dot, Float64)
-alg_gemm = IB.algorithm(p, IB.gemm!, Float64)
+# Either pass each kernel's algorithm, extracted before the loop for the
+# arrays' types, after the workspace ...
+alg_dot = IB.algorithm(p, IB.dot, x, y)
+alg_gemm = IB.algorithm(p, IB.gemm!, A, B, C)
 ws = Vector{UInt8}(undef, IB.gemm_workspace_size(Float64, m, n, k, alg_gemm))
 s = IB.dot(x, y, alg_dot)
 IB.gemm!('N', 'N', α, A, B, β, C, ws, alg_gemm)
@@ -1295,11 +1295,16 @@ gemm!('N', 'N', α, A, B, β, C, ws)
 ```
 
 A call without the algorithm argument uses the machine-independent default.
-`bind(p)` returns a named tuple with one closure per kernel; each captures
-`p` and passes `algorithm(p, kernel, T)` for the element type of its
+`algorithm(p, kernel, arrays...)` takes the arrays as `default_algorithm`
+does and returns the profile's entry for their types, or `Reference()` for
+arrays of different element types or of types outside the four BLAS types,
+so a profile never rejects a call that the default accepts. `bind(p)`
+returns a named tuple with one closure per kernel; each captures only that
+kernel's entries of the profile, so that a change of another kernel's
+parameters does not change its type, and passes the entry for its array
 arguments as the last argument, so a bound routine accepts every argument
-form of the kernel. A closure is a value whose type carries the profile's
-type, so a call through it compiles to the same code as the explicit form
+form of the kernel. A closure is a value whose type carries its entries'
+types, so a call through it compiles to the same code as the explicit form
 and allocates nothing. Destructuring the tuple gives the kernels' names to
 local variables without the package exporting them, which it does not do
 because the names clash with those of `LinearAlgebra`; in a scope that has
