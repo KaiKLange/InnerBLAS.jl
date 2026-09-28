@@ -32,12 +32,46 @@ Base.eltype(::Type{Contiguous{T}}) where {T} = T
 end
 
 """
+    Strided(x)
+
+The first element's address and the stride in elements of a strided vector
+whose stride is not 1, including a negative stride: element `i` is at
+`p + (i - 1) s`. The reductions load the lanes of their vectors from these two
+values, one load per lane (`gather_vec`, `gather_split`), and the elementwise
+kernels index it one element at a time (`element_loop`). The caller keeps `x`
+alive with `GC.@preserve` while the address is used.
+"""
+struct Strided{T}
+    p::Ptr{T}
+    s::Int
+end
+Strided(x::AbstractVector{T}) where {T} = Strided{T}(pointer(x, 1), stride(x, 1))
+Base.eltype(::Type{Strided{T}}) where {T} = T
+@inline Base.pointer(c::Strided{T}, i::Integer) where {T} = c.p + (i - 1) * c.s * sizeof(T)
+@inline Base.getindex(c::Strided, i::Integer) = unsafe_load(pointer(c, i))
+@inline function Base.setindex!(c::Strided{T}, v, i::Integer) where {T}
+    unsafe_store!(pointer(c, i), convert(T, v))
+    return c
+end
+
+"""
+    address(layout, x)
+
+The operand of a vectorized loop for an array of the given layout:
+`Contiguous(x)` for unit stride, `Strided(x)` for another stride, and `x`
+itself for the generic layout. The caller keeps `x` alive with `GC.@preserve`.
+"""
+@inline address(::UnitStride, x::AbstractVector) = Contiguous(x)
+@inline address(::NonUnitStride, x::AbstractVector) = Strided(x)
+@inline address(::GenericLayout, x::AbstractVector) = x
+
+"""
     VecLike{T}
 
-A vector or a `Contiguous` address with element type `T`: the operands of the
-vectorized loops.
+A vector or a `Contiguous` or `Strided` address with element type `T`: the
+operands of the vectorized loops.
 """
-const VecLike{T} = Union{AbstractVector{T},Contiguous{T}}
+const VecLike{T} = Union{AbstractVector{T},Contiguous{T},Strided{T}}
 
 """
     load_vec(Vec{W,T}, x, i) -> Vec{W,T}
@@ -69,6 +103,17 @@ stride. The lanes are the same as those of `load_vec` on unit-stride storage.
 """
 @inline function gather_vec(::Type{Vec{W,T}}, x::AbstractVector, i::Integer) where {W,T}
     return Vec{W,T}(ntuple(k -> @inbounds(T(x[i + k - 1])), Val(W)))
+end
+
+# The lanes of a `Strided` address, one load per lane. The loads are unordered
+# atomic loads, which compile to ordinary loads: the compiler does not combine
+# them into a gather instruction, as it does with plain loads at a common
+# stride, and the gathers, with a vector multiply for their indices, took four
+# times as long on x86.
+@inline function gather_vec(::Type{Vec{W,T}}, x::Strided{T}, i::Integer) where {W,T}
+    q = pointer(x, i)
+    step = x.s * sizeof(T)
+    return Vec{W,T}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(W)))
 end
 
 """
@@ -175,6 +220,15 @@ complex vector, loaded one element at a time.
 @inline function gather_split(::Type{Vec{W,R}}, x::AbstractVector, i::Integer) where {W,R}
     re = Vec{W,R}(ntuple(k -> @inbounds(R(real(x[i + k - 1]))), Val(W)))
     im = Vec{W,R}(ntuple(k -> @inbounds(R(imag(x[i + k - 1]))), Val(W)))
+    return (re, im)
+end
+@inline function gather_split(::Type{Vec{W,R}}, x::Strided{Complex{R}},
+                              i::Integer) where {W,R}
+    q = Ptr{R}(pointer(x, i))
+    step = x.s * sizeof(Complex{R})
+    qi = q + sizeof(R)
+    re = Vec{W,R}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(W)))
+    im = Vec{W,R}(ntuple(k -> unsafe_load(qi + (k - 1) * step, :unordered), Val(W)))
     return (re, im)
 end
 
@@ -284,6 +338,20 @@ of `w` elements at index `i`, and one element at a time for `w = 1`.
 end
 
 """
+    element_loop(layout, alg::Vectorized) -> Vectorized
+
+The loop shape of an elementwise kernel: `alg` for unit stride, and for other
+layouts one element per step, four steps per iteration. The elements of an
+elementwise kernel do not depend on each other, so the shape does not change
+the results. With vectors at a non-unit stride, the compiler combined the
+loads of a vector's lanes into gather instructions and kept one register per
+lane offset, and the kernels took two to six times as long as with single
+elements, which run at the speed of the load and store ports.
+"""
+@inline element_loop(::UnitStride, alg::Vectorized) = alg
+@inline element_loop(::Layout, ::Vectorized) = Vectorized{1,4}()
+
+"""
     raw_type(Val(w), T) -> Type{<:Vec}
 
 The vector of the real components of `w` elements of type `T` in storage
@@ -307,10 +375,18 @@ time otherwise.
     return GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i)))
 end
 @inline rget(::Layout, ::Val{w}, x, i::Integer) where {w} = gather_raw(Val(w), x, i)
-@inline gather_raw(::Val{w}, x::AbstractVector{T}, i::Integer) where {w,T<:Real} =
+@inline gather_raw(::Val{w}, x::VecLike{T}, i::Integer) where {w,T<:Real} =
     gather_vec(Vec{w,T}, x, i)
-@inline gather_raw(::Val{w}, x::AbstractVector{Complex{R}}, i::Integer) where {w,R} =
+@inline gather_raw(::Val{w}, x::VecLike{Complex{R}}, i::Integer) where {w,R} =
     interleave(gather_split(Vec{w,R}, x, i)...)
+# The components of a `Strided` complex vector in storage order, one unordered
+# load each, as in `gather_vec`.
+@inline function gather_raw(::Val{w}, x::Strided{Complex{R}}, i::Integer) where {w,R}
+    q = Ptr{R}(pointer(x, i))
+    step = x.s * sizeof(Complex{R})
+    lane(j) = q + ((j - 1) >> 1) * step + ((j - 1) & 1) * sizeof(R)
+    return Vec{2w,R}(ntuple(j -> unsafe_load(lane(j), :unordered), Val(2w)))
+end
 
 """
     rput!(layout, x, i, v::Vec)

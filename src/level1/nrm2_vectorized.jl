@@ -52,6 +52,7 @@ default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
 function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
+    lay isa NonUnitStride && return GC.@preserve x vnrm2(Val(W), Val(U), lay, Strided(x), n)
     return vnrm2(Val(W), Val(U), lay, x, n)
 end
 
@@ -101,7 +102,7 @@ function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFl
     return moves(e - 2 * exponent(tbig)) + moves(e - 2 * exponent(tsml * ssml))
 end
 
-function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
+function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)

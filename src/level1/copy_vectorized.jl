@@ -25,17 +25,15 @@ default_algorithm(::typeof(fill!), x::AbstractVector{T}) where {T<:BlasFloat} =
 default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 
-# Each kernel passes the addresses of unit-stride arrays (`Contiguous`) to its
-# inlined loop, so that they stay in registers across the stores.
+# Each kernel passes the addresses of strided arrays (`address`) to its
+# inlined loop, so that they stay in registers across the stores, and takes
+# the loop shape of its layout (`element_loop`).
 
 function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector,
                       n::Int)
     check_vectorized(:copy!, y, x)
-    if lay isa UnitStride
-        GC.@preserve y x copy_loop!(alg, lay, Contiguous(y), Contiguous(x), n)
-    else
-        copy_loop!(alg, lay, y, x, n)
-    end
+    shape = element_loop(lay, alg)
+    GC.@preserve y x copy_loop!(shape, lay, address(lay, y), address(lay, x), n)
     return y
 end
 
@@ -56,11 +54,8 @@ end
 function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector,
                       n::Int)
     check_vectorized(:swap!, x, y)
-    if lay isa UnitStride
-        GC.@preserve x y swap_loop!(alg, lay, Contiguous(x), Contiguous(y), n)
-    else
-        swap_loop!(alg, lay, x, y, n)
-    end
+    shape = element_loop(lay, alg)
+    GC.@preserve x y swap_loop!(shape, lay, address(lay, x), address(lay, y), n)
     return x
 end
 
@@ -87,11 +82,8 @@ end
 
 function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int)
     check_vectorized(:fill!, x)
-    if lay isa UnitStride
-        GC.@preserve x fill_loop!(alg, lay, a, Contiguous(x), n)
-    else
-        fill_loop!(alg, lay, a, x, n)
-    end
+    shape = element_loop(lay, alg)
+    GC.@preserve x fill_loop!(shape, lay, a, address(lay, x), n)
     return x
 end
 
@@ -111,13 +103,9 @@ end
 
 function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int)
     check_vectorized(:scal!, x)
-    if lay isa UnitStride
-        GC.@preserve x begin
-            c = Contiguous(x)
-            scale_loop!(alg, lay, α, c, c, n)
-        end
-    else
-        scale_loop!(alg, lay, α, x, x, n)
+    GC.@preserve x begin
+        a = address(lay, x)
+        scale_loop!(element_loop(lay, alg), lay, α, a, a, n)
     end
     return x
 end

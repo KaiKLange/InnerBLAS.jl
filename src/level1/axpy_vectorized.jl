@@ -20,13 +20,10 @@ default_algorithm(::typeof(axpy!), x::AbstractVector{T}, y::AbstractVector{T}) w
 function axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                       y::AbstractVector, n::Int)
     check_vectorized(:axpy!, x, y)
-    if lay isa UnitStride
-        # The loop stores to y: pass the addresses, so that they stay in
-        # registers.
-        GC.@preserve x y axpy_loop!(alg, lay, α, Contiguous(x), Contiguous(y), n)
-    else
-        axpy_loop!(alg, lay, α, x, y, n)
-    end
+    # The loop stores to y: pass the addresses, so that they stay in
+    # registers.
+    shape = element_loop(lay, alg)
+    GC.@preserve x y axpy_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
     return y
 end
 

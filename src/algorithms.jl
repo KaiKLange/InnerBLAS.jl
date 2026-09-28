@@ -31,9 +31,11 @@ struct Reference <: Algorithm end
 
 The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
 main-loop iteration. For a reduction, `U` is also the number of independent
-vector accumulators. Unit-stride arrays are read with vector loads; other
-strided and generic arrays with loads of one element at a time into the same
-vectors, so every layout gives the same results. The sign and payload of a
+vector accumulators. Unit-stride arrays are read with vector loads. A
+reduction reads other strided and generic arrays with loads of one element at
+a time into the same vectors; an elementwise kernel, whose elements do not
+depend on each other, processes them one element per step. Every layout gives
+the same results. The sign and payload of a
 NaN result of arithmetic are unspecified: they depend on the instructions
 that the compiler selects, which differ between the scalar and vector code
 of one kernel. The order of operations and the default `U` of each kernel are

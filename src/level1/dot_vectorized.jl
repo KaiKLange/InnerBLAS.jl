@@ -45,11 +45,13 @@ end
 function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
                     x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:dot, x, y)
+    lay isa NonUnitStride &&
+        return GC.@preserve x y vdot(Val(W), Val(U), lay, flag, Strided(x), Strided(y), n)
     return vdot(Val(W), Val(U), lay, flag, x, y, n)
 end
 
-function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
-              y::AbstractVector{T}, n::Int) where {W,U,T<:Real}
+function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
+              y::VecLike{T}, n::Int) where {W,U,T<:Real}
     V = Vec{W,T}
     accs = ntuple(_ -> zero(V), Val(U))
     i = 1
@@ -72,8 +74,8 @@ function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
     return s + t
 end
 
-function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
-              y::AbstractVector{T}, n::Int) where {W,U,T<:Complex}
+function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
+              y::VecLike{T}, n::Int) where {W,U,T<:Complex}
     V = Vec{W,real(T)}
     conj_x = Val(flag isa ConjTrans)
     res = ntuple(_ -> zero(V), Val(U))

@@ -66,6 +66,8 @@ Vector loads require unit stride. A kernel therefore has several paths:
     type that the vector library supports, with vector loads and stores;
   \item a \emph{strided path} for other strided arrays, which loads elements
     one at a time (a \emph{gather}) and may still do the arithmetic in vectors;
+    an elementwise kernel can instead process one element per step, because
+    its elements do not depend on each other;
   \item a \emph{generic path} for other arrays, which uses only indexing.
 \end{itemize}
 The stride of an array is not always known from its type: two views of the same
@@ -77,7 +79,15 @@ is \emph{specialized} for each outcome.
 
 All paths compute the same operation, but a strided path may use a different
 order of summation than the fast path. Each path's order is fixed, so each path
-gives reproducible results.
+gives reproducible results. InnerBLAS gives its paths the same order, so every
+layout gives the same bits.
+
+A gather in the source need not be a gather in the machine code. Loads of the
+lanes of a vector at a common stride can be combined by the compiler into a
+gather instruction, whose lane addresses it computes with vector
+multiplications; on x86 this made the strided reductions four times slower
+than separate loads. The strided loads of InnerBLAS are unordered atomic loads,
+which compile to ordinary loads but which the compiler does not combine.
 
 \section{Elementwise kernels}
 

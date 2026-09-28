@@ -67,6 +67,55 @@ end
     end
 end
 
+@testitem "SIMD: strided addresses" setup = [SIMDCases] begin
+    using Random, SIMD, InteractiveUtils
+    using AllocCheck: check_allocs
+    const IB = InnerBLAS
+    rng = Xoshiro(81)
+    # Strides 2, 3 and -1: element i of the address is element i of the view,
+    # and the lanes of a vector equal those loaded through the view.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), r in (1:2:40, 2:3:40, 20:-1:1)
+        R = real(T)
+        p = randn(rng, T, 40)
+        v = view(p, r)
+        a = IB.Strided(v)
+        @test IB.address(IB.NonUnitStride(), v) === a
+        @test a.s == step(r)
+        GC.@preserve p begin
+            @test all(i -> a[i] === v[i], eachindex(v))
+            for W in (2, 4)
+                if T <: Real
+                    @test IB.gather_vec(Vec{W,T}, a, 3) === IB.gather_vec(Vec{W,T}, v, 3)
+                else
+                    @test IB.gather_split(Vec{W,R}, a, 3) === IB.gather_split(Vec{W,R}, v, 3)
+                end
+                @test IB.gather_raw(Val(W), a, 3) === IB.gather_raw(Val(W), v, 3)
+            end
+            a[4] = T(7)
+        end
+        @test v[4] == T(7)
+    end
+    x = randn(rng, 9)
+    @test IB.address(IB.UnitStride(), x) isa IB.Contiguous{Float64}
+    @test IB.address(IB.GenericLayout(), x) === x
+    # Elementwise kernels at a non-unit stride take one element per step.
+    alg = IB.Vectorized{8,2}()
+    @test IB.element_loop(IB.UnitStride(), alg) === alg
+    @test IB.element_loop(IB.NonUnitStride(), alg) === IB.Vectorized{1,4}()
+    @test IB.element_loop(IB.GenericLayout(), alg) === IB.Vectorized{1,4}()
+    @test isempty(check_allocs(IB.gather_vec, Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
+    # The strided reductions load their lanes one at a time: no gather
+    # instruction, whose index computation made them slower on x86.
+    s = view(x, 1:2:9)
+    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans, IB.Strided{Float64},
+                                 IB.Strided{Float64}, Int)),
+                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64}, Int)),
+                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{ComplexF64}, Int)))
+        code = sprint(io -> code_native(io, f, args; debuginfo=:none))
+        @test !occursin("gather", code)
+    end
+end
+
 @testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases] begin
     using Random, SIMD
     const IB = InnerBLAS

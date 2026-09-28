@@ -913,7 +913,10 @@ Internal building blocks shared by all later kernels, each with its own tests:
   vectors, and a complex product is expressed as real FMAs on de-interleaved real
   and imaginary parts. The conjugated form differs only in signs;
 - a gather path for non-unit strides (scalar loads into a vector), used by the
-  generic strided kernels.
+  strided reductions: a `Strided` address (first element and stride) with
+  one unordered atomic load per lane, which the compiler does not combine into
+  a gather instruction. The elementwise kernels process non-unit strides one
+  element per step (`element_loop`).
 
 The vector width `W` is a type parameter of every optimized kernel's
 `Algorithm`, and it changes the order of summation, so it is a stated input
@@ -988,9 +991,10 @@ In order, simplest first:
 The optimized kernels share one algorithm type, `Vectorized{W,U}`, with the
 vector width `W` and the vectors per main-loop iteration `U` as type
 parameters; for a reduction `U` is the number of vector accumulators. A kernel
-reads unit-stride arrays with vector loads and other strided and generic
-arrays one element at a time into the same vectors, so every layout gives the
-same bits. A reduction adds its remaining full vectors to accumulators 1, 2,
+reads unit-stride arrays with vector loads. A reduction reads other strided
+and generic arrays one element at a time into the same vectors, and an
+elementwise kernel processes them one element per step, so every layout gives
+the same bits. A reduction adds its remaining full vectors to accumulators 1, 2,
 ... in order, sums the accumulators and then the lanes by fixed trees, and
 adds a scalar tail last, as in the theory's dot product algorithm; an
 elementwise kernel handles its tail in vector steps of halving width, and its

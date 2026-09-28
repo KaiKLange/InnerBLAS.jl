@@ -25,11 +25,8 @@ default_algorithm(::typeof(rot!), x::AbstractVector{T}, y::AbstractVector{T}) wh
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)
     check_vectorized(:rot!, x, y)
-    if lay isa UnitStride
-        GC.@preserve x y rot_loop!(alg, lay, c, s, Contiguous(x), Contiguous(y), n)
-    else
-        rot_loop!(alg, lay, c, s, x, y, n)
-    end
+    shape = element_loop(lay, alg)
+    GC.@preserve x y rot_loop!(shape, lay, c, s, address(lay, x), address(lay, y), n)
     return nothing
 end
 

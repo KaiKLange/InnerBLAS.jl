@@ -43,10 +43,11 @@ default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
 function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:asum, x)
+    lay isa NonUnitStride && return GC.@preserve x vasum(Val(W), Val(U), lay, Strided(x), n)
     return vasum(Val(W), Val(U), lay, x, n)
 end
 
-function vasum(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
+function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     V = raw_type(Val(W), T)
     accs = ntuple(_ -> zero(V), Val(U))
     i = 1
@@ -94,10 +95,12 @@ end
 function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                       n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
+    lay isa NonUnitStride &&
+        return GC.@preserve x viamax(Val(W), Val(U), lay, Strided(x), n)
     return viamax(Val(W), Val(U), lay, x, n)
 end
 
-function viamax(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
+function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     B = 32 * U * W
     # Keys are nonnegative or NaN, so -1 is below every key that is compared.
     best = -one(real(T))
@@ -126,7 +129,7 @@ end
 # ignores NaN, and lane-wise sums of the keys, which are NaN exactly when a
 # key is NaN because the keys are nonnegative. The remaining elements are
 # compared one at a time.
-@inline function block_max(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, lo::Int,
+@inline function block_max(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, lo::Int,
                            hi::Int) where {W,U,T}
     R = real(T)
     init = (Vec{W,R}(-one(R)), Vec{W,R}(zero(R)))
@@ -170,7 +173,7 @@ end
 end
 
 # The first index in lo:hi whose key equals `best`, which one of them does.
-@inline function first_equal(::Val{W}, lay::Layout, x::AbstractVector{T}, lo::Int, hi::Int,
+@inline function first_equal(::Val{W}, lay::Layout, x::VecLike{T}, lo::Int, hi::Int,
                              best) where {W,T}
     i = lo
     @inbounds begin
