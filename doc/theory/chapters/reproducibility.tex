@@ -67,13 +67,12 @@ The design fixes the operation sequence within the required environment.
     field of a parameter argument. Both are recorded with every measurement.
   \item The hardware's vector width changes only how the compiler splits the
     vectors, not the arithmetic of any lane, so the same parameters give the
-    same operation sequence on every machine. The current default vector
-    width is fixed in bytes, 64 on every target, so a default call has the
-    same operation sequence on every machine. Identical results across
-    machines are not bought with speed: a target whose measurements show a
-    clear gain from other parameters may get its own defaults, and the
-    parameters of a call can then be passed explicitly to repeat its result
-    on another machine.
+    same operation sequence on every machine. The default parameters are the
+    same on every machine, with the vector width fixed in bytes, so a default
+    call has the same operation sequence everywhere. Parameters tuned to a
+    machine are an input of the kernels, never a default: a caller obtains
+    them from a table, a sweep or a planner and passes them, and passing the
+    same parameters on another machine repeats the result.
   \item No kernel peels for alignment. Alignment of the workspace changes
     speed only (\cref{sec:workspace}).
   \item No parameter is read from global mutable state or from the environment.

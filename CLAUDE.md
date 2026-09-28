@@ -50,20 +50,26 @@ commits, and do not commit when a check fails.
   parameters and floating-point environment, a kernel returns bitwise identical
   results on every call and on every machine, except that the sign and payload
   of an arithmetic NaN are unspecified.
-- Speed is not given up for bitwise identical results across machines. A
-  default parameter may depend on the target when measurements show a clear
-  gain there; the values for each target come from committed records, and an
-  unmeasured target uses a documented fallback. The target is a property of
-  the compiled code, never a mutable setting or an environment variable. A
-  function returns the parameters that a call uses, records store them, and
-  passing the same parameters explicitly gives the same bits on every machine,
-  because LLVM splits wide vectors into the hardware's without changing any
-  lane's arithmetic. A default chosen at compile time relies on Julia refusing
-  a package image compiled for another target; confirm this before the first
-  target-dependent default. Current defaults are the same on every target:
-  the vector width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32
-  (`narrow_width`) for a kernel whose operands and scalar broadcasts of one
-  vector exceed the register budget of 384 bytes at 64.
+- Default parameters are the same on every machine, so a default call gives
+  the same bits everywhere, and no kernel detects the machine. The vector
+  width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
+  for a kernel whose operands and scalar broadcasts of one vector exceed the
+  register budget of 384 bytes at 64, and the accumulator counts follow the
+  same budget.
+- Parameters tuned to a machine are an input, never a default. A caller
+  obtains them once, from the table keyed by the host's register file or from
+  a measurement on the host (plan, section 3.10), and passes them as the
+  algorithm argument, as it passes a workspace. Records store the parameters
+  of every call, and passing the same parameters on another machine gives the
+  same bits, because LLVM splits wide vectors into the hardware's without
+  changing any lane's arithmetic. Tuning measures the host rather than
+  detecting it: a value read from the host at compile time is captured once in
+  the package image, which a multi-target image carries to other CPUs, and a
+  value read at run time describes the host, not the code variant that Julia
+  loaded, which can be narrower than the host supports. The kernels keep no
+  process state; a convenience layer above them may resolve a tuned profile
+  once per process, where measurements show a gain that a default call would
+  notice.
 - Kernels mutate their output in place and follow BLAS conventions: products
   take `alpha` and `beta`, and `beta == 0` overwrites the output without reading
   it, so NaN or uninitialized values in the output do not propagate.

@@ -927,10 +927,10 @@ pass any `W` explicitly, and the harness records the value used. On 128-bit
 NEON a 64-byte vector occupies four registers and on AVX2 two, so a kernel
 design counts registers at the native width; where the stage 2 measurements
 show that a kernel needs a narrower default everywhere, its default is again
-a fixed number of bytes. Identical results across machines do not outrank
-speed: where measurements show that a target needs a different default, that
-target gets its own default (section 5), and the same bits on another machine
-remain available by passing the parameters explicitly. All code below an
+a fixed number of bytes. Where measurements show that a machine gains from
+other parameters, they enter the tuned table of section 3.10 and reach the
+kernels as the algorithm argument; the defaults stay the same everywhere
+(section 5). All code below an
 entry point is compiled for its `W`. As a result, every width can be
 compiled and tested on any machine: SIMD.jl emits LLVM vector operations, and
 LLVM splits a `Vec{8,Float64}` into the vectors the hardware has without
@@ -966,8 +966,9 @@ In order, simplest first:
    vector loads issue per cycle. The default count follows the register rule
    below, not the calibration of the machine that runs it; the calibration
    shows how far a default lies from the chain count a machine needs, and a
-   target whose measurements show a clear gain from another count gets its own
-   default (section 5). More accumulators add registers and a longer remainder and change
+   machine whose measurements show a clear gain from another count gets an
+   entry in the tuned table, which a caller passes explicitly (sections 3.10
+   and 5). More accumulators add registers and a longer remainder and change
    the bits without adding speed. The reduction order is fixed by the
    accumulator count and unroll width, which are parameters.
 4. `asum` and `iamax`. For complex types BLAS defines both with `|re| + |im|`
@@ -1222,6 +1223,43 @@ parameter table for their instruction sets. Each entry includes its
 calibration and benchmark records; an unmeasured target uses the documented
 fallback parameters.
 
+Tuned parameters are an input of the kernels, never a default (CLAUDE.md,
+design requirements). A profile holds the parameters of every kernel for one
+machine and one caller count, and a caller passes it, or the algorithm it
+yields for a kernel, as the algorithm argument, as it passes a workspace. The
+parameters that fix the shape of the generated code, the vector width, the
+accumulator count and the register tile, are type parameters drawn from a
+small closed set that the precompile workload compiles; the loop bounds, the
+cache blocks and the packing threshold, are fields, so a profile for a new
+machine compiles nothing. Records store the profile of every run, tests run
+under a pinned profile, and the harness times any profile on any machine,
+since LLVM runs every width anywhere.
+
+A profile comes from one of three sources, in order of machinery: the table
+in the source, keyed by the register file of the host (128-bit NEON, AVX2 or
+AVX-512), with the machine-independent defaults as the fallback of an
+unmeasured class; a sweep on the host, such as `bench/tune_gemm.jl`, written
+as a record that the caller loads; or a planner that times a few candidates
+at the caller's setup and returns the fastest, whose choice the caller
+records, because timing noise makes it nondeterministic and the bits of a
+reduction depend on it. Every source measures the host rather than detecting
+it. A value read from the host at compile time is captured once in the
+package image, and a multi-target image carries it to other CPUs; a value
+read at run time describes the host, not the code variant that Julia loaded,
+which is narrower when the image's target list lacks the host's level. A
+mismatch costs speed only: the arithmetic and the recorded parameters are
+those of the parameters passed.
+
+The kernels keep no process state. A convenience layer above them, such as
+the `mul!` methods of section 5, may resolve a profile once per process where
+measurements show a gain that a default call would notice.
+
+The machine-independent defaults are acceptable when the tuned profile of a
+measured machine gains less than about 10% over them on the level 1 and level
+2 suites. A larger gain on one class is a reason to revise the default for
+every machine when the revision loses little elsewhere, and otherwise a
+reason for a table entry, not for a machine-dependent default.
+
 ## 4. After `gemm`
 
 Later stages address gaps identified by the repository's benchmarks, in this
@@ -1264,16 +1302,18 @@ in the docstring of the kernel concerned.
   (section 3.3). A width detected at run time would make every call dispatch on a
   run-time value. Recorded in CLAUDE.md and in the docstrings of
   `DEFAULT_VECTOR_BYTES` and `default_width`.
-- **Defaults per target (stage 2): settled.** Bitwise identical results across
-  machines are not bought with speed. A default parameter may depend on the
-  target when measurements show a clear gain there, with the values from
-  committed records and a documented fallback for unmeasured targets. The
-  target is a property of the compiled code, not a mutable setting or an
-  environment variable. A function returns the parameters that a call uses,
-  records store them, and passing them explicitly gives the same bits on every
-  machine. A default chosen at compile time relies on Julia refusing a package
-  image compiled for another target; this is confirmed before the first
-  target-dependent default. Recorded in CLAUDE.md.
+- **Tuned parameters as an input (stage 2): settled.** Default parameters are
+  the same on every machine, so a default call gives the same bits everywhere.
+  Parameters tuned to a machine reach a kernel only as the algorithm argument,
+  from the table, a sweep or a planner of section 3.10, and records store the
+  parameters of every call, so passing them on another machine repeats the
+  result. The kernels detect nothing and keep no process state; a convenience
+  layer above them may keep a process-wide profile. A default computed from
+  the host at compile time is not used because a package image captures it
+  once and a multi-target image carries it to other CPUs, and one computed at
+  run time is not used because it describes the host, not the code variant
+  that Julia loaded, and because it would give a default call different bits
+  on different machines. Recorded in CLAUDE.md.
 - **`scal!` with `alpha == 0` (stage 2): settled.** `x` is set to zero
   without being read, by the rule for `beta == 0`, although the reference
   BLAS multiplies. Recorded in the docstring of `scal!`.
