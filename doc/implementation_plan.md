@@ -1265,6 +1265,50 @@ The kernels keep no process state. A convenience layer above them, such as
 the `mul!` methods of section 5, may resolve a profile once per process and
 caller count where measurements show a gain that a default call would notice.
 
+The interface of tuned calls, with `profile`, `host_class`, `tune`,
+`algorithm`, `parameters` and `bind` the functions that this stage adds:
+
+```julia
+using InnerBLAS
+const IB = InnerBLAS
+
+# Setup, once per process and caller count: a profile from the table, with
+# the class named by the caller or found by the setup-time detector, or from
+# the planner, which times the precompiled candidates on this process.
+p = IB.profile(:avx512; callers=8)
+p = IB.profile(IB.host_class(); callers=8)
+p = IB.tune(Float64; callers=8)
+IB.parameters(p)                      # the values, for a log or a record
+
+# Either pass each kernel's algorithm, extracted before the loop, after the
+# workspace ...
+alg_dot = IB.algorithm(p, IB.dot, Float64)
+alg_gemm = IB.algorithm(p, IB.gemm!, Float64)
+ws = Vector{UInt8}(undef, IB.gemm_workspace_size(Float64, m, n, k, alg_gemm))
+s = IB.dot(x, y, alg_dot)
+IB.gemm!('N', 'N', α, A, B, β, C, ws, alg_gemm)
+
+# ... or bind the profile once and call the bound routines by their names.
+(; dot, gemm!) = IB.bind(p)
+s = dot(x, y)
+gemm!('N', 'N', α, A, B, β, C, ws)
+```
+
+A call without the algorithm argument uses the machine-independent default.
+`bind(p)` returns a named tuple with one closure per kernel; each captures
+`p` and passes `algorithm(p, kernel, T)` for the element type of its
+arguments as the last argument, so a bound routine accepts every argument
+form of the kernel. A closure is a value whose type carries the profile's
+type, so a call through it compiles to the same code as the explicit form
+and allocates nothing. Destructuring the tuple gives the kernels' names to
+local variables without the package exporting them, which it does not do
+because the names clash with those of `LinearAlgebra`; in a scope that has
+imported `LinearAlgebra`'s `dot` or `axpy!` the destructuring goes in a
+function or a `let` block. A bound routine takes no algorithm argument; a
+call that needs another algorithm uses the qualified kernel. The candidates
+of `tune` are the closed set that the precompile workload compiles, so tuning
+compiles no kernel code for `Vector` and `Matrix` arguments.
+
 The machine-independent defaults are acceptable when the tuned profile of a
 measured machine gains less than about 10% over them: the geometric mean of
 the time ratios of the profile to the defaults per class, over the cases of
