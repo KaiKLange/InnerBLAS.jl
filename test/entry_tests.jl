@@ -112,3 +112,20 @@ end
     @test isempty(allocations(IB.scale_output!, Vector{Float64}, Float64))
     @test isempty(allocations(IB.scale_output!, typeof(view(zeros(4), 1:2:3)), Float64))
 end
+
+@testitem "kernels accept vectors whose length is not an Int" begin
+    # A range of Int128 or UInt64 values reports its length in its own type;
+    # the entry points count in Int.
+    const IB = InnerBLAS
+    r = Int128(1):Int128(3)
+    u = UInt64(1):UInt64(3)
+    @test IB.asum(r) === Int128(6) && IB.asum(u) === UInt64(6)
+    @test IB.iamax(r) == 3 && IB.iamax(u) == 3
+    @test IB.nrm2(r) ≈ sqrt(14) && IB.nrm2(u) ≈ sqrt(14)
+    @test IB.dot(r, r) === Int128(14)
+    @test IB.copy!(zeros(3), r) == [1, 2, 3]
+    @test IB.axpy!(2, r, zeros(3)) == [2, 4, 6]
+    @test IB.axpby!(2, r, 1, ones(3)) == [3, 5, 7]
+    @test IB.gemv!('N', 1.0, ones(2, 3), r, 0.0, zeros(2)) == [6, 6]
+    @test IB.gemv!('T', 1.0, ones(3, 2), r, 0.0, zeros(2)) == [6, 6]
+end

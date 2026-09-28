@@ -65,7 +65,7 @@ function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fi
     alg isa Vectorized && check_vectorized(:fill!, x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))
-    n = length(x)
+    n = vector_length(x)
     n == 0 && return x
     fill_kernel!(alg, layout(x), aT, x, n)
     return x

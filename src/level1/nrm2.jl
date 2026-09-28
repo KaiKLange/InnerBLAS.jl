@@ -18,7 +18,7 @@ Returns zero for an empty vector without reading it. Raises an
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     check_one_based(:nrm2, x)
     alg isa Vectorized && check_vectorized(:nrm2, x)
-    n = length(x)
+    n = vector_length(x)
     n == 0 && return zero(nrm2_result_type(x))
     return nrm2_kernel(alg, layout(x), x, n)
 end

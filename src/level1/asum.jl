@@ -17,7 +17,7 @@ Returns zero for an empty vector without reading it. Raises an
 function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     check_one_based(:asum, x)
     alg isa Vectorized && check_vectorized(:asum, x)
-    n = length(x)
+    n = vector_length(x)
     n == 0 && return zero(asum_result_type(x))
     return asum_kernel(alg, layout(x), x, n)
 end
@@ -46,7 +46,7 @@ for arrays with offset axes. `alg` defaults to
 function iamax(x::AbstractVector, alg::Algorithm=default_algorithm(iamax, x))
     check_one_based(:iamax, x)
     alg isa Vectorized && check_vectorized(:iamax, x)
-    n = length(x)
+    n = vector_length(x)
     n == 0 && return 0
     return iamax_kernel(alg, layout(x), x, n)
 end

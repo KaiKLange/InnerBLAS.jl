@@ -20,7 +20,7 @@ function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(s
     check_one_based(:scal!, x)
     alg isa Vectorized && check_vectorized(:scal!, x)
     αT = convert_scalar(:scal!, :α, compute_type(x), α)
-    n = length(x)
+    n = vector_length(x)
     (n == 0 || isone(αT)) && return x
     if iszero(αT)
         fill_kernel!(alg, layout(x), zero(eltype(x)), x, n)
