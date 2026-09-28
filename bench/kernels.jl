@@ -103,14 +103,21 @@ end
 """
     strided_vector(rng, T, n, stride, offset) -> AbstractVector
 
-A view of `n` normally distributed values with the given stride, starting
-`offset` elements into a parent of normally distributed values.
+`n` normally distributed values with the given stride, starting `offset`
+elements into a parent of normally distributed values: the parent itself for
+unit stride at offset 0, a unit-range view for unit stride at an offset, and
+a step-range view otherwise. A step-range view costs a division in every
+evaluation of its length, about 15 ns per call at the entry of a kernel on
+the M1, which would inflate the latency of the unit-stride cases; the
+stride 2 cases keep that cost, as any strided caller does.
 """
 function strided_vector(rng::AbstractRNG, ::Type{T}, n::Integer, stride::Integer,
                         offset::Integer) where {T}
     last = offset + stride * (n - 1) + 1
     parent = randn(rng, T, max(last, offset))
-    return view(parent, (offset + 1):stride:(offset + stride * (n - 1) + 1))
+    stride == 1 && offset == 0 && return parent
+    stride == 1 && return view(parent, (offset + 1):(offset + n))
+    return view(parent, (offset + 1):stride:last)
 end
 
 """
