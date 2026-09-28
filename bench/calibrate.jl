@@ -45,6 +45,7 @@ function main(args)
                 join(["$k $(round(v; digits=1)) GB/s" for (k, v) in sort!(collect(kinds); by=first)], ", "))
     end
     println("t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, power mode $(cal["power_mode"])")
+    println("settings: ", join(["$k $v" for (k, v) in sort!(collect(cal["machine_settings"]); by=first)], ", "))
     println("record: ", path)
     return path
 end

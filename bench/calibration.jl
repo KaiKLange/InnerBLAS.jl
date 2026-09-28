@@ -260,7 +260,7 @@ end
 The load latency in nanoseconds for each working-set size in `sizes`, by a
 pointer chase: pairs `[bytes, ns]`.
 """
-function latency_sweep(sizes, line::Integer; min_seconds::Real=2e-3)
+function latency_sweep(sizes, line::Integer; min_seconds::Real=2e-2)
     points = Vector{Float64}[]
     sink = 0
     for bytes in sizes
@@ -322,15 +322,40 @@ function stream_triad(a::Vector{Float64}, b::Vector{Float64}, c::Vector{Float64}
 end
 
 """
-    stream_buffers(kind, max_bytes) -> NamedTuple
+    CalibrationBuffers(callers, max_bytes)
 
-The buffers of the kernel `kind` for working sets up to `max_bytes` bytes,
-filled so that their pages are mapped.
+The storage of the bandwidth sweeps: one array of `max_bytes` bytes for each
+of `callers` callers, allocated and filled by the caller's thread, so that
+its pages are mapped near that thread. A run passes the same buffers to its
+calibrations before and after its cases, so that both measure the same
+physical pages: on a Xeon W-2145 a new allocation changed the L2 bandwidth by
+up to 10%, because the physical pages of a buffer decide how it fills the
+sets of the cache.
 """
-function stream_buffers(kind::String, max_bytes::Integer)
+struct CalibrationBuffers
+    storage::Vector{Vector{Float64}}
+    max_bytes::Int
+end
+function CalibrationBuffers(callers::Integer, max_bytes::Integer)
+    storage = Vector{Vector{Float64}}(undef, callers)
+    Threads.@threads :static for w in 1:callers
+        storage[w] = rand(max(96, max_bytes ÷ 8))
+    end
+    return CalibrationBuffers(storage, max_bytes)
+end
+
+"""
+    stream_buffers(kind, storage) -> NamedTuple
+
+The arrays of the kernel `kind` in `storage`: one for `"sum"`, two halves for
+`"copy"` and three thirds for `"triad"`. The arrays share the memory of
+`storage`, which must stay alive while they are used.
+"""
+function stream_buffers(kind::String, storage::Vector{Float64})
     arrays = kind == "sum" ? 1 : kind == "copy" ? 2 : 3
-    n = max(32, max_bytes ÷ (8 * arrays))
-    return (; a=rand(n), b=rand(n), c=arrays == 3 ? rand(n) : Float64[])
+    n = length(storage) ÷ arrays
+    part(k) = unsafe_wrap(Array, pointer(storage, (k - 1) * n + 1), n)
+    return (; a=part(1), b=arrays >= 2 ? part(2) : Float64[], c=arrays == 3 ? part(3) : Float64[])
 end
 
 """
@@ -355,7 +380,7 @@ end
 # Seconds per pass: the minimum over batches of passes, each batch long enough
 # (about 20 µs) that reading the clock is negligible, until at least
 # `min_seconds` and five batches have elapsed.
-function seconds_per_pass(run; min_seconds::Real=2e-3)
+function seconds_per_pass(run; min_seconds::Real=2e-2)
     run()
     t0 = time_ns()
     run()
@@ -376,25 +401,33 @@ function seconds_per_pass(run; min_seconds::Real=2e-3)
 end
 
 """
-    bandwidth_sweep(sizes, callers; min_seconds) -> Dict
+    bandwidth_sweep(sizes, callers; min_seconds, buffers) -> Dict
 
 The bandwidth per caller in GB/s of each kernel (`"sum"`, `"copy"`,
 `"triad"`) for each working-set size in bytes, with `callers` callers at
-once, each on its own buffers. Each entry is a pair `[bytes, GB/s]`.
+once, each on its own buffers from `buffers`. Each entry is a pair
+`[bytes, GB/s]`.
 """
-function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-3)
+function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
+                         buffers::CalibrationBuffers=CalibrationBuffers(callers, maximum(sizes)))
+    (length(buffers.storage) >= callers && buffers.max_bytes >= maximum(sizes)) ||
+        throw(ArgumentError("the calibration buffers are too small for $callers callers and " *
+                            "$(maximum(sizes)) bytes"))
     result = Dict{String,Any}()
     for kind in ("sum", "copy", "triad")
         rates = zeros(length(sizes), callers)
         bar = SpinBarrier(callers)
         Threads.@threads :static for w in 1:callers
             try
-                buf = stream_buffers(kind, maximum(sizes))
-                for (i, bytes) in enumerate(sizes)
-                    run, moved = stream_pass(kind, buf, bytes)
-                    run()
-                    wait_barrier(bar)
-                    rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+                storage = buffers.storage[w]
+                GC.@preserve storage begin
+                    buf = stream_buffers(kind, storage)
+                    for (i, bytes) in enumerate(sizes)
+                        run, moved = stream_pass(kind, buf, bytes)
+                        run()
+                        wait_barrier(bar)
+                        rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+                    end
                 end
             catch
                 abort_barrier!(bar)
@@ -471,14 +504,43 @@ function empty_call_seconds()
 end
 
 """
-    calibrate(; callers = [1], quick = false) -> Dict
+    calibration_sizes(; quick = false) -> (sizes, max_bytes)
+
+The working-set sizes of the sweeps, from 4 KB to `max_bytes`, eight times
+the last cache level and at least 256 MB (32 MB with `quick`), in steps of
+`√2` (2 with `quick`).
+"""
+function calibration_sizes(; quick::Bool=false)
+    levels = cache_levels()
+    last = isempty(levels) ? 32 * 2^20 : levels[end]["bytes"]
+    max_bytes = quick ? max(8 * last, 32 * 2^20) : max(8 * last, 256 * 2^20)
+    step = quick ? 2.0 : sqrt(2.0)
+    sizes = unique(round.(Int, 4096 .* step .^ (0:floor(Int, log(max_bytes / 4096) / log(step)))))
+    return (sizes, max_bytes)
+end
+
+"""
+    calibration_buffers(; callers, quick = false) -> CalibrationBuffers
+
+Buffers for the bandwidth sweeps of `calibrate` with up to `callers` callers.
+"""
+calibration_buffers(; callers::Integer, quick::Bool=false) =
+    CalibrationBuffers(callers, calibration_sizes(; quick)[2])
+
+"""
+    calibrate(; callers = [1], quick = false, buffers) -> Dict
 
 A calibration for the given caller counts. With `quick`, the sweeps are
 reduced to a few points, for smoke runs; such a calibration does not support
 a performance claim. The latency threshold is `t_min = max(50 ns, 5 t_empty)`
-(plan, section 1.4).
+(plan, section 1.4). The bandwidth sweeps use `buffers`; a run passes the
+same buffers to the calibrations before and after its cases. Each size is
+timed for at least 20 ms: with 2 ms, two sweeps in a row on an idle machine
+differed by up to 16% in the L2 bandwidth.
 """
-function calibrate(; callers=[1], quick::Bool=false)
+function calibrate(; callers=[1], quick::Bool=false,
+                   buffers::CalibrationBuffers=calibration_buffers(; callers=maximum(callers),
+                                                                    quick))
     levels = cache_levels()
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
@@ -498,15 +560,12 @@ function calibrate(; callers=[1], quick::Bool=false)
                                                 vector_fmas)
         loads[name] = load_calibration(T, W, fma[name]["peak_gflops"])
     end
-    last = isempty(levels) ? 32 * 2^20 : levels[end]["bytes"]
-    max_bytes = quick ? max(8 * last, 32 * 2^20) : max(8 * last, 256 * 2^20)
-    step = quick ? 2.0 : sqrt(2.0)
-    sizes = unique(round.(Int, 4096 .* step .^ (0:floor(Int, log(max_bytes / 4096) / log(step)))))
-    min_seconds = quick ? 5e-4 : 2e-3
+    sizes, _ = calibration_sizes(; quick)
+    min_seconds = quick ? 5e-4 : 2e-2
     bandwidth = Dict{String,Any}()
     per_level = Dict{String,Any}()
     for c in callers
-        sweep = bandwidth_sweep(sizes, c; min_seconds)
+        sweep = bandwidth_sweep(sizes, c; min_seconds, buffers)
         bandwidth[string(c)] = sweep
         per_level[string(c)] = level_bandwidth(sweep, levels, c)
     end
@@ -522,6 +581,7 @@ function calibrate(; callers=[1], quick::Bool=false)
                             "empty_call_seconds" => t_empty,
                             "t_min" => max(50e-9, 5 * t_empty), "quick" => quick,
                             "threads" => Threads.nthreads(), "power_mode" => power_mode(),
+                            "machine_settings" => machine_settings(),
                             "core_class" => Sys.isapple() ? "perflevel0, not pinned" :
                                             "not pinned")
 end
@@ -530,7 +590,14 @@ end
     calibration_drift(before, after) -> Float64
 
 The largest relative difference between two calibrations in the single-caller
-FMA peaks and the single-caller bandwidths of every level and kind.
+FMA peaks and the single-caller bandwidths of the last cache level and of
+memory, for every kind. These reveal a change of the machine, such as a
+lower clock or another process competing for the shared cache or memory.
+The bandwidths of the other levels are left out: on a Xeon W-2145 with fixed
+core and uncore clocks, the L1 and L2 bandwidths of a working set changed by
+up to 30% with the working sets measured before it, and two calibrations in
+a row differed by up to 12%, while the FMA peaks agreed exactly and the last
+level and memory within 3%.
 """
 function calibration_drift(before::AbstractDict, after::AbstractDict)
     rel(a, b) = abs(a - b) / max(abs(a), abs(b))
@@ -538,7 +605,9 @@ function calibration_drift(before::AbstractDict, after::AbstractDict)
     for T in keys(before["fma"])
         drift = max(drift, rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
     end
-    for (level, kinds) in before["level_bandwidth"]["1"], (kind, v) in kinds
+    levels = before["levels"]
+    watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]
+    for level in watched, (kind, v) in before["level_bandwidth"]["1"][level]
         drift = max(drift, rel(v, after["level_bandwidth"]["1"][level][kind]))
     end
     return drift

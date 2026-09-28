@@ -330,6 +330,46 @@ function power_mode()
 end
 
 """
+    machine_settings() -> Dict
+
+The Linux settings besides the governor that change measured speeds, each
+`"unknown"` where the system does not report it: `turbo`, `"on"` or `"off"`,
+from `intel_pstate/no_turbo` or `cpufreq/boost`; `uncore_khz`, the lower and
+upper limit of the clock of the L3 cache and the on-chip network of each die
+from `intel_uncore_frequency`, such as `"2400000-2400000"`; and
+`transparent_hugepage`, the selected mode. A quiet measurement on x86 fixes
+all three (implementation plan, section 1.2).
+"""
+function machine_settings()
+    function setting(path)
+        isfile(path) || return ""
+        return try
+            strip(read(path, String))
+        catch
+            ""
+        end
+    end
+    cpu = "/sys/devices/system/cpu"
+    no_turbo = setting("$cpu/intel_pstate/no_turbo")
+    boost = setting("$cpu/cpufreq/boost")
+    turbo = no_turbo != "" ? (no_turbo == "1" ? "off" : "on") :
+            boost != "" ? (boost == "1" ? "on" : "off") : "unknown"
+    uncore = String[]
+    dir = "$cpu/intel_uncore_frequency"
+    if isdir(dir)
+        for die in sort!(readdir(dir))
+            lo = setting(joinpath(dir, die, "min_freq_khz"))
+            hi = setting(joinpath(dir, die, "max_freq_khz"))
+            (lo == "" || hi == "") || push!(uncore, "$lo-$hi")
+        end
+    end
+    m = match(r"\[(\w+)\]", setting("/sys/kernel/mm/transparent_hugepage/enabled"))
+    return Dict{String,Any}("turbo" => turbo,
+                            "uncore_khz" => isempty(uncore) ? "unknown" : join(uncore, ", "),
+                            "transparent_hugepage" => m === nothing ? "unknown" : m.captures[1])
+end
+
+"""
     SpinBarrier(n)
 
 A reusable barrier for `n` tasks on distinct threads, which spin while they

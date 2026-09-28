@@ -106,13 +106,38 @@ Stages 3 and later have not begun.
 ### 1.2 Machine calibration
 
 Calibration measures the rooflines that every later number is divided by. It
-runs before each suite and again after it. A difference of more than a few
-percent between the two runs marks the suite as disturbed, for example by
-thermal limiting, another process, or a move to an efficiency core; the
-threshold is 5% by default. The calibration records the power mode (`pmset`
-low-power mode on macOS, the frequency governor on Linux); a calibration in a
-low-power mode does not represent the machine and supports no performance
-claim.
+runs before each suite and again after it, on the same buffers. A difference
+of more than a few percent between the two runs in the FMA peaks or in the
+bandwidths of the last cache level and of memory marks the suite as
+disturbed, for example by thermal limiting, another process, or a move to an
+efficiency core; the threshold is 5% by default. The L1 and L2 bandwidths do
+not enter this test: on a Xeon W-2145 they changed by up to 30% with the
+working sets measured before them, with every clock fixed. Each working-set
+size is timed for at least 20 ms; with 2 ms, two sweeps in a row differed by
+up to 16% in L2. The calibration records the power mode (`pmset` low-power
+mode on macOS, the frequency governor on Linux) and, on Linux, the turbo
+setting, the limits of the uncore clock and the transparent-huge-page mode
+(`machine_settings`); a calibration in a low-power mode does not represent the
+machine and supports no performance claim.
+
+On Linux x86 a measurement for a performance claim fixes the clocks and the
+page size, each until the next reboot:
+
+- the frequency governor `performance`, with
+  `cpupower frequency-set -g performance`;
+- turbo off, with `echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo`;
+  the core clock is then the base clock under every load;
+- the uncore clock, which runs the L3 cache and the on-chip network, fixed at
+  its maximum, by writing `max_freq_khz` to `min_freq_khz` under
+  `/sys/devices/system/cpu/intel_uncore_frequency/`; left to vary, it made the
+  L2 `copy` bandwidth rise by 20% within a second of steady load;
+- transparent huge pages `always`, with
+  `echo always > /sys/kernel/mm/transparent_hugepage/enabled`, so that the
+  buffers of 2 MB and more are in 2 MB pages, whose physical placement no
+  longer decides how they fill the sets of a cache; with 4 KB pages a new
+  buffer changed the L2 bandwidth by up to 16%.
+
+The commands need root.
 
 - **FMA latency and throughput.** Two register-only loops over `Vec{W,T}`
   values. The latency loop is one dependent `fma` chain, the instruction the

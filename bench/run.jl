@@ -159,7 +159,9 @@ function main(args)
     counts_c = unique([1, callers])
 
     println("calibrating ($(opts["quick"] ? "quick" : "full"), callers $(counts_c))")
-    before = calibrate(; callers=counts_c, quick=opts["quick"])
+    # The calibrations before and after the cases measure the same buffers.
+    buffers = calibration_buffers(; callers=maximum(counts_c), quick=opts["quick"])
+    before = calibrate(; callers=counts_c, quick=opts["quick"], buffers)
     if before["power_mode"] in ("low power", "governor powersave")
         println("warning: the power mode is $(before["power_mode"]); the measurements do " *
                 "not represent the machine and do not support a performance claim")
@@ -193,7 +195,7 @@ function main(args)
     end
 
     println("calibrating again")
-    after = calibrate(; callers=counts_c, quick=opts["quick"])
+    after = calibrate(; callers=counts_c, quick=opts["quick"], buffers)
     drift = calibration_drift(before, after)
     header = record_header(; suite, backend=backend_name(backend),
                            backend_version=backend_version(backend),
