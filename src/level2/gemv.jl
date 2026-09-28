@@ -42,27 +42,27 @@ end
 function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractVector,
                        β::Number, y::AbstractVector, alg::Algorithm)
     check_one_based(:gemv!, A, x, y)
-    check_gemv_dims(flag, A, x, y)
+    m, n = check_gemv_dims(flag, A, x, y)
     alg isa Vectorized &&
         throw(ArgumentError("gemv!: Vectorized is not supported; use Reference()"))
     T = compute_type(A, x, y)
     check_output_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
     βT = convert_scalar(:gemv!, :β, T, β)
-    isempty(y) && return y
-    if isempty(x) || iszero(αT)
+    m == 0 && return y
+    if n == 0 || iszero(αT)
         return scale_output!(y, βT)
     end
-    gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y)
+    gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y, m, n)
     return y
 end
 
 """
-    gemv_kernel!(alg, layout, flag, α, A, x, β, y)
+    gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n)
 
-Overwrite nonempty `y` with `α*op(A)*x + β*y` for nonempty `x` and nonzero `α`,
-where `op` is given by `flag` and `α` and `β` are converted to the compute
-type. With `β == 0` it must not read `y`. Methods are defined per algorithm and
-layout.
+Overwrite nonempty `y` of length `m` with `α*op(A)*x + β*y` for `x` of
+nonzero length `n` and nonzero `α`, where `op` is given by `flag`, `op(A)` has
+size `m × n`, and `α` and `β` are converted to the compute type. With `β == 0`
+it must not read `y`. Methods are defined per algorithm and layout.
 """
 function gemv_kernel! end

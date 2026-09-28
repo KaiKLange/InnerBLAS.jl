@@ -18,16 +18,17 @@ Returns zero for an empty vector without reading it. Raises an
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     check_one_based(:nrm2, x)
     alg isa Vectorized && check_vectorized(:nrm2, x)
-    isempty(x) && return zero(nrm2_result_type(x))
-    return nrm2_kernel(alg, layout(x), x)
+    n = length(x)
+    n == 0 && return zero(nrm2_result_type(x))
+    return nrm2_kernel(alg, layout(x), x, n)
 end
 
 nrm2_result_type(x::AbstractVector) = typeof(sqrt(abs2(zero(eltype(x)))))
 
 """
-    nrm2_kernel(alg, layout, x)
+    nrm2_kernel(alg, layout, x, n)
 
-The Euclidean norm of nonempty `x`. Methods are defined per algorithm and
-layout.
+The Euclidean norm of nonempty `x` of length `n`. Methods are defined per
+algorithm and layout.
 """
 function nrm2_kernel end

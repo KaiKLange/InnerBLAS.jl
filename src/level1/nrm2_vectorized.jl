@@ -49,9 +49,10 @@
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),1}()
 
-function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
+function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+                     n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
-    return vnrm2(Val(W), Val(U), lay, x)
+    return vnrm2(Val(W), Val(U), lay, x, n)
 end
 
 """
@@ -100,7 +101,7 @@ function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFl
     return moves(e - 2 * exponent(tbig)) + moves(e - 2 * exponent(tsml * ssml))
 end
 
-function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
+function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)
@@ -110,7 +111,6 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}) where {W,U
     ssml_inv = inv(ssml)
     B = nrm2_lane_block(R, U * L)
     consts = (V(tsml), V(tbig), V(ssml), V(sbig))
-    n = length(x)
     # Fewer than W elements: the tail alone, with no vector.
     n < W && return nrm2_tail(zero(R), zero(R), zero(R), x, 1, n, consts_scalar(R)...)
     ss = ntuple(_ -> zero(V), Val(U))

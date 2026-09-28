@@ -40,14 +40,14 @@ default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),T <: Complex ? 1 : 2}()
 
-function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
+function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+                     n::Int) where {W,U,T}
     check_vectorized(:asum, x)
-    return vasum(Val(W), Val(U), lay, x)
+    return vasum(Val(W), Val(U), lay, x, n)
 end
 
-function vasum(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
+function vasum(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
     V = raw_type(Val(W), T)
-    n = length(x)
     accs = ntuple(_ -> zero(V), Val(U))
     i = 1
     @inbounds begin
@@ -91,13 +91,13 @@ function rounding_depth(::typeof(asum), ::Vectorized{W,U}, ::Type{T},
     return T <: Complex ? max(k + trees + 1, 2W - 1) : max(k + trees, W)
 end
 
-function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
+function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+                      n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
-    return viamax(Val(W), Val(U), lay, x)
+    return viamax(Val(W), Val(U), lay, x, n)
 end
 
-function viamax(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}) where {W,U,T}
-    n = length(x)
+function viamax(::Val{W}, ::Val{U}, lay::Layout, x::AbstractVector{T}, n::Int) where {W,U,T}
     B = 32 * U * W
     # Keys are nonnegative or NaN, so -1 is below every key that is compared.
     best = -one(real(T))

@@ -24,15 +24,15 @@ complex `s` with a nonzero imaginary part when `T` is real, and for a complex
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
               alg::Algorithm=default_algorithm(rot!, x, y))
     check_one_based(:rot!, x, y)
-    check_lengths(:rot!, x, y)
+    n = check_lengths(:rot!, x, y)
     alg isa Vectorized && check_vectorized(:rot!, x, y)
     T = compute_type(x, y)
     check_output_type(:rot!, T, x)
     check_output_type(:rot!, T, y)
     cT = convert_cosine(:rot!, T, c)
     sT = convert_scalar(:rot!, :s, T, s)
-    isempty(x) && return (x, y)
-    rot_kernel!(alg, layout(x, y), cT, sT, x, y)
+    n == 0 && return (x, y)
+    rot_kernel!(alg, layout(x, y), cT, sT, x, y, n)
     return (x, y)
 end
 
@@ -48,10 +48,10 @@ function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
 end
 
 """
-    rot_kernel!(alg, layout, c, s, x, y)
+    rot_kernel!(alg, layout, c, s, x, y, n)
 
 Apply the plane rotation with the converted `c` and `s` to nonempty `x` and
-`y`. Methods are defined per algorithm and layout.
+`y` of length `n`. Methods are defined per algorithm and layout.
 """
 function rot_kernel! end
 

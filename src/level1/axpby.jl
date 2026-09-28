@@ -24,40 +24,40 @@ part when `T` is real, and for a complex `T` with a real `y`. `alg` defaults to
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
     check_one_based(:axpby!, x, y)
-    check_lengths(:axpby!, x, y)
+    n = check_lengths(:axpby!, x, y)
     alg isa Vectorized && check_vectorized(:axpby!, x, y)
     T = compute_type(x, y)
     check_output_type(:axpby!, T, y)
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
-    isempty(y) && return y
+    n == 0 && return y
     if iszero(αT)
         if iszero(βT)
-            fill_kernel!(alg, layout(y), zero(eltype(y)), y)
+            fill_kernel!(alg, layout(y), zero(eltype(y)), y, n)
         elseif !isone(βT)
-            scal_kernel!(alg, layout(y), βT, y)
+            scal_kernel!(alg, layout(y), βT, y, n)
         end
     elseif iszero(βT)
-        scale_copy_kernel!(alg, layout(x, y), αT, x, y)
+        scale_copy_kernel!(alg, layout(x, y), αT, x, y, n)
     else
-        axpby_kernel!(alg, layout(x, y), αT, x, βT, y)
+        axpby_kernel!(alg, layout(x, y), αT, x, βT, y, n)
     end
     return y
 end
 
 """
-    axpby_kernel!(alg, layout, α, x, β, y)
+    axpby_kernel!(alg, layout, α, x, β, y, n)
 
-Overwrite nonempty `y` with `α*x + β*y` for nonzero `α` and `β`, which the
-entry point has converted to the compute type. Methods are defined per
-algorithm and layout.
+Overwrite nonempty `y` of length `n` with `α*x + β*y` for nonzero `α` and
+`β`, which the entry point has converted to the compute type. Methods are
+defined per algorithm and layout.
 """
 function axpby_kernel! end
 
 """
-    scale_copy_kernel!(alg, layout, α, x, y)
+    scale_copy_kernel!(alg, layout, α, x, y, n)
 
-Overwrite nonempty `y` with `α*x`, each element computed by `scale`, without
-reading `y`. Methods are defined per algorithm and layout.
+Overwrite nonempty `y` of length `n` with `α*x`, each element computed by
+`scale`, without reading `y`. Methods are defined per algorithm and layout.
 """
 function scale_copy_kernel! end

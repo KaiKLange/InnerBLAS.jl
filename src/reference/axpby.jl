@@ -16,16 +16,16 @@
 # real or complex `β` and `α`.
 
 function axpby_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, β::Number,
-                       y::AbstractVector)
-    @inbounds for i in eachindex(x, y)
+                       y::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], scale(β, y[i]))
     end
     return y
 end
 
 function scale_copy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
-                            y::AbstractVector)
-    @inbounds for i in eachindex(x, y)
+                            y::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         y[i] = scale(α, x[i])
     end
     return y

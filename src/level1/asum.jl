@@ -17,8 +17,9 @@ Returns zero for an empty vector without reading it. Raises an
 function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     check_one_based(:asum, x)
     alg isa Vectorized && check_vectorized(:asum, x)
-    isempty(x) && return zero(asum_result_type(x))
-    return asum_kernel(alg, layout(x), x)
+    n = length(x)
+    n == 0 && return zero(asum_result_type(x))
+    return asum_kernel(alg, layout(x), x, n)
 end
 
 asum_result_type(x::AbstractVector) = typeof(abs(zero(real(eltype(x)))) + abs(zero(real(eltype(x)))))
@@ -45,8 +46,9 @@ for arrays with offset axes. `alg` defaults to
 function iamax(x::AbstractVector, alg::Algorithm=default_algorithm(iamax, x))
     check_one_based(:iamax, x)
     alg isa Vectorized && check_vectorized(:iamax, x)
-    isempty(x) && return 0
-    return iamax_kernel(alg, layout(x), x)
+    n = length(x)
+    n == 0 && return 0
+    return iamax_kernel(alg, layout(x), x, n)
 end
 
 """
@@ -58,17 +60,17 @@ end
 @inline iamax_key(a::Complex) = abs(real(a)) + abs(imag(a))
 
 """
-    asum_kernel(alg, layout, x)
+    asum_kernel(alg, layout, x, n)
 
-The absolute sum of nonempty `x`. Methods are defined per algorithm and
-layout.
+The absolute sum of nonempty `x` of length `n`. Methods are defined per
+algorithm and layout.
 """
 function asum_kernel end
 
 """
-    iamax_kernel(alg, layout, x)
+    iamax_kernel(alg, layout, x, n)
 
-The index of the first largest key of nonempty `x`, or of its first NaN key.
-Methods are defined per algorithm and layout.
+The index of the first largest key of nonempty `x` of length `n`, or of its
+first NaN key. Methods are defined per algorithm and layout.
 """
 function iamax_kernel end

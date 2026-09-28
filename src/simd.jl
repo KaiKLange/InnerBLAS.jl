@@ -19,7 +19,10 @@ loads of array metadata after stores. It supports scalar indexing and
 struct Contiguous{T}
     p::Ptr{T}
 end
-Contiguous(x::AbstractArray{T}) where {T} = Contiguous{T}(pointer(x))
+# `pointer(x, 1)` rather than `pointer(x)`: for a view the latter goes through
+# the array's linear indices, whose length costs a division for a step range,
+# while the indexed form uses the view's stored offset and stride.
+Contiguous(x::AbstractArray{T}) where {T} = Contiguous{T}(pointer(x, 1))
 Base.eltype(::Type{Contiguous{T}}) where {T} = T
 @inline Base.pointer(c::Contiguous{T}, i::Integer) where {T} = c.p + (i - 1) * sizeof(T)
 @inline Base.getindex(c::Contiguous, i::Integer) = unsafe_load(c.p, i)

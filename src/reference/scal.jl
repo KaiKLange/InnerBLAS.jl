@@ -9,8 +9,8 @@
 # once, with no scalar applied later: `μ = 1` for a real type, and `√2 · 2` for
 # a complex type with a complex `α` or `√2 · 1` with a real `α`.
 
-function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector)
-    @inbounds for i in eachindex(x)
+function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         x[i] = scale(α, x[i])
     end
     return x

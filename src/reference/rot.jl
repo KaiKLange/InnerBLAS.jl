@@ -24,9 +24,9 @@
 # and a complex product is `scale`.
 
 function rot_kernel!(::Reference, ::Layout, c::Real, s::Number, x::AbstractVector,
-                     y::AbstractVector)
+                     y::AbstractVector, n::Int)
     t = -conj(s)
-    @inbounds for i in eachindex(x, y)
+    @inbounds for i in 1:n
         xi = x[i]
         yi = y[i]
         x[i] = fma_axpy(s, yi, scale(c, xi))

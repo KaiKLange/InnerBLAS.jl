@@ -54,7 +54,7 @@
 # `sqrt(a_sml) / s_sml`, either the result or the smaller root of the combined
 # case, whose error reaches the result with a factor at most one. So `μ = 1`.
 
-function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
+function nrm2_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
     R = nrm2_result_type(x)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
     h = nrm2_move_threshold(R)
@@ -62,8 +62,7 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector)
     # Elements per block; a complex element has two components.
     b = max(nrm2_block(R) ÷ (eltype(x) <: Complex ? 2 : 1), 1)
     asml = amed = abig = zero(R)
-    n = lastindex(x)
-    for j in firstindex(x):b:n
+    for j in 1:b:n
         @inbounds for i in j:min(j + b - 1, n)
             for a in real_components(x[i])
                 asml, amed, abig = nrm2_add(asml, amed, abig, abs(convert(R, a)), tsml, tbig,

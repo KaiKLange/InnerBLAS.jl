@@ -324,23 +324,24 @@ end
         for T in (Float64, ComplexF64)
             flag = T <: Complex ? IB.ConjTrans : IB.Trans
             W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+            # Every kernel takes the length as its last argument.
             loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
-                                           Vector{T}); name="dot", outdir=dir)
+                                           Vector{T}, Int); name="dot", outdir=dir)
             @test main_loop_ok(loops, :vector_fma, "dot", dir)
             alg = IB.default_algorithm(IB.axpy!, zeros(T, 1), zeros(T, 1))
             loops = inspect_code(IB.axpy_kernel!, (typeof(alg), IB.UnitStride, T, Vector{T},
-                                                   Vector{T}); name="axpy", outdir=dir)
+                                                   Vector{T}, Int); name="axpy", outdir=dir)
             @test main_loop_ok(loops, :vector_fma, "axpy", dir)
             # The reductions asum and iamax: vector loads, no scalar arithmetic.
             for (f, g) in ((IB.asum, IB.vasum), (IB.iamax, IB.viamax))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
                 name = string(nameof(f))
-                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}); name,
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int); name,
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
             W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
-            loops = inspect_code(IB.vnrm2, (Val{W}, Val{U}, IB.UnitStride, Vector{T});
+            loops = inspect_code(IB.vnrm2, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int);
                                  name="nrm2", outdir=dir)
             # The loop with the lane-wise path encloses the loop of the path
             # for medium lanes; both are counted by their vector loads.
@@ -348,7 +349,7 @@ end
             alg_rot = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
             for s in (real(T)(0.5), T(0.5))
                 loops = inspect_code(IB.rot_kernel!, (typeof(alg_rot), IB.UnitStride, real(T),
-                                                      typeof(s), Vector{T}, Vector{T});
+                                                      typeof(s), Vector{T}, Vector{T}, Int);
                                      name="rot", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "rot", dir)
             end
@@ -358,7 +359,7 @@ end
                               (IB.swap_kernel!, (Vector{T}, Vector{T})),
                               (IB.fill_kernel!, (T, Vector{T})))
                 name = string(nameof(f))
-                loops = inspect_code(f, (typeof(alg), IB.UnitStride, args...); name,
+                loops = inspect_code(f, (typeof(alg), IB.UnitStride, args..., Int); name,
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_store, name, dir)
             end
@@ -366,12 +367,12 @@ end
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))
                 loops = inspect_code(IB.scal_kernel!, (typeof(alg), IB.UnitStride, typeof(α),
-                                                       Vector{T}); name="scal", outdir=dir)
+                                                       Vector{T}, Int); name="scal", outdir=dir)
                 @test main_loop_ok(loops, :vector_store, "scal", dir)
                 for β in (real(T)(0.5), T(0.5))
                     loops = inspect_code(IB.axpby_kernel!,
                                          (typeof(alg_axpby), IB.UnitStride, typeof(α),
-                                          Vector{T}, typeof(β), Vector{T}); name="axpby",
+                                          Vector{T}, typeof(β), Vector{T}, Int); name="axpby",
                                          outdir=dir)
                     @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end

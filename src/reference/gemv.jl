@@ -26,8 +26,7 @@
 # at most four store roundings: `μ = √2 (2k (|αr| + |αi|) + 4)`.
 
 function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::AbstractMatrix,
-                      x::AbstractVector, β::Number, y::AbstractVector)
-    m, n = op_size(flag, A)
+                      x::AbstractVector, β::Number, y::AbstractVector, m::Int, n::Int)
     S = accumulator_type(eltype(A), eltype(x), eltype(y))
     R = real(S)
     negzero = -zero(typeof(scale(β, zero(eltype(y)))))

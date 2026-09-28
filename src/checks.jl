@@ -15,27 +15,33 @@ function check_one_based(kernel::Symbol, arrays::AbstractArray...)
 end
 
 """
-    check_lengths(kernel::Symbol, x::AbstractVector, y::AbstractVector)
+    check_lengths(kernel::Symbol, x::AbstractVector, y::AbstractVector) -> Int
 
-Raise a `DimensionMismatch` if `x` and `y` differ in length.
+Raise a `DimensionMismatch` if `x` and `y` differ in length, and return the
+common length. An entry point computes each length once and passes it to the
+kernel: the length of a view with a step range costs a division every time it
+is evaluated.
 """
 function check_lengths(kernel::Symbol, x::AbstractVector, y::AbstractVector)
-    length(x) == length(y) ||
-        throw(DimensionMismatch("$kernel: x has length $(length(x)), y has length $(length(y))"))
-    return nothing
+    nx = length(x)
+    ny = length(y)
+    nx == ny || throw(DimensionMismatch("$kernel: x has length $nx, y has length $ny"))
+    return nx
 end
 
 """
     check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector, y::AbstractVector)
+        -> (m, n)
 
 Raise a `DimensionMismatch` unless `op(A)` of size `m × n` fits `x` of length
-`n` and `y` of length `m`.
+`n` and `y` of length `m`, and return `(m, n)`.
 """
 function check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector, y::AbstractVector)
     m, n = op_size(flag, A)
-    length(x) == n && length(y) == m && return nothing
-    throw(DimensionMismatch("gemv!: op(A) has size $m × $n, x has length " *
-                            "$(length(x)), y has length $(length(y))"))
+    nx = length(x)
+    ny = length(y)
+    nx == n && ny == m && return (m, n)
+    throw(DimensionMismatch("gemv!: op(A) has size $m × $n, x has length $nx, y has length $ny"))
 end
 
 """

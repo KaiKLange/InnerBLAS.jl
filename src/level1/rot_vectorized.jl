@@ -23,9 +23,8 @@ default_algorithm(::typeof(rot!), x::AbstractVector{T}, y::AbstractVector{T}) wh
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
-                     y::AbstractVector)
+                     y::AbstractVector, n::Int)
     check_vectorized(:rot!, x, y)
-    n = length(x)
     if lay isa UnitStride
         GC.@preserve x y rot_loop!(alg, lay, c, s, Contiguous(x), Contiguous(y), n)
     else

@@ -28,9 +28,9 @@ default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
 # Each kernel passes the addresses of unit-stride arrays (`Contiguous`) to its
 # inlined loop, so that they stay in registers across the stores.
 
-function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector)
+function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector,
+                      n::Int)
     check_vectorized(:copy!, y, x)
-    n = length(y)
     if lay isa UnitStride
         GC.@preserve y x copy_loop!(alg, lay, Contiguous(y), Contiguous(x), n)
     else
@@ -53,9 +53,9 @@ end
     return nothing
 end
 
-function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector)
+function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector,
+                      n::Int)
     check_vectorized(:swap!, x, y)
-    n = length(x)
     if lay isa UnitStride
         GC.@preserve x y swap_loop!(alg, lay, Contiguous(x), Contiguous(y), n)
     else
@@ -85,9 +85,8 @@ end
     return nothing
 end
 
-function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector)
+function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int)
     check_vectorized(:fill!, x)
-    n = length(x)
     if lay isa UnitStride
         GC.@preserve x fill_loop!(alg, lay, a, Contiguous(x), n)
     else
@@ -110,9 +109,8 @@ end
     return nothing
 end
 
-function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector)
+function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int)
     check_vectorized(:scal!, x)
-    n = length(x)
     if lay isa UnitStride
         GC.@preserve x begin
             c = Contiguous(x)

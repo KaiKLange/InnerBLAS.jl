@@ -11,8 +11,8 @@
 # `√2 · 1` with a real `α`.
 
 function axpy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
-                      y::AbstractVector)
-    @inbounds for i in eachindex(x, y)
+                      y::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], y[i])
     end
     return y

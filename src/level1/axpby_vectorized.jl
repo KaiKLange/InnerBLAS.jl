@@ -22,9 +22,8 @@ default_algorithm(::typeof(axpby!), x::AbstractVector{T}, y::AbstractVector{T}) 
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
-                       β::Number, y::AbstractVector)
+                       β::Number, y::AbstractVector, n::Int)
     check_vectorized(:axpby!, x, y)
-    n = length(y)
     if lay isa UnitStride
         GC.@preserve x y axpby_loop!(alg, lay, α, Contiguous(x), β, Contiguous(y), n)
     else
@@ -65,9 +64,8 @@ end
 end
 
 function scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
-                            y::AbstractVector)
+                            y::AbstractVector, n::Int)
     check_vectorized(:axpby!, x, y)
-    n = length(y)
     if lay isa UnitStride
         GC.@preserve x y scale_loop!(alg, lay, α, Contiguous(x), Contiguous(y), n)
     else

@@ -18,21 +18,21 @@ complex `α` with a nonzero imaginary part when `T` is real, and for a complex
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(axpy!, x, y))
     check_one_based(:axpy!, x, y)
-    check_lengths(:axpy!, x, y)
+    n = check_lengths(:axpy!, x, y)
     alg isa Vectorized && check_vectorized(:axpy!, x, y)
     T = compute_type(x, y)
     check_output_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)
-    (isempty(y) || iszero(αT)) && return y
-    axpy_kernel!(alg, layout(x, y), αT, x, y)
+    (n == 0 || iszero(αT)) && return y
+    axpy_kernel!(alg, layout(x, y), αT, x, y, n)
     return y
 end
 
 """
-    axpy_kernel!(alg, layout, α, x, y)
+    axpy_kernel!(alg, layout, α, x, y, n)
 
-Overwrite nonempty `y` with `α*x + y` for nonzero `α`, which the entry point
-has converted to the compute type. Methods are defined per algorithm and
-layout.
+Overwrite nonempty `y` of length `n` with `α*x + y` for nonzero `α`, which the
+entry point has converted to the compute type. Methods are defined per
+algorithm and layout.
 """
 function axpy_kernel! end

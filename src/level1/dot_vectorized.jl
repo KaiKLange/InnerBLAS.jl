@@ -43,15 +43,14 @@ function default_algorithm(::DotKernel, x::AbstractVector{T},
 end
 
 function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
-                    x::AbstractVector{T}, y::AbstractVector) where {W,U,T}
+                    x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:dot, x, y)
-    return vdot(Val(W), Val(U), lay, flag, x, y)
+    return vdot(Val(W), Val(U), lay, flag, x, y, n)
 end
 
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
-              y::AbstractVector{T}) where {W,U,T<:Real}
+              y::AbstractVector{T}, n::Int) where {W,U,T<:Real}
     V = Vec{W,T}
-    n = length(x)
     accs = ntuple(_ -> zero(V), Val(U))
     i = 1
     @inbounds begin
@@ -74,10 +73,9 @@ function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
 end
 
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::AbstractVector{T},
-              y::AbstractVector{T}) where {W,U,T<:Complex}
+              y::AbstractVector{T}, n::Int) where {W,U,T<:Complex}
     V = Vec{W,real(T)}
     conj_x = Val(flag isa ConjTrans)
-    n = length(x)
     res = ntuple(_ -> zero(V), Val(U))
     ims = ntuple(_ -> zero(V), Val(U))
     i = 1

@@ -17,9 +17,9 @@
 @inline asum_add(s, a::Real) = s + abs(a)
 @inline asum_add(s, a::Complex) = (s + abs(real(a))) + abs(imag(a))
 
-function asum_kernel(::Reference, ::Layout, x::AbstractVector)
+function asum_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
     s = zero(asum_result_type(x))
-    @inbounds for i in eachindex(x)
+    @inbounds for i in 1:n
         s = asum_add(s, x[i])
     end
     return s
@@ -35,11 +35,11 @@ function underflow_weight(::typeof(asum), ::Algorithm, ::Type{T}, n::Integer) wh
     return 0
 end
 
-function iamax_kernel(::Reference, ::Layout, x::AbstractVector)
+function iamax_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
     best = iamax_key(@inbounds x[1])
     isnan(best) && return 1
     k = 1
-    @inbounds for i in 2:length(x)
+    @inbounds for i in 2:n
         key = iamax_key(x[i])
         isnan(key) && return i
         if key > best

@@ -20,20 +20,21 @@ function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(s
     check_one_based(:scal!, x)
     alg isa Vectorized && check_vectorized(:scal!, x)
     αT = convert_scalar(:scal!, :α, compute_type(x), α)
-    (isempty(x) || isone(αT)) && return x
+    n = length(x)
+    (n == 0 || isone(αT)) && return x
     if iszero(αT)
-        fill_kernel!(alg, layout(x), zero(eltype(x)), x)
+        fill_kernel!(alg, layout(x), zero(eltype(x)), x, n)
     else
-        scal_kernel!(alg, layout(x), αT, x)
+        scal_kernel!(alg, layout(x), αT, x, n)
     end
     return x
 end
 
 """
-    scal_kernel!(alg, layout, α, x)
+    scal_kernel!(alg, layout, α, x, n)
 
-Overwrite nonempty `x` with `α*x` for `α` other than 0 and 1, which the entry
-point has converted to the compute type. Methods are defined per algorithm and
-layout.
+Overwrite nonempty `x` of length `n` with `α*x` for `α` other than 0 and 1,
+which the entry point has converted to the compute type. Methods are defined
+per algorithm and layout.
 """
 function scal_kernel! end

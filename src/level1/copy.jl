@@ -16,11 +16,11 @@ before it have been copied. `alg` defaults to
 function copy!(y::AbstractVector, x::AbstractVector,
                alg::Algorithm=default_algorithm(copy!, y, x))
     check_one_based(:copy!, y, x)
-    check_lengths(:copy!, x, y)
+    n = check_lengths(:copy!, x, y)
     alg isa Vectorized && check_vectorized(:copy!, y, x)
     check_output_type(:copy!, compute_type(x, y), y)
-    isempty(y) && return y
-    copy_kernel!(alg, layout(x, y), y, x)
+    n == 0 && return y
+    copy_kernel!(alg, layout(x, y), y, x, n)
     return y
 end
 
@@ -38,13 +38,13 @@ for different element types. `alg` defaults to
 function swap!(x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(swap!, x, y))
     check_one_based(:swap!, x, y)
-    check_lengths(:swap!, x, y)
+    n = check_lengths(:swap!, x, y)
     alg isa Vectorized && check_vectorized(:swap!, x, y)
     eltype(x) === eltype(y) ||
         throw(ArgumentError("swap!: x has element type $(eltype(x)), y has element " *
                             "type $(eltype(y)); an exchange needs equal types"))
-    isempty(x) && return (x, y)
-    swap_kernel!(alg, layout(x, y), x, y)
+    n == 0 && return (x, y)
+    swap_kernel!(alg, layout(x, y), x, y, n)
     return (x, y)
 end
 
@@ -65,31 +65,32 @@ function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fi
     alg isa Vectorized && check_vectorized(:fill!, x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))
-    isempty(x) && return x
-    fill_kernel!(alg, layout(x), aT, x)
+    n = length(x)
+    n == 0 && return x
+    fill_kernel!(alg, layout(x), aT, x, n)
     return x
 end
 
 """
-    copy_kernel!(alg, layout, y, x)
+    copy_kernel!(alg, layout, y, x, n)
 
-Overwrite nonempty `y` with `x` of equal length. Methods are defined per
-algorithm and layout.
+Overwrite nonempty `y` of length `n` with `x` of the same length. Methods are
+defined per algorithm and layout.
 """
 function copy_kernel! end
 
 """
-    swap_kernel!(alg, layout, x, y)
+    swap_kernel!(alg, layout, x, y, n)
 
-Exchange the elements of nonempty `x` and `y` of equal length and element
+Exchange the elements of nonempty `x` and `y` of length `n` and equal element
 type. Methods are defined per algorithm and layout.
 """
 function swap_kernel! end
 
 """
-    fill_kernel!(alg, layout, a, x)
+    fill_kernel!(alg, layout, a, x, n)
 
-Set every element of nonempty `x` to `a`, of the element type of `x`, without
-reading `x`. Methods are defined per algorithm and layout.
+Set every element of nonempty `x` of length `n` to `a`, of the element type
+of `x`, without reading `x`. Methods are defined per algorithm and layout.
 """
 function fill_kernel! end

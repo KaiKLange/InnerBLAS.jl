@@ -3,15 +3,15 @@
 # exact. A mixed-type copy rounds only when converting to the output type;
 # fill! converts its value once at entry.
 
-function copy_kernel!(::Reference, ::Layout, y::AbstractVector, x::AbstractVector)
-    @inbounds for i in eachindex(y, x)
+function copy_kernel!(::Reference, ::Layout, y::AbstractVector, x::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         y[i] = x[i]
     end
     return y
 end
 
-function swap_kernel!(::Reference, ::Layout, x::AbstractVector, y::AbstractVector)
-    @inbounds for i in eachindex(x, y)
+function swap_kernel!(::Reference, ::Layout, x::AbstractVector, y::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         t = x[i]
         x[i] = y[i]
         y[i] = t
@@ -19,8 +19,8 @@ function swap_kernel!(::Reference, ::Layout, x::AbstractVector, y::AbstractVecto
     return x
 end
 
-function fill_kernel!(::Reference, ::Layout, a, x::AbstractVector)
-    @inbounds for i in eachindex(x)
+function fill_kernel!(::Reference, ::Layout, a, x::AbstractVector, n::Int)
+    @inbounds for i in 1:n
         x[i] = a
     end
     return x

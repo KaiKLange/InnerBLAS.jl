@@ -12,11 +12,11 @@ arrays with offset axes. `alg` defaults to
 """
 function dotc(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y))
     check_one_based(:dotc, x, y)
-    check_lengths(:dotc, x, y)
+    n = check_lengths(:dotc, x, y)
     alg isa Vectorized && check_vectorized(:dotc, x, y)
-    isempty(x) && return zero(dot_result_type(x, y))
+    n == 0 && return zero(dot_result_type(x, y))
     flag = eltype(x) <: Real ? Trans() : ConjTrans()
-    return dot_kernel(alg, layout(x, y), flag, x, y)
+    return dot_kernel(alg, layout(x, y), flag, x, y, n)
 end
 
 """
@@ -27,10 +27,10 @@ length. Otherwise as [`dotc`](@ref).
 """
 function dotu(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotu, x, y))
     check_one_based(:dotu, x, y)
-    check_lengths(:dotu, x, y)
+    n = check_lengths(:dotu, x, y)
     alg isa Vectorized && check_vectorized(:dotu, x, y)
-    isempty(x) && return zero(dot_result_type(x, y))
-    return dot_kernel(alg, layout(x, y), Trans(), x, y)
+    n == 0 && return zero(dot_result_type(x, y))
+    return dot_kernel(alg, layout(x, y), Trans(), x, y, n)
 end
 
 """
@@ -45,9 +45,9 @@ dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc,
 dot_result_type(x::AbstractVector, y::AbstractVector) = product_type(eltype(x), eltype(y))
 
 """
-    dot_kernel(alg, layout, flag, x, y)
+    dot_kernel(alg, layout, flag, x, y, n)
 
-The inner product of nonempty `x` and `y` of equal length, with `x` conjugated
+The inner product of nonempty `x` and `y` of length `n`, with `x` conjugated
 if `flag` is `ConjTrans()`. Methods are defined per algorithm and layout.
 """
 function dot_kernel end
