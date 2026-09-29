@@ -67,6 +67,41 @@ end
     end
 end
 
+@testitem "SIMD: strided vectors with unaligned components" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(82)
+    # A reinterpretation of bytes from an odd offset is strided, but its
+    # components are not aligned; the reductions then read it through its
+    # indexing, and every kernel gives the bits of a contiguous copy.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 7, 40, 301)
+        function unaligned(n)
+            bytes = zeros(UInt8, 2 * n * sizeof(T) + 1)
+            v = view(reinterpret(T, view(bytes, 2:length(bytes))), 1:2:(2n))
+            copyto!(v, randn(rng, T, n))
+            return v
+        end
+        x = unaligned(n)
+        y = unaligned(n)
+        @test IB.layout(x) === IB.NonUnitStride() && !IB.components_aligned(x)
+        xc, yc = collect(x), collect(y)
+        @test bits_equal(IB.dotc(x, y), IB.dotc(xc, yc))
+        @test bits_equal(IB.asum(x), IB.asum(xc))
+        @test bits_equal(IB.nrm2(x), IB.nrm2(xc))
+        @test IB.iamax(x) == IB.iamax(xc)
+        # The updates write to unaligned views.
+        a = T <: Complex ? T(0.5, -1) : T(0.5)
+        yu = copyto!(unaligned(n), yc)
+        @test bits_equal(collect(IB.axpy!(a, x, yu)), IB.axpy!(a, xc, copy(yc)))
+        xu = copyto!(unaligned(n), xc)
+        yu = copyto!(unaligned(n), yc)
+        xr, yr = IB.rot!(copy(xc), copy(yc), 0.6, 0.8)
+        IB.rot!(xu, yu, 0.6, 0.8)
+        @test bits_equal(collect(xu), xr) && bits_equal(collect(yu), yr)
+    end
+    @test IB.components_aligned(view(zeros(8), 1:2:8))
+end
+
 @testitem "SIMD: strided addresses" setup = [SIMDCases] begin
     using Random, SIMD, InteractiveUtils
     using AllocCheck: check_allocs
