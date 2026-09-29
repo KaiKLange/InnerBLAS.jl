@@ -319,9 +319,12 @@ end
 The nominal flops, the useful bytes (each input read once, each output written
 once and read once if the kernel reads it), the modeled traffic where it
 differs from the useful bytes, the bytes spanned by the operands, the
-bandwidth kind that bounds the kernel (`"sum"` for reads, `"triad"` for
-updates), and the number of rounding-error terms of the probabilistic
-diagnostic. `line` is the cache line size in bytes.
+bandwidth kind that bounds the kernel, and the number of rounding-error terms
+of the probabilistic diagnostic. The kind is the access pattern: `"sum"` for a
+kernel that only reads, `"update"` for one that reads two arrays and writes
+one of them in place, `"scale"` for one that writes in place what it reads,
+`"copy"` for one that writes an array it does not read, and `"fill"` for one
+that only writes. `line` is the cache line size in bytes.
 """
 function counts(c::Case{K,T}; line::Integer=64) where {K,T}
     s = sizeof(T)
@@ -337,24 +340,24 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
     elseif k isa AxpyKernel
         bytes = 3n * s
         return (; flops=(cx ? 8 : 2) * n, bytes, modeled_bytes=bytes * waste,
-                footprint=2span(n), kind="triad", terms=2n)
+                footprint=2span(n), kind="update", terms=2n)
     elseif k isa AxpbyKernel
         bytes = (iszero(c.beta) ? 2 : 3) * n * s
         return (; flops=(cx ? 14 : 3) * n, bytes, modeled_bytes=bytes * waste,
-                footprint=2span(n), kind="triad", terms=3n)
+                footprint=2span(n), kind=iszero(c.beta) ? "copy" : "update", terms=3n)
     elseif k isa ScalKernel
         bytes = 2n * s
         flops = cx ? (c.alpha isa Complex ? 6 : 2) * n : n
-        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=span(n), kind="copy",
+        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=span(n), kind="scale",
                 terms=n)
     elseif k isa Union{CopyKernel,SwapKernel}
         bytes = (k isa SwapKernel ? 4 : 2) * n * s
         return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=2span(n),
-                kind="copy", terms=0)
+                kind=k isa SwapKernel ? "scale" : "copy", terms=0)
     elseif k isa FillKernel
         bytes = n * s
         return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=span(n),
-                kind="copy", terms=0)
+                kind="fill", terms=0)
     elseif k isa Union{AsumKernel,IamaxKernel}
         bytes = n * s
         return (; flops=(cx ? 2 : 1) * n, bytes, modeled_bytes=bytes * waste,
@@ -368,8 +371,8 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         # per real component with a real s, and 5 with a complex s.
         bytes = 4n * s
         flops = cx ? (c.beta isa Complex ? 20 : 12) * n : 6n
-        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=2span(n), kind="copy",
-                terms=4n)
+        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=2span(n),
+                kind="scale", terms=4n)
     elseif k isa GemvKernel
         bytes = (m * n + n + m + (iszero(c.beta) ? 0 : m)) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,

@@ -35,12 +35,17 @@ end
 # by two callers, and memory.
 function synthetic_calibration()
     fma = Dict("peak_gflops_per_caller" => Dict("1" => 10.0, "2" => 10.0))
-    bw(x) = Dict("sum" => x, "copy" => x / 2, "triad" => x / 3)
+    bw(x) = Dict("sum" => x, "copy" => x / 2, "update" => x / 3, "scale" => x / 3,
+                 "fill" => x / 4)
     return Dict{String,Any}(
         "fma" => Dict("Float64" => fma, "Float32" => fma),
         "levels" => [Dict{String,Any}("name" => "L2", "bytes" => 2^20, "shared_by" => 2)],
         "level_bandwidth" => Dict("1" => Dict("L2" => bw(100.0), "memory" => bw(10.0)),
                                   "2" => Dict("L2" => bw(50.0), "memory" => bw(5.0))),
+        # A sweep of the sum for one caller only: 100 GB/s up to 512 KB, then
+        # 10 GB/s from 8 MB.
+        "bandwidth" => Dict("1" => Dict("sum" => [[4096, 100.0], [2^19, 100.0],
+                                                  [2^23, 10.0]])),
         "t_min" => 50e-9)
 end
 end
@@ -81,10 +86,23 @@ end
     @test r.level == "L2" && r.t_roof ≈ 2e6 / 1e10
     @test Harness.performance_class(r.t_roof, r.intensity, r.ridge, m.t_min) == "compute"
     r = Harness.roofline(m; flops=1e3, bytes=2^20, footprint=2^20, realtype="Float64",
-                         kind="triad", callers=3)
+                         kind="update", callers=3)
     @test r.level == "memory" && r.bandwidth == 5e9 / 3 && r.peak == 1e10
     @test Harness.performance_class(r.t_roof, r.intensity, r.ridge, m.t_min) == "bandwidth"
     @test Harness.performance_class(1e-8, 1.0, 0.5, m.t_min) == "latency"
+    # The sweep gives the bandwidth at the working-set size, interpolated in
+    # the logarithm of the size: 2 MB lies halfway between 512 KB and 8 MB.
+    @test Harness.bandwidth_at(m, 1, "sum", 2^18) == 1e11
+    @test Harness.bandwidth_at(m, 1, "sum", 2^21) ≈ 55e9
+    @test Harness.bandwidth_at(m, 1, "sum", 2^30) == 1e10
+    @test Harness.bandwidth_at(m, 1, "copy", 2^21) === nothing
+    r = Harness.roofline(m; flops=0, bytes=2^21, footprint=2^21, realtype="Float64",
+                         kind="sum", callers=1)
+    @test r.level == "memory" && r.bandwidth ≈ 55e9
+    # Without a sweep of the kind, the level's value.
+    r = Harness.roofline(m; flops=0, bytes=2^21, footprint=2^21, realtype="Float64",
+                         kind="copy", callers=1)
+    @test r.bandwidth == 5e9
     u = eps(Float64) / 2
     @test Harness.check_flag(10, u) == "ok"
     @test Harness.check_flag(10, u; justified=false) == "diagnostic"

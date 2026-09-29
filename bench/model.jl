@@ -9,13 +9,17 @@
 The quantities of a calibration record that the model uses: the FMA peak in
 flops per second per caller, by real element type and caller count; the data
 caches; the bandwidth in bytes per second per caller, by caller count, level
-and kind (`"sum"`, `"copy"`, `"triad"`); and `t_min`, the threshold of the
+and kind (`STREAM_KINDS`: `"sum"`, `"copy"`, `"update"`, `"scale"`,
+`"fill"`); the points of the bandwidth sweep, pairs of a working-set size in
+bytes and a bandwidth in bytes per second, by caller count and kind, sorted by
+size; and `t_min`, the threshold of the
 latency-bound class in seconds.
 """
 struct Machine
     peak::Dict{String,Dict{Int,Float64}}
     levels::Vector{Dict{String,Any}}
     bandwidth::Dict{Int,Dict{String,Dict{String,Float64}}}
+    sweep::Dict{Int,Dict{String,Vector{Tuple{Float64,Float64}}}}
     t_min::Float64
 end
 
@@ -35,7 +39,31 @@ function Machine(cal::AbstractDict)
         bandwidth[parse(Int, c)] = Dict(level => Dict(k => 1e9 * v for (k, v) in kinds)
                                         for (level, kinds) in levels)
     end
-    return Machine(peak, cal["levels"], bandwidth, cal["t_min"])
+    sweep = Dict{Int,Dict{String,Vector{Tuple{Float64,Float64}}}}()
+    for (c, kinds) in get(cal, "bandwidth", Dict())
+        sweep[parse(Int, c)] = Dict(k => sort!([(Float64(p[1]), 1e9 * p[2]) for p in pts])
+                                    for (k, pts) in kinds)
+    end
+    return Machine(peak, cal["levels"], bandwidth, sweep, cal["t_min"])
+end
+
+"""
+    bandwidth_at(machine, callers, kind, footprint) -> Float64 or nothing
+
+The bandwidth of `kind` for a working set of `footprint` bytes from the sweep
+of `callers` callers, interpolated linearly in the logarithm of the size
+between the two nearest sizes, and the value of the nearest size outside the
+sweep; `nothing` without a sweep of that kind.
+"""
+function bandwidth_at(m::Machine, callers::Integer, kind::AbstractString, footprint::Real)
+    pts = get(get(m.sweep, callers, Dict{String,Vector{Tuple{Float64,Float64}}}()), kind, nothing)
+    (pts === nothing || isempty(pts)) && return nothing
+    footprint <= pts[1][1] && return pts[1][2]
+    footprint >= pts[end][1] && return pts[end][2]
+    j = findfirst(p -> p[1] >= footprint, pts)
+    (s0, b0), (s1, b1) = pts[j - 1], pts[j]
+    w = log(footprint / s0) / log(s1 / s0)
+    return b0 + w * (b1 - b0)
 end
 
 """
@@ -59,9 +87,14 @@ end
 
 The roofline time `max(F/π, Q/B)` of a case with `flops` nominal flops and
 `bytes` useful bytes, for one of `callers` callers: `π` is the FMA peak of
-`realtype` per caller, and `B` the bandwidth of kind `kind` of the level that
-holds `footprint` bytes. Caller counts without a calibration use the nearest
-calibrated count below.
+`realtype` per caller, and `B` the bandwidth of kind `kind` that the
+calibration measured for a working set of `footprint` bytes
+(`bandwidth_at`), or, without a sweep, the bandwidth of the level that holds
+it. A working set slightly larger than a cache is still served partly from
+that cache, which the sweep measures and the value of the next level does
+not: on a Xeon W-2145, cases just above the L2 capacity ran up to five times
+faster than the L3 value. `level` is the level that holds the working set.
+Caller counts without a calibration use the nearest calibrated count below.
 """
 function roofline(m::Machine; flops::Real, bytes::Real, footprint::Real,
                   realtype::AbstractString, kind::AbstractString, callers::Integer)
@@ -69,7 +102,7 @@ function roofline(m::Machine; flops::Real, bytes::Real, footprint::Real,
     c_peak = nearest_count(keys(m.peak[realtype]), callers)
     c_bw = nearest_count(keys(m.bandwidth), callers)
     π_ = m.peak[realtype][c_peak]
-    B = m.bandwidth[c_bw][level][kind]
+    B = something(bandwidth_at(m, c_bw, kind, footprint), m.bandwidth[c_bw][level][kind])
     t_roof = max(flops / π_, bytes / B)
     intensity = bytes == 0 ? Inf : flops / bytes
     return (; t_roof, level, bandwidth=B, peak=π_, intensity, ridge=π_ / B)

@@ -1,8 +1,8 @@
 # Machine calibration (implementation plan, section 1.2): the FMA peak and the
 # number of independent chains that reach it, the same for the split complex
 # multiply-add, the vector loads per FMA slot from L1, the bandwidth per cache
-# level for a read-only sum, a copy and a triad with one caller and with
-# several, the load latency per level, and the time of an empty call, which
+# level for the access patterns of the kernels (`STREAM_KINDS`) with one
+# caller and with several, the load latency per level, and the time of an empty call, which
 # sets the latency threshold `t_min`. The result
 # is a dictionary that a record stores and `Machine` (bench/model.jl) reads.
 
@@ -288,38 +288,115 @@ function latency_sweep(sizes, line::Integer; min_seconds::Real=2e-2)
 end
 
 # Streaming kernels of the bandwidth sweep, over the first `n` elements of
-# their buffers. Each touches its working set once per pass; the byte counts
-# are the bytes read and written. The sum keeps four accumulators of eight
-# lanes, so that loads, not the latency of the additions, limit it on every
-# target.
+# their buffers, `n` a multiple of 32. Each touches its working set once per
+# pass with 64-byte vectors, four per iteration, as the kernels' defaults do;
+# the byte counts are the bytes read and written. The kinds are the access
+# patterns of the kernels (`counts` in bench/kernels.jl):
+#
+# - `"sum"` reads one array. It adds the loaded bits as integers, whose
+#   additions take a cycle or two, so that the loads limit it: a sum of
+#   floating-point numbers in four accumulators was limited by the latency of
+#   its additions to about half of the L1 read bandwidth on a Xeon W-2145.
+# - `"copy"` reads one array and writes another, which the processor first
+#   reads into its cache (write-allocate).
+# - `"update"` reads two arrays and writes one of them in place,
+#   `a = a + b/2`: the pattern of `axpy!` and `axpby!`, whose written lines
+#   are already in the cache. It moves more useful bytes per second than a copy
+#   or a triad into a third array, which on the same machine made the in-place
+#   kernels reach 1.3 to 2.3 times those bandwidths.
+# - `"scale"` reads one array and writes it in place, `a = a/2`: the pattern
+#   of `scal!`, `rot!` and `swap!`, which read and write equal amounts; in L3
+#   and memory they ran about 1.25 times as fast as `"update"`.
+# - `"fill"` writes one array without reading it.
 function stream_sum(a::Vector{Float64}, n::Int)
-    V = Vec{8,Float64}
+    V = Vec{8,UInt64}
     s1 = s2 = s3 = s4 = zero(V)
-    i = 1
-    @inbounds while i + 31 <= n
-        s1 += vload(V, a, i)
-        s2 += vload(V, a, i + 8)
-        s3 += vload(V, a, i + 16)
-        s4 += vload(V, a, i + 24)
-        i += 32
+    p = Ptr{UInt64}(pointer(a))
+    GC.@preserve a begin
+        i = 0
+        while i + 32 <= n
+            s1 += vload(V, p + 8i)
+            s2 += vload(V, p + 8(i + 8))
+            s3 += vload(V, p + 8(i + 16))
+            s4 += vload(V, p + 8(i + 24))
+            i += 32
+        end
     end
-    s = sum((s1 + s2) + (s3 + s4))
-    @inbounds while i <= n
-        s += a[i]
-        i += 1
-    end
-    return s
+    return reduce(+, Tuple((s1 + s2) + (s3 + s4)))
 end
 function stream_copy(dst::Vector{Float64}, src::Vector{Float64}, n::Int)
-    unsafe_copyto!(dst, 1, src, 1, n)
-    return nothing
-end
-function stream_triad(a::Vector{Float64}, b::Vector{Float64}, c::Vector{Float64}, n::Int)
-    @inbounds @simd for i in 1:n
-        a[i] = b[i] + 0.5 * c[i]
+    V = Vec{8,Float64}
+    pd = pointer(dst)
+    ps = pointer(src)
+    GC.@preserve dst src begin
+        i = 0
+        while i + 32 <= n
+            v1 = vload(V, ps + 8i)
+            v2 = vload(V, ps + 8(i + 8))
+            v3 = vload(V, ps + 8(i + 16))
+            v4 = vload(V, ps + 8(i + 24))
+            vstore(v1, pd + 8i)
+            vstore(v2, pd + 8(i + 8))
+            vstore(v3, pd + 8(i + 16))
+            vstore(v4, pd + 8(i + 24))
+            i += 32
+        end
     end
     return nothing
 end
+function stream_update(a::Vector{Float64}, b::Vector{Float64}, n::Int)
+    V = Vec{8,Float64}
+    pa = pointer(a)
+    pb = pointer(b)
+    h = V(0.5)
+    GC.@preserve a b begin
+        i = 0
+        while i + 32 <= n
+            for k in 0:8:24
+                vstore(fma(h, vload(V, pb + 8(i + k)), vload(V, pa + 8(i + k))), pa + 8(i + k))
+            end
+            i += 32
+        end
+    end
+    return nothing
+end
+function stream_scale(a::Vector{Float64}, n::Int)
+    V = Vec{8,Float64}
+    pa = pointer(a)
+    h = V(0.5)
+    GC.@preserve a begin
+        i = 0
+        while i + 32 <= n
+            for k in 0:8:24
+                vstore(h * vload(V, pa + 8(i + k)), pa + 8(i + k))
+            end
+            i += 32
+        end
+    end
+    return nothing
+end
+function stream_fill(a::Vector{Float64}, n::Int)
+    v = Vec{8,Float64}(0.25)
+    pa = pointer(a)
+    GC.@preserve a begin
+        i = 0
+        while i + 32 <= n
+            for k in 0:8:24
+                vstore(v, pa + 8(i + k))
+            end
+            i += 32
+        end
+    end
+    return nothing
+end
+
+"""
+    STREAM_KINDS
+
+The kinds of the bandwidth sweep: `"sum"`, `"copy"`, `"update"`, `"scale"`
+and `"fill"`.
+"""
+const STREAM_KINDS = ("sum", "copy", "update", "scale", "fill")
 
 """
     CalibrationBuffers(callers, max_bytes)
@@ -347,34 +424,58 @@ end
 """
     stream_buffers(kind, storage) -> NamedTuple
 
-The arrays of the kernel `kind` in `storage`: one for `"sum"`, two halves for
-`"copy"` and three thirds for `"triad"`. The arrays share the memory of
+The arrays of the kernel `kind` in `storage`: one for `"sum"`, `"scale"` and
+`"fill"`, and two halves for `"copy"` and `"update"`. The arrays share the memory of
 `storage`, which must stay alive while they are used.
 """
 function stream_buffers(kind::String, storage::Vector{Float64})
-    arrays = kind == "sum" ? 1 : kind == "copy" ? 2 : 3
+    arrays = kind in ("sum", "scale", "fill") ? 1 : 2
     n = length(storage) ÷ arrays
     part(k) = unsafe_wrap(Array, pointer(storage, (k - 1) * n + 1), n)
-    return (; a=part(1), b=arrays >= 2 ? part(2) : Float64[], c=arrays == 3 ? part(3) : Float64[])
+    return (; a=part(1), b=arrays == 2 ? part(2) : Float64[])
 end
 
 """
     stream_pass(kind, buffers, bytes) -> (run, bytes_moved)
 
-A closure that makes one pass of the kernel `kind` over a working set of
-`bytes` bytes in `buffers`, and the bytes it reads and writes per pass.
+A closure that makes passes of the kernel `kind` over a working set of about
+`bytes` bytes in `buffers`, and the bytes it reads and writes per call. The
+number of elements per array is a multiple of 32. A call makes as many passes
+as cover at least 64 KB, so that the time of the call itself is a small part
+even for working sets in L1. The sum is kept, so that the compiler does not
+remove the loads.
 """
 function stream_pass(kind::String, buf, bytes::Integer)
-    if kind == "sum"
-        n = max(1, bytes ÷ 8)
-        return (() -> stream_sum(buf.a, n), 8n)
+    arrays = kind in ("sum", "scale", "fill") ? 1 : 2
+    n = max(32, 32 * (bytes ÷ (8 * arrays * 32)))
+    moved = (kind == "update" ? 3 : kind == "scale" ? 2 : arrays) * 8n
+    p = max(1, cld(65536, moved))
+    # The closures capture values that are assigned once, which the compiler
+    # keeps in registers rather than in boxes.
+    run = if kind == "sum"
+        let a = buf.a, n = n, p = p, sink = Ref(zero(UInt64))
+            () -> (for _ in 1:p; sink[] ⊻= stream_sum(a, n); end)
+        end
     elseif kind == "copy"
-        n = max(1, bytes ÷ 16)
-        return (() -> stream_copy(buf.b, buf.a, n), 16n)
+        let a = buf.a, b = buf.b, n = n, p = p
+            () -> (for _ in 1:p; stream_copy(b, a, n); end)
+        end
+    elseif kind == "update"
+        let a = buf.a, b = buf.b, n = n, p = p
+            () -> (for _ in 1:p; stream_update(a, b, n); end)
+        end
+    elseif kind == "scale"
+        let a = buf.a, n = n, p = p
+            () -> (for _ in 1:p; stream_scale(a, n); end)
+        end
+    elseif kind == "fill"
+        let a = buf.a, n = n, p = p
+            () -> (for _ in 1:p; stream_fill(a, n); end)
+        end
     else
-        n = max(1, bytes ÷ 24)
-        return (() -> stream_triad(buf.a, buf.b, buf.c, n), 24n)
+        throw(ArgumentError("unknown bandwidth kind $kind"))
     end
+    return (run, moved * p)
 end
 
 # Seconds per pass: the minimum over batches of passes, each batch long enough
@@ -403,8 +504,8 @@ end
 """
     bandwidth_sweep(sizes, callers; min_seconds, buffers) -> Dict
 
-The bandwidth per caller in GB/s of each kernel (`"sum"`, `"copy"`,
-`"triad"`) for each working-set size in bytes, with `callers` callers at
+The bandwidth per caller in GB/s of each kind of `STREAM_KINDS` for each
+working-set size in bytes, with `callers` callers at
 once, each on its own buffers from `buffers`. Each entry is a pair
 `[bytes, GB/s]`.
 """
@@ -414,7 +515,7 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
         throw(ArgumentError("the calibration buffers are too small for $callers callers and " *
                             "$(maximum(sizes)) bytes"))
     result = Dict{String,Any}()
-    for kind in ("sum", "copy", "triad")
+    for kind in STREAM_KINDS
         rates = zeros(length(sizes), callers)
         bar = SpinBarrier(callers)
         Threads.@threads :static for w in 1:callers
@@ -476,7 +577,7 @@ The bandwidth of each level and kind from a bandwidth sweep, as
 `level => kind => GB/s`, by `level_values`.
 """
 function level_bandwidth(sweep::AbstractDict, levels, callers::Integer)
-    by_kind = Dict(k => level_values(sweep[k], levels, callers) for k in ("sum", "copy", "triad"))
+    by_kind = Dict(k => level_values(sweep[k], levels, callers) for k in STREAM_KINDS)
     names = [[l["name"] for l in levels]; "memory"]
     return Dict{String,Any}(n => Dict{String,Any}(k => by_kind[k][n] for k in keys(by_kind))
                             for n in names)

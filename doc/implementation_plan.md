@@ -162,8 +162,17 @@ The commands need root.
   needs that rate times the FMA latency in independent accumulators (the FMA
   rate equation of the theory's machine chapter). This is the load-port limit
   of the stage 2 and 3 criteria.
-- **Bandwidth per cache level.** A read-only sum, a copy and a triad
-  (`a = b + s*c`) over buffers from 4 KB to 256 MB. The plateaus give the
+- **Bandwidth per cache level.** Four access patterns of the kernels, with
+  64-byte vectors, over buffers from 4 KB to 256 MB: a read-only sum, which
+  adds the loaded bits as integers so that the loads and not the latency of
+  the additions limit it; a copy to another array, whose destination the
+  processor reads into its cache before writing it (write-allocate); an
+  update in place, `a = a + s*b`, the pattern of `axpy!`, `scal!`, `rot!`
+  and `swap!`, whose written lines are already in the cache; and a fill,
+  which only writes. Each case is compared with the bandwidth of its own
+  pattern: on a Xeon W-2145 the in-place kernels ran 1.3 to 2.3 times faster
+  than a copy or a triad into a third array, and a `dot` read L1 1.8 times
+  faster than a floating-point sum with four accumulators. The plateaus give the
   bandwidth of L1, L2 and memory, and the positions of the steps give the
   capacities that are effective for one thread. The same sweep runs with `c`
   concurrent callers, each on its own buffers, for `c` from 1 to the number of
@@ -302,8 +311,12 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   hardware counters (section 1.7) measure the actual traffic.
 - **Performance classes.** Each case has a roofline time `t_roof`, the time it
   would take at the governing roofline `min(peak, intensity × bandwidth)`
-  (Williams et al. 2009), with the bandwidth of the level that holds the
-  operands.
+  (Williams et al. 2009). The bandwidth is that of the case's access pattern
+  (section 1.2) for a working set of the case's size, interpolated between
+  the sizes of the calibration sweep; the record also names the level that
+  holds the operands. A plateau value per level would misstate the cases near
+  a capacity: a working set slightly larger than a cache is still served
+  partly from it.
   - *Latency-bound:* `t_roof < t_min`, with a starting value of `t_min = 50
     ns`, about five times the empty-operand call time of section 2.3; the
     calibration record revises it from the measured empty call, as
@@ -321,8 +334,7 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   - *Compute-bound:* `t_roof >= t_min` and the intensity above the ridge point.
     The headline value is the fraction of FMA peak.
   - *Bandwidth-bound:* `t_roof >= t_min` and the intensity below the ridge
-    point. The headline value is the fraction of the bandwidth of the level
-    that holds the operands.
+    point. The headline value is the fraction of that bandwidth.
 
   Each case reports time, GFLOP/s, useful GB/s, its class, and the roofline
   fraction. `t_min` is stored in every record; the calibration record may revise
@@ -1043,8 +1055,8 @@ calibration outside a low-power mode.
 
 Performance criteria: for bandwidth-bound cases held in L1, within about 10% of
 the load-port or FMA limit from the calibration, whichever applies; for larger
-bandwidth-bound cases, within about 10% of the measured bandwidth of the level
-that holds the data; at least equal to single-threaded OpenBLAS for every size
+bandwidth-bound cases, within about 10% of the bandwidth measured for their
+access pattern and working-set size (section 1.4); at least equal to single-threaded OpenBLAS for every size
 above 64. For latency-bound cases, InnerBLAS has no `ccall` and no library
 argument checking, and should be faster than every backend.
 
