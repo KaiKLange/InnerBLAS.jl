@@ -21,7 +21,10 @@
 # source leaves the evaluation to the compiler, it is fixed here: a sum of
 # squares `p² + q²` is `fma(p, p, q*q)`, `p*q + r` is `fma(p, q, r)`, a complex
 # number divided or multiplied by a real one is scaled component by component,
-# and a complex product is `scale`.
+# and a complex product is `scale`. For real inputs below `safmin`, `c` and `s`
+# are the scaled inputs divided by their scaled norm, rather than the inputs
+# divided by `r` as in `drotg`, whose `r` can be subnormal: `drotg(η, η)`
+# gives `c = s = 1`.
 
 function rot_kernel!(::Reference, ::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)
@@ -72,7 +75,12 @@ function rotg_kernel(::Reference, a::R, b::R) where {R<:AbstractFloat}
     σ = anorm > bnorm ? copysign(one(R), a) : copysign(one(R), b)
     p = a / scl
     q = b / scl
-    r = σ * (scl * sqrt(fma(p, p, q * q)))
+    rs = σ * sqrt(fma(p, p, q * q))
+    r = scl * rs
+    # With scl = safmin both inputs were below safmin and are scaled up
+    # exactly, and r can be subnormal, rounded far more than rs: c and s come
+    # from the scaled values. For a normal r both forms give the same bits.
+    scl == safmin && return (p / rs, q / rs, r)
     return (a / r, b / r, r)
 end
 

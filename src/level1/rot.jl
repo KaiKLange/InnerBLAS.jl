@@ -62,7 +62,10 @@ The plane rotation that zeros `b`: `c`, `s` and `r` with
 `[c s; -conj(s) c] * [a; b] = [r; 0]` and `c² + |s|² = 1`, by the algorithm
 of Anderson (2017) as in the reference BLAS `drotg` and `zrotg` since LAPACK
 3.10. Scaling keeps intermediate results from overflowing or underflowing
-harmfully when `r` is representable.
+harmfully when `r` is representable. When `r` is subnormal, `c` and `s` are
+computed from the scaled inputs, so that `c² + |s|² = 1` still holds to a few
+units of roundoff; the reference `drotg` gives `c = s = 1` for the smallest
+subnormal `a = b`.
 
 The inputs are converted to `T`, the floating-point type of their promotion;
 `c` has type `real(T)`, and `s` and `r` have type `T`. The conventions are

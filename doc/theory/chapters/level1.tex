@@ -422,7 +422,12 @@ For real $a$ and $b$, not both zero, the plane rotation
 satisfies $c^2 + s^2 = 1$ and $G\,(a, b)^\T = (r, 0)^\T$. \code{rotg} computes
 $c$, $s$ and $r$; \code{rot!} applies $G$ to pairs $(x_i, y_i)$. The complex
 form has real $c$ and complex $s$, with $c^2 + \abs s^2 = 1$. The computation of
-$r$ has the same overflow problem as the norm and uses the same scaling. The
+$r$ has the same overflow problem as the norm and uses the same scaling. A
+subnormal $r$ carries few significant bits, and $c = a/r$ inherits its error:
+for $a = b = \etamin$ the rounded $r$ is $\etamin$ and $c = s = 1$. For inputs
+below the smallest normal number, which the scaling multiplies by a power of
+two exactly, \code{rotg} therefore divides the scaled inputs by their scaled
+norm. The
 choice of the sign of $r$ and the results for $a = 0$ or $b = 0$ are
 conventions; InnerBLAS follows those of LAPACK 3.10. A test checks the
 identities $c^2+\abs s^2 = 1$ and $G(a,b)^\T = (r,0)^\T$ within a few units of

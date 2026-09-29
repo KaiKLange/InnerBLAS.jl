@@ -219,6 +219,24 @@ end
     end
     report(worst, "rotg")
     for R in (Float32, Float64)
+        # Subnormal inputs: r is subnormal, and c and s, computed from the
+        # scaled inputs, still satisfy the identity; drotg gives c = s = 1
+        # for a = b = η.
+        η = nextfloat(zero(R))
+        for _ in 1:200
+            a = rand(rng, (-1, 1)) * η * rand(rng, 1:2^20)
+            b = rand(rng, (-1, 1)) * η * rand(rng, 0:2^20)
+            c, s, r = IB.rotg(a, b)
+            @test abs(big(c)^2 + big(s)^2 - 1) <= 12 * eps(R) / 2
+        end
+        c, s, r = IB.rotg(η, η)
+        @test c === s && abs(c - sqrt(big(0.5))) <= 2 * eps(R) && r === η
+        # Normal inputs give the bits of the form of drotg, c = a/r, s = b/r.
+        for _ in 1:200
+            a, b = randn(rng, R), randn(rng, R) * R(2)^rand(rng, -20:20)
+            c, s, r = IB.rotg(a, b)
+            @test (c, s) === (a / r, b / r)
+        end
         # Real conventions.
         @test IB.rotg(R(3), R(4)) === (R(0.6), R(0.8), R(5))
         @test IB.rotg(R(-3), R(4)) === (R(-0.6), R(0.8), R(5))
