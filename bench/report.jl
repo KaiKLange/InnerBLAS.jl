@@ -171,11 +171,12 @@ end
 
 The ratios of the InnerBLAS time to the time of backend `other` in the first
 pass, by the class of the other backend's case, over the cases of one table.
-A pair enters only if both results passed their accuracy check without
+A pair enters only if both results passed a certified accuracy check without
 allocating and both times are finite and positive; `excluded` counts the
 other pairs by reason: `"failed"` for a failed check or an allocating call on
-either side, `"unresolved"` for a time below the timer resolution or
-undefined.
+either side, `"uncertified"` for a check without a justified, defined bound
+(`inconclusive` or `diagnostic`), which passes but cannot fail, and
+`"unresolved"` for a time below the timer resolution or undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -186,6 +187,10 @@ function time_ratios(cases, other::AbstractString)
         b = entries["$other p1"]
         if !valid_result(a) || !valid_result(b)
             excluded["failed"] = get(excluded, "failed", 0) + 1
+            continue
+        end
+        if !certified(a) || !certified(b)
+            excluded["uncertified"] = get(excluded, "uncertified", 0) + 1
             continue
         end
         ta, tb = a["seconds_min"], b["seconds_min"]
@@ -201,11 +206,17 @@ end
 geomean(v) = exp(sum(log, v) / length(v))
 
 const EXCLUSION_REASONS = Dict("failed" => "a failed check or an allocating call",
+                               "uncertified" => "an accuracy check without a defined, " *
+                                                "justified bound",
                                "unresolved" => "a time below the timer resolution")
 
-# A result that may enter a performance summary: its accuracy check passed and
-# the timed call allocated nothing.
+# A result whose accuracy check passed and whose timed call allocated nothing.
 valid_result(row) = row["check_passed"] && !row["allocated"]
+
+# A result whose check has a justified, defined bound (flag `ok` or `loose`):
+# only such a result may enter a performance summary. An `inconclusive` or
+# `diagnostic` check passes whatever the result.
+certified(row) = get(row, "check_flag", "") in ("ok", "loose")
 
 function excluded_note(excluded)
     isempty(excluded) && return ""

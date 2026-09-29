@@ -580,7 +580,9 @@ class (section 1.4): nanoseconds per call for latency-bound cases, GFLOP/s or
 useful GB/s with the roofline fraction otherwise. A summary line per kernel
 gives the geometric mean of the ratio of InnerBLAS to each backend, separately
 for latency-bound cases, sizes held in L1, sizes held in L2, and larger sizes.
-Concurrent runs get one table per caller count, whose entries add the
+A pair of results enters it only if both passed an accuracy check with a
+justified, defined bound (`ok` or `loose`) without allocating; the line counts
+the pairs left out by reason. Concurrent runs get one table per caller count, whose entries add the
 throughput per caller relative to one caller, and the composed workload its
 speedup over one caller. The report states the calibration values it used,
 and the time of a call with empty operands beside the latency threshold.

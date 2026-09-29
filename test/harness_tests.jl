@@ -358,7 +358,8 @@ function record(; compare_id="", run_id="r", backend="innerblas", pass=1, caller
     rows = [Dict{String,Any}("kernel" => "dot", "eltype" => "Float64", "m" => 0,
                              "n" => 7 + i, "stride" => 1, "offset" => 0, "beta" => "0.0",
                              "seconds_min" => t, "class" => "latency", "level" => "L1",
-                             "check_passed" => true, "allocated" => false)
+                             "check_passed" => true, "allocated" => false,
+                             "check_flag" => "ok")
             for (i, t) in enumerate(seconds)]
     return Dict{String,Any}("suite" => "level1", "cpu" => "cpu",
                             "innerblas_commit" => commit, "innerblas_diff_hash" => "",
@@ -396,6 +397,17 @@ end
     fast_wrong["rows"][2]["allocated"] = true
     r = Report.ratios([fast_wrong, rec(; backend="openblas", seconds=[1e-6, 1e-6, 1e-6])])
     @test r.ratios["latency"] == [3.0] && r.excluded == Dict("failed" => 2)
+    # A check that passes without a justified, defined bound does not certify
+    # a result, which then does not enter the ratios either.
+    for flag in ("inconclusive", "diagnostic")
+        other = rec(; backend="openblas", seconds=[1e-6, 1e-6])
+        other["rows"][1]["check_flag"] = flag
+        r = Report.ratios([rec(; seconds=[2e-6, 3e-6]), other])
+        @test r.ratios["latency"] == [3.0] && r.excluded == Dict("uncertified" => 1)
+    end
+    loose = rec(; backend="openblas", seconds=[1e-6])
+    loose["rows"][1]["check_flag"] = "loose"
+    @test Report.ratios([rec(; seconds=[2e-6]), loose]).ratios["latency"] == [2.0]
     slow = rec(; backend="openblas", seconds=[1e-6])
     slow["rows"][1]["check_passed"] = false
     @test Report.ratios([rec(; seconds=[1e-6]), slow]).excluded == Dict("failed" => 1)
