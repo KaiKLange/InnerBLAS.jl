@@ -143,6 +143,44 @@ end
     @test IB.iamax([2, -5, 5]) == 2
 end
 
+@testitem "iamax: chunks of the vectorized search" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(105)
+    # The vectorized search takes chunks of at most 2^31 elements for 32-bit
+    # parts, so that the lanes can count iterations in Int32. Short chunks
+    # combine the same way: the first of equal maxima and the first NaN win
+    # across chunk boundaries, and the last chunk takes the remaining elements.
+    @test IB.iamax_chunk(Val(16), Val(1), Float32) == 16 * ((typemax(Int32) - 32) ÷ 16)
+    @test IB.iamax_chunk(Val(8), Val(1), Float64) == 8 * ((typemax(Int) - 16) ÷ 8)
+    for T in (Float32, ComplexF64), (W, U) in ((4, 1), (2, 3)), chunks in (1, 2, 5)
+        step = U * W
+        chunk = chunks * step
+        for n in [step:(4 * chunk + 2 * step); random_sizes(rng, 3, 10 * chunk, 30 * chunk)]
+            x = randn(rng, T, n)
+            call(x) = IB.viamax(Val(W), Val(U), IB.UnitStride(), x, n, chunk)
+            @test call(x) == IB.iamax(x, IB.Reference())
+            # Ties at the last element of a chunk and the first of the next, in
+            # either order of size, and inside the last vector.
+            for (p, q) in ((chunk, chunk + 1), (chunk + 1, chunk), (n - 1, n), (1, n))
+                (p <= n && q <= n) || continue
+                y = copy(x)
+                y[p] = T(9)
+                y[q] = T(-9)
+                @test call(y) == IB.iamax(y, IB.Reference()) == min(p, q)
+                y[q] = T(10)
+                @test call(y) == q
+            end
+            # A NaN in a later chunk after a larger key, and in two chunks.
+            y = copy(x)
+            y[1] = T(Inf)
+            y[n] = T(NaN)
+            @test call(y) == n
+            n > chunk && (y[chunk + 1] = T(NaN); @test call(y) == chunk + 1)
+        end
+    end
+end
+
 @testitem "asum, iamax: errors, allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS

@@ -32,14 +32,15 @@
 # these are not larger than the maximum so far, and a vector's maximum
 # replaces it only if larger, so the overlap does not change the result. A NaN
 # sum makes the vectors be scanned from the start of the range for the first
-# NaN key, which is the result, since no earlier range has one. `t` has the width of a lane, `Int32` for 32-bit and `Int64` for
-# 64-bit parts, and the loop runs in chunks of at most `typemax(Int32)`
-# iterations for 32-bit parts, combined in order with strict `>`. Maxima and
-# comparisons are exact and do not depend on the grouping (theory, proposition
-# on iamax), so the result equals the reference kernel's for every `W` and `U`;
-# `W` and `U` change only the speed. A vector shorter than one iteration of
-# `U W` elements takes the loop over single elements, the fastest for such
-# lengths.
+# NaN key, which is the result, since no earlier range has one. `t` has the
+# width of a lane, `Int32` for 32-bit and `Int64` for 64-bit parts, so the loop
+# runs in chunks of fewer than `typemax(Int32)` elements for 32-bit parts
+# (`iamax_chunk`), whose results are combined in order with strict `>`, as
+# the iterations of one chunk are. Maxima and comparisons are exact and do not
+# depend on the grouping (theory, proposition on iamax), so the result equals
+# the reference kernel's for every `W` and `U`; `W` and `U` change only the
+# speed. A vector shorter than one iteration of `U W` elements takes the loop
+# over single elements, the fastest for such lengths.
 
 # The defaults follow the rule of `dot`: the accumulators and the operands of
 # one iteration take at most 384 bytes. `asum` holds one accumulator and one
@@ -115,18 +116,41 @@ end
 function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                       n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
+    chunk = iamax_chunk(Val(W), Val(U), real(T))
     lay isa NonUnitStride &&
-        return GC.@preserve x viamax(Val(W), Val(U), lay, Strided(x), n)
-    return viamax(Val(W), Val(U), lay, x, n)
+        return GC.@preserve x viamax(Val(W), Val(U), lay, Strided(x), n, chunk)
+    return viamax(Val(W), Val(U), lay, x, n, chunk)
 end
 
-function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
-    R = real(T)
-    I = sizeof(R) == 4 ? Int32 : Int64
+"""
+    iamax_lane_type(R) -> Type
+
+The integer type of the lanes that record iterations for keys of the real
+type `R`: `Int32` for 32-bit and `Int64` for 64-bit parts, the width of a lane.
+"""
+iamax_lane_type(::Type{R}) where {R} = sizeof(R) == 4 ? Int32 : Int64
+
+"""
+    iamax_chunk(Val(W), Val(U), R) -> Int
+
+The elements per chunk of the vectorized `iamax`: the most whole iterations of
+`U W` elements whose offsets, and the offset of one more vector, fit in
+`iamax_lane_type(R)`.
+"""
+function iamax_chunk(::Val{W}, ::Val{U}, ::Type{R}) where {W,U,R}
     step = U * W
-    # Elements per chunk, a whole number of iterations, whose offsets and the
-    # offset of an extra vector fit in I.
-    chunk = step * Int(min(typemax(I) - 2 * step, typemax(Int) - 2 * step) ÷ step)
+    top = min(typemax(iamax_lane_type(R)) - 2 * step, typemax(Int) - 2 * step)
+    return step * (Int(top) ÷ step)
+end
+
+# The index for chunks of `chunk` elements, a positive multiple of `U W` no
+# larger than `iamax_chunk`; `iamax` passes that, and the tests smaller ones,
+# for the combination of chunks without a vector of 2^31 elements.
+function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
+                chunk::Int) where {W,U,T}
+    R = real(T)
+    I = iamax_lane_type(R)
+    step = U * W
     # Keys are nonnegative or NaN, so -1 is below every key that is compared.
     best = -one(R)
     k = 0

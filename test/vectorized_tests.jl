@@ -348,11 +348,11 @@ end
                                                    Vector{T}, Int); name="axpy", outdir=dir)
             @test main_loop_ok(loops, :vector_fma, "axpy", dir)
             # The reductions asum and iamax: vector loads, no scalar arithmetic.
-            for (f, g) in ((IB.asum, IB.vasum), (IB.iamax, IB.viamax))
+            for (f, g, extra) in ((IB.asum, IB.vasum, ()), (IB.iamax, IB.viamax, (Int,)))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
                 name = string(nameof(f))
-                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int); name,
-                                     outdir=dir)
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int, extra...);
+                                     name, outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
             # The main loop of nrm2 is the loop of groups of medium lanes. The
