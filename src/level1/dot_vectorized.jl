@@ -45,6 +45,7 @@ end
 function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
                     x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:dot, x, y)
+    check_vectorized_length(:dot, n)
     lay isa NonUnitStride &&
         return GC.@preserve x y vdot(Val(W), Val(U), lay, flag, Strided(x), Strided(y), n)
     return vdot(Val(W), Val(U), lay, flag, x, y, n)

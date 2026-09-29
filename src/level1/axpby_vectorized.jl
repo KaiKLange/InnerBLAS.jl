@@ -25,6 +25,7 @@ default_algorithm(::typeof(axpby!), x::AbstractVector{T},
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                        β::Number, y::AbstractVector, n::Int)
     check_vectorized(:axpby!, x, y)
+    check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y axpby_loop!(shape, lay, α, address(lay, x), β, address(lay, y), n)
     return y
@@ -64,6 +65,7 @@ end
 function scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                             y::AbstractVector, n::Int)
     check_vectorized(:axpby!, x, y)
+    check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y scale_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
     return y

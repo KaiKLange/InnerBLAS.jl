@@ -44,15 +44,26 @@ stated at the top of its source file under `src/level1/`, next to the
 implementation; its docstring lists its quick paths. The element types must
 be one of the four BLAS types and the same for all arrays; other types raise
 an `ArgumentError`.
+
+`W` is at most `MAX_VECTOR_LANES = 256` and `U` at most `MAX_UNROLL = 64`,
+several times the widest vectors and the most accumulators of any register
+file, so that `U W` and the loop bounds built from it stay far within `Int`;
+other parameters raise an `ArgumentError`. The kernels accept lengths up to
+`typemax(Int) ÷ 2` (`check_vectorized_length`).
 """
 struct Vectorized{W,U} <: Algorithm
     function Vectorized{W,U}() where {W,U}
-        (W isa Int && ispow2(W) && U isa Int && U >= 1) ||
-            throw(ArgumentError("Vectorized{W,U} needs a power of two W and U >= 1, " *
+        (W isa Int && ispow2(W) && W <= MAX_VECTOR_LANES && U isa Int &&
+         1 <= U <= MAX_UNROLL) ||
+            throw(ArgumentError("Vectorized{W,U} needs a power of two W <= " *
+                                "$MAX_VECTOR_LANES and 1 <= U <= $MAX_UNROLL, " *
                                 "got W = $W, U = $U"))
         return new{W,U}()
     end
 end
+
+const MAX_VECTOR_LANES = 256
+const MAX_UNROLL = 64
 
 """
     default_algorithm(kernel, args...) -> Algorithm

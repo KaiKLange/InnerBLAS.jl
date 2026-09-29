@@ -308,6 +308,22 @@ end
     @test IB.default_algorithm(IB.dotc, big.(zeros(2)), big.(zeros(2))) === IB.Reference()
     @test_throws ArgumentError IB.Vectorized{3,1}()
     @test_throws ArgumentError IB.Vectorized{4,0}()
+    # W and U are bounded, so that U W and the loop bounds stay within Int: a
+    # U W that overflowed let the main loop run past the end of the arrays.
+    @test IB.Vectorized{256,64}() isa IB.Vectorized
+    for (W, U) in ((512, 1), (8, 65), (2, typemax(Int)), (2^40, 1))
+        @test_throws ArgumentError IB.Vectorized{W,U}()
+    end
+    x = [1.0, 2.0, 3.0]
+    y = zeros(3)
+    IB.copy!(view(y, 1:1), view(x, 1:1), IB.Vectorized{8,64}())
+    @test y == [1.0, 0.0, 0.0]
+    # Lengths above typemax(Int) ÷ 2 are rejected before any loop; only a
+    # lazy vector can be that long.
+    r = range(0.0; step=1.0, length=typemax(Int) ÷ 2 + 1)
+    for f in (x -> IB.dotc(x, x), IB.asum, IB.nrm2, IB.iamax)
+        @test_throws ArgumentError f(r)
+    end
     @test_throws ArgumentError IB.dotc(big.(ones(2)), big.(ones(2)), IB.Vectorized{2,1}())
     @test_throws ArgumentError IB.axpy!(1.0, ones(Float32, 2), ones(2),
                                         IB.Vectorized{2,1}())

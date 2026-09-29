@@ -21,6 +21,7 @@ default_algorithm(::typeof(axpy!), x::AbstractVector{T},
 function axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                       y::AbstractVector, n::Int)
     check_vectorized(:axpy!, x, y)
+    check_vectorized_length(:axpy!, n)
     # The loop stores to y: pass the addresses, so that they stay in
     # registers.
     shape = element_loop(lay, alg)

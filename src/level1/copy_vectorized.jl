@@ -34,6 +34,7 @@ default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
 function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector,
                       n::Int)
     check_vectorized(:copy!, y, x)
+    check_vectorized_length(:copy!, n)
     shape = element_loop(lay, alg)
     GC.@preserve y x copy_loop!(shape, lay, address(lay, y), address(lay, x), n)
     return y
@@ -56,6 +57,7 @@ end
 function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector,
                       n::Int)
     check_vectorized(:swap!, x, y)
+    check_vectorized_length(:swap!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y swap_loop!(shape, lay, address(lay, x), address(lay, y), n)
     return x
@@ -84,6 +86,7 @@ end
 
 function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int)
     check_vectorized(:fill!, x)
+    check_vectorized_length(:fill!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x fill_loop!(shape, lay, a, address(lay, x), n)
     return x
@@ -105,6 +108,7 @@ end
 
 function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int)
     check_vectorized(:scal!, x)
+    check_vectorized_length(:scal!, n)
     GC.@preserve x begin
         a = address(lay, x)
         scale_loop!(element_loop(lay, alg), lay, α, a, a, n)

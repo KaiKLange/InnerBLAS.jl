@@ -261,6 +261,20 @@ end
 @inline sput!(::UnitStride, x, i, re::Vec, im::Vec) = store_split!(x, i, re, im)
 
 """
+    check_vectorized_length(kernel::Symbol, n::Int)
+
+Raise an `ArgumentError` for a length `n` above `typemax(Int) ÷ 2`. The
+vectorized loops compare `i + U W - 1` and, for `nrm2`, the end of a block of
+up to `2^53` elements with `n`; below this length these sums cannot overflow.
+No array in memory comes near it; a lazy generic vector can.
+"""
+function check_vectorized_length(kernel::Symbol, n::Int)
+    n <= typemax(Int) ÷ 2 && return nothing
+    throw(ArgumentError("$kernel: Vectorized supports lengths up to " *
+                        "$(typemax(Int) ÷ 2), got $n"))
+end
+
+"""
     check_vectorized(kernel::Symbol, arrays...)
 
 Raise an `ArgumentError` unless all arrays have the same element type among

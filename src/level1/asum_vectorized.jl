@@ -63,6 +63,7 @@ default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
 function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:asum, x)
+    check_vectorized_length(:asum, n)
     lay isa NonUnitStride &&
         return GC.@preserve x vasum(Val(W), Val(U), lay, Strided(x), n)
     return vasum(Val(W), Val(U), lay, x, n)
@@ -116,6 +117,7 @@ end
 function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                       n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
+    check_vectorized_length(:iamax, n)
     chunk = iamax_chunk(Val(W), Val(U), real(T))
     lay isa NonUnitStride &&
         return GC.@preserve x viamax(Val(W), Val(U), lay, Strided(x), n, chunk)

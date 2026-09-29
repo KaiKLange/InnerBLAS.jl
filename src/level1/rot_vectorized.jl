@@ -26,6 +26,7 @@ default_algorithm(::typeof(rot!), x::AbstractVector{T},
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)
     check_vectorized(:rot!, x, y)
+    check_vectorized_length(:rot!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y rot_loop!(shape, lay, c, s, address(lay, x), address(lay, y), n)
     return nothing
