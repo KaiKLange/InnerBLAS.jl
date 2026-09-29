@@ -1,0 +1,901 @@
+arch = "x86_64"
+backend = "innerblas"
+backend_config = "default algorithms"
+backend_threads = 1
+backend_version = "0.0.1"
+bigfloat_precision = 256
+calibration_drift = 0.01769565576142285
+callers = 1
+check_lambda = 6.0
+compare_id = "db658b17-6f62-401f-a3f9-aec9fa52d954"
+cpu = "skylake-avx512"
+date = "2026-09-28T15:04:43.818"
+disturbed = false
+drift_threshold = 0.05
+eltypes = ["Float64", "ComplexF64"]
+failures = 0
+innerblas_commit = "36e35995aa3d79e9d175752c933dad0d0008ac0b"
+innerblas_diff_hash = ""
+innerblas_dirty = false
+input_seed = 1
+julia = "1.12.7"
+julia_commit = "6d172b025e4befc4d274d9fbc9339917a8a86b65"
+manifest_hash = "2d29f39aa1275ed6e08b278699fc11873b7d7ddd53a28432f126dc3f38d51153"
+order_seed = 2
+os = "Linux"
+pass = 1
+position = 1
+quick = false
+run_id = "d29398ad-b0bd-4349-9338-a0f0ded2a2a1"
+seconds_budget = 0.1
+suite = "composed"
+t_min = 5.0e-8
+
+[calibration_after]
+cache_line = 64
+core_class = "not pinned"
+empty_call_seconds = 2.33e-9
+latency = [[4096.0, 1.3589141472295607], [5793.0, 1.3585772657553532], [8192.0, 1.3585839191984148], [11585.0, 1.3590246079628407], [16384.0, 1.3587945210390018], [23170.0, 1.3592026215108801], [32768.0, 1.3724684811709973], [46341.0, 3.7447530297328937], [65536.0, 3.802668601089383], [92682.0, 3.7595934119591345], [131072.0, 3.801561248968847], [185364.0, 3.8021217488354035], [262144.0, 3.8309661004236872], [370728.0, 3.8024889075237773], [524288.0, 3.8025814080090257], [741455.0, 3.8024089680394337], [1.048576e6, 3.9820104821935876], [1.48291e6, 15.969776188420989], [2.097152e6, 18.114893296185663], [2.965821e6, 18.150451373903035], [4.194304e6, 19.11791229248047], [5.931642e6, 18.155751988001857], [8.388608e6, 19.21934413909912], [1.1863283e7, 28.541371525061635], [1.6777216e7, 78.28411483764648], [2.3726566e7, 70.08625619391088], [3.3554432e7, 79.56499195098877], [4.7453133e7, 81.41990343311461], [6.7108864e7, 83.43890619277954], [9.4906266e7, 87.02544287920372], [1.34217728e8, 87.51976776123047], [1.89812531e8, 86.61897721372166]]
+power_mode = "governor performance"
+quick = false
+t_min = 5.0e-8
+threads = 1
+
+    [calibration_after.bandwidth.1]
+    copy = [[4096.0, 163.52622274602237], [5793.0, 177.96955859969557], [8192.0, 193.64669515410495], [11585.0, 205.42446152675242], [16384.0, 208.25231103860793], [23170.0, 315.7792310983436], [32768.0, 283.6878293601004], [46341.0, 81.26823196605376], [65536.0, 82.39080459770115], [92682.0, 78.99528328692391], [131072.0, 68.99846860643186], [185364.0, 65.14308665528668], [262144.0, 62.997212342593485], [370728.0, 62.019238812212464], [524288.0, 60.83874211890302], [741455.0, 59.43883277216611], [1.048576e6, 58.14278189026588], [1.48291e6, 57.325498685634756], [2.097152e6, 52.54176479430776], [2.965821e6, 27.85580914811684], [4.194304e6, 26.514008293719023], [5.931642e6, 26.471991145703168], [8.388608e6, 26.472757568394044], [1.1863283e7, 26.16982742836722], [1.6777216e7, 24.178634530744244], [2.3726566e7, 23.941845070877328], [3.3554432e7, 23.470152427423507], [4.7453133e7, 22.6469028757528], [6.7108864e7, 22.050296292523768], [9.4906266e7, 21.67031643198127], [1.34217728e8, 21.5180274647272], [1.89812531e8, 21.185332413651473]]
+    sum = [[4096.0, 162.90354846391998], [5793.0, 111.14912993982762], [8192.0, 196.66492932164573], [11585.0, 180.73406562653048], [16384.0, 215.11916822180748], [23170.0, 190.50573194886263], [32768.0, 214.28247795877854], [46341.0, 127.4297343380452], [65536.0, 125.94790876447682], [92682.0, 179.13172762414513], [131072.0, 182.04444444444445], [185364.0, 160.24816924328724], [262144.0, 174.40416920773964], [370728.0, 164.8494071146245], [524288.0, 176.0452822948146], [741455.0, 172.1495240306478], [1.048576e6, 160.9644373944635], [1.48291e6, 30.412305168170633], [2.097152e6, 26.29525791809815], [2.965821e6, 26.139980080910284], [4.194304e6, 26.1633814062578], [5.931642e6, 26.161459344071414], [8.388608e6, 26.070280232091964], [1.1863283e7, 25.639414130629763], [1.6777216e7, 21.808389694020935], [2.3726566e7, 19.33391405957795], [3.3554432e7, 17.957749471373347], [4.7453133e7, 16.102907935784003], [6.7108864e7, 15.632932257544516], [9.4906266e7, 15.376629487058803], [1.34217728e8, 16.36524948344097], [1.89812531e8, 16.18691117920687]]
+    triad = [[4096.0, 161.8227848101266], [5793.0, 190.11814024390245], [8192.0, 191.5352175863616], [11585.0, 200.05221721283897], [16384.0, 199.34794828555368], [23170.0, 203.1710962375723], [32768.0, 166.61415369348134], [46341.0, 112.66957819669412], [65536.0, 118.02827665265573], [92682.0, 110.01817055544085], [131072.0, 115.00996231869097], [185364.0, 120.24782397145484], [262144.0, 113.54632526351253], [370728.0, 120.85390956084386], [524288.0, 117.73106979250876], [741455.0, 119.15339493772599], [1.048576e6, 111.30422475408675], [1.48291e6, 30.40013120400172], [2.097152e6, 26.27703642446341], [2.965821e6, 26.121190769772767], [4.194304e6, 26.155287133405256], [5.931642e6, 26.072270303770875], [8.388608e6, 26.09425986008156], [1.1863283e7, 25.14086871015869], [1.6777216e7, 21.256927392563647], [2.3726566e7, 18.926378983155224], [3.3554432e7, 17.39220921390841], [4.7453133e7, 16.502904598948337], [6.7108864e7, 16.06676765130278], [9.4906266e7, 15.614169493566612], [1.34217728e8, 15.32643917331743], [1.89812531e8, 15.082230077672335]]
+
+    [calibration_after.fma.Float32]
+    best_chains = 12
+    best_width = 16
+    chains_needed = 8
+    latency_ns = 1.0857162475585938
+    peak_gflops = 236.13147033261674
+    sweep = [[4.0, 16.0, 59.023993470398665], [8.0, 16.0, 118.05317848303234], [16.0, 16.0, 236.1134179851736], [16.0, 1.0, 29.47210357351462], [16.0, 2.0, 58.94513907370858], [16.0, 3.0, 88.44606259336847], [16.0, 4.0, 117.85849716017857], [16.0, 5.0, 145.313286626976], [16.0, 6.0, 177.11948058803347], [16.0, 7.0, 206.60218612376337], [16.0, 8.0, 236.12297180092997], [16.0, 9.0, 236.12174693231296], [16.0, 10.0, 236.1244082270297], [16.0, 11.0, 236.1028091142732], [16.0, 12.0, 236.13147033261674], [16.0, 13.0, 236.1249012608701], [16.0, 14.0, 236.1079057592544], [16.0, 15.0, 236.11236208061246], [16.0, 16.0, 236.11757172311394], [16.0, 17.0, 236.10479449042597], [16.0, 18.0, 236.1233172654023], [16.0, 19.0, 236.1083637080091], [16.0, 20.0, 236.11319280987112], [16.0, 21.0, 236.12830220545806], [16.0, 22.0, 236.1077931741779], [16.0, 23.0, 236.1029779883231], [16.0, 24.0, 236.1133480166912], [16.0, 25.0, 236.1169311638757], [16.0, 26.0, 236.1128550469174], [16.0, 27.0, 236.08427584896765], [16.0, 28.0, 236.11708638630628], [16.0, 29.0, 236.11396725095173], [16.0, 30.0, 236.10488578032812], [16.0, 31.0, 106.30457097236126], [16.0, 32.0, 228.96156614955254]]
+
+        [calibration_after.fma.Float32.peak_gflops_per_caller]
+        1 = 236.1310549029474
+
+    [calibration_after.fma.Float64]
+    best_chains = 10
+    best_width = 8
+    chains_needed = 8
+    latency_ns = 1.0862364768981934
+    peak_gflops = 118.06615059817028
+    sweep = [[2.0, 16.0, 29.51267162144333], [4.0, 16.0, 59.02845833809779], [8.0, 16.0, 118.04528751928318], [8.0, 1.0, 14.734705814675497], [8.0, 2.0, 29.468014083059842], [8.0, 3.0, 44.20957185611583], [8.0, 4.0, 58.88385005641925], [8.0, 5.0, 72.47342809440396], [8.0, 6.0, 88.54934032134842], [8.0, 7.0, 103.30045701742638], [8.0, 8.0, 118.01186645142457], [8.0, 9.0, 118.04799757954007], [8.0, 10.0, 118.06615059817028], [8.0, 11.0, 118.05535031981591], [8.0, 12.0, 118.05493496395486], [8.0, 13.0, 118.05621984107576], [8.0, 14.0, 118.05332986197845], [8.0, 15.0, 118.04642081284794], [8.0, 16.0, 118.04694868714301], [8.0, 17.0, 118.05509700027443], [8.0, 18.0, 118.05958165473322], [8.0, 19.0, 118.05750474984166], [8.0, 20.0, 118.04725140767401], [8.0, 21.0, 118.0415150294538], [8.0, 22.0, 118.0470437578717], [8.0, 23.0, 118.0477511438216], [8.0, 24.0, 118.06186633451732], [8.0, 25.0, 117.9943243556878], [8.0, 26.0, 118.05788132059905], [8.0, 27.0, 118.04504485488127], [8.0, 28.0, 118.04753662346434], [8.0, 29.0, 118.05158407655638], [8.0, 30.0, 118.03998409923206], [8.0, 31.0, 53.15228548618063], [8.0, 32.0, 114.47668208173341]]
+
+        [calibration_after.fma.Float64.peak_gflops_per_caller]
+        1 = 118.05659640493556
+
+    [calibration_after.level_bandwidth.1.L1]
+    copy = 193.64669515410495
+    sum = 180.73406562653048
+    triad = 191.5352175863616
+
+    [calibration_after.level_bandwidth.1.L2]
+    copy = 67.07077763085927
+    sum = 169.62678816118208
+    triad = 116.37051605559986
+
+    [calibration_after.level_bandwidth.1.L3]
+    copy = 40.1987869712123
+    sum = 26.229319662177975
+    triad = 26.216161778934335
+
+    [calibration_after.level_bandwidth.1.memory]
+    copy = 21.67031643198127
+    sum = 16.102907935784003
+    triad = 15.614169493566612
+
+    [calibration_after.level_latency_ns]
+    L1 = 1.3587945210390018
+    L2 = 3.8023053281795907
+    L3 = 18.132672335044347
+    memory = 86.61897721372166
+
+    [[calibration_after.levels]]
+    bytes = 32768
+    name = "L1"
+    shared_by = 2
+    [[calibration_after.levels]]
+    bytes = 1048576
+    name = "L2"
+    shared_by = 2
+    [[calibration_after.levels]]
+    bytes = 11534336
+    name = "L3"
+    shared_by = 16
+
+    [calibration_after.loads.Float32]
+    loads_per_fma = 0.8568731837443648
+    vector_loads_per_second = 6.322960148942104e9
+    width = 16
+
+    [calibration_after.loads.Float64]
+    loads_per_fma = 0.8598905351149345
+    vector_loads_per_second = 6.345247838551318e9
+    width = 8
+
+    [calibration_after.machine_settings]
+    transparent_hugepage = "always"
+    turbo = "off"
+    uncore_khz = "2400000-2400000"
+
+    [calibration_after.split_complex.Float32]
+    chains_needed = 5
+    peak_gflops = 236.1461666358766
+    sweep = [[1.0, 58.94223984302882], [2.0, 117.85901462856921], [3.0, 160.22328042201718], [4.0, 209.95500798568364], [5.0, 234.8419923607624], [6.0, 236.1461666358766], [7.0, 236.1108558360454], [8.0, 236.08932918677795], [9.0, 236.14076547649628], [10.0, 236.08382555222914], [11.0, 236.07789197071045], [12.0, 234.17794543062624], [13.0, 228.5938208945056], [14.0, 229.68949005890386], [15.0, 166.73159484814755], [16.0, 220.28762941419765]]
+    width = 16
+
+    [calibration_after.split_complex.Float64]
+    chains_needed = 5
+    peak_gflops = 118.06081034722382
+    sweep = [[1.0, 29.468324637446965], [2.0, 58.92805843205333], [3.0, 80.02136803094548], [4.0, 104.94877424762763], [5.0, 117.65361776880151], [6.0, 118.04483721224766], [7.0, 118.05688169262353], [8.0, 114.92404883370065], [9.0, 118.03943876016443], [10.0, 118.06081034722382], [11.0, 115.65138866868413], [12.0, 114.28168951723457], [13.0, 114.31618575193215], [14.0, 114.64227656165117], [15.0, 83.12293148893161], [16.0, 109.3722827592726]]
+    width = 8
+
+[calibration_before]
+cache_line = 64
+core_class = "not pinned"
+empty_call_seconds = 2.34e-9
+latency = [[4096.0, 1.3586750985252711], [5793.0, 1.3586915963483732], [8192.0, 1.3586360604664904], [11585.0, 1.3585687792208356], [16384.0, 1.3586761848016893], [23170.0, 1.3593388813090934], [32768.0, 1.3751903911968608], [46341.0, 3.754410632548888], [65536.0, 3.800034801412073], [92682.0, 3.7563380784254807], [131072.0, 3.8027169363839284], [185364.0, 3.8018491756842003], [262144.0, 3.8326188329618924], [370728.0, 4.4979182972627525], [524288.0, 5.572902887517755], [741455.0, 5.4462032068142765], [1.048576e6, 9.793344164651538], [1.48291e6, 17.05736612330268], [2.097152e6, 19.807628631591797], [2.965821e6, 20.300265821791502], [4.194304e6, 19.2117977142334], [5.931642e6, 18.75747995813597], [8.388608e6, 18.949768829345704], [1.1863283e7, 26.396347527104474], [1.6777216e7, 45.60512161254883], [2.3726566e7, 58.20473151402515], [3.3554432e7, 68.06222152709961], [4.7453133e7, 74.6077651374662], [6.7108864e7, 78.13666725158691], [9.4906266e7, 81.25125226750106], [1.34217728e8, 83.85101675987244], [1.89812531e8, 86.05584104901848]]
+power_mode = "governor performance"
+quick = false
+t_min = 5.0e-8
+threads = 1
+
+    [calibration_before.bandwidth.1]
+    copy = [[4096.0, 157.90132137228755], [5793.0, 176.0776026329465], [8192.0, 192.09453471196454], [11585.0, 204.2703386258255], [16384.0, 211.875699671878], [23170.0, 310.4204453818001], [32768.0, 262.3834909716251], [46341.0, 78.92829276333866], [65536.0, 69.26924788607033], [92682.0, 68.77692960135707], [131072.0, 66.91899251191286], [185364.0, 65.52800363617999], [262144.0, 63.53465826466311], [370728.0, 61.033915047744486], [524288.0, 60.19149668975546], [741455.0, 58.811771238201004], [1.048576e6, 57.525565064735574], [1.48291e6, 56.65530679300068], [2.097152e6, 52.615585327914104], [2.965821e6, 27.8304540805315], [4.194304e6, 26.535647178656607], [5.931642e6, 26.468447403414515], [8.388608e6, 26.44471695674515], [1.1863283e7, 26.21244326994887], [1.6777216e7, 24.193801724995712], [2.3726566e7, 24.003828219766525], [3.3554432e7, 23.381934388714605], [4.7453133e7, 22.640992340261484], [6.7108864e7, 22.021620997254058], [9.4906266e7, 21.68141072942058], [1.34217728e8, 21.401666749583182], [1.89812531e8, 21.095622769365708]]
+    sum = [[4096.0, 166.8054298642534], [5793.0, 110.8843236875046], [8192.0, 197.46413822166033], [11585.0, 180.73988913980702], [16384.0, 215.1289475456198], [23170.0, 190.52404505095046], [32768.0, 215.21557686718978], [46341.0, 129.59408970976256], [65536.0, 131.85619738444433], [92682.0, 171.7204870301747], [131072.0, 161.82597026142034], [185364.0, 155.97770064163248], [262144.0, 163.355039725814], [370728.0, 169.8250114521301], [524288.0, 180.3979551710578], [741455.0, 193.41785360254602], [1.048576e6, 147.4790436005626], [1.48291e6, 30.18019741528442], [2.097152e6, 26.222594560800246], [2.965821e6, 26.190533380430946], [4.194304e6, 26.148701387763246], [5.931642e6, 26.11170784103115], [8.388608e6, 26.09233678696846], [1.1863283e7, 25.724086787199624], [1.6777216e7, 21.694011950496343], [2.3726566e7, 19.283191932556743], [3.3554432e7, 17.892614765563053], [4.7453133e7, 17.145626690060745], [6.7108864e7, 16.668077594927812], [9.4906266e7, 16.392992691349647], [1.34217728e8, 16.173293105471853], [1.89812531e8, 15.930645668921262]]
+    triad = [[4096.0, 155.50387596899225], [5793.0, 187.8887590558542], [8192.0, 191.99594936708863], [11585.0, 199.7058383742269], [16384.0, 199.06288005345806], [23170.0, 203.0951645772865], [32768.0, 165.52421052631578], [46341.0, 110.84423173242807], [65536.0, 118.07464248343216], [92682.0, 109.79146919431281], [131072.0, 113.48688432740794], [185364.0, 112.07981859410431], [262144.0, 114.2667829119442], [370728.0, 120.74145070488066], [524288.0, 116.15047188621561], [741455.0, 118.75262272763675], [1.048576e6, 112.94269711331323], [1.48291e6, 30.46946658995644], [2.097152e6, 26.360932688077426], [2.965821e6, 26.192936438544894], [4.194304e6, 26.17160756515933], [5.931642e6, 26.13856255232891], [8.388608e6, 26.115625291865136], [1.1863283e7, 24.975046578457068], [1.6777216e7, 21.337382771066867], [2.3726566e7, 18.815194868325996], [3.3554432e7, 17.38174023448528], [4.7453133e7, 16.629017116076245], [6.7108864e7, 16.038287977171752], [9.4906266e7, 15.644659810393932], [1.34217728e8, 15.386133513143148], [1.89812531e8, 15.148504610811264]]
+
+    [calibration_before.fma.Float32]
+    best_chains = 11
+    best_width = 16
+    chains_needed = 8
+    latency_ns = 1.0857176780700684
+    peak_gflops = 236.12399282220892
+    sweep = [[4.0, 16.0, 59.03354703411002], [8.0, 16.0, 118.05940893649735], [16.0, 16.0, 236.0968044947457], [16.0, 1.0, 29.46910105205286], [16.0, 2.0, 58.93822798528583], [16.0, 3.0, 88.44577117575193], [16.0, 4.0, 117.86315453928356], [16.0, 5.0, 144.95750126902183], [16.0, 6.0, 177.12532414830648], [16.0, 7.0, 206.4922083296794], [16.0, 8.0, 236.09555857721082], [16.0, 9.0, 236.1080396440898], [16.0, 10.0, 236.10862387128668], [16.0, 11.0, 236.12399282220892], [16.0, 12.0, 236.12274661651622], [16.0, 13.0, 236.1128550469174], [16.0, 14.0, 236.11205930523232], [16.0, 15.0, 236.11568503272113], [16.0, 16.0, 236.10926439337436], [16.0, 17.0, 236.1151783829428], [16.0, 18.0, 236.11251728396365], [16.0, 19.0, 236.0921661580137], [16.0, 20.0, 236.06045309925025], [16.0, 21.0, 236.09590385691115], [16.0, 22.0, 236.09159574879774], [16.0, 23.0, 236.10007071513763], [16.0, 24.0, 236.09092028467998], [16.0, 25.0, 236.1015631321749], [16.0, 26.0, 236.1024713661735], [16.0, 27.0, 236.07264898635455], [16.0, 28.0, 236.05313504130402], [16.0, 29.0, 236.10316815311276], [16.0, 30.0, 236.0787224574296], [16.0, 31.0, 106.29648871599275], [16.0, 32.0, 228.93032363265456]]
+
+        [calibration_before.fma.Float32.peak_gflops_per_caller]
+        1 = 236.0720787272775
+
+    [calibration_before.fma.Float64]
+    best_chains = 27
+    best_width = 8
+    chains_needed = 8
+    latency_ns = 1.086197853088379
+    peak_gflops = 118.05522023885963
+    sweep = [[2.0, 16.0, 29.510179887181344], [4.0, 16.0, 59.00510313538608], [8.0, 16.0, 118.04632574371675], [8.0, 1.0, 14.73599354249093], [8.0, 2.0, 29.46738005484336], [8.0, 3.0, 44.21918490604827], [8.0, 4.0, 58.92345352949647], [8.0, 5.0, 72.48344764270671], [8.0, 6.0, 88.54291459301989], [8.0, 7.0, 103.2710485171552], [8.0, 8.0, 118.0369823812179], [8.0, 9.0, 118.03865393680567], [8.0, 10.0, 118.03064173163949], [8.0, 11.0, 118.0470437578717], [8.0, 12.0, 118.04392909849835], [8.0, 13.0, 118.04209915305664], [8.0, 14.0, 118.05021487236952], [8.0, 15.0, 118.0283582667056], [8.0, 16.0, 118.04840224737285], [8.0, 17.0, 118.03204921882006], [8.0, 18.0, 118.03902351507135], [8.0, 19.0, 118.02449177715754], [8.0, 20.0, 118.02109328423174], [8.0, 21.0, 118.04483721224766], [8.0, 22.0, 118.04600551981805], [8.0, 23.0, 118.04048377904888], [8.0, 24.0, 118.04608307900685], [8.0, 25.0, 118.05514264152005], [8.0, 26.0, 118.04812079804957], [8.0, 27.0, 118.05522023885963], [8.0, 28.0, 118.04878254720465], [8.0, 29.0, 118.0534530952871], [8.0, 30.0, 118.0541042610008], [8.0, 31.0, 53.156790384555975], [8.0, 32.0, 114.47082402989835]]
+
+        [calibration_before.fma.Float64.peak_gflops_per_caller]
+        1 = 118.03757018025243
+
+    [calibration_before.level_bandwidth.1.L1]
+    copy = 192.09453471196454
+    sum = 180.73988913980702
+    triad = 191.99594936708863
+
+    [calibration_before.level_bandwidth.1.L2]
+    copy = 66.22349807404643
+    sum = 162.59050499361717
+    triad = 113.87683361967606
+
+    [calibration_before.level_bandwidth.1.L3]
+    copy = 40.2230197042228
+    sum = 26.206563970615598
+    triad = 26.27693456331116
+
+    [calibration_before.level_bandwidth.1.memory]
+    copy = 21.68141072942058
+    sum = 16.392992691349647
+    triad = 15.644659810393932
+
+    [calibration_before.level_latency_ns]
+    L1 = 1.3586750985252711
+    L2 = 3.8022830560340646
+    L3 = 19.509713172912598
+    memory = 81.25125226750106
+
+    [[calibration_before.levels]]
+    bytes = 32768
+    name = "L1"
+    shared_by = 2
+    [[calibration_before.levels]]
+    bytes = 1048576
+    name = "L2"
+    shared_by = 2
+    [[calibration_before.levels]]
+    bytes = 11534336
+    name = "L3"
+    shared_by = 16
+
+    [calibration_before.loads.Float32]
+    loads_per_fma = 0.8594436227294845
+    vector_loads_per_second = 6.3417268688896885e9
+    width = 16
+
+    [calibration_before.loads.Float64]
+    loads_per_fma = 0.8571278175241629
+    vector_loads_per_second = 6.324275829416759e9
+    width = 8
+
+    [calibration_before.machine_settings]
+    transparent_hugepage = "always"
+    turbo = "off"
+    uncore_khz = "2400000-2400000"
+
+    [calibration_before.split_complex.Float32]
+    chains_needed = 5
+    peak_gflops = 236.10960976545115
+    sweep = [[1.0, 58.92826541086719], [2.0, 117.82518176215801], [3.0, 159.5959019434377], [4.0, 208.6478359144004], [5.0, 235.15922852657548], [6.0, 236.0676663958041], [7.0, 236.0975650944093], [8.0, 236.0731343099818], [9.0, 236.10960976545115], [10.0, 236.10043731111713], [11.0, 231.11558051995908], [12.0, 228.62372544143247], [13.0, 228.67638960826542], [14.0, 229.2794612794613], [15.0, 165.7678664940865], [16.0, 218.74920017145587]]
+    width = 16
+
+    [calibration_before.split_complex.Float64]
+    chains_needed = 5
+    peak_gflops = 118.04462957034451
+    sweep = [[1.0, 29.46907517090684], [2.0, 58.92759273503823], [3.0, 80.00381488281157], [4.0, 104.83614135231696], [5.0, 117.46909182567842], [6.0, 118.0083034833482], [7.0, 118.04462957034451], [8.0, 118.04362639817487], [9.0, 118.02988886211622], [10.0, 118.04191277611457], [11.0, 115.69106433889762], [12.0, 111.1406402933339], [13.0, 114.32202803695331], [14.0, 114.62191235195857], [15.0, 82.82347830272394], [16.0, 109.38226578824697]]
+    width = 8
+
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 320
+eltype = "Float64"
+error_ratio = 0.04212550950645825
+evals = 1
+flops = 329728
+footprint_bytes = 786432
+gflops = 2.5124430424114963
+input_index = 5
+kernel = "composed"
+level = "L2"
+m = 16384
+modeled_gbytes = 0.001441792
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.08158120402614184
+prob_terms = 180224
+ring_copies = 0
+roofline_fraction = 0.036855846747821996
+samples = 715
+seconds_median = 0.000131827
+seconds_min = 0.00013123800000000002
+stride = 1
+t_roof = 4.836887615490664e-6
+timed_footprint_bytes = 786432.0
+useful_bytes = 786432
+useful_gbytes_per_second = 5.992410734695743
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 640
+eltype = "ComplexF64"
+error_ratio = 0.03585123115356475
+evals = 1
+flops = 1253376
+footprint_bytes = 1572864
+gflops = 4.624474691086997
+input_index = 13
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.002883584
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.053975683636750656
+prob_terms = 180224
+ring_copies = 0
+roofline_fraction = 0.22144308441005386
+samples = 346
+seconds_median = 0.000272676
+seconds_min = 0.00027103100000000003
+stride = 1
+t_roof = 6.001794061074131e-5
+timed_footprint_bytes = 1.572864e6
+useful_bytes = 1572864
+useful_gbytes_per_second = 5.803262357442506
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 640
+eltype = "ComplexF64"
+error_ratio = 0.016015778277230157
+evals = 1
+flops = 4399104
+footprint_bytes = 4718592
+gflops = 4.057854654938308
+input_index = 16
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.00917504
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.02772471935120195
+prob_terms = 573440
+ring_copies = 0
+roofline_fraction = 0.16608660287670457
+samples = 92
+seconds_median = 0.0010878605000000001
+seconds_min = 0.001084096
+stride = 1
+t_roof = 0.00018005382183222394
+timed_footprint_bytes = 4.718592e6
+useful_bytes = 4718592
+useful_gbytes_per_second = 4.352559182950587
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "compute"
+depth = 520
+eltype = "ComplexF64"
+error_ratio = 0.03502495360948937
+evals = 1
+flops = 274944
+footprint_bytes = 294912
+gflops = 4.305081030298285
+input_index = 12
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.00057344
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.048522614835787646
+prob_terms = 35840
+ring_copies = 0
+roofline_fraction = 0.0364721251354471
+samples = 1465
+seconds_median = 6.409200000000001e-5
+seconds_min = 6.3865e-5
+stride = 1
+t_roof = 2.329292271775329e-6
+timed_footprint_bytes = 294912.0
+useful_bytes = 294912
+useful_gbytes_per_second = 4.617740546465201
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 80
+eltype = "Float64"
+error_ratio = 0.1356831667982478
+evals = 1
+flops = 70144
+footprint_bytes = 147456
+gflops = 2.8116081449414776
+input_index = 3
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.00028672
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.10962051032932998
+prob_terms = 35840
+ring_copies = 0
+roofline_fraction = 0.03635226983744186
+samples = 3680
+seconds_median = 2.5108e-5
+seconds_min = 2.4948000000000002e-5
+stride = 1
+t_roof = 9.069164279044996e-7
+timed_footprint_bytes = 147456.0
+useful_bytes = 147456
+useful_gbytes_per_second = 5.91053391053391
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 320
+eltype = "Float64"
+error_ratio = 0.00744763939064136
+evals = 1
+flops = 1122304
+footprint_bytes = 2359296
+gflops = 2.4650689790745535
+input_index = 7
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.00458752
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.01983378439986205
+prob_terms = 573440
+ring_copies = 0
+roofline_fraction = 0.19773835376263107
+samples = 207
+seconds_median = 0.000460175
+seconds_min = 0.000455283
+stride = 1
+t_roof = 9.002691091611197e-5
+timed_footprint_bytes = 2.359296e6
+useful_bytes = 2359296
+useful_gbytes_per_second = 5.182042817324609
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 320
+eltype = "Float64"
+error_ratio = 0.034289423172855785
+evals = 1
+flops = 1116160
+footprint_bytes = 2359296
+gflops = 2.113691195352061
+input_index = 8
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.00458752
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.04982877504236934
+prob_terms = 573440
+ring_copies = 0
+roofline_fraction = 0.1704854939687233
+samples = 179
+seconds_median = 0.0005320090000000001
+seconds_min = 0.000528062
+stride = 1
+t_roof = 9.002691091611197e-5
+timed_footprint_bytes = 2.359296e6
+useful_bytes = 2359296
+useful_gbytes_per_second = 4.467839003753347
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "compute"
+depth = 160
+eltype = "ComplexF64"
+error_ratio = 0.022561355241173336
+evals = 1
+flops = 276480
+footprint_bytes = 294912
+gflops = 4.4653326227045875
+input_index = 11
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.00057344
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.022250873071619392
+prob_terms = 35840
+ring_copies = 0
+roofline_fraction = 0.03782975721955037
+samples = 1512
+seconds_median = 6.20795e-5
+seconds_min = 6.191700000000001e-5
+stride = 1
+t_roof = 2.3423050777629007e-6
+timed_footprint_bytes = 294912.0
+useful_bytes = 294912
+useful_gbytes_per_second = 4.763021464218227
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 640
+eltype = "ComplexF64"
+error_ratio = 0.03257942697299095
+evals = 1
+flops = 4423680
+footprint_bytes = 4718592
+gflops = 3.591882602549414
+input_index = 15
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.00917504
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.0884412861865385
+prob_terms = 573440
+ring_copies = 0
+roofline_fraction = 0.14619777880897739
+samples = 80
+seconds_median = 0.0012574215
+seconds_min = 0.001231577
+stride = 1
+t_roof = 0.00018005382183222394
+timed_footprint_bytes = 4.718592e6
+useful_bytes = 4718592
+useful_gbytes_per_second = 3.831341442719375
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "bandwidth"
+depth = 80
+eltype = "Float64"
+error_ratio = 0.28725846742465766
+evals = 3
+flops = 20608
+footprint_bytes = 49152
+gflops = 2.465956683020223
+input_index = 1
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 9.0112e-5
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.24223415279777108
+prob_terms = 11264
+ring_copies = 0
+roofline_fraction = 0.03617392317436478
+samples = 3664
+seconds_median = 8.398000000000002e-6
+seconds_min = 8.357e-6
+stride = 1
+t_roof = 3.023054759681665e-7
+timed_footprint_bytes = 49152.0
+useful_bytes = 49152
+useful_gbytes_per_second = 5.881536436520283
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 260
+eltype = "Float64"
+error_ratio = 0.05515597380237401
+evals = 1
+flops = 69760
+footprint_bytes = 147456
+gflops = 2.477976697925547
+input_index = 4
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.00028672
+n = 16
+offset = 0
+policy = "any"
+prob_error_ratio = 0.03836054279881379
+prob_terms = 35840
+ring_copies = 0
+roofline_fraction = 0.032214991045201036
+samples = 3278
+seconds_median = 2.826e-5
+seconds_min = 2.8152e-5
+stride = 1
+t_roof = 9.069164279044996e-7
+timed_footprint_bytes = 147456.0
+useful_bytes = 147456
+useful_gbytes_per_second = 5.237851662404092
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 640
+eltype = "ComplexF64"
+error_ratio = 0.00986009096436274
+evals = 1
+flops = 1247232
+footprint_bytes = 1572864
+gflops = 4.7791976886320695
+input_index = 14
+kernel = "composed"
+level = "L3"
+m = 16384
+modeled_gbytes = 0.002883584
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.018736073796189925
+prob_terms = 180224
+ring_copies = 0
+roofline_fraction = 0.22997934870442044
+samples = 360
+seconds_median = 0.0002617785
+seconds_min = 0.00026097100000000003
+stride = 1
+t_roof = 6.001794061074131e-5
+timed_footprint_bytes = 1.572864e6
+useful_bytes = 1572864
+useful_gbytes_per_second = 6.026968513742905
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "compute"
+depth = 520
+eltype = "ComplexF64"
+error_ratio = 0.0870697445017962
+evals = 1
+flops = 77952
+footprint_bytes = 98304
+gflops = 4.916556291390729
+input_index = 10
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.000180224
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.11881336093897771
+prob_terms = 11264
+ring_copies = 0
+roofline_fraction = 0.04165246949664221
+samples = 5642
+seconds_median = 1.613e-5
+seconds_min = 1.5855e-5
+stride = 1
+t_roof = 6.603999038692623e-7
+timed_footprint_bytes = 98304.0
+useful_bytes = 98304
+useful_gbytes_per_second = 6.200189214758751
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 260
+eltype = "Float64"
+error_ratio = 0.15470289198509238
+evals = 3
+flops = 20512
+footprint_bytes = 49152
+gflops = 2.4676584994185347
+input_index = 2
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 9.0112e-5
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.11291796953634847
+prob_terms = 11264
+ring_copies = 0
+roofline_fraction = 0.036368305245398386
+samples = 3688
+seconds_median = 8.336333333333334e-6
+seconds_min = 8.312333333333333e-6
+stride = 1
+t_roof = 3.023054759681665e-7
+timed_footprint_bytes = 49152.0
+useful_bytes = 49152
+useful_gbytes_per_second = 5.9131411156113405
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 64
+class = "compute"
+depth = 160
+eltype = "ComplexF64"
+error_ratio = 0.06531324950896411
+evals = 1
+flops = 78336
+footprint_bytes = 98304
+gflops = 4.883790523690772
+input_index = 9
+kernel = "composed"
+level = "L2"
+m = 1024
+modeled_gbytes = 0.000180224
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.06444282400009081
+prob_terms = 11264
+ring_copies = 0
+roofline_fraction = 0.04137488188068299
+samples = 5630
+seconds_median = 1.6194e-5
+seconds_min = 1.6040000000000002e-5
+stride = 1
+t_roof = 6.636531053661552e-7
+timed_footprint_bytes = 98304.0
+useful_bytes = 98304
+useful_gbytes_per_second = 6.128678304239401
+[[rows]]
+algorithm = ""
+allocated = false
+alpha = "1.0"
+bandwidth_kind = "sum"
+batch = 1
+beta = "0.0"
+bound_justified = true
+cache = "warm"
+check_flag = "ok"
+check_passed = true
+checked_results = 1
+chunk = 256
+class = "bandwidth"
+depth = 320
+eltype = "Float64"
+error_ratio = 0.12739633330039915
+evals = 1
+flops = 328192
+footprint_bytes = 786432
+gflops = 2.4856251325396106
+input_index = 6
+kernel = "composed"
+level = "L2"
+m = 16384
+modeled_gbytes = 0.001441792
+n = 4
+offset = 0
+policy = "any"
+prob_error_ratio = 0.17626646313550065
+prob_terms = 180224
+ring_copies = 0
+roofline_fraction = 0.03663309715146372
+samples = 709
+seconds_median = 0.00013221
+seconds_min = 0.000132036
+stride = 1
+t_roof = 4.836887615490664e-6
+timed_footprint_bytes = 786432.0
+useful_bytes = 786432
+useful_gbytes_per_second = 5.956193765336726
+
+[settings]
+check_bounds = "default"
+cpu_target = "native"
+opt_level = 2
+threads = 1
