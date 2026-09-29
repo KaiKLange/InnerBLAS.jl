@@ -163,7 +163,8 @@ Matching empty inputs give 0.
 """
 function error_ratio(computed, exact, bound)
     axes(computed) == axes(exact) == axes(bound) ||
-        throw(DimensionMismatch("computed values, reference values and bounds must have matching axes"))
+        throw(DimensionMismatch("computed values, reference values and bounds must " *
+                                "have matching axes"))
     worst = 0.0
     for (c, e, b) in zip(computed, exact, bound)
         err = abs(to_reference(c) - e)
@@ -180,7 +181,9 @@ error_ratio(computed::Number, exact::Number, bound::Number) =
 
 `Σᵢ |xᵢ| |yᵢ|` in the reference precision, the `S` of an inner product.
 """
-abs_dot(x::AbstractVector, y::AbstractVector) = sum(abs.(to_reference(x)) .* abs.(to_reference(y)); init=zero(real(reference_type(eltype(x)))))
+abs_dot(x::AbstractVector, y::AbstractVector) =
+    sum(abs.(to_reference(x)) .* abs.(to_reference(y));
+        init=zero(real(reference_type(eltype(x)))))
 
 """
     abs_matvec(opA, x) -> Vector
@@ -188,7 +191,8 @@ abs_dot(x::AbstractVector, y::AbstractVector) = sum(abs.(to_reference(x)) .* abs
 `|op(A)| |x|` in the reference precision, where `opA` is the matrix as used,
 for example `transpose(A)`.
 """
-abs_matvec(opA::AbstractMatrix, x::AbstractVector) = abs.(to_reference(opA)) * abs.(to_reference(x))
+abs_matvec(opA::AbstractMatrix, x::AbstractVector) =
+    abs.(to_reference(opA)) * abs.(to_reference(x))
 
 # Report of the largest error ratios.
 
@@ -399,7 +403,8 @@ struct GuardedBuffer
     len::Int
 end
 function GuardedBuffer(len::Integer; offset::Integer=0, guard::Integer=256)
-    0 <= offset < GUARD_ALIGN || throw(ArgumentError("offset must be in 0:$(GUARD_ALIGN - 1)"))
+    0 <= offset < GUARD_ALIGN ||
+        throw(ArgumentError("offset must be in 0:$(GUARD_ALIGN - 1)"))
     storage = fill(GUARD_BYTE, GUARD_ALIGN + guard + offset + len + guard)
     base = UInt(pointer(storage)) + guard
     shift = Int((-base) & UInt(GUARD_ALIGN - 1))
@@ -484,7 +489,8 @@ task failures.
 With one Julia thread, tasks can interleave but cannot execute in parallel.
 """
 function concurrent_results_match(call, make_output, inputs::Tuple;
-                                  ntasks::Integer=2 * Threads.nthreads(), repeats::Integer=10)
+                                  ntasks::Integer=2 * Threads.nthreads(),
+                                  repeats::Integer=10)
     before = deepcopy(inputs)
     alone = deepcopy(call(make_output()))
     tasks = @sync map(1:ntasks) do _

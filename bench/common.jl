@@ -60,8 +60,8 @@ function git_state(root::AbstractString=REPO_ROOT; exclude=GENERATED_DIRS)
     diff_hash = ""
     if dirty
         changes = IOBuffer()
-        write(changes, git("diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--",
-                           spec...), '\0')
+        write(changes, git("diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD",
+                           "--", spec...), '\0')
         paths = sort!(split(git("ls-files", "--others", "--exclude-standard", "-z", "--",
                                 spec...), '\0'; keepempty=false))
         for path in paths
@@ -196,7 +196,8 @@ function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{S
     values = String[]
     for a in args
         if startswith(a, "--")
-            key, value = occursin('=', a) ? split(a[3:end], '='; limit=2) : (a[3:end], nothing)
+            key, value = occursin('=', a) ? split(a[3:end], '='; limit=2) :
+                         (a[3:end], nothing)
             haskey(defaults, key) || error("unknown option --$key; known: " *
                                            join(sort!(collect(keys(defaults))), ", "))
             d = defaults[key]
@@ -244,8 +245,9 @@ function cache_levels()
         per_l2 = sysctl_int("hw.perflevel0.cpusperl2")
         l1 === nothing || push!(levels, Dict{String,Any}("name" => "L1", "bytes" => l1,
                                                           "shared_by" => 1))
-        l2 === nothing || push!(levels, Dict{String,Any}("name" => "L2", "bytes" => l2,
-                                                          "shared_by" => something(per_l2, 1)))
+        l2 === nothing ||
+            push!(levels, Dict{String,Any}("name" => "L2", "bytes" => l2,
+                                           "shared_by" => something(per_l2, 1)))
     elseif Sys.islinux()
         root = "/sys/devices/system/cpu/cpu0/cache"
         isdir(root) || return levels
@@ -288,7 +290,8 @@ end
 
 # "48K", "1280K", "30M" or a plain number of bytes.
 function parse_size(s::AbstractString)
-    factor = endswith(s, "K") ? 1024 : endswith(s, "M") ? 1024^2 : endswith(s, "G") ? 1024^3 : 1
+    factor = endswith(s, "K") ? 1024 : endswith(s, "M") ? 1024^2 :
+             endswith(s, "G") ? 1024^3 : 1
     digits = factor == 1 ? s : s[1:end-1]
     return parse(Int, digits) * factor
 end
@@ -366,8 +369,10 @@ function machine_settings()
     end
     m = match(r"\[(\w+)\]", setting("/sys/kernel/mm/transparent_hugepage/enabled"))
     return Dict{String,Any}("turbo" => turbo,
-                            "uncore_khz" => isempty(uncore) ? "unknown" : join(uncore, ", "),
-                            "transparent_hugepage" => m === nothing ? "unknown" : m.captures[1])
+                            "uncore_khz" =>
+                                isempty(uncore) ? "unknown" : join(uncore, ", "),
+                            "transparent_hugepage" =>
+                                m === nothing ? "unknown" : m.captures[1])
 end
 
 """

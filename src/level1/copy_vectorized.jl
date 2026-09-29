@@ -16,9 +16,11 @@
 # kernels are limited by loads and stores, so a longer unroll only lengthens
 # the tail.
 
-default_algorithm(::typeof(copy!), y::AbstractVector{T}, x::AbstractVector{T}) where {T<:BlasFloat} =
+default_algorithm(::typeof(copy!), y::AbstractVector{T},
+                  x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
-default_algorithm(::typeof(swap!), x::AbstractVector{T}, y::AbstractVector{T}) where {T<:BlasFloat} =
+default_algorithm(::typeof(swap!), x::AbstractVector{T},
+                  y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 default_algorithm(::typeof(fill!), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()

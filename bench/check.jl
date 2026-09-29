@@ -54,7 +54,8 @@ function bounds(::Type{T}, D::Integer, K, μ::Real, λ::Real) where {T}
     Du = D * u
     γ = Du < 1 ? Du / (1 - Du) : R(NaN)
     γp = R(gamma_prob(D, Float64(u), λ))
-    return (S -> K * γ * S + (1 + γ) / 2 * R(μ) * η, S -> K * γp * S + (1 + γp) / 2 * R(μ) * η)
+    return (S -> K * γ * S + (1 + γ) / 2 * R(μ) * η,
+            S -> K * γp * S + (1 + γp) / 2 * R(μ) * η)
 end
 
 complex_factor(::Type{T}, α, β) where {T} =
@@ -184,7 +185,8 @@ function check_results(b::Backend, c::Case{AsumKernel,T}, ops, results::Abstract
     end
     bound, pbound = bounds(T, D, 1, μ, λ)
     errs = [abs(R(r) - exact) for r in results]
-    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(exact)), errs),
+    return finish(D, justified, eps(real(T)) / 2,
+                  maximum(e -> ratio(e, bound(exact)), errs),
                   maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
                   length(results))
 end
@@ -261,7 +263,8 @@ function check_results(b::Backend, c::Case{Nrm2Kernel,T}, ops, results::Abstract
     exact = sqrt(sumsq)
     bound, pbound = bounds(T, D, 1, μ, λ)
     errs = [abs(R(r) - exact) for r in results]
-    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(exact)), errs),
+    return finish(D, justified, eps(real(T)) / 2,
+                  maximum(e -> ratio(e, bound(exact)), errs),
                   maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
                   length(results))
 end
@@ -280,7 +283,8 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
         s = zero(R)
         S = zero(real(R))
         for j in 1:c.n
-            a = InnerBLAS.op_conj(flag, R(c.kernel.trans == 'N' ? ops.A[i, j] : ops.A[j, i]))
+            a = InnerBLAS.op_conj(flag,
+                                  R(c.kernel.trans == 'N' ? ops.A[i, j] : ops.A[j, i]))
             v = R(ops.x[j])
             s = InnerBLAS.fma_dot(s, a, v)
             S += abs(a) * abs(v)

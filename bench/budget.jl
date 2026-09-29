@@ -24,7 +24,8 @@ const ELTYPE_NAMES = ("Float32", "Float64", "ComplexF32", "ComplexF64")
 # The first calls: a name and the call on the operands of `SETUP`.
 const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"),
                ("dot", "InnerBLAS.dot(x, y)"), ("axpy!", "InnerBLAS.axpy!(α, x, y)"),
-               ("axpby!", "InnerBLAS.axpby!(α, x, β, y)"), ("scal!", "InnerBLAS.scal!(α, x)"),
+               ("axpby!", "InnerBLAS.axpby!(α, x, β, y)"),
+               ("scal!", "InnerBLAS.scal!(α, x)"),
                ("copy!", "InnerBLAS.copy!(y, x)"), ("swap!", "InnerBLAS.swap!(x, y)"),
                ("fill!", "InnerBLAS.fill!(x, α)"), ("asum", "InnerBLAS.asum(x)"),
                ("iamax", "InnerBLAS.iamax(x)"), ("nrm2", "InnerBLAS.nrm2(x)"),
@@ -66,7 +67,8 @@ function main(args)
     rows = Dict{String,Any}[]
     mktempdir() do depot
         precompile = parse(Float64, run_fresh(
-            "t = @elapsed Base.compilecache(Base.identify_package(\"InnerBLAS\")); print(t)",
+            "t = @elapsed Base.compilecache(Base.identify_package(\"InnerBLAS\")); " *
+            "print(t)",
             depot))
         push!(rows, Dict{String,Any}("quantity" => "precompile", "seconds" => precompile))
         println("precompile: $(round(precompile; digits=2)) s")
@@ -76,7 +78,8 @@ function main(args)
             println("image $ext: $bytes bytes")
         end
         loads = [parse(Float64, run_fresh(
-                     "using LinearAlgebra; t = @elapsed (@eval using InnerBLAS); print(t)", depot))
+                     "using LinearAlgebra; t = @elapsed (@eval using InnerBLAS); print(t)",
+                     depot))
                  for _ in 1:repeats]
         push!(rows, Dict{String,Any}("quantity" => "load", "seconds_min" => minimum(loads),
                                      "seconds_all" => loads))
@@ -88,8 +91,8 @@ function main(args)
             push!(rows, Dict{String,Any}("quantity" => "first_call", "kernel" => name,
                                          "eltype" => T, "seconds_first" => t1,
                                          "seconds_second" => t2))
-            println(rpad("first call $name, $T:", 40), round(1e3 * t1; digits=2), " ms, then ",
-                    round(1e6 * t2; digits=2), " µs")
+            println(rpad("first call $name, $T:", 40), round(1e3 * t1; digits=2),
+                    " ms, then ", round(1e6 * t2; digits=2), " µs")
         end
         # Retained method specializations after the calls for all element
         # types. This includes inferred instances without emitted native code.
@@ -105,7 +108,8 @@ function main(args)
         println("method specializations retained after the calls: $n")
     end
     header = record_header(; suite="budget", backend="innerblas",
-                           backend_version=string(pkgversion_innerblas()), backend_config="",
+                           backend_version=string(pkgversion_innerblas()),
+                           backend_config="",
                            callers=1, t_min=0.0, input_seed=0, order_seed=0,
                            extra=Dict{String,Any}("power_mode" => power_mode(),
                                                   "repeats" => repeats))
@@ -116,6 +120,7 @@ function main(args)
 end
 
 # The version in the package's Project.toml, read without loading InnerBLAS.
-pkgversion_innerblas() = VersionNumber(TOML.parsefile(joinpath(REPO_ROOT, "Project.toml"))["version"])
+pkgversion_innerblas() =
+    VersionNumber(TOML.parsefile(joinpath(REPO_ROOT, "Project.toml"))["version"])
 
 main(ARGS)

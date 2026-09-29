@@ -9,7 +9,8 @@
 
 function cases(; quick::Bool=false, eltypes=[Float64])
     square = quick ? [1, 7, 64] : [collect(1:64); [2^k for k in 7:12]]
-    tall = quick ? [(1024, 4)] : [(2^k, n) for k in (10, 14, 18) for n in (1, 2, 4, 8, 16, 32)]
+    tall = quick ? [(1024, 4)] :
+           [(2^k, n) for k in (10, 14, 18) for n in (1, 2, 4, 8, 16, 32)]
     list = Case[]
     for T in eltypes
         flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')

@@ -81,7 +81,8 @@ Another NaN or an infinite input gives NaN in the results. Unlike `drotg`,
 [`Reference`](@ref).
 """
 function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
-    alg isa Reference || throw(ArgumentError("rotg: only the Reference algorithm is supported"))
+    alg isa Reference ||
+        throw(ArgumentError("rotg: only the Reference algorithm is supported"))
     T = float(promote_type(typeof(a), typeof(b)))
     return rotg_kernel(alg, convert(T, a), convert(T, b))
 end

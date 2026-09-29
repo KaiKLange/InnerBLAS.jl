@@ -2,7 +2,8 @@
     const IB = InnerBLAS
     for (c, T, flag) in (('N', Float64, IB.NoTrans()), ('n', ComplexF64, IB.NoTrans()),
                          ('T', Float64, IB.Trans()), ('t', ComplexF32, IB.Trans()),
-                         ('C', ComplexF64, IB.ConjTrans()), ('c', ComplexF64, IB.ConjTrans()),
+                         ('C', ComplexF64, IB.ConjTrans()),
+                         ('c', ComplexF64, IB.ConjTrans()),
                          ('C', Float64, IB.Trans()), ('C', BigFloat, IB.Trans()))
         @test IB.op_flag(c, T) === flag
     end

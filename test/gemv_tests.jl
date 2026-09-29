@@ -212,7 +212,8 @@ end
     # rounds to 1e8 and the sum would be 0.
     y = IB.gemv!('N', 1.0, Float32[1e8 1 -1e8], ones(Float32, 3), 0.0, zeros(1))
     @test y == [1.0]
-    y = IB.gemv!('T', 1.0, Float32[1e8; 1; -1e8;;], ones(Float32, 3), 0.0, zeros(ComplexF64, 1))
+    y = IB.gemv!('T', 1.0, Float32[1e8; 1; -1e8;;], ones(Float32, 3), 0.0,
+                 zeros(ComplexF64, 1))
     @test y == [1.0 + 0.0im]
     @test IB.accumulator_type(Float32, Float32, Float64) === Float64
     @test IB.accumulator_type(Float32, Float32, ComplexF64) === Float64

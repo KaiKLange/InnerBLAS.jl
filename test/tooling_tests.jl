@@ -87,7 +87,8 @@ end
     # The command line inspects the function that holds each kernel's loops,
     # for every public kernel except the scalar rotg.
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
-                                 !(n in (:default_algorithm, :rounding_depth, :underflow_weight)),
+                                 !(n in (:default_algorithm, :rounding_depth,
+                                         :underflow_weight)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     for kernel in KERNELS, T in (Float32, ComplexF64)

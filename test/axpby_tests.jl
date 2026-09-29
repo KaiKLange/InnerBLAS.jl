@@ -71,7 +71,8 @@ end
     @test bits_equal(y, [2.5 + 1.0im, complex(Inf, 0.25)])
 end
 
-@testitem "axpby!: quick paths and exceptional values" setup = [TestUtils, AxpbyScalars] begin
+@testitem "axpby!: quick paths and exceptional values" setup = [TestUtils,
+                                                                AxpbyScalars] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(82)
@@ -117,7 +118,8 @@ end
     @test_throws ArgumentError IB.axpby!(1.0, complex.(x), 1.0, randn(4))
     v = view(randn(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.axpby!(1.0, v, 1.0, v)
-    @test_throws ArgumentError IB.axpby!(1.0, Float32.(x), 2.0, randn(4), IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.axpby!(1.0, Float32.(x), 2.0, randn(4),
+                                         IB.Vectorized{2,1}())
     for T in (Float64, ComplexF32)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))
@@ -137,5 +139,6 @@ end
     @test IB.underflow_weight(IB.axpby!, alg, Float32, 3.0, 2.0, 5) == 2
     @test IB.underflow_weight(IB.axpby!, alg, ComplexF32, 3.0, 2.0, 5) >= 2 * sqrt(big(2))
     @test IB.underflow_weight(IB.axpby!, alg, ComplexF32, 3.0im, 2.0, 5) >= 3 * sqrt(big(2))
-    @test IB.underflow_weight(IB.axpby!, alg, ComplexF32, 3.0im, 2.0im, 5) >= 4 * sqrt(big(2))
+    @test IB.underflow_weight(IB.axpby!, alg, ComplexF32, 3.0im, 2.0im, 5) >=
+          4 * sqrt(big(2))
 end

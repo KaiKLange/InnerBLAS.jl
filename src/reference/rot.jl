@@ -35,7 +35,8 @@ function rot_kernel!(::Reference, ::Layout, c::Real, s::Number, x::AbstractVecto
     return nothing
 end
 
-function rounding_depth(::typeof(rot!), ::Reference, ::Type{T}, n::Integer) where {T<:Number}
+function rounding_depth(::typeof(rot!), ::Reference, ::Type{T},
+                        n::Integer) where {T<:Number}
     check_dims(n)
     n == 0 && return 0
     return T <: Complex ? 3 : 2

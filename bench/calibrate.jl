@@ -23,8 +23,9 @@ function main(args)
                            backend_config="", callers=maximum(callers), t_min=cal["t_min"],
                            input_seed=0, order_seed=0, calibration_before=cal,
                            extra=Dict{String,Any}("quick" => opts["quick"]))
-    path = write_record(record_path("calibration", "none", maximum(callers), header["run_id"];
-                                    dir=opts["out"]), header, Dict{String,Any}[])
+    path = write_record(record_path("calibration", "none", maximum(callers),
+                                    header["run_id"]; dir=opts["out"]),
+                        header, Dict{String,Any}[])
     for T in ("Float64", "Float32")
         f = cal["fma"][T]
         println("$T: peak $(round(f["peak_gflops"]; digits=1)) GFLOP/s at W = ",
@@ -38,14 +39,20 @@ function main(args)
                 "$(sc["chains_needed"]) chains needed; ",
                 "$(round(ld["loads_per_fma"]; digits=2)) vector loads per FMA slot")
     end
-    println("load latency: ", join(["$l $(round(v; digits=1)) ns"
-                                    for (l, v) in sort!(collect(cal["level_latency_ns"]); by=first)], ", "))
-    for c in callers, (level, kinds) in sort!(collect(cal["level_bandwidth"][string(c)]); by=first)
+    println("load latency: ",
+            join(["$l $(round(v; digits=1)) ns"
+                  for (l, v) in sort!(collect(cal["level_latency_ns"]); by=first)], ", "))
+    for c in callers,
+        (level, kinds) in sort!(collect(cal["level_bandwidth"][string(c)]); by=first)
         println("$c caller(s), $level: ",
-                join(["$k $(round(v; digits=1)) GB/s" for (k, v) in sort!(collect(kinds); by=first)], ", "))
+                join(["$k $(round(v; digits=1)) GB/s"
+                      for (k, v) in sort!(collect(kinds); by=first)], ", "))
     end
-    println("t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, power mode $(cal["power_mode"])")
-    println("settings: ", join(["$k $v" for (k, v) in sort!(collect(cal["machine_settings"]); by=first)], ", "))
+    println(
+        "t_min $(round(1e9 * cal["t_min"]; digits=1)) ns, power mode $(cal["power_mode"])")
+    println("settings: ",
+            join(["$k $v" for (k, v) in sort!(collect(cal["machine_settings"]); by=first)],
+                 ", "))
     println("record: ", path)
     return path
 end

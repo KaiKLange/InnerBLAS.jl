@@ -27,12 +27,14 @@ end
 export params
 end
 
-@testitem "Vectorized: axpy! equals the reference bit for bit" setup = [TestUtils,
-                                                                        VectorizedCases] begin
+@testitem "Vectorized: axpy! equals the reference bit for bit" setup = [
+    TestUtils, VectorizedCases,
+] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(90)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.axpy!, 2),), T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, U) in params(((IB.axpy!, 2),), T)
         alg = IB.Vectorized{W,U}()
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], α in scalars
@@ -51,8 +53,8 @@ end
     end
 end
 
-@testitem "Vectorized: copy!, swap!, fill!, scal!, axpby! equal the reference bit for bit" setup = [TestUtils,
-                                                                                    VectorizedCases] begin
+@testitem "Vectorized: copy!, swap!, fill!, scal!, axpby! equal the reference \
+           bit for bit" setup = [TestUtils, VectorizedCases] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(92)
@@ -85,7 +87,8 @@ end
                 for α in scalars, β in (scalars..., zero(T))
                     copyto!(yv, y)
                     IB.axpby!(α, xv, β, yv, alg)
-                    @test bits_equal(collect(yv), IB.axpby!(α, x, β, copy(y), IB.Reference());
+                    @test bits_equal(collect(yv),
+                                     IB.axpby!(α, x, β, copy(y), IB.Reference());
                                      nan_bits=false)
                 end
             end
@@ -99,7 +102,8 @@ end
     assert_fp_environment()
     rng = Xoshiro(91)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.dotc, 2),), T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, U) in params(((IB.dotc, 2),), T)
         alg = IB.Vectorized{W,U}()
         # The size 2 U W + W + 1 of the order check below lies beyond 3 U W
         # for W = 2 and U = 1.
@@ -114,9 +118,11 @@ end
                 D = IB.rounding_depth(f, alg, T, n)
                 μ = IB.underflow_weight(f, alg, T, n)
                 bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
-                @test record!(worst, (nameof(f), T, W, U), error_ratio(computed, exact, bound)) <= 1
+                @test record!(worst, (nameof(f), T, W, U),
+                              error_ratio(computed, exact, bound)) <= 1
                 # Every layout gives the same bits, as does a repeated call.
-                for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
+                for ((_, xv), (_, yv)) in zip(vector_variants(x),
+                                              reverse(vector_variants(y)))
                     @test bits_equal(f(xv, yv, alg), computed)
                 end
                 @test bits_equal(f(x, y, alg), computed)
@@ -134,7 +140,8 @@ end
                     accs[1][k] = fma(x[j], y[j], accs[1][k])
                 end
                 tree(v) = length(v) == 1 ? v[1] :
-                          tree(v[1:cld(length(v), 2)]) + tree(v[(cld(length(v), 2) + 1):end])
+                          tree(v[1:cld(length(v), 2)]) +
+                          tree(v[(cld(length(v), 2) + 1):end])
                 lanes = tree(accs)
                 # The lane tree of hsum: halves added lane by lane.
                 halves(v) = length(v) == 1 ? v[1] :
@@ -148,8 +155,9 @@ end
     report(worst, "Vectorized dot")
 end
 
-@testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [TestUtils,
-                                                                                VectorizedCases] begin
+@testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [
+    TestUtils, VectorizedCases,
+] begin
     using Random
     const IB = InnerBLAS
     assert_fp_environment()
@@ -186,12 +194,14 @@ end
     report(worst, "Vectorized asum")
 end
 
-@testitem "Vectorized: rot! equals the reference bit for bit" setup = [TestUtils,
-                                                                       VectorizedCases] begin
+@testitem "Vectorized: rot! equals the reference bit for bit" setup = [
+    TestUtils, VectorizedCases,
+] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(94)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.rot!, 2),), T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, U) in params(((IB.rot!, 2),), T)
         alg = IB.Vectorized{W,U}()
         sines = T <: Complex ? (real(T)(0.8), T(0.48 - 0.64im)) : (T(0.8),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], s in sines
@@ -209,14 +219,16 @@ end
     end
 end
 
-@testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [TestUtils,
-                                                                       VectorizedCases] begin
+@testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [
+    TestUtils, VectorizedCases,
+] begin
     using Random
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(95)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(((IB.nrm2, 1),), T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, U) in params(((IB.nrm2, 1),), T)
         alg = IB.Vectorized{W,U}()
         R = real(T)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 3000)]
@@ -224,7 +236,9 @@ end
             # Some vectors hold components of every magnitude class, which take
             # the lane-wise path: large, small, subnormal and medium.
             if n >= 8 && isodd(n)
-                for (p, v) in zip(rand(rng, 1:n, 4), (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)), R(3)))
+                for (p, v) in zip(rand(rng, 1:n, 4),
+                                  (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)),
+                                   R(3)))
                     x[p] = T(v)
                 end
             end
@@ -241,7 +255,8 @@ end
         # Uniform vectors of each magnitude class, long enough to use the
         # vectors, and a norm near the overflow threshold.
         n = 5 * U * W + 3
-        for v in (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)), sqrt(floatmin(R)), one(R))
+        for v in (floatmax(R) / 2^8, floatmin(R), nextfloat(zero(R)), sqrt(floatmin(R)),
+                  one(R))
             x = fill(T(v), n)
             exact = IB.nrm2(to_reference(x))
             D = IB.rounding_depth(IB.nrm2, alg, T, n)
@@ -294,10 +309,13 @@ end
     @test_throws ArgumentError IB.Vectorized{3,1}()
     @test_throws ArgumentError IB.Vectorized{4,0}()
     @test_throws ArgumentError IB.dotc(big.(ones(2)), big.(ones(2)), IB.Vectorized{2,1}())
-    @test_throws ArgumentError IB.axpy!(1.0, ones(Float32, 2), ones(2), IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.axpy!(1.0, ones(Float32, 2), ones(2),
+                                        IB.Vectorized{2,1}())
 end
 
-@testitem "Vectorized: default kernels vectorize and allocate nothing" setup = [TestUtils] begin
+@testitem "Vectorized: default kernels vectorize and allocate nothing" setup = [
+    TestUtils,
+] begin
     using LinearAlgebra
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
@@ -338,7 +356,8 @@ end
     mktempdir() do dir
         for T in (Float64, ComplexF64)
             flag = T <: Complex ? IB.ConjTrans : IB.Trans
-            W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+            W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1),
+                                               zeros(T, 1))).parameters
             # Every kernel takes the length as its last argument.
             loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
                                            Vector{T}, Int); name="dot", outdir=dir)
@@ -351,8 +370,8 @@ end
             for (f, g, extra) in ((IB.asum, IB.vasum, ()), (IB.iamax, IB.viamax, (Int,)))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
                 name = string(nameof(f))
-                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int, extra...);
-                                     name, outdir=dir)
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int,
+                                         extra...); name, outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
             # The main loop of nrm2 is the loop of groups of medium lanes. The
@@ -370,8 +389,9 @@ end
             end
             alg_rot = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
             for s in (real(T)(0.5), T(0.5))
-                loops = inspect_code(IB.rot_kernel!, (typeof(alg_rot), IB.UnitStride, real(T),
-                                                      typeof(s), Vector{T}, Vector{T}, Int);
+                loops = inspect_code(IB.rot_kernel!,
+                                     (typeof(alg_rot), IB.UnitStride, real(T), typeof(s),
+                                      Vector{T}, Vector{T}, Int);
                                      name="rot", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "rot", dir)
             end
@@ -388,14 +408,15 @@ end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))
-                loops = inspect_code(IB.scal_kernel!, (typeof(alg), IB.UnitStride, typeof(α),
-                                                       Vector{T}, Int); name="scal", outdir=dir)
+                loops = inspect_code(IB.scal_kernel!,
+                                     (typeof(alg), IB.UnitStride, typeof(α), Vector{T},
+                                      Int); name="scal", outdir=dir)
                 @test main_loop_ok(loops, :vector_store, "scal", dir)
                 for β in (real(T)(0.5), T(0.5))
                     loops = inspect_code(IB.axpby_kernel!,
                                          (typeof(alg_axpby), IB.UnitStride, typeof(α),
-                                          Vector{T}, typeof(β), Vector{T}, Int); name="axpby",
-                                         outdir=dir)
+                                          Vector{T}, typeof(β), Vector{T}, Int);
+                                         name="axpby", outdir=dir)
                     @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end
             end

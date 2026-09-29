@@ -19,7 +19,8 @@
                 D = IB.rounding_depth(IB.asum, alg, T, n)
                 μ = IB.underflow_weight(IB.asum, alg, T, n)
                 bound = product_bound(exact, D, 1, μ, T)
-                @test record!(worst, (T, nameof(typeof(alg))), error_ratio(s, exact, bound)) <= 1
+                @test record!(worst, (T, nameof(typeof(alg))),
+                              error_ratio(s, exact, bound)) <= 1
             end
             # OpenBLAS adds the m nonnegative terms in an unknown order, so each
             # passes through at most m - 1 additions: D' = m, and the bound is

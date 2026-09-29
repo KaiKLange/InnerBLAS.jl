@@ -166,8 +166,10 @@ function split_calibration(::Type{T}, W::Integer; chains=1:16,
     end
     peak = maximum(values(rates))
     return Dict{String,Any}("width" => W, "peak_gflops" => peak / 1e9,
-                            "chains_needed" => minimum(K for (K, r) in rates if r >= 0.95peak),
-                            "sweep" => [[K, rates[K] / 1e9] for K in sort!(collect(keys(rates)))])
+                            "chains_needed" =>
+                                minimum(K for (K, r) in rates if r >= 0.95peak),
+                            "sweep" => [[K, rates[K] / 1e9]
+                                        for K in sort!(collect(keys(rates)))])
 end
 
 """
@@ -353,7 +355,8 @@ function stream_update(a::Vector{Float64}, b::Vector{Float64}, n::Int)
         i = 0
         while i + 32 <= n
             for k in 0:8:24
-                vstore(fma(h, vload(V, pb + 8(i + k)), vload(V, pa + 8(i + k))), pa + 8(i + k))
+                vstore(fma(h, vload(V, pb + 8(i + k)), vload(V, pa + 8(i + k))),
+                       pa + 8(i + k))
             end
             i += 32
         end
@@ -510,10 +513,12 @@ once, each on its own buffers from `buffers`. Each entry is a pair
 `[bytes, GB/s]`.
 """
 function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
-                         buffers::CalibrationBuffers=CalibrationBuffers(callers, maximum(sizes)))
+                         buffers::CalibrationBuffers=CalibrationBuffers(callers,
+                                                                        maximum(sizes)))
     (length(buffers.storage) >= callers && buffers.max_bytes >= maximum(sizes)) ||
-        throw(ArgumentError("the calibration buffers are too small for $callers callers and " *
-                            "$(maximum(sizes)) bytes"))
+        throw(ArgumentError(
+            "the calibration buffers are too small for $callers callers and " *
+            "$(maximum(sizes)) bytes"))
     result = Dict{String,Any}()
     for kind in STREAM_KINDS
         rates = zeros(length(sizes), callers)
@@ -535,7 +540,8 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
                 rethrow()
             end
         end
-        result[kind] = [[bytes, minimum(rates[i, :]) / 1e9] for (i, bytes) in enumerate(sizes)]
+        result[kind] = [[bytes, minimum(rates[i, :]) / 1e9]
+                        for (i, bytes) in enumerate(sizes)]
     end
     return result
 end
@@ -646,8 +652,8 @@ timed for at least 20 ms: with 2 ms, two sweeps in a row on an idle machine
 differed by up to 16% in the L2 bandwidth.
 """
 function calibrate(; callers=[1], quick::Bool=false,
-                   buffers::CalibrationBuffers=calibration_buffers(; callers=maximum(callers),
-                                                                    quick))
+                   buffers::CalibrationBuffers=
+                       calibration_buffers(; callers=maximum(callers), quick))
     levels = cache_levels()
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
@@ -657,8 +663,10 @@ function calibrate(; callers=[1], quick::Bool=false,
     chains = quick ? [1, 2, 4, 8, 12, 16, 24, 32] : (1:32)
     vector_fmas = quick ? 2^18 : 2^22
     fma = Dict{String,Any}(
-        "Float64" => fma_calibration(Float64; widths=(2, 4, 8), chains, callers, vector_fmas),
-        "Float32" => fma_calibration(Float32; widths=(4, 8, 16), chains, callers, vector_fmas))
+        "Float64" => fma_calibration(Float64; widths=(2, 4, 8), chains, callers,
+                                     vector_fmas),
+        "Float32" => fma_calibration(Float32; widths=(4, 8, 16), chains, callers,
+                                     vector_fmas))
     split_complex = Dict{String,Any}()
     loads = Dict{String,Any}()
     for (name, T) in (("Float64", Float64), ("Float32", Float32))
@@ -710,7 +718,8 @@ function calibration_drift(before::AbstractDict, after::AbstractDict)
     rel(a, b) = abs(a - b) / max(abs(a), abs(b))
     drift = 0.0
     for T in keys(before["fma"])
-        drift = max(drift, rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
+        drift = max(drift,
+                    rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
     end
     levels = before["levels"]
     watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]

@@ -23,8 +23,8 @@ const DEFAULTS = Dict{String,Any}(
     "input-seed" => 1, "order-seed" => 2, "out" => MEASUREMENT_DIR, "lambda" => 6.0,
     "drift" => 0.05)
 
-const PASSED_ON = ("eltypes", "quick", "seconds", "rounds", "input-seed", "order-seed", "out",
-                   "lambda", "drift")
+const PASSED_ON = ("eltypes", "quick", "seconds", "rounds", "input-seed", "order-seed",
+                   "out", "lambda", "drift")
 
 function option_args(opts)
     args = String[]
@@ -67,14 +67,16 @@ function main(args)
                    --compare-id=$compare_id --pass=$pass --position=$position
                    $(option_args(opts))`
             cmd = addenv(cmd, "OPENBLAS_NUM_THREADS" => "1")
-            println("== $(opts["suite"]) $backend, $c caller(s), pass $pass, position $position")
+            println("== $(opts["suite"]) $backend, $c caller(s), " *
+                    "pass $pass, position $position")
             ok, path = run_and_collect(ignorestatus(cmd))
             push!(results, (backend, c, pass, ok, path))
         end
     end
     println("\ncompare_id $compare_id")
     for (backend, c, pass, ok, path) in results
-        println(rpad(backend, 11), " callers $c pass $pass  ", ok ? "ok    " : "FAILED", "  ", path)
+        println(rpad(backend, 11), " callers $c pass $pass  ", ok ? "ok    " : "FAILED",
+                "  ", path)
     end
     all(r -> r[4], results) || exit(1)
     return results

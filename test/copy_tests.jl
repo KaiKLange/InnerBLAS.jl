@@ -11,7 +11,8 @@
             # Signed zeros and a NaN with a payload are copied as they are.
             if n >= 3 && !(T <: BigFloat)
                 x[1] = -zero(T)
-                x[2] = T <: Complex ? complex(reinterpret(real(T), ~zero(Base.uinttype(real(T)))), 1) :
+                x[2] = T <: Complex ?
+                       complex(reinterpret(real(T), ~zero(Base.uinttype(real(T)))), 1) :
                        reinterpret(T, ~zero(Base.uinttype(T)))
             end
             for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(x)))
@@ -23,7 +24,8 @@
                 @test bits_equal(collect(yv), x)
             end
             if T <: LinearAlgebra.BlasFloat
-                @test bits_equal(IB.copy!(zeros(T, n), x), BLAS.blascopy!(n, x, 1, zeros(T, n), 1))
+                @test bits_equal(IB.copy!(zeros(T, n), x),
+                                 BLAS.blascopy!(n, x, 1, zeros(T, n), 1))
             end
         end
     end
@@ -46,7 +48,8 @@ end
             y = T <: BigFloat ? big.(randn(rng, n)) : randn(rng, T, n)
             n >= 2 && (x[2] = nan_value(T); y[1] = -zero(T))
             for alg in (nothing, IB.Reference())
-                for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
+                for ((_, xv), (_, yv)) in zip(vector_variants(x),
+                                              reverse(vector_variants(y)))
                     r = alg === nothing ? IB.swap!(xv, yv) : IB.swap!(xv, yv, alg)
                     @test r[1] === xv && r[2] === yv
                     @test bits_equal(collect(xv), y) && bits_equal(collect(yv), x)

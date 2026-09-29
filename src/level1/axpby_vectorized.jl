@@ -18,7 +18,8 @@
 # 32-byte vectors they take 256 bytes, within the budget of 384 bytes of the
 # reductions' rule. The width does not change the results.
 
-default_algorithm(::typeof(axpby!), x::AbstractVector{T}, y::AbstractVector{T}) where {T<:BlasFloat} =
+default_algorithm(::typeof(axpby!), x::AbstractVector{T},
+                  y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
@@ -71,4 +72,5 @@ end
 rounding_depth(f::typeof(axpby!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, Reference(), T, n)
 underflow_weight(f::typeof(axpby!), ::Vectorized, ::Type{T}, α::Number, β::Number,
-                 n::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, α, β, n)
+                 n::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, α, β, n)

@@ -70,7 +70,8 @@ end
                     call, () -> zeros(1), (); ntasks=2, repeats=1
                 )
             else
-                @test !concurrent_results_match(call, () -> zeros(1), (); ntasks=2, repeats=1)
+                @test !concurrent_results_match(call, () -> zeros(1), (); ntasks=2,
+                                                repeats=1)
             end
             @test isready(completed)
         finally
@@ -102,7 +103,8 @@ end
         end
         A = randn(rng, T, 5, 3)
         expected = Dict("contiguous" => IB.UnitStride(), "submatrix" => IB.UnitStride(),
-                        "row stride 2" => IB.NonUnitStride(), "generic" => IB.GenericLayout())
+                        "row stride 2" => IB.NonUnitStride(),
+                        "generic" => IB.GenericLayout())
         for (name, M) in matrix_variants(A)
             @test collect(M) == A
             @test IB.layout(M) === expected[name]

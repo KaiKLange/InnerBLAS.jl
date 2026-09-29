@@ -110,7 +110,8 @@ end
 end
 @inline function dot_block(conj_x::Val, res::Tuple{V,Vararg{V}}, ims::Tuple{V,Vararg{V}},
                            lay::Layout, x, y, i::Int, n::Int) where {W,R,V<:Vec{W,R}}
-    pairs = ntuple(@inline(u -> dot_step(conj_x, res[u], ims[u], lay, x, y, i + (u - 1) * W, n)),
+    pairs = ntuple(@inline(u -> dot_step(conj_x, res[u], ims[u], lay, x, y,
+                                         i + (u - 1) * W, n)),
                    Val(length(res)))
     return (map(first, pairs), map(last, pairs))
 end

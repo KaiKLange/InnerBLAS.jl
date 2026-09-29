@@ -16,7 +16,8 @@ function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, n::I
     return x
 end
 
-function rounding_depth(::typeof(scal!), ::Reference, ::Type{T}, n::Integer) where {T<:Number}
+function rounding_depth(::typeof(scal!), ::Reference, ::Type{T},
+                        n::Integer) where {T<:Number}
     check_dims(n)
     n == 0 && return 0
     return T <: Complex ? 2 : 1

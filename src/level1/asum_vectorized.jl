@@ -234,7 +234,8 @@ end
     U = length(ms)
     steps = ntuple(@inline(u -> iamax_step(Val(W), ms[u], ts[u], zero(sums), lay, x,
                                            i + (u - 1) * W, lo)), Val(U))
-    return (map(first, steps), map(@inline(p -> p[2]), steps), sums + tree_sum(map(last, steps)))
+    return (map(first, steps), map(@inline(p -> p[2]), steps),
+            sums + tree_sum(map(last, steps)))
 end
 
 # A lane takes the key of the vector at j and the vector's offset from lo

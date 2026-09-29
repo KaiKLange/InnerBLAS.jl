@@ -56,7 +56,8 @@ between the two nearest sizes, and the value of the nearest size outside the
 sweep; `nothing` without a sweep of that kind.
 """
 function bandwidth_at(m::Machine, callers::Integer, kind::AbstractString, footprint::Real)
-    pts = get(get(m.sweep, callers, Dict{String,Vector{Tuple{Float64,Float64}}}()), kind, nothing)
+    pts = get(get(m.sweep, callers, Dict{String,Vector{Tuple{Float64,Float64}}}()), kind,
+              nothing)
     (pts === nothing || isempty(pts)) && return nothing
     footprint <= pts[1][1] && return pts[1][2]
     footprint >= pts[end][1] && return pts[end][2]
@@ -158,7 +159,8 @@ The model probability `2 terms exp(-λ²(1 - u)²/2)` that at least one of
 `terms` rounding-error products exceeds `γ̃`, the union bound of Higham and
 Mary; at most 1.
 """
-prob_failure(terms::Integer, u::Real, λ::Real) = min(1.0, 2 * terms * exp(-λ^2 * (1 - u)^2 / 2))
+prob_failure(terms::Integer, u::Real, λ::Real) =
+    min(1.0, 2 * terms * exp(-λ^2 * (1 - u)^2 / 2))
 
 """
     median(v) -> Float64
@@ -173,7 +175,8 @@ function median(v)
 end
 
 """
-    rounds_summary(times) -> (; seconds_median, seconds_min, slowest_median, calls_per_second)
+    rounds_summary(times)
+        -> (; seconds_median, seconds_min, slowest_median, calls_per_second)
 
 Summarize synchronized rounds, where `times[r, w]` is the time per call of
 caller `w` in round `r`. A round ends when its slowest caller ends, so the

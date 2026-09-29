@@ -142,21 +142,25 @@ function make_operands(c::Case{DotKernel,T}, rng::AbstractRNG; callers::Integer=
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y)
 end
-function make_operands(c::Case{AxpyKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{AxpyKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     x = strided_vector(rng, T, c.n, c.stride, c.offset)
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y, y0=collect(y))
 end
-function make_operands(c::Case{AxpbyKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{AxpbyKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     x = strided_vector(rng, T, c.n, c.stride, c.offset)
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y, y0=collect(y))
 end
-function make_operands(c::Case{ScalKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{ScalKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; y, y0=collect(y))
 end
-function make_operands(c::Case{CopyKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{CopyKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     x = strided_vector(rng, T, c.n, c.stride, c.offset)
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y)
@@ -167,14 +171,16 @@ function make_operands(c::Case{<:Union{SwapKernel,RotKernel},T}, rng::AbstractRN
     y = strided_vector(rng, T, c.n, c.stride, c.offset)
     return (; x, y, x0=collect(x), y0=collect(y))
 end
-function make_operands(c::Case{FillKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{FillKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     return (; y=strided_vector(rng, T, c.n, c.stride, c.offset))
 end
-function make_operands(c::Case{<:Union{Nrm2Kernel,AsumKernel,IamaxKernel},T}, rng::AbstractRNG;
-                       callers::Integer=1) where {T}
+function make_operands(c::Case{<:Union{Nrm2Kernel,AsumKernel,IamaxKernel},T},
+                       rng::AbstractRNG; callers::Integer=1) where {T}
     return (; x=strided_vector(rng, T, c.n, c.stride, c.offset))
 end
-function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG; callers::Integer=1) where {T}
+function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
     A = c.kernel.trans == 'N' ? randn(rng, T, c.m, c.n) : randn(rng, T, c.n, c.m)
     x = randn(rng, T, c.n)
     y = randn(rng, T, c.m)
@@ -272,8 +278,8 @@ function composed!(b::Backend, c::Case{ComposedKernel,T}, ops) where {T}
     trans = T <: Complex ? 'C' : 'T'
     on_chunks(ops.callers, nchunks) do r
         rows = ((r - 1) * L + 1):(r * L)
-        bl_gemv!(b, trans, one(real(T)), view(ops.V, rows, :), view(ops.x, rows), zero(real(T)),
-                 view(ops.H, :, r))
+        bl_gemv!(b, trans, one(real(T)), view(ops.V, rows, :), view(ops.x, rows),
+                 zero(real(T)), view(ops.H, :, r))
     end
     fill!(ops.h, zero(T))
     for r in 1:nchunks
@@ -348,8 +354,8 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
     elseif k isa ScalKernel
         bytes = 2n * s
         flops = cx ? (c.alpha isa Complex ? 6 : 2) * n : n
-        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=span(n), kind="scale",
-                terms=n)
+        return (; flops, bytes, modeled_bytes=bytes * waste, footprint=span(n),
+                kind="scale", terms=n)
     elseif k isa Union{CopyKernel,SwapKernel}
         bytes = (k isa SwapKernel ? 4 : 2) * n * s
         return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=2span(n),

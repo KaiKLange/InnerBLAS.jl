@@ -133,7 +133,8 @@ end
                 if T <: Real
                     @test IB.gather_vec(Vec{W,T}, a, 3) === IB.gather_vec(Vec{W,T}, v, 3)
                 else
-                    @test IB.gather_split(Vec{W,R}, a, 3) === IB.gather_split(Vec{W,R}, v, 3)
+                    @test IB.gather_split(Vec{W,R}, a, 3) ===
+                          IB.gather_split(Vec{W,R}, v, 3)
                 end
                 @test IB.gather_raw(Val(W), a, 3) === IB.gather_raw(Val(W), v, 3)
             end
@@ -149,14 +150,17 @@ end
     @test IB.element_loop(IB.UnitStride(), alg) === alg
     @test IB.element_loop(IB.NonUnitStride(), alg) === IB.Vectorized{1,4}()
     @test IB.element_loop(IB.GenericLayout(), alg) === IB.Vectorized{1,4}()
-    @test isempty(check_allocs(IB.gather_vec, Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
+    @test isempty(check_allocs(IB.gather_vec,
+                               Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
     # The strided reductions load their lanes one at a time: no gather
     # instruction, whose index computation made them slower on x86.
     s = view(x, 1:2:9)
-    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans, IB.Strided{Float64},
-                                 IB.Strided{Float64}, Int)),
-                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64}, Int)),
-                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{ComplexF64}, Int)))
+    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans,
+                                 IB.Strided{Float64}, IB.Strided{Float64}, Int)),
+                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64},
+                                  Int)),
+                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride,
+                                  IB.Strided{ComplexF64}, Int)))
         code = sprint(io -> code_native(io, f, args; debuginfo=:none))
         @test !occursin("gather", code)
     end
@@ -192,7 +196,8 @@ end
     for (R, widths) in WIDTHS, W in widths
         x = randn(rng, Complex{R}, 2W + 1)
         re, im = IB.load_split(Vec{W,R}, x, 2)
-        @test Tuple(re) == Tuple(real.(x[2:(W + 1)])) && Tuple(im) == Tuple(imag.(x[2:(W + 1)]))
+        @test Tuple(re) == Tuple(real.(x[2:(W + 1)])) &&
+              Tuple(im) == Tuple(imag.(x[2:(W + 1)]))
         @test Tuple(IB.interleave(re, im)) ==
               Tuple(reinterpret(R, x[2:(W + 1)]))
         z = zeros(Complex{R}, 2W + 1)
@@ -284,7 +289,8 @@ end
         @test primitive_dotc(Val(W), cx, cy) ≈ sum(conj.(cx) .* cy)
         mktempdir() do dir
             for (f, args) in ((primitive_dot, (Val{W}, Vector{T}, Vector{T})),
-                              (primitive_dotc, (Val{W}, Vector{Complex{T}}, Vector{Complex{T}})))
+                              (primitive_dotc,
+                               (Val{W}, Vector{Complex{T}}, Vector{Complex{T}})))
                 loops = inspect_code(f, args; name="loop", outdir=dir)
                 @test !isempty(loops)
                 # The innermost loop does its arithmetic in vector FMAs only

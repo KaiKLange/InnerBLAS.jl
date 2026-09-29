@@ -287,10 +287,12 @@ order, so each lane gives the bits of the reference kernel's update:
 
 with the upper signs for `a` and the lower ones for `conj(a)`.
 """
-@inline function split_fma(::Val{false}, sr::V, si::V, ar::V, ai::V, br::V, bi::V) where {V<:Vec}
+@inline function split_fma(::Val{false}, sr::V, si::V, ar::V, ai::V, br::V,
+                           bi::V) where {V<:Vec}
     return (fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
 end
-@inline function split_fma(::Val{true}, sr::V, si::V, ar::V, ai::V, br::V, bi::V) where {V<:Vec}
+@inline function split_fma(::Val{true}, sr::V, si::V, ar::V, ai::V, br::V,
+                           bi::V) where {V<:Vec}
     return (fma(ai, bi, fma(ar, br, sr)), fma(-ai, br, fma(ar, bi, si)))
 end
 

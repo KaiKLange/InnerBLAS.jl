@@ -14,7 +14,8 @@
 
 # The default: two vectors of 64 bytes per iteration. The kernel is limited by
 # loads and stores, so a longer unroll only lengthens the tail.
-default_algorithm(::typeof(axpy!), x::AbstractVector{T}, y::AbstractVector{T}) where {T<:BlasFloat} =
+default_algorithm(::typeof(axpy!), x::AbstractVector{T},
+                  y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 
 function axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,

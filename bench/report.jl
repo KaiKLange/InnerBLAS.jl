@@ -53,9 +53,10 @@ a comparison.
 comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
 
 # The fields that every record of one comparison must share.
-const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit", "innerblas_diff_hash",
-                       "input_seed", "julia", "julia_commit", "manifest_hash",
-                       "bigfloat_precision", "quick", "eltypes", "check_lambda")
+const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit",
+                       "innerblas_diff_hash", "input_seed", "julia", "julia_commit",
+                       "manifest_hash", "bigfloat_precision", "quick", "eltypes",
+                       "check_lambda")
 
 """
     group_records(records) -> Vector{Pair{String,Vector}}
@@ -73,7 +74,8 @@ function group_records(records)
         for field in SHARED_FIELDS
             values = unique(get(r, field, nothing) for r in rs)
             length(values) == 1 ||
-                error("comparison $key: the records differ in $field: $(join(values, ", "))")
+                error(
+                    "comparison $key: the records differ in $field: $(join(values, ", "))")
         end
         settings = unique(Dict(k => v for (k, v) in get(r, "settings", Dict())
                                if k != "threads") for r in rs)
@@ -207,7 +209,8 @@ valid_result(row) = row["check_passed"] && !row["allocated"]
 
 function excluded_note(excluded)
     isempty(excluded) && return ""
-    parts = ["$n with $(EXCLUSION_REASONS[reason])" for (reason, n) in sort!(collect(excluded))]
+    parts = ["$n with $(EXCLUSION_REASONS[reason])"
+             for (reason, n) in sort!(collect(excluded))]
     return " Excluded pairs: " * join(parts, ", ") * "."
 end
 
@@ -259,7 +262,8 @@ function print_group(key, records)
             end
             println("| $(case_label(first(values(entries)))) | ", join(cells, " | "), " |")
         end
-        others = unique(first.(split.(filter(c -> !startswith(c, "innerblas"), cols), " p")))
+        others = unique(first.(split.(filter(c -> !startswith(c, "innerblas"), cols),
+                                      " p")))
         for other in others
             ratios, excluded = time_ratios(t.cases, other)
             isempty(ratios) && isempty(excluded) && continue
@@ -275,7 +279,8 @@ function print_group(key, records)
 end
 
 function main(args)
-    isempty(args) && error("usage: julia --project=bench bench/report.jl <record or directory>...")
+    isempty(args) &&
+        error("usage: julia --project=bench bench/report.jl <record or directory>...")
     records = load_records(args)
     isempty(records) && error("no measurement records found")
     for (key, group) in group_records(records)

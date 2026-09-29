@@ -50,7 +50,8 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
     isfinite(seconds_per_round) && seconds_per_round > 0 ||
         throw(ArgumentError("seconds_per_round must be finite and positive"))
     callers <= Threads.nthreads() ||
-        error("$callers callers need at least $callers Julia threads; start Julia with -t $callers")
+        error("$callers callers need at least $callers Julia threads; " *
+              "start Julia with -t $callers")
     probe = make_ops()
     t = pilot_seconds(b, c, probe)
     # Calls per round: about `seconds_per_round`, and for a kernel that reads

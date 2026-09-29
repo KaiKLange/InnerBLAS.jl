@@ -19,7 +19,8 @@
 # take 256 and 320 bytes, within the budget of 384 bytes of the reductions'
 # rule. The width does not change the results.
 
-default_algorithm(::typeof(rot!), x::AbstractVector{T}, y::AbstractVector{T}) where {T<:BlasFloat} =
+default_algorithm(::typeof(rot!), x::AbstractVector{T},
+                  y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
@@ -75,4 +76,5 @@ end
 rounding_depth(f::typeof(rot!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, Reference(), T, n)
 underflow_weight(f::typeof(rot!), ::Vectorized, ::Type{T}, c::Number, s::Number,
-                 n::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, c, s, n)
+                 n::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, c, s, n)

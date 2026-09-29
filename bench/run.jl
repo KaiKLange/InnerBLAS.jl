@@ -2,7 +2,8 @@
 # given number of concurrent callers, and writes a record (implementation plan,
 # sections 1.3 to 1.5 and 1.9).
 #
-# Usage: julia --project=bench -t <threads> bench/run.jl <suite> <backend> <callers> [options]
+# Usage: julia --project=bench -t <threads> bench/run.jl <suite> <backend> <callers>
+#        [options]
 #
 # Options:
 #   --eltypes=Float64,ComplexF64   element types (default Float64)
@@ -148,7 +149,8 @@ function main(args)
     callers = parse(Int, opts["callers"])
     callers >= 1 || error("callers must be at least 1")
     callers <= Threads.nthreads() ||
-        error("$callers callers need at least $callers Julia threads; start Julia with -t $callers")
+        error("$callers callers need at least $callers Julia threads; " *
+              "start Julia with -t $callers")
     file = joinpath(@__DIR__, "suites", "$suite.jl")
     isfile(file) || error("unknown suite $suite; see bench/suites/")
     include(file)
@@ -186,7 +188,8 @@ function main(args)
         failed = !row["check_passed"] || row["allocated"]
         failures += failed
         push!(rows, row)
-        status = haskey(row, "error") ? "  ERROR: $(row["error"])" : failed ? "  FAILED" : ""
+        status = haskey(row, "error") ? "  ERROR: $(row["error"])" :
+                 failed ? "  FAILED" : ""
         println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
                 rpad(row["eltype"], 11), rpad("m=$(c.m) n=$(c.n)", 20),
                 rpad(string(round(1e9 * row["seconds_min"]; sigdigits=4), " ns"), 14),
@@ -208,8 +211,10 @@ function main(args)
                                "calibration_drift" => drift,
                                "disturbed" => drift > opts["drift"],
                                "drift_threshold" => opts["drift"],
-                               "quick" => opts["quick"], "seconds_budget" => opts["seconds"],
-                               "eltypes" => opts["eltypes"], "check_lambda" => opts["lambda"],
+                               "quick" => opts["quick"],
+                               "seconds_budget" => opts["seconds"],
+                               "eltypes" => opts["eltypes"],
+                               "check_lambda" => opts["lambda"],
                                "failures" => failures))
     path = write_record(record_path(suite, backend_name(backend), callers, header["run_id"];
                                     dir=opts["out"]), header, rows)

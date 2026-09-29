@@ -10,7 +10,8 @@ Raises a `DimensionMismatch` if the lengths differ and an `ArgumentError` for
 arrays with offset axes. `alg` defaults to
 [`default_algorithm(dotc, x, y)`](@ref default_algorithm).
 """
-function dotc(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y))
+function dotc(x::AbstractVector, y::AbstractVector,
+              alg::Algorithm=default_algorithm(dotc, x, y))
     check_one_based(:dotc, x, y)
     n = check_lengths(:dotc, x, y)
     alg isa Vectorized && check_vectorized(:dotc, x, y)
@@ -25,7 +26,8 @@ end
 The unconjugated inner product `xᵀy = Σᵢ xᵢ yᵢ` of two vectors of equal
 length. Otherwise as [`dotc`](@ref).
 """
-function dotu(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotu, x, y))
+function dotu(x::AbstractVector, y::AbstractVector,
+              alg::Algorithm=default_algorithm(dotu, x, y))
     check_one_based(:dotu, x, y)
     n = check_lengths(:dotu, x, y)
     alg isa Vectorized && check_vectorized(:dotu, x, y)

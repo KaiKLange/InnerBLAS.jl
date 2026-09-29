@@ -107,5 +107,6 @@ function layout(A::AbstractArray, B::AbstractArray, C::AbstractArray)
 end
 
 _combine(::UnitStride, ::UnitStride) = UnitStride()
-_combine(::Union{UnitStride,NonUnitStride}, ::Union{UnitStride,NonUnitStride}) = NonUnitStride()
+_combine(::Union{UnitStride,NonUnitStride}, ::Union{UnitStride,NonUnitStride}) =
+    NonUnitStride()
 _combine(::Layout, ::Layout) = GenericLayout()

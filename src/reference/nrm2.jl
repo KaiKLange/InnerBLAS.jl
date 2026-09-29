@@ -65,8 +65,8 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
     for j in 1:b:n
         @inbounds for i in j:min(j + b - 1, n)
             for a in real_components(x[i])
-                asml, amed, abig = nrm2_add(asml, amed, abig, abs(convert(R, a)), tsml, tbig,
-                                            ssml, sbig)
+                asml, amed, abig = nrm2_add(asml, amed, abig, abs(convert(R, a)),
+                                            tsml, tbig, ssml, sbig)
             end
         end
         asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
@@ -139,7 +139,8 @@ end
 
 `h = 2^e_max`: an accumulator above `h` is moved to the next scaled one.
 """
-nrm2_move_threshold(::Type{R}) where {R<:AbstractFloat} = ldexp(one(R), exponent(floatmax(R)))
+nrm2_move_threshold(::Type{R}) where {R<:AbstractFloat} =
+    ldexp(one(R), exponent(floatmax(R)))
 
 """
     nrm2_block(R) -> Int

@@ -10,7 +10,8 @@
 Byte-vector storage for workspace: a `Vector{UInt8}` or a range view of one.
 `check_workspace` requires stride one before a kernel uses the storage.
 """
-const Workspace = Union{Vector{UInt8},SubArray{UInt8,1,Vector{UInt8},<:Tuple{AbstractRange},true}}
+const Workspace = Union{Vector{UInt8},
+                        SubArray{UInt8,1,Vector{UInt8},<:Tuple{AbstractRange},true}}
 
 """
     check_workspace(kernel::Symbol, ws, required::Integer)
@@ -22,7 +23,8 @@ writing its output or workspace.
 function check_workspace(kernel::Symbol, ws::Workspace, required::Integer)
     stride(ws, 1) == 1 || throw(ArgumentError("$kernel: workspace must have stride one"))
     length(ws) >= required && return nothing
-    throw(ArgumentError("$kernel: workspace has $(length(ws)) bytes, $required are required"))
+    throw(ArgumentError("$kernel: workspace has $(length(ws)) bytes, " *
+                        "$required are required"))
 end
 
 """

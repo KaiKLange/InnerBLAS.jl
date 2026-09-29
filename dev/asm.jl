@@ -30,7 +30,8 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     params(A) = (Val{A.parameters[1]}, Val{A.parameters[2]})
     x = zeros(T, 1)
     flag = T <: Complex ? IB.ConjTrans : IB.Trans
-    kernel in ("dot", "dotc") && return (IB.vdot, (params(alg(x, x))..., lay, flag, V, V, Int))
+    kernel in ("dot", "dotc") &&
+        return (IB.vdot, (params(alg(x, x))..., lay, flag, V, V, Int))
     kernel == "dotu" && return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, V, V, Int))
     kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, V, Int))
     kernel == "iamax" && return (IB.viamax, (params(alg(x))..., lay, V, Int, Int))
@@ -44,13 +45,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "rot!" && return (IB.rot_kernel!, (alg(x, x), lay, real(T), T, V, V, Int))
     if kernel == "gemv!"
         A = zeros(T, 1, 1)
-        return (IB.gemv_kernel!, (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int))
+        return (IB.gemv_kernel!,
+                (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int))
     end
     error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
 end
 
-const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!", "gemv!",
-                 "iamax", "nrm2", "rot!", "scal!", "swap!")
+const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
+                 "gemv!", "iamax", "nrm2", "rot!", "scal!", "swap!")
 
 const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
                      "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
@@ -65,9 +67,16 @@ const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
 # uses for copies.
 const PATTERNS = (
     vector_fma=r"\bfml[as](\.\d+[sdh])?\s+v\d+|\bvf(n)?m(add|sub)\w*p[sdh]\b",
-    scalar_fp=r"\bf(add|sub|mul|div|madd|msub|nmadd|nmsub|sqrt)\s+[sdh]\d|\bv?(add|sub|mul|div|sqrt)s[sd]\b|\bvf(n)?m(add|sub)\w*s[sd]\b",
-    vector_load=r"\bld[rp]\s+q\d|\bld[1-4](\.\w+)?\s+(\{|v\d)|\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])\s+-?\w*\(|\bvbroadcasts[sd]\s+-?\w*\(|\bv[a-z0-9]*p[sdh]\s+-?\w*\(%r[a-z0-9]+(,%r[a-z0-9]+(,[1248])?)?\),",
-    vector_store=r"\bst[rp]\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])\s+%[xyz]mm\d+,\s*-?\w*\(",
+    scalar_fp=Regex(raw"\bf(add|sub|mul|div|madd|msub|nmadd|nmsub|sqrt)\s+[sdh]\d|" *
+                    raw"\bv?(add|sub|mul|div|sqrt)s[sd]\b|\bvf(n)?m(add|sub)\w*s[sd]\b"),
+    vector_load=Regex(raw"\bld[rp]\s+q\d|\bld[1-4](\.\w+)?\s+(\{|v\d)|" *
+                      raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])\s+-?\w*\(|" *
+                      raw"\bvbroadcasts[sd]\s+-?\w*\(|" *
+                      raw"\bv[a-z0-9]*p[sdh]\s+-?\w*" *
+                      raw"\(%r[a-z0-9]+(,%r[a-z0-9]+(,[1248])?)?\),"),
+    vector_store=Regex(raw"\bst[rp]\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|" *
+                       raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])" *
+                       raw"\s+%[xyz]mm\d+,\s*-?\w*\("),
     stack=r"\[sp\b|\[x29\b|\(%rsp\)|\(%rbp\)",
 )
 
@@ -90,7 +99,8 @@ function innermost_loops(lines::Vector{<:AbstractString})
         end
         is_instruction(line) || continue
         for (name, start) in labels
-            if occursin(Regex("\\b(b|j|cbn?z|tbn?z)[\\w.]*\\s+.*\\Q" * name * "\\E\\s*(;.*)?\$"), line)
+            if occursin(Regex("\\b(b|j|cbn?z|tbn?z)[\\w.]*\\s+.*\\Q" * name *
+                              "\\E\\s*(;.*)?\$"), line)
                 push!(loops, start:i)
             end
         end
@@ -126,13 +136,15 @@ function main(args)
     kernel, tname = args
     kernel in KERNELS || error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
     haskey(ELTYPES, tname) ||
-        error("unknown element type $tname; known: $(join(sort!(collect(keys(ELTYPES))), ", "))")
+        error("unknown element type $tname; known: " *
+              "$(join(sort!(collect(keys(ELTYPES))), ", "))")
     f, argtypes = kernel_code(kernel, ELTYPES[tname])
     loops = inspect_code(f, argtypes; name="$(kernel)_$(tname)")
     println("$(nameof(f))($(join(argtypes, ", "))): $(length(loops)) innermost loop(s)")
     for l in loops
-        println("  lines $(l.lines): $(l.instructions) instructions, $(l.vector_fma) vector FMA, ",
-                "$(l.vector_load) vector loads, $(l.vector_store) vector stores, ",
+        println("  lines $(l.lines): $(l.instructions) instructions, ",
+                "$(l.vector_fma) vector FMA, $(l.vector_load) vector loads, ",
+                "$(l.vector_store) vector stores, ",
                 "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point")
     end
     return loops

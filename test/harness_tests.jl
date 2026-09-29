@@ -180,8 +180,8 @@ end
     comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
     ops = Harness.make_operands(comp, rng; callers=2)
     @test size(ops.H) == (3, 4) && ops.callers == 2
-    @test_throws ErrorException Harness.make_operands(Harness.Case(Harness.ComposedKernel(5),
-                                                                   Float64, 16, 3), rng)
+    @test_throws ErrorException Harness.make_operands(
+        Harness.Case(Harness.ComposedKernel(5), Float64, 16, 3), rng)
 end
 
 @testitem "harness: concurrent timing checks every worker" setup = [Harness] begin
@@ -205,8 +205,8 @@ end
                                           rounds=2, seconds_per_round=1e-6)
         @test allocating.allocated
         @test length(backend.saved) == 8
-        @test_throws CompositeException Harness.time_rounds(Harness.FailingBackend(workers[2]),
-                                                             c, make, 2; rounds=2)
+        @test_throws CompositeException Harness.time_rounds(
+            Harness.FailingBackend(workers[2]), c, make, 2; rounds=2)
     else
         @test_skip false  # concurrent callers need at least two threads
     end
@@ -223,15 +223,18 @@ end
         for (stride, offset) in ((1, 0), (2, 1)), n in (0, 9)
             push!(cases, Harness.Case(Harness.DotKernel(true), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.DotKernel(false), T, 0, n; stride, offset))
-            push!(cases, Harness.Case(Harness.AxpyKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.AxpyKernel(), T, 0, n; stride, offset,
+                                      alpha=α))
             for β in (zero(T), T(-1.3))
                 push!(cases, Harness.Case(Harness.AxpbyKernel(), T, 0, n; stride, offset,
                                           alpha=α, beta=β))
             end
-            push!(cases, Harness.Case(Harness.ScalKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.ScalKernel(), T, 0, n; stride, offset,
+                                      alpha=α))
             push!(cases, Harness.Case(Harness.CopyKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.SwapKernel(), T, 0, n; stride, offset))
-            push!(cases, Harness.Case(Harness.FillKernel(), T, 0, n; stride, offset, alpha=α))
+            push!(cases, Harness.Case(Harness.FillKernel(), T, 0, n; stride, offset,
+                                      alpha=α))
             push!(cases, Harness.Case(Harness.AsumKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.IamaxKernel(), T, 0, n; stride, offset))
             push!(cases, Harness.Case(Harness.Nrm2Kernel(), T, 0, n; stride, offset))
@@ -285,22 +288,25 @@ end
         @test_skip false  # the composed workload with two callers needs two threads
     end
     # Depths of the adapters.
-    @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0, 3, 5)[1] == 13
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0,
+                               3, 5)[1] == 13
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :dotc, Float64, 1.0, 5)[1] == 7
-    @test Harness.depth_weight(Harness.InnerBLASBackend(), :gemv!, Float64, 1.0, 3, 5)[1] == 6
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :gemv!, Float64, 1.0,
+                               3, 5)[1] == 6
     # InnerBLAS's bounds use the depth of its default algorithm.
     @test Harness.innerblas_algorithm(:dotc, Float64) === InnerBLAS.Vectorized{8,4}()
-    @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0, 1000)[1] == 38
+    @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0,
+                               1000)[1] == 38
     # nrm2 states the same assumed depth as test/nrm2_tests.jl, 4m + 2.
     openblas = Harness.OpenBLASBackend()
     @test Harness.depth_weight(openblas, :nrm2, Float64, 1.0, 5) == (22, 1.0, true)
     @test Harness.depth_weight(openblas, :nrm2, ComplexF32, 1.0, 5)[1] == 42
-    @test Harness.depth_weight(Harness.OpenBLASBackend(), :asum, ComplexF64, 1.0, 5)[1] == 10
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :asum, ComplexF64, 1.0,
+                               5)[1] == 10
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :axpby!, ComplexF64, 1.0, 5;
-                               β=2.0im)[1:2] == (4, InnerBLAS.underflow_weight(InnerBLAS.axpby!,
-                                                                          InnerBLAS.Reference(),
-                                                                          ComplexF64, 1.0,
-                                                                          2.0im, 5))
+                               β=2.0im)[1:2] ==
+          (4, InnerBLAS.underflow_weight(InnerBLAS.axpby!, InnerBLAS.Reference(),
+                                         ComplexF64, 1.0, 2.0im, 5))
     # rot! uses k = 2 for OpenBLAS and the kernel's own depth for InnerBLAS.
     @test Harness.depth_weight(openblas, :rot!, Float64, 0.6, 5; β=0.8)[1] == 4
     @test Harness.depth_weight(openblas, :rot!, ComplexF64, 0.6, 5; β=0.8im)[1] == 7
@@ -349,13 +355,14 @@ include(joinpath(@__DIR__, "..", "bench", "report.jl"))
 # A minimal record of dot cases, one per element of `seconds`, with n = 8, 9, ...
 function record(; compare_id="", run_id="r", backend="innerblas", pass=1, callers=1,
                 seconds=1e-6, commit="abc")
-    rows = [Dict{String,Any}("kernel" => "dot", "eltype" => "Float64", "m" => 0, "n" => 7 + i,
-                             "stride" => 1, "offset" => 0, "beta" => "0.0",
+    rows = [Dict{String,Any}("kernel" => "dot", "eltype" => "Float64", "m" => 0,
+                             "n" => 7 + i, "stride" => 1, "offset" => 0, "beta" => "0.0",
                              "seconds_min" => t, "class" => "latency", "level" => "L1",
                              "check_passed" => true, "allocated" => false)
             for (i, t) in enumerate(seconds)]
-    return Dict{String,Any}("suite" => "level1", "cpu" => "cpu", "innerblas_commit" => commit,
-                            "innerblas_diff_hash" => "", "input_seed" => 1,
+    return Dict{String,Any}("suite" => "level1", "cpu" => "cpu",
+                            "innerblas_commit" => commit, "innerblas_diff_hash" => "",
+                            "input_seed" => 1,
                             "compare_id" => compare_id, "run_id" => run_id,
                             "backend" => backend, "pass" => pass, "callers" => callers,
                             "drift_threshold" => 0.05, "rows" => rows)
@@ -376,7 +383,8 @@ end
     @test [only(Report.ratios(rs).ratios["latency"]) for (_, rs) in groups] == [2.0, 0.5]
     # A time below the timer resolution does not enter the ratios: with
     # ratios 2 and 0/1, the mean is 2 and one pair is excluded.
-    r = Report.ratios([rec(; seconds=[2e-6, 0.0]), rec(; backend="openblas", seconds=[1e-6, 1e-6])])
+    r = Report.ratios([rec(; seconds=[2e-6, 0.0]),
+                       rec(; backend="openblas", seconds=[1e-6, 1e-6])])
     @test r.ratios["latency"] == [2.0] && r.excluded == Dict("unresolved" => 1)
     r = Report.ratios([rec(; seconds=[1e-6]), rec(; backend="openblas", seconds=[NaN])])
     @test isempty(r.ratios) && r.excluded["unresolved"] == 1
@@ -401,7 +409,8 @@ end
     @test_throws ErrorException Report.group_records([rec(; compare_id="A"),
                                                       rec(; compare_id="A")])
     @test_throws ErrorException Report.group_records([rec(; compare_id="A"),
-                                                      rec(; compare_id="A", backend="openblas",
+                                                      rec(; compare_id="A",
+                                                          backend="openblas",
                                                           commit="def")])
     @test length(Report.group_records([rec(; compare_id="A"),
                                        rec(; compare_id="A", pass=2)])) == 1

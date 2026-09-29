@@ -164,12 +164,12 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
                 ms0 = ms
                 i0 = i
                 if zeros
-                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i, stop,
-                                                         V(tsml))
+                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i,
+                                                         stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(small == zero(small))
                 else
-                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i, stop,
-                                                      V(tsml))
+                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
+                                                      stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
                     if all(hi <= V(tbig)) && !medium
                         # A small component or a zero.
@@ -222,7 +222,8 @@ end
 
 # Whether a vector of x[lo:hi], whole vectors of W elements, has a component
 # strictly between zero and `t_sml`.
-function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int, tsml::V) where {W,V<:Vec}
+function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
+                        tsml::V) where {W,V<:Vec}
     z = zero(V)
     i = lo
     @inbounds while i + W - 1 <= hi
@@ -239,8 +240,9 @@ end
 # between zero and `t_sml`. This loop is the main loop of the kernel for data
 # of medium magnitudes; the loop that classifies every vector runs only for a
 # group with a small, large or not finite component.
-@inline function nrm2_medium_group(nonzero::Val, ::Val{W}, ms::Tuple{V,Vararg{V}}, lay::Layout,
-                                   x, i::Int, stop::Int, tsml::V) where {W,V<:Vec}
+@inline function nrm2_medium_group(nonzero::Val, ::Val{W}, ms::Tuple{V,Vararg{V}},
+                                   lay::Layout, x, i::Int, stop::Int,
+                                   tsml::V) where {W,V<:Vec}
     U = length(ms)
     hi = zero(V)
     lo = low_start(nonzero, V)

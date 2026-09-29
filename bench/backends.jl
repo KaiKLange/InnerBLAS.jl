@@ -92,7 +92,8 @@ function prepare_backend!(::OpenBLASBackend, peak_flops::Real)
 end
 
 # Kernel calls. `conj` selects dotc over dotu; for real data both are dot.
-bl_dot(::InnerBLASBackend, conj::Bool, x, y) = conj ? InnerBLAS.dotc(x, y) : InnerBLAS.dotu(x, y)
+bl_dot(::InnerBLASBackend, conj::Bool, x, y) =
+    conj ? InnerBLAS.dotc(x, y) : InnerBLAS.dotu(x, y)
 bl_axpy!(::InnerBLASBackend, α, x, y) = InnerBLAS.axpy!(α, x, y)
 bl_axpby!(::InnerBLASBackend, α, x, β, y) = InnerBLAS.axpby!(α, x, β, y)
 bl_scal!(::InnerBLASBackend, α, y) = InnerBLAS.scal!(α, y)
@@ -147,7 +148,8 @@ for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32)
         GC.@preserve x y ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
                                (Ref{BLAS.BlasInt}, Ptr{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
                                 Ref{BLAS.BlasInt}),
-                               length(x), pointer(x), stride(x, 1), pointer(y), stride(y, 1))
+                               length(x), pointer(x), stride(x, 1), pointer(y),
+                               stride(y, 1))
         return (x, y)
     end
 end

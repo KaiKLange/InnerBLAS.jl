@@ -44,12 +44,14 @@ end
 Raise a `DimensionMismatch` unless `op(A)` of size `m × n` fits `x` of length
 `n` and `y` of length `m`, and return `(m, n)`.
 """
-function check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector, y::AbstractVector)
+function check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector,
+                         y::AbstractVector)
     m, n = op_size(flag, A)
     nx = vector_length(x)
     ny = vector_length(y)
     nx == n && ny == m && return (m, n)
-    throw(DimensionMismatch("gemv!: op(A) has size $m × $n, x has length $nx, y has length $ny"))
+    throw(DimensionMismatch("gemv!: op(A) has size $m × $n, x has length $nx, " *
+                            "y has length $ny"))
 end
 
 """

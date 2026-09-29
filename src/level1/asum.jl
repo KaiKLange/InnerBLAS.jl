@@ -22,7 +22,8 @@ function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     return asum_kernel(alg, layout(x), x, n)
 end
 
-asum_result_type(x::AbstractVector) = typeof(abs(zero(real(eltype(x)))) + abs(zero(real(eltype(x)))))
+asum_result_type(x::AbstractVector) =
+    typeof(abs(zero(real(eltype(x)))) + abs(zero(real(eltype(x)))))
 
 """
     InnerBLAS.iamax(x[, alg]) -> Int

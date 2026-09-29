@@ -36,7 +36,8 @@ function timing_fields(t::Timing)
     return Dict{String,Any}("seconds_min" => t.seconds_min,
                             "seconds_median" => t.seconds_median, "samples" => t.samples,
                             "policy" => t.policy, "evals" => t.evals, "batch" => t.batch,
-                            "ring_copies" => 0, "cache" => "warm", "allocated" => t.allocated)
+                            "ring_copies" => 0, "cache" => "warm",
+                            "allocated" => t.allocated)
 end
 
 # The batch size for a call that takes `t` seconds: enough calls for about
@@ -92,5 +93,6 @@ function summarize(bench, policy::String, batch::Int)
     times = [s.time / batch for s in bench.samples]
     evals = Int(first(bench.samples).evals)
     allocated = any(s -> s.allocs > 0 || s.bytes > 0, bench.samples)
-    return Timing(minimum(times), median(times), length(times), policy, evals, batch, allocated)
+    return Timing(minimum(times), median(times), length(times), policy, evals, batch,
+                  allocated)
 end

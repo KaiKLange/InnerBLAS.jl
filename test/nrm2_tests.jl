@@ -167,7 +167,8 @@ end
             # Padded with ones, so that the exceptional values fall in vector
             # lanes of the Vectorized kernels.
             padded = [ones(R, 9); x; ones(R, 20)]
-            for alg in (IB.Reference(), IB.Vectorized{2,1}(), IB.Vectorized{4,3}()), v in (x, padded)
+            for alg in (IB.Reference(), IB.Vectorized{2,1}(), IB.Vectorized{4,3}()),
+                v in (x, padded)
                 @test isequal(IB.nrm2(v, alg), expected)
                 @test isequal(IB.nrm2(complex.(v, zero(R)), alg), expected)
                 @test isequal(IB.nrm2(complex.(zero(R), v), alg), expected)
@@ -193,14 +194,16 @@ end
         x[3:7:end] .= 0
         ms = ntuple(_ -> V(Tuple(abs.(randn(rng, R, length(V))))), Val(U))
         medium_group(nonzero, x) =
-            IB.nrm2_medium_group(nonzero, Val(W), ms, IB.UnitStride(), x, 1, length(x), V(tsml))
+            IB.nrm2_medium_group(nonzero, Val(W), ms, IB.UnitStride(), x, 1, length(x),
+                                 V(tsml))
         a = medium_group(Val(false), x)
         b = medium_group(Val(true), x)
         @test a[1] === b[1] && a[2] === b[2] && a[4] === b[4]
         # The smallest value is a zero, which is not small; a component just
         # below t_sml is, and one at t_sml is not.
         @test IB.hmin(a[3]) == 0 && all(iszero, Tuple(b[3]))
-        for (v, small) in ((prevfloat(tsml), true), (tsml, false), (nextfloat(zero(R)), true))
+        for (v, small) in ((prevfloat(tsml), true), (tsml, false),
+                           (nextfloat(zero(R)), true))
             y = copy(x)
             y[end - 3] = T(v)
             @test any(!iszero, Tuple(medium_group(Val(true), y)[3])) == small
@@ -217,7 +220,8 @@ end
             for a in (alg, IB.Reference())
                 D = IB.rounding_depth(IB.nrm2, a, T, n)
                 μ = IB.underflow_weight(IB.nrm2, a, T, n)
-                @test error_ratio(IB.nrm2(x, a), exact, product_bound(exact, D, 1, μ, T)) <= 1
+                @test error_ratio(IB.nrm2(x, a), exact,
+                                  product_bound(exact, D, 1, μ, T)) <= 1
             end
             later === :small && @test IB.nrm2(x) > 0
         end

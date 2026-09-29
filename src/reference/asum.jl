@@ -25,12 +25,14 @@ function asum_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
     return s
 end
 
-function rounding_depth(::typeof(asum), ::Reference, ::Type{T}, n::Integer) where {T<:Number}
+function rounding_depth(::typeof(asum), ::Reference, ::Type{T},
+                        n::Integer) where {T<:Number}
     check_dims(n)
     return T <: Complex ? 2 * Int(n) : Int(n)
 end
 
-function underflow_weight(::typeof(asum), ::Algorithm, ::Type{T}, n::Integer) where {T<:Number}
+function underflow_weight(::typeof(asum), ::Algorithm, ::Type{T},
+                          n::Integer) where {T<:Number}
     check_dims(n)
     return 0
 end

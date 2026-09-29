@@ -23,7 +23,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
         W, U = typeof(dflt).parameters
-        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 500)], (c, s) in rotations(T)
+        for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 500)],
+            (c, s) in rotations(T)
             x0 = randn(rng, T, n)
             y0 = randn(rng, T, n)
             cr, sr = to_reference(c), to_reference(s)
@@ -55,7 +56,8 @@ end
     report(worst, "rot!")
 end
 
-@testitem "rot!: evaluation, layouts and exceptional values" setup = [TestUtils, RotScalars] begin
+@testitem "rot!: evaluation, layouts and exceptional values" setup = [TestUtils,
+                                                                      RotScalars] begin
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(111)
@@ -85,7 +87,8 @@ end
         # Inf and NaN entries propagate as in the reference kernel in higher
         # precision and as in the plain expressions.
         for alg in (IB.Reference(), IB.Vectorized{4,2}())
-            for xs in [[x0[1:7]]; exceptional_copies(x0[1:7])], ys in [[y0[1:7]]; exceptional_copies(y0[1:7])]
+            for xs in [[x0[1:7]]; exceptional_copies(x0[1:7])],
+                ys in [[y0[1:7]]; exceptional_copies(y0[1:7])]
                 xc, yc = IB.rot!(copy(xs), copy(ys), c, s, alg)
                 xr, yr = to_reference(xs), to_reference(ys)
                 cr, sr = to_reference(c), to_reference(s)
@@ -124,7 +127,8 @@ end
     end
     v = view(randn(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.rot!(v, v, 0.6, 0.8)
-    @test_throws ArgumentError IB.rot!(Float32.(x), randn(4), 0.6, 0.8, IB.Vectorized{2,1}())
+    @test_throws ArgumentError IB.rot!(Float32.(x), randn(4), 0.6, 0.8,
+                                       IB.Vectorized{2,1}())
     # A complex c with a zero imaginary part is accepted.
     y = randn(4)
     @test IB.rot!(copy(x), copy(y), 0.6 + 0im, 0.8) == IB.rot!(copy(x), copy(y), 0.6, 0.8)
@@ -181,7 +185,8 @@ function rotg_errors(a, b, c, s, r)
 end
 end
 
-@testitem "rotg: identities, conventions and extreme magnitudes" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: identities, conventions and extreme magnitudes" setup = [TestUtils,
+                                                                          RotgChecks] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
@@ -243,7 +248,9 @@ end
     @test IB.rotg(big(3.0), big(4.0)) == (big(3) / 5, big(4) / 5, 5)
 end
 
-@testitem "rotg: comparison with the library, errors and allocation" setup = [TestUtils, RotgChecks] begin
+@testitem "rotg: comparison with the library, errors and allocation" setup = [
+    TestUtils, RotgChecks,
+] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
     rng = Xoshiro(115)
@@ -256,7 +263,8 @@ end
     blas_rotg(a::ComplexF64, b::ComplexF64) = begin
         ra, rb, c, s = Ref(a), Ref(b), Ref(0.0), Ref(0.0im)
         ccall((BLAS.@blasfunc(zrotg_), BLAS.libblastrampoline), Cvoid,
-              (Ref{ComplexF64}, Ref{ComplexF64}, Ref{Float64}, Ref{ComplexF64}), ra, rb, c, s)
+              (Ref{ComplexF64}, Ref{ComplexF64}, Ref{Float64}, Ref{ComplexF64}),
+              ra, rb, c, s)
         (c[], s[], ra[])
     end
     for T in (Float64, ComplexF64), _ in 1:500

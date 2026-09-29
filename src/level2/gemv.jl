@@ -29,7 +29,8 @@ real `y`. `Vectorized` is not supported for this kernel and raises an
 [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
-               β::Number, y::AbstractVector, alg::Algorithm=default_algorithm(gemv!, A, x, y))
+               β::Number, y::AbstractVector,
+               alg::Algorithm=default_algorithm(gemv!, A, x, y))
     return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, alg)
 end
 
