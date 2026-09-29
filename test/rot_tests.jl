@@ -113,6 +113,15 @@ end
     @test_throws ArgumentError IB.rot!(x, randn(4), 0.6, 0.8im)
     @test_throws ArgumentError IB.rot!(complex.(x), randn(4), 0.6, 0.8)
     @test_throws ArgumentError IB.rot!(x, complex.(x), 0.6, 0.8)
+    # The error names the real argument.
+    for (u, v, name) in ((x, complex.(x), "x"), (complex.(x), x, "y"))
+        err = try
+            IB.rot!(u, v, 0.6, 0.8)
+        catch e
+            e
+        end
+        @test occursin("but $name has the real element type", err.msg)
+    end
     v = view(randn(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.rot!(v, v, 0.6, 0.8)
     @test_throws ArgumentError IB.rot!(Float32.(x), randn(4), 0.6, 0.8, IB.Vectorized{2,1}())

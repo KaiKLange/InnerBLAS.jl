@@ -27,7 +27,7 @@ function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
     n = check_lengths(:rot!, x, y)
     alg isa Vectorized && check_vectorized(:rot!, x, y)
     T = compute_type(x, y)
-    check_output_type(:rot!, T, x)
+    check_output_type(:rot!, T, x, :x)
     check_output_type(:rot!, T, y)
     cT = convert_cosine(:rot!, T, c)
     sT = convert_scalar(:rot!, :s, T, s)

@@ -82,15 +82,17 @@ function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) wher
 end
 
 """
-    check_output_type(kernel::Symbol, T::Type, y::AbstractArray)
+    check_output_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)
 
-Raise an `ArgumentError` if the compute type `T` is complex and the output `y`
-has a real element type, which cannot hold the result.
+Raise an `ArgumentError` if the compute type `T` is complex and the output `y`,
+the argument `name` of `kernel`, has a real element type, which cannot hold
+the result.
 """
-function check_output_type(kernel::Symbol, ::Type{T}, y::AbstractArray) where {T}
+function check_output_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
+                           name::Symbol=:y) where {T}
     if T <: Complex && !(eltype(y) <: Complex)
         throw(ArgumentError("$kernel: the result has the complex element type $T, " *
-                            "but y has the real element type $(eltype(y))"))
+                            "but $name has the real element type $(eltype(y))"))
     end
     return nothing
 end
