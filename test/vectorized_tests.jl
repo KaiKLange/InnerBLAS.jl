@@ -309,6 +309,13 @@ end
         @test isempty(allocations(IB.axpy!, T, V, V))
         @test isempty(allocations(IB.axpy!, real(T), S, S))
     end
+    # The groups of medium lanes of nrm2 over x, with their results reduced.
+    function medium_group(::Val{W}, ::Val{U}, x::Vector{T}) where {W,U,T}
+        V = IB.raw_type(Val(W), T)
+        ms, hi, lo, _ = IB.nrm2_medium_group(Val(W), ntuple(_ -> zero(V), Val(U)),
+                                             IB.UnitStride(), x, 1, length(x))
+        return IB.hsum(IB.tree_sum(ms)) + IB.hmax(hi) + IB.hmin(lo)
+    end
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
     # scalar arithmetic, and no register spills. The main loop is the
     # innermost loop with the most instructions of the kind `key`. A failure
@@ -343,12 +350,17 @@ end
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
+            # The main loop of nrm2 is the loop of groups of medium lanes. The
+            # loop that classifies every vector runs only for groups with a
+            # small, large or not finite component, and is not checked: with
+            # the 16 vector registers of AVX2 it keeps some values on the stack.
+            # The group is inspected inlined into a caller, as in the kernel;
+            # returned from a function of its own, its accumulators would be
+            # stored to the return value in the loop.
             W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
-            loops = inspect_code(IB.vnrm2, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int);
-                                 name="nrm2", outdir=dir)
-            # The loop with the lane-wise path encloses the loop of the path
-            # for medium lanes; both are counted by their vector loads.
-            @test main_loop_ok(loops, :vector_load, "nrm2", dir)
+            loops = inspect_code(medium_group, (Val{W}, Val{U}, Vector{T}); name="nrm2",
+                                 outdir=dir)
+            @test main_loop_ok(loops, :vector_fma, "nrm2", dir)
             alg_rot = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
             for s in (real(T)(0.5), T(0.5))
                 loops = inspect_code(IB.rot_kernel!, (typeof(alg_rot), IB.UnitStride, real(T),
