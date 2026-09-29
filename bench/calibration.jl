@@ -605,18 +605,24 @@ function empty_call_seconds()
 end
 
 """
-    calibration_sizes(; quick = false) -> (sizes, max_bytes)
+    calibration_sizes(; quick = false, levels = cache_levels()) -> (sizes, max_bytes)
 
 The working-set sizes of the sweeps, from 4 KB to `max_bytes`, eight times
 the last cache level and at least 256 MB (32 MB with `quick`), in steps of
-`√2` (2 with `quick`).
+`√2` (2 with `quick`): the sizes `4096 · 2^(k/2)` up to `max_bytes`. The
+exponents are counted in integers, so that a `max_bytes` that is one of the
+sizes is the last one; a logarithm in floating point can fall just below an
+integer and drop it.
 """
-function calibration_sizes(; quick::Bool=false)
-    levels = cache_levels()
+function calibration_sizes(; quick::Bool=false, levels=cache_levels())
     last = isempty(levels) ? 32 * 2^20 : levels[end]["bytes"]
     max_bytes = quick ? max(8 * last, 32 * 2^20) : max(8 * last, 256 * 2^20)
-    step = quick ? 2.0 : sqrt(2.0)
-    sizes = unique(round.(Int, 4096 .* step .^ (0:floor(Int, log(max_bytes / 4096) / log(step)))))
+    per_octave = quick ? 1 : 2
+    k = 0
+    while round(Int, 4096 * 2.0^((k + 1) / per_octave)) <= max_bytes
+        k += 1
+    end
+    sizes = unique(round.(Int, 4096 .* 2.0 .^ ((0:k) ./ per_octave)))
     return (sizes, max_bytes)
 end
 
