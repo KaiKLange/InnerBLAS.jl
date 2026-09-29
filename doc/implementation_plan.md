@@ -463,10 +463,11 @@ aggregate throughput and the throughput per caller relative to one caller, for
 same workload with one BLAS thread, called from the same `c` tasks.
 
 Independent products are timed in rounds rather than with Chairmarks: in each
-round every caller restores its operands, all callers pass a barrier, and each
+round every caller restores its operands, all callers pass a barrier, each
 times a batch of calls on its own operands, on copies of the output for a
 kernel that reads it, which enlarge the timed footprint as under the batch
-policy of section 1.3. The case is also timed in rounds with one caller, so
+policy of section 1.3, and all pass a barrier again before the next
+restoration, so that no restoration runs while another caller is timing. The case is also timed in rounds with one caller, so
 that the throughput per caller relative to one caller compares the same
 method. A round ends when its slowest caller ends, so the
 aggregate throughput of a round is the number of callers divided by the

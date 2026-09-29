@@ -34,7 +34,8 @@ end
 
 Time `case` with `callers` concurrent callers, one per Julia thread, each with
 its own operands from `make_ops()`. Every round restores the operands, passes
-a barrier and times a batch of calls on each caller. Returns the summary of
+a barrier, times a batch of calls on each caller and passes a barrier again,
+so that the timed batches of the callers overlap only each other. Returns the summary of
 the rounds (`rounds_summary`), the batch size, and the result of one
 more call by each caller on restored operands, made after the rounds and
 outside the timed interval, for the accuracy check.
@@ -75,6 +76,9 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
                 t0 = time_ns()
                 run_round(b, c, copies, nb)
                 times[r, w] = (time_ns() - t0) / 1e9 / nb
+                # Every caller ends its round before any restores the next,
+                # so that no restoration competes with a caller still timing.
+                wait_barrier(bar)
             end
             o = copies[1]
             for worker in 1:callers

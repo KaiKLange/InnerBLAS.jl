@@ -10,8 +10,8 @@
 #   copy, and the time per call is the sample time divided by `b`.
 #
 # Concurrent callers are timed in rounds: in each round every caller restores
-# its operands, all callers pass a barrier, and each times a batch of calls on
-# its own operands.
+# its operands, all callers pass a barrier, each times a batch of calls on its
+# own operands, and all pass a barrier again before the next restoration.
 
 using Chairmarks
 
