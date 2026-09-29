@@ -29,7 +29,6 @@ using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore
 
 public Algorithm, Reference, Vectorized, default_algorithm
-public NoTrans, Trans, ConjTrans
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg

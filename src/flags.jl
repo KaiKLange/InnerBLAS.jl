@@ -2,9 +2,10 @@
     OpFlag
 
 The operation applied to a matrix operand: [`NoTrans`](@ref), [`Trans`](@ref)
-or [`ConjTrans`](@ref). The public entry points accept a BLAS character or a
-`LinearAlgebra` wrapper and convert it once to an `OpFlag`; the code below the
-entry point dispatches on the flag type, so no loop tests a flag.
+or [`ConjTrans`](@ref). The flags are internal: the public entry points accept
+a BLAS character or a `LinearAlgebra` wrapper and convert it once to an
+`OpFlag`; the code below the entry point dispatches on the flag type, so no
+loop tests a flag.
 """
 abstract type OpFlag end
 
