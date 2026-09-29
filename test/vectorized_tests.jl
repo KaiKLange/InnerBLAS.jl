@@ -337,8 +337,10 @@ end
                                              IB.UnitStride(), x, 1, length(x), tsml)
         return IB.hsum(IB.tree_sum(ms)) + IB.hmax(hi) + reduced(lo)
     end
-    reduced(lo::IB.Vec{<:Any,<:Integer}) = IB.hsum(lo)
-    reduced(lo::IB.Vec) = IB.hmin(lo)
+    # Inlined, as the kernel's uses of `lo` are: a call would take `lo` by
+    # reference, and Julia 1.12 then stores it to the stack in the loop.
+    @inline reduced(lo::IB.Vec{<:Any,<:Integer}) = IB.hsum(lo)
+    @inline reduced(lo::IB.Vec) = IB.hmin(lo)
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
     # scalar arithmetic, and no register spills. The main loop is the
     # innermost loop with the most instructions of the kind `key`. A failure
