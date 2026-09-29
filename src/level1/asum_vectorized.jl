@@ -43,15 +43,19 @@
 
 # The defaults follow the rule of `dot`: the accumulators and the operands of
 # one iteration take at most 384 bytes. `asum` holds one accumulator and one
-# operand of `64` bytes per vector for a real type (`U = 3`), and `128` bytes
-# each for a complex type (`U = 1`). `iamax` holds per accumulator a vector of
+# operand per vector, 64 bytes each with three accumulators (`U = 3`). Its
+# vectors hold the components of the elements, so a complex type takes
+# 32-byte vectors (`narrow_width`), which hold 64 bytes of components, and the
+# same three accumulators; with 64-byte vectors of complex elements one
+# accumulator would fit, and its chain of additions took 60% longer than
+# OpenBLAS on a Xeon W-2145. `iamax` holds per accumulator a vector of
 # maxima, one of iterations and its operands, and one vector of sums of keys:
 # 256 bytes with one accumulator for a real type and 320 for a complex type,
 # whose keys need the real and imaginary parts; two accumulators would take
 # 448 and 576 bytes (`U = 1`).
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 1 : 3}()
+    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}()
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),1}()
 

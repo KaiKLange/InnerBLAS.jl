@@ -280,7 +280,8 @@ end
     @test IB.default_algorithm(IB.copy!, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
           IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
-    @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
+    # A complex asum reads 32-byte vectors of elements, 64 bytes of components.
+    @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{8,3}()
     @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,1}()
     @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()

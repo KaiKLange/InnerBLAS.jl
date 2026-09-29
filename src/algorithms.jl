@@ -96,8 +96,10 @@ The number of lanes of a vector of half the default size, 32 bytes: the
 default width of a kernel whose operands and scalar broadcasts of one vector
 exceed the register budget with 64-byte vectors. The budget is 384 bytes,
 three quarters of the 512 bytes of vector registers of both 128-bit NEON and
-AVX2 (implementation plan, section 3.4). The complex `axpby!` with its four
-scalar broadcasts is the kernel that needs it; like `default_width`, the
-value is the same on every target.
+AVX2 (implementation plan, section 3.4). The complex `axpby!` and `rot!`,
+whose scalar broadcasts need the parts of their scalars, and the complex
+`nrm2` and `asum`, whose vectors of components are twice as wide as their
+vectors of elements, use it; like `default_width`, the value is the same on
+every target.
 """
 narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeof(real(T))
