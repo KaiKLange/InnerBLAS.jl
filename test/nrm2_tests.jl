@@ -217,10 +217,10 @@ end
     @test IB.nrm2_lane_block(Float32, 16) == 2^16
     @test IB.nrm2_lane_moves(Float32, 16, 2^20) == 4
     @test IB.nrm2_lane_moves(Float64, 8, 10^9) == 0
-    # 1000 real components in 8 lanes: 125 squares per lane, no moves, no
-    # accumulator tree, 3 levels of lane tree, 8 + 3 scalar steps and 5 for the
+    # 1000 real components in 8 lanes: 125 squares and one partial vector per
+    # lane, no moves, no accumulator tree, 3 levels of lane tree and 5 for the
     # combination.
-    @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 1000) == 125 + 3 + 8 + 3 + 5
+    @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 1000) == 126 + 3 + 5
     @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 0) == 0
     @test IB.underflow_weight(IB.nrm2, IB.Vectorized{8,1}(), Float64, 10) == 1
 end

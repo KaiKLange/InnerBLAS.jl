@@ -417,6 +417,32 @@ end
 end
 
 """
+    rget_partial(layout, Val(w), x, i, m) -> Vec
+
+The components of the `m < w` elements `x[i], ..., x[i + m - 1]` in the
+first lanes of a vector of [`raw_type`](@ref), and zeros in the other lanes:
+the tail of a reduction as one more vector. Unit-stride arrays are read by a
+masked vector load, which reads no memory in the masked lanes; other arrays
+one element at a time.
+"""
+@inline function rget_partial(::UnitStride, ::Val{w}, x, i::Int, m::Int) where {w}
+    V = raw_type(Val(w), eltype(x))
+    N = length(V)
+    per = N ÷ w
+    mask = Vec{N,Int}(ntuple(identity, Val(N))) <= per * m
+    return GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i)), mask)
+end
+@inline function rget_partial(::Layout, ::Val{w}, x, i::Int, m::Int) where {w}
+    T = eltype(x)
+    if T <: Real
+        return Vec{w,T}(ntuple(k -> k <= m ? @inbounds(x[i + k - 1]) : zero(T), Val(w)))
+    end
+    R = real(T)
+    part(j) = (e = (j + 1) >> 1; a = @inbounds(x[i + e - 1]); isodd(j) ? real(a) : imag(a))
+    return Vec{2w,R}(ntuple(j -> (j + 1) >> 1 <= m ? part(j) : zero(R), Val(2w)))
+end
+
+"""
     rput!(layout, x, i, v::Vec)
 
 Store the components in `v`, in the order of [`raw_type`](@ref), to

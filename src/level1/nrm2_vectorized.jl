@@ -8,35 +8,37 @@
 # is medium (`t_sml <= |x| <= t_big`), `a_med = fma(v, v, a_med)`; otherwise
 # each lane's square goes to the accumulator of its magnitude as in the
 # reference kernel, by selecting the lane or zero for each accumulator before
-# the scaling, so that the other accumulators add exact zeros. A NaN lane goes
-# to `a_med`, as in the reference kernel. The remaining full vectors go to
-# accumulators 1, 2, ... in order.
+# the scaling, so that the other accumulators add exact zeros. A zero lane
+# counts as medium, and a NaN lane goes to `a_med`, as in the reference kernel.
+# The remaining full vectors go to accumulators 1, 2, ... in order, and the
+# elements after them, fewer than `W`, to accumulator 1 as one vector whose
+# other lanes are zero (`rget_partial`). A single real element gives its
+# absolute value, which is exact.
 #
-# Moves: after every `nrm2_lane_block` iterations and after the last vector,
-# lanes of `a_sml` above the lane threshold `h_L = 2^(e_max - c)`, with
-# `2^c >= 2 U L`, are moved to `a_med`, and then lanes of `a_med` above `h_L`
-# to `a_big`, each by the scaling of the reference kernel applied to the
-# selected lanes; `nrm2_lane_block` keeps every lane below `1.65 h_L` between
-# checks. The moves are checked once per block and under a branch: computed
+# Moves: after every `nrm2_lane_block` iterations, lanes of `a_sml` above the
+# lane threshold `h_L = 2^(e_max - c)`, with `2^c >= 2 U L`, are moved to
+# `a_med`, and then lanes of `a_med` above `h_L` to `a_big`, each by the
+# scaling of the reference kernel applied to the selected lanes;
+# `nrm2_lane_block` keeps every lane below `1.65 h_L` between checks, and
+# after the last check, so no move follows the last vectors. The moves are checked once per block and under a branch: computed
 # for every lane, a move of a small `a_med` would give a subnormal product,
 # which x86 processors handle in microcode.
 #
 # Combination: the `U` vectors of each kind are summed by `tree_sum` and the
-# lanes by `hsum`. Every lane is at most `h_L`, so the sums stay below `h`.
-# The scalar accumulators are then moved as in the reference kernel, the
-# components of the tail of fewer than `W` elements are added one at a time by
-# the reference kernel's update, the accumulators are moved again, and
-# `nrm2_combine` gives the result.
+# lanes by `hsum`. Every lane is below `1.65 h_L`, so the sums stay below
+# `0.83 h`, and
+# `nrm2_combine` gives the result; if every lane of `a_sml` and `a_big` is zero,
+# which it gives as `sqrt(a_med)`, only `a_med` is summed.
 #
-# Rounding depth, with `k = ⌈m/(U L)⌉` for `m` real components: as in the
-# reference kernel, each accumulator of a lane holds its exact sum of squares
-# times at most one rounding factor per square and per move of the lane,
-# `k + t_L`, where `t_L` bounds the moves of a lane (`nrm2_lane_moves`); adding
-# an exact zero does not round. The trees add `⌈log₂ U⌉ + log₂ L` factors, the
-# scalar moves 2 before and 2 after the tail, and the tail at most `L - 1`.
-# The combination adds 5 as in the reference kernel:
+# Rounding depth, with `k = ⌈m/(U L)⌉ + 1` for `m` real components, the
+# vectors a lane can take including the last partial one: as in the reference
+# kernel, each accumulator of a lane holds its exact sum of squares times at
+# most one rounding factor per square and per move of the lane, `k + t_L`,
+# where `t_L` bounds the moves of a lane (`nrm2_lane_moves`); adding an exact
+# zero does not round. The trees add `⌈log₂ U⌉ + log₂ L` factors, and the
+# combination 5 as in the reference kernel:
 #
-#     D = k + t_L + ⌈log₂ U⌉ + log₂ L + L + 3 + 5.
+#     D = k + t_L + ⌈log₂ U⌉ + log₂ L + 5.
 #
 # The underflow weight is 1, as in the reference kernel.
 #
@@ -103,17 +105,16 @@ function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFl
 end
 
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
+    # One real element: its absolute value, exact.
+    T <: Real && n == 1 && return @inbounds abs(x[1])
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
-    h = nrm2_move_threshold(R)
     hl = nrm2_lane_threshold(R, U * L)
     ssml_inv = inv(ssml)
     B = nrm2_lane_block(R, U * L)
     consts = (V(tsml), V(tbig), V(ssml), V(sbig))
-    # Fewer than W elements: the tail alone, with no vector.
-    n < W && return nrm2_tail(zero(R), zero(R), zero(R), x, 1, n, consts_scalar(R)...)
     ss = ntuple(_ -> zero(V), Val(U))
     ms = ss
     gs = ss
@@ -130,32 +131,23 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
             ss, ms, gs = unzip3(map(move, zip3(ss, ms, gs)))
         end
         # Fewer than U full vectors remain: accumulator u takes the one at
-        # i + (u - 1) W if it exists.
+        # i + (u - 1) W if it exists. The elements after them go to
+        # accumulator 1 as one vector with zeros in its other lanes.
         ss, ms, gs = nrm2_block(Val(W), ss, ms, gs, lay, x, i, n, consts)
         i += W * ((n - i + 1) ÷ W)
-        ss, ms, gs = unzip3(map(move, zip3(ss, ms, gs)))
-        asml = hsum(tree_sum(ss))
-        amed = hsum(tree_sum(ms))
-        abig = hsum(tree_sum(gs))
-        asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
-    end
-    return nrm2_tail(asml, amed, abig, x, i, n, consts_scalar(R)...)
-end
-
-consts_scalar(::Type{R}) where {R} = (nrm2_constants(R)..., nrm2_move_threshold(R))
-
-# Add the components of x[i:n], fewer than W elements, one at a time by the
-# reference kernel's update, move the accumulators and combine them.
-@inline function nrm2_tail(asml::R, amed::R, abig::R, x, i::Int, n::Int, tsml::R, tbig::R,
-                           ssml::R, sbig::R, h::R) where {R}
-    @inbounds while i <= n
-        for a in real_components(x[i])
-            asml, amed, abig = nrm2_add(asml, amed, abig, abs(a), tsml, tbig, ssml, sbig)
+        if i <= n
+            v = abs(rget_partial(lay, Val(W), x, i, n - i + 1))
+            s1, m1, g1 = nrm2_update((ss[1], ms[1], gs[1]), v, consts)
+            ss = Base.setindex(ss, s1, 1)
+            ms = Base.setindex(ms, m1, 1)
+            gs = Base.setindex(gs, g1, 1)
         end
-        i += 1
     end
-    asml, amed, abig = nrm2_move(asml, amed, abig, h, inv(ssml), sbig)
-    return nrm2_combine(asml, amed, abig, ssml, sbig)
+    amed = hsum(tree_sum(ms))
+    # Without a small or large component only the medium sum is needed.
+    scaled = any(map(@inline(v -> any(v != zero(V))), (ss..., gs...)))
+    scaled || return sqrt(amed)
+    return nrm2_combine(hsum(tree_sum(ss)), amed, hsum(tree_sum(gs)), ssml, sbig)
 end
 
 # Add the squares of the vectors at i, i + W, ... to accumulators 1, 2, ...,
@@ -175,15 +167,20 @@ end
 @inline function nrm2_step(::Val{W}, acc::NTuple{3,V}, lay::Layout, x, j::Int, n::Int,
                            consts::NTuple{4,V}) where {W,V<:Vec}
     j + W - 1 <= n || return acc
+    return nrm2_update(acc, abs(rget(lay, Val(W), x, j)), consts)
+end
+
+# Add the squares of the absolute components `v` to the accumulators of their
+# magnitudes. Zero lanes count as medium: their squares are exact zeros.
+@inline function nrm2_update(acc::NTuple{3,V}, v::V, consts::NTuple{4,V}) where {V<:Vec}
     tsml, tbig, ssml, sbig = consts
     s, m, g = acc
-    v = abs(rget(lay, Val(W), x, j))
-    if all((v >= tsml) & (v <= tbig))
+    z = zero(V)
+    if all(((v >= tsml) | (v == z)) & (v <= tbig))
         m = fma(v, v, m)
     else
         big = v > tbig
         sml = v < tsml
-        z = zero(V)
         vm = SIMD.vifelse(big | sml, z, v)
         vb = SIMD.vifelse(big, v, z) * sbig
         vs = SIMD.vifelse(sml, v, z) * ssml
@@ -218,9 +215,9 @@ function rounding_depth(::typeof(nrm2), ::Vectorized{W,U}, ::Type{T},
     n == 0 && return 0
     R = typeof(sqrt(abs2(zero(T))))
     L = T <: Complex ? 2W : W
-    k = cld(T <: Complex ? 2 * Int(n) : Int(n), U * L)
+    k = cld(T <: Complex ? 2 * Int(n) : Int(n), U * L) + 1
     trees = (U == 1 ? 0 : ceil(Int, log2(U))) + trailing_zeros(L)
-    return k + nrm2_lane_moves(R, U * L, k) + trees + L + 3 + 5
+    return k + nrm2_lane_moves(R, U * L, k) + trees + 5
 end
 
 underflow_weight(f::typeof(nrm2), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
