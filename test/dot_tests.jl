@@ -172,6 +172,7 @@ end
     x = randn(Xoshiro(33), ComplexF64, 500)
     y = randn(Xoshiro(34), ComplexF64, 500)
     @test concurrent_results_match(_ -> IB.dotc(x, y), () -> nothing, (x, y))
+    @test concurrent_results_match(_ -> IB.dotu(x, y), () -> nothing, (x, y))
 end
 
 @testitem "dot: depth and underflow weight" begin
