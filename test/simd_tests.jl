@@ -45,7 +45,7 @@ function primitive_dotc(::Val{W}, x::Vector{Complex{R}}, y::Vector{Complex{R}}) 
 end
 end
 
-@testitem "SIMD: loads, stores, gathers and scatters" setup = [SIMDCases] begin
+@testitem "SIMD: loads, stores and gathers" setup = [SIMDCases] begin
     using Random, SIMD
     const IB = InnerBLAS
     rng = Xoshiro(80)
@@ -61,9 +61,6 @@ end
         # Gathers read through the view's indexing, so they apply the stride.
         s = view(x, 1:2:length(x))
         @test Tuple(IB.gather_vec(Vec{W,T}, s, 2)) == Tuple(s[2:(W + 1)])
-        w = zeros(T, 2W + 2)
-        IB.scatter_vec!(view(w, 2:2:length(w)), 1, IB.gather_vec(Vec{W,T}, s, 2))
-        @test w[2:2:(2W)] == s[2:(W + 1)] && count(!iszero, w) == W
     end
 end
 
@@ -249,8 +246,9 @@ end
         full = count(s -> s[1] == W, steps)
         @test full == n ÷ W && all(s -> s[1] == W, steps[1:full])
     end
-    # rget and rput! move the components of w elements unchanged, in storage
-    # order, for every layout; raw_fill repeats one element.
+    # rget reads the components of w elements unchanged, in storage order, for
+    # every layout, and rput! stores them to a unit-stride array; raw_fill
+    # repeats one element.
     rng = Xoshiro(55)
     for T in (Float32, ComplexF64), w in (1, 2, 4)
         x = randn(rng, T, 9)
@@ -263,7 +261,7 @@ end
             r = IB.rget(lay, Val(w), v, 2)
             @test isequal(collect(Tuple(r)), stored)
             y = zeros(T, 9)
-            IB.rput!(lay, lay isa IB.NonUnitStride ? view(y, 1:1:9) : y, 5, r)
+            IB.rput!(IB.UnitStride(), y, 5, r)
             @test isequal(y[5:(w + 4)], x[2:(w + 1)]) && all(iszero, y[1:4])
         end
         a = T <: Complex ? T(1.5, -2) : T(1.5)

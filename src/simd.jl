@@ -117,18 +117,6 @@ end
 end
 
 """
-    scatter_vec!(x, i, v::Vec{W,T})
-
-Store the lanes of `v` one at a time to `x[i], ..., x[i + W - 1]`.
-"""
-@inline function scatter_vec!(x::AbstractVector, i::Integer, v::Vec{W,T}) where {W,T}
-    for k in 1:W
-        @inbounds x[i + k - 1] = v[k]
-    end
-    return nothing
-end
-
-"""
     split_halves(v::Vec{W,T}) -> (lo, hi)
 
 The lanes `1:W÷2` and `W÷2+1:W` of `v` as two vectors, by shuffles.
@@ -260,30 +248,17 @@ end
     return (re, im)
 end
 
-"""
-    scatter_split!(x, i, re::Vec{W,R}, im::Vec{W,R})
-
-Store `W` complex numbers with the given parts one at a time to
-`x[i], ..., x[i + W - 1]`.
-"""
-@inline function scatter_split!(x::AbstractVector, i::Integer, re::Vec{W,R},
-                                im::Vec{W,R}) where {W,R}
-    for k in 1:W
-        @inbounds x[i + k - 1] = complex(re[k], im[k])
-    end
-    return nothing
-end
-
 # Vector access by layout: unit-stride arrays by vector loads and stores, other
-# arrays one element at a time. Both give the same lanes.
+# arrays by loads of one element at a time, which give the same lanes. Only
+# unit-stride arrays are stored as vectors: an elementwise kernel takes one
+# element per step at other layouts (`element_loop`), and a reduction stores
+# nothing.
 @inline vget(::UnitStride, ::Type{V}, x, i) where {V<:Vec} = load_vec(V, x, i)
 @inline vget(::Layout, ::Type{V}, x, i) where {V<:Vec} = gather_vec(V, x, i)
 @inline vput!(::UnitStride, x, i, v::Vec) = store_vec!(x, i, v)
-@inline vput!(::Layout, x, i, v::Vec) = scatter_vec!(x, i, v)
 @inline sget(::UnitStride, ::Type{V}, x, i) where {V<:Vec} = load_split(V, x, i)
 @inline sget(::Layout, ::Type{V}, x, i) where {V<:Vec} = gather_split(V, x, i)
 @inline sput!(::UnitStride, x, i, re::Vec, im::Vec) = store_split!(x, i, re, im)
-@inline sput!(::Layout, x, i, re::Vec, im::Vec) = scatter_split!(x, i, re, im)
 
 """
     check_vectorized(kernel::Symbol, arrays...)
@@ -443,19 +418,15 @@ end
 end
 
 """
-    rput!(layout, x, i, v::Vec)
+    rput!(UnitStride(), x, i, v::Vec)
 
 Store the components in `v`, in the order of [`raw_type`](@ref), to
-`x[i], ...`: the inverse of [`rget`](@ref).
+`x[i], ...` of a unit-stride array: the inverse of [`rget`](@ref).
 """
 @inline function rput!(::UnitStride, x, i::Integer, v::Vec)
     GC.@preserve x vstore(v, Ptr{eltype(v)}(pointer(x, i)))
     return nothing
 end
-@inline rput!(::Layout, x, i::Integer, v::Vec) = scatter_raw!(x, i, v)
-@inline scatter_raw!(x::AbstractVector{<:Real}, i::Integer, v::Vec) = scatter_vec!(x, i, v)
-@inline scatter_raw!(x::AbstractVector{<:Complex}, i::Integer, v::Vec) =
-    scatter_split!(x, i, deinterleave(v)...)
 
 """
     raw_fill(Val(w), a) -> Vec
