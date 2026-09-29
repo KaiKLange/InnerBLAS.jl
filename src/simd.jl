@@ -55,19 +55,6 @@ Base.eltype(::Type{Strided{T}}) where {T} = T
 end
 
 """
-    components_aligned(x) -> Bool
-
-Whether the first element of the strided vector `x` lies at an address that
-is a multiple of the size of its real components. The stride counts whole
-elements, so then every component of `x` is aligned. A reinterpretation of
-bytes at an odd offset is a strided vector without this alignment. The
-unordered loads of `Strided` lanes (`gather_vec`) require it; the kernels read
-other vectors through their indexing.
-"""
-components_aligned(x::AbstractVector) =
-    UInt(pointer(x, 1)) % UInt(sizeof(real(eltype(x)))) == 0
-
-"""
     address(layout, x)
 
 The operand of a vectorized loop for an array of the given layout:

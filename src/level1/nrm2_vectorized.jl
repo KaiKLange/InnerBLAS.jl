@@ -70,7 +70,7 @@ default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
 function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
-    lay isa NonUnitStride && components_aligned(x) &&
+    lay isa NonUnitStride &&
         return GC.@preserve x vnrm2(Val(W), Val(U), lay, Strided(x), n)
     return vnrm2(Val(W), Val(U), lay, x, n)
 end

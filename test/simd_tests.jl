@@ -72,18 +72,20 @@ end
     const IB = InnerBLAS
     rng = Xoshiro(82)
     # A reinterpretation of bytes from an odd offset is strided, but its
-    # components are not aligned; the reductions then read it through its
-    # indexing, and every kernel gives the bits of a contiguous copy.
-    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 7, 40, 301)
+    # components are not aligned. It takes the generic layout, which reads and
+    # writes it through its indexing, at unit stride and at stride 2, and
+    # every kernel gives the bits of a contiguous copy.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), s in (1, 2), n in (1, 7, 40, 301)
         function unaligned(n)
-            bytes = zeros(UInt8, 2 * n * sizeof(T) + 1)
-            v = view(reinterpret(T, view(bytes, 2:length(bytes))), 1:2:(2n))
+            bytes = zeros(UInt8, s * n * sizeof(T) + 1)
+            v = view(reinterpret(T, view(bytes, 2:length(bytes))), 1:s:(s * n))
             copyto!(v, randn(rng, T, n))
             return v
         end
         x = unaligned(n)
         y = unaligned(n)
-        @test IB.layout(x) === IB.NonUnitStride() && !IB.components_aligned(x)
+        @test stride(x, 1) == s && !IB.components_aligned(x)
+        @test IB.layout(x) === IB.GenericLayout() && IB.layout(x, y) === IB.GenericLayout()
         xc, yc = collect(x), collect(y)
         @test bits_equal(IB.dotc(x, y), IB.dotc(xc, yc))
         @test bits_equal(IB.asum(x), IB.asum(xc))
@@ -93,13 +95,25 @@ end
         a = T <: Complex ? T(0.5, -1) : T(0.5)
         yu = copyto!(unaligned(n), yc)
         @test bits_equal(collect(IB.axpy!(a, x, yu)), IB.axpy!(a, xc, copy(yc)))
+        yu = copyto!(unaligned(n), yc)
+        @test bits_equal(collect(IB.axpby!(a, x, -a, yu)), IB.axpby!(a, xc, -a, copy(yc)))
+        xu = copyto!(unaligned(n), xc)
+        @test bits_equal(collect(IB.scal!(a, xu)), IB.scal!(a, copy(xc)))
+        @test bits_equal(collect(IB.copy!(unaligned(n), x)), xc)
         xu = copyto!(unaligned(n), xc)
         yu = copyto!(unaligned(n), yc)
         xr, yr = IB.rot!(copy(xc), copy(yc), 0.6, 0.8)
         IB.rot!(xu, yu, 0.6, 0.8)
         @test bits_equal(collect(xu), xr) && bits_equal(collect(yu), yr)
     end
+    # Arrays and views of them are aligned, including empty views and a
+    # matrix view whose first element is not the first of its parent.
     @test IB.components_aligned(view(zeros(8), 1:2:8))
+    @test IB.components_aligned(view(zeros(ComplexF32, 8), 3:2))
+    @test IB.layout(view(zeros(4, 4), 2:3, 2:4)) === IB.UnitStride()
+    bytes = zeros(UInt8, 8 * 16 + 4)
+    A = reshape(reinterpret(Float64, view(bytes, 5:(8 * 16 + 4))), 4, 4)
+    @test IB.layout(A) === IB.GenericLayout()
 end
 
 @testitem "SIMD: strided addresses" setup = [SIMDCases] begin

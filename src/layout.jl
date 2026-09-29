@@ -15,18 +15,19 @@ abstract type Layout end
 """
     UnitStride() <: Layout
 
-Strided storage with a first stride of 1 and an element type in
-[`BlasFloat`](@ref). A vector is contiguous; a matrix has contiguous columns and
-any column stride (the leading dimension). This is the layout of the fast paths.
+Strided storage with a first stride of 1, an element type in
+[`BlasFloat`](@ref) and aligned components ([`components_aligned`](@ref)). A
+vector is contiguous; a matrix has contiguous columns and any column stride
+(the leading dimension). This is the layout of the fast paths.
 """
 struct UnitStride <: Layout end
 
 """
     NonUnitStride() <: Layout
 
-Strided storage with an element type in [`BlasFloat`](@ref) and a first stride
-other than 1, including negative strides. Elements are loaded one at a time
-through their addresses.
+Strided storage with an element type in [`BlasFloat`](@ref), aligned
+components and a first stride other than 1, including negative strides.
+Elements are loaded one at a time through their addresses.
 """
 struct NonUnitStride <: Layout end
 
@@ -34,7 +35,8 @@ struct NonUnitStride <: Layout end
     GenericLayout() <: Layout
 
 Any other array: element types outside [`BlasFloat`](@ref), such as `BigFloat`,
-and arrays without strided storage. Elements are accessed by indexing only.
+arrays without strided storage, and strided arrays whose components are not
+aligned. Elements are accessed by indexing only.
 """
 struct GenericLayout <: Layout end
 
@@ -52,11 +54,38 @@ const BlasFloat = Union{Float32,Float64,ComplexF32,ComplexF64}
 
 The layout of one array. An array is strided if it is a `Base.StridedArray`,
 the union of dense arrays and strided views, reshapes and reinterpretations of
-them. An empty array has the layout its type and strides give; kernels return
-before they access it.
+them. A strided array whose components are not aligned takes the generic
+layout ([`components_aligned`](@ref)). An empty array has the layout its type,
+strides and address give; kernels return before they access it.
 """
-layout(A::StridedArray{<:BlasFloat}) = stride(A, 1) == 1 ? UnitStride() : NonUnitStride()
+function layout(A::StridedArray{<:BlasFloat})
+    components_aligned(A) || return GenericLayout()
+    return stride(A, 1) == 1 ? UnitStride() : NonUnitStride()
+end
 layout(A::AbstractArray) = GenericLayout()
+
+"""
+    components_aligned(A::StridedArray) -> Bool
+
+Whether the first element of `A` lies at an address that is a multiple of the
+size of its real components. The strides count whole elements, so then every
+component of `A` is aligned. A reinterpretation of bytes at an odd offset is
+strided without this alignment. The vector loads and stores of the unit-stride
+paths declare this alignment to the compiler, and the unordered loads of
+`Strided` lanes (`gather_vec`) require it, so an array without it takes the
+generic layout. An `Array` or a view of one is always aligned. The address is
+that of the first index in every dimension, which exists also for an empty
+array; it is compared, not read.
+"""
+components_aligned(A::StridedArray{T}) where {T} =
+    UInt(first_address(A)) % UInt(sizeof(real(T))) == 0
+
+# `pointer(x, 1)` for a vector: for a view with a step range, the address of
+# `unsafe_convert` goes through the view's linear indices, whose length
+# checks for a zero step. A matrix is converted as a whole, which also works
+# when it is empty.
+first_address(A::StridedVector) = pointer(A, 1)
+first_address(A::StridedArray{T}) where {T} = Base.unsafe_convert(Ptr{T}, A)
 
 """
     layout(A, B) -> Layout
