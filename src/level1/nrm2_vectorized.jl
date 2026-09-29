@@ -18,14 +18,24 @@
 #
 # Groups: the main loop takes groups of up to 16 iterations first on the
 # assumption that every lane is medium or zero, adding the squares to the
-# medium accumulators and keeping the largest and smallest absolute value of
-# each lane (`nrm2_medium_group`). A group whose largest value exceeds
+# medium accumulators and keeping the largest and the smallest absolute value
+# of each lane (`nrm2_medium_group`). A group whose largest value exceeds
 # `t_big`, or whose smallest lies below `t_sml` and which has a component
 # strictly between zero and `t_sml` (`nrm2_has_small`), is taken again from
 # its start with the classification of every vector. In a group of medium and
 # zero lanes both give the same bits, since the classification then also only
 # adds the squares to the medium accumulators. Classifying every vector took
 # about a dozen instructions per fused multiply-add.
+#
+# Zeros: a zero makes the smallest value of its group zero, and the search for
+# small components reads the group a second time. After the first group whose
+# smallest value is a zero, the groups instead record whether a lane lies
+# strictly between zero and `t_sml` (`nonzero_key`), which needs no second
+# reading but three more instructions per vector. On a Xeon W-2145 such a
+# group took about 30% longer than one that keeps the smallest values, and
+# data with zeros from 1024 elements on 0.55 to 0.7 times as long as with the
+# second reading. The choice changes only the speed, not the squares that are
+# added.
 #
 # Moves: after every `nrm2_lane_block(R, U L) ÷ U` iterations, lanes of
 # `a_sml` above the lane threshold `h_L = 2^(e_max - c)`, with `2^c >= 2 U L`,
@@ -61,8 +71,9 @@
 # The default: two medium accumulators, which with the largest and smallest
 # values of a group and the two operands take 384 bytes at 64 bytes per
 # vector, the budget of the rule of `dot`; with the 16 registers of AVX2, the
-# loop of groups keeps its values in registers. For a complex type the vectors hold `2W` lanes, so the default
-# width is 32 bytes (`narrow_width`), for 64-byte vectors of components.
+# loop of groups keeps its values in registers. For a complex type the vectors
+# hold `2W` lanes, so the default width is 32 bytes (`narrow_width`), for
+# 64-byte vectors of components.
 
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
@@ -138,6 +149,9 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     ms = ntuple(_ -> zero(V), Val(U))
     bg = zero(V)
     i = 1
+    # Whether a group had a zero; the groups then keep the smallest nonzero
+    # values.
+    zeros = false
     @inbounds begin
         # Blocks of at most B main-loop iterations, each followed by the moves.
         while i + U * W - 1 <= n
@@ -149,9 +163,19 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
                 stop = min(last, i + 16 * U * W - 1)
                 ms0 = ms
                 i0 = i
-                ms, hi, lo, i = nrm2_medium_group(Val(W), ms, lay, x, i, stop)
-                medium = all(hi <= V(tbig)) &&
-                         (all(lo >= V(tsml)) || !nrm2_has_small(Val(W), lay, x, i0, stop, V(tsml)))
+                if zeros
+                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i, stop,
+                                                         V(tsml))
+                    medium = all(hi <= V(tbig)) && all(small == zero(small))
+                else
+                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i, stop,
+                                                      V(tsml))
+                    medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
+                    if all(hi <= V(tbig)) && !medium
+                        # A small component or a zero.
+                        medium = zeros = !nrm2_has_small(Val(W), lay, x, i0, stop, V(tsml))
+                    end
+                end
                 if !medium
                     ms = ms0
                     i = i0
@@ -196,54 +220,6 @@ end
     return (sm, (m1, rest...), bg)
 end
 
-# The iterations from i to stop on the assumption that every lane is medium or
-# zero (`nrm2_medium`), and the largest and the smallest absolute values of
-# their lanes. This loop is the main loop of the kernel for data of
-# medium magnitudes; the loop that classifies every vector runs only for a
-# group with a small, large or not finite component.
-@inline function nrm2_medium_group(::Val{W}, ms::Tuple{V,Vararg{V}}, lay::Layout, x, i::Int,
-                                   stop::Int) where {W,V<:Vec}
-    U = length(ms)
-    hi = zero(V)
-    lo = V(Inf)
-    while i + U * W - 1 <= stop
-        ms, hi, lo = nrm2_medium(Val(W), ms, hi, lo, lay, x, i)
-        i += U * W
-    end
-    return (ms, hi, lo, i)
-end
-
-# The squares of the vectors at i, i + W, ..., added to medium accumulators
-# 1, 2, ... as for vectors of medium lanes, and the lane-wise largest `hi` and
-# smallest `lo` of their absolute values: every lane is medium if
-# `hi <= t_big` and `lo >= t_sml`, and a group with a smaller `lo`, which a zero
-# gives, is medium if no lane lies strictly between zero and `t_sml`
-# (`nrm2_has_small`). The largest and smallest are selections
-# `a > b ? a : b` and `a < b ? a : b`, one instruction each on x86, where
-# Julia's `max` and `min` also test for NaN, with the running value first. An
-# infinite lane makes `hi` exceed `t_big`; a NaN lane can be selected or not,
-# and either the group is taken again or its medium sum becomes NaN, as the
-# reference kernel's.
-@inline function nrm2_medium(::Val{W}, ms::Tuple, hi::V, lo::V, lay::Layout, x,
-                             i::Int) where {W,V<:Vec}
-    U = length(ms)
-    vs = ntuple(@inline(u -> abs(rget(lay, Val(W), x, i + (u - 1) * W))), Val(U))
-    new = ntuple(@inline(u -> fma(vs[u], vs[u], ms[u])), Val(U))
-    # The vectors are combined first, so that the running values take one
-    # selection per iteration.
-    return (new, select(>, hi, tree_select(>, vs)), select(<, lo, tree_select(<, vs)))
-end
-
-# `cmp(a, b) ? a : b` lane by lane, and the same over the vectors of a tuple by
-# a balanced tree.
-@inline select(cmp::F, a::Vec, b::Vec) where {F} = SIMD.vifelse(cmp(a, b), a, b)
-@inline tree_select(cmp::F, vs::Tuple{Vec}) where {F} = vs[1]
-@inline function tree_select(cmp::F, vs::Tuple) where {F}
-    h = cld(length(vs), 2)
-    return select(cmp, tree_select(cmp, ntuple(k -> vs[k], h)),
-                  tree_select(cmp, ntuple(k -> vs[h + k], length(vs) - h)))
-end
-
 # Whether a vector of x[lo:hi], whole vectors of W elements, has a component
 # strictly between zero and `t_sml`.
 function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int, tsml::V) where {W,V<:Vec}
@@ -255,6 +231,82 @@ function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int, tsml::V) whe
         i += W
     end
     return false
+end
+
+# The iterations from i to stop on the assumption that every lane is medium or
+# zero (`nrm2_medium`), the largest absolute values of their lanes, and the
+# smallest ones, or with `nonzero = Val(true)` whether a lane lies strictly
+# between zero and `t_sml`. This loop is the main loop of the kernel for data
+# of medium magnitudes; the loop that classifies every vector runs only for a
+# group with a small, large or not finite component.
+@inline function nrm2_medium_group(nonzero::Val, ::Val{W}, ms::Tuple{V,Vararg{V}}, lay::Layout,
+                                   x, i::Int, stop::Int, tsml::V) where {W,V<:Vec}
+    U = length(ms)
+    hi = zero(V)
+    lo = low_start(nonzero, V)
+    while i + U * W - 1 <= stop
+        ms, hi, lo = nrm2_medium(nonzero, Val(W), ms, hi, lo, lay, x, i, tsml)
+        i += U * W
+    end
+    return (ms, hi, lo, i)
+end
+
+# The squares of the vectors at i, i + W, ..., added to medium accumulators
+# 1, 2, ... as for vectors of medium lanes, the lane-wise largest `hi` of their
+# absolute values, and `lo`: every lane is medium if `hi <= t_big` and `lo`,
+# the lane-wise smallest absolute value, is at least `t_sml`; with
+# `nonzero = Val(true)`, every lane is medium or zero if `hi <= t_big` and no
+# lane of `lo`, which records the lanes strictly between zero and `t_sml`, is
+# set. The largest and smallest are selections `a > b ? a : b` and
+# `a < b ? a : b`, one instruction each on x86, where Julia's `max` and `min`
+# also test for NaN, with the running value first. An infinite lane makes `hi`
+# exceed `t_big`; a NaN lane can be selected or not, and either the group is
+# taken again or its medium sum becomes NaN, as the reference kernel's.
+@inline function nrm2_medium(nonzero::Val, ::Val{W}, ms::Tuple, hi::V, lo::Vec, lay::Layout,
+                             x, i::Int, tsml::V) where {W,V<:Vec}
+    U = length(ms)
+    vs = ntuple(@inline(u -> abs(rget(lay, Val(W), x, i + (u - 1) * W))), Val(U))
+    new = ntuple(@inline(u -> fma(vs[u], vs[u], ms[u])), Val(U))
+    # The vectors are combined first, so that the running values take one
+    # operation per iteration.
+    return (new, select(>, hi, tree_select(>, vs)), low_update(nonzero, lo, vs, tsml))
+end
+
+# The starting value and the update of `lo`. The lanes strictly between zero
+# and `t_sml` are recorded as integers of the width of a lane, all bits set,
+# the form of the comparison's result; a vector of `Bool` would be packed to
+# bytes in every iteration.
+@inline low_start(::Val{false}, ::Type{V}) where {V<:Vec} = V(Inf)
+@inline low_start(::Val{true}, ::Type{Vec{N,R}}) where {N,R} = zero(Vec{N,Base.inttype(R)})
+@inline low_update(::Val{false}, lo::V, vs::Tuple, tsml::V) where {V<:Vec} =
+    select(<, lo, tree_select(<, vs))
+@inline function low_update(::Val{true}, lo::Vec{N,I}, vs::Tuple, tsml::Vec) where {N,I}
+    bound = nonzero_key(tsml)
+    flags = map(@inline(v -> SIMD.vifelse(nonzero_key(v) < bound, Vec{N,I}(-one(I)),
+                                          zero(Vec{N,I}))), vs)
+    return lo | reduce(|, flags)
+end
+
+# A signed integer key of each lane of `v`, a vector of nonnegative numbers or
+# NaN, whose order is that of the lanes, except that zero has the largest key:
+# the bits `b` of a lane plus `2^(k-1) - 1` in the `k`-bit integers, which is
+# `b - 1 - 2^(k-1)` for `b >= 1` and the largest integer for `b = 0`. A lane
+# lies strictly between zero and `t_sml` if and only if its key is below that
+# of `t_sml`: one addition and one comparison, where the two comparisons with
+# zero and with `t_sml` would take three instructions.
+@inline function nonzero_key(v::Vec{N,R}) where {N,R}
+    I = Base.inttype(R)
+    return reinterpret(Vec{N,I}, v) + Vec{N,I}(typemax(I))
+end
+
+# `cmp(a, b) ? a : b` lane by lane, and the same over the vectors of a tuple by
+# a balanced tree.
+@inline select(cmp::F, a::Vec, b::Vec) where {F} = SIMD.vifelse(cmp(a, b), a, b)
+@inline tree_select(cmp::F, vs::Tuple{Vec}) where {F} = vs[1]
+@inline function tree_select(cmp::F, vs::Tuple) where {F}
+    h = cld(length(vs), 2)
+    return select(cmp, tree_select(cmp, ntuple(k -> vs[k], h)),
+                  tree_select(cmp, ntuple(k -> vs[h + k], length(vs) - h)))
 end
 
 @inline function nrm2_step(::Val{W}, acc::NTuple{3,V}, lay::Layout, x, j::Int, n::Int,

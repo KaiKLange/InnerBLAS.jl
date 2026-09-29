@@ -176,6 +176,54 @@ end
     end
 end
 
+@testitem "nrm2: zeros and the groups of medium lanes" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(53)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        R = real(T)
+        tsml = IB.nrm2_constants(R)[1]
+        alg = IB.default_algorithm(IB.nrm2, zeros(T, 1))
+        W, U = typeof(alg).parameters
+        V = IB.raw_type(Val(W), T)
+        group = 16 * U * W
+        # Both kinds of group add the same squares to the medium accumulators.
+        x = randn(rng, T, 3 * group)
+        x[3:7:end] .= 0
+        ms = ntuple(_ -> V(Tuple(abs.(randn(rng, R, length(V))))), Val(U))
+        medium_group(nonzero, x) =
+            IB.nrm2_medium_group(nonzero, Val(W), ms, IB.UnitStride(), x, 1, length(x), V(tsml))
+        a = medium_group(Val(false), x)
+        b = medium_group(Val(true), x)
+        @test a[1] === b[1] && a[2] === b[2] && a[4] === b[4]
+        # The smallest value is a zero, which is not small; a component just
+        # below t_sml is, and one at t_sml is not.
+        @test IB.hmin(a[3]) == 0 && all(iszero, Tuple(b[3]))
+        for (v, small) in ((prevfloat(tsml), true), (tsml, false), (nextfloat(zero(R)), true))
+            y = copy(x)
+            y[end - 3] = T(v)
+            @test any(!iszero, Tuple(medium_group(Val(true), y)[3])) == small
+        end
+        # A first group of zeros makes the later groups keep the smallest
+        # nonzero values; a later group of small components must still be
+        # classified: squared unscaled, they would underflow to zero.
+        for (x, later) in (([zeros(T, group); fill(T(tsml / 2^30), 3 * group)], :small),
+                               ([zeros(T, group); randn(rng, T, 2 * group)], :medium),
+                               ([randn(rng, T, group); zeros(T, 5);
+                                 fill(T(tsml / 2^30), 2 * group)], :small))
+            n = length(x)
+            exact = IB.nrm2(to_reference(x))
+            for a in (alg, IB.Reference())
+                D = IB.rounding_depth(IB.nrm2, a, T, n)
+                μ = IB.underflow_weight(IB.nrm2, a, T, n)
+                @test error_ratio(IB.nrm2(x, a), exact, product_bound(exact, D, 1, μ, T)) <= 1
+            end
+            later === :small && @test IB.nrm2(x) > 0
+        end
+    end
+end
+
 @testitem "nrm2: layouts, allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS
