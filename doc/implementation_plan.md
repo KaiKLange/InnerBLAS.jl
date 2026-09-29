@@ -1444,6 +1444,26 @@ in the docstring of the kernel concerned.
   optimized paths.
 - **Minimum Julia version: settled.** Julia 1.12, the oldest version that CI
   tests (section 1.8). Recorded in `Project.toml` and the README.
+- **A relaxed algorithm beside the reproducible one (after stage 2, before
+  stage 5).** `Vectorized` gives the same bits for every layout, address and
+  machine with the same parameters. Measured costs on a Xeon W-2145:
+  reductions over an array whose start is not a multiple of 64 bytes take up
+  to twice as long in L2 as OpenBLAS, which peels elements up to an aligned
+  address, and the reductions in L1 lose 10% to 20% to the accumulator counts
+  that the register budget of 128-bit NEON and AVX2 allows. A third algorithm
+  type, for example `Fast`, would keep the error bounds, computed with the
+  largest depth over its choices, the allocation-free and thread-free
+  kernels, and determinism for the same data, address, parameters and
+  machine, and would give up bitwise equality across layouts, addresses and
+  machines: it may peel for alignment in reductions, take accumulator counts
+  and widths per target from a profile (section 3.10), and sum vectors in
+  pairs. It would never make results depend on timing or thread count, or
+  change the floating-point environment. `Vectorized` would remain its test
+  oracle. With peeling, two runs of one program can differ in the last bits,
+  because their arrays lie at different addresses; applications that compare
+  results bit for bit need the reproducible algorithm. Decide the contract
+  and whether a profile layer above the kernels selects it, with the blocked
+  `gemm` in view, whose tiles and blocks are where fixed defaults cost most.
 
 ## References
 
