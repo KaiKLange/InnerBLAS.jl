@@ -270,5 +270,20 @@ end
     # combination.
     @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 1000) == 126 + 3 + 5
     @test IB.rounding_depth(IB.nrm2, IB.Vectorized{8,1}(), Float64, 0) == 0
+    # The lane moves, which no Float32 or Float64 input reaches for the small
+    # accumulator: lanes above h_L move, scaled exactly, from a_sml to medium
+    # accumulator 1 and from every medium accumulator to a_big; the other
+    # lanes stay.
+    V = IB.Vec{4,Float64}
+    _, _, ssml, sbig = IB.nrm2_constants(Float64)
+    hl = V(2.0^1018)
+    sm = V((2.0^1019, 2.0^1017, 0.0, 0.0))
+    ms = (V((2.0^-50, 2.0, 2.0^1019, 0.0)), V((0.0, 0.0, 0.0, 2.0^1019)))
+    bg = V((0.0, 0.0, 0.0, 2.0^-50))
+    sm, ms, bg = IB.nrm2_lane_move(sm, ms, bg, hl, V(inv(ssml)), V(sbig))
+    @test Tuple(sm) === (0.0, 2.0^1017, 0.0, 0.0)
+    @test Tuple(ms[1]) === (2.0^-50 + 2.0^-55, 2.0, 0.0, 0.0)
+    @test Tuple(ms[2]) === (0.0, 0.0, 0.0, 0.0)
+    @test Tuple(bg) === (0.0, 0.0, 2.0^-57, 2.0^-50 + 2.0^-57)
     @test IB.underflow_weight(IB.nrm2, IB.Vectorized{8,1}(), Float64, 10) == 1
 end
