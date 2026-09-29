@@ -158,8 +158,8 @@ end
     kernels = ((IB.asum, 1), (IB.iamax, 1))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(kernels, T)
         alg = IB.Vectorized{W,U}()
-        # iamax works in blocks of 32 U W elements; the random sizes span
-        # several blocks.
+        # iamax takes iterations of U W elements and a last vector that ends at
+        # n and can overlap elements already compared.
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 100 * U * W)]
             x = randn(rng, T, n)
             s = IB.asum(x, alg)
@@ -168,8 +168,10 @@ end
             bound = product_bound(exact, D, 1, 0, T)
             @test record!(worst, (T, W, U), error_ratio(s, exact, bound)) <= 1
             n == 0 && continue
-            # Ties in different lanes, accumulators and blocks.
-            for p in unique(clamp.([n, 2, W + 1, U * W + 1, 32 * U * W + 1], 1, n))
+            # Ties in different lanes and accumulators, in the same lane of
+            # consecutive iterations, and inside the overlap of the last vector.
+            for p in unique(clamp.([n, 2, W + 1, U * W + 1, U * W + 2, 2 * U * W + 2,
+                                    n - W + 1, n - W + 2], 1, n))
                 x[p] = T(-9)
             end
             r = IB.iamax(x, IB.Reference())
@@ -279,7 +281,7 @@ end
           IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
     @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
-    @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,2}()
+    @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,1}()
     @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()
     for f in (IB.fill!, IB.scal!)

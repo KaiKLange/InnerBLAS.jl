@@ -153,6 +153,34 @@ remains. For `W = 4` this is `(v1 + v3) + (v2 + v4)`.
 end
 
 """
+    hmax(v::Vec) -> element
+    hmin(v::Vec) -> element
+
+The largest and the smallest lane of `v` by the tree of `hsum`, with `max` and
+`min` in place of the addition. For lanes without NaN the result does not
+depend on the order.
+"""
+@inline hmax(v::Vec{1}) = v[1]
+@inline function hmax(v::Vec)
+    lo, hi = split_halves(v)
+    return hmax(max(lo, hi))
+end
+@inline hmin(v::Vec{1}) = v[1]
+@inline function hmin(v::Vec)
+    lo, hi = split_halves(v)
+    return hmin(min(lo, hi))
+end
+
+"""
+    tree_max(accs::Tuple) -> Vec
+    tree_min(accs::Tuple) -> Vec
+
+The lane-wise largest and smallest of the vectors in `accs`.
+"""
+@inline tree_max(accs::Tuple) = reduce(max, accs)
+@inline tree_min(accs::Tuple) = reduce(min, accs)
+
+"""
     tree_sum(accs::Tuple) -> Vec or number
 
 The sum of the accumulators in `accs` by a fixed balanced tree: the tuple is

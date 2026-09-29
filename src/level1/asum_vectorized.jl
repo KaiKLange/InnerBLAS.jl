@@ -17,28 +17,43 @@
 #     D = max(k + ⌈log₂ U⌉ + log₂ W + 1, W)          for a real type,
 #     D = max(k + ⌈log₂ U⌉ + log₂ W + 2, 2W - 1)     for a complex type.
 #
-# `iamax` evaluation, in blocks of `32 U W` elements: the largest key of a
-# block and whether it has a NaN key come from `U` accumulators of lane-wise
-# maxima and sums of keys, which take the vectors as in `asum`, and from the
-# remaining elements one at a time. The first block with a NaN key is scanned for its first NaN
-# key, which is the result. Otherwise a block replaces the running maximum
-# only if its maximum is larger, so the kept block is the first that holds the
-# overall maximum, and a scan of that block returns the first index of the
-# maximum. Maxima and comparisons are exact and do not depend on the grouping
-# (theory, proposition on iamax), so the result equals the reference kernel's
-# for every `W` and `U`; the block length changes only the speed.
-#
+# `iamax` evaluation, in one pass over the full main-loop iterations of `U`
+# vectors of `W` elements: `U` accumulators, each a vector `m` of lane-wise
+# largest keys and a vector `t` of the iterations at which they were found,
+# start at `m = -1` and `t = 0`. In iteration `t`, vector `u` goes to
+# accumulator `u`, and a lane takes its key `k` and `t` only if `k > m`, so each
+# lane keeps the first of its equal maxima. A vector of sums of the keys,
+# shared by the accumulators, is NaN exactly when a key is NaN, because keys
+# are nonnegative. After the loop, the largest key `M` of all lanes is found by
+# a tree of maxima, and the result of the vectors is the smallest element index
+# `(t - 1) U W + (u - 1) W + l` among the lanes whose maximum is `M`. The
+# remaining elements, fewer than `U W`, take single iterations of one vector,
+# the last of which ends at `n` and can overlap elements already compared;
+# these are not larger than the maximum so far, and a vector's maximum
+# replaces it only if larger, so the overlap does not change the result. A NaN
+# sum makes the vectors be scanned from the start of the range for the first
+# NaN key, which is the result, since no earlier range has one. `t` has the width of a lane, `Int32` for 32-bit and `Int64` for
+# 64-bit parts, and the loop runs in chunks of at most `typemax(Int32)`
+# iterations for 32-bit parts, combined in order with strict `>`. Maxima and
+# comparisons are exact and do not depend on the grouping (theory, proposition
+# on iamax), so the result equals the reference kernel's for every `W` and `U`;
+# `W` and `U` change only the speed. A vector shorter than one iteration of
+# `U W` elements takes the loop over single elements, the fastest for such
+# lengths.
+
 # The defaults follow the rule of `dot`: the accumulators and the operands of
 # one iteration take at most 384 bytes. `asum` holds one accumulator and one
 # operand of `64` bytes per vector for a real type (`U = 3`), and `128` bytes
-# each for a complex type (`U = 1`). `iamax` holds a vector of maxima, one of
-# sums of keys and an operand per accumulator: 192 bytes for a real type
-# (`U = 2`) and 256 bytes for a complex type (`U = 1`).
+# each for a complex type (`U = 1`). `iamax` holds per accumulator a vector of
+# maxima, one of iterations and its operands, and one vector of sums of keys:
+# 256 bytes with one accumulator for a real type and 320 for a complex type,
+# whose keys need the real and imaginary parts; two accumulators would take
+# 448 and 576 bytes (`U = 1`).
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),T <: Complex ? 1 : 3}()
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 1 : 2}()
+    Vectorized{default_width(T),1}()
 
 function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
@@ -101,91 +116,105 @@ function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
 end
 
 function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
-    B = 32 * U * W
+    R = real(T)
+    I = sizeof(R) == 4 ? Int32 : Int64
+    step = U * W
+    # Elements per chunk, a whole number of iterations, whose offsets and the
+    # offset of an extra vector fit in I.
+    chunk = step * Int(min(typemax(I) - 2 * step, typemax(Int) - 2 * step) ÷ step)
     # Keys are nonnegative or NaN, so -1 is below every key that is compared.
-    best = -one(real(T))
-    start = 1
+    best = -one(R)
+    k = 0
     lo = 1
-    @inbounds while lo <= n
-        hi = min(lo + B - 1, n)
-        m, nan = block_max(Val(W), Val(U), lay, x, lo, hi)
+    @inbounds while n - lo + 1 >= step
+        hi = lo - 1 + min(chunk, step * ((n - lo + 1) ÷ step))
+        # The last chunk also takes the remaining elements, as vectors of
+        # accumulator 1, the last of which ends at n.
+        top = n - hi < step ? n : hi
+        m, j, nan = iamax_vectors(Val(W), Val(U), I, lay, x, lo, hi, top)
         if nan
-            # No earlier block has a NaN key, so the first NaN key is here.
-            for j in lo:hi
-                isnan(iamax_key(x[j])) && return j
+            for i in lo:top
+                isnan(iamax_key(x[i])) && return i
             end
         end
         if m > best
             best = m
-            start = lo
+            k = j
         end
-        lo = hi + 1
+        lo = top + 1
     end
-    return first_equal(Val(W), lay, x, start, min(start + B - 1, n), best)
+    lo > n && return k
+    # Fewer than U W elements in all: one element at a time.
+    @inbounds for i in lo:n
+        key = iamax_key(x[i])
+        isnan(key) && return i
+        if key > best
+            best = key
+            k = i
+        end
+    end
+    return k
 end
 
-# The largest key of x[lo:hi], and whether a key is NaN. The vectors go to U
-# accumulators as in `asum`, each a pair of lane-wise maxima by `max`, which
-# ignores NaN, and lane-wise sums of the keys, which are NaN exactly when a
-# key is NaN because the keys are nonnegative. The remaining elements are
-# compared one at a time.
-@inline function block_max(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, lo::Int,
-                           hi::Int) where {W,U,T}
+# The largest key of x[lo:top], the first index of it, and whether a key is
+# NaN: the full iterations in x[lo:hi], then vectors of accumulator 1 up to
+# `top`, the last of which ends at `top` and can overlap the elements before
+# it. The lanes record the offsets from `lo` of the vectors that gave their
+# maxima.
+@inline function iamax_vectors(::Val{W}, ::Val{U}, ::Type{I}, lay::Layout, x::VecLike{T},
+                               lo::Int, hi::Int, top::Int) where {W,U,I,T}
     R = real(T)
-    init = (Vec{W,R}(-one(R)), Vec{W,R}(zero(R)))
-    states = ntuple(_ -> init, Val(U))
+    V = Vec{W,R}
+    ms = ntuple(_ -> V(-one(R)), Val(U))
+    ts = ntuple(_ -> zero(Vec{W,I}), Val(U))
+    sums = zero(V)
     i = lo
-    @inbounds begin
-        while i + U * W - 1 <= hi
-            states = max_block(Val(W), states, lay, x, i, typemax(Int))
-            i += U * W
-        end
-        states = max_block(Val(W), states, lay, x, i, hi)
-        i += W * ((hi - i + 1) ÷ W)
-        m = -one(R)
-        nan = false
-        for (acc, sums) in states
-            nan |= any(sums != sums)
-            for l in 1:W
-                acc[l] > m && (m = acc[l])
-            end
-        end
-        while i <= hi
-            key = iamax_key(x[i])
-            nan |= isnan(key)
-            key > m && (m = key)
-            i += 1
-        end
+    @inbounds while i <= hi
+        ms, ts, sums = iamax_block(Val(W), ms, ts, sums, lay, x, i, lo)
+        i += U * W
     end
-    return (m, nan)
+    m1, t1 = ms[1], ts[1]
+    @inbounds while i <= top
+        j = min(i, top - W + 1)
+        m1, t1, sums = iamax_step(Val(W), m1, t1, sums, lay, x, j, lo)
+        i = j + W
+    end
+    ms = Base.setindex(ms, m1, 1)
+    ts = Base.setindex(ts, t1, 1)
+    M = hmax(tree_max(ms))
+    return (M, first_index(Val(W), ms, ts, M, lo), any(sums != sums))
 end
 
-@inline function max_block(::Val{W}, states::Tuple{S,Vararg{S}}, lay::Layout, x, i::Int,
-                           n::Int) where {W,S}
-    return ntuple(@inline(u -> max_step(Val(W), states[u], lay, x, i + (u - 1) * W, n)),
-                  Val(length(states)))
+# The smallest element index, in Int, among the lanes whose maximum is M.
+@inline function first_index(::Val{W}, ms::Tuple, ts::Tuple, M, lo::Int) where {W}
+    lane = Vec{W,Int}(ntuple(identity, Val(W)))
+    big = Vec{W,Int}(typemax(Int))
+    idx = ntuple(@inline(u -> lane_index(Val(W), ms[u], ts[u], M, lo, lane, big)),
+                 Val(length(ms)))
+    return hmin(tree_min(idx))
 end
-@inline function max_step(::Val{W}, state::Tuple, lay::Layout, x, j::Int, n::Int) where {W}
-    j + W - 1 <= n || return state
-    acc, sums = state
+@inline function lane_index(::Val{W}, m::Vec, t::Vec, M, lo::Int, lane::Vec,
+                            big::Vec) where {W}
+    e = convert(Vec{W,Int}, t) + (lo - 1) + lane
+    return SIMD.vifelse(m == typeof(m)(M), e, big)
+end
+
+# Accumulator u takes the vector at i + (u - 1) W.
+@inline function iamax_block(::Val{W}, ms::Tuple, ts::Tuple, sums::Vec, lay::Layout, x,
+                             i::Int, lo::Int) where {W}
+    U = length(ms)
+    steps = ntuple(@inline(u -> iamax_step(Val(W), ms[u], ts[u], zero(sums), lay, x,
+                                           i + (u - 1) * W, lo)), Val(U))
+    return (map(first, steps), map(@inline(p -> p[2]), steps), sums + tree_sum(map(last, steps)))
+end
+
+# A lane takes the key of the vector at j and the vector's offset from lo
+# where the key is larger than its maximum; `s` adds the keys.
+@inline function iamax_step(::Val{W}, m::Vec, t::Vec{W,I}, s::Vec, lay::Layout, x, j::Int,
+                            lo::Int) where {W,I}
     key = iamax_keys(Val(W), lay, x, j)
-    return (max(acc, key), sums + key)
-end
-
-# The first index in lo:hi whose key equals `best`, which one of them does.
-@inline function first_equal(::Val{W}, lay::Layout, x::VecLike{T}, lo::Int, hi::Int,
-                             best) where {W,T}
-    i = lo
-    @inbounds begin
-        while i + W - 1 <= hi
-            any(iamax_keys(Val(W), lay, x, i) == best) && break
-            i += W
-        end
-        while iamax_key(x[i]) != best
-            i += 1
-        end
-    end
-    return i
+    gt = key > m
+    return (SIMD.vifelse(gt, key, m), SIMD.vifelse(gt, Vec{W,I}(I(j - lo)), t), s + key)
 end
 
 # The keys of x[j], ..., x[j + W - 1], by the formula of `iamax_key`.

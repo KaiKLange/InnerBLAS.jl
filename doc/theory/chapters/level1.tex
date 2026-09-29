@@ -271,7 +271,10 @@ order with exactly the same result.
 
 A vector kernel can therefore keep a running maximum and index in each lane,
 and combine lanes and accumulators in any tree; the combination must use the
-full rule, including the tie-breaking by index. A kernel that keeps the
+full rule, including the tie-breaking by index. Because $\oplus$ is also
+idempotent, $p\oplus p = p$, a kernel may compare an element twice: the last
+vector of InnerBLAS's \code{iamax} ends at the last element and can overlap
+the vector before it, so that no element is left for a scalar loop. A kernel that keeps the
 \emph{last} maximum in a lane, or that compares only keys when combining lanes,
 returns a later index when the maximum occurs more than once. The tests place
 equal maxima in different lanes, accumulators and unrolled blocks to detect

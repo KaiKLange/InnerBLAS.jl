@@ -74,8 +74,9 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.iamax, zeros(T, 1))
         W, U = typeof(dflt).parameters
-        # The block of the vectorized search holds 32 U W elements; sizes cover
-        # several blocks.
+        # Every length up to three iterations of the vectorized search, whose
+        # last vector ends at n and overlaps the one before it, and longer
+        # random lengths.
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 6, 200, 40 * U * W)]
             n == 0 && continue
             x = randn(rng, T, n)
