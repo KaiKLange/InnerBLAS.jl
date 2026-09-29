@@ -84,7 +84,20 @@ end
     @test counts.vector_store == 1
     @test counts.stack == 1
 
+    # The command line inspects the function that holds each kernel's loops,
+    # for every public kernel except the scalar rotg.
+    public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
+                                 !(n in (:default_algorithm, :rounding_depth, :underflow_weight)),
+                            names(InnerBLAS))
+    @test Set(KERNELS) == Set(string.(public_kernels))
+    for kernel in KERNELS, T in (Float32, ComplexF64)
+        f, argtypes = kernel_code(kernel, T)
+        @test hasmethod(f, Tuple{argtypes...})
+    end
+
     mktempdir() do outdir
+        f, argtypes = kernel_code("dotc", Float64)
+        @test !isempty(inspect_code(f, argtypes; name="dotc", outdir))
         inspect_code(x -> x + 1.0, (Float64,); name="scalar", outdir)
         @test isfile(joinpath(outdir, "scalar.ll"))
         assembly = read(joinpath(outdir, "scalar.s"), String)

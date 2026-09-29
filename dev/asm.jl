@@ -1,5 +1,6 @@
-# Compile a kernel for one element type and write its LLVM IR and assembly to
-# dev/asm/ (implementation plan, section 1.6). Summarize each innermost loop:
+# Compile the loops of a kernel's default algorithm for one element type and
+# write their LLVM IR and assembly to dev/asm/ (implementation plan, section
+# 1.6). Summarize each innermost loop:
 # vector FMAs, vector loads and stores, stack accesses and scalar arithmetic.
 # Stack accesses may indicate spills; scalar arithmetic may indicate missed
 # vectorization. Inspect the listing to interpret these heuristic counts.
@@ -11,22 +12,45 @@ using InnerBLAS
 using InteractiveUtils
 using LinearAlgebra
 
-# Argument types with which each kernel is compiled.
-const KERNEL_ARGS = Dict{String,Function}(
-    "dot" => T -> (Vector{T}, Vector{T}),
-    "dotc" => T -> (Vector{T}, Vector{T}),
-    "dotu" => T -> (Vector{T}, Vector{T}),
-    "axpy!" => T -> (T, Vector{T}, Vector{T}),
-    "axpby!" => T -> (T, Vector{T}, T, Vector{T}),
-    "scal!" => T -> (T, Vector{T}),
-    "copy!" => T -> (Vector{T}, Vector{T}),
-    "swap!" => T -> (Vector{T}, Vector{T}),
-    "fill!" => T -> (Vector{T}, T),
-    "asum" => T -> (Vector{T},),
-    "iamax" => T -> (Vector{T},),
-    "nrm2" => T -> (Vector{T},),
-    "gemv!" => T -> (Char, T, Matrix{T}, Vector{T}, T, Vector{T}),
-)
+"""
+    kernel_code(kernel, T) -> (f, argtypes)
+
+The function that holds the loops of `kernel`'s default algorithm for
+contiguous vectors and matrices of element type `T`, and its argument types.
+The entry points check their arguments and call these functions without
+inlining them, so the loops are in the listing of these functions. Scalars
+have the type `T`; `rot!` takes a real `c`.
+"""
+function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
+    IB = InnerBLAS
+    V = Vector{T}
+    lay = IB.UnitStride
+    f = getfield(IB, Symbol(kernel))
+    alg(args...) = typeof(IB.default_algorithm(f, args...))
+    params(A) = (Val{A.parameters[1]}, Val{A.parameters[2]})
+    x = zeros(T, 1)
+    flag = T <: Complex ? IB.ConjTrans : IB.Trans
+    kernel in ("dot", "dotc") && return (IB.vdot, (params(alg(x, x))..., lay, flag, V, V, Int))
+    kernel == "dotu" && return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, V, V, Int))
+    kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, V, Int))
+    kernel == "iamax" && return (IB.viamax, (params(alg(x))..., lay, V, Int))
+    kernel == "nrm2" && return (IB.vnrm2, (params(alg(x))..., lay, V, Int))
+    kernel == "axpy!" && return (IB.axpy_kernel!, (alg(x, x), lay, T, V, V, Int))
+    kernel == "axpby!" && return (IB.axpby_kernel!, (alg(x, x), lay, T, V, T, V, Int))
+    kernel == "scal!" && return (IB.scal_kernel!, (alg(x), lay, T, V, Int))
+    kernel == "fill!" && return (IB.fill_kernel!, (alg(x), lay, T, V, Int))
+    kernel == "copy!" && return (IB.copy_kernel!, (alg(x, x), lay, V, V, Int))
+    kernel == "swap!" && return (IB.swap_kernel!, (alg(x, x), lay, V, V, Int))
+    kernel == "rot!" && return (IB.rot_kernel!, (alg(x, x), lay, real(T), T, V, V, Int))
+    if kernel == "gemv!"
+        A = zeros(T, 1, 1)
+        return (IB.gemv_kernel!, (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int))
+    end
+    error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
+end
+
+const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!", "gemv!",
+                 "iamax", "nrm2", "rot!", "scal!", "swap!")
 
 const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
                      "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
@@ -100,14 +124,12 @@ end
 function main(args)
     length(args) == 2 || error("usage: julia --project=. dev/asm.jl <kernel> <eltype>")
     kernel, tname = args
-    haskey(KERNEL_ARGS, kernel) ||
-        error("unknown kernel $kernel; known: $(join(sort!(collect(keys(KERNEL_ARGS))), ", "))")
+    kernel in KERNELS || error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
     haskey(ELTYPES, tname) ||
         error("unknown element type $tname; known: $(join(sort!(collect(keys(ELTYPES))), ", "))")
-    f = getfield(InnerBLAS, Symbol(kernel))
-    argtypes = KERNEL_ARGS[kernel](ELTYPES[tname])
+    f, argtypes = kernel_code(kernel, ELTYPES[tname])
     loops = inspect_code(f, argtypes; name="$(kernel)_$(tname)")
-    println("$kernel($(join(argtypes, ", "))): $(length(loops)) innermost loop(s)")
+    println("$(nameof(f))($(join(argtypes, ", "))): $(length(loops)) innermost loop(s)")
     for l in loops
         println("  lines $(l.lines): $(l.instructions) instructions, $(l.vector_fma) vector FMA, ",
                 "$(l.vector_load) vector loads, $(l.vector_store) vector stores, ",
