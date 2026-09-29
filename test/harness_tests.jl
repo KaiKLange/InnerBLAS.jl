@@ -438,6 +438,9 @@ end
     row["class"] = "bandwidth"
     row["useful_gbytes_per_second"] = 1.5
     @test Report.headline(row) == "1.5 GB/s –"
+    # A suite with a traffic model adds the modeled traffic.
+    row["modeled_gbytes"] = 6e-7
+    @test Report.headline(row) == "1.5 GB/s – modeled 3.0 GB/s"
 end
 
 @testitem "harness: calibration" setup = [Harness] begin

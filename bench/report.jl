@@ -14,7 +14,12 @@
 #
 # A headline value is the time per call for a latency-bound case, the GFLOP/s
 # and the fraction of the FMA peak for a compute-bound case, and the useful
-# GB/s and the fraction of the bandwidth for a bandwidth-bound case. Marks:
+# GB/s and the fraction of the bandwidth for a bandwidth-bound case, followed
+# by the modeled traffic in GB/s where the suite has a traffic model. A case
+# with several callers adds the throughput per caller relative to one caller
+# (`rel`), and the composed workload its speedup over one caller (`×`). The
+# table of runs states the time of a call with empty operands beside the
+# latency threshold, so that call overhead is not mistaken for speed. Marks:
 # `✗` a failed check or an allocating call, `loose`, `inconclusive` and
 # `diagnostic` the flag of the check, and `≠` a case whose two passes differ by
 # more than the calibration drift threshold. A case whose measurement raised
@@ -117,6 +122,9 @@ function headline(row)
     else
         "$(round(row["useful_gbytes_per_second"]; sigdigits=3)) GB/s $fraction"
     end
+    if haskey(row, "modeled_gbytes") && t > 0 && row["class"] != "latency"
+        text *= " modeled $(round(row["modeled_gbytes"] / t; sigdigits=3)) GB/s"
+    end
     haskey(row, "per_caller_relative") &&
         (text *= " rel $(round(row["per_caller_relative"]; digits=2))")
     haskey(row, "speedup") && (text *= " ×$(round(row["speedup"]; digits=2))")
@@ -211,8 +219,8 @@ function print_group(key, records)
     println("Suite $(first_record["suite"]), cpu $(first_record["cpu"]), source $src, ",
             "input seed $(first_record["input_seed"]).\n")
     println("| backend | callers | pass | position | power mode | drift | disturbed | ",
-            "Float64 peak GF/s | memory GB/s | t_min ns | model P(fail) |")
-    println("|---|---|---|---|---|---|---|---|---|---|---|")
+            "Float64 peak GF/s | memory GB/s | t_min ns | empty call ns | model P(fail) |")
+    println("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for r in sort(records; by=r -> (r["callers"], r["pass"], r["position"]))
         cal = r["calibration_before"]
         mem = cal["level_bandwidth"]["1"]["memory"]["sum"]
@@ -224,6 +232,7 @@ function print_group(key, records)
                 "$(round(100 * r["calibration_drift"]; digits=1))% | $(r["disturbed"]) | ",
                 "$(round(cal["fma"]["Float64"]["peak_gflops"]; digits=1)) | ",
                 "$(round(mem; digits=1)) | $(round(1e9 * r["t_min"]; digits=1)) | ",
+                "$(round(1e9 * get(cal, "empty_call_seconds", NaN); digits=1)) | ",
                 "$(round(pfail; sigdigits=2)) |")
     end
     ts = tables(records)
