@@ -155,7 +155,9 @@ end
     @test ops.x == ops.x0 && ops.y == ops.y0
     copies = Harness.with_output_copy(s, ops)
     @test parent(copies.x) !== parent(ops.x) && parent(copies.y) !== parent(ops.y)
-    @test Harness.output_bytes(s, ops) == 2 * 6 * sizeof(ComplexF32)
+    # A copy of a stride-2 view copies its parent: 11 elements for 6.
+    @test length(parent(ops.x)) == 11
+    @test Harness.output_bytes(s, ops) == 2 * 11 * sizeof(ComplexF32)
     r = Harness.Case(Harness.RotKernel(), ComplexF64, 0, 5; stride=2, alpha=0.6,
                      beta=0.48 - 0.64im)
     ops = Harness.make_operands(r, rng)
@@ -165,7 +167,9 @@ end
     @test ops.x != ops.x0
     Harness.restore!(r, ops)
     @test ops.x == ops.x0 && ops.y == ops.y0
-    @test Harness.output_bytes(r, ops) == 2 * 5 * sizeof(ComplexF64)
+    @test Harness.output_bytes(r, ops) == 2 * 9 * sizeof(ComplexF64)
+    a = Harness.Case(Harness.AxpyKernel(), Float64, 0, 7)
+    @test Harness.output_bytes(a, Harness.make_operands(a, rng)) == 7 * 8
     # The flops of iamax: one addition per complex key, none for a real one.
     @test Harness.counts(Harness.Case(Harness.IamaxKernel(), Float64, 0, 10)).flops == 0
     @test Harness.counts(Harness.Case(Harness.IamaxKernel(), ComplexF32, 0, 10)).flops == 10
