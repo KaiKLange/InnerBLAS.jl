@@ -156,7 +156,8 @@ so it stays below `1.65 h < floatmax`. For Float64, `B = 2^49`; for Float16,
 function nrm2_block(::Type{R}) where {R<:AbstractFloat}
     tsml, tbig, ssml, _ = nrm2_constants(R)
     e = exponent(nrm2_move_threshold(R)) - 2
-    k = min(e - 2 * exponent(tbig), e - 2 * exponent(tsml * ssml), precision(R) - 2, 62)
+    k = min(e - 2 * exponent(tbig), e - 2 * exponent(tsml * ssml), precision(R) - 2,
+            max_shift(Int))
     k >= 0 || error("nrm2: the exponent range of $R is too narrow")
     return 1 << k
 end
@@ -173,9 +174,27 @@ function nrm2_moves(::Type{R}, m::Integer) where {R<:AbstractFloat}
     e = exponent(nrm2_move_threshold(R))
     per_med = e - 2 * exponent(tbig)
     per_sml = e - 2 * exponent(tsml * ssml)
-    moves(per) = per >= 62 ? 0 : fld(Int(m), 1 << per)
-    return moves(per_med) + moves(per_sml)
+    return fld_pow2(Int(m), per_med) + fld_pow2(Int(m), per_sml)
 end
+
+"""
+    max_shift(I) -> Int
+
+The largest `k` for which `one(I) << k` is positive: 62 for `Int64` and 30
+for `Int32`. The blocks of `nrm2` are at most `2^max_shift(Int)` components,
+a bound that only shortens a block on 32-bit systems, whose arrays are
+shorter than it.
+"""
+max_shift(::Type{I}) where {I<:Integer} = 8 * sizeof(I) - 2
+
+"""
+    fld_pow2(m, per) -> typeof(m)
+
+`fld(m, 2^per)` for `m >= 0` without overflow: zero when `2^per` exceeds the
+largest value of the type of `m`, where the shift `1 << per` would give zero.
+"""
+fld_pow2(m::I, per::Integer) where {I<:Integer} =
+    per >= 8 * sizeof(I) - 1 ? zero(I) : fld(m, one(I) << per)
 
 # The combination of LAPACK's dnrm2. The small accumulator is not used when
 # `a_big` is nonzero; its contribution is below the unit roundoff.

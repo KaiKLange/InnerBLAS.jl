@@ -115,7 +115,8 @@ lane threshold `h_L`. Each iteration adds at most one square to a lane.
 function nrm2_lane_block(::Type{R}, lanes::Int) where {R<:AbstractFloat}
     tsml, tbig, ssml, _ = nrm2_constants(R)
     e = exponent(nrm2_lane_threshold(R, lanes)) - 2
-    k = min(e - 2 * exponent(tbig), e - 2 * exponent(tsml * ssml), precision(R) - 2, 62)
+    k = min(e - 2 * exponent(tbig), e - 2 * exponent(tsml * ssml), precision(R) - 2,
+            max_shift(Int))
     k >= 0 || error("nrm2: the exponent range of $R is too narrow for $lanes lanes")
     return 1 << k
 end
@@ -129,8 +130,8 @@ An upper bound of the number of moves of one lane that takes `k` squares, as
 function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFloat}
     tsml, tbig, ssml, _ = nrm2_constants(R)
     e = exponent(nrm2_lane_threshold(R, lanes))
-    moves(per) = per >= 62 ? 0 : fld(Int(k), 1 << per)
-    return moves(e - 2 * exponent(tbig)) + moves(e - 2 * exponent(tsml * ssml))
+    return fld_pow2(Int(k), e - 2 * exponent(tbig)) +
+           fld_pow2(Int(k), e - 2 * exponent(tsml * ssml))
 end
 
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}

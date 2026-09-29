@@ -133,6 +133,15 @@ end
     @test IB.nrm2_moves(Float32, 2^24) == 2
     @test IB.rounding_depth(IB.nrm2, alg, Float32, 2^24) == 2^24 + 7
     @test IB.nrm2_moves(Float16, 1024) == 1024 ÷ 8 + 1024 ÷ 32
+    # The move counts and blocks do not shift past the width of the integer:
+    # on 32-bit systems 1 << 51 is zero, which the division would reject.
+    @test IB.fld_pow2(Int32(5), 51) === Int32(0)
+    @test IB.fld_pow2(typemax(Int32), 30) === Int32(1)
+    @test IB.fld_pow2(Int32(2^30), 31) === Int32(0)
+    @test IB.fld_pow2(typemax(Int64), 62) === 1
+    @test IB.fld_pow2(10^9, 51) === 0 && IB.fld_pow2(2^52, 51) === 2
+    @test IB.max_shift(Int32) == 30 && IB.max_shift(Int64) == 62
+    @test Int32(1) << IB.max_shift(Int32) > 0
 end
 
 @testitem "nrm2: Float16 scaling" begin
