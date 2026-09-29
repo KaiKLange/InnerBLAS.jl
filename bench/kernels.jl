@@ -358,10 +358,16 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = n * s
         return (; flops=0, bytes, modeled_bytes=bytes * waste, footprint=span(n),
                 kind="fill", terms=0)
-    elseif k isa Union{AsumKernel,IamaxKernel}
+    elseif k isa AsumKernel
         bytes = n * s
         return (; flops=(cx ? 2 : 1) * n, bytes, modeled_bytes=bytes * waste,
-                footprint=span(n), kind="sum", terms=k isa AsumKernel ? (cx ? 2 : 1) * n : 0)
+                footprint=span(n), kind="sum", terms=(cx ? 2 : 1) * n)
+    elseif k isa IamaxKernel
+        # The key |re| + |im| of a complex element is one addition; absolute
+        # values and comparisons are not flops (theory, section "Counting flops").
+        bytes = n * s
+        return (; flops=cx ? n : 0, bytes, modeled_bytes=bytes * waste, footprint=span(n),
+                kind="sum", terms=0)
     elseif k isa Nrm2Kernel
         bytes = n * s
         return (; flops=(cx ? 4 : 2) * n, bytes, modeled_bytes=bytes * waste,

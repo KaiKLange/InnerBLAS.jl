@@ -166,6 +166,10 @@ end
     Harness.restore!(r, ops)
     @test ops.x == ops.x0 && ops.y == ops.y0
     @test Harness.output_bytes(r, ops) == 2 * 5 * sizeof(ComplexF64)
+    # The flops of iamax: one addition per complex key, none for a real one.
+    @test Harness.counts(Harness.Case(Harness.IamaxKernel(), Float64, 0, 10)).flops == 0
+    @test Harness.counts(Harness.Case(Harness.IamaxKernel(), ComplexF32, 0, 10)).flops == 10
+    @test Harness.counts(Harness.Case(Harness.AsumKernel(), ComplexF32, 0, 10)).flops == 20
     ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
     @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
