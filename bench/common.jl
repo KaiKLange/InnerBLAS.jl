@@ -19,9 +19,10 @@ const GENERATED_DIRS = ("doc/measurements",)
     check_measurement_settings()
 
 Raise an error if the process runs with settings under which timings are not
-valid: bounds checking forced on (as under `Pkg.test`, which disables
-`@inbounds`), or flush-to-zero or a rounding mode other than round-to-nearest on
-the calling thread or on any thread of the default pool.
+valid: bounds checking forced on, which disables `@inbounds` (as under
+`Pkg.test` on Julia 1.12 and in CI, and under `--check-bounds=yes`), or
+flush-to-zero or a rounding mode other than round-to-nearest on the calling
+thread or on any thread of the default pool.
 """
 function check_measurement_settings()
     Base.JLOptions().check_bounds == 1 &&

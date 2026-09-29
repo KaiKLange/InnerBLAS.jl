@@ -50,9 +50,12 @@ Stages 3 and later have not begun.
    level or memory that holds the operands for bandwidth-bound cases. A smaller
    case is stated as time per call (section 1.4). A ratio to another library is
    reported beside it, not instead of it.
-4. Measurements never run under `Pkg.test`. The test driver starts Julia with
+4. Measurements never run under `Pkg.test` or with bounds checks forced on.
+   CI, and `Pkg.test` on Julia 1.12, start the tests with
    `--check-bounds=yes`, which disables `@inbounds` and changes both the speed
-   and the generated code.
+   and the generated code; on Julia 1.13 and later `Pkg.test` inherits the
+   setting of the session. `bench/common.jl` refuses to measure with the
+   setting on.
 5. The tile, unroll, accumulator and block sizes of a measured kernel are
    recorded with the measurement. They are the same parameters that CLAUDE.md
    requires to be stated inputs of the kernel.
