@@ -34,8 +34,8 @@ commits, and do not commit when a check fails.
 ## Design requirements
 
 - A kernel runs on the calling thread. It never starts tasks or threads.
-- A kernel allocates nothing. Every public kernel has an AllocCheck
-  `@check_allocs` test. The contract covers element types whose arithmetic
+- A kernel allocates nothing. Every public kernel has an AllocCheck test
+  (`check_allocs`). The contract covers element types whose arithmetic
   does not allocate. For a type whose arithmetic allocates, such as
   `BigFloat`, a kernel allocates only what that arithmetic allocates; such
   types are supported for correctness, for example as higher-precision test

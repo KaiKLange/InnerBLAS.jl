@@ -31,7 +31,8 @@ struct Reference <: Algorithm end
 
 The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
 main-loop iteration. For a reduction, `U` is also the number of independent
-vector accumulators. Unit-stride arrays are read with vector loads. A
+vector accumulators. Unit-stride arrays whose components are aligned are read
+with vector loads (`layout`). A
 reduction reads other strided and generic arrays with loads of one element at
 a time into the same vectors; an elementwise kernel, whose elements do not
 depend on each other, processes them one element per step. Every layout gives

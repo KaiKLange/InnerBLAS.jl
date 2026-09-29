@@ -81,9 +81,10 @@ The design fixes the operation sequence within the required environment.
     explicit lane shuffles and vector additions, never as library reductions
     with a reassociation flag.
 \end{itemize}
-Within this contract, the result depends on the input values, element types,
-layouts and parameters. Different layouts may select different evaluation
-paths. The tests check that a repeated call gives the same bits,
+Within this contract, the result depends on the input values, element types
+and parameters. Different layouts select different evaluation paths, but the
+paths of a kernel use the same order of operations, so the layout does not
+change the bits (\cref{sec:dispatch}). The tests check that a repeated call gives the same bits,
 a call with the workspace at every byte offset gives the same bits, and calls
 from many concurrent tasks give the same bits as a call made alone.
 

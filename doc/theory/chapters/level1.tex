@@ -87,12 +87,18 @@ lanes of a vector at a common stride can be combined by the compiler into a
 gather instruction, whose lane addresses it computes with vector
 multiplications; on x86 this made the strided reductions four times slower
 than separate loads. The strided loads of InnerBLAS are unordered atomic loads,
-which compile to ordinary loads but which the compiler does not combine.
+which compile to ordinary loads but which the compiler does not combine. Such
+a load requires an address that is a multiple of the size of the loaded
+value, and so does a vector load that declares the alignment of its
+components; a strided array whose components are not aligned, such as a
+reinterpretation of bytes at an odd offset, is read and written through its
+indexing instead.
 
 \section{Elementwise kernels}
 
-\code{copy!}, \code{swap!}, \code{scal!}, \code{axpy!} and \code{axpby!} compute
-each output element from the input elements with the same index:
+\code{copy!}, \code{swap!}, \code{fill!}, \code{scal!}, \code{axpy!},
+\code{axpby!} and \code{rot!} compute each output element from the input
+elements with the same index:
 \[
   y_i \leftarrow \fl(\alpha x_i + y_i) \quad\text{(\code{axpy!} with an FMA)}.
 \]
@@ -386,13 +392,20 @@ For complex vectors, $\abs{x_i}^2 =
 (\re x_i)^2 + (\im x_i)^2$ gives $2n$ real terms. A NaN entry gives a NaN
 result, and an infinite entry without NaN gives $+\infty$, as in LAPACK 3.10.
 
-\paragraph{Vectorized evaluation.} Each vector lane keeps its own three
-accumulators. A vector whose lanes are all medium updates only
-$a_{\mathrm{med}}$; otherwise each lane selects its entry or zero for every
+\paragraph{Vectorized evaluation.} The kernel keeps $U$ vectors of medium
+accumulators, one for each vector of a main-loop iteration, and one vector of
+small and one of large accumulators shared by all; each lane of these vectors
+is an accumulator. A vector whose lanes are all medium or zero updates only
+its $a_{\mathrm{med}}$; otherwise each lane selects its entry or zero for every
 accumulator before the scaling, so the other accumulators add exact zeros.
-The moves are checked once per block of vectors, with a lane threshold
-$h_L = 2^{e_{\max} - c}$, $2^c \ge 2L$ for $L$ lanes, so that the sum of the
-lanes stays below $h$. A move also scales the selected accumulator or zero.
+Data of medium magnitudes is read in groups of iterations that only add the
+squares to the medium accumulators and track the largest and smallest
+magnitudes of their lanes; a group with a large, small or not finite entry is
+read again and classified vector by vector, which adds the same squares to the
+medium accumulators when every lane is medium or zero. The moves are checked
+once per block of vectors, with a lane threshold
+$h_L = 2^{e_{\max} - c}$, $2^c \ge 2UL$ for $U$ vectors of $L$ lanes, so that
+the sum of the $UL$ lanes of an accumulator kind stays below $h$. A move also scales the selected accumulator or zero.
 A compiler may evaluate a rare branch for every lane and select the result, and
 scaling an unselected small $a_{\mathrm{med}}$ by $s_{\mathrm{big}}^2$ would
 give a subnormal product, which x86 processors handle in microcode at a cost

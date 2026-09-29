@@ -149,6 +149,7 @@ Hermitian updates, and $T_\triangle$ is a triangular matrix.
     \code{axpby!} & $y \leftarrow \alpha x + \beta y$ & $3n$ \\
     \code{scal!} & $x \leftarrow \alpha x$ & $n$ \\
     \code{copy!}, \code{swap!} & $y \leftarrow x$; $x \leftrightarrow y$ & 0 \\
+    \code{fill!} & $x_i \leftarrow a$ & 0 \\
     \code{nrm2} & $\norm{x}_2 = \bigl(\sum_i \abs{x_i}^2\bigr)^{1/2}$ & $2n$ \\
     \code{asum} & $\sum_i \bigl(\abs{\re x_i} + \abs{\im x_i}\bigr)$ & $n$ \\
     \code{iamax} & first $i$ with the largest $\abs{\re x_i} + \abs{\im x_i}$ &
@@ -301,7 +302,9 @@ Other operations need separate counts. Multiplication by a complex scalar
 uses four multiplications and two additions, so complex \code{scal!} costs
 $6n$ flops; multiplication of complex data by a real scalar costs $2n$.
 A complex squared norm also costs about $4n$ flops, from its $2n$ real
-components, before scaling and the final square root.
+components, before scaling and the final square root. Absolute values and
+comparisons are not flops, so a real \code{iamax} costs none, and a complex
+one $n$, one addition for each key $\abs{\re x_i} + \abs{\im x_i}$.
 
 The flop count of a triangular operation is half that of the full one:
 $\code{trsv!}$ on an $n\times n$ matrix performs about $n^2/2$ multiply-adds,

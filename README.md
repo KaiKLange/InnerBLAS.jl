@@ -10,7 +10,8 @@ code. Every kernel:
 - runs on the calling thread only;
 - allocates nothing for element types whose arithmetic does not allocate,
   which the test suite checks with AllocCheck;
-- takes any workspace from the caller, with a function that states the size;
+- takes any workspace it needs from the caller, with a function that states
+  the size (no current kernel needs one);
 - reads and writes no global state.
 
 Nested threading can oversubscribe the cores, and process-wide BLAS thread
@@ -30,7 +31,8 @@ element type among `Float32`, `Float64`, `ComplexF32` and `ComplexF64`.
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 and OpenBLAS with one or several concurrent callers, checks results in higher
 precision, and writes measurement records. Its inputs are generated from
-recorded dimensions and seeds. The implementation plan describes how to run it.
+recorded dimensions and seeds. The top of each script in `bench/` states its
+usage, and the implementation plan describes the measurements.
 
 Element types such as `BigFloat` are supported, but their arithmetic
 allocates, so the allocation-free contract covers only element types whose

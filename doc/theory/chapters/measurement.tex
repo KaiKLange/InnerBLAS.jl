@@ -39,12 +39,18 @@ A single chain ($c = 1$) measures the latency directly.
   \label{fig:calibration}
 \end{figure}
 
-\paragraph{Bandwidth.} Stream through a buffer with a read-only sum, a copy and
-a triad ($a_i = b_i + \sigma c_i$), for buffer sizes from a few KB to hundreds of
-MB. The measured bandwidth forms plateaus, one per level of the hierarchy, and
-the steps between them mark the capacities that one thread can use. Repeating
-the sweep with several threads, each on its own buffer, gives the bandwidth
-and capacity available to each caller when the others are active.
+\paragraph{Bandwidth.} Stream through buffers with each access pattern of the
+kernels, for buffer sizes from a few KB to hundreds of MB: a read-only sum, the
+pattern of the reductions; a copy to another array ($b_i = a_i$); an update in
+place ($a_i = a_i + b_i/2$), the pattern of \code{axpy!}; a scaling in place
+($a_i = a_i/2$), the pattern of \code{scal!}, \code{rot!} and \code{swap!};
+and a fill, which only writes. The patterns differ in speed: a copy reads its
+destination into the cache before writing it, while an update in place writes
+lines that are already there. The measured bandwidth forms plateaus, one per
+level of the hierarchy, and the steps between them mark the capacities that
+one thread can use. Repeating the sweep with several threads, each on its own
+buffer, gives the bandwidth and capacity available to each caller when the
+others are active.
 
 \paragraph{Latency.} Follow a chain of pointers through a buffer, where each
 element holds the index of the next. If the chain visits the elements in the
@@ -89,7 +95,10 @@ small data runs warm, and a kernel that sweeps over a large data set runs cold.
 
 Each case has a nominal flop count $F$ and useful bytes $Q$
 (\cref{ch:roofline}), and a roofline time $t_{\mathrm{roof}}$ from
-\eqref{eq:roofline} with the bandwidth of the level that holds its operands.
+\eqref{eq:roofline} with the bandwidth of its access pattern at the size of its
+working set, interpolated between the two nearest sizes of the calibration. A
+working set slightly larger than a cache is still served partly from that
+cache, which the bandwidth of the next level alone would not show.
 \begin{itemize}
   \item If $t_{\mathrm{roof}} < t_{\min}$, the case is \emph{latency-bound}, and
     it is reported as time per call.

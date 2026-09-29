@@ -22,12 +22,17 @@ interfaces and checks below describe the requirements of each stage.
 Benchmark inputs are generated from dimensions and seeds recorded with each
 run.
 
-`doc/measurements/` holds the records of one run on a Xeon W-2145, made before
-the `Vectorized` `nrm2` and `rot!` existed and with calibration drift above the
-threshold in most passes. The completion criteria that cite records, those of
-stage 0 and the performance criteria of stages 1 and 2, have not been assessed,
-while the kernels, tests and harness of stages 0 to 2 exist as described above.
-Stages 3 and later have not begun.
+`doc/measurements/` holds the records of two runs on a Xeon W-2145, each with
+its calibration record. The first, at commit 593357e, was made before the
+`Vectorized` `nrm2` and `rot!` existed, has calibration drift above the
+threshold in 17 of its 19 passes, and lacks the second InnerBLAS pass of the
+complex level 1 suite. The second, at commit 36e3599, has drift above the
+threshold in 3 of its 12 passes. Both precede the current kernels of `nrm2`,
+`iamax` and the complex `asum`, and the calibration of five access patterns:
+their calibrations measure a sum, a copy and a triad. The completion criteria
+that cite records, those of stage 0 and the performance criteria of stages 1 and
+2, have not been assessed, while the kernels, tests and harness of stages 0 to 2
+exist as described above. Stages 3 and later have not begun.
 
 ## Rules
 
@@ -165,23 +170,28 @@ The commands need root.
   needs that rate times the FMA latency in independent accumulators (the FMA
   rate equation of the theory's machine chapter). This is the load-port limit
   of the stage 2 and 3 criteria.
-- **Bandwidth per cache level.** Four access patterns of the kernels, with
-  64-byte vectors, over buffers from 4 KB to 256 MB: a read-only sum, which
-  adds the loaded bits as integers so that the loads and not the latency of
-  the additions limit it; a copy to another array, whose destination the
-  processor reads into its cache before writing it (write-allocate); an
-  update in place, `a = a + s*b`, the pattern of `axpy!`, `scal!`, `rot!`
-  and `swap!`, whose written lines are already in the cache; and a fill,
-  which only writes. Each case is compared with the bandwidth of its own
-  pattern: on a Xeon W-2145 the in-place kernels ran 1.3 to 2.3 times faster
-  than a copy or a triad into a third array, and a `dot` read L1 1.8 times
-  faster than a floating-point sum with four accumulators. The plateaus give the
-  bandwidth of L1, L2 and memory, and the positions of the steps give the
-  capacities that are effective for one thread. The same sweep runs with `c`
-  concurrent callers, each on its own buffers, for `c` from 1 to the number of
-  cores in the measured class; it gives the bandwidth and effective capacity
-  that one
-  caller has when the others are active.
+- **Bandwidth per cache level.** Five access patterns of the kernels
+  (`STREAM_KINDS`), with 64-byte vectors, over working sets from 4 KB to at
+  least 256 MB in steps of `√2`: a read-only sum, the pattern of the reductions,
+  which adds the loaded bits as integers so that the loads and not the latency
+  of the additions limit it; a copy to another array, whose destination the
+  processor reads into its cache before writing it (write-allocate), the pattern
+  of `copy!` and of `axpby!` with `β = 0`; an update in place, `a = a + b/2`,
+  the pattern of `axpy!` and `axpby!`, whose written lines are already in the
+  cache; a scaling in place, `a = a/2`, the pattern of `scal!`, `rot!` and
+  `swap!`, which read and write equal amounts; and a fill, which only writes.
+  Each case is compared with the bandwidth of its own pattern, interpolated in
+  the logarithm of the size between the two nearest working sets of the sweep:
+  on a Xeon W-2145 the in-place kernels ran 1.3 to 2.3 times as fast as a copy
+  or a triad into a third array, the scalings in L3 and memory about 1.25 times
+  as fast as the updates, a `dot` read L1 1.8 times as fast as a floating-point
+  sum with four accumulators, and cases just above the L2 capacity ran up to
+  five times as fast as the bandwidth of L3. The plateaus give the bandwidth of
+  L1, L2 and memory, and the positions of the steps give the capacities that are
+  effective for one thread. The same sweep runs with `c` concurrent callers,
+  each on its own buffers, for `c` from 1 to the number of cores in the measured
+  class; it gives the bandwidth and effective capacity that one caller has when
+  the others are active.
 - **Load latency.** A pointer chase through a random cyclic permutation over
   the same buffer sizes. The permutation defeats the prefetchers, so the result
   is latency per level. It confirms the capacities from the bandwidth sweep.
@@ -272,7 +282,8 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   wrong answer. InnerBLAS uses the depth its kernel reports. Other backends
   use bounds justified by their adapters: `k + 2` for real and `2k + 3` for
   complex data under the classical arithmetic assumptions of section 3.1.
-  A backend without a justified bound has an inconclusive accuracy result.
+  A backend without a justified bound has a diagnostic accuracy result
+  (`diagnostic`), which cannot certify the case.
   For products larger than about 10^8 flops, the harness checks the projection
   `Ĉ x` for a random vector `x` instead of
   every entry. The bound is the pass/fail criterion at every size. The record
@@ -283,6 +294,7 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   Higham and Mary (2019) is reported beside the deterministic one as a
   diagnostic, never as a criterion: random inputs do not guarantee independent,
   mean-zero rounding errors. The record states its parameter `λ` and the
+  number of rounding-error terms of each case, and the report states the
   model-based probability with a union bound over all comparisons in the run.
 - **Order.** Cases run in a shuffled order with a fixed, recorded seed, so
   thermal drift does not bias one end of the size grid.
@@ -375,17 +387,18 @@ machine, settings and generated inputs needed to repeat the run.
   model, the footprint of the operands (`footprint_bytes`) and of the timed
   calls (`timed_footprint_bytes`, section 1.3), `roofline_fraction`, and the
   correctness check used: the depth `depth`
-  and the bound, its flag (`loose` or `inconclusive`, section 1.3), and its
-  largest ratio of error to bound.
+  and the bound, its flag (`ok`, `loose`, `inconclusive` or `diagnostic`,
+  section 1.3), and its largest ratio of error to bound.
 
 A record from a dirty tree is useful during development but does not support a
 performance claim (rule 2).
 
 ### 1.6 Code inspection
 
-`dev/asm.jl <kernel> <eltype>` compiles one kernel for one element type, writes
-the `@code_llvm` and `@code_native` output to `dev/asm/`, and prints a summary of
-the innermost loop:
+`dev/asm.jl <kernel> <eltype>` compiles the function that holds the loops of
+one kernel's default algorithm for one element type and contiguous arrays,
+writes the `@code_llvm` and `@code_native` output to `dev/asm/`, and prints a
+summary of each innermost loop:
 
 - vector FMA instructions and their width (`fmla v.2d` on NEON, `vfmadd...pd`
   with `ymm` or `zmm` registers on x86);
@@ -566,8 +579,10 @@ class (section 1.4): nanoseconds per call for latency-bound cases, GFLOP/s or
 useful GB/s with the roofline fraction otherwise. A summary line per kernel
 gives the geometric mean of the ratio of InnerBLAS to each backend, separately
 for latency-bound cases, sizes held in L1, sizes held in L2, and larger sizes.
-Concurrent runs get one table per caller count and a scaling table. The report
-states the calibration values it used.
+Concurrent runs get one table per caller count, whose entries add the
+throughput per caller relative to one caller, and the composed workload its
+speedup over one caller. The report states the calibration values it used,
+and the time of a call with empty operands beside the latency threshold.
 
 ## 3. Build order
 
@@ -592,15 +607,16 @@ starting targets; the first calibration record may revise them.
 ### 3.1 Common test requirements
 
 Every kernel is tested as CLAUDE.md requires: against the reference kernel and
-`LinearAlgebra.BLAS`; for every size up to three times its unroll width, that
-is every `n` from 0 to `3·U·W` elements for an unroll width of `U` vectors of
-`W` lanes, and for larger random sizes; with strided inputs and with views, including a view
-offset by one element so that the data does not start on an aligned address;
-for every transpose and conjugation variant; with `beta == 0` and a NaN-filled output; with an AllocCheck
-`@check_allocs` test for element types whose arithmetic does not allocate; and
-for identical results on repeated calls with the same
-inputs and parameters. The rules below state the accuracy check of each kind of
-operation, the degenerate cases, the workspace, and concurrent calls.
+`LinearAlgebra.BLAS`; for every size up to three times its unroll width, that is
+every `n` from 0 to `3·U·W` elements for an unroll width of `U` vectors of `W`
+lanes, and for larger random sizes; with strided inputs and with views,
+including a view offset by one element so that the data does not start on an
+aligned address; for every transpose and conjugation variant; with `beta == 0`
+and a NaN-filled output; with an AllocCheck test (`check_allocs`) for element
+types whose arithmetic does not allocate; and for identical results on repeated
+calls with the same inputs and parameters. The rules below state the accuracy
+check of each kind of operation, the degenerate cases, the workspace, and
+concurrent calls.
 
 #### Products and reductions
 
@@ -646,10 +662,11 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
   (`n` for a real and `2n` for a complex vector), with `K = 1`. `nrm2` uses
   `4m + 2`: at most four roundings per real component in a scaled sum of
   squares, then the square root and the scaling, an assumption about the
-  library's algorithm that its adapter states. `rot!` and `trsv!` state theirs
-  when they are built. For Float32 the library bound becomes loose near `k = 2^21` and
-  undefined near `k = 2^24` (`2^23` for ComplexF32); such cases are flagged as
-  in section 1.3.
+  library's algorithm that its adapter states. `rot!` uses the product bound
+  with `k = 2`, each output being a sum of two products; `trsv!` states its
+  own when it is built. For Float32 the library bound becomes loose near
+  `k = 2^21` and undefined near `k = 2^24` (`2^23` for ComplexF32); such cases
+  are flagged as in section 1.3.
 - For real products, `K = 1`. For complex products, `D` counts real operations:
   use `K = √2` when `α` and `β` are real, and `K = 2` otherwise. A real scalar
   keeps a real type after the conversion at entry (section 3.2), so the kernel
@@ -790,11 +807,12 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 
 #### Concurrent callers
 
-Every public kernel has a concurrency test. `2 × Threads.nthreads()` tasks
-call the kernel repeatedly on shared read-only inputs, each task with its own
-output and workspace. Each result must be bitwise identical to the result of
-the same call made alone, and the shared inputs must be unchanged afterwards.
-CI runs these tests with four threads (section 1.8).
+Every public kernel that reads arrays has a concurrency test; `rotg` reads only
+its two scalars. `2 × Threads.nthreads()` tasks call the kernel repeatedly on
+shared read-only inputs, each task with its own output and workspace. Each
+result must be bitwise identical to the result of the same call made alone, and
+the shared inputs must be unchanged afterwards. CI runs these tests with four
+threads (section 1.8).
 
 ### 3.2 Stage 0: initial kernels
 
@@ -869,20 +887,19 @@ the harness can measure, and fixes the interfaces that later kernels share.
   precompilation time, the size of the compiled package image, the load time,
   and the time of the first call of each kernel, and later stages repeat the
   measurement. A kernel design states how many specializations it generates per
-  element type, and a change that adds many states its cost in these
-  quantities.
+  element type, and a change that adds many states its cost in these quantities.
   `bench/budget.jl` measures these quantities and the number of method
-  specializations retained after the calls, for every kernel and BLAS element
-  type, and writes a record with the suite `budget`. This count includes
-  inferred instances that have no emitted native code.
-  A PrecompileTools workload (`src/precompile.jl`) compiles every public
+  specializations retained after the calls, for every kernel except the scalar
+  `rotg` and for every BLAS element type, and writes a record with the suite
+  `budget`. This count includes inferred instances that have no emitted native
+  code. A PrecompileTools workload (`src/precompile.jl`) compiles every public
   kernel for the four BLAS element types on `Vector` and `Matrix` arguments,
   with scalars of the converted types and default algorithms, into the package
-  image. A test checks that these calls do not compile in a fresh process,
-  using Julia's compile-time counter. Other argument types and explicit
-  algorithm parameters may compile on first use. A kernel that adds
-  specializations extends the workload, and its cost shows in the precompile
-  time and image size.
+  image. A test checks that these calls do not compile in a fresh process, using
+  Julia's compile-time counter. Other argument types and explicit algorithm
+  parameters may compile on first use. A kernel that adds specializations
+  extends the workload, and its cost shows in the precompile time and image
+  size.
 - **Other argument handling.** Dimension checks, and the aliasing rule: aliased
   arguments are unsupported unless a docstring says otherwise, and are not
   checked.
@@ -935,8 +952,9 @@ Internal building blocks shared by all later kernels, each with its own tests:
 - load and store of a full vector from contiguous memory;
 - tail handling. NEON has no masked loads, and LLVM emulates masked operations
   on NEON with scalar code, so a tail is handled with vector steps of halving
-  width where they apply and then scalar steps. On x86 with AVX-512, masked
-  loads are an additional path, not the default;
+  width where they apply and then scalar steps. Two reductions differ, as
+  section 3.4 states: `nrm2` loads its last partial vector with a masked load,
+  and `iamax` ends with a vector that overlaps the elements before it;
 - horizontal reduction of a vector and of a set of accumulators, in a fixed
   tree order, written as explicit `shufflevector` steps and vector additions.
   SIMD.jl (3.4) implements `sum` and `prod` of a floating-point `Vec` with the
@@ -1029,32 +1047,38 @@ In order, simplest first:
    routines do, and they are small.
 
 The optimized kernels share one algorithm type, `Vectorized{W,U}`, with the
-vector width `W` and the vectors per main-loop iteration `U` as type
-parameters; for a reduction `U` is the number of vector accumulators. A kernel
-reads unit-stride arrays with vector loads. A reduction reads other strided
-and generic arrays one element at a time into the same vectors, and an
-elementwise kernel processes them one element per step, so every layout gives
-the same bits. A reduction adds its remaining full vectors to accumulators 1, 2,
-... in order, sums the accumulators and then the lanes by fixed trees, and
-adds a scalar tail last, as in the theory's dot product algorithm; an
-elementwise kernel handles its tail in vector steps of halving width, and its
-results equal the reference kernel's bit for bit, except for the sign and
-payload of NaN results. The defaults follow one rule: the accumulators, the
-operands and the scalar broadcasts of one iteration take at most 384 bytes,
-three quarters of the 512 bytes of vector registers of 128-bit NEON and AVX2.
-For the reductions this sets `U`: `U = 4` for a real and `U = 1` for a
-complex `dot` with 64-byte vectors. For an elementwise kernel, whose `U`
+vector width `W` and the vectors per main-loop iteration `U` as type parameters;
+for a reduction `U` is the number of vector accumulators. A kernel reads with
+vector loads the unit-stride arrays whose components are aligned. A reduction
+reads other strided and generic arrays one element at a time into the same
+vectors, and an elementwise kernel processes them one element per step, so every
+layout gives the same bits. A strided array whose components are not aligned, a
+reinterpretation of bytes at an odd offset, takes the generic layout. `dot` and
+`asum` add their remaining full vectors to accumulators 1, 2, ... in order, sum
+the accumulators and then the lanes by fixed trees, and add a scalar tail last,
+as in the theory's dot product algorithm. `nrm2` adds its tail as one more
+vector, whose missing lanes a masked load sets to zero, and `iamax` ends with a
+vector that ends at the last element and overlaps the elements before it, which
+cannot change the first index of the largest key. An elementwise kernel handles
+its tail in vector steps of halving width, and its results equal the reference
+kernel's bit for bit, except for the sign and payload of NaN results. The
+defaults follow one rule: the accumulators, the operands and the scalar
+broadcasts of one iteration take at most 384 bytes, three quarters of the 512
+bytes of vector registers of 128-bit NEON and AVX2. For the reductions this sets
+`U`: `U = 4` for a real and `U = 1` for a complex `dot` with 64-byte vectors, `U
+= 3` for `asum`, `U = 1` for `iamax`, and `U = 2` for `nrm2`, which keeps `U`
+medium accumulators, one small and one large accumulator shared by all, and the
+largest and smallest values of a group. For an elementwise kernel, whose `U`
 does not change the results, it sets the vector width: the complex `axpby!`,
-whose vector needs the split parts of `x` and `y` and four broadcasts, takes
-512 bytes at 64 and defaults to 32-byte vectors (`narrow_width`), and so does
-the complex `rot!`; every other kernel fits at 64. `nrm2` keeps three
-accumulators per vector, one per magnitude class, so its default is `U = 1`,
-with 32-byte vectors for complex types, whose vectors hold `2W` components. The kernels whose loops store to an array, `copy!`, `swap!`,
-`fill!`, `scal!`, `axpy!` and `axpby!`, pass the addresses of their unit-stride
+whose vector needs the split parts of `x` and `y` and four broadcasts, takes 512
+bytes at 64 and defaults to 32-byte vectors (`narrow_width`), and so does the
+complex `rot!`. The complex `nrm2` and `asum` take 32-byte vectors of elements
+as well, which hold 64 bytes of components. Every other kernel uses 64-byte
+vectors. The kernels whose loops store to an array, `copy!`, `swap!`, `fill!`,
+`scal!`, `axpy!`, `axpby!` and `rot!`, pass the addresses of their unit-stride
 arrays in registers (`Contiguous`), so that the compiler does not reload them
-after each store; the reductions only load, and index their arrays directly.
-The measurements against the criteria below have not been made: they need a
-calibration outside a low-power mode.
+after each store; the reductions only load, and index their arrays directly. The
+measurements against the criteria below have not been made.
 
 Performance criteria: for bandwidth-bound cases held in L1, within about 10% of
 the load-port or FMA limit from the calibration, whichever applies; for larger
@@ -1404,11 +1428,12 @@ in the docstring of the kernel concerned.
 - **How the vector width reaches the kernels (stage 1): settled.** The default
   width is fixed in bytes, the same on every target: 64 (`DEFAULT_VECTOR_BYTES`,
   `default_width`), or 32 (`narrow_width`) for a kernel whose operands and
-  scalar broadcasts of one vector exceed the register budget at 64, the
-  complex `axpby!` (section 3.4). LLVM splits the vectors into the hardware's
-  (section 3.3). A width detected at run time would make every call dispatch on a
-  run-time value. Recorded in CLAUDE.md and in the docstrings of
-  `DEFAULT_VECTOR_BYTES` and `default_width`.
+  scalar broadcasts of one vector exceed the register budget at 64: the complex
+  `axpby!` and `rot!`, and the complex `nrm2` and `asum`, whose vectors hold
+  twice as many components as elements (section 3.4). LLVM splits the vectors
+  into the hardware's (section 3.3). A width detected at run time would make
+  every call dispatch on a run-time value. Recorded in CLAUDE.md and in the
+  docstrings of `DEFAULT_VECTOR_BYTES` and `default_width`.
 - **Tuned parameters as an input (stage 2): settled.** Default parameters are
   the same on every machine, so a default call gives the same bits everywhere.
   Parameters tuned to a machine reach a kernel only as the algorithm argument,
