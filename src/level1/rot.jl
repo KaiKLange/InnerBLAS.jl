@@ -25,6 +25,16 @@ one for floating-point data. `alg` defaults to
 """
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
               alg::Algorithm=default_algorithm(rot!, x, y))
+    rot_checked!(x, y, c, s, alg)
+    return (x, y)
+end
+
+# The checks and the kernel call of rot!, returning nothing: when the call to
+# a method that returns the tuple (x, y) is not inlined, as for a complex c
+# and s with real data on Julia 1.13, the caller roots the tuple in a GC
+# frame on every call.
+function rot_checked!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
+                      alg::Algorithm)
     check_arrays(:rot!, x, y)
     n = check_lengths(:rot!, x, y)
     check_algorithm(:rot!, alg, x, y)
@@ -33,9 +43,9 @@ function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
     check_result_type(:rot!, T, y)
     cT = convert_cosine(:rot!, T, c)
     sT = convert_scalar(:rot!, :s, T, s)
-    n == 0 && return (x, y)
+    n == 0 && return nothing
     rot_kernel!(alg, layout(x, y), cT, sT, x, y, n)
-    return (x, y)
+    return nothing
 end
 
 """

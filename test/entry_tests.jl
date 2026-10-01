@@ -135,15 +135,16 @@ end
     # costs several nanoseconds per call in the precompiled package; the
     # checks build their messages in `@noinline` functions instead. Each
     # entry point is inspected with its default algorithm, the method that
-    # does the checks, on dense arrays: on Julia 1.13 a strided view passed to
-    # the kernel takes a GC frame of its own, whatever the checks do.
+    # does the checks, and without it, the method that callers use, on dense
+    # arrays: on Julia 1.13 a strided view passed to the kernel takes a GC
+    # frame of its own, whatever the checks do.
     using InteractiveUtils
     const IB = InnerBLAS
     function sets_up_gc_frame(f, args...)
         alg = IB.default_algorithm(f, filter(a -> a isa AbstractArray, collect(args))...)
-        io = IOBuffer()
-        code_llvm(io, f, (map(typeof, args)..., typeof(alg)); debuginfo=:none)
-        return occursin("gcframe", String(take!(io)))
+        frame(types) = occursin("gcframe", sprint(io -> code_llvm(io, f, types;
+                                                                debuginfo=:none)))
+        return frame(map(typeof, args)) || frame((map(typeof, args)..., typeof(alg)))
     end
     for T in (Float64, ComplexF32)
         R = real(T)
