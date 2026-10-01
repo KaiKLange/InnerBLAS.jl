@@ -111,10 +111,53 @@ is_instruction(line) = occursin(r"^\s+[a-z]", line) && !occursin(r"^\s*[.;#]", l
 """
     innermost_loops(lines) -> Vector{UnitRange{Int}}
 
-Line ranges of loops that contain no other loop. A loop is a branch to a label
-that appears earlier in the listing.
+Line ranges of loops that contain no other loop. The ranges come from the
+comments with which LLVM marks the blocks of a loop in the listing: a block
+whose comments say `=>This Inner Loop Header` heads an innermost loop, and a
+block marked `in Loop: Header=H` belongs to the innermost loop headed by `H`.
+A block starts at a label or at a `%bb.N:` comment and ends before the next
+block. A listing without these comments falls back to branches to a label
+that appears earlier in the listing, which also counts the exit branch to a
+return block placed before the loop.
 """
 function innermost_loops(lines::Vector{<:AbstractString})
+    any(l -> occursin("Loop Header", l), lines) || return backward_branch_loops(lines)
+    # Blocks: (name, first line, last line, loop header or nothing, inner).
+    starts = Int[]
+    names = String[]
+    for (i, line) in enumerate(lines)
+        m = match(r"^\.?L?(\w+):", line)
+        b = match(r"^\s*(#|//)\s*%(bb\.\d+):", line)
+        if m !== nothing
+            push!(starts, i)
+            push!(names, m.captures[1])
+        elseif b !== nothing
+            push!(starts, i)
+            push!(names, b.captures[2])
+        end
+    end
+    ranges = Dict{String,Vector{UnitRange{Int}}}()
+    inner = Set{String}()
+    for (k, first) in enumerate(starts)
+        last = k == length(starts) ? length(lines) : starts[k + 1] - 1
+        # The block's comments, on its label and before its first instruction.
+        header = nothing
+        for i in first:last
+            i > first && is_instruction(lines[i]) && break
+            if occursin("This Inner Loop Header", lines[i])
+                header = names[k]
+                push!(inner, header)
+            elseif (m = match(r"in Loop: Header=(\w+)", lines[i])) !== nothing
+                header = m.captures[1]
+            end
+        end
+        header === nothing || push!(get!(ranges, header, UnitRange{Int}[]), first:last)
+    end
+    loops = [minimum(first, r):maximum(last, r) for (h, r) in ranges if h in inner]
+    return sort!(loops; by=first)
+end
+
+function backward_branch_loops(lines::Vector{<:AbstractString})
     labels = Dict{String,Int}()
     loops = UnitRange{Int}[]
     for (i, line) in enumerate(lines)

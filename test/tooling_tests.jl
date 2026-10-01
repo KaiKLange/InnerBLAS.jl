@@ -89,6 +89,24 @@ end
     @test counts.stream_store == 1
     @test counts.stack == 1
 
+    # Loops come from LLVM's comments: a return block placed before the loop,
+    # to which the loop exits with a branch, is not a loop.
+    listing = [".LBB0_2:                                # %ret",
+               "\tvaddsd\t%xmm1, %xmm0, %xmm0",
+               "\tretq",
+               ".LBB0_3:                                # %loop",
+               "                                        # =>This Inner Loop Header: Depth=1",
+               "\tvfmadd231pd\t(%rdi,%rax,8), %zmm1, %zmm0",
+               "\tcmpq\t%rcx, %rax",
+               "\tjge\t.LBB0_2",
+               "# %bb.4:                                #   in Loop: Header=BB0_3 Depth=1",
+               "\taddq\t\$8, %rax",
+               "\tjmp\t.LBB0_3",
+               ".LBB0_5:",
+               "\tretq"]
+    @test innermost_loops(listing) == [4:11]
+    @test length(innermost_loops(filter(l -> !occursin("Loop", l), listing))) == 2
+
     # The command line inspects the function that holds each kernel's loops,
     # for every public kernel except the scalar rotg.
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
