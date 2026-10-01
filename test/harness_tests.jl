@@ -68,6 +68,17 @@ end
     @test path == "/tmp/r/level1_cpu_20260926_openblas_c4_01234567.toml"
     @test Harness.parse_size("48K") == 48 * 1024 && Harness.parse_size("30M") == 30 * 2^20
     @test Harness.cpu_list_length("0-3,8-11") == 8 && Harness.cpu_list_length("5") == 1
+    # SMT siblings share a core: CPUs 0 and 8 are one core, 1 and 9 another.
+    mktempdir() do root
+        for (cpu, core) in ((0, 0), (1, 1), (8, 0), (9, 1))
+            dir = mkpath(joinpath(root, "cpu$cpu", "topology"))
+            write(joinpath(dir, "core_id"), "$core\n")
+            write(joinpath(dir, "physical_package_id"), "0\n")
+        end
+        @test Harness.cores_in_cpu_list("0,8"; root) == 1
+        @test Harness.cores_in_cpu_list("0-1,8-9"; root) == 2
+        @test Harness.cores_in_cpu_list("0,5"; root) == 2
+    end
     levels = Harness.cache_levels()
     @test all(l -> l["bytes"] > 0 && l["shared_by"] >= 1, levels)
     @test Harness.cache_line_bytes() in (32, 64, 128, 256)

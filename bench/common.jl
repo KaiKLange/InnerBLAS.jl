@@ -232,10 +232,12 @@ end
 
 The data caches reported by the operating system: one entry per level with
 `name` (`"L1"`, `"L2"`, ...),
-`bytes` and `shared_by`, the number of logical processors that share it. On
-macOS the values of the performance cores (`hw.perflevel0`) are used; on
-Linux those of CPU 0. The process is not pinned to either core class. An
-empty result means that the sizes are unknown.
+`bytes` and `shared_by`, the number of cores that share it. Logical
+processors of one core (SMT siblings) count once: the callers of a
+concurrent run use one core each, so a per-core L1 or L2 is not divided
+among them. On macOS the values of the performance cores (`hw.perflevel0`)
+are used; on Linux those of CPU 0. The process is not pinned to either core
+class. An empty result means that the sizes are unknown.
 """
 function cache_levels()
     levels = Dict{String,Any}[]
@@ -257,7 +259,7 @@ function cache_levels()
             kind in ("Data", "Unified") || continue
             level = parse(Int, strip(read(joinpath(dir, "level"), String)))
             bytes = parse_size(strip(read(joinpath(dir, "size"), String)))
-            shared = cpu_list_length(strip(read(joinpath(dir, "shared_cpu_list"), String)))
+            shared = cores_in_cpu_list(strip(read(joinpath(dir, "shared_cpu_list"), String)))
             push!(levels, Dict{String,Any}("name" => "L$level", "bytes" => bytes,
                                            "shared_by" => shared))
         end
@@ -296,18 +298,36 @@ function parse_size(s::AbstractString)
     return parse(Int, digits) * factor
 end
 
-# The number of CPUs in a list such as "0-3,8-11".
-function cpu_list_length(s::AbstractString)
-    n = 0
+# The CPUs of a list such as "0-3,8-11", and their number.
+function cpu_list(s::AbstractString)
+    cpus = Int[]
     for part in split(s, ','; keepempty=false)
         if occursin('-', part)
             a, b = parse.(Int, split(part, '-'))
-            n += b - a + 1
+            append!(cpus, a:b)
         else
-            n += 1
+            push!(cpus, parse(Int, part))
         end
     end
-    return n
+    return cpus
+end
+cpu_list_length(s::AbstractString) = length(cpu_list(s))
+
+"""
+    cores_in_cpu_list(s; root = "/sys/devices/system/cpu") -> Int
+
+The number of distinct cores among the logical CPUs of the Linux CPU list
+`s`, from `cpuN/topology/core_id` and `physical_package_id` under `root`. A
+CPU without topology files counts as a core of its own.
+"""
+function cores_in_cpu_list(s::AbstractString; root::AbstractString="/sys/devices/system/cpu")
+    keys = map(cpu_list(s)) do c
+        dir = joinpath(root, "cpu$c", "topology")
+        files = (joinpath(dir, "physical_package_id"), joinpath(dir, "core_id"))
+        all(isfile, files) || return (-1, c)
+        return Tuple(parse(Int, strip(read(f, String))) for f in files)
+    end
+    return length(unique(keys))
 end
 
 """
