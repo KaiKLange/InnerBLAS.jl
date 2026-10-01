@@ -212,7 +212,8 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     amed = hsum(tree_sum(ms))
     # Without a small or large component only the medium sum is needed.
     (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
-    return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig)
+    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), T, n)
+    return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
 end
 
 # Add the squares of the vectors at i, i + W, ... to medium accumulators 1, 2,

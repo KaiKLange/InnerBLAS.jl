@@ -358,7 +358,11 @@ outer ranges into safe ranges in the same way. At the end, the accumulators are
 combined: if $a_{\mathrm{big}}$ is nonzero, $a_{\mathrm{med}}$ is scaled into
 its range and added, and $a_{\mathrm{sml}}$ is negligible; otherwise
 $a_{\mathrm{med}}$ and $a_{\mathrm{sml}}$ are combined, and the result is the
-square root times the inverse scale factor.
+square root times the inverse scale factor. The rounding errors bounded below
+can carry a norm just below \code{floatmax} above it in this last scaling;
+when the computed norm exceeds \code{floatmax} by at most the relative error
+bound, the kernels return \code{floatmax}, which satisfies the bound, so the
+result is finite whenever the norm is at most \code{floatmax}.
 
 \paragraph{Accuracy.} First assume that the power-of-two scalings are exact
 and that no intermediate operation underflows or overflows. All terms are

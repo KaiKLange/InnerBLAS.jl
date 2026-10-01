@@ -744,8 +744,10 @@ kernels that promise not to overflow, such as `nrm2`.
   vector. The derivation is in `src/reference/nrm2.jl`.
   A relative-only bound cannot cover subnormal norms: `[η, η]` has exact norm
   `√2η` and rounds to `η`. Tests include values near `floatmax(T)`, near
-  `floatmin(T)` and in the subnormal range. The result must be finite and
-  nonzero whenever the correctly rounded norm is finite and nonzero.
+  `floatmin(T)` and in the subnormal range. The result must be nonzero
+  whenever the correctly rounded norm is nonzero, and finite whenever the
+  exact norm is at most `floatmax(T)` and `D u < 1`; a computed norm above
+  `floatmax(T)` by no more than `γ(D)` is returned as `floatmax(T)`.
   Inf and NaN entries follow the rules of LAPACK 3.10.
 - **`rotg`** is checked through identities of its outputs `(c, s, r)` for inputs
   `(a, b)`: `c² + |s|² = 1` within a few `u`, and the rotation applied to

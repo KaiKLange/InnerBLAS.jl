@@ -53,6 +53,9 @@ const SQRT2_UP = up(sqrt(2.0))
 
 # Raise an ArgumentError for a negative dimension.
 function check_dims(dims::Integer...)
-    all(>=(0), dims) || throw(ArgumentError("dimensions must be nonnegative, got $dims"))
+    all(>=(0), dims) || throw_dims(dims)
     return nothing
 end
+
+@noinline throw_dims(dims) =
+    throw(ArgumentError("dimensions must be nonnegative, got $dims"))

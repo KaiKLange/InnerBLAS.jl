@@ -317,3 +317,46 @@ end
     @test Tuple(bg) === (0.0, 0.0, 2.0^-57, 2.0^-50 + 2.0^-57)
     @test IB.underflow_weight(IB.nrm2, IB.Vectorized{8,1}(), Float64, 10) == 1
 end
+
+@testitem "nrm2: norms just below floatmax are finite" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    # The rounding errors that the depth allows can carry a norm just below
+    # floatmax above it in the final scaling; the result is then floatmax,
+    # within the error bound. A norm above floatmax by more than the bound
+    # still overflows.
+    for alg in (IB.Reference(), IB.Vectorized{8,2}(), IB.Vectorized{4,1}(),
+                IB.Vectorized{16,3}())
+        # The exact norm is 0.35 ulp below floatmax.
+        x = fill(1.8949349467377208e307, 90)
+        @test big(x[1]) * sqrt(big(90)) < floatmax(Float64)
+        @test isfinite(IB.nrm2(x, alg))
+        @test isfinite(IB.nrm2(complex.(x[1:45], x[46:90]), alg))
+        for R in (Float32, Float64)
+            @test IB.nrm2(fill(floatmax(R), 4), alg) === R(Inf)
+            @test IB.nrm2(fill(floatmax(R) / 2, 5), alg) === R(Inf)
+            @test IB.nrm2([floatmax(R), zero(R)], alg) === floatmax(R)
+        end
+    end
+    # Float16 runs the reference kernel; the exact norm is 65480.
+    @test IB.nrm2(fill(Float16(13096), 25)) === floatmax(Float16)
+    # Near floatmax every result is finite or Inf as the exact norm decides,
+    # up to the error bound.
+    for R in (Float32, Float64), n in (2, 3, 7, 18, 90, 1000), k in 0:8
+        v = floatmax(R) / sqrt(R(n)) * (1 - k * eps(R))
+        x = fill(v, n)
+        exact = sqrt(big(n)) * big(v)
+        for alg in (IB.Reference(), IB.default_algorithm(IB.nrm2, x))
+            r = IB.nrm2(x, alg)
+            D = IB.rounding_depth(IB.nrm2, alg, R, n)
+            u = big(eps(R)) / 2
+            if exact <= floatmax(R)
+                @test isfinite(r)
+            end
+            if isfinite(r)
+                @test abs(big(r) - exact) <= D * u / (1 - D * u) * exact
+            else
+                @test exact > floatmax(R)
+            end
+        end
+    end
+end

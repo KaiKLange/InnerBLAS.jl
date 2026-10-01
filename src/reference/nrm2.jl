@@ -71,7 +71,8 @@ function nrm2_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
         end
         asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
     end
-    return nrm2_combine(asml, amed, abig, ssml, sbig)
+    depth = () -> rounding_depth(nrm2, Reference(), eltype(x), n)
+    return nrm2_combine(asml, amed, abig, ssml, sbig, depth)
 end
 
 # Add the square of the absolute component `ax` to the accumulator of its
@@ -197,13 +198,18 @@ fld_pow2(m::I, per::Integer) where {I<:Integer} =
     per >= 8 * sizeof(I) - 1 ? zero(I) : fld(m, one(I) << per)
 
 # The combination of LAPACK's dnrm2. The small accumulator is not used when
-# `a_big` is nonzero; its contribution is below the unit roundoff.
-function nrm2_combine(asml::R, amed::R, abig::R, ssml::R, sbig::R) where {R}
+# `a_big` is nonzero; its contribution is below the unit roundoff. `depth()`
+# returns the rounding depth D of the kernel; it is evaluated only when the
+# final scaling overflows (`nrm2_saturate`).
+function nrm2_combine(asml::R, amed::R, abig::R, ssml::R, sbig::R, depth::F) where {R,F}
     if abig > 0
         if amed > 0 || isnan(amed)
             abig = fma(amed * sbig, sbig, abig)
         end
-        return sqrt(abig) / sbig
+        y = sqrt(abig)
+        r = y / sbig
+        isinf(r) && isfinite(y) && return nrm2_saturate(y, sbig, depth())
+        return r
     elseif asml > 0
         if amed > 0 || isnan(amed)
             ymed = sqrt(amed)
@@ -215,6 +221,24 @@ function nrm2_combine(asml::R, amed::R, abig::R, ssml::R, sbig::R) where {R}
         return sqrt(asml) / ssml
     end
     return sqrt(amed)
+end
+
+"""
+    nrm2_saturate(y, sbig, D) -> R
+
+The norm `y / sbig` of an accumulator whose scaled root `y` is finite but whose
+unscaled norm overflows. The rounding errors that the depth `D` allows can
+carry a norm a little below `floatmax` above it; when `y / sbig` exceeds
+`floatmax` by at most the error bound `γ(D)`, the exact norm may be
+representable and the result is `floatmax`, which is within the bound.
+Otherwise the exact norm exceeds `floatmax` and the result is `Inf`.
+`floatmax(R) * sbig` is exact, because `sbig` is a power of two.
+"""
+function nrm2_saturate(y::R, sbig::R, D::Int) where {R}
+    Du = D * (eps(R) / 2)
+    Du < 1 || return R(Inf)
+    t = floatmax(R) * sbig
+    return y <= t + t * (Du / (1 - Du)) ? floatmax(R) : R(Inf)
 end
 
 function rounding_depth(::typeof(nrm2), ::Reference, ::Type{T},

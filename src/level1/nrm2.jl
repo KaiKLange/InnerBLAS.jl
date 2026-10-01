@@ -8,8 +8,10 @@ underflow for finite inputs when the norm is representable. The relative
 error is bounded by `γ(D)`, where `D` is [`rounding_depth`](@ref), provided
 `D*u < 1` for the unit roundoff `u` of the result type; with `Float16` this
 holds only up to about two thousand real components, beyond which the sum of
-squares loses terms. A NaN entry gives NaN; otherwise an infinite entry gives
-`Inf`.
+squares loses terms. Under that condition the result is finite whenever the
+norm is at most `floatmax`: a computed norm above `floatmax` by no more than
+the bound is returned as `floatmax`. A NaN entry gives NaN; otherwise an
+infinite entry gives `Inf`.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes or with element types that are not concrete. `alg`
