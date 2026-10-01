@@ -1,0 +1,32 @@
+# The timing runs of innerblas.csv, openblas.csv, mkl.csv and haswell.csv.
+cpu = "skylake-avx512"
+cpu_model = "Intel(R) Xeon(R) W-2145 CPU @ 3.70GHz"
+os = "Linux 6.8.0-138-generic"
+power_mode = "governor performance"
+affinity = "taskset -c 2"
+load = "load average 0.5 to 1.1; no other benchmark or CI job running"
+julia = "1.12.7"
+julia_threads = 1
+blas_threads = 1
+commit = "5418b3783416cc9535bab2095c55fa27e26759e7"
+source_diff = ""
+openblas_jll = "0.3.29+0"
+mkl_jll = "2025.2.0+0"
+mkl_threading = "default layer (Intel OpenMP), BLAS.set_num_threads(1)"
+simd = "3.7.2"
+seed = 7
+# End of each run, local time (UTC+2).
+innerblas_end = "2026-10-01T06:47:25"
+openblas_end = "2026-10-01T06:47:32"
+mkl_end = "2026-10-01T06:47:41"
+haswell_end = "2026-10-01T06:49:09"
+commands = [
+    "taskset -c 2 julia --project=bench sweep.jl innerblas > innerblas.csv",
+    "taskset -c 2 julia --project=bench sweep.jl blas > openblas.csv",
+    "taskset -c 2 julia --project=bench sweep.jl mkl > mkl.csv",
+    "taskset -c 2 julia --project=bench -C haswell sweep.jl innerblas narrow > haswell.csv",
+]
+# loops.csv: julia --project=. loops.jl, and with -C haswell, at
+# 8b30d131fe863cf0aaa5e4e48b88b29790fc7493; the dot kernel and its helpers are
+# the same as at the commit of the timings.
+loops_commit = "8b30d131fe863cf0aaa5e4e48b88b29790fc7493"
