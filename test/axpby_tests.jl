@@ -58,8 +58,11 @@ end
                          IB.scal!(α, copy(x), IB.Reference()))
         for alg in (IB.Reference(), IB.default_algorithm(IB.axpby!, x, y0)),
             βv in (β, zero(β))
-            expected = IB.axpby!(α, x, βv, copy(y0), IB.Reference())
-            for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y0)))
+            # With β == 0 the output is NaN-filled: it must not be read.
+            y_in = iszero(βv) ? nan_filled(T, 37) : y0
+            expected = IB.axpby!(α, x, βv, copy(y_in), IB.Reference())
+            for ((_, xv), (_, yv)) in zip(vector_variants(x),
+                                          reverse(vector_variants(y_in)))
                 IB.axpby!(α, xv, βv, yv, alg)
                 @test bits_equal(collect(yv), expected)
             end

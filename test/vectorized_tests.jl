@@ -82,13 +82,15 @@ end
                     @test bits_equal(collect(yv), expected; nan_bits=false)
                 end
                 # axpby! with every combination of real and complex scalars,
-                # and with β == 0.
+                # and with β == 0, whose output is NaN-filled: it must not be
+                # read.
                 copyto!(xv, x)
                 for α in scalars, β in (scalars..., zero(T))
-                    copyto!(yv, y)
+                    y_in = iszero(β) ? nan_filled(T, n) : y
+                    copyto!(yv, y_in)
                     IB.axpby!(α, xv, β, yv, alg)
                     @test bits_equal(collect(yv),
-                                     IB.axpby!(α, x, β, copy(y), IB.Reference());
+                                     IB.axpby!(α, x, β, copy(y_in), IB.Reference());
                                      nan_bits=false)
                 end
             end
