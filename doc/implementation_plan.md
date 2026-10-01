@@ -433,12 +433,12 @@ targets. It runs in two tiers:
   the current Julia release and four threads, so that the concurrency tests
   of section 3.1 run their callers in parallel. Documentation-only changes
   skip CI.
-- Weekly and on a manual trigger, the other configurations run: macOS on Apple
-  Silicon (NEON) and Linux on x86-64 (AVX2 or AVX-512), the minimum Julia
-  version 1.12 and the current release, and one thread and four; each version
-  and each thread count runs on at least one system. The one-thread
-  configuration checks caller behavior without parallel execution.
-  The harness smoke run, on Linux and macOS, runs every suite with `--quick`:
+- Weekly and on a manual trigger, the other configurations run on Linux on
+  x86-64 (AVX2 or AVX-512): the minimum Julia version 1.12 with one thread and
+  four, and the current release with one thread. The one-thread configuration
+  checks caller behavior without parallel execution. CI does not run on
+  AArch64; the NEON code is tested on the machines where it is measured.
+  The harness smoke run, on Linux, runs every suite with `--quick`:
   the smallest sizes, one sample per case, a reduced calibration, InnerBLAS
   and OpenBLAS as the only backends, and one and two callers, then measures
   the specialization budget and prints the report.
