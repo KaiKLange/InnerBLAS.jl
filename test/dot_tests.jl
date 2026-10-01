@@ -114,9 +114,11 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(31)
-    # The products lie in the subnormal range, where the underflow term governs.
-    for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-540), (ComplexF32, 2.0f0^-70),
-                   (ComplexF64, 2.0^-540))
+    # The products, about s², lie in the subnormal range, where the underflow
+    # term governs: 2^-140 for Float32 and 2^-1064 for Float64, above the
+    # smallest subnormal numbers 2^-149 and 2^-1074.
+    for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-532), (ComplexF32, 2.0f0^-70),
+                   (ComplexF64, 2.0^-532))
         for n in (1, 2, 7, 64)
             x = s .* randn(rng, T, n)
             y = s .* randn(rng, T, n)

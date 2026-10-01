@@ -130,8 +130,10 @@ end
     assert_fp_environment()
     rng = Xoshiro(61)
     alg = IB.Reference()
-    for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-540), (ComplexF32, 2.0f0^-70),
-                   (ComplexF64, 2.0^-540))
+    # Products and y0 of about s² lie in the subnormal range: 2^-140 for
+    # Float32 and 2^-1064 for Float64.
+    for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-532), (ComplexF32, 2.0f0^-70),
+                   (ComplexF64, 2.0^-532))
         for trans in ('N', 'C'), (α, β) in test_scalars(T)
             A = s .* randn(rng, T, 6, 6)
             x = s .* randn(rng, T, 6)
