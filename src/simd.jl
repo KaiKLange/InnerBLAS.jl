@@ -360,6 +360,81 @@ of `w` elements at index `i`, and one element at a time for `w = 1`.
 end
 
 """
+    stream_head(alg::Streaming{W}, x, n, k) -> Int
+
+The number of leading elements of the unit-stride output `x` of length `n`
+that `alg` stores as `Vectorized` does, for a call whose `k` arrays have `n`
+elements of the type of `x` each: the elements before the first element whose
+address is a multiple of the vector size, `W` elements of `x`. Returns `n`,
+so that nothing is streamed, if the arrays hold fewer than `alg.min_bytes`
+bytes together or if no element of `x` lies at such an address, which happens
+when the address of `x[1]` is not a multiple of the element size.
+"""
+@inline function stream_head(alg::Streaming{W}, x::AbstractVector{T}, n::Int,
+                             k::Int) where {W,T}
+    n >= cld(alg.min_bytes, k * sizeof(T)) || return n
+    bytes = GC.@preserve x aligned_offset(UInt(pointer(x, 1)), W * sizeof(T))
+    bytes % sizeof(T) == 0 || return n
+    return min(bytes ÷ sizeof(T), n)
+end
+
+"""
+    foreach_streamed(f, g, Vectorized{W,U}(), h, n)
+
+The loop of a [`Streaming`](@ref) kernel over the indices `1:n`, whose first
+`h < n` elements precede the first address that is a multiple of the vector
+size (`stream_head`): `f(Val(w), i)` for the head of `h < W` elements and the
+tail of fewer than `W` elements, as in [`foreach_tail`](@ref), and `g(i)` for
+the vectors of `W` elements between them, `U` per main-loop iteration, which
+`g` stores with non-temporal stores. Ends with [`stream_fence`](@ref).
+"""
+@inline function foreach_streamed(f::F, g::G, ::Vectorized{W,U}, h::Int,
+                                  n::Int) where {F,G,W,U}
+    foreach_tail(f, Val(W), 1, h)
+    i = h + 1
+    while i + U * W - 1 <= n
+        for u in 0:(U - 1)
+            g(i + u * W)
+        end
+        i += U * W
+    end
+    while i + W - 1 <= n
+        g(i)
+        i += W
+    end
+    foreach_tail(f, Val(W), i, n)
+    stream_fence()
+    return nothing
+end
+
+"""
+    rput_streamed!(x::Contiguous, i, v::Vec)
+
+Store `v` as [`rput!`](@ref) does, with a non-temporal store. The address of
+`x[i]` must be a multiple of the size of `v`.
+"""
+@inline function rput_streamed!(x::Contiguous, i::Integer, v::Vec)
+    vstorent(v, Ptr{eltype(v)}(pointer(x, i)))
+    return nothing
+end
+
+"""
+    stream_fence()
+
+Order the non-temporal stores before the stores that follow them. On x86
+non-temporal stores are weakly ordered and the fence is `sfence`; on other
+targets it is a sequentially consistent fence, `dmb ish` on AArch64.
+"""
+@inline function stream_fence()
+    @static if Sys.ARCH in (:x86_64, :i686)
+        ccall("llvm.x86.sse.sfence", llvmcall, Cvoid, ())
+    else
+        Threads.atomic_fence()
+    end
+    return nothing
+end
+
+"""
     element_loop(layout, alg::Vectorized) -> Vectorized
 
 The loop shape of an elementwise kernel: `alg` for unit stride, and for other

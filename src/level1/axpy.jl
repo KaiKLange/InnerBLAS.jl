@@ -19,7 +19,7 @@ function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(axpy!, x, y))
     check_one_based(:axpy!, x, y)
     n = check_lengths(:axpy!, x, y)
-    alg isa Vectorized && check_vectorized(:axpy!, x, y)
+    check_algorithm(:axpy!, alg, x, y)
     T = compute_type(x, y)
     check_output_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)

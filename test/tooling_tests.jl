@@ -71,17 +71,22 @@ end
         "\tvmovdqu64 %zmm0, -128(%rsi)",
         "\tvmovsd 8(%rsp), %xmm0",
         "\tvaddpd %ymm4, %ymm8, %ymm4",
+        "\tvmovntps %zmm0, -128(%rsi,%r8,8)",
+        "\tvmovntdq %zmm2, 64(%r8)",
     ]
     counts = summarize(x86, eachindex(x86))
     @test counts.vector_load == 3
     @test counts.vector_store == 2
+    @test counts.stream_store == 2
     @test counts.vector_fma == 1
     @test counts.stack == 1
 
-    arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]"]
+    arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]",
+           "\tstnp q0, q1, [x1, #32]"]
     counts = summarize(arm, eachindex(arm))
     @test counts.vector_load == 1
     @test counts.vector_store == 1
+    @test counts.stream_store == 1
     @test counts.stack == 1
 
     # The command line inspects the function that holds each kernel's loops,

@@ -14,7 +14,7 @@ function dotc(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotc, x, y))
     check_one_based(:dotc, x, y)
     n = check_lengths(:dotc, x, y)
-    alg isa Vectorized && check_vectorized(:dotc, x, y)
+    check_algorithm(:dotc, alg, x, y)
     n == 0 && return zero(dot_result_type(x, y))
     flag = eltype(x) <: Real ? Trans() : ConjTrans()
     return dot_kernel(alg, layout(x, y), flag, x, y, n)
@@ -30,7 +30,7 @@ function dotu(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotu, x, y))
     check_one_based(:dotu, x, y)
     n = check_lengths(:dotu, x, y)
-    alg isa Vectorized && check_vectorized(:dotu, x, y)
+    check_algorithm(:dotu, alg, x, y)
     n == 0 && return zero(dot_result_type(x, y))
     return dot_kernel(alg, layout(x, y), Trans(), x, y, n)
 end

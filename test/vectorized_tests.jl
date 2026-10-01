@@ -96,6 +96,78 @@ end
     end
 end
 
+@testitem "Streaming: copy! and fill! equal the reference bit for bit" setup = [
+    TestUtils,
+    VectorizedCases,
+] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(93)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        for (W, U) in params(((IB.copy!, 2), (IB.fill!, 1)), T)
+            # min_bytes = 0 streams every unit-stride output that can be
+            # aligned, so that the head, the main loop and the tail of the
+            # streamed loop run at every size and alignment.
+            alg = IB.Streaming{W,U}(0)
+            a = T <: Complex ? T(1.5, -2) : T(1.5)
+            for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
+                x = randn(rng, T, n)
+                n >= 2 && (x[2] = nan_value(T); x[1] = -zero(T))
+                for ((_, xv), (_, yv)) in zip(vector_variants(x),
+                                              reverse(vector_variants(x)))
+                    fill!(yv, zero(T))
+                    @test bits_equal(collect(IB.copy!(yv, xv, alg)), x)
+                    @test all(==(a), IB.fill!(yv, a, alg))
+                end
+                # Outputs that start at each element offset from a multiple
+                # of the vector size; the elements around them are untouched.
+                for k in 0:W
+                    buf = nan_filled(T, n + W + 2)
+                    yv = view(buf, (k + 2):(k + n + 1))
+                    IB.copy!(yv, x, alg)
+                    @test bits_equal(collect(yv), x)
+                    @test isnan(buf[k + 1]) && isnan(buf[k + n + 2])
+                    IB.fill!(yv, a, alg)
+                    @test all(==(a), yv)
+                    @test isnan(buf[k + 1]) && isnan(buf[k + n + 2])
+                end
+            end
+        end
+    end
+    # Complex elements at an odd multiple of 8 bytes never reach a multiple of
+    # the vector size and are stored as by Vectorized.
+    buf = zeros(Float64, 2 * 40 + 1)
+    z = reinterpret(ComplexF64, view(buf, 2:length(buf)))
+    @test IB.layout(z) === IB.UnitStride()
+    @test IB.stream_head(IB.Streaming{8,2}(0), z, 40, 1) == 40
+    x = randn(rng, ComplexF64, 40)
+    @test bits_equal(collect(IB.copy!(z, x, IB.Streaming{8,2}(0))), x)
+    # The threshold counts the bytes of all arrays of the call.
+    v = zeros(1024)
+    @test IB.stream_head(IB.Streaming{8,2}(2 * 8 * 1024), v, 1024, 2) == 0
+    @test IB.stream_head(IB.Streaming{8,2}(2 * 8 * 1024 + 1), v, 1024, 2) == 1024
+    @test IB.stream_head(IB.Streaming{8,2}(8 * 1024 + 1), v, 1024, 1) == 1024
+    # Errors: parameters, element types, and the kernels without streaming,
+    # which reject it before their quick paths.
+    @test_throws ArgumentError IB.Streaming{8,2}(-1)
+    @test_throws ArgumentError IB.Streaming{3,2}(0)
+    alg = IB.Streaming{2,1}(0)
+    @test_throws ArgumentError IB.copy!(zeros(2), zeros(Float32, 2), alg)
+    @test_throws ArgumentError IB.fill!(big.(zeros(2)), 1, alg)
+    e = Float64[]
+    @test_throws ArgumentError IB.swap!(e, e, alg)
+    @test_throws ArgumentError IB.scal!(2.0, e, alg)
+    @test_throws ArgumentError IB.axpy!(2.0, e, e, alg)
+    @test_throws ArgumentError IB.axpby!(2.0, e, 0.0, e, alg)
+    @test_throws ArgumentError IB.dotc(e, e, alg)
+    @test_throws ArgumentError IB.dotu(e, e, alg)
+    @test_throws ArgumentError IB.asum(e, alg)
+    @test_throws ArgumentError IB.iamax(e, alg)
+    @test_throws ArgumentError IB.nrm2(e, alg)
+    @test_throws ArgumentError IB.rot!(e, e, 1.0, 0.0, alg)
+    @test_throws ArgumentError IB.gemv!('N', 1.0, zeros(0, 0), e, 0.0, e, alg)
+end
+
 @testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
@@ -282,10 +354,16 @@ end
           IB.Vectorized{16,1}()
     @test IB.default_algorithm(IB.axpy!, zeros(4), zeros(4)) === IB.Vectorized{8,2}()
     for f in (IB.copy!, IB.swap!, IB.axpby!)
-        @test IB.default_algorithm(f, zeros(Float32, 4), zeros(Float32, 4)) ===
+        @test IB.loop_algorithm(IB.default_algorithm(f, zeros(Float32, 4),
+                                                     zeros(Float32, 4))) ===
               IB.Vectorized{16,2}()
         @test IB.default_algorithm(f, zeros(4), zeros(Float32, 4)) === IB.Reference()
     end
+    # copy! and fill! stream when their arrays hold 16 MiB together.
+    @test IB.default_algorithm(IB.copy!, zeros(4), zeros(4)) ===
+          IB.Streaming{8,2}(IB.DEFAULT_STREAMING_BYTES)
+    @test IB.default_algorithm(IB.fill!, zeros(ComplexF32, 4)) ===
+          IB.Streaming{16,2}(16 * 2^20)
     # The complex axpby! uses 32-byte vectors: its four scalar broadcasts
     # exceed the register budget at 64 bytes.
     @test IB.default_algorithm(IB.axpby!, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
@@ -293,7 +371,7 @@ end
     @test IB.default_algorithm(IB.axpby!, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
           IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.copy!, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
-          IB.Vectorized{8,2}()
+          IB.Streaming{8,2}(IB.DEFAULT_STREAMING_BYTES)
     @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
     # A complex asum reads 32-byte vectors of elements, 64 bytes of components.
     @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{8,3}()
@@ -301,7 +379,8 @@ end
     @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,1}()
     @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()
     for f in (IB.fill!, IB.scal!)
-        @test IB.default_algorithm(f, zeros(ComplexF64, 4)) === IB.Vectorized{8,2}()
+        @test IB.loop_algorithm(IB.default_algorithm(f, zeros(ComplexF64, 4))) ===
+              IB.Vectorized{8,2}()
         @test IB.default_algorithm(f, zeros(Int, 4)) === IB.Reference()
     end
     @test IB.default_algorithm(IB.dotc, zeros(Float32, 4), zeros(4)) === IB.Reference()
@@ -414,7 +493,12 @@ end
                 @test main_loop_ok(loops, :vector_fma, "rot", dir)
             end
             # The kernels without arithmetic: vector loads and stores only.
-            alg = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
+            # The defaults of copy! and fill! are Streaming, whose main loop
+            # uses non-temporal stores; it calls the Vectorized kernel for
+            # outputs that it does not stream.
+            stream = IB.default_algorithm(IB.copy!, zeros(T, 1), zeros(T, 1))
+            @test stream isa IB.Streaming
+            alg = IB.loop_algorithm(stream)
             for (f, args) in ((IB.copy_kernel!, (Vector{T}, Vector{T})),
                               (IB.swap_kernel!, (Vector{T}, Vector{T})),
                               (IB.fill_kernel!, (T, Vector{T})))
@@ -422,6 +506,10 @@ end
                 loops = inspect_code(f, (typeof(alg), IB.UnitStride, args..., Int); name,
                                      outdir=dir)
                 @test main_loop_ok(loops, :vector_store, name, dir)
+                f === IB.swap_kernel! && continue
+                loops = inspect_code(f, (typeof(stream), IB.UnitStride, args..., Int); name,
+                                     outdir=dir)
+                @test main_loop_ok(loops, :stream_store, name, dir)
             end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))

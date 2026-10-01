@@ -24,7 +24,7 @@ Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError`
 for an invalid `trans`, for arrays with offset axes, for conjugation without
 transposition (`transpose(adjoint(A))` of a complex `A`), for a complex scalar
 with a nonzero imaginary part when `T` is real, and for a complex `T` with a
-real `y`. `Vectorized` is not supported for this kernel and raises an
+real `y`. Only `Reference()` is supported; other algorithms raise an
 `ArgumentError`. `alg` defaults to
 [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
@@ -44,8 +44,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
                        β::Number, y::AbstractVector, alg::Algorithm)
     check_one_based(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
-    alg isa Vectorized &&
-        throw(ArgumentError("gemv!: Vectorized is not supported; use Reference()"))
+    alg isa Reference || throw_algorithm(:gemv!, alg)
     T = compute_type(A, x, y)
     check_output_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)

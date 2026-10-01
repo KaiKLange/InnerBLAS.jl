@@ -17,7 +17,7 @@ function copy!(y::AbstractVector, x::AbstractVector,
                alg::Algorithm=default_algorithm(copy!, y, x))
     check_one_based(:copy!, y, x)
     n = check_lengths(:copy!, x, y)
-    alg isa Vectorized && check_vectorized(:copy!, y, x)
+    check_algorithm(:copy!, loop_algorithm(alg), y, x)
     check_output_type(:copy!, compute_type(x, y), y)
     n == 0 && return y
     copy_kernel!(alg, layout(x, y), y, x, n)
@@ -39,7 +39,7 @@ function swap!(x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(swap!, x, y))
     check_one_based(:swap!, x, y)
     n = check_lengths(:swap!, x, y)
-    alg isa Vectorized && check_vectorized(:swap!, x, y)
+    check_algorithm(:swap!, alg, x, y)
     eltype(x) === eltype(y) ||
         throw(ArgumentError("swap!: x has element type $(eltype(x)), y has element " *
                             "type $(eltype(y)); an exchange needs equal types"))
@@ -62,7 +62,7 @@ before anything is written. `alg` defaults to
 """
 function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
     check_one_based(:fill!, x)
-    alg isa Vectorized && check_vectorized(:fill!, x)
+    check_algorithm(:fill!, loop_algorithm(alg), x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))
     n = vector_length(x)

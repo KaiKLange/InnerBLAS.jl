@@ -18,7 +18,7 @@ complex `α` with a nonzero imaginary part when `x` is real. `alg` defaults to
 """
 function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
     check_one_based(:scal!, x)
-    alg isa Vectorized && check_vectorized(:scal!, x)
+    check_algorithm(:scal!, alg, x)
     αT = convert_scalar(:scal!, :α, compute_type(x), α)
     n = vector_length(x)
     (n == 0 || isone(αT)) && return x

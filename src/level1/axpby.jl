@@ -25,7 +25,7 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
     check_one_based(:axpby!, x, y)
     n = check_lengths(:axpby!, x, y)
-    alg isa Vectorized && check_vectorized(:axpby!, x, y)
+    check_algorithm(:axpby!, alg, x, y)
     T = compute_type(x, y)
     check_output_type(:axpby!, T, y)
     αT = convert_scalar(:axpby!, :α, T, α)

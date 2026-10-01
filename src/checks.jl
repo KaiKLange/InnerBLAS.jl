@@ -23,6 +23,24 @@ end
     throw(ArgumentError("$kernel: arrays with offset axes are not supported"))
 
 """
+    check_algorithm(kernel::Symbol, alg, arrays...)
+
+Raise an `ArgumentError` unless a kernel with optimized implementations can
+run `alg` on `arrays`: `Reference` always, `Vectorized` for arrays of one
+element type among the BLAS types (`check_vectorized`), and no other
+algorithm. An entry point calls it before its quick paths, so that an
+unsupported algorithm raises an error for empty arrays as well.
+"""
+check_algorithm(kernel::Symbol, ::Reference, arrays::AbstractArray...) = nothing
+check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
+    check_vectorized(kernel, arrays...)
+check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    throw_algorithm(kernel, alg)
+
+@noinline throw_algorithm(kernel::Symbol, alg::Algorithm) =
+    throw(ArgumentError("$kernel does not support the algorithm $alg"))
+
+"""
     vector_length(x::AbstractVector) -> Int
 
 The length of `x` as an `Int`. A range of `Int128` or `UInt64` values reports

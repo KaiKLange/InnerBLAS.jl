@@ -25,7 +25,7 @@ function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
               alg::Algorithm=default_algorithm(rot!, x, y))
     check_one_based(:rot!, x, y)
     n = check_lengths(:rot!, x, y)
-    alg isa Vectorized && check_vectorized(:rot!, x, y)
+    check_algorithm(:rot!, alg, x, y)
     T = compute_type(x, y)
     check_output_type(:rot!, T, x, :x)
     check_output_type(:rot!, T, y)

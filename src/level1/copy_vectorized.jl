@@ -14,16 +14,19 @@
 #
 # The defaults: two vectors of 64 bytes per iteration, as for `axpy!`. The
 # kernels are limited by loads and stores, so a longer unroll only lengthens
-# the tail.
+# the tail. `copy!` and `fill!`, which write their output without reading it,
+# default to `Streaming` with the same loop, and use non-temporal stores when
+# their arrays hold at least `DEFAULT_STREAMING_BYTES` together; the stores
+# change no result.
 
 default_algorithm(::typeof(copy!), y::AbstractVector{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES)
 default_algorithm(::typeof(swap!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 default_algorithm(::typeof(fill!), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES)
 default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 
@@ -51,6 +54,30 @@ end
     else
         rput!(lay, y, i, rget(lay, Val(w), x, i))
     end
+    return nothing
+end
+
+# Streaming: the loop of `Vectorized` for other layouts and for outputs that
+# are too short or cannot be aligned (`stream_head`).
+copy_kernel!(alg::Streaming, lay::Layout, y::AbstractVector, x::AbstractVector, n::Int) =
+    copy_kernel!(loop_algorithm(alg), lay, y, x, n)
+
+function copy_kernel!(alg::Streaming, lay::UnitStride, y::AbstractVector,
+                      x::AbstractVector, n::Int)
+    h = stream_head(alg, y, n, 2)
+    h < n || return copy_kernel!(loop_algorithm(alg), lay, y, x, n)
+    check_vectorized(:copy!, y, x)
+    check_vectorized_length(:copy!, n)
+    GC.@preserve y x copy_streamed!(loop_algorithm(alg), lay, address(lay, y),
+                                    address(lay, x), h, n)
+    return y
+end
+
+@inline function copy_streamed!(alg::Vectorized{W}, lay::UnitStride, y, x, h::Int,
+                                n::Int) where {W}
+    foreach_streamed(@inline((v, i) -> copy_step!(lay, v, y, x, i)),
+                     @inline(i -> rput_streamed!(y, i, rget(lay, Val(W), x, i))), alg, h,
+                     n)
     return nothing
 end
 
@@ -103,6 +130,26 @@ end
     else
         rput!(lay, x, i, raw_fill(Val(w), a))
     end
+    return nothing
+end
+
+fill_kernel!(alg::Streaming, lay::Layout, a, x::AbstractVector, n::Int) =
+    fill_kernel!(loop_algorithm(alg), lay, a, x, n)
+
+function fill_kernel!(alg::Streaming, lay::UnitStride, a, x::AbstractVector, n::Int)
+    h = stream_head(alg, x, n, 1)
+    h < n || return fill_kernel!(loop_algorithm(alg), lay, a, x, n)
+    check_vectorized(:fill!, x)
+    check_vectorized_length(:fill!, n)
+    GC.@preserve x fill_streamed!(loop_algorithm(alg), lay, a, address(lay, x), h, n)
+    return x
+end
+
+@inline function fill_streamed!(alg::Vectorized{W}, lay::UnitStride, a, x, h::Int,
+                                n::Int) where {W}
+    v = raw_fill(Val(W), a)
+    foreach_streamed(@inline((w, i) -> fill_step!(lay, w, a, x, i)),
+                     @inline(i -> rput_streamed!(x, i, v)), alg, h, n)
     return nothing
 end
 

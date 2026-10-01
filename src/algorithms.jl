@@ -66,6 +66,62 @@ const MAX_VECTOR_LANES = 256
 const MAX_UNROLL = 64
 
 """
+    Streaming{W,U}(min_bytes) <: Algorithm
+
+The loop of [`Vectorized{W,U}`](@ref Vectorized) for the kernels that write
+their output without reading it, `copy!` and `fill!`, with non-temporal stores
+when the output is a unit-stride array and the arrays of the call hold at
+least `min_bytes` bytes together: `2n` elements for `copy!` and `n` for
+`fill!`. A non-temporal store writes a vector to memory without first reading
+its cache line into the caches. A copy larger than the caches then moves two
+bytes of memory traffic per byte of output instead of three, and a fill one
+instead of two, and the output is not left in the caches, so a caller that
+reads it next reads it from memory.
+
+The results are those of `Vectorized{W,U}`, bit for bit; `min_bytes`, which
+must be nonnegative, changes only the speed. The non-temporal stores start at
+the first element whose address is a multiple of the vector size, `W` elements
+(`stream_head`). The elements before it, the last fewer than `W` elements, and
+an output whose elements cannot reach such an address are stored as by
+`Vectorized`. The kernel ends with a store fence, so that other threads that
+synchronize with the caller see the output as after ordinary stores. Other
+kernels raise an `ArgumentError` for this algorithm.
+"""
+struct Streaming{W,U} <: Algorithm
+    min_bytes::Int
+    function Streaming{W,U}(min_bytes::Integer) where {W,U}
+        Vectorized{W,U}()
+        min_bytes >= 0 || throw_min_bytes(min_bytes)
+        return new{W,U}(min_bytes)
+    end
+end
+
+@noinline throw_min_bytes(min_bytes) =
+    throw(ArgumentError("Streaming needs min_bytes >= 0, got $min_bytes"))
+
+"""
+    loop_algorithm(alg) -> Algorithm
+
+The algorithm whose loop `alg` runs, and whose requirements it has:
+`Vectorized{W,U}()` for `Streaming{W,U}`, and `alg` itself otherwise.
+"""
+loop_algorithm(::Streaming{W,U}) where {W,U} = Vectorized{W,U}()
+loop_algorithm(alg::Algorithm) = alg
+
+"""
+    DEFAULT_STREAMING_BYTES = 16 * 2^20
+
+The `min_bytes` of the default [`Streaming`](@ref) algorithms of `copy!` and
+`fill!`, the same on every target: a copy of at least 8 MiB and a fill of at
+least 16 MiB are written with non-temporal stores. Arrays of 16 MiB together
+exceed the last-level cache of most machines. On a Xeon W-2145 (1 MiB of L2 per
+core, 11 MiB of L3), non-temporal stores took 14% less time for a copy of
+8 MiB and the same time for one of 6 MiB, and 14% less for a fill of 16 MiB but
+7% more for one of 12 MiB.
+"""
+const DEFAULT_STREAMING_BYTES = 16 * 2^20
+
+"""
     default_algorithm(kernel, args...) -> Algorithm
 
 Return the algorithm that `kernel` uses when the caller does not pass one. The
@@ -73,8 +129,9 @@ result depends only on the kernel and the types of `args`, never on global
 state or on the machine. A kernel with an optimized implementation defaults to
 [`Vectorized`](@ref) with the width `default_width(T)`, or `narrow_width(T)`
 where its register budget requires it, when all its arrays have the same
-element type `T` among the four BLAS types; every other call defaults to
-[`Reference`](@ref).
+element type `T` among the four BLAS types; `copy!` and `fill!` default to
+[`Streaming`](@ref) with the same loop and `DEFAULT_STREAMING_BYTES`. Every
+other call defaults to [`Reference`](@ref).
 """
 default_algorithm(kernel, args...) = Reference()
 

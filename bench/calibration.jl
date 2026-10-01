@@ -310,6 +310,11 @@ end
 #   of `scal!`, `rot!` and `swap!`, which read and write equal amounts; in L3
 #   and memory they ran about 1.25 times as fast as `"update"`.
 # - `"fill"` writes one array without reading it.
+#
+# The copy and fill loops use ordinary stores. The default `copy!` and `fill!`
+# of InnerBLAS use non-temporal stores when their arrays hold at least
+# `DEFAULT_STREAMING_BYTES`, which skip the write-allocate read, so in memory
+# they can exceed these bandwidths and report a roofline fraction above one.
 function stream_sum(a::Vector{Float64}, n::Int)
     V = Vec{8,UInt64}
     s1 = s2 = s3 = s4 = zero(V)
