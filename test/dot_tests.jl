@@ -79,14 +79,29 @@ end
         init = zero(eltype(xr)) * zero(eltype(yr))
         return sum((conjugate ? conj(a) : a) * b for (a, b) in zip(xr, yr); init)
     end
+    # Length 7 runs only the scalar tail of the defaults. Length 2UW + W + 3
+    # puts the values exceptional_copies places at the first, middle and last
+    # positions into a main-loop vector, a later main-loop vector and the
+    # tail; the copies with a value at 2UW + 2 put it into a remainder vector,
+    # and those are also run on every layout.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        x0 = randn(rng, T, 7)
-        y0 = randn(rng, T, 7)
-        for x in [[x0]; exceptional_copies(x0)], y in [[y0]; exceptional_copies(y0)]
-            for (f, conjugate) in ((IB.dotc, true), (IB.dotu, false))
+        W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+        for n in (7, 2U * W + W + 3)
+            x0 = randn(rng, T, n)
+            y0 = randn(rng, T, n)
+            p = 2U * W + 2
+            extra(v) = n < p ? typeof(v)[] :
+                       [setindex!(copy(v), T(e), p) for e in EXCEPTIONAL_VALUES]
+            xs = [[x0]; exceptional_copies(x0); extra(x0)]
+            ys = [[y0]; exceptional_copies(y0); extra(y0)]
+            for x in xs, y in ys, (f, conjugate) in ((IB.dotc, true), (IB.dotu, false))
                 computed = f(x, y)
                 @test classes_match([computed], [f(to_reference(x), to_reference(y))])
                 @test classes_match([computed], [plain(conjugate, x, y)])
+            end
+            for x in extra(x0), (_, xv) in vector_variants(x),
+                (_, yv) in vector_variants(y0)
+                @test classes_match([IB.dotc(xv, yv)], [IB.dotc(x, y0)])
             end
         end
     end
