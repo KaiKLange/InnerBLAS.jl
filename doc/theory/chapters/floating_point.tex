@@ -177,9 +177,12 @@ The product $ab$ is not rounded before the addition. An FMA is as fast as a
 single multiplication on these processors, so it doubles the arithmetic rate of
 code whose work is multiply-adds, and it removes one rounding from each step.
 
-In Julia, \code{fma(a, b, c)} always computes a fused multiply-add, and
-\code{muladd(a, b, c)} lets the compiler choose a fused or an unfused
-evaluation. The choice changes the result in the last bits. A kernel whose
+In Julia, \code{fma(a, b, c)} computes a fused multiply-add for
+\code{Float32} and \code{Float64}, and \code{muladd(a, b, c)} lets the
+compiler choose a fused or an unfused evaluation. For \code{Float16}, Julia's
+\code{fma} computes in \code{Float32} and rounds the result again, so it can
+differ from the single rounding of \eqref{eq:fma}; the kernels compute a
+\code{Float16} multiply-add in \code{Float64} and round it once. The choice changes the result in the last bits. A kernel whose
 results must be reproducible states which evaluation it uses and uses
 \code{fma} where it relies on fusion (\cref{ch:reproducibility}).
 

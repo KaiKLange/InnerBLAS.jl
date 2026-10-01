@@ -6,6 +6,22 @@
 # zero imaginary part, which would add roundings and turn `0 * Inf` into NaN.
 
 """
+    fma(a, b, c)
+
+`a*b + c` rounded once: the `fma` that every kernel calls. It is `Base.fma`,
+except for `Float16`. Julia computes a `Float16` fma as a `Float32` multiply-add
+rounded again to `Float16`, which can differ from the correctly rounded result
+and gives `Inf` for some results below the overflow threshold. This method
+computes in `Float64` and rounds once more to `Float16`. The result is
+correctly rounded: the product is exact in `Float64`, and when the sum is not,
+the smaller term is too small to move the sum across a `Float16` rounding
+boundary.
+"""
+@inline fma(a, b, c) = Base.fma(a, b, c)
+@inline fma(a::Float16, b::Float16, c::Float16) =
+    Float16(Base.fma(Float64(a), Float64(b), Float64(c)))
+
+"""
     fma_dot(s, a, b)
 
 `s + a*b` for an accumulator `s`, with explicit `fma` on real components. A

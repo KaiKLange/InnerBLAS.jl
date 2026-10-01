@@ -177,3 +177,43 @@ end
     @test IB.dotc(Float32[1, 2], [3.0, 4.0]) === 11.0
     @test IB.nrm2(BigFloat[3, 4]) == 5
 end
+
+@testitem "the fma of the kernels rounds once" begin
+    using Random
+    const IB = InnerBLAS
+    # The correctly rounded Float16 value of the exact sum s, ties to even,
+    # and Inf from the overflow threshold floatmax + ulp/2 = 65520.
+    function rounds_correctly(r::Float16, s::BigFloat)
+        abs(s) >= 65520 && return r == copysign(Inf16, s)
+        isfinite(r) || return false
+        d = abs(big(r) - s)
+        for q in (prevfloat(r), nextfloat(r))
+            isfinite(q) || continue
+            dq = abs(big(q) - s)
+            dq < d && return false
+            dq == d && isodd(reinterpret(UInt16, r)) && return false
+        end
+        return true
+    end
+    rng = Xoshiro(77)
+    finite16() = (v = reinterpret(Float16, rand(rng, UInt16)); isfinite(v) ? v : finite16())
+    setprecision(BigFloat, 256) do
+        ok = true
+        for _ in 1:200_000
+            a, b, c = finite16(), finite16(), finite16()
+            s = big(a) * big(b) + big(c)
+            iszero(s) && continue
+            ok &= rounds_correctly(IB.fma(a, b, c), s)
+        end
+        @test ok
+    end
+    # Base rounds twice here and overflows; the exact value 65519.999 is below
+    # the threshold, so the kernels give floatmax(Float16).
+    a, b, c = Float16(4.03125), Float16(3.96875), floatmax(Float16)
+    @test IB.fma(a, b, c) === floatmax(Float16)
+    @test IB.dot(Float16[c, a], Float16[1, b]) === floatmax(Float16)
+    @test IB.axpy!(a, Float16[b], Float16[c]) == [floatmax(Float16)]
+    # Other types are Base.fma.
+    @test IB.fma(0.1, 0.2, 0.3) === fma(0.1, 0.2, 0.3)
+    @test IB.fma(0.1f0, 0.2f0, 0.3f0) === fma(0.1f0, 0.2f0, 0.3f0)
+end
