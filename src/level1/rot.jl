@@ -91,9 +91,13 @@ those of the reference BLAS:
   Otherwise `r` has the sign of the input of larger magnitude, of `b` on a
   tie, and `c = a/r`, `s = b/r`.
 - For complex data with `a == 0` and `b != 0`: `c = 0`, `r = |b|` and
-  `s = conj(b)/|b|`. Otherwise `c > 0` and `r = a/c`, with the phase of `a`.
+  `s = conj(b)/|b|`. Otherwise `c >= 0`, and `r` has the phase of `a` and the
+  modulus `sqrt(|a|² + |b|²)`; `c` is zero for a nonzero `a` only when
+  `|a|/|r|` underflows, and `r` is then computed from the scaled inputs.
 
-Another NaN or an infinite input gives NaN in the results. Unlike `drotg`,
+An infinite input with a zero partner follows the rule for `b == 0`, and for
+real data the rule for `a == 0`. Otherwise a NaN or an infinite input gives
+NaN in at least one result. Unlike `drotg`,
 `rotg` does not return the value `z` from which the BLAS reconstructs `c` and
 `s`. Raises an `ArgumentError` for an algorithm other than
 [`Reference`](@ref).

@@ -432,7 +432,12 @@ For real $a$ and $b$, not both zero, the plane rotation
 satisfies $c^2 + s^2 = 1$ and $G\,(a, b)^\T = (r, 0)^\T$. \code{rotg} computes
 $c$, $s$ and $r$; \code{rot!} applies $G$ to pairs $(x_i, y_i)$. The complex
 form has real $c$ and complex $s$, with $c^2 + \abs s^2 = 1$. The computation of
-$r$ has the same overflow problem as the norm and uses the same scaling. A
+$r$ has the same overflow problem as the norm. \code{rotg} follows Anderson
+(2017) and divides the inputs by their largest magnitude, limited to the range
+from the smallest normal number to its inverse (for complex inputs the largest
+component magnitude, and only outside a range where no scaling is needed);
+unlike the power-of-two factors of the norm, this scaling rounds, except where
+the limit applies. A
 subnormal $r$ carries few significant bits, and $c = a/r$ inherits its error:
 for $a = b = \etamin$ the rounded $r$ is $\etamin$ and $c = s = 1$. For inputs
 below the smallest normal number, which the scaling multiplies by a power of
