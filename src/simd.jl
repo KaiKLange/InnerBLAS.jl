@@ -145,8 +145,12 @@ end
     hmin(v::Vec) -> element
 
 The largest and the smallest lane of `v` by the tree of `hsum`, with `max` and
-`min` in place of the addition. For lanes without NaN the result does not
-depend on the order.
+`min` in place of the addition. On vectors these are SIMD.jl's lane-wise
+`maxnum` and `minnum`, not Julia's scalar `max` and `min`: a NaN lane is
+ignored, and of a `+0.0` and a `-0.0` either may be returned, depending on the
+lane order and the target. The result is independent of the order for lanes
+that are neither NaN nor zeros of both signs, which holds for the keys and
+indices of `iamax`, their only use.
 """
 @inline hmax(v::Vec{1}) = v[1]
 @inline function hmax(v::Vec)
