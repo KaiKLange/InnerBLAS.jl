@@ -530,8 +530,9 @@ end
     @test ld["vector_loads_per_second"] > 0 && ld["loads_per_fma"] > 0
     lat = Harness.latency_sweep([4096, 8192], 64; min_seconds=1e-4)
     @test length(lat) == 2 && all(p -> p[2] > 0, lat)
-    # The sweeps reach their largest size: 256 MB for a last level of 11 MB,
-    # in steps of √2, and 32 MB with `quick`, in steps of 2.
+    # Without `quick` the sweep for a last level of 11 MiB ends at its bound,
+    # 256 MiB, in steps of √2. With `quick` the bound is max(8 × last level,
+    # 32 MiB), 88 MiB here, and the sweep, in steps of 2, ends at 64 MiB.
     l3 = [Dict{String,Any}("name" => "L3", "bytes" => 11 * 2^20, "shared_by" => 8)]
     sizes, max_bytes = Harness.calibration_sizes(; levels=l3)
     @test max_bytes == 256 * 2^20 && last(sizes) == max_bytes && length(sizes) == 33
