@@ -303,11 +303,14 @@ end
     @test IB.underflow_weight(IB.nrm2, alg, Float64, 10) == 1
     @test_throws ArgumentError IB.nrm2(Float16[], IB.Vectorized{2,1}())
     @test_throws ArgumentError IB.nrm2(big.([3.0, 4.0]), IB.Vectorized{2,1}())
-    # Lane constants of the default kernels: 16 lanes of Float32 give c = 5.
+    # Lane constants for 16 lanes of Float32 (Vectorized{16,1}): c = 5. The
+    # default Float32 kernel, Vectorized{16,2}, has 32 lanes.
     @test IB.nrm2_lane_threshold(Float32, 16) == 2.0f0^122
     @test IB.nrm2_lane_block(Float32, 16) == 2^16
     @test IB.nrm2_lane_moves(Float32, 16, 2^20) == 4
     @test IB.nrm2_lane_moves(Float64, 8, 10^9) == 0
+    @test IB.nrm2_lane_threshold(Float32, 32) == 2.0f0^121
+    @test IB.nrm2_lane_block(Float32, 32) == 2^15
     # 1000 real components in 8 lanes: 125 squares and one partial vector per
     # lane, no moves, no accumulator tree, 3 levels of lane tree and 5 for the
     # combination.

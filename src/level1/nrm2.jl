@@ -5,10 +5,13 @@ The Euclidean norm `sqrt(Σᵢ |xᵢ|²)` of a vector. Scaling follows LAPACK 3.
 (Anderson 2017), with thresholds adjusted for `Float16` and accumulator
 transfers for long vectors. These avoid intermediate overflow and harmful
 underflow for finite inputs when the norm is representable. The relative
-error is bounded by `γ(D)`, where `D` is [`rounding_depth`](@ref), provided
-`D*u < 1` for the unit roundoff `u` of the result type; with `Float16` this
-holds only up to about two thousand real components, beyond which the sum of
-squares loses terms. Under that condition the result is finite whenever the
+error is bounded by `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`, where `D` is
+[`rounding_depth`](@ref), `μ` is [`underflow_weight`](@ref) and `η` the
+smallest subnormal number, provided `D*u < 1` for the unit roundoff `u` of the
+result type; the absolute term covers subnormal results, for which no relative
+bound holds (`nrm2([η, η]) == η`). With `Float16` the condition holds only up
+to about two thousand real components, beyond which the sum of squares loses
+terms. Under that condition the result is finite whenever the
 norm is at most `floatmax`: a computed norm above `floatmax` by no more than
 the bound is returned as `floatmax`. A NaN entry gives NaN; otherwise an
 infinite entry gives `Inf`.

@@ -407,9 +407,12 @@ its $a_{\mathrm{med}}$; otherwise each lane selects its entry or zero for every
 accumulator before the scaling, so the other accumulators add exact zeros.
 Data of medium magnitudes is read in groups of iterations that only add the
 squares to the medium accumulators and track the largest and smallest
-magnitudes of their lanes; a group with a large, small or not finite entry is
-read again and classified vector by vector, which adds the same squares to the
-medium accumulators when every lane is medium or zero. The moves are checked
+magnitudes of their lanes; a group with a large, small or infinite entry and no
+NaN is read again and classified vector by vector, which adds the same squares
+to the medium accumulators when every lane is medium or zero. The running
+maximum and minimum can drop a NaN, and a NaN can hide another entry of its
+lane from them; such a group is either read again or its NaN reaches the
+medium sum, and the result is NaN in both cases. The moves are checked
 once per block of vectors, with a lane threshold
 $h_L = 2^{e_{\max} - c}$, $2^c \ge 2UL$ for $U$ vectors of $L$ lanes, so that
 the sum of the $UL$ lanes of an accumulator kind stays below $h$. A move also scales the selected accumulator or zero.

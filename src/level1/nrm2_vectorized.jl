@@ -37,13 +37,15 @@
 # second reading. The choice changes only the speed, not the squares that are
 # added.
 #
-# Moves: after every `nrm2_lane_block(R, U L) ÷ U` iterations, lanes of
+# Moves: after every `max(1, nrm2_lane_block(R, U L) ÷ U)` iterations, lanes of
 # `a_sml` above the lane threshold `h_L = 2^(e_max - c)`, with `2^c >= 2 U L`,
 # are moved to medium accumulator 1, and then lanes of each medium
 # accumulator above `h_L` to `a_big`, each by the scaling of the reference
 # kernel applied to the selected lanes. `a_sml` takes up to `U` squares per
 # lane and iteration, so the block keeps every lane below `1.65 h_L` between
-# checks and after the last check, and no move follows the last vectors. The
+# checks and after the last check, and no move follows the last vectors. For
+# the parameters that `Vectorized` accepts, `U <= nrm2_lane_block(R, U L)`, so
+# the lower bound of one iteration never applies. The
 # moves are checked once per block and under a branch: computed for every
 # lane, a move of a small `a_med` would give a subnormal product, which x86
 # processors handle in microcode.
@@ -107,10 +109,12 @@ end
 """
     nrm2_lane_block(R, lanes) -> Int
 
-The number of main-loop iterations between two checks for lane moves: the
-largest power of two `B` with `B * t_big² <= h_L / 4`,
-`B * (t_sml * s_sml)² <= h_L / 4` and `B <= 2^(p-2)`, as `nrm2_block` with the
-lane threshold `h_L`. Each iteration adds at most one square to a lane.
+The number of squares that one lane of an accumulator may take between two
+checks for lane moves: the largest power of two `B` with
+`B * t_big² <= h_L / 4`, `B * (t_sml * s_sml)² <= h_L / 4` and `B <= 2^(p-2)`,
+as `nrm2_block` with the lane threshold `h_L`. A medium accumulator takes one
+square per lane and main-loop iteration, the shared `a_sml` and `a_big` take
+`U`, so `vnrm2` checks after every `B ÷ U` iterations.
 """
 function nrm2_lane_block(::Type{R}, lanes::Int) where {R<:AbstractFloat}
     tsml, tbig, ssml, _ = nrm2_constants(R)
