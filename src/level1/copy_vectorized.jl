@@ -64,7 +64,9 @@ copy_kernel!(alg::Streaming, lay::Layout, y::AbstractVector, x::AbstractVector, 
 function copy_kernel!(alg::Streaming, lay::UnitStride, y::AbstractVector,
                       x::AbstractVector, n::Int)
     h = stream_head(alg, y, n, 2)
-    h < n || return copy_kernel!(loop_algorithm(alg), lay, y, x, n)
+    # Below the threshold the loop of Vectorized, inlined: a call costs 1-4 ns
+    # per copy of a short vector.
+    h < n || return @inline copy_kernel!(loop_algorithm(alg), lay, y, x, n)
     check_vectorized(:copy!, y, x)
     check_vectorized_length(:copy!, n)
     GC.@preserve y x copy_streamed!(loop_algorithm(alg), lay, address(lay, y),
@@ -137,7 +139,7 @@ fill_kernel!(alg::Streaming, lay::Layout, a, x::AbstractVector, n::Int) =
 
 function fill_kernel!(alg::Streaming, lay::UnitStride, a, x::AbstractVector, n::Int)
     h = stream_head(alg, x, n, 1)
-    h < n || return fill_kernel!(loop_algorithm(alg), lay, a, x, n)
+    h < n || return @inline fill_kernel!(loop_algorithm(alg), lay, a, x, n)
     check_vectorized(:fill!, x)
     check_vectorized_length(:fill!, n)
     GC.@preserve x fill_streamed!(loop_algorithm(alg), lay, a, address(lay, x), h, n)
