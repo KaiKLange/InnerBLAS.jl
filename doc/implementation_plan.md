@@ -265,8 +265,10 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   size exceeds four times the last cache level (on the M1, the L2 together with
   the system-level cache). The ring advances with every evaluation, not with
   every sample, so no evaluation finds its operands in cache from an earlier
-  one; `evals` is at most the ring length. Restoring a copy writes it and brings
-  it into cache, so for a kernel under the restore or batch policy the setup
+  one; `evals` is at most the ring length. Restoring a copy writes it and then
+  reads it, which brings it into cache also when the copy uses non-temporal
+  stores, as glibc's `memmove` does above 6 MiB; so for a kernel under the
+  restore or batch policy the setup
   restores the copies that the previous sample used and then reads an eviction
   buffer larger than the last cache level, before the first evaluation.
 - **Inputs.** StableRNGs with fixed, recorded seeds, so every backend and every

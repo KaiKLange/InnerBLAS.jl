@@ -214,17 +214,34 @@ reads_output(::Case{ComposedKernel}) = false
 """
     restore!(case, ops)
 
-Restore the output of a kernel that reads it.
+Restore the output of a kernel that reads it, and leave it in the caches
+(`restore_output!`).
 """
 restore!(::Case, ops) = ops
 function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel}}, ops)
-    copyto!(ops.y, ops.y0)
+    restore_output!(ops.y, ops.y0)
     return ops
 end
 function restore!(::Case{<:Union{SwapKernel,RotKernel}}, ops)
-    copyto!(ops.x, ops.x0)
-    copyto!(ops.y, ops.y0)
+    restore_output!(ops.x, ops.x0)
+    restore_output!(ops.y, ops.y0)
     return ops
+end
+
+"""
+    restore_output!(y, y0)
+
+Copy `y0` to `y` and read `y` once. `copyto!` of dense arrays calls the C
+library's `memmove`, which writes a copy above its non-temporal threshold
+(6 MiB with glibc on the Xeon W-2145) around the caches; the timed call would
+then read its output from memory although the case is warm. Reading the
+copy brings it back into the caches as far as it fits, as a copy with
+ordinary stores would leave it.
+"""
+function restore_output!(y::AbstractArray, y0::AbstractArray)
+    copyto!(y, y0)
+    Base.donotdelete(sum(y))
+    return y
 end
 
 """
