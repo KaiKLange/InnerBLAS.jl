@@ -387,15 +387,19 @@ end
     @test IB.default_algorithm(IB.dotc, big.(zeros(2)), big.(zeros(2))) === IB.Reference()
     @test_throws ArgumentError IB.Vectorized{3,1}()
     @test_throws ArgumentError IB.Vectorized{4,0}()
-    # W and U are bounded, so that U W and the loop bounds stay within Int: a
-    # U W that overflowed let the main loop run past the end of the arrays.
-    @test IB.Vectorized{256,64}() isa IB.Vectorized
-    for (W, U) in ((512, 1), (8, 65), (2, typemax(Int)), (2^40, 1))
+    # W, U and U W are bounded: a U W that overflowed let the main loop run
+    # past the end of the arrays, U >= 21 made the reductions allocate, and a
+    # reduction with U W = 4096 overflowed the stack of the code generator
+    # under --check-bounds=yes.
+    @test IB.Vectorized{64,4}() isa IB.Vectorized
+    @test IB.Vectorized{16,16}() isa IB.Vectorized
+    for (W, U) in ((128, 1), (8, 17), (32, 16), (64, 8), (256, 16), (2, typemax(Int)),
+                   (2^40, 1))
         @test_throws ArgumentError IB.Vectorized{W,U}()
     end
     x = [1.0, 2.0, 3.0]
     y = zeros(3)
-    IB.copy!(view(y, 1:1), view(x, 1:1), IB.Vectorized{8,64}())
+    IB.copy!(view(y, 1:1), view(x, 1:1), IB.Vectorized{16,16}())
     @test y == [1.0, 0.0, 0.0]
     # Lengths above typemax(Int) ÷ 2 are rejected before any loop; only a
     # lazy vector can be that long.
@@ -526,6 +530,33 @@ end
                     @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end
             end
+        end
+    end
+end
+
+@testitem "Vectorized: the largest parameters compile and allocate nothing" setup = [
+    TestUtils,
+] begin
+    using Random
+    const IB = InnerBLAS
+    # The bounds of W, U and U W: the accumulator tuples of the reductions
+    # must stay short enough for Base to unroll their operations, which
+    # failed from U = 21 on.
+    rng = Xoshiro(41)
+    calls(x, y, alg) = (() -> IB.dotc(x, y, alg), () -> IB.dotu(x, y, alg),
+                        () -> IB.asum(x, alg), () -> IB.iamax(x, alg),
+                        () -> IB.nrm2(x, alg))
+    refs(x, y) = (IB.dotc(x, y, IB.Reference()), IB.dotu(x, y, IB.Reference()),
+                  IB.asum(x, IB.Reference()), IB.iamax(x, IB.Reference()),
+                  IB.nrm2(x, IB.Reference()))
+    for T in (Float64, ComplexF64), alg in (IB.Vectorized{4,IB.MAX_UNROLL}(),
+                                            IB.Vectorized{IB.MAX_VECTOR_LANES,4}())
+        x = randn(rng, T, 3 * IB.MAX_ITERATION_LANES + 5)
+        y = randn(rng, T, length(x))
+        for (f, r) in zip(calls(x, y, alg), refs(x, y))
+            v = f()
+            @test v isa Integer ? v == r : isapprox(v, r; rtol=1e-12)
+            @test (@allocated f()) == 0
         end
     end
 end

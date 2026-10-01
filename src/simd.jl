@@ -179,8 +179,8 @@ this is `(a1 + a2) + (a3 + a4)`; the depth is `⌈log₂ n⌉`.
 @inline tree_sum(accs::Tuple{Any}) = accs[1]
 @inline function tree_sum(accs::Tuple)
     h = cld(length(accs), 2)
-    return tree_sum(ntuple(k -> accs[k], h)) +
-           tree_sum(ntuple(k -> accs[h + k], length(accs) - h))
+    return tree_sum(ntuple(k -> accs[k], Val(h))) +
+           tree_sum(ntuple(k -> accs[h + k], Val(length(accs) - h)))
 end
 
 """

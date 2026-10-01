@@ -317,8 +317,8 @@ end
 @inline tree_select(cmp::F, vs::Tuple{Vec}) where {F} = vs[1]
 @inline function tree_select(cmp::F, vs::Tuple) where {F}
     h = cld(length(vs), 2)
-    return select(cmp, tree_select(cmp, ntuple(k -> vs[k], h)),
-                  tree_select(cmp, ntuple(k -> vs[h + k], length(vs) - h)))
+    return select(cmp, tree_select(cmp, ntuple(k -> vs[k], Val(h))),
+                  tree_select(cmp, ntuple(k -> vs[h + k], Val(length(vs) - h))))
 end
 
 @inline function nrm2_step(::Val{W}, acc::NTuple{3,V}, lay::Layout, x, j::Int, n::Int,
