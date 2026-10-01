@@ -129,3 +129,37 @@ end
     @test IB.gemv!('N', 1.0, ones(2, 3), r, 0.0, zeros(2)) == [6, 6]
     @test IB.gemv!('T', 1.0, ones(3, 2), r, 0.0, zeros(2)) == [6, 6]
 end
+
+@testitem "entry points set up no GC frame" begin
+    # An error message built inline makes every call set up a GC frame, which
+    # costs several nanoseconds per call in the precompiled package; the
+    # checks build their messages in `@noinline` functions instead. Each
+    # entry point is inspected with its default algorithm, the method that
+    # does the checks, on dense arrays: on Julia 1.13 a strided view passed to
+    # the kernel takes a GC frame of its own, whatever the checks do.
+    using InteractiveUtils
+    const IB = InnerBLAS
+    function sets_up_gc_frame(f, args...)
+        alg = IB.default_algorithm(f, filter(a -> a isa AbstractArray, collect(args))...)
+        io = IOBuffer()
+        code_llvm(io, f, (map(typeof, args)..., typeof(alg)); debuginfo=:none)
+        return occursin("gcframe", String(take!(io)))
+    end
+    for T in (Float64, ComplexF32)
+        R = real(T)
+        x, y, A = zeros(T, 2), zeros(T, 2), zeros(T, 2, 2)
+        # A complex scalar for real data is checked at run time.
+        C = complex(R)
+        for (f, args) in ((IB.copy!, (y, x)), (IB.swap!, (x, y)), (IB.fill!, (x, R(1))),
+                          (IB.scal!, (R(1), x)), (IB.scal!, (C(1), x)),
+                          (IB.axpy!, (R(1), x, y)), (IB.axpy!, (C(1), x, y)),
+                          (IB.axpby!, (R(1), x, R(1), y)), (IB.dot, (x, y)),
+                          (IB.dotc, (x, y)), (IB.dotu, (x, y)), (IB.asum, (x,)),
+                          (IB.nrm2, (x,)), (IB.iamax, (x,)),
+                          (IB.rot!, (x, y, R(1), R(0))), (IB.rot!, (x, y, C(1), C(0))),
+                          (IB.gemv!, ('N', R(1), A, x, R(0), y)),
+                          (IB.gemv!, (C(1), transpose(A), x, C(0), y)))
+            @test !sets_up_gc_frame(f, args...)
+        end
+    end
+end

@@ -48,8 +48,11 @@ function op_flag(c::AbstractChar, ::Type{T}) where {T}
     elseif c == 'C' || c == 'c'
         return T <: Real ? Trans() : ConjTrans()
     end
-    throw(ArgumentError("transpose flag must be 'N', 'T' or 'C', got $(repr(c))"))
+    throw_op_flag(c)
 end
+
+@noinline throw_op_flag(c::AbstractChar) =
+    throw(ArgumentError("transpose flag must be 'N', 'T' or 'C', got $(repr(c))"))
 
 """
     unwrap_op(A::AbstractMatrix) -> (flag::OpFlag, parent::AbstractMatrix)

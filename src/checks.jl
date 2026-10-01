@@ -1,6 +1,12 @@
 # Argument checks shared by the entry points. Each raises an explicit error
 # that names the kernel and the sizes involved. Aliasing between arguments is
 # unsupported and is not checked.
+#
+# A check whose outcome is known only at run time builds its error in a
+# separate `@noinline` function (`throw_*`). An error message built in the
+# caller makes every call set up a GC frame for it, which in the precompiled
+# package cost 3 to 7 ns per call of a level 1 kernel on Skylake-AVX512, more
+# than `copy!` of 32 elements takes.
 
 """
     check_one_based(kernel::Symbol, arrays...)
@@ -9,10 +15,12 @@ Raise an `ArgumentError` if an array does not use 1-based indexing. The kernels
 index from 1, as the BLAS does.
 """
 function check_one_based(kernel::Symbol, arrays::AbstractArray...)
-    Base.has_offset_axes(arrays...) &&
-        throw(ArgumentError("$kernel: arrays with offset axes are not supported"))
+    Base.has_offset_axes(arrays...) && throw_offset_axes(kernel)
     return nothing
 end
+
+@noinline throw_offset_axes(kernel::Symbol) =
+    throw(ArgumentError("$kernel: arrays with offset axes are not supported"))
 
 """
     vector_length(x::AbstractVector) -> Int
@@ -33,9 +41,12 @@ common length as an `Int`.
 function check_lengths(kernel::Symbol, x::AbstractVector, y::AbstractVector)
     nx = vector_length(x)
     ny = vector_length(y)
-    nx == ny || throw(DimensionMismatch("$kernel: x has length $nx, y has length $ny"))
+    nx == ny || throw_lengths(kernel, nx, ny)
     return nx
 end
+
+@noinline throw_lengths(kernel::Symbol, nx::Int, ny::Int) =
+    throw(DimensionMismatch("$kernel: x has length $nx, y has length $ny"))
 
 """
     check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector, y::AbstractVector)
@@ -50,9 +61,12 @@ function check_gemv_dims(flag::OpFlag, A::AbstractMatrix, x::AbstractVector,
     nx = vector_length(x)
     ny = vector_length(y)
     nx == n && ny == m && return (m, n)
+    throw_gemv_dims(m, n, nx, ny)
+end
+
+@noinline throw_gemv_dims(m::Int, n::Int, nx::Int, ny::Int) =
     throw(DimensionMismatch("gemv!: op(A) has size $m × $n, x has length $nx, " *
                             "y has length $ny"))
-end
 
 """
     compute_type(arrays...) -> Type
@@ -76,12 +90,12 @@ such as `0.5` for integer data, raises the error of `convert`.
 """
 function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) where {T}
     a isa Real && return convert(real(T), a)
-    if T <: Real && !isreal(a)
-        throw(ArgumentError("$kernel: $name = $a is complex, " *
-                            "but the element type $T is real"))
-    end
+    T <: Real && !isreal(a) && throw_complex_scalar(kernel, name, T, a)
     return convert(T, a)
 end
+
+@noinline throw_complex_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =
+    throw(ArgumentError("$kernel: $name = $a is complex, but the element type $T is real"))
 
 """
     check_output_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)

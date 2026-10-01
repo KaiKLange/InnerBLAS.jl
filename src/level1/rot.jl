@@ -43,9 +43,12 @@ The cosine of a plane rotation converted to `real(T)`. Raises an
 `ArgumentError` for a `c` with a nonzero imaginary part.
 """
 function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
-    isreal(c) || throw(ArgumentError("$kernel: c = $c must be real"))
+    isreal(c) || throw_complex_cosine(kernel, c)
     return convert(real(T), real(c))
 end
+
+@noinline throw_complex_cosine(kernel::Symbol, c) =
+    throw(ArgumentError("$kernel: c = $c must be real"))
 
 """
     rot_kernel!(alg, layout, c, s, x, y, n)

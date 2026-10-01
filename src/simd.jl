@@ -270,9 +270,12 @@ No array in memory comes near it; a lazy generic vector can.
 """
 function check_vectorized_length(kernel::Symbol, n::Int)
     n <= typemax(Int) ÷ 2 && return nothing
+    throw_vectorized_length(kernel, n)
+end
+
+@noinline throw_vectorized_length(kernel::Symbol, n::Int) =
     throw(ArgumentError("$kernel: Vectorized supports lengths up to " *
                         "$(typemax(Int) ÷ 2), got $n"))
-end
 
 """
     check_vectorized(kernel::Symbol, arrays...)
