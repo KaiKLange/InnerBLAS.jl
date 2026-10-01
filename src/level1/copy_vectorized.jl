@@ -15,8 +15,8 @@
 # kernels are limited by loads and stores, so a longer unroll only lengthens
 # the tail. `copy!` and `fill!`, which write their output without reading it,
 # default to `Streaming` with the same loop, and use non-temporal stores when
-# their arrays hold at least `DEFAULT_STREAMING_BYTES` together; the stores
-# change no result.
+# all their arrays are unit-stride and hold at least `DEFAULT_STREAMING_BYTES`
+# together; the stores change no result.
 
 default_algorithm(::typeof(copy!), y::AbstractVector{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =

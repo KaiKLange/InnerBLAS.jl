@@ -73,8 +73,10 @@ The design fixes the operation sequence within the required environment.
     machine are an input of the kernels, never a default: a caller obtains
     them from a table, a sweep or a planner and passes them, and passing the
     same parameters on another machine repeats the result.
-  \item No kernel peels for alignment. Alignment of the workspace changes
-    speed only (\cref{sec:workspace}).
+  \item No reduction or arithmetic kernel peels for alignment; the streamed
+    \code{copy!} and \code{fill!}, which do no arithmetic, store a head before
+    their aligned non-temporal stores. Alignment of the workspace changes speed
+    only (\cref{sec:workspace}).
   \item No parameter is read from global mutable state or from the environment.
   \item Kernels that rely on fusion call \code{fma} explicitly.
   \item Horizontal reductions and the trees over accumulators are written as
@@ -109,7 +111,9 @@ code establish their cost on each target.
     128-byte lines, at most one load in eight splits. With 64-byte vectors and
     64-byte lines, every unaligned load splits. The cost depends on the
     processor and on whether loads limit the kernel. Callers may align their
-    buffers to reduce this cost without changing the arithmetic sequence.
+    buffers to reduce this cost without changing the arithmetic sequence. The
+    streamed \code{copy!} and \code{fill!} align their non-temporal stores
+    themselves; a copy has no arithmetic sequence to change.
   \item \emph{Explicit \code{fma}.} On a supported target, a vector FMA can
     provide both the specified rounding and high throughput. Software
     emulation can be much slower. Calibration uses the same operation as the

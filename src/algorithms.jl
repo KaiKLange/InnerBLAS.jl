@@ -78,13 +78,14 @@ const MAX_ITERATION_LANES = 256
 
 The loop of [`Vectorized{W,U}`](@ref Vectorized) for the kernels that write
 their output without reading it, `copy!` and `fill!`, with non-temporal stores
-when the output is a unit-stride array and the arrays of the call hold at
-least `min_bytes` bytes together: `2n` elements for `copy!` and `n` for
-`fill!`. A non-temporal store writes a vector to memory without first reading
-its cache line into the caches. A copy larger than the caches then moves two
-bytes of memory traffic per byte of output instead of three, and a fill one
-instead of two, and the output is not left in the caches, so a caller that
-reads it next reads it from memory.
+when every array of the call is unit-stride (the output of `fill!`, both arrays
+of `copy!`) and the arrays hold at least `min_bytes` bytes together: `2n`
+elements for `copy!` and `n` for `fill!`. A copy from a strided or generic input
+uses ordinary stores at any size. A non-temporal store writes a vector to memory
+without first reading its cache line into the caches. A copy larger than the
+caches then moves two bytes of memory traffic per byte of output instead of
+three, and a fill one instead of two, and the output is not left in the caches,
+so a caller that reads it next reads it from memory.
 
 The results are those of `Vectorized{W,U}`, bit for bit; `min_bytes`, which
 must be nonnegative, changes only the speed. The non-temporal stores start at
@@ -120,12 +121,11 @@ loop_algorithm(alg::Algorithm) = alg
     DEFAULT_STREAMING_BYTES = 16 * 2^20
 
 The `min_bytes` of the default [`Streaming`](@ref) algorithms of `copy!` and
-`fill!`, the same on every target: a copy of at least 8 MiB and a fill of at
-least 16 MiB are written with non-temporal stores. Arrays of 16 MiB together
-exceed the last-level cache of most machines. On a Xeon W-2145 (1 MiB of L2 per
-core, 11 MiB of L3), non-temporal stores took 14% less time for a copy of
-8 MiB and the same time for one of 6 MiB, and 14% less for a fill of 16 MiB but
-7% more for one of 12 MiB.
+`fill!`, the same on every target: a unit-stride copy of at least 8 MiB and a
+unit-stride fill of at least 16 MiB are written with non-temporal stores, from
+the first element at an aligned address. Arrays of 16 MiB together exceed the
+last-level cache of most machines, so a copy or fill of that size leaves its
+output in memory in any case.
 """
 const DEFAULT_STREAMING_BYTES = 16 * 2^20
 

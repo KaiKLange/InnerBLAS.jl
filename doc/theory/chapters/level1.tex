@@ -180,8 +180,11 @@ depend on the address of $x$ or $y$. A kernel that first processes a
 few scalar elements until $x$ reaches an aligned address (a \emph{peeling}
 loop) assigns elements to lanes differently for different addresses, and its
 result then depends on where the data lies in memory
-(\cref{sec:reproducibility-sources}). The kernels of InnerBLAS do not peel for
-alignment.
+(\cref{sec:reproducibility-sources}). No reduction or arithmetic kernel of
+InnerBLAS peels for alignment. The streamed \code{copy!} and \code{fill!}
+store a head of fewer than $W$ elements before their aligned non-temporal
+stores, which changes only the speed, because they move each element without
+arithmetic.
 
 \paragraph{Speed.} With data in L1 the kernel is limited by the number of
 chains ($A$ vectors, \cref{eq:chains}) and by the loads (two per FMA,

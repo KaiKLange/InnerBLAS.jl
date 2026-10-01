@@ -176,7 +176,9 @@ The commands need root.
   which adds the loaded bits as integers so that the loads and not the latency
   of the additions limit it; a copy to another array, whose destination the
   processor reads into its cache before writing it (write-allocate), the pattern
-  of `copy!` and of `axpby!` with `β = 0`; an update in place, `a = a + b/2`,
+  of `copy!` and of `axpby!` with `β = 0` (a streamed `copy!` or `fill!` of
+  16 MiB and more does not write-allocate, so its cases can exceed the
+  bandwidth of their pattern); an update in place, `a = a + b/2`,
   the pattern of `axpy!` and `axpby!`, whose written lines are already in the
   cache; a scaling in place, `a = -a`, the pattern of `scal!`, `rot!` and
   `swap!`, which read and write equal amounts; and a fill, which only writes.
@@ -1055,7 +1057,11 @@ In order, simplest first:
 
 The optimized kernels share one algorithm type, `Vectorized{W,U}`, with the
 vector width `W` and the vectors per main-loop iteration `U` as type parameters;
-for a reduction `U` is the number of vector accumulators. A kernel reads with
+for a reduction `U` is the number of vector accumulators. `copy!` and `fill!`
+default to `Streaming{W,U}(DEFAULT_STREAMING_BYTES)`, the same loop with
+non-temporal stores from the first aligned element when all their arrays are
+unit-stride and hold at least 16 MiB together; it gives the same bits, and
+every other kernel rejects it. A kernel reads with
 vector loads the unit-stride arrays whose components are aligned. A reduction
 reads other strided and generic arrays one element at a time into the same
 vectors, and an elementwise kernel processes them one element per step, so every
