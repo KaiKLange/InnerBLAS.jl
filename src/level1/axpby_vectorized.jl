@@ -25,7 +25,7 @@ function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVect
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y axpby_loop!(shape, lay, α, address(lay, x), β, address(lay, y), n)
-    return y
+    return nothing
 end
 
 @inline function axpby_loop!(alg::Vectorized, lay::Layout, α::Number, x, β::Number, y,
@@ -64,7 +64,7 @@ function scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::Abstrac
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y scale_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
-    return y
+    return nothing
 end
 
 rounding_depth(f::typeof(axpby!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =

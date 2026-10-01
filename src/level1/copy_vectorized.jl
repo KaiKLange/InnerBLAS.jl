@@ -39,7 +39,7 @@ function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::Abstra
     check_vectorized_length(:copy!, n)
     shape = element_loop(lay, alg)
     GC.@preserve y x copy_loop!(shape, lay, address(lay, y), address(lay, x), n)
-    return y
+    return nothing
 end
 
 @inline function copy_loop!(alg::Vectorized, lay::Layout, y, x, n::Int)
@@ -69,7 +69,7 @@ function copy_kernel!(alg::Streaming, lay::UnitStride, y::AbstractVector,
     check_vectorized_length(:copy!, n)
     GC.@preserve y x copy_streamed!(loop_algorithm(alg), lay, address(lay, y),
                                     address(lay, x), h, n)
-    return y
+    return nothing
 end
 
 @inline function copy_streamed!(alg::Vectorized{W}, lay::UnitStride, y, x, h::Int,
@@ -86,7 +86,7 @@ function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::Abstra
     check_vectorized_length(:swap!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x y swap_loop!(shape, lay, address(lay, x), address(lay, y), n)
-    return x
+    return nothing
 end
 
 @inline function swap_loop!(alg::Vectorized, lay::Layout, x, y, n::Int)
@@ -115,7 +115,7 @@ function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int
     check_vectorized_length(:fill!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x fill_loop!(shape, lay, a, address(lay, x), n)
-    return x
+    return nothing
 end
 
 @inline function fill_loop!(alg::Vectorized, lay::Layout, a, x, n::Int)
@@ -141,7 +141,7 @@ function fill_kernel!(alg::Streaming, lay::UnitStride, a, x::AbstractVector, n::
     check_vectorized(:fill!, x)
     check_vectorized_length(:fill!, n)
     GC.@preserve x fill_streamed!(loop_algorithm(alg), lay, a, address(lay, x), h, n)
-    return x
+    return nothing
 end
 
 @inline function fill_streamed!(alg::Vectorized{W}, lay::UnitStride, a, x, h::Int,
@@ -159,7 +159,7 @@ function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVecto
         a = address(lay, x)
         scale_loop!(element_loop(lay, alg), lay, α, a, a, n)
     end
-    return x
+    return nothing
 end
 
 # y = α x, element by element; `scal!` passes x as y. Each step loads its

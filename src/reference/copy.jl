@@ -7,7 +7,7 @@ function copy_kernel!(::Reference, ::Layout, y::AbstractVector, x::AbstractVecto
     @inbounds for i in 1:n
         y[i] = x[i]
     end
-    return y
+    return nothing
 end
 
 function swap_kernel!(::Reference, ::Layout, x::AbstractVector, y::AbstractVector, n::Int)
@@ -16,12 +16,12 @@ function swap_kernel!(::Reference, ::Layout, x::AbstractVector, y::AbstractVecto
         x[i] = y[i]
         y[i] = t
     end
-    return x
+    return nothing
 end
 
 function fill_kernel!(::Reference, ::Layout, a, x::AbstractVector, n::Int)
     @inbounds for i in 1:n
         x[i] = a
     end
-    return x
+    return nothing
 end

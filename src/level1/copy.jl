@@ -75,7 +75,7 @@ end
     copy_kernel!(alg, layout, y, x, n)
 
 Overwrite nonempty `y` of length `n` with `x` of the same length. Methods are
-defined per algorithm and layout.
+defined per algorithm and layout. Returns `nothing`.
 """
 function copy_kernel! end
 
@@ -83,7 +83,7 @@ function copy_kernel! end
     swap_kernel!(alg, layout, x, y, n)
 
 Exchange the elements of nonempty `x` and `y` of length `n` and equal element
-type. Methods are defined per algorithm and layout.
+type. Methods are defined per algorithm and layout. Returns `nothing`.
 """
 function swap_kernel! end
 
@@ -92,5 +92,6 @@ function swap_kernel! end
 
 Set every element of nonempty `x` of length `n` to `a`, of the element type
 of `x`, without reading `x`. Methods are defined per algorithm and layout.
+Returns `nothing`.
 """
 function fill_kernel! end

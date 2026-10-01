@@ -20,7 +20,7 @@ function axpby_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, β:
     @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], scale(β, y[i]))
     end
-    return y
+    return nothing
 end
 
 function scale_copy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
@@ -28,7 +28,7 @@ function scale_copy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector
     @inbounds for i in 1:n
         y[i] = scale(α, x[i])
     end
-    return y
+    return nothing
 end
 
 function rounding_depth(::typeof(axpby!), ::Reference, ::Type{T},

@@ -35,6 +35,6 @@ end
 
 Overwrite nonempty `y` of length `n` with `α*x + y` for nonzero `α`, which the
 entry point has converted to the compute type. Methods are defined per
-algorithm and layout.
+algorithm and layout. Returns `nothing`.
 """
 function axpy_kernel! end

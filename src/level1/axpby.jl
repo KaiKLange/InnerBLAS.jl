@@ -52,7 +52,7 @@ end
 
 Overwrite nonempty `y` of length `n` with `α*x + β*y` for nonzero `α` and
 `β`, which the entry point has converted to the compute type. Methods are
-defined per algorithm and layout.
+defined per algorithm and layout. Returns `nothing`.
 """
 function axpby_kernel! end
 
@@ -61,5 +61,6 @@ function axpby_kernel! end
 
 Overwrite nonempty `y` of length `n` with `α*x`, each element computed by
 `scale`, without reading `y`. Methods are defined per algorithm and layout.
+Returns `nothing`.
 """
 function scale_copy_kernel! end

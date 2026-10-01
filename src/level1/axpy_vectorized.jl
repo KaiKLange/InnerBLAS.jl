@@ -26,7 +26,7 @@ function axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVecto
     # registers.
     shape = element_loop(lay, alg)
     GC.@preserve x y axpy_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
-    return y
+    return nothing
 end
 
 # Inlined into `axpy_kernel!`, where the `Contiguous` addresses are made, so

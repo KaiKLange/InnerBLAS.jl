@@ -15,7 +15,7 @@ function axpy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
     @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], y[i])
     end
-    return y
+    return nothing
 end
 
 function rounding_depth(::typeof(axpy!), ::Reference, ::Type{T},

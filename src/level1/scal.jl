@@ -36,6 +36,6 @@ end
 
 Overwrite nonempty `x` of length `n` with `α*x` for `α` other than 0 and 1,
 which the entry point has converted to the compute type. Methods are defined
-per algorithm and layout.
+per algorithm and layout. Returns `nothing`.
 """
 function scal_kernel! end

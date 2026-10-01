@@ -13,7 +13,7 @@ function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, n::I
     @inbounds for i in 1:n
         x[i] = scale(α, x[i])
     end
-    return x
+    return nothing
 end
 
 function rounding_depth(::typeof(scal!), ::Reference, ::Type{T},
