@@ -133,7 +133,20 @@ end
         @test IB.nrm2(fill(2.0f0^52, 2^24), alg) === 2.0f0^64
         @test IB.nrm2(fill(complex(2.0f0^52, 2.0f0^52), 2^23), alg) === 2.0f0^64
     end
-    # The small accumulator of Float16 would overflow after about 64 squares.
+    # Moves of the Float16 accumulators with a useful bound, D u <= 1/10: the
+    # small one moves after about 64 squares of nearly 2^-7, and the medium
+    # one after about 9 squares of 63.
+    for (v, n) in ((prevfloat(Float16(2^-7)), 100), (Float16(63), 40))
+        x = fill(v, n)
+        exact = sqrt(big(n)) * big(v)
+        D = IB.rounding_depth(IB.nrm2, alg, Float16, n)
+        μ = IB.underflow_weight(IB.nrm2, alg, Float16, n)
+        @test D * unit_roundoff(Float16) <= 1 / 10
+        @test error_ratio(IB.nrm2(x), exact, product_bound(exact, D, 1, μ, Float16)) <= 1
+    end
+    # The small accumulator of Float16 would overflow after about 64 squares;
+    # these lengths give D u above 1/2, so the bound only shows that the
+    # result is finite and of the right magnitude.
     for (v, n) in ((Float16(2^-8), 1000), (Float16(8), 1500), (Float16(100), 50))
         x = fill(v, n)
         r = IB.nrm2(x)
