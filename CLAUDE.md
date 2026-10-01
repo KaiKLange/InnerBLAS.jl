@@ -26,7 +26,8 @@ library, except as a test reference.
 
 Finished work may be committed and pushed directly to `main`. Before a commit,
 run the test items relevant to the change locally, on the exact tree to be
-committed; CI runs the full suite on Linux on every push, and the minimum
+committed; CI runs the full suite on Linux on every push that changes more
+than documentation (`doc/`, Markdown files and the license), and the minimum
 Julia version, one thread and the harness smoke run weekly, also on Linux. Fix a
 failing CI run before further changes. Keep separate changes in separate
 commits, and do not commit when a check fails.
