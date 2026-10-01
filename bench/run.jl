@@ -160,6 +160,10 @@ function main(args)
     backend = backend_from_name(opts["backend"])
     counts_c = unique([1, callers])
 
+    # The calibration measures the empty call of the library that
+    # LinearAlgebra.BLAS forwards to, so a library backend such as MKL is
+    # loaded first; prepare_backend! checks the forwarding after it.
+    backend isa LibraryBackend && load_library(backend)
     println("calibrating ($(opts["quick"] ? "quick" : "full"), callers $(counts_c))")
     # The calibrations before and after the cases measure the same buffers.
     buffers = calibration_buffers(; callers=maximum(counts_c), quick=opts["quick"])
