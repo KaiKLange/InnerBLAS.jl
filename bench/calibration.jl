@@ -306,9 +306,13 @@ end
 #   are already in the cache. It moves more useful bytes per second than a copy
 #   or a triad into a third array, which on the same machine made the in-place
 #   kernels reach 1.3 to 2.3 times those bandwidths.
-# - `"scale"` reads one array and writes it in place, `a = a/2`: the pattern
+# - `"scale"` reads one array and writes it in place, `a = -a`: the pattern
 #   of `scal!`, `rot!` and `swap!`, which read and write equal amounts; in L3
-#   and memory they ran about 1.25 times as fast as `"update"`.
+#   and memory they ran about 1.25 times as fast as `"update"`. The factor -1
+#   keeps the values unchanged in magnitude: one buffer serves every size and
+#   every calibration, and its first elements take about 10^6 passes, which
+#   with a factor 1/2 made them subnormal and slowed the multiplications by
+#   microcode assists.
 # - `"fill"` writes one array without reading it.
 #
 # The copy and fill loops use ordinary stores. The default `copy!` and `fill!`
@@ -371,7 +375,7 @@ end
 function stream_scale(a::Vector{Float64}, n::Int)
     V = Vec{8,Float64}
     pa = pointer(a)
-    h = V(0.5)
+    h = V(-1.0)
     GC.@preserve a begin
         i = 0
         while i + 32 <= n

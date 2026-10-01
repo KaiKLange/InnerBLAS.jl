@@ -178,7 +178,7 @@ The commands need root.
   processor reads into its cache before writing it (write-allocate), the pattern
   of `copy!` and of `axpby!` with `β = 0`; an update in place, `a = a + b/2`,
   the pattern of `axpy!` and `axpby!`, whose written lines are already in the
-  cache; a scaling in place, `a = a/2`, the pattern of `scal!`, `rot!` and
+  cache; a scaling in place, `a = -a`, the pattern of `scal!`, `rot!` and
   `swap!`, which read and write equal amounts; and a fill, which only writes.
   Each case is compared with the bandwidth of its own pattern, interpolated in
   the logarithm of the size between the two nearest working sets of the sweep:

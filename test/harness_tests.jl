@@ -522,3 +522,14 @@ end
     sizes, max_bytes = Harness.calibration_sizes(; levels=[])
     @test last(sizes) == max_bytes == 256 * 2^20
 end
+
+@testitem "harness: the scale stream keeps its values normal" setup = [Harness] begin
+    # One calibration buffer serves every size, and its first elements take
+    # about 10^6 passes of the scale stream; a factor 1/2 made them subnormal.
+    a = collect(range(1.0, 2.0; length=64))
+    a0 = copy(a)
+    for _ in 1:2001
+        Harness.stream_scale(a, 64)
+    end
+    @test a == -a0
+end
