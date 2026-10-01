@@ -18,8 +18,10 @@ propagate.
 Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError` for
 arrays with offset axes or with element types that are not concrete, for a `c`
 with a nonzero imaginary part, for a complex `s` with a nonzero imaginary part
-when `T` is real, and for a complex `T` with a real `x` or `y`. `alg` defaults
-to [`default_algorithm(rot!, x, y)`](@ref default_algorithm).
+when `T` is real, and for an `x` or `y` that cannot hold values of `T`
+(`check_result_type`): a real one for a complex `T`, or an integer or rational
+one for floating-point data. `alg` defaults to
+[`default_algorithm(rot!, x, y)`](@ref default_algorithm).
 """
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
               alg::Algorithm=default_algorithm(rot!, x, y))
@@ -27,8 +29,8 @@ function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
     n = check_lengths(:rot!, x, y)
     check_algorithm(:rot!, alg, x, y)
     T = compute_type(x, y)
-    check_output_type(:rot!, T, x, :x)
-    check_output_type(:rot!, T, y)
+    check_result_type(:rot!, T, x, :x)
+    check_result_type(:rot!, T, y)
     cT = convert_cosine(:rot!, T, c)
     sT = convert_scalar(:rot!, :s, T, s)
     n == 0 && return (x, y)

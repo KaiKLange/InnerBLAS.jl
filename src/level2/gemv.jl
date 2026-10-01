@@ -24,9 +24,10 @@ Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError` for
 an invalid `trans`, for arrays with offset axes or with element types that are
 not concrete, for conjugation without transposition (`transpose(adjoint(A))` of
 a complex `A`), for a complex scalar with a nonzero imaginary part when `T` is
-real, and for a complex `T` with a real `y`. Only `Reference()` is supported;
-other algorithms raise an `ArgumentError`. `alg` defaults to
-[`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
+real, and for a `y` that cannot hold values of `T` (`check_result_type`): a real
+`y` for a complex `T`, or an integer or rational `y` for floating-point data.
+Only `Reference()` is supported; other algorithms raise an `ArgumentError`.
+`alg` defaults to [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,
@@ -46,7 +47,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
     m, n = check_gemv_dims(flag, A, x, y)
     alg isa Reference || throw_algorithm(:gemv!, alg)
     T = compute_type(A, x, y)
-    check_output_type(:gemv!, T, y)
+    check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
     βT = convert_scalar(:gemv!, :β, T, β)
     m == 0 && return y

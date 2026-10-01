@@ -12,7 +12,9 @@ With `α == 0` after conversion or empty vectors, returns `y` unchanged without
 reading `x`, as the reference BLAS does. Raises a `DimensionMismatch` if the
 lengths differ, and an `ArgumentError` for arrays with offset axes or with
 element types that are not concrete, for a complex `α` with a nonzero imaginary
-part when `T` is real, and for a complex `T` with a real `y`. `alg` defaults to
+part when `T` is real, and for a `y` that cannot hold values of `T`
+(`check_result_type`): a real `y` for a complex `T`, or an integer or rational
+`y` for floating-point data. `alg` defaults to
 [`default_algorithm(axpy!, x, y)`](@ref default_algorithm).
 """
 function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
@@ -21,7 +23,7 @@ function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
     n = check_lengths(:axpy!, x, y)
     check_algorithm(:axpy!, alg, x, y)
     T = compute_type(x, y)
-    check_output_type(:axpy!, T, y)
+    check_result_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)
     (n == 0 || iszero(αT)) && return y
     axpy_kernel!(alg, layout(x, y), αT, x, y, n)

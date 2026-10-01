@@ -13,9 +13,9 @@ Quick paths, tested after conversion: with `α == 0`, `x` is set to zero without
 being read, so NaN and Inf entries do not propagate; the reference BLAS
 multiplies instead. With `α == 1`, or an empty `x`, `x` is neither read nor
 written. Raises an `ArgumentError` for arrays with offset axes or with element
-types that are not concrete and for a complex `α` with a nonzero imaginary part
-when `x` is real. `alg` defaults to [`default_algorithm(scal!, x)`](@ref
-default_algorithm).
+types that are not concrete, and for a complex `α` with a nonzero imaginary part
+when `x` is real. `alg` defaults to
+[`default_algorithm(scal!, x)`](@ref default_algorithm).
 """
 function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
     check_arrays(:scal!, x)

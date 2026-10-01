@@ -18,9 +18,10 @@ propagate. Empty vectors return `y` unchanged.
 
 Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError` for
 arrays with offset axes or with element types that are not concrete, for a
-complex `α` or `β` with a nonzero imaginary part when `T` is real, and for a
-complex `T` with a real `y`. `alg` defaults to [`default_algorithm(axpby!, x,
-y)`](@ref default_algorithm).
+complex `α` or `β` with a nonzero imaginary part when `T` is real, and for a `y`
+that cannot hold values of `T` (`check_result_type`): a real `y` for a complex
+`T`, or an integer or rational `y` for floating-point data. `alg` defaults to
+[`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
 """
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
@@ -28,7 +29,7 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
     n = check_lengths(:axpby!, x, y)
     check_algorithm(:axpby!, alg, x, y)
     T = compute_type(x, y)
-    check_output_type(:axpby!, T, y)
+    check_result_type(:axpby!, T, y)
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
     n == 0 && return y

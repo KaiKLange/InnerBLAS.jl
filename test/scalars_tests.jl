@@ -217,3 +217,39 @@ end
     @test IB.fma(0.1, 0.2, 0.3) === fma(0.1, 0.2, 0.3)
     @test IB.fma(0.1f0, 0.2f0, 0.3f0) === fma(0.1f0, 0.2f0, 0.3f0)
 end
+
+@testitem "outputs that cannot hold the compute type" begin
+    const IB = InnerBLAS
+    # Raised at entry: the kernels would otherwise raise an InexactError after
+    # writing some elements, and rot! could leave a pair half rotated.
+    x = [1.0, 2.0, 2.5, 4.0]
+    for S in (Int, Int8, Bool, Rational{Int})
+        y = S[1, 0, 1, 1]
+        y0 = copy(y)
+        z = S[0, 1, 0, 0]
+        @test_throws ArgumentError IB.axpy!(1.0, x, y)
+        @test_throws ArgumentError IB.axpby!(1.0, x, 2.0, y)
+        @test_throws ArgumentError IB.axpby!(1.0, x, 0.0, y)
+        @test_throws ArgumentError IB.axpby!(0.0, x, 0.5, y)
+        @test_throws ArgumentError IB.rot!(copy(x), y, 0.5, 0.0)
+        @test_throws ArgumentError IB.rot!(y, copy(x), 0.5, 0.0)
+        @test_throws ArgumentError IB.gemv!('N', 1.0, ones(4, 4), x, 0.0, y)
+        @test_throws ArgumentError IB.gemv!('N', 0.0, ones(4, 4), x, 0.5, y)
+        @test_throws ArgumentError IB.gemv!('T', 1, ones(4, 4), z, 0, y)
+        @test y == y0
+    end
+    # A narrower integer output for wider integer data.
+    @test_throws ArgumentError IB.axpy!(1, [1, 2], Int8[1, 2])
+    # Floating-point outputs of another precision only round, and outputs of
+    # the compute type or wider are unchanged.
+    y = Float32[1, 2, 3, 4]
+    @test IB.axpy!(1.0, x, y) == Float32[2, 4, 5.5, 8]
+    @test IB.axpy!(1, [1, 2], [1, 2]) == [2, 4]
+    @test IB.axpy!(1.0, x, zeros(ComplexF32, 4)) == ComplexF32.(x)
+    @test IB.axpy!(1.0, x, zeros(BigFloat, 4)) == x
+    @test IB.axpy!(1, Int8[1, 2], [1, 2]) == [2, 4]
+    @test IB.gemv!('N', 1, ones(Int, 2, 2), [1, 2], 0, zeros(Int, 2)) == [3, 3]
+    @test IB.check_result_type(:k, Float64, zeros(Float16, 1)) === nothing
+    @test_throws ArgumentError IB.check_result_type(:k, Float64, zeros(Int, 1))
+    @test_throws ArgumentError IB.check_result_type(:k, ComplexF64, zeros(1))
+end

@@ -153,6 +153,32 @@ function check_output_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
 end
 
 """
+    check_result_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)
+
+Raise an `ArgumentError` unless the output `y` of an arithmetic kernel can
+hold its results, values of the compute type `T`: `check_output_type`, and
+the element type `S` of `y` must contain `T` (`promote_type(T, S) == S`)
+unless both have floating-point components, between which a store only
+rounds. An integer, `Bool` or `Rational` output for floating-point data, or
+an `Int8` output for `Int` data, would otherwise raise an `InexactError`
+after some elements have been written.
+"""
+function check_result_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
+                           name::Symbol=:y) where {T}
+    check_output_type(kernel, T, y, name)
+    S = eltype(y)
+    (promote_type(T, S) === S || (real(T) <: AbstractFloat && real(S) <: AbstractFloat)) ||
+        throw_result_type(kernel, T, S, name)
+    return nothing
+end
+
+@noinline function throw_result_type(kernel::Symbol, ::Type{T}, ::Type{S},
+                                     name::Symbol) where {T,S}
+    throw(ArgumentError("$kernel: the result has the element type $T, which $name of " *
+                        "element type $S cannot hold"))
+end
+
+"""
     scale_output!(y::AbstractArray, β)
 
 The quick path of a product whose other term vanishes: set `y = β*y`, each
