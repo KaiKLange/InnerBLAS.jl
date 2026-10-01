@@ -515,7 +515,8 @@ end
 The bandwidth per caller in GB/s of each kind of `STREAM_KINDS` for each
 working-set size in bytes, with `callers` callers at
 once, each on its own buffers from `buffers`. Each entry is a pair
-`[bytes, GB/s]`.
+`[bytes, GB/s]`. Every caller finishes a size before any caller warms the
+next size.
 """
 function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
                          buffers::CalibrationBuffers=CalibrationBuffers(callers,
@@ -538,6 +539,7 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
                         run()
                         wait_barrier(bar)
                         rates[i, w] = moved / seconds_per_pass(run; min_seconds)
+                        wait_barrier(bar)
                     end
                 end
             catch
