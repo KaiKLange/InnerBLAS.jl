@@ -7,7 +7,7 @@ function pilot_seconds(b::Backend, c::Case, ops)
     times = map(1:5) do _
         restore!(c, ops)
         t0 = time_ns()
-        call!(b, c, ops)
+        Base.donotdelete(call!(b, c, ops))
         (time_ns() - t0) / 1e9
     end
     return median(times)
@@ -106,15 +106,18 @@ snapshot(r::AbstractArray) = collect(r)
 snapshot(r::Tuple) = map(snapshot, r)
 snapshot(r) = r
 
+# The results are passed to `Base.donotdelete`: a discarded result lets the
+# compiler delete an inlined call without side effects, such as an InnerBLAS
+# reduction of an empty vector, and the round then times an empty loop.
 function run_round(b::Backend, c::Case, copies, nb::Integer)
     if length(copies) == 1
         o = copies[1]
         for _ in 1:nb
-            call!(b, c, o)
+            Base.donotdelete(call!(b, c, o))
         end
     else
         for o in copies
-            call!(b, c, o)
+            Base.donotdelete(call!(b, c, o))
         end
     end
     return nothing

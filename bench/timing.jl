@@ -81,7 +81,7 @@ function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=fals
     end
     f = let b = b, c = c
         cs -> (for o in cs
-                   call!(b, c, o)
+                   Base.donotdelete(call!(b, c, o))
                end)
     end
     bench = Chairmarks.benchmark(nothing, setup, f, nothing; evals=1,
