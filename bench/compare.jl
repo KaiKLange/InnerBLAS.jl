@@ -6,14 +6,16 @@
 # Usage: julia --project=bench bench/compare.jl <suite> [options]
 #
 # Options:
-#   --backends=innerblas,openblas   backends, in the order of the first pass
+#   --backends=innerblas,openblas   backends, in the order of the first pass:
+#                                   innerblas, openblas, mkl (x86 only)
 #   --callers=1                     caller counts, each a separate set of runs
 #   --passes=2                      1 or 2; the second pass reverses the order
 #   --eltypes, --quick, --seconds, --rounds, --input-seed, --order-seed,
 #   --out, --lambda, --drift        passed to bench/run.jl
 #
-# Each process runs with as many Julia threads as its caller count and with
-# OPENBLAS_NUM_THREADS=1.
+# Each process runs with as many Julia threads as its caller count, with
+# OPENBLAS_NUM_THREADS=1 and with MKL_THREADING_LAYER=SEQUENTIAL, which makes
+# MKL start no threads in the process that loads it.
 
 include("common.jl")
 
@@ -66,7 +68,8 @@ function main(args)
             cmd = `$julia --project=$(@__DIR__) -t $c $run_jl $(opts["suite"]) $backend $c
                    --compare-id=$compare_id --pass=$pass --position=$position
                    $(option_args(opts))`
-            cmd = addenv(cmd, "OPENBLAS_NUM_THREADS" => "1")
+            cmd = addenv(cmd, "OPENBLAS_NUM_THREADS" => "1",
+                         "MKL_THREADING_LAYER" => "SEQUENTIAL")
             println("== $(opts["suite"]) $backend, $c caller(s), " *
                     "pass $pass, position $position")
             ok, path = run_and_collect(ignorestatus(cmd))

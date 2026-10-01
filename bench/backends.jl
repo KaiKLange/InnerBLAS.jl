@@ -2,7 +2,8 @@
 # kernels the same calls, reports its version and configuration, confirms that
 # its configuration took effect, and states the rounding depth and underflow
 # weight that justify its accuracy bound (section 3.1). Standard library and
-# InnerBLAS only, so that the test suite can include it.
+# InnerBLAS only, so that the test suite can include it; the MKL backend loads
+# MKL.jl from the benchmark environment when it is prepared.
 
 using InnerBLAS
 using LinearAlgebra
@@ -18,10 +19,13 @@ depth and underflow weight that the kernels report.
 struct InnerBLASBackend <: Backend end
 
 """
-    OpenBLASBackend()
+    LibraryBackend <: Backend
 
-OpenBLAS through the `LinearAlgebra.BLAS` wrappers, with one BLAS thread. Its
-bounds assume classical arithmetic in the input precision: depth `k + 2` for
+A BLAS library behind the `LinearAlgebra.BLAS` wrappers, which forward through
+libblastrampoline to one library per process: [`OpenBLASBackend`](@ref) or
+[`MKLBackend`](@ref), with one BLAS thread. The kernels are the same calls for
+every library. Their bounds assume classical arithmetic in the input
+precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k` (plan,
 section 3.1), with `k = 1` for the updates `axpy!`, `axpby!` and `scal!` and
 `k = 2` for `rot!`, whose outputs are each a sum of two products;
@@ -31,9 +35,29 @@ components, the assumption of at most four roundings per component in a
 scaled sum of squares, then the square root and the scaling, which the package
 test of `nrm2` states as well.
 """
-struct OpenBLASBackend <: Backend end
+abstract type LibraryBackend <: Backend end
 
-const BACKENDS = Dict("innerblas" => InnerBLASBackend(), "openblas" => OpenBLASBackend())
+"""
+    OpenBLASBackend()
+
+OpenBLAS, the library that Julia loads by default (`OpenBLAS_jll`).
+"""
+struct OpenBLASBackend <: LibraryBackend end
+
+"""
+    MKLBackend()
+
+Intel MKL through MKL.jl, which forwards `LinearAlgebra.BLAS` to MKL when it
+loads; only the process of this backend loads it. `bench/compare.jl` starts
+every process with `MKL_THREADING_LAYER=SEQUENTIAL`, so MKL starts no threads.
+MKL selects its code paths by CPU vendor, and its configuration names the CPU
+model. MKL is available on x86 only; on other machines its preparation raises
+an error.
+"""
+struct MKLBackend <: LibraryBackend end
+
+const BACKENDS = Dict("innerblas" => InnerBLASBackend(), "openblas" => OpenBLASBackend(),
+                      "mkl" => MKLBackend())
 
 function backend_from_name(name::AbstractString)
     haskey(BACKENDS, name) ||
@@ -43,40 +67,60 @@ end
 
 backend_name(::InnerBLASBackend) = "innerblas"
 backend_name(::OpenBLASBackend) = "openblas"
+backend_name(::MKLBackend) = "mkl"
+
+# The library's package: its version, and the name that its file names contain.
+const OPENBLAS_JLL = Base.PkgId(Base.UUID("4536629a-c528-5b80-bd46-f80d51c5b363"),
+                                "OpenBLAS_jll")
+const MKL_JLL = Base.PkgId(Base.UUID("856f044c-d86e-5d09-b602-aeab76dc8ba7"), "MKL_jll")
+const MKL_JL = Base.PkgId(Base.UUID("33e6dc65-8f57-5167-99aa-e5a354878fb2"), "MKL")
+library_package(::OpenBLASBackend) = OPENBLAS_JLL
+library_package(::MKLBackend) = MKL_JLL
+library_name(::OpenBLASBackend) = "openblas"
+library_name(::MKLBackend) = "mkl"
 
 backend_version(::InnerBLASBackend) = string(pkgversion(InnerBLAS))
-function backend_version(::OpenBLASBackend)
-    id = Base.PkgId(Base.UUID("4536629a-c528-5b80-bd46-f80d51c5b363"), "OpenBLAS_jll")
-    mod = get(Base.loaded_modules, id, nothing)
+function backend_version(b::LibraryBackend)
+    mod = get(Base.loaded_modules, library_package(b), nothing)
     return mod === nothing ? "unknown" : string(pkgversion(mod))
 end
 
 # Each row states the algorithm of its kernel (`innerblas_algorithm`).
 backend_config(::InnerBLASBackend) = "default algorithms"
 backend_config(::OpenBLASBackend) = string(BLAS.get_config())
+function backend_config(::MKLBackend)
+    layer = get(ENV, "MKL_THREADING_LAYER", "INTEL")
+    return "$(BLAS.get_config()), MKL_THREADING_LAYER=$layer, " *
+           "CPU $(strip(Sys.cpu_info()[1].model))"
+end
 
 """
     prepare_backend!(backend, peak_flops)
 
-Set the backend to one thread and confirm that the setting took effect. For
-OpenBLAS: `BLAS.get_config()` names OpenBLAS, `BLAS.get_num_threads()` is 1,
-and a 1024 × 1024 Float64 product runs at most 1.5 times the calibrated
-single-caller peak `peak_flops` (plan, section 2.2). Exceeding that limit can
-indicate extra threads or an underestimated calibration. This rate check is
-a diagnostic; a low rate alone does not prove that the library uses one
-thread.
+Set the backend to one thread and confirm that the setting took effect. For a
+library: MKL.jl is loaded for MKL, `BLAS.get_config()` names the library,
+`BLAS.get_num_threads()` is 1, and a 1024 × 1024 Float64 product runs at most
+1.5 times the calibrated single-caller peak `peak_flops` (plan, section 2.2).
+Exceeding that limit can indicate extra threads or an underestimated
+calibration. This rate check is a diagnostic; a low rate alone does not prove
+that the library uses one thread.
 """
 function prepare_backend!(::InnerBLASBackend, peak_flops::Real)
     BLAS.set_num_threads(1)
     return nothing
 end
 
-function prepare_backend!(::OpenBLASBackend, peak_flops::Real)
+load_library(::OpenBLASBackend) = nothing
+load_library(::MKLBackend) = (Base.require(MKL_JL); nothing)
+
+function prepare_backend!(b::LibraryBackend, peak_flops::Real)
+    load_library(b)
     BLAS.set_num_threads(1)
+    name = library_name(b)
     libs = [lowercase(basename(l.libname)) for l in BLAS.get_config().loaded_libs]
-    any(occursin("openblas", l) for l in libs) ||
-        error("LinearAlgebra.BLAS forwards to $(libs), not to OpenBLAS")
-    BLAS.get_num_threads() == 1 || error("OpenBLAS runs $(BLAS.get_num_threads()) threads")
+    any(occursin(name, l) for l in libs) ||
+        error("LinearAlgebra.BLAS forwards to $(libs), not to $name")
+    BLAS.get_num_threads() == 1 || error("$name runs $(BLAS.get_num_threads()) threads")
     n = 1024
     A = randn(n, n)
     B = randn(n, n)
@@ -85,7 +129,7 @@ function prepare_backend!(::OpenBLASBackend, peak_flops::Real)
     t = minimum(@elapsed(mul!(C, A, B)) for _ in 1:3)
     rate = 2n^3 / t
     rate <= 1.5 * peak_flops ||
-        error("OpenBLAS dgemm ran at $(round(rate / 1e9; digits=1)) GFLOP/s, above the " *
+        error("$name dgemm ran at $(round(rate / 1e9; digits=1)) GFLOP/s, above the " *
               "single-caller peak of $(round(peak_flops / 1e9; digits=1)); " *
               "verify the thread setting and repeat the calibration")
     return nothing
@@ -106,24 +150,24 @@ bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
 bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
 
-function bl_dot(::OpenBLASBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
+function bl_dot(::LibraryBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
     T <: Real && return BLAS.dot(x, y)
     return conj ? BLAS.dotc(x, y) : BLAS.dotu(x, y)
 end
-bl_axpy!(::OpenBLASBackend, α, x::AbstractVector{T}, y) where {T} = BLAS.axpy!(T(α), x, y)
-function bl_axpby!(::OpenBLASBackend, α, x::AbstractVector{T}, β, y) where {T}
+bl_axpy!(::LibraryBackend, α, x::AbstractVector{T}, y) where {T} = BLAS.axpy!(T(α), x, y)
+function bl_axpby!(::LibraryBackend, α, x::AbstractVector{T}, β, y) where {T}
     return BLAS.axpby!(T(α), x, T(β), y)
 end
-bl_scal!(::OpenBLASBackend, α, y::AbstractVector{T}) where {T} = BLAS.scal!(T(α), y)
-function bl_copy!(::OpenBLASBackend, y, x)
+bl_scal!(::LibraryBackend, α, y::AbstractVector{T}) where {T} = BLAS.scal!(T(α), y)
+function bl_copy!(::LibraryBackend, y, x)
     return BLAS.blascopy!(length(x), x, stride(x, 1), y, stride(y, 1))
 end
-bl_swap!(::OpenBLASBackend, x, y) = openblas_swap!(x, y)
-bl_fill!(::OpenBLASBackend, y::AbstractVector{T}, a) where {T} = openblas_fill!(y, T(a))
-bl_asum(::OpenBLASBackend, x) = BLAS.asum(x)
-bl_iamax(::OpenBLASBackend, x) = BLAS.iamax(x)
-bl_nrm2(::OpenBLASBackend, x) = BLAS.nrm2(x)
-function bl_rot!(::OpenBLASBackend, x::AbstractVector{T}, y, c, s) where {T}
+bl_swap!(::LibraryBackend, x, y) = blas_swap!(x, y)
+bl_fill!(::LibraryBackend, y::AbstractVector{T}, a) where {T} = blas_fill!(y, T(a))
+bl_asum(::LibraryBackend, x) = BLAS.asum(x)
+bl_iamax(::LibraryBackend, x) = BLAS.iamax(x)
+bl_nrm2(::LibraryBackend, x) = BLAS.nrm2(x)
+function bl_rot!(::LibraryBackend, x::AbstractVector{T}, y, c, s) where {T}
     return BLAS.rot!(length(x), x, stride(x, 1), y, stride(y, 1), real(T)(c), s)
 end
 
@@ -133,7 +177,7 @@ end
 # passed by reference from the stack, so the call allocates nothing.
 for (fname, T) in ((:scopy_, Float32), (:dcopy_, Float64), (:ccopy_, ComplexF32),
                    (:zcopy_, ComplexF64))
-    @eval function openblas_fill!(y::AbstractVector{$T}, a::$T)
+    @eval function blas_fill!(y::AbstractVector{$T}, a::$T)
         GC.@preserve y ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
                              (Ref{BLAS.BlasInt}, Ref{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
                               Ref{BLAS.BlasInt}),
@@ -143,7 +187,7 @@ for (fname, T) in ((:scopy_, Float32), (:dcopy_, Float64), (:ccopy_, ComplexF32)
 end
 for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32),
                    (:zswap_, ComplexF64))
-    @eval function openblas_swap!(x::AbstractVector{$T}, y::AbstractVector{$T})
+    @eval function blas_swap!(x::AbstractVector{$T}, y::AbstractVector{$T})
         length(x) == length(y) || throw(DimensionMismatch("swap: lengths differ"))
         GC.@preserve x y ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
                                (Ref{BLAS.BlasInt}, Ptr{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
@@ -153,7 +197,7 @@ for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32)
         return (x, y)
     end
 end
-function bl_gemv!(::OpenBLASBackend, trans, α, A::AbstractMatrix{T}, x, β, y) where {T}
+function bl_gemv!(::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y) where {T}
     return BLAS.gemv!(trans, T(α), A, x, T(β), y)
 end
 
@@ -192,7 +236,7 @@ function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integ
     return (D, Float64(μ), true)
 end
 
-function depth_weight(::OpenBLASBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
+function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer...;
                       β=0) where {T}
     complexT = T <: Complex
     if op === :nrm2

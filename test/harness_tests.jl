@@ -314,6 +314,17 @@ end
     # rot! uses k = 2 for OpenBLAS and the kernel's own depth for InnerBLAS.
     @test Harness.depth_weight(openblas, :rot!, Float64, 0.6, 5; β=0.8)[1] == 4
     @test Harness.depth_weight(openblas, :rot!, ComplexF64, 0.6, 5; β=0.8im)[1] == 7
+    # MKL takes the calls and bounds of every library behind LinearAlgebra.BLAS,
+    # and its configuration names the CPU model.
+    mkl = Harness.backend_from_name("mkl")
+    @test mkl === Harness.MKLBackend() && Harness.backend_name(mkl) == "mkl"
+    @test mkl isa Harness.LibraryBackend && openblas isa Harness.LibraryBackend
+    for (op, T, dims) in ((:gemv!, ComplexF64, (3, 5)), (:nrm2, Float32, (5,)),
+                          (:axpby!, Float64, (5,)))
+        @test Harness.depth_weight(mkl, op, T, 0.7, dims...; β=0.5) ==
+              Harness.depth_weight(openblas, op, T, 0.7, dims...; β=0.5)
+    end
+    @test occursin("CPU $(strip(Sys.cpu_info()[1].model))", Harness.backend_config(mkl))
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :rot!, ComplexF64, 0.6, 5;
                                β=0.8im)[1] == 3
     c = Harness.Case(Harness.RotKernel(), Float64, 0, 6; alpha=0.6, beta=0.8)

@@ -485,7 +485,7 @@ callers inside one call, which Chairmarks times as with one caller.
 | OpenBLAS | Julia's default (`OpenBLAS_jll`) | `BLAS.set_num_threads(1)` | all | primary reference |
 | Apple Accelerate | AppleAccelerate.jl | `VECLIB_MAXIMUM_THREADS=1` at process start | macOS | level 1 and 2 reference; level 3 runs on the AMX unit (section 2.3) |
 | BLIS | BLISBLAS.jl (`blis_jll`) | `BLIS_NUM_THREADS=1` at process start | where `blis_jll` is built | the same `gemm` design as stages 4 to 7 |
-| MKL | MKL.jl | `BLAS.set_num_threads(1)` | x86 only | reference on Intel machines |
+| MKL | MKL.jl, loaded only by the MKL process | `MKL_THREADING_LAYER=SEQUENTIAL` at process start | x86 only | reference on Intel machines |
 | Octavian.jl | `matmul_serial!` | single-threaded function | if it loads | pure-Julia `gemm` built on LoopVectorization; may not load on current Julia |
 | StaticArrays | `SMatrix` products | not threaded | all | sizes up to 16 only |
 | InnerBLAS reference | `src/reference/` | not threaded | all | baseline: plain loops |
@@ -532,8 +532,8 @@ calibrated single-core peak catches a library that ignored its thread setting.
   3 rates can exceed the NEON roofline. They are reported as a separate
   reference, not as a target. Its level 1 and level 2 rates are fair
   comparisons.
-- MKL selects code paths by CPU vendor. On AMD machines the record notes the
-  vendor.
+- MKL selects code paths by CPU vendor. Its records name the CPU model in the
+  backend configuration.
 - Targets are stated against the roofline first and against the best fair
   backend second. Matching a backend that is itself far from the roofline is
   not the goal.
