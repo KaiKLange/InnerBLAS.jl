@@ -165,7 +165,7 @@ end
             opA = op_matrix(trans, A)
             s = zero(T)
             for j in 1:n
-                s = IB.fma_dot(s, opA[3, j], x[j])
+                s = fma_dot_written(s, opA[3, j], x[j])
             end
             t = iszero(β) ? -zero(T) : IB.scale(β, y0[3])
             @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))

@@ -125,9 +125,14 @@ end
         # The documented evaluation, written out.
         s = zero(T)
         for i in 1:13
-            s = IB.fma_dot(s, conj(x[i]), y[i])
+            s = fma_dot_written(s, conj(x[i]), y[i])
         end
         @test bits_equal(IB.dotc(x, y, IB.Reference()), s)
+        # The kernels' fma_dot is the written-out operation; a different order
+        # of the two products changes these bits.
+        for i in 1:13
+            @test bits_equal(IB.fma_dot(s, x[i], y[i]), fma_dot_written(s, x[i], y[i]))
+        end
         @test bits_equal(IB.dot(x, y), IB.dotc(x, y))
         T <: Real && @test bits_equal(IB.dotu(x, y), IB.dotc(x, y))
         # Every layout gives the same bits, as does a repeated call.

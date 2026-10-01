@@ -177,9 +177,7 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in params(((IB.dotc, 2),), T)
         alg = IB.Vectorized{W,U}()
-        # The size 2 U W + W + 1 of the order check below lies beyond 3 U W
-        # for W = 2 and U = 1.
-        sizes = [collect(sizes_upto(U, W)); 2U * W + W + 1; random_sizes(rng, 2, 100, 2000)]
+        sizes = [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 2000)]
         for n in unique(sizes)
             x = randn(rng, T, n)
             y = randn(rng, T, n)
@@ -199,32 +197,123 @@ end
                 end
                 @test bits_equal(f(x, y, alg), computed)
             end
-            # The documented order for n = 2 U W + W + 1: two main iterations,
-            # one remainder vector into accumulator 1, and a tail of one.
-            if T == Float64 && n == 2U * W + W + 1
-                accs = [zeros(W) for _ in 1:U]
-                for it in 0:1, u in 1:U, k in 1:W
-                    j = it * U * W + (u - 1) * W + k
-                    accs[u][k] = fma(x[j], y[j], accs[u][k])
-                end
-                for k in 1:W
-                    j = 2U * W + k
-                    accs[1][k] = fma(x[j], y[j], accs[1][k])
-                end
-                tree(v) = length(v) == 1 ? v[1] :
-                          tree(v[1:cld(length(v), 2)]) +
-                          tree(v[(cld(length(v), 2) + 1):end])
-                lanes = tree(accs)
-                # The lane tree of hsum: halves added lane by lane.
-                halves(v) = length(v) == 1 ? v[1] :
-                            halves(v[1:(length(v) ÷ 2)] .+ v[(length(v) ÷ 2 + 1):end])
-                s = halves(lanes)
-                t = fma(x[n], y[n], 0.0)
-                @test bits_equal(IB.dotc(x, y, alg), s + t)
-            end
         end
     end
     report(worst, "Vectorized dot")
+end
+
+@testitem "Vectorized: reductions follow their documented order" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    # Scalar models of the orders stated at the top of dot_vectorized.jl,
+    # asum_vectorized.jl and nrm2_vectorized.jl, written with explicit fma on
+    # components: full vector v (elements (v-1)W+1:vW) goes to accumulator
+    # (v-1) mod U + 1, in increasing v, which covers the main loop and the
+    # remainder vectors; the accumulators are summed by a tree that splits
+    # into the first ceil(n/2) and the last floor(n/2), the lanes by halves
+    # added lane by lane; the tail is summed serially from zero. Every
+    # kernel must give the model's bits for every size up to 3 U W.
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(96)
+    tree(v) = length(v) == 1 ? v[1] :
+              tree(v[1:cld(length(v), 2)]) .+ tree(v[(cld(length(v), 2) + 1):end])
+    halves(v) = length(v) == 1 ? v[1] :
+                halves(v[1:(length(v) ÷ 2)] .+ v[(length(v) ÷ 2 + 1):end])
+    # Lanes of element j: its value, or its real and imaginary parts.
+    comps(a::Real) = (a,)
+    comps(a::Complex) = reim(a)
+    # The documented complex multiply-add s + a b, the real products first.
+    function cfma(s, a, b)
+        sr, si = reim(s)
+        ar, ai = reim(a)
+        br, bi = reim(b)
+        return complex(fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
+    end
+    function dot_model(x, y, W, U, conj_x)
+        n = length(x)
+        T = eltype(x)
+        R = real(T)
+        op(a) = conj_x ? conj(a) : a
+        nv = n ÷ W
+        if T <: Real
+            accs = [zeros(R, W) for _ in 1:U]
+            for v in 1:nv, k in 1:W
+                j = (v - 1) * W + k
+                u = (v - 1) % U + 1
+                accs[u][k] = fma(x[j], y[j], accs[u][k])
+            end
+            s = halves(tree(accs))
+            t = zero(R)
+            for j in (nv * W + 1):n
+                t = fma(x[j], y[j], t)
+            end
+            return s + t
+        end
+        accs = [zeros(T, W) for _ in 1:U]
+        for v in 1:nv, k in 1:W
+            j = (v - 1) * W + k
+            u = (v - 1) % U + 1
+            accs[u][k] = cfma(accs[u][k], op(x[j]), y[j])
+        end
+        sre = halves(tree([real.(a) for a in accs]))
+        sim = halves(tree([imag.(a) for a in accs]))
+        t = zero(T)
+        for j in (nv * W + 1):n
+            t = cfma(t, op(x[j]), y[j])
+        end
+        return complex(sre, sim) + t
+    end
+    # The lanes of a vector of W elements hold their components; f maps a
+    # component to its term, added with g(acc, term).
+    function lane_model(x, W, U, f, g)
+        n = length(x)
+        R = real(eltype(x))
+        L = W * length(comps(zero(eltype(x))))
+        nv = n ÷ W
+        accs = [zeros(R, L) for _ in 1:U]
+        for v in 1:nv
+            u = (v - 1) % U + 1
+            lanes = collect(Iterators.flatten(comps.(x[((v - 1) * W + 1):(v * W)])))
+            accs[u] = g.(accs[u], f.(lanes))
+        end
+        return accs, nv
+    end
+    function asum_model(x, W, U)
+        accs, nv = lane_model(x, W, U, abs, +)
+        t = zero(real(eltype(x)))
+        for j in (nv * W + 1):length(x), c in comps(x[j])
+            t += abs(c)
+        end
+        return halves(tree(accs)) + t
+    end
+    # nrm2 with medium components only: squares to the medium accumulators,
+    # the elements after the full vectors to accumulator 1 as one vector
+    # padded with zeros.
+    function nrm2_model(x, W, U)
+        eltype(x) <: Real && length(x) == 1 && return abs(x[1])
+        accs, nv = lane_model(x, W, U, abs, (a, v) -> fma(v, v, a))
+        rest = collect(Iterators.flatten(comps.(x[(nv * W + 1):end])))
+        for (l, c) in enumerate(rest)
+            accs[1][l] = fma(abs(c), abs(c), accs[1][l])
+        end
+        return sqrt(halves(tree(accs)))
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        pairs = params(((IB.dotc, 2), (IB.asum, 1), (IB.nrm2, 1)), T)
+        for (W, U) in [pairs; (2, 5); (4, 6)]
+            alg = IB.Vectorized{W,U}()
+            for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 1000)]
+                n == 0 && continue
+                x = randn(rng, T, n)
+                y = randn(rng, T, n)
+                @test bits_equal(IB.dotc(x, y, alg), dot_model(x, y, W, U, true))
+                @test bits_equal(IB.dotu(x, y, alg), dot_model(x, y, W, U, false))
+                @test bits_equal(IB.asum(x, alg), asum_model(x, W, U))
+                @test bits_equal(IB.nrm2(x, alg), nrm2_model(x, W, U))
+            end
+        end
+    end
 end
 
 @testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [

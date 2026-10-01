@@ -183,13 +183,24 @@ end
     lo, hi = IB.split_halves(Vec{4,Float64}((1.0, 2.0, 3.0, 4.0)))
     @test Tuple(lo) == (1.0, 2.0) && Tuple(hi) == (3.0, 4.0)
     @test IB.tree_sum((1.0, 1e-16, -1.0, 1e-16)) === (1.0 + 1e-16) + (-1.0 + 1e-16)
-    @test IB.tree_sum((1.0, 2.0, 3.0)) === (1.0 + 2.0) + 3.0
     @test IB.tree_sum((5.0,)) === 5.0
-    vs = ntuple(k -> Vec{2,Float64}((k, -k / 3)), 5)
-    @test Tuple(IB.tree_sum(vs)) == Tuple(((vs[1] + vs[2]) + vs[3]) + (vs[4] + vs[5]))
+    # The tree splits into the first ceil(n/2) and the last floor(n/2). Values
+    # of widely different magnitudes make every other order give other bits.
+    function split_tree(v)
+        length(v) == 1 && return v[1]
+        h = cld(length(v), 2)
+        return split_tree(v[1:h]) + split_tree(v[(h + 1):end])
+    end
+    @test IB.tree_sum((1.0, 1e-16, -1.0)) === (1.0 + 1e-16) + -1.0
+    for n in 1:9, _ in 1:20
+        vals = randn(rng, n) .* 2.0 .^ rand(rng, -40:40, n)
+        @test IB.tree_sum(Tuple(vals)) === split_tree(vals)
+        vs = Tuple(Vec{2,Float64}((v, -v / 3)) for v in vals)
+        @test Tuple(IB.tree_sum(vs)) == Tuple(split_tree(collect(vs)))
+    end
 end
 
-@testitem "SIMD: split complex data" setup = [SIMDCases] begin
+@testitem "SIMD: split complex data" setup = [TestUtils, SIMDCases] begin
     using Random, SIMD
     const IB = InnerBLAS
     rng = Xoshiro(82)
@@ -216,7 +227,7 @@ end
                                   Vec{W,R}(Tuple(imag.(s0))), Vec{W,R}(Tuple(real.(a))),
                                   Vec{W,R}(Tuple(imag.(a))), Vec{W,R}(Tuple(real.(b))),
                                   Vec{W,R}(Tuple(imag.(b))))
-            expected = IB.fma_dot.(s0, conj_a ? conj.(a) : a, b)
+            expected = fma_dot_written.(s0, conj_a ? conj.(a) : a, b)
             @test all(k -> complex(sr[k], si[k]) === expected[k], 1:W)
         end
     end

@@ -23,6 +23,28 @@ export nan_value, nan_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, allocations, concurrent_results_match
+export fma_dot_written
+
+"""
+    fma_dot_written(s, a, b)
+
+`s + a*b` as the kernels document it, written out with `fma` on components
+independently of `InnerBLAS.fma_dot`: a complex product adds the product of
+the real parts first, `sr = fma(-ai, bi, fma(ar, br, sr))` and
+`si = fma(ai, br, fma(ar, bi, si))`; a real factor gives one `fma` per
+component.
+"""
+fma_dot_written(s::Real, a::Real, b::Real) = fma(a, b, s)
+function fma_dot_written(s::Complex, a::Complex, b::Complex)
+    sr, si = reim(s)
+    ar, ai = reim(a)
+    br, bi = reim(b)
+    return complex(fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
+end
+fma_dot_written(s::Complex, a::Real, b::Complex) =
+    complex(fma(a, real(b), real(s)), fma(a, imag(b), imag(s)))
+fma_dot_written(s::Complex, a::Complex, b::Real) =
+    complex(fma(real(a), b, real(s)), fma(imag(a), b, imag(s)))
 
 # Floating-point environment.
 
