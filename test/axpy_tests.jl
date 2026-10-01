@@ -1,4 +1,5 @@
-# Tests of `axpy!` with the Reference algorithm.
+# Tests of `axpy!`: the Reference algorithm and, in the accuracy and large-size
+# items, the default algorithm.
 
 @testitem "axpy!: accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random
@@ -39,13 +40,13 @@ end
     worst = WorstRatios()
     for (T, α) in ((Float32, 0.7f0), (Float64, -1.9), (ComplexF32, ComplexF32(0.3, -1.1)),
                    (ComplexF64, 0.5))
-        # Not a multiple of the default U W, so that the remainder vectors and
-        # the tail run after many main-loop iterations.
-        n = 100_003
+        # A remainder vector and a tail after many main-loop iterations: n mod
+        # U W is 27 for U W = 32 and 11 for U W = 16.
+        n = 100_027
         x = randn(rng, T, n)
         y0 = randn(rng, T, n)
         W, U = typeof(IB.default_algorithm(IB.axpy!, x, y0)).parameters
-        @test n % (U * W) != 0
+        @test n % (U * W) >= W && n % W != 0
         y = IB.axpy!(α, x, copy(y0))
         exact = IB.axpy!(to_reference(α), to_reference(x), to_reference(y0))
         S = abs(to_reference(α)) .* abs.(to_reference(x)) .+ abs.(to_reference(y0))

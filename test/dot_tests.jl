@@ -41,9 +41,10 @@ end
     assert_fp_environment()
     rng = Xoshiro(35)
     worst = WorstRatios()
-    # Sizes that are not multiples of the default U W, so that the remainder
-    # vectors and the scalar tail run after many main-loop iterations.
-    for (T, n) in ((Float32, 200_003), (ComplexF32, 100_005), (Float64, 20_011),
+    # Sizes that leave a scalar tail after many main-loop iterations, and for
+    # the real defaults (U = 4) also remainder vectors; the complex defaults
+    # have U = 1 and therefore no remainder vectors.
+    for (T, n) in ((Float32, 200_035), (ComplexF32, 100_005), (Float64, 20_011),
                    (ComplexF64, 10_007))
         x = randn(rng, T, n)
         y = randn(rng, T, n)
@@ -52,7 +53,8 @@ end
             # The default algorithm, with its own depth.
             alg = IB.default_algorithm(f, x, y)
             W, U = typeof(alg).parameters
-            @test n % (U * W) != 0
+            @test n % W != 0
+            U > 1 && @test n % (U * W) >= W
             D = IB.rounding_depth(f, alg, T, n)
             # The bound stays useful: D u <= 1/10.
             @test D * unit_roundoff(T) <= 1 / 10
