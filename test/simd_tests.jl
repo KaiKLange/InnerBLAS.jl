@@ -319,17 +319,23 @@ end
 end
 
 @testitem "SIMD: primitive loops vectorize and allocate nothing" setup = [SIMDCases] begin
-    using SIMD
+    using Random, SIMD
     using AllocCheck: check_allocs
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
+    rng = Xoshiro(83)
+    # Within 2n u of the sum of absolute products, a loose bound of a sum
+    # of 10W products in any order.
+    close_to(s, exact, terms) = abs(s - exact) <= length(terms) * eps(real(typeof(s))) *
+                                                  sum(abs, terms)
     for (T, W) in ((Float64, 2), (Float64, 4), (Float64, 8), (Float32, 16))
-        x = randn(T, 10W)
-        y = randn(T, 10W)
-        @test primitive_dot(Val(W), x, y) ≈ sum(x .* y)
-        cx = randn(Complex{T}, 10W)
-        cy = randn(Complex{T}, 10W)
-        @test primitive_dotc(Val(W), cx, cy) ≈ sum(conj.(cx) .* cy)
+        x = randn(rng, T, 10W)
+        y = randn(rng, T, 10W)
+        @test close_to(primitive_dot(Val(W), x, y), sum(big.(x) .* y), x .* y)
+        cx = randn(rng, Complex{T}, 10W)
+        cy = randn(rng, Complex{T}, 10W)
+        @test close_to(primitive_dotc(Val(W), cx, cy), sum(conj.(big.(cx)) .* cy),
+                       conj.(cx) .* cy)
         mktempdir() do dir
             for (f, args) in ((primitive_dot, (Val{W}, Vector{T}, Vector{T})),
                               (primitive_dotc,
