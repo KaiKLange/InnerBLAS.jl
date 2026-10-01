@@ -219,3 +219,28 @@ end
         @test f(Float32[], Float32[], alg) === 0.0f0
     end
 end
+
+@testitem "dot: real vectors of strides 2 and -2" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(37)
+    # From 2W elements on, real vectors of strides ±2 load each vector from two
+    # contiguous loads and a shuffle; the bits are those of dense copies.
+    view_of(v, n, s) = s > 0 ? view(v, 1:s:(s * (n - 1) + 1)) :
+                       view(v, (abs(s) * (n - 1) + 1):s:1)
+    for T in (Float32, Float64)
+        W0 = IB.default_width(T)
+        for alg in (IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1)),
+                    IB.Vectorized{4,3}(), IB.Vectorized{2,1}())
+            W, U = typeof(alg).parameters
+            for (sx, sy) in ((2, 2), (-2, 2), (2, -2), (-2, -2), (2, 3), (-2, -1)),
+                n in [0:(3U * W + 2W); random_sizes(rng, 2, 100, 3000)]
+                px = randn(rng, T, abs(sx) * max(n, 1))
+                py = randn(rng, T, abs(sy) * max(n, 1))
+                x = view_of(px, n, sx)
+                y = view_of(py, n, sy)
+                @test bits_equal(IB.dotc(x, y, alg), IB.dotc(collect(x), collect(y), alg))
+            end
+        end
+    end
+end

@@ -55,6 +55,24 @@ Base.eltype(::Type{Strided{T}}) where {T} = T
 end
 
 """
+    StrideTwo{T,F}(p)
+
+The first element's address of a real vector of stride 2 (`F = true`) or -2
+(`F = false`), for the strided dot. A vector of `W` of its elements spans
+`2W - 1` elements of storage, which two contiguous vector loads cover without
+reading outside its first and last element, and one shuffle selects its
+lanes (`gather_vec`): about a seventh of the shuffles of one load per lane.
+The memory between two elements belongs to the parent array of the view.
+"""
+struct StrideTwo{T,F}
+    p::Ptr{T}
+end
+Base.eltype(::Type{StrideTwo{T,F}}) where {T,F} = T
+@inline Base.pointer(c::StrideTwo{T,F}, i::Integer) where {T,F} =
+    c.p + (i - 1) * (F ? 2 : -2) * sizeof(T)
+@inline Base.getindex(c::StrideTwo, i::Integer) = unsafe_load(pointer(c, i))
+
+"""
     address(layout, x)
 
 The operand of a vectorized loop for an array of the given layout:
@@ -71,7 +89,7 @@ itself for the generic layout. The caller keeps `x` alive with `GC.@preserve`.
 A vector or a `Contiguous` or `Strided` address with element type `T`: the
 operands of the vectorized loops.
 """
-const VecLike{T} = Union{AbstractVector{T},Contiguous{T},Strided{T}}
+const VecLike{T} = Union{AbstractVector{T},Contiguous{T},Strided{T},StrideTwo{T}}
 
 """
     load_vec(Vec{W,T}, x, i) -> Vec{W,T}
@@ -103,6 +121,23 @@ stride. The lanes are the same as those of `load_vec` on unit-stride storage.
 """
 @inline function gather_vec(::Type{Vec{W,T}}, x::AbstractVector, i::Integer) where {W,T}
     return Vec{W,T}(ntuple(k -> @inbounds(T(x[i + k - 1])), Val(W)))
+end
+
+# The lanes of a `StrideTwo` address: the loads A of the storage elements 0 to
+# W - 1 and B of W - 1 to 2W - 2 from the lowest address, and lane l takes
+# storage element 2l (stride 2) or 2(W - 1 - l) (stride -2), which is lane d
+# of A for d <= W - 1 and index d + 1 of the concatenation of A and B
+# otherwise.
+@inline function gather_vec(::Type{Vec{W,T}}, x::StrideTwo{T,F}, i::Integer) where {W,T,F}
+    low = F ? pointer(x, i) : pointer(x, i + W - 1)
+    a = vload(Vec{W,T}, low)
+    b = vload(Vec{W,T}, low + (W - 1) * sizeof(T))
+    return select_stride_two(a, b, Val(F))
+end
+@generated function select_stride_two(a::Vec{W,T}, b::Vec{W,T}, ::Val{F}) where {W,T,F}
+    pick(d) = d <= W - 1 ? d : d + 1
+    idx = Tuple(pick(F ? 2l : 2(W - 1 - l)) for l in 0:(W - 1))
+    return :($(Expr(:meta, :inline)); shufflevector(a, b, Val($idx)))
 end
 
 # The lanes of a `Strided` address, one load per lane. The loads are unordered

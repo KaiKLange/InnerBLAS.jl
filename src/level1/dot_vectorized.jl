@@ -46,9 +46,34 @@ function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans}
                     x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:dot, x, y)
     check_vectorized_length(:dot, n)
-    lay isa NonUnitStride &&
-        return GC.@preserve x y vdot(Val(W), Val(U), lay, flag, Strided(x), Strided(y), n)
+    if lay isa NonUnitStride
+        X = Strided(x)
+        Y = Strided(y)
+        T <: Real && n >= 2W && abs(X.s) == 2 && abs(Y.s) == 2 &&
+            return GC.@preserve x y stride_two_dot(Val(W), Val(U), flag, X, Y, n)
+        return GC.@preserve x y vdot(Val(W), Val(U), lay, flag, X, Y, n)
+    end
     return vdot(Val(W), Val(U), lay, flag, x, y, n)
+end
+
+# Real vectors of strides ±2 from 2W elements on load their vectors as
+# `StrideTwo`; the lanes are the same. On a Xeon W-2145 this took 0.15-0.55 of
+# the time for Float32 and 0.38-0.65 for Float64 from 64 elements on (0.32-0.62
+# and about 1.0 with AVX2 code). Not inlined, so that the code of other strided
+# calls stays as it was.
+@noinline function stride_two_dot(::Val{W}, ::Val{U}, flag, x::Strided{T}, y::Strided{T},
+                                  n::Int) where {W,U,T}
+    lay = NonUnitStride()
+    if x.s > 0
+        y.s > 0 && return vdot(Val(W), Val(U), lay, flag, StrideTwo{T,true}(x.p),
+                               StrideTwo{T,true}(y.p), n)
+        return vdot(Val(W), Val(U), lay, flag, StrideTwo{T,true}(x.p),
+                    StrideTwo{T,false}(y.p), n)
+    end
+    y.s > 0 && return vdot(Val(W), Val(U), lay, flag, StrideTwo{T,false}(x.p),
+                           StrideTwo{T,true}(y.p), n)
+    return vdot(Val(W), Val(U), lay, flag, StrideTwo{T,false}(x.p),
+                StrideTwo{T,false}(y.p), n)
 end
 
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
