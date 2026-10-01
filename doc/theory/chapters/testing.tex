@@ -32,10 +32,14 @@ bound and how much room a defect has to hide.
 
 \paragraph{The exact result.} $C$ and $S$ are computed in higher precision:
 \code{Float64} for \code{Float32} data, and \code{BigFloat} for \code{Float64}
-data, by running the reference implementation of the kernel, plain loops with
-a fixed evaluation, on operands converted to that type. The reference must be
-accurate enough that its own error is negligible beside the bound. A \code{Float64} computation of a \code{Float32} problem has
-an error bound $2^{29}$ times smaller than the one being tested. $S$ must also
+data, by running the kernel on operands converted to that type: its default
+algorithm for \code{Float64} operands, and for \code{BigFloat} the reference
+implementation, plain loops with a fixed evaluation. The reference must be
+accurate enough that its own error is negligible beside the bound. A
+\code{Float64} computation of a \code{Float32} problem has a unit roundoff
+$2^{29}$ times smaller, and a depth at most about twice that of the
+\code{Float32} kernel, whose vectors hold twice as many lanes, so its error
+bound is at least about $2^{28}$ times smaller than the one being tested. $S$ must also
 be computed in higher precision: computed in $T$, it can overflow, which makes
 the bound infinite and accepts any result, or underflow to zero, which rejects
 correct results.

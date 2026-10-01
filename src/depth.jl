@@ -7,7 +7,10 @@ exact term of the result to the output, counted over the kernel's
 accumulators, tails, blocks and the final scaling and addition (theory, chapter
 "Rounding-error analysis"). For a complex `T` the count is over real
 operations. The value is an upper bound over the scalars and the quick paths
-of the kernel.
+of the kernel. The depth and the bound below apply to the value computed in
+`T`; storing it in an output of a narrower element type, such as a `Float32`
+`y` for `Float64` data, adds one rounding in that type, bounded by its own
+unit roundoff and smallest subnormal number.
 
 The tests use it in the bound `|ĉ - c| <= K γ(D) S + (1 + γ(D))/2 μ η`,
 where `γ(D) = D u / (1 - D u)` requires `D u < 1`. Here `u` is the unit
