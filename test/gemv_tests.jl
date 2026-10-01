@@ -224,6 +224,16 @@ end
     @test IB.gemv!('T', 1.0, A8, [1.0im], 0.0, zeros(ComplexF64, 1)) == [128.0 + 0im]
     B = big.([1.0 2.0; 3.0 4.0])
     @test IB.gemv!('T', 1.0, B, big.([1.0, 1.0]), 0.0, zeros(BigFloat, 2)) == [4, 6]
+    # A real factor multiplies each component once: treated as a complex
+    # number with a zero imaginary part, 2 (Inf + 0im) would give Inf + NaN im.
+    for trans in ('N', 'T', 'C')
+        y = IB.gemv!(trans, 1.0, [2.0;;], [complex(Inf, 0.0)], 0.0, zeros(ComplexF64, 1))
+        @test classes_match(y, [complex(Inf, 0.0)])
+        y = IB.gemv!(trans, 1.0, [complex(Inf, 0.0);;], [2.0], 0.0, zeros(ComplexF64, 1))
+        @test classes_match(y, [complex(Inf, 0.0)])
+        y = IB.gemv!(trans, 2.0, [complex(0.0, Inf);;], [1.0], 0.0, zeros(ComplexF64, 1))
+        @test classes_match(y, [complex(0.0, trans == 'C' ? -Inf : Inf)])
+    end
 end
 
 @testitem "gemv!: allocation and concurrent calls" setup = [TestUtils] begin
