@@ -453,9 +453,8 @@ elements, which run at the speed of the load and store ports.
 
 The vector of the real components of `w` elements of type `T` in storage
 order: `Vec{w,T}` for a real `T`, and `Vec{2w,R}` for `T = Complex{R}`, with
-the real and imaginary parts interleaved. Kernels that do not combine the
-parts of an element, such as copies and scaling by a real number, work on
-these vectors.
+the real and imaginary parts interleaved. Elementwise kernels work on these
+vectors; complex arithmetic swaps adjacent components when needed.
 """
 raw_type(::Val{w}, ::Type{T}) where {w,T<:Real} = Vec{w,T}
 raw_type(::Val{w}, ::Type{Complex{R}}) where {w,R} = Vec{2w,R}
@@ -530,3 +529,47 @@ The vector of [`raw_type`](@ref) that holds `w` copies of `a`.
 @inline raw_fill(::Val{w}, a::T) where {w,T<:Real} = Vec{w,T}(a)
 @inline raw_fill(::Val{w}, a::Complex{R}) where {w,R} =
     interleave(Vec{w,R}(real(a)), Vec{w,R}(imag(a)))
+
+"""
+    swap_components(v::Vec{N,R}) -> Vec{N,R}
+
+Swap the real and imaginary components in each adjacent pair of lanes of an
+interleaved complex vector. `N` is even.
+"""
+@generated function swap_components(v::Vec{N,R}) where {N,R}
+    order = ntuple(j -> (j - 1) ⊻ 1, N)
+    return :(shufflevector(v, Val($order)))
+end
+
+# Multiplying swapped components by (-αi, αi, ...) forms the imaginary
+# contribution to a complex product, including the signs of zero components.
+@inline function raw_imaginary(::Type{Vec{N,R}}, α::Complex) where {N,R}
+    ai = R(imag(α))
+    nai = -ai
+    return Vec{N,R}(ntuple(j -> isodd(j) ? nai : ai, Val(N)))
+end
+
+"""
+    raw_axpy(α, x::Vec, y::Vec) -> Vec
+
+The component vector of `α*x + y`, in the order of [`fma_axpy`](@ref). For
+a complex `α`, `x` and `y` hold interleaved complex components, and the
+imaginary product is added before the real product. A real `α` takes one
+FMA per component, without an imaginary product.
+"""
+@inline raw_axpy(α::Real, x::V, y::V) where {V<:Vec} = fma(V(α), x, y)
+@inline function raw_axpy(α::Complex, x::V, y::V) where {V<:Vec}
+    return fma(V(real(α)), x, fma(raw_imaginary(V, α), swap_components(x), y))
+end
+
+"""
+    raw_scale(α, x::Vec) -> Vec
+
+The component vector of `α*x`, in the order of [`scale`](@ref). For a complex
+`α`, `x` holds interleaved complex components: the real product is rounded
+before the imaginary product is added by FMA.
+"""
+@inline raw_scale(α::Real, x::V) where {V<:Vec} = V(α) * x
+@inline function raw_scale(α::Complex, x::V) where {V<:Vec}
+    return fma(raw_imaginary(V, α), swap_components(x), V(real(α)) * x)
+end

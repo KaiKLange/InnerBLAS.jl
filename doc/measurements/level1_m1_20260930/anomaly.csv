@@ -1,0 +1,17 @@
+mode,pass,variant,kernel,type,n,stride,scalar,min_ns,median_ns,samples,policy,batch,allocated
+anomaly,1,default,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4500.0,7952,restore,1,false
+anomaly,1,samev4x2,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4500.0,7024,restore,1,false
+anomaly,2,samev4x2,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4500.0,8082,restore,1,false
+anomaly,2,default,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4500.0,8017,restore,1,false
+anomaly,3,default,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4542.0,7763,restore,1,false
+anomaly,3,samev4x2,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4542.0,7972,restore,1,false
+anomaly,4,samev4x2,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4583.0,7673,restore,1,false
+anomaly,4,default,axpby!,ComplexF64,4096,1,complex,4416.000000000001,4500.0,7957,restore,1,false
+anomaly,1,default,axpby!,ComplexF64,65536,1,complex,71375.0,72645.5,560,restore,1,false
+anomaly,1,samev4x2,axpby!,ComplexF64,65536,1,complex,71375.0,71542.0,582,restore,1,false
+anomaly,2,samev4x2,axpby!,ComplexF64,65536,1,complex,71333.0,72542.00000000001,539,restore,1,false
+anomaly,2,default,axpby!,ComplexF64,65536,1,complex,71375.0,72250.00000000001,463,restore,1,false
+anomaly,3,default,axpby!,ComplexF64,65536,1,complex,71333.0,71875.0,569,restore,1,false
+anomaly,3,samev4x2,axpby!,ComplexF64,65536,1,complex,71334.0,72145.5,570,restore,1,false
+anomaly,4,samev4x2,axpby!,ComplexF64,65536,1,complex,71333.0,71584.00000000001,583,restore,1,false
+anomaly,4,default,axpby!,ComplexF64,65536,1,complex,71334.0,71916.00000000001,567,restore,1,false

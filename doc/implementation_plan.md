@@ -1072,10 +1072,12 @@ bytes of vector registers of 128-bit NEON and AVX2. For the reductions this sets
 = 3` for `asum`, `U = 1` for `iamax`, and `U = 2` for `nrm2`, which keeps `U`
 medium accumulators, one small and one large accumulator shared by all, and the
 largest and smallest values of a group. For an elementwise kernel, whose `U`
-does not change the results, it sets the vector width: the complex `axpby!`,
-whose vector needs the split parts of `x` and `y` and four broadcasts, takes 512
-bytes at 64 and defaults to 32-byte vectors (`narrow_width`), and so does the
-complex `rot!`. The complex `nrm2` and `asum` take 32-byte vectors of elements
+does not change the results, it sets the vector width: the complex `axpby!`
+and `rot!` use 32-byte widths (`narrow_width`) to leave room for both operands,
+their swapped components and the scalar broadcasts. Complex `axpy!`, scaling,
+`axpby!` and `rot!` keep components interleaved and swap adjacent lanes for
+imaginary products; their explicit multiplications and FMAs follow the scalar
+reference order. The complex `nrm2` and `asum` take 32-byte vectors of elements
 as well, which hold 64 bytes of components. Every other kernel uses 64-byte
 vectors. The kernels whose loops store to an array, `copy!`, `swap!`, `fill!`,
 `scal!`, `axpy!`, `axpby!` and `rot!`, pass the addresses of their unit-stride

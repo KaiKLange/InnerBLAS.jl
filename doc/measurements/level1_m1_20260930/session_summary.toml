@@ -1,0 +1,8 @@
+start_utc = "2026-10-01 02:32:45"
+benchmarks_finished_utc = "2026-10-01 02:52:44"
+commit = "3731b9a3942666cfed8bf6fd4804a83499dbdc3d"
+test_suite_run = false
+source_modified = false
+low_power_mode = true
+final_timing_rows = 6520
+excluded_results = "iamax_boxed_initial.csv: allocating first draft; final prototype rerun in iamax.csv"

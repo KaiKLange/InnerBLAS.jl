@@ -222,6 +222,38 @@ end
     end
 end
 
+@testitem "SIMD: interleaved complex arithmetic" setup = [SIMDCases, TestUtils] begin
+    using Random, SIMD
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(83)
+    for (R, widths) in WIDTHS, W in widths
+        C = Complex{R}
+        special = C[complex(R(-0.0), R(0.0)), complex(R(0.0), R(-0.0)),
+                    complex(nextfloat(zero(R)), -nextfloat(zero(R))),
+                    complex(R(Inf), one(R)), complex(one(R), R(-Inf)),
+                    complex(R(NaN), one(R)), complex(one(R), R(NaN))]
+        scalars = (R(0.7), C(0.3, -1.1), C(0.7, 0.0), C(0.7, -0.0),
+                   C(-0.0, 0.0))
+        for offset in 0:length(special)
+            x = randn(rng, C, W)
+            y = randn(rng, C, W)
+            if offset > 0
+                x .= [special[mod1(i + offset, length(special))] for i in 1:W]
+                y .= reverse(x)
+            end
+            xv = IB.rget(IB.UnitStride(), Val(W), x, 1)
+            yv = IB.rget(IB.UnitStride(), Val(W), y, 1)
+            for α in scalars
+                scaled = collect(reinterpret(C, collect(Tuple(IB.raw_scale(α, xv)))))
+                updated = collect(reinterpret(C, collect(Tuple(IB.raw_axpy(α, xv, yv)))))
+                @test bits_equal(scaled, IB.scale.(α, x); nan_bits=false)
+                @test bits_equal(updated, IB.fma_axpy.(α, x, y); nan_bits=false)
+            end
+        end
+    end
+end
+
 @testitem "SIMD: tails of halving width" begin
     const IB = InnerBLAS
     width(::Val{w}) where {w} = w

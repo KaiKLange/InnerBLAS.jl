@@ -1,0 +1,21 @@
+blas = "LBTConfig([ILP64] libopenblas64_.dylib)"
+mode = "sweep"
+cpu = "apple-m1"
+source_file = "./doc/measurements/level1_m1_20260930/explore.jl"
+blas_threads = 1
+time_utc = "2026-10-01T02:38:51.326"
+julia_threads = 1
+julia = "1.12.7"
+power_mode = "low power"
+commit = "3731b9a3942666cfed8bf6fd4804a83499dbdc3d"
+seed = 20260930
+bounds = 0
+
+[[cache_levels]]
+name = "L1"
+shared_by = 1
+bytes = 131072
+[[cache_levels]]
+name = "L2"
+shared_by = 4
+bytes = 12582912

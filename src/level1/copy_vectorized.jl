@@ -4,10 +4,9 @@
 # Evaluation: the loop of `foreach_vector`, `U` vectors of `W` elements per
 # main-loop iteration, then single vectors, then the tail in vector steps of
 # halving width and at most one scalar step. A step moves the real components
-# of its elements as one vector (`rget`, `rput!`), so complex data needs no
-# separation into real and imaginary parts, except for `scal!` with a complex
-# `α`, which uses the reference kernel's operations lane by lane on the
-# separated parts. No element depends on another, so the results are the same,
+# of its elements as one vector (`rget`, `rput!`). With a complex `α`, scaling
+# swaps adjacent components and uses the reference kernel's operations lane
+# by lane (`raw_scale`). No element depends on another, so the results are the same,
 # bit for bit, as the reference kernels' for every `W`, `U` and layout, except
 # for the sign and payload of NaN results of `scal!` (`Vectorized`), and the
 # depth and underflow weight of `scal!` are those of its reference kernel.
@@ -170,8 +169,8 @@ end
     return nothing
 end
 
-# A real α multiplies every real component; a complex α of complex data needs
-# the separated parts.
+# A real α multiplies every real component; a complex α combines adjacent
+# components in the order of `scale`.
 @inline function scale_step!(lay::Layout, ::Val{w}, α::Real, x, y, i::Int) where {w}
     if w == 1
         @inbounds y[i] = scale(α, x[i])
@@ -185,18 +184,10 @@ end
     if w == 1
         @inbounds y[i] = scale(α, x[i])
     else
-        V = Vec{w,real(eltype(x))}
-        sput!(lay, y, i, split_scale(α, sget(lay, V, x, i)...)...)
+        v = rget(lay, Val(w), x, i)
+        rput!(lay, y, i, raw_scale(α, v))
     end
     return nothing
-end
-
-# α*x on vectors of real and imaginary parts, in the order of `scale`.
-@inline split_scale(α::Real, xr::V, xi::V) where {V<:Vec} = (V(α) * xr, V(α) * xi)
-@inline function split_scale(α::Complex, xr::V, xi::V) where {V<:Vec}
-    ar = V(real(α))
-    ai = V(imag(α))
-    return (fma(-ai, xi, ar * xr), fma(ai, xr, ar * xi))
 end
 
 rounding_depth(f::typeof(scal!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =

@@ -3,21 +3,18 @@
 # Evaluation: the loop of `foreach_vector`, each pair computed by the
 # operations of the reference kernel, lane by lane: with a real `s` on the real
 # components of the elements (`rget`), `x = fma(s, y, c*x)` and
-# `y = fma(-s, x, c*y)`; with a complex `s` on the separated real and
-# imaginary parts, `split_scale` by `c` and then `split_axpy` with `s` and
+# `y = fma(-s, x, c*y)`; with a complex `s` on interleaved real and
+# imaginary components, `raw_scale` by `c` and then `raw_axpy` with `s` and
 # `-conj(s)`. No pair depends on another, so the results equal the reference
 # kernel's bit for bit for every `W`, `U` and layout, except for the sign and
 # payload of NaN results (`Vectorized`), and the depth and underflow weight are
 # the reference kernel's.
 #
 # The default: two vectors per iteration, as for `axpy!`, of 64 bytes for a
-# real and 32 bytes for a complex type. One real vector holds x, y and the
-# broadcasts of c, s and -s, 320 bytes at 64. One complex vector with a
-# complex `s` holds the split parts of x and y and the broadcasts of c and of
-# the parts of s and -conj(s), 512 bytes at 64, and one with a real `s` holds
-# x, y and three broadcasts of twice the width, 640 bytes; at 32 bytes these
-# take 256 and 320 bytes, within the budget of 384 bytes of the reductions'
-# rule. The width does not change the results.
+# real and 32 bytes for a complex type. A complex vector holds twice as many
+# real components; its narrower width leaves room for both old operands,
+# their swapped components and the scalar broadcasts. The width does not
+# change the results.
 
 default_algorithm(::typeof(rot!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
@@ -54,11 +51,10 @@ end
     if w == 1
         rot_scalar!(c, s, x, y, i)
     else
-        V = Vec{w,real(eltype(y))}
-        xr, xi = sget(lay, V, x, i)
-        yr, yi = sget(lay, V, y, i)
-        sput!(lay, x, i, split_axpy(s, yr, yi, split_scale(c, xr, xi)...)...)
-        sput!(lay, y, i, split_axpy(-conj(s), xr, xi, split_scale(c, yr, yi)...)...)
+        xv = rget(lay, Val(w), x, i)
+        yv = rget(lay, Val(w), y, i)
+        rput!(lay, x, i, raw_axpy(s, yv, raw_scale(c, xv)))
+        rput!(lay, y, i, raw_axpy(-conj(s), xv, raw_scale(c, yv)))
     end
     return nothing
 end

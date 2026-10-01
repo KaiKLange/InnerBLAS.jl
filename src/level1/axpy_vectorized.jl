@@ -2,7 +2,7 @@
 #
 # Evaluation: each element is computed by the operations of the reference
 # kernel (`fma_axpy`), lane by lane: `y = fma(α, x, y)` for a real type, and for
-# a complex type, on the vectors of real and imaginary parts,
+# a complex type, on interleaved real and imaginary components,
 # `yr = fma(αr, xr, fma(-αi, xi, yr)); yi = fma(αr, xi, fma(αi, xr, yi))`, or
 # one `fma` per part with a real `α`. The main loop handles `U` vectors of `W`
 # elements per iteration, then single vectors, then the tail of fewer than `W`
@@ -46,11 +46,9 @@ end
 end
 @inline function axpy_step!(lay::Layout, ::Val{w}, α::Number, x::VecLike{T}, y::VecLike{T},
                             i::Int) where {w,T<:Complex}
-    V = Vec{w,real(T)}
-    xr, xi = sget(lay, V, x, i)
-    yr, yi = sget(lay, V, y, i)
-    yr, yi = split_axpy(α, xr, xi, yr, yi)
-    sput!(lay, y, i, yr, yi)
+    xv = rget(lay, Val(w), x, i)
+    yv = rget(lay, Val(w), y, i)
+    rput!(lay, y, i, raw_axpy(α, xv, yv))
     return nothing
 end
 @inline function axpy_step!(::Layout, ::Val{1}, α::Number, x::VecLike{T}, y::VecLike{T},
@@ -62,17 +60,6 @@ end
                             i::Int) where {T<:Complex}
     @inbounds y[i] = fma_axpy(α, x[i], y[i])
     return nothing
-end
-
-# α*x + y on vectors of real and imaginary parts, in the order of `fma_axpy`.
-@inline function split_axpy(α::Real, xr::V, xi::V, yr::V, yi::V) where {V<:Vec}
-    a = V(α)
-    return (fma(a, xr, yr), fma(a, xi, yi))
-end
-@inline function split_axpy(α::Complex, xr::V, xi::V, yr::V, yi::V) where {V<:Vec}
-    ar = V(real(α))
-    ai = V(imag(α))
-    return (fma(ar, xr, fma(-ai, xi, yr)), fma(ar, xi, fma(ai, xr, yi)))
 end
 
 rounding_depth(f::typeof(axpy!), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =

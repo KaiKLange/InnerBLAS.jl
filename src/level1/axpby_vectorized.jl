@@ -3,7 +3,7 @@
 # Evaluation: the loop of `foreach_vector`, each element computed by the
 # operations of the reference kernel, lane by lane: with real `α` and `β` on
 # the real components of the elements (`rget`), `fma(α, x, β*y)`; otherwise on
-# the separated real and imaginary parts, `split_scale` and then `split_axpy`.
+# interleaved components, `raw_scale` and then `raw_axpy`.
 # With `β == 0`, `y = α*x` by the scaled copy of `scal!`. No element depends on
 # another, so the results equal the reference kernel's bit for bit for every
 # `W`, `U` and layout, except for the sign and payload of NaN results
@@ -11,12 +11,9 @@
 # kernel's.
 #
 # The default: two vectors per iteration, as for `axpy!`, of 64 bytes for a
-# real and 32 bytes for a complex type. One complex vector needs the split
-# parts of x and y and the four broadcasts of the parts of α and β; with
-# 64-byte vectors these take 512 bytes, all of the vector registers of
-# 128-bit NEON and AVX2, and the compiler spills the broadcasts on AVX2. With
-# 32-byte vectors they take 256 bytes, within the budget of 384 bytes of the
-# reductions' rule. The width does not change the results.
+# real and 32 bytes for a complex type. A complex vector holds twice as many
+# real components; its narrower width leaves room for x, y, their swapped
+# components and the scalar broadcasts. The width does not change the results.
 
 default_algorithm(::typeof(axpby!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
@@ -54,10 +51,9 @@ end
     if w == 1
         @inbounds y[i] = fma_axpy(α, x[i], scale(β, y[i]))
     else
-        V = Vec{w,real(eltype(y))}
-        xr, xi = sget(lay, V, x, i)
-        tr, ti = split_scale(β, sget(lay, V, y, i)...)
-        sput!(lay, y, i, split_axpy(α, xr, xi, tr, ti)...)
+        xv = rget(lay, Val(w), x, i)
+        yv = rget(lay, Val(w), y, i)
+        rput!(lay, y, i, raw_axpy(α, xv, raw_scale(β, yv)))
     end
     return nothing
 end
