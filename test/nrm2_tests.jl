@@ -105,6 +105,23 @@ end
     end
 end
 
+@testitem "nrm2: block ends fit the index type" begin
+    const IB = InnerBLAS
+    for I in (Int32, Int64)
+        # The default Float64 block on Int32 has B = 2^29 and step = 16:
+        # the full block span wraps to zero, even for a 16-element vector.
+        @test IB.nrm2_block_end(I(1), I(16), I(2^29), I(16)) === I(16)
+        @test IB.nrm2_block_end(I(1), I(8), I(2^29), I(8)) === I(8)
+        for (i, n, B, step) in ((1, 100, 2, 16), (33, 100, 2, 16),
+                                 (65, 96, 2, 16), (65, 95, 2, 16),
+                                 (65, 97, 2, 16), (1, 100, typemax(I), 16),
+                                 (typemax(I) - 31, typemax(I), 2, 16))
+            expected = min(big(n), big(i) - 1 + big(B) * step)
+            @test IB.nrm2_block_end(I(i), I(n), I(B), I(step)) === I(expected)
+        end
+    end
+end
+
 @testitem "nrm2: long vectors" setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Reference()

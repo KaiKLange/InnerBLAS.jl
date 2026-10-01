@@ -264,8 +264,9 @@ end
     check_vectorized_length(kernel::Symbol, n::Int)
 
 Raise an `ArgumentError` for a length `n` above `typemax(Int) ÷ 2`. The
-vectorized loops compare `i + U W - 1` and, for `nrm2`, the end of a block of
-up to `2^53` elements with `n`; below this length these sums cannot overflow.
+vectorized loops compare `i + U W - 1` with `n`; below this length these sums
+cannot overflow. `nrm2` bounds its block span before multiplying the number
+of iterations by the step size.
 No array in memory comes near it; a lazy generic vector can.
 """
 function check_vectorized_length(kernel::Symbol, n::Int)

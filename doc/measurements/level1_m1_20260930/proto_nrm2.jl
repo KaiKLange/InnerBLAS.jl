@@ -9,7 +9,7 @@ module Nrm2GroupPrototypes
 
 import InnerBLAS
 using InnerBLAS: Layout, VecLike, raw_type, nrm2_constants, nrm2_lane_threshold,
-    nrm2_lane_block, nrm2_medium_group, nrm2_has_small, nrm2_fold, nrm2_lane_move,
+    nrm2_lane_block, nrm2_block_end, nrm2_medium_group, nrm2_has_small, nrm2_fold, nrm2_lane_move,
     rget_partial, nrm2_update, hsum, tree_sum, nrm2_combine
 
 const IB = InnerBLAS

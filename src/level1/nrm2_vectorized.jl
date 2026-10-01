@@ -134,6 +134,14 @@ function nrm2_lane_moves(::Type{R}, lanes::Int, k::Integer) where {R<:AbstractFl
            fld_pow2(Int(k), e - 2 * exponent(tsml * ssml))
 end
 
+# End a block of B iterations, each with step elements, starting at i <= n.
+# Compare iteration counts before multiplying: B fits in I, but B * step
+# can overflow even when the input vector is short, notably with Int32.
+@inline function nrm2_block_end(i::I, n::I, B::I, step::I) where {I<:Signed}
+    B > (n - i) ÷ step && return n
+    return (i - one(I)) + B * step
+end
+
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     # One real element: its absolute value, exact.
     T <: Real && n == 1 && return @inbounds abs(x[1])
@@ -157,7 +165,7 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     @inbounds begin
         # Blocks of at most B main-loop iterations, each followed by the moves.
         while i + U * W - 1 <= n
-            last = min(n, i + B * U * W - 1)
+            last = nrm2_block_end(i, n, B, U * W)
             while i + U * W - 1 <= last
                 # A group of up to 16 iterations, first on the assumption that
                 # every lane is medium; if one is not, the group again with
