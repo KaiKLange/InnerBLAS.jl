@@ -19,14 +19,16 @@
 #
 # `iamax` evaluation, in one pass over the full main-loop iterations of `U`
 # vectors of `W` elements: `U` accumulators, each a vector `m` of lane-wise
-# largest keys and a vector `t` of the iterations at which they were found,
-# start at `m = -1` and `t = 0`. In iteration `t`, vector `u` goes to
-# accumulator `u`, and a lane takes its key `k` and `t` only if `k > m`, so each
-# lane keeps the first of its equal maxima. A vector of sums of the keys,
+# largest keys and a vector `t` of the offsets, from the start `lo` of the
+# chunk, of the vectors in which they were found, start at `m = -1` and
+# `t = 0`. In each iteration vector `u` goes to accumulator `u`, and a lane
+# takes its key `k` and the vector's offset only if `k > m`, so each lane keeps
+# the first of its equal maxima. A vector of sums of the keys,
 # shared by the accumulators, is NaN exactly when a key is NaN, because keys
 # are nonnegative. After the loop, the largest key `M` of all lanes is found by
 # a tree of maxima, and the result of the vectors is the smallest element index
-# `(t - 1) U W + (u - 1) W + l` among the lanes whose maximum is `M`. The
+# `lo - 1 + t + l` among the lanes `l` whose maximum is `M`; this also holds
+# for the vectors of accumulator 1 described next. The
 # remaining elements, fewer than `U W`, take single iterations of one vector,
 # the last of which ends at `n` and can overlap elements already compared;
 # these are not larger than the maximum so far, and a vector's maximum
@@ -50,7 +52,7 @@
 # same three accumulators; with 64-byte vectors of complex elements one
 # accumulator would fit, and its chain of additions took 60% longer than
 # OpenBLAS on a Xeon W-2145. `iamax` holds per accumulator a vector of
-# maxima, one of iterations and its operands, and one vector of sums of keys:
+# maxima, one of vector offsets and its operands, and one vector of sums of keys:
 # 256 bytes with one accumulator for a real type and 320 for a complex type,
 # whose keys need the real and imaginary parts; two accumulators would take
 # 448 and 576 bytes (`U = 1`).
@@ -127,7 +129,7 @@ end
 """
     iamax_lane_type(R) -> Type
 
-The integer type of the lanes that record iterations for keys of the real
+The integer type of the lanes that record vector offsets for keys of the real
 type `R`: `Int32` for 32-bit and `Int64` for 64-bit parts, the width of a lane.
 """
 iamax_lane_type(::Type{R}) where {R} = sizeof(R) == 4 ? Int32 : Int64
@@ -135,9 +137,11 @@ iamax_lane_type(::Type{R}) where {R} = sizeof(R) == 4 ? Int32 : Int64
 """
     iamax_chunk(Val(W), Val(U), R) -> Int
 
-The elements per chunk of the vectorized `iamax`: the most whole iterations of
-`U W` elements whose offsets, and the offset of one more vector, fit in
-`iamax_lane_type(R)`.
+The elements per chunk of the vectorized `iamax`: the largest multiple of
+`U W` that is at most `typemax(I) - 2 U W` for `I = iamax_lane_type(R)`. The
+last chunk also takes the fewer than `U W` remaining elements, as vectors of
+accumulator 1 whose offsets are below `chunk + U W`, so every offset fits in
+`I` with a margin of one iteration.
 """
 function iamax_chunk(::Val{W}, ::Val{U}, ::Type{R}) where {W,U,R}
     step = U * W
