@@ -102,7 +102,9 @@ NaN in at least one result. Unlike `drotg`,
 `s`. Raises an `ArgumentError` for an algorithm other than
 [`Reference`](@ref).
 """
-function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
+# Inlined, with its kernel, into the caller: one rotg takes about 20 ns, and
+# a call and the return of the tuple add a quarter to that.
+@inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
     alg isa Reference ||
         throw(ArgumentError("rotg: only the Reference algorithm is supported"))
     T = float(promote_type(typeof(a), typeof(b)))

@@ -66,17 +66,22 @@ function rotg_constants(::Type{R}) where {R<:AbstractFloat}
     return (safmin, inv(safmin), sqrt(safmin))
 end
 
-function rotg_kernel(::Reference, a::R, b::R) where {R<:AbstractFloat}
+@inline function rotg_kernel(::Reference, a::R, b::R) where {R<:AbstractFloat}
     safmin, safmax, _ = rotg_constants(R)
     anorm = abs(a)
     bnorm = abs(b)
     iszero(bnorm) && return (one(R), zero(R), a)
     iszero(anorm) && return (zero(R), one(R), b)
-    scl = min(safmax, max(safmin, anorm, bnorm))
-    σ = anorm > bnorm ? copysign(one(R), a) : copysign(one(R), b)
+    # scl = min(safmax, max(safmin, anorm, bnorm)) and the sign of r from the
+    # input of larger magnitude, written so that the common case, a larger
+    # magnitude in [safmin, safmax], takes one comparison and one select; a
+    # NaN input gives NaN results either way.
+    big = anorm > bnorm
+    m = ifelse(big, anorm, bnorm)
+    scl = (m >= safmin) & (m <= safmax) ? m : min(safmax, max(safmin, anorm, bnorm))
     p = a / scl
     q = b / scl
-    rs = σ * sqrt(fma(p, p, q * q))
+    rs = copysign(sqrt(fma(p, p, q * q)), ifelse(big, a, b))
     r = scl * rs
     # With scl = safmin both inputs were below safmin and are scaled up
     # exactly, and r can be subnormal, rounded far more than rs: c and s come
