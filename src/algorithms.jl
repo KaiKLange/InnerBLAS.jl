@@ -165,8 +165,10 @@ const DEFAULT_VECTOR_BYTES = 64
 
 The number of lanes `W` of a default vector for data of element type `T`:
 `DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))`, so 8 for `Float64` and 16 for
-`Float32`. For complex data the vectors hold real or imaginary parts
-(`load_split`), so the width counts complex elements.
+`Float32`. For complex data the width counts complex elements: `dot` and
+`iamax` load vectors of `W` real parts and `W` imaginary parts
+(`load_split`), and the other kernels load the interleaved components of `W`
+elements as one vector of `2W` lanes (`raw_type`), twice the default size.
 """
 default_width(::Type{T}) where {T<:Number} = DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))
 

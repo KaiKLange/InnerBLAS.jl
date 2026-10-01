@@ -1491,6 +1491,16 @@ in the docstring of the kernel concerned.
   depend on the type's own global settings, such as the `BigFloat` precision.
   Such types are supported for correctness, for example as higher-precision
   references. Recorded in CLAUDE.md, the README and the module docstring.
+- **The register budget of the complex `axpy!` (stage 2).** With a complex
+  `α`, the default complex `axpy!` holds per vector `x` and `y`, 128 bytes of
+  interleaved components each, and two broadcasts of the parts of `α`, 512
+  bytes in all, above the budget of 384 bytes counted at full vector size. The
+  AVX2 code has no spills, because LLVM keeps one register per broadcast. A
+  narrow width with `U = 3` measured on a Xeon W-2145 (Skylake-SP) took
+  0.88-1.03 of the time on AVX2 code but up to 1.22 on AVX-512 code in L1;
+  the M1 is unmeasured. Decide whether the budget counts broadcasts at the
+  size of one hardware register, or the default width of the complex `axpy!`
+  becomes `narrow_width`.
 - **Element types with fast paths (stage 2).** The reference kernels are
   generic and run on `BigFloat` in tests from stage 0 (rule 1). Decide which
   types beyond the four BLAS types, such as double-double numbers, get
