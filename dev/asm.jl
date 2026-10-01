@@ -19,7 +19,11 @@ The function that holds the loops of `kernel`'s default algorithm for
 contiguous vectors and matrices of element type `T`, and its argument types.
 The entry points check their arguments and call these functions without
 inlining them, so the loops are in the listing of these functions. Scalars
-have the type `T`; `rot!` takes a real `c`.
+have the type `T`; `rot!` takes a real `c`. `copy!` and `fill!` default to
+`Streaming`, whose method holds only the loop with non-temporal stores, for
+arrays of `DEFAULT_STREAMING_BYTES` and more; every shorter call runs the
+`Vectorized` loop of `loop_algorithm`, a separate method, which this function
+returns. `streaming_code` returns the other.
 """
 function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     IB = InnerBLAS
@@ -39,8 +43,9 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "axpy!" && return (IB.axpy_kernel!, (alg(x, x), lay, T, V, V, Int))
     kernel == "axpby!" && return (IB.axpby_kernel!, (alg(x, x), lay, T, V, T, V, Int))
     kernel == "scal!" && return (IB.scal_kernel!, (alg(x), lay, T, V, Int))
-    kernel == "fill!" && return (IB.fill_kernel!, (alg(x), lay, T, V, Int))
-    kernel == "copy!" && return (IB.copy_kernel!, (alg(x, x), lay, V, V, Int))
+    loop(args...) = typeof(IB.loop_algorithm(IB.default_algorithm(f, args...)))
+    kernel == "fill!" && return (IB.fill_kernel!, (loop(x), lay, T, V, Int))
+    kernel == "copy!" && return (IB.copy_kernel!, (loop(x, x), lay, V, V, Int))
     kernel == "swap!" && return (IB.swap_kernel!, (alg(x, x), lay, V, V, Int))
     kernel == "rot!" && return (IB.rot_kernel!, (alg(x, x), lay, real(T), T, V, V, Int))
     if kernel == "gemv!"
@@ -49,6 +54,25 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
                 (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int))
     end
     error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
+end
+
+"""
+    streaming_code(kernel, T) -> (f, argtypes) or nothing
+
+For `copy!` and `fill!`, the method of their default `Streaming` algorithm,
+which holds the loop with non-temporal stores; `nothing` for other kernels.
+"""
+function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
+    IB = InnerBLAS
+    V = Vector{T}
+    x = zeros(T, 1)
+    kernel == "fill!" &&
+        return (IB.fill_kernel!, (typeof(IB.default_algorithm(IB.fill!, x)), IB.UnitStride,
+                                  T, V, Int))
+    kernel == "copy!" &&
+        return (IB.copy_kernel!, (typeof(IB.default_algorithm(IB.copy!, x, x)),
+                                  IB.UnitStride, V, V, Int))
+    return nothing
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
@@ -140,14 +164,22 @@ function main(args)
     haskey(ELTYPES, tname) ||
         error("unknown element type $tname; known: " *
               "$(join(sort!(collect(keys(ELTYPES))), ", "))")
-    f, argtypes = kernel_code(kernel, ELTYPES[tname])
-    loops = inspect_code(f, argtypes; name="$(kernel)_$(tname)")
-    println("$(nameof(f))($(join(argtypes, ", "))): $(length(loops)) innermost loop(s)")
-    for l in loops
-        println("  lines $(l.lines): $(l.instructions) instructions, ",
-                "$(l.vector_fma) vector FMA, $(l.vector_load) vector loads, ",
-                "$(l.vector_store) vector stores, $(l.stream_store) non-temporal stores, ",
-                "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point")
+    T = ELTYPES[tname]
+    codes = [("$(kernel)_$(tname)", kernel_code(kernel, T))]
+    streamed = streaming_code(kernel, T)
+    streamed === nothing || push!(codes, ("$(kernel)_$(tname)_streaming", streamed))
+    loops = []
+    for (name, (f, argtypes)) in codes
+        found = inspect_code(f, argtypes; name)
+        println("$(nameof(f))($(join(argtypes, ", "))): $(length(found)) innermost loop(s)")
+        for l in found
+            println("  lines $(l.lines): $(l.instructions) instructions, ",
+                    "$(l.vector_fma) vector FMA, $(l.vector_load) vector loads, ",
+                    "$(l.vector_store) vector stores, ",
+                    "$(l.stream_store) non-temporal stores, ",
+                    "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point")
+        end
+        append!(loops, found)
     end
     return loops
 end

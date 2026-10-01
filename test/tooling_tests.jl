@@ -99,7 +99,14 @@ end
     for kernel in KERNELS, T in (Float32, ComplexF64)
         f, argtypes = kernel_code(kernel, T)
         @test hasmethod(f, Tuple{argtypes...})
+        streamed = streaming_code(kernel, T)
+        @test (streamed === nothing) == !(kernel in ("copy!", "fill!"))
+        streamed === nothing || @test hasmethod(streamed[1], Tuple{streamed[2]...})
     end
+    # copy! and fill! of every length below the streaming threshold run the
+    # Vectorized loop, which kernel_code returns.
+    @test kernel_code("copy!", Float64)[2][1] <: InnerBLAS.Vectorized
+    @test streaming_code("copy!", Float64)[2][1] <: InnerBLAS.Streaming
 
     mktempdir() do outdir
         f, argtypes = kernel_code("dotc", Float64)
