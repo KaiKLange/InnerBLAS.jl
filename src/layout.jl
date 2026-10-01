@@ -73,12 +73,18 @@ component of `A` is aligned. A reinterpretation of bytes at an odd offset is
 strided without this alignment. The vector loads and stores of the unit-stride
 paths declare this alignment to the compiler, and the unordered loads of
 `Strided` lanes (`gather_vec`) require it, so an array without it takes the
-generic layout. An `Array` or a view of one is always aligned. The address is
-that of the first index in every dimension, which exists also for an empty
-array; it is compared, not read.
+generic layout. An `Array` or a view of one is always aligned, because Julia
+allocates arrays at addresses aligned to at least 16 bytes and the elements of
+the view are elements of the array; for these the test is decided by the type
+(`aligned_by_type`), which spares the entry point of a level 1 call computing
+the address. Otherwise the address is that of the first index in every
+dimension, which exists also for an empty array; it is compared, not read.
 """
 components_aligned(A::StridedArray{T}) where {T} =
-    UInt(first_address(A)) % UInt(sizeof(real(T))) == 0
+    aligned_by_type(A) || UInt(first_address(A)) % UInt(sizeof(real(T))) == 0
+aligned_by_type(::Array) = true
+aligned_by_type(::SubArray{T,N,<:Array}) where {T,N} = true
+aligned_by_type(::AbstractArray) = false
 
 # `pointer(x, 1)` for a vector: for a view with a step range, the address of
 # `unsafe_convert` goes through the view's linear indices, whose length
