@@ -266,6 +266,64 @@ end
     @test IB.rotg(big(3.0), big(4.0)) == (big(3) / 5, big(4) / 5, 5)
 end
 
+@testitem "rotg: each output within a relative bound of its exact value" setup = [
+    TestUtils,
+] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(116)
+    worst = WorstRatios()
+    # The exact outputs in BigFloat: the forms of drotg for real inputs, with
+    # r carrying the sign of the input of larger magnitude, and of zrotg for
+    # complex inputs, with c = |f|/h, s = conj(g) f/(|f| h) and r = f h/|f|
+    # for h = sqrt(|f|² + |g|²).
+    function exact(a::Real, b::Real)
+        a, b = big(a), big(b)
+        iszero(b) && return (big(1), big(0), a)
+        iszero(a) && return (big(0), big(1), b)
+        r = (abs(a) > abs(b) ? sign(a) : sign(b)) * hypot(a, b)
+        return (a / r, b / r, r)
+    end
+    function exact(f::Complex, g::Complex)
+        f, g = big(f), big(g)
+        iszero(g) && return (big(1), zero(g), f)
+        iszero(f) && return (big(0), conj(g) / abs(g), complex(abs(g)))
+        h = sqrt(abs2(f) + abs2(g))
+        return (abs(f) / h, conj(g) * f / (abs(f) * h), f * h / abs(f))
+    end
+    # A relative error of each output, the modulus for a complex one, with an
+    # allowance of a few units of the smallest subnormal for the outputs that
+    # underflow. The real outputs have at most about 5 roundings and the
+    # complex ones at most about 16.
+    function ratio(computed, e, k, R)
+        u = big(eps(R)) / 2
+        η = big(nextfloat(zero(R)))
+        return Float64(abs(big(computed) - e) / (k * u * abs(e) + 4η))
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        R = real(T)
+        k = T <: Complex ? 17 : 6
+        rtmin = sqrt(floatmin(R))
+        # Pairs whose ratio of magnitudes lies below rtmin and below u, both
+        # ways, near the limits of the range, and subnormal ones.
+        scales = R[1, 2.0^-20, 2.0^20, floatmax(R) / 8, floatmin(R) * 8, rtmin / 4,
+                   4 * rtmin, sqrt(floatmax(R)), eps(R) / 8, nextfloat(zero(R)) * 2^10]
+        part(scale) = rand(rng, (-1, 1)) * scale * (1 + rand(rng, R))
+        draw(scale) = T <: Complex ? complex(part(scale), part(scale)) : part(scale)
+        for _ in 1:20, sa in [scales; zero(R)], sb in scales
+            a = iszero(sa) ? zero(T) : draw(sa)
+            b = draw(sb)
+            c, s, r = IB.rotg(a, b)
+            ec, es, er = exact(a, b)
+            @test record!(worst, (T, :c), ratio(c, ec, k, R)) <= 1
+            @test record!(worst, (T, :s), ratio(s, es, k, R)) <= 1
+            @test record!(worst, (T, :r), ratio(r, er, k, R)) <= 1
+        end
+    end
+    report(worst, "rotg outputs")
+end
+
 @testitem "rotg: comparison with the library, errors and allocation" setup = [
     TestUtils, RotgChecks,
 ] begin
