@@ -263,3 +263,19 @@ end
     @test sqrt(big(2)) * 34 <= μ <= sqrt(big(2)) * 34 * (1 + 1e-14)
     @test_throws ArgumentError IB.underflow_weight(IB.gemv!, alg, Float64, 1im, 3, 5)
 end
+
+@testitem "gemv!: beta == 0 stores a real result in a complex y as a conversion" begin
+    const IB = InnerBLAS
+    # Real α, A and x with a complex y: the imaginary parts receive no
+    # product and are +0.0, and the real parts are those of a real y, including
+    # the sign of a zero product, so the result is the conversion of the real
+    # result.
+    A0 = [1.0 -1.0; 0.0 0.0; -2.0 0.5; 0.0 -0.0]
+    for trans in ('N', 'T', 'C'), x in ([3.0, 3.0], [-0.0, 0.0], [1.0, -2.0])
+        A = trans == 'N' ? A0 : collect(transpose(A0))
+        r = IB.gemv!(trans, 2.0, A, x, 0.0, fill(NaN, 4))
+        y = IB.gemv!(trans, 2.0, A, x, 0.0, fill(complex(NaN, NaN), 4))
+        @test isequal(y, ComplexF64.(r))
+        @test !any(v -> signbit(imag(v)), y)
+    end
+end

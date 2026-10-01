@@ -13,7 +13,10 @@
 # `yr = fma(αr, sr, fma(-αi, si, tr))` and `yi = fma(αr, si, fma(αi, sr, ti))`;
 # with a real `α` or `β` the products with its imaginary part are omitted. With
 # `β == 0` the store adds `-0.0` in place of `β*y[i]`, which is exact, and does
-# not read `y[i]`. The element of `op(A)` is conjugated for `ConjTrans()`.
+# not read `y[i]`. When `α` and the accumulator are real and `y` is complex, no
+# product reaches the imaginary part, which is then set to `+0.0`, as the
+# conversion of the real result to the complex type gives. The element of
+# `op(A)` is conjugated for `ConjTrans()`.
 #
 # Rounding depth, with k the number of columns of op(A): for k >= 1, the
 # product terms have depth `k + 1` for a real type and `2k + 2` for a complex
@@ -29,7 +32,7 @@ function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::Abstra
                       x::AbstractVector, β::Number, y::AbstractVector, m::Int, n::Int)
     S = accumulator_type(eltype(A), eltype(x), eltype(y))
     R = real(S)
-    negzero = -zero(typeof(scale(β, zero(eltype(y)))))
+    negzero = beta_zero_term(α, S, typeof(scale(β, zero(eltype(y)))))
     @inbounds for i in 1:m
         s = zero(S)
         for j in 1:n
@@ -41,6 +44,14 @@ function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::Abstra
     end
     return y
 end
+
+# The term added in place of `β*y[i]` when `β == 0`, of type `Ty`: `-0.0`
+# in every component that receives a product, so that the sum is the product
+# itself, including the sign of a zero, and `+0.0` in the imaginary part of a
+# complex `Ty` when `α` and the accumulator type `S` are real.
+beta_zero_term(α::Number, ::Type{S}, ::Type{Ty}) where {S,Ty} = -zero(Ty)
+beta_zero_term(α::Real, ::Type{S}, ::Type{Ty}) where {S<:Real,Ty<:Complex} =
+    Ty(-zero(real(Ty)), zero(real(Ty)))
 
 function rounding_depth(::typeof(gemv!), ::Reference, ::Type{T}, m::Integer,
                         k::Integer) where {T<:Number}
