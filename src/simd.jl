@@ -242,15 +242,19 @@ complex vector, loaded one element at a time.
     im = Vec{W,R}(ntuple(k -> @inbounds(R(imag(x[i + k - 1]))), Val(W)))
     return (re, im)
 end
-@inline function gather_split(::Type{Vec{W,R}}, x::Strided{Complex{R}},
-                              i::Integer) where {W,R}
-    q = Ptr{R}(pointer(x, i))
-    step = x.s * sizeof(Complex{R})
-    qi = q + sizeof(R)
-    re = Vec{W,R}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(W)))
-    im = Vec{W,R}(ntuple(k -> unsafe_load(qi + (k - 1) * step, :unordered), Val(W)))
-    return (re, im)
+# Element `i` of a `Strided` complex vector as a vector of its two components,
+# and the store of such a vector.
+@inline element_load(x::Strided{Complex{R}}, i::Integer) where {R} =
+    vload(Vec{2,R}, Ptr{R}(pointer(x, i)))
+@inline function element_store!(x::Strided{Complex{R}}, i::Integer, v::Vec{2,R}) where {R}
+    vstore(v, Ptr{R}(pointer(x, i)))
+    return nothing
 end
+
+# A `Strided` complex vector: its elements as vectors of their two components
+# (`gather_raw`), split as on unit-stride storage.
+@inline gather_split(::Type{Vec{W,R}}, x::Strided{Complex{R}}, i::Integer) where {W,R} =
+    deinterleave(gather_raw(Val(W), x, i))
 
 # Vector access by layout: unit-stride arrays by vector loads and stores, other
 # arrays by loads of one element at a time, which give the same lanes. Only
@@ -482,14 +486,25 @@ end
     gather_vec(Vec{w,T}, x, i)
 @inline gather_raw(::Val{w}, x::VecLike{Complex{R}}, i::Integer) where {w,R} =
     interleave(gather_split(Vec{w,R}, x, i)...)
-# The components of a `Strided` complex vector in storage order, one unordered
-# load each, as in `gather_vec`.
+# The components of a `Strided` complex vector in storage order: one vector load
+# of the two components of each element, concatenated by a tree of shuffles.
+# One load per component and its assembly lane by lane took about three times
+# as many shuffles; a 2-lane load per element also forms no gather.
 @inline function gather_raw(::Val{w}, x::Strided{Complex{R}}, i::Integer) where {w,R}
     q = Ptr{R}(pointer(x, i))
     step = x.s * sizeof(Complex{R})
-    lane(j) = q + ((j - 1) >> 1) * step + ((j - 1) & 1) * sizeof(R)
-    return Vec{2w,R}(ntuple(j -> unsafe_load(lane(j), :unordered), Val(2w)))
+    return concat_tree(ntuple(k -> vload(Vec{2,R}, q + (k - 1) * step), Val(w)))
 end
+
+# The lanes of the vectors in `vs`, in order, by a balanced tree of shuffles.
+@inline concat_tree(vs::Tuple{Vec}) = vs[1]
+@inline function concat_tree(vs::Tuple{Vararg{Vec{M,R}}}) where {M,R}
+    h = length(vs) ÷ 2
+    return concat2(concat_tree(ntuple(k -> vs[k], Val(h))),
+                   concat_tree(ntuple(k -> vs[h + k], Val(length(vs) - h))))
+end
+@generated concat2(a::Vec{M,R}, b::Vec{M,R}) where {M,R} =
+    :($(Expr(:meta, :inline)); shufflevector(a, b, Val($(Tuple(0:(2M - 1))))))
 
 """
     rget_partial(layout, Val(w), x, i, m) -> Vec

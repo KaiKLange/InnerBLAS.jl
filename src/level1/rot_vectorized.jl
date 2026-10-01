@@ -49,13 +49,28 @@ end
 @inline function rot_step!(lay::Layout, ::Val{w}, c::Real, s::Complex, x, y,
                            i::Int) where {w}
     if w == 1
-        rot_scalar!(c, s, x, y, i)
+        rot_element!(c, s, x, y, i)
     else
         xv = rget(lay, Val(w), x, i)
         yv = rget(lay, Val(w), y, i)
         rput!(lay, x, i, raw_axpy(s, yv, raw_scale(c, xv)))
         rput!(lay, y, i, raw_axpy(-conj(s), xv, raw_scale(c, yv)))
     end
+    return nothing
+end
+
+# One pair with a complex s: at a non-unit stride each element as a vector of
+# its two components, with the operations of the vector steps, which are the
+# reference kernel's lane by lane; this took 0.60-0.73 of the time of the
+# scalar operations on complex numbers in L1 and L2. Other arrays, and the
+# one-element tail of unit-stride arrays, take the scalar operations.
+@inline rot_element!(c::Real, s::Complex, x, y, i::Int) = rot_scalar!(c, s, x, y, i)
+@inline function rot_element!(c::Real, s::Complex, x::Strided{Complex{R}},
+                              y::Strided{Complex{R}}, i::Int) where {R}
+    xv = element_load(x, i)
+    yv = element_load(y, i)
+    element_store!(x, i, raw_axpy(s, yv, raw_scale(c, xv)))
+    element_store!(y, i, raw_axpy(-conj(s), xv, raw_scale(c, yv)))
     return nothing
 end
 

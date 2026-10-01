@@ -98,11 +98,7 @@ end
 
 @inline function swap_step!(lay::Layout, ::Val{w}, x, y, i::Int) where {w}
     if w == 1
-        @inbounds begin
-            t = x[i]
-            x[i] = y[i]
-            y[i] = t
-        end
+        swap_element!(x, y, i)
     else
         a = rget(lay, Val(w), x, i)
         b = rget(lay, Val(w), y, i)
@@ -117,6 +113,24 @@ function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int
     check_vectorized_length(:fill!, n)
     shape = element_loop(lay, alg)
     GC.@preserve x fill_loop!(shape, lay, a, address(lay, x), n)
+    return nothing
+end
+
+# One pair of elements; a complex element at a non-unit stride as one vector
+# of its two components, which took 0.67-0.85 of the time for ComplexF64.
+@inline function swap_element!(x, y, i::Int)
+    @inbounds begin
+        t = x[i]
+        x[i] = y[i]
+        y[i] = t
+    end
+    return nothing
+end
+@inline function swap_element!(x::Strided{Complex{R}}, y::Strided{Complex{R}},
+                               i::Int) where {R}
+    a = element_load(x, i)
+    element_store!(x, i, element_load(y, i))
+    element_store!(y, i, a)
     return nothing
 end
 
