@@ -29,10 +29,11 @@ have SIMD.jl implementations, used by default when all arrays have the same
 element type among `Float32`, `Float64`, `ComplexF32` and `ComplexF64`.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
-and OpenBLAS with one or several concurrent callers, checks results in higher
-precision, and writes measurement records. Its inputs are generated from
-recorded dimensions and seeds. The top of each script in `bench/` states its
-usage, and the implementation plan describes the measurements.
+against OpenBLAS, and on x86 against MKL, with one or several concurrent
+callers, checks results in higher precision, and writes measurement records.
+Its inputs are generated from recorded dimensions and seeds. The top of each
+script in `bench/` states its usage, and the implementation plan describes the
+measurements.
 
 Element types such as `BigFloat` are supported, but their arithmetic
 allocates, so the allocation-free contract covers only element types whose

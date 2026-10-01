@@ -15,9 +15,9 @@ type among the four BLAS types. `rotg` is scalar, and `gemv!` uses its
 reference implementation.
 
 The harness provides machine calibration, level 1, level 2 and composed
-suites, InnerBLAS and OpenBLAS backends, concurrent callers, measurement
-records, comparison and reporting. Cold-cache measurements, other backends,
-projection checks and the `gemm` suite remain planned. The directories,
+suites, InnerBLAS and OpenBLAS backends and on x86 an MKL backend, concurrent
+callers, measurement records, comparison and reporting. Cold-cache
+measurements, the other backends of section 2.1, projection checks and the `gemm` suite remain planned. The directories,
 interfaces and checks below describe the requirements of each stage.
 Benchmark inputs are generated from dimensions and seeds recorded with each
 run.
@@ -28,8 +28,10 @@ its calibration record. The first, at commit 593357e, was made before the
 threshold in 17 of its 19 passes, and lacks the second InnerBLAS pass of the
 complex level 1 suite. The second, at commit 36e3599, has drift above the
 threshold in 3 of its 12 passes. Both precede the current kernels of `nrm2`,
-`iamax` and the complex `asum`, and the calibration of five access patterns:
-their calibrations measure a sum, a copy and a triad. The completion criteria
+`iamax` and the complex `asum`, the streamed `copy!` and `fill!`, the complex
+updates on interleaved vectors, the entry points that build their error
+messages out of line, and the calibration of five access patterns: their
+calibrations measure a sum, a copy and a triad. The completion criteria
 that cite records, those of stage 0 and the performance criteria of stages 1 and
 2, have not been assessed, while the kernels, tests and harness of stages 0 to 2
 exist as described above. Stages 3 and later have not begun.
@@ -648,7 +650,9 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
   Each kernel comes with two functions, kept next to its implementation:
   `rounding_depth(kernel, alg, T, dims...)` returns `D`, including the store,
   for element type `T`, counted over real operations for a complex `T`; and
-  `underflow_weight(kernel, alg, T, α, dims...)` returns `μ`. `K` depends only
+  `underflow_weight(kernel, alg, T, scalars..., dims...)` returns `μ`, with
+  the scalars of the kernel: `α` for `axpy!`, `scal!` and `gemv!`, `α` and
+  `β` for `axpby!`, `c` and `s` for `rot!`, none for the reductions. `K` depends only
   on `T`, `α` and `β` (below), so the test utilities compute it. The tests
   take `D` and `μ` from these functions, and the harness writes `D` into every
   row (section 1.5). The tests report the largest ratio of error to bound: a
@@ -866,17 +870,23 @@ the harness can measure, and fixes the interfaces that later kernels share.
   `Float32` data is rounded to `Float32` once, at entry. The `alpha == 0` quick
   path tests the converted value. A complex scalar with a nonzero imaginary
   part for a real `T`, and a complex `T` with a real output, raise an
-  `ArgumentError`. Arrays with different element types take the generic path
+  `ArgumentError`, as do an output that cannot hold values of `T` (an integer
+  output for floating-point data; floating-point formats only round into each
+  other) and an array whose element type is not concrete, such as
+  `Vector{Number}`. Arrays with different element types take the generic path
   and accumulate in the promoted type; the result is converted to the output's
   element type when it is stored.
 - **Stride selection.** An array's type does not always show its stride:
   `view(x, 1:1:n)` and `view(x, 1:2:n)` have the same type and strides 1 and 2.
   Each entry point therefore checks strides once, at run time, and then
   dispatches on the result, a layout tag: `UnitStride` for a `StridedArray`
-  whose element type is one of the four BLAS types and whose first stride is
-  1 (a matrix may have any column stride); `NonUnitStride` for any other such
-  `StridedArray`, including negative strides; and `GenericLayout` for every
-  other array, including other element types such as `BigFloat` and the
+  whose element type is one of the four BLAS types, whose first element lies
+  at a multiple of the size of its real components (`components_aligned`), and
+  whose first stride is 1 (a matrix may have any column stride);
+  `NonUnitStride` for any other such `StridedArray`, including negative
+  strides; and `GenericLayout` for every other array, including a strided
+  array whose components are not aligned, such as a reinterpretation of bytes
+  at an odd offset, including other element types such as `BigFloat` and the
   `transpose` of a vector. Arguments with different element types take the
   generic path. Julia has no trait for arrays that implement `strides` and
   `pointer`, so `StridedArray`, Base's union of dense arrays and their strided
