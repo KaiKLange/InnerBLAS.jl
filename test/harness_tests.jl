@@ -185,6 +185,14 @@ end
     @test Harness.counts(Harness.Case(Harness.IamaxKernel(), Float64, 0, 10)).flops == 0
     @test Harness.counts(Harness.Case(Harness.IamaxKernel(), ComplexF32, 0, 10)).flops == 10
     @test Harness.counts(Harness.Case(Harness.AsumKernel(), ComplexF32, 0, 10)).flops == 20
+    # Complex data with real or complex scalars, counted as for scal! and rot!.
+    flops(k, T; kw...) = Harness.counts(Harness.Case(k, T, 0, 10; kw...)).flops
+    @test flops(Harness.AxpyKernel(), ComplexF64; alpha=2.0) == 40
+    @test flops(Harness.AxpyKernel(), ComplexF64; alpha=2.0 + 1im) == 80
+    @test flops(Harness.AxpyKernel(), Float64; alpha=2.0) == 20
+    @test flops(Harness.AxpbyKernel(), ComplexF64; alpha=2.0, beta=0.5) == 60
+    @test flops(Harness.AxpbyKernel(), ComplexF64; alpha=2.0im, beta=0.5) == 100
+    @test flops(Harness.AxpbyKernel(), ComplexF64; alpha=2.0im, beta=0.5im) == 140
     ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
     @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)

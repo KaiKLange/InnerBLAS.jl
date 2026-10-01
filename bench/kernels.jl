@@ -362,11 +362,18 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
                 footprint=2span(n), kind="sum", terms=n)
     elseif k isa AxpyKernel
         bytes = 3n * s
-        return (; flops=(cx ? 8 : 2) * n, bytes, modeled_bytes=bytes * waste,
+        # A complex α costs a complex multiply-add (8 flops) per element, a
+        # real one two real multiply-adds (4), as for scal! and rot!.
+        flops = (cx ? (c.alpha isa Complex ? 8 : 4) : 2) * n
+        return (; flops, bytes, modeled_bytes=bytes * waste,
                 footprint=2span(n), kind="update", terms=2n)
     elseif k isa AxpbyKernel
         bytes = (iszero(c.beta) ? 2 : 3) * n * s
-        return (; flops=(cx ? 14 : 3) * n, bytes, modeled_bytes=bytes * waste,
+        # Per complex element: 6 flops for a product with a complex scalar, 2
+        # with a real one, and 2 for the sum.
+        scaling(a) = a isa Complex ? 6 : 2
+        flops = (cx ? scaling(c.alpha) + scaling(c.beta) + 2 : 3) * n
+        return (; flops, bytes, modeled_bytes=bytes * waste,
                 footprint=2span(n), kind=iszero(c.beta) ? "copy" : "update", terms=3n)
     elseif k isa ScalKernel
         bytes = 2n * s
