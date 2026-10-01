@@ -259,7 +259,8 @@ function cache_levels()
             kind in ("Data", "Unified") || continue
             level = parse(Int, strip(read(joinpath(dir, "level"), String)))
             bytes = parse_size(strip(read(joinpath(dir, "size"), String)))
-            shared = cores_in_cpu_list(strip(read(joinpath(dir, "shared_cpu_list"), String)))
+            list = strip(read(joinpath(dir, "shared_cpu_list"), String))
+            shared = cores_in_cpu_list(list)
             push!(levels, Dict{String,Any}("name" => "L$level", "bytes" => bytes,
                                            "shared_by" => shared))
         end
@@ -320,7 +321,8 @@ The number of distinct cores among the logical CPUs of the Linux CPU list
 `s`, from `cpuN/topology/core_id` and `physical_package_id` under `root`. A
 CPU without topology files counts as a core of its own.
 """
-function cores_in_cpu_list(s::AbstractString; root::AbstractString="/sys/devices/system/cpu")
+function cores_in_cpu_list(s::AbstractString;
+                           root::AbstractString="/sys/devices/system/cpu")
     keys = map(cpu_list(s)) do c
         dir = joinpath(root, "cpu$c", "topology")
         files = (joinpath(dir, "physical_package_id"), joinpath(dir, "core_id"))

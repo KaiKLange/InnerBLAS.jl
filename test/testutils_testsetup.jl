@@ -93,10 +93,10 @@ smallest_subnormal(::Type{T}) where {T} = nextfloat(zero(real(T)))
     reference_type(T) -> Type
 
 The type in which exact results and bounds for data of type `T` are computed:
-`Float64` for `Float16` and `Float32`, `BigFloat` for `Float64`, and the
-complex type of the corresponding real type for complex `T`. Its error is negligible beside the
-bounds being tested, and its exponent range does not overflow for the products
-of the tests.
+`Float64` for `Float16` and `Float32`, `BigFloat` for `Float64`, and the complex
+type of the corresponding real type for complex `T`. Its error is negligible
+beside the bounds being tested, and its exponent range does not overflow for the
+products of the tests.
 """
 reference_type(::Type{Float16}) = Float64
 reference_type(::Type{Float32}) = Float64
