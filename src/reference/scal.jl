@@ -26,7 +26,7 @@ end
 function underflow_weight(::typeof(scal!), ::Reference, ::Type{T}, α::Number,
                           n::Integer) where {T<:Number}
     check_dims(n)
-    T <: Complex || return 1
     αT = convert_scalar(:scal!, :α, T, α)
+    T <: Complex || return 1
     return mul_up(SQRT2_UP, αT isa Real ? 1.0 : 2.0)
 end

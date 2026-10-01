@@ -16,16 +16,18 @@ roundoff, `S` is the absolute-term scale, `K` accounts for complex arithmetic,
 The benchmark harness records the depth with every case. Each kernel defines
 its methods next to its implementation; the dimensions are those in the
 kernel's docstring, for example
-`rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`.
+`rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`. A dimension
+that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`.
 """
 function rounding_depth end
 
 """
-    underflow_weight(kernel, alg::Algorithm, T::Type, [α, [β,]] dims...) -> Real
+    underflow_weight(kernel, alg::Algorithm, T::Type, scalars..., dims...) -> Real
 
 The weight `μ` of the underflow term of `kernel` computed with `alg` in the
-compute type `T`, for a kernel with the scalar `α` if it takes one, and `β`
-for `axpby!`, whose weight depends on both: the sum,
+compute type `T`, for the scalars of the kernel in the order of its arguments
+(`α` of `axpy!`, `scal!` and `gemv!`, `α` and `β` of `axpby!`, `c` and `s` of
+`rot!`, none for the others): the sum,
 over the product, scaling, division and FMA roundings on a path to one output
 element, of the product of the absolute values of the scalars applied after
 that rounding (theory, proposition on underflow). Additions contribute
@@ -35,7 +37,8 @@ weights of the two real components are added separately and multiplied by
 to the bound, where `η` is the smallest positive subnormal number; for a real
 product that applies `α` after the accumulation, `μ = |α| k + 2`.
 
-The scalars are converted as the kernel converts them. A weight that is not
+The scalars are converted as the kernel converts them, and a scalar that the
+kernel rejects raises the kernel's `ArgumentError`. A weight that is not
 an integer is returned as a `Float64` upper bound: each operation is rounded
 to nearest and then increased by one unit in the last place.
 """
@@ -51,11 +54,21 @@ add_up(a::Float64, b::Float64) = nextfloat(a + b)
 # An upper bound of √2.
 const SQRT2_UP = up(sqrt(2.0))
 
-# Raise an ArgumentError for a negative dimension.
+"""
+    MAX_DEPTH_DIM = typemax(Int) ÷ 4
+
+The largest dimension that `rounding_depth` and `underflow_weight` accept.
+The depths are at most a few times a dimension plus a small constant, so
+below this bound they fit in `Int`. Only a lazy vector is longer, and at such
+lengths `D u >= 1` for every IEEE type, so the bound `γ(D)` does not exist.
+"""
+const MAX_DEPTH_DIM = typemax(Int) ÷ 4
+
+# Raise an ArgumentError for a negative dimension or one above MAX_DEPTH_DIM.
 function check_dims(dims::Integer...)
-    all(>=(0), dims) || throw_dims(dims)
+    all(d -> 0 <= d <= MAX_DEPTH_DIM, dims) || throw_dims(dims)
     return nothing
 end
 
 @noinline throw_dims(dims) =
-    throw(ArgumentError("dimensions must be nonnegative, got $dims"))
+    throw(ArgumentError("dimensions must be between 0 and $MAX_DEPTH_DIM, got $dims"))

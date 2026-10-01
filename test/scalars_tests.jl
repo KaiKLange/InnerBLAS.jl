@@ -253,3 +253,35 @@ end
     @test_throws ArgumentError IB.check_result_type(:k, Float64, zeros(Int, 1))
     @test_throws ArgumentError IB.check_result_type(:k, ComplexF64, zeros(1))
 end
+
+@testitem "rounding_depth and underflow_weight check their arguments" begin
+    const IB = InnerBLAS
+    R = IB.Reference()
+    N = IB.MAX_DEPTH_DIM
+    # Up to MAX_DEPTH_DIM every depth fits in Int; above it, and for negative
+    # dimensions, an ArgumentError.
+    for T in (Float64, ComplexF64), alg in (R, IB.Vectorized{8,4}())
+        for f in (IB.dotc, IB.asum, IB.nrm2)
+            @test IB.rounding_depth(f, alg, T, N) > 0
+            @test IB.underflow_weight(f, alg, T, N) >= 0
+            @test_throws ArgumentError IB.rounding_depth(f, alg, T, N + 1)
+            @test_throws ArgumentError IB.rounding_depth(f, alg, T, -1)
+        end
+    end
+    for T in (Float64, ComplexF64)
+        @test IB.rounding_depth(IB.gemv!, R, T, 3, N) > 0
+        @test IB.underflow_weight(IB.gemv!, R, T, 1.0, 3, N) > 0
+        @test_throws ArgumentError IB.rounding_depth(IB.gemv!, R, T, 3, N + 1)
+        @test_throws ArgumentError IB.underflow_weight(IB.gemv!, R, T, 1.0, N + 1, 3)
+    end
+    # The scalars are checked as the kernels check them.
+    @test_throws ArgumentError IB.underflow_weight(IB.axpy!, R, Float64, 1im, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.scal!, R, Float64, 1im, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.axpby!, R, Float64, 1im, 1.0, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.axpby!, R, Float64, 1.0, 1im, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.rot!, R, Float64, 0.6, 0.8im, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.rot!, R, Float64, 0.6im, 0.8, 3)
+    @test_throws ArgumentError IB.underflow_weight(IB.rot!, R, ComplexF64, 0.6im, 0.8, 3)
+    @test IB.underflow_weight(IB.axpy!, R, Float64, 2.0 + 0im, 3) == 1
+    @test IB.underflow_weight(IB.rot!, R, ComplexF64, 0.6, 0.8im, 3) > 0
+end

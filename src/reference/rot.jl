@@ -48,8 +48,9 @@ end
 function underflow_weight(::typeof(rot!), ::Reference, ::Type{T}, c::Number, s::Number,
                           n::Integer) where {T<:Number}
     check_dims(n)
-    T <: Complex || return 2
+    convert_cosine(:rot!, T, c)
     sT = convert_scalar(:rot!, :s, T, s)
+    T <: Complex || return 2
     return mul_up(SQRT2_UP, sT isa Real ? 2.0 : 3.0)
 end
 

@@ -41,9 +41,9 @@ end
 function underflow_weight(::typeof(axpby!), ::Reference, ::Type{T}, α::Number, β::Number,
                           n::Integer) where {T<:Number}
     check_dims(n)
-    T <: Complex || return 2
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
+    T <: Complex || return 2
     roundings = (αT isa Real ? 1.0 : 2.0) + (βT isa Real ? 1.0 : 2.0)
     return mul_up(SQRT2_UP, roundings)
 end
