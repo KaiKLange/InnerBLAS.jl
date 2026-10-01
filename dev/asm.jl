@@ -38,7 +38,9 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.vdot, (params(alg(x, x))..., lay, flag, V, V, Int))
     kernel == "dotu" && return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, V, V, Int))
     kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, V, Int))
-    kernel == "iamax" && return (IB.viamax, (params(alg(x))..., lay, V, Int, Int))
+    # iamax runs `viamax_search` from `iamax_search_length` on, and `viamax`
+    # with U = 1 below it.
+    kernel == "iamax" && return (IB.viamax_search, (params(alg(x))..., lay, V, Int, Int))
     kernel == "nrm2" && return (IB.vnrm2, (params(alg(x))..., lay, V, Int))
     kernel == "axpy!" && return (IB.axpy_kernel!, (alg(x, x), lay, T, V, V, Int))
     kernel == "axpby!" && return (IB.axpby_kernel!, (alg(x, x), lay, T, V, T, V, Int))

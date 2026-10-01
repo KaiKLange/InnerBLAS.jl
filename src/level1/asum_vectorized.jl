@@ -43,6 +43,30 @@
 # the reference kernel's for every `W` and `U`; `W` and `U` change only the
 # speed. A vector shorter than one iteration of `U W` elements takes the loop
 # over single elements, the fastest for such lengths.
+#
+# From `iamax_search_length(T)` elements on, a second loop takes its place
+# (`viamax_search`), with one vector `m` of lane-wise largest keys and one
+# vector `t` of iteration offsets. Each iteration reduces its `U` vectors of
+# keys lane by lane by a tree of maxima, and a lane takes the result and the
+# offset of the iteration from `lo` only if it is larger than `m`. After the
+# loop, the largest key `M` and the smallest offset among the lanes holding
+# it give an iteration in which `M` occurs, and before which it does not, and
+# the result is the first element from the start of that iteration whose key
+# equals `M`, found by a scan of at most `U` vectors. The remaining vectors are
+# iterations of one vector, the last of which ends at `n` and can overlap. For
+# 32-bit parts the maxima are taken over the bit patterns of the keys as
+# unsigned integers: keys are nonnegative or NaN, and the unsigned order of the
+# patterns is the order of the values, with every NaN above `+Inf`, so `M` is
+# a NaN pattern exactly when a key is; with flush-to-zero of subnormal inputs,
+# under which the comparisons of the scan treat subnormal keys as zero, a `M`
+# below `floatmin` starts the scan at `lo`. For 64-bit parts, for which NEON
+# has no integer maximum, the maxima are `a > b ? a : b` on the keys and a
+# vector of sums of the keys detects NaN. Complex keys of a unit-stride array
+# take the real and imaginary parts from the two halves of the loaded
+# components by in-lane shuffles, which puts the elements of a vector in
+# another lane order; the maximum and the iteration offset do not depend on
+# it, and the scan reads the keys in element order. The result equals the
+# reference kernel's, as for the loop above.
 
 # The defaults follow the rule of `dot`: the accumulators and the operands of
 # one iteration take at most 384 bytes. `asum` holds one accumulator and one
@@ -55,12 +79,32 @@
 # maxima, one of vector offsets and its operands, and one vector of sums of keys:
 # 256 bytes with one accumulator for a real type and 320 for a complex type,
 # whose keys need the real and imaginary parts; two accumulators would take
-# 448 and 576 bytes (`U = 1`).
+# 448 and 576 bytes. The search loop holds one vector of maxima, one of
+# offsets and the `U` vectors of keys of an iteration, so `U = 4` for a real
+# and `U = 2` for a complex type, whose keys need both parts, take at most
+# 384 bytes. The loop over vectors with its own accumulators runs with
+# `U = 1` below `iamax_search_length`, whatever the `U` of the algorithm.
+# On a Xeon W-2145 the search loop took 0.40 of the time of the loop over
+# vectors for real types in L1 and L2 with unsigned maxima, 0.52 with
+# floating-point maxima, and 0.78-0.84 for complex types; with AVX2 code the
+# floating-point maxima took 0.62 for Float64 and the unsigned ones 0.89.
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}()
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),1}()
+    Vectorized{default_width(T),T <: Complex ? 2 : 4}()
+
+"""
+    iamax_search_length(T) -> Int
+
+The length from which the vectorized `iamax` uses its search loop: 256 for
+`Float32`, 512 for `Float64` and `ComplexF32`, and 1024 for `ComplexF64`.
+Below it the loop over vectors is faster: on a Xeon W-2145 the search loop
+took 1.2 to 1.6 times as long at 32 to 128 elements, and from these lengths on
+it took at most the time of the loop over vectors, aligned and offset.
+"""
+iamax_search_length(::Type{T}) where {T} =
+    T === Float32 ? 256 : T === ComplexF64 ? 1024 : 512
 
 function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
@@ -120,10 +164,16 @@ function iamax_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                       n::Int) where {W,U,T}
     check_vectorized(:iamax, x)
     check_vectorized_length(:iamax, n)
+    if n < iamax_search_length(T)
+        chunk = iamax_chunk(Val(W), Val(1), real(T))
+        lay isa NonUnitStride &&
+            return GC.@preserve x viamax(Val(W), Val(1), lay, Strided(x), n, chunk)
+        return viamax(Val(W), Val(1), lay, x, n, chunk)
+    end
     chunk = iamax_chunk(Val(W), Val(U), real(T))
     lay isa NonUnitStride &&
-        return GC.@preserve x viamax(Val(W), Val(U), lay, Strided(x), n, chunk)
-    return viamax(Val(W), Val(U), lay, x, n, chunk)
+        return GC.@preserve x viamax_search(Val(W), Val(U), lay, Strided(x), n, chunk)
+    return viamax_search(Val(W), Val(U), lay, x, n, chunk)
 end
 
 """
@@ -260,4 +310,147 @@ end
                             j::Int) where {W,R}
     re, im = sget(lay, Vec{W,R}, x, j)
     return abs(re) + abs(im)
+end
+
+# The search loop: chunks as in `viamax`; the elements after the last full
+# iteration are iterations of one vector, and fewer than W elements in all are
+# compared one at a time.
+function viamax_search(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
+                       chunk::Int) where {W,U,T}
+    R = real(T)
+    I = iamax_lane_type(R)
+    mode = Val(sizeof(R) == 4 ? :int : :fp)
+    step = U * W
+    best = -one(R)
+    k = 0
+    lo = 1
+    @inbounds while n - lo + 1 >= W
+        hi = lo - 1 + min(chunk, step * ((n - lo + 1) ÷ step))
+        top = n - hi < step ? n : hi
+        M, j, nan = iamax_search(mode, Val(W), Val(U), I, lay, x, lo, hi, top)
+        nan && return iamax_scan(Val(W), lay, x, lo, top, zero(R), true)
+        if M > best
+            best = M
+            k = j
+        end
+        lo = top + 1
+    end
+    @inbounds for i in lo:n
+        key = iamax_key(x[i])
+        isnan(key) && return i
+        if key > best
+            best = key
+            k = i
+        end
+    end
+    return k
+end
+
+# The largest key of x[lo:top], the first index of it, and whether a key is
+# NaN: iterations of U vectors in x[lo:hi], then of one vector up to top, the
+# last of which ends at top.
+@inline function iamax_search(mode::Val, ::Val{W}, ::Val{U}, ::Type{I}, lay::Layout,
+                              x::VecLike{T}, lo::Int, hi::Int, top::Int) where {W,U,I,T}
+    R = real(T)
+    m = search_init(mode, Val(W), R)
+    t = zero(Vec{W,I})
+    s = zero(Vec{W,R})
+    i = lo
+    @inbounds while i <= hi
+        m, t, s = search_step(mode, Val(W), Val(U), I, lay, x, i, lo, m, t, s)
+        i += U * W
+    end
+    @inbounds while i <= top
+        j = min(i, top - W + 1)
+        m, t, s = search_step(mode, Val(W), Val(1), I, lay, x, j, lo, m, t, s)
+        i = j + W
+    end
+    M = hmax(m)
+    nan = mode === Val(:int) ? M > reinterpret(unsigned_type(R), R(Inf)) : any(s != s)
+    nan && return (zero(R), 0, true)
+    tstar = hmin(SIMD.vifelse(m == typeof(m)(M), t, Vec{W,I}(typemax(I))))
+    key = mode === Val(:int) ? reinterpret(R, M) : M
+    # With flush-to-zero the comparisons of the scan treat subnormal keys as
+    # zero, while the bit patterns order them: a largest key below floatmin
+    # is searched from lo, where the scan finds the first key equal to it in
+    # that environment, as the reference kernel does.
+    start = mode === Val(:int) && key < floatmin(R) ? lo : lo + Int(tstar)
+    return (key, iamax_scan(Val(W), lay, x, start, top, key, false), false)
+end
+
+unsigned_type(::Type{Float32}) = UInt32
+unsigned_type(::Type{Float64}) = UInt64
+
+@inline search_init(::Val{:int}, ::Val{W}, ::Type{R}) where {W,R} =
+    zero(Vec{W,unsigned_type(R)})
+@inline search_init(::Val{:fp}, ::Val{W}, ::Type{R}) where {W,R} = Vec{W,R}(-one(R))
+@inline search_rep(::Val{:int}, k::Vec{W,R}) where {W,R} =
+    reinterpret(Vec{W,unsigned_type(R)}, k)
+@inline search_rep(::Val{:fp}, k::Vec) = k
+@inline search_max(a::V, b::V) where {V<:Vec} = SIMD.vifelse(a > b, a, b)
+@inline search_tree(r::Tuple{Any}) = r[1]
+@inline function search_tree(r::Tuple)
+    h = cld(length(r), 2)
+    return search_max(search_tree(ntuple(k -> r[k], Val(h))),
+                      search_tree(ntuple(k -> r[h + k], Val(length(r) - h))))
+end
+
+# One iteration of u vectors at i; s adds the keys for floating-point maxima.
+@inline function search_step(mode::Val, ::Val{W}, ::Val{u}, ::Type{I}, lay::Layout, x,
+                             i::Int, lo::Int, m, t, s) where {W,u,I}
+    keys = ntuple(@inline(v -> search_keys(Val(W), lay, x, i + (v - 1) * W)), Val(u))
+    mi = search_tree(map(@inline(k -> search_rep(mode, k)), keys))
+    gt = mi > m
+    m = SIMD.vifelse(gt, mi, m)
+    t = SIMD.vifelse(gt, Vec{W,I}((i - lo) % I), t)
+    if mode === Val(:fp)
+        s = s + tree_sum(keys)
+    end
+    return m, t, s
+end
+
+# The keys of the W elements at j, for a complex unit-stride array in the lane
+# order of in-lane shuffles of the two halves of the loaded components.
+@inline search_keys(::Val{W}, lay::Layout, x::VecLike{T}, j::Int) where {W,T} =
+    iamax_keys(Val(W), lay, x, j)
+@inline function search_keys(::Val{W}, lay::UnitStride, x::VecLike{Complex{R}},
+                             j::Int) where {W,R}
+    re, im = halves_parts(rget(lay, Val(W), x, j))
+    return abs(re) + abs(im)
+end
+
+# The real and imaginary parts of the components in v: per 16-byte block b of
+# a half, the parts of block b of the first half, then of block b of the
+# second half; the even and odd lanes when a half is shorter than a block.
+@generated function halves_parts(v::Vec{N,R}) where {N,R}
+    h = N ÷ 2
+    L = 16 ÷ sizeof(R)
+    if h < L || h % L != 0
+        re = Tuple(0:2:(N - 1))
+        im = Tuple(1:2:(N - 1))
+    else
+        order = [half + b * L + c
+                 for b in 0:(h ÷ L - 1) for half in (0, h) for c in 0:2:(L - 1)]
+        re = Tuple(order)
+        im = Tuple(order .+ 1)
+    end
+    return :((shufflevector(v, Val($re)), shufflevector(v, Val($im))))
+end
+
+# The first index j in i:top whose key is NaN (nan) or equals `target`, by
+# vectors in element order, the last of which ends at top; 0 if there is none.
+@inline function iamax_scan(::Val{W}, lay::Layout, x::VecLike{T}, i::Int, top::Int, target,
+                            nan::Bool) where {W,T}
+    R = real(T)
+    lane = Vec{W,Int}(ntuple(identity, Val(W)))
+    absent = Vec{W,Int}(W + 1)
+    tv = Vec{W,R}(target)
+    @inbounds while i <= top
+        j = min(i, top - W + 1)
+        k = iamax_keys(Val(W), lay, x, j)
+        mask = nan ? (k != k) : (k == tv)
+        any(mask) && return j - 1 + hmin(SIMD.vifelse(mask, lane, absent))
+        i = j + W
+    end
+    return 0
 end

@@ -154,12 +154,15 @@ end
     # across chunk boundaries, and the last chunk takes the remaining elements.
     @test IB.iamax_chunk(Val(16), Val(1), Float32) == 16 * ((typemax(Int32) - 32) ÷ 16)
     @test IB.iamax_chunk(Val(8), Val(1), Float64) == 8 * ((typemax(Int) - 16) ÷ 8)
-    for T in (Float32, ComplexF64), (W, U) in ((4, 1), (2, 3)), chunks in (1, 2, 5)
+    # Both loops: over vectors with accumulators, and the search loop, with
+    # unsigned maxima for 32-bit and floating-point maxima for 64-bit parts.
+    for loop in (IB.viamax, IB.viamax_search), T in (Float32, Float64, ComplexF64),
+        (W, U) in ((4, 1), (2, 3)), chunks in (1, 2, 5)
         step = U * W
         chunk = chunks * step
         for n in [step:(4 * chunk + 2 * step); random_sizes(rng, 3, 10 * chunk, 30 * chunk)]
             x = randn(rng, T, n)
-            call(x) = IB.viamax(Val(W), Val(U), IB.UnitStride(), x, n, chunk)
+            call(x) = loop(Val(W), Val(U), IB.UnitStride(), x, n, chunk)
             @test call(x) == IB.iamax(x, IB.Reference())
             # Ties at the last element of a chunk and the first of the next, in
             # either order of size, and inside the last vector.
@@ -178,6 +181,67 @@ end
             y[n] = T(NaN)
             @test call(y) == n
             n > chunk && (y[chunk + 1] = T(NaN); @test call(y) == chunk + 1)
+        end
+    end
+end
+
+@testitem "iamax: the search loop at every short size and layout" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(106)
+    # The search loop runs from iamax_search_length on; called directly it is
+    # checked at every size up to 3 U W + W + 3, including those with fewer
+    # than W elements, on every layout.
+    function search(xv, W, U)
+        n = length(xv)
+        lay = IB.layout(xv)
+        chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
+        lay isa IB.NonUnitStride ||
+            return IB.viamax_search(Val(W), Val(U), lay, xv, n, chunk)
+        return GC.@preserve xv IB.viamax_search(Val(W), Val(U), lay, IB.Strided(xv), n,
+                                                chunk)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W0 = IB.default_width(T)
+        for (W, U) in ((W0, T <: Complex ? 2 : 4), (4, 2), (2, 3), (8, 1))
+            for n in 1:(3U * W + W + 3)
+                xs = [randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n),
+                      fill(T(-0.0), n), fill(T(-3), n)]
+                y = randn(rng, T, n)
+                for p in unique(rand(rng, 1:n, min(n, 3)))
+                    y[p] = T(-100)
+                end
+                push!(xs, y)
+                y = randn(rng, T, n)
+                y[rand(rng, 1:n)] = T(Inf)
+                y[rand(rng, 1:n)] = nan_value(T)
+                push!(xs, y)
+                for x in xs
+                    ref = IB.iamax(x, IB.Reference())
+                    for (_, xv) in vector_variants(x)
+                        @test search(xv, W, U) == ref
+                    end
+                end
+            end
+        end
+    end
+    # Through the entry point, at lengths that take the search loop, with
+    # subnormal keys under flush-to-zero, which the unsigned maxima of 32-bit
+    # parts order and the comparisons of the scan treat as zero.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        n = IB.iamax_search_length(T) + 37
+        @test IB.iamax(T.(1:n)) == n && IB.iamax(T.(n:-1:1)) == 1
+        R = real(T)
+        x = T.(floatmin(R) .* rand(rng, n) ./ 4)
+        x[n ÷ 2] = T(2floatmin(R))
+        y = T.(floatmin(R) .* rand(rng, n) ./ 4)
+        old = get_zero_subnormals()
+        set_zero_subnormals(true) || continue
+        try
+            @test IB.iamax(x) == IB.iamax(x, IB.Reference())
+            @test IB.iamax(y) == IB.iamax(y, IB.Reference())
+        finally
+            set_zero_subnormals(old)
         end
     end
 end

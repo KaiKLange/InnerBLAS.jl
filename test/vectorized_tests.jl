@@ -466,8 +466,8 @@ end
     @test IB.default_algorithm(IB.asum, zeros(4)) === IB.Vectorized{8,3}()
     # A complex asum reads 32-byte vectors of elements, 64 bytes of components.
     @test IB.default_algorithm(IB.asum, zeros(ComplexF32, 4)) === IB.Vectorized{8,3}()
-    @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,1}()
-    @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,1}()
+    @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,4}()
+    @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()
     for f in (IB.fill!, IB.scal!)
         @test IB.loop_algorithm(IB.default_algorithm(f, zeros(ComplexF64, 4))) ===
@@ -559,9 +559,14 @@ end
                                                    Vector{T}, Int); name="axpy", outdir=dir)
             @test main_loop_ok(loops, :vector_fma, "axpy", dir)
             # The reductions asum and iamax: vector loads, no scalar arithmetic.
-            for (f, g, extra) in ((IB.asum, IB.vasum, ()), (IB.iamax, IB.viamax, (Int,)))
+            # iamax runs its loop over vectors with U = 1 for short vectors and
+            # its search loop with the default U for longer ones.
+            for (f, g, extra, u1) in ((IB.asum, IB.vasum, (), false),
+                                      (IB.iamax, IB.viamax, (Int,), true),
+                                      (IB.iamax, IB.viamax_search, (Int,), false))
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
-                name = string(nameof(f))
+                U = u1 ? 1 : U
+                name = string(nameof(g))
                 loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int,
                                          extra...); name, outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
