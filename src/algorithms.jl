@@ -32,18 +32,17 @@ struct Reference <: Algorithm end
 The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
 main-loop iteration. For a reduction, `U` is also the number of independent
 vector accumulators. Unit-stride arrays whose components are aligned are read
-with vector loads (`layout`). A
-reduction reads other strided and generic arrays with loads of one element at
-a time into the same vectors; an elementwise kernel, whose elements do not
-depend on each other, processes them one element per step. Every layout gives
-the same results. The sign and payload of a
-NaN result of arithmetic are unspecified: they depend on the instructions
-that the compiler selects, which differ between the scalar and vector code
-of one kernel. The order of operations and the default `U` of each kernel are
-stated at the top of its source file under `src/level1/`, next to the
-implementation; its docstring lists its quick paths. The element types must
-be one of the four BLAS types and the same for all arrays; other types raise
-an `ArgumentError`.
+with vector loads (`layout`). A reduction reads other strided and generic arrays
+with loads of one element at a time into the same vectors; an elementwise
+kernel, whose elements do not depend on each other, processes them one element
+per step. Every layout gives the same results on machines with a hardware fused
+multiply-add ([`DEFAULT_VECTOR_BYTES`](@ref)). The sign and payload of a NaN
+result of arithmetic are unspecified: they depend on the instructions that the
+compiler selects, which differ between the scalar and vector code of one kernel.
+The order of operations and the default `U` of each kernel are stated at the top
+of its source file under `src/level1/`, next to the implementation; its
+docstring lists its quick paths. The element types must be one of the four BLAS
+types and the same for all arrays; other types raise an `ArgumentError`.
 
 `W` is at most `MAX_VECTOR_LANES = 64`, `U` at most `MAX_UNROLL = 16`, and
 `U W` at most `MAX_ITERATION_LANES = 256`; other parameters raise an
@@ -152,8 +151,12 @@ target. LLVM splits wider vectors into the vectors the hardware supports.
 Lane arithmetic and explicit reduction trees retain their order, so default
 parameters do not depend on instruction-set detection or the machine that
 compiled a package image. Results agree under the same floating-point
-environment, except for the sign and payload of arithmetic NaNs. On 128-bit
-NEON a 64-byte vector occupies four registers.
+environment, except for the sign and payload of arithmetic NaNs, on machines
+with a hardware fused multiply-add (x86-64 from Haswell, AArch64). On an x86
+target without one, Julia's scalar `fma` is emulated and rounds subnormal
+results differently from the vector lanes, so bits can differ between the
+paths of one kernel and from other machines. On 128-bit NEON a 64-byte vector
+occupies four registers.
 """
 const DEFAULT_VECTOR_BYTES = 64
 
