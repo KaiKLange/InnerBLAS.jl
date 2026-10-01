@@ -16,14 +16,15 @@ with `β == 1` leaves `y` unwritten. With `β == 0` and `α != 0`, `y` becomes
 `α*x` without being read, so NaN or uninitialized values in `y` do not
 propagate. Empty vectors return `y` unchanged.
 
-Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError`
-for arrays with offset axes, for a complex `α` or `β` with a nonzero imaginary
-part when `T` is real, and for a complex `T` with a real `y`. `alg` defaults to
-[`default_algorithm(axpby!, x, y)`](@ref default_algorithm).
+Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError` for
+arrays with offset axes or with element types that are not concrete, for a
+complex `α` or `β` with a nonzero imaginary part when `T` is real, and for a
+complex `T` with a real `y`. `alg` defaults to [`default_algorithm(axpby!, x,
+y)`](@ref default_algorithm).
 """
 function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
                 alg::Algorithm=default_algorithm(axpby!, x, y))
-    check_one_based(:axpby!, x, y)
+    check_arrays(:axpby!, x, y)
     n = check_lengths(:axpby!, x, y)
     check_algorithm(:axpby!, alg, x, y)
     T = compute_type(x, y)

@@ -20,12 +20,12 @@ uninitialized values in `y` do not propagate. If `op(A)` has no columns or
 `op(A)` of size `m × 0`, where the reference BLAS would leave `y` unscaled.
 If `y` is empty, nothing is read or written. `y` must not alias `A` or `x`.
 
-Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError`
-for an invalid `trans`, for arrays with offset axes, for conjugation without
-transposition (`transpose(adjoint(A))` of a complex `A`), for a complex scalar
-with a nonzero imaginary part when `T` is real, and for a complex `T` with a
-real `y`. Only `Reference()` is supported; other algorithms raise an
-`ArgumentError`. `alg` defaults to
+Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError` for
+an invalid `trans`, for arrays with offset axes or with element types that are
+not concrete, for conjugation without transposition (`transpose(adjoint(A))` of
+a complex `A`), for a complex scalar with a nonzero imaginary part when `T` is
+real, and for a complex `T` with a real `y`. Only `Reference()` is supported;
+other algorithms raise an `ArgumentError`. `alg` defaults to
 [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
@@ -42,7 +42,7 @@ end
 
 function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractVector,
                        β::Number, y::AbstractVector, alg::Algorithm)
-    check_one_based(:gemv!, A, x, y)
+    check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
     alg isa Reference || throw_algorithm(:gemv!, alg)
     T = compute_type(A, x, y)

@@ -11,12 +11,12 @@ holds only up to about two thousand real components, beyond which the sum of
 squares loses terms. A NaN entry gives NaN; otherwise an infinite entry gives
 `Inf`.
 
-Returns zero for an empty vector without reading it. Raises an
-`ArgumentError` for arrays with offset axes. `alg` defaults to
-[`default_algorithm(nrm2, x)`](@ref default_algorithm).
+Returns zero for an empty vector without reading it. Raises an `ArgumentError`
+for arrays with offset axes or with element types that are not concrete. `alg`
+defaults to [`default_algorithm(nrm2, x)`](@ref default_algorithm).
 """
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
-    check_one_based(:nrm2, x)
+    check_arrays(:nrm2, x)
     check_algorithm(:nrm2, alg, x)
     n = vector_length(x)
     n == 0 && return zero(nrm2_result_type(x))

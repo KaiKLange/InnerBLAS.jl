@@ -282,11 +282,13 @@ end
     check_vectorized(kernel::Symbol, arrays...)
 
 Raise an `ArgumentError` unless all arrays have the same element type among
-the four BLAS types, as `Vectorized` requires.
+the four BLAS types, as `Vectorized` requires. A union of these types, such as
+`Union{Float32,Float64}`, is not one of them.
 """
 function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
     T = eltype(first(arrays))
-    (T <: BlasFloat && all(a -> eltype(a) === T, arrays)) && return nothing
+    (T <: BlasFloat && isconcretetype(T) && all(a -> eltype(a) === T, arrays)) &&
+        return nothing
     throw(ArgumentError("$kernel: Vectorized needs arrays of one element type among " *
                         "Float32, Float64, ComplexF32 and ComplexF64, got " *
                         join(map(a -> string(eltype(a)), arrays), ", ")))

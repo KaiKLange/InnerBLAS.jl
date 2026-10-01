@@ -7,15 +7,15 @@ length and must not alias. Each element is converted to the element type of
 `y` as by `setindex!`; for equal element types the copy is exact.
 
 Returns `y` unchanged for empty vectors. Raises a `DimensionMismatch` if the
-lengths differ, and an `ArgumentError` for arrays with offset axes and for a
-complex `x` with a real `y`. A conversion that the types do not allow, such as
-`0.5` to an integer type, raises the error of `convert` after the elements
-before it have been copied. `alg` defaults to
-[`default_algorithm(copy!, y, x)`](@ref default_algorithm).
+lengths differ, and an `ArgumentError` for arrays with offset axes or with
+element types that are not concrete, and for a complex `x` with a real `y`. A
+conversion that the types do not allow, such as `0.5` to an integer type, raises
+the error of `convert` after the elements before it have been copied. `alg`
+defaults to [`default_algorithm(copy!, y, x)`](@ref default_algorithm).
 """
 function copy!(y::AbstractVector, x::AbstractVector,
                alg::Algorithm=default_algorithm(copy!, y, x))
-    check_one_based(:copy!, y, x)
+    check_arrays(:copy!, y, x)
     n = check_lengths(:copy!, x, y)
     check_algorithm(:copy!, loop_algorithm(alg), y, x)
     check_output_type(:copy!, compute_type(x, y), y)
@@ -31,13 +31,13 @@ Exchange the elements of `x` and `y`, which must have equal length and the
 same element type, and must not alias. The exchange is exact.
 
 Returns `(x, y)` unchanged for empty vectors. Raises a `DimensionMismatch` if
-the lengths differ, and an `ArgumentError` for arrays with offset axes and
-for different element types. `alg` defaults to
-[`default_algorithm(swap!, x, y)`](@ref default_algorithm).
+the lengths differ, and an `ArgumentError` for arrays with offset axes or with
+element types that are not concrete, and for different element types. `alg`
+defaults to [`default_algorithm(swap!, x, y)`](@ref default_algorithm).
 """
 function swap!(x::AbstractVector, y::AbstractVector,
                alg::Algorithm=default_algorithm(swap!, x, y))
-    check_one_based(:swap!, x, y)
+    check_arrays(:swap!, x, y)
     n = check_lengths(:swap!, x, y)
     check_algorithm(:swap!, alg, x, y)
     eltype(x) === eltype(y) ||
@@ -54,14 +54,14 @@ end
 Set every element of `x` to `a`, converted once to the element type of `x`.
 `fill!(x, 0)` zeroes `x` without reading it.
 
-Raises an `ArgumentError` for arrays with offset axes and for a complex `a`
-with a nonzero imaginary part when `x` is real. A conversion that the type
-does not allow, such as `0.5` for integer data, raises the error of `convert`
-before anything is written. `alg` defaults to
+Raises an `ArgumentError` for arrays with offset axes or with element types that
+are not concrete, and for a complex `a` with a nonzero imaginary part when `x` is
+real. A conversion that the type does not allow, such as `0.5` for integer data,
+raises the error of `convert` before anything is written. `alg` defaults to
 [`default_algorithm(fill!, x)`](@ref default_algorithm).
 """
 function fill!(x::AbstractVector, a::Number, alg::Algorithm=default_algorithm(fill!, x))
-    check_one_based(:fill!, x)
+    check_arrays(:fill!, x)
     check_algorithm(:fill!, loop_algorithm(alg), x)
     T = eltype(x)
     aT = convert(T, convert_scalar(:fill!, :a, T, a))

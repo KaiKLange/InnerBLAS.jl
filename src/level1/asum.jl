@@ -10,12 +10,12 @@ floating-point inputs without overflow, the relative error satisfies
 entry gives `Inf`. A floating-point sum beyond the largest finite value
 overflows to `Inf`; integer inputs use their type's integer arithmetic.
 
-Returns zero for an empty vector without reading it. Raises an
-`ArgumentError` for arrays with offset axes. `alg` defaults to
-[`default_algorithm(asum, x)`](@ref default_algorithm).
+Returns zero for an empty vector without reading it. Raises an `ArgumentError`
+for arrays with offset axes or with element types that are not concrete. `alg`
+defaults to [`default_algorithm(asum, x)`](@ref default_algorithm).
 """
 function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
-    check_one_based(:asum, x)
+    check_arrays(:asum, x)
     check_algorithm(:asum, alg, x)
     n = vector_length(x)
     n == 0 && return zero(asum_result_type(x))
@@ -40,12 +40,12 @@ the BLAS; such keys are equal. Fixed-width integer keys can also overflow,
 including `abs(typemin(T))` for a signed integer type `T`. Comparisons of the
 computed keys are exact, and every algorithm selects the same index.
 
-Returns 0 for an empty vector without reading it. Raises an `ArgumentError`
-for arrays with offset axes. `alg` defaults to
-[`default_algorithm(iamax, x)`](@ref default_algorithm).
+Returns 0 for an empty vector without reading it. Raises an `ArgumentError` for
+arrays with offset axes or with element types that are not concrete. `alg`
+defaults to [`default_algorithm(iamax, x)`](@ref default_algorithm).
 """
 function iamax(x::AbstractVector, alg::Algorithm=default_algorithm(iamax, x))
-    check_one_based(:iamax, x)
+    check_arrays(:iamax, x)
     check_algorithm(:iamax, alg, x)
     n = vector_length(x)
     n == 0 && return 0

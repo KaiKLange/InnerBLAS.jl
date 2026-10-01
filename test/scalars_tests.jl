@@ -128,3 +128,52 @@ end
         @test_throws ArgumentError IB.fill!(copy(x), 0, alg)
     end
 end
+
+@testitem "arrays with element types that are not concrete" setup = [TestUtils] begin
+    # The compute type, the accumulator type and the scalar conversion derive
+    # from the element types, and Base gives `zero(Number) === 0`, so these
+    # arrays would compute in Int. Every entry point raises an ArgumentError
+    # before it reads or writes anything. An isbits-union array would
+    # otherwise take the vector path of a BLAS type.
+    const IB = InnerBLAS
+    # Each abstract type with the concrete type of the values stored in it.
+    for (T, S) in ((Number, Float64), (Real, Float64), (AbstractFloat, Float64),
+                   (Complex, ComplexF64), (Union{Float32,Float64}, Float32),
+                   (Union{ComplexF32,ComplexF64}, ComplexF64),
+                   (Union{Int,Float64}, Float64), (Any, Float64))
+        x = Vector{T}(S[1, 2, 3])
+        y = Vector{T}(S[1, 2, 3])
+        x0, y0 = copy(x), copy(y)
+        z = zeros(3)
+        A = Matrix{T}(S[1 0 0; 0 1 0; 0 0 1])
+        @test_throws ArgumentError IB.dotc(x, y)
+        @test_throws ArgumentError IB.dotu(x, z)
+        @test_throws ArgumentError IB.dot(z, y)
+        @test_throws ArgumentError IB.axpy!(0.5, z, y)
+        @test_throws ArgumentError IB.axpy!(0.5, x, z)
+        @test_throws ArgumentError IB.axpby!(0.5, x, 2.0, y)
+        @test_throws ArgumentError IB.scal!(0.5, x)
+        @test_throws ArgumentError IB.nrm2(x)
+        @test_throws ArgumentError IB.asum(x)
+        @test_throws ArgumentError IB.iamax(x)
+        @test_throws ArgumentError IB.copy!(y, z)
+        @test_throws ArgumentError IB.copy!(z, x)
+        @test_throws ArgumentError IB.swap!(x, y)
+        @test_throws ArgumentError IB.fill!(x, 0.5)
+        @test_throws ArgumentError IB.rot!(x, y, 0.6, 0.8)
+        @test_throws ArgumentError IB.gemv!('N', 0.5, A, z, 0.0, y)
+        @test_throws ArgumentError IB.gemv!('N', 0.5, ones(3, 3), x, 0.0, z)
+        @test_throws ArgumentError IB.gemv!('T', 0.5, ones(3, 3), z, 0.0, y)
+        # The check comes first, so empty arrays raise it as well.
+        @test_throws ArgumentError IB.dotc(T[], T[])
+        @test_throws ArgumentError IB.fill!(T[], 0.5)
+        @test isequal(x, x0) && isequal(y, y0) && iszero(z)
+    end
+    # Explicit Vectorized algorithms accept only the four concrete BLAS types.
+    u = Union{Float32,Float64}[1f0, 2f0]
+    @test_throws ArgumentError IB.check_vectorized(:fill!, u)
+    @test IB.check_vectorized(:fill!, zeros(2)) === nothing
+    # Concrete mixed element types are unchanged.
+    @test IB.dotc(Float32[1, 2], [3.0, 4.0]) === 11.0
+    @test IB.nrm2(BigFloat[3, 4]) == 5
+end

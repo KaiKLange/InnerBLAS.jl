@@ -15,7 +15,10 @@ An arithmetic kernel computes in `T`, the promotion of the element types of
 its array arguments. Scalars `α` and `β` are converted at entry: a real scalar to
 `real(T)` and a complex scalar to `T`, and the kernel computes with the
 converted value. Complex scalars for real data must have zero imaginary parts.
-Copying and filling convert directly to the destination element type.
+Copying and filling convert directly to the destination element type. Element
+types must be concrete: an array with an abstract element type such as
+`Number`, or a union such as `Union{Float32,Float64}`, raises an
+`ArgumentError`.
 
 The kernels allocate nothing for element types whose arithmetic does not
 allocate. For a type whose arithmetic allocates, such as `BigFloat`, a kernel

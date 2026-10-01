@@ -23,6 +23,27 @@ end
     throw(ArgumentError("$kernel: arrays with offset axes are not supported"))
 
 """
+    check_arrays(kernel::Symbol, arrays...)
+
+The checks of the array arguments of every entry point: 1-based indexing
+(`check_one_based`) and a concrete element type. The compute type, the type of
+the accumulators and the conversion of scalars are derived from the element
+types, and for an abstract type such as `Number` or `Real`, or a union, Base
+gives `Int` (`zero(Number) === 0`), so such arrays raise an `ArgumentError`
+instead of a wrong result. The test is resolved at compile time.
+"""
+function check_arrays(kernel::Symbol, arrays::AbstractArray...)
+    check_one_based(kernel, arrays...)
+    foreach(a -> isconcretetype(eltype(a)) || throw_abstract_eltype(kernel, eltype(a)),
+            arrays)
+    return nothing
+end
+
+@noinline throw_abstract_eltype(kernel::Symbol, T::Type) =
+    throw(ArgumentError("$kernel: the element type $T is not concrete; convert the " *
+                        "array to a concrete element type"))
+
+"""
     check_algorithm(kernel::Symbol, alg, arrays...)
 
 Raise an `ArgumentError` unless a kernel with optimized implementations can

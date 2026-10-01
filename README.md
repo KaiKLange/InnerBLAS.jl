@@ -39,7 +39,9 @@ allocates, so the allocation-free contract covers only element types whose
 arithmetic does not allocate. Arithmetic kernels compute in the promotion of
 their array element types. They convert `α` and `β` at entry: real scalars to
 the real component type, and complex scalars to the compute type. A complex
-scalar for real data must have a zero imaginary part.
+scalar for real data must have a zero imaginary part. Arrays must have
+concrete element types; `Vector{Number}` or `Vector{Union{Float32,Float64}}`
+raises an `ArgumentError`.
 
 Implementation proceeds from BLAS level 1 and level 2 kernels to an unpacked
 register-tiled matrix product, packed and blocked level 3 kernels with

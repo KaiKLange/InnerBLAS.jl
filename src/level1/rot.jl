@@ -15,15 +15,15 @@ from the old `x` and `y`: for real data, `fma(s, y, c*x)` and
 `s == 0` still reads and writes both vectors, so NaN and Inf entries
 propagate.
 
-Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError`
-for arrays with offset axes, for a `c` with a nonzero imaginary part, for a
-complex `s` with a nonzero imaginary part when `T` is real, and for a complex
-`T` with a real `x` or `y`. `alg` defaults to
-[`default_algorithm(rot!, x, y)`](@ref default_algorithm).
+Raises a `DimensionMismatch` if the lengths differ, and an `ArgumentError` for
+arrays with offset axes or with element types that are not concrete, for a `c`
+with a nonzero imaginary part, for a complex `s` with a nonzero imaginary part
+when `T` is real, and for a complex `T` with a real `x` or `y`. `alg` defaults
+to [`default_algorithm(rot!, x, y)`](@ref default_algorithm).
 """
 function rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number,
               alg::Algorithm=default_algorithm(rot!, x, y))
-    check_one_based(:rot!, x, y)
+    check_arrays(:rot!, x, y)
     n = check_lengths(:rot!, x, y)
     check_algorithm(:rot!, alg, x, y)
     T = compute_type(x, y)

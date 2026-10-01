@@ -5,14 +5,14 @@ The conjugated inner product `xᴴy = Σᵢ conj(xᵢ) yᵢ` of two vectors of e
 length. For real element types it equals [`dotu`](@ref). The result and the
 accumulators have the type of a sum of products of the two element types.
 
-Returns `zero` of the result type for empty vectors without reading them.
-Raises a `DimensionMismatch` if the lengths differ and an `ArgumentError` for
-arrays with offset axes. `alg` defaults to
+Returns `zero` of the result type for empty vectors without reading them. Raises
+a `DimensionMismatch` if the lengths differ and an `ArgumentError` for arrays
+with offset axes or with element types that are not concrete. `alg` defaults to
 [`default_algorithm(dotc, x, y)`](@ref default_algorithm).
 """
 function dotc(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotc, x, y))
-    check_one_based(:dotc, x, y)
+    check_arrays(:dotc, x, y)
     n = check_lengths(:dotc, x, y)
     check_algorithm(:dotc, alg, x, y)
     n == 0 && return zero(dot_result_type(x, y))
@@ -28,7 +28,7 @@ length. Otherwise as [`dotc`](@ref).
 """
 function dotu(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotu, x, y))
-    check_one_based(:dotu, x, y)
+    check_arrays(:dotu, x, y)
     n = check_lengths(:dotu, x, y)
     check_algorithm(:dotu, alg, x, y)
     n == 0 && return zero(dot_result_type(x, y))
