@@ -17,7 +17,8 @@
 #                              axpby!, scal!, copy!, swap!, fill!, rot!)
 #   --eltypes=Float64          element types (default the four BLAS types)
 #   --widths=16,32,64,128      vector sizes in bytes; W = bytes ÷ sizeof(T)
-#   --unrolls=1,2,4,8          vectors per main-loop iteration
+#   --unrolls=1,2,4,8          vectors per main-loop iteration; the default of
+#                              each kernel and type is always a candidate
 #   --seconds=0.05             Chairmarks time budget per case
 #   --quick                    two sizes, quick calibration, for smoke runs
 #   --order-seed=2             seed of the case order
@@ -115,19 +116,29 @@ function run_sweep(opts)
     widths = parse.(Int, opts["widths"])
     unrolls = parse.(Int, opts["unrolls"])
     quick = opts["quick"]
+    # The workloads, in a fixed order that keys their inputs (`input_index`),
+    # so that every candidate of a workload, and every grid, times the same
+    # numbers; and the candidates of each workload, the grid plus the
+    # default of the kernel and type, so that the summary always has the
+    # default to compare with.
     cases = []
-    for kernel in kernels, T in eltypes, (level, n) in sweep_sizes(kernel, T, quick),
-        offset in (0, 1), bytes in widths, U in unrolls
-
-        W = bytes ÷ sizeof(T)
-        W >= 1 || continue
-        try
-            IB.Vectorized{W,U}()
-        catch err
-            err isa ArgumentError || rethrow()
-            continue
+    workloads = [(; kernel, T, level, n, offset)
+                 for kernel in kernels for T in eltypes
+                 for (level, n) in sweep_sizes(kernel, T, quick) for offset in (0, 1)]
+    for (input_index, w) in enumerate(workloads)
+        candidates = [(bytes ÷ sizeof(w.T), U) for bytes in widths for U in unrolls]
+        default = default_parameters(w.kernel, zeros(w.T, 0), zeros(w.T, 0))
+        default in candidates || push!(candidates, default)
+        for (W, U) in candidates
+            W >= 1 || continue
+            try
+                IB.Vectorized{W,U}()
+            catch err
+                err isa ArgumentError || rethrow()
+                continue
+            end
+            push!(cases, (; w.kernel, w.T, w.level, w.n, w.offset, W, U, input_index))
         end
-        push!(cases, (; kernel, T, level, n, offset, W, U))
     end
     order = shuffle(StableRNG(opts["order-seed"]), collect(eachindex(cases)))
     println("calibrating ($(quick ? "quick" : "full"))")
@@ -136,7 +147,7 @@ function run_sweep(opts)
     rows = Dict{String,Any}[]
     for (i, index) in enumerate(order)
         c = cases[index]
-        rng = StableRNG(index)
+        rng = StableRNG(c.input_index)
         x = placed_vector(rng, c.T, c.n, c.offset)
         y = placed_vector(rng, c.T, c.n, c.offset)
         dW, dU = default_parameters(c.kernel, x, y)
@@ -146,6 +157,7 @@ function run_sweep(opts)
         push!(rows, Dict{String,Any}("kernel" => c.kernel, "eltype" => string(c.T),
                                      "level" => c.level, "n" => c.n,
                                      "offset" => c.offset, "W" => c.W, "U" => c.U,
+                                     "input_index" => c.input_index,
                                      "bytes" => c.W * sizeof(c.T),
                                      "default" => (c.W, c.U) == (dW, dU),
                                      "seconds_min" => t))
