@@ -105,6 +105,17 @@ end
                ".LBB0_5:",
                "\tretq"]
     @test innermost_loops(listing) == [4:11]
+    # Apple's listings introduce the comment of an anonymous block with `;`:
+    # the exit block after the loop is not part of it.
+    apple = ["LBB0_3:                                 ; =>This Inner Loop Header: Depth=1",
+             "\tfmla.2d\tv0, v1, v2",
+             "\tsubs\tx8, x8, #1",
+             "\tb.ne\tLBB0_3",
+             "; %bb.4:",
+             "\tmov\tx9, x10",
+             "LBB0_5:",
+             "\tret"]
+    @test innermost_loops(apple) == [1:4]
     @test length(innermost_loops(filter(l -> !occursin("Loop", l), listing))) == 2
 
     # The command line inspects the function that holds each kernel's loops,

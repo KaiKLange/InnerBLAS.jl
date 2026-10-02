@@ -117,8 +117,8 @@ Line ranges of loops that contain no other loop. The ranges come from the
 comments with which LLVM marks the blocks of a loop in the listing: a block
 whose comments say `=>This Inner Loop Header` heads an innermost loop, and a
 block marked `in Loop: Header=H` belongs to the innermost loop headed by `H`.
-A block starts at a label or at a `%bb.N:` comment and ends before the next
-block. A listing without these comments falls back to branches to a label
+A block starts at a label or at a `%bb.N:` comment, introduced by `#` (x86),
+`//` (AArch64 on Linux) or `;` (Apple), and ends before the next block. A listing without these comments falls back to branches to a label
 that appears earlier in the listing, which also counts the exit branch to a
 return block placed before the loop.
 """
@@ -129,7 +129,7 @@ function innermost_loops(lines::Vector{<:AbstractString})
     names = String[]
     for (i, line) in enumerate(lines)
         m = match(r"^\.?L?(\w+):", line)
-        b = match(r"^\s*(#|//)\s*%(bb\.\d+):", line)
+        b = match(r"^\s*(#|//|;)\s*%(bb\.\d+):", line)
         if m !== nothing
             push!(starts, i)
             push!(names, m.captures[1])
