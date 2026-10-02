@@ -99,13 +99,20 @@ function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
-    lay isa NonUnitStride &&
-        return GC.@preserve x vnrm2(Val(W), Val(U), lay, Strided(x), n)
     # Fewer than W elements take the narrower vectors of `nrm2_short` here,
     # outside `vnrm2`, whose loop then compiles as without them; inside, they
-    # made the loop on an M1 2-3% slower.
-    n < W && !(T <: Real && n == 1) &&
-        return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
+    # made the loop on an M1 2-3% slower. A strided vector takes them too:
+    # on a Xeon W-2145 and an Apple M1 the narrower vectors took 0.69 to 0.78
+    # of the time of the vector of W elements for 2 to 7 elements at stride 2
+    # (`doc/measurements/m1_open_items_20261002`, `nrm2_short.csv`).
+    short = n < W && !(T <: Real && n == 1)
+    if lay isa NonUnitStride
+        GC.@preserve x begin
+            short && return @inbounds nrm2_short(Val(W), Val(U), lay, Strided(x), n)
+            return vnrm2(Val(W), Val(U), lay, Strided(x), n)
+        end
+    end
+    short && return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
     return vnrm2(Val(W), Val(U), lay, x, n)
 end
 
@@ -258,9 +265,7 @@ end
 # or W/2 elements if they fit. `hsum` adds the halves of a vector first and
 # the other accumulators hold zeros, so the result is the same bit for bit;
 # the narrower loads took 0.61-0.88 of the time. At most three levels are
-# dropped, which bounds the number of compiled widths. Strided vectors keep
-# the vector of W elements: from their narrower vectors the LLVM of Julia
-# 1.12 formed gather instructions, which the strided reductions avoid.
+# dropped, which bounds the number of compiled widths.
 @inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, x, n::Int) where {W,U}
     W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, x, n)
     W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, x, n)
