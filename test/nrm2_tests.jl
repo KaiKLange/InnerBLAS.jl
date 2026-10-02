@@ -264,6 +264,28 @@ end
             end
             later === :small && @test IB.nrm2(x) > 0
         end
+        # After a group of small components the next groups are classified at
+        # once, until a group of medium and zero lanes; each pattern enters and
+        # leaves that mode, or stays in it to the end.
+        small = T(tsml / 2^20)
+        for x in ([fill(small, 3 * group); randn(rng, T, 3 * group)],
+                  [fill(small, 2 * group); zeros(T, 2 * group); fill(small, group + 5)],
+                  [randn(rng, T, group); fill(small, 2 * group); randn(rng, T, group)],
+                  [fill(small, 2 * group); T(4 * IB.nrm2_constants(R)[2]);
+                   fill(small, 2 * group)],
+                  [fill(small, 2 * group); fill(T(NaN), 3); fill(small, group)],
+                  fill(small, 5 * group + 3))
+            n = length(x)
+            exact = IB.nrm2(to_reference(x))
+            D = IB.rounding_depth(IB.nrm2, alg, T, n)
+            μ = IB.underflow_weight(IB.nrm2, alg, T, n)
+            r = IB.nrm2(x, alg)
+            if isnan(exact)
+                @test isnan(r)
+            else
+                @test error_ratio(r, exact, product_bound(exact, D, 1, μ, T)) <= 1
+            end
+        end
     end
 end
 

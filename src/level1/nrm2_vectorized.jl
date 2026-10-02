@@ -27,6 +27,18 @@
 # adds the squares to the medium accumulators. Classifying every vector took
 # about a dozen instructions per fused multiply-add.
 #
+# Small data: after a group that is taken again, the next groups are
+# classified at once while a lane of a medium accumulator lies below floatmin
+# and each of these groups has a vector with a small or large lane. The
+# optimistic fused multiply-add of a small component into such a lane gives a
+# subnormal result, which x86 processors complete in microcode; for data
+# whose components are all small the medium accumulators stay zero, so every
+# optimistic operation would be such a case. On a Xeon W-2145 these data took
+# 0.18-0.54 of the time at 1024 elements and 0.07 at 65536, and other data
+# about 1% longer. A group of medium and zero lanes returns to the optimistic
+# groups. The groups and the order of the squares are those of the optimistic
+# groups, so the choice changes only the speed.
+#
 # Zeros: a zero makes the smallest value of its group zero, and the search for
 # small components reads the group a second time. After the first group whose
 # smallest value is a zero, the groups instead record whether a lane lies
@@ -166,6 +178,9 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     # Whether a group had a zero; the groups then keep the smallest nonzero
     # values.
     zeros = false
+    # Whether the next group is classified at once (small data).
+    classify = false
+    fmin = V(floatmin(R))
     @inbounds begin
         # Blocks of at most B main-loop iterations, each followed by the moves.
         while i + U * W - 1 <= n
@@ -173,31 +188,45 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
             while i + U * W - 1 <= last
                 # A group of up to 16 iterations, first on the assumption that
                 # every lane is medium; if one is not, the group again with
-                # the classification of every vector.
+                # the classification of every vector. After small data the
+                # classification comes at once.
                 stop = min(last, i + 16 * U * W - 1)
-                ms0 = ms
-                i0 = i
-                if zeros
-                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i,
-                                                         stop, V(tsml))
-                    medium = all(hi <= V(tbig)) && all(small == zero(small))
-                else
-                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
-                                                      stop, V(tsml))
-                    medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
-                    if all(hi <= V(tbig)) && !medium
-                        # A small component or a zero.
-                        medium = zeros = !nrm2_has_small(Val(W), lay, x, i0, stop, V(tsml))
+                if !classify
+                    ms0 = ms
+                    i0 = i
+                    if zeros
+                        ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x,
+                                                             i, stop, V(tsml))
+                        medium = all(hi <= V(tbig)) && all(small == zero(small))
+                    else
+                        ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
+                                                          stop, V(tsml))
+                        medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
+                        if all(hi <= V(tbig)) && !medium
+                            # A small component or a zero.
+                            medium = zeros = !nrm2_has_small(Val(W), lay, x, i0, stop,
+                                                             V(tsml))
+                        end
                     end
-                end
-                if !medium
-                    ms = ms0
-                    i = i0
+                    if !medium
+                        ms = ms0
+                        i = i0
+                        while i + U * W - 1 <= stop
+                            sm, ms, bg, _ = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
+                                                      typemax(Int), consts)
+                            i += U * W
+                        end
+                        classify = nrm2_tiny_lane(ms, fmin)
+                    end
+                else
+                    clean = true
                     while i + U * W - 1 <= stop
-                        sm, ms, bg = nrm2_fold(Val(W), sm, ms, bg, lay, x, i, typemax(Int),
-                                               consts)
+                        sm, ms, bg, ok = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
+                                                   typemax(Int), consts)
+                        clean &= ok
                         i += U * W
                     end
+                    classify = !clean && nrm2_tiny_lane(ms, fmin)
                 end
             end
             sm, ms, bg = nrm2_lane_move(sm, ms, bg, V(hl), V(ssml_inv), V(sbig))
@@ -205,7 +234,7 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
         # Fewer than U full vectors remain: medium accumulator u takes the one
         # at i + (u - 1) W if it exists. The elements after them go to
         # medium accumulator 1 as one vector with zeros in its other lanes.
-        sm, ms, bg = nrm2_fold(Val(W), sm, ms, bg, lay, x, i, n, consts)
+        sm, ms, bg, _ = nrm2_fold(Val(W), sm, ms, bg, lay, x, i, n, consts)
         i += W * ((n - i + 1) ÷ W)
         if i <= n
             v = abs(rget_partial(lay, Val(W), x, i, n - i + 1))
@@ -225,15 +254,20 @@ end
 # its elements are within 1:n. The main loop passes n = typemax(Int), for
 # which the compiler removes the tests. The vectors go in order, so that the
 # shared accumulators pass from one to the next; a vector of medium lanes
-# changes only its own medium accumulator.
+# changes only its own medium accumulator. The fourth result is whether every
+# lane was medium or zero.
 @inline nrm2_fold(::Val{W}, sm::Vec, ms::Tuple{}, bg::Vec, lay::Layout, x, i::Int, n::Int,
-                  consts::Tuple) where {W} = (sm, (), bg)
+                  consts::Tuple) where {W} = (sm, (), bg, true)
 @inline function nrm2_fold(::Val{W}, sm::Vec, ms::Tuple, bg::Vec, lay::Layout, x, i::Int,
                            n::Int, consts::Tuple) where {W}
-    sm, m1, bg = nrm2_step(Val(W), (sm, first(ms), bg), lay, x, i, n, consts)
-    sm, rest, bg = nrm2_fold(Val(W), sm, Base.tail(ms), bg, lay, x, i + W, n, consts)
-    return (sm, (m1, rest...), bg)
+    (sm, m1, bg), ok = nrm2_step(Val(W), (sm, first(ms), bg), lay, x, i, n, consts)
+    sm, rest, bg, oks = nrm2_fold(Val(W), sm, Base.tail(ms), bg, lay, x, i + W, n, consts)
+    return (sm, (m1, rest...), bg, ok & oks)
 end
+
+# Whether a lane of a medium accumulator lies below floatmin, where adding a
+# square below floatmin can give a subnormal result.
+@inline nrm2_tiny_lane(ms::Tuple, fmin::Vec) = any(reduce(|, map(m -> m < fmin, ms)))
 
 # Whether a vector of x[lo:hi], whole vectors of W elements, has a component
 # strictly between zero and `t_sml`.
@@ -328,17 +362,22 @@ end
 
 @inline function nrm2_step(::Val{W}, acc::NTuple{3,V}, lay::Layout, x, j::Int, n::Int,
                            consts::NTuple{4,V}) where {W,V<:Vec}
-    j + W - 1 <= n || return acc
-    return nrm2_update(acc, abs(rget(lay, Val(W), x, j)), consts)
+    j + W - 1 <= n || return (acc, true)
+    return nrm2_classify(acc, abs(rget(lay, Val(W), x, j)), consts)
 end
 
 # Add the squares of the absolute components `v` to the accumulators of their
 # magnitudes. Zero lanes count as medium: their squares are exact zeros.
-@inline function nrm2_update(acc::NTuple{3,V}, v::V, consts::NTuple{4,V}) where {V<:Vec}
+@inline nrm2_update(acc::NTuple{3,V}, v::V, consts::NTuple{4,V}) where {V<:Vec} =
+    first(nrm2_classify(acc, v, consts))
+
+# `nrm2_update`, and whether every lane of `v` was medium or zero.
+@inline function nrm2_classify(acc::NTuple{3,V}, v::V, consts::NTuple{4,V}) where {V<:Vec}
     tsml, tbig, ssml, sbig = consts
     s, m, g = acc
     z = zero(V)
-    if all(((v >= tsml) | (v == z)) & (v <= tbig))
+    medium = all(((v >= tsml) | (v == z)) & (v <= tbig))
+    if medium
         m = fma(v, v, m)
     else
         big = v > tbig
@@ -350,7 +389,7 @@ end
         m = fma(vm, vm, m)
         g = fma(vb, vb, g)
     end
-    return (s, m, g)
+    return ((s, m, g), medium)
 end
 
 # Move the lanes of `a_sml` above `h_L` to medium accumulator 1, then those of
