@@ -495,6 +495,8 @@ end
     @test IB.default_algorithm(IB.dotc, zeros(4), zeros(4)) === IB.Vectorized{8,4}()
     @test IB.default_algorithm(IB.dotu, zeros(ComplexF32, 4), zeros(ComplexF32, 4)) ===
           IB.Vectorized{16,1}()
+    @test IB.default_algorithm(IB.dotc, zeros(ComplexF64, 4), zeros(ComplexF64, 4)) ===
+          IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.axpy!, zeros(4), zeros(4)) === IB.Vectorized{8,2}()
     for f in (IB.copy!, IB.swap!, IB.axpby!)
         @test IB.loop_algorithm(IB.default_algorithm(f, zeros(Float32, 4),
@@ -526,7 +528,7 @@ end
     @test IB.default_algorithm(IB.gemv!, zeros(4, 4), zeros(4), zeros(4)) ===
           IB.Vectorized{8,4}()
     @test IB.default_algorithm(IB.gemv!, zeros(ComplexF32, 4, 4), zeros(ComplexF32, 4),
-                               zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
+                               zeros(ComplexF32, 4)) === IB.Vectorized{16,2}()
     @test IB.default_algorithm(IB.gemv!, zeros(4, 4), zeros(Float32, 4), zeros(4)) ===
           IB.Reference()
     for f in (IB.fill!, IB.scal!)
@@ -604,9 +606,13 @@ end
     # innermost loop with the most instructions of the kind `key`. A failure
     # prints the loop with the CPU name, so that the listing of a CI runner
     # can be read from its log.
-    function main_loop_ok(loops, key, name, dir)
+    # `stack` is the number of stack accesses that the loop may have: the
+    # defaults that the records of `doc/measurements/` chose over the
+    # register budget keep a few with the 16 registers of AVX2 and the
+    # 128-bit registers of NEON, and the records show them faster still.
+    function main_loop_ok(loops, key, name, dir; stack::Int=0)
         main = argmax(l -> getproperty(l, key), loops)
-        ok = getproperty(main, key) > 0 && main.scalar_fp == 0 && main.stack == 0
+        ok = getproperty(main, key) > 0 && main.scalar_fp == 0 && main.stack <= stack
         if !ok
             listing = split(read(joinpath(dir, "$name.s"), String), '\n')
             println("$name on $(Sys.CPU_NAME): $main\n", join(listing[main.lines], '\n'))
@@ -621,7 +627,10 @@ end
             # Every kernel takes the length as its last argument.
             loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
                                            Vector{T}, Int); name="dot", outdir=dir)
-            @test main_loop_ok(loops, :vector_fma, "dot", dir)
+            # The ComplexF64 default, two complex accumulators, keeps 2 stack
+            # accesses with AVX2 code (zdot_tuning_skylake-avx512_20261001).
+            @test main_loop_ok(loops, :vector_fma, "dot", dir;
+                               stack=T === ComplexF64 ? 2 : 0)
             alg = IB.default_algorithm(IB.axpy!, zeros(T, 1), zeros(T, 1))
             loops = inspect_code(IB.axpy_kernel!, (typeof(alg), IB.UnitStride, T, Vector{T},
                                                    Vector{T}, Int); name="axpy", outdir=dir)
@@ -691,7 +700,10 @@ end
                                      (typeof(alg_gemv), IB.UnitStride, flag, typeof(α),
                                       Matrix{T}, Vector{T}, typeof(α), Vector{T}, Int, Int,
                                       Nothing); name="gemv", outdir=dir)
-                @test main_loop_ok(loops, :vector_fma, "gemv", dir)
+                # The complex 'T' form with two columns per group keeps up to
+                # 6 stack accesses with AVX2 code (m1_open_items_20261002).
+                stack = T <: Complex && flag === IB.Trans ? 6 : 0
+                @test main_loop_ok(loops, :vector_fma, "gemv", dir; stack)
                 loops = inspect_code(column_form, (Val{W}, Val{U}, typeof(α), Matrix{T},
                                                    Vector{T}, Vector{T});
                                      name="gemv_columns", outdir=dir)

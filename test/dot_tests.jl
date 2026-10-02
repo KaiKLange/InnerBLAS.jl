@@ -42,10 +42,10 @@ end
     rng = Xoshiro(35)
     worst = WorstRatios()
     # Sizes that leave a scalar tail after many main-loop iterations, and for
-    # the real defaults (U = 4) also remainder vectors; the complex defaults
-    # have U = 1 and therefore no remainder vectors.
+    # the defaults with U > 1, the real types and ComplexF64, also remainder
+    # vectors; the ComplexF32 default has U = 1 and no remainder vectors.
     for (T, n) in ((Float32, 200_035), (ComplexF32, 100_005), (Float64, 20_011),
-                   (ComplexF64, 10_007))
+                   (ComplexF64, 10_011))
         x = randn(rng, T, n)
         y = randn(rng, T, n)
         S = abs_dot(x, y)

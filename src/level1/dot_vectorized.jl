@@ -28,18 +28,26 @@
 # The underflow weight is that of the reference kernel: every fma can
 # underflow once, and additions in the subnormal range are exact.
 
-# The defaults: vectors of 64 bytes, four accumulators for a real and one for
-# a complex type. The rule: the accumulators and the operands of one iteration
-# take at most 384 bytes, three quarters of the 512 bytes of vector registers
-# of both 128-bit NEON and AVX2, leaving room for temporaries. A real
-# iteration holds 4 accumulators and 2 operands of 64 bytes; a complex one 2
-# accumulators (real and imaginary parts) and 4 operands. With two complex
-# accumulators the M1 code spills. On NEON the real default keeps 16
-# independent chains of 2 lanes, and the complex one 8 chains of two
-# dependent fmas per part.
+# The defaults: vectors of 64 bytes, four accumulators for a real type, two
+# for `ComplexF64` and one for `ComplexF32`. The rule: the accumulators and
+# the operands of one iteration take at most 384 bytes, three quarters of
+# the 512 bytes of vector registers of both 128-bit NEON and AVX2, leaving
+# room for temporaries. A real iteration holds 4 accumulators and 2 operands
+# of 64 bytes; a complex one with one accumulator 2 (real and imaginary
+# parts) and 4 operands. Two complex accumulators exceed the rule, and the
+# records of `doc/measurements/` (`zdot_tuning_skylake-avx512_20261001`,
+# `m1_open_items_20261002`) decide the exception: for `ComplexF64`,
+# `Vectorized{8,2}` takes 0.70 to 0.72 of the time of one accumulator in L1
+# and 0.83 to 0.90 in L2 on a Xeon W-2145 (AVX-512), 0.90 to 0.92 from 512
+# elements on an Apple M1, and with AVX2 code 1.02 to 1.06 at 32 to 100
+# elements and 0.90 to 0.92 for offset operands in L2, with 2 stack accesses
+# in its loop; for `ComplexF32` two accumulators lose 5 to 9% on the M1, so
+# it keeps one. On NEON the real default keeps 16 independent chains of 2
+# lanes, and the `ComplexF32` default 8 chains of two dependent fmas per
+# part.
 function default_algorithm(::DotKernel, x::AbstractVector{T},
                            y::AbstractVector{T}) where {T<:BlasFloat}
-    return Vectorized{default_width(T),T <: Complex ? 1 : 4}()
+    return Vectorized{default_width(T),T === ComplexF64 ? 2 : T <: Complex ? 1 : 4}()
 end
 
 function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},

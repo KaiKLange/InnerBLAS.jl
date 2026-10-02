@@ -54,16 +54,17 @@
 # vectors of 64 bytes. A real type takes `U = 4`: the `'N'` form holds 4
 # accumulators, the vector of `A` of the row vector in hand and one
 # broadcast, and the `'T'` form 4 accumulators, one vector of `x` and one of
-# `A`. A complex type holds two vectors per accumulator and per operand, 2
-# accumulators, the two parts of a vector of `A` and the two broadcasts of
-# `x[j]`, or the parts of `x` and of `A`, so it takes `U = 1`, as the
-# complex `dot` does. On a Xeon W-2145 (AVX-512) `Vectorized{8,2}` for
-# `ComplexF64` took 0.6 to 0.8 of the time of the default in L1 and L2 and
-# was ahead of OpenBLAS, a candidate for the tuned table.
-
+# `A`. A complex type holds two vectors per accumulator and per operand, so
+# `U = 1` fills the rule; `U = 2` is the exception that the records decide
+# (`doc/measurements/review_skylake-avx512_20261002`,
+# `m1_open_items_20261002`): on a Xeon W-2145 (AVX-512) it takes 0.6 to 0.8
+# of the time of `U = 1` in L1 and L2, and on an Apple M1 0.79 to 0.86 at 64
+# to 256 rows for both precisions and all three forms, at a cost of 1 to 3
+# ns on matrices of 16 rows and fewer. With AVX2 code the `'N'` loop has no
+# stack access and the `'T'` loop 4 to 6.
 default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 1 : 4}()
+    Vectorized{default_width(T),T <: Complex ? 2 : 4}()
 
 # Not inlined: the addresses are preserved here, and inlined into the entry
 # point the preservation would give every call a GC frame.
