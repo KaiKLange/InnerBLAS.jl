@@ -161,6 +161,7 @@ end
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     # One real element: its absolute value, exact.
     T <: Real && n == 1 && return @inbounds abs(x[1])
+    n < W && return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)
@@ -249,6 +250,31 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
 end
 
+# The norm of 1 <= n < W elements: the vector of the kernel's last elements,
+# which holds them in its lowest lanes and zeros above, narrowed to W/8, W/4
+# or W/2 elements if they fit. `hsum` adds the halves of a vector first and
+# the other accumulators hold zeros, so the result is the same bit for bit;
+# the narrower loads took 0.61-0.88 of the time. At most three levels are
+# dropped, which bounds the number of compiled widths.
+@inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, x, n::Int) where {W,U}
+    W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, x, n)
+    W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, x, n)
+    W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, x, n)
+    return nrm2_partial(Val(W), Val(W), Val(U), lay, x, n)
+end
+@inline function nrm2_partial(::Val{Wn}, ::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T},
+                              n::Int) where {Wn,W,U,T}
+    V = raw_type(Val(Wn), T)
+    tsml, tbig, ssml, sbig = nrm2_constants(real(T))
+    consts = (V(tsml), V(tbig), V(ssml), V(sbig))
+    v = n == Wn ? abs(rget(lay, Val(Wn), x, 1)) : abs(rget_partial(lay, Val(Wn), x, 1, n))
+    sm, m, bg = nrm2_update((zero(V), zero(V), zero(V)), v, consts)
+    amed = hsum(m)
+    (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
+    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), T, n)
+    return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
+end
+
 # Add the squares of the vectors at i, i + W, ... to medium accumulators 1, 2,
 # ... and to the shared small and large accumulators, each vector only if all
 # its elements are within 1:n. The main loop passes n = typemax(Int), for
@@ -270,8 +296,9 @@ end
 @inline nrm2_tiny_lane(ms::Tuple, fmin::Vec) = any(reduce(|, map(m -> m < fmin, ms)))
 
 # Whether a vector of x[lo:hi], whole vectors of W elements, has a component
-# strictly between zero and `t_sml`.
-function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
+# strictly between zero and `t_sml`. Inlined: vectors with zeros of up to
+# 4 U W elements then took 0.75-0.9 of the time.
+@inline function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
                         tsml::V) where {W,V<:Vec}
     z = zero(V)
     i = lo
