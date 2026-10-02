@@ -1138,12 +1138,13 @@ reference from stage 0.
    block sizes are parameters. The `Vectorized{W,U}` kernel keeps `U`
    vectors of `W` rows in registers and sweeps all columns per block, which
    is the evaluation of the reference kernel for every element; a matrix of
-   `GEMV_COLUMNS_BYTES` and more with `β == 0` streams groups of `U` columns
-   over `y` instead, which reads memory at the bandwidth of the hardware
-   prefetcher where the blocks, one piece of `U W` rows per column and page,
-   ran at half of it on a Xeon W-2145; with `β != 0` the accumulators of the
-   column form are a workspace of `gemv_workspace_size` bytes, which the
-   caller passes.
+   `GEMV_COLUMNS_BYTES` (1 MiB) and more streams groups of `U` columns over
+   the accumulators instead, which reads memory at the bandwidth of the
+   hardware prefetcher where the blocks, one piece of `U W` rows per column
+   and page, ran at half of it on a Xeon W-2145, alone beyond the caches
+   and with eight concurrent callers from 8 MB; the accumulators are `y`
+   with `β == 0` and otherwise a workspace of `gemv_workspace_size` bytes,
+   which the caller passes, so a caller in threaded code passes one.
 2. `gemv!` with transpose or conjugate transpose, in dot form: a group of
    columns is processed together, each column with its own accumulators, and `x`
    is loaded once per group. The number of accumulators per column times the

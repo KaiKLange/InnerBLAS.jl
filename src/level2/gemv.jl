@@ -34,13 +34,16 @@ bits of the reference kernel for every element, and `transpose(A)` or
 `adjoint(A)` in the dot form with groups of `U` columns, which gives for each
 element the inner product of its column with `x` as `dot` computes it with
 `Vectorized{W,1}`, followed by the store of the reference kernel. A matrix of
-`GEMV_COLUMNS_BYTES` and more with `β == 0` streams its columns instead of
-reading them in blocks, with the same bits; with `β != 0` the accumulators
-cannot be `y`, and the columns are streamed only when the call passes a
-workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a
+`GEMV_COLUMNS_BYTES` (1 MiB) and more with `β == 0` streams its columns
+instead of reading them in blocks, with the same bits; with `β != 0` the
+accumulators cannot be `y`, and the columns are streamed only when the call
+passes a workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a
 `Vector{UInt8}` or a range view of one, which an `ArgumentError` requires
 before anything is written. A call without a workspace reads the matrix in
-blocks at every size. The matrix needs contiguous columns for vector loads;
+blocks at every size, which for a matrix beyond the caches, or beyond the
+share of the last-level cache that concurrent callers leave it, runs at
+about half the bandwidth of the streamed columns. The matrix needs
+contiguous columns for vector loads;
 a strided or generic matrix is read one element at a time into the same
 vectors, with the same bits.
 """

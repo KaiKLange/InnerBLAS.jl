@@ -17,20 +17,20 @@
 # vector of imaginary parts per row vector (`split_fma`, the operations of
 # `fma_dot` lane by lane) and loads `x[j]` as two broadcasts.
 #
-# A matrix of `GEMV_COLUMNS_BYTES` and more with `β == 0` takes the column
-# form instead: `y` is zeroed and holds the accumulators, and groups of `U`
-# columns are added to all of `y` in column order, the lanes of each vector
-# of `y` by `fma` with the `U` columns one after the other; at the end `y` is
-# scaled by `α` as `fma(α, y, -0.0)`. Each element again collects its terms
-# in the order of the columns from zero and is then multiplied by `α` once,
+# A matrix of `GEMV_COLUMNS_BYTES` and more takes the column form instead
+# when `β == 0` or the call passes a workspace: the accumulators, `y` itself
+# or the workspace, are zeroed, and groups of `U` columns are added to all
+# of them in column order, the lanes of each vector by `fma` with the `U`
+# columns one after the other; at the end `y = fma_axpy(α, acc, scale(β,
+# y))`, with `-0.0` for `β == 0`. Each element again collects its terms in
+# the order of the columns from zero and is then stored as by the blocks,
 # so the bits are the same. The form reads `A` as `U` contiguous streams,
-# which the hardware prefetches across pages; the blocks of the register
-# form read a piece of `U W` rows per column at the stride of the leading
-# dimension, which on a Xeon W-2145 ran at half the memory bandwidth of the
-# column form for a 4096 × 4096 Float64 matrix, while in L3 the column form,
-# which streams `y` through L1 once per group, ran at half the speed of the
-# register form. With `β != 0` the accumulators cannot be `y`, and the
-# register form applies at every size.
+# which the hardware prefetches across pages; the blocks read a piece of
+# `U W` rows per column at the stride of the leading dimension, one page
+# per column for a large leading dimension, which on a Xeon W-2145 ran at
+# half the memory bandwidth of the column form for a 4096 × 4096 Float64
+# matrix and no faster in the caches from `GEMV_COLUMNS_BYTES`. With
+# `β != 0` and no workspace the blocks apply at every size.
 #
 # `'T'` and `'C'`, the dot form: a group of `U` columns is read together,
 # each with one vector accumulator, so that each loaded vector of `x` serves
@@ -397,15 +397,19 @@ end
 end
 
 """
-    GEMV_COLUMNS_BYTES = DEFAULT_STREAMING_BYTES
+    GEMV_COLUMNS_BYTES = 2^20
 
 The size of the stored matrix from which the `'N'` form of the vectorized
-`gemv!` with `β == 0` takes the column form, which streams the columns of
-`A` and keeps the accumulators in `y`: 16 MiB, beyond the last-level cache of
-most machines, as for the non-temporal stores of `copy!` and `fill!`. The
-choice changes only the speed.
+`gemv!` takes the column form, which streams the columns of `A` and keeps
+the accumulators in `y` or in a workspace: 1 MiB. On a Xeon W-2145 the
+column form took 1.1 to 1.8 times the time of the blocks for Float64
+matrices of 512 KB and less and the same time from 2 MB, and 0.9 of the
+time for ComplexF64 matrices of 64 KB and more; from 8 MB with eight
+concurrent callers, whose matrices no longer share the last-level cache,
+the blocks ran at half the bandwidth of the column form. The choice
+changes only the speed.
 """
-const GEMV_COLUMNS_BYTES = DEFAULT_STREAMING_BYTES
+const GEMV_COLUMNS_BYTES = 2^20
 
 """
     workspace_address(T, ws::Workspace) -> Contiguous{T}
