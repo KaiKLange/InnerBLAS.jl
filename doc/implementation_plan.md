@@ -1088,12 +1088,15 @@ vector, whose missing lanes a masked load sets to zero, and `iamax` ends with a
 vector that ends at the last element and overlaps the elements before it, which
 cannot change the first index of the largest key. An elementwise kernel handles
 its tail in vector steps of halving width, and its results equal the reference
-kernel's bit for bit, except for the sign and payload of NaN results. `dot`
-and `asum` load a misaligned unit-stride operand of `REALIGN_BYTES` and more
-from the aligned vectors that hold its elements, one load and one shuffle
+kernel's bit for bit, except for the sign and payload of NaN results. The
+real `dot` loads misaligned unit-stride operands of `REALIGN_BYTES` and more
+from the aligned vectors that hold their elements, one load and one shuffle
 per vector, which gives the lanes of the unaligned loads and so the same
 bits; on a Xeon W-2145 misaligned operands in L2 ran at 0.55 of the aligned
-speed with unaligned loads and at the aligned speed realigned. The
+speed with unaligned loads and at the aligned speed realigned, and on an
+Apple M1 the realigned loop costs nothing above 32 KiB. The realigned `asum`
+took 1.25 to 1.5 times the time of the unaligned loads on the M1 and is not
+a default. The
 defaults follow one rule: the accumulators, the operands and the scalar
 broadcasts of one iteration take at most 384 bytes, three quarters of the 512
 bytes of vector registers of 128-bit NEON and AVX2. For the reductions this sets
@@ -1549,9 +1552,10 @@ in the docstring of the kernel concerned.
   the floating-point environment. The measured costs that motivate it, on a
   Xeon W-2145: `nrm2` and `iamax` over an array whose start is not a
   multiple of 64 bytes take 1.3 times as long in L2 as over an aligned one,
-  where OpenBLAS peels elements up to an aligned address (`dot` and `asum`
-  form their vectors from aligned loads and shuffles there, which keeps the
-  bits), and the reductions in L1 lose 10% to 20% to the
+  where OpenBLAS peels elements up to an aligned address (the real `dot`
+  forms its vectors from aligned loads and shuffles there, which keeps the
+  bits; for `asum` the same loop loses on the M1), and the reductions in L1
+  lose 10% to 20% to the
   accumulator counts that the register budget of 128-bit NEON and AVX2
   allows. With peeling, two runs of one program can differ in the last bits,
   because their arrays lie at different addresses; applications that compare

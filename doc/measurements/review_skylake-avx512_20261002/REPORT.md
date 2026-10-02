@@ -318,3 +318,24 @@ vector of sums for NaN detection, 7 vectors with `U = 4`, one over the
 register budget, which the comment in `asum_vectorized.jl` counts without
 the sums. With `U = 3` the loop has no stack access on AVX2 code
 (`hw_iamax.jl`).
+
+## Review from the M1 (2026-10-02, evening)
+
+A review of the commits on an Apple M1 reported, with paired six-round
+timings: the realigned `asum` at 1.47 to 1.49 times the time of the
+unaligned loads for 32 to 64 KiB of Float64 or Float32 and 1.25 at 256 KiB
+of Float32, the realigned `dot` at 1.07 at 32 KiB per operand and unchanged
+above; a `gemv!` `'N'` remainder left unwritten for unroll counts that are
+not powers of two (`Vectorized{8,3}` on 23 rows, `{1,3}` on 2); the sweep
+of defaults omitting the defaults with `U = 3` and seeding the inputs of
+each candidate differently; and `gemv_workspace_size` accepting negative or
+overflowing dimensions. It also reports `nrm2` at 1.05 (Float64) and 1.08
+(ComplexF64) times its time at f4b7052 on the M1 at 4096 and 16384
+elements, which concerns the nrm2 commits before this review and is left
+open.
+
+Changes: the `'N'` remainder repeats each block size while it fits;
+`gemv_workspace_size` validates its dimensions; `asum` keeps unaligned loads
+everywhere, and the real `dot` realigns from 64 KiB per operand, where the
+M1 loses nothing; the sweep always includes the default of each kernel and
+type and seeds the inputs of a workload independently of the grid.

@@ -119,41 +119,12 @@ function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     return vasum(Val(W), Val(U), lay, x, n)
 end
 
-# An operand loaded realigned, as in `vdot`: the first block unaligned,
-# then blocks of realigned vectors up to `main_length`, then the plain loop.
-function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T},
-               n::Int) where {W,U,T<:Real}
-    V = Vec{W,T}
-    accs = ntuple(_ -> zero(V), Val(U))
-    xu = unaligned(x)
-    i = 1
-    nm = main_length(x, n, W)
-    if U * W <= n
-        accs = asum_block(Val(W), accs, lay, xu, i, typemax(Int))
-        i += U * W
-    end
-    if i + U * W - 1 <= nm
-        prev = aligned_block(V, x, i)
-        while i + U * W - 1 <= nm
-            accs, prev = realigned_fold(asum_fold, V, accs, x, i, prev, Val(U), Val(U))
-            i += U * W
-        end
-    end
-    return vasum_from(Val(W), Val(U), lay, xu, n, accs, i)
-end
-
-# The update of accumulator u by one vector, for `realigned_fold`.
-@inline asum_fold(accs::Tuple{V,Vararg{V}}, ::Val{u}, v::V) where {V<:Vec,u} =
-    Base.setindex(accs, accs[u] + abs(v), u)
-
+# `asum` keeps unaligned loads for misaligned operands (`Realigned`): on an
+# Apple M1 the realigned loop took 1.5 times the time of the unaligned
+# loads for 32 to 64 KiB of Float64 or Float32, and 1.25 at 256 KiB, where
+# on a Xeon W-2145 it took 0.65; a gain on one machine that loses elsewhere
+# is a choice for a tuned profile, not a default.
 function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
-    # A misaligned unit-stride real operand of REALIGN_BYTES and more is
-    # loaded realigned; the test is here, as in `vdot`.
-    if lay isa UnitStride && x isa AbstractVector && realigns(x, n, W * sizeof(T))
-        return realigned(Val(W), x, n) do xr
-            vasum(Val(W), Val(U), lay, xr, n)
-        end
-    end
     V = raw_type(Val(W), T)
     return vasum_from(Val(W), Val(U), lay, x, n, ntuple(_ -> zero(V), Val(U)), 1)
 end
