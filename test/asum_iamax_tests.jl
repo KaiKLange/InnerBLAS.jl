@@ -246,6 +246,54 @@ end
     end
 end
 
+@testitem "iamax: two overlapping vectors below one iteration" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(107)
+    # Fewer than U W elements take two overlapping vectors of 4, 8 or 16
+    # elements for w < n <= 2w and w < W (iamax_short): every such length, with
+    # the largest key in each vector, in both, on ties and at NaN and Inf,
+    # called directly with U vectors per iteration and through the entry point.
+    function short(xv, W, U)
+        n = length(xv)
+        lay = IB.layout(xv)
+        chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
+        lay isa IB.NonUnitStride || return IB.viamax(Val(W), Val(U), lay, xv, n, chunk)
+        return GC.@preserve xv IB.viamax(Val(W), Val(U), lay, IB.Strided(xv), n, chunk)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (W, U) in ((32, 1), (16, 1), (8, 1), (8, 2), (4, 4))
+
+        alg = IB.Vectorized{W,U}()
+        for n in 1:(U * W - 1)
+            xs = [randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n), fill(T(-0.0), n),
+                  fill(T(-3), n)]
+            for p in 1:n
+                y = randn(rng, T, n)
+                y[p] = T(-100)
+                push!(xs, y)
+            end
+            for (a, b) in ((1, n), (n, 1), (n ÷ 2 + 1, n ÷ 2 + 1), (2, n - 1))
+                y = randn(rng, T, n)
+                y[clamp(a, 1, n)] = T(Inf)
+                y[clamp(b, 1, n)] = nan_value(T)
+                push!(xs, y)
+                y = randn(rng, T, n)
+                y[clamp(a, 1, n)] = T(7)
+                y[clamp(b, 1, n)] = T(-7)
+                push!(xs, y)
+            end
+            for x in xs
+                ref = IB.iamax(x, IB.Reference())
+                for (_, xv) in vector_variants(x)
+                    @test short(xv, W, U) == ref
+                    @test IB.iamax(xv, alg) == ref
+                end
+            end
+        end
+    end
+end
+
 @testitem "asum, iamax: errors, allocation and concurrent calls" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS

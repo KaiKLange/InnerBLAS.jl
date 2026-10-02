@@ -41,8 +41,9 @@
 # the iterations of one chunk are. Maxima and comparisons are exact and do not
 # depend on the grouping (theory, proposition on iamax), so the result equals
 # the reference kernel's for every `W` and `U`; `W` and `U` change only the
-# speed. A vector shorter than one iteration of `U W` elements takes the loop
-# over single elements, the fastest for such lengths.
+# speed. A vector shorter than one iteration of `U W` elements takes two
+# overlapping narrower vectors or the loop over single elements, whichever
+# was faster for its length (`iamax_short`).
 #
 # From `iamax_search_length(T)` elements on, a second loop takes its place
 # (`viamax_search`), with one vector `m` of lane-wise largest keys and one
@@ -229,7 +230,12 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
         lo = top + 1
     end
     lo > n && return k
-    # Fewer than U W elements in all: one element at a time.
+    # Fewer than U W elements in all: two overlapping vectors, or one element
+    # at a time.
+    if n > 4
+        j = iamax_short(Val(W), lay, x, n)
+        j > 0 && return j
+    end
     @inbounds for i in lo:n
         key = iamax_key(x[i])
         isnan(key) && return i
@@ -239,6 +245,40 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
         end
     end
     return k
+end
+
+# The index of 1 <= n < U W elements by two vectors of w elements, x[1:w] and
+# x[n-w+1:n], which together cover them, for w < n <= 2w with w = 4, 8 or 16
+# and w < W (`iamax_two`), and otherwise 0. On a Xeon W-2145 the two vectors
+# took 0.54-0.93 of the time of the loop over single elements; for n <= 4 the
+# loop was faster.
+@inline function iamax_short(::Val{W}, lay::Layout, x, n::Int) where {W}
+    W > 16 && 16 < n <= 32 && return iamax_two(Val(16), lay, x, n)
+    W > 8 && 8 < n <= 16 && return iamax_two(Val(8), lay, x, n)
+    W > 4 && 4 < n <= 8 && return iamax_two(Val(4), lay, x, n)
+    return 0
+end
+
+# Lane l keeps the larger key of x[l] and x[n-w+l], the first on equality,
+# with its index; an element in both vectors has the same key in both, so the
+# overlap does not change the result. The index is the smallest among the
+# lanes whose key is the largest. The sum of the keys is NaN exactly when a
+# key is NaN, and the first NaN is then found one element at a time.
+@inline function iamax_two(::Val{w}, lay::Layout, x::VecLike{T}, n::Int) where {w,T}
+    R = real(T)
+    k1 = iamax_keys(Val(w), lay, x, 1)
+    k2 = iamax_keys(Val(w), lay, x, n - w + 1)
+    s = k1 + k2
+    if any(s != s)
+        @inbounds for i in 1:n
+            isnan(iamax_key(x[i])) && return i
+        end
+    end
+    gt = k2 > k1
+    m = SIMD.vifelse(gt, k2, k1)
+    lane = Vec{w,Int}(ntuple(identity, Val(w)))
+    e = SIMD.vifelse(gt, lane + (n - w), lane)
+    return hmin(SIMD.vifelse(m == Vec{w,R}(hmax(m)), e, Vec{w,Int}(typemax(Int))))
 end
 
 # The largest key of x[lo:top], the first index of it, and whether a key is
