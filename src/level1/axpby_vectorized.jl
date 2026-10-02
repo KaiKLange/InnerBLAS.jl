@@ -21,16 +21,27 @@ default_algorithm(::typeof(axpby!), x::AbstractVector{T},
 
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                        β::Number, y::AbstractVector, n::Int)
+    takes_head(alg, lay, y, n) && return axpby_kernel!(alg, lay, α, x, β, y, n, Val(true))
+    return axpby_kernel_body!(alg, lay, α, x, β, y, n, Val(false))
+end
+axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, β::Number,
+              y::AbstractVector, n::Int, head::Val{true}) =
+    axpby_kernel_body!(alg, lay, α, x, β, y, n, head)
+
+@inline function axpby_kernel_body!(alg::Vectorized, lay::Layout, α::Number,
+                                    x::AbstractVector, β::Number, y::AbstractVector, n::Int,
+                                    head::Val)
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve x y axpby_loop!(shape, lay, α, address(lay, x), β, address(lay, y), n)
+    GC.@preserve x y aligned_loop(head, axpby_loop!, shape, lay, address(lay, y), n,
+                                  typemax(Int), α, address(lay, x), β, address(lay, y))
     return nothing
 end
 
 @inline function axpby_loop!(alg::Vectorized, lay::Layout, α::Number, x, β::Number, y,
-                             n::Int)
-    foreach_vector(@inline((v, i) -> axpby_step!(lay, v, α, x, β, y, i)), alg, n)
+                             n::Int, h::Int=0)
+    foreach_vector(@inline((v, i) -> axpby_step!(lay, v, α, x, β, y, i)), alg, n, h)
     return nothing
 end
 
@@ -60,10 +71,25 @@ end
 
 function scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                             y::AbstractVector, n::Int)
+    takes_head(alg, lay, y, n) && return scale_copy_kernel!(alg, lay, α, x, y, n, Val(true))
+    return scale_copy_kernel_body!(alg, lay, α, x, y, n, Val(false))
+end
+scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
+                   y::AbstractVector, n::Int, head::Val{true}) =
+    scale_copy_kernel_body!(alg, lay, α, x, y, n, head)
+
+@inline function scale_copy_kernel_body!(alg::Vectorized, lay::Layout, α::Number,
+                                         x::AbstractVector, y::AbstractVector, n::Int,
+                                         head::Val)
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve x y scale_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
+    # The scaled copy, which writes y without reading it, took 5-7% longer
+    # with the head for misaligned outputs of 64 MiB, so it stops at the size
+    # from which copy! streams.
+    GC.@preserve x y aligned_loop(head, scale_loop!, shape, lay, address(lay, y), n,
+                                  DEFAULT_STREAMING_BYTES, α, address(lay, x),
+                                  address(lay, y))
     return nothing
 end
 

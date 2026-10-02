@@ -656,3 +656,64 @@ end
         end
     end
 end
+
+@testitem "Vectorized: elementwise kernels with an aligned head equal the \
+           reference" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(97)
+    # From ALIGN_HEAD_BYTES of output on, a unit-stride output whose first
+    # element is inside a cache line takes a head that aligns the stores of
+    # the vectors after it. Views at every element offset into a parent
+    # aligned to 64 bytes, at lengths around the threshold, must give the
+    # reference kernels' bits.
+    function placed(T, n, off)
+        p = randn(rng, T, n + off + 64)
+        q = off + 1 - Int(mod(UInt(pointer(p)) ÷ sizeof(T), 64 ÷ sizeof(T)))
+        q = q < 1 ? q + 64 ÷ sizeof(T) : q
+        return view(p, q:(q + n - 1))
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        n0 = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
+        W = 64 ÷ sizeof(T)
+        α = T <: Complex ? T(0.3, -1.1) : T(0.7)
+        β = T <: Complex ? real(T)(-0.6) : T(-0.6)
+        for n in (n0 - 1, n0, n0 + 1, n0 + W + 3, 3n0 + 5), off in 0:(W - 1)
+            x = placed(T, n, mod(off * 5, W))
+            y = placed(T, n, off)
+            x0, y0 = collect(x), collect(y)
+            ref(f) = f(copy(x0), copy(y0))
+            @test bits_equal(collect(IB.copy!(y, x)), x0)
+            copyto!(y, y0)
+            IB.swap!(x, y)
+            @test bits_equal(collect(x), y0) && bits_equal(collect(y), x0)
+            copyto!(x, x0); copyto!(y, y0)
+            @test all(==(α), IB.fill!(y, α))
+            copyto!(y, y0)
+            @test bits_equal(collect(IB.scal!(α, y)), IB.scal!(α, copy(y0), IB.Reference()))
+            copyto!(y, y0)
+            @test bits_equal(collect(IB.axpy!(α, x, y)),
+                             IB.axpy!(α, x0, copy(y0), IB.Reference()))
+            for b in (β, zero(T))
+                copyto!(y, iszero(b) ? nan_filled(T, n) : y0)
+                @test bits_equal(collect(IB.axpby!(α, x, b, y)),
+                                 IB.axpby!(α, x0, b,
+                                           iszero(b) ? nan_filled(T, n) : copy(y0),
+                                           IB.Reference()))
+            end
+            for s in (T <: Complex ? (real(T)(0.8), T(0.48, -0.64)) : (T(0.8),))
+                copyto!(x, x0); copyto!(y, y0)
+                IB.rot!(x, y, real(T)(0.6), s)
+                ex, ey = IB.rot!(copy(x0), copy(y0), real(T)(0.6), s, IB.Reference())
+                @test bits_equal(collect(x), ex) && bits_equal(collect(y), ey)
+            end
+            copyto!(x, x0); copyto!(y, y0)
+        end
+    end
+    @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(),
+                        IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 8))), 1000) == 7
+    @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(),
+                        IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 8))), 255) == 0
+    @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(),
+                        IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 4))), 1000) == 0
+end

@@ -22,15 +22,26 @@ default_algorithm(::typeof(rot!), x::AbstractVector{T},
 
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)
+    takes_head(alg, lay, x, n) && return rot_kernel!(alg, lay, c, s, x, y, n, Val(true))
+    return rot_kernel_body!(alg, lay, c, s, x, y, n, Val(false))
+end
+rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
+            y::AbstractVector, n::Int, head::Val{true}) =
+    rot_kernel_body!(alg, lay, c, s, x, y, n, head)
+
+@inline function rot_kernel_body!(alg::Vectorized, lay::Layout, c::Real, s::Number,
+                                  x::AbstractVector, y::AbstractVector, n::Int, head::Val)
     check_vectorized(:rot!, x, y)
     check_vectorized_length(:rot!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve x y rot_loop!(shape, lay, c, s, address(lay, x), address(lay, y), n)
+    GC.@preserve x y aligned_loop(head, rot_loop!, shape, lay, address(lay, x), n,
+                                  typemax(Int), c, s, address(lay, x), address(lay, y))
     return nothing
 end
 
-@inline function rot_loop!(alg::Vectorized, lay::Layout, c::Real, s::Number, x, y, n::Int)
-    foreach_vector(@inline((v, i) -> rot_step!(lay, v, c, s, x, y, i)), alg, n)
+@inline function rot_loop!(alg::Vectorized, lay::Layout, c::Real, s::Number, x, y, n::Int,
+                           h::Int=0)
+    foreach_vector(@inline((v, i) -> rot_step!(lay, v, c, s, x, y, i)), alg, n, h)
     return nothing
 end
 

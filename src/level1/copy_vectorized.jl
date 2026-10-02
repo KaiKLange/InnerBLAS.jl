@@ -35,15 +35,25 @@ default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
 
 function copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector,
                       n::Int)
+    takes_head(alg, lay, y, n) && return copy_kernel!(alg, lay, y, x, n, Val(true))
+    return copy_kernel_body!(alg, lay, y, x, n, Val(false))
+end
+copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector, n::Int,
+             head::Val{true}) =
+    copy_kernel_body!(alg, lay, y, x, n, head)
+
+@inline function copy_kernel_body!(alg::Vectorized, lay::Layout, y::AbstractVector,
+                                   x::AbstractVector, n::Int, head::Val)
     check_vectorized(:copy!, y, x)
     check_vectorized_length(:copy!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve y x copy_loop!(shape, lay, address(lay, y), address(lay, x), n)
+    GC.@preserve y x aligned_loop(head, copy_loop!, shape, lay, address(lay, y), n,
+                                  typemax(Int), address(lay, y), address(lay, x))
     return nothing
 end
 
-@inline function copy_loop!(alg::Vectorized, lay::Layout, y, x, n::Int)
-    foreach_vector(@inline((v, i) -> copy_step!(lay, v, y, x, i)), alg, n)
+@inline function copy_loop!(alg::Vectorized, lay::Layout, y, x, n::Int, h::Int=0)
+    foreach_vector(@inline((v, i) -> copy_step!(lay, v, y, x, i)), alg, n, h)
     return nothing
 end
 
@@ -84,15 +94,25 @@ end
 
 function swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector,
                       n::Int)
+    takes_head(alg, lay, x, n) && return swap_kernel!(alg, lay, x, y, n, Val(true))
+    return swap_kernel_body!(alg, lay, x, y, n, Val(false))
+end
+swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector, n::Int,
+             head::Val{true}) =
+    swap_kernel_body!(alg, lay, x, y, n, head)
+
+@inline function swap_kernel_body!(alg::Vectorized, lay::Layout, x::AbstractVector,
+                                   y::AbstractVector, n::Int, head::Val)
     check_vectorized(:swap!, x, y)
     check_vectorized_length(:swap!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve x y swap_loop!(shape, lay, address(lay, x), address(lay, y), n)
+    GC.@preserve x y aligned_loop(head, swap_loop!, shape, lay, address(lay, x), n,
+                                  typemax(Int), address(lay, x), address(lay, y))
     return nothing
 end
 
-@inline function swap_loop!(alg::Vectorized, lay::Layout, x, y, n::Int)
-    foreach_vector(@inline((v, i) -> swap_step!(lay, v, x, y, i)), alg, n)
+@inline function swap_loop!(alg::Vectorized, lay::Layout, x, y, n::Int, h::Int=0)
+    foreach_vector(@inline((v, i) -> swap_step!(lay, v, x, y, i)), alg, n, h)
     return nothing
 end
 
@@ -109,10 +129,19 @@ end
 end
 
 function fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int)
+    takes_head(alg, lay, x, n) && return fill_kernel!(alg, lay, a, x, n, Val(true))
+    return fill_kernel_body!(alg, lay, a, x, n, Val(false))
+end
+fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int, head::Val{true}) =
+    fill_kernel_body!(alg, lay, a, x, n, head)
+
+@inline function fill_kernel_body!(alg::Vectorized, lay::Layout, a, x::AbstractVector,
+                                   n::Int, head::Val)
     check_vectorized(:fill!, x)
     check_vectorized_length(:fill!, n)
     shape = element_loop(lay, alg)
-    GC.@preserve x fill_loop!(shape, lay, a, address(lay, x), n)
+    GC.@preserve x aligned_loop(head, fill_loop!, shape, lay, address(lay, x), n,
+                                typemax(Int), a, address(lay, x))
     return nothing
 end
 
@@ -134,8 +163,8 @@ end
     return nothing
 end
 
-@inline function fill_loop!(alg::Vectorized, lay::Layout, a, x, n::Int)
-    foreach_vector(@inline((v, i) -> fill_step!(lay, v, a, x, i)), alg, n)
+@inline function fill_loop!(alg::Vectorized, lay::Layout, a, x, n::Int, h::Int=0)
+    foreach_vector(@inline((v, i) -> fill_step!(lay, v, a, x, i)), alg, n, h)
     return nothing
 end
 
@@ -169,19 +198,30 @@ end
 end
 
 function scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int)
+    takes_head(alg, lay, x, n) && return scal_kernel!(alg, lay, α, x, n, Val(true))
+    return scal_kernel_body!(alg, lay, α, x, n, Val(false))
+end
+scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int,
+             head::Val{true}) =
+    scal_kernel_body!(alg, lay, α, x, n, head)
+
+@inline function scal_kernel_body!(alg::Vectorized, lay::Layout, α::Number,
+                                   x::AbstractVector, n::Int, head::Val)
     check_vectorized(:scal!, x)
     check_vectorized_length(:scal!, n)
     GC.@preserve x begin
         a = address(lay, x)
-        scale_loop!(element_loop(lay, alg), lay, α, a, a, n)
+        aligned_loop(head, scale_loop!, element_loop(lay, alg), lay, a, n, typemax(Int), α,
+                     a, a)
     end
     return nothing
 end
 
 # y = α x, element by element; `scal!` passes x as y. Each step loads its
 # elements of x before it stores to y, so the same array may be both.
-@inline function scale_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int)
-    foreach_vector(@inline((v, i) -> scale_step!(lay, v, α, x, y, i)), alg, n)
+@inline function scale_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int,
+                             h::Int=0)
+    foreach_vector(@inline((v, i) -> scale_step!(lay, v, α, x, y, i)), alg, n, h)
     return nothing
 end
 

@@ -18,22 +18,36 @@ default_algorithm(::typeof(axpy!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),2}()
 
+# The method without a head runs the body itself, so that the call has no
+# further layer; outputs that take a head (`takes_head`) go to the method with
+# `Val(true)` (`aligned_loop`).
 function axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                       y::AbstractVector, n::Int)
+    takes_head(alg, lay, y, n) && return axpy_kernel!(alg, lay, α, x, y, n, Val(true))
+    return axpy_kernel_body!(alg, lay, α, x, y, n, Val(false))
+end
+axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, y::AbstractVector,
+             n::Int, head::Val{true}) =
+    axpy_kernel_body!(alg, lay, α, x, y, n, head)
+
+@inline function axpy_kernel_body!(alg::Vectorized, lay::Layout, α::Number,
+                                   x::AbstractVector, y::AbstractVector, n::Int, head::Val)
     check_vectorized(:axpy!, x, y)
     check_vectorized_length(:axpy!, n)
     # The loop stores to y: pass the addresses, so that they stay in
     # registers.
     shape = element_loop(lay, alg)
-    GC.@preserve x y axpy_loop!(shape, lay, α, address(lay, x), address(lay, y), n)
+    GC.@preserve x y aligned_loop(head, axpy_loop!, shape, lay, address(lay, y), n,
+                                  typemax(Int), α, address(lay, x), address(lay, y))
     return nothing
 end
 
 # Inlined into `axpy_kernel!`, where the `Contiguous` addresses are made, so
 # that they are values in registers rather than arguments in memory, which
 # the compiler would reload after each store.
-@inline function axpy_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int)
-    foreach_vector(@inline((v, i) -> axpy_step!(lay, v, α, x, y, i)), alg, n)
+@inline function axpy_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int,
+                            h::Int=0)
+    foreach_vector(@inline((v, i) -> axpy_step!(lay, v, α, x, y, i)), alg, n, h)
     return nothing
 end
 

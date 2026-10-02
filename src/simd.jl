@@ -381,16 +381,19 @@ instead.
 end
 
 """
-    foreach_vector(f, Vectorized{W,U}(), n)
+    foreach_vector(f, Vectorized{W,U}(), n, h = 0)
 
-The loop of an elementwise kernel over the indices `1:n`: `f(Val(W), i)` for
-`U` consecutive vectors per main-loop iteration, then for the remaining full
-vectors one at a time, then [`foreach_tail`](@ref) for the fewer than `W`
-elements left. Each index is passed to exactly one call. `f` handles a vector
-of `w` elements at index `i`, and one element at a time for `w = 1`.
+The loop of an elementwise kernel over the indices `1:n`: a head of `h < W`
+elements in vector steps of halving width as in [`foreach_tail`](@ref), then
+`f(Val(W), i)` for `U` consecutive vectors per main-loop iteration, then for
+the remaining full vectors one at a time, then `foreach_tail` for the fewer
+than `W` elements left. Each index is passed to exactly one call. `f` handles
+a vector of `w` elements at index `i`, and one element at a time for
+`w = 1`. The head aligns the stores of the vectors after it (`align_head`).
 """
-@inline function foreach_vector(f::F, ::Vectorized{W,U}, n::Int) where {F,W,U}
-    i = 1
+@inline function foreach_vector(f::F, ::Vectorized{W,U}, n::Int, h::Int=0) where {F,W,U}
+    h > 0 && foreach_tail(f, Val(W), 1, h)
+    i = h + 1
     while i + U * W - 1 <= n
         for u in 0:(U - 1)
             f(Val(W), i + u * W)
@@ -404,6 +407,73 @@ of `w` elements at index `i`, and one element at a time for `w = 1`.
     foreach_tail(f, Val(W), i, n)
     return nothing
 end
+
+"""
+    aligned_loop(head, loop!, alg, layout, out, n, max_bytes, args...)
+
+Run the loop of an elementwise kernel, `loop!(alg, layout, args..., n, h)`, with
+the head `h` of its output `out` (`align_head`) if `head` is `Val(true)` and
+`h = 0` if it is `Val(false)`. Each kernel has a method without the head, which
+takes the `Val(true)` method for outputs that `takes_head` selects and
+otherwise runs the loop alone, as before the head existed: the loop with a
+head inlined into the same code made calls on short vectors, which take
+none, about 1 ns slower. The selection adds a comparison of the output size.
+"""
+@inline function aligned_loop(head::Val{H}, loop!::L, alg::Vectorized, lay::Layout, out,
+                              n::Int, max_bytes::Int, args...) where {H,L}
+    h = H ? align_head(alg, lay, out, n, max_bytes) : 0
+    return loop!(alg, lay, args..., n, h)
+end
+
+"""
+    takes_head(alg, layout, out, n) -> Bool
+
+Whether an elementwise kernel takes its method with `Val(true)`, which aligns
+the stores of its output `out` (`aligned_loop`): for the loop of `Vectorized`
+on a unit-stride output of `n` elements holding at least `ALIGN_HEAD_BYTES`
+whose first element is not at a multiple of 64 bytes. An aligned output keeps
+the loop without a head; through the head method it took 3-6% longer.
+"""
+@inline function takes_head(alg::Algorithm, lay::Layout, out::AbstractArray, n::Int)
+    loop_algorithm(alg) isa Vectorized && lay isa UnitStride || return false
+    n * sizeof(eltype(out)) >= ALIGN_HEAD_BYTES || return false
+    return GC.@preserve out UInt(pointer(out, 1)) % UInt(64) != 0
+end
+
+"""
+    align_head(alg::Vectorized{W}, layout, x, n, max_bytes = typemax(Int)) -> Int
+
+The number of leading elements of the output `x` of an elementwise kernel
+that precede its first element at a multiple of 64 bytes, or of the vector
+size if smaller: `foreach_vector` stores them first, so that the vectors after
+them do not cross cache lines. A vector store that crosses a line writes two
+lines; on a Xeon W-2145 the head took 0.5-0.75 of the time for misaligned
+outputs in L1 and 0.72-0.94 in L2 (0.61-0.81 with AVX2 code). The head is
+taken for a unit-stride output of `n` elements holding at least
+`ALIGN_HEAD_BYTES` and below `max_bytes`; shorter outputs, for which the head
+cost 1-3 ns, and other layouts return 0, as does an output whose elements
+cannot reach such an address. The results do not change: each element is
+computed by the same operations in a step of any width.
+"""
+@inline align_head(::Vectorized, ::Layout, x, n::Int, max_bytes::Int=typemax(Int)) = 0
+@inline function align_head(::Vectorized{W}, ::UnitStride, x::Contiguous{T}, n::Int,
+                            max_bytes::Int=typemax(Int)) where {W,T}
+    ALIGN_HEAD_BYTES <= n * sizeof(T) < max_bytes || return 0
+    align = min(W * sizeof(T), 64)
+    bytes = Int((-UInt(x.p)) & UInt(align - 1))
+    bytes % sizeof(T) == 0 || return 0
+    return bytes ÷ sizeof(T)
+end
+
+"""
+    ALIGN_HEAD_BYTES = 4096
+
+The size from which an elementwise kernel aligns the stores of its output
+(`align_head`). Julia allocates arrays of this size and more at multiples of
+64 bytes, so the head applies to views and matrix columns that start inside
+a cache line.
+"""
+const ALIGN_HEAD_BYTES = 4096
 
 """
     stream_head(alg::Streaming{W}, x, n, k) -> Int
@@ -436,7 +506,7 @@ the vectors of `W` elements between them, `U` per main-loop iteration, which
 """
 @inline function foreach_streamed(f::F, g::G, ::Vectorized{W,U}, h::Int,
                                   n::Int) where {F,G,W,U}
-    foreach_tail(f, Val(W), 1, h)
+    h > 0 && foreach_tail(f, Val(W), 1, h)
     i = h + 1
     while i + U * W - 1 <= n
         for u in 0:(U - 1)
