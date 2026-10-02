@@ -161,7 +161,8 @@ end
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     # One real element: its absolute value, exact.
     T <: Real && n == 1 && return @inbounds abs(x[1])
-    n < W && return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
+    n < W && !(lay isa NonUnitStride) &&
+        return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)
@@ -255,7 +256,9 @@ end
 # or W/2 elements if they fit. `hsum` adds the halves of a vector first and
 # the other accumulators hold zeros, so the result is the same bit for bit;
 # the narrower loads took 0.61-0.88 of the time. At most three levels are
-# dropped, which bounds the number of compiled widths.
+# dropped, which bounds the number of compiled widths. Strided vectors keep
+# the vector of W elements: from their narrower vectors the LLVM of Julia
+# 1.12 formed gather instructions, which the strided reductions avoid.
 @inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, x, n::Int) where {W,U}
     W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, x, n)
     W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, x, n)
