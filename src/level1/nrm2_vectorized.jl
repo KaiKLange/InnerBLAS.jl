@@ -27,17 +27,20 @@
 # adds the squares to the medium accumulators. Classifying every vector took
 # about a dozen instructions per fused multiply-add.
 #
-# Small data: after a group that is taken again, the next groups are
-# classified at once while a lane of a medium accumulator lies below floatmin
-# and each of these groups has a vector with a small or large lane. The
-# optimistic fused multiply-add of a small component into such a lane gives a
-# subnormal result, which x86 processors complete in microcode; for data
-# whose components are all small the medium accumulators stay zero, so every
-# optimistic operation would be such a case. On a Xeon W-2145 these data took
-# 0.18-0.54 of the time at 1024 elements and 0.07 at 65536, and other data
-# about 1% longer. A group of medium and zero lanes returns to the optimistic
-# groups. The groups and the order of the squares are those of the optimistic
-# groups, so the choice changes only the speed.
+# Small data: after a group that is taken again, the next groups of the same
+# block are classified at once while a lane of a medium accumulator lies
+# below floatmin and each of these groups has a vector with a small or large
+# lane. The optimistic fused multiply-add of a small component into such a
+# lane gives a subnormal result, which x86 processors complete in microcode;
+# for data whose components are all small the medium accumulators stay zero,
+# so every optimistic operation would be such a case. On a Xeon W-2145 these
+# data took 0.30-0.54 of the time at 1024 elements and 0.07 at 65536. The
+# classified groups run inside the branch that takes a group again, so the
+# loop of the optimistic groups keeps its registers: with a mode carried
+# through that loop, other data took 4-10% longer on an M1. A group of medium
+# and zero lanes returns to the optimistic groups. The groups and the order
+# of the squares are those of the optimistic groups, so the choice changes
+# only the speed.
 #
 # Zeros: a zero makes the smallest value of its group zero, and the search for
 # small components reads the group a second time. After the first group whose
@@ -98,6 +101,11 @@ function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     check_vectorized_length(:nrm2, n)
     lay isa NonUnitStride &&
         return GC.@preserve x vnrm2(Val(W), Val(U), lay, Strided(x), n)
+    # Fewer than W elements take the narrower vectors of `nrm2_short` here,
+    # outside `vnrm2`, whose loop then compiles as without them; inside, they
+    # made the loop on an M1 2-3% slower.
+    n < W && !(T <: Real && n == 1) &&
+        return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
     return vnrm2(Val(W), Val(U), lay, x, n)
 end
 
@@ -161,8 +169,6 @@ end
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     # One real element: its absolute value, exact.
     T <: Real && n == 1 && return @inbounds abs(x[1])
-    n < W && !(lay isa NonUnitStride) &&
-        return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
     R = real(T)
     V = raw_type(Val(W), T)
     L = length(V)
@@ -180,9 +186,6 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
     # Whether a group had a zero; the groups then keep the smallest nonzero
     # values.
     zeros = false
-    # Whether the next group is classified at once (small data).
-    classify = false
-    fmin = V(floatmin(R))
     @inbounds begin
         # Blocks of at most B main-loop iterations, each followed by the moves.
         while i + U * W - 1 <= n
@@ -190,45 +193,44 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
             while i + U * W - 1 <= last
                 # A group of up to 16 iterations, first on the assumption that
                 # every lane is medium; if one is not, the group again with
-                # the classification of every vector. After small data the
-                # classification comes at once.
+                # the classification of every vector.
                 stop = min(last, i + 16 * U * W - 1)
-                if !classify
-                    ms0 = ms
-                    i0 = i
-                    if zeros
-                        ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x,
-                                                             i, stop, V(tsml))
-                        medium = all(hi <= V(tbig)) && all(small == zero(small))
-                    else
-                        ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
-                                                          stop, V(tsml))
-                        medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
-                        if all(hi <= V(tbig)) && !medium
-                            # A small component or a zero.
-                            medium = zeros = !nrm2_has_small(Val(W), lay, x, i0, stop,
-                                                             V(tsml))
-                        end
-                    end
-                    if !medium
-                        ms = ms0
-                        i = i0
-                        while i + U * W - 1 <= stop
-                            sm, ms, bg, _ = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
-                                                      typemax(Int), consts)
-                            i += U * W
-                        end
-                        classify = nrm2_tiny_lane(ms, fmin)
-                    end
+                ms0 = ms
+                i0 = i
+                if zeros
+                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i,
+                                                         stop, V(tsml))
+                    medium = all(hi <= V(tbig)) && all(small == zero(small))
                 else
-                    clean = true
+                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
+                                                      stop, V(tsml))
+                    medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
+                    if all(hi <= V(tbig)) && !medium
+                        # A small component or a zero.
+                        medium = zeros = !nrm2_has_small(Val(W), lay, x, i0, stop, V(tsml))
+                    end
+                end
+                if !medium
+                    ms = ms0
+                    i = i0
                     while i + U * W - 1 <= stop
-                        sm, ms, bg, ok = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
-                                                   typemax(Int), consts)
-                        clean &= ok
+                        sm, ms, bg, _ = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
+                                                  typemax(Int), consts)
                         i += U * W
                     end
-                    classify = !clean && nrm2_tiny_lane(ms, fmin)
+                    # Small data: the next groups of the block are classified
+                    # at once until one of medium and zero lanes.
+                    while nrm2_tiny_lane(ms) && i + U * W - 1 <= last
+                        next = min(last, i + 16 * U * W - 1)
+                        clean = true
+                        while i + U * W - 1 <= next
+                            sm, ms, bg, ok = nrm2_fold(Val(W), sm, ms, bg, lay, x, i,
+                                                       typemax(Int), consts)
+                            clean &= ok
+                            i += U * W
+                        end
+                        clean && break
+                    end
                 end
             end
             sm, ms, bg = nrm2_lane_move(sm, ms, bg, V(hl), V(ssml_inv), V(sbig))
@@ -296,12 +298,14 @@ end
 
 # Whether a lane of a medium accumulator lies below floatmin, where adding a
 # square below floatmin can give a subnormal result.
-@inline nrm2_tiny_lane(ms::Tuple, fmin::Vec) = any(reduce(|, map(m -> m < fmin, ms)))
+@inline nrm2_tiny_lane(ms::Tuple{V,Vararg{V}}) where {V<:Vec} =
+    any(reduce(|, map(m -> m < V(floatmin(eltype(V))), ms)))
 
 # Whether a vector of x[lo:hi], whole vectors of W elements, has a component
-# strictly between zero and `t_sml`. Inlined: vectors with zeros of up to
-# 4 U W elements then took 0.75-0.9 of the time.
-@inline function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
+# strictly between zero and `t_sml`. Not inlined: inlined into `vnrm2`, it
+# made the loop of the groups of every vector 4-5% slower on a Xeon W-2145,
+# although it runs only for groups with a zero or a small component.
+function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
                         tsml::V) where {W,V<:Vec}
     z = zero(V)
     i = lo
