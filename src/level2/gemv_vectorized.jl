@@ -18,7 +18,8 @@
 # (`split_fma`, the operations of `fma_dot` lane by lane) and loads `x[j]`
 # as two broadcasts.
 #
-# A matrix of `GEMV_COLUMNS_BYTES` and more takes the column form instead
+# A matrix of `GEMV_COLUMNS_BYTES` and more with `GEMV_COLUMNS_MIN` columns
+# and more takes the column form instead
 # when `β == 0` or the call passes a workspace: the accumulators, `y` itself
 # or the workspace, are zeroed, and groups of `U` columns are added to all
 # of them in column order, the lanes of each vector by `fma` with the `U`
@@ -30,8 +31,13 @@
 # `U W` rows per column at the stride of the leading dimension, one page
 # per column for a large leading dimension, which on a Xeon W-2145 ran at
 # half the memory bandwidth of the column form for a 4096 × 4096 Float64
-# matrix and no faster in the caches from `GEMV_COLUMNS_BYTES`. With
-# `β != 0` and no workspace the blocks apply at every size.
+# matrix and no faster in the caches from `GEMV_COLUMNS_BYTES`. A matrix of
+# few columns is different: its pieces form as many sequential streams as
+# columns, which the hardware prefetches, and the column form streams `y`
+# once per group of `U` columns, half of the traffic of `A` for `U = 4`; a
+# 262144 × 8 Float64 matrix in memory ran at 22.9 GB/s in blocks and 16.5
+# in columns, and 262144 × 32 at 11.5 and 13.7. With `β != 0` and no
+# workspace the blocks apply at every size.
 #
 # `'T'` and `'C'`, the dot form: a group of `U` columns is read together,
 # each with one vector accumulator, so that each loaded vector of `x` serves
@@ -78,7 +84,8 @@ default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
     GC.@preserve A x y ws begin
         a = matrix_address(lay, A)
         if flag isa NoTrans
-            columns = lay isa UnitStride && m * n * sizeof(T) >= GEMV_COLUMNS_BYTES
+            columns = lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
+                      m * n * sizeof(T) >= GEMV_COLUMNS_BYTES
             if columns && iszero(β)
                 gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
                                 m, n)
@@ -414,6 +421,17 @@ the blocks ran at half the bandwidth of the column form. The choice
 changes only the speed.
 """
 const GEMV_COLUMNS_BYTES = 2^20
+
+"""
+    GEMV_COLUMNS_MIN = 32
+
+The number of columns from which the `'N'` form of the vectorized `gemv!`
+takes the column form: with fewer columns the blocks read as many
+sequential streams as columns, which the hardware prefetches, and the
+blocks were faster for a memory-resident matrix of 8 and 16 columns on a
+Xeon W-2145 and slower from 32. The choice changes only the speed.
+"""
+const GEMV_COLUMNS_MIN = 32
 
 """
     workspace_address(T, ws::Workspace) -> Contiguous{T}

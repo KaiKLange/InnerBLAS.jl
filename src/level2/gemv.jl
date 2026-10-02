@@ -34,7 +34,8 @@ bits of the reference kernel for every element, and `transpose(A)` or
 `adjoint(A)` in the dot form with groups of `U` columns, which gives for each
 element the inner product of its column with `x` as `dot` computes it with
 `Vectorized{W,1}`, followed by the store of the reference kernel. A matrix of
-`GEMV_COLUMNS_BYTES` (1 MiB) and more with `β == 0` streams its columns
+`GEMV_COLUMNS_BYTES` (1 MiB) and more with at least `GEMV_COLUMNS_MIN` (32)
+columns and `β == 0` streams its columns
 instead of reading them in blocks, with the same bits; with `β != 0` the
 accumulators cannot be `y`, and the columns are streamed only when the call
 passes a workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a

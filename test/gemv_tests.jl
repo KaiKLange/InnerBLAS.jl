@@ -260,7 +260,7 @@ end
     # the same bits as the blocks, through the entry point and directly.
     for T in (Float64, ComplexF32)
         W, U = typeof(algorithms(T)[2]).parameters
-        n = 3U + 2
+        n = IB.GEMV_COLUMNS_MIN + 3U + 2
         m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + W + 3
         A = randn(rng, T, m, n)
         x = randn(rng, T, n)

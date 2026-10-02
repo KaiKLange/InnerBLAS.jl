@@ -1145,7 +1145,8 @@ reference from stage 0.
    block sizes are parameters. The `Vectorized{W,U}` kernel keeps `U`
    vectors of `W` rows in registers and sweeps all columns per block, which
    is the evaluation of the reference kernel for every element; a matrix of
-   `GEMV_COLUMNS_BYTES` (1 MiB) and more streams groups of `U` columns over
+   `GEMV_COLUMNS_BYTES` (1 MiB) and more with `GEMV_COLUMNS_MIN` (32)
+   columns and more streams groups of `U` columns over
    the accumulators instead, which reads memory at the bandwidth of the
    hardware prefetcher where the blocks, one piece of `U W` rows per column
    and page, ran at half of it on a Xeon W-2145, alone beyond the caches
