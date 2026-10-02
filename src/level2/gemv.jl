@@ -1,6 +1,6 @@
 """
-    InnerBLAS.gemv!(trans, α, A, x, β, y[, alg]) -> y
-    InnerBLAS.gemv!(α, opA, x, β, y[, alg]) -> y
+    InnerBLAS.gemv!(trans, α, A, x, β, y[, ws][, alg]) -> y
+    InnerBLAS.gemv!(α, opA, x, β, y[, ws][, alg]) -> y
 
 Overwrite `y` with `α*op(A)*x + β*y`.
 
@@ -35,24 +35,41 @@ bits of the reference kernel for every element, and `transpose(A)` or
 element the inner product of its column with `x` as `dot` computes it with
 `Vectorized{W,1}`, followed by the store of the reference kernel. A matrix of
 `GEMV_COLUMNS_BYTES` and more with `β == 0` streams its columns instead of
-reading them in blocks, with the same bits. The matrix needs contiguous
-columns for vector loads; a strided or generic matrix is read one element at
-a time into the same vectors, with the same bits.
+reading them in blocks, with the same bits; with `β != 0` the accumulators
+cannot be `y`, and the columns are streamed only when the call passes a
+workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a
+`Vector{UInt8}` or a range view of one, which an `ArgumentError` requires
+before anything is written. A call without a workspace reads the matrix in
+blocks at every size. The matrix needs contiguous columns for vector loads;
+a strided or generic matrix is read one element at a time into the same
+vectors, with the same bits.
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,
                alg::Algorithm=default_algorithm(gemv!, A, x, y))
-    return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, alg)
+    return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, nothing, alg)
+end
+function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
+               β::Number, y::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(gemv!, A, x, y))
+    return gemv_checked!(op_flag(trans, eltype(A)), α, A, x, β, y, ws, alg)
 end
 
 function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
                y::AbstractVector, alg::Algorithm=default_algorithm(gemv!, opA, x, y))
     flag, A = unwrap_op(opA)
-    return gemv_checked!(flag, α, A, x, β, y, alg)
+    return gemv_checked!(flag, α, A, x, β, y, nothing, alg)
+end
+function gemv!(α::Number, opA::AbstractMatrix, x::AbstractVector, β::Number,
+               y::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(gemv!, opA, x, y))
+    flag, A = unwrap_op(opA)
+    return gemv_checked!(flag, α, A, x, β, y, ws, alg)
 end
 
 function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractVector,
-                       β::Number, y::AbstractVector, alg::Algorithm)
+                       β::Number, y::AbstractVector, ws::Union{Workspace,Nothing},
+                       alg::Algorithm)
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
     check_algorithm(:gemv!, alg, A, x, y)
@@ -60,21 +77,43 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
     check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
     βT = convert_scalar(:gemv!, :β, T, β)
+    ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
     m == 0 && return y
     if n == 0 || iszero(αT)
         scale_output!(alg, y, βT, m)
         return y
     end
-    gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y, m, n)
+    gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y, m, n, ws)
     return y
 end
 
 """
-    gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n)
+    gemv_workspace_size(T, m, n, alg) -> Int
+
+The number of bytes of workspace that `gemv!` with the algorithm `alg` can
+use for `op(A)` of size `m × n` in the compute type `T`: for
+[`Vectorized`](@ref) a vector of `m` elements of `T` at a 64-byte boundary,
+`m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
+of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
+smaller workspace raises an `ArgumentError`; a call without one computes
+without it.
+"""
+gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T} =
+    alg isa Vectorized ? Int(m) * sizeof(T) + 63 : 0
+
+"""
+    gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n[, ws])
 
 Overwrite nonempty `y` of length `m` with `α*op(A)*x + β*y` for `x` of
 nonzero length `n` and nonzero `α`, where `op` is given by `flag`, `op(A)` has
 size `m × n`, and `α` and `β` are converted to the compute type. With `β == 0`
-it must not read `y`. Methods are defined per algorithm and layout.
+it must not read `y`. `ws` is a checked workspace of `gemv_workspace_size`
+bytes or `nothing`. Methods are defined per algorithm and layout; a method
+without `ws` runs without a workspace.
 """
 function gemv_kernel! end
+gemv_kernel!(alg::Algorithm, lay::Layout, flag::OpFlag, α::Number, A::AbstractMatrix,
+             x::AbstractVector, β::Number, y::AbstractVector, m::Int, n::Int,
+             ws::Union{Workspace,Nothing}) =
+    gemv_kernel!(alg, lay, flag, α, A, x, β, y, m, n)
+

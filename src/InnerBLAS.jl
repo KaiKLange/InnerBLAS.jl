@@ -34,7 +34,7 @@ using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 public Algorithm, Reference, Vectorized, Streaming, DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight
-public dot, dotc, dotu, axpy!, nrm2, gemv!
+public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")

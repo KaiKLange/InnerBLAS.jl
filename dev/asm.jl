@@ -51,11 +51,12 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "swap!" && return (IB.swap_kernel!, (alg(x, x), lay, V, V, Int))
     kernel == "rot!" && return (IB.rot_kernel!, (alg(x, x), lay, real(T), T, V, V, Int))
     # gemv! with op(A) = A: the loops of the blocks and of the column form,
-    # inlined into the kernel.
+    # inlined into the kernel's method with the workspace argument, which
+    # the method without it calls.
     if kernel == "gemv!"
         A = zeros(T, 1, 1)
         return (IB.gemv_kernel!,
-                (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int))
+                (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int, Nothing))
     end
     error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
 end

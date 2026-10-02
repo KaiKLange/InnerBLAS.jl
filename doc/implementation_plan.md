@@ -1136,7 +1136,9 @@ reference from stage 0.
    `GEMV_COLUMNS_BYTES` and more with `β == 0` streams groups of `U` columns
    over `y` instead, which reads memory at the bandwidth of the hardware
    prefetcher where the blocks, one piece of `U W` rows per column and page,
-   ran at half of it on a Xeon W-2145.
+   ran at half of it on a Xeon W-2145; with `β != 0` the accumulators of the
+   column form are a workspace of `gemv_workspace_size` bytes, which the
+   caller passes.
 2. `gemv!` with transpose or conjugate transpose, in dot form: a group of
    columns is processed together, each column with its own accumulators, and `x`
    is loaded once per group. The number of accumulators per column times the

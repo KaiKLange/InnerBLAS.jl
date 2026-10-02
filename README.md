@@ -11,7 +11,7 @@ code. Every kernel:
 - allocates nothing for element types whose arithmetic does not allocate,
   which the test suite checks with AllocCheck;
 - takes any workspace it needs from the caller, with a function that states
-  the size (no current kernel needs one);
+  the size (`gemv!` can use one for large matrices);
 - reads and writes no global state.
 
 Nested threading can oversubscribe the cores, and process-wide BLAS thread

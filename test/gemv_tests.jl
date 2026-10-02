@@ -272,6 +272,72 @@ end
     end
 end
 
+@testitem "gemv!: workspace" setup = [TestUtils, GemvCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(68)
+    # With a workspace, a large matrix with β != 0 takes the column form,
+    # whose accumulators are the workspace, with the bits of the reference
+    # kernel; the workspace may be a range view, and any address works.
+    for T in (Float64, ComplexF32)
+        n = 70
+        m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + 11
+        A = randn(rng, T, m, n)
+        x = randn(rng, T, n)
+        y0 = randn(rng, T, m)
+        α, β = T(0.3 - 1.1im * (T <: Complex)), T(-0.4)
+        expected = IB.gemv!('N', α, A, x, β, copy(y0), IB.Reference())
+        alg = algorithms(T)[2]
+        bytes = IB.gemv_workspace_size(T, m, n, alg)
+        @test bytes == m * sizeof(T) + 63
+        @test IB.gemv_workspace_size(T, m, n, IB.Reference()) == 0
+        ws = Vector{UInt8}(undef, bytes)
+        @test bits_equal(IB.gemv!('N', α, A, x, β, copy(y0), ws), expected)
+        @test bits_equal(IB.gemv!(α, A, x, β, copy(y0), ws, alg), expected)
+        big = Vector{UInt8}(undef, bytes + 70)
+        for offset in (1, 2, 64, 71)
+            v = view(big, offset:length(big))
+            @test bits_equal(IB.gemv!('N', α, A, x, β, copy(y0), v), expected)
+        end
+        # The other forms ignore the workspace and give their usual bits.
+        @test bits_equal(IB.gemv!('N', α, A, x, zero(T), copy(y0), ws),
+                         IB.gemv!('N', α, A, x, zero(T), copy(y0)))
+        At = collect(transpose(A))
+        @test bits_equal(IB.gemv!('T', α, At, x, β, copy(y0), ws),
+                         IB.gemv!('T', α, At, x, β, copy(y0)))
+        # A workspace that is too small or not unit-stride raises before
+        # anything is written, also for the reference kernel's size of 0.
+        y = copy(y0)
+        @test_throws ArgumentError IB.gemv!('N', α, A, x, β, y, ws[1:(end - 1)])
+        @test_throws ArgumentError IB.gemv!('N', α, A, x, β, y, view(big, 1:2:length(big)))
+        @test y == y0
+        @test bits_equal(IB.gemv!('N', α, A, x, β, copy(y0), UInt8[], IB.Reference()),
+                         expected)
+    end
+    # The column form with separate accumulators at small sizes, directly.
+    for T in (Float64, ComplexF32), (m, n) in ((1, 1), (7, 3), (17, 5), (64, 9))
+        W, U = typeof(algorithms(T)[2]).parameters
+        A = randn(rng, T, m, n)
+        x = randn(rng, T, n)
+        y0 = randn(rng, T, m)
+        β = T(-0.4)
+        acc = zeros(T, m)
+        y = copy(y0)
+        GC.@preserve A x acc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T(0.3),
+                                                  IB.ColumnAddress(A), IB.Contiguous(x),
+                                                  IB.Contiguous(acc), m, n, β,
+                                                  IB.Contiguous(y))
+        @test bits_equal(y, IB.gemv!('N', T(0.3), A, x, β, copy(y0), IB.Reference()))
+    end
+    for T in (Float64, ComplexF32)
+        V, M, Ws = Vector{T}, Matrix{T}, Vector{UInt8}
+        Wv = SubArray{UInt8,1,Vector{UInt8},Tuple{UnitRange{Int}},true}
+        @test isempty(allocations(IB.gemv!, Char, T, M, V, T, V, Ws))
+        @test isempty(allocations(IB.gemv!, T, Transpose{T,M}, V, T, V, Wv))
+    end
+end
+
 @testitem "gemv!: mixed element types" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS

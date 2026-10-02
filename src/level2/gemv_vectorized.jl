@@ -68,16 +68,22 @@ default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
 # point the preservation would give every call a GC frame.
 @noinline function gemv_kernel!(::Vectorized{W,U}, lay::Layout, flag::OpFlag, α::Number,
                                 A::AbstractMatrix{T}, x::AbstractVector, β::Number,
-                                y::AbstractVector, m::Int, n::Int) where {W,U,T}
+                                y::AbstractVector, m::Int, n::Int,
+                                ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
     check_vectorized(:gemv!, A, x, y)
     check_vectorized_length(:gemv!, m)
     check_vectorized_length(:gemv!, n)
-    GC.@preserve A x y begin
+    GC.@preserve A x y ws begin
         a = matrix_address(lay, A)
         if flag isa NoTrans
-            if lay isa UnitStride && iszero(β) && m * n * sizeof(T) >= GEMV_COLUMNS_BYTES
+            columns = lay isa UnitStride && m * n * sizeof(T) >= GEMV_COLUMNS_BYTES
+            if columns && iszero(β)
                 gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
                                 m, n)
+            elseif columns && ws !== nothing
+                acc = workspace_address(T, ws)
+                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
+                                address(lay, y))
             else
                 gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
                         n)
@@ -401,39 +407,54 @@ choice changes only the speed.
 """
 const GEMV_COLUMNS_BYTES = DEFAULT_STREAMING_BYTES
 
-# The column form: y zeroed, groups of C columns added to all of y, single
-# columns after the last group, then y scaled by α. Unit-stride layout only.
-@inline function gemv_n_columns!(::Val{W}, ::Val{C}, lay::UnitStride, α::Number, A, x, y,
-                                 m::Int, n::Int) where {W,C}
+"""
+    workspace_address(T, ws::Workspace) -> Contiguous{T}
+
+The first address at a 64-byte boundary in `ws` as a unit-stride vector of
+elements of type `T`, which the caller keeps alive with `GC.@preserve`. The
+checked size of `gemv_workspace_size` leaves room for the elements after it.
+"""
+@inline function workspace_address(::Type{T}, ws::Workspace) where {T}
+    p = pointer(ws, 1)
+    return Contiguous{T}(Ptr{T}(p + aligned_offset(UInt(p), 64)))
+end
+
+# The column form: the accumulators `acc`, which are y itself with β == 0
+# and a workspace otherwise, zeroed; groups of C columns added to all of
+# them, single columns after the last group; then y = fma_axpy(α, acc,
+# scale(β, y)), with -0.0 in place of β*y when the accumulators are y.
+# Unit-stride layout only.
+@inline function gemv_n_columns!(::Val{W}, ::Val{C}, lay::UnitStride, α::Number, A, x, acc,
+                                 m::Int, n::Int, β::Number=false, y=acc) where {W,C}
     T = eltype(A)
-    foreach_vector(@inline((v, i) -> fill_step!(lay, v, zero(T), y, i)), Vectorized{W,C}(),
-                   m)
+    foreach_vector(@inline((v, i) -> fill_step!(lay, v, zero(T), acc, i)),
+                   Vectorized{W,C}(), m)
     j = 1
     while j + C - 1 <= n
-        gemv_columns_group!(Val(W), Val(C), lay, A, x, y, m, j)
+        gemv_columns_group!(Val(W), Val(C), lay, A, x, acc, m, j)
         j += C
     end
     while j <= n
-        gemv_columns_group!(Val(W), Val(1), lay, A, x, y, m, j)
+        gemv_columns_group!(Val(W), Val(1), lay, A, x, acc, m, j)
         j += 1
     end
-    foreach_vector(@inline((v, i) -> gemv_scale_step!(lay, v, α, y, i)), Vectorized{W,C}(),
-                   m)
+    foreach_vector(@inline((v, i) -> gemv_store_step!(lay, v, α, acc, β, y, i)),
+                   Vectorized{W,C}(), m)
     return nothing
 end
-# y[i] = fma(α, y[i], -0.0) for the w elements at i.
-@inline function gemv_scale_step!(lay::Layout, ::Val{w}, α::Number, y::VecLike{T},
-                                  i::Int) where {w,T}
+# The store of the w elements at i: y[i] = fma_axpy(α, acc[i], scale(β, y[i]))
+# with -0.0 in place of β*y[i] when β == 0.
+@inline function gemv_store_step!(lay::Layout, ::Val{w}, α::Number, acc::VecLike{T},
+                                  β::Number, y, i::Int) where {w,T}
     if w == 1
-        @inbounds y[i] = fma_axpy(α, y[i], -zero(T))
+        @inbounds begin
+            t = iszero(β) ? -zero(T) : scale(β, y[i])
+            y[i] = fma_axpy(α, acc[i], t)
+        end
     elseif T <: Real
-        v = vget(lay, Vec{w,T}, y, i)
-        yput!(lay, y, i, fma(Vec{w,T}(α), v, Vec{w,T}(-zero(T))))
+        store_block!(lay, Val(w), α, β, y, i, vget(lay, Vec{w,T}, acc, i))
     else
-        V = Vec{w,real(T)}
-        yr, yi = sget(lay, V, y, i)
-        z = V(-zero(real(T)))
-        ysput!(lay, y, i, split_axpy(α, yr, yi, z, z)...)
+        store_block!(lay, Val(w), α, β, y, i, sget(lay, Vec{w,real(T)}, acc, i)...)
     end
     return nothing
 end

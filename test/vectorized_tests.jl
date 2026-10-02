@@ -635,8 +635,8 @@ end
             for α in (real(T)(0.5), T(0.5)), flag in (IB.NoTrans, IB.Trans)
                 loops = inspect_code(IB.gemv_kernel!,
                                      (typeof(alg_gemv), IB.UnitStride, flag, typeof(α),
-                                      Matrix{T}, Vector{T}, typeof(α), Vector{T}, Int, Int);
-                                     name="gemv", outdir=dir)
+                                      Matrix{T}, Vector{T}, typeof(α), Vector{T}, Int, Int,
+                                      Nothing); name="gemv", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemv", dir)
                 loops = inspect_code(column_form, (Val{W}, Val{U}, typeof(α), Matrix{T},
                                                    Vector{T}, Vector{T});
