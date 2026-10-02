@@ -260,6 +260,11 @@ Commits after `cbcb1c3`, each tested on Julia 1.13 (bounds checks on) and 1.12:
    | dotc ComplexF64 | 117 | 82 | 117 |
    | asum ComplexF64 | 173 | 87 | 138 |
 
+   A later commit (`Realign real operands only, one vector at a time`)
+   restricts realignment to real types: with AVX2 code (`-C haswell`) the
+   complex loops, whose raw vectors of 128 bytes take four registers each,
+   spilled, and the complex `dot` had gained nothing; the fold now consumes
+   one vector at a time, which keeps the real loops free of spills on AVX2.
    `nrm2` and `iamax` keep unaligned loads: their loops cannot host the
    per-load bounds checks of a generic realigned load without losing the
    gain (measured: `nrm2` 37 GB/s with checks against 72 unaligned and 72
@@ -300,3 +305,16 @@ of the blocks for Float64 up to 512 KB and is equal from 2 MB, and takes
 0.9 of their time for ComplexF64 from 64 KB, so the threshold is 1 MiB
 (`Stream the columns of gemv! from 1 MiB`). The memory bandwidth of the
 machine saturates at about 62 GB/s with 8 callers for every backend.
+
+## CI on AVX2 (2026-10-02, evening)
+
+The test items run with `-C haswell` in a private clone and depot
+(`JULIA_DEPOT_PATH=<dir>/depot-haswell:~/.julia`). Two loop tests failed:
+the realigned loops, fixed as above, and the `viamax_search` loop of
+Float64 with the default `Vectorized{8,4}`, which spills 4 values with 16
+registers. The iamax spill is present at `cbcb1c3` too: the search loop of
+64-bit parts holds `U` vectors of keys, the maxima, the offsets and the
+vector of sums for NaN detection, 7 vectors with `U = 4`, one over the
+register budget, which the comment in `asum_vectorized.jl` counts without
+the sums. With `U = 3` the loop has no stack access on AVX2 code
+(`hw_iamax.jl`).

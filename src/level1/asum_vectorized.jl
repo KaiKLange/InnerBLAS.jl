@@ -81,9 +81,12 @@
 # 256 bytes with one accumulator for a real type and 320 for a complex type,
 # whose keys need the real and imaginary parts; two accumulators would take
 # 448 and 576 bytes. The search loop holds one vector of maxima, one of
-# offsets and the `U` vectors of keys of an iteration, so `U = 4` for a real
-# and `U = 2` for a complex type, whose keys need both parts, take at most
-# 384 bytes. The loop over vectors with its own accumulators runs with
+# offsets, the `U` vectors of keys of an iteration and, for 64-bit parts,
+# the vector of sums that detects NaN, so `U = 4` for `Float32`, `U = 3` for
+# `Float64` and `U = 2` for a complex type, whose keys need both parts, take
+# at most 384 bytes; with `U = 4` the `Float64` loop spilled with the 16
+# registers of AVX2, and on a Xeon W-2145 (AVX-512) `U = 3` took 1.04 times
+# the time of `U = 4` in L2. The loop over vectors with its own accumulators runs with
 # `U = 1` below `iamax_search_length`, whatever the `U` of the algorithm.
 # On a Xeon W-2145 the search loop took 0.40 of the time of the loop over
 # vectors for real types in L1 and L2 with unsigned maxima, 0.52 with
@@ -93,7 +96,7 @@
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}()
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 2 : 4}()
+    Vectorized{default_width(T),T === Float64 ? 3 : T <: Complex ? 2 : 4}()
 
 """
     iamax_search_length(T) -> Int
