@@ -339,3 +339,25 @@ Changes: the `'N'` remainder repeats each block size while it fits;
 everywhere, and the real `dot` realigns from 64 KiB per operand, where the
 M1 loses nothing; the sweep always includes the default of each kernel and
 type and seeds the inputs of a workload independently of the grid.
+
+## Level 2 record (2026-10-03)
+
+`bench/compare.jl level2 --backends=innerblas,openblas,mkl --callers=1,8`
+at `e50ca0c`, from a clean clone, no run disturbed:
+`level2_skylake-avx512_20261002_*.toml`. Geometric means of the time of
+InnerBLAS over the library's, by class (below 1, InnerBLAS is faster):
+
+| callers | library | L1 | L2 | L3 | latency | memory |
+|---|---|---|---|---|---|---|
+| 1 | OpenBLAS | 0.645 | 0.595 | 1.09 | 0.503 | 0.998 |
+| 1 | MKL | 1.04 | 0.945 | 1.11 | 0.663 | 0.997 |
+| 8 | OpenBLAS | 0.526 | 0.531 | 0.656 | 0.447 | 1.07 |
+| 8 | MKL | 0.977 | 0.969 | 0.96 | 0.563 | 1.09 |
+
+The L3 loss with one caller is the tall matrices of 8 columns, 16384 × 8
+and 262144 × 8, which the column form took from 1 MiB: with 8 columns the
+blocks read 8 sequential streams, which the prefetcher follows, and the
+column form streams `y` once per 4 columns, half the traffic of `A`
+(`tall_forms.jl`: 262144 × 8 at 22.9 GB/s in blocks and 16.5 in columns,
+262144 × 32 at 11.5 and 13.7). `GEMV_COLUMNS_MIN = 32` columns now gates the
+column form. The record precedes that change and the `ger!` kernel.
