@@ -2,7 +2,8 @@
 # matrices of every size from 1 to 64 and powers of two up to 4096, and on tall
 # matrices with m = 2^10, 2^14 and 2^18 rows and n in {1, 2, 4, 8, 16, 32}
 # columns, used as stored and transposed; every transpose flag, and β in
-# {0, 1, other}. The matrices are contiguous.
+# {0, 1, other}; and the rank-one update ger! on the square and tall
+# matrices. The matrices are contiguous.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only the smallest sizes run, for smoke runs.
@@ -24,6 +25,9 @@ function cases(; quick::Bool=false, eltypes=[Float64])
                 dims = trans == 'N' ? (m, n) : (n, m)
                 push!(list, Case(k, T, dims...; alpha=0.7, beta))
             end
+        end
+        for (m, n) in [[(n, n) for n in square]; tall]
+            push!(list, Case(GerKernel(false), T, m, n; alpha=0.7))
         end
     end
     return list

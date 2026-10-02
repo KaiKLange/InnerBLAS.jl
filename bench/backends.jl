@@ -151,6 +151,8 @@ bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y, ws) =
     InnerBLAS.gemv!(trans, α, A, x, β, y, ws)
+bl_ger!(::InnerBLASBackend, conj::Bool, α, x, y, A) =
+    conj ? InnerBLAS.gerc!(α, x, y, A) : InnerBLAS.ger!(α, x, y, A)
 
 function bl_dot(::LibraryBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
     T <: Real && return BLAS.dot(x, y)
@@ -203,6 +205,12 @@ function bl_gemv!(::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y,
                   ws=nothing) where {T}
     return BLAS.gemv!(trans, T(α), A, x, T(β), y)
 end
+# LinearAlgebra.BLAS wraps ger and gerc as `ger!`, which conjugates y for a
+# complex type, and geru as `geru!`.
+function bl_ger!(::LibraryBackend, conj::Bool, α, x, y, A::AbstractMatrix{T}) where {T}
+    conj || T <: Real || return BLAS.geru!(T(α), x, y, A)
+    return BLAS.ger!(T(α), x, y, A)
+end
 
 """
     innerblas_algorithm(op::Symbol, T) -> InnerBLAS.Algorithm
@@ -215,6 +223,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     v = zeros(T, 0)
     op in (:nrm2, :scal!, :fill!, :asum, :iamax) && return InnerBLAS.default_algorithm(f, v)
     op === :gemv! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
+    op in (:ger!, :gerc!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end
 
@@ -234,7 +243,8 @@ function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integ
     alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
     μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
-        op in (:axpy!, :scal!, :gemv!) ? InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
+        op in (:axpy!, :scal!, :gemv!, :ger!, :gerc!) ?
+        InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
         InnerBLAS.underflow_weight(f, alg, T, dims...)
     return (D, Float64(μ), true)
 end
@@ -255,7 +265,7 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
         # at most m - 1 additions, which cannot underflow harmfully.
         return (complexT ? 2 * dims[1] : dims[1], 0.0, true)
     end
-    k = op in (:axpy!, :axpby!, :scal!) ? 1 : op === :rot! ? 2 :
+    k = op in (:axpy!, :axpby!, :scal!, :ger!, :gerc!) ? 1 : op === :rot! ? 2 :
         op === :gemv! ? dims[2] : dims[1]
     D = complexT ? 2k + 3 : k + 2
     # The classical product with α applied after the accumulation (plan,

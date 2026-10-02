@@ -9,10 +9,10 @@ Section 4 describes the work that follows `gemm`.
 The package provides reference implementations of the stage 0 and stage 2
 kernels, with rounding-depth functions, underflow weights and tests. The level
 1 operations `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`,
-`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!`, and the level 2 operation
-`gemv!`, also have `Vectorized` implementations. These are the default when
-all arrays have the same element type among the four BLAS types. `rotg` is
-scalar.
+`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!`, and the level 2 operations
+`gemv!` and `ger!` (`geru!`, `gerc!`), also have `Vectorized`
+implementations. These are the default when all arrays have the same element
+type among the four BLAS types. `rotg` is scalar.
 
 The harness provides machine calibration, level 1, level 2 and composed
 suites, InnerBLAS and OpenBLAS backends and on x86 an MKL backend, concurrent
@@ -34,8 +34,8 @@ messages out of line, and the calibration of five access patterns: their
 calibrations measure a sum, a copy and a triad. The completion criteria
 that cite records, those of stage 0 and the performance criteria of stages 1 and
 2, have not been assessed, while the kernels, tests and harness of stages 0 to 2
-exist as described above. Of stage 3, the vectorized `gemv!` exists; the other
-kernels and the later stages have not begun.
+exist as described above. Of stage 3, the vectorized `gemv!` and `ger!`
+exist; the other kernels and the later stages have not begun.
 
 ## Rules
 
@@ -1158,7 +1158,9 @@ reference from stage 0.
    `Vectorized{W,U}` kernel takes groups of `U` columns with one accumulator
    each, so each element is the `Vectorized{W,1}` dot of its column with `x`.
 3. `ger!` (`geru!` and `gerc!` for complex types): a rank-1 update, one axpy per
-   column, blocked like item 1.
+   column. Each element receives one product and one `fma`, so no blocking
+   changes the bits, and the `Vectorized` kernel runs the elementwise loop of
+   `axpy!` down each column with the product of the column's `y` element.
 4. `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
    all transposes. Blocked: a diagonal block of size `nb` is handled by a small
    unblocked kernel and the off-diagonal part by `gemv!`. `nb` is a parameter.

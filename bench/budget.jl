@@ -31,7 +31,9 @@ const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"
                ("iamax", "InnerBLAS.iamax(x)"), ("nrm2", "InnerBLAS.nrm2(x)"),
                ("rot!", "InnerBLAS.rot!(x, y, α, β)"),
                ("gemv! character", "InnerBLAS.gemv!('N', α, A, x, β, y)"),
-               ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"))
+               ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"),
+               ("ger!", "InnerBLAS.ger!(α, x, y, A)"),
+               ("gerc!", "InnerBLAS.gerc!(α, x, y, A)"))
 
 const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
               "α = real(T)(0.5); β = real(T)(0.25)"

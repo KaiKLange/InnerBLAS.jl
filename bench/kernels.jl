@@ -31,6 +31,10 @@ struct RotKernel <: BenchKernel end
 struct GemvKernel <: BenchKernel
     trans::Char
 end
+"""Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
+struct GerKernel <: BenchKernel
+    conj::Bool
+end
 """
 The reduction/update sequence of section 2.4 with row chunks of `chunk` rows:
 `h = V'x`, `y = x - V h`, `dot(y, y)` and `nrm2(y)`, each chunk with its own
@@ -83,6 +87,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa Nrm2Kernel && return "nrm2"
     k isa RotKernel && return "rot!"
     k isa GemvKernel && return "gemv!"
+    k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     return "composed"
 end
 
@@ -191,6 +196,11 @@ function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg))
     return (; A, x, y, y0=copy(y), ws)
 end
+function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    A = randn(rng, T, c.m, c.n)
+    return (; x=randn(rng, T, c.m), y=randn(rng, T, c.n), A, A0=copy(A))
+end
 function make_operands(c::Case{ComposedKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     n, k, L = c.m, c.n, c.kernel.chunk
@@ -214,6 +224,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{GemvKernel}) = !iszero(c.beta)
+reads_output(::Case{GerKernel}) = true
 reads_output(::Case{ComposedKernel}) = false
 
 """
@@ -225,6 +236,10 @@ Restore the output of a kernel that reads it, and leave it in the caches
 restore!(::Case, ops) = ops
 function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel}}, ops)
     restore_output!(ops.y, ops.y0)
+    return ops
+end
+function restore!(::Case{GerKernel}, ops)
+    copyto!(ops.A, ops.A0)
     return ops
 end
 function restore!(::Case{<:Union{SwapKernel,RotKernel}}, ops)
@@ -279,6 +294,8 @@ call!(b::Backend, c::Case{RotKernel}, ops) = bl_rot!(b, ops.x, ops.y, c.alpha, c
 function call!(b::Backend, c::Case{GemvKernel}, ops)
     return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 end
+call!(b::Backend, c::Case{GerKernel}, ops) =
+    bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{ComposedKernel}, ops) = composed!(b, c, ops)
 
 """
@@ -418,6 +435,11 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (m * n + n + m + (iszero(c.beta) ? 0 : m)) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
                 footprint=(m * n + n + m) * s, kind="sum", terms=m * (n + 1))
+    elseif k isa GerKernel
+        # A is read and written; each element takes one product and one fma.
+        bytes = (2 * m * n + m + n) * s
+        return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
+                footprint=(m * n + m + n) * s, kind="scale", terms=2)
     else
         # V is m × n. Useful bytes: V and x read once, y written once. The
         # traffic model reads V and x in both passes; chunk-local vectors are

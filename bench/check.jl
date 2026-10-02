@@ -306,6 +306,32 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+function check_results(b::Backend, c::Case{GerKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.A)
+    R = reference_type(T)
+    op = c.kernel.conj ? :gerc! : :ger!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.m, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 1), μ, λ)
+    α = R(c.alpha)
+    worst = worst_prob = 0.0
+    for j in 1:c.n, i in 1:c.m
+        yj = R(ops.y[j])
+        c.kernel.conj && (yj = conj(yj))
+        xi = R(ops.x[i])
+        a0 = R(ops.A0[i, j])
+        exact = α * xi * yj + a0
+        S = abs(α) * abs(xi) * abs(yj) + abs(a0)
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 # Check the entire output, including its shape, before indexing it. In
 # particular, an empty or oversized vector cannot pass a partial comparison.
 function check_result_axes(results, output)

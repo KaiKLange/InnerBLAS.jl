@@ -21,13 +21,14 @@ calling code: each kernel runs on one thread with caller-owned storage.
 ## Status
 
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
-`nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg` and `gemv!`. Each has
+`nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg`, `gemv!`, `ger!`,
+`geru!` and `gerc!`. Each has
 a reference implementation with a fixed evaluation order. Tests compare
 results with higher-precision references using stated error bounds, and with
 `LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, and
-`gemv!`, also have SIMD.jl implementations, used by default when all arrays
-have the same element type among `Float32`, `Float64`, `ComplexF32` and
-`ComplexF64`.
+the level 2 kernels, also have SIMD.jl implementations, used by default when
+all arrays have the same element type among `Float32`, `Float64`, `ComplexF32`
+and `ComplexF64`.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 against OpenBLAS, and on x86 against MKL, with one or several concurrent

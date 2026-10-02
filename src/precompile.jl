@@ -58,6 +58,8 @@
                     gemv!(α, transpose(A), x, β, y)
                     gemv!(α, adjoint(A), x, β, y)
                 end
+                ger!(α, x, y, A)
+                gerc!(α, x, y, A)
             end
         end
     end

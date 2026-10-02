@@ -697,6 +697,16 @@ end
                                      name="gemv_columns", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemv_columns", dir)
             end
+            # ger!: the loop down a column, inlined into the kernel.
+            alg_ger = IB.default_algorithm(IB.ger!, zeros(T, 1), zeros(T, 1),
+                                           zeros(T, 1, 1))
+            for α in (real(T)(0.5), T(0.5))
+                loops = inspect_code(IB.ger_kernel!,
+                                     (typeof(alg_ger), IB.UnitStride, Val{false}, typeof(α),
+                                      Vector{T}, Vector{T}, Matrix{T}, Int, Int);
+                                     name="ger", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "ger", dir)
+            end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))

@@ -1,0 +1,170 @@
+# Tests of `ger!`, `geru!` and `gerc!` with the Reference and the default
+# Vectorized algorithm: accuracy in higher precision, comparison with
+# LinearAlgebra.BLAS, the evaluation written out, layouts, quick paths,
+# mixed element types, allocation and concurrent calls.
+
+@testsetup module GerCases
+using InnerBLAS
+export ger_algorithms, ger_scalars
+ger_algorithms(::Type{T}) where {T} =
+    (InnerBLAS.Reference(), InnerBLAS.default_algorithm(InnerBLAS.ger!, zeros(T, 0),
+                                                        zeros(T, 0), zeros(T, 0, 0)))
+ger_scalars(::Type{T}) where {T} =
+    T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
+end
+
+@testitem "ger!: accuracy" setup = [TestUtils, GerCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(80)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in ger_algorithms(T)
+        W, U = alg isa IB.Vectorized ? typeof(alg).parameters : (1, 3)
+        shapes = [[(m, n) for m in 0:(3U * W + 1) for n in (1, 3)];
+                  [(m, n) for n in 0:9 for m in (1, 3)]; [(0, 0)];
+                  collect(zip(random_sizes(rng, 3, 4, 200), random_sizes(rng, 3, 4, 60)))]
+        for (m, n) in shapes, α in ger_scalars(T), (f, conj) in ((IB.ger!, false),
+                                                              (IB.gerc!, true))
+            x = randn(rng, T, m)
+            y = randn(rng, T, n)
+            A0 = randn(rng, T, m, n)
+            A = f(α, x, y, copy(A0), alg)
+            exact = f(to_reference(α), to_reference(x), to_reference(y), to_reference(A0))
+            S = abs(to_reference(α)) .* abs.(to_reference(x)) .*
+                transpose(abs.(to_reference(y))) .+ abs.(to_reference(A0))
+            D = IB.rounding_depth(f, alg, T, m, n)
+            μ = IB.underflow_weight(f, alg, T, α, m, n)
+            bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
+            @test record!(worst, (T, f, alg), error_ratio(A, exact, bound)) <= 1
+            # LinearAlgebra's `ger!` conjugates y for complex types, as gerc
+            # does, and `geru!` does not.
+            if m > 0 && n > 0
+                library = conj || T <: Real ? BLAS.ger!(T(α), x, y, copy(A0)) :
+                          BLAS.geru!(T(α), x, y, copy(A0))
+                ratio = error_ratio(A, to_reference(library), library_bound(S, D, 1, T))
+                @test record!(worst, (T, f, alg, :BLAS), ratio) <= 1
+            end
+        end
+    end
+    report(worst, "ger!")
+end
+
+@testitem "ger!: evaluation, layouts and quick paths" setup = [TestUtils, GerCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(81)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), α in ger_scalars(T)
+        m, n = 7, 5
+        x = randn(rng, T, m)
+        y = randn(rng, T, n)
+        A0 = randn(rng, T, m, n)
+        for (f, conj) in ((IB.ger!, false), (IB.gerc!, true))
+            A = f(α, x, y, copy(A0), IB.Reference())
+            # The documented evaluation of one element, written out.
+            t = conj ? Base.conj(y[2]) : y[2]
+            @test bits_equal(A[3, 2], IB.fma_axpy(α, IB.scale(t, x[3]), A0[3, 2]))
+            # Vectorized gives the same bits, for every layout, as does geru!.
+            @test bits_equal(f(α, x, y, copy(A0)), A)
+            @test bits_equal(IB.geru!(α, x, y, copy(A0)), IB.ger!(α, x, y, copy(A0)))
+            # The update is in place, so each call takes a fresh copy of its
+            # matrix variant.
+            matrices = matrix_variants(A0)
+            for (i, (_, xv)) in enumerate(vector_variants(x))
+                Av = deepcopy(matrices[mod1(i, length(matrices))][2])
+                yv = vector_variants(y)[end + 1 - i][2]
+                f(α, xv, yv, Av)
+                @test bits_equal(collect(Av), A)
+            end
+        end
+        # A long column takes the aligned head and the remainder vectors.
+        xl = randn(rng, T, 1000)
+        P = randn(rng, T, 1001, 3)
+        Av = view(P, 2:1001, :)
+        expected = IB.ger!(α, xl, y[1:3], collect(Av), IB.Reference())
+        @test bits_equal(collect(IB.ger!(α, xl, y[1:3], Av)), expected)
+    end
+    # Quick paths: α == 0 or an empty A leaves A unchanged and reads nothing.
+    for T in (Float64, ComplexF32)
+        A = T[1 2; 3 4]
+        @test IB.ger!(zero(T), nan_filled(T, 2), nan_filled(T, 2), A) === A
+        @test A == T[1 2; 3 4]
+        @test IB.gerc!(0, nan_filled(T, 2), nan_filled(T, 2), A) == T[1 2; 3 4]
+        @test IB.ger!(one(T), T[], nan_filled(T, 3), zeros(T, 0, 3)) == zeros(T, 0, 3)
+        @test IB.ger!(one(T), nan_filled(T, 3), T[], zeros(T, 3, 0)) == zeros(T, 3, 0)
+    end
+    # For real data gerc! is ger!.
+    x, y, A = randn(rng, 4), randn(rng, 3), randn(rng, 4, 3)
+    @test bits_equal(IB.gerc!(1.5, x, y, copy(A)), IB.ger!(1.5, x, y, copy(A)))
+end
+
+@testitem "ger!: errors and mixed element types" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(82)
+    A = randn(rng, 3, 2)
+    @test_throws DimensionMismatch IB.ger!(1.0, randn(2), randn(2), A)
+    @test_throws DimensionMismatch IB.ger!(1.0, randn(3), randn(3), A)
+    @test_throws ArgumentError IB.ger!(1.0im, randn(3), randn(2), A)
+    @test_throws ArgumentError IB.ger!(1.0, randn(ComplexF64, 3), randn(2), A)
+    @test_throws ArgumentError IB.ger!(1.0, randn(3), randn(2), A, IB.Streaming{8,2}(0))
+    @test_throws ArgumentError IB.ger!(1.0, randn(Float32, 3), randn(2), A,
+                                       IB.Vectorized{8,2}())
+    # Mixed types compute in the promotion and store into A.
+    x = randn(rng, Float32, 3)
+    y = randn(rng, ComplexF64, 2)
+    C = zeros(ComplexF64, 3, 2)
+    IB.ger!(2, x, y, C)
+    @test C ≈ 2 .* Float64.(x) * transpose(y)
+    @test IB.ger!(1, [1, 2], [3], zeros(Int, 2, 1)) == [3; 6;;]
+    B = big.(zeros(2, 2))
+    @test IB.gerc!(1.0, big.([1.0, 2.0]), big.([1.0, 1.0]), B) == [1 1; 2 2]
+    # Elements are promoted before conjugation.
+    @test IB.gerc!(1.0, [1.0 + 0im], [Complex{Int8}(0, -128)], zeros(ComplexF64, 1, 1)) ==
+          [128.0im;;]
+end
+
+@testitem "ger!: allocation and concurrent calls" setup = [TestUtils, GerCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for T in (Float64, ComplexF32)
+        V = Vector{T}
+        M = Matrix{T}
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        S = typeof(view(zeros(T, 4), 1:2:3))
+        R = real(T)
+        @test isempty(allocations(IB.ger!, T, V, V, M))
+        @test isempty(allocations(IB.gerc!, R, V, V, M))
+        @test isempty(allocations(IB.ger!, R, S, V, Ms))
+        @test isempty(allocations(IB.ger!, Int, V, V, M, IB.Reference))
+    end
+    rng = Xoshiro(83)
+    x = randn(rng, ComplexF64, 40)
+    y = randn(rng, ComplexF64, 30)
+    A0 = randn(rng, ComplexF64, 40, 30)
+    # The update is in place: each call starts from A0 again.
+    call(out) = IB.gerc!(0.5 - 1im, x, y, copyto!(out, A0))
+    @test concurrent_results_match(call, () -> copy(A0), (x, y))
+end
+
+@testitem "ger!: depth, underflow weight and defaults" begin
+    const IB = InnerBLAS
+    for f in (IB.ger!, IB.geru!, IB.gerc!), alg in (IB.Reference(), IB.Vectorized{8,2}())
+        @test IB.rounding_depth(f, alg, Float64, 0, 5) == 0
+        @test IB.rounding_depth(f, alg, Float64, 3, 5) == 2
+        @test IB.rounding_depth(f, alg, ComplexF32, 3, 5) == 4
+        μ = IB.underflow_weight(f, alg, Float64, -0.5, 3, 5)
+        @test 1.5 <= μ <= 1.5 * (1 + 1e-14)
+        μ = IB.underflow_weight(f, alg, ComplexF64, 1 - 2im, 3, 5)
+        @test sqrt(big(2)) * 8 <= μ <= sqrt(big(2)) * 8 * (1 + 1e-14)
+        @test_throws ArgumentError IB.underflow_weight(f, alg, Float64, 1im, 3, 5)
+    end
+    @test IB.default_algorithm(IB.ger!, zeros(4), zeros(4), zeros(4, 4)) ===
+          IB.Vectorized{8,2}()
+    @test IB.default_algorithm(IB.ger!, zeros(ComplexF64, 4), zeros(ComplexF64, 4),
+                               zeros(ComplexF64, 4, 4)) === IB.Vectorized{4,2}()
+    @test IB.default_algorithm(IB.ger!, zeros(4), zeros(Float32, 4), zeros(4, 4)) ===
+          IB.Reference()
+end

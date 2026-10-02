@@ -58,6 +58,13 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.gemv_kernel!,
                 (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int, Nothing))
     end
+    # The rank-one updates share one kernel; gerc! conjugates y.
+    if kernel in ("ger!", "geru!", "gerc!")
+        A = zeros(T, 1, 1)
+        conj = Val{kernel == "gerc!" && T <: Complex}
+        return (IB.ger_kernel!,
+                (alg(x, x, A), lay, conj, T, V, V, Matrix{T}, Int, Int))
+    end
     error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
 end
 
@@ -81,7 +88,8 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemv!", "iamax", "nrm2", "rot!", "scal!", "swap!")
+                 "gemv!", "ger!", "gerc!", "geru!", "iamax", "nrm2", "rot!", "scal!",
+                 "swap!")
 
 const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
                      "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)

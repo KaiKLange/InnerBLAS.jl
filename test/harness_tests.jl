@@ -200,6 +200,10 @@ end
     @test size(ops.A) == (7, 3) && length(ops.x) == 7 && length(ops.y) == 3
     @test !Harness.reads_output(g)
     @test Harness.counts(g).bytes == (21 + 7 + 3) * 8
+    r = Harness.Case(Harness.GerKernel(false), Float64, 3, 7; alpha=0.7)
+    ops = Harness.make_operands(r, rng)
+    @test size(ops.A) == (3, 7) && Harness.reads_output(r)
+    @test Harness.counts(r).bytes == (2 * 21 + 3 + 7) * 8 && Harness.counts(r).flops == 42
     comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
     ops = Harness.make_operands(comp, rng; callers=2)
     @test size(ops.H) == (3, 4) && ops.callers == 2
@@ -269,6 +273,7 @@ end
         for trans in ('N', 'C'), beta in (0.0, -1.3)
             push!(cases, Harness.Case(Harness.GemvKernel(trans), T, 5, 7; alpha=0.7, beta))
         end
+        push!(cases, Harness.Case(Harness.GerKernel(false), T, 5, 7; alpha=0.7))
         push!(cases, Harness.Case(Harness.ComposedKernel(8), T, 32, 3))
     end
     for b in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()), c in cases

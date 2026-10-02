@@ -164,7 +164,8 @@ end
                           (IB.nrm2, (x,)), (IB.iamax, (x,)),
                           (IB.rot!, (x, y, R(1), R(0))), (IB.rot!, (x, y, C(1), C(0))),
                           (IB.gemv!, ('N', R(1), A, x, R(0), y)),
-                          (IB.gemv!, (C(1), transpose(A), x, C(0), y)))
+                          (IB.gemv!, (C(1), transpose(A), x, C(0), y)),
+                          (IB.ger!, (R(1), x, y, A)), (IB.gerc!, (C(1), x, y, A)))
             @test !sets_up_gc_frame(f, args...)
         end
     end
