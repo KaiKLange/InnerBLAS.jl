@@ -1391,7 +1391,12 @@ gemm!('N', 'N', α, A, B, β, C, ws)
 ```
 
 A call without the algorithm argument uses the machine-independent default.
-`algorithm(p, kernel, arrays...)` takes the arrays as `default_algorithm`
+A profile holds the algorithms of one level of section 5: host-tuned, the
+`Vectorized` and `Streaming` parameters of the class, which `profile`
+returns by default, or fast, the parameters of `Fast` for the class, which
+`profile` returns when asked for that level, for example by a keyword such
+as `level = :fast`. `tune` measures the candidates of the level it is asked
+for. `algorithm(p, kernel, arrays...)` takes the arrays as `default_algorithm`
 does and returns the profile's entry for their types, or `Reference()` for
 arrays of different element types or of types outside the four BLAS types,
 so a profile never rejects a call that the default accepts. `bind(p)`
@@ -1530,9 +1535,24 @@ in the docstring of the kernel concerned.
   allows. With peeling, two runs of one program can differ in the last bits,
   because their arrays lie at different addresses; applications that compare
   results bit for bit need `Vectorized`.
-  Recorded here until the first `Fast` kernel, then in CLAUDE.md and its
-  docstring; whether a profile layer selects it is decided with the blocked
-  `gemm`.
+
+  Two independent choices describe a call. The algorithm type states what
+  fixes the bits: `Reference`, the scalar loops and the test oracle, by the
+  data alone; `Vectorized`, and `Streaming`, which gives its bits, by the
+  data and the parameters, on every machine; `Fast` by the data, the
+  parameters, the addresses and the layout, on one machine. The source of
+  the parameters is the other choice: the machine-independent defaults, used
+  by a call without the algorithm argument, or a profile of section 3.10
+  tuned to the host. `Vectorized` takes either; `Fast` takes a profile only.
+  A call of `Vectorized` with tuned parameters is not a contract of its own:
+  passing the same parameters on another machine gives the same bits.
+  Offered to users as levels, these choices form four, from strict to fast:
+  `Reference`; portable, a call with the defaults; host-tuned, `Vectorized`
+  with a profile; and fast, `Fast` with a profile. Only the convenience layer
+  above the kernels names the levels, as a choice in `profile` (section
+  3.10); the kernels know only the algorithm types, and public names spell
+  the levels out rather than abbreviate them. Recorded here until the first
+  `Fast` kernel, then in CLAUDE.md and its docstring.
 - **Defaults of `Vectorized` (stage 2).** The defaults are chosen to be
   sensible on several machines at once, in the hope that their optimal
   parameters coincide, rather than for one machine. `bench/sweep_defaults.jl
