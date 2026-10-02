@@ -1508,25 +1508,28 @@ in the docstring of the kernel concerned.
 - **Minimum Julia version: settled.** Julia 1.12, the oldest version that CI
   tests (section 1.8). Recorded in `Project.toml` and the README.
 - **A relaxed algorithm beside the reproducible one (after stage 2, before
-  stage 5).** `Vectorized` gives the same bits for every layout, address and
-  machine with the same parameters. Measured costs on a Xeon W-2145:
-  reductions over an array whose start is not a multiple of 64 bytes take up
-  to twice as long in L2 as OpenBLAS, which peels elements up to an aligned
-  address, and the reductions in L1 lose 10% to 20% to the accumulator counts
-  that the register budget of 128-bit NEON and AVX2 allows. A third algorithm
-  type, for example `Fast`, would keep the error bounds, computed with the
-  largest depth over its choices, the allocation-free and thread-free
-  kernels, and determinism for the same data, address, parameters and
-  machine, and would give up bitwise equality across layouts, addresses and
-  machines: it may peel for alignment in reductions, take accumulator counts
-  and widths per target from a profile (section 3.10), and sum vectors in
-  pairs. It would never make results depend on timing or thread count, or
-  change the floating-point environment. `Vectorized` would remain its test
-  oracle. With peeling, two runs of one program can differ in the last bits,
+  stage 5): settled.** A separate set of kernels, `Fast`, is optimal for the
+  machine and takes all its parameters as input, from a profile of section
+  3.10; it has no machine-independent defaults. `Vectorized` stays the
+  reproducible algorithm, with defaults that are the same on every machine,
+  and is the test oracle of `Fast`. `Fast` keeps the error bounds, computed
+  with the largest depth over its choices, the allocation-free and
+  thread-free kernels, and determinism for the same data, address,
+  parameters and machine; it gives up bitwise equality across layouts,
+  addresses and machines, so that it may peel for alignment in reductions,
+  take accumulator counts and widths per target, and sum vectors in pairs.
+  It never makes results depend on timing or thread count, and never changes
+  the floating-point environment. The measured costs that motivate it, on a
+  Xeon W-2145: reductions over an array whose start is not a multiple of 64
+  bytes take up to twice as long in L2 as OpenBLAS, which peels elements up
+  to an aligned address, and the reductions in L1 lose 10% to 20% to the
+  accumulator counts that the register budget of 128-bit NEON and AVX2
+  allows. With peeling, two runs of one program can differ in the last bits,
   because their arrays lie at different addresses; applications that compare
-  results bit for bit need the reproducible algorithm. Decide the contract
-  and whether a profile layer above the kernels selects it, with the blocked
-  `gemm` in view, whose tiles and blocks are where fixed defaults cost most.
+  results bit for bit need `Vectorized`.
+  Recorded here until the first `Fast` kernel, then in CLAUDE.md and its
+  docstring; whether a profile layer selects it is decided with the blocked
+  `gemm`.
 
 ## References
 
