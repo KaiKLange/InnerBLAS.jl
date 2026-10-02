@@ -1,0 +1,83 @@
+=== dot Float64
+vdot(Val{8}, Val{4}, InnerBLAS.UnitStride, InnerBLAS.Trans, Vector{Float64}, Vector{Float64}, Int64): 2 innermost loop(s)
+  lines 32:44: 11 instructions, 4 vector FMA, 8 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 99:105: 5 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 1 scalar floating-point
+=== dotc ComplexF64
+vdot(Val{8}, Val{1}, InnerBLAS.UnitStride, InnerBLAS.ConjTrans, Vector{ComplexF64}, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 58:77: 18 instructions, 4 vector FMA, 4 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 103:115: 11 instructions, 2 vector FMA, 1 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== dot Float32
+vdot(Val{16}, Val{4}, InnerBLAS.UnitStride, InnerBLAS.Trans, Vector{Float32}, Vector{Float32}, Int64): 2 innermost loop(s)
+  lines 32:44: 11 instructions, 4 vector FMA, 8 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 99:105: 5 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 1 scalar floating-point
+=== dotc ComplexF32
+vdot(Val{16}, Val{1}, InnerBLAS.UnitStride, InnerBLAS.ConjTrans, Vector{ComplexF32}, Vector{ComplexF32}, Int64): 2 innermost loop(s)
+  lines 68:86: 17 instructions, 4 vector FMA, 4 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 106:118: 11 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 4 scalar floating-point
+=== asum Float64
+vasum(Val{8}, Val{3}, InnerBLAS.UnitStride, Vector{Float64}, Int64): 2 innermost loop(s)
+  lines 34:44: 9 instructions, 0 vector FMA, 3 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 90:97: 6 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 1 scalar floating-point
+=== asum ComplexF64
+vasum(Val{4}, Val{3}, InnerBLAS.UnitStride, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 35:46: 10 instructions, 0 vector FMA, 3 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 104:115: 10 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 2 scalar floating-point
+=== nrm2 Float64
+vnrm2(Val{8}, Val{2}, InnerBLAS.UnitStride, Vector{Float64}, Int64): 4 innermost loop(s)
+  lines 211:232: 18 instructions, 2 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 259:277: 15 instructions, 2 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 369:427: 42 instructions, 8 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 461:528: 49 instructions, 8 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== nrm2 ComplexF64
+vnrm2(Val{4}, Val{2}, InnerBLAS.UnitStride, Vector{ComplexF64}, Int64): 4 innermost loop(s)
+  lines 208:230: 19 instructions, 2 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 261:280: 16 instructions, 2 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 376:435: 43 instructions, 8 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 473:541: 50 instructions, 8 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== iamax Float64
+viamax_search(Val{8}, Val{4}, InnerBLAS.UnitStride, Vector{Float64}, Int64, Int64): 5 innermost loop(s)
+  lines 57:71: 11 instructions, 0 vector FMA, 0 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 129:150: 19 instructions, 0 vector FMA, 4 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 162:176: 12 instructions, 0 vector FMA, 1 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 214:227: 9 instructions, 0 vector FMA, 1 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 261:274: 10 instructions, 0 vector FMA, 1 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== iamax ComplexF64
+viamax_search(Val{8}, Val{2}, InnerBLAS.UnitStride, Vector{ComplexF64}, Int64, Int64): 5 innermost loop(s)
+  lines 79:95: 13 instructions, 0 vector FMA, 1 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 1 scalar floating-point
+  lines 159:187: 26 instructions, 0 vector FMA, 4 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 199:221: 20 instructions, 0 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 259:282: 19 instructions, 0 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 315:338: 20 instructions, 0 vector FMA, 2 vector loads, 0 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== axpy! Float64
+axpy_kernel!(InnerBLAS.Vectorized{8, 2}, InnerBLAS.UnitStride, Float64, Vector{Float64}, Vector{Float64}, Int64): 2 innermost loop(s)
+  lines 40:50: 9 instructions, 2 vector FMA, 4 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 63:72: 8 instructions, 1 vector FMA, 2 vector loads, 1 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== axpy! ComplexF64
+axpy_kernel!(InnerBLAS.Vectorized{8, 2}, InnerBLAS.UnitStride, ComplexF64, Vector{ComplexF64}, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 69:94: 24 instructions, 8 vector FMA, 8 vector loads, 4 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 120:137: 16 instructions, 4 vector FMA, 4 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== axpby! ComplexF64
+axpby_kernel!(InnerBLAS.Vectorized{4, 2}, InnerBLAS.UnitStride, ComplexF64, Vector{ComplexF64}, ComplexF64, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 82:105: 22 instructions, 6 vector FMA, 4 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 136:152: 15 instructions, 3 vector FMA, 2 vector loads, 1 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== rot! ComplexF64
+rot_kernel!(InnerBLAS.Vectorized{4, 2}, InnerBLAS.UnitStride, Float64, ComplexF64, Vector{ComplexF64}, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 62:91: 28 instructions, 8 vector FMA, 4 vector loads, 4 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 115:134: 18 instructions, 4 vector FMA, 2 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== scal! ComplexF64
+scal_kernel!(InnerBLAS.Vectorized{8, 2}, InnerBLAS.UnitStride, ComplexF64, Vector{ComplexF64}, Int64): 2 innermost loop(s)
+  lines 55:80: 24 instructions, 4 vector FMA, 4 vector loads, 4 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 101:118: 16 instructions, 2 vector FMA, 2 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== copy! Float64
+copy_kernel!(InnerBLAS.Vectorized{8, 2}, InnerBLAS.UnitStride, Vector{Float64}, Vector{Float64}, Int64): 2 innermost loop(s)
+  lines 38:46: 7 instructions, 0 vector FMA, 2 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 57:65: 7 instructions, 0 vector FMA, 1 vector loads, 1 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+copy_kernel!(InnerBLAS.Streaming{8, 2}, InnerBLAS.UnitStride, Vector{Float64}, Vector{Float64}, Int64): 4 innermost loop(s)
+  lines 106:114: 7 instructions, 0 vector FMA, 2 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 125:133: 7 instructions, 0 vector FMA, 1 vector loads, 1 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 174:182: 7 instructions, 0 vector FMA, 2 vector loads, 0 vector stores, 2 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 194:202: 7 instructions, 0 vector FMA, 1 vector loads, 0 vector stores, 1 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+=== swap! Float64
+swap_kernel!(InnerBLAS.Vectorized{8, 2}, InnerBLAS.UnitStride, Vector{Float64}, Vector{Float64}, Int64): 2 innermost loop(s)
+  lines 38:50: 11 instructions, 0 vector FMA, 4 vector loads, 4 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
+  lines 61:71: 9 instructions, 0 vector FMA, 2 vector loads, 2 vector stores, 0 non-temporal stores, 0 stack accesses, 0 scalar floating-point
