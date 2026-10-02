@@ -1,12 +1,12 @@
-# Tests of `gemv!` with the Reference algorithm: accuracy in higher precision
-# for every transpose flag and both scalar forms, comparison with
-# LinearAlgebra.BLAS, β == 0 with a NaN-filled output, large sizes,
-# exceptional values, layouts, the wrapper form, reproducibility, allocation
-# and concurrent calls.
+# Tests of `gemv!` with the Reference and the default Vectorized algorithm:
+# accuracy in higher precision for every transpose flag and both scalar
+# forms, comparison with LinearAlgebra.BLAS, β == 0 with a NaN-filled output,
+# large sizes, exceptional values, layouts, the wrapper form,
+# reproducibility, allocation and concurrent calls.
 
 @testsetup module GemvCases
-using LinearAlgebra
-export op_matrix, test_scalars
+using InnerBLAS, LinearAlgebra
+export op_matrix, test_scalars, algorithms
 # `op(A)` as a LinearAlgebra wrapper, for a BLAS character.
 op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
 # Pairs (α, β) with β in {0, 1, other}, and a complex α and β for complex T.
@@ -19,6 +19,10 @@ function test_scalars(::Type{T}) where {T}
     end
     return pairs
 end
+# The reference algorithm and the default of the four BLAS types.
+algorithms(::Type{T}) where {T} =
+    (InnerBLAS.Reference(), InnerBLAS.default_algorithm(InnerBLAS.gemv!, zeros(T, 0, 0),
+                                                        zeros(T, 0), zeros(T, 0)))
 end
 
 @testitem "gemv!: accuracy" setup = [TestUtils, GemvCases] begin
@@ -26,12 +30,18 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(60)
-    alg = IB.Reference()
     worst = WorstRatios()
-    shapes = [[(m, n) for m in 0:3 for n in 0:3];
-              collect(zip(random_sizes(rng, 3, 4, 40), random_sizes(rng, 3, 4, 40)))]
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
-        for trans in ('N', 'T', 'C'), (α, β) in test_scalars(T)
+    # Every size up to three times the unroll width in each dimension would
+    # be too many pairs: each dimension takes every size up to that bound
+    # with the other dimension 1 and 3, and both dimensions take random sizes.
+    function shapes(alg)
+        W, U = alg isa IB.Vectorized ? typeof(alg).parameters : (1, 3)
+        return [[(m, n) for m in 0:(3U * W + 1) for n in (1, 3)];
+                [(m, n) for n in 0:(3U * W + 1) for m in (1, 3)]; [(0, 0)];
+                collect(zip(random_sizes(rng, 3, 4, 200), random_sizes(rng, 3, 4, 200)))]
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in algorithms(T)
+        for (m, n) in shapes(alg), trans in ('N', 'T', 'C'), (α, β) in test_scalars(T)
             A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
             x = randn(rng, T, n)
             y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
@@ -44,14 +54,14 @@ end
             D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
             μ = IB.underflow_weight(IB.gemv!, alg, T, α, m, n)
             bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
-            @test record!(worst, (T, trans), error_ratio(y, exact, bound)) <= 1
+            @test record!(worst, (T, trans, alg), error_ratio(y, exact, bound)) <= 1
             # The reference BLAS leaves y unscaled when op(A) has no columns;
             # the quick path is tested separately.
             if m > 0 && n > 0
                 ylib = iszero(β) ? zeros(T, m) : copy(y0)
                 library = BLAS.gemv!(trans, T(α), A, x, T(β), ylib)
                 ratio = error_ratio(y, to_reference(library), library_bound(S, D, n, T))
-                @test record!(worst, (T, trans, :BLAS), ratio) <= 1
+                @test record!(worst, (T, trans, alg, :BLAS), ratio) <= 1
             end
         end
     end
@@ -63,25 +73,24 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(65)
-    alg = IB.Reference()
     worst = WorstRatios()
     for (T, m, n) in ((Float32, 40, 50_000), (ComplexF32, 20, 20_000), (Float64, 20, 5_000),
                       (ComplexF64, 10, 2_000))
-        for trans in ('N', 'C')
+        for trans in ('N', 'C'), alg in algorithms(T)
             α, β = last(test_scalars(T))
             A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
             x = randn(rng, T, n)
             y0 = randn(rng, T, m)
             D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
             @test D * unit_roundoff(T) <= 1 / 10
-            y = IB.gemv!(trans, α, A, x, β, copy(y0))
+            y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
                              to_reference(β), to_reference(y0))
             S = abs(to_reference(α)) .* abs_matvec(op_matrix(trans, A), x) .+
                 abs(to_reference(β)) .* abs.(to_reference(y0))
             μ = IB.underflow_weight(IB.gemv!, alg, T, α, m, n)
             bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
-            @test record!(worst, (T, trans, m, n), error_ratio(y, exact, bound)) <= 1
+            @test record!(worst, (T, trans, m, n, alg), error_ratio(y, exact, bound)) <= 1
         end
     end
     report(worst, "gemv!, large sizes")
@@ -112,9 +121,9 @@ end
         cases = [[(A0, x0, y0)]; [(A, x0, y0) for A in excA]; [(A0, x, y0) for x in excx];
                  [(A0, x0, y) for y in exceptional_copies(y0)];
                  [(A, x, y0) for (A, x) in zip(excA, Iterators.cycle(reverse(excx)))]]
-        for (α, β) in test_scalars(T), (A, x, y) in cases
+        for (α, β) in test_scalars(T), (A, x, y) in cases, alg in algorithms(T)
             iszero(β) && (y = nan_filled(T, 4))
-            computed = IB.gemv!(trans, α, A, x, β, copy(y))
+            computed = IB.gemv!(trans, α, A, x, β, copy(y), alg)
             yref = iszero(β) ? zeros(reference_type(T), 4) : to_reference(y)
             reference = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
                                  to_reference(β), yref)
@@ -129,16 +138,15 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(61)
-    alg = IB.Reference()
     # Products and y0 of about s² lie in the subnormal range: 2^-140 for
     # Float32 and 2^-1064 for Float64.
     for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-532), (ComplexF32, 2.0f0^-70),
                    (ComplexF64, 2.0^-532))
-        for trans in ('N', 'C'), (α, β) in test_scalars(T)
+        for trans in ('N', 'C'), (α, β) in test_scalars(T), alg in algorithms(T)
             A = s .* randn(rng, T, 6, 6)
             x = s .* randn(rng, T, 6)
             y0 = s^2 .* randn(rng, T, 6)
-            y = IB.gemv!(trans, α, A, x, β, copy(y0))
+            y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
                              to_reference(β), to_reference(y0))
             S = abs(to_reference(α)) .* abs_matvec(op_matrix(trans, A), x) .+
@@ -157,22 +165,24 @@ end
     assert_fp_environment()
     rng = Xoshiro(62)
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
-        for (α, β) in test_scalars(T)
+        for (α, β) in test_scalars(T), alg in algorithms(T)
             m, n = 7, 5
             A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
             x = randn(rng, T, n)
             y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
-            y = IB.gemv!(trans, α, A, x, β, copy(y0))
-            # The documented evaluation of one element, written out.
+            y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             opA = op_matrix(trans, A)
-            s = zero(T)
-            for j in 1:n
-                s = fma_dot_written(s, opA[3, j], x[j])
+            if alg isa IB.Reference
+                # The documented evaluation of one element, written out.
+                s = zero(T)
+                for j in 1:n
+                    s = fma_dot_written(s, opA[3, j], x[j])
+                end
+                t = iszero(β) ? -zero(T) : IB.scale(β, y0[3])
+                @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
             end
-            t = iszero(β) ? -zero(T) : IB.scale(β, y0[3])
-            @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
             # The wrapper form gives the same bits.
-            @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0)), y)
+            @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0), alg), y)
             # So does every layout of A, x and y, with β == 0 and with β == 1,
             # which reads y, for one real and one complex type. Each of the
             # vector layouts of x is paired with a matrix layout and with a
@@ -182,7 +192,7 @@ end
             for (i, (_, xv)) in enumerate(vector_variants(x))
                 Av = matrices[mod1(i, length(matrices))][2]
                 yv = vector_variants(y0)[end + 1 - i][2]
-                IB.gemv!(trans, α, Av, xv, β, yv)
+                IB.gemv!(trans, α, Av, xv, β, yv, alg)
                 @test bits_equal(collect(yv), y)
             end
         end
@@ -194,7 +204,72 @@ end
     @test bits_equal(IB.gemv!('C', 1.5, A, x, 0.0, zeros(6)), yt)
     @test bits_equal(IB.gemv!(1.5, A', x, 0.0, zeros(6)), yt)
     # β == 0 writes the rounded product α*s, including a negative zero.
-    @test bits_equal(IB.gemv!('N', -1.0, [0.0;;], [1.0], 0.0, [NaN]), [-0.0])
+    for alg in algorithms(Float64)
+        @test bits_equal(IB.gemv!('N', -1.0, [0.0;;], [1.0], 0.0, [NaN], alg), [-0.0])
+    end
+end
+
+@testitem "gemv!: Vectorized follows its documented order" setup = [
+    TestUtils, GemvCases,
+] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(67)
+    # 'N' gives the reference kernel's bits for every size, and 'T' and 'C'
+    # give for each y[j] the Vectorized{W,1} dot of column j and x, then the
+    # store of the reference kernel; the sizes cover the blocks of U
+    # vectors, the blocks after them, the vectors of halving width, the
+    # groups of U columns and the single columns.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (α, β) in test_scalars(T)[2:end]
+        alg = algorithms(T)[2]
+        W, U = typeof(alg).parameters
+        sizes = [0:(2U * W + 1); 3U * W - 1; 100]
+        for (m, n) in [[(m, 5) for m in sizes]; [(6, n) for n in sizes]; [(37, 37)]]
+            for trans in ('N', 'T', 'C')
+                A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
+                x = randn(rng, T, n)
+                y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+                y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
+                if trans == 'N'
+                    expected = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Reference())
+                    @test bits_equal(y, expected)
+                else
+                    expected = copy(y0)
+                    for j in 1:m
+                        col = view(A, :, j)
+                        s = trans == 'C' ? IB.dotc(col, x, IB.Vectorized{W,1}()) :
+                            IB.dotu(col, x, IB.Vectorized{W,1}())
+                        t = iszero(β) ? -zero(T) : IB.scale(β, y0[j])
+                        expected[j] = IB.fma_axpy(α, s, T(t))
+                    end
+                    @test bits_equal(y, expected)
+                end
+            end
+        end
+    end
+    # The column form of 'N', from GEMV_COLUMNS_BYTES on with β == 0, gives
+    # the same bits as the blocks, through the entry point and directly.
+    for T in (Float64, ComplexF32)
+        W, U = typeof(algorithms(T)[2]).parameters
+        n = 3U + 2
+        m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + W + 3
+        A = randn(rng, T, m, n)
+        x = randn(rng, T, n)
+        expected = IB.gemv!('N', T(0.7), A, x, zero(real(T)), nan_filled(T, m),
+                            IB.Reference())
+        @test bits_equal(IB.gemv!('N', T(0.7), A, x, zero(real(T)), nan_filled(T, m)),
+                         expected)
+        for mc in (1, W - 1, 2W + 1, 5W + 3), nc in (1, U - 1, 2U + 1)
+            Ac, xc = A[1:mc, 1:nc], x[1:nc]
+            y = nan_filled(T, mc)
+            GC.@preserve Ac xc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T(0.7),
+                                                    IB.ColumnAddress(Ac), IB.Contiguous(xc),
+                                                    IB.Contiguous(y), mc, nc)
+            @test bits_equal(y, IB.gemv!('N', T(0.7), Ac, xc, zero(real(T)),
+                                         nan_filled(T, mc), IB.Reference()))
+        end
+    end
 end
 
 @testitem "gemv!: mixed element types" setup = [TestUtils] begin
@@ -274,6 +349,17 @@ end
     μ = IB.underflow_weight(IB.gemv!, alg, ComplexF64, 1 - 2im, 3, 5)
     @test sqrt(big(2)) * 34 <= μ <= sqrt(big(2)) * 34 * (1 + 1e-14)
     @test_throws ArgumentError IB.underflow_weight(IB.gemv!, alg, Float64, 1im, 3, 5)
+    # Vectorized: the larger of the reference depth and the depth of the
+    # Vectorized{W,1} dot of k elements plus the store.
+    v = IB.Vectorized{8,4}()
+    @test IB.rounding_depth(IB.gemv!, v, Float64, 0, 5) == 0
+    @test IB.rounding_depth(IB.gemv!, v, Float64, 3, 0) == 1
+    @test IB.rounding_depth(IB.gemv!, v, Float64, 3, 5) == 9
+    @test IB.rounding_depth(IB.gemv!, v, Float64, 3, 1000) == 1001
+    @test IB.rounding_depth(IB.gemv!, v, ComplexF64, 3, 5) == 17
+    @test IB.rounding_depth(IB.gemv!, v, ComplexF64, 3, 1000) == 2002
+    @test IB.underflow_weight(IB.gemv!, v, Float64, -0.5, 3, 5) ==
+          IB.underflow_weight(IB.gemv!, alg, Float64, -0.5, 3, 5)
 end
 
 @testitem "gemv!: beta == 0 stores a real result in a complex y as a conversion" begin

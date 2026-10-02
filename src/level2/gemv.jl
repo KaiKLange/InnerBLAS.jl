@@ -26,8 +26,18 @@ not concrete, for conjugation without transposition (`transpose(adjoint(A))` of
 a complex `A`), for a complex scalar with a nonzero imaginary part when `T` is
 real, and for a `y` that cannot hold values of `T` (`check_result_type`): a real
 `y` for a complex `T`, or an integer or rational `y` for floating-point data.
-Only `Reference()` is supported; other algorithms raise an `ArgumentError`.
 `alg` defaults to [`default_algorithm(gemv!, A, x, y)`](@ref default_algorithm).
+
+With [`Vectorized{W,U}`](@ref Vectorized), `op(A) = A` is computed in the axpy
+form with register blocks of `U` vectors of `W` rows of `y`, which gives the
+bits of the reference kernel for every element, and `transpose(A)` or
+`adjoint(A)` in the dot form with groups of `U` columns, which gives for each
+element the inner product of its column with `x` as `dot` computes it with
+`Vectorized{W,1}`, followed by the store of the reference kernel. A matrix of
+`GEMV_COLUMNS_BYTES` and more with `β == 0` streams its columns instead of
+reading them in blocks, with the same bits. The matrix needs contiguous
+columns for vector loads; a strided or generic matrix is read one element at
+a time into the same vectors, with the same bits.
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,
@@ -45,14 +55,15 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
                        β::Number, y::AbstractVector, alg::Algorithm)
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
-    alg isa Reference || throw_algorithm(:gemv!, alg)
+    check_algorithm(:gemv!, alg, A, x, y)
     T = compute_type(A, x, y)
     check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
     βT = convert_scalar(:gemv!, :β, T, β)
     m == 0 && return y
     if n == 0 || iszero(αT)
-        return scale_output!(y, βT)
+        scale_output!(alg, y, βT, m)
+        return y
     end
     gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y, m, n)
     return y

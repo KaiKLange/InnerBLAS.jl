@@ -50,6 +50,8 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "copy!" && return (IB.copy_kernel!, (loop(x, x), lay, V, V, Int))
     kernel == "swap!" && return (IB.swap_kernel!, (alg(x, x), lay, V, V, Int))
     kernel == "rot!" && return (IB.rot_kernel!, (alg(x, x), lay, real(T), T, V, V, Int))
+    # gemv! with op(A) = A: the loops of the blocks and of the column form,
+    # inlined into the kernel.
     if kernel == "gemv!"
         A = zeros(T, 1, 1)
         return (IB.gemv_kernel!,

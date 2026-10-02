@@ -9,10 +9,10 @@ Section 4 describes the work that follows `gemm`.
 The package provides reference implementations of the stage 0 and stage 2
 kernels, with rounding-depth functions, underflow weights and tests. The level
 1 operations `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`,
-`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!` also have `Vectorized`
-implementations. These are the default when all arrays have the same element
-type among the four BLAS types. `rotg` is scalar, and `gemv!` uses its
-reference implementation.
+`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!`, and the level 2 operation
+`gemv!`, also have `Vectorized` implementations. These are the default when
+all arrays have the same element type among the four BLAS types. `rotg` is
+scalar.
 
 The harness provides machine calibration, level 1, level 2 and composed
 suites, InnerBLAS and OpenBLAS backends and on x86 an MKL backend, concurrent
@@ -34,7 +34,8 @@ messages out of line, and the calibration of five access patterns: their
 calibrations measure a sum, a copy and a triad. The completion criteria
 that cite records, those of stage 0 and the performance criteria of stages 1 and
 2, have not been assessed, while the kernels, tests and harness of stages 0 to 2
-exist as described above. Stages 3 and later have not begun.
+exist as described above. Of stage 3, the vectorized `gemv!` exists; the other
+kernels and the later stages have not begun.
 
 ## Rules
 
@@ -1129,12 +1130,20 @@ reference from stage 0.
    vector load of `A` per FMA, section 1.2): about 12 vectors, 24 Float64
    elements, on the M1 for data in L1. A block of four vectors limits the
    kernel to one FMA per cycle, below the L2 bandwidth. The row and column
-   block sizes are parameters.
+   block sizes are parameters. The `Vectorized{W,U}` kernel keeps `U`
+   vectors of `W` rows in registers and sweeps all columns per block, which
+   is the evaluation of the reference kernel for every element; a matrix of
+   `GEMV_COLUMNS_BYTES` and more with `β == 0` streams groups of `U` columns
+   over `y` instead, which reads memory at the bandwidth of the hardware
+   prefetcher where the blocks, one piece of `U W` rows per column and page,
+   ran at half of it on a Xeon W-2145.
 2. `gemv!` with transpose or conjugate transpose, in dot form: a group of
    columns is processed together, each column with its own accumulators, and `x`
    is loaded once per group. The number of accumulators per column times the
    group width must reach `r × L`, with `r` the FMA rate the loads allow in
-   this form, about one vector load of `A` per FMA (section 1.2).
+   this form, about one vector load of `A` per FMA (section 1.2). The
+   `Vectorized{W,U}` kernel takes groups of `U` columns with one accumulator
+   each, so each element is the `Vectorized{W,1}` dot of its column with `x`.
 3. `ger!` (`geru!` and `gerc!` for complex types): a rank-1 update, one axpy per
    column, blocked like item 1.
 4. `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,

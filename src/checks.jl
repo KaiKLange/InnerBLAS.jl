@@ -179,24 +179,19 @@ end
 end
 
 """
-    scale_output!(y::AbstractArray, β)
+    scale_output!(alg, y::AbstractVector, β, n)
 
-The quick path of a product whose other term vanishes: set `y = β*y`, each
-element computed by [`scale`](@ref). With `β == 0` the elements are set to zero
-without being read, so NaN or uninitialized values in `y` do not propagate;
-with `β == 1`, `y` is not written. `β` is the converted scalar of the entry
-point.
+The quick path of a product whose other term vanishes: set `y = β*y` for `y`
+of length `n`, by the `fill_kernel!` and `scal_kernel!` of `alg`. With
+`β == 0` the elements are set to zero without being read, so NaN or
+uninitialized values in `y` do not propagate; with `β == 1`, `y` is not
+written. `β` is the converted scalar of the entry point.
 """
-function scale_output!(y::AbstractArray, β::Number)
+function scale_output!(alg::Algorithm, y::AbstractVector, β::Number, n::Int)
     if iszero(β)
-        z = zero(eltype(y))
-        @inbounds for i in eachindex(y)
-            y[i] = z
-        end
+        fill_kernel!(alg, layout(y), zero(eltype(y)), y, n)
     elseif !isone(β)
-        @inbounds for i in eachindex(y)
-            y[i] = scale(β, y[i])
-        end
+        scal_kernel!(alg, layout(y), β, y, n)
     end
-    return y
+    return nothing
 end

@@ -26,14 +26,15 @@
     @test_throws ArgumentError IB.axpy!(1.0, v, v)
 end
 
-@testitem "gemv! rejects unsupported Vectorized before quick paths" begin
+@testitem "gemv! rejects unsupported algorithms before quick paths" begin
     using LinearAlgebra
     const IB = InnerBLAS
     for (m, n, α) in ((0, 2, 1.0), (2, 0, 1.0), (2, 2, 0.0), (2, 2, 1.0))
         A, x, y = ones(m, n), ones(n), ones(m)
-        for alg in (IB.Vectorized{2,1}(), IB.Vectorized{8,4}())
-            @test_throws ArgumentError IB.gemv!('N', α, A, x, 1.0, y, alg)
-            @test_throws ArgumentError IB.gemv!(α, transpose(A), y, 1.0, x, alg)
+        # Streaming is for copy! and fill!; Vectorized needs one BLAS type.
+        for (alg, B) in ((IB.Streaming{8,2}(0), A), (IB.Vectorized{8,4}(), Float32.(A)))
+            @test_throws ArgumentError IB.gemv!('N', α, B, x, 1.0, y, alg)
+            @test_throws ArgumentError IB.gemv!(α, transpose(B), y, 1.0, x, alg)
             @test y == ones(m)
             @test x == ones(n)
         end
@@ -100,17 +101,21 @@ end
 
 @testitem "scale_output!" setup = [TestUtils] begin
     const IB = InnerBLAS
-    y = nan_filled(Float64, 4)
-    @test IB.scale_output!(y, 0.0) === y
-    @test all(iszero, y)
-    y = [1.0, -2.0]
-    IB.scale_output!(y, 3.0)
-    @test y == [3.0, -6.0]
-    y = [NaN, -0.0]
-    IB.scale_output!(y, 1.0)
-    @test bits_equal(y, [NaN, -0.0])
-    @test isempty(allocations(IB.scale_output!, Vector{Float64}, Float64))
-    @test isempty(allocations(IB.scale_output!, typeof(view(zeros(4), 1:2:3)), Float64))
+    for alg in (IB.Reference(), IB.Vectorized{8,2}())
+        y = nan_filled(Float64, 4)
+        IB.scale_output!(alg, y, 0.0, 4)
+        @test all(iszero, y)
+        y = [1.0, -2.0]
+        IB.scale_output!(alg, y, 3.0, 2)
+        @test y == [3.0, -6.0]
+        y = [NaN, -0.0]
+        IB.scale_output!(alg, y, 1.0, 2)
+        @test bits_equal(y, [NaN, -0.0])
+        @test isempty(allocations(IB.scale_output!, typeof(alg), Vector{Float64}, Float64,
+                                  Int))
+        @test isempty(allocations(IB.scale_output!, typeof(alg),
+                                  typeof(view(zeros(4), 1:2:3)), Float64, Int))
+    end
 end
 
 @testitem "kernels accept vectors whose length is not an Int" begin

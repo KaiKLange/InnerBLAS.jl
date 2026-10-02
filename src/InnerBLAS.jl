@@ -73,6 +73,7 @@ include("level1/axpby_vectorized.jl")
 include("level1/asum_vectorized.jl")
 include("level1/rot_vectorized.jl")
 include("level1/nrm2_vectorized.jl")
+include("level2/gemv_vectorized.jl")
 
 include("precompile.jl")
 

@@ -1,8 +1,11 @@
 # The precompile workload: the package image holds the compiled public kernels
 # for the four BLAS element types on `Vector` and `Matrix` arguments, with
 # scalars of the types that the entry points convert to (`real(T)`, and `T` for
-# complex data), in the character and wrapper forms of `gemv!`. A first call
-# with these argument types then runs without compiling. Other argument types,
+# complex data), in the character and wrapper forms of `gemv!`. The matrix
+# has `2 U W - 1` rows and columns, which run the block of `U` vectors of
+# the vectorized `gemv!`, every smaller block and every vector width after
+# it, and a group of `U` columns and single columns. A first call with these
+# argument types then runs without compiling. Other argument types,
 # such as views, compile on their first call as usual. The workload can be
 # disabled with the preference `precompile_workload = false` of
 # PrecompileTools.
@@ -11,9 +14,12 @@
     types = (Float32, Float64, ComplexF32, ComplexF64)
     @compile_workload begin
         for T in types
-            x = ones(T, 4)
-            y = ones(T, 4)
-            A = ones(T, 4, 4)
+            W, U = typeof(default_algorithm(gemv!, ones(T, 0, 0), ones(T, 0),
+                                            ones(T, 0))).parameters
+            m = 2 * U * W - 1
+            x = ones(T, m)
+            y = ones(T, m)
+            A = ones(T, m, m)
             scalars = T <: Complex ? (one(real(T)), one(T)) : (one(T),)
             dotc(x, y)
             dotu(x, y)

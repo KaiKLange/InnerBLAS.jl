@@ -93,10 +93,17 @@ end
     y = [1.1 + 2.3im, -0.4 + 1e-3im]
     expected = [complex(fma(-imag(β), imag(v), real(β) * real(v)),
                         fma(imag(β), real(v), real(β) * imag(v))) for v in y]
-    @test bits_equal(IB.scale_output!(copy(y), β), expected)
-    # A real β multiplies each component once.
-    @test bits_equal(IB.scale_output!(copy(y), 0.5), 0.5 .* y)
-    @test isempty(allocations(IB.scale_output!, Vector{ComplexF64}, ComplexF64))
+    for alg in (IB.Reference(), IB.Vectorized{8,1}())
+        z = copy(y)
+        IB.scale_output!(alg, z, β, 2)
+        @test bits_equal(z, expected)
+        # A real β multiplies each component once.
+        z = copy(y)
+        IB.scale_output!(alg, z, 0.5, 2)
+        @test bits_equal(z, 0.5 .* y)
+        @test isempty(allocations(IB.scale_output!, typeof(alg), Vector{ComplexF64},
+                                  ComplexF64, Int))
+    end
 end
 
 @testitem "Vectorized update quick paths validate element types" setup = [TestUtils] begin

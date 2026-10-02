@@ -314,8 +314,10 @@ end
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0,
                                3, 5)[1] == 13
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :dotc, Float64, 1.0, 5)[1] == 7
+    # The default of gemv! is Vectorized{8,4}: the depth of its dot of 5
+    # elements with one accumulator, 8, plus the store.
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :gemv!, Float64, 1.0,
-                               3, 5)[1] == 6
+                               3, 5)[1] == 9
     # InnerBLAS's bounds use the depth of its default algorithm.
     @test Harness.innerblas_algorithm(:dotc, Float64) === InnerBLAS.Vectorized{8,4}()
     @test Harness.depth_weight(Harness.InnerBLASBackend(), :dotc, Float64, 1.0,

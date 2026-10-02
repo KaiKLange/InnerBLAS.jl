@@ -469,6 +469,12 @@ end
     @test IB.default_algorithm(IB.iamax, zeros(Float32, 4)) === IB.Vectorized{16,4}()
     @test IB.default_algorithm(IB.iamax, zeros(ComplexF64, 4)) === IB.Vectorized{8,2}()
     @test IB.default_algorithm(IB.iamax, zeros(Int, 4)) === IB.Reference()
+    @test IB.default_algorithm(IB.gemv!, zeros(4, 4), zeros(4), zeros(4)) ===
+          IB.Vectorized{8,4}()
+    @test IB.default_algorithm(IB.gemv!, zeros(ComplexF32, 4, 4), zeros(ComplexF32, 4),
+                               zeros(ComplexF32, 4)) === IB.Vectorized{16,1}()
+    @test IB.default_algorithm(IB.gemv!, zeros(4, 4), zeros(Float32, 4), zeros(4)) ===
+          IB.Reference()
     for f in (IB.fill!, IB.scal!)
         @test IB.loop_algorithm(IB.default_algorithm(f, zeros(ComplexF64, 4))) ===
               IB.Vectorized{8,2}()
@@ -531,6 +537,14 @@ end
     # reference, and Julia 1.12 then stores it to the stack in the loop.
     @inline reduced(lo::IB.Vec{<:Any,<:Integer}) = IB.hsum(lo)
     @inline reduced(lo::IB.Vec) = IB.hmin(lo)
+    # The column form of gemv! on the addresses of its arrays.
+    function column_form(::Val{W}, ::Val{U}, α, A::Matrix, x::Vector, y::Vector) where {W,U}
+        lay = IB.UnitStride()
+        m, n = size(A)
+        GC.@preserve A x y IB.gemv_n_columns!(Val(W), Val(U), lay, α, IB.ColumnAddress(A),
+                                              IB.Contiguous(x), IB.Contiguous(y), m, n)
+        return nothing
+    end
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
     # scalar arithmetic, and no register spills. The main loop is the
     # innermost loop with the most instructions of the kind `key`. A failure
@@ -610,6 +624,24 @@ end
                 loops = inspect_code(f, (typeof(stream), IB.UnitStride, args..., Int); name,
                                      outdir=dir)
                 @test main_loop_ok(loops, :stream_store, name, dir)
+            end
+            # gemv!: the blocks and the column form of 'N' and the groups of
+            # 'T', inlined into the kernel, where the addresses are values;
+            # the column form, chosen by the size at run time, through a
+            # caller that makes the addresses, as the kernel does.
+            alg_gemv = IB.default_algorithm(IB.gemv!, zeros(T, 1, 1), zeros(T, 1),
+                                            zeros(T, 1))
+            W, U = typeof(alg_gemv).parameters
+            for α in (real(T)(0.5), T(0.5)), flag in (IB.NoTrans, IB.Trans)
+                loops = inspect_code(IB.gemv_kernel!,
+                                     (typeof(alg_gemv), IB.UnitStride, flag, typeof(α),
+                                      Matrix{T}, Vector{T}, typeof(α), Vector{T}, Int, Int);
+                                     name="gemv", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "gemv", dir)
+                loops = inspect_code(column_form, (Val{W}, Val{U}, typeof(α), Matrix{T},
+                                                   Vector{T}, Vector{T});
+                                     name="gemv_columns", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "gemv_columns", dir)
             end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
