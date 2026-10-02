@@ -130,16 +130,16 @@ end
     dot_block(Val(flag isa ConjTrans), accs[1], accs[2], lay, x, y, i, n)
 # The accumulators updated by the U vectors of x and of y, real vectors
 # directly and complex components split as `sget` does.
-@inline function dot_vectors(flag, accs::NTuple{U,V}, xs::NTuple{U,V},
-                             ys::NTuple{U,V}) where {U,V<:Vec}
-    return ntuple(@inline(u -> fma(xs[u], ys[u], accs[u])), Val(U))
+@inline function dot_vectors(flag, accs::Tuple{V,Vararg{V}}, xs::Tuple{V,Vararg{V}},
+                             ys::Tuple{V,Vararg{V}}) where {V<:Vec}
+    return ntuple(@inline(u -> fma(xs[u], ys[u], accs[u])), Val(length(accs)))
 end
-@inline function dot_vectors(flag, accs::Tuple{Tuple,Tuple}, xs::NTuple{U,V},
-                             ys::NTuple{U,V}) where {U,V<:Vec}
+@inline function dot_vectors(flag, accs::Tuple{Tuple,Tuple}, xs::Tuple{V,Vararg{V}},
+                             ys::Tuple{V,Vararg{V}}) where {V<:Vec}
     res, ims = accs
     conj_x = Val(flag isa ConjTrans)
     pairs = ntuple(@inline(u -> split_fma(conj_x, res[u], ims[u], deinterleave(xs[u])...,
-                                          deinterleave(ys[u])...)), Val(U))
+                                          deinterleave(ys[u])...)), Val(length(xs)))
     return (map(first, pairs), map(last, pairs))
 end
 

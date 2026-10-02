@@ -380,8 +380,8 @@ end
 # The lane sums of the accumulators as complex numbers. A function of its
 # own: a closure over the accumulators, which the loop reassigns, would box
 # them.
-@inline complex_sums(res::NTuple{C,V}, ims::NTuple{C,V}) where {C,V<:Vec} =
-    ntuple(@inline(c -> complex(hsum(res[c]), hsum(ims[c]))), Val(C))
+@inline complex_sums(res::Tuple{V,Vararg{V}}, ims::Tuple{V,Vararg{V}}) where {V<:Vec} =
+    ntuple(@inline(c -> complex(hsum(res[c]), hsum(ims[c]))), Val(length(res)))
 @inline function gemv_t_step(conj_a::Val, res::NTuple{C,V}, ims::NTuple{C,V}, lay::Layout,
                              A, xr::V, xi::V, i::Int, j::Int) where {C,V<:Vec}
     pairs = ntuple(@inline(c -> begin

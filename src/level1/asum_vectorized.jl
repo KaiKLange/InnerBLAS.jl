@@ -139,8 +139,8 @@ function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T}, n::Int) whe
     return vasum_from(Val(W), Val(U), lay, xu, n, accs, i)
 end
 
-@inline asum_vectors(accs::NTuple{U,V}, vs::NTuple{U,V}) where {U,V<:Vec} =
-    ntuple(@inline(u -> accs[u] + abs(vs[u])), Val(U))
+@inline asum_vectors(accs::Tuple{V,Vararg{V}}, vs::Tuple{V,Vararg{V}}) where {V<:Vec} =
+    ntuple(@inline(u -> accs[u] + abs(vs[u])), Val(length(accs)))
 
 function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     # A misaligned unit-stride operand of REALIGN_BYTES and more is loaded
