@@ -1098,7 +1098,9 @@ defaults follow one rule: the accumulators, the operands and the scalar
 broadcasts of one iteration take at most 384 bytes, three quarters of the 512
 bytes of vector registers of 128-bit NEON and AVX2. For the reductions this sets
 `U`: `U = 4` for a real and `U = 1` for a complex `dot` with 64-byte vectors, `U
-= 3` for `asum`, `U = 1` for `iamax`, and `U = 2` for `nrm2`, which keeps `U`
+= 3` for `asum`, `U = 4`, `3` or `2` for `iamax` (`Float32`, `Float64` and
+complex types: the search loop of 64-bit parts also holds a vector of sums),
+and `U = 2` for `nrm2`, which keeps `U`
 medium accumulators, one small and one large accumulator shared by all, and the
 largest and smallest values of a group. For an elementwise kernel, whose `U`
 does not change the results, it sets the vector width: the complex `axpby!`
