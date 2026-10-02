@@ -116,10 +116,47 @@ function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     return vasum(Val(W), Val(U), lay, x, n)
 end
 
-function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
+# An operand loaded realigned, as in `vdot`: the first block unaligned,
+# then blocks of realigned vectors up to `main_length`, then the plain loop.
+function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T}, n::Int) where {W,U,T}
     V = raw_type(Val(W), T)
     accs = ntuple(_ -> zero(V), Val(U))
+    xu = unaligned(x)
     i = 1
+    nm = main_length(x, n, W)
+    if U * W <= n
+        accs = asum_block(Val(W), accs, lay, xu, i, typemax(Int))
+        i += U * W
+    end
+    if i + U * W - 1 <= nm
+        prev = aligned_block(V, x, i)
+        while i + U * W - 1 <= nm
+            vs, prev = realigned_vectors(V, x, i, prev, Val(U))
+            accs = asum_vectors(accs, vs)
+            i += U * W
+        end
+    end
+    return vasum_from(Val(W), Val(U), lay, xu, n, accs, i)
+end
+
+@inline asum_vectors(accs::NTuple{U,V}, vs::NTuple{U,V}) where {U,V<:Vec} =
+    ntuple(@inline(u -> accs[u] + abs(vs[u])), Val(U))
+
+function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
+    # A misaligned unit-stride operand of REALIGN_BYTES and more is loaded
+    # realigned; the test is here, as in `vdot`.
+    if lay isa UnitStride && x isa AbstractVector && realigns(x, n, W * sizeof(T))
+        return realigned(Val(W), x, n) do xr
+            vasum(Val(W), Val(U), lay, xr, n)
+        end
+    end
+    V = raw_type(Val(W), T)
+    return vasum_from(Val(W), Val(U), lay, x, n, ntuple(_ -> zero(V), Val(U)), 1)
+end
+# The loop from index i with the accumulators accs, inlined into the
+# methods above, so that each holds its loops.
+@inline function vasum_from(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
+                            accs::Tuple, i::Int) where {W,U,T}
     @inbounds begin
         while i + U * W - 1 <= n
             accs = asum_block(Val(W), accs, lay, x, i, typemax(Int))

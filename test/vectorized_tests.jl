@@ -430,6 +430,58 @@ end
     report(worst, "Vectorized nrm2")
 end
 
+@testitem "Vectorized: realigned loads of misaligned operands give the same bits" setup = [
+    TestUtils,
+] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(70)
+    # dot and asum load misaligned unit-stride operands of REALIGN_BYTES and
+    # more from aligned vectors and shuffles: the lanes, and so the bits,
+    # are those of the unaligned loads. Every lane offset, lengths on both
+    # sides of the threshold, and lengths that end the realigned loop in
+    # every block of the plain loop after it. A parent array need not start
+    # at a multiple of the vector size, so some views are aligned and take
+    # the plain loads, which the bits do not show.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+        base = IB.REALIGN_BYTES ÷ sizeof(T)
+        lengths = [base - 1; base; [base + k for k in 1:(2U * W + 1)]; 3base + 7]
+        for o in 1:(W - 1), n in lengths
+            px = randn(rng, T, n + W)
+            py = randn(rng, T, n + W)
+            x = view(px, (1 + o):(n + o))
+            y = view(py, (1 + o):(n + o))
+            xc, yc = collect(x), collect(y)
+            @test bits_equal(IB.dotc(x, y), IB.dotc(xc, yc))
+            @test bits_equal(IB.dotu(x, y), IB.dotu(xc, yc))
+            @test bits_equal(IB.asum(x), IB.asum(xc))
+            # Operands at different offsets take the unaligned loads.
+            yd = view(py, (2 + (o + 1) % W):(n + 1 + (o + 1) % W))
+            @test bits_equal(IB.dotc(x, yd), IB.dotc(xc, collect(yd)))
+        end
+    end
+    # No allocation, and the main loop of the realigned dot has no spills.
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    for T in (Float64, ComplexF32)
+        S = typeof(view(zeros(T, 4), 2:3))
+        @test isempty(allocations(IB.dotc, S, S))
+        @test isempty(allocations(IB.asum, S))
+        W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
+        flag = T <: Complex ? IB.ConjTrans : IB.Trans
+        step = sizeof(T) ÷ sizeof(real(T))
+        Rx = IB.Realigned{T,step}
+        mktempdir() do dir
+            loops = inspect_code(IB.vdot,
+                                 (Val{W}, Val{U}, IB.UnitStride, flag, Rx, Rx, Int);
+                                 name="dot_realigned", outdir=dir)
+            main = argmax(l -> l.vector_fma, loops)
+            @test main.vector_fma > 0 && main.stack == 0 && main.scalar_fp == 0
+        end
+    end
+end
+
 @testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
     const IB = InnerBLAS
     alg = IB.Vectorized{8,4}()

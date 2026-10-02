@@ -5,7 +5,9 @@
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
-# argument types then runs without compiling. Other argument types,
+# argument types then runs without compiling, as does a call of `dot` or
+# `asum` on a misaligned view of a `Vector` of `REALIGN_BYTES` and more.
+# Other argument types,
 # such as views, compile on their first call as usual. The workload can be
 # disabled with the preference `precompile_workload = false` of
 # PrecompileTools.
@@ -24,6 +26,15 @@
             dotc(x, y)
             dotu(x, y)
             dot(x, y)
+            # Misaligned operands of REALIGN_BYTES and more at every lane
+            # offset: the realigned loops of dot and asum.
+            big = ones(T, REALIGN_BYTES ÷ sizeof(T) + W)
+            for o in 1:(W - 1)
+                v = view(big, (1 + o):(REALIGN_BYTES ÷ sizeof(T) + o))
+                dotc(v, v)
+                dotu(v, v)
+                asum(v)
+            end
             nrm2(x)
             asum(x)
             iamax(x)

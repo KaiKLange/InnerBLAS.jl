@@ -56,6 +56,20 @@ function dot_kernel(::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans}
     return vdot(Val(W), Val(U), lay, flag, x, y, n)
 end
 
+# Not inlined, and the arrays are preserved here: a `GC.@preserve` in the
+# caller would give every call a GC frame.
+@noinline function realigned_dot(::Val{W}, ::Val{U}, flag, x::AbstractVector{T},
+                                 y::AbstractVector{T}, n::Int) where {W,U,T}
+    O = lane_offset(x, W * sizeof(T))
+    step = sizeof(T) ÷ sizeof(real(T))
+    GC.@preserve x y begin
+        return offset_dispatch(@inline(o -> vdot(Val(W), Val(U), UnitStride(), flag,
+                                                 Realigned{T,offset_value(o)}(x, n),
+                                                 Realigned{T,offset_value(o)}(y, n), n)),
+                               O, Val(W * step), Val(step))
+    end
+end
+
 # Real vectors of strides ±2 from 2W elements on load their vectors as
 # `StrideTwo`; the lanes are the same. On a Xeon W-2145 this took 0.15-0.55 of
 # the time for Float32 and 0.38-0.65 for Float64 from 64 elements on (0.32-0.62
@@ -76,11 +90,80 @@ end
                 StrideTwo{T,false}(y.p), n)
 end
 
+# Operands loaded realigned (`Realigned`, the same lane offset for both):
+# the first block of U vectors unaligned, then blocks whose vectors come
+# from one aligned load each (`realigned_vectors`) up to `main_length`, then
+# the plain loop from there, so that every vector goes to the accumulator it
+# goes to with unaligned loads. Real and complex types.
+function vdot(::Val{W}, ::Val{U}, lay::UnitStride, flag, x::Realigned{T,O},
+              y::Realigned{T,O}, n::Int) where {W,U,T,O}
+    R = real(T)
+    V = raw_type(Val(W), T)
+    accs = dot_zero(Val(W), Val(U), T)
+    xu = unaligned(x)
+    yu = unaligned(y)
+    i = 1
+    nm = main_length(x, n, W)
+    if U * W <= n
+        accs = dot_block(flag, accs, lay, xu, yu, i, typemax(Int))
+        i += U * W
+    end
+    if i + U * W - 1 <= nm
+        px = aligned_block(V, x, i)
+        py = aligned_block(V, y, i)
+        while i + U * W - 1 <= nm
+            xs, px = realigned_vectors(V, x, i, px, Val(U))
+            ys, py = realigned_vectors(V, y, i, py, Val(U))
+            accs = dot_vectors(flag, accs, xs, ys)
+            i += U * W
+        end
+    end
+    return vdot_from(Val(W), Val(U), lay, flag, xu, yu, n, accs, i)
+end
+@inline dot_zero(::Val{W}, ::Val{U}, ::Type{T}) where {W,U,T<:Real} =
+    ntuple(_ -> zero(Vec{W,T}), Val(U))
+@inline dot_zero(::Val{W}, ::Val{U}, ::Type{Complex{R}}) where {W,U,R} =
+    (ntuple(_ -> zero(Vec{W,R}), Val(U)), ntuple(_ -> zero(Vec{W,R}), Val(U)))
+@inline dot_block(flag, accs::Tuple{Vec,Vararg{Vec}}, lay, x, y, i, n) =
+    dot_block(accs, lay, x, y, i, n)
+@inline dot_block(flag, accs::Tuple{Tuple,Tuple}, lay, x, y, i, n) =
+    dot_block(Val(flag isa ConjTrans), accs[1], accs[2], lay, x, y, i, n)
+# The accumulators updated by the U vectors of x and of y, real vectors
+# directly and complex components split as `sget` does.
+@inline function dot_vectors(flag, accs::NTuple{U,V}, xs::NTuple{U,V},
+                             ys::NTuple{U,V}) where {U,V<:Vec}
+    return ntuple(@inline(u -> fma(xs[u], ys[u], accs[u])), Val(U))
+end
+@inline function dot_vectors(flag, accs::Tuple{Tuple,Tuple}, xs::NTuple{U,V},
+                             ys::NTuple{U,V}) where {U,V<:Vec}
+    res, ims = accs
+    conj_x = Val(flag isa ConjTrans)
+    pairs = ntuple(@inline(u -> split_fma(conj_x, res[u], ims[u], deinterleave(xs[u])...,
+                                          deinterleave(ys[u])...)), Val(U))
+    return (map(first, pairs), map(last, pairs))
+end
+
+# Misaligned unit-stride operands of REALIGN_BYTES and more with the same
+# lane offset are loaded realigned. The test is here and not in
+# `dot_kernel`, whose code, and that of the entry point into which it is
+# inlined, then stay as they were.
+@inline function takes_realigned(lay::Layout, ::Val{W}, x, y, n::Int) where {W}
+    lay isa UnitStride && x isa AbstractVector && y isa AbstractVector || return false
+    bytes = W * sizeof(eltype(x))
+    return realigns(x, n, bytes) && lane_offset(x, bytes) == lane_offset(y, bytes)
+end
+
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
               y::VecLike{T}, n::Int) where {W,U,T<:Real}
+    takes_realigned(lay, Val(W), x, y, n) &&
+        return realigned_dot(Val(W), Val(U), flag, x, y, n)
     V = Vec{W,T}
-    accs = ntuple(_ -> zero(V), Val(U))
-    i = 1
+    return vdot_from(Val(W), Val(U), lay, flag, x, y, n, ntuple(_ -> zero(V), Val(U)), 1)
+end
+# The loop from index i with the accumulators accs, inlined into the
+# methods above, so that each holds its loops.
+@inline function vdot_from(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
+                           y::VecLike{T}, n::Int, accs::Tuple, i::Int) where {W,U,T<:Real}
     @inbounds begin
         while i + U * W - 1 <= n
             accs = dot_block(accs, lay, x, y, i, typemax(Int))
@@ -102,11 +185,17 @@ end
 
 function vdot(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
               y::VecLike{T}, n::Int) where {W,U,T<:Complex}
+    takes_realigned(lay, Val(W), x, y, n) &&
+        return realigned_dot(Val(W), Val(U), flag, x, y, n)
     V = Vec{W,real(T)}
+    zeros = ntuple(_ -> zero(V), Val(U))
+    return vdot_from(Val(W), Val(U), lay, flag, x, y, n, (zeros, zeros), 1)
+end
+@inline function vdot_from(::Val{W}, ::Val{U}, lay::Layout, flag, x::VecLike{T},
+                           y::VecLike{T}, n::Int, accs::Tuple{Tuple,Tuple},
+                           i::Int) where {W,U,T<:Complex}
     conj_x = Val(flag isa ConjTrans)
-    res = ntuple(_ -> zero(V), Val(U))
-    ims = ntuple(_ -> zero(V), Val(U))
-    i = 1
+    res, ims = accs
     @inbounds begin
         while i + U * W - 1 <= n
             res, ims = dot_block(conj_x, res, ims, lay, x, y, i, typemax(Int))

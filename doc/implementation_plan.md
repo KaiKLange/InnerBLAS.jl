@@ -1088,7 +1088,12 @@ vector, whose missing lanes a masked load sets to zero, and `iamax` ends with a
 vector that ends at the last element and overlaps the elements before it, which
 cannot change the first index of the largest key. An elementwise kernel handles
 its tail in vector steps of halving width, and its results equal the reference
-kernel's bit for bit, except for the sign and payload of NaN results. The
+kernel's bit for bit, except for the sign and payload of NaN results. `dot`
+and `asum` load a misaligned unit-stride operand of `REALIGN_BYTES` and more
+from the aligned vectors that hold its elements, one load and one shuffle
+per vector, which gives the lanes of the unaligned loads and so the same
+bits; on a Xeon W-2145 misaligned operands in L2 ran at 0.55 of the aligned
+speed with unaligned loads and at the aligned speed realigned. The
 defaults follow one rule: the accumulators, the operands and the scalar
 broadcasts of one iteration take at most 384 bytes, three quarters of the 512
 bytes of vector registers of 128-bit NEON and AVX2. For the reductions this sets
@@ -1539,9 +1544,11 @@ in the docstring of the kernel concerned.
   take accumulator counts and widths per target, and sum vectors in pairs.
   It never makes results depend on timing or thread count, and never changes
   the floating-point environment. The measured costs that motivate it, on a
-  Xeon W-2145: reductions over an array whose start is not a multiple of 64
-  bytes take up to twice as long in L2 as OpenBLAS, which peels elements up
-  to an aligned address, and the reductions in L1 lose 10% to 20% to the
+  Xeon W-2145: `nrm2` and `iamax` over an array whose start is not a
+  multiple of 64 bytes take 1.3 times as long in L2 as over an aligned one,
+  where OpenBLAS peels elements up to an aligned address (`dot` and `asum`
+  form their vectors from aligned loads and shuffles there, which keeps the
+  bits), and the reductions in L1 lose 10% to 20% to the
   accumulator counts that the register budget of 128-bit NEON and AVX2
   allows. With peeling, two runs of one program can differ in the last bits,
   because their arrays lie at different addresses; applications that compare
