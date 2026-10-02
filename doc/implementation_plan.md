@@ -106,6 +106,9 @@ exist as described above. Stages 3 and later have not begun.
 - `bench/budget.jl`: the specialization budget of section 3.2, measured in
   fresh processes with InnerBLAS precompiled into a temporary depot.
 - `bench/tune_gemm.jl`: the parameter sweep of stage 8.
+- `bench/sweep_defaults.jl`: the sweep of the `Vectorized` parameters of the
+  level 1 kernels on one machine, and the summary of the records of several
+  machines from which the defaults are chosen (section 5).
 - `dev/asm.jl`: code inspection (section 1.6).
 - `doc/measurements/`: records, named
   `<suite>_<cpu>_<yyyymmdd>_<backend>_c<callers>_<id>.toml`, where `<id>` is
@@ -1530,6 +1533,20 @@ in the docstring of the kernel concerned.
   Recorded here until the first `Fast` kernel, then in CLAUDE.md and its
   docstring; whether a profile layer selects it is decided with the blocked
   `gemm`.
+- **Defaults of `Vectorized` (stage 2).** The defaults are chosen to be
+  sensible on several machines at once, in the hope that their optimal
+  parameters coincide, rather than for one machine. `bench/sweep_defaults.jl
+  run` times every candidate `Vectorized{W,U}` of each level 1 kernel and
+  element type on a host, at short sizes and at a quarter of each data cache,
+  aligned and offset by one element, and writes a record; `summarize` ranks
+  the candidates of the records of several machines by their worst ratio to
+  the fastest candidate of each machine. A default changes only with records
+  of at least the Xeon W-2145 (AVX-512 and AVX2 code) and an AArch64 machine
+  such as the M1. A change of a reduction's default changes its bits, so the
+  defaults change rarely and together. Not covered by the sweep: algorithms
+  other than `Vectorized{W,U}`, such as a complex `dot` on interleaved
+  components, and the size thresholds of the kernels (`iamax_search_length`,
+  `ALIGN_HEAD_BYTES`), which change only the speed.
 
 ## References
 
