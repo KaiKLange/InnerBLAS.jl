@@ -533,7 +533,7 @@ end
 
 # The lanes of the vectors in `vs`, in order, by a balanced tree of shuffles.
 @inline concat_tree(vs::Tuple{Vec}) = vs[1]
-@inline function concat_tree(vs::Tuple{Vararg{Vec{M,R}}}) where {M,R}
+@inline function concat_tree(vs::Tuple{Vec{M,R},Vec{M,R},Vararg{Vec{M,R}}}) where {M,R}
     h = length(vs) ÷ 2
     return concat2(concat_tree(ntuple(k -> vs[k], Val(h))),
                    concat_tree(ntuple(k -> vs[h + k], Val(length(vs) - h))))
