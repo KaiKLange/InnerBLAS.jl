@@ -99,10 +99,18 @@ use for `op(A)` of size `m × n` in the compute type `T`: for
 `m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
-without it.
+without it. A negative dimension, or an `m` whose bytes exceed `typemax(Int)`,
+raises an `ArgumentError`.
 """
-gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T} =
-    alg isa Vectorized ? Int(m) * sizeof(T) + 63 : 0
+function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
+    (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
+    alg isa Vectorized || return 0
+    m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
+    return Int(m) * sizeof(T) + 63
+end
+
+@noinline throw_workspace_dims(m, n) =
+    throw(ArgumentError("gemv_workspace_size: op(A) of size $m × $n has no workspace size"))
 
 """
     gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n[, ws])

@@ -12,10 +12,11 @@
 # the reference kernel for every element, so the results equal the reference
 # kernel's bit for bit for every `W`, `U` and layout, except for the sign and
 # payload of NaN results (`Vectorized`). The rows after the last block take
-# blocks of `U ÷ 2, U ÷ 4, ..., 1` vectors and then vectors of halving width,
-# each a pass over all columns. A complex type keeps a vector of real and a
-# vector of imaginary parts per row vector (`split_fma`, the operations of
-# `fma_dot` lane by lane) and loads `x[j]` as two broadcasts.
+# blocks of `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of each as fit, and
+# then vectors of halving width, each a pass over all columns. A complex
+# type keeps a vector of real and a vector of imaginary parts per row vector
+# (`split_fma`, the operations of `fma_dot` lane by lane) and loads `x[j]`
+# as two broadcasts.
 #
 # A matrix of `GEMV_COLUMNS_BYTES` and more takes the column form instead
 # when `β == 0` or the call passes a workspace: the accumulators, `y` itself
@@ -234,9 +235,11 @@ end
 end
 @inline gemv_n_vectors!(::Val{W}, ::Val{0}, ::Layout, α, A, x, β, y, i::Int, m::Int,
                          n::Int) where {W} = i
+# Blocks of R vectors while they fit, then of R ÷ 2, ...: for a U that is
+# not a power of two, such as 3, a size takes more than one block.
 @inline function gemv_n_vectors!(::Val{W}, ::Val{R}, lay::Layout, α, A, x, β, y, i::Int,
                                  m::Int, n::Int) where {W,R}
-    if i + R * W - 1 <= m
+    while i + R * W - 1 <= m
         gemv_n_block!(Val(W), Val(R), lay, α, A, x, β, y, i, n)
         i += R * W
     end

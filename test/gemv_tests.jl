@@ -221,8 +221,15 @@ end
     # store of the reference kernel; the sizes cover the blocks of U
     # vectors, the blocks after them, the vectors of halving width, the
     # groups of U columns and the single columns.
+    # Besides the default, unroll counts that are not powers of two, whose
+    # remainder blocks repeat: with U = 3 a block of one vector runs twice.
+    function orders(::Type{T}) where {T}
+        W = typeof(algorithms(T)[2]).parameters[1]
+        return (algorithms(T)[2], IB.Vectorized{W,3}(), IB.Vectorized{1,3}(),
+                IB.Vectorized{2,5}())
+    end
     for T in (Float32, Float64, ComplexF32, ComplexF64), (α, β) in test_scalars(T)[2:end]
-        alg = algorithms(T)[2]
+        for alg in orders(T)
         W, U = typeof(alg).parameters
         sizes = [0:(2U * W + 1); 3U * W - 1; 100]
         for (m, n) in [[(m, 5) for m in sizes]; [(6, n) for n in sizes]; [(37, 37)]]
@@ -246,6 +253,7 @@ end
                     @test bits_equal(y, expected)
                 end
             end
+        end
         end
     end
     # The column form of 'N', from GEMV_COLUMNS_BYTES on with β == 0, gives
@@ -292,6 +300,10 @@ end
         bytes = IB.gemv_workspace_size(T, m, n, alg)
         @test bytes == m * sizeof(T) + 63
         @test IB.gemv_workspace_size(T, m, n, IB.Reference()) == 0
+        @test IB.gemv_workspace_size(T, 0, 0, alg) == 63
+        for (mb, nb) in ((-1, 3), (3, -1), (typemax(Int) ÷ 4 + 1, 3), (typemax(Int), 1))
+            @test_throws ArgumentError IB.gemv_workspace_size(T, mb, nb, alg)
+        end
         ws = Vector{UInt8}(undef, bytes)
         @test bits_equal(IB.gemv!('N', α, A, x, β, copy(y0), ws), expected)
         @test bits_equal(IB.gemv!(α, A, x, β, copy(y0), ws, alg), expected)
