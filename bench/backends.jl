@@ -149,6 +149,8 @@ bl_iamax(::InnerBLASBackend, x) = InnerBLAS.iamax(x)
 bl_nrm2(::InnerBLASBackend, x) = InnerBLAS.nrm2(x)
 bl_rot!(::InnerBLASBackend, x, y, c, s) = InnerBLAS.rot!(x, y, c, s)
 bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y) = InnerBLAS.gemv!(trans, α, A, x, β, y)
+bl_gemv!(::InnerBLASBackend, trans, α, A, x, β, y, ws) =
+    InnerBLAS.gemv!(trans, α, A, x, β, y, ws)
 
 function bl_dot(::LibraryBackend, conj::Bool, x::AbstractVector{T}, y) where {T}
     T <: Real && return BLAS.dot(x, y)
@@ -197,7 +199,8 @@ for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32)
         return (x, y)
     end
 end
-function bl_gemv!(::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y) where {T}
+function bl_gemv!(::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y,
+                  ws=nothing) where {T}
     return BLAS.gemv!(trans, T(α), A, x, T(β), y)
 end
 

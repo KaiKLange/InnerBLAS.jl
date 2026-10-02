@@ -179,12 +179,17 @@ function make_operands(c::Case{<:Union{Nrm2Kernel,AsumKernel,IamaxKernel},T},
                        rng::AbstractRNG; callers::Integer=1) where {T}
     return (; x=strided_vector(rng, T, c.n, c.stride, c.offset))
 end
+# The workspace of the InnerBLAS gemv!, which its column form uses for a
+# large matrix with β != 0, as a caller in threaded code would pass it; the
+# libraries take none.
 function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = c.kernel.trans == 'N' ? randn(rng, T, c.m, c.n) : randn(rng, T, c.n, c.m)
     x = randn(rng, T, c.n)
     y = randn(rng, T, c.m)
-    return (; A, x, y, y0=copy(y))
+    alg = InnerBLAS.default_algorithm(InnerBLAS.gemv!, A, x, y)
+    ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg))
+    return (; A, x, y, y0=copy(y), ws)
 end
 function make_operands(c::Case{ComposedKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
@@ -272,7 +277,7 @@ call!(b::Backend, c::Case{IamaxKernel}, ops) = bl_iamax(b, ops.x)
 call!(b::Backend, c::Case{Nrm2Kernel}, ops) = bl_nrm2(b, ops.x)
 call!(b::Backend, c::Case{RotKernel}, ops) = bl_rot!(b, ops.x, ops.y, c.alpha, c.beta)
 function call!(b::Backend, c::Case{GemvKernel}, ops)
-    return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y)
+    return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 end
 call!(b::Backend, c::Case{ComposedKernel}, ops) = composed!(b, c, ops)
 
