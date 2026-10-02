@@ -118,8 +118,9 @@ end
 
 # An operand loaded realigned, as in `vdot`: the first block unaligned,
 # then blocks of realigned vectors up to `main_length`, then the plain loop.
-function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T}, n::Int) where {W,U,T}
-    V = raw_type(Val(W), T)
+function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T},
+               n::Int) where {W,U,T<:Real}
+    V = Vec{W,T}
     accs = ntuple(_ -> zero(V), Val(U))
     xu = unaligned(x)
     i = 1
@@ -131,20 +132,20 @@ function vasum(::Val{W}, ::Val{U}, lay::UnitStride, x::Realigned{T}, n::Int) whe
     if i + U * W - 1 <= nm
         prev = aligned_block(V, x, i)
         while i + U * W - 1 <= nm
-            vs, prev = realigned_vectors(V, x, i, prev, Val(U))
-            accs = asum_vectors(accs, vs)
+            accs, prev = realigned_fold(asum_fold, V, accs, x, i, prev, Val(U), Val(U))
             i += U * W
         end
     end
     return vasum_from(Val(W), Val(U), lay, xu, n, accs, i)
 end
 
-@inline asum_vectors(accs::Tuple{V,Vararg{V}}, vs::Tuple{V,Vararg{V}}) where {V<:Vec} =
-    ntuple(@inline(u -> accs[u] + abs(vs[u])), Val(length(accs)))
+# The update of accumulator u by one vector, for `realigned_fold`.
+@inline asum_fold(accs::Tuple{V,Vararg{V}}, ::Val{u}, v::V) where {V<:Vec,u} =
+    Base.setindex(accs, accs[u] + abs(v), u)
 
 function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
-    # A misaligned unit-stride operand of REALIGN_BYTES and more is loaded
-    # realigned; the test is here, as in `vdot`.
+    # A misaligned unit-stride real operand of REALIGN_BYTES and more is
+    # loaded realigned; the test is here, as in `vdot`.
     if lay isa UnitStride && x isa AbstractVector && realigns(x, n, W * sizeof(T))
         return realigned(Val(W), x, n) do xr
             vasum(Val(W), Val(U), lay, xr, n)

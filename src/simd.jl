@@ -76,15 +76,18 @@ Base.eltype(::Type{StrideTwo{T,F}}) where {T,F} = T
     Realigned{T,O}(x, n)
 
 The first element's address and the end of a unit-stride vector `x` of `n`
-elements whose first element lies `O` real components past a multiple of
-the vector size, for the reductions on misaligned operands of
+elements of a real type whose first element lies `O` elements past a
+multiple of the vector size, for the reductions on misaligned operands of
 `REALIGN_BYTES` and more. A vector of `W` elements at `x[i]` is loaded from
 the two aligned vectors that hold its elements and formed by one shuffle
 (`realign`), which gives the lanes of the unaligned load, so the results do
 not change. A 64-byte load that crosses a cache line reads two lines; on a
 Xeon W-2145 the misaligned `dot` of operands in L2 ran at 0.55 of the speed
 of aligned operands with unaligned loads and at the aligned speed with
-realigned loads, and `asum` at 0.5 and 0.7. The first vector, whose aligned
+realigned loads, and `asum` at 0.5 and 0.8. Complex operands keep the
+unaligned loads: the complex `dot` gained nothing, and with the 16
+registers of AVX2 the loops of their vectors of 128 bytes of components
+spill. The first vector, whose aligned
 vector would start before `x[1]`, a vector whose second aligned vector would
 end after `x[n]`, and a vector at an index that is not one past a multiple
 of `W`, where the lane offset differs, are loaded unaligned, so no memory
@@ -127,11 +130,12 @@ end
     realigns(x, n, bytes) -> Bool
 
 Whether a reduction loads the unit-stride operand `x` of `n` elements
-realigned: `n` elements hold at least `REALIGN_BYTES` and `x[1]` is not at a
-multiple of `bytes`, the kernel's vector size.
+realigned: a real element type, `n` elements holding at least
+`REALIGN_BYTES`, and `x[1]` not at a multiple of `bytes`, the kernel's
+vector size.
 """
 @inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T}
-    return n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
+    return T <: Real && n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
 end
 
 # The lanes O, ..., O + N - 1 of the concatenation of a and b.
@@ -176,34 +180,54 @@ vector's elements.
 end
 
 """
-    realigned_vectors(V, x::Realigned, i, prev, Val(U)) -> (vectors, next)
+    realigned_fold(g, V, accs, x::Realigned, i, prev, Val(k), Val(U)) -> (accs, next)
+    realigned_fold(g, V, accs, x, y, i, px, py, Val(k), Val(U)) -> (accs, nx, ny)
 
-The `U` consecutive vectors of `N` real components at `x[i]`, each from the
-aligned vector that holds its first component and the next one, with one
-aligned load per vector: `prev` is the aligned vector that holds `x[i]`,
-and `next` the one that holds the component after the last vector, for the
-next call.
+Fold the last `k` of `U` vectors of `N` real components, the vector `u = U
+- k + 1` at `x[i]` (and `y[i]`) first, into the accumulators: for each
+vector, load the aligned vector after the one that holds its first
+component, form it by one shuffle from the two (`realign`), and set `accs =
+g(accs, Val(u), v)` (or `g(accs, Val(u), xv, yv)`). `prev` is the aligned
+vector that holds `x[i]`; the aligned vector after the last one is returned
+for the next call. Each vector is formed and consumed before the next is
+loaded, which keeps the live vectors to the accumulators, the carried
+aligned vectors and the vector in hand: with the `U` vectors of both
+operands formed first, the loops spilled with the 16 registers of AVX2.
+The count `k` decreases in the recursion, which inference follows; a
+growing index widened to a dynamic call.
 """
-@inline function realigned_vectors(::Type{V}, x::Realigned, i::Int, prev::V,
-                                   ::Val{0}) where {V<:Vec}
-    return ((), prev)
+@inline realigned_fold(g::G, ::Type{V}, accs, x::Realigned, i::Int, prev::V, ::Val{0},
+                       ::Val{U}) where {G,V<:Vec,U} = (accs, prev)
+@inline function realigned_fold(g::G, ::Type{V}, accs, x::Realigned, i::Int, prev::V,
+                                ::Val{k}, ::Val{U}) where {G,V<:Vec,k,U}
+    nxt, v, W = realigned_next(V, x, i, prev)
+    return realigned_fold(g, V, g(accs, Val(U - k + 1), v), x, i + W, nxt, Val(k - 1),
+                          Val(U))
 end
-@inline function realigned_vectors(::Type{V}, x::Realigned{T,O}, i::Int, prev::V,
-                                   ::Val{U}) where {N,R,V<:Vec{N,R},T,O,U}
+@inline realigned_fold(g::G, ::Type{V}, accs, x::Realigned, y::Realigned, i::Int, px::V,
+                       py::V, ::Val{0}, ::Val{U}) where {G,V<:Vec,U} = (accs, px, py)
+@inline function realigned_fold(g::G, ::Type{V}, accs, x::Realigned, y::Realigned, i::Int,
+                                px::V, py::V, ::Val{k}, ::Val{U}) where {G,V<:Vec,k,U}
+    nx, xv, W = realigned_next(V, x, i, px)
+    ny, yv, _ = realigned_next(V, y, i, py)
+    return realigned_fold(g, V, g(accs, Val(U - k + 1), xv, yv), x, y, i + W, nx, ny,
+                          Val(k - 1), Val(U))
+end
+# The aligned vector after the one that holds x[i], the vector at x[i], and
+# the number of elements of a vector.
+@inline function realigned_next(::Type{V}, x::Realigned{T,O}, i::Int,
+                                prev::V) where {N,R,V<:Vec{N,R},T,O}
     bytes = N * sizeof(R)
     nxt = vload(V, Ptr{R}(pointer(x, i)) - O * sizeof(R) + bytes)
-    v = realign(prev, nxt, Val(O))
-    rest, last = realigned_vectors(V, x, i + bytes ÷ sizeof(T), nxt, Val(U - 1))
-    return ((v, rest...), last)
+    return (nxt, realign(prev, nxt, Val(O)), bytes ÷ sizeof(T))
 end
 
 """
     offset_dispatch(f, O, Val(N), Val(step))
 
 Call `f(Val(O))` for the lane offset `O`, one of `step, 2 step, ..., N - step`,
-where `N` is the number of real components of a vector and `step` the
-number of components of an element, so that the loop of `f` is compiled for
-each offset.
+where `N` is the number of elements of a vector and `step` is 1, so that
+the loop of `f` is compiled for each offset.
 """
 @inline offset_value(::Val{k}) where {k} = k
 @generated function offset_dispatch(f::F, O::Int, ::Val{N}, ::Val{step}) where {F,N,step}
@@ -223,12 +247,12 @@ checked `realigns`. Not inlined, and `x` is preserved here: a
 `GC.@preserve` in the kernel would give every call a GC frame, and the
 kernels' code on aligned operands stays as it was.
 """
-@noinline function realigned(f::F, ::Val{W}, x::AbstractVector{T}, n::Int) where {F,W,T}
-    step = sizeof(T) ÷ sizeof(real(T))
+@noinline function realigned(f::F, ::Val{W}, x::AbstractVector{T},
+                             n::Int) where {F,W,T<:Real}
     O = lane_offset(x, W * sizeof(T))
     GC.@preserve x begin
         return offset_dispatch(@inline(o -> f(Realigned{T,offset_value(o)}(x, n))), O,
-                               Val(W * step), Val(step))
+                               Val(W), Val(1))
     end
 end
 

@@ -26,14 +26,16 @@
             dotc(x, y)
             dotu(x, y)
             dot(x, y)
-            # Misaligned operands of REALIGN_BYTES and more at every lane
-            # offset: the realigned loops of dot and asum.
-            big = ones(T, REALIGN_BYTES ÷ sizeof(T) + W)
-            for o in 1:(W - 1)
-                v = view(big, (1 + o):(REALIGN_BYTES ÷ sizeof(T) + o))
-                dotc(v, v)
-                dotu(v, v)
-                asum(v)
+            # Misaligned real operands of REALIGN_BYTES and more at every
+            # lane offset: the realigned loops of dot and asum.
+            if T <: Real
+                big = ones(T, REALIGN_BYTES ÷ sizeof(T) + W)
+                for o in 1:(W - 1)
+                    v = view(big, (1 + o):(REALIGN_BYTES ÷ sizeof(T) + o))
+                    dotc(v, v)
+                    dotu(v, v)
+                    asum(v)
+                end
             end
             nrm2(x)
             asum(x)

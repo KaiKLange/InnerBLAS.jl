@@ -437,13 +437,14 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(70)
-    # dot and asum load misaligned unit-stride operands of REALIGN_BYTES and
-    # more from aligned vectors and shuffles: the lanes, and so the bits,
-    # are those of the unaligned loads. Every lane offset, lengths on both
-    # sides of the threshold, and lengths that end the realigned loop in
-    # every block of the plain loop after it. A parent array need not start
-    # at a multiple of the vector size, so some views are aligned and take
-    # the plain loads, which the bits do not show.
+    # dot and asum load misaligned unit-stride real operands of
+    # REALIGN_BYTES and more from aligned vectors and shuffles: the lanes,
+    # and so the bits, are those of the unaligned loads. Every lane offset,
+    # lengths on both sides of the threshold, and lengths that end the
+    # realigned loop in every block of the plain loop after it; complex
+    # operands keep the plain loads and give the same bits. A parent array
+    # need not start at a multiple of the vector size, so some views are
+    # aligned and take the plain loads, which the bits do not show.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
         base = IB.REALIGN_BYTES ÷ sizeof(T)
@@ -462,22 +463,27 @@ end
             @test bits_equal(IB.dotc(x, yd), IB.dotc(xc, collect(yd)))
         end
     end
-    # No allocation, and the main loop of the realigned dot has no spills.
+    # No allocation, and the realigned main loops of dot and asum have no
+    # spills, also with the 16 registers of AVX2.
     include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
-    for T in (Float64, ComplexF32)
+    for T in (Float64, Float32, ComplexF32)
         S = typeof(view(zeros(T, 4), 2:3))
         @test isempty(allocations(IB.dotc, S, S))
         @test isempty(allocations(IB.asum, S))
+        T <: Real || continue
         W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
-        flag = T <: Complex ? IB.ConjTrans : IB.Trans
-        step = sizeof(T) ÷ sizeof(real(T))
-        Rx = IB.Realigned{T,step}
+        Rx = IB.Realigned{T,1}
         mktempdir() do dir
             loops = inspect_code(IB.vdot,
-                                 (Val{W}, Val{U}, IB.UnitStride, flag, Rx, Rx, Int);
+                                 (Val{W}, Val{U}, IB.UnitStride, IB.Trans, Rx, Rx, Int);
                                  name="dot_realigned", outdir=dir)
             main = argmax(l -> l.vector_fma, loops)
             @test main.vector_fma > 0 && main.stack == 0 && main.scalar_fp == 0
+            W, U = typeof(IB.default_algorithm(IB.asum, zeros(T, 1))).parameters
+            loops = inspect_code(IB.vasum, (Val{W}, Val{U}, IB.UnitStride, Rx, Int);
+                                 name="asum_realigned", outdir=dir)
+            main = argmax(l -> l.vector_load, loops)
+            @test main.vector_load > 0 && main.stack == 0 && main.scalar_fp == 0
         end
     end
 end
