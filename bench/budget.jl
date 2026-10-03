@@ -8,8 +8,8 @@
 #
 # Usage: julia --project=bench bench/budget.jl [--repeats=3] [--out=dir]
 #
-# Every later stage repeats the measurement, so that a change that adds many
-# specializations states its cost in these quantities. The first call includes
+# Repeat the measurement after a change that adds many specializations, so its
+# compilation and image-size costs are recorded. The first call includes
 # the compilation of the kernel's specializations; the second call is made
 # from global scope, so it measures dynamic dispatch more than the kernel. The
 # times scale with the clock: a record made in a low-power mode, which the

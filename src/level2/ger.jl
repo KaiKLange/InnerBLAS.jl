@@ -39,7 +39,8 @@ function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatr
     return A
 end
 
-# The checks and the kernel call, returning nothing (`rot_checked!`).
+# Check the arguments and run the selected kernel; the public entry point
+# returns `A`.
 function ger_checked!(conj_y::Val, α::Number, x::AbstractVector, y::AbstractVector,
                       A::AbstractMatrix, alg::Algorithm)
     check_arrays(:ger!, x, y, A)

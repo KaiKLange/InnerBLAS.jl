@@ -24,6 +24,8 @@
     @test_throws ArgumentError IB.dotc(v, v)
     @test_throws ArgumentError IB.nrm2(v)
     @test_throws ArgumentError IB.axpy!(1.0, v, v)
+    @test_throws ArgumentError IB.Streaming{8,2}(-1)
+    @test_throws ArgumentError IB.Streaming{8,2}(big(typemax(Int)) + 1)
 end
 
 @testitem "gemv! rejects unsupported algorithms before quick paths" begin

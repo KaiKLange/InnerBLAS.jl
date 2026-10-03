@@ -71,15 +71,16 @@ const MAX_UNROLL = 16
 const MAX_ITERATION_LANES = 256
 
 @noinline throw_vectorized_parameters(W, U) =
-    throw(ArgumentError("Vectorized{W,U} needs a power of two W <= $MAX_VECTOR_LANES, " *
-                        "1 <= U <= $MAX_UNROLL and U W <= $MAX_ITERATION_LANES, " *
+    throw(ArgumentError("Vectorized{W,U} needs Int parameters: W a power of two " *
+                        "in 1:$MAX_VECTOR_LANES, U in 1:$MAX_UNROLL, and " *
+                        "U*W <= $MAX_ITERATION_LANES; " *
                         "got W = $W, U = $U"))
 
 """
     Streaming{W,U}(min_bytes) <: Algorithm
 
 The loop of [`Vectorized{W,U}`](@ref Vectorized) with the memory traffic of
-a call chosen by its size, `min_bytes`, which must be nonnegative and changes
+a call chosen by its size. `min_bytes` must fit a nonnegative `Int` and changes
 only the speed; the results are those of `Vectorized{W,U}`, bit for bit.
 
 For the kernels that write their output without reading it, `copy!` and
@@ -110,13 +111,13 @@ struct Streaming{W,U} <: Algorithm
     min_bytes::Int
     function Streaming{W,U}(min_bytes::Integer) where {W,U}
         Vectorized{W,U}()
-        min_bytes >= 0 || throw_min_bytes(min_bytes)
-        return new{W,U}(min_bytes)
+        0 <= min_bytes <= typemax(Int) || throw_min_bytes(min_bytes)
+        return new{W,U}(Int(min_bytes))
     end
 end
 
 @noinline throw_min_bytes(min_bytes) =
-    throw(ArgumentError("Streaming needs min_bytes >= 0, got $min_bytes"))
+    throw(ArgumentError("Streaming needs 0 <= min_bytes <= typemax(Int), got $min_bytes"))
 
 """
     loop_algorithm(alg) -> Algorithm

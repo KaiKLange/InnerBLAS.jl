@@ -152,11 +152,13 @@ summation tree.
 
 \section*{\Cref{ch:level2}}
 
-\sol{ex:gemv-traffic} $A$: $mn$; $x$: $n$; $y$: $2m\ceil{n/n_b}$. The ratio to
-the useful traffic is about $1 + 2/n_b$ for large $m$ and $n$, so $n_b\ge20$
-keeps the overhead below 10\%. The traffic for $y$ is served from L1 when $y$
-fits there. It then costs load and store instructions rather than memory
-bandwidth, and a smaller $n_b$ can be acceptable.
+\sol{ex:gemv-traffic} The direct form reads $mn$ elements of $A$, $n$
+elements of $x$, and reads and writes $m$ elements of $y$ for every column:
+$mn+n+2mn$ elements in total. Its ratio to the useful traffic is
+$(3mn+n)/(mn+n+2m)$, which approaches 3 for large $m$ and $n$. The
+register-blocked form reads $y$ only for the final store, so its traffic is
+$mn+n+2m$ elements. If $y$ fits in L1, the extra direct-form traffic may stay
+there, but it still requires load and store instructions.
 
 \sol{ex:substitution-orders} Row form: for $i$, $t\leftarrow b_i$; for $j<i$,
 $t\leftarrow\fl(t - l_{ij}x_j)$; $x_i\leftarrow\fl(t/l_{ii})$. Column form: for

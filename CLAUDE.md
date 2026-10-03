@@ -111,9 +111,9 @@ commits, and do not commit when a check fails.
 
 ## Design documents
 
-- `doc/implementation_plan.md`: the measurement harness, the comparison with
-  other BLAS libraries, and the build order from vector primitives to a blocked
-  `gemm`, with the completion criteria of each stage.
+- `doc/implementation_plan.md`: the current kernel contracts, the measurement
+  harness, comparisons with other BLAS libraries, and the proposed matrix
+  product and tuning interfaces with their test and performance criteria.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
   rounding-error analysis and the test tolerances derived from it, the machine
   and roofline models, and the design of vector, matrix-vector and blocked

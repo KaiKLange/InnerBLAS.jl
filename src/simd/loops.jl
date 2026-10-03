@@ -57,9 +57,9 @@ Run the loop of an elementwise kernel, `loop!(alg, layout, args..., n, h)`, with
 the head `h` of its output `out` (`align_head`) if `head` is `Val(true)` and
 `h = 0` if it is `Val(false)`. Each kernel has a method without the head, which
 takes the `Val(true)` method for outputs that `takes_head` selects and
-otherwise runs the loop alone, as before the head existed: the loop with a
-head inlined into the same code made calls on short vectors, which take
-none, about 1 ns slower. The selection adds a comparison of the output size.
+otherwise runs the loop without an alignment head. Inlining the head path
+into short calls that use no head costs about 1 ns; selection adds a
+comparison of the output size.
 """
 @inline function aligned_loop(head::Val{H}, loop!::L, alg::Vectorized, lay::Layout, out,
                               n::Int, max_bytes::Int, args...) where {H,L}

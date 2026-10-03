@@ -1,48 +1,33 @@
-# Implementation plan
+# Implementation and measurement guide
 
-This plan defines the tests, benchmarks and implementation order for
-InnerBLAS. The first stage supplies vector reductions, vector updates and a
-matrix-vector product. Later stages add SIMD primitives, the remaining level
-1 and level 2 operations, and a packed, blocked matrix product (`gemm`).
-Section 4 describes the work that follows `gemm`.
+This document states the kernel contracts, numerical tests, benchmark methods
+and performance criteria for InnerBLAS. It also specifies proposed matrix
+and factorization kernels. Sections 1 and 2 define how to make and interpret
+measurements. Section 3 describes the current vector and matrix--vector
+kernels, followed by the proposed matrix product and tuning interface.
 
-The package provides reference implementations of the stage 0 and stage 2
-kernels, with rounding-depth functions, underflow weights and tests. The level
-1 operations `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `dot`,
-`dotc`, `dotu`, `asum`, `iamax`, `nrm2` and `rot!`, and the level 2 operations
-`gemv!` and `ger!` (`geru!`, `gerc!`), also have `Vectorized`
-implementations. These are the default when all arrays have the same element
-type among the four BLAS types. `rotg` is scalar.
+The current API contains the level 1 operations `copy!`, `swap!`, `fill!`,
+`scal!`, `axpy!`, `axpby!`, `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `rot!`
+and `rotg`, and the level 2 operations `gemv!`, `ger!`, `geru!` and `gerc!`.
+Every kernel has a reference implementation and numerical tests. Except for
+the scalar `rotg`, each also has a `Vectorized` implementation, selected by
+default when all arrays have the same one of the four BLAS element types.
 
-The harness provides machine calibration, level 1, level 2 and composed
-suites, InnerBLAS and OpenBLAS backends and on x86 an MKL backend, concurrent
-callers, measurement records, comparison and reporting. Cold-cache
-measurements, the other backends of section 2.1, projection checks and the `gemm` suite remain planned. The directories,
-interfaces and checks below describe the requirements of each stage.
-Benchmark inputs are generated from dimensions and seeds recorded with each
-run.
-
-`doc/measurements/` holds the records of two runs on a Xeon W-2145, each with
-its calibration record. The first, at commit 593357e, was made before the
-`Vectorized` `nrm2` and `rot!` existed, has calibration drift above the
-threshold in 17 of its 19 passes, and lacks the second InnerBLAS pass of the
-complex level 1 suite. The second, at commit 36e3599, has drift above the
-threshold in 3 of its 12 passes. Both precede the current kernels of `nrm2`,
-`iamax` and the complex `asum`, the streamed `copy!` and `fill!`, the complex
-updates on interleaved vectors, the entry points that build their error
-messages out of line, and the calibration of five access patterns: their
-calibrations measure a sum, a copy and a triad. The completion criteria
-that cite records, those of stage 0 and the performance criteria of stages 1 and
-2, have not been assessed, while the kernels, tests and harness of stages 0 to 2
-exist as described above. Of stage 3, the vectorized `gemv!` and `ger!`
-exist; the other kernels and the later stages have not begun.
+The harness provides calibration, level 1, level 2 and composed workloads,
+InnerBLAS and OpenBLAS backends, an MKL backend on x86, concurrent callers,
+accuracy checks, measurement records, comparison and reporting. Inputs are
+generated from dimensions and seeds saved in each record. Cold-cache
+measurements, the other backends in section 2.1, projection checks and a
+`gemm` workload are specified here but are not implemented. Records in
+`doc/measurements/` include experiments from different commits and machines;
+each record's source fingerprint, calibration drift and accuracy status must
+be checked before using it to support a performance claim.
 
 ## Rules
 
 1. Every kernel has a reference implementation in `src/reference/`: plain loops,
    no SIMD, correct for every supported element type, stride, transpose and
-   conjugation. The reference kernel is written in the same stage as the kernel,
-   before any optimized version. A reference kernel is generic over the element
+   conjugation. A reference kernel is generic over the element
    type and fixes its evaluation with explicit `fma` or explicitly unfused
    operations, never `muladd`, so its order of operations and its rounding
    depth are known. Run on `Float64` or `BigFloat` copies of the operands, it
@@ -108,7 +93,8 @@ exist; the other kernels and the later stages have not begun.
 - `bench/report.jl`: prints Markdown tables from one or more records.
 - `bench/budget.jl`: the specialization budget of section 3.2, measured in
   fresh processes with InnerBLAS precompiled into a temporary depot.
-- `bench/tune_gemm.jl`: the parameter sweep of stage 8.
+- `bench/tune_gemm.jl`: the proposed parameter sweep for a matrix product;
+  the script currently has no kernel to tune.
 - `bench/sweep_defaults.jl`: the sweep of the `Vectorized` parameters of the
   level 1 kernels on one machine, and the summary of the records of several
   machines from which the defaults are chosen (section 5).
@@ -121,7 +107,7 @@ exist; the other kernels and the later stages have not begun.
 
 ### 1.2 Machine calibration
 
-Calibration measures the rooflines that every later number is divided by. It
+Calibration measures the rooflines used to interpret kernel timings. It
 runs before each suite and again after it, on the same buffers. A difference
 of more than a few percent between the two runs in the FMA peaks or in the
 bandwidths of the last cache level and of memory marks the suite as
@@ -167,7 +153,7 @@ The commands need root.
   saturated value is the achievable compute peak of one core, and the smallest
   `k` that reaches it is the number of independent accumulators a compute-bound
   kernel needs. The loops run for Float64 and Float32, and for the split complex
-  multiply-add sequence of stage 1.
+  multiply-add sequence used by the vector primitives.
 - **Load throughput.** A loop of independent vector loads from a buffer held in
   L1 gives the number of vector loads per cycle, `N_ld`. Without the clock
   frequency, the calibration states it as vector loads per FMA slot, the
@@ -177,7 +163,7 @@ The commands need root.
   `l` loads per FMA can start at most `min(P, N_ld / l)` FMAs per cycle, and
   needs that rate times the FMA latency in independent accumulators (the FMA
   rate equation of the theory's machine chapter). This is the load-port limit
-  of the stage 2 and 3 criteria.
+  of the level 1 and level 2 criteria.
 - **Bandwidth per cache level.** Five access patterns of the kernels
   (`STREAM_KINDS`), with 64-byte vectors, over working sets from 4 KB to at
   least 256 MB in steps of `√2`: a read-only sum, the pattern of the reductions,
@@ -270,8 +256,8 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
 
   A kernel that does not read its output, such as `dot`, `nrm2`, or a product
   with `beta == 0`, may use any `evals`.
-- **Warm and cold cache.** A warm case reuses the same operands in every
-  evaluation. A cold case rotates through a ring of operand copies whose total
+- **Warm and cold cache.** Current suites reuse the same operands for warm
+  cases. A proposed cold case rotates through a ring of operand copies whose total
   size exceeds four times the last cache level (on the M1, the L2 together with
   the system-level cache). The ring advances with every evaluation, not with
   every sample, so no evaluation finds its operands in cache from an earlier
@@ -296,7 +282,7 @@ long sweeps into batches if thermal or scheduling changes disturb the run.
   complex data under the classical arithmetic assumptions of section 3.1.
   A backend without a justified bound has a diagnostic accuracy result
   (`diagnostic`), which cannot certify the case.
-  For products larger than about 10^8 flops, the harness checks the projection
+  A future check for products larger than about 10^8 flops can use the projection
   `Ĉ x` for a random vector `x` instead of
   every entry. The bound is the pass/fail criterion at every size. The record
   flags a case `loose` when `D u > 1/10`, because the bound then detects only
@@ -492,11 +478,15 @@ callers inside one call, which Chairmarks times as with one caller.
 
 ### 2.1 Backends
 
+The table lists implemented and proposed adapters. The current harness has
+InnerBLAS, OpenBLAS and, on x86, MKL adapters. The remaining adapters need
+implementations and validation before their results can support comparisons.
+
 | Backend | Loaded through | One-thread setting | Platforms | Role |
 |---|---|---|---|---|
 | OpenBLAS | Julia's default (`OpenBLAS_jll`) | `BLAS.set_num_threads(1)` | all | primary reference |
 | Apple Accelerate | AppleAccelerate.jl | `VECLIB_MAXIMUM_THREADS=1` at process start | macOS | level 1 and 2 reference; level 3 runs on the AMX unit (section 2.3) |
-| BLIS | BLISBLAS.jl (`blis_jll`) | `BLIS_NUM_THREADS=1` at process start | where `blis_jll` is built | the same `gemm` design as stages 4 to 7 |
+| BLIS | BLISBLAS.jl (`blis_jll`) | `BLIS_NUM_THREADS=1` at process start | where `blis_jll` is built | the matrix-product design of sections 3.6--3.9 |
 | MKL | MKL.jl, loaded only by the MKL process | `MKL_THREADING_LAYER=SEQUENTIAL` at process start | x86 only | reference on Intel machines |
 | Octavian.jl | `matmul_serial!` | single-threaded function | if it loads | pure-Julia `gemm` built on LoopVectorization; may not load on current Julia |
 | StaticArrays | `SMatrix` products | not threaded | all | sizes up to 16 only |
@@ -580,8 +570,8 @@ calibrated single-core peak catches a library that ignored its thread setting.
   the full `n`. Each worker has its own partial output and workspace; results
   are combined in chunk order. Construct row views with `view` or `@view`;
   ordinary Julia slicing would copy the data. Run each case with one caller
-  and with the available caller counts of section 1.9. Stage 0 uses the reduction/update
-  sequence; matrix-matrix cases are added when `gemm!` is available.
+  and with the available caller counts of section 1.9. The current suite uses
+  the reduction/update sequence; matrix-matrix cases require `gemm!`.
 - **Element types:** Float64 first, then ComplexF64, Float32 and ComplexF32.
 
 ### 2.5 Report
@@ -599,25 +589,18 @@ throughput per caller relative to one caller, and the composed workload its
 speedup over one caller. The report states the calibration values it used,
 and the time of a call with empty operands beside the latency threshold.
 
-## 3. Build order
+## 3. Kernel design and test requirements
 
-### 3.0 Summary
+### 3.0 Scope
 
-| Stage | Contents | Depends on | Complete when |
-|---|---|---|---|
-| 0 | initial kernels: `dot`, `axpy!`, `nrm2`, `gemv!` as reference kernels; argument handling and dispatch; test utilities; minimal harness; one composed workload | nothing | tests pass at one and four threads; the composed workload runs against OpenBLAS with up to four available callers |
-| 1 | vector primitives; full calibration | 0 | primitives vectorize at W = 2, 4, 8 |
-| 2 | level 1; full harness | 1 | bandwidth-bound cases at the roofline; latency-bound cases faster than every backend; at least equal to OpenBLAS |
-| 3 | level 2 | 2 | bandwidth-bound cases at the roofline; at least equal to OpenBLAS |
-| 4 | `gemm` microkernel | 1 | 90% of FMA peak with panels in L1 |
-| 5 | unpacked `gemm`, all transposes | 4 | 70% of peak in L2; latency targets below size 32; edge tiles correct |
-| 6 | packing and workspace | 5 | packing under 5% of `gemm` time; workspace tests pass |
-| 7 | blocked `gemm` | 6 | 85% of FMA peak for large sizes; scaling recorded with up to four available callers |
-| 8 | tuning | 7 | a tuned parameter entry per measured machine and caller count |
-
-A stage is complete when its criteria are met, or when a record in
-`doc/measurements/` explains why a criterion was changed. The percentages are
-starting targets; the first calibration record may revise them.
+Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`, tests
+and the measurement harness are present. The level 2 triangular, symmetric
+and Hermitian operations described below are proposed. Matrix multiplication
+and its tuning interface are proposed in sections 3.6--3.10. Their numerical
+and performance criteria are design targets, not measured properties of the
+current package. A record in `doc/measurements/` must identify any change to
+a target. The percentages below are starting targets to compare with measured
+rooflines.
 
 ### 3.1 Common test requirements
 
@@ -833,27 +816,24 @@ result must be bitwise identical to the result of the same call made alone, and
 the shared inputs must be unchanged afterwards. CI runs these tests with four
 threads (section 1.8).
 
-### 3.2 Stage 0: initial kernels
+### 3.2 Common kernel contracts
 
-Stage 0 builds the smallest set of kernels that a threaded caller can use and
-the harness can measure, and fixes the interfaces that later kernels share.
+The entry points share argument checks, scalar conversion, algorithm
+selection and layout dispatch. These rules apply to the implemented kernels
+and constrain proposed kernels as well.
 
-- **Kernels.** `dot` (with `dotc` and `dotu` for complex types), `axpy!`,
-  `nrm2`, and `gemv!` for every transpose, marked `public` and implemented by
-  their reference kernels, with the tests of section 3.1. The reference kernels are
-  generic over the element type (rule 1), so the same code run on `BigFloat`
-  operands gives the higher-precision results of the tests. Such types are
-  supported for correctness; the allocation-free contract covers only element
-  types whose arithmetic does not allocate (section 5). `nrm2`
-  uses the safe scaling of stage 2 from the start, because a plain sum of
-  squares is not a correct reference. Stages 2 and 3 replace the bodies with
-  optimized code and keep the reference kernels for testing. Each kernel ships
-  with its depth and underflow functions (section 3.1). The reference kernels
-  fix their evaluation in their source files: one accumulator per real
-  component, updated in increasing index order with explicit `fma`, so a real
-  inner product of length `k` has depth `k` before the store and a complex one
-  `2k`, and `gemv!` stores with `fma(α, s, β*y[i])` (for a complex type, the
-  corresponding real operations, written out).
+- **Reference kernels.** Each public operation has a plain-loop implementation
+  in `src/reference/`. Its source fixes the evaluation order and its rounding
+  depth and underflow functions support the checks of section 3.1. These
+  kernels are generic over element type, so `BigFloat` operands provide
+  higher-precision reference results. Their arithmetic may allocate; the
+  allocation-free contract applies to element types whose arithmetic does
+  not allocate. `nrm2` uses scaled sums of squares so finite inputs with a
+  representable norm do not overflow in an intermediate sum. A real dot
+  product accumulates in increasing index order with explicit `fma`; its
+  depth is `k`. A complex dot product has depth `2k`. `gemv!` applies `α`
+  after this accumulation and stores with the operations stated in its
+  reference source.
 - **API.** The kernels use BLAS names and are not exported, so they do not
   clash with the exported names of `LinearAlgebra`; callers write
   `InnerBLAS.gemv!(...)` and the names are marked `public`. A matrix operand is
@@ -908,10 +888,10 @@ the harness can measure, and fixes the interfaces that later kernels share.
   compiles nothing; changing a type parameter compiles a new specialization.
   Both kinds are stated inputs, because both can change the order of summation.
 - **Specialization budget.** Every combination of element type, width, tile,
-  variant and edge size is a separately compiled method. Stage 0 records the
+  variant and edge size is a separately compiled method. Record the
   precompilation time, the size of the compiled package image, the load time,
-  and the time of the first call of each kernel, and later stages repeat the
-  measurement. A kernel design states how many specializations it generates per
+  and the time of the first call of each kernel after changes that add
+  specializations. A kernel design states how many specializations it generates per
   element type, and a change that adds many states its cost in these quantities.
   `bench/budget.jl` measures these quantities and the number of method
   specializations retained after the calls, for every kernel except the scalar
@@ -931,13 +911,14 @@ the harness can measure, and fixes the interfaces that later kernels share.
 - **Source layout.** `src/InnerBLAS.jl` includes `algorithms.jl` (the
   `Algorithm` types and defaults), `arithmetic.jl` (scalar operations with a
   fixed evaluation: the `fma` sequences of complex products and updates),
-  `simd.jl` (the vector primitives of stage 1),
+  `simd.jl` (the vector primitives),
   `flags.jl` (operation flags and their conversion), `layout.jl` (layout
   tags), `checks.jl` (argument checks, scalar conversion and the output
   scaling of the quick paths), `workspace.jl`, `depth.jl` (the depth
   and underflow functions), one file per public kernel under `level1/` and
   `level2/` with its entry point, and the reference kernels under
-  `reference/`. Optimized kernels are added under the level directories.
+  `reference/`. SIMD kernels live under the level directories and the shared
+  vector helpers under `src/simd/`.
 - **Test utilities in `test/`.** `test/testutils_testsetup.jl` defines the
   `TestUtils` test setup. Size grids; the checks of section 3.1, with
   higher-precision results from the reference kernels on converted operands and
@@ -946,11 +927,10 @@ the harness can measure, and fixes the interfaces that later kernels share.
   and guarded buffers; an AllocCheck helper; the comparison with
   `LinearAlgebra.BLAS`; and a helper that runs a call from concurrent tasks and
   compares their results.
-- **Minimal harness.** Chairmarks `@be` sampling with the evaluation policies
-  of section 1.3; warm cache; the correctness check; records with the full
-  header of section 1.5; concurrent callers; OpenBLAS as the only backend; and a
-  calibration of FMA throughput and of bandwidth per cache level, with one
-  caller and with several.
+- **Measurement harness.** Chairmarks sampling uses the evaluation policies
+  of section 1.3, calibration, accuracy checks and the record header of
+  section 1.5. The suites measure warm-cache cases with one or several
+  concurrent callers against OpenBLAS and, on x86, MKL.
 - **Composed workload.** `bench/suites/composed.jl` runs the reduction/update
   sequence of section 2.4 with `n` in {1024, 16384}, `k` in {4, 16}, and
   chunk lengths in {64, 256}. It uses `gemv!` for the products, `axpy!` for
@@ -960,19 +940,18 @@ the harness can measure, and fixes the interfaces that later kernels share.
   same partition and combination order.
 - **CI.** The four-thread test configuration of section 1.8.
 
-Complete when the initial kernels pass tests with one and four threads, a
-calibration record exists for the measured CPU, and records compare InnerBLAS
-and OpenBLAS on the composed workload at every available caller count up to
-four. The decisions marked stage 0 in section 5 must also be documented.
+The package tests exercise the common contracts with one and four threads.
+Performance claims about the composed workload require calibration records
+and comparison at each available caller count up to four.
 
-### 3.3 Stage 1: vector primitives
+### 3.3 Vector primitives
 
 The runtime dependencies outside the standard library are SIMD.jl, for the
 vector primitives, and PrecompileTools, for the precompile workload in
 `src/precompile.jl`. The calibration of section 1.2 is completed with FMA
 latency, the split complex sequence, and load latency.
 
-Internal building blocks shared by all later kernels, each with its own tests:
+The implemented kernels share these building blocks, each with its own tests:
 
 - load and store of a full vector from contiguous memory;
 - tail handling. NEON has no masked loads, and LLVM emulates masked operations
@@ -1011,7 +990,7 @@ current defaults therefore give the same order of operations and the same
 results on every machine, and no instruction set is detected. The caller can
 pass any `W` explicitly, and the harness records the value used. On 128-bit
 NEON a 64-byte vector occupies four registers and on AVX2 two, so a kernel
-design counts registers at the native width; where the stage 2 measurements
+design counts registers at the native width; where measurements
 show that a kernel needs a narrower default everywhere, its default is again
 a fixed number of bytes. Where measurements show that a machine gains from
 other parameters, they enter the tuned table of section 3.10 and reach the
@@ -1025,17 +1004,14 @@ shapes can be tested for correctness on the M1. This holds only because the
 kernels use lane-wise operations and explicit shuffles; a reduction with a
 reassociation flag has no fixed order under splitting.
 
-Complete when each primitive's vector path contains no scalar arithmetic (checked
-with `dev/asm.jl`) and its tests pass for `W` = 2, 4 and 8 on each test target.
+Check each primitive's generated vector path with `dev/asm.jl` and run its
+tests for `W` = 2, 4 and 8 on each test target.
 
-### 3.4 Stage 2: level 1
+### 3.4 Level 1 kernels
 
-The harness is completed before the first performance claim of this stage: cold
-cache, process isolation and the other backends of section 2, and the report.
-Each new kernel gets its reference kernel in this stage; `dot`, `axpy!` and
-`nrm2` have theirs from stage 0.
-
-In order, simplest first:
+The following operations have reference and optimized implementations except
+for scalar `rotg`. Their performance claims require the records, accuracy
+checks and calibration of sections 1 and 2.
 
 1. `copy!`, `swap!`, `scal!`, and filling and zeroing (`fill!`).
    Bandwidth-bound, no reductions. `copy!(y, x)` takes the destination first,
@@ -1046,7 +1022,7 @@ In order, simplest first:
    InnerBLAS follows its rule for `beta == 0` instead.
 2. `axpy!` and `axpby!`.
 3. `dot`, and for complex types `dotc` (conjugated first argument) and `dotu`.
-   These are the first reductions. The number of accumulators matters for
+   The number of accumulators matters for
    sizes held in L1, where a kernel needs `r × L` chains, `r` the FMA rate the
    loads allow (section 1.2): about six vector accumulators on the M1 if three
    vector loads issue per cycle. The default count follows the register rule
@@ -1068,8 +1044,7 @@ In order, simplest first:
    the large-entry threshold is raised for `Float16` to keep scaled squares
    normal. The accuracy bound includes underflow in the final result.
 6. `rot!` and `rotg`, the plane rotations, with `rotg` also from Anderson 2017.
-   No later stage in this document needs them, but QR and the eigenvalue
-   routines do, and they are small.
+   QR and eigenvalue routines use these operations.
 
 The optimized kernels share one algorithm type, `Vectorized{W,U}`, with the
 vector width `W` and the vectors per main-loop iteration `U` as type parameters;
@@ -1121,7 +1096,8 @@ vectors. The kernels whose loops store to an array, `copy!`, `swap!`, `fill!`,
 `scal!`, `axpy!`, `axpby!` and `rot!`, pass the addresses of their unit-stride
 arrays in registers (`Contiguous`), so that the compiler does not reload them
 after each store; the reductions only load, and index their arrays directly. The
-measurements against the criteria below have not been made.
+Compare measurements against the criteria below using records whose source
+fingerprint and calibration match the kernel being assessed.
 
 Performance criteria: for bandwidth-bound cases held in L1, within about 10% of
 the load-port or FMA limit from the calibration, whichever applies; for larger
@@ -1130,22 +1106,14 @@ access pattern and working-set size (section 1.4); at least equal to single-thre
 above 64. For latency-bound cases, InnerBLAS has no `ccall` and no library
 argument checking, and should be faster than every backend.
 
-### 3.5 Stage 3: level 2
+### 3.5 Level 2 kernels
 
-Each new kernel gets its reference kernel in this stage; `gemv!` has its
-reference from stage 0.
+`gemv!` and `ger!` have reference and optimized implementations. The
+triangular, symmetric and Hermitian operations in items 4--6 are proposed.
 
-1. `gemv!` without transpose (`y = alpha*A*x + beta*y`), in axpy form over the
-   columns, with register blocking in both directions: a block of `y` stays in
-   registers while a group of columns (for example four) streams past, so each
-   element of `A` is loaded once and each register of `y` serves several
-   columns. Each register of `y` is one dependent FMA chain, so the block needs
-   at least `r × L` vectors, with `r` the FMA rate the loads allow (about one
-   vector load of `A` per FMA, section 1.2): about 12 vectors, 24 Float64
-   elements, on the M1 for data in L1. A block of four vectors limits the
-   kernel to one FMA per cycle, below the L2 bandwidth. The row and column
-   block sizes are parameters. The `Vectorized{W,U}` kernel keeps `U`
-   vectors of `W` rows in registers and sweeps all columns per block, which
+1. `gemv!` without transpose (`y = α*A*x + β*y`) uses the axpy form over the
+   columns. The `Vectorized{W,U}` kernel keeps `U`
+   vectors of `W` partial sums in registers and sweeps all columns per block, which
    is the evaluation of the reference kernel for every element; a matrix of
    `GEMV_COLUMNS_BYTES` (1 MiB) and more with `GEMV_COLUMNS_MIN` (32)
    columns and more streams groups of `U` columns over
@@ -1154,7 +1122,7 @@ reference from stage 0.
    and page, ran at half of it on a Xeon W-2145, alone beyond the caches
    and with eight concurrent callers from 8 MB; the accumulators are `y`
    with `β == 0` and otherwise a workspace of `gemv_workspace_size` bytes,
-   which the caller passes, so a caller in threaded code passes one.
+   which the caller passes when this form is wanted with `β != 0`.
    `Streaming{W,U}(min_bytes)` streams the columns of every matrix of
    `min_bytes` and more, whatever its number of columns, for the caller whose
    matrices come from memory, which no rule of the kernel can tell from
@@ -1168,19 +1136,21 @@ reference from stage 0.
    this form, about one vector load of `A` per FMA (section 1.2). The
    `Vectorized{W,U}` kernel takes groups of `U` columns with one accumulator
    each, so each element is the `Vectorized{W,1}` dot of its column with `x`.
-3. `ger!` (`geru!` and `gerc!` for complex types): a rank-1 update, one axpy per
-   column. Each element receives one product and one `fma`, so no blocking
-   changes the bits, and the `Vectorized` kernel runs the elementwise loop of
-   `axpy!` down each column with the product of the column's `y` element.
-4. `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
+3. `ger!` (`geru!` and `gerc!` for complex types): a rank-one update down each
+   column. Each real element first rounds `x[i]*y[j]`, then updates `A[i,j]`
+   with `fma(α, product, A[i,j])`. Complex products and updates use the
+   explicit real operations of `scale` and `fma_axpy`. No output element
+   depends on another, so vector width and column traversal do not change
+   the bits. The `Vectorized` path applies these operations lane by lane.
+4. Proposed `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
    all transposes. Blocked: a diagonal block of size `nb` is handled by a small
    unblocked kernel and the off-diagonal part by `gemv!`. `nb` is a parameter.
-   These are the first kernels built from other kernels, and they fix the
-   internal interfaces that the level 3 drivers use later.
-5. `symv!` and `hemv!`, reading one stored triangle only. One pass over the
+   The internal interfaces must allow the level 3 drivers to reuse these
+   blocks.
+5. Proposed `symv!` and `hemv!`, reading one stored triangle only. One pass over the
    triangle computes the contributions of the triangle and of its transpose, so
    `A` is read once.
-6. `syr!`, `her!`, `syr2!` and `her2!`.
+6. Proposed `syr!`, `her!`, `syr2!` and `her2!`.
 
 Banded and packed-storage variants (`gbmv`, `tbsv`, `spmv` and others) are not
 planned. They are added if a caller needs them.
@@ -1189,16 +1159,16 @@ Performance criteria: for matrices larger than the caches, within about 10% of
 memory bandwidth and at least equal to single-threaded OpenBLAS; for matrices
 held in L2 (on the M1, up to about 1000 × 1000 in Float64), within about 15% of
 L2 bandwidth. Both forms of `gemv!` reach the same fraction of the roofline, so
-neither transpose is a slow path. The composed workload of stage 0 is at least
+neither transpose is a slow path. The composed workload is at least
 equal to OpenBLAS with one caller and with four when enough cores are available.
 
-### 3.6 Stage 4: the `gemm` microkernel
+### 3.6 Proposed `gemm` microkernel
 
 The microkernel computes `C_tile += A_panel * B_panel` for an `mr × nr` tile of
 `C`, with `A_panel` of size `mr × kc` and `B_panel` of size `kc × nr`. The whole
 tile of `C` stays in vector registers for the duration of the `k` loop. It is the
-only part of `gemm` that runs at peak rate; stages 5 to 7 exist to supply it with
-data.
+part of `gemm` intended to run at peak rate; the drivers and packing
+routines supply it with data.
 
 1. A reference tile kernel and a tile test harness: random panels, every tile
    size under test, and every `kc` from 1 to three times the unroll width.
@@ -1232,9 +1202,9 @@ data.
 
 Performance criterion: with both panels in L1 and `kc` near 256, the Float64
 microkernel reaches at least 90% of the calibrated FMA peak. This is the ceiling
-for stages 5 to 7; if the microkernel does not reach it, nothing built on it can.
+for the complete matrix product; a slower microkernel limits every driver that uses it.
 
-### 3.7 Stage 5: unpacked `gemm`
+### 3.7 Proposed unpacked `gemm`
 
 A driver that applies the microkernel directly to the operands, without packing,
 for all four transpose combinations:
@@ -1252,7 +1222,7 @@ for all four transpose combinations:
   than one generic slow edge kernel. One kernel per pair of row and column edge
   sizes is 47 extra kernels for an 8 × 6 tile, per transpose combination and
   element type. The design states the number it generates and its cost in the
-  budget of stage 0; where the cost is too high, the row edge uses fewer
+  specialization budget of section 3.2; where the cost is too high, the row edge uses fewer
   vectors with a partial last one, and the column edge a run-time loop. Most
   defects in `gemm` implementations are in edge handling; the tile test harness
   covers every edge width.
@@ -1270,7 +1240,7 @@ latency-bound, the time per call is at least equal to OpenBLAS at every size, an
 For the rectangular shapes of section 2.4, at least equal to OpenBLAS with
 one caller and with four when enough cores are available.
 
-### 3.8 Stage 6: packing and workspace
+### 3.8 Proposed packing and workspace
 
 - `pack_A!` copies an `mc × kc` block of `A` into consecutive `mr × kc`
   micro-panels, in the order in which the microkernel reads them. Transposition
@@ -1291,7 +1261,7 @@ one caller and with four when enough cores are available.
 Performance criterion: packing takes less than about 5% of the total time for
 square sizes above 512, measured with Profile.jl on the blocked driver.
 
-### 3.9 Stage 7: blocked `gemm`
+### 3.9 Proposed blocked `gemm`
 
 The five-loop structure of Goto and van de Geijn (2008), as used by BLIS (Van Zee
 and van de Geijn 2015), after the quick paths of section 3.1:
@@ -1313,7 +1283,7 @@ for jc in 1:nc:n                 # block of nc columns of B and C
 ```
 
 - `GemmParams{T,W,MR,NR}` holds the register tile as type parameters and `mc`,
-  `kc`, `nc` and the size below which the unpacked driver of stage 5 is used as
+  `kc`, `nc` and the size below which the unpacked driver of section 3.7 is used as
   run-time fields of an immutable argument. `beta` is applied during the first
   `pc` block only; later blocks accumulate with `beta = 1`. Because `k > 0`
   after the quick paths, the first block always runs.
@@ -1343,126 +1313,45 @@ single-threaded OpenBLAS above size 256. With 2 and 4 callers, the aggregate
 throughput and the throughput per caller are recorded, beside OpenBLAS with the
 same callers. Accelerate's AMX rate is recorded beside these as a reference.
 
-### 3.10 Stage 8: tuning
+### 3.10 Proposed tuning
 
-`bench/tune_gemm.jl` sweeps the tile candidates of stage 4, then `kc`, then `mc`,
-then `nc`, then the unpacked-to-packed threshold, each with the values chosen so
-far held fixed, on a fixed set of shapes, with one caller and with as many
-callers as there are cores in the measured class. The cache blocks that are best for one
-caller are often too large for several. It writes a record and prints the
-`GemmParams` table entries for the machine. The table in the source changes only
-together with a committed record.
+The current kernels accept an explicit `Algorithm` argument. Their default
+vector widths and accumulator counts are fixed across machines. A caller can
+measure alternatives with `bench/sweep_defaults.jl` and pass the selected
+`Vectorized{W,U}` or `Streaming{W,U}` value to each call. The parameter values
+must be included in a measurement record, because changing them can change a
+reduction's floating-point result.
 
-Run the same sweep on available AArch64 and x86 machines to populate the
-parameter table for their instruction sets. Each entry includes its
-calibration and benchmark records; an unmeasured target uses the documented
-fallback parameters.
+A future `gemm!` sweep would measure register tiles, then `kc`, `mc`, `nc` and
+the threshold between unpacked and packed drivers, keeping earlier choices
+fixed while each parameter is varied. It would repeat the sweep with one and
+several callers: concurrent calls divide shared cache capacity and bandwidth.
+The `bench/tune_gemm.jl` file reserves this command but currently raises an
+error because `gemm!` and `GemmParams` do not exist.
 
-Tuned parameters are an input of the kernels, never a default (CLAUDE.md,
-design requirements). A profile holds the parameters of every kernel for one
-machine and one caller count, and a caller passes it, or the algorithm it
-yields for a kernel, as the algorithm argument, as it passes a workspace. The
-parameters that fix the shape of the generated code, the vector width, the
-accumulator count and the register tile, are type parameters drawn from a
-small closed set that the precompile workload compiles; the loop bounds, the
-cache blocks and the packing threshold, are fields, so a profile for a new
-machine compiles no new kernel code for the argument types that the workload
-covers, which the fresh-process test of section 3.2 checks. A caller extracts
-each kernel's algorithm from the profile before a hot loop, so that its own
-code specializes on the algorithm and not on the whole profile. Records store
-the profile of every run, tests run under a pinned profile, and the harness
-times any profile on any machine, since LLVM runs every width anywhere.
+A proposed profile would hold the parameters of each kernel for one named
+register-file class, element type and caller count. A caller would select the
+profile once, outside the kernel, then pass the chosen algorithm as an ordinary
+argument. Selection could use a table backed by measurement records or a
+setup-time sweep. A setup-time measurement may choose different parameters on
+different runs, so the selected values must be saved with any result that must
+be reproduced. Kernel code must not inspect the host or keep a process-wide
+profile. A multi-target Julia image can run a code variant narrower than the
+host's instruction set, and a host value captured while building the image
+need not describe a later machine.
 
-A profile comes from one of three sources, in order of machinery: the table
-in the source, keyed by the register file of the host (128-bit NEON, AVX2 or
-AVX-512), with the machine-independent defaults as the fallback of an
-unmeasured class; a sweep on the host, such as `bench/tune_gemm.jl`, written
-as a record that the caller loads; or a planner that times a few candidates
-at the caller's setup and returns the fastest, whose choice the caller
-records, because timing noise makes it nondeterministic and the bits of a
-reduction depend on it. The sweep and the planner measure the process that
-runs them; the table holds earlier measurements, and its class is named by
-the caller or chosen by a setup-time detector of the host's register file
-that lives outside the kernels. No kernel reads the host, and nothing reads
-it at compile time: a value read from the host at compile time is captured
-once in the package image, and a multi-target image carries it to other CPUs;
-a value read at run time describes the host, not the code variant that Julia
-loaded, which is narrower when the image's target list lacks the host's
-level. A mismatch between the table's class and the loaded variant costs
-speed only: the arithmetic and the recorded parameters are those of the
-parameters passed.
-
-The kernels keep no process state. A convenience layer above them, such as
-the `mul!` methods of section 5, may resolve a profile once per process and
-caller count where measurements show a gain that a default call would notice.
-
-The interface of tuned calls, with `profile`, `host_class`, `tune`,
-`algorithm`, `parameters` and `bind` the functions that this stage adds:
-
-```julia
-using InnerBLAS
-const IB = InnerBLAS
-
-# Setup, once per process and caller count: a profile from the table, with
-# the class named by the caller or found by the setup-time detector, or from
-# the planner, which times the precompiled candidates on this process.
-p = IB.profile(:avx512; callers=8)
-p = IB.profile(IB.host_class(); callers=8)
-p = IB.tune(Float64; callers=8)
-IB.parameters(p)                      # the values, for a log or a record
-
-# Either pass each kernel's algorithm, extracted before the loop for the
-# arrays' types, after the workspace ...
-alg_dot = IB.algorithm(p, IB.dot, x, y)
-alg_gemm = IB.algorithm(p, IB.gemm!, A, B, C)
-ws = Vector{UInt8}(undef, IB.gemm_workspace_size(Float64, m, n, k, alg_gemm))
-s = IB.dot(x, y, alg_dot)
-IB.gemm!('N', 'N', α, A, B, β, C, ws, alg_gemm)
-
-# ... or bind the profile once and call the bound routines by their names.
-(; dot, gemm!) = IB.bind(p)
-s = dot(x, y)
-gemm!('N', 'N', α, A, B, β, C, ws)
-```
-
-A call without the algorithm argument uses the machine-independent default.
-A profile holds the algorithms of one level of section 5: host-tuned, the
-`Vectorized` and `Streaming` parameters of the class, which `profile`
-returns by default, or fast, the parameters of `Fast` for the class, which
-`profile` returns when asked for that level, for example by a keyword such
-as `level = :fast`. `tune` measures the candidates of the level it is asked
-for. `algorithm(p, kernel, arrays...)` takes the arrays as `default_algorithm`
-does and returns the profile's entry for their types, or `Reference()` for
-arrays of different element types or of types outside the four BLAS types,
-so a profile never rejects a call that the default accepts. `bind(p)`
-returns a named tuple with one closure per kernel; each captures only that
-kernel's entries of the profile, so that a change of another kernel's
-parameters does not change its type, and passes the entry for its array
-arguments as the last argument, so a bound routine accepts every argument
-form of the kernel. A closure is a value whose type carries its entries'
-types, so a call through it compiles to the same code as the explicit form
-and allocates nothing. Destructuring the tuple gives the kernels' names to
-local variables without the package exporting them, which it does not do
-because the names clash with those of `LinearAlgebra`; in a scope that has
-imported `LinearAlgebra`'s `dot` or `axpy!` the destructuring goes in a
-function or a `let` block. A bound routine takes no algorithm argument; a
-call that needs another algorithm uses the qualified kernel. The candidates
-of `tune` are the closed set that the precompile workload compiles, so tuning
-compiles no kernel code for `Vector` and `Matrix` arguments.
-
-The machine-independent defaults are acceptable when the tuned profile of a
-measured machine gains less than about 10% over them: the geometric mean of
-the time ratios of the profile to the defaults per class, over the cases of
-the level 1 and level 2 suites, as the report computes it, from records whose
-calibration drift is below the threshold and whose two passes agree within
-it. A larger gain on one class is a reason to revise the default for every
-machine when the revision loses little elsewhere, and otherwise a reason for a
-table entry, not for a machine-dependent default.
+A profile API would have to accept every array type that a default call
+accepts, falling back to `Reference()` for element types without a SIMD path.
+Its finite set of type parameters would be precompiled for common `Vector` and
+`Matrix` calls; run-time block bounds would be fields of immutable parameters.
+The proposed acceptance test compares an explicitly tuned algorithm with the
+machine-independent default on the same case and calibration, and records the
+compilation and package-image cost of the additional specializations.
 
 ## 4. After `gemm`
 
-Later stages address gaps identified by the repository's benchmarks, in this
-order:
+After a matrix product is available, benchmark results can guide these
+extensions:
 
 1. **Rectangular products and combined reductions.** Measure the shapes and
    composed workloads of section 2.4. Consider fused kernels when they remove
@@ -1482,59 +1371,56 @@ order:
    follow with their own reference implementations, tests and benchmark
    suites. Each uses caller-owned workspace and the completed level 3 kernels.
 
-## 5. Open decisions
+## 5. Design choices and open questions
 
-Each is settled at the stage named, and the decision is recorded in CLAUDE.md or
-in the docstring of the kernel concerned.
+The settled choices below define the current API. The remaining questions need
+measurements or an implementation before they can be resolved.
 
-- **API shape and transpose representation (stage 0): settled.** BLAS names,
+- **API shape and transpose representation.** BLAS names,
   not exported and marked `public`; matrix operands given either with a BLAS
   character flag or as a `LinearAlgebra` wrapper; internal flag types below
-  the entry points (section 3.2). Recorded in the docstring of the
-  `InnerBLAS` module. `mul!` methods can be added on top later without
+  the entry points (section 3.2). `mul!` methods can be added on top later without
   changing these entry points.
-- **How the vector width reaches the kernels (stage 1): settled.** The default
+- **How the vector width reaches the kernels.** The default
   width is fixed in bytes, the same on every target: 64 (`DEFAULT_VECTOR_BYTES`,
   `default_width`), or 32 (`narrow_width`) for a kernel whose operands and
   scalar broadcasts of one vector exceed the register budget at 64: the complex
   `axpby!` and `rot!`, and the complex `nrm2` and `asum`, whose vectors hold
   twice as many components as elements (section 3.4). LLVM splits the vectors
   into the hardware's (section 3.3). A width detected at run time would make
-  every call dispatch on a run-time value. Recorded in CLAUDE.md and in the
-  docstrings of `DEFAULT_VECTOR_BYTES` and `default_width`.
-- **Tuned parameters as an input (stage 2): settled.** Default parameters are
+  every call dispatch on a run-time value.
+- **Tuned parameters as an input.** Default parameters are
   the same on every machine, so a default call gives the same bits everywhere.
-  Parameters tuned to a machine reach a kernel only as the algorithm argument,
-  from the table, a sweep or a planner of section 3.10, and records store the
-  parameters of every call, so passing them on another machine repeats the
-  result. The kernels detect nothing and keep no process state; a convenience
-  layer above them may keep a process-wide profile. A default computed from
+  A caller can pass measured parameters as the algorithm argument. Passing
+  the same parameters on another machine repeats the arithmetic order; a
+  measurement record stores the values used by each call. The kernels detect
+  nothing and keep no process state; a convenience layer above them may keep
+  a process-wide profile. A default computed from
   the host at compile time is not used because a package image captures it
   once and a multi-target image carries it to other CPUs, and one computed at
   run time is not used because it describes the host, not the code variant
   that Julia loaded, and because it would give a default call different bits
-  on different machines. Recorded in CLAUDE.md.
-- **`scal!` with `alpha == 0` (stage 2): settled.** `x` is set to zero
+  on different machines.
+- **`scal!` with `alpha == 0`.** `x` is set to zero
   without being read, by the rule for `beta == 0`, although the reference
-  BLAS multiplies. Recorded in the docstring of `scal!`.
-- **`iamax` with NaN entries (stage 2): settled.** The result is the index of
-  the first NaN key. Recorded in the docstring of `iamax`.
-- **The argument order of `copy!` and `swap!` (stage 2): settled.** Julia's
+  BLAS multiplies.
+- **`iamax` with NaN entries.** The result is the index of
+  the first NaN key.
+- **The argument order of `copy!` and `swap!`.** Julia's
   order: `copy!(y, x)` with the destination first, as `copy!(dst, src)`,
   although the BLAS `copy(x, y)` takes the source first; `swap!(x, y)` is
-  symmetric. Recorded in the docstring of `copy!`.
-- **Scalar conversion (stage 0): settled.** Scalars are converted at entry to
+  symmetric.
+- **Scalar conversion.** Scalars are converted at entry to
   `real(T)` if real and to `T` otherwise, where `T` is the promotion of the
-  array element types (section 3.2). Recorded in CLAUDE.md and in the
-  docstrings of the module and of each kernel with scalars.
-- **Allocation with allocating element types (stage 0): settled.** The
+  array element types (section 3.2).
+- **Allocation with allocating element types.** The
   allocation-free contract covers element types whose arithmetic does not
   allocate. For a type whose arithmetic allocates, such as `BigFloat`, a
   kernel allocates only what that arithmetic allocates, and results also
   depend on the type's own global settings, such as the `BigFloat` precision.
   Such types are supported for correctness, for example as higher-precision
-  references. Recorded in CLAUDE.md, the README and the module docstring.
-- **The register budget of the complex `axpy!` (stage 2).** With a complex
+  references.
+- **The register budget of the complex `axpy!`.** With a complex
   `α`, the default complex `axpy!` holds per vector `x` and `y`, 128 bytes of
   interleaved components each, and two broadcasts of the parts of `α`, 512
   bytes in all, above the budget of 384 bytes counted at full vector size. The
@@ -1544,25 +1430,24 @@ in the docstring of the kernel concerned.
   the M1 is unmeasured. Decide whether the budget counts broadcasts at the
   size of one hardware register, or the default width of the complex `axpy!`
   becomes `narrow_width`.
-- **Element types with fast paths (stage 2).** The reference kernels are
-  generic and run on `BigFloat` in tests from stage 0 (rule 1). Decide which
+- **Element types with fast paths.** The reference kernels are
+  generic and run on `BigFloat` in tests (rule 1). Decide which
   types beyond the four BLAS types, such as double-double numbers, get
   optimized paths.
 - **Minimum Julia version: settled.** Julia 1.12, the oldest version that CI
-  tests (section 1.8). Recorded in `Project.toml` and the README.
-- **A relaxed algorithm beside the reproducible one (after stage 2, before
-  stage 5): settled.** A separate set of kernels, `Fast`, is optimal for the
-  machine and takes all its parameters as input, from a profile of section
-  3.10; it has no machine-independent defaults. `Vectorized` stays the
+  tests (section 1.8).
+- **A relaxed algorithm beside the reproducible one (proposed).** A `Fast`
+  algorithm could use host-tuned parameters from the profile of section
+  3.10; it would have no machine-independent defaults. `Vectorized` stays the
   reproducible algorithm, with defaults that are the same on every machine,
-  and is the test oracle of `Fast`. `Fast` keeps the error bounds, computed
-  with the largest depth over its choices, the allocation-free and
+  and would be the test oracle of `Fast`. `Fast` would keep error bounds
+  computed with the largest depth over its choices, allocation-free and
   thread-free kernels, and determinism for the same data, address,
-  parameters and machine; it gives up bitwise equality across layouts,
+  parameters and machine; it would give up bitwise equality across layouts,
   addresses and machines, so that it may peel for alignment in reductions,
   take accumulator counts and widths per target, and sum vectors in pairs.
-  It never makes results depend on timing or thread count, and never changes
-  the floating-point environment. The measured costs that motivate it, on a
+  It must not make results depend on timing or thread count or change the
+  floating-point environment. The measured costs that motivate it, on a
   Xeon W-2145: `nrm2` and `iamax` over an array whose start is not a
   multiple of 64 bytes take 1.3 times as long in L2 as over an aligned one,
   where OpenBLAS peels elements up to an aligned address (the real `dot`
@@ -1574,24 +1459,13 @@ in the docstring of the kernel concerned.
   because their arrays lie at different addresses; applications that compare
   results bit for bit need `Vectorized`.
 
-  Two independent choices describe a call. The algorithm type states what
-  fixes the bits: `Reference`, the scalar loops and the test oracle, by the
-  data alone; `Vectorized`, and `Streaming`, which gives its bits, by the
-  data and the parameters, on every machine; `Fast` by the data, the
-  parameters, the addresses and the layout, on one machine. The source of
-  the parameters is the other choice: the machine-independent defaults, used
-  by a call without the algorithm argument, or a profile of section 3.10
-  tuned to the host. `Vectorized` takes either; `Fast` takes a profile only.
-  A call of `Vectorized` with tuned parameters is not a contract of its own:
-  passing the same parameters on another machine gives the same bits.
-  Offered to users as levels, these choices form four, from strict to fast:
-  `Reference`; portable, a call with the defaults; host-tuned, `Vectorized`
-  with a profile; and fast, `Fast` with a profile. Only the convenience layer
-  above the kernels names the levels, as a choice in `profile` (section
-  3.10); the kernels know only the algorithm types, and public names spell
-  the levels out rather than abbreviate them. Recorded here until the first
-  `Fast` kernel, then in CLAUDE.md and its docstring.
-- **Defaults of `Vectorized` (stage 2).** The defaults are chosen to be
+  The current `Reference` result depends on the data and the floating-point
+  environment. `Vectorized` and `Streaming` also depend on their explicit
+  parameters. A proposed `Fast` result could additionally depend on layout
+  and address alignment. A caller could obtain tuned parameters at setup time
+  and pass them to either `Vectorized` or `Fast`; the parameters would remain
+  explicit inputs of every kernel call.
+- **Defaults of `Vectorized`.** The defaults are chosen to be
   sensible on several machines at once, in the hope that their optimal
   parameters coincide, rather than for one machine. `bench/sweep_defaults.jl
   run` times every candidate `Vectorized{W,U}` of each level 1 kernel and

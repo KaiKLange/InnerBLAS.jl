@@ -1,6 +1,6 @@
-# Parameter sweep for the blocked `gemm!` (implementation plan, section 3.10):
-# register tiles, then `kc`, `mc`, `nc` and the unpacked-to-packed threshold,
-# with one caller and with as many callers as the measured core class has.
+# Reserved command for a future `gemm!` parameter sweep. The proposed sweep
+# and its measurement criteria are in the implementation guide, section 3.10.
+# InnerBLAS does not yet provide `gemm!` or its parameter type.
 #
 # Usage: julia --project=bench bench/tune_gemm.jl
 

@@ -108,8 +108,9 @@ at a 64-byte boundary,
 `m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
-without it. A negative dimension, or an `m` whose bytes exceed `typemax(Int)`,
-raises an `ArgumentError`.
+without it. Negative dimensions raise an `ArgumentError` for every algorithm.
+For a vectorized algorithm, the same error is raised when the required byte
+count exceeds `typemax(Int)`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
@@ -119,7 +120,8 @@ function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) 
 end
 
 @noinline throw_workspace_dims(m, n) =
-    throw(ArgumentError("gemv_workspace_size: op(A) of size $m × $n has no workspace size"))
+    throw(ArgumentError("gemv_workspace_size: m and n must be nonnegative and " *
+                        "m*sizeof(T) + 63 must fit Int; got m = $m, n = $n"))
 
 """
     gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n[, ws])
@@ -136,4 +138,3 @@ gemv_kernel!(alg::Algorithm, lay::Layout, flag::OpFlag, α::Number, A::AbstractM
              x::AbstractVector, β::Number, y::AbstractVector, m::Int, n::Int,
              ws::Union{Workspace,Nothing}) =
     gemv_kernel!(alg, lay, flag, α, A, x, β, y, m, n)
-

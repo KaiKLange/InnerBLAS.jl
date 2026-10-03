@@ -41,13 +41,21 @@ a_{ij}x_i$ is a dot product of the contiguous column $a_{:j}$ with $x$. So:
 \subsection{The axpy form and register blocking}
 
 A direct axpy form reads and writes all of $y$ once per column: $2m$ elements
-of traffic for $m$ elements of $A$. That triples the traffic. The remedy is
-\emph{register blocking} (\cref{fig:gemv-blocking}, left): a block of $m_b$
-elements of $y$, held in $m_b/W$ vector registers, stays in registers while a
-group of $n_b$ columns streams past. For each column of the group, the kernel
-loads $m_b/W$ vectors of $A$ and issues $m_b/W$ FMAs with the broadcast value
-$x_j$. The block of $y$ is loaded and stored once per group, so the traffic for
-$y$ falls from $2mn$ to $2mn/n_b$ elements.
+of traffic for $m$ elements of $A$. That triples the traffic. The register-blocked
+form (\cref{fig:gemv-blocking}, left) instead holds $m_b$ partial sums in
+$m_b/W$ vector registers while it traverses all $n$ columns. For each column,
+it loads $m_b/W$ vectors of $A$ and issues $m_b/W$ FMAs with the broadcast
+value $x_j$. Each partial sum starts at zero. After the columns, the kernel
+loads the corresponding elements of $y$ once and stores
+$\alpha s_i+\beta y_i$, without loading $y_i$ when $\beta=0$.
+
+For a large unit-stride matrix, the implementation can instead traverse
+columns in groups while keeping the partial sums in $y$ when $\beta=0$, or in
+caller-owned workspace when $\beta\ne0$. This avoids the large stride between
+the row blocks of different columns. It reads and writes each partial sum once
+per column group, so this form is useful when the matrix streams from memory.
+Both forms add each row's terms in column order and give the same bits under
+the floating-point assumptions of \cref{ch:reproducibility}.
 
 \begin{figure}[t]
   \centering
@@ -67,7 +75,7 @@ $y$ falls from $2mn$ to $2mn/n_b$ elements.
     \draw (2,1.8) rectangle (5,2.8);
     \fill[green!20] (2,1.8) rectangle (5,2.8);
     \node at (1.2,2.3) {$x^\T$};
-    \node[font=\scriptsize] at (3.5,-7) {$n_b$ columns};
+    \node[font=\scriptsize] at (3.5,-7) {$n$ columns};
     \node[font=\small] at (5,-11.2) {axpy form, $y = Ax$};
     % Right: dot form.
     \begin{scope}[shift={(17,0)}]
@@ -88,8 +96,8 @@ $y$ falls from $2mn$ to $2mn/n_b$ elements.
     \end{scope}
   \end{tikzpicture}
   \caption{Register blocking in the two forms of \code{gemv!}. Arrows show the
-  direction in which $A$ is read, always down a column. Left: a block of $y$ stays
-  in registers while $n_b$ columns stream past. Right: $n_b$ columns are read
+  direction in which $A$ is read, always down a column. Left: a block of partial
+  sums stays in registers while the columns are read. Right: $n_b$ columns are read
   together, so each loaded vector of $x$ serves $n_b$ dot products.}
   \label{fig:gemv-blocking}
 \end{figure}
@@ -98,7 +106,8 @@ Each register of $y$ receives one FMA per column, so the block provides $m_b/W$
 independent chains. On data in L1 the chains must hide the FMA latency at the
 rate that the loads allow: with about one vector load of $A$ per FMA, $r\approx
 \min(P, N_{\mathrm{ld}})$ in \eqref{eq:fma-rate}, and $m_b/W \ge rL$. On data in
-L2 or memory, bandwidth limits the rate further, and fewer chains suffice. $m_b$ and $n_b$ are parameters.
+L2 or memory, bandwidth limits the rate further, and fewer chains suffice.
+The row-block size $m_b$ is fixed by the vector width and unroll count.
 
 \subsection{The dot form}
 
@@ -115,26 +124,28 @@ untransposed product is a slow path.
 
 \subsection{Rounding}
 
-For the axpy form, element $y_i$ collects its terms in the order of the
-columns: with the scaled starting value $\beta y_i$ in the register, each
-column adds one FMA. The depth is $n + 1$: the term $\beta y_i$ is rounded
-by the scaling and by the $n$ FMAs, and the term $\alpha a_{i1}x_1$ by the
-rounding of $\alpha x_1$ (if $\alpha$ is applied to $x$ first) and by the $n$
-FMAs. Register blocking does not change this order. A kernel that splits the
-column loop into several partial sums per row, for example to create chains
-when $m$ is small, changes both the order and the depth; the split is then a
-parameter. For the dot form the depth is that of the dot product
-(\cref{sec:level1-reductions}) plus the store step
+For the axpy form, each partial sum starts at zero and collects the products
+in increasing column order. The final store computes
+$y_i\leftarrow\alpha s_i+\beta y_i$, with no read of $y_i$ when $\beta=0$.
+For real arithmetic and $n>0$, the first product passes through at most $n$
+FMAs and one final store rounding, so its depth is $n+1$; the $\beta y_i$
+term has depth at most two. A column-group traversal preserves this order.
+A kernel with several partial sums per row would change the order and must
+state that choice as a parameter. The dot form has the depth of its vector
+dot product (\cref{sec:level1-reductions}) plus the store step
 (\cref{sec:alpha-beta-bound}).
 
 \section{Rank-one updates}
 
-\code{ger!} computes $A \leftarrow A + \alpha xy^\T$, one axpy per column:
-$a_{:j}\leftarrow a_{:j} + (\alpha y_j)x$. It reads and writes $A$, so its
-traffic is $2mn$ elements and its intensity half that of \code{gemv!}. Each
-element of $A$ receives exactly one FMA, so like \code{axpy!} the result does
-not depend on blocking or vector width. The complex variants use $y^\T$
-(\code{geru!}) or $y^\Hm$ (\code{gerc!}).
+\code{ger!} computes $A \leftarrow A + \alpha xy^\T$, column by column. For
+each element the current kernel first rounds $x_i y_j$ and then adds
+$\alpha(x_i y_j)$ to $a_{ij}$ with an FMA. Its real arithmetic therefore has
+depth two, rather than the depth one of an FMA applied to a precomputed
+$\alpha y_j$. The order is fixed for each element, so vector width and
+column traversal do not change the bits. The kernel reads and writes $A$,
+giving $2mn$ elements of matrix traffic. The complex variants use $y^\T$
+(\code{geru!}) or $y^\Hm$ (\code{gerc!}); their products and updates use
+explicit real FMAs.
 
 \section{Triangular kernels}
 \label{sec:triangular}
@@ -208,10 +219,10 @@ is real. The rank-one and rank-two updates \code{syr!}, \code{her!},
 
 \begin{exercise}
   \label{ex:gemv-traffic}
-  Compute the total traffic in elements of the axpy form of \code{gemv!} for
-  an $m\times n$ matrix with register blocks of $n_b$ columns, and the ratio to
-  the useful traffic $mn + n + 2m$. What value of $n_b$ keeps the overhead below
-  10\%?
+  Compute the total traffic in elements of the direct axpy form of
+  \code{gemv!}, which reads and writes $y$ for each of the $n$ columns of an
+  $m\times n$ matrix. Compare it with a register-blocked form that reads and
+  writes $y$ once. Use $mn+n+2m$ as the useful traffic.
 \end{exercise}
 
 \begin{exercise}

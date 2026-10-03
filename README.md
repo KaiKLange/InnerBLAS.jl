@@ -46,9 +46,9 @@ scalar for real data must have a zero imaginary part. Arrays must have
 concrete element types; `Vector{Number}` or `Vector{Union{Float32,Float64}}`
 raises an `ArgumentError`.
 
-Implementation proceeds from BLAS level 1 and level 2 kernels to an unpacked
-register-tiled matrix product, packed and blocked level 3 kernels with
-caller-owned workspace, and blocked factorizations.
+Matrix multiplication and factorizations are not part of the current API.
+Their proposed algorithms, workspace contracts and measurement criteria are
+described in the implementation plan.
 
 The package image precompiles common calls on `Vector` and `Matrix` arguments
 for the four BLAS element types. Other argument types or algorithm parameters
@@ -76,6 +76,20 @@ The zero `β` in `gemv!` overwrites `y` without reading it. Pass an algorithm as
 the final argument to choose its evaluation order explicitly, for example
 `InnerBLAS.dot(x, y, InnerBLAS.Reference())`.
 
+In `gemv!`, `op(A)` means `A`, its transpose, or its conjugate transpose,
+selected by `'N'`, `'T'`, or `'C'`. The call forms `α*op(A)*x + β*y` and writes
+the result into `y`. Kernels with both `α` and `β` use this overwrite
+convention. Inputs and outputs must not alias unless a kernel's docstring
+explicitly permits it.
+
+`Reference()` uses plain loops with a fixed order. `Vectorized{W,U}()` uses
+vectors of `W` elements and processes `U` vectors in each main-loop step;
+for a reduction, `U` is also its accumulator count. Different values of
+`W` or `U` can change the last bits of a reduction. `Streaming{W,U}(min_bytes)`
+uses the same arithmetic as `Vectorized` but selects a memory access path
+according to the size threshold. The default algorithm depends on element
+types, never on the host CPU.
+
 ## Requirements
 
 InnerBLAS requires Julia 1.12 or later. From the repository root:
@@ -86,8 +100,9 @@ julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 
 ## Design documents
 
-- [Implementation plan](doc/implementation_plan.md): implementation stages,
-  generated benchmark workloads, measurement records and test requirements.
+- [Implementation plan](doc/implementation_plan.md): current kernel contracts,
+  generated benchmark workloads, measurement records, test requirements and
+  proposed matrix kernels.
 - [Theory](doc/theory/theory.tex): operations, error bounds, machine models
   and kernel design, with exercises and references.
 
