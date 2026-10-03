@@ -4,6 +4,12 @@
 # ..., 1 vectors, then vectors of halving width.
 @inline function gemv_n!(::Val{W}, ::Val{U}, lay::Layout, α::Number, A, x, β::Number, y,
                          m::Int, n::Int) where {W,U}
+    # A nearly full tail otherwise needs two or more passes over the columns.
+    # Short tails cost less with the narrower vectors below.
+    if lay isa UnitStride && W >= 8 && 2W - 2 <= m < 2W
+        gemv_n_partial_pair!(Val(W), α, A, x, β, y, m - W, n)
+        return nothing
+    end
     i = 1
     while i + U * W - 1 <= m
         gemv_n_block!(Val(W), Val(U), lay, α, A, x, β, y, i, n)
@@ -11,6 +17,57 @@
     end
     i = gemv_n_vectors!(Val(W), Val(U ÷ 2), lay, α, A, x, β, y, i, m, n)
     gemv_n_rows!(Val(W ÷ 2), lay, α, A, x, β, y, i, m, n)
+    return nothing
+end
+
+# A full vector and a partial vector share one pass over the columns. Masked
+# loads keep the final column in bounds, and only valid output lanes are stored.
+@noinline function gemv_n_partial_pair!(::Val{W}, α::Real, A,
+                                      x::VecLike{<:Real}, β::Real, y,
+                                      tail::Int, n::Int) where {W}
+    T = eltype(A)
+    V = Vec{W,T}
+    first = last = zero(V)
+    @inbounds for j in 1:n
+        xj = V(x[j])
+        first = fma(aget(UnitStride(), V, A, 1, j), xj, first)
+        last = fma(aget_partial(Val(W), A, W + 1, j, tail), xj, last)
+    end
+    store_block!(UnitStride(), Val(W), α, β, y, 1, first)
+    previous = iszero(β) ? V(-zero(T)) : V(β) * rget_partial(UnitStride(), Val(W), y,
+                                                              W + 1, tail)
+    result = fma(V(α), last, previous)
+    @inbounds for k in 1:tail
+        y[W + k] = result[k]
+    end
+    return nothing
+end
+
+@noinline function gemv_n_partial_pair!(::Val{W}, α::Number, A,
+                                      x::VecLike{<:Complex}, β::Number, y,
+                                      tail::Int, n::Int) where {W}
+    R = real(eltype(A))
+    V = Vec{W,R}
+    fr = fi = lr = li = zero(V)
+    @inbounds for j in 1:n
+        xj = x[j]
+        xr, xi = V(real(xj)), V(imag(xj))
+        ar, ai = asget(UnitStride(), V, A, 1, j)
+        fr, fi = split_fma(Val(false), fr, fi, ar, ai, xr, xi)
+        ar, ai = asget_partial(Val(W), A, W + 1, j, tail)
+        lr, li = split_fma(Val(false), lr, li, ar, ai, xr, xi)
+    end
+    store_block!(UnitStride(), Val(W), α, β, y, 1, fr, fi)
+    if iszero(β)
+        tr = ti = V(-zero(R))
+    else
+        yr, yi = deinterleave(rget_partial(UnitStride(), Val(W), y, W + 1, tail))
+        tr, ti = split_scale(β, yr, yi)
+    end
+    rr, ri = split_axpy(α, lr, li, tr, ti)
+    @inbounds for k in 1:tail
+        y[W + k] = complex(rr[k], ri[k])
+    end
     return nothing
 end
 @inline gemv_n_vectors!(::Val{W}, ::Val{0}, ::Layout, α, A, x, β, y, i::Int, m::Int,

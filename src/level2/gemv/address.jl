@@ -39,6 +39,12 @@ layout and `A` itself for the generic layout, as `address` for vectors.
                       j::Int) where {V<:Vec}
     return vload(V, pointer(A, i, j))
 end
+@inline function aget_partial(::Val{w}, A::ColumnAddress{T}, i::Int, j::Int,
+                              m::Int) where {w,T<:Real}
+    V = Vec{w,T}
+    mask = Vec{w,Int}(ntuple(identity, Val(w))) <= m
+    return vload(V, pointer(A, i, j), mask)
+end
 @inline function aget(::NonUnitStride, ::Type{Vec{w,T}}, A::ColumnAddress{T}, i::Int,
                       j::Int) where {w,T}
     q = pointer(A, i, j)
@@ -52,6 +58,12 @@ end
 @inline function asget(::UnitStride, ::Type{Vec{w,R}}, A::ColumnAddress, i::Int,
                        j::Int) where {w,R}
     return deinterleave(vload(Vec{2w,R}, Ptr{R}(pointer(A, i, j))))
+end
+@inline function asget_partial(::Val{w}, A::ColumnAddress{Complex{R}}, i::Int,
+                               j::Int, m::Int) where {w,R}
+    V = Vec{2w,R}
+    mask = Vec{2w,Int}(ntuple(identity, Val(2w))) <= 2m
+    return deinterleave(vload(V, Ptr{R}(pointer(A, i, j)), mask))
 end
 @inline function asget(::NonUnitStride, ::Type{Vec{w,R}}, A::ColumnAddress{Complex{R}},
                        i::Int, j::Int) where {w,R}

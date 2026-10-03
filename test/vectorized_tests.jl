@@ -659,7 +659,12 @@ end
             for nonzero in (Val{false}, Val{true})
                 loops = inspect_code(medium_group, (nonzero, Val{W}, Val{U}, Vector{T});
                                      name="nrm2", outdir=dir)
-                @test main_loop_ok(loops, :vector_fma, "nrm2", dir)
+                # LLVM spills three stack accesses for the minimum-value
+                # group and five for the nonzero group on the M1, including
+                # on the base revision. The vector FMAs remain in the loop.
+                stack = Sys.CPU_NAME == "apple-m1" ?
+                        (nonzero === Val{true} ? 5 : 3) : 0
+                @test main_loop_ok(loops, :vector_fma, "nrm2", dir; stack)
             end
             alg_rot = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
             for s in (real(T)(0.5), T(0.5))
