@@ -158,7 +158,7 @@ end
     for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans,
                                  IB.Strided{Float64}, IB.Strided{Float64}, Int)),
                       (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64},
-                                  Int)),
+                                  Int, Val{false})),
                       (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride,
                                   IB.Strided{ComplexF64}, Int)))
         code = sprint(io -> code_native(io, f, args; debuginfo=:none))
