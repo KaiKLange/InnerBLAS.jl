@@ -601,6 +601,16 @@ end
                                               IB.Contiguous(x), IB.Contiguous(y), m, n)
         return nothing
     end
+    # The rows of a group of columns of ger! on the addresses of its arrays.
+    function ger_group_rows(alg, α, ts::NTuple{G,T}, x::Vector{T},
+                            A::Matrix{T}) where {G,T}
+        GC.@preserve x A begin
+            a = IB.ColumnAddress(A)
+            cols = ntuple(@inline(g -> IB.Contiguous{T}(pointer(a, 1, g))), Val(G))
+            IB.ger_group_rows!(alg, α, ts, IB.Contiguous(x), cols, size(A, 1))
+        end
+        return nothing
+    end
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
     # scalar arithmetic, and no register spills. The main loop is the
     # innermost loop with the most instructions of the kind `key`. A failure
@@ -714,14 +724,17 @@ end
                                      name="gemv_columns", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemv_columns", dir)
             end
-            # ger!: the loop down a column, inlined into the kernel.
+            # ger!: the loop over the rows of a group of columns, through a
+            # caller that makes the addresses, as the kernel does. In the
+            # kernel, the loop over groups of columns shorter than a vector
+            # has more FMAs with 512-bit vectors than the loop over rows.
             alg_ger = IB.default_algorithm(IB.ger!, zeros(T, 1), zeros(T, 1),
                                            zeros(T, 1, 1))
+            G = IB.ger_group(T)
             for α in (real(T)(0.5), T(0.5))
-                loops = inspect_code(IB.ger_kernel!,
-                                     (typeof(alg_ger), IB.UnitStride, Val{false}, typeof(α),
-                                      Vector{T}, Vector{T}, Matrix{T}, Int, Int);
-                                     name="ger", outdir=dir)
+                loops = inspect_code(ger_group_rows,
+                                     (typeof(alg_ger), typeof(α), NTuple{G,T}, Vector{T},
+                                      Matrix{T}); name="ger", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "ger", dir)
             end
             # axpby! has its own default width.

@@ -87,3 +87,20 @@ before the imaginary product is added by FMA.
 @inline function raw_scale(α::Complex, x::V) where {V<:Vec}
     return fma(raw_imaginary(V, α), swap_components(x), V(real(α)) * x)
 end
+
+"""
+    scale_broadcasts(V, α)
+
+The vectors of `α` that [`raw_scale`](@ref) forms for a vector of type `V`:
+`V(α)` for a real `α`, and the real part and `raw_imaginary` for a complex
+one. `raw_scale(scale_broadcasts(V, α), x)` gives the result of
+`raw_scale(α, x)`. A loop that scales by several scalars forms their
+broadcasts once before the loop: with the scalars in a tuple, LLVM formed
+them again in every iteration.
+"""
+@inline scale_broadcasts(::Type{V}, α::Real) where {V<:Vec} = V(α)
+@inline scale_broadcasts(::Type{V}, α::Complex) where {V<:Vec} =
+    (V(real(α)), raw_imaginary(V, α))
+@inline raw_scale(b::V, x::V) where {V<:Vec} = b * x
+@inline raw_scale((re, im)::Tuple{V,V}, x::V) where {V<:Vec} =
+    fma(im, swap_components(x), re * x)

@@ -99,6 +99,41 @@ end
     @test bits_equal(IB.gerc!(1.5, x, y, copy(A)), IB.ger!(1.5, x, y, copy(A)))
 end
 
+@testitem "ger!: groups of columns" setup = [TestUtils, GerCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(84)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W, U = typeof(ger_algorithms(T)[2]).parameters
+        G = IB.ger_group(T)
+        # Every number of rows up to three times U W, and every number of
+        # columns up to three groups and the remainders after them.
+        for m in 0:(3U * W + 1), n in 0:(3G + 1), α in ger_scalars(T),
+            f in (IB.ger!, IB.gerc!)
+            x = randn(rng, T, m)
+            y = randn(rng, T, n)
+            A0 = randn(rng, T, m, n)
+            @test bits_equal(f(α, x, y, copy(A0)), f(α, x, y, copy(A0), IB.Reference()))
+        end
+        # Long columns that start one element after a multiple of 64 bytes:
+        # with a column stride of 1024 elements every column has the same
+        # offset and the group shares one head; with 1001 elements the
+        # offsets differ and each column takes its own head. A column stride
+        # of 4 KiB gives columns with the same low address bits.
+        y = randn(rng, T, 2G + 1)
+        α = ger_scalars(T)[2]
+        k = 4096 ÷ sizeof(T)
+        for (stride, rows) in ((1024, 2:1001), (1001, 2:1001), (k, 2:(k - 2)))
+            P = randn(rng, T, stride, 2G + 1)
+            Av = view(P, rows, :)
+            x = randn(rng, T, length(rows))
+            expected = IB.ger!(α, x, y, collect(Av), IB.Reference())
+            @test bits_equal(collect(IB.ger!(α, x, y, Av)), expected)
+        end
+    end
+end
+
 @testitem "ger!: errors and mixed element types" setup = [TestUtils] begin
     using Random
     const IB = InnerBLAS

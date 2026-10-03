@@ -1145,6 +1145,13 @@ triangular, symmetric and Hermitian operations in items 4--6 are proposed.
    explicit real operations of `scale` and `fma_axpy`. No output element
    depends on another, so vector width and column traversal do not change
    the bits. The `Vectorized` path applies these operations lane by lane.
+   On a unit-stride matrix it updates groups of `ger_group(T)` columns, 4
+   for a real and 2 for a complex type, then groups of half as many: each
+   vector of `x` is loaded once per group, and the broadcasts of the
+   group's elements of `y` are formed before the loop over rows. On a Xeon
+   W-2145 the groups took 0.4 to 0.7 of the time of one column per pass for
+   matrices of 8 to 64 rows and columns, for wide matrices of few rows and
+   for tall matrices from memory, with AVX-512 and AVX2 code.
 4. Proposed `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
    all transposes. Blocked: a diagonal block of size `nb` is handled by a small
    unblocked kernel and the off-diagonal part by `gemv!`. `nb` is a parameter.
