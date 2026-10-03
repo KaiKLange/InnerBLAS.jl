@@ -1,0 +1,100 @@
+# The 'T' and 'C' forms of the Vectorized `gemv!`: a dot per column.
+
+# The 'T' and 'C' forms: groups of U columns of the stored matrix, then
+# single columns. The stored matrix has m rows, the length of x, and n
+# columns, the length of y.
+@inline function gemv_t!(::Val{W}, ::Val{U}, lay::Layout, flag::OpFlag, α::Number, A, x,
+                         β::Number, y, m::Int, n::Int) where {W,U}
+    j = 1
+    while j + U - 1 <= n
+        gemv_t_group!(Val(W), Val(U), lay, flag, α, A, x, β, y, m, j)
+        j += U
+    end
+    while j <= n
+        gemv_t_group!(Val(W), Val(1), lay, flag, α, A, x, β, y, m, j)
+        j += 1
+    end
+    return nothing
+end
+
+# Columns j, ..., j + C - 1: the inner product of each with x by one vector
+# accumulator and a scalar tail, as `vdot` with U = 1, then the store.
+@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, flag::OpFlag, α::Real, A,
+                               x::VecLike{<:Real}, β::Real, y, m::Int, j::Int) where {W,C}
+    T = eltype(A)
+    V = Vec{W,T}
+    accs = ntuple(_ -> zero(V), Val(C))
+    i = 1
+    @inbounds begin
+        while i + W - 1 <= m
+            accs = gemv_t_step(accs, lay, A, vget(lay, V, x, i), i, j)
+            i += W
+        end
+        sums = map(hsum, accs)
+        tails = ntuple(_ -> zero(T), Val(C))
+        while i <= m
+            tails = gemv_t_tail(tails, A, x[i], i, j)
+            i += 1
+        end
+        for c in 1:C
+            s = sums[c] + tails[c]
+            t = iszero(β) ? -zero(T) : scale(β, y[j + c - 1])
+            y[j + c - 1] = fma_axpy(α, s, t)
+        end
+    end
+    return nothing
+end
+@inline function gemv_t_step(accs::NTuple{C,V}, lay::Layout, A, xv::V, i::Int,
+                             j::Int) where {C,V<:Vec}
+    return ntuple(@inline(c -> fma(aget(lay, V, A, i, j + c - 1), xv, accs[c])), Val(C))
+end
+@inline function gemv_t_tail(tails::NTuple{C,T}, A, xi::T, i::Int, j::Int) where {C,T}
+    return ntuple(@inline(c -> fma(@inbounds(A[i, j + c - 1]), xi, tails[c])), Val(C))
+end
+@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, flag::OpFlag, α::Number, A,
+                               x::VecLike{<:Complex}, β::Number, y, m::Int,
+                               j::Int) where {W,C}
+    T = eltype(A)
+    V = Vec{W,real(T)}
+    conj_a = Val(flag isa ConjTrans)
+    res = ntuple(_ -> zero(V), Val(C))
+    ims = ntuple(_ -> zero(V), Val(C))
+    i = 1
+    @inbounds begin
+        while i + W - 1 <= m
+            xr, xi = sget(lay, V, x, i)
+            res, ims = gemv_t_step(conj_a, res, ims, lay, A, xr, xi, i, j)
+            i += W
+        end
+        sums = complex_sums(res, ims)
+        tails = ntuple(_ -> zero(T), Val(C))
+        while i <= m
+            tails = gemv_t_tail(flag, tails, A, x[i], i, j)
+            i += 1
+        end
+        for c in 1:C
+            s = sums[c] + tails[c]
+            t = iszero(β) ? -zero(T) : scale(β, y[j + c - 1])
+            y[j + c - 1] = fma_axpy(α, s, t)
+        end
+    end
+    return nothing
+end
+# The lane sums of the accumulators as complex numbers. A function of its
+# own: a closure over the accumulators, which the loop reassigns, would box
+# them.
+@inline complex_sums(res::Tuple{V,Vararg{V}}, ims::Tuple{V,Vararg{V}}) where {V<:Vec} =
+    ntuple(@inline(c -> complex(hsum(res[c]), hsum(ims[c]))), Val(length(res)))
+@inline function gemv_t_step(conj_a::Val, res::NTuple{C,V}, ims::NTuple{C,V}, lay::Layout,
+                             A, xr::V, xi::V, i::Int, j::Int) where {C,V<:Vec}
+    pairs = ntuple(@inline(c -> begin
+                               ar, ai = asget(lay, V, A, i, j + c - 1)
+                               split_fma(conj_a, res[c], ims[c], ar, ai, xr, xi)
+                           end), Val(C))
+    return (map(first, pairs), map(last, pairs))
+end
+@inline function gemv_t_tail(flag::OpFlag, tails::NTuple{C,T}, A, xi::T, i::Int,
+                             j::Int) where {C,T}
+    return ntuple(@inline(c -> fma_dot(tails[c], op_conj(flag, @inbounds(A[i, j + c - 1])),
+                                       xi)), Val(C))
+end
