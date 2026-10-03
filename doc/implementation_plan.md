@@ -78,11 +78,13 @@ exist; the other kernels and the later stages have not begun.
   backends of section 2. The manifest is committed, so that a record identifies
   every dependency version. Benchmark-only dependencies stay out of the
   package's `Project.toml`.
-- `bench/common.jl`: code shared by the scripts: the check that the process
-  runs with valid measurement settings (rule 4 and the floating-point
-  environment of section 3.1), the header and file format of records (section
-  1.5), argument parsing and the cache sizes that the operating system
-  reports.
+- `bench/common.jl` includes the code shared by the scripts: `records.jl`
+  (the check that the process runs with valid measurement settings, rule 4
+  and the floating-point environment of section 3.1, and the header and file
+  format of records, section 1.5), `cli.jl` (argument parsing),
+  `machine.jl` (the caches, CPU list and power mode that the operating
+  system reports) and `barrier.jl` (the barrier that releases concurrent
+  callers together).
 - `bench/harness.jl` includes the parts of the harness: `model.jl` (the level
   that holds a case, its roofline time and class, and the flags of its
   accuracy check), `backends.jl` (the backend adapters of section 2.1, with the
