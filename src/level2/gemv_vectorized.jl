@@ -106,6 +106,42 @@ default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
     return nothing
 end
 
+# `Streaming{W,U}(min_bytes)` runs the kernel of `Vectorized{W,U}` and takes
+# the column form from `min_bytes` of matrix, whatever the number of
+# columns. The bits are the same. The body repeats the method above: a
+# shared helper, or the thresholds as arguments, changed the code of the
+# method above and cost 1 to 2 ns per short call.
+@noinline function gemv_kernel!(alg::Streaming{W,U}, lay::Layout, flag::OpFlag, α::Number,
+                                A::AbstractMatrix{T}, x::AbstractVector, β::Number,
+                                y::AbstractVector, m::Int, n::Int,
+                                ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
+    check_vectorized(:gemv!, A, x, y)
+    check_vectorized_length(:gemv!, m)
+    check_vectorized_length(:gemv!, n)
+    GC.@preserve A x y ws begin
+        a = matrix_address(lay, A)
+        if flag isa NoTrans
+            columns = lay isa UnitStride && m * n * sizeof(T) >= alg.min_bytes
+            if columns && iszero(β)
+                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
+                                m, n)
+            elseif columns && ws !== nothing
+                acc = workspace_address(T, ws)
+                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
+                                address(lay, y))
+            else
+                gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
+                        n)
+            end
+        else
+            # The stored matrix has n rows, the length of x, and m columns.
+            gemv_t!(Val(W), Val(U), lay, flag, α, a, address(lay, x), β, address(lay, y),
+                    n, m)
+        end
+    end
+    return nothing
+end
+
 """
     ColumnAddress(A)
 
@@ -542,6 +578,13 @@ end
     end
     return (yr, yi)
 end
+
+rounding_depth(f::typeof(gemv!), alg::Streaming, ::Type{T}, m::Integer,
+               k::Integer) where {T<:Number} =
+    rounding_depth(f, loop_algorithm(alg), T, m, k)
+underflow_weight(f::typeof(gemv!), alg::Streaming, ::Type{T}, α::Number, m::Integer,
+                 k::Integer) where {T<:Number} =
+    underflow_weight(f, loop_algorithm(alg), T, α, m, k)
 
 function rounding_depth(f::typeof(gemv!), ::Vectorized{W,U}, ::Type{T}, m::Integer,
                         k::Integer) where {W,U,T<:Number}

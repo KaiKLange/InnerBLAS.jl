@@ -29,10 +29,12 @@ end
 @testitem "gemv! rejects unsupported algorithms before quick paths" begin
     using LinearAlgebra
     const IB = InnerBLAS
+    struct OtherAlgorithm <: IB.Algorithm end
     for (m, n, α) in ((0, 2, 1.0), (2, 0, 1.0), (2, 2, 0.0), (2, 2, 1.0))
         A, x, y = ones(m, n), ones(n), ones(m)
-        # Streaming is for copy! and fill!; Vectorized needs one BLAS type.
-        for (alg, B) in ((IB.Streaming{8,2}(0), A), (IB.Vectorized{8,4}(), Float32.(A)))
+        # An unknown algorithm; Vectorized and Streaming need one BLAS type.
+        for (alg, B) in ((OtherAlgorithm(), A), (IB.Vectorized{8,4}(), Float32.(A)),
+                         (IB.Streaming{8,4}(0), Float32.(A)))
             @test_throws ArgumentError IB.gemv!('N', α, B, x, 1.0, y, alg)
             @test_throws ArgumentError IB.gemv!(α, transpose(B), y, 1.0, x, alg)
             @test y == ones(m)

@@ -43,7 +43,14 @@ passes a workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a
 before anything is written. A call without a workspace reads the matrix in
 blocks at every size, which for a matrix beyond the caches, or beyond the
 share of the last-level cache that concurrent callers leave it, runs at
-about half the bandwidth of the streamed columns. The matrix needs
+about half the bandwidth of the streamed columns. [`Streaming{W,U}`](@ref
+Streaming)`(min_bytes)` runs the same kernel and streams the columns of
+every matrix of `min_bytes` and more, whatever its number of columns, with
+`β == 0` or a workspace: a caller whose many small matrices come from
+memory, where the blocks lost 12 to 14% on a Xeon W-2145, passes
+`Streaming{W,U}(0)`; a kernel cannot tell a matrix in cache from one in
+memory, and in cache the blocks are the faster form for matrices below
+`GEMV_COLUMNS_BYTES`. The matrix needs
 contiguous columns for vector loads;
 a strided or generic matrix is read one element at a time into the same
 vectors, with the same bits.
@@ -76,7 +83,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
                        alg::Algorithm)
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
-    check_algorithm(:gemv!, alg, A, x, y)
+    check_algorithm(:gemv!, loop_algorithm(alg), A, x, y)
     T = compute_type(A, x, y)
     check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
@@ -96,7 +103,8 @@ end
 
 The number of bytes of workspace that `gemv!` with the algorithm `alg` can
 use for `op(A)` of size `m × n` in the compute type `T`: for
-[`Vectorized`](@ref) a vector of `m` elements of `T` at a 64-byte boundary,
+[`Vectorized`](@ref) and [`Streaming`](@ref) a vector of `m` elements of `T`
+at a 64-byte boundary,
 `m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
@@ -105,7 +113,7 @@ raises an `ArgumentError`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
-    alg isa Vectorized || return 0
+    loop_algorithm(alg) isa Vectorized || return 0
     m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
     return Int(m) * sizeof(T) + 63
 end

@@ -78,25 +78,33 @@ const MAX_ITERATION_LANES = 256
 """
     Streaming{W,U}(min_bytes) <: Algorithm
 
-The loop of [`Vectorized{W,U}`](@ref Vectorized) for the kernels that write
-their output without reading it, `copy!` and `fill!`, with non-temporal stores
-when every array of the call is unit-stride (the output of `fill!`, both arrays
-of `copy!`) and the arrays hold at least `min_bytes` bytes together: `2n`
-elements for `copy!` and `n` for `fill!`. A copy from a strided or generic input
-uses ordinary stores at any size. A non-temporal store writes a vector to memory
-without first reading its cache line into the caches. A copy larger than the
-caches then moves two bytes of memory traffic per byte of output instead of
-three, and a fill one instead of two, and the output is not left in the caches,
-so a caller that reads it next reads it from memory.
+The loop of [`Vectorized{W,U}`](@ref Vectorized) with the memory traffic of
+a call chosen by its size, `min_bytes`, which must be nonnegative and changes
+only the speed; the results are those of `Vectorized{W,U}`, bit for bit.
 
-The results are those of `Vectorized{W,U}`, bit for bit; `min_bytes`, which
-must be nonnegative, changes only the speed. The non-temporal stores start at
-the first element whose address is a multiple of the vector size, `W` elements
-(`stream_head`). The elements before it, the last fewer than `W` elements, and
-an output whose elements cannot reach such an address are stored as by
-`Vectorized`. The kernel ends with a store fence, so that other threads that
-synchronize with the caller see the output as after ordinary stores. Other
-kernels raise an `ArgumentError` for this algorithm.
+For the kernels that write their output without reading it, `copy!` and
+`fill!`, non-temporal stores when every array of the call is unit-stride (the
+output of `fill!`, both arrays of `copy!`) and the arrays hold at least
+`min_bytes` bytes together: `2n` elements for `copy!` and `n` for `fill!`. A
+copy from a strided or generic input uses ordinary stores at any size. A
+non-temporal store writes a vector to memory without first reading its cache
+line into the caches. A copy larger than the caches then moves two bytes of
+memory traffic per byte of output instead of three, and a fill one instead of
+two, and the output is not left in the caches, so a caller that reads it next
+reads it from memory. The non-temporal stores start at the first element
+whose address is a multiple of the vector size, `W` elements (`stream_head`).
+The elements before it, the last fewer than `W` elements, and an output whose
+elements cannot reach such an address are stored as by `Vectorized`. The
+kernel ends with a store fence, so that other threads that synchronize with
+the caller see the output as after ordinary stores.
+
+For `gemv!` with `op(A) = A`, the column form, which streams the columns of
+the matrix and keeps the accumulators in `y` or in a workspace, for every
+matrix of `min_bytes` and more, whatever its number of columns, where
+`Vectorized` takes it from `GEMV_COLUMNS_BYTES` and `GEMV_COLUMNS_MIN`
+columns: `Streaming{W,U}(0)` streams every matrix, the choice for a caller
+whose matrices come from memory. Other kernels raise an `ArgumentError` for
+this algorithm.
 """
 struct Streaming{W,U} <: Algorithm
     min_bytes::Int
@@ -114,10 +122,11 @@ end
     loop_algorithm(alg) -> Algorithm
 
 The algorithm whose loop `alg` runs, and whose requirements it has:
-`Vectorized{W,U}()` for `Streaming{W,U}`, and `alg` itself otherwise.
+`Vectorized{W,U}()` for `Streaming{W,U}`, and `alg` itself otherwise. Inlined,
+so that it costs nothing in an entry point.
 """
-loop_algorithm(::Streaming{W,U}) where {W,U} = Vectorized{W,U}()
-loop_algorithm(alg::Algorithm) = alg
+@inline loop_algorithm(::Streaming{W,U}) where {W,U} = Vectorized{W,U}()
+@inline loop_algorithm(alg::Algorithm) = alg
 
 """
     DEFAULT_STREAMING_BYTES = 16 * 2^20

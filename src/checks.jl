@@ -182,16 +182,18 @@ end
     scale_output!(alg, y::AbstractVector, β, n)
 
 The quick path of a product whose other term vanishes: set `y = β*y` for `y`
-of length `n`, by the `fill_kernel!` and `scal_kernel!` of `alg`. With
+of length `n`, by the `fill_kernel!` and `scal_kernel!` of the loop of
+`alg` (`loop_algorithm`). With
 `β == 0` the elements are set to zero without being read, so NaN or
 uninitialized values in `y` do not propagate; with `β == 1`, `y` is not
 written. `β` is the converted scalar of the entry point.
 """
 function scale_output!(alg::Algorithm, y::AbstractVector, β::Number, n::Int)
+    loop = loop_algorithm(alg)
     if iszero(β)
-        fill_kernel!(alg, layout(y), zero(eltype(y)), y, n)
+        fill_kernel!(loop, layout(y), zero(eltype(y)), y, n)
     elseif !isone(β)
-        scal_kernel!(alg, layout(y), β, y, n)
+        scal_kernel!(loop, layout(y), β, y, n)
     end
     return nothing
 end

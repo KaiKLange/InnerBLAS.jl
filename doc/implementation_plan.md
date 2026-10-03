@@ -1153,6 +1153,12 @@ reference from stage 0.
    and with eight concurrent callers from 8 MB; the accumulators are `y`
    with `β == 0` and otherwise a workspace of `gemv_workspace_size` bytes,
    which the caller passes, so a caller in threaded code passes one.
+   `Streaming{W,U}(min_bytes)` streams the columns of every matrix of
+   `min_bytes` and more, whatever its number of columns, for the caller whose
+   matrices come from memory, which no rule of the kernel can tell from
+   matrices in cache: on a Xeon W-2145 a loop over thousands of matrices of
+   up to 256 rows per thread lost 12 to 14% to the libraries in blocks and
+   matched them with the columns streamed.
 2. `gemv!` with transpose or conjugate transpose, in dot form: a group of
    columns is processed together, each column with its own accumulators, and `x`
    is loaded once per group. The number of accumulators per column times the
