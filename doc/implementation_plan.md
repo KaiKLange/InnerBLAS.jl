@@ -1149,9 +1149,12 @@ triangular, symmetric and Hermitian operations in items 4--6 are proposed.
    for a real and 2 for a complex type, then groups of half as many: each
    vector of `x` is loaded once per group, and the broadcasts of the
    group's elements of `y` are formed before the loop over rows. On a Xeon
-   W-2145 the groups took 0.4 to 0.7 of the time of one column per pass for
-   matrices of 8 to 64 rows and columns, for wide matrices of few rows and
-   for tall matrices from memory, with AVX-512 and AVX2 code.
+   W-2145 the groups take about half the time of one column per pass for
+   matrices of 8 to 64 rows and columns, 0.2 to 1 for wide matrices of few
+   rows and 0.6 to 0.85 for tall matrices from memory, with AVX-512 and AVX2
+   code; Float64 matrices of up to 7 rows and columns take up to 1.3 times
+   as long, and some matrices held in L2 up to 1.1 times
+   (`doc/measurements/ger_groups_skylake-avx512_20261003`).
 4. Proposed `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
    all transposes. Blocked: a diagonal block of size `nb` is handled by a small
    unblocked kernel and the off-diagonal part by `gemv!`. `nb` is a parameter.

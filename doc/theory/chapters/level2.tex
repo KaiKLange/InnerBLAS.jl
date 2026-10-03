@@ -137,17 +137,17 @@ dot product (\cref{sec:level1-reductions}) plus the store step
 
 \section{Rank-one updates}
 
-\code{ger!} computes $A \leftarrow A + \alpha xy^\T$, column by column. For
-each element the current kernel first rounds $x_i y_j$ and then adds
+\code{ger!} computes $A \leftarrow A + \alpha xy^\T$. For each element the
+kernel first rounds $x_i y_j$ and then adds
 $\alpha(x_i y_j)$ to $a_{ij}$ with an FMA. Its real arithmetic therefore has
 depth two, rather than the depth one of an FMA applied to a precomputed
 $\alpha y_j$. The order is fixed for each element, so vector width and
 column traversal do not change the bits. The kernel reads and writes $A$,
-giving $2mn$ elements of matrix traffic. Updating a group of columns
-together loads each vector of $x$ once for the group instead of once per
-column, and spreads the setup of the loop over rows across the group. The complex variants use $y^\T$
-(\code{geru!}) or $y^\Hm$ (\code{gerc!}); their products and updates use
-explicit real FMAs.
+giving $2mn$ elements of matrix traffic. The kernel updates groups of
+columns together: it loads each vector of $x$ once for the group instead of
+once per column, and spreads the setup of the loop over rows across the
+group. The complex variants use $y^\T$ (\code{geru!}) or $y^\Hm$
+(\code{gerc!}); their products and updates use explicit real FMAs.
 
 \section{Triangular kernels}
 \label{sec:triangular}

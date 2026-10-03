@@ -15,19 +15,19 @@
 # loop over rows (`scale_broadcasts`), and loads a vector of every column
 # before it stores any: with a column stride that is a multiple of 4 KiB, a
 # load of the next column after the store of the previous one at the same
-# address bits cost 8-11% on a Xeon W-2145. One column per pass reloads `x`
-# for every column and pays the setup of its loop per column; on that
-# machine the groups took 0.4-0.7 of its time for Float64 matrices of 32 × 32
-# and 64 × 64, for 8 × 16384 and for 262144 × 8 from memory, with AVX-512 and
-# AVX2 code. Matrices of 256 KB to 1 MB with columns of 8 to 16 KB, which
-# fit in L2, took 1.07-1.09 of the time with AVX-512 code; groups of two
-# columns kept those near 1 but lost a third of the other gains. Complex
-# groups take two columns: with four, their broadcasts
-# exceed the register budget, and the loop spilled with AVX2 code. Columns
-# shorter than a vector take only the narrower steps, without broadcasts.
-# Float64 matrices of 3 to 7 rows and columns took 1.1-1.4 of the time of
-# one column per pass, whose loop LLVM specialized for each number of rows;
-# the other small shapes and types took 0.25-0.9 of it.
+# address bits was slower. One column per pass reloads `x` for every column
+# and pays the setup of its loop per column. On a Xeon W-2145
+# (`doc/measurements/ger_groups_skylake-avx512_20261003`), the groups take
+# about half its time for matrices of 8 to 64 rows and columns, 0.2-1 for
+# wide matrices of few rows and 0.6-0.85 for tall matrices from memory, with
+# AVX-512 and AVX2 code. Matrices of 256 KB to 1 MB with columns of 8 to 16
+# KB, held in L2, take up to 1.1 times as long, and Float64 matrices of up to
+# 7 rows and columns up to 1.3 times, against a loop over single columns
+# that LLVM specialized for each number of rows. In prototypes, groups of
+# two real columns kept the L2 matrices near 1 but lost much of the other
+# gains. Complex groups take two columns: with four, their broadcasts exceed
+# the register budget, and the loop spilled with AVX2 code. Columns shorter
+# than a vector take only the narrower steps, without broadcasts.
 #
 # A column of at least `ALIGN_HEAD_BYTES` whose first element is not at a
 # multiple of 64 bytes stores a head of elements first (`align_head`), as the
@@ -81,9 +81,9 @@ ger_group(::Type{<:Complex}) = 2
 # left to the loop over single columns: all of them for other layouts, and
 # for long columns that need heads of different lengths, since the columns
 # of a group share the head of the first. The remaining columns also go
-# through groups: in the loop over single columns after the groups, a short
-# column took 2 ns instead of 0.5 for 2-7 rows of Float64 on a Xeon W-2145,
-# because LLVM no longer moved the choice of its steps out of the loop.
+# through groups: in the loop over single columns after the groups, LLVM no
+# longer moved the choice of a short column's steps out of the loop, and a
+# column of 2-7 rows of Float64 took several times as long on a Xeon W-2145.
 @inline ger_groups!(::Vectorized, ::Layout, conj_y::Val, α, x, y, a, m::Int, n::Int) = 1
 @inline function ger_groups!(alg::Vectorized, lay::UnitStride, conj_y::Val, α::Number,
                              x::Contiguous, y::AbstractVector, a::ColumnAddress{T}, m::Int,
