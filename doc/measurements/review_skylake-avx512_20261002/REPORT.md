@@ -361,3 +361,93 @@ column form streams `y` once per 4 columns, half the traffic of `A`
 (`tall_forms.jl`: 262144 × 8 at 22.9 GB/s in blocks and 16.5 in columns,
 262144 × 32 at 11.5 and 13.7). `GEMV_COLUMNS_MIN = 32` columns now gates the
 column form. The record precedes that change and the `ger!` kernel.
+
+## Mixed-size loops across threads (2026-10-03)
+
+The user asked for a loop over many sizes per thread with the workspace
+allocated outside the loop, on many threads, against OpenBLAS and MKL. Each
+thread runs its own loop of `gemv!` with `op(A) = A` on its own matrices,
+both `β`, one workspace per thread of the largest size; the slowest thread,
+best of 5 rounds, every thread released by a barrier. Every result on every
+thread equals the reference bits, and each thread's loop allocates nothing
+(measured one thread at a time, because the allocation counter is
+process-wide).
+
+`mixed_threads.jl`, 200 matrices of 1 to 2500 rows and 1 to 2500 columns per
+thread, about 1 GB per thread:
+
+| threads | InnerBLAS | OpenBLAS | MKL |
+|---|---|---|---|
+| 1 | 68.1 ms | 70.4 | 66.0 |
+| 2 | 71.8 | 73.5 | 69.3 |
+| 4 | 79.5 | 81.3 | 78.2 |
+| 8 | 119.2 | 120.6 | 115.2 |
+| 16 | 251.0 | 256.2 | 251.1 |
+
+`mixed_small.jl`, 4000 matrices of 1 to 256 rows and 1 to 256 columns per
+thread, about 260 MB per thread, from memory; and the same with
+`Streaming{8,4}(0)`, every matrix in the column form
+(`mixed_small_stream.jl`):
+
+| threads | InnerBLAS | Streaming(0) | OpenBLAS | MKL |
+|---|---|---|---|---|
+| 1 | 23.8 ms | 21.3 | 21.0 | 20.5 |
+| 2 | 25.7 | 23.0 | 23.2 | 21.9 |
+| 4 | 28.6 | 26.2 | 25.7 | 24.2 |
+| 8 | 38.3 | 35.7 | 35.9 | 35.6 |
+| 16 | 77.6 | 73.7 | 73.1 | 72.0 |
+
+`mixed_cache.jl`, 40 of those matrices per thread, about 2.6 MB, the loop
+repeated 100 times, in cache:
+
+| threads | InnerBLAS | Streaming(0) | OpenBLAS | MKL |
+|---|---|---|---|---|
+| 1 | 11.9 ms | 11.5 | 11.8 | 11.6 |
+| 2 | 12.2 | 11.8 | 12.1 | 11.9 |
+| 4 | 13.7 | 14.9 | 13.2 | 12.7 |
+| 8 | 20.6 | 20.1 | 20.2 | 19.2 |
+| 16 | 61.6 | 54.7 | 59.1 | 58.6 |
+
+`shapes_cache.jl`, single shapes of that mix in cache, one call at a time,
+ns per call:
+
+| | 200×1 | 200×3 | 200×8 | 37×37 | 128×64 | 256×256 | 9×256 | 256×16 |
+|---|---|---|---|---|---|---|---|---|
+| InnerBLAS | 43 | 51 | 68 | 116 | 421 | 3796 | 571 | 149 |
+| OpenBLAS | 107 | 144 | 152 | 214 | 668 | 4773 | 696 | 358 |
+| MKL | 68 | 80 | 123 | 155 | 535 | 3255 | 463 | 258 |
+
+From memory the blocks lose 12 to 14% on these sizes and the column form
+recovers it: the blocks read each matrix in pieces at the column stride,
+and whole columns suit the prefetcher when the data comes from memory. In
+cache the two forms are equal within the noise, and per call InnerBLAS is
+ahead of OpenBLAS at every shape and of MKL except at 256 columns, where
+MKL's `'N'` kernel is 15 to 25% faster. A kernel cannot tell a matrix in
+cache from one in memory; the caller can, so `Streaming{W,U}(min_bytes)`
+for `gemv!` takes the column form from `min_bytes` of matrix with any
+number of columns, and `Streaming{W,U}(0)` is the choice for a loop whose
+matrices come from memory.
+
+`narrow.jl`, cycles per column of the `'N'` form on matrices of few rows in
+L1 and L2, at 3.7 GHz:
+
+| rows × columns | InnerBLAS | OpenBLAS | MKL |
+|---|---|---|---|
+| 1 × 256 | 4.00 | 2.19 | 6.15 |
+| 4 × 256 | 4.01 | 5.39 | 6.42 |
+| 8 × 256 | 4.09 | 5.93 | 6.61 |
+| 9 × 256 | 8.09 | 9.77 | 6.36 |
+| 16 × 256 | 4.24 | 7.77 | 6.95 |
+| 8 × 4096 | 4.02 | 4.70 | 5.77 |
+| 9 × 4096 | 8.53 | 8.97 | 6.16 |
+| 32 × 4096 | 16.87 | 21.33 | 18.30 |
+
+With `m` rows up to `W` the blocks run one `fma` chain over the columns, 4
+cycles per column, the latency of the `fma`; MKL's time per column is flat
+at about 6 cycles from 1 to 16 rows, so its loop is not bound by that
+chain, and OpenBLAS runs 1 row as a dot with several accumulators. With `m`
+between `W` and `2 W` the blocks run the vector of `W` rows and then the
+remainder rows as a second pass over the columns, 8 cycles per column, which
+is where MKL is ahead (9 × 256 above: 571 against 463 ns). A pass that
+carries the remainder vector beside the main vector would give the same bits
+at 4 cycles per column; it is not implemented.
