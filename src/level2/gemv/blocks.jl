@@ -22,10 +22,10 @@ end
 
 # A full vector and a partial vector share one pass over the columns. Masked
 # loads keep the final column in bounds, and only valid output lanes are stored.
-# The real form is inlined: as a call, it changed the register allocation of
+# The real form is inlined: as a call, it changes the register allocation of
 # the kernel, and with AVX-512 code for znver4 and znver5 the main loop of the
-# Float64 blocks reloaded the column stride from the stack. The complex form
-# stays a call: inlined, its loop keeps 3 stack accesses with AVX2 code.
+# Float64 blocks then reloads the column stride from the stack. The complex
+# form is a call: inlined, its loop has 3 stack accesses with AVX2 code.
 @inline function gemv_n_partial_pair!(::Val{W}, α::Real, A,
                                       x::VecLike{<:Real}, β::Real, y,
                                       tail::Int, n::Int) where {W}
