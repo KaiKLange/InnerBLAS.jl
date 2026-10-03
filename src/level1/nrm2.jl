@@ -19,10 +19,17 @@ infinite entry gives `Inf`.
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes or with element types that are not concrete. `alg`
 defaults to [`default_algorithm(nrm2, x)`](@ref default_algorithm).
+[`Nrm2Sequential{W,U}`](@ref Nrm2Sequential) uses the same arithmetic as
+`Vectorized{W,U}` with a different load schedule; pass it explicitly when
+measurements of the caller's input and machine favor it.
 """
 function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     check_arrays(:nrm2, x)
-    check_algorithm(:nrm2, alg, x)
+    if alg isa Nrm2Sequential
+        check_vectorized(:nrm2, x)
+    else
+        check_algorithm(:nrm2, alg, x)
+    end
     n = vector_length(x)
     n == 0 && return zero(nrm2_result_type(x))
     return nrm2_kernel(alg, layout(x), x, n)

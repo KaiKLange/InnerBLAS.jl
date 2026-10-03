@@ -87,7 +87,10 @@ vectors of `W` elements and processes `U` vectors in each main-loop step;
 for a reduction, `U` is also its accumulator count. Different values of
 `W` or `U` can change the last bits of a reduction. `Streaming{W,U}(min_bytes)`
 uses the same arithmetic as `Vectorized` but selects a memory access path
-according to the size threshold. The default algorithm depends on element
+according to the size threshold. `Nrm2Sequential{W,U}()` computes `nrm2`
+with the same accumulators and arithmetic as `Vectorized{W,U}()`, loading and
+updating one vector of a medium group at a time. A caller can pass it when a
+measurement favors that schedule. The default algorithm depends on element
 types, never on the host CPU.
 
 ## Requirements

@@ -309,6 +309,34 @@ end
     @test concurrent_results_match(_ -> IB.nrm2(x), () -> nothing, (x,))
 end
 
+@testitem "nrm2: sequential vector groups" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(802)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
+        ordinary = IB.Vectorized{W,U}()
+        sequential = IB.Nrm2Sequential{W,U}()
+        @test IB.rounding_depth(IB.nrm2, sequential, T, 3W * U) ==
+              IB.rounding_depth(IB.nrm2, ordinary, T, 3W * U)
+        for n in 0:(3W * U + 1)
+            x = randn(rng, T, n)
+            for v in (x, view([x; x], 1:2:(2n)))
+                @test bits_equal(IB.nrm2(v, sequential), IB.nrm2(v, ordinary))
+            end
+        end
+        R = real(T)
+        tsml, tbig = IB.nrm2_constants(R)
+        for value in (zero(T), T(tsml / 2), T(tbig * 2), T(Inf), T(NaN))
+            x = fill(value, 16W * U + 1)
+            @test isequal(IB.nrm2(x, sequential), IB.nrm2(x, ordinary))
+        end
+        @test isempty(allocations(IB.nrm2, Vector{T}, typeof(sequential)))
+    end
+    @test_throws ArgumentError IB.asum([1.0], IB.Nrm2Sequential{8,2}())
+end
+
 @testitem "nrm2: constants and depth" begin
     const IB = InnerBLAS
     @test IB.nrm2_constants(Float16) == Float16.((2.0^-7, 2.0^6, 2.0^12, 2.0^-13))

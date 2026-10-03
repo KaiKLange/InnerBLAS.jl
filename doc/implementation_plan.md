@@ -1046,13 +1046,16 @@ checks and calibration of sections 1 and 2.
 6. `rot!` and `rotg`, the plane rotations, with `rotg` also from Anderson 2017.
    QR and eigenvalue routines use these operations.
 
-The optimized kernels share one algorithm type, `Vectorized{W,U}`, with the
+The optimized kernels primarily use `Vectorized{W,U}`, with the
 vector width `W` and the vectors per main-loop iteration `U` as type parameters;
 for a reduction `U` is the number of vector accumulators. `copy!` and `fill!`
 default to `Streaming{W,U}(DEFAULT_STREAMING_BYTES)`, the same loop with
 non-temporal stores from the first aligned element when all their arrays are
-unit-stride and hold at least 16 MiB together; it gives the same bits, and
-every other kernel rejects it. A kernel reads with
+unit-stride and hold at least 16 MiB together; it gives the same bits.
+`gemv!` also accepts `Streaming` to set its column-streaming size threshold.
+`nrm2` accepts `Nrm2Sequential{W,U}`, which updates each vector in a medium
+group before loading the next and preserves the arithmetic result. Other
+kernels reject these specialized algorithms. A kernel reads with
 vector loads the unit-stride arrays whose components are aligned. A reduction
 reads other strided and generic arrays one element at a time into the same
 vectors, and an elementwise kernel processes them one element per step, so every

@@ -66,6 +66,24 @@ struct Vectorized{W,U} <: Algorithm
     end
 end
 
+"""
+    Nrm2Sequential{W,U}() <: Algorithm
+
+Compute `nrm2` with the same vector width, accumulators, and floating-point
+operations as `Vectorized{W,U}()`, but load and update each vector in a group
+before loading the next. The result is bitwise identical to `Vectorized{W,U}()`
+for finite inputs. This schedule can reduce register pressure on machines
+where the default group of loads is slower. It is an explicit choice because
+the faster schedule depends on the processor. Other kernels do not accept it.
+The parameter limits are those of `Vectorized{W,U}`.
+"""
+struct Nrm2Sequential{W,U} <: Algorithm
+    function Nrm2Sequential{W,U}() where {W,U}
+        Vectorized{W,U}()
+        return new{W,U}()
+    end
+end
+
 const MAX_VECTOR_LANES = 64
 const MAX_UNROLL = 16
 const MAX_ITERATION_LANES = 256

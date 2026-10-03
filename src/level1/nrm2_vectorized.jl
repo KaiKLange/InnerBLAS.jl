@@ -95,8 +95,15 @@
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
 
-function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
-                     n::Int) where {W,U,T}
+@inline nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+                    n::Int) where {W,U,T} =
+    nrm2_simd_kernel(Val(false), Val(W), Val(U), lay, x, n)
+@inline nrm2_kernel(::Nrm2Sequential{W,U}, lay::Layout, x::AbstractVector{T},
+                    n::Int) where {W,U,T} =
+    nrm2_simd_kernel(Val(true), Val(W), Val(U), lay, x, n)
+
+function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout,
+                          x::AbstractVector{T}, n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
     # Fewer than W elements take the narrower vectors of `nrm2_short` here,
@@ -109,11 +116,11 @@ function nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     if lay isa NonUnitStride
         GC.@preserve x begin
             short && return @inbounds nrm2_short(Val(W), Val(U), lay, Strided(x), n)
-            return vnrm2(Val(W), Val(U), lay, Strided(x), n)
+            return vnrm2(Val(W), Val(U), lay, Strided(x), n, serial)
         end
     end
     short && return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
-    return vnrm2(Val(W), Val(U), lay, x, n)
+    return vnrm2(Val(W), Val(U), lay, x, n, serial)
 end
 
 """
@@ -173,7 +180,8 @@ end
     return (i - one(I)) + B * step
 end
 
-function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
+function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
+               ::Val{S}=Val(false)) where {W,U,T,S}
     # One real element: its absolute value, exact.
     T <: Real && n == 1 && return @inbounds abs(x[1])
     R = real(T)
@@ -205,12 +213,12 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,
                 ms0 = ms
                 i0 = i
                 if zeros
-                    ms, hi, small, i = nrm2_medium_group(Val(true), Val(W), ms, lay, x, i,
-                                                         stop, V(tsml))
+                    ms, hi, small, i = nrm2_group(Val(S), Val(true), Val(W), ms, lay, x,
+                                                  i, stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(small == zero(small))
                 else
-                    ms, hi, lo, i = nrm2_medium_group(Val(false), Val(W), ms, lay, x, i,
-                                                      stop, V(tsml))
+                    ms, hi, lo, i = nrm2_group(Val(S), Val(false), Val(W), ms, lay, x,
+                                               i, stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
                     if all(hi <= V(tbig)) && !medium
                         # A small component or a zero.
@@ -341,6 +349,43 @@ end
     return (ms, hi, lo, i)
 end
 
+@inline nrm2_group(::Val{false}, args...) = nrm2_medium_group(args...)
+@inline nrm2_group(::Val{true}, args...) = nrm2_sequential_group(args...)
+
+@inline function nrm2_sequential_group(nonzero::Val, ::Val{W},
+                                       ms::Tuple{V,Vararg{V}}, lay::Layout, x,
+                                       i::Int, stop::Int, tsml::V) where {W,V<:Vec}
+    U = length(ms)
+    hi = zero(V)
+    lo = low_start(nonzero, V)
+    while i + U * W - 1 <= stop
+        ms, hi, lo = nrm2_sequential_medium(nonzero, Val(W), ms, hi, lo, lay, x, i,
+                                             tsml)
+        i += U * W
+    end
+    return (ms, hi, lo, i)
+end
+
+# The accumulator for each vector has the same sequence of additions as the
+# default group. Only the order of loads and updates between vectors changes.
+@generated function nrm2_sequential_medium(nonzero::Val, ::Val{W},
+                                           ms::NTuple{U,V}, hi::V, lo::V,
+                                           lay::Layout, x, i::Int,
+                                           tsml::V) where {W,U,V<:Vec}
+    steps = Expr(:block)
+    for u in 1:U
+        push!(steps.args, :(v = abs(rget(lay, Val(W), x, i + $(u - 1) * W))))
+        push!(steps.args, :(ms = Base.setindex(ms, fma(v, v, ms[$u]), $u)))
+        push!(steps.args, :(hi = select(>, hi, v)))
+        push!(steps.args, :(lo = low_update(nonzero, lo, (v,), tsml)))
+    end
+    push!(steps.args, :(return (ms, hi, lo)))
+    return quote
+        $(Expr(:meta, :inline))
+        $steps
+    end
+end
+
 # The squares of the vectors at i, i + W, ..., added to medium accumulators
 # 1, 2, ... as for vectors of medium lanes, the lane-wise largest `hi` of their
 # absolute values, and `lo`: every lane is medium if `hi <= t_big` and `lo`,
@@ -465,4 +510,12 @@ function rounding_depth(::typeof(nrm2), ::Vectorized{W,U}, ::Type{T},
 end
 
 underflow_weight(f::typeof(nrm2), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, n)
+
+rounding_depth(f::typeof(nrm2), ::Nrm2Sequential{W,U}, ::Type{T},
+               n::Integer) where {W,U,T<:Number} =
+    rounding_depth(f, Vectorized{W,U}(), T, n)
+
+underflow_weight(f::typeof(nrm2), ::Nrm2Sequential, ::Type{T},
+                 n::Integer) where {T<:Number} =
     underflow_weight(f, Reference(), T, n)

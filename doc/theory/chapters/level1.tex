@@ -416,6 +416,9 @@ medium sum, and the result is NaN in both cases. The moves are checked
 once per block of vectors, with a lane threshold
 $h_L = 2^{e_{\max} - c}$, $2^c \ge 2UL$ for $U$ vectors of $L$ lanes, so that
 the sum of the $UL$ lanes of an accumulator kind stays below $h$. A move also scales the selected accumulator or zero.
+The \code{Nrm2Sequential} schedule loads and updates one vector of each medium
+group at a time. It leaves the additions to each accumulator in the same order
+and is an explicit option when that schedule measures faster on a host.
 A compiler may evaluate a rare branch for every lane and select the result, and
 scaling an unselected small $a_{\mathrm{med}}$ by $s_{\mathrm{big}}^2$ would
 give a subnormal product, which x86 processors handle in microcode at a cost

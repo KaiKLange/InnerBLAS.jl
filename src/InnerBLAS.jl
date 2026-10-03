@@ -31,7 +31,7 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
-public Algorithm, Reference, Vectorized, Streaming, DEFAULT_STREAMING_BYTES
+public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
