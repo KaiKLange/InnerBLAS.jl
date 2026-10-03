@@ -611,6 +611,13 @@ end
         end
         return nothing
     end
+    # One column of ger! per pass, the form of long columns whose offsets
+    # differ, on the addresses of its arrays.
+    function ger_column(alg, α, t::T, x::Vector{T}, A::Matrix{T}) where {T}
+        GC.@preserve x A IB.ger_column!(alg, IB.UnitStride(), α, t, IB.Contiguous(x),
+                                        IB.Contiguous(A), size(A, 1))
+        return nothing
+    end
     # The main loops of the defaults on unit-stride vectors: vector FMAs, no
     # scalar arithmetic, and no register spills. The main loop is the
     # innermost loop with the most instructions of the kind `key`. A failure
@@ -724,10 +731,13 @@ end
                                      name="gemv_columns", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemv_columns", dir)
             end
-            # ger!: the loop over the rows of a group of columns, through a
-            # caller that makes the addresses, as the kernel does. In the
-            # kernel, the loop over groups of columns shorter than a vector
-            # has more FMAs with 512-bit vectors than the loop over rows.
+            # ger!: the loop over the rows of a group of columns and the loop
+            # down one column, each through a caller that makes the addresses,
+            # as the kernel does. In the kernel, the loop over groups of
+            # columns shorter than a vector has more FMAs with 512-bit vectors
+            # than the loop over rows. That loop is not checked: it runs the
+            # narrower steps of each group, the last one scalar, and with
+            # 512-bit vectors it reloads column addresses from the stack.
             alg_ger = IB.default_algorithm(IB.ger!, zeros(T, 1), zeros(T, 1),
                                            zeros(T, 1, 1))
             G = IB.ger_group(T)
@@ -736,6 +746,10 @@ end
                                      (typeof(alg_ger), typeof(α), NTuple{G,T}, Vector{T},
                                       Matrix{T}); name="ger", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "ger", dir)
+                loops = inspect_code(ger_column,
+                                     (typeof(alg_ger), typeof(α), T, Vector{T}, Matrix{T});
+                                     name="ger_column", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "ger_column", dir)
             end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))

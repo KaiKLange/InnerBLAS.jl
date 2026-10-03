@@ -116,18 +116,25 @@ end
             A0 = randn(rng, T, m, n)
             @test bits_equal(f(α, x, y, copy(A0)), f(α, x, y, copy(A0), IB.Reference()))
         end
-        # Long columns that start one element after a multiple of 64 bytes:
-        # with a column stride of 1024 elements every column has the same
-        # offset and the group shares one head; with 1001 elements the
-        # offsets differ and each column takes its own head. A column stride
-        # of 4 KiB gives columns with the same low address bits.
+        # Long columns, of ALIGN_HEAD_BYTES and more, that start one element
+        # after a multiple of 64 bytes, so that the vectors take a head. With
+        # a column stride of 2k elements, 8 KiB, every column has the same
+        # offset and the same low address bits, and the group shares one
+        # head; with k + 128 ÷ sizeof(T) elements, a multiple of 64 bytes but
+        # not of 4 KiB, the group shares one head too; with k + 5 elements
+        # the offsets differ, and each column takes its own head in one
+        # column per pass.
+        alg = ger_algorithms(T)[2]
+        k = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
+        m = k + 3
+        x = randn(rng, T, m)
         y = randn(rng, T, 2G + 1)
         α = ger_scalars(T)[2]
-        k = 4096 ÷ sizeof(T)
-        for (stride, rows) in ((1024, 2:1001), (1001, 2:1001), (k, 2:(k - 2)))
+        for stride in (2k, k + 128 ÷ sizeof(T), k + 5)
             P = randn(rng, T, stride, 2G + 1)
-            Av = view(P, rows, :)
-            x = randn(rng, T, length(rows))
+            Av = view(P, 2:(m + 1), :)
+            @test GC.@preserve(P, IB.align_head(alg, IB.UnitStride(),
+                                                IB.Contiguous(view(Av, :, 1)), m)) > 0
             expected = IB.ger!(α, x, y, collect(Av), IB.Reference())
             @test bits_equal(collect(IB.ger!(α, x, y, Av)), expected)
         end
