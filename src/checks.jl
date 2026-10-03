@@ -197,3 +197,37 @@ function scale_output!(alg::Algorithm, y::AbstractVector, β::Number, n::Int)
     end
     return nothing
 end
+
+"""
+    check_vectorized_length(kernel::Symbol, n::Int)
+
+Raise an `ArgumentError` for a length `n` above `typemax(Int) ÷ 2`. The
+vectorized loops compare `i + U W - 1` with `n`; below this length these sums
+cannot overflow. `nrm2` bounds its block span before multiplying the number
+of iterations by the step size.
+No array in memory comes near it; a lazy generic vector can.
+"""
+function check_vectorized_length(kernel::Symbol, n::Int)
+    n <= typemax(Int) ÷ 2 && return nothing
+    throw_vectorized_length(kernel, n)
+end
+
+@noinline throw_vectorized_length(kernel::Symbol, n::Int) =
+    throw(ArgumentError("$kernel: Vectorized supports lengths up to " *
+                        "$(typemax(Int) ÷ 2), got $n"))
+
+"""
+    check_vectorized(kernel::Symbol, arrays...)
+
+Raise an `ArgumentError` unless all arrays have the same element type among
+the four BLAS types, as `Vectorized` requires. A union of these types, such as
+`Union{Float32,Float64}`, is not one of them.
+"""
+function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
+    T = eltype(first(arrays))
+    (T <: BlasFloat && isconcretetype(T) && all(a -> eltype(a) === T, arrays)) &&
+        return nothing
+    throw(ArgumentError("$kernel: Vectorized needs arrays of one element type among " *
+                        "Float32, Float64, ComplexF32 and ComplexF64, got " *
+                        join(map(a -> string(eltype(a)), arrays), ", ")))
+end
