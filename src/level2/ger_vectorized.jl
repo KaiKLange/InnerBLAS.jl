@@ -94,8 +94,8 @@ end
 @inline ger_group_sizes!(::Vectorized, ::Val{0}, conj_y::Val, α::Number, x::Contiguous,
                          y::AbstractVector, a::ColumnAddress, m::Int, j::Int, n::Int) = j
 @inline function ger_group_sizes!(alg::Vectorized, ::Val{G}, conj_y::Val, α::Number,
-                                  x::Contiguous, y::AbstractVector, a::ColumnAddress, m::Int,
-                                  j::Int, n::Int) where {G}
+                                  x::Contiguous, y::AbstractVector, a::ColumnAddress,
+                                  m::Int, j::Int, n::Int) where {G}
     while j + G - 1 <= n
         ger_group!(alg, Val(G), conj_y, α, x, y, a, j, m)
         j += G
@@ -123,9 +123,9 @@ end
 
 # The m >= W rows of the columns `cols`, with the elements `ts` of `y`: the
 # head, the vectors, and the tail.
-@inline function ger_group_rows!(alg::Vectorized{W,U}, α::Number, ts::NTuple{G,T},
-                                 x::Contiguous, cols::NTuple{G,Contiguous{T}},
-                                 m::Int) where {W,U,G,T}
+@inline function ger_group_rows!(alg::Vectorized{W,U}, α::Number, ts::Tuple{T,Vararg{T}},
+                                 x::Contiguous, cols::Tuple{Vararg{Contiguous{T}}},
+                                 m::Int) where {W,U,T}
     narrow = @inline((v, i) -> ger_group_step!(v, α, ts, x, cols, i))
     bs = map(t -> scale_broadcasts(raw_type(Val(W), T), t), ts)
     h = align_head(alg, UnitStride(), cols[1], m)
