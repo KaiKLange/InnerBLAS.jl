@@ -167,7 +167,7 @@ end
     @test_throws ArgumentError IB.iamax(e, alg)
     @test_throws ArgumentError IB.nrm2(e, alg)
     @test_throws ArgumentError IB.rot!(e, e, 1.0, 0.0, alg)
-    @test_throws ArgumentError IB.gemv!('N', 1.0, zeros(0, 0), e, 0.0, e, alg)
+    @test_throws ArgumentError IB.ger!(1.0, e, e, zeros(0, 0), alg)
 end
 
 @testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
