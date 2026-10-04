@@ -123,7 +123,8 @@ end
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
                                  !(n in (:default_algorithm, :rounding_depth,
                                          :underflow_weight, :gemv_workspace_size,
-                                         :gemm_workspace_size)),
+                                         :gemm_workspace_size, :gemm_profile,
+                                         :measure_gemm_profile)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     for kernel in KERNELS, T in (Float32, ComplexF64)

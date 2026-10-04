@@ -1,0 +1,210 @@
+# Tuned parameters of `gemm!` (implementation plan, section 3.10): a table of
+# register tiles keyed by a register file that the caller names, and a chooser
+# that times the tiles of the table on the host. Both run outside the kernels,
+# once, and return algorithms that the caller passes to `gemm!` as it passes
+# any other algorithm. Nothing here is read by a kernel or kept in the process.
+#
+# Every profile gives the same bits. A tile changes the speed only, and so do
+# `mc` and `nc`; the one parameter that changes the bits of `Packed`, `kc`, is
+# `PROFILE_KC` in every profile. So `gemm!` with the unpacked algorithm of any
+# profile gives the bits of the reference kernel, and with the packed
+# algorithm of any profile the bits of the reference kernel applied to blocks
+# of `PROFILE_KC` steps, on every machine.
+#
+# The tiles of the table are those measured fastest on one machine of each
+# register file (records in `doc/measurements`):
+# - `:avx2`, 16 registers of 32 bytes: the budget tiles, measured with AVX2
+#   code on a Xeon W-2145 (`gemm_tile_skylake-avx512_20261004`,
+#   `gemm_complex_tile_skylake-avx512_20261004`).
+# - `:avx512`, 32 registers of 64 bytes: the tiles of 24 accumulators, the
+#   real one in `gemm_packed_skylake-avx512_20261004` and the complex one in
+#   `gemm_complex_packed_skylake-avx512_20261004`.
+# - `:neon`, 32 registers of 16 bytes: the tiles that an exploratory sweep of
+#   `Packed` on an Apple M1 found fastest for Float64 and ComplexF64 at 512;
+#   the sweep is not in the repository. Float32 and ComplexF32 take tiles of
+#   the same vector bytes.
+# Block sizes were measured on the Xeon only: `mc` within 3% from 96 to 384
+# rows, the packed block of `op(A)` of about `PACKED_A_BYTES`.
+
+"""
+    GEMM_TILES
+
+The register tiles of the profiles of `gemm!`, for each register file and for
+real and complex element types, in order of preference: tuples
+`(vector bytes, R, NR, KU)`, where `vector bytes` is the size of a vector of
+elements for a real type and of a vector of real or imaginary parts for a
+complex type, so that `W = vector bytes ÷ sizeof(real(T))`. The first tile of
+each entry is the tile of [`gemm_profile`](@ref); [`measure_gemm_profile`](@ref)
+times all of them.
+
+- `:avx2`, 16 registers of 32 bytes (x86-64 with AVX2 and without AVX-512);
+- `:avx512`, 32 registers of 64 bytes (x86-64 with AVX-512);
+- `:neon`, 32 registers of 16 bytes (AArch64 with NEON, such as Apple M1).
+"""
+const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
+                          complex=((32, 1, 6, 1), (32, 1, 4, 1))),
+                    avx512=(real=((64, 4, 6, 2), (64, 3, 8, 1), (64, 2, 12, 1)),
+                            complex=((64, 2, 6, 1), (64, 1, 12, 1), (64, 1, 8, 1))),
+                    neon=(real=((64, 1, 6, 1),), complex=((32, 2, 4, 1),)))
+
+"""
+    PROFILE_KC = 256
+
+The steps of the inner dimension per block of the packed algorithm of every
+profile of `gemm!`. `kc` changes the bits of `Packed`, so it is the same in
+every profile, and two profiles give the same bits.
+"""
+const PROFILE_KC = 256
+
+# The bytes of the packed block of op(A) that sets `mc`: on the Xeon W-2145,
+# with `kc = 256`, `mc` from 96 to 384 rows of Float64 ran within 3%.
+const PACKED_A_BYTES = 384 * 1024
+
+# The columns of the packed block of op(B): the workspace grows with them.
+const PROFILE_NC = 2048
+
+"""
+    GemmProfile(register_file, unpacked, packed)
+
+Parameters of `gemm!` for one element type: `unpacked`, an algorithm without
+workspace, and `packed`, an algorithm with a workspace of
+[`gemm_workspace_size`](@ref) bytes, which the caller passes to `gemm!`.
+`register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
+`:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
+bits ([`PROFILE_KC`](@ref)).
+"""
+struct GemmProfile{U<:Algorithm,P<:Algorithm}
+    register_file::Symbol
+    unpacked::U
+    packed::P
+end
+
+"""
+    gemm_profile(T, register_file::Symbol) -> GemmProfile
+
+The profile of `gemm!` for element type `T` from the table [`GEMM_TILES`](@ref):
+its first tile for `register_file`, as [`Unpacked`](@ref) and as
+[`Packed`](@ref) with `kc = PROFILE_KC`. The caller names the register file of
+the code that will run, which can be narrower than the host's: a Julia image
+built for AVX2 runs AVX2 code on an AVX-512 machine. Nothing here reads the
+host. For an element type other than the four BLAS types, both algorithms are
+[`Reference`](@ref). An unknown register file raises an `ArgumentError`.
+
+The first call of `gemm!` with a profile's algorithm compiles it, unless it is
+the default: the package image holds the default algorithms only.
+"""
+function gemm_profile(::Type{T}, register_file::Symbol) where {T}
+    entry = gemm_tiles(register_file)
+    T <: BlasFloat || return GemmProfile(register_file, Reference(), Reference())
+    tile = first(T <: Complex ? entry.complex : entry.real)
+    return GemmProfile(register_file, profile_algorithms(T, tile)...)
+end
+
+function gemm_tiles(register_file::Symbol)
+    register_file in keys(GEMM_TILES) || throw_register_file(register_file)
+    return GEMM_TILES[register_file]
+end
+
+@noinline throw_register_file(register_file) =
+    throw(ArgumentError("unknown register file :$register_file; known: " *
+                        join((":$k" for k in keys(GEMM_TILES)), ", ")))
+
+# `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T.
+function profile_algorithms(::Type{T}, (bytes, R, NR, KU)) where {T}
+    W = bytes ÷ sizeof(real(T))
+    MR = R * W
+    mc = MR * max(1, PACKED_A_BYTES ÷ (PROFILE_KC * sizeof(T) * MR))
+    return (Unpacked{W,R,NR,KU}(), Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
+end
+
+"""
+    measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7)
+        -> (profile, seconds)
+
+Time every tile of [`GEMM_TILES`](@ref) for the given register files on this
+host, and return the profile of the fastest, with `register_file = :measured`,
+and the time per multiply-add of each tile, its time per call divided by its
+`R W × NR` elements and `PROFILE_KC` steps, as a vector of `tile => seconds`
+pairs in the order of the table. A tile is timed alone, on packed panels of
+`PROFILE_KC` steps that stay in the cache, as the packed algorithm runs it;
+each time is the least of `rounds` rounds, in which the tiles take turns, so
+that a change of clock speed during the measurement affects them alike.
+
+The choice measures the code that runs, whatever the host reports. It can
+differ between runs when two tiles are about as fast; the bits do not depend
+on it. The first call compiles every tile, a few seconds in all; the timing
+itself takes a few milliseconds per tile. For an element type other than the
+four BLAS types, the profile of `Reference` is returned without timing.
+"""
+function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
+                              rounds::Integer=7) where {T}
+    rounds >= 1 || throw(ArgumentError("measure_gemm_profile: rounds must be positive"))
+    T <: BlasFloat || return (GemmProfile(:measured, Reference(), Reference()),
+                              Pair{Algorithm,Float64}[])
+    tiles = unique([t for k in register_files
+                    for t in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real)])
+    cases = [TileCase(T, t) for t in tiles]
+    best = fill(Inf, length(cases))
+    for r in 1:rounds, j in eachindex(cases)
+        i = mod1(j + r, length(cases))
+        best[i] = min(best[i], tile_seconds(cases[i]))
+    end
+    fastest = argmin(best)
+    profile = GemmProfile(:measured, profile_algorithms(T, tiles[fastest])...)
+    seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
+                                      for (t, s) in zip(tiles, best)]
+    return (profile, seconds)
+end
+
+# A tile on its own panels: `A` packed as the packed driver packs it, by
+# columns of elements or, for a complex type, of separate parts; `B` by rows;
+# `α = 1` and `β = 0`, so that repeated calls keep `C` bounded. `reps` calls
+# take about `TIMING_SECONDS`.
+mutable struct TileCase{T,F,K<:RegisterTile}
+    tile::K
+    a::Vector{F}
+    b::Vector{T}
+    c::Vector{T}
+    reps::Int
+end
+
+const TIMING_SECONDS = 2e-4
+
+function TileCase(::Type{T}, (bytes, R, NR, KU)) where {T}
+    F = real(T)
+    W = bytes ÷ sizeof(F)
+    MR = R * W
+    parts = T <: Complex ? 2 : 1
+    # Values in [0.5, 1), the same on every run.
+    a = [F(0.5 + 0.5 * ((7i) % 97) / 97) for i in 1:(parts * MR * PROFILE_KC)]
+    b = [T(0.5 + 0.5 * ((5i) % 89) / 89) for i in 1:(NR * PROFILE_KC)]
+    case = TileCase(RegisterTile{W,R,NR,KU}(), a, b, zeros(T, MR * NR), 1)
+    run_tile(case)
+    once = run_tile(case)
+    case.reps = clamp(ceil(Int, TIMING_SECONDS / max(once, 1e-9)), 1, 10^6)
+    return case
+end
+
+# The seconds per multiply-add of the tile.
+tile_seconds(case::TileCase{T,F,RegisterTile{W,R,NR,KU}}) where {T,F,W,R,NR,KU} =
+    run_tile(case) / (R * W * NR * PROFILE_KC)
+
+# The seconds per call of `case.reps` calls of the tile.
+@noinline function run_tile(case::TileCase{T,F,RegisterTile{W,R,NR,KU}}) where {T,F,W,R,
+                                                                                NR,KU}
+    MR = R * W
+    form = TileProduct{false,false,false}()
+    α, β = tile_scalar(T, one(F)), tile_scalar(T, zero(F))
+    GC.@preserve case begin
+        a = T <: Complex ? SplitPanel{F}(pointer(case.a), MR) :
+            ColumnPanel{T}(pointer(case.a), MR)
+        b = RowPanel{T}(pointer(case.b), NR)
+        c = ColumnPanel{T}(pointer(case.c), MR)
+        t0 = time_ns()
+        for _ in 1:(case.reps)
+            gemm_tile!(case.tile, form, PROFILE_KC, α, a, b, β, c)
+        end
+        t1 = time_ns()
+    end
+    return (t1 - t0) * 1e-9 / case.reps
+end

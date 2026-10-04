@@ -1,0 +1,87 @@
+# Tests of the profiles of `gemm!`: the table of tiles by register file, the
+# chooser that times them, and that every profile gives the same bits, those
+# of the reference kernel unpacked and those of the reference kernel on blocks
+# of `PROFILE_KC` steps packed.
+
+@testitem "gemm profiles: table" begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
+        p = IB.gemm_profile(T, file)
+        @test p.register_file === file
+        tiles = T <: Complex ? IB.GEMM_TILES[file].complex : IB.GEMM_TILES[file].real
+        bytes, R, NR, KU = first(tiles)
+        W = bytes ÷ sizeof(real(T))
+        @test p.unpacked === IB.Unpacked{W,R,NR,KU}()
+        @test p.packed isa IB.Packed{W,R,NR,KU}
+        @test p.packed.kc == IB.PROFILE_KC
+        # mc is a whole number of micro-panels.
+        @test p.packed.mc % (R * W) == 0
+    end
+    # Every tile of the table is a valid tile for every type.
+    for file in keys(IB.GEMM_TILES), T in (Float32, Float64, ComplexF32, ComplexF64)
+        tiles = T <: Complex ? IB.GEMM_TILES[file].complex : IB.GEMM_TILES[file].real
+        for (bytes, R, NR, KU) in tiles
+            @test IB.RegisterTile{bytes ÷ sizeof(real(T)),R,NR,KU}() isa IB.RegisterTile
+        end
+    end
+    # Other element types take the reference kernel.
+    p = IB.gemm_profile(BigFloat, :avx2)
+    @test p.unpacked === IB.Reference() && p.packed === IB.Reference()
+    @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
+end
+
+@testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(120)
+    # An inner dimension of two blocks of PROFILE_KC steps, sizes that leave
+    # partial tiles, and a pair of flags with transposition and conjugation.
+    m, n, k = 37, 29, IB.PROFILE_KC + 45
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (ta, tb) in (('N', 'N'), ('C', 'T'))
+        A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
+        B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
+        C0 = randn(rng, T, m, n)
+        α, β = T(0.7), real(T)(-0.4)
+        reference = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
+        # The reference kernel on blocks of PROFILE_KC steps.
+        Ab = ta == 'N' ? A[:, 1:IB.PROFILE_KC] : A[1:IB.PROFILE_KC, :]
+        Bb = tb == 'N' ? B[1:IB.PROFILE_KC, :] : B[:, 1:IB.PROFILE_KC]
+        At = ta == 'N' ? A[:, (IB.PROFILE_KC + 1):k] : A[(IB.PROFILE_KC + 1):k, :]
+        Bt = tb == 'N' ? B[(IB.PROFILE_KC + 1):k, :] : B[:, (IB.PROFILE_KC + 1):k]
+        blocked = IB.gemm!(ta, tb, α, Ab, Bb, β, copy(C0), IB.Reference())
+        IB.gemm!(ta, tb, α, At, Bt, one(real(T)), blocked, IB.Reference())
+        for file in keys(IB.GEMM_TILES)
+            p = IB.gemm_profile(T, file)
+            @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), p.unpacked), reference)
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, p.packed))
+            @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, p.packed), blocked)
+        end
+    end
+end
+
+@testitem "gemm profiles: measured" begin
+    const IB = InnerBLAS
+    for (T, files) in ((Float64, (:avx2, :neon)), (ComplexF32, (:neon,)))
+        p, seconds = IB.measure_gemm_profile(T; register_files=files, rounds=2)
+        @test p.register_file === :measured
+        # One time per distinct tile of the register files, in the order of
+        # the table, and the profile of the fastest.
+        tiles = unique([t for f in files
+                        for t in (T <: Complex ? IB.GEMM_TILES[f].complex :
+                                  IB.GEMM_TILES[f].real)])
+        @test length(seconds) == length(tiles)
+        @test all(s -> 0 < s < Inf, last.(seconds))
+        @test p.unpacked === first(seconds[argmin(last.(seconds))])
+        @test p.packed.kc == IB.PROFILE_KC
+        (bytes, R, NR, KU) = tiles[argmin(last.(seconds))]
+        @test p.packed isa IB.Packed{bytes ÷ sizeof(real(T)),R,NR,KU}
+    end
+    # A single candidate is the choice.
+    p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:neon,), rounds=1)
+    @test p.unpacked === IB.gemm_profile(ComplexF32, :neon).unpacked
+    p, seconds = IB.measure_gemm_profile(BigFloat)
+    @test p.unpacked === IB.Reference() && isempty(seconds)
+    @test_throws ArgumentError IB.measure_gemm_profile(Float64; rounds=0)
+    @test_throws ArgumentError IB.measure_gemm_profile(Float64; register_files=(:sse2,))
+end

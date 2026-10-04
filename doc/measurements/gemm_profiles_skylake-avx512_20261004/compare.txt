@@ -1,0 +1,24 @@
+Float64 first call of the unpacked profile algorithm: 1450.0 ms, second 10.6 µs
+Float64 first call of the packed profile algorithm: 1200.0 ms, second 12.0 µs
+Float64 n = 16:  default 0.401 µs (20.4 GF/s)  profile unpacked 0.268 µs (30.5 GF/s)  default tile packed 0.473 µs (17.3 GF/s)  profile packed 0.457 µs (17.9 GF/s)
+Float64 n = 64:  default 13.5 µs (38.8 GF/s)  profile unpacked 6.25 µs (83.9 GF/s)  default tile packed 11.6 µs (45.1 GF/s)  profile packed 7.7 µs (68.1 GF/s)
+Float64 n = 256:  default 746.0 µs (45.0 GF/s)  profile unpacked 414.0 µs (81.1 GF/s)  default tile packed 561.0 µs (59.8 GF/s)  profile packed 401.0 µs (83.6 GF/s)
+Float64 n = 1024:  default 101.0 ms (21.2 GF/s)  profile unpacked 70.7 ms (30.4 GF/s)  default tile packed 33.2 ms (64.6 GF/s)  profile packed 24.1 ms (89.2 GF/s)
+Float32 first call of the unpacked profile algorithm: 1880.0 ms, second 10.3 µs
+Float32 first call of the packed profile algorithm: 815.0 ms, second 10.6 µs
+Float32 n = 16:  default 0.237 µs (34.5 GF/s)  profile unpacked 0.225 µs (36.4 GF/s)  default tile packed 0.333 µs (24.6 GF/s)  profile packed 0.416 µs (19.7 GF/s)
+Float32 n = 64:  default 6.15 µs (85.2 GF/s)  profile unpacked 2.94 µs (178.0 GF/s)  default tile packed 6.46 µs (81.2 GF/s)  profile packed 4.51 µs (116.0 GF/s)
+Float32 n = 256:  default 324.0 µs (103.0 GF/s)  profile unpacked 181.0 µs (185.0 GF/s)  default tile packed 270.0 µs (124.0 GF/s)  profile packed 192.0 µs (175.0 GF/s)
+Float32 n = 1024:  default 45.4 ms (47.3 GF/s)  profile unpacked 32.3 ms (66.6 GF/s)  default tile packed 15.7 ms (137.0 GF/s)  profile packed 11.4 ms (188.0 GF/s)
+ComplexF64 first call of the unpacked profile algorithm: 2690.0 ms, second 30.3 µs
+ComplexF64 first call of the packed profile algorithm: 1740.0 ms, second 32.8 µs
+ComplexF64 n = 16:  default 1.49 µs (22.0 GF/s)  profile unpacked 0.644 µs (50.8 GF/s)  default tile packed 1.62 µs (20.3 GF/s)  profile packed 0.808 µs (40.6 GF/s)
+ComplexF64 n = 64:  default 66.3 µs (31.6 GF/s)  profile unpacked 25.7 µs (81.5 GF/s)  default tile packed 56.0 µs (37.4 GF/s)  profile packed 26.5 µs (79.2 GF/s)
+ComplexF64 n = 256:  default 6.46 ms (20.8 GF/s)  profile unpacked 2.7 ms (49.7 GF/s)  default tile packed 3.25 ms (41.3 GF/s)  profile packed 1.47 ms (91.5 GF/s)
+ComplexF64 n = 1024:  default 1370.0 ms (6.28 GF/s)  profile unpacked 553.0 ms (15.5 GF/s)  default tile packed 203.0 ms (42.3 GF/s)  profile packed 93.5 ms (91.9 GF/s)
+ComplexF32 first call of the unpacked profile algorithm: 3080.0 ms, second 17.0 µs
+ComplexF32 first call of the packed profile algorithm: 1890.0 ms, second 21.0 µs
+ComplexF32 n = 16:  default 0.777 µs (42.2 GF/s)  profile unpacked 0.426 µs (76.9 GF/s)  default tile packed 0.919 µs (35.7 GF/s)  profile packed 0.81 µs (40.5 GF/s)
+ComplexF32 n = 64:  default 35.3 µs (59.5 GF/s)  profile unpacked 12.8 µs (164.0 GF/s)  default tile packed 28.2 µs (74.4 GF/s)  profile packed 14.3 µs (147.0 GF/s)
+ComplexF32 n = 256:  default 2.38 ms (56.3 GF/s)  profile unpacked 934.0 µs (144.0 GF/s)  default tile packed 1.56 ms (86.1 GF/s)  profile packed 728.0 µs (184.0 GF/s)
+ComplexF32 n = 1024:  default 349.0 ms (24.6 GF/s)  profile unpacked 156.0 ms (55.1 GF/s)  default tile packed 96.2 ms (89.3 GF/s)  profile packed 44.7 ms (192.0 GF/s)

@@ -1467,32 +1467,53 @@ measure alternatives with `bench/sweep_defaults.jl` and pass the selected
 must be included in a measurement record, because changing them can change a
 reduction's floating-point result.
 
-A future `gemm!` sweep would measure register tiles, then `kc`, `mc`, `nc` and
-the threshold between unpacked and packed drivers, keeping earlier choices
-fixed while each parameter is varied. It would repeat the sweep with one and
-several callers: concurrent calls divide shared cache capacity and bandwidth.
-The `bench/tune_gemm.jl` file reserves this command but currently raises an
-error: the sweep is not implemented. The algorithms it would tune, `Unpacked`
-and `Packed`, are present.
+Profiles of `gemm!` are present (`src/tuning.jl`). A `GemmProfile` holds an
+`Unpacked` and a `Packed` algorithm for one element type. A caller selects it
+once, outside the kernel, and passes its algorithms as ordinary arguments:
 
-A proposed profile would hold the parameters of each kernel for one named
-register-file class, element type and caller count. A caller would select the
-profile once, outside the kernel, then pass the chosen algorithm as an ordinary
-argument. Selection could use a table backed by measurement records or a
-setup-time sweep. A setup-time measurement may choose different parameters on
-different runs, so the selected values must be saved with any result that must
-be reproduced. Kernel code must not inspect the host or keep a process-wide
-profile. A multi-target Julia image can run a code variant narrower than the
-host's instruction set, and a host value captured while building the image
-need not describe a later machine.
+- `gemm_profile(T, register_file)` takes the tile from `GEMM_TILES`, a table
+  keyed by a register file that the caller names: `:avx2` (16 registers of 32
+  bytes), `:avx512` (32 of 64 bytes) and `:neon` (32 of 16 bytes). Each entry
+  lists the tiles measured fastest on one machine of that register file,
+  first the one the profile takes. The `:neon` tiles come from an exploratory
+  sweep on an Apple M1 that is not in the repository.
+- `measure_gemm_profile(T)` times every tile of the table on the host, each
+  alone on packed panels of `PROFILE_KC` steps in the cache, the tiles taking
+  turns over several rounds, and takes the one with the least time per
+  multiply-add. It measures the code that runs, which a register-file name
+  can only describe. On a Xeon W-2145 it took about 1 s per element type, most
+  of it compilation, and chose the `:avx512` tiles with AVX-512 code and the
+  `:avx2` tiles with AVX2 code.
 
-A profile API would have to accept every array type that a default call
-accepts, falling back to `Reference()` for element types without a SIMD path.
-Its finite set of type parameters would be precompiled for common `Vector` and
-`Matrix` calls; run-time block bounds would be fields of immutable parameters.
-The proposed acceptance test compares an explicitly tuned algorithm with the
-machine-independent default on the same case and calibration, and records the
-compilation and package-image cost of the additional specializations.
+The tile, `mc` and `nc` change only the speed, and every profile has the same
+`kc`, `PROFILE_KC = 256`, the one parameter that changes the bits of
+`Packed`. So every profile gives the same bits on every machine: those of the
+reference kernel unpacked, and those of the reference kernel on blocks of 256
+steps packed. A measured choice can differ between runs without changing
+results. `mc` makes the packed block of `op(A)` about 384 KiB and `nc` is 2048,
+values measured on the Xeon only. The package image holds the default
+algorithms only; the first call with a profile's algorithm compiles it.
+Kernel code does not inspect the host or keep a profile: a multi-target Julia
+image can run a code variant narrower than the host's instruction set, and a
+host value captured while building the image need not describe a later
+machine.
+
+Proposed: a sweep of `kc`, `mc`, `nc` and the threshold between the unpacked
+and packed drivers, keeping earlier choices fixed while each parameter is
+varied, with one and several callers, since concurrent calls divide shared
+cache capacity and bandwidth. A tuned `kc` would change the bits, so it
+would be stated in every record. The `bench/tune_gemm.jl` file reserves this
+command but currently raises an error. Profiles keyed by caller count are
+proposed with it.
+
+The algorithms of a profile accept every array that a default call accepts:
+other layouts run the loops of the reference kernel, and element types
+without a SIMD path take `Reference()`. They are not in the precompile
+workload, which would grow by the tiles of every register file (section
+3.2); the first call with each compiles it instead.
+`doc/measurements/gemm_profiles_skylake-avx512_20261004` compares the
+algorithms of the profiles with the machine-independent default on the same
+cases, and records the time of these first calls.
 
 ## 4. After `gemm`
 

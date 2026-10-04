@@ -103,6 +103,25 @@ workspace that the caller passes (`gemm_workspace_size`) for large matrices;
 its results depend on `kc`, the number of inner steps it adds to `C` at a
 time. The default algorithm depends on element types, never on the host CPU.
 
+The default tile of `gemm!` fits the 16 vector registers of AVX2. With
+AVX-512 code it reaches about two thirds of the speed of a larger tile for
+real types, and half for complex ones. A
+profile gives tuned algorithms of `gemm!`, which the caller selects once and
+passes to each call:
+
+```julia
+p = InnerBLAS.gemm_profile(Float64, :avx512)          # from the table of tiles
+p, seconds = InnerBLAS.measure_gemm_profile(Float64)  # or timed on this host
+InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, p.unpacked)
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2, p.packed))
+InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, ws, p.packed)
+```
+
+Every profile gives the same results on every machine: the tile changes only
+the speed, and the packed algorithm of every profile has the same `kc`. The
+register file names the code that runs, which can be narrower than the host
+supports; `measure_gemm_profile` times that code instead.
+
 ## Requirements
 
 InnerBLAS requires Julia 1.12 or later. From the repository root:
