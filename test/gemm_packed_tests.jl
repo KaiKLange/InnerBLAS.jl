@@ -59,6 +59,50 @@ end
     end
 end
 
+@testitem "gemm!: Packed vector packing equals packing by elements" setup = [
+    TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(114)
+    # A unit-stride matrix is packed by vectors and transposes of blocks of
+    # pack_lanes(T) steps, the same values as a generic matrix, packed one
+    # element at a time, for every remainder of the steps, of the rows and of
+    # the micro-panels copied together. Nothing after the whole micro-panels,
+    # the space that `gemm_workspace_size` provides, is written.
+    for T in (Float32, Float64)
+        PW = IB.pack_lanes(T)
+        P = randn(rng, T, 3PW + 60, 3PW + 60)
+        for (MR, NR) in ((PW, 6), (2PW, 4), (12, 5)),
+            X in (P, view(P, 2:(3PW + 58), 3:(3PW + 59)))
+            G = GenericMatrix(collect(X))
+            mrs = (0, 1, MR - 1, MR, MR + 1, 3MR + 1)
+            nrs = (0, 1, NR - 1, NR, NR + 1, (2IB.PACK_GROUP + 1) * NR + 1)
+            for fl in (IB.NoTrans(), IB.Trans()), kb in 0:(3PW + 1)
+                for mb in mrs
+                    mb + 2 <= size(X, fl isa IB.NoTrans ? 1 : 2) || continue
+                    len = cld(mb, MR) * MR * kb
+                    v, g = fill(T(NaN), len + 64), fill(T(NaN), len + 64)
+                    GC.@preserve X v g begin
+                        IB.pack_a!(Val(MR), fl, X, pointer(v), 2, 2, mb, kb)
+                        IB.pack_a!(Val(MR), fl, G, pointer(g), 2, 2, mb, kb)
+                    end
+                    @test isequal(v, g) && all(isnan, view(v, (len + 1):(len + 64)))
+                end
+                for nb in nrs
+                    nb + 2 <= size(X, fl isa IB.NoTrans ? 2 : 1) || continue
+                    len = cld(nb, NR) * NR * kb
+                    v, g = fill(T(NaN), len + 64), fill(T(NaN), len + 64)
+                    GC.@preserve X v g begin
+                        IB.pack_b!(Val(NR), fl, X, pointer(v), 2, 2, kb, nb)
+                        IB.pack_b!(Val(NR), fl, G, pointer(g), 2, 2, kb, nb)
+                    end
+                    @test isequal(v, g) && all(isnan, view(v, (len + 1):(len + 64)))
+                end
+            end
+        end
+    end
+end
+
 @testitem "gemm!: Packed accuracy, layouts and wrapper form" setup = [TestUtils,
                                                                        PackedCases] begin
     using LinearAlgebra, Random

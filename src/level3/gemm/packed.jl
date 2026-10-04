@@ -21,13 +21,19 @@
 # partial micro-panel with the tiles of its edges. The micro-panels are not
 # padded: the tiles of the edges read only the rows and columns that exist.
 #
-# Packing reads `op(A)` and `op(B)` by indexing, one element at a time, for
-# every pair of flags and every layout. Where the order of the stored matrix
-# and of the panel differ, `op(A)` is read across the columns of `A` and
-# written in the order of the panel, which took 0.7 of the time of the
-# opposite order on a Xeon W-2145, and `op(B)` is read down the columns of
-# `B`, as fast as the opposite order. Packing took 6% of the time of a
-# 1024 × 1024 product as stored, and 10% with both operands transposed.
+# Packing copies values only, so its order changes the speed and not the bits.
+# For an operand with unit-stride columns, the whole micro-panels are copied by
+# vectors: where the panel and the stored matrix have the same order, a part
+# of a column is one vector; where they differ, blocks of `pack_lanes(T)` steps
+# are loaded down that many columns of the stored matrix and transposed in
+# registers, because reading across its columns, one element per column,
+# misses the cache at every column. The micro-panels of a transposed `B` are
+# copied `PACK_GROUP` at a time from each column of `B`, so that each column
+# is read in a piece of several cache lines. Other layouts, the last partial
+# micro-panel and the steps after the last block are read by indexing, one
+# element at a time. On a Xeon W-2145, packing took 4.1% of the time of a
+# 1024 × 1024 product as stored and 5.4% with both operands transposed, against
+# 5.7% and 10% one element at a time.
 #
 # A complex type, or a `C` without unit-stride columns, runs the loops of the
 # reference kernel on the same blocks of `kc` steps, with the same bits.
@@ -121,18 +127,58 @@ end
 # micro-panel are not padded.
 function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
                  mb::Int, kb::Int) where {MR,T}
-    ir = 0
+    full = layout(A) isa UnitStride ? mb - mb % MR : 0
+    full > 0 && pack_a_vectors!(Val(MR), fa, A, a, ic, pc, full, kb)
+    ir = full
     while ir < mb
-        mr = min(MR, mb - ir)
+        pack_a_scalar!(Val(MR), fa, A, a + ir * kb * sizeof(T), ic + ir, pc,
+                       min(MR, mb - ir), 0, kb - 1)
+        ir += MR
+    end
+    return nothing
+end
+
+# Steps p0, ..., p1 of the rows row, ..., row + mr - 1 of op(A) into the
+# micro-panel at `base`, one element at a time.
+@inline function pack_a_scalar!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, base::Ptr{T},
+                                row::Int, pc::Int, mr::Int, p0::Int, p1::Int) where {MR,T}
+    if fa isa NoTrans
+        @inbounds for p in p0:p1, i in 0:(mr - 1)
+            unsafe_store!(base, A[row + i, pc + p], p * MR + i + 1)
+        end
+    else
+        @inbounds for p in p0:p1, i in 0:(mr - 1)
+            unsafe_store!(base, A[pc + p, row + i], p * MR + i + 1)
+        end
+    end
+    return nothing
+end
+
+# The `full` rows of whole micro-panels, from an `A` with unit-stride columns:
+# a column of a micro-panel is a part of a column of `A` (NoTrans) or of a row
+# of `A`, which is read in blocks of `PW` steps down `PW` columns of `A` and
+# transposed in registers.
+function pack_a_vectors!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int,
+                         pc::Int, full::Int, kb::Int) where {MR,T}
+    PW = pack_lanes(T)
+    s = stride(A, 2)
+    q = first_address(A)
+    kv = kb - kb % PW
+    ir = 0
+    while ir < full
         base = a + ir * kb * sizeof(T)
         if fa isa NoTrans
-            @inbounds for p in 0:(kb - 1), i in 0:(mr - 1)
-                unsafe_store!(base, A[ic + ir + i, pc + p], p * MR + i + 1)
+            src = q + ((ic + ir - 1) + (pc - 1) * s) * sizeof(T)
+            for p in 0:(kb - 1)
+                vstore(vload(Vec{MR,T}, src + p * s * sizeof(T)), base + p * MR * sizeof(T))
             end
         else
-            @inbounds for p in 0:(kb - 1), i in 0:(mr - 1)
-                unsafe_store!(base, A[pc + p, ic + ir + i], p * MR + i + 1)
+            src = q + ((pc - 1) + (ic + ir - 1) * s) * sizeof(T)
+            for p in 0:PW:(kv - 1)
+                transpose_columns!(Val(PW), Val(MR), src + p * sizeof(T), s,
+                                   base + p * MR * sizeof(T), MR)
             end
+            pack_a_scalar!(Val(MR), fa, A, base, ic + ir, pc, MR, kv, kb - 1)
         end
         ir += MR
     end
@@ -144,22 +190,139 @@ end
 # full micro-panel are not padded.
 function pack_b!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T}, pc::Int, jc::Int,
                  kb::Int, nb::Int) where {NR,T}
-    jr = 0
+    full = layout(B) isa UnitStride ? nb - nb % NR : 0
+    full > 0 && pack_b_vectors!(Val(NR), fb, B, b, pc, jc, kb, full)
+    jr = full
     while jr < nb
-        nr = min(NR, nb - jr)
-        base = b + jr * kb * sizeof(T)
-        if fb isa NoTrans
-            @inbounds for j in 0:(nr - 1), p in 0:(kb - 1)
-                unsafe_store!(base, B[pc + p, jc + jr + j], p * NR + j + 1)
-            end
-        else
-            @inbounds for p in 0:(kb - 1), j in 0:(nr - 1)
-                unsafe_store!(base, B[jc + jr + j, pc + p], p * NR + j + 1)
-            end
-        end
+        pack_b_scalar!(Val(NR), fb, B, b + jr * kb * sizeof(T), pc, jc + jr,
+                       min(NR, nb - jr), 0, kb - 1)
         jr += NR
     end
     return nothing
+end
+
+# Steps p0, ..., p1 of the columns col, ..., col + nr - 1 of op(B) into the
+# micro-panel at `base`, one element at a time.
+@inline function pack_b_scalar!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, base::Ptr{T},
+                                pc::Int, col::Int, nr::Int, p0::Int, p1::Int) where {NR,T}
+    if fb isa NoTrans
+        @inbounds for j in 0:(nr - 1), p in p0:p1
+            unsafe_store!(base, B[pc + p, col + j], p * NR + j + 1)
+        end
+    else
+        @inbounds for p in p0:p1, j in 0:(nr - 1)
+            unsafe_store!(base, B[col + j, pc + p], p * NR + j + 1)
+        end
+    end
+    return nothing
+end
+
+# The `full` columns of whole micro-panels, from a `B` with unit-stride
+# columns: a row of a micro-panel is a part of a column of `B` (Trans), copied
+# for `PACK_GROUP` micro-panels from each column of `B` in turn, or of a row of
+# `B`, which is read in blocks of `PW` steps down the columns of `B` and
+# transposed in registers.
+function pack_b_vectors!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T}, pc::Int,
+                         jc::Int, kb::Int, full::Int) where {NR,T}
+    PW = pack_lanes(T)
+    s = stride(B, 2)
+    q = first_address(B)
+    if fb isa NoTrans
+        kv = kb - kb % PW
+        jr = 0
+        while jr < full
+            base = b + jr * kb * sizeof(T)
+            src = q + ((pc - 1) + (jc + jr - 1) * s) * sizeof(T)
+            for p in 0:PW:(kv - 1)
+                transpose_columns!(Val(PW), Val(NR), src + p * sizeof(T), s,
+                                   base + p * NR * sizeof(T), NR)
+            end
+            pack_b_scalar!(Val(NR), fb, B, base, pc, jc + jr, NR, kv, kb - 1)
+            jr += NR
+        end
+    else
+        jr = 0
+        while jr < full
+            g = min(PACK_GROUP, (full - jr) ÷ NR)
+            src = q + ((jc + jr - 1) + (pc - 1) * s) * sizeof(T)
+            base = b + jr * kb * sizeof(T)
+            for p in 0:(kb - 1), h in 0:(g - 1)
+                v = vload(Vec{NR,T}, src + (p * s + h * NR) * sizeof(T))
+                vstore(v, base + (h * kb + p) * NR * sizeof(T))
+            end
+            jr += g * NR
+        end
+    end
+    return nothing
+end
+
+# The micro-panels of op(B) copied from each column of a transposed B in turn.
+const PACK_GROUP = 4
+
+# The lanes of the blocks that packing transposes: 64 bytes. The lanes change
+# the speed of packing only.
+pack_lanes(::Type{T}) where {T} = DEFAULT_VECTOR_BYTES ÷ sizeof(T)
+
+# Transpose the PW × N block whose column j is at `src + j s` into PW rows of
+# N elements, row q at `dst + q d` (strides in elements), in blocks of PW
+# columns: the rows of the last block, of N % PW columns, are stored under a
+# mask, so nothing after the N elements of a row is written.
+@inline function transpose_columns!(::Val{PW}, ::Val{N}, src::Ptr{T}, s::Int, dst::Ptr{T},
+                                    d::Int) where {PW,N,T}
+    c = 0
+    while c + PW <= N
+        transpose_block!(Val(PW), Val(PW), src + c * s * sizeof(T), s, dst + c * sizeof(T),
+                         d)
+        c += PW
+    end
+    N % PW == 0 || transpose_block!(Val(PW), Val(N % PW), src + c * s * sizeof(T), s,
+                                    dst + c * sizeof(T), d)
+    return nothing
+end
+
+@inline function transpose_block!(::Val{PW}, ::Val{NC}, src::Ptr{T}, s::Int, dst::Ptr{T},
+                                  d::Int) where {PW,NC,T}
+    V = Vec{PW,T}
+    cols = ntuple(j -> j <= NC ? vload(V, src + (j - 1) * s * sizeof(T)) : zero(V), Val(PW))
+    rows = transpose_square(Val(PW), cols)
+    mask = Vec{PW,Bool}(ntuple(l -> l <= NC, Val(PW)))
+    ntuple(Val(PW)) do r
+        NC == PW ? vstore(rows[r], dst + (r - 1) * d * sizeof(T)) :
+        vstore(rows[r], dst + (r - 1) * d * sizeof(T), mask)
+        return nothing
+    end
+    return nothing
+end
+
+# The transpose of the PW × PW matrix whose columns are `v`: log2(PW) stages,
+# each of which exchanges the off-diagonal h × h blocks of the 2h × 2h blocks
+# on the diagonal, for h = PW/2, ..., 1.
+@generated function transpose_square(::Val{PW}, v::Tuple) where {PW}
+    names = [:(v[$j]) for j in 1:PW]
+    body = Expr[]
+    h = PW ÷ 2
+    stage = 0
+    while h >= 1
+        stage += 1
+        next = Vector{Symbol}(undef, PW)
+        for j in 0:(PW - 1)
+            j & h == 0 || continue
+            lo = Tuple(l & h == 0 ? l : l - h + PW for l in 0:(PW - 1))
+            hi = Tuple(l & h == 0 ? l + h : l + PW for l in 0:(PW - 1))
+            next[j + 1] = Symbol(:t, stage, :_, j)
+            next[j + h + 1] = Symbol(:t, stage, :_, j + h)
+            a, b = names[j + 1], names[j + h + 1]
+            push!(body, :($(next[j + 1]) = shufflevector($a, $b, Val($lo))))
+            push!(body, :($(next[j + h + 1]) = shufflevector($a, $b, Val($hi))))
+        end
+        names = next
+        h ÷= 2
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(names...),)
+    end
 end
 
 # The loops of the reference kernel on blocks of kc steps: the first block
