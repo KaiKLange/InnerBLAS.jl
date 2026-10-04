@@ -1452,6 +1452,11 @@ from 512 to 4096 on the M1 with one caller, and at least equal to
 single-threaded OpenBLAS above size 256. With 2 and 4 callers, the aggregate
 throughput and the throughput per caller are recorded, beside OpenBLAS with the
 same callers. Accelerate's AMX rate is recorded beside these as a reference.
+On a Xeon W-2145, with the tile of 2 vectors of 64-byte parts by 6 columns
+and `(mc, kc, nc) = (96, 256, 2048)`, the complex product reached 0.71 to
+0.84 of the FMA peak from 128 to 1024 for every pair of flags, 0.77 to 1.03
+times the time of OpenBLAS and 1.07 to 1.15 times that of MKL
+(`doc/measurements/gemm_complex_packed_skylake-avx512_20261004`).
 
 ### 3.10 Proposed tuning
 
