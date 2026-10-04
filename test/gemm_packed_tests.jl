@@ -234,6 +234,9 @@ end
         P = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Ws, P))
         @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, Wv, P))
+        # A C without unit-stride columns runs the reference loops on blocks.
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Ms, Ws, P))
     end
     rng = Xoshiro(113)
     A, B = randn(rng, 40, 30), randn(rng, 25, 30)

@@ -768,6 +768,15 @@ end
                                       IB.ColumnPanel{T}); name="gemm_tile", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemm_tile", dir)
             end
+            # The complex tile of the packed driver: A packed with separate
+            # parts, B packed by rows, the plain form.
+            if T <: Complex
+                loops = inspect_code(IB.gemm_tile!,
+                                     (tile, forms[1], Int, S, IB.SplitPanel{real(T)},
+                                      IB.RowPanel{T}, S, IB.ColumnPanel{T});
+                                     name="gemm_tile_split", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "gemm_tile_split", dir)
+            end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))

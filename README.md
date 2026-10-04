@@ -30,8 +30,8 @@ results with higher-precision references using stated error bounds, and with
 level 2 kernels and `gemm!` also have SIMD.jl implementations, used by default
 when all arrays have the same element type among `Float32`, `Float64`,
 `ComplexF32` and `ComplexF64`. For `gemm!` these are register tiles applied
-directly to the operands for real types; complex types run the loops of the
-reference kernel, with the same results.
+directly to the operands, for real and complex types, with the results of the
+reference kernel.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 against OpenBLAS, and on x86 against MKL, with one or several concurrent
