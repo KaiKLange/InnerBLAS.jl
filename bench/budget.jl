@@ -33,10 +33,12 @@ const CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"
                ("gemv! character", "InnerBLAS.gemv!('N', α, A, x, β, y)"),
                ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"),
                ("ger!", "InnerBLAS.ger!(α, x, y, A)"),
-               ("gerc!", "InnerBLAS.gerc!(α, x, y, A)"))
+               ("gerc!", "InnerBLAS.gerc!(α, x, y, A)"),
+               ("gemm! character", "InnerBLAS.gemm!('N', 'T', α, A, A, β, C)"),
+               ("gemm! wrapper", "InnerBLAS.gemm!(α, transpose(A), A, β, C)"))
 
 const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
-              "α = real(T)(0.5); β = real(T)(0.25)"
+              "C = randn(T, 8, 8); α = real(T)(0.5); β = real(T)(0.25)"
 
 # The output of `code` run in a fresh process of the benchmark environment,
 # whose committed manifest records the version of every dependency, with

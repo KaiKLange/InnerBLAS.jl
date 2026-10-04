@@ -8,10 +8,13 @@ kernels, followed by the proposed matrix product and tuning interface.
 
 The current API contains the level 1 operations `copy!`, `swap!`, `fill!`,
 `scal!`, `axpy!`, `axpby!`, `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `rot!`
-and `rotg`, and the level 2 operations `gemv!`, `ger!`, `geru!` and `gerc!`.
-Every kernel has a reference implementation and numerical tests. Except for
-the scalar `rotg`, each also has a `Vectorized` implementation, selected by
-default when all arrays have the same one of the four BLAS element types.
+and `rotg`, the level 2 operations `gemv!`, `ger!`, `geru!` and `gerc!`, and
+the level 3 operation `gemm!`. Every kernel has a reference implementation and
+numerical tests. Except for the scalar `rotg`, each also has an optimized
+implementation, selected by default when all arrays have the same one of the
+four BLAS element types: `Vectorized`, and for `gemm!` the unpacked driver
+`Unpacked`, which uses register tiles for real types and the loops of the
+reference kernel otherwise.
 
 The harness provides calibration, level 1, level 2 and composed workloads,
 InnerBLAS and OpenBLAS backends, an MKL backend on x86, concurrent callers,
@@ -593,12 +596,13 @@ and the time of a call with empty operands beside the latency threshold.
 
 ### 3.0 Scope
 
-Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`, the
-real register tile of the matrix product (section 3.6), tests and the
-measurement harness are present. The level 2 triangular, symmetric and
-Hermitian operations described below are proposed. The complex register
-tile, the drivers of matrix multiplication and its tuning interface are
-proposed in sections 3.6--3.10. Their numerical and performance criteria
+Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
+`gemm!` with the real register tile of section 3.6 and the unpacked driver
+of section 3.7, tests and the measurement harness are present. The level 2
+triangular, symmetric and Hermitian operations described below are
+proposed. The complex register tile, the dot form, packing, the blocked
+driver and the tuning interface of matrix multiplication are proposed in
+sections 3.6--3.10. Their numerical and performance criteria
 are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
 a target. The percentages below are starting targets to compare with measured
 rooflines.
@@ -1248,30 +1252,47 @@ for the complete matrix product; a slower microkernel limits every driver that
 uses it. On the Xeon W-2145 the best tiles reach it at `kc = 256`, where the
 panels exceed its 32 KB L1, and 0.85 to 0.90 at `kc = 128`, where they fit.
 
-### 3.7 Proposed unpacked `gemm`
+### 3.7 Unpacked `gemm`
 
-A driver that applies the microkernel directly to the operands, without packing,
-for all four transpose combinations:
+A driver that applies the microkernel directly to the operands, without
+packing. `gemm!` and its algorithm `Unpacked{W,R,NR,KU}`, the default for
+arrays of one BLAS element type with the budget tile of section 3.6, are
+present (`src/level3/gemm.jl`, `src/level3/gemm/unpacked.jl`). Every case
+gives the bits of the reference kernel (`src/reference/gemm.jl`): each
+element of `C` is the inner product over the whole inner dimension, from
+zero in the order of the index, and the store of `gemv!`. The driver does
+not split the inner dimension; a blocked driver that adds blocks of `kc`
+steps to `C` changes the bits when `kc < k`, which makes `kc` a stated
+input of that driver (section 3.9).
 
-- `C = A*B`: the microkernel reads contiguous columns of `A` and takes elements
-  of `B` along rows, at a stride of the leading dimension of `B`.
-- `C = Aᵀ*B`: the dot form. Both operands are contiguous along `k`, the tile
-  accumulators run along `k`, and each accumulator is reduced horizontally once
-  after the `k` loop. This is a separate microkernel variant with its own tile
-  candidates.
-- `C = A*Bᵀ` and `C = Aᵀ*Bᵀ`: rows of `B` are contiguous, so the elements of `B`
-  come from contiguous memory; the `A` side is as in the first two cases.
-- Edge tiles, when `m` or `n` is not a multiple of `mr` or `nr`: edge kernels
-  generated from the same code with the edge size as a type parameter, rather
-  than one generic slow edge kernel. One kernel per pair of row and column edge
-  sizes is 47 extra kernels for an 8 × 6 tile, per transpose combination and
-  element type. The design states the number it generates and its cost in the
-  specialization budget of section 3.2; where the cost is too high, the row edge uses fewer
-  vectors with a partial last one, and the column edge a run-time loop. Most
-  defects in `gemm` implementations are in edge handling; the tile test harness
-  covers every edge width.
-- The quick paths of section 3.1: an empty `C` returns at once, and `alpha ==
-  0` or `k == 0` makes the result `beta*C` without reading `A` or `B`.
+- Present, real types: `C = A*B` and `C = A*Bᵀ` with unit-stride columns
+  of `A`, `B` and `C`. The tile reads the rows of `op(A)` as vectors from
+  the columns of `A`, and the elements of `op(B)` from the columns of `B`
+  (`ColumnPanel`) or, for `Bᵀ`, from its rows (`RowPanel`).
+- Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
+  after the last full tile take tiles of `R ÷ 2, ..., 1` vectors and then
+  single vectors of halving width, as the blocks of `gemv!`; when `n` is
+  not a multiple of `nr`, the remaining columns take tiles of one column.
+  This compiles `log2 W + log2 R + 1` row variants with `nr` columns and
+  with one per element type and layout of `B`: 8 tiles for Float64 and 10
+  for Float32 with the budget tile. The tile tests cover every edge width.
+- Present: the quick paths of section 3.1. An empty `C` returns at once,
+  and `alpha == 0` or `k == 0` makes the result `beta*C` without reading `A`
+  or `B`, by the elementwise kernels.
+- Present, with the loops of the reference kernel and its bits:
+  `C = Aᵀ*B` and `C = Aᵀ*Bᵀ`, whose rows of `op(A)` are columns of `A` and
+  cannot be loaded as vectors; complex types, which have no tile yet; and
+  other layouts.
+- Proposed: `C = Aᵀ*B` in the dot form, where both operands are contiguous
+  along `k`, the tile accumulators run along `k`, and each accumulator is
+  reduced horizontally once after the `k` loop. Its order of summation is
+  that of a dot product with several lanes, not the serial order, so it is a
+  separate algorithm with other bits. Packing `op(A)` (section 3.8) keeps
+  the serial order instead.
+- Proposed: edge tiles generated with the edge size as a type parameter,
+  instead of fewer vectors and single columns, if the measurements show the
+  current edges as a cost; the design states the number of kernels and
+  their cost in the specialization budget of section 3.2.
 
 The unpacked driver remains in the package permanently. For small matrices,
 packing costs more than it saves, and threaded callers that perform many small

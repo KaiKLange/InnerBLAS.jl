@@ -138,6 +138,29 @@ end
     throw(ArgumentError("Streaming needs 0 <= min_bytes <= typemax(Int), got $min_bytes"))
 
 """
+    Unpacked{W,R,NR,KU}() <: Algorithm
+
+The unpacked driver of `gemm!`: register tiles of `R` vectors of `W` lanes by
+`NR` columns of `C`, with `KU` steps of the inner loop per iteration
+(`RegisterTile`), applied directly to the operands without copying them.
+Each element of `C` is the inner product of the reference kernel over the
+whole inner dimension, from zero and in the order of the index, followed by
+its store, so the results equal those of [`Reference`](@ref) bit for bit for
+every parameter, except for the sign and payload of NaN results
+([`Vectorized`](@ref)). The parameters change only the speed. A real `op(A) = A`
+with unit-stride columns, `op(B)` equal to `B` or its transpose and a
+unit-stride `C` take the tiles; every other call runs the loops of the
+reference kernel. The parameter limits are those of `RegisterTile`; other
+parameters raise an `ArgumentError`. Other kernels do not accept it.
+"""
+struct Unpacked{W,R,NR,KU} <: Algorithm
+    function Unpacked{W,R,NR,KU}() where {W,R,NR,KU}
+        RegisterTile{W,R,NR,KU}()
+        return new{W,R,NR,KU}()
+    end
+end
+
+"""
     loop_algorithm(alg) -> Algorithm
 
 The algorithm whose loop `alg` runs, and whose requirements it has:

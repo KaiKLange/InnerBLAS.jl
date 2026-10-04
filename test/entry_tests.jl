@@ -169,7 +169,9 @@ end
                           (IB.rot!, (x, y, R(1), R(0))), (IB.rot!, (x, y, C(1), C(0))),
                           (IB.gemv!, ('N', R(1), A, x, R(0), y)),
                           (IB.gemv!, (C(1), transpose(A), x, C(0), y)),
-                          (IB.ger!, (R(1), x, y, A)), (IB.gerc!, (C(1), x, y, A)))
+                          (IB.ger!, (R(1), x, y, A)), (IB.gerc!, (C(1), x, y, A)),
+                          (IB.gemm!, ('N', 'T', R(1), A, A, R(0), zeros(T, 2, 2))),
+                          (IB.gemm!, (C(1), transpose(A), A, C(0), zeros(T, 2, 2))))
             @test !sets_up_gc_frame(f, args...)
         end
     end

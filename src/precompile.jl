@@ -1,7 +1,8 @@
 # The precompile workload: the package image holds the compiled public kernels
 # for the four BLAS element types on `Vector` and `Matrix` arguments, with
 # scalars of the types that the entry points convert to (`real(T)`, and `T` for
-# complex data), in the character and wrapper forms of `gemv!`. The matrix
+# complex data), in the character and wrapper forms of `gemv!` and `gemm!`,
+# every pair of flags of `gemm!`. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -22,6 +23,7 @@
             x = ones(T, m)
             y = ones(T, m)
             A = ones(T, m, m)
+            C = ones(T, m, m)
             scalars = T <: Complex ? (one(real(T)), one(T)) : (one(T),)
             dotc(x, y)
             dotu(x, y)
@@ -60,6 +62,13 @@
                 end
                 ger!(α, x, y, A)
                 gerc!(α, x, y, A)
+                for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+                    gemm!(ta, tb, α, A, A, β, C)
+                end
+                for β in scalars, (opA, opB) in ((A, A), (transpose(A), A),
+                                                 (A, transpose(A)), (adjoint(A), adjoint(A)))
+                    gemm!(α, opA, opB, β, C)
+                end
             end
         end
     end

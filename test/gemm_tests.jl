@@ -1,0 +1,249 @@
+# Tests of `gemm!` with the Reference and the default Unpacked algorithm:
+# accuracy in higher precision for every pair of transpose flags, comparison
+# with LinearAlgebra.BLAS, the bits of the reference kernel for every
+# algorithm, β == 0 with a NaN-filled output, edge tiles of every size, other
+# tiles, layouts and the wrapper form, quick paths and errors, mixed element
+# types, allocation, concurrent calls and the depth functions.
+
+@testsetup module GemmCases
+using InnerBLAS, LinearAlgebra
+export op_matrix, gemm_scalars, gemm_algorithms, tile_rows, tile_columns
+op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+# Pairs (α, β) with β in {0, 1, other}, and complex scalars for complex T.
+function gemm_scalars(::Type{T}) where {T}
+    R = real(T)
+    pairs = Any[(R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))]
+    T <: Complex && push!(pairs, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)))
+    return pairs
+end
+gemm_algorithms(::Type{T}) where {T} =
+    (InnerBLAS.Reference(), InnerBLAS.default_algorithm(InnerBLAS.gemm!, zeros(T, 0, 0),
+                                                        zeros(T, 0, 0), zeros(T, 0, 0)))
+# The rows and columns of the tile of an Unpacked algorithm, and 1 for others.
+tile_rows(::InnerBLAS.Unpacked{W,R}) where {W,R} = R * W
+tile_rows(::InnerBLAS.Algorithm) = 1
+tile_columns(::InnerBLAS.Unpacked{W,R,NR}) where {W,R,NR} = NR
+tile_columns(::InnerBLAS.Algorithm) = 1
+end
+
+@testitem "gemm!: accuracy" setup = [TestUtils, GemmCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(100)
+    worst = WorstRatios()
+    # Every number of rows up to three times the tile's and every number of
+    # columns up to three times the tile's, with the other dimensions fixed,
+    # every inner dimension up to 12, and random sizes.
+    function shapes(alg)
+        MR, NR = max(tile_rows(alg), 3), max(tile_columns(alg), 3)
+        return [[(m, 7, 5) for m in 0:(3MR + 1)]; [(9, n, 5) for n in 0:(3NR + 1)];
+                [(9, 7, k) for k in 0:12];
+                collect(zip(random_sizes(rng, 2, 4, 40), random_sizes(rng, 2, 4, 40),
+                            random_sizes(rng, 2, 4, 40)))]
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in gemm_algorithms(T)
+        for (m, n, k) in shapes(alg), ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+            α, β = rand(rng, gemm_scalars(T))
+            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
+            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg)
+            # Every algorithm gives the bits of the reference kernel.
+            alg isa IB.Reference ||
+                @test bits_equal(C, IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference()))
+            Cref = iszero(β) ? zeros(reference_type(T), m, n) : to_reference(C0)
+            exact = IB.gemm!(ta, tb, to_reference(α), to_reference(A), to_reference(B),
+                             to_reference(β), Cref)
+            opA, opB = op_matrix(ta, A), op_matrix(tb, B)
+            S = abs(to_reference(α)) .* (abs.(to_reference(collect(opA))) *
+                                         abs.(to_reference(collect(opB))))
+            iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(C0)))
+            D = IB.rounding_depth(IB.gemm!, alg, T, m, n, k)
+            μ = IB.underflow_weight(IB.gemm!, alg, T, α, m, n, k)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            @test record!(worst, (T, ta, tb, alg), error_ratio(C, exact, bound)) <= 1
+            if m > 0 && n > 0 && k > 0
+                library = BLAS.gemm!(ta, tb, T(α), A, B, T(β),
+                                     iszero(β) ? zeros(T, m, n) : copy(C0))
+                ratio = error_ratio(C, to_reference(library), library_bound(S, D, k, T))
+                @test record!(worst, (T, ta, tb, alg, :BLAS), ratio) <= 1
+            end
+        end
+    end
+    report(worst, "gemm!")
+end
+
+@testitem "gemm!: tiles and edges" setup = [TestUtils, GemmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(101)
+    # Tiles with several vectors, R not a power of two, unrolls and narrow
+    # vectors, on every number of rows and columns up to three tiles, with B
+    # as stored and transposed, and op(A) transposed, which takes the loops.
+    tiles(T) = (IB.Unpacked{64 ÷ sizeof(T),3,4,2}(), IB.Unpacked{64 ÷ sizeof(T),4,6,2}(),
+                IB.Unpacked{4,2,5,3}(), IB.Unpacked{1,1,1,1}())
+    for T in (Float32, Float64), alg in tiles(T)
+        MR, NR = tile_rows(alg), tile_columns(alg)
+        for m in 0:(3MR + 1), n in (0, 1, NR, 3NR + 1), ta in ('N', 'T'), tb in ('N', 'T')
+            k = rand(rng, 1:20)
+            α, β = rand(rng, gemm_scalars(T))
+            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
+            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            expected = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
+            @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg), expected)
+        end
+    end
+end
+
+@testitem "gemm!: evaluation, layouts and wrapper form" setup = [TestUtils, GemmCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(102)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), ta in ('N', 'T', 'C'),
+        tb in ('N', 'T', 'C'), alg in gemm_algorithms(T)
+        α, β = rand(rng, gemm_scalars(T))
+        m, n, k = 11, 9, 5
+        A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
+        B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
+        C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+        C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg)
+        opA, opB = op_matrix(ta, A), op_matrix(tb, B)
+        # The documented evaluation of one element, written out.
+        s = zero(T)
+        for p in 1:k
+            s = fma_dot_written(s, opA[3, p], opB[p, 2])
+        end
+        t = iszero(β) ? -zero(T) : IB.scale(β, C0[3, 2])
+        @test bits_equal(C[3, 2], IB.fma_axpy(α, s, T(t)))
+        # The wrapper form gives the same bits.
+        @test bits_equal(IB.gemm!(α, opA, opB, β, copy(C0), alg), C)
+        # So does every layout of A, B and C, each paired with a different
+        # layout of the others.
+        As, Bs = matrix_variants(A), matrix_variants(B)
+        for (i, (_, Cv)) in enumerate(matrix_variants(C0))
+            Av = As[mod1(i + 1, length(As))][2]
+            Bv = Bs[mod1(i + 2, length(Bs))][2]
+            IB.gemm!(ta, tb, α, Av, Bv, β, Cv, alg)
+            @test bits_equal(collect(Cv), C)
+        end
+    end
+    # For real matrices, 'C' and adjoint are the same operation as 'T'.
+    A, B = randn(rng, 4, 6), randn(rng, 5, 4)
+    Ct = IB.gemm!('T', 'T', 1.5, A, B, 0.0, zeros(6, 5))
+    @test bits_equal(IB.gemm!('C', 'C', 1.5, A, B, 0.0, zeros(6, 5)), Ct)
+    @test bits_equal(IB.gemm!(1.5, A', B', 0.0, zeros(6, 5)), Ct)
+    # β == 0 writes the rounded product α*s, including a negative zero.
+    for alg in gemm_algorithms(Float64)
+        @test bits_equal(IB.gemm!('N', 'N', -1.0, [0.0;;], [1.0;;], 0.0, [NaN;;], alg),
+                         [-0.0;;])
+    end
+end
+
+@testitem "gemm!: quick paths and errors" setup = [TestUtils, GemmCases] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32), alg in gemm_algorithms(T)
+        A, B = nan_filled(T, 3, 4), nan_filled(T, 4, 2)
+        C0 = T[1 2; 3 4; 5 6]
+        # α == 0 or an empty inner dimension gives β*C without reading A or B.
+        @test IB.gemm!('N', 'N', 0, A, B, 2, copy(C0), alg) == 2 .* C0
+        @test IB.gemm!('N', 'N', 1, zeros(T, 3, 0), zeros(T, 0, 2), 2, copy(C0), alg) ==
+              2 .* C0
+        # With β == 0, C is set to zero without being read.
+        @test IB.gemm!('N', 'N', 0, A, B, 0, nan_filled(T, 3, 2), alg) == zeros(T, 3, 2)
+        # With β == 1, C is unchanged.
+        @test IB.gemm!('N', 'N', 0, A, B, 1, copy(C0), alg) == C0
+        # An empty C is neither read nor written, and A and B are not read.
+        @test size(IB.gemm!('N', 'N', 1, nan_filled(T, 0, 4), B, 1, zeros(T, 0, 2), alg)) ==
+              (0, 2)
+        @test size(IB.gemm!('N', 'N', 1, A, nan_filled(T, 4, 0), 1, zeros(T, 3, 0), alg)) ==
+              (3, 0)
+    end
+    A, B, C = randn(3, 4), randn(4, 2), zeros(3, 2)
+    @test_throws DimensionMismatch IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(3, 3))
+    @test_throws DimensionMismatch IB.gemm!('T', 'N', 1.0, A, B, 0.0, C)
+    @test_throws DimensionMismatch IB.gemm!('N', 'T', 1.0, A, B, 0.0, C)
+    @test_throws ArgumentError IB.gemm!('X', 'N', 1.0, A, B, 0.0, C)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0im, A, B, 0.0, C)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 1.0im, C)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, randn(ComplexF64, 3, 4), B, 0.0, C)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(Int, 3, 2))
+    @test_throws ArgumentError IB.gemm!(1.0, transpose(adjoint(randn(ComplexF64, 4, 3))),
+                                        randn(ComplexF64, 4, 2), 0.0,
+                                        zeros(ComplexF64, 3, 2))
+    # Unsupported algorithms raise an error before the quick paths.
+    for alg in (IB.Vectorized{8,2}(), IB.Streaming{8,2}(0))
+        @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, A, B, 0.0, C, alg)
+    end
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, Float32.(A), B, 0.0, C,
+                                        IB.Unpacked{8,1,6,1}())
+    @test_throws ArgumentError IB.Unpacked{3,1,6,1}()
+    @test_throws ArgumentError IB.Unpacked{8,1,6,9}()
+    # Other kernels do not accept the algorithm of gemm!.
+    @test_throws ArgumentError IB.gemv!('N', 1.0, A, randn(4), 0.0, zeros(3),
+                                        IB.Unpacked{8,1,6,1}())
+end
+
+@testitem "gemm!: mixed element types" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(103)
+    A = randn(rng, Float32, 5, 4)
+    B = randn(rng, ComplexF64, 4, 3)
+    C = zeros(ComplexF64, 5, 3)
+    IB.gemm!('N', 'N', 2, A, B, 0, C)
+    @test C ≈ 2 .* (Float64.(A) * B)
+    # The accumulator has the precision of the output: in Float32, 1e8 + 1
+    # rounds to 1e8 and the sum would be 0.
+    C = IB.gemm!('N', 'N', 1.0, Float32[1e8 1 -1e8], ones(Float32, 3, 1), 0.0, zeros(1, 1))
+    @test C == [1.0;;]
+    # Elements are promoted before conjugation.
+    A8 = [Complex{Int8}(0, -128);;]
+    @test IB.gemm!('C', 'N', 1.0, A8, [1.0 + 0im;;], 0.0, zeros(ComplexF64, 1, 1)) ==
+          [128.0im;;]
+    @test IB.gemm!('N', 'C', 1.0, [1.0 + 0im;;], A8, 0.0, zeros(ComplexF64, 1, 1)) ==
+          [128.0im;;]
+    Bg = big.([1.0 2.0; 3.0 4.0])
+    @test IB.gemm!('T', 'N', 1.0, Bg, big.([1.0 0.0; 0.0 1.0]), 0.0, zeros(BigFloat, 2, 2)) ==
+          transpose(Bg)
+end
+
+@testitem "gemm!: allocation and concurrent calls" setup = [TestUtils] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        R = real(T)
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M))
+        @test isempty(allocations(IB.gemm!, Char, Char, R, Ms, M, R, M))
+        @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Float64, Ms, IB.Reference))
+        @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M))
+        @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M))
+    end
+    rng = Xoshiro(104)
+    A = randn(rng, 40, 30)
+    B = randn(rng, 25, 30)
+    call(out) = IB.gemm!('N', 'T', 0.5, A, B, 0.0, out)
+    @test concurrent_results_match(call, () -> fill(NaN, 40, 25), (A, B))
+end
+
+@testitem "gemm!: depth and underflow weight" begin
+    const IB = InnerBLAS
+    for alg in (IB.Reference(), IB.Unpacked{8,1,6,1}())
+        @test IB.rounding_depth(IB.gemm!, alg, Float64, 0, 3, 5) == 0
+        @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 0, 5) == 0
+        @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 2, 0) == 1
+        @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 2, 5) == 6
+        @test IB.rounding_depth(IB.gemm!, alg, ComplexF32, 3, 2, 5) == 12
+        μ = IB.underflow_weight(IB.gemm!, alg, Float64, -0.5, 3, 2, 5)
+        @test 4.5 <= μ <= 4.5 * (1 + 1e-14)
+        @test_throws ArgumentError IB.underflow_weight(IB.gemm!, alg, Float64, 1im, 3, 2, 5)
+        @test_throws ArgumentError IB.rounding_depth(IB.gemm!, alg, Float64, -1, 2, 5)
+    end
+end

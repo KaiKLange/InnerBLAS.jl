@@ -67,6 +67,19 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.gemv_kernel!,
                 (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int, Nothing))
     end
+    # gemm!: the register tile of the default algorithm with B by columns,
+    # which holds the loop, for a real type; the kernel, which runs the loops
+    # of the reference kernel, for a complex one.
+    if kernel == "gemm!"
+        A = zeros(T, 1, 1)
+        a = alg(A, A, A)
+        T <: Complex &&
+            return (IB.gemm_kernel!, (a, lay, IB.NoTrans, IB.NoTrans, T, Matrix{T},
+                                      Matrix{T}, T, Matrix{T}, Int, Int, Int))
+        W, R, NR, KU = a.parameters
+        return (IB.gemm_tile!, (IB.RegisterTile{W,R,NR,KU}, Int, T, IB.ColumnPanel{T},
+                                IB.ColumnPanel{T}, T, IB.ColumnPanel{T}))
+    end
     # The rank-one updates share one kernel; gerc! conjugates y.
     if kernel in ("ger!", "geru!", "gerc!")
         A = zeros(T, 1, 1)
@@ -97,8 +110,8 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemv!", "ger!", "gerc!", "geru!", "iamax", "nrm2", "rot!", "scal!",
-                 "swap!")
+                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "iamax", "nrm2", "rot!",
+                 "scal!", "swap!")
 
 # Internal kernels that the command line also inspects.
 const INTERNAL_KERNELS = ("gemm_tile",)

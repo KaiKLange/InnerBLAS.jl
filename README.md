@@ -22,13 +22,15 @@ calling code: each kernel runs on one thread with caller-owned storage.
 
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
 `nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg`, `gemv!`, `ger!`,
-`geru!` and `gerc!`. Each has
+`geru!`, `gerc!` and `gemm!`. Each has
 a reference implementation with a fixed evaluation order. Tests compare
 results with higher-precision references using stated error bounds, and with
-`LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, and
-the level 2 kernels, also have SIMD.jl implementations, used by default when
-all arrays have the same element type among `Float32`, `Float64`, `ComplexF32`
-and `ComplexF64`.
+`LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, the
+level 2 kernels and `gemm!` also have SIMD.jl implementations, used by default
+when all arrays have the same element type among `Float32`, `Float64`,
+`ComplexF32` and `ComplexF64`. For `gemm!` these are register tiles applied
+directly to the operands, for real types with `op(A) = A`; the other cases
+run the loops of the reference kernel, with the same results.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 against OpenBLAS, and on x86 against MKL, with one or several concurrent
@@ -46,9 +48,10 @@ scalar for real data must have a zero imaginary part. Arrays must have
 concrete element types; `Vector{Number}` or `Vector{Union{Float32,Float64}}`
 raises an `ArgumentError`.
 
-Matrix multiplication and factorizations are not part of the current API.
-Their proposed algorithms, workspace contracts and measurement criteria are
-described in the implementation plan.
+Packed and blocked matrix multiplication, the other level 3 operations and
+factorizations are not part of the current API. Their proposed algorithms,
+workspace contracts and measurement criteria are described in the
+implementation plan.
 
 The package image precompiles common calls on `Vector` and `Matrix` arguments
 for the four BLAS element types. Other argument types or algorithm parameters
@@ -90,8 +93,11 @@ uses the same arithmetic as `Vectorized` but selects a memory access path
 according to the size threshold. `Nrm2Sequential{W,U}()` computes `nrm2`
 with the same accumulators and arithmetic as `Vectorized{W,U}()`, loading and
 updating one vector of a medium group at a time. A caller can pass it when a
-measurement favors that schedule. The default algorithm depends on element
-types, never on the host CPU.
+measurement favors that schedule. `Unpacked{W,R,NR,KU}()` computes `gemm!`
+in register tiles of `R` vectors of `W` elements by `NR` columns, with `KU`
+steps of the inner loop at a time; every tile gives the results of
+`Reference()`, so a caller can pass a tile measured on its machine. The
+default algorithm depends on element types, never on the host CPU.
 
 ## Requirements
 

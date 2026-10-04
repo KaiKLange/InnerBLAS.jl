@@ -16,7 +16,11 @@
              "IB.gemv!('N', b, A, x, b, y)", "IB.gemv!('T', b, A, x, a, y)",
              "IB.gemv!(b, Ah, x, b, y)", "IB.rot!(x, y, a, a)", "IB.rot!(x, y, a, b)",
              "IB.rotg(b, b)", "IB.ger!(a, x, y, A)", "IB.ger!(b, x, y, A)",
-             "IB.gerc!(a, x, y, A)", "IB.gerc!(b, x, y, A)"]
+             "IB.gerc!(a, x, y, A)", "IB.gerc!(b, x, y, A)",
+             "IB.gemm!('N', 'N', a, A, A, a, C)", "IB.gemm!('N', 'T', a, A, A, a, C)",
+             "IB.gemm!('T', 'C', a, A, A, a, C)", "IB.gemm!('C', 'N', b, A, A, b, C)",
+             "IB.gemm!(a, At, A, a, C)", "IB.gemm!(b, A, At, b, C)",
+             "IB.gemm!(a, Ah, Ah, a, C)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")
@@ -24,7 +28,7 @@
         # compile `adjoint` itself on its first use.
         push!(lines,
               "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = one(real($T))",
-              "b = one($T); At = transpose(A); Ah = adjoint(A)")
+              "b = one($T); At = transpose(A); Ah = adjoint(A); C = ones($T, 8, 8)")
         for call in calls
             push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
                   "$call",
