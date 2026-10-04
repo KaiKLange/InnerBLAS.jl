@@ -112,3 +112,57 @@ paired rounds) found:
 
 That script and its results are on the reviewing machine and not in this
 directory. The M1 measurements do not yet cover small matrices.
+
+## Level 2 harness record
+
+`bench/compare.jl level2 --backends=innerblas,openblas,mkl --callers=1,8` at
+`3a3f606`, from a clean tree, ran on 2026-10-04 with no run disturbed:
+`level2_skylake-avx512_20261004_*.toml` in `doc/measurements`. These are the
+first records of the suite with `ger!`, which covers squares of 1 to 64, 128
+to 4096, and tall matrices of 2^10, 2^14 and 2^18 rows with 1 to 32 columns.
+The libraries' `ger!` is called with one BLAS thread. `bench/report.jl` gives
+these geometric means of the time of InnerBLAS over the library's `ger!`, by
+class (below 1, InnerBLAS is faster):
+
+| callers | library | L1 | L2 | L3 | latency | memory |
+|---|---|---|---|---|---|---|
+| 1 | OpenBLAS | 0.449 | 0.901 | 0.949 | 0.344 | 0.886 |
+| 1 | MKL | 0.806 | 0.964 | 0.984 | 0.545 | 0.973 |
+| 8 | OpenBLAS | 1.0 | 0.449 | 1.05 | 0.336 | 0.951 |
+| 8 | MKL | 0.81 | 0.789 | 1.02 | 0.433 | 1.02 |
+
+The class of a case depends on the caller count, so the two rows of one
+library cover different cases. `harness_ger.jl` prints every `ger!` case of
+the records:
+
+```sh
+julia --project=bench doc/measurements/ger_groups_skylake-avx512_20261003/harness_ger.jl \
+    doc/measurements/level2_skylake-avx512_20261004_*.toml
+```
+
+A selection, with the median time per call and its ratio to each library:
+
+| callers | m × n | InnerBLAS | / OpenBLAS | / MKL |
+|---|---|---|---|---|
+| 1 | 4 × 4 | 13.7 ns | 0.35 | 0.28 |
+| 1 | 7 × 7 | 27.1 ns | 0.43 | 0.40 |
+| 1 | 16 × 16 | 35.5 ns | 0.32 | 0.58 |
+| 1 | 32 × 32 | 92.4 ns | 0.40 | 0.76 |
+| 1 | 64 × 64 | 333 ns | 0.59 | 0.93 |
+| 1 | 256 × 256 | 7.93 µs | 0.98 | 0.92 |
+| 1 | 4096 × 4096 | 10.4 ms | 1.01 | 1.01 |
+| 1 | 1024 × 32 | 4.1 µs | 1.06 | 0.96 |
+| 1 | 16384 × 4 | 9.94 µs | 0.83 | 0.96 |
+| 1 | 262144 × 8 | 1.37 ms | 0.83 | 0.92 |
+| 8 | 32 × 32 | 91.3 ns | 0.42 | 0.79 |
+| 8 | 4096 × 4096 | 37.9 ms | 0.96 | 0.99 |
+| 8 | 262144 × 8 | 5.0 ms | 0.85 | 1.04 |
+| 8 | 262144 × 32 | 23.1 ms | 0.97 | 1.05 |
+
+With one caller, InnerBLAS takes 0.26 to 0.59 of OpenBLAS's time and 0.28 to
+0.97 of MKL's for every square up to 64. From 128 up, and on the tall
+matrices, it is within 0.77 to 1.02 of MKL. It is 2 to 13% slower than
+OpenBLAS on tall matrices of 1024 rows with 1, 8, 16 or 32 columns (85
+against 75 ns at 1024 × 1). With eight callers on separate matrices, the
+matrices from memory run at 1.0 to 1.05 of MKL's time, which is bound by
+the shared memory bandwidth.
