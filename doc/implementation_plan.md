@@ -593,12 +593,13 @@ and the time of a call with empty operands beside the latency threshold.
 
 ### 3.0 Scope
 
-Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`, tests
-and the measurement harness are present. The level 2 triangular, symmetric
-and Hermitian operations described below are proposed. Matrix multiplication
-and its tuning interface are proposed in sections 3.6--3.10. Their numerical
-and performance criteria are design targets, not measured properties of the
-current package. A record in `doc/measurements/` must identify any change to
+Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`, the
+real register tile of the matrix product (section 3.6), tests and the
+measurement harness are present. The level 2 triangular, symmetric and
+Hermitian operations described below are proposed. The complex register
+tile, the drivers of matrix multiplication and its tuning interface are
+proposed in sections 3.6--3.10. Their numerical and performance criteria
+are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
 a target. The percentages below are starting targets to compare with measured
 rooflines.
 
@@ -916,8 +917,8 @@ and constrain proposed kernels as well.
   tags), `checks.jl` (argument checks, scalar conversion and the output
   scaling of the quick paths), `workspace.jl`, `depth.jl` (the depth
   and underflow functions), one file per public kernel under `level1/` and
-  `level2/` with its entry point, and the reference kernels under
-  `reference/`. SIMD kernels live under the level directories and the shared
+  `level2/` with its entry point, the register tile of the matrix product
+  under `level3/gemm/`, and the reference kernels under `reference/`. SIMD kernels live under the level directories and the shared
   vector helpers under `src/simd/`.
 - **Test utilities in `test/`.** `test/testutils_testsetup.jl` defines the
   `TestUtils` test setup. Size grids; the checks of section 3.1, with
@@ -1175,21 +1176,31 @@ L2 bandwidth. Both forms of `gemv!` reach the same fraction of the roofline, so
 neither transpose is a slow path. The composed workload is at least
 equal to OpenBLAS with one caller and with four when enough cores are available.
 
-### 3.6 Proposed `gemm` microkernel
+### 3.6 `gemm` microkernel
 
-The microkernel computes `C_tile += A_panel * B_panel` for an `mr × nr` tile of
-`C`, with `A_panel` of size `mr × kc` and `B_panel` of size `kc × nr`. The whole
-tile of `C` stays in vector registers for the duration of the `k` loop. It is the
-part of `gemm` intended to run at peak rate; the drivers and packing
-routines supply it with data.
+The microkernel computes `C_tile = alpha*A_panel*B_panel + beta*C_tile` for an
+`mr × nr` tile of `C`, with `A_panel` of size `mr × kc` and `B_panel` of size
+`kc × nr`. The whole tile of `C` stays in vector registers for the duration of
+the `k` loop. It is the part of `gemm` intended to run at peak rate; the
+drivers and packing routines supply it with data. The real microkernel,
+`gemm_tile!` in `src/level3/gemm/tile.jl`, is present; it is internal until a
+driver uses it.
 
-1. A reference tile kernel and a tile test harness: random panels, every tile
-   size under test, and every `kc` from 1 to three times the unroll width.
+1. The reference tile kernel, `gemm_tile_reference!`, and the tile test harness
+   (`test/gemm_tile_tests.jl`): random panels inside larger matrices, nine
+   tiles, unrolls 1 to 3, every `kc` from 0 to three times the unroll and
+   random larger ones, `B` by columns and by rows, and `beta == 0` with a
+   NaN-filled tile. The microkernel gives the reference's bits.
 2. The outer-product form. In each `k` step the kernel loads `mr / W` vectors
-   from a column of the `A` panel, takes `nr` elements from a row of the `B`
-   panel, and issues `mr * nr / W` FMAs. On NEON the element of `B` is used
-   through a lane-indexed FMA (`fmla v.2d, v.2d, v.d[lane]`), which needs no
-   separate broadcast instruction; `dev/asm.jl` confirms that LLVM emits it.
+   from a column of the `A` panel, broadcasts the `nr` elements of a row of the
+   `B` panel one at a time, and issues `mr * nr / W` FMAs. The tile is
+   `RegisterTile{W,R,NR,KU}`: `R` vectors of `W` lanes, `NR` columns, and `KU`
+   steps per iteration. None of these change the bits. `A` and `C` are
+   `ColumnPanel`s, addresses with unit-stride columns, and `B` is a
+   `ColumnPanel` or a `RowPanel`, for `B` stored by columns, a packed panel
+   and `Bᵀ` stored by columns. On NEON the element of `B` could be used
+   through a lane-indexed FMA (`fmla v.2d, v.2d, v.d[lane]`); whether LLVM
+   emits one for the broadcast is not yet checked.
 3. Tile sizes. The number of accumulators, `mr * nr / W`, must be at least the
    calibrated accumulator count, and the accumulators plus the registers for
    `A` and `B` must fit in the register file. Starting candidates:
@@ -1204,18 +1215,38 @@ routines supply it with data.
    through lane-indexed FMAs on NEON, and broadcast one at a time into a single
    register on x86. A candidate that uses every vector register leaves none
    for extra vector temporaries, such as shuffles or prefetched operands, and
-   may spill; `dev/asm.jl` checks the generated loop. Addresses use a separate
-   register file.
+   may spill; `dev/asm.jl gemm_tile <type>` checks the generated loop of the
+   budget tile below. Addresses use a separate register file.
+
+   Measured on a Xeon W-2145
+   (`doc/measurements/gemm_tile_skylake-avx512_20261004`): with AVX-512 code,
+   tiles of 18 to 24 accumulators of 64 bytes reach 0.88 to 0.94 of the FMA
+   peak at `kc = 256`. The budget tile, one 64-byte vector by 6 columns
+   (Float64 8 × 6, 384 bytes of accumulators), reaches 0.63 to 0.69 there,
+   because its 6 accumulators are fewer than the 8 that the latency needs. With
+   AVX2 code the budget tile reaches 0.88 to 0.92, and the larger tiles spill.
+   The budget tile is the largest tile of 64-byte vectors without spills in
+   the 16 registers of AVX2; its loop has no stack access on the x86 targets
+   of the CI runners, which the vectorization test checks. NEON is not yet
+   checked. A default tile, the same on every machine, and
+   tuned tiles as an input (section 3.10) are open until a driver exists and
+   the M1 has been measured.
 4. The complex microkernel: separate real and imaginary accumulators, four real
    FMAs per complex multiply-add, and conjugation of either operand through the
-   signs in the FMA sequence. Built after the real microkernel meets its target.
+   signs in the FMA sequence. Built after the real microkernel meets its
+   target; not present.
 5. The store step. The kernel accumulates into registers that start at zero,
-   and the store computes `C = beta*C + alpha*acc`. With `beta == 0` it writes
-   without reading `C`.
+   and the store computes `C = fma(alpha, acc, beta*C)` per element, the store
+   of `gemv!` (`store_block!`). With `beta == 0` it adds `-0.0` in place of
+   `beta*C` and does not read `C`. The store writes a full tile; the partial
+   tiles at the edges of `C` are proposed with the drivers (sections 3.7 and
+   3.8).
 
 Performance criterion: with both panels in L1 and `kc` near 256, the Float64
 microkernel reaches at least 90% of the calibrated FMA peak. This is the ceiling
-for the complete matrix product; a slower microkernel limits every driver that uses it.
+for the complete matrix product; a slower microkernel limits every driver that
+uses it. On the Xeon W-2145 the best tiles reach it at `kc = 256`, where the
+panels exceed its 32 KB L1, and 0.85 to 0.90 at `kc = 128`, where they fit.
 
 ### 3.7 Proposed unpacked `gemm`
 

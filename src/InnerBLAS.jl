@@ -67,6 +67,7 @@ include("reference/asum.jl")
 include("reference/rot.jl")
 include("reference/gemv.jl")
 include("reference/ger.jl")
+include("reference/gemm_tile.jl")
 
 include("level1/axpy_vectorized.jl")
 include("level1/dot_vectorized.jl")
@@ -82,6 +83,7 @@ include("level2/gemv/blocks.jl")
 include("level2/gemv/columns.jl")
 include("level2/gemv/dot.jl")
 include("level2/ger_vectorized.jl")
+include("level3/gemm/tile.jl")
 
 include("precompile.jl")
 

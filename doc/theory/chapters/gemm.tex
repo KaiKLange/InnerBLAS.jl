@@ -180,8 +180,9 @@ extra vector temporaries and may spill.
 Each element of the tile is one lane of one accumulator. It receives exactly one
 FMA per step, in the order $p = 1,\dots,\kc$. So within a microkernel call each
 element of $C$ is a fused serial inner product of length $\kc$, and the tile
-size does not change the order of its terms. This fact is used in
-\cref{sec:gemm-rounding}.
+size does not change the order of its terms. Nor does unrolling the loop
+over $p$, which takes several steps per iteration in the same order. This
+fact is used in \cref{sec:gemm-rounding}.
 
 \section{The unpacked driver}
 \label{sec:unpacked}

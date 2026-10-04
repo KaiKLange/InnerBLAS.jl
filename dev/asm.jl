@@ -29,6 +29,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     IB = InnerBLAS
     V = Vector{T}
     lay = IB.UnitStride
+    # The register tile of the matrix product, real types only: one vector of
+    # 64 bytes by 6 columns, 384 bytes of accumulators, with a packed B.
+    if kernel == "gemm_tile"
+        T <: Real || error("gemm_tile: real element types only")
+        tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
+        return (IB.gemm_tile!, (tile, Int, T, IB.ColumnPanel{T}, IB.RowPanel{T}, T,
+                                IB.ColumnPanel{T}))
+    end
     f = getfield(IB, Symbol(kernel))
     alg(args...) = typeof(IB.default_algorithm(f, args...))
     params(A) = (Val{A.parameters[1]}, Val{A.parameters[2]})
@@ -66,7 +74,7 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.ger_kernel!,
                 (alg(x, x, A), lay, conj, T, V, V, Matrix{T}, Int, Int))
     end
-    error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
+    error("unknown kernel $kernel; known: $(join((KERNELS..., INTERNAL_KERNELS...), ", "))")
 end
 
 """
@@ -91,6 +99,9 @@ end
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemv!", "ger!", "gerc!", "geru!", "iamax", "nrm2", "rot!", "scal!",
                  "swap!")
+
+# Internal kernels that the command line also inspects.
+const INTERNAL_KERNELS = ("gemm_tile",)
 
 const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
                      "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
@@ -217,7 +228,8 @@ end
 function main(args)
     length(args) == 2 || error("usage: julia --project=. dev/asm.jl <kernel> <eltype>")
     kernel, tname = args
-    kernel in KERNELS || error("unknown kernel $kernel; known: $(join(KERNELS, ", "))")
+    known = (KERNELS..., INTERNAL_KERNELS...)
+    kernel in known || error("unknown kernel $kernel; known: $(join(known, ", "))")
     haskey(ELTYPES, tname) ||
         error("unknown element type $tname; known: " *
               "$(join(sort!(collect(keys(ELTYPES))), ", "))")

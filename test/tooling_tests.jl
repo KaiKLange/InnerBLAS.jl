@@ -132,6 +132,11 @@ end
         @test (streamed === nothing) == !(kernel in ("copy!", "fill!"))
         streamed === nothing || @test hasmethod(streamed[1], Tuple{streamed[2]...})
     end
+    # The internal register tile of the matrix product, for real types.
+    for kernel in INTERNAL_KERNELS
+        f, argtypes = kernel_code(kernel, Float32)
+        @test hasmethod(f, Tuple{argtypes...})
+    end
     # copy! and fill! of every length below the streaming threshold run the
     # Vectorized loop, which kernel_code returns.
     @test kernel_code("copy!", Float64)[2][1] <: InnerBLAS.Vectorized

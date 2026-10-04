@@ -751,6 +751,19 @@ end
                                      name="ger_column", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "ger_column", dir)
             end
+            # The register tile of the matrix product with 384 bytes of
+            # accumulators, the register budget: R = 1 vector of 64 bytes by
+            # NR = 6 columns, with B by rows and by columns. Larger tiles need
+            # more than the 16 registers of AVX2 and are not checked.
+            if T <: Real
+                tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
+                for B in (IB.RowPanel{T}, IB.ColumnPanel{T})
+                    loops = inspect_code(IB.gemm_tile!,
+                                         (tile, Int, T, IB.ColumnPanel{T}, B, T,
+                                          IB.ColumnPanel{T}); name="gemm_tile", outdir=dir)
+                    @test main_loop_ok(loops, :vector_fma, "gemm_tile", dir)
+                end
+            end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))
             for α in (real(T)(0.5), T(0.5))
