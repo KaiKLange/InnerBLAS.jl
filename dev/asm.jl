@@ -81,7 +81,8 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # which holds the loop.
     if kernel == "gemm!"
         A = zeros(T, 1, 1)
-        W, R, NR, KU = alg(A, A, A).parameters
+        # The default BySize algorithm: its unpacked tile.
+        W, R, NR, KU = alg(A, A, A).parameters[1].parameters
         return (IB.gemm_tile!, tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.ColumnPanel{T}))
     end
     # The rank-one updates share one kernel; gerc! conjugates y.

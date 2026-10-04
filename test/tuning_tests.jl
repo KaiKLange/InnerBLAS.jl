@@ -14,6 +14,8 @@
         @test p.unpacked === IB.Unpacked{W,R,NR,KU}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
+        @test p.bysize === IB.BySize(p.unpacked, p.packed, IB.DEFAULT_PACK_MIN_ROWS,
+                                     IB.DEFAULT_PACK_MIN_DIM, IB.DEFAULT_PACK_MIN_WORK)
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
@@ -26,7 +28,8 @@
     end
     # Other element types take the reference kernel.
     p = IB.gemm_profile(BigFloat, :avx2)
-    @test p.unpacked === IB.Reference() && p.packed === IB.Reference()
+    @test p.unpacked === IB.Reference() && p.packed === IB.Reference() &&
+          p.bysize === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
 end
 
@@ -56,6 +59,8 @@ end
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), p.unpacked), reference)
             ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, p.packed))
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, p.packed), blocked)
+            @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, p.bysize), blocked)
+            @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), p.bysize), blocked)
         end
     end
 end

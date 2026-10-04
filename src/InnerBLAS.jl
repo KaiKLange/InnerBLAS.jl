@@ -31,7 +31,7 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
-public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed
+public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize
 public DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight
@@ -91,6 +91,7 @@ include("level2/ger_vectorized.jl")
 include("level3/gemm/tile.jl")
 include("level3/gemm/unpacked.jl")
 include("level3/gemm/packed.jl")
+include("level3/gemm/bysize.jl")
 include("tuning.jl")
 
 include("precompile.jl")

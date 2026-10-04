@@ -101,7 +101,17 @@ steps of the inner loop at a time; every tile gives the results of
 `Packed{W,R,NR,KU}(mc, kc, nc)` copies the operands into blocks in a
 workspace that the caller passes (`gemm_workspace_size`) for large matrices;
 its results depend on `kc`, the number of inner steps it adds to `C` at a
-time. The default algorithm depends on element types, never on the host CPU.
+time. The default algorithm of `gemm!`, `BySize`, packs the large products
+of a call that passes a workspace, and computes the others unpacked on the
+same blocks of 256 inner steps, so a call gives the same results with and
+without a workspace:
+
+```julia
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k))
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)   # packs when m, n, k are large
+```
+
+The default algorithm depends on element types, never on the host CPU.
 
 The default tile of `gemm!` fits the 16 vector registers of AVX2. With
 AVX-512 code it reaches about two thirds of the speed of a larger tile for
@@ -115,6 +125,7 @@ p, seconds = InnerBLAS.measure_gemm_profile(Float64)  # or timed on this host
 InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, p.unpacked)
 ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2, p.packed))
 InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, ws, p.packed)
+InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, ws, p.bysize) # packs when large
 ```
 
 Every profile gives the same results on every machine: the tile changes only

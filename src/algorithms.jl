@@ -201,6 +201,51 @@ struct Packed{W,R,NR,KU} <: Algorithm
     end
 end
 
+"""
+    BySize(unpacked::Unpacked, packed::Packed, min_rows, min_dim, min_work) <: Algorithm
+
+The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
+for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
+bytes runs `packed` when the product is large in every direction that
+packing needs:
+
+- the rows of the tiles of the unpacked driver, `m`, or `n` when both
+  operands are transposed (the driver computes `transpose(C)`), at least
+  `min_rows`: the unpacked driver reads its panels of `A` again for every
+  group of columns, and packing `op(B)` pays for this rows;
+- the other of `m` and `n`, and `k`, at least `min_dim`;
+- `m n k` at least `min_work` multiply-adds.
+
+Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
+the inner dimension, the first with `β` and the later ones with `β = 1`, as
+`packed` adds them to `C`. Both give the bits of [`Reference`](@ref)
+applied to these blocks one after the other, so the shape, the thresholds and
+the presence of a workspace change only the speed; for `k <= packed.kc`
+they are the bits of `Reference` itself. `gemm_workspace_size` is the size
+of `packed`'s workspace for a product that takes it with some pair of flags,
+and 0 otherwise.
+
+The thresholds must be nonnegative `Int`s; the tiles and block sizes are
+those of `unpacked` and `packed`. Other kernels do not accept it.
+"""
+struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
+    unpacked::U
+    packed::P
+    min_rows::Int
+    min_dim::Int
+    min_work::Int
+    function BySize(unpacked::U, packed::P, min_rows::Integer, min_dim::Integer,
+                    min_work::Integer) where {U<:Unpacked,P<:Packed}
+        (0 <= min_rows <= typemax(Int) && 0 <= min_dim <= typemax(Int) &&
+         0 <= min_work <= typemax(Int)) || throw_thresholds(min_rows, min_dim, min_work)
+        return new{U,P}(unpacked, packed, Int(min_rows), Int(min_dim), Int(min_work))
+    end
+end
+
+@noinline throw_thresholds(min_rows, min_dim, min_work) =
+    throw(ArgumentError("BySize needs nonnegative Int thresholds, got min_rows = " *
+                        "$min_rows, min_dim = $min_dim, min_work = $min_work"))
+
 @noinline throw_block_sizes(mc, kc, nc) =
     throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *
                         "kc = $kc, nc = $nc"))

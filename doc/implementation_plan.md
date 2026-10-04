@@ -1285,15 +1285,17 @@ panels exceed its 32 KB L1, and 0.85 to 0.90 at `kc = 128`, where they fit.
 ### 3.7 Unpacked `gemm`
 
 A driver that applies the microkernel directly to the operands, without
-packing. `gemm!` and its algorithm `Unpacked{W,R,NR,KU}`, the default for
-arrays of one BLAS element type with the budget tile of section 3.6, are
-present (`src/level3/gemm.jl`, `src/level3/gemm/unpacked.jl`). Every case
-gives the bits of the reference kernel (`src/reference/gemm.jl`): each
-element of `C` is the inner product over the whole inner dimension, from
-zero in the order of the index, and the store of `gemv!`. The driver does
-not split the inner dimension; a blocked driver that adds blocks of `kc`
-steps to `C` changes the bits when `kc < k`, which makes `kc` a stated
-input of that driver (section 3.9).
+packing. `gemm!` and its algorithm `Unpacked{W,R,NR,KU}` are present
+(`src/level3/gemm.jl`, `src/level3/gemm/unpacked.jl`); the default algorithm,
+`BySize` (section 3.9), runs this driver with the budget tile of section 3.6
+for the calls that it does not pack. Every case of `Unpacked` gives the bits
+of the reference kernel (`src/reference/gemm.jl`): each element of `C` is the
+inner product over the whole inner dimension, from zero in the order of the
+index, and the store of `gemv!`. `Unpacked` does not split the inner
+dimension; a blocked driver that adds blocks of `kc` steps to `C` changes the
+bits when `kc < k`, which makes `kc` a stated input of that driver (section
+3.9). For `BySize` the driver runs on the blocks of `kc` steps of the packed
+driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
 
 - Present, real types with unit-stride columns of `A`, `B` and `C`, every
   pair of flags. `C = A*B` and `C = A*Bᵀ`: the tile reads the rows of
@@ -1423,12 +1425,29 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   `kc` steps one after the other (theory, chapter on matrix multiplication):
   `kc` changes the bits, and the tile, `mc` and `nc` do not. With `kc >= k`
   the results are those of the reference kernel.
-- `Packed` is not a default: `gemm!` defaults to `Unpacked`, which needs no
-  workspace. Proposed: default block sizes, fixed values the same on every
-  machine, from the capacity rules of the theory's matrix multiplication
-  chapter applied to the smallest cache configuration among the measured
-  machines, which the first sweep of section 3.10 fixes, and the size below
-  which the unpacked driver is used. Tuned parameters are an explicit input:
+- Present: the default algorithm, `BySize(unpacked, packed, min_rows,
+  min_dim, min_work)` (`src/level3/gemm/bysize.jl`). A call with a workspace
+  runs the packed driver for a product with at least `min_rows` rows along
+  the tiles of the unpacked driver (`m`, or `n` when both operands are
+  transposed, since the driver then computes `Cᵀ`), at least `min_dim` of
+  each other dimension and at least `min_work` multiply-adds; every other
+  call runs the unpacked driver on the same blocks of `kc` steps. Both give
+  the bits of the reference kernel applied to the blocks, so the thresholds
+  and the presence of a workspace change only the speed, and a call without
+  a workspace keeps working at every size. The default has the budget tiles,
+  `kc = 256`, `mc` for a packed block of `op(A)` of about 384 KiB, `nc =
+  2048`, and the thresholds 64, 16 and `64^3`, the same on every machine.
+  For `k > 256` the default therefore gives the bits of the reference
+  kernel on blocks of 256 steps, not those of the reference kernel. The
+  thresholds were measured on a Xeon W-2145 with the budget tiles
+  (`doc/measurements/gemm_bysize_skylake-avx512_20261004`): the packed driver
+  needs many rows, since it copies each element of `op(B)` once for all of
+  them, and pays for few columns or a short inner dimension once the rows
+  are many.
+- Proposed: default block sizes from the capacity rules of the theory's
+  matrix multiplication chapter applied to the smallest cache configuration
+  among the measured machines, which the first sweep of section 3.10 fixes.
+  Tuned parameters are an explicit input:
   the table of section 3.10, keyed by register file, element type and caller
   count, and the analytical model of Low et al. (2016) applied to a machine's
   measured cache sizes both yield a `Packed` that the caller passes. The
@@ -1498,10 +1517,10 @@ image can run a code variant narrower than the host's instruction set, and a
 host value captured while building the image need not describe a later
 machine.
 
-Proposed: a sweep of `kc`, `mc`, `nc` and the threshold between the unpacked
-and packed drivers, keeping earlier choices fixed while each parameter is
-varied, with one and several callers, since concurrent calls divide shared
-cache capacity and bandwidth. A tuned `kc` would change the bits, so it
+Proposed: a sweep of `kc`, `mc`, `nc` and the thresholds of `BySize`
+between the unpacked and packed drivers, keeping earlier choices fixed while
+each parameter is varied, with one and several callers, since concurrent
+calls divide shared cache capacity and bandwidth. A tuned `kc` would change the bits, so it
 would be stated in every record. The `bench/tune_gemm.jl` file reserves this
 command but currently raises an error. Profiles keyed by caller count are
 proposed with it.

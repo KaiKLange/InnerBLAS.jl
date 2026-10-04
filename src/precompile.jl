@@ -2,7 +2,8 @@
 # for the four BLAS element types on `Vector` and `Matrix` arguments, with
 # scalars of the types that the entry points convert to (`real(T)`, and `T` for
 # complex data), in the character and wrapper forms of `gemv!` and `gemm!`,
-# every pair of flags of `gemm!`. The matrix
+# every pair of flags of `gemm!`, and of `gemm!` with a workspace on matrices
+# of 64 rows and columns, which take its packed driver. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -24,6 +25,9 @@
             y = ones(T, m)
             A = ones(T, m, m)
             C = ones(T, m, m)
+            P = ones(T, 64, 64)
+            Q = ones(T, 64, 64)
+            ws = zeros(UInt8, gemm_workspace_size(T, 64, 64, 64))
             scalars = T <: Complex ? (one(real(T)), one(T)) : (one(T),)
             dotc(x, y)
             dotu(x, y)
@@ -69,6 +73,11 @@
                          (adjoint(A), adjoint(A)))
                 for β in scalars, (opA, opB) in pairs
                     gemm!(α, opA, opB, β, C)
+                end
+                # With a workspace, a product of 64 rows and columns takes
+                # the packed driver.
+                for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+                    gemm!(ta, tb, α, P, P, β, Q, ws)
                 end
             end
         end

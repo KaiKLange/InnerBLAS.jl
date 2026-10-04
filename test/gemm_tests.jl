@@ -19,10 +19,13 @@ end
 gemm_algorithms(::Type{T}) where {T} =
     (InnerBLAS.Reference(), InnerBLAS.default_algorithm(InnerBLAS.gemm!, zeros(T, 0, 0),
                                                         zeros(T, 0, 0), zeros(T, 0, 0)))
-# The rows and columns of the tile of an Unpacked algorithm, and 1 for others.
+# The rows and columns of the tile of an Unpacked algorithm, or of the
+# unpacked algorithm of a BySize, and 1 for others.
 tile_rows(::InnerBLAS.Unpacked{W,R}) where {W,R} = R * W
+tile_rows(alg::InnerBLAS.BySize) = tile_rows(alg.unpacked)
 tile_rows(::InnerBLAS.Algorithm) = 1
 tile_columns(::InnerBLAS.Unpacked{W,R,NR}) where {W,R,NR} = NR
+tile_columns(alg::InnerBLAS.BySize) = tile_columns(alg.unpacked)
 tile_columns(::InnerBLAS.Algorithm) = 1
 end
 

@@ -28,26 +28,34 @@ for an invalid flag, for arrays with offset axes or with element types that
 are not concrete, for conjugation without transposition, for a complex scalar
 with a nonzero imaginary part when `T` is real, and for a `C` that cannot hold
 values of `T` (`check_result_type`). `alg` defaults to
-[`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm):
-[`Unpacked`](@ref) with the budget tile for arrays of one BLAS element type,
-one vector of 64 bytes by 6 columns for a real type and, for a complex type,
-vectors of 32 bytes of real and of imaginary parts by 6 columns
-(`narrow_width`), and [`Reference`](@ref) otherwise. `Unpacked` gives the
-bits of the reference kernel for every tile, and so does `Packed` when its
-`kc` is at least the inner dimension; with a smaller `kc`, `Packed` gives the
-bits of the reference kernel applied block by block, as described below.
-With `Unpacked`, unit-stride columns of `A`, `B` and `C` take register tiles
-for every pair of flags, `transpose(A)*B` at about a quarter of the speed of
-the others because it reads the rows of `A` one element at a time; other
-layouts run the loops of the reference kernel.
+[`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm): for arrays of
+one BLAS element type, [`BySize`](@ref) with the budget tile, one vector of 64
+bytes by 6 columns for a real type and, for a complex type, vectors of 32
+bytes of real and of imaginary parts by 6 columns (`narrow_width`), `kc =
+PROFILE_KC = 256`, and the thresholds `min_rows = 64`, `min_dim = 16` and
+`min_work = 64^3`; [`Reference`](@ref) otherwise.
 
-[`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)` copies the operands into
-micro-panels in the workspace `ws`, a `Vector{UInt8}` or a range view of
-one with at least [`gemm_workspace_size`](@ref) bytes, which an
-`ArgumentError` requires before anything is written, and adds blocks of `kc`
-steps of the inner dimension to `C`, which gives the bits of the reference
-kernel applied block by block. A call with another algorithm accepts a
-workspace and does not use it.
+The default packs the large products of a call with a workspace `ws`, a
+`Vector{UInt8}` or a range view of one with at least
+[`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
+requires before anything is written: at least 64 rows of `C`, or columns
+when both operands are transposed, 16 of the other dimensions, and `64^3`
+multiply-adds. Without a workspace it computes unpacked, with the same
+bits: the bits of the reference kernel applied to blocks of 256 steps of the
+inner dimension, the reference kernel itself for `k <= 256`. On a Xeon W-2145,
+the packed driver took 0.15 to 1.04 of the time of the unpacked one for the
+products that the default packs, and 0.15 to 0.58 at `n = 1024`.
+
+[`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
+Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
+flags, `transpose(A)*B` at about a quarter of the speed of the others
+because it reads the rows of `A` one element at a time; other layouts run
+the loops of the reference kernel. [`Packed{W,R,NR,KU}`](@ref
+Packed)`(mc, kc, nc)` copies the operands into micro-panels in a workspace
+that it requires and adds blocks of `kc` steps of the inner dimension to
+`C`, which gives the bits of the reference kernel applied block by block,
+and the reference kernel itself when `kc` is at least the inner dimension.
+A call with another algorithm accepts a workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix,
@@ -107,7 +115,7 @@ end
     throw(ArgumentError("gemm!: $alg needs a workspace of gemm_workspace_size bytes"))
 
 """
-    gemm_workspace_size(T, m, n, k, alg) -> Int
+    gemm_workspace_size(T, m, n, k[, alg]) -> Int
 
 The number of bytes of workspace that `gemm!` with the algorithm `alg` needs
 for `op(A)` of size `m × k` and `op(B)` of size `k × n` in the compute type
@@ -115,13 +123,20 @@ for `op(A)` of size `m × k` and `op(B)` of size `k × n` in the compute type
 `op(A)`, `min(mc, m)` rows rounded up to a multiple of `R W` by `min(kc, k)`
 columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
 columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so
-with 63 bytes of slack each; 0 for other algorithms. A call with a smaller
-workspace raises an `ArgumentError`. Negative dimensions raise an
-`ArgumentError`, as does a size that exceeds `typemax(Int)`.
+with 63 bytes of slack each. For [`BySize`](@ref), that of its packed
+algorithm for a product that takes it with some pair of flags, and 0
+otherwise; 0 for other
+algorithms. `alg` defaults to the default algorithm of `gemm!` for arrays of
+element type `T`. A call with a smaller workspace raises an `ArgumentError`.
+Negative dimensions raise an `ArgumentError`, as does a size that exceeds
+`typemax(Int)`.
 """
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                             alg::Algorithm) where {T}
+                             alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
+    alg isa BySize &&
+        return packs(alg, m, n, k) || packs(alg, n, m, k) ?
+               gemm_workspace_size(T, m, n, k, alg.packed) : 0
     alg isa Packed || return 0
     a, b = packed_lengths(alg, m, n, k)
     # Each length is at most 2^126, so the sum below is checked one by one.
@@ -167,7 +182,7 @@ end
 # BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
 check_gemm_algorithm(::Reference, arrays::AbstractArray...) = nothing
-check_gemm_algorithm(::Union{Unpacked,Packed}, arrays::AbstractArray...) =
+check_gemm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:gemm!, alg)
@@ -184,6 +199,7 @@ function scale_columns!(alg::Algorithm, C::AbstractMatrix, β::Number, m::Int, n
 end
 scale_algorithm(alg::Reference) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
+scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
 
 """
     gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k[, ws])

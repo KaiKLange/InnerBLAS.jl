@@ -56,6 +56,34 @@ every profile, and two profiles give the same bits.
 """
 const PROFILE_KC = 256
 
+# The thresholds of the default algorithm of `gemm!` and of the profiles
+# (`BySize`), measured on a Xeon W-2145 with the default tiles; they change
+# the speed only.
+const DEFAULT_PACK_MIN_ROWS = 64
+const DEFAULT_PACK_MIN_DIM = 16
+const DEFAULT_PACK_MIN_WORK = 64^3
+
+# `BySize` of `unpacked` and `packed` with the default thresholds.
+default_bysize(unpacked::Unpacked, packed::Packed) =
+    BySize(unpacked, packed, DEFAULT_PACK_MIN_ROWS, DEFAULT_PACK_MIN_DIM,
+           DEFAULT_PACK_MIN_WORK)
+
+# The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
+# bytes for a real type and 6 pairs of 32 bytes for a complex one
+# (`narrow_width`), whose vectors of parts, broadcasts and accumulators take
+# the 512 bytes of the real tile, unpacked and packed with the block sizes of
+# the profiles, and the reference kernel for other element types.
+const BUDGET_TILES = (real=(64, 1, 6, 1), complex=(32, 1, 6, 1))
+
+function default_gemm(::Type{T}) where {T}
+    T <: BlasFloat || return Reference()
+    unpacked, packed = profile_algorithms(T, T <: Complex ? BUDGET_TILES.complex :
+                                             BUDGET_TILES.real)
+    return default_bysize(unpacked, packed)
+end
+default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                  C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+
 # The bytes of the packed block of op(A) that sets `mc`: on the Xeon W-2145,
 # with `kc = 256`, `mc` from 96 to 384 rows of Float64 ran within 3%.
 const PACKED_A_BYTES = 384 * 1024
@@ -66,18 +94,27 @@ const PROFILE_NC = 2048
 """
     GemmProfile(register_file, unpacked, packed)
 
-Parameters of `gemm!` for one element type: `unpacked`, an algorithm without
-workspace, and `packed`, an algorithm with a workspace of
-[`gemm_workspace_size`](@ref) bytes, which the caller passes to `gemm!`.
+Parameters of `gemm!` for one element type, which the caller passes to
+`gemm!`: `unpacked`, an algorithm without workspace; `packed`, an algorithm
+with a workspace of [`gemm_workspace_size`](@ref) bytes; and `bysize`, the
+[`BySize`](@ref) algorithm of the two with the thresholds of the default
+algorithm, which packs the large products of the calls with a workspace.
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
 `:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
-bits ([`PROFILE_KC`](@ref)).
+bits ([`PROFILE_KC`](@ref)): `unpacked` those of the reference kernel, and
+`packed` and `bysize` those of the reference kernel on blocks of
+`PROFILE_KC` steps.
 """
-struct GemmProfile{U<:Algorithm,P<:Algorithm}
+struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm}
     register_file::Symbol
     unpacked::U
     packed::P
+    bysize::S
 end
+GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed) =
+    GemmProfile(register_file, unpacked, packed, default_bysize(unpacked, packed))
+GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
+    GemmProfile(register_file, Reference(), Reference(), Reference())
 
 """
     gemm_profile(T, register_file::Symbol) -> GemmProfile

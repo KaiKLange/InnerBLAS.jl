@@ -4,9 +4,11 @@
 # Evaluation: each element of `C` is the tile's inner product over the whole
 # inner dimension, from zero in the order of `p`, and the store of `gemv!`,
 # which are the operations of the reference kernel. The results are its bits
-# for every tile and every traversal. The driver does not split the inner
+# for every tile and every traversal. `Unpacked` does not split the inner
 # dimension: a driver that adds blocks of `kc` steps to `C` stores each
-# element once per block, which changes the bits.
+# element once per block, which changes the bits. `BySize` runs this driver on
+# the blocks of `kc` steps of its packed driver (`gemm_unpacked_blocks!`), so
+# that both give the same bits.
 #
 # Traversal: groups of `NR` columns of `C`, then single columns. In a group,
 # tiles of `R` vectors of `W` rows while they fit, then tiles of `R ÷ 2, R ÷ 4,
@@ -37,10 +39,21 @@
 # of the factors, so the swap keeps the order of the reference kernel. Other
 # layouts run the loops of the reference kernel, with the same bits.
 
-@noinline function gemm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, fa::OpFlag,
-                                fb::OpFlag, α::Number, A::AbstractMatrix{T},
-                                B::AbstractMatrix, β::Number, C::AbstractMatrix, m::Int,
-                                n::Int, k::Int) where {W,R,NR,KU,T}
+gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
+             A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, m::Int,
+             n::Int, k::Int) =
+    gemm_unpacked_blocks!(alg, k, lay, fa, fb, α, A, B, β, C, m, n, k)
+
+# The unpacked driver on blocks of kc steps of the inner dimension, one after
+# the other: the first block with β, the later ones with a real 1, whose
+# product with C is exact, as the packed driver adds them (`BySize`). With
+# kc >= k, one block: the bits of the reference kernel. Other layouts run the
+# loops of the reference kernel on the same blocks.
+@noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout,
+                                         fa::OpFlag, fb::OpFlag, α::Number,
+                                         A::AbstractMatrix{T}, B::AbstractMatrix,
+                                         β::Number, C::AbstractMatrix, m::Int, n::Int,
+                                         k::Int) where {W,R,NR,KU,T}
     check_vectorized(:gemm!, A, B, C)
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
@@ -50,25 +63,40 @@
             a = ColumnPanel{T}(first_address(A), stride(A, 2))
             b = ColumnPanel{T}(first_address(B), stride(B, 2))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            αt, βt = tile_scalar(T, α), tile_scalar(T, β)
-            if fa isa NoTrans
-                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                               tile_product(T, fa, fb, Val(false)), k, αt, a,
-                               fb isa NoTrans ? b : transposed(b), βt, c, m, n)
-            elseif fb isa NoTrans
-                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                               tile_product(T, fa, fb, Val(false)), k, αt, transposed(a), b,
-                               βt, c, m, n)
-            else
-                # transpose(C) = B*A: a tile of rows of B by columns of A,
-                # stored into rows of C.
-                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                               tile_product(T, fb, fa, Val(true)), k, αt, b, a, βt,
-                               transposed(c), n, m)
+            αt = tile_scalar(T, α)
+            βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
+            pc = 1
+            while pc <= k
+                kb = min(kc, k - pc + 1)
+                βt = pc == 1 ? βfirst : βlater
+                # Steps pc, ..., pc + kb - 1: the columns of the vector
+                # operand and the rows of the broadcast operand from pc on.
+                if fa isa NoTrans
+                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                                   tile_product(T, fa, fb, Val(false)), kb, αt,
+                                   panel_at(a, 1, pc),
+                                   panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
+                                   c, m, n)
+                elseif fb isa NoTrans
+                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                                   tile_product(T, fa, fb, Val(false)), kb, αt,
+                                   panel_at(transposed(a), 1, pc), panel_at(b, pc, 1), βt,
+                                   c, m, n)
+                else
+                    # transpose(C) = B*A: a tile of rows of B by columns of A,
+                    # stored into rows of C.
+                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                                   tile_product(T, fb, fa, Val(true)), kb, αt,
+                                   panel_at(b, 1, pc), panel_at(a, pc, 1), βt,
+                                   transposed(c), n, m)
+                end
+                pc += kb
             end
         end
-    else
+    elseif kc >= k
         gemm_kernel!(Reference(), lay, fa, fb, α, A, B, β, C, m, n, k)
+    else
+        gemm_blocks_reference!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
     end
     return nothing
 end
@@ -149,17 +177,6 @@ end
     RowPanel{T}(pointer(p, i, j), p.rs)
 @inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
     SplitPanel{F}(pointer(p, i, j), p.mr)
-
-# The budget tile: 6 accumulators of 64 bytes for a real type, and for a
-# complex type 6 pairs of accumulators of 32 bytes (`narrow_width`), whose
-# vectors of parts, broadcasts and accumulators take the 512 bytes of the
-# real tile.
-default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
-                  C::AbstractMatrix{T}) where {T<:Union{Float32,Float64}} =
-    Unpacked{default_width(T),1,6,1}()
-default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
-                  C::AbstractMatrix{T}) where {T<:Union{ComplexF32,ComplexF64}} =
-    Unpacked{narrow_width(T),1,6,1}()
 
 rounding_depth(f::typeof(gemm!), ::Unpacked, ::Type{T}, m::Integer, n::Integer,
                k::Integer) where {T<:Number} = rounding_depth(f, Reference(), T, m, n, k)
