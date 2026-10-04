@@ -52,3 +52,22 @@ The unpacked driver on blocks of 256 steps is itself faster than the
 unpacked driver over the whole inner dimension for large `k`: at
 `n = 1024`, ComplexF64 NN took 1.37 s over the whole dimension
 (`gemm_profiles_skylake-avx512_20261004`) and about 0.5 s on blocks here.
+
+## Specialization budget
+
+`bench/budget.jl` at `b8e001a`
+(`budget_skylake-avx512_20261004_innerblas_c1_d61ed9bc.toml`, 3 repeats)
+against `19713b8` (`budget_skylake-avx512_20261004_innerblas_c1_0602faea.toml`):
+
+| quantity | 19713b8 | b8e001a |
+|---|---|---|
+| precompile | 41.9 s | 52.4 s |
+| package image | 47.2 MB | 51.5 MB |
+| load | 157 ms | 166 ms |
+| method specializations | 8254 | 8953 |
+
+The precompile workload now also calls `gemm!` with a workspace on matrices
+that the default packs, for the nine pairs of flags and the real and complex
+scalars of each type, so that such a call does not compile: the packed driver
+with the budget tiles, its packing routines and the unpacked driver on
+blocks.

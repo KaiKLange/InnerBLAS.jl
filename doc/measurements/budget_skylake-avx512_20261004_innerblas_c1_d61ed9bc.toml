@@ -1,0 +1,511 @@
+arch = "x86_64"
+backend = "innerblas"
+backend_config = ""
+backend_threads = 1
+backend_version = "0.0.1"
+bigfloat_precision = 256
+callers = 1
+compare_id = ""
+cpu = "skylake-avx512"
+date = "2026-10-04T18:29:45.547"
+innerblas_commit = "b8e001a8f6f05ca133b0ecfa5080bfaaa2e627db"
+innerblas_diff_hash = ""
+innerblas_dirty = false
+input_seed = 0
+julia = "1.13.0"
+julia_commit = "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c"
+manifest_hash = "8b3d04e16451502cd7d85110a6ff9fd8a8390b4acdad8298c584fe01d16ae11f"
+order_seed = 0
+os = "Linux"
+pass = 1
+position = 1
+power_mode = "governor performance"
+repeats = 3
+run_id = "d61ed9bc-9999-4854-a85c-f2529bf48e3c"
+suite = "budget"
+t_min = 0.0
+
+[calibration_after]
+
+[calibration_before]
+
+[[rows]]
+quantity = "precompile"
+seconds = 52.383323958
+[[rows]]
+bytes = 51515040
+file_type = ".so"
+quantity = "image"
+[[rows]]
+bytes = 382019
+file_type = ".ji"
+quantity = "image"
+[[rows]]
+quantity = "load"
+seconds_all = [0.166999164, 0.166632204, 0.166320159]
+seconds_min = 0.166320159
+[[rows]]
+eltype = "Float32"
+kernel = "dotc"
+quantity = "first_call"
+seconds_first = 6.1598e-5
+seconds_second = 1.0752e-5
+[[rows]]
+eltype = "Float32"
+kernel = "dotu"
+quantity = "first_call"
+seconds_first = 6.204e-5
+seconds_second = 1.2156e-5
+[[rows]]
+eltype = "Float32"
+kernel = "dot"
+quantity = "first_call"
+seconds_first = 5.8978e-5
+seconds_second = 1.1853e-5
+[[rows]]
+eltype = "Float32"
+kernel = "axpy!"
+quantity = "first_call"
+seconds_first = 3.966e-5
+seconds_second = 1.2186e-5
+[[rows]]
+eltype = "Float32"
+kernel = "axpby!"
+quantity = "first_call"
+seconds_first = 5.7697e-5
+seconds_second = 1.2307e-5
+[[rows]]
+eltype = "Float32"
+kernel = "scal!"
+quantity = "first_call"
+seconds_first = 5.3825e-5
+seconds_second = 1.2384e-5
+[[rows]]
+eltype = "Float32"
+kernel = "copy!"
+quantity = "first_call"
+seconds_first = 5.0628e-5
+seconds_second = 1.4088e-5
+[[rows]]
+eltype = "Float32"
+kernel = "swap!"
+quantity = "first_call"
+seconds_first = 5.424e-5
+seconds_second = 1.2161e-5
+[[rows]]
+eltype = "Float32"
+kernel = "fill!"
+quantity = "first_call"
+seconds_first = 5.0759e-5
+seconds_second = 1.2358e-5
+[[rows]]
+eltype = "Float32"
+kernel = "asum"
+quantity = "first_call"
+seconds_first = 5.2336e-5
+seconds_second = 1.1755e-5
+[[rows]]
+eltype = "Float32"
+kernel = "iamax"
+quantity = "first_call"
+seconds_first = 4.854e-5
+seconds_second = 1.1814e-5
+[[rows]]
+eltype = "Float32"
+kernel = "nrm2"
+quantity = "first_call"
+seconds_first = 4.9105e-5
+seconds_second = 1.2181e-5
+[[rows]]
+eltype = "Float32"
+kernel = "rot!"
+quantity = "first_call"
+seconds_first = 5.4139e-5
+seconds_second = 1.3071e-5
+[[rows]]
+eltype = "Float32"
+kernel = "gemv! character"
+quantity = "first_call"
+seconds_first = 5.4846e-5
+seconds_second = 1.3105e-5
+[[rows]]
+eltype = "Float32"
+kernel = "gemv! wrapper"
+quantity = "first_call"
+seconds_first = 7.6659e-5
+seconds_second = 1.516e-5
+[[rows]]
+eltype = "Float32"
+kernel = "ger!"
+quantity = "first_call"
+seconds_first = 5.6337e-5
+seconds_second = 1.2926e-5
+[[rows]]
+eltype = "Float32"
+kernel = "gerc!"
+quantity = "first_call"
+seconds_first = 5.643e-5
+seconds_second = 1.139e-5
+[[rows]]
+eltype = "Float32"
+kernel = "gemm! character"
+quantity = "first_call"
+seconds_first = 5.238e-5
+seconds_second = 1.3629e-5
+[[rows]]
+eltype = "Float32"
+kernel = "gemm! wrapper"
+quantity = "first_call"
+seconds_first = 7.4826e-5
+seconds_second = 1.5465e-5
+[[rows]]
+eltype = "Float64"
+kernel = "dotc"
+quantity = "first_call"
+seconds_first = 4.976e-5
+seconds_second = 1.3126e-5
+[[rows]]
+eltype = "Float64"
+kernel = "dotu"
+quantity = "first_call"
+seconds_first = 4.9151e-5
+seconds_second = 1.331e-5
+[[rows]]
+eltype = "Float64"
+kernel = "dot"
+quantity = "first_call"
+seconds_first = 5.0275e-5
+seconds_second = 1.2771e-5
+[[rows]]
+eltype = "Float64"
+kernel = "axpy!"
+quantity = "first_call"
+seconds_first = 4.1861e-5
+seconds_second = 1.1388e-5
+[[rows]]
+eltype = "Float64"
+kernel = "axpby!"
+quantity = "first_call"
+seconds_first = 4.7635e-5
+seconds_second = 1.3344e-5
+[[rows]]
+eltype = "Float64"
+kernel = "scal!"
+quantity = "first_call"
+seconds_first = 4.6537e-5
+seconds_second = 1.3224e-5
+[[rows]]
+eltype = "Float64"
+kernel = "copy!"
+quantity = "first_call"
+seconds_first = 4.1251e-5
+seconds_second = 1.2247e-5
+[[rows]]
+eltype = "Float64"
+kernel = "swap!"
+quantity = "first_call"
+seconds_first = 4.5168e-5
+seconds_second = 1.286e-5
+[[rows]]
+eltype = "Float64"
+kernel = "fill!"
+quantity = "first_call"
+seconds_first = 4.3467e-5
+seconds_second = 1.4111e-5
+[[rows]]
+eltype = "Float64"
+kernel = "asum"
+quantity = "first_call"
+seconds_first = 4.4027e-5
+seconds_second = 1.3521e-5
+[[rows]]
+eltype = "Float64"
+kernel = "iamax"
+quantity = "first_call"
+seconds_first = 5.3585e-5
+seconds_second = 1.3941e-5
+[[rows]]
+eltype = "Float64"
+kernel = "nrm2"
+quantity = "first_call"
+seconds_first = 5.553e-5
+seconds_second = 1.2256e-5
+[[rows]]
+eltype = "Float64"
+kernel = "rot!"
+quantity = "first_call"
+seconds_first = 4.5598e-5
+seconds_second = 1.3945e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemv! character"
+quantity = "first_call"
+seconds_first = 4.523e-5
+seconds_second = 1.2437e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemv! wrapper"
+quantity = "first_call"
+seconds_first = 7.1706e-5
+seconds_second = 1.5378e-5
+[[rows]]
+eltype = "Float64"
+kernel = "ger!"
+quantity = "first_call"
+seconds_first = 4.7162e-5
+seconds_second = 1.2877e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gerc!"
+quantity = "first_call"
+seconds_first = 4.9957e-5
+seconds_second = 1.3288e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! character"
+quantity = "first_call"
+seconds_first = 5.9991e-5
+seconds_second = 1.9116e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! wrapper"
+quantity = "first_call"
+seconds_first = 7.824e-5
+seconds_second = 1.3463e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "dotc"
+quantity = "first_call"
+seconds_first = 5.9155e-5
+seconds_second = 1.2003e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "dotu"
+quantity = "first_call"
+seconds_first = 5.7573e-5
+seconds_second = 1.2656e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "dot"
+quantity = "first_call"
+seconds_first = 5.6951e-5
+seconds_second = 1.2041e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "axpy!"
+quantity = "first_call"
+seconds_first = 5.3749e-5
+seconds_second = 1.2506e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "axpby!"
+quantity = "first_call"
+seconds_first = 5.9089e-5
+seconds_second = 1.2458e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "scal!"
+quantity = "first_call"
+seconds_first = 5.7697e-5
+seconds_second = 1.4258e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "copy!"
+quantity = "first_call"
+seconds_first = 5.2338e-5
+seconds_second = 1.1879e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "swap!"
+quantity = "first_call"
+seconds_first = 5.4619e-5
+seconds_second = 1.2201e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "fill!"
+quantity = "first_call"
+seconds_first = 5.0509e-5
+seconds_second = 1.1948e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "asum"
+quantity = "first_call"
+seconds_first = 5.4492e-5
+seconds_second = 1.1381e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "iamax"
+quantity = "first_call"
+seconds_first = 4.7811e-5
+seconds_second = 1.2935e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "nrm2"
+quantity = "first_call"
+seconds_first = 5.9707e-5
+seconds_second = 1.1745e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "rot!"
+quantity = "first_call"
+seconds_first = 5.2675e-5
+seconds_second = 1.1868e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "gemv! character"
+quantity = "first_call"
+seconds_first = 5.427e-5
+seconds_second = 1.4339e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "gemv! wrapper"
+quantity = "first_call"
+seconds_first = 7.6583e-5
+seconds_second = 1.3313e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "ger!"
+quantity = "first_call"
+seconds_first = 5.7364e-5
+seconds_second = 1.1874e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "gerc!"
+quantity = "first_call"
+seconds_first = 5.4375e-5
+seconds_second = 1.2334e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "gemm! character"
+quantity = "first_call"
+seconds_first = 6.7435e-5
+seconds_second = 1.4646e-5
+[[rows]]
+eltype = "ComplexF32"
+kernel = "gemm! wrapper"
+quantity = "first_call"
+seconds_first = 8.9233e-5
+seconds_second = 1.6897e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "dotc"
+quantity = "first_call"
+seconds_first = 5.8689e-5
+seconds_second = 1.3626e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "dotu"
+quantity = "first_call"
+seconds_first = 5.7612e-5
+seconds_second = 1.1638e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "dot"
+quantity = "first_call"
+seconds_first = 5.9657e-5
+seconds_second = 1.3287e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "axpy!"
+quantity = "first_call"
+seconds_first = 4.9994e-5
+seconds_second = 1.1264e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "axpby!"
+quantity = "first_call"
+seconds_first = 5.3725e-5
+seconds_second = 1.0852e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "scal!"
+quantity = "first_call"
+seconds_first = 5.3989e-5
+seconds_second = 1.2706e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "copy!"
+quantity = "first_call"
+seconds_first = 5.0538e-5
+seconds_second = 1.2016e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "swap!"
+quantity = "first_call"
+seconds_first = 5.416e-5
+seconds_second = 1.3178e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "fill!"
+quantity = "first_call"
+seconds_first = 4.9173e-5
+seconds_second = 1.2181e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "asum"
+quantity = "first_call"
+seconds_first = 5.774e-5
+seconds_second = 1.5234e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "iamax"
+quantity = "first_call"
+seconds_first = 5.9389e-5
+seconds_second = 1.1828e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "nrm2"
+quantity = "first_call"
+seconds_first = 6.8398e-5
+seconds_second = 1.366e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "rot!"
+quantity = "first_call"
+seconds_first = 5.4618e-5
+seconds_second = 1.2549e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "gemv! character"
+quantity = "first_call"
+seconds_first = 5.6239e-5
+seconds_second = 1.1865e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "gemv! wrapper"
+quantity = "first_call"
+seconds_first = 6.987e-5
+seconds_second = 1.3595e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "ger!"
+quantity = "first_call"
+seconds_first = 6.1767e-5
+seconds_second = 1.3463e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "gerc!"
+quantity = "first_call"
+seconds_first = 5.9759e-5
+seconds_second = 1.1585e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "gemm! character"
+quantity = "first_call"
+seconds_first = 7.214e-5
+seconds_second = 1.4953e-5
+[[rows]]
+eltype = "ComplexF64"
+kernel = "gemm! wrapper"
+quantity = "first_call"
+seconds_first = 7.64e-5
+seconds_second = 1.5336e-5
+[[rows]]
+count = 8953
+quantity = "specializations"
+
+[settings]
+check_bounds = "default"
+cpu_target = "native"
+opt_level = 2
+threads = 1
