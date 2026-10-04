@@ -107,7 +107,8 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
         scale_columns!(alg, C, βT, m, n)
         return C
     end
-    gemm_kernel!(alg, layout(A, B, C), fa, fb, αT, A, B, βT, C, m, n, k, ws)
+    gemm_kernel!(alg, layout(A, B, C), fa, fb, driver_scalar(alg, T, αT), A, B,
+                 driver_scalar(alg, T, βT), C, m, n, k, ws)
     return C
 end
 
@@ -212,7 +213,7 @@ Methods are defined per algorithm; an algorithm without a workspace has a
 method without `ws`.
 """
 function gemm_kernel! end
-gemm_kernel!(alg::Union{Reference,Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
-             A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, m::Int,
+gemm_kernel!(alg::Union{Reference,Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag, α,
+             A::AbstractMatrix, B::AbstractMatrix, β, C::AbstractMatrix, m::Int,
              n::Int, k::Int, ws::Union{Workspace,Nothing}) =
     gemm_kernel!(alg, lay, fa, fb, α, A, B, β, C, m, n, k)

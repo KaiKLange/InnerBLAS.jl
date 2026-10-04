@@ -34,8 +34,8 @@ end
     fa isa NoTrans || fb isa NoTrans ? packs(alg, m, n, k) : packs(alg, n, m, k)
 
 @noinline function gemm_kernel!(alg::BySize, lay::Layout, fa::OpFlag, fb::OpFlag,
-                                α::Number, A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                C::AbstractMatrix, m::Int, n::Int, k::Int,
+                                α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
+                                β::DriverScalar, C::AbstractMatrix, m::Int, n::Int, k::Int,
                                 ws::Union{Workspace,Nothing})
     if ws !== nothing && packs(alg, fa, fb, m, n, k)
         gemm_kernel!(alg.packed, lay, fa, fb, α, A, B, β, C, m, n, k, ws)

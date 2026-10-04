@@ -172,6 +172,10 @@ end
 ScalarParts(::Type{R}, a::Real) where {R} = ScalarParts{R}(R(a), zero(R), false)
 ScalarParts(::Type{R}, a::Complex) where {R} = ScalarParts{R}(R(real(a)), R(imag(a)), true)
 
+# α and β in the drivers of `gemm!`: of the compute type, or for a complex
+# type with a tiled algorithm their parts (`driver_scalar`).
+const DriverScalar = Union{Number,ScalarParts}
+
 """
     gemm_tile!(tile::RegisterTile{W,R,NR}, form::TileProduct, kc, α, a, b, β, c)
 

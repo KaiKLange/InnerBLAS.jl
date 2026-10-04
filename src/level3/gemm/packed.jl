@@ -53,8 +53,8 @@
 # the same blocks of `kc` steps, with the same bits.
 
 @noinline function gemm_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, fa::OpFlag, fb::OpFlag,
-                                α::Number, A::AbstractMatrix{T}, B::AbstractMatrix,
-                                β::Number, C::AbstractMatrix, m::Int, n::Int, k::Int,
+                                α::DriverScalar, A::AbstractMatrix{T}, B::AbstractMatrix,
+                                β::DriverScalar, C::AbstractMatrix, m::Int, n::Int, k::Int,
                                 ws::Workspace) where {W,R,NR,KU,T}
     check_vectorized(:gemm!, A, B, C)
     check_vectorized_length(:gemm!, m)
@@ -68,7 +68,7 @@
                          m, n, k)
         end
     else
-        gemm_blocks_reference!(alg.kc, lay, fa, fb, α, A, B, β, C, m, n, k)
+        reference_blocks!(alg.kc, lay, fa, fb, α, A, B, β, C, m, n, k)
     end
     return nothing
 end

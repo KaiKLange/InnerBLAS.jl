@@ -39,9 +39,9 @@
 # of the factors, so the swap keeps the order of the reference kernel. Other
 # layouts run the loops of the reference kernel, with the same bits.
 
-gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
-             A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, m::Int,
-             n::Int, k::Int) =
+gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+             A::AbstractMatrix, B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix,
+             m::Int, n::Int, k::Int) =
     gemm_unpacked_blocks!(alg, k, lay, fa, fb, α, A, B, β, C, m, n, k)
 
 # The unpacked driver on blocks of kc steps of the inner dimension, one after
@@ -50,9 +50,9 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
 # kc >= k, one block: the bits of the reference kernel. Other layouts run the
 # loops of the reference kernel on the same blocks.
 @noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout,
-                                         fa::OpFlag, fb::OpFlag, α::Number,
+                                         fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                          A::AbstractMatrix{T}, B::AbstractMatrix,
-                                         β::Number, C::AbstractMatrix, m::Int, n::Int,
+                                         β::DriverScalar, C::AbstractMatrix, m::Int, n::Int,
                                          k::Int) where {W,R,NR,KU,T}
     check_vectorized(:gemm!, A, B, C)
     check_vectorized_length(:gemm!, m)
@@ -93,18 +93,54 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
                 pc += kb
             end
         end
-    elseif kc >= k
+    else
+        reference_blocks!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
+    end
+    return nothing
+end
+
+# The loops of the reference kernel on blocks of kc steps, or on the whole
+# inner dimension for kc >= k, with the scalars of the compute type: for
+# `ScalarParts`, those of their kinds.
+@inline function reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
+                                   A::AbstractMatrix, B::AbstractMatrix, β::Number,
+                                   C::AbstractMatrix, m::Int, n::Int, k::Int)
+    if kc >= k
         gemm_kernel!(Reference(), lay, fa, fb, α, A, B, β, C, m, n, k)
     else
         gemm_blocks_reference!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
     end
     return nothing
 end
+@inline reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::ScalarParts,
+                          A::AbstractMatrix, B::AbstractMatrix, β::ScalarParts,
+                          C::AbstractMatrix, m::Int, n::Int, k::Int) =
+    with_kinds((a, b) -> reference_blocks!(kc, lay, fa, fb, a, A, B, b, C, m, n, k), α, β)
+
+# `f(α, β)` with the scalars of the kinds of `α` and `β`.
+@inline function with_kinds(f, α::ScalarParts, β::ScalarParts)
+    a = complex(α.re, α.im)
+    b = complex(β.re, β.im)
+    if α.complex
+        β.complex ? f(a, b) : f(a, β.re)
+    else
+        β.complex ? f(α.re, b) : f(α.re, β.re)
+    end
+end
 
 # The scalars of the tile: of the real type itself, and the parts of either
 # kind for a complex type (`ScalarParts`).
 @inline tile_scalar(::Type{T}, a::T) where {T<:Real} = a
 @inline tile_scalar(::Type{Complex{F}}, a::Number) where {F} = ScalarParts(F, a)
+@inline tile_scalar(::Type{Complex{F}}, a::ScalarParts{F}) where {F} = a
+
+# The scalars that `gemm!` passes to the drivers of a tiled algorithm: for a
+# complex type their parts, so that the drivers compile once for the four
+# pairs of real and complex `α` and `β`, as the tiles do; the scalars
+# themselves otherwise.
+@inline driver_scalar(::Union{Unpacked,Packed,BySize}, ::Type{T},
+                       a::Number) where {T<:Complex} = ScalarParts(real(T), a)
+@inline driver_scalar(::Algorithm, ::Type, a::Number) = a
 
 # The form of the tile's products for the flag of the vector operand, the
 # flag of the broadcast operand, and whether the broadcast operand is the
