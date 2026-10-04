@@ -160,10 +160,20 @@ end
                                       S, IB.ColumnPanel{T}, B, S, IB.ColumnPanel{T}))
         end
     end
+    # The limits are reached exactly: R W = 256 and R NR = 64.
     @test IB.RegisterTile{8,4,16,8}() isa IB.RegisterTile
+    @test IB.RegisterTile{8,32,2,1}() isa IB.RegisterTile
+    @test IB.RegisterTile{1,64,1,1}() isa IB.RegisterTile
+    # Parameters whose products R W and R NR wrap to small values are
+    # rejected, as are parameters just past the limits.
     for (W, R, NR, KU) in ((3, 1, 1, 1), (128, 1, 1, 1), (8, 0, 1, 1), (8, 33, 1, 1),
                            (8, 1, 0, 1), (8, 5, 13, 1), (8, 1, 1, 0), (8, 1, 1, 9),
-                           (8.0, 1, 1, 1), (8, 1, 1, Int32(1)))
+                           (8.0, 1, 1, 1), (8, 1, 1, Int32(1)), (1, 65, 1, 1),
+                           (4, 2^62, 4, 1), (8, 2^61, 8, 1), (4, 1, 2^62, 1),
+                           (2, typemax(Int), 1, 1))
         @test_throws ArgumentError IB.RegisterTile{W,R,NR,KU}()
     end
+    # The algorithms check their tiles the same way.
+    @test_throws ArgumentError IB.Unpacked{4,2^62,4,1}()
+    @test_throws ArgumentError IB.Packed{4,2^62,4,1}(8, 8, 8)
 end
