@@ -22,7 +22,28 @@
 # vectors without spills in the 16 registers of AVX2. On a Xeon W-2145
 # (`doc/measurements/gemm_tile_skylake-avx512_20261004`), it reaches about
 # 0.9 of the FMA peak with AVX2 code and about 0.65 with AVX-512 code, whose
-# tiles of 18 to 24 accumulators reach 0.88-0.94. Real types only.
+# tiles of 18 to 24 accumulators reach 0.88-0.94.
+#
+# Complex types: `W` counts complex elements, as for the other kernels
+# (`default_width`). Each vector accumulator of the real tile becomes two, of
+# the real and the imaginary parts of `W` elements, and each step loads the
+# `W` interleaved elements of a column of `A` as one vector of `2W` lanes and
+# separates their parts by two shuffles (`deinterleave`), and broadcasts the
+# real and the imaginary part of an element of `B`. Each element receives the
+# four `fma` of `fma_dot` per step, in its order: the real part `ar*br` and
+# then `-ai*bi`, the imaginary part `ar*bi` and then `ai*br`, where `a` is the
+# first factor of the reference's product. The form of the products
+# (`TileProduct`) states which operand is conjugated and whether the
+# broadcast operand is the first factor; a conjugation changes the signs of
+# the products, so it costs no instruction. The store is that of the complex
+# `gemv!`, with `α` and `β` real or complex (`ScalarParts`). With 64-byte
+# vectors of parts, the tile of `R NR = 3` holds the 384 bytes of the budget,
+# and so does the tile of 32-byte vectors with `R NR = 6`, whose 16 registers
+# with AVX2 are those of the real budget tile. On a Xeon W-2145
+# (`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`), that tile
+# reaches 0.75 to 0.82 of the FMA peak with AVX2 code and 0.3 to 0.4 with
+# AVX-512 code, and tiles of 64-byte vectors of parts with 16 to 24
+# accumulators reach 0.76 to 0.82 with AVX-512 code.
 
 """
     ColumnPanel{T}(p, cs)
@@ -69,6 +90,10 @@ of the loop over the inner index per iteration. Every parameter changes the
 speed only: each element of the tile receives the same operations in the
 same order for every tile (`gemm_tile!`).
 
+For a complex type `W` counts complex elements, and each element of the tile
+takes two vector lanes, one in an accumulator of real parts and one in an
+accumulator of imaginary parts.
+
 `W` is a power of two of at most `MAX_VECTOR_LANES`, `R W` at most
 `MAX_ITERATION_LANES`, `R` and `NR` at least 1 with at most 64 accumulators,
 and `KU` in `1:8`; other parameters raise an `ArgumentError`. These are
@@ -91,7 +116,41 @@ end
                         "R = $R, NR = $NR, KU = $KU"))
 
 """
-    gemm_tile!(tile::RegisterTile{W,R,NR}, kc, α, a, b, β, c)
+    TileProduct{CV,CU,SWAP}()
+
+The form of the products of a complex register tile. `CV` conjugates the
+vector operand, the panel `a` whose columns the tile loads as vectors, and
+`CU` the broadcast operand, the panel `b` whose elements it broadcasts. With
+`SWAP` the broadcast operand is the first factor of the reference kernel's
+products and the vector operand the second, as when a driver computes
+`transpose(C) = B*A`: the imaginary part of a product adds its two real
+products in the order of the factors (`fma_dot`), so the order changes the
+bits. Each form is a separate compiled tile. A real tile ignores the form: a
+real product is the same in either order, and conjugation does not change it.
+"""
+struct TileProduct{CV,CU,SWAP} end
+
+"""
+    ScalarParts(R, a)
+
+`α` or `β` of a complex tile: the parts of `a` in the real type `R` and
+whether `a` is complex. A real scalar multiplies each part once, and a complex
+one takes the operations of a complex product (`fma_axpy`, `scale`), so the
+kind changes the results. With the kind as a value, one compiled tile serves
+the four pairs of real and complex `α` and `β`: it chooses the store of the
+kinds once per tile (`gemm_tile_store!`). A branch per stored vector instead
+doubled the time of a tile with `kc = 16` on a Xeon W-2145.
+"""
+struct ScalarParts{R<:AbstractFloat}
+    re::R
+    im::R
+    complex::Bool
+end
+ScalarParts(::Type{R}, a::Real) where {R} = ScalarParts{R}(R(a), zero(R), false)
+ScalarParts(::Type{R}, a::Complex) where {R} = ScalarParts{R}(R(real(a)), R(imag(a)), true)
+
+"""
+    gemm_tile!(tile::RegisterTile{W,R,NR}, form::TileProduct, kc, α, a, b, β, c)
 
 Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
 `R W × kc` panel at `a` and `B` the `kc × NR` panel at `b`, in the order of
@@ -99,48 +158,112 @@ Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
 `RowPanel`: a column of `A` in a row panel is loaded one element at a time,
 and a column of the tile in a row panel is stored one element at a time.
 Every element of the panels and of the tile must be readable, and the tile
-writable. With `β == 0`, `C` is not read. `T` is
-`Float32` or `Float64`, and `α` and `β` are of type `T`. Nothing is checked:
-the caller is a driver that has checked its arguments.
+writable. With `β == 0`, `C` is not read. The element type is `Float32`,
+`Float64`, `ComplexF32` or `ComplexF64`. For a real type, `α` and `β` are of
+that type and `form` is ignored; for a complex type they are `ScalarParts` of
+its real type, and `form` states the conjugations and the order of the
+factors of the products. Nothing is checked: the caller is a driver that has
+checked its arguments.
 """
-@noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, kc::Int, α::T, a::Panel{T},
-                              b::Panel{T}, β::T,
+@noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
+                              α::T, a::Panel{T}, b::Panel{T}, β::T,
                               c::Panel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}}
-    accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), kc, a, b)
+    accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b)
+    gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs)
+    return nothing
+end
+@noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
+                              α::ScalarParts{F}, a::Panel{T}, b::Panel{T},
+                              β::ScalarParts{F},
+                              c::Panel{T}) where {W,R,NR,KU,F,T<:Complex{F}}
+    accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs)
     return nothing
 end
 
-# The accumulators of the tile after `kc` steps, `NR` columns of `R` vectors:
-# `KU` steps per iteration, then the remaining steps one at a time.
-@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kc::Int,
-                                      a::Panel{T}, b) where {W,R,NR,KU,T}
-    V = Vec{W,T}
-    accs = ntuple(_ -> ntuple(_ -> zero(V), Val(R)), Val(NR))
+# The accumulators of the tile after `kc` steps: `KU` steps per iteration,
+# then the remaining steps one at a time.
+@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                      form::TileProduct, kc::Int, a::Panel{T},
+                                      b) where {W,R,NR,KU,T}
+    accs = tile_zeros(Val(W), Val(R), Val(NR), T)
     p = 1
     while p + KU - 1 <= kc
         for q in 0:(KU - 1)
-            accs = gemm_tile_step(Val(W), Val(R), Val(NR), accs, a, b, p + q)
+            accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p + q)
         end
         p += KU
     end
     while p <= kc
-        accs = gemm_tile_step(Val(W), Val(R), Val(NR), accs, a, b, p)
+        accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p)
         p += 1
     end
     return accs
 end
 
+# The accumulators: `NR` columns of `R` vectors, and for a complex type one
+# such set of real parts and one of imaginary parts.
+@inline function tile_zeros(::Val{W}, ::Val{R}, ::Val{NR}, ::Type{T}) where {W,R,NR,T<:Real}
+    return ntuple(_ -> ntuple(_ -> zero(Vec{W,T}), Val(R)), Val(NR))
+end
+@inline function tile_zeros(::Val{W}, ::Val{R}, ::Val{NR},
+                            ::Type{Complex{F}}) where {W,R,NR,F}
+    zs = tile_zeros(Val(W), Val(R), Val(NR), F)
+    return (zs, zs)
+end
+
 # Step `p`: column `p` of `A`, then each column of the tile with its element
 # of row `p` of `B`.
-@inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, a::Panel{T}, b,
-                                p::Int) where {W,R,NR,T}
+@inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, ::TileProduct, accs::Tuple,
+                                a::Panel{T}, b, p::Int) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     as = ntuple(@inline(r -> panel_column(V, a, (r - 1) * W + 1, p)), Val(R))
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline gemm_tile_column(acc::Tuple, as::Tuple, bj::Vec) =
     map(@inline((s, ar) -> fma(ar, bj, s)), acc, as)
+
+# A complex step: the parts of column `p` of `A`, and the broadcast parts of
+# each element of row `p` of `B`.
+@inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
+                                accs::Tuple, a::Panel{Complex{F}}, b,
+                                p::Int) where {W,R,NR,F}
+    V = Vec{W,F}
+    res, ims = accs
+    as = ntuple(@inline(r -> panel_parts(V, a, (r - 1) * W + 1, p)), Val(R))
+    cols = ntuple(@inline(j -> begin
+                              u = b[p, j]
+                              gemm_tile_column(form, res[j], ims[j], as, V(real(u)),
+                                               V(imag(u)))
+                          end), Val(NR))
+    return (map(first, cols), map(last, cols))
+end
+@inline function gemm_tile_column(form::TileProduct, res::Tuple, ims::Tuple, as::Tuple,
+                                  ur::V, ui::V) where {V<:Vec}
+    parts = map(@inline((sr, si, v) -> tile_fma(form, sr, si, v[1], v[2], ur, ui)), res,
+                ims, as)
+    return (map(first, parts), map(last, parts))
+end
+
+# `s + x*y` for the vector operand `v` and the broadcast operand `u`, with
+# `x = v` and `y = u`, or the converse with `SWAP`, each conjugated as the form
+# states: the operations of `fma_dot(s, x, y)`. A conjugation negates the
+# imaginary part of its operand, and so the products that contain it; the
+# negation is exact, so the products are those of the reference kernel,
+# which conjugates before the product.
+@inline function tile_fma(::TileProduct{CV,CU,SWAP}, sr::V, si::V, vr::V, vi::V, ur::V,
+                          ui::V) where {CV,CU,SWAP,V<:Vec}
+    sr = signed_fma(Val(CV == CU), vi, ui, fma(vr, ur, sr))
+    if SWAP
+        si = signed_fma(Val(CU), vr, ui, signed_fma(Val(CV), vi, ur, si))
+    else
+        si = signed_fma(Val(CV), vi, ur, signed_fma(Val(CU), vr, ui, si))
+    end
+    return (sr, si)
+end
+# `fma(-x, y, s)` with `Val(true)` and `fma(x, y, s)` otherwise.
+@inline signed_fma(::Val{N}, x::V, y::V, s::V) where {N,V<:Vec} =
+    N ? fma(-x, y, s) : fma(x, y, s)
 
 # `W` elements of column `p` of `A` from row `i` on: one vector load from a
 # column, one load per element from a row panel, at the stride of its rows.
@@ -149,10 +272,26 @@ end
 @inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int) where {W,T} =
     Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + l - 1, p))), Val(W)))
 
+# The real and imaginary parts of `W` complex elements of column `p` of `A`
+# from row `i` on: from a column, one vector load of their interleaved parts;
+# from a row panel, one load of the two parts of each element, at the stride
+# of its rows (`gather_raw`).
+@inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int,
+                    p::Int) where {W,F} =
+    deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p))))
+@inline function panel_parts(::Type{Vec{W,F}}, a::RowPanel{Complex{F}}, i::Int,
+                             p::Int) where {W,F}
+    q = Ptr{F}(pointer(a, i, p))
+    step = a.rs * sizeof(Complex{F})
+    return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
+                                                               q + (l - 1) * step)),
+                                           Val(W))))
+end
+
 # The store of the tile, column by column (`store_block!`): vector stores
 # into a column panel, one store per element into a row panel.
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
-                                  accs::Tuple) where {W,R,NR,T}
+                                  accs::Tuple) where {W,R,NR,T<:Real}
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
     ntuple(Val(NR)) do j
         col = tile_column(c, j)
@@ -164,3 +303,40 @@ end
 end
 @inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
 @inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)
+
+# The complex store, with the store of the kind of `α` and of `β` chosen once
+# for the tile, and then by column as the real one (`store_block!`). Each of
+# the four stores is straight-line code; with the branches in the store of
+# each vector, the code of the tile doubled, and so did its time with
+# `kc = 16`.
+@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::ScalarParts,
+                                  β::ScalarParts, c::Panel{<:Complex},
+                                  accs::Tuple) where {W,R,NR}
+    if α.complex
+        gemm_tile_store!(Val(W), Val(R), Val(NR), complex(α.re, α.im), β, c, accs)
+    else
+        gemm_tile_store!(Val(W), Val(R), Val(NR), α.re, β, c, accs)
+    end
+    return nothing
+end
+@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::ScalarParts,
+                                  c::Panel{<:Complex}, accs::Tuple) where {W,R,NR}
+    if β.complex
+        gemm_tile_store!(Val(W), Val(R), Val(NR), α, complex(β.re, β.im), c, accs)
+    else
+        gemm_tile_store!(Val(W), Val(R), Val(NR), α, β.re, c, accs)
+    end
+    return nothing
+end
+@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::Number,
+                                  c::Panel{<:Complex}, accs::Tuple) where {W,R,NR}
+    res, ims = accs
+    lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
+    ntuple(Val(NR)) do j
+        col = tile_column(c, j)
+        ntuple(@inline(r -> store_block!(lay, Val(W), α, β, col, (r - 1) * W + 1,
+                                         res[j][r], ims[j][r])), Val(R))
+        return nothing
+    end
+    return nothing
+end

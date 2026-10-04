@@ -29,13 +29,14 @@ are not concrete, for conjugation without transposition, for a complex scalar
 with a nonzero imaginary part when `T` is real, and for a `C` that cannot hold
 values of `T` (`check_result_type`). `alg` defaults to
 [`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm):
-[`Unpacked`](@ref) with the budget tile, one vector of 64 bytes by 6 columns,
-for arrays of one BLAS element type, and [`Reference`](@ref) otherwise. Every
-algorithm gives the bits of the reference kernel. With `Unpacked`, real
-types with unit-stride columns of `A`, `B` and `C` take register tiles for
-every pair of flags, `transpose(A)*B` at about a quarter of the speed of the
-others because it reads the rows of `A` one element at a time; complex types
-and other layouts run the loops of the reference kernel.
+[`Unpacked`](@ref) with the budget tile for arrays of one BLAS element type,
+one vector of 64 bytes by 6 columns for a real type and, for a complex type,
+vectors of 32 bytes of real and of imaginary parts by 6 columns
+(`narrow_width`), and [`Reference`](@ref) otherwise. Every algorithm gives the
+bits of the reference kernel. With `Unpacked`, unit-stride columns of `A`,
+`B` and `C` take register tiles for every pair of flags, `transpose(A)*B` at
+about a quarter of the speed of the others because it reads the rows of `A`
+one element at a time; other layouts run the loops of the reference kernel.
 
 [`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)` copies the operands into
 micro-panels in the workspace `ws`, a `Vector{UInt8}` or a range view of

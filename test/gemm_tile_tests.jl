@@ -1,20 +1,38 @@
 # Tests of the register tile of the matrix product (`gemm_tile!`): the bits of
 # the reference tile kernel for several tiles and unrolls, every `kc` up to
 # three times the unroll and larger ones, both layouts of `B`, leading
-# dimensions larger than the panels and `β == 0` with a NaN-filled tile;
-# accuracy in higher precision and against LinearAlgebra.BLAS; allocation;
-# and the parameter checks.
+# dimensions larger than the panels and `β == 0` with a NaN-filled tile, for
+# real and complex types, every form of the complex products and real and
+# complex scalars; accuracy in higher precision and against
+# LinearAlgebra.BLAS; allocation; and the parameter checks.
 
 @testsetup module TileCases
 using InnerBLAS
 using LinearAlgebra: Transpose
 const IB = InnerBLAS
-export TILE_PARAMETERS, run_tile!, tile_panels
+export TILE_PARAMETERS, TILE_FORMS, run_tile!, tile_panels, tile_expected, tile_scalars
 
 # Tiles as (vector bytes, R, NR): the budget tile, the candidates for 32 and
-# 64-byte registers, and narrow and single-column tiles.
+# 64-byte registers, and narrow and single-column tiles. For a complex type
+# the vectors hold `bytes ÷ sizeof(T)` elements, so `(64, 1, 6)` is the
+# complex budget tile, of 32-byte vectors of parts.
 const TILE_PARAMETERS = [(64, 1, 6), (64, 2, 12), (64, 3, 8), (64, 4, 6), (32, 2, 6),
                          (32, 3, 4), (16, 1, 1), (64, 1, 1), (8, 2, 3)]
+
+# The eight forms of the complex products: conjugation of the vector operand,
+# of the broadcast operand, and the swap of the factors.
+const TILE_FORMS = [IB.TileProduct{cv,cu,sw}() for cv in (false, true), cu in (false, true),
+                    sw in (false, true)][:]
+
+# Pairs (α, β) with β in {0, 1, other}, and for a complex type complex
+# scalars and the mixed kinds.
+function tile_scalars(::Type{T}) where {T}
+    R = real(T)
+    pairs = Any[(R(0.7), zero(R)), (R(-2.5), one(R)), (R(0.7), R(-1.3))]
+    T <: Complex && push!(pairs, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)),
+                          (T(-1.2 + 0.4im), R(0.6)))
+    return pairs
+end
 
 # The panels of a tile of `mr × nr` with inner dimension `kc`, each inside a
 # larger matrix, so that the leading dimensions exceed the panel sizes: `A`
@@ -27,9 +45,14 @@ function tile_panels(rng, ::Type{T}, mr, nr, kc; rowB::Bool) where {T}
     return A, B
 end
 
+# The scalars of the tile: of the type itself for a real type, and the parts
+# of either kind for a complex one.
+tile_scalar(::Type{T}, a) where {T<:Real} = T(a)
+tile_scalar(::Type{T}, a) where {T<:Complex} = IB.ScalarParts(real(T), a)
+
 # Run the tile on `A`, `B` and `C`, which are views of `Matrix` storage or
 # transposes of them (`B` by rows).
-function run_tile!(tile::IB.RegisterTile, α, A, B, β, C)
+function run_tile!(tile::IB.RegisterTile, form::IB.TileProduct, α, A, B, β, C)
     T = eltype(C)
     PA, PB, PC = parent(A), B isa Transpose ? parent(parent(B)) : parent(B), parent(C)
     GC.@preserve PA PB PC begin
@@ -37,9 +60,22 @@ function run_tile!(tile::IB.RegisterTile, α, A, B, β, C)
         b = B isa Transpose ? IB.RowPanel{T}(pointer(parent(B)), stride(parent(B), 2)) :
             IB.ColumnPanel{T}(pointer(B), stride(B, 2))
         c = IB.ColumnPanel{T}(pointer(C), stride(C, 2))
-        IB.gemm_tile!(tile, size(A, 2), T(α), a, b, T(β), c)
+        IB.gemm_tile!(tile, form, size(A, 2), tile_scalar(T, α), a, b, tile_scalar(T, β), c)
     end
     return C
+end
+run_tile!(tile::IB.RegisterTile, α, A, B, β, C) =
+    run_tile!(tile, IB.TileProduct{false,false,false}(), α, A, B, β, C)
+
+# The reference result of a tile of the form `form`: the reference tile
+# kernel on the conjugated panels, and with swapped factors on their
+# transposes.
+function tile_expected(::IB.TileProduct{cv,cu,sw}, α, A, B, β, C) where {cv,cu,sw}
+    Ae = cv ? conj(collect(A)) : collect(A)
+    Be = cu ? conj(collect(B)) : collect(B)
+    sw || return IB.gemm_tile_reference!(α, Ae, Be, β, collect(C))
+    return permutedims(IB.gemm_tile_reference!(α, permutedims(Be), permutedims(Ae), β,
+                                               permutedims(C)))
 end
 end
 
@@ -48,18 +84,25 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(90)
-    for T in (Float32, Float64), (bytes, R, NR) in TILE_PARAMETERS, KU in (1, 2, 3)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (t, (bytes, R, NR)) in enumerate(TILE_PARAMETERS), KU in (1, 2, 3)
+
         W = max(1, bytes ÷ sizeof(T))
         mr = R * W
         tile = IB.RegisterTile{W,R,NR,KU}()
-        for kc in [collect(0:(3KU + 1)); rand(rng, 4:300, 2)], rowB in (false, true),
-            (α, β) in ((T(0.7), zero(T)), (T(-2.5), one(T)), (T(0.7), T(-1.3)))
+        # Every form for the complex budget tile, one per tile and unroll
+        # otherwise.
+        forms = T <: Real ? TILE_FORMS[1:1] :
+                t == 1 && KU == 1 ? TILE_FORMS : [TILE_FORMS[mod1(3t + KU, 8)]]
+        for form in forms, kc in [collect(0:(3KU + 1)); rand(rng, 4:300, 2)],
+            rowB in (false, true), (α, β) in tile_scalars(T)
+
             A, B = tile_panels(rng, T, mr, NR, kc; rowB)
             PC = iszero(β) ? nan_filled(T, mr + 1, NR + 2) : randn(rng, T, mr + 1, NR + 2)
             C = view(PC, 2:(mr + 1), 2:(NR + 1))
-            expected = IB.gemm_tile_reference!(α, A, B, β, copy(C))
+            expected = tile_expected(form, α, A, B, β, C)
             outside = copy(PC)
-            run_tile!(tile, α, A, B, β, C)
+            run_tile!(tile, form, α, A, B, β, C)
             @test bits_equal(collect(C), expected)
             # Only the tile is written.
             outside[2:(mr + 1), 2:(NR + 1)] .= C
@@ -74,11 +117,13 @@ end
     assert_fp_environment()
     rng = Xoshiro(91)
     worst = WorstRatios()
-    for T in (Float32, Float64), (bytes, R, NR) in TILE_PARAMETERS[1:4]
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (bytes, R, NR) in TILE_PARAMETERS[1:4]
+
         W = bytes ÷ sizeof(T)
         mr = R * W
         tile = IB.RegisterTile{W,R,NR,2}()
-        for kc in (1, 7, 64, 513), (α, β) in ((T(0.7), zero(T)), (T(0.7), T(-1.3)))
+        for kc in (1, 7, 64, 513), (α, β) in unique(tile_scalars(T)[[1, 3, end]])
             A, B = tile_panels(rng, T, mr, NR, kc; rowB=false)
             C0 = iszero(β) ? nan_filled(T, mr, NR) : randn(rng, T, mr, NR)
             C = run_tile!(tile, α, A, B, β, copy(C0))
@@ -88,12 +133,13 @@ end
             S = abs(to_reference(α)) .* (abs.(to_reference(collect(A))) *
                                          abs.(to_reference(collect(B))))
             iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(C0)))
-            # The depth and underflow weight of the reference tile kernel.
-            D = kc + 1
-            μ = abs(α) * kc + 2
-            bound = product_bound(S, D, 1, μ, T)
+            # The depth and underflow weight of the reference tile kernel,
+            # those of gemm! with inner dimension kc.
+            D = IB.rounding_depth(IB.gemm!, IB.Reference(), T, mr, NR, kc)
+            μ = IB.underflow_weight(IB.gemm!, IB.Reference(), T, α, mr, NR, kc)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
             @test record!(worst, (T, mr, NR), error_ratio(C, exact, bound)) <= 1
-            library = BLAS.gemm!('N', 'N', α, collect(A), collect(B), β,
+            library = BLAS.gemm!('N', 'N', T(α), collect(A), collect(B), T(β),
                                  iszero(β) ? zeros(T, mr, NR) : copy(C0))
             ratio = error_ratio(C, to_reference(library), library_bound(S, D, kc, T))
             @test record!(worst, (T, mr, NR, :BLAS), ratio) <= 1
@@ -104,11 +150,14 @@ end
 
 @testitem "gemm tile: allocation and parameters" setup = [TestUtils] begin
     const IB = InnerBLAS
-    for T in (Float32, Float64)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         W = 64 ÷ sizeof(T)
+        S = T <: Real ? T : IB.ScalarParts{real(T)}
+        form = T <: Real ? IB.TileProduct{false,false,false} :
+               IB.TileProduct{true,false,true}
         for B in (IB.ColumnPanel{T}, IB.RowPanel{T})
-            @test isempty(allocations(IB.gemm_tile!, IB.RegisterTile{W,2,12,2}, Int, T,
-                                      IB.ColumnPanel{T}, B, T, IB.ColumnPanel{T}))
+            @test isempty(allocations(IB.gemm_tile!, IB.RegisterTile{W,2,12,2}, form, Int,
+                                      S, IB.ColumnPanel{T}, B, S, IB.ColumnPanel{T}))
         end
     end
     @test IB.RegisterTile{8,4,16,8}() isa IB.RegisterTile

@@ -112,7 +112,8 @@ end
         ir = 1
         while ir <= mb
             ap = ColumnPanel{T}(a + (ir - 1) * kb * sizeof(T), MR)
-            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), kb, α, ap, bp, β,
+            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                           TileProduct{false,false,false}(), kb, α, ap, bp, β,
                            panel_at(c, ic + ir - 1, jc + jr - 1), min(MR, mb - ir + 1),
                            min(NR, nb - jr + 1))
             ir += MR

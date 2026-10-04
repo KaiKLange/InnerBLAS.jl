@@ -752,17 +752,21 @@ end
                 @test main_loop_ok(loops, :vector_fma, "ger_column", dir)
             end
             # The register tile of the matrix product with 384 bytes of
-            # accumulators, the register budget: R = 1 vector of 64 bytes by
-            # NR = 6 columns, with B by rows and by columns. Larger tiles need
-            # more than the 16 registers of AVX2 and are not checked.
-            if T <: Real
-                tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
-                for B in (IB.RowPanel{T}, IB.ColumnPanel{T})
-                    loops = inspect_code(IB.gemm_tile!,
-                                         (tile, Int, T, IB.ColumnPanel{T}, B, T,
-                                          IB.ColumnPanel{T}); name="gemm_tile", outdir=dir)
-                    @test main_loop_ok(loops, :vector_fma, "gemm_tile", dir)
-                end
+            # accumulators, the register budget: R = 1 vector of 64 bytes of
+            # elements by NR = 6 columns, for a complex type 32-byte vectors
+            # of parts, with B by rows and by columns, and for a complex type
+            # the plain form and the form with both conjugations and swapped
+            # factors. Larger tiles need more than the 16 registers of AVX2
+            # and are not checked.
+            tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
+            S = T <: Real ? T : IB.ScalarParts{real(T)}
+            forms = T <: Real ? (IB.TileProduct{false,false,false},) :
+                    (IB.TileProduct{false,false,false}, IB.TileProduct{true,true,true})
+            for B in (IB.RowPanel{T}, IB.ColumnPanel{T}), form in forms
+                loops = inspect_code(IB.gemm_tile!,
+                                     (tile, form, Int, S, IB.ColumnPanel{T}, B, S,
+                                      IB.ColumnPanel{T}); name="gemm_tile", outdir=dir)
+                @test main_loop_ok(loops, :vector_fma, "gemm_tile", dir)
             end
             # axpby! has its own default width.
             alg_axpby = IB.default_algorithm(IB.axpby!, zeros(T, 1), zeros(T, 1))

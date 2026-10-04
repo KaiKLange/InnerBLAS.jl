@@ -80,13 +80,16 @@ end
     assert_fp_environment()
     rng = Xoshiro(101)
     # Tiles with several vectors, R not a power of two, unrolls and narrow
-    # vectors, on every number of rows and columns up to three tiles, with B
-    # as stored and transposed, and op(A) transposed, which takes the loops.
+    # vectors, on every number of rows and columns up to three tiles, for
+    # every pair of flags: B as stored and transposed, and op(A) transposed,
+    # whose rows the tile reads one element at a time. For a complex type the
+    # flags 'C' select the conjugating forms of the tile's products.
     tiles(T) = (IB.Unpacked{64 ÷ sizeof(T),3,4,2}(), IB.Unpacked{64 ÷ sizeof(T),4,6,2}(),
                 IB.Unpacked{4,2,5,3}(), IB.Unpacked{1,1,1,1}())
-    for T in (Float32, Float64), alg in tiles(T)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in tiles(T)
         MR, NR = tile_rows(alg), tile_columns(alg)
-        for m in 0:(3MR + 1), n in (0, 1, NR, 3NR + 1), ta in ('N', 'T'), tb in ('N', 'T')
+        flags = T <: Real ? ('N', 'T') : ('N', 'T', 'C')
+        for m in 0:(3MR + 1), n in (0, 1, NR, 3NR + 1), ta in flags, tb in flags
             k = rand(rng, 1:20)
             α, β = rand(rng, gemm_scalars(T))
             A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)

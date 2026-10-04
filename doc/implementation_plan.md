@@ -597,12 +597,12 @@ and the time of a call with empty operands beside the latency threshold.
 ### 3.0 Scope
 
 Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
-`gemm!` with the real register tile of section 3.6, the unpacked driver of
+`gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9, tests
 and the measurement harness are present. The level 2 triangular, symmetric
-and Hermitian operations described below are proposed. The complex register
-tile, the dot form, default block sizes and the tuning interface of matrix
-multiplication are proposed in sections 3.6--3.10. Their numerical and performance criteria
+and Hermitian operations described below are proposed. The complex tile in
+the packed driver, the dot form, default block sizes and the tuning
+interface of matrix multiplication are proposed in sections 3.6--3.10. Their numerical and performance criteria
 are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
 a target. The percentages below are starting targets to compare with measured
 rooflines.
@@ -1186,9 +1186,9 @@ The microkernel computes `C_tile = alpha*A_panel*B_panel + beta*C_tile` for an
 `mr × nr` tile of `C`, with `A_panel` of size `mr × kc` and `B_panel` of size
 `kc × nr`. The whole tile of `C` stays in vector registers for the duration of
 the `k` loop. It is the part of `gemm` intended to run at peak rate; the
-drivers and packing routines supply it with data. The real microkernel,
-`gemm_tile!` in `src/level3/gemm/tile.jl`, is present; it is internal until a
-driver uses it.
+drivers and packing routines supply it with data. The microkernel,
+`gemm_tile!` in `src/level3/gemm/tile.jl`, is present for real and complex
+types; it is internal, and the drivers call it.
 
 1. The reference tile kernel, `gemm_tile_reference!`, and the tile test harness
    (`test/gemm_tile_tests.jl`): random panels inside larger matrices, nine
@@ -1235,10 +1235,38 @@ driver uses it.
    checked. A default tile, the same on every machine, and
    tuned tiles as an input (section 3.10) are open until a driver exists and
    the M1 has been measured.
-4. The complex microkernel: separate real and imaginary accumulators, four real
-   FMAs per complex multiply-add, and conjugation of either operand through the
-   signs in the FMA sequence. Built after the real microkernel meets its
-   target; not present.
+4. The complex microkernel, present for ComplexF32 and ComplexF64. `W`
+   counts complex elements, and each vector accumulator of the real tile
+   becomes two, of `W` real parts and of `W` imaginary parts. Each step loads
+   `W` interleaved elements of a column of `A` as one vector of `2W` lanes and
+   separates their parts by shuffles, broadcasts the real and the imaginary
+   part of each element of the row of `B`, and issues four real FMAs per
+   complex multiply-add in the order of `fma_dot`, so the tile gives the bits
+   of the reference kernel. The form of the products,
+   `TileProduct{CV,CU,SWAP}`, conjugates either operand through the signs of
+   the FMAs, which costs no instruction, and with `SWAP` makes the broadcast
+   operand the first factor, for `transpose(C) = B*A`: the two products of
+   the imaginary part are added in the order of the factors, so the swap
+   changes the bits unless the tile follows it. The nine pairs of flags give
+   nine forms and panel layouts, each a separate compiled tile. `α` and `β`
+   are passed as their parts and kind (`ScalarParts`), so that one compiled
+   tile serves real and complex scalars, which have different stores, instead
+   of four.
+
+   The complex budget tile has 32-byte vectors of parts by 6 columns
+   (ComplexF64 4 × 6): 384 bytes of accumulators, and with the vectors of
+   `A` and the broadcasts the 16 registers of AVX2, as the real budget tile.
+   Measured on a Xeon W-2145
+   (`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`), it reaches
+   0.75 to 0.82 of the FMA peak with AVX2 code and 0.31 to 0.39 with AVX-512
+   code, whose vectors it fills by half. Tiles of 64-byte vectors of parts
+   with 16 to 24 accumulators reach 0.76 to 0.82 with AVX-512 code at
+   `kc = 256`, and 0.58 to 0.70 with AVX2 code, where they spill. The best
+   complex tiles stay below the 0.88 to 0.94 of the best real ones. Per FMA
+   they issue twice the broadcasts of a real tile with as many columns, and
+   they shuffle the parts of `A`; which of these limits them is not
+   measured. Packing that separates the parts (section 3.8) would remove the
+   shuffles.
 5. The store step. The kernel accumulates into registers that start at zero,
    and the store computes `C = fma(alpha, acc, beta*C)` per element, the store
    of `gemv!` (`store_block!`). With `beta == 0` it adds `-0.0` in place of
@@ -1274,18 +1302,25 @@ input of that driver (section 3.9).
   same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, one element at a
   time into the same vectors, at about a quarter of the speed of `A*B` on a
   Xeon W-2145.
+- Present, complex types with unit-stride columns, every pair of flags, by
+  the same paths with the complex tile. A flag `'C'` conjugates its operand
+  through the form of the tile's products, and `Cᵀ = B*A` swaps their
+  factors (section 3.6), so the nine pairs of flags compile nine tiles of
+  each size.
 - Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
   after the last full tile take tiles of `R ÷ 2, ..., 1` vectors and then
   single vectors of halving width, as the blocks of `gemv!`; when `n` is
   not a multiple of `nr`, the remaining columns take tiles of one column.
   This compiles `log2 W + log2 R + 1` row variants with `nr` columns and
   with one per element type and layout of `B`: 8 tiles for Float64 and 10
-  for Float32 with the budget tile. The tile tests cover every edge width.
+  for Float32 with the budget tile, and 6 for ComplexF64 and 8 for
+  ComplexF32 per form of the products. The tile tests cover every edge
+  width.
 - Present: the quick paths of section 3.1. An empty `C` returns at once,
   and `alpha == 0` or `k == 0` makes the result `beta*C` without reading `A`
   or `B`, by the elementwise kernels.
-- Present, with the loops of the reference kernel and its bits: complex
-  types, which have no tile yet, and other layouts.
+- Present, with the loops of the reference kernel and its bits: other
+  layouts.
 - Proposed: `C = Aᵀ*B` in the dot form, where both operands are contiguous
   along `k`, the tile accumulators run along `k`, and each accumulator is
   reduced horizontally once after the `k` loop. Its order of summation is
@@ -1328,8 +1363,9 @@ Packing is present, for the blocked driver of section 3.9
   columns that exist and store into `C` directly. A padded panel would need a
   partial store of `C` instead.
 - Proposed: for complex types, packing de-interleaves the real and imaginary
-  parts, so the complex microkernel reads split data without shuffles. Until
-  the complex tile exists, a complex type runs the reference loops on the same
+  parts, so the complex microkernel reads split data without shuffles, and
+  applies the conjugations, so the packed driver needs one form of the
+  products. Until then, a complex type runs the reference loops on the same
   blocks of `kc` steps.
 - The caller supplies the workspace, under the rules of section 3.1.
   `gemm_workspace_size(T, m, n, k, alg)` returns the bytes for one packed

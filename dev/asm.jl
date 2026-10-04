@@ -12,6 +12,16 @@ using InnerBLAS
 using InteractiveUtils
 using LinearAlgebra
 
+# The argument types of `gemm_tile!` for the tile type `tile`, element type `T`
+# and the panel type `B` of `B`: scalars of type `T` for a real type and
+# `ScalarParts` for a complex one, and the plain form of the products.
+function tile_types(tile::Type, ::Type{T}, B::Type) where {T}
+    IB = InnerBLAS
+    S = T <: Real ? T : IB.ScalarParts{real(T)}
+    return (tile, IB.TileProduct{false,false,false}, Int, S, IB.ColumnPanel{T}, B, S,
+            IB.ColumnPanel{T})
+end
+
 """
     kernel_code(kernel, T) -> (f, argtypes)
 
@@ -29,13 +39,13 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     IB = InnerBLAS
     V = Vector{T}
     lay = IB.UnitStride
-    # The register tile of the matrix product, real types only: one vector of
-    # 64 bytes by 6 columns, 384 bytes of accumulators, with a packed B.
+    # The register tile of the matrix product: one vector of 64 bytes of
+    # elements by 6 columns, 384 bytes of accumulators (for a complex type,
+    # 32-byte vectors of parts), with a packed B and the plain form of the
+    # products.
     if kernel == "gemm_tile"
-        T <: Real || error("gemm_tile: real element types only")
         tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
-        return (IB.gemm_tile!, (tile, Int, T, IB.ColumnPanel{T}, IB.RowPanel{T}, T,
-                                IB.ColumnPanel{T}))
+        return (IB.gemm_tile!, tile_types(tile, T, IB.RowPanel{T}))
     end
     f = getfield(IB, Symbol(kernel))
     alg(args...) = typeof(IB.default_algorithm(f, args...))
@@ -68,17 +78,11 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
                 (alg(A, x, x), lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int, Nothing))
     end
     # gemm!: the register tile of the default algorithm with B by columns,
-    # which holds the loop, for a real type; the kernel, which runs the loops
-    # of the reference kernel, for a complex one.
+    # which holds the loop.
     if kernel == "gemm!"
         A = zeros(T, 1, 1)
-        a = alg(A, A, A)
-        T <: Complex &&
-            return (IB.gemm_kernel!, (a, lay, IB.NoTrans, IB.NoTrans, T, Matrix{T},
-                                      Matrix{T}, T, Matrix{T}, Int, Int, Int))
-        W, R, NR, KU = a.parameters
-        return (IB.gemm_tile!, (IB.RegisterTile{W,R,NR,KU}, Int, T, IB.ColumnPanel{T},
-                                IB.ColumnPanel{T}, T, IB.ColumnPanel{T}))
+        W, R, NR, KU = alg(A, A, A).parameters
+        return (IB.gemm_tile!, tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.ColumnPanel{T}))
     end
     # The rank-one updates share one kernel; gerc! conjugates y.
     if kernel in ("ger!", "geru!", "gerc!")
