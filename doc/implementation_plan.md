@@ -600,9 +600,9 @@ Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 `gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9, tests
 and the measurement harness are present. The level 2 triangular, symmetric
-and Hermitian operations described below are proposed. The complex tile in
-the packed driver, the dot form, default block sizes and the tuning
-interface of matrix multiplication are proposed in sections 3.6--3.10. Their numerical and performance criteria
+and Hermitian operations described below are proposed. The dot form,
+default block sizes and the tuning interface of matrix multiplication are
+proposed in sections 3.7--3.10. Their numerical and performance criteria
 are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
 a target. The percentages below are starting targets to compare with measured
 rooflines.
@@ -1264,9 +1264,11 @@ types; it is internal, and the drivers call it.
    `kc = 256`, and 0.58 to 0.70 with AVX2 code, where they spill. The best
    complex tiles stay below the 0.88 to 0.94 of the best real ones. Per FMA
    they issue twice the broadcasts of a real tile with as many columns, and
-   they shuffle the parts of `A`; which of these limits them is not
-   measured. Packing that separates the parts (section 3.8) would remove the
-   shuffles.
+   they shuffle the parts of `A`. A packed `A` with separate parts
+   (`SplitPanel`, section 3.8) removes the shuffles: on it the tile of 2
+   vectors of 64-byte parts by 6 columns reached 0.81 to 0.87 with AVX-512
+   code, against 0.72 to 0.78 on interleaved elements in the same run
+   (`doc/measurements/gemm_complex_packed_skylake-avx512_20261004`).
 5. The store step. The kernel accumulates into registers that start at zero,
    and the store computes `C = fma(alpha, acc, beta*C)` per element, the store
    of `gemv!` (`store_block!`). With `beta == 0` it adds `-0.0` in place of
@@ -1367,11 +1369,15 @@ Packing is present, for the blocked driver of section 3.9
   the traversal of the unpacked driver, whose edge tiles read only the rows and
   columns that exist and store into `C` directly. A padded panel would need a
   partial store of `C` instead.
-- Proposed: for complex types, packing de-interleaves the real and imaginary
-  parts, so the complex microkernel reads split data without shuffles, and
-  applies the conjugations, so the packed driver needs one form of the
-  products. Until then, a complex type runs the reference loops on the same
-  blocks of `kc` steps.
+- Complex types. `pack_a!` separates the real and imaginary parts of
+  `op(A)`: each step of a micro-panel holds the real parts of its `MR` rows
+  and then their imaginary parts (`SplitPanel`), which the complex tile
+  loads as two vectors without shuffles. `pack_b!` keeps the elements of
+  `op(B)` interleaved, since the tile broadcasts each part. Both conjugate
+  the operand of the flag `'C'`, so every pair of flags runs the one form of
+  the tile's products. From unit-stride columns, the parts of a column of
+  `A` are separated by shuffles, and blocks of steps are transposed in
+  registers by parts.
 - The caller supplies the workspace, under the rules of section 3.1.
   `gemm_workspace_size(T, m, n, k, alg)` returns the bytes for one packed
   block of `op(A)`, rounded up to whole micro-panels, and one of `op(B)`,
@@ -1383,7 +1389,9 @@ square sizes above 512. On a Xeon W-2145, packing took 4.1% of the time of a
 1024 × 1024 Float64 product with the operands as stored and 5.3% with both
 transposed (`doc/measurements/gemm_packing_skylake-avx512_20261004`). The
 rest of the transposed case is the copy of `Bᵀ`, whose reads move to a new
-column of `B` every 48 bytes.
+column of `B` every 48 bytes. For ComplexF64 and ComplexF32, packing took
+2.4% to 3.5% of the time, as stored and with both operands conjugated and
+transposed (`doc/measurements/gemm_complex_packed_skylake-avx512_20261004`).
 
 ### 3.9 Blocked `gemm`
 

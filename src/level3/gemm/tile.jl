@@ -82,6 +82,28 @@ end
 const Panel{T} = Union{ColumnPanel{T},RowPanel{T}}
 
 """
+    SplitPanel{F}(p, mr)
+
+The address of a packed micro-panel of complex elements with separate parts:
+step `j` holds the real parts of its `mr` rows and then their imaginary
+parts, so the real part of element `(i, j)` is at
+`p + ((i - 1) + 2 (j - 1) mr) sizeof(F)` and its imaginary part `mr`
+elements after it. The complex tile loads the parts of a column as two
+vectors, without shuffles. The caller keeps the buffer alive with
+`GC.@preserve` while the address is used.
+"""
+struct SplitPanel{F}
+    p::Ptr{F}
+    mr::Int
+end
+@inline Base.pointer(a::SplitPanel{F}, i::Integer, j::Integer) where {F} =
+    a.p + ((i - 1) + 2 * (j - 1) * a.mr) * sizeof(F)
+
+# The element type of the operand of a panel.
+tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T}}}) where {T} = T
+tile_eltype(::Type{SplitPanel{F}}) where {F} = Complex{F}
+
+"""
     RegisterTile{W,R,NR,KU}()
 
 The register tile of the matrix product: `R` vectors of `W` lanes by `NR`
@@ -173,8 +195,8 @@ checked its arguments.
     return nothing
 end
 @noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
-                              α::ScalarParts{F}, a::Panel{T}, b::Panel{T},
-                              β::ScalarParts{F},
+                              α::ScalarParts{F}, a::Union{Panel{T},SplitPanel{F}},
+                              b::Panel{T}, β::ScalarParts{F},
                               c::Panel{T}) where {W,R,NR,KU,F,T<:Complex{F}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs)
@@ -184,9 +206,9 @@ end
 # The accumulators of the tile after `kc` steps: `KU` steps per iteration,
 # then the remaining steps one at a time.
 @inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
-                                      form::TileProduct, kc::Int, a::Panel{T},
-                                      b) where {W,R,NR,KU,T}
-    accs = tile_zeros(Val(W), Val(R), Val(NR), T)
+                                      form::TileProduct, kc::Int, a,
+                                      b) where {W,R,NR,KU}
+    accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
     p = 1
     while p + KU - 1 <= kc
         for q in 0:(KU - 1)
@@ -226,7 +248,7 @@ end
 # A complex step: the parts of column `p` of `A`, and the broadcast parts of
 # each element of row `p` of `B`.
 @inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
-                                accs::Tuple, a::Panel{Complex{F}}, b,
+                                accs::Tuple, a::Union{Panel{Complex{F}},SplitPanel{F}}, b,
                                 p::Int) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
@@ -275,7 +297,8 @@ end
 # The real and imaginary parts of `W` complex elements of column `p` of `A`
 # from row `i` on: from a column, one vector load of their interleaved parts;
 # from a row panel, one load of the two parts of each element, at the stride
-# of its rows (`gather_raw`).
+# of its rows (`gather_raw`); from a split panel, one vector load of each
+# part.
 @inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int,
                     p::Int) where {W,F} =
     deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p))))
@@ -286,6 +309,10 @@ end
     return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
                                                                q + (l - 1) * step)),
                                            Val(W))))
+end
+@inline function panel_parts(::Type{Vec{W,F}}, a::SplitPanel{F}, i::Int, p::Int) where {W,F}
+    q = pointer(a, i, p)
+    return (vload(Vec{W,F}, q), vload(Vec{W,F}, q + a.mr * sizeof(F)))
 end
 
 # The store of the tile, column by column (`store_block!`): vector stores

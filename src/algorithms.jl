@@ -180,8 +180,9 @@ after the other, and for `kc >= k` those of `Reference` itself, bit for bit
 except for the sign and payload of NaN results. `kc` therefore changes the
 bits, as an accumulator count does, while `W`, `R`, `NR`, `KU`, `mc` and `nc`
 change only the speed. Packing reads `op(A)` and `op(B)` through any layout
-and every pair of flags; a complex type or a `C` without unit-stride columns
-runs the loops of the reference kernel on the same blocks.
+and every pair of flags, and conjugates for `'C'`; for a complex type it
+separates the real and imaginary parts of `op(A)`. A `C` without unit-stride
+columns runs the loops of the reference kernel on the same blocks.
 
 `mc`, `kc` and `nc` must be positive `Int`s; the tile parameters are those of
 `RegisterTile`. Other parameters raise an `ArgumentError`. `mc` a multiple of

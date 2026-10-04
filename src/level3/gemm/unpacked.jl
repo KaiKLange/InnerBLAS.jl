@@ -147,6 +147,8 @@ end
     ColumnPanel{T}(pointer(p, i, j), p.cs)
 @inline panel_at(p::RowPanel{T}, i::Int, j::Int) where {T} =
     RowPanel{T}(pointer(p, i, j), p.rs)
+@inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
+    SplitPanel{F}(pointer(p, i, j), p.mr)
 
 # The budget tile: 6 accumulators of 64 bytes for a real type, and for a
 # complex type 6 pairs of accumulators of 32 bytes (`narrow_width`), whose

@@ -1,8 +1,10 @@
 # Tests of `gemm!` with `Packed`: the bits of the reference kernel applied to
 # the blocks of `kc` steps one after the other, for every pair of flags,
 # several block sizes that leave partial blocks and micro-panels, layouts and
-# complex types; accuracy with its depth; the workspace, its size and its
-# errors; allocation, concurrent calls and the parameter checks.
+# complex types with real and complex scalars; packing by vectors against
+# packing by elements, with conjugation; accuracy with its depth; the
+# workspace, its size and its errors; allocation, concurrent calls and the
+# parameter checks.
 
 @testsetup module PackedCases
 using InnerBLAS
@@ -42,11 +44,14 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(110)
-    for T in (Float32, Float64, ComplexF64), alg in packed_algorithms(T),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in packed_algorithms(T),
         (m, n, k) in ((1, 1, 1), (7, 6, 5), (13, 11, 7), (30, 25, 40), (8, 0, 3), (5, 4, 0)),
         ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
         R = real(T)
-        α, β = rand(rng, ((R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))))
+        scalars = Any[(R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))]
+        T <: Complex && push!(scalars, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)),
+                              (T(-1.2 + 0.4im), R(0.6)))
+        α, β = rand(rng, scalars)
         A = randn(rng, T, op_dims(ta, m, k)...)
         B = randn(rng, T, op_dims(tb, k, n)...)
         C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
@@ -65,19 +70,23 @@ end
     const IB = InnerBLAS
     rng = Xoshiro(114)
     # A unit-stride matrix is packed by vectors and transposes of blocks of
-    # pack_lanes(T) steps, the same values as a generic matrix, packed one
+    # pack_lanes steps, the same values as a generic matrix, packed one
     # element at a time, for every remainder of the steps, of the rows and of
-    # the micro-panels copied together. Nothing after the whole micro-panels,
-    # the space that `gemm_workspace_size` provides, is written.
-    for T in (Float32, Float64)
-        PW = IB.pack_lanes(T)
+    # the micro-panels copied together. A complex op(A) is packed into
+    # micro-panels of separate parts, and both operands are conjugated for
+    # ConjTrans. Nothing after the whole micro-panels, the space that
+    # `gemm_workspace_size` provides, is written.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        PW = IB.pack_lanes(real(T))
         P = randn(rng, T, 3PW + 60, 3PW + 60)
-        for (MR, NR) in ((PW, 6), (2PW, 4), (12, 5)),
+        for (MR, NR) in ((PW, 6), (2PW, 4), (12, 5), (3, 2)),
             X in (P, view(P, 2:(3PW + 58), 3:(3PW + 59)))
             G = GenericMatrix(collect(X))
             mrs = (0, 1, MR - 1, MR, MR + 1, 3MR + 1)
             nrs = (0, 1, NR - 1, NR, NR + 1, (2IB.PACK_GROUP + 1) * NR + 1)
-            for fl in (IB.NoTrans(), IB.Trans()), kb in 0:(3PW + 1)
+            flags = T <: Real ? (IB.NoTrans(), IB.Trans()) :
+                    (IB.NoTrans(), IB.Trans(), IB.ConjTrans())
+            for fl in flags, kb in 0:(3PW + 1)
                 for mb in mrs
                     mb + 2 <= size(X, fl isa IB.NoTrans ? 1 : 2) || continue
                     len = cld(mb, MR) * MR * kb
