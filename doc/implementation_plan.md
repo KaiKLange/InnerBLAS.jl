@@ -14,7 +14,7 @@ numerical tests. Except for the scalar `rotg`, each also has an optimized
 implementation, selected by default when all arrays have the same one of the
 four BLAS element types: `Vectorized`, and for `gemm!` the unpacked driver
 `Unpacked`, which uses register tiles for real types and the loops of the
-reference kernel otherwise.
+reference kernel for complex ones.
 
 The harness provides calibration, level 1, level 2 and composed workloads,
 InnerBLAS and OpenBLAS backends, an MKL backend on x86, concurrent callers,
@@ -1265,10 +1265,15 @@ not split the inner dimension; a blocked driver that adds blocks of `kc`
 steps to `C` changes the bits when `kc < k`, which makes `kc` a stated
 input of that driver (section 3.9).
 
-- Present, real types: `C = A*B` and `C = A*Bᵀ` with unit-stride columns
-  of `A`, `B` and `C`. The tile reads the rows of `op(A)` as vectors from
-  the columns of `A`, and the elements of `op(B)` from the columns of `B`
-  (`ColumnPanel`) or, for `Bᵀ`, from its rows (`RowPanel`).
+- Present, real types with unit-stride columns of `A`, `B` and `C`, every
+  pair of flags. `C = A*B` and `C = A*Bᵀ`: the tile reads the rows of
+  `op(A)` as vectors from the columns of `A`, and the elements of `op(B)`
+  from the columns of `B` (`ColumnPanel`) or, for `Bᵀ`, from its rows
+  (`RowPanel`). `C = Aᵀ*Bᵀ` is computed as `Cᵀ = B*A`, with the tile stored
+  into rows of `C`; `fma(a, b, s) == fma(b, a, s)`, so the bits are the
+  same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, one element at a
+  time into the same vectors, at about a quarter of the speed of `A*B` on a
+  Xeon W-2145.
 - Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
   after the last full tile take tiles of `R ÷ 2, ..., 1` vectors and then
   single vectors of halving width, as the blocks of `gemv!`; when `n` is
@@ -1279,16 +1284,14 @@ input of that driver (section 3.9).
 - Present: the quick paths of section 3.1. An empty `C` returns at once,
   and `alpha == 0` or `k == 0` makes the result `beta*C` without reading `A`
   or `B`, by the elementwise kernels.
-- Present, with the loops of the reference kernel and its bits:
-  `C = Aᵀ*B` and `C = Aᵀ*Bᵀ`, whose rows of `op(A)` are columns of `A` and
-  cannot be loaded as vectors; complex types, which have no tile yet; and
-  other layouts.
+- Present, with the loops of the reference kernel and its bits: complex
+  types, which have no tile yet, and other layouts.
 - Proposed: `C = Aᵀ*B` in the dot form, where both operands are contiguous
   along `k`, the tile accumulators run along `k`, and each accumulator is
   reduced horizontally once after the `k` loop. Its order of summation is
   that of a dot product with several lanes, not the serial order, so it is a
   separate algorithm with other bits. Packing `op(A)` (section 3.8) keeps
-  the serial order instead.
+  the serial order and replaces the loads of one element at a time.
 - Proposed: edge tiles generated with the edge size as a type parameter,
   instead of fewer vectors and single columns, if the measurements show the
   current edges as a cost; the design states the number of kernels and

@@ -11,17 +11,25 @@
 # Traversal: groups of `NR` columns of `C`, then single columns. In a group,
 # tiles of `R` vectors of `W` rows while they fit, then tiles of `R ÷ 2, R ÷ 4,
 # ..., 1` vectors as many as fit, then single vectors of halving width down to
-# one row, as the blocks of `gemv!` do. A tile reads its rows of `op(A)` as
-# vectors from the columns of `A`, and its columns of `op(B)` element by
-# element, from the columns of `B` (`ColumnPanel`) or, for `transpose(B)`,
-# from its rows (`RowPanel`). For each tile of `RW × NR`, the bottom edge adds
-# about `log2 W + log2 R` tiles and the right edge one tile with one column:
-# for the default tile, `R = 1`, 4 tiles for Float64 and 5 for Float32, each
-# with `NR` columns and with one, are compiled per layout of `B`.
+# one row, as the blocks of `gemv!` do. For each tile of `RW × NR`, the bottom
+# edge adds about `log2 W + log2 R` tiles and the right edge one tile with one
+# column: for the default tile, `R = 1`, 4 tiles for Float64 and 5 for
+# Float32, each with `NR` columns and with one, are compiled per layout.
 #
-# The transposed or conjugated `op(A)`, whose rows are columns of `A` and
-# cannot be loaded as vectors, complex types, which have no tile yet, and
-# other layouts run the loops of the reference kernel, with the same bits.
+# The four flag pairs of a real type, all with unit-stride columns:
+# - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
+#   from the columns of `A`, and the elements of `op(B)` from the columns of
+#   `B` (`ColumnPanel`) or from its rows (`RowPanel`).
+# - `transpose(A)*B`: the rows of `op(A)` are rows of `A`, which the tile
+#   reads one element at a time at the stride of the columns of `A` into the
+#   same vectors. On a Xeon W-2145 this ran at about a quarter of the speed of
+#   `A*B`, and its loop keeps stack accesses with AVX2 code.
+# - `transpose(A)*transpose(B)`: computed as `transpose(C) = B*A`, a tile of
+#   rows of `B` by columns of `A` stored into rows of `C`. The product of two
+#   elements is the same in either order, `fma(a, b, s) == fma(b, a, s)`, so
+#   the bits are those of `C = op(A)*op(B)`.
+# Complex types, which have no tile yet, and other layouts run the loops of
+# the reference kernel, with the same bits.
 
 @noinline function gemm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, fa::OpFlag,
                                 fb::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -31,13 +39,23 @@
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
-    if T <: Union{Float32,Float64} && lay isa UnitStride && fa isa NoTrans
+    if T <: Union{Float32,Float64} && lay isa UnitStride
         GC.@preserve A B C begin
             a = ColumnPanel{T}(first_address(A), stride(A, 2))
-            b = fb isa NoTrans ? ColumnPanel{T}(first_address(B), stride(B, 2)) :
-                RowPanel{T}(first_address(B), stride(B, 2))
+            b = ColumnPanel{T}(first_address(B), stride(B, 2))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), k, α, a, b, β, c, m, n)
+            if fa isa NoTrans
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), k, α, a,
+                               fb isa NoTrans ? b : transposed(b), β, c, m, n)
+            elseif fb isa NoTrans
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), k, α, transposed(a), b, β,
+                               c, m, n)
+            else
+                # transpose(C) = B*A: a tile of rows of B by columns of A,
+                # stored into rows of C.
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), k, α, b, a, β,
+                               transposed(c), n, m)
+            end
         end
     else
         gemm_kernel!(Reference(), lay, fa, fb, α, A, B, β, C, m, n, k)
@@ -72,14 +90,15 @@ end
 # row left.
 @inline gemm_row_vectors!(::Val{W}, ::Val{0}, ::Val{NR}, ::Val{KU}, k::Int, α, a, b, β, c,
                           m::Int, i::Int, j::Int) where {W,NR,KU} = i
-@inline function gemm_row_vectors!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, k::Int, α, a, b,
-                                   β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU}
+@inline function gemm_row_vectors!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, k::Int, α, a,
+                                   b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU}
     while i + R * W - 1 <= m
         gemm_tile!(RegisterTile{W,R,NR,KU}(), k, α, panel_at(a, i, 1), panel_at(b, 1, j), β,
                    panel_at(c, i, j))
         i += R * W
     end
-    return gemm_row_vectors!(Val(W), Val(R ÷ 2), Val(NR), Val(KU), k, α, a, b, β, c, m, i, j)
+    return gemm_row_vectors!(Val(W), Val(R ÷ 2), Val(NR), Val(KU), k, α, a, b, β, c, m, i,
+                             j)
 end
 
 # Single vectors of w = W/2, W/4, ..., 1 rows, each if it fits.
@@ -94,6 +113,10 @@ end
     end
     return gemm_row_narrow!(Val(w ÷ 2), Val(NR), Val(KU), k, α, a, b, β, c, m, i, j)
 end
+
+# The transpose of a matrix stored by columns, as a panel with unit-stride
+# rows.
+@inline transposed(p::ColumnPanel{T}) where {T} = RowPanel{T}(p.p, p.cs)
 
 # The panel whose first element is element (i, j) of `p`.
 @inline panel_at(p::ColumnPanel{T}, i::Int, j::Int) where {T} =

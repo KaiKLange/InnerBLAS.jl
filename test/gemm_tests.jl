@@ -208,8 +208,8 @@ end
     @test IB.gemm!('N', 'C', 1.0, [1.0 + 0im;;], A8, 0.0, zeros(ComplexF64, 1, 1)) ==
           [128.0im;;]
     Bg = big.([1.0 2.0; 3.0 4.0])
-    @test IB.gemm!('T', 'N', 1.0, Bg, big.([1.0 0.0; 0.0 1.0]), 0.0, zeros(BigFloat, 2, 2)) ==
-          transpose(Bg)
+    I2 = big.([1.0 0.0; 0.0 1.0])
+    @test IB.gemm!('T', 'N', 1.0, Bg, I2, 0.0, zeros(BigFloat, 2, 2)) == transpose(Bg)
 end
 
 @testitem "gemm!: allocation and concurrent calls" setup = [TestUtils] begin
@@ -222,7 +222,8 @@ end
         R = real(T)
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M))
         @test isempty(allocations(IB.gemm!, Char, Char, R, Ms, M, R, M))
-        @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Float64, Ms, IB.Reference))
+        @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Float64, Ms,
+                                  IB.Reference))
         @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M))
         @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M))
     end

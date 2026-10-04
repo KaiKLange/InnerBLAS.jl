@@ -31,11 +31,11 @@ values of `T` (`check_result_type`). `alg` defaults to
 [`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm):
 [`Unpacked`](@ref) with the budget tile, one vector of 64 bytes by 6 columns,
 for arrays of one BLAS element type, and [`Reference`](@ref) otherwise. Every
-algorithm gives the bits of the reference kernel. With `Unpacked`, a real
-`op(A) = A` with unit-stride columns, `op(B)` equal to `B` or its transpose
-and a unit-stride `C` take register tiles; the transposed or conjugated
-`op(A)`, complex types and other layouts run the loops of the reference
-kernel.
+algorithm gives the bits of the reference kernel. With `Unpacked`, real
+types with unit-stride columns of `A`, `B` and `C` take register tiles for
+every pair of flags, `transpose(A)*B` at about a quarter of the speed of the
+others because it reads the rows of `A` one element at a time; complex types
+and other layouts run the loops of the reference kernel.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix,

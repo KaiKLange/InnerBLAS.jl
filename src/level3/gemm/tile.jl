@@ -58,6 +58,8 @@ end
     a.p + ((i - 1) * a.rs + (j - 1)) * sizeof(T)
 @inline Base.getindex(a::RowPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
 
+const Panel{T} = Union{ColumnPanel{T},RowPanel{T}}
+
 """
     RegisterTile{W,R,NR,KU}()
 
@@ -93,15 +95,17 @@ end
 
 Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
 `R W × kc` panel at `a` and `B` the `kc × NR` panel at `b`, in the order of
-`gemm_tile_reference!`. `a` and `c` are `ColumnPanel`s, `b` a `ColumnPanel`
-or a `RowPanel`; every element of the panels and of the tile must be
-readable, and the tile writable. With `β == 0`, `C` is not read. `T` is
+`gemm_tile_reference!`. Each of `a`, `b` and `c` is a `ColumnPanel` or a
+`RowPanel`: a column of `A` in a row panel is loaded one element at a time,
+and a column of the tile in a row panel is stored one element at a time.
+Every element of the panels and of the tile must be readable, and the tile
+writable. With `β == 0`, `C` is not read. `T` is
 `Float32` or `Float64`, and `α` and `β` are of type `T`. Nothing is checked:
 the caller is a driver that has checked its arguments.
 """
-@noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, kc::Int, α::T, a::ColumnPanel{T},
-                              b::Union{ColumnPanel{T},RowPanel{T}}, β::T,
-                              c::ColumnPanel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}}
+@noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, kc::Int, α::T, a::Panel{T},
+                              b::Panel{T}, β::T,
+                              c::Panel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), kc, a, b)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs)
     return nothing
@@ -110,7 +114,7 @@ end
 # The accumulators of the tile after `kc` steps, `NR` columns of `R` vectors:
 # `KU` steps per iteration, then the remaining steps one at a time.
 @inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kc::Int,
-                                      a::ColumnPanel{T}, b) where {W,R,NR,KU,T}
+                                      a::Panel{T}, b) where {W,R,NR,KU,T}
     V = Vec{W,T}
     accs = ntuple(_ -> ntuple(_ -> zero(V), Val(R)), Val(NR))
     p = 1
@@ -129,23 +133,34 @@ end
 
 # Step `p`: column `p` of `A`, then each column of the tile with its element
 # of row `p` of `B`.
-@inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple,
-                                a::ColumnPanel{T}, b, p::Int) where {W,R,NR,T}
+@inline function gemm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, a::Panel{T}, b,
+                                p::Int) where {W,R,NR,T}
     V = Vec{W,T}
-    as = ntuple(@inline(r -> vload(V, pointer(a, (r - 1) * W + 1, p))), Val(R))
+    as = ntuple(@inline(r -> panel_column(V, a, (r - 1) * W + 1, p)), Val(R))
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline gemm_tile_column(acc::Tuple, as::Tuple, bj::Vec) =
     map(@inline((s, ar) -> fma(ar, bj, s)), acc, as)
 
-# The store of the tile, column by column (`store_block!`).
-@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T,
-                                  c::ColumnPanel{T}, accs::Tuple) where {W,R,NR,T}
+# `W` elements of column `p` of `A` from row `i` on: one vector load from a
+# column, one load per element from a row panel, at the stride of its rows.
+@inline panel_column(::Type{V}, a::ColumnPanel, i::Int, p::Int) where {V<:Vec} =
+    vload(V, pointer(a, i, p))
+@inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int) where {W,T} =
+    Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + l - 1, p))), Val(W)))
+
+# The store of the tile, column by column (`store_block!`): vector stores
+# into a column panel, one store per element into a row panel.
+@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
+                                  accs::Tuple) where {W,R,NR,T}
+    lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
     ntuple(Val(NR)) do j
-        col = Contiguous{T}(pointer(c, 1, j))
-        ntuple(@inline(r -> store_block!(UnitStride(), Val(W), α, β, col, (r - 1) * W + 1,
+        col = tile_column(c, j)
+        ntuple(@inline(r -> store_block!(lay, Val(W), α, β, col, (r - 1) * W + 1,
                                          accs[j][r])), Val(R))
         return nothing
     end
     return nothing
 end
+@inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
+@inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)

@@ -147,10 +147,11 @@ Each element of `C` is the inner product of the reference kernel over the
 whole inner dimension, from zero and in the order of the index, followed by
 its store, so the results equal those of [`Reference`](@ref) bit for bit for
 every parameter, except for the sign and payload of NaN results
-([`Vectorized`](@ref)). The parameters change only the speed. A real `op(A) = A`
-with unit-stride columns, `op(B)` equal to `B` or its transpose and a
-unit-stride `C` take the tiles; every other call runs the loops of the
-reference kernel. The parameter limits are those of `RegisterTile`; other
+([`Vectorized`](@ref)). The parameters change only the speed. Real types
+with unit-stride columns of `A`, `B` and `C` take the tiles for every pair of
+flags; `transpose(A)*B` reads the rows of `A` one element at a time, at about
+a quarter of the speed of `A*B`. Complex types and other layouts run the
+loops of the reference kernel. The parameter limits are those of `RegisterTile`; other
 parameters raise an `ArgumentError`. Other kernels do not accept it.
 """
 struct Unpacked{W,R,NR,KU} <: Algorithm

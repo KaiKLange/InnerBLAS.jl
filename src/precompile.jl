@@ -65,8 +65,9 @@
                 for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
                     gemm!(ta, tb, α, A, A, β, C)
                 end
-                for β in scalars, (opA, opB) in ((A, A), (transpose(A), A),
-                                                 (A, transpose(A)), (adjoint(A), adjoint(A)))
+                pairs = ((A, A), (transpose(A), A), (A, transpose(A)),
+                         (adjoint(A), adjoint(A)))
+                for β in scalars, (opA, opB) in pairs
                     gemm!(α, opA, opB, β, C)
                 end
             end
