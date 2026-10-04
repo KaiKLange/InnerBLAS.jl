@@ -1306,7 +1306,12 @@ input of that driver (section 3.9).
   the same paths with the complex tile. A flag `'C'` conjugates its operand
   through the form of the tile's products, and `Cᵀ = B*A` swaps their
   factors (section 3.6), so the nine pairs of flags compile nine tiles of
-  each size.
+  each size. On a Xeon W-2145
+  (`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`), the
+  default tile reaches about 0.27 of the FMA peak from `n = 32` to 128, 1.1
+  to 2.9 times the time of OpenBLAS, and a tile of 64-byte vectors of parts
+  by 6 columns 0.65 to 0.70, equal to OpenBLAS at 128. Below `n = 16` the
+  default takes less time than OpenBLAS at every size.
 - Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
   after the last full tile take tiles of `R ÷ 2, ..., 1` vectors and then
   single vectors of halving width, as the blocks of `gemv!`; when `n` is
