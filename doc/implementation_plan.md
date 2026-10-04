@@ -1315,8 +1315,11 @@ Packing is present, for the blocked driver of section 3.9
 
 - `pack_a!` copies an `mc × kc` block of `op(A)` into consecutive `mr × kc`
   micro-panels stored by columns, in the order in which the register tile
-  reads them. Transposition happens here: the routine reads `A` or `Aᵀ` by
-  indexing, through any layout, and always writes the same layout.
+  reads them. Transposition happens here: the routine reads `A` or `Aᵀ` and
+  always writes the same layout. From a matrix with unit-stride columns, the
+  whole micro-panels are copied by vectors, and where the matrix and the panel
+  have different orders, blocks of 64 bytes by as many columns are transposed
+  in registers; other layouts and the remainders are read by indexing.
 - `pack_b!` does the same for a `kc × nc` block of `op(B)`, in `kc × nr`
   micro-panels stored by rows.
 - With packing, one register tile serves every pair of flags. The micro-panels
@@ -1335,9 +1338,11 @@ Packing is present, for the blocked driver of section 3.9
   boundary.
 
 Performance criterion: packing takes less than about 5% of the total time for
-square sizes above 512. Not met: packing copies one element at a time, and
-took 6% of the time of a 1024 × 1024 Float64 product with the operands as
-stored and 10% with both transposed, on a Xeon W-2145.
+square sizes above 512. On a Xeon W-2145, packing took 4.1% of the time of a
+1024 × 1024 Float64 product with the operands as stored and 5.3% with both
+transposed (`doc/measurements/gemm_packing_skylake-avx512_20261004`). The
+rest of the transposed case is the copy of `Bᵀ`, whose reads move to a new
+column of `B` every 48 bytes.
 
 ### 3.9 Blocked `gemm`
 

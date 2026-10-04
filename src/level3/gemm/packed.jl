@@ -32,7 +32,7 @@
 # is read in a piece of several cache lines. Other layouts, the last partial
 # micro-panel and the steps after the last block are read by indexing, one
 # element at a time. On a Xeon W-2145, packing took 4.1% of the time of a
-# 1024 × 1024 product as stored and 5.4% with both operands transposed, against
+# 1024 × 1024 product as stored and 5.3% with both operands transposed, against
 # 5.7% and 10% one element at a time.
 #
 # A complex type, or a `C` without unit-stride columns, runs the loops of the
