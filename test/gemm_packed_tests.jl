@@ -1,0 +1,193 @@
+# Tests of `gemm!` with `Packed`: the bits of the reference kernel applied to
+# the blocks of `kc` steps one after the other, for every pair of flags,
+# several block sizes that leave partial blocks and micro-panels, layouts and
+# complex types; accuracy with its depth; the workspace, its size and its
+# errors; allocation, concurrent calls and the parameter checks.
+
+@testsetup module PackedCases
+using InnerBLAS
+const IB = InnerBLAS
+export blocked_reference, packed_algorithms, op_dims
+
+# `Reference` applied to the blocks of kc steps one after the other: the first
+# block with β, the later ones with a real 1.
+function blocked_reference(ta, tb, α, A, B, β, C, kc)
+    k = ta == 'N' ? size(A, 2) : size(A, 1)
+    k == 0 && return IB.gemm!(ta, tb, α, A, B, β, C, IB.Reference())
+    pc = 1
+    while pc <= k
+        kb = min(kc, k - pc + 1)
+        Ab = ta == 'N' ? A[:, pc:(pc + kb - 1)] : A[pc:(pc + kb - 1), :]
+        Bb = tb == 'N' ? B[pc:(pc + kb - 1), :] : B[:, pc:(pc + kb - 1)]
+        IB.gemm!(ta, tb, α, Ab, Bb, pc == 1 ? β : one(real(β)), C, IB.Reference())
+        pc += kb
+    end
+    return C
+end
+
+# Block sizes that leave partial micro-panels and several blocks in each
+# dimension, a single step per block, and blocks larger than the matrices.
+function packed_algorithms(::Type{T}) where {T}
+    W = 64 ÷ sizeof(real(T))
+    return (IB.Packed{W,1,6,1}(13, 7, 11), IB.Packed{W,1,6,1}(3, 1, 2),
+            IB.Packed{W,2,4,2}(2W, 16, 8), IB.Packed{4,3,5,1}(12, 9, 10),
+            IB.Packed{W,1,6,1}(1000, 1000, 1000))
+end
+
+op_dims(trans, m, n) = trans == 'N' ? (m, n) : (n, m)
+end
+
+@testitem "gemm!: Packed equals the reference by blocks" setup = [TestUtils, PackedCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(110)
+    for T in (Float32, Float64, ComplexF64), alg in packed_algorithms(T),
+        (m, n, k) in ((1, 1, 1), (7, 6, 5), (13, 11, 7), (30, 25, 40), (8, 0, 3), (5, 4, 0)),
+        ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+        R = real(T)
+        α, β = rand(rng, ((R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))))
+        A = randn(rng, T, op_dims(ta, m, k)...)
+        B = randn(rng, T, op_dims(tb, k, n)...)
+        C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+        C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
+        @test bits_equal(C, blocked_reference(ta, tb, α, A, B, β, copy(C0), alg.kc))
+        # With kc >= k the blocks are the whole inner dimension, the reference.
+        k <= alg.kc &&
+            @test bits_equal(C, IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference()))
+    end
+end
+
+@testitem "gemm!: Packed accuracy, layouts and wrapper form" setup = [TestUtils,
+                                                                       PackedCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(111)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32), ta in ('N', 'T'), tb in ('N', 'C')
+        alg = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}(17, 13, 23)
+        m, n, k = 37, 29, 61
+        α, β = real(T)(0.7), real(T)(-0.4)
+        A = randn(rng, T, op_dims(ta, m, k)...)
+        B = randn(rng, T, op_dims(tb, k, n)...)
+        C0 = randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+        C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
+        exact = IB.gemm!(ta, tb, to_reference(α), to_reference(A), to_reference(B),
+                         to_reference(β), to_reference(C0))
+        opA = ta == 'N' ? A : transpose(A)
+        opB = tb == 'N' ? B : adjoint(B)
+        S = abs(to_reference(α)) .* (abs.(to_reference(collect(opA))) *
+                                     abs.(to_reference(collect(opB)))) .+
+            abs(to_reference(β)) .* abs.(to_reference(C0))
+        D = IB.rounding_depth(IB.gemm!, alg, T, m, n, k)
+        μ = IB.underflow_weight(IB.gemm!, alg, T, α, m, n, k)
+        bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+        @test record!(worst, (T, ta, tb), error_ratio(C, exact, bound)) <= 1
+        # The wrapper form gives the same bits, and so does every layout of A,
+        # B and C; a C without unit-stride columns runs the reference loops on
+        # the same blocks.
+        @test bits_equal(IB.gemm!(α, opA, opB, β, copy(C0), ws, alg), C)
+        As, Bs = matrix_variants(A), matrix_variants(B)
+        for (i, (_, Cv)) in enumerate(matrix_variants(C0))
+            Av = As[mod1(i + 1, length(As))][2]
+            Bv = Bs[mod1(i + 2, length(Bs))][2]
+            IB.gemm!(ta, tb, α, Av, Bv, β, Cv, ws, alg)
+            @test bits_equal(collect(Cv), C)
+        end
+    end
+    report(worst, "gemm! Packed")
+end
+
+@testitem "gemm!: Packed workspace" setup = [TestUtils, PackedCases] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(112)
+    alg = IB.Packed{8,2,6,1}(20, 10, 14)
+    # The packed blocks: min(mc, m) rows rounded up to 16 by min(kc, k)
+    # steps, and min(kc, k) steps by min(nc, n) columns rounded up to 6, with
+    # 63 bytes of slack for each.
+    @test IB.gemm_workspace_size(Float64, 50, 40, 30, alg) == (32 * 10 + 10 * 18) * 8 + 126
+    @test IB.gemm_workspace_size(Float64, 5, 4, 3, alg) == (16 * 3 + 3 * 6) * 8 + 126
+    @test IB.gemm_workspace_size(Float32, 0, 0, 0, alg) == 126
+    @test IB.gemm_workspace_size(Float64, 50, 40, 30, IB.Reference()) == 0
+    @test IB.gemm_workspace_size(Float64, 50, 40, 30, IB.Unpacked{8,1,6,1}()) == 0
+    for dims in ((-1, 1, 1), (1, -1, 1), (1, 1, -1))
+        @test_throws ArgumentError IB.gemm_workspace_size(Float64, dims..., alg)
+    end
+    big = IB.Packed{8,1,1,1}(typemax(Int), typemax(Int), typemax(Int))
+    @test_throws ArgumentError IB.gemm_workspace_size(Float64, typemax(Int), typemax(Int),
+                                                      typemax(Int), big)
+    m, n, k = 23, 19, 25
+    A, B, C0 = randn(rng, m, k), randn(rng, k, n), randn(rng, m, n)
+    expected = blocked_reference('N', 'N', 0.5, A, B, -1.5, copy(C0), alg.kc)
+    bytes = IB.gemm_workspace_size(Float64, m, n, k, alg)
+    # Any contents and any address of the workspace give the same bits, and
+    # nothing beyond the required bytes is written.
+    for offset in (0, 1, 7, 63)
+        g = GuardedBuffer(bytes; offset)
+        fill!(workspace_view(g), 0xff)
+        @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), workspace_view(g), alg),
+                         expected)
+        @test guards_intact(g)
+    end
+    # A missing, short or strided workspace raises before anything is written.
+    C = copy(C0)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.5, A, B, -1.5, C, alg)
+    @test_throws ArgumentError IB.gemm!(0.5, A, B, -1.5, C, alg)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.5, A, B, -1.5, C,
+                                        zeros(UInt8, bytes - 1), alg)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.5, A, B, -1.5, C,
+                                        view(zeros(UInt8, 2bytes), 1:2:(2bytes)), alg)
+    @test C == C0
+    # The other algorithms accept a workspace and do not use it.
+    @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[]),
+                     IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0)))
+    @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[], IB.Reference()),
+                     IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), IB.Reference()))
+    # The quick paths check the workspace and leave it unused.
+    @test IB.gemm!('N', 'N', 0.0, A, B, 2.0, copy(C0), zeros(UInt8, bytes), alg) == 2 .* C0
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, A, B, 2.0, copy(C0), UInt8[], alg)
+end
+
+@testitem "gemm!: Packed parameters, depth, allocation and concurrent calls" setup = [
+    TestUtils, PackedCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    for (mc, kc, nc) in ((0, 1, 1), (1, 0, 1), (1, 1, 0), (-1, 1, 1))
+        @test_throws ArgumentError IB.Packed{8,1,6,1}(mc, kc, nc)
+    end
+    @test_throws ArgumentError IB.Packed{3,1,6,1}(8, 8, 8)
+    @test_throws ArgumentError IB.dot(randn(3), randn(3), IB.Packed{8,1,6,1}(8, 8, 8))
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, randn(Float32, 2, 2), randn(2, 2),
+                                        0.0, zeros(2, 2), zeros(UInt8, 10^4),
+                                        IB.Packed{8,1,6,1}(8, 8, 8))
+    # Depth: the first block's products and one store per block.
+    alg = IB.Packed{8,1,6,1}(16, 10, 12)
+    @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 2, 0) == 1
+    @test IB.rounding_depth(IB.gemm!, alg, Float64, 0, 2, 5) == 0
+    @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 2, 5) == 6
+    @test IB.rounding_depth(IB.gemm!, alg, Float64, 3, 2, 25) == 13
+    @test IB.rounding_depth(IB.gemm!, alg, ComplexF64, 3, 2, 25) == 26
+    μ = IB.underflow_weight(IB.gemm!, alg, Float64, -0.5, 3, 2, 25)
+    @test 16.5 <= μ <= 16.5 * (1 + 1e-14)
+    @test IB.underflow_weight(IB.gemm!, alg, Float64, -0.5, 3, 2, 5) >=
+          IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, -0.5, 3, 2, 5)
+    for T in (Float64, ComplexF32)
+        M, Ws = Matrix{T}, Vector{UInt8}
+        Wv = SubArray{UInt8,1,Vector{UInt8},Tuple{UnitRange{Int}},true}
+        P = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Ws, P))
+        @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M, Wv, P))
+    end
+    rng = Xoshiro(113)
+    A, B = randn(rng, 40, 30), randn(rng, 25, 30)
+    alg = IB.Packed{8,1,6,1}(16, 8, 12)
+    bytes = IB.gemm_workspace_size(Float64, 40, 25, 30, alg)
+    # Each task owns its output and its workspace.
+    call(out) = IB.gemm!('N', 'T', 0.5, A, B, 0.0, out[1], out[2], alg)
+    @test concurrent_results_match(call, () -> (fill(NaN, 40, 25), zeros(UInt8, bytes)),
+                                   (A, B))
+end

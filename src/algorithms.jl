@@ -162,6 +162,47 @@ struct Unpacked{W,R,NR,KU} <: Algorithm
 end
 
 """
+    Packed{W,R,NR,KU}(mc, kc, nc) <: Algorithm
+
+The blocked driver of `gemm!` with packing: for blocks of `nc` columns of
+`C` and of `kc` steps of the inner dimension, it copies `op(B)` into micro-panels of
+`NR` columns, and for blocks of `mc` rows `op(A)` into micro-panels of `R W`
+rows, in a workspace that the caller passes (`gemm_workspace_size`), and
+runs the register tiles of [`Unpacked`](@ref)`{W,R,NR,KU}` on the panels.
+
+Each block of `kc` steps adds `α` times its inner product, accumulated from
+zero in the order of the index, to `C` with the store of the reference
+kernel: the first block with `β`, the later ones with `β = 1`. The results
+are those of [`Reference`](@ref) applied to the blocks of `kc` steps one
+after the other, and for `kc >= k` those of `Reference` itself, bit for bit
+except for the sign and payload of NaN results. `kc` therefore changes the
+bits, as an accumulator count does, while `W`, `R`, `NR`, `KU`, `mc` and `nc`
+change only the speed. Packing reads `op(A)` and `op(B)` through any layout
+and every pair of flags; a complex type or a `C` without unit-stride columns
+runs the loops of the reference kernel on the same blocks.
+
+`mc`, `kc` and `nc` must be positive `Int`s; the tile parameters are those of
+`RegisterTile`. Other parameters raise an `ArgumentError`. `mc` a multiple of
+`R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
+Other kernels do not accept it.
+"""
+struct Packed{W,R,NR,KU} <: Algorithm
+    mc::Int
+    kc::Int
+    nc::Int
+    function Packed{W,R,NR,KU}(mc::Integer, kc::Integer, nc::Integer) where {W,R,NR,KU}
+        RegisterTile{W,R,NR,KU}()
+        (1 <= mc <= typemax(Int) && 1 <= kc <= typemax(Int) && 1 <= nc <= typemax(Int)) ||
+            throw_block_sizes(mc, kc, nc)
+        return new{W,R,NR,KU}(Int(mc), Int(kc), Int(nc))
+    end
+end
+
+@noinline throw_block_sizes(mc, kc, nc) =
+    throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *
+                        "kc = $kc, nc = $nc"))
+
+"""
     loop_algorithm(alg) -> Algorithm
 
 The algorithm whose loop `alg` runs, and whose requirements it has:

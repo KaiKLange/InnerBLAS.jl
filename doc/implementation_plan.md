@@ -97,7 +97,7 @@ be checked before using it to support a performance claim.
 - `bench/budget.jl`: the specialization budget of section 3.2, measured in
   fresh processes with InnerBLAS precompiled into a temporary depot.
 - `bench/tune_gemm.jl`: the proposed parameter sweep for a matrix product;
-  the script currently has no kernel to tune.
+  the script is not implemented yet.
 - `bench/sweep_defaults.jl`: the sweep of the `Vectorized` parameters of the
   level 1 kernels on one machine, and the summary of the records of several
   machines from which the defaults are chosen (section 5).
@@ -597,12 +597,12 @@ and the time of a call with empty operands beside the latency threshold.
 ### 3.0 Scope
 
 Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
-`gemm!` with the real register tile of section 3.6 and the unpacked driver
-of section 3.7, tests and the measurement harness are present. The level 2
-triangular, symmetric and Hermitian operations described below are
-proposed. The complex register tile, the dot form, packing, the blocked
-driver and the tuning interface of matrix multiplication are proposed in
-sections 3.6--3.10. Their numerical and performance criteria
+`gemm!` with the real register tile of section 3.6, the unpacked driver of
+section 3.7 and the packed and blocked driver of sections 3.8 and 3.9, tests
+and the measurement harness are present. The level 2 triangular, symmetric
+and Hermitian operations described below are proposed. The complex register
+tile, the dot form, default block sizes and the tuning interface of matrix
+multiplication are proposed in sections 3.6--3.10. Their numerical and performance criteria
 are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
 a target. The percentages below are starting targets to compare with measured
 rooflines.
@@ -1308,31 +1308,42 @@ latency-bound, the time per call is at least equal to OpenBLAS at every size, an
 For the rectangular shapes of section 2.4, at least equal to OpenBLAS with
 one caller and with four when enough cores are available.
 
-### 3.8 Proposed packing and workspace
+### 3.8 Packing and workspace
 
-- `pack_A!` copies an `mc × kc` block of `A` into consecutive `mr × kc`
-  micro-panels, in the order in which the microkernel reads them. Transposition
-  and conjugation happen here: the routine reads `A`, `Aᵀ` or `Aᴴ` and always
-  writes the same layout. The last micro-panel is padded with zeros to `mr` rows.
-- `pack_B!` does the same for a `kc × nc` block of `B`, in `kc × nr`
-  micro-panels padded with zeros to `nr` columns.
-- With packing, one microkernel serves every transpose and conjugation case, and
-  edge tiles are handled by the zero padding and a partial store of `C`, not by
-  separate microkernels.
-- For complex types, packing de-interleaves the real and imaginary parts, so the
-  complex microkernel reads split data without shuffles.
+Packing is present, for the blocked driver of section 3.9
+(`src/level3/gemm/packed.jl`).
+
+- `pack_a!` copies an `mc × kc` block of `op(A)` into consecutive `mr × kc`
+  micro-panels stored by columns, in the order in which the register tile
+  reads them. Transposition happens here: the routine reads `A` or `Aᵀ` by
+  indexing, through any layout, and always writes the same layout.
+- `pack_b!` does the same for a `kc × nc` block of `op(B)`, in `kc × nr`
+  micro-panels stored by rows.
+- With packing, one register tile serves every pair of flags. The micro-panels
+  are not padded: a partial micro-panel at the edge of a block is handed to
+  the traversal of the unpacked driver, whose edge tiles read only the rows and
+  columns that exist and store into `C` directly. A padded panel would need a
+  partial store of `C` instead.
+- Proposed: for complex types, packing de-interleaves the real and imaginary
+  parts, so the complex microkernel reads split data without shuffles. Until
+  the complex tile exists, a complex type runs the reference loops on the same
+  blocks of `kc` steps.
 - The caller supplies the workspace, under the rules of section 3.1.
-  `gemm_workspace_size(T, m, n, k, params)` returns the bytes for one padded
-  packed block of `A` and one of `B`, with the alignment slack. Packed buffers
-  start on a cache-line boundary within the workspace (128 bytes on the M1).
+  `gemm_workspace_size(T, m, n, k, alg)` returns the bytes for one packed
+  block of `op(A)`, rounded up to whole micro-panels, and one of `op(B)`,
+  with 63 bytes of slack each, so that each buffer starts at a 64-byte
+  boundary.
 
 Performance criterion: packing takes less than about 5% of the total time for
-square sizes above 512, measured with Profile.jl on the blocked driver.
+square sizes above 512. Not met: packing copies one element at a time, and
+took 6% of the time of a 1024 × 1024 Float64 product with the operands as
+stored and 10% with both transposed, on a Xeon W-2145.
 
-### 3.9 Proposed blocked `gemm`
+### 3.9 Blocked `gemm`
 
 The five-loop structure of Goto and van de Geijn (2008), as used by BLIS (Van Zee
-and van de Geijn 2015), after the quick paths of section 3.1:
+and van de Geijn 2015), after the quick paths of section 3.1, is present as the
+algorithm `Packed{W,R,NR,KU}(mc, kc, nc)`, with a workspace from the caller:
 
 ```
 if m == 0 or n == 0: return
@@ -1350,22 +1361,27 @@ for jc in 1:nc:n                 # block of nc columns of B and C
                     microkernel!(C tile, Ac micro-panel, Bc micro-panel, alpha, beta_p)
 ```
 
-- `GemmParams{T,W,MR,NR}` holds the register tile as type parameters and `mc`,
-  `kc`, `nc` and the size below which the unpacked driver of section 3.7 is used as
-  run-time fields of an immutable argument. `beta` is applied during the first
-  `pc` block only; later blocks accumulate with `beta = 1`. Because `k > 0`
-  after the quick paths, the first block always runs.
-- The default `GemmParams` are fixed values, the same on every machine, from
-  the capacity rules of the theory's matrix multiplication chapter applied to
-  the smallest cache configuration among the measured machines; the first
-  sweep of section 3.10 fixes the values. Tuned parameters are an explicit input: the table of
-  section 3.10, keyed by register file, element type and caller count, and
-  the analytical model of Low et al. (2016) applied to a machine's measured
-  cache sizes both yield a `GemmParams` that the caller passes. The function
-  that returns a tuned `GemmParams` takes the number of concurrent callers as
-  an argument and divides the shared cache levels between them. The parameters
-  are part of the call and appear in every record, so a result can be
-  reproduced by passing the same parameters.
+- `Packed{W,R,NR,KU}` holds the register tile as type parameters and `mc`,
+  `kc` and `nc` as run-time fields. `beta` is applied during the first `pc`
+  block only; later blocks accumulate with `beta = 1`, whose product with `C`
+  is exact. Because `k > 0` after the quick paths, the first block always
+  runs. The results are those of the reference kernel applied to the blocks of
+  `kc` steps one after the other (theory, chapter on matrix multiplication):
+  `kc` changes the bits, and the tile, `mc` and `nc` do not. With `kc >= k`
+  the results are those of the reference kernel.
+- `Packed` is not a default: `gemm!` defaults to `Unpacked`, which needs no
+  workspace. Proposed: default block sizes, fixed values the same on every
+  machine, from the capacity rules of the theory's matrix multiplication
+  chapter applied to the smallest cache configuration among the measured
+  machines, which the first sweep of section 3.10 fixes, and the size below
+  which the unpacked driver is used. Tuned parameters are an explicit input:
+  the table of section 3.10, keyed by register file, element type and caller
+  count, and the analytical model of Low et al. (2016) applied to a machine's
+  measured cache sizes both yield a `Packed` that the caller passes. The
+  function that returns tuned parameters takes the number of concurrent
+  callers as an argument and divides the shared cache levels between them. The
+  parameters are part of the call and appear in every record, so a result can
+  be reproduced by passing the same parameters.
 - Starting points on the M1 before tuning, from the capacity rules of the
   theory's matrix multiplication chapter: `kc` such that a `B` micro-panel and
   two `A` micro-panels, `(nr + 2 mr) kc sizeof(T)` bytes, use at most half of
@@ -1373,7 +1389,9 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   between 256 and 400; `mc` such that the packed `A` block uses about half of
   one caller's share of the L2, `mc ≈ (L2 share / 2) / (kc sizeof(T))`, about
   2048 with one caller and `kc = 384`, and a quarter of that with four callers;
-  `nc` of several thousand, limited by the workspace the caller provides.
+  `nc` of several thousand, limited by the workspace the caller provides. On a
+  Xeon W-2145 with the 32 × 6 Float64 tile, `kc` from 256 to 384 and `mc`
+  from 96 to 384 ran within 3% of each other at 1024 × 1024.
 
 Performance criteria: at least 85% of the calibrated FMA peak for square sizes
 from 512 to 4096 on the M1 with one caller, and at least equal to
@@ -1395,7 +1413,8 @@ the threshold between unpacked and packed drivers, keeping earlier choices
 fixed while each parameter is varied. It would repeat the sweep with one and
 several callers: concurrent calls divide shared cache capacity and bandwidth.
 The `bench/tune_gemm.jl` file reserves this command but currently raises an
-error because `gemm!` and `GemmParams` do not exist.
+error: the sweep is not implemented. The algorithms it would tune, `Unpacked`
+and `Packed`, are present.
 
 A proposed profile would hold the parameters of each kernel for one named
 register-file class, element type and caller count. A caller would select the

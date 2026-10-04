@@ -11,7 +11,8 @@ code. Every kernel:
 - allocates nothing for element types whose arithmetic does not allocate,
   which the test suite checks with AllocCheck;
 - takes any workspace it needs from the caller, with a function that states
-  the size (`gemv!` can use one for large matrices);
+  the size (`gemv!` can use one for large matrices, and the packed `gemm!`
+  needs one);
 - reads and writes no global state.
 
 Nested threading can oversubscribe the cores, and process-wide BLAS thread
@@ -48,8 +49,8 @@ scalar for real data must have a zero imaginary part. Arrays must have
 concrete element types; `Vector{Number}` or `Vector{Union{Float32,Float64}}`
 raises an `ArgumentError`.
 
-Packed and blocked matrix multiplication, the other level 3 operations and
-factorizations are not part of the current API. Their proposed algorithms,
+The other level 3 operations and factorizations are not part of the current
+API. Their proposed algorithms,
 workspace contracts and measurement criteria are described in the
 implementation plan.
 
@@ -96,8 +97,11 @@ updating one vector of a medium group at a time. A caller can pass it when a
 measurement favors that schedule. `Unpacked{W,R,NR,KU}()` computes `gemm!`
 in register tiles of `R` vectors of `W` elements by `NR` columns, with `KU`
 steps of the inner loop at a time; every tile gives the results of
-`Reference()`, so a caller can pass a tile measured on its machine. The
-default algorithm depends on element types, never on the host CPU.
+`Reference()`, so a caller can pass a tile measured on its machine.
+`Packed{W,R,NR,KU}(mc, kc, nc)` copies the operands into blocks in a
+workspace that the caller passes (`gemm_workspace_size`) for large matrices;
+its results depend on `kc`, the number of inner steps it adds to `C` at a
+time. The default algorithm depends on element types, never on the host CPU.
 
 ## Requirements
 

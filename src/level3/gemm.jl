@@ -1,6 +1,6 @@
 """
-    InnerBLAS.gemm!(transA, transB, α, A, B, β, C[, alg]) -> C
-    InnerBLAS.gemm!(α, opA, opB, β, C[, alg]) -> C
+    InnerBLAS.gemm!(transA, transB, α, A, B, β, C[, ws][, alg]) -> C
+    InnerBLAS.gemm!(α, opA, opB, β, C[, ws][, alg]) -> C
 
 Overwrite `C` with `α*op(A)*op(B) + β*C`.
 
@@ -36,29 +36,51 @@ types with unit-stride columns of `A`, `B` and `C` take register tiles for
 every pair of flags, `transpose(A)*B` at about a quarter of the speed of the
 others because it reads the rows of `A` one element at a time; complex types
 and other layouts run the loops of the reference kernel.
+
+[`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)` copies the operands into
+micro-panels in the workspace `ws`, a `Vector{UInt8}` or a range view of
+one with at least [`gemm_workspace_size`](@ref) bytes, which an
+`ArgumentError` requires before anything is written, and adds blocks of `kc`
+steps of the inner dimension to `C`, which gives the bits of the reference
+kernel applied block by block. A call with another algorithm accepts a
+workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                B::AbstractMatrix, β::Number, C::AbstractMatrix,
                alg::Algorithm=default_algorithm(gemm!, A, B, C))
-    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, alg)
+    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, nothing, alg)
+end
+function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+               B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(gemm!, A, B, C))
+    return gemm_flag_b!(op_flag(transA, eltype(A)), transB, α, A, B, β, C, ws, alg)
 end
 
 # The flags one at a time: a call with both of them, each one of three types,
 # has nine combinations, more than Julia splits, and allocated; one call per
 # flag splits three.
 gemm_flag_b!(fa::OpFlag, transB::AbstractChar, α::Number, A::AbstractMatrix,
-             B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm) =
-    gemm_checked!(fa, op_flag(transB, eltype(B)), α, A, B, β, C, alg)
+             B::AbstractMatrix, β::Number, C::AbstractMatrix,
+             ws::Union{Workspace,Nothing}, alg::Algorithm) =
+    gemm_checked!(fa, op_flag(transB, eltype(B)), α, A, B, β, C, ws, alg)
 
 function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
                C::AbstractMatrix, alg::Algorithm=default_algorithm(gemm!, opA, opB, C))
     fa, A = unwrap_op(opA)
     fb, B = unwrap_op(opB)
-    return gemm_checked!(fa, fb, α, A, B, β, C, alg)
+    return gemm_checked!(fa, fb, α, A, B, β, C, nothing, alg)
+end
+function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
+               C::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(gemm!, opA, opB, C))
+    fa, A = unwrap_op(opA)
+    fb, B = unwrap_op(opB)
+    return gemm_checked!(fa, fb, α, A, B, β, C, ws, alg)
 end
 
 function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
-                       B::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+                       B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(:gemm!, A, B, C)
     m, n, k = check_gemm_dims(fa, fb, A, B, C)
     check_gemm_algorithm(alg, A, B, C)
@@ -66,13 +88,57 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
     check_result_type(:gemm!, T, C, :C)
     αT = convert_scalar(:gemm!, :α, T, α)
     βT = convert_scalar(:gemm!, :β, T, β)
+    alg isa Packed && ws === nothing && throw_no_workspace(alg)
+    ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || iszero(αT)
         scale_columns!(alg, C, βT, m, n)
         return C
     end
-    gemm_kernel!(alg, layout(A, B, C), fa, fb, αT, A, B, βT, C, m, n, k)
+    gemm_kernel!(alg, layout(A, B, C), fa, fb, αT, A, B, βT, C, m, n, k, ws)
     return C
+end
+
+@noinline throw_no_workspace(alg::Algorithm) =
+    throw(ArgumentError("gemm!: $alg needs a workspace of gemm_workspace_size bytes"))
+
+"""
+    gemm_workspace_size(T, m, n, k, alg) -> Int
+
+The number of bytes of workspace that `gemm!` with the algorithm `alg` needs
+for `op(A)` of size `m × k` and `op(B)` of size `k × n` in the compute type
+`T`. For [`Packed{W,R,NR}`](@ref Packed)`(mc, kc, nc)`, the packed block of
+`op(A)`, `min(mc, m)` rows rounded up to a multiple of `R W` by `min(kc, k)`
+columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
+columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so
+with 63 bytes of slack each; 0 for other algorithms. A call with a smaller
+workspace raises an `ArgumentError`. Negative dimensions raise an
+`ArgumentError`, as does a size that exceeds `typemax(Int)`.
+"""
+function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
+                             alg::Algorithm) where {T}
+    (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
+    alg isa Packed || return 0
+    a, b = packed_lengths(alg, m, n, k)
+    # Each length is at most 2^126, so the sum below is checked one by one.
+    (a <= typemax(Int) && b <= typemax(Int)) || throw_gemm_workspace_dims(m, n, k)
+    total = (a + b) * sizeof(T) + 2 * 63
+    total <= typemax(Int) || throw_gemm_workspace_dims(m, n, k)
+    return Int(total)
+end
+
+@noinline throw_gemm_workspace_dims(m, n, k) =
+    throw(ArgumentError("gemm_workspace_size: m, n and k must be nonnegative and the " *
+                        "size must fit Int; got m = $m, n = $n, k = $k"))
+
+# The numbers of elements of the packed blocks of op(A) and op(B), as Int128.
+function packed_lengths(alg::Packed{W,R,NR}, m::Integer, n::Integer,
+                        k::Integer) where {W,R,NR}
+    MR = R * W
+    rows = cld(Int128(min(alg.mc, m)), MR) * MR
+    cols = cld(Int128(min(alg.nc, n)), NR) * NR
+    depth = Int128(min(alg.kc, k))
+    return (rows * depth, depth * cols)
 end
 
 """
@@ -97,7 +163,7 @@ end
 # BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
 check_gemm_algorithm(::Reference, arrays::AbstractArray...) = nothing
-check_gemm_algorithm(::Unpacked, arrays::AbstractArray...) =
+check_gemm_algorithm(::Union{Unpacked,Packed}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:gemm!, alg)
@@ -113,14 +179,20 @@ function scale_columns!(alg::Algorithm, C::AbstractMatrix, β::Number, m::Int, n
     return nothing
 end
 scale_algorithm(alg::Reference) = alg
-scale_algorithm(::Unpacked{W}) where {W} = Vectorized{W,2}()
+scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 
 """
-    gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k)
+    gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k[, ws])
 
 Overwrite nonempty `C` of size `m × n` with `α*op(A)*op(B) + β*C` for an inner
 dimension `k >= 1` and nonzero `α`, where `fa` and `fb` give `op`, and `α` and
 `β` are converted to the compute type. With `β == 0` it must not read `C`.
-Methods are defined per algorithm.
+`ws` is a checked workspace of `gemm_workspace_size` bytes or `nothing`.
+Methods are defined per algorithm; an algorithm without a workspace has a
+method without `ws`.
 """
 function gemm_kernel! end
+gemm_kernel!(alg::Union{Reference,Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
+             A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix, m::Int,
+             n::Int, k::Int, ws::Union{Workspace,Nothing}) =
+    gemm_kernel!(alg, lay, fa, fb, α, A, B, β, C, m, n, k)

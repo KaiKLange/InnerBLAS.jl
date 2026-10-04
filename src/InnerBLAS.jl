@@ -31,12 +31,12 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
-public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked
+public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed
 public DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
-public gemm!
+public gemm!, gemm_workspace_size
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")
@@ -89,6 +89,7 @@ include("level2/gemv/dot.jl")
 include("level2/ger_vectorized.jl")
 include("level3/gemm/tile.jl")
 include("level3/gemm/unpacked.jl")
+include("level3/gemm/packed.jl")
 
 include("precompile.jl")
 

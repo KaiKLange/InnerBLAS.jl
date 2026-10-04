@@ -1,0 +1,215 @@
+# The blocked driver of `gemm!` with packing (implementation plan, sections
+# 3.8 and 3.9): the five loops of Goto and van de Geijn over blocks of `C` and
+# of the inner dimension, with the operands copied into micro-panels in the
+# order in which the register tiles read them.
+#
+# Evaluation: for each block of `kc` steps, each element of `C` receives the
+# tile's inner product over the steps of the block, from zero in the order of
+# `p`, and the store of `gemv!`, `fma(α, s, β*C)`, with `β` for the first
+# block and `β = 1` for the later ones, for which `1*C` is exact. These are the
+# operations of the reference kernel applied to the blocks one after the
+# other, so the results are its bits for every tile, `mc` and `nc`, and depend
+# on `kc`. With `kc >= k` they are the bits of the reference kernel.
+#
+# Loops: blocks of `nc` columns of `C`; in each, blocks of `kc` steps, with
+# the block of `op(B)` packed into micro-panels of `NR` columns, `kc × NR`
+# stored by rows (a `RowPanel` with `rs = NR`); in each, blocks of `mc` rows,
+# with the block of `op(A)` packed into micro-panels of `MR = R W` rows,
+# `MR × kc` stored by columns (a `ColumnPanel` with `cs = MR`); in each, the
+# micro-panels of `B`, and in each the micro-panels of `A`, the pair handed to
+# the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
+# partial micro-panel with the tiles of its edges. The micro-panels are not
+# padded: the tiles of the edges read only the rows and columns that exist.
+#
+# Packing reads `op(A)` and `op(B)` by indexing, one element at a time, for
+# every pair of flags and every layout. Where the order of the stored matrix
+# and of the panel differ, `op(A)` is read across the columns of `A` and
+# written in the order of the panel, which took 0.7 of the time of the
+# opposite order on a Xeon W-2145, and `op(B)` is read down the columns of
+# `B`, as fast as the opposite order. Packing took 6% of the time of a
+# 1024 × 1024 product as stored, and 10% with both operands transposed.
+#
+# A complex type, or a `C` without unit-stride columns, runs the loops of the
+# reference kernel on the same blocks of `kc` steps, with the same bits.
+
+@noinline function gemm_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, fa::OpFlag, fb::OpFlag,
+                                α::Number, A::AbstractMatrix{T}, B::AbstractMatrix,
+                                β::Number, C::AbstractMatrix, m::Int, n::Int, k::Int,
+                                ws::Workspace) where {W,R,NR,KU,T}
+    check_vectorized(:gemm!, A, B, C)
+    check_vectorized_length(:gemm!, m)
+    check_vectorized_length(:gemm!, n)
+    check_vectorized_length(:gemm!, k)
+    if T <: Union{Float32,Float64} && layout(C) isa UnitStride
+        GC.@preserve A B C ws begin
+            a, b = packed_buffers(T, alg, ws, m, n, k)
+            c = ColumnPanel{T}(first_address(C), stride(C, 2))
+            gemm_packed!(alg, fa, fb, α, A, B, β, c, a, b, m, n, k)
+        end
+    else
+        gemm_blocks_reference!(alg.kc, lay, fa, fb, α, A, B, β, C, m, n, k)
+    end
+    return nothing
+end
+
+# The addresses of the packed blocks of op(A) and op(B) in the workspace, each
+# at a 64-byte boundary (`gemm_workspace_size`).
+@inline function packed_buffers(::Type{T}, alg::Packed, ws::Workspace, m::Int, n::Int,
+                                k::Int) where {T}
+    la, _ = packed_lengths(alg, m, n, k)
+    p = pointer(ws, 1)
+    a = p + aligned_offset(UInt(p), 64)
+    q = a + Int(la) * sizeof(T)
+    b = q + aligned_offset(UInt(q), 64)
+    return (Ptr{T}(a), Ptr{T}(b))
+end
+
+function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α::T,
+                      A::AbstractMatrix{T}, B::AbstractMatrix{T}, β::T, c::ColumnPanel{T},
+                      a::Ptr{T}, b::Ptr{T}, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    jc = 1
+    while jc <= n
+        nb = min(alg.nc, n - jc + 1)
+        pc = 1
+        while pc <= k
+            kb = min(alg.kc, k - pc + 1)
+            # β applies to the first block only; 1*C is exact.
+            βp = pc == 1 ? β : one(T)
+            pack_b!(Val(NR), fb, B, b, pc, jc, kb, nb)
+            ic = 1
+            while ic <= m
+                mb = min(alg.mc, m - ic + 1)
+                pack_a!(Val(MR), fa, A, a, ic, pc, mb, kb)
+                gemm_macro!(Val(W), Val(R), Val(NR), Val(KU), kb, α, a, b, βp, c, ic, jc,
+                            mb, nb)
+                ic += mb
+            end
+            pc += kb
+        end
+        jc += nb
+    end
+    return nothing
+end
+
+# The micro-panels of a packed block of `mb` rows of op(A) and `nb` columns of
+# op(B) with `kb` steps, onto the tile of C at (ic, jc). The micro-panel of A
+# with rows `ir, ...` starts `(ir - 1) kb` elements into the block, the
+# micro-panel of B with columns `jr, ...` `(jr - 1) kb` elements.
+@inline function gemm_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kb::Int, α::T,
+                             a::Ptr{T}, b::Ptr{T}, β::T, c::ColumnPanel{T}, ic::Int, jc::Int,
+                             mb::Int, nb::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    jr = 1
+    while jr <= nb
+        bp = RowPanel{T}(b + (jr - 1) * kb * sizeof(T), NR)
+        ir = 1
+        while ir <= mb
+            ap = ColumnPanel{T}(a + (ir - 1) * kb * sizeof(T), MR)
+            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), kb, α, ap, bp, β,
+                           panel_at(c, ic + ir - 1, jc + jr - 1), min(MR, mb - ir + 1),
+                           min(NR, nb - jr + 1))
+            ir += MR
+        end
+        jr += NR
+    end
+    return nothing
+end
+
+# Pack rows ic, ..., ic + mb - 1 and steps pc, ..., pc + kb - 1 of op(A) into
+# micro-panels of MR rows stored by columns. The rows after the last full
+# micro-panel are not padded.
+function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
+                 mb::Int, kb::Int) where {MR,T}
+    ir = 0
+    while ir < mb
+        mr = min(MR, mb - ir)
+        base = a + ir * kb * sizeof(T)
+        if fa isa NoTrans
+            @inbounds for p in 0:(kb - 1), i in 0:(mr - 1)
+                unsafe_store!(base, A[ic + ir + i, pc + p], p * MR + i + 1)
+            end
+        else
+            @inbounds for p in 0:(kb - 1), i in 0:(mr - 1)
+                unsafe_store!(base, A[pc + p, ic + ir + i], p * MR + i + 1)
+            end
+        end
+        ir += MR
+    end
+    return nothing
+end
+
+# Pack steps pc, ..., pc + kb - 1 and columns jc, ..., jc + nb - 1 of op(B)
+# into micro-panels of NR columns stored by rows. The columns after the last
+# full micro-panel are not padded.
+function pack_b!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T}, pc::Int, jc::Int,
+                 kb::Int, nb::Int) where {NR,T}
+    jr = 0
+    while jr < nb
+        nr = min(NR, nb - jr)
+        base = b + jr * kb * sizeof(T)
+        if fb isa NoTrans
+            @inbounds for j in 0:(nr - 1), p in 0:(kb - 1)
+                unsafe_store!(base, B[pc + p, jc + jr + j], p * NR + j + 1)
+            end
+        else
+            @inbounds for p in 0:(kb - 1), j in 0:(nr - 1)
+                unsafe_store!(base, B[jc + jr + j, pc + p], p * NR + j + 1)
+            end
+        end
+        jr += NR
+    end
+    return nothing
+end
+
+# The loops of the reference kernel on blocks of kc steps: the first block
+# with β, the later ones with a real 1, whose product with C is exact.
+function gemm_blocks_reference!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
+                                A::AbstractMatrix, B::AbstractMatrix, β::Number,
+                                C::AbstractMatrix, m::Int, n::Int, k::Int)
+    kb = min(kc, k)
+    gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, 1, kb, true),
+                 k_block(fb, B, 1, kb, false), β, C, m, n, kb)
+    pc = 1 + kb
+    while pc <= k
+        kb = min(kc, k - pc + 1)
+        gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, pc, kb, true),
+                     k_block(fb, B, pc, kb, false), one(real(β)), C, m, n, kb)
+        pc += kb
+    end
+    return nothing
+end
+
+# The steps pc, ..., pc + kb - 1 of the inner dimension of the stored matrix:
+# columns of op(A) and rows of op(B).
+@inline function k_block(flag::OpFlag, M::AbstractMatrix, pc::Int, kb::Int, isA::Bool)
+    along_columns = (flag isa NoTrans) == isA
+    return along_columns ? view(M, :, pc:(pc + kb - 1)) : view(M, pc:(pc + kb - 1), :)
+end
+
+# The depth of the blocks: the inner product of the first block and one
+# store per block, `min(kc, k) + ceil(k / kc)` for a real type and twice that
+# for a complex one (theory, chapter on matrix multiplication). Underflow:
+# the products of all k steps are multiplied by α, and each block adds the
+# roundings of its store, 1 for a real type and 2 per component for a complex
+# one, beside the product with β of the first block.
+function rounding_depth(f::typeof(gemm!), alg::Packed, ::Type{T}, m::Integer, n::Integer,
+                        k::Integer) where {T<:Number}
+    check_dims(m, n, k)
+    (m == 0 || n == 0 || k == 0) && return rounding_depth(f, Reference(), T, m, n, k)
+    d = min(alg.kc, Int(k)) + cld(Int(k), alg.kc)
+    return T <: Complex ? 2d : d
+end
+
+function underflow_weight(f::typeof(gemm!), alg::Packed, ::Type{T}, α::Number, m::Integer,
+                          n::Integer, k::Integer) where {T<:Number}
+    check_dims(m, n, k)
+    αT = convert_scalar(:gemm!, :α, T, α)
+    blocks = k == 0 ? 1 : cld(Int(k), alg.kc)
+    if T <: Complex
+        a = αT isa Real ? up(abs(αT)) : add_up(up(abs(real(αT))), up(abs(imag(αT))))
+        stores = add_up(up(2 * blocks), 2.0)
+        return mul_up(SQRT2_UP, add_up(mul_up(up(2k), a), stores))
+    end
+    return add_up(mul_up(up(abs(αT)), up(k)), up(blocks + 1))
+end
