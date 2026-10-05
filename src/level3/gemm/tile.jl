@@ -415,9 +415,7 @@ end
 # the columns is inlined: compiled as a function, it was called once per
 # column with the accumulators on the stack, which took 30 ns of every tile on
 # a Xeon W-2145, 2.8 times the time of a tile of `kc = 1`. The complex store
-# below keeps that call: inlined into every tile with each of its four kinds
-# of scalars, it added 6.9 MB to the package image of 56 MB, for 7% to 27%
-# less time on complex products of 10 to 1000 rows.
+# below inlines it for real `α` and `β` only.
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
                                   accs::Tuple, rows) where {W,R,NR,T<:Real}
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
@@ -549,6 +547,26 @@ end
         gemm_tile_store!(Val(W), Val(R), Val(NR), α, complex(β.re, β.im), c, accs, rows)
     else
         gemm_tile_store!(Val(W), Val(R), Val(NR), α, β.re, c, accs, rows)
+    end
+    return nothing
+end
+# With real `α` and `β`, the closure of the columns is inlined, as for a real
+# type; with a complex one, it is a call per column. With calls, complex
+# products of `k = 1` took up to 1.7 times as long on a Xeon W-2145; inlined
+# for all four kinds of scalars, the store added 6.9 MB to the package image
+# of 56 MB, and for the real kind only, 2.7 MB.
+@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
+                                  c::Panel{<:Complex}, accs::Tuple,
+                                  rows) where {W,R,NR}
+    res, ims = accs
+    lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
+    ntuple(Val(NR)) do j
+        @inline
+        col = tile_column(c, j)
+        ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
+                                        column_rows(rows, j), res[j][r], ims[j][r])),
+               Val(R))
+        return nothing
     end
     return nothing
 end
