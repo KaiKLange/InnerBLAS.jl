@@ -10,12 +10,13 @@
 #
 # Traversal, for each block of steps: the columns of `C` in groups of `NR`,
 # then single columns, as in `gemm!`. A group of columns `j, ..., j + nr - 1`
-# has a diagonal block of `nr × nr` elements, computed one element at a time
-# with the operations of the tile (`rank_k_diagonal!`), since a tile would
-# write the other triangle. The rows below it, for the lower triangle, or
-# above it, for the upper one, are whole rows of the group in the triangle,
-# which the row traversal of `gemm!` covers with its tiles and edges. The
-# diagonal blocks hold `n nr / 2` of the `n^2 / 2` elements.
+# has a diagonal block of `nr × nr` elements, computed by tiles of one vector
+# that store only the elements of the triangle (`rank_k_diagonal_tiles!`). The
+# rows below it, for the lower triangle, or above it, for the upper one, are
+# whole rows of the group in the triangle, which the row traversal of `gemm!`
+# covers with its tiles and edges. The diagonal blocks hold `n nr / 2` of the
+# `n^2 / 2` elements. A triangle with `n < max(W, NR)`, for which no tile of
+# NR columns fits, is computed column by column (`rank_k_columns!`).
 #
 # For `op(A) = A`, the tiles read the rows of `op(A)` as vectors from the
 # columns of `A` and the second factor from the rows of `A`: the form of
@@ -69,14 +70,14 @@ end
                 # operand and the rows of the broadcast operand from pc on.
                 a = fa isa NoTrans ? panel_at(q, 1, pc) : panel_at(transposed(q), 1, pc)
                 b = fa isa NoTrans ? panel_at(transposed(q), pc, 1) : panel_at(q, pc, 1)
-                rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt,
-                              c, n)
                 if n >= max(W, NR)
+                    rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b,
+                                  βt, c, n)
                     rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b,
                                            βt, c, n)
                 else
-                    rank_k_diagonal!(Val(NR), herm, lower, fa, fb, α, A,
-                                     pc == 1 ? β : one(real(β)), C, n, pc, kb)
+                    rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c,
+                                    n)
                 end
                 pc += kb
             end
@@ -115,6 +116,23 @@ end
     i <= m || return nothing
     i = gemm_row_vectors!(Val(W), Val(R), Val(nr), Val(KU), form, k, α, a, b, β, c, m, i, j)
     i <= m && gemm_row_edge!(Val(W), Val(nr), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    return nothing
+end
+
+# The whole triangle for `n < max(W, NR)`, where no tile of NR columns fits:
+# each column by the tiles of one column of `gemm!` (`gemm_row_vectors!`,
+# `gemm_row_edge!`) on its rows in the triangle, j, ..., n for the lower one
+# and 1, ..., j for the upper one, which are contiguous. One element at a time
+# instead, each step waited for the latency of the previous one: with n = 4 and
+# k = 4096, 3 times the time of MKL.
+@inline function rank_k_columns!(::Val{W}, ::Val{R}, ::Val{KU}, lower::Bool, form, k::Int, α,
+                                 a, b, β, c, n::Int) where {W,R,KU}
+    for j in 1:n
+        i, m = lower ? (j, n) : (1, j)
+        i = gemm_row_vectors!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, i,
+                              j)
+        i <= m && gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    end
     return nothing
 end
 
@@ -182,33 +200,6 @@ function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
     return nothing
 end
 
-# The diagonal blocks of the groups of columns, steps pc, ..., pc + kb - 1,
-# one element at a time with the operations of the reference kernel, for
-# `n < max(W, NR)`.
-function rank_k_diagonal!(::Val{NR}, herm::Val, lower::Bool, fa::OpFlag, fb::OpFlag,
-                          α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
-                          pc::Int, kb::Int) where {NR}
-    S = accumulator_type(eltype(A), eltype(A), eltype(C))
-    negzero = beta_zero_term(α, S, typeof(scale(β, zero(eltype(C)))))
-    j = 1
-    while j <= n
-        nr = j + NR - 1 <= n ? NR : 1
-        for jj in j:(j + nr - 1)
-            rows = lower ? (jj:(j + nr - 1)) : (j:jj)
-            for i in rows
-                s = zero(S)
-                @inbounds for p in pc:(pc + kb - 1)
-                    a = fa isa NoTrans ? A[i, p] : A[p, i]
-                    b = fa isa NoTrans ? A[jj, p] : A[p, jj]
-                    s = fma_dot(s, op_conj(fa, a), op_conj(fb, b))
-                end
-                @inbounds C[i, jj] = rank_k_store(herm, i == jj, α, s, β, C, i, jj, negzero)
-            end
-        end
-        j += nr
-    end
-    return nothing
-end
 
 # The loops of the reference kernel on blocks of kc steps: the first with β,
 # the later ones with a real 1.
