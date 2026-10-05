@@ -63,9 +63,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, version: '1.12', threads: 1}
+          - {os: ubuntu-latest, version: '1.13', threads: 1}
           - {os: ubuntu-latest, version: '1', threads: 1}
-          - {os: ubuntu-latest, version: '1.12', threads: 4}
+          - {os: ubuntu-latest, version: '1.13', threads: 4}
     env:
       JULIA_NUM_THREADS: ${{ matrix.threads }}
       OPENBLAS_NUM_THREADS: 1

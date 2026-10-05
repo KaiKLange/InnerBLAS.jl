@@ -14,10 +14,9 @@ library, except as a test reference.
 - Instantiate with `Pkg.instantiate()` and run the suite with `Pkg.test()`.
   Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
   regular expression matched against test item names.
-- CI runs the tests with bounds checks forced on, as `Pkg.test` does on Julia
-  1.12. On Julia 1.13 and later `Pkg.test` inherits the setting of the
-  session; pass `julia_args=["--check-bounds=yes"]` to run the tests as CI
-  does.
+- CI runs the tests with bounds checks forced on. `Pkg.test` inherits the
+  setting of the session; pass `julia_args=["--check-bounds=yes"]` to run the
+  tests as CI does.
 - Tests use ReTestItems. Test files must end in `_tests.jl` and contain
   `@testitem` definitions.
 - The repository uses BlueStyle, but CI has no separate formatting check.

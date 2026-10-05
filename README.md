@@ -138,7 +138,7 @@ supports; `measure_gemm_profile` times that code instead.
 
 ## Requirements
 
-InnerBLAS requires Julia 1.12 or later. From the repository root:
+InnerBLAS requires Julia 1.13 or later. From the repository root:
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'

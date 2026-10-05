@@ -48,10 +48,9 @@ be checked before using it to support a performance claim.
    case is stated as time per call (section 1.4). A ratio to another library is
    reported beside it, not instead of it.
 4. Measurements never run under `Pkg.test` or with bounds checks forced on.
-   CI, and `Pkg.test` on Julia 1.12, start the tests with
-   `--check-bounds=yes`, which disables `@inbounds` and changes both the speed
-   and the generated code; on Julia 1.13 and later `Pkg.test` inherits the
-   setting of the session. `bench/common.jl` refuses to measure with the
+   CI starts the tests with `--check-bounds=yes`, which disables `@inbounds`
+   and changes both the speed and the generated code; `Pkg.test` inherits
+   the setting of the session. `bench/common.jl` refuses to measure with the
    setting on.
 5. The tile, unroll, accumulator and block sizes of a measured kernel are
    recorded with the measurement. They are the same parameters that CLAUDE.md
@@ -436,7 +435,7 @@ targets. It runs in two tiers:
   of section 3.1 run their callers in parallel. Documentation-only changes
   skip CI.
 - Weekly and on a manual trigger, the other configurations run on Linux on
-  x86-64 (AVX2 or AVX-512): the minimum Julia version 1.12 with one thread and
+  x86-64 (AVX2 or AVX-512): the minimum Julia version 1.13 with one thread and
   four, and the current release with one thread. The one-thread configuration
   checks caller behavior without parallel execution. CI does not run on
   AArch64; the NEON code is tested on the machines where it is measured.
@@ -1806,8 +1805,14 @@ measurements or an implementation before they can be resolved.
   generic and run on `BigFloat` in tests (rule 1). Decide which
   types beyond the four BLAS types, such as double-double numbers, get
   optimized paths.
-- **Minimum Julia version: settled.** Julia 1.12, the oldest version that CI
-  tests (section 1.8).
+- **Minimum Julia version: settled.** Julia 1.13, the oldest version that CI
+  tests (section 1.8). The assembly tests check the code that LLVM
+  generates, and each supported version adds an LLVM to pass them: with
+  Julia 1.12 (LLVM 18), AVX2 code for `znver3` unrolled the column loop of
+  the complex 'N' `gemv!` eight times and spilled, and code for `znver2`
+  spilled in it without unrolling; Julia 1.13 does neither for any of
+  `haswell` and `znver2` to `znver4`. The kernels spell out their floating-point
+  operations, so the bits do not depend on the version.
 - **A relaxed algorithm beside the reproducible one (proposed).** A `Fast`
   algorithm could use host-tuned parameters from the profile of section
   3.10; it would have no machine-independent defaults. `Vectorized` stays the

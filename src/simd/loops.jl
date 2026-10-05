@@ -7,11 +7,12 @@
 
 The loop with LLVM's metadata `llvm.loop.unroll.disable`, which keeps LLVM
 from unrolling it: its body already holds as many vectors as the registers
-allow. The unroller's thresholds depend on the target: for `znver3`, LLVM 18
-(Julia 1.12) unrolled the column loop of the complex 'N' `gemv!` eight
-times, and the loads of the later columns, scheduled early, made 51 to 93
-stack accesses per iteration with AVX2 code, against none for `haswell`. The
-metadata changes neither the operations nor their order.
+allow. The unroller's thresholds depend on the target and the LLVM version:
+for `znver3`, LLVM 18 (Julia 1.12) unrolled the column loop of the complex
+'N' `gemv!` eight times, and the loads of the later columns, scheduled
+early, made 51 to 93 stack accesses per iteration with AVX2 code, against
+none for `haswell`. Julia 1.13 does not unroll it; the metadata keeps a later
+LLVM from doing so. It changes neither the operations nor their order.
 """
 macro nounroll(loop)
     (loop isa Expr && loop.head in (:for, :while)) ||
