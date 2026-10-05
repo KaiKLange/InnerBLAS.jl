@@ -1452,8 +1452,8 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   packed block of `op(A)` of about 384 KiB, `nc = 2048`, and the thresholds
   of `pack_thresholds`, the same on every machine: 64 rows, 16 columns,
   `k = 16` and `64^3` multiply-adds with `A` by columns; 16 rows, 4 columns
-  and `k = 8` with `A` by rows; 32 rows, `k = 2` and as many columns as the
-  rows of a packed micro-panel with both transposed. For `k > 256` the
+  and `k = 8` with `A` by rows; 32 rows and as many columns as the rows of a
+  packed micro-panel, for every `k`, with both transposed. For `k > 256` the
   default therefore gives the bits of the reference kernel on blocks of 256
   steps, not those of the reference kernel. The thresholds were measured on
   a Xeon W-2145 with the budget tiles

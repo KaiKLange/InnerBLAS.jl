@@ -42,8 +42,8 @@ requires before anything is written, by thresholds that depend on the flags
 ([`pack_thresholds`](@ref InnerBLAS.pack_thresholds)): with `op(A) = A`, at
 least 64 rows and 16 columns of `C`, `k >= 16` and `64^3` multiply-adds;
 with `op(A)` transposed and `op(B) = B`, 16 rows, 4 columns and `k >= 8`;
-with both transposed, 32 columns of `C`, as many rows as a micro-panel of the
-packed tile, and `k >= 2`. Without a workspace it computes unpacked, with the
+with both transposed, 32 columns of `C` and as many rows as a micro-panel of
+the packed tile. Without a workspace it computes unpacked, with the
 same bits: the bits of the reference kernel applied to blocks of 256 steps of
 the inner dimension, the reference kernel itself for `k <= 256`.
 

@@ -62,16 +62,19 @@ const PROFILE_KC = 256
 The [`PackThreshold`](@ref)s of the default algorithm of `gemm!` and of the
 profiles ([`BySize`](@ref)) with the packed algorithm `packed`, the same on
 every machine; they change the speed only. Measured on a Xeon W-2145 with the
-default tiles (`doc/measurements/gemm_thresholds_skylake-avx512_20261005`):
+default tiles (`doc/measurements/gemm_thresholds_skylake-avx512_20261005`,
+`doc/measurements/gemm_thresholds2_skylake-avx512_20261005`):
 
 - `a_columns`, 64 rows, 16 columns and `k = 16`, and `64^3` multiply-adds:
   the unpacked driver reads `A` by columns as vectors, and packing pays only
   for many rows and enough work;
 - `a_rows`, 16 rows, 4 columns and `k = 8`: the unpacked driver reads the
   rows of `A` one element at a time, and packing pays early;
-- `both`, 32 rows of `transpose(C)` and `k = 2`, and as many columns as the
-  `R W` rows of a micro-panel of `packed`: fewer leave its micro-panels of
-  `op(A)` mostly empty. With the default tiles, 8 for Float64, 16 for
+- `both`, 32 rows of `transpose(C)` and as many columns as the `R W` rows of
+  a micro-panel of `packed`, for every `k`: fewer columns leave its
+  micro-panels of `op(A)` mostly empty, and the unpacked driver stores
+  `transpose(C)` into the rows of `C` one element at a time, which made
+  `k = 1` with a 4096 × 4096 `C` 7 times as slow as packed. With the default tiles, 8 for Float64, 16 for
   Float32, 4 for ComplexF64 and 8 for ComplexF32; for the tiles of a
   profile, the same rule, which was not measured with them.
 
@@ -79,7 +82,7 @@ The smallest columns and `k` are the smallest that were measured.
 """
 pack_thresholds(::Packed{W,R}) where {W,R} =
     (a_columns=PackThreshold(64, 16, 16, 64^3), a_rows=PackThreshold(16, 4, 8, 0),
-     both=PackThreshold(32, R * W, 2, 0))
+     both=PackThreshold(32, R * W, 1, 0))
 
 # `BySize` of `unpacked` and `packed` with the default thresholds.
 default_bysize(unpacked::Unpacked, packed::Packed) =
