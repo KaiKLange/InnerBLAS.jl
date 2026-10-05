@@ -1459,6 +1459,14 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   driver needs enough rows, since it copies each element of `op(B)` once for
   all of them, and how many depends on how fast the unpacked driver reads
   `A`.
+- Measured with concurrent callers on a Xeon W-2145, whose L2 is private to
+  each core (`doc/measurements/gemm_callers_skylake-avx512_20261005`): with
+  1, 2, 4 and 8 callers, the default block sizes ran at 0.94 to 1.00 of the
+  best of 20 combinations of `mc` and `nc`, so the defaults do not depend on
+  the number of callers there. Each caller's rate fell by 10% to 27% from 1
+  to 8 callers for every block size. A machine whose cores share their L2,
+  such as the M1, may need smaller blocks for several callers; the same
+  script measures it.
 - Proposed: default block sizes from the capacity rules of the theory's
   matrix multiplication chapter applied to the smallest cache configuration
   among the measured machines, which the first sweep of section 3.10 fixes.
