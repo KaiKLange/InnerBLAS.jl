@@ -123,7 +123,8 @@ end
     V = Vec{w,Rt}
     res = ntuple(_ -> zero(V), Val(R))
     ims = ntuple(_ -> zero(V), Val(R))
-    @inbounds for j in 1:n
+    # One column per iteration: unrolled, it spilled for znver3 (`@nounroll`).
+    @inbounds @nounroll for j in 1:n
         xj = x[j]
         res, ims = gemv_n_step(res, ims, lay, A, V(real(xj)), V(imag(xj)), i, j)
     end
