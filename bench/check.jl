@@ -356,6 +356,55 @@ function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+# The sampled rows and columns of `gemm!`, at the elements of the triangle;
+# for herk! of a complex type, the diagonal is the real part, from the real
+# part of C, with an imaginary part of zero.
+function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    op = k.herm ? :herk! : :syrk!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.n, k.k)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    fa = InnerBLAS.op_flag(k.trans, T)
+    conj_b = k.herm && T <: Complex
+    α = R(c.alpha)
+    β = R(c.beta)
+    worst = worst_prob = 0.0
+    lines = check_lines(c.n)
+    for j in lines, i in lines
+        (k.uplo == 'L' ? i >= j : i <= j) || continue
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:(k.k)
+            a = InnerBLAS.op_conj(fa, R(k.trans == 'N' ? ops.A[i, p] : ops.A[p, i]))
+            v = InnerBLAS.op_conj(fa, R(k.trans == 'N' ? ops.A[j, p] : ops.A[p, j]))
+            v = conj_b ? conj(v) : v
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        y0 = R(ops.y0[i, j])
+        if conj_b && i == j
+            s = real(s)
+            y0 = real(y0)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{GerKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)

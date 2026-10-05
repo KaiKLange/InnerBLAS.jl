@@ -58,7 +58,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
               "axpby!" => :axpby!, "scal!" => :scal!, "copy!" => :copy!, "swap!" => :swap!,
               "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
               "rot!" => :rot!, "gemv!" => :gemv!, "ger!" => :ger!, "gerc!" => :gerc!,
-              "gemm!" => :gemm!)
+              "gemm!" => :gemm!, "syrk!" => :syrk!, "herk!" => :herk!)
     name = row["kernel"]
     row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
                        string(innerblas_algorithm(op[name], T)) : ""
@@ -197,6 +197,8 @@ function main(args)
                  failed ? "  FAILED" : ""
         shape = c.kernel isa GemmKernel ?
                 "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
+                c.kernel isa SyrkKernel ?
+                "$(c.kernel.uplo)$(c.kernel.trans) $(c.n)×$(c.kernel.k)" :
                 "m=$(c.m) n=$(c.n)"
         println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
                 rpad(row["eltype"], 11), rpad(shape, 20),

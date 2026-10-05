@@ -46,6 +46,17 @@ struct GemmKernel <: BenchKernel
     k::Int
 end
 """
+Rank-k update of one triangle, `C = α op(A) op(A)ᵀ + β C` (`syrk!`) or with
+`op(A)ᴴ` (`herk!`, `herm`), with the BLAS characters `uplo` and `trans` and
+the inner dimension `k`; the case's `n × n` is the size of `C`.
+"""
+struct SyrkKernel <: BenchKernel
+    herm::Bool
+    uplo::Char
+    trans::Char
+    k::Int
+end
+"""
 The reduction/update sequence of section 2.4 with row chunks of `chunk` rows:
 `h = V'x`, `y = x - V h`, `dot(y, y)` and `nrm2(y)`, each chunk with its own
 partial results, combined in chunk order.
@@ -58,7 +69,8 @@ end
     Case(kernel, T, m, n; stride = 1, offset = 0, alpha, beta)
 
 One benchmark case. For vector kernels `n` is the length and `m` is 0; for
-`gemv!`, `op(A)` is `m × n`; for `gemm!`, `C` is `m × n`; for the composed
+`gemv!`, `op(A)` is `m × n`; for `gemm!`, `C` is `m × n`; for `syrk!` and
+`herk!`, `C` is `n × n` with `m = n`; for the composed
 workload, `V` is `m × n`.
 `stride` and `offset` set the layout of the vectors of level 1 kernels: each
 is a view with that stride, starting `offset` elements into its parent.
@@ -100,6 +112,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GemvKernel && return "gemv!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa GemmKernel && return "gemm!"
+    k isa SyrkKernel && return k.herm ? "herk!" : "syrk!"
     return "composed"
 end
 
@@ -116,6 +129,11 @@ function case_fields(c::Case{K,T}) where {K,T}
     if c.kernel isa GemmKernel
         d["transA"] = string(c.kernel.transA)
         d["transB"] = string(c.kernel.transB)
+        d["k"] = c.kernel.k
+    end
+    if c.kernel isa SyrkKernel
+        d["uplo"] = string(c.kernel.uplo)
+        d["trans"] = string(c.kernel.trans)
         d["k"] = c.kernel.k
     end
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
@@ -225,6 +243,18 @@ function make_operands(c::Case{GemmKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.gemm_workspace_size(T, c.m, c.n, k))
     return (; A, B, y, y0=copy(y), ws)
 end
+# The update, with the output `C` named `y`, and the workspace of the default
+# InnerBLAS syrk!. For herk! of a complex type the diagonal of C is real, as
+# the BLAS assumes.
+function make_operands(c::Case{SyrkKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.k
+    A = c.kernel.trans == 'N' ? randn(rng, T, c.n, k) : randn(rng, T, k, c.n)
+    y = randn(rng, T, c.n, c.n)
+    c.kernel.herm && T <: Complex && foreach(i -> (y[i, i] = real(y[i, i])), 1:c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.syrk_workspace_size(T, c.n, k))
+    return (; A, y, y0=copy(y), ws)
+end
 function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = randn(rng, T, c.m, c.n)
@@ -252,7 +282,7 @@ reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = fal
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
-reads_output(c::Case{<:Union{GemvKernel,GemmKernel}}) = !iszero(c.beta)
+reads_output(c::Case{<:Union{GemvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{ComposedKernel}) = false
 
@@ -263,8 +293,8 @@ Restore the output of a kernel that reads it, and leave it in the caches
 (`restore_output!`).
 """
 restore!(::Case, ops) = ops
-function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,GemmKernel}},
-                  ops)
+function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,GemmKernel,
+                                 SyrkKernel}}, ops)
     restore_output!(ops.y, ops.y0)
     return ops
 end
@@ -327,6 +357,10 @@ end
 function call!(b::Backend, c::Case{GemmKernel}, ops)
     k = c.kernel
     return bl_gemm!(b, k.transA, k.transB, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
+end
+function call!(b::Backend, c::Case{SyrkKernel}, ops)
+    k = c.kernel
+    return bl_syrk!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, c.beta, ops.y, ops.ws)
 end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
@@ -476,6 +510,15 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (m * kk + kk * n + m * n + (iszero(c.beta) ? 0 : m * n)) * s
         return (; flops=(cx ? 8 : 2) * m * n * kk, bytes, modeled_bytes=bytes,
                 footprint=(m * kk + kk * n + m * n) * s, kind="sum", terms=m * n * (kk + 1))
+    elseif k isa SyrkKernel
+        # The nominal counts of the triangle: n (n + 1) / 2 elements, each an
+        # inner product of k terms; A read once, the triangle written once and
+        # read with β != 0.
+        kk = k.k
+        tri = n * (n + 1) ÷ 2
+        bytes = (n * kk + tri + (iszero(c.beta) ? 0 : tri)) * s
+        return (; flops=(cx ? 8 : 2) * tri * kk, bytes, modeled_bytes=bytes,
+                footprint=(n * kk + n * n) * s, kind="sum", terms=tri * (kk + 1))
     elseif k isa GerKernel
         # A is read and written; each element takes one product and one fma.
         bytes = (2 * m * n + m + n) * s

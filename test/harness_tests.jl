@@ -225,6 +225,21 @@ end
     @test all(c -> c.kernel isa Harness.GemmKernel, list)
     @test length(unique((Harness.eltype_of(c), c.kernel.transA, c.kernel.transB)
                         for c in list)) == 4 + 9
+    # A rank-k update: C is n × n, op(A) n × k; herk! of a complex type
+    # starts from a real diagonal.
+    u = Harness.Case(Harness.SyrkKernel(true, 'U', 'C', 5), ComplexF64, 3, 3; beta=0.5)
+    ops = Harness.make_operands(u, rng)
+    @test size(ops.A) == (5, 3) && size(ops.y) == (3, 3)
+    @test all(i -> iszero(imag(ops.y[i, i])), 1:3)
+    @test Harness.kernel_name(u) == "herk!" && Harness.reads_output(u)
+    @test Harness.counts(u).flops == 8 * 6 * 5 && Harness.counts(u).bytes == (15 + 12) * 16
+    @test Harness.case_fields(u)["uplo"] == "U" && Harness.case_fields(u)["k"] == 5
+    suite = Module()
+    Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel)))
+    Base.include(suite, joinpath(Harness.BENCH, "suites", "syrk.jl"))
+    list = Base.invokelatest(suite.cases; quick=true, eltypes=[Float64, ComplexF32])
+    @test length(unique((Harness.kernel_name(c), Harness.eltype_of(c), c.kernel.trans)
+                        for c in list)) == 2 + 4
     comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
     ops = Harness.make_operands(comp, rng; callers=2)
     @test size(ops.H) == (3, 4) && ops.callers == 2
@@ -304,6 +319,14 @@ end
         end
         push!(cases, Harness.Case(Harness.GemmKernel('N', 'C', 300), T, 70, 65; alpha=α,
                                   beta=0.5))
+        # Rank-k updates, small and large enough to pack, with k > 256.
+        for (herm, trans) in ((false, 'N'), (false, 'T'), (true, 'C')), uplo in ('L', 'U')
+            a = herm ? real(T)(0.7) : α
+            push!(cases, Harness.Case(Harness.SyrkKernel(herm, uplo, trans, 6), T, 5, 5;
+                                      alpha=a, beta=0.0))
+            push!(cases, Harness.Case(Harness.SyrkKernel(herm, uplo, trans, 300), T, 70, 70;
+                                      alpha=a, beta=-1.3))
+        end
     end
     for b in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()), c in cases
         ops = Harness.make_operands(c, rng)
@@ -357,6 +380,15 @@ end
     @test extrema(Harness.check_lines(1000)) == (1, 1000)
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemm!, Float64, 1.0,
                                3, 4, 5)[1] == 7
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :syrk!, Float64, 1.0, 3, 5)[1] == 7
+    # A wrong element of the triangle fails the check of a rank-k update.
+    c = Harness.Case(Harness.SyrkKernel(false, 'L', 'N', 9), Float64, 40, 40; beta=1.0)
+    ops = Harness.make_operands(c, rng)
+    good = collect(Harness.call!(b, c, Harness.restore!(c, ops)))
+    @test Harness.check_results(b, c, ops, [good]).passed
+    bad = copy(good)
+    bad[end, 1] *= 1 + 1e-12
+    @test !Harness.check_results(b, c, ops, [good, bad]).passed
     # Depths of the adapters.
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0,
                                3, 5)[1] == 13
