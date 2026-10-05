@@ -605,8 +605,9 @@ and the time of a call with empty operands beside the latency threshold.
 Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 `gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9,
-`syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11), tests
-and the measurement harness are present. The level 2 triangular, symmetric
+`syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11), the
+reference `trsm!` (section 3.12), tests and the measurement harness are
+present. The level 2 triangular, symmetric
 and Hermitian operations described below are proposed. The dot form,
 default block sizes and the tuning interface of matrix multiplication are
 proposed in sections 3.7--3.10. Their numerical and performance criteria
@@ -1637,6 +1638,58 @@ the unpacked driver as `ScalarParts`, as `gemm!` does, made the image larger,
 because the driver then holds the diagonal and reference loops of all four
 kinds of scalars, and complex `herk!` uses one.
 
+### 3.12 `trsm`
+
+`trsm!(side, uplo, transA, diag, α, A, B[, alg])` overwrites `B` with the
+solution `X` of `op(A)*X = α*B` (`side = 'L'`) or `X*op(A) = α*B`
+(`side = 'R'`) for a triangular `A`, with the BLAS flags. Only the triangle
+`uplo` of `A` is read, and a unit diagonal is not read. With `α == 0`, `B` is
+set to zero without being read, and `A` is not read. The compute type must
+have floating-point components; a zero on a diagonal that is read gives the
+infinities or NaNs of division by zero.
+
+Contract: every element is computed by substitution in a fixed order. It
+starts from `t = α*B[i, j]` (`B[i, j]` for `α == 1`), subtracts the terms of
+the earlier unknowns in the order of the substitution, each with `fma_dot`
+and the negated first factor, and is then divided by the diagonal element
+(`divide`: Smith's algorithm with explicit `fma` for a complex divisor, so
+that the bits do not depend on Base's complex division). This is the
+column-oriented form that the theory's section on triangular kernels
+recommends: an update that subtracts a block of terms from `B` one term at a
+time keeps the sequence of every element, so a blocked driver gives the bits
+of the reference kernel for every block size and tile, and `nb`, `kc` and the
+tile change only the speed. A driver that summed a block of terms from zero
+and then subtracted the sum would make the bits depend on the block size.
+
+Reference kernel (`src/reference/trsm.jl`): the row form, element by element.
+The test compares it bitwise with a column form written in the test, and
+checks the residual `α*B - op(A)*X` in higher precision against
+`K γ(D) (|op(A)| |X| + |α B|)` with `D = k + 1` for a real and `2k + 4` for a
+complex type, `k` the order of `A`, and the solution against
+`LinearAlgebra.BLAS` through `|op(A)⁻¹|` and both residual bounds, on
+diagonally dominant matrices whose other triangle and unit diagonal hold NaN.
+
+Proposed driver: the register tiles of `gemm!` with accumulators loaded from
+`B` (scaled by `α` at the first load) and products subtracted, which is the
+update of the contract, and a diagonal step per tile:
+
+- side 'L': a tile of `R W` rows and `NR` columns of `B` subtracts the terms
+  of all solved rows, as a tile of `gemm!` with the solved rows of `X` as
+  the broadcast operand, and then solves its own rows lane by lane: the lane
+  of row `p` is divided by `op(A)[p, p]`, broadcast, and subtracted from the
+  later lanes with the column `p` of `op(A)` under a mask. Row blocks run in
+  the order of the substitution, column groups independently.
+- side 'R': the same with the roles of rows and columns exchanged; the
+  division of a column of the tile is one vector division.
+- an upper triangular `op(A)` for 'L', or a lower one for 'R', runs backward:
+  panels whose index decreases.
+- `op(A)` transposed for 'L' reads `A` by rows, one element at a time, as
+  `transpose(A)*B` in the unpacked `gemm!`; the packed driver of `gemm!`
+  covers it, as for large `B`.
+
+The tests then compare every algorithm bitwise with `Reference`, including
+operands with Inf and NaN.
+
 ## 4. After `gemm`
 
 After a matrix product is available, benchmark results can guide these
@@ -1655,8 +1708,8 @@ extensions:
    measurements. Packing fused with the first microkernel pass (Xu et al.
    2023) is a separate experiment.
 4. **Other level 3 kernels and factorizations.** `syrk!` and `herk!` are
-   present (section 3.11). Add `trsm!` using `gemm!` for off-diagonal
-   updates. Cholesky, LU with partial pivoting and QR
+   present (section 3.11), and `trsm!` with its reference kernel (section
+   3.12), whose driver on the tiles of `gemm!` is proposed there. Cholesky, LU with partial pivoting and QR
    follow with their own reference implementations, tests and benchmark
    suites. Each uses caller-owned workspace and the completed level 3 kernels.
 

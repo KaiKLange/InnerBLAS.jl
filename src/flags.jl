@@ -141,3 +141,61 @@ end
 # The rows of column j of an n × n matrix in the triangle.
 @inline triangle_rows(::Upper, j::Int, n::Int) = 1:j
 @inline triangle_rows(::Lower, j::Int, n::Int) = j:n
+
+"""
+    LeftSide(), RightSide()
+
+The side of the triangular matrix in `trsm!`: `op(A)*X = α*B` for
+`LeftSide()` and `X*op(A) = α*B` for `RightSide()`. Internal: the entry point
+takes `'L'` or `'R'` (`side_flag`).
+"""
+abstract type Side end
+struct LeftSide <: Side end
+struct RightSide <: Side end
+
+"""
+    side_flag(c::AbstractChar) -> Side
+
+`LeftSide()` for `'L'` and `RightSide()` for `'R'`; lowercase letters are
+accepted. Any other character raises an `ArgumentError`.
+"""
+function side_flag(c::AbstractChar)
+    (c == 'L' || c == 'l') && return LeftSide()
+    (c == 'R' || c == 'r') && return RightSide()
+    throw_side_flag(c)
+end
+
+@noinline throw_side_flag(c::AbstractChar) =
+    throw(ArgumentError("side flag must be 'L' or 'R', got $(repr(c))"))
+
+"""
+    UnitDiag(), NonUnitDiag()
+
+The diagonal of a triangular matrix: `UnitDiag()` takes every diagonal
+element as one without reading it, `NonUnitDiag()` reads it. Internal: the
+entry points take `'U'` or `'N'` (`diag_flag`).
+"""
+abstract type Diag end
+struct UnitDiag <: Diag end
+struct NonUnitDiag <: Diag end
+
+"""
+    diag_flag(c::AbstractChar) -> Diag
+
+`UnitDiag()` for `'U'` and `NonUnitDiag()` for `'N'`; lowercase letters are
+accepted. Any other character raises an `ArgumentError`.
+"""
+function diag_flag(c::AbstractChar)
+    (c == 'U' || c == 'u') && return UnitDiag()
+    (c == 'N' || c == 'n') && return NonUnitDiag()
+    throw_diag_flag(c)
+end
+
+@noinline throw_diag_flag(c::AbstractChar) =
+    throw(ArgumentError("diagonal flag must be 'U' or 'N', got $(repr(c))"))
+
+# Whether op(A) is lower triangular, for the stored triangle `uplo` of A.
+@inline op_lower(::Lower, ::NoTrans) = true
+@inline op_lower(::Upper, ::NoTrans) = false
+@inline op_lower(::Lower, ::Union{Trans,ConjTrans}) = false
+@inline op_lower(::Upper, ::Union{Trans,ConjTrans}) = true

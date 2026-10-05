@@ -96,6 +96,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.gemm_tile!,
                 tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T}, form))
     end
+    # trsm! with A lower triangular on the left, as stored, with a diagonal
+    # that is read.
+    if kernel == "trsm!"
+        A = zeros(T, 1, 1)
+        return (IB.trsm_kernel!,
+                (alg(A, A), lay, IB.LeftSide, IB.Lower, IB.NoTrans, IB.NonUnitDiag, T,
+                 Matrix{T}, Matrix{T}, Int, Int))
+    end
     # The rank-one updates share one kernel; gerc! conjugates y.
     if kernel in ("ger!", "geru!", "gerc!")
         A = zeros(T, 1, 1)
@@ -127,7 +135,7 @@ end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemv!", "ger!", "gerc!", "geru!", "herk!", "iamax", "nrm2",
-                 "rot!", "scal!", "swap!", "syrk!")
+                 "rot!", "scal!", "swap!", "syrk!", "trsm!")
 
 # Internal kernels that the command line also inspects.
 const INTERNAL_KERNELS = ("gemm_tile",)

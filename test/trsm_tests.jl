@@ -1,0 +1,237 @@
+# Tests of `trsm!`: the order of the reference kernel against a column form
+# written out in the test; the residual in higher precision and the solution
+# against LinearAlgebra.BLAS for every side, triangle, flag and diagonal;
+# the other triangle and a unit diagonal not read; layouts; quick paths and
+# errors; allocation and the depth functions.
+
+@testsetup module TrsmCases
+using InnerBLAS, LinearAlgebra, Random
+const IB = InnerBLAS
+export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, written_divide,
+       residual_ratio
+# A triangular A of order k for B of size m × n, with the other triangle, and
+# for a unit diagonal the diagonal, filled with NaN, which the kernel must not
+# read. The off-diagonal elements are divided by k and the diagonal ones are
+# at least 1 in modulus, so that op(A) is diagonally dominant and well
+# conditioned.
+function trsm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
+    k = side == 'L' ? m : n
+    A = fill(T(NaN), k, k)
+    for j in 1:k, i in 1:k
+        if i == j
+            diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * rand(rng, (-1, 1)) +
+                                      (T <: Complex ? im * randn(rng, real(T)) : 0))
+        elseif (uplo == 'U') == (i < j)
+            A[i, j] = randn(rng, T) / max(k, 1)
+        end
+    end
+    return A, randn(rng, T, m, n)
+end
+# op(A) as a dense matrix in the precision of `to`, with zeros in the other
+# triangle and ones on a unit diagonal.
+function op_triangle(to, A, uplo, trans, diag)
+    k = size(A, 1)
+    M = [(uplo == 'U') == (i <= j) || i == j ? to(A[i, j]) : zero(to(A[1, 1])) for i in 1:k,
+         j in 1:k]
+    diag == 'U' && foreach(i -> (M[i, i] = one(eltype(M))), 1:k)
+    return trans == 'N' ? M : trans == 'T' ? transpose(M) : adjoint(M)
+end
+function trsm_scalars(::Type{T}) where {T}
+    R = real(T)
+    s = Any[one(R), R(0.7), R(-1.9)]
+    T <: Complex && push!(s, T(0.6 - 1.2im))
+    return s
+end
+trsm_algorithms(::Type{T}) where {T} = (IB.Reference(),)
+# Smith's division as `divide` documents it.
+function written_divide(t::Complex, a::Complex)
+    if abs(real(a)) >= abs(imag(a))
+        r = imag(a) / real(a)
+        e = fma(imag(a), r, real(a))
+        return complex(fma(imag(t), r, real(t)) / e, fma(-real(t), r, imag(t)) / e)
+    else
+        r = real(a) / imag(a)
+        e = fma(real(a), r, imag(a))
+        return complex(fma(real(t), r, imag(t)) / e, -(fma(-imag(t), r, real(t)) / e))
+    end
+end
+written_divide(t, a::Real) = t isa Complex ? complex(real(t) / a, imag(t) / a) : t / a
+# The largest ratio of a residual computed in the reference precision to its
+# bound.
+function residual_ratio(res, bound)
+    worst = 0.0
+    for (r, b) in zip(res, bound)
+        worst = max(worst, iszero(r) ? 0.0 : iszero(b) ? Inf : Float64(abs(r) / b))
+    end
+    return worst
+end
+end
+
+@testitem "trsm!: the reference order" setup = [TestUtils, TrsmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(150)
+    # The column form: each solved unknown is subtracted from every later
+    # element of its column (side 'L') or row (side 'R') with fma_dot_written.
+    function column_form(side, uplo, trans, diag, α, A, B)
+        X = isone(α) ? copy(B) : (α isa Real ? α .* B : [IB.scale(α, b) for b in B])
+        M = op_triangle(identity, A, uplo, trans, diag)
+        m, n = size(B)
+        k = size(M, 1)
+        lower = (uplo == 'L') == (trans == 'N')
+        forward = (side == 'L') == lower
+        order = forward ? (1:k) : (k:-1:1)
+        for (s, q) in enumerate(order)
+            later = order[(s + 1):end]
+            if side == 'L'
+                for j in 1:n
+                    diag == 'N' && (X[q, j] = written_divide(X[q, j], M[q, q]))
+                    for i in later
+                        X[i, j] = fma_dot_written(X[i, j], -M[i, q], X[q, j])
+                    end
+                end
+            else
+                for i in 1:m
+                    diag == 'N' && (X[i, q] = written_divide(X[i, q], M[q, q]))
+                    for j in later
+                        X[i, j] = fma_dot_written(X[i, j], -X[i, q], M[q, j])
+                    end
+                end
+            end
+        end
+        return X
+    end
+    for T in (Float32, ComplexF64), side in ('L', 'R'), uplo in ('U', 'L'),
+        trans in ('N', 'T', 'C'), diag in ('U', 'N'), (m, n) in ((1, 1), (6, 4), (3, 9))
+
+        A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+        α = rand(rng, trsm_scalars(T))
+        X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
+        @test bits_equal(X, column_form(side, uplo, trans, diag, α, A, B))
+    end
+    # Smith's division in both branches, against the written form.
+    for (t, a) in ((1.0 + 2.0im, 3.0 - 0.5im), (1.0 + 2.0im, 0.25 + 4.0im),
+                   (-3.0 - 1.0im, 2.0 + 2.0im), (5.0 + 0.0im, 0.0 + 1.0im))
+        @test bits_equal(IB.divide(t, a), written_divide(t, a))
+        @test abs(IB.divide(t, a) - t / a) <= 4 * eps() * abs(t / a)
+    end
+end
+
+@testitem "trsm!: accuracy" setup = [TestUtils, TrsmCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(151)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)
+        R = real(reference_type(T))
+        for side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+            diag in ('U', 'N'),
+            (k, other) in vcat([(0, 3), (1, 1), (2, 5), (5, 2), (9, 7), (17, 3)],
+                               collect(zip(random_sizes(rng, 2, 1, 40),
+                                           random_sizes(rng, 2, 1, 20))))
+
+            m, n = side == 'L' ? (k, other) : (other, k)
+            A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+            α = rand(rng, trsm_scalars(T))
+            X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg)
+            (m == 0 || n == 0) && continue
+            # The residual α*B - op(A)*X in higher precision.
+            M = op_triangle(to_reference, A, uplo, trans, diag)
+            Xr, αB = to_reference(X), to_reference(α) .* to_reference(B)
+            Res, S = side == 'L' ? (αB - M * Xr, abs.(M) * abs.(Xr) + abs.(αB)) :
+                     (αB - Xr * M, abs.(Xr) * abs.(M) + abs.(αB))
+            D = IB.rounding_depth(IB.trsm!, alg, T, k)
+            μ = IB.underflow_weight(IB.trsm!, alg, T, α, k) + maximum(i -> abs(M[i, i]), 1:k)
+            K = T <: Complex ? R(2) : one(R)
+            bound = product_bound(S, D, K, μ, T)
+            @test record!(worst, (T, side, alg), residual_ratio(Res, bound)) <= 1
+            # The solution against BLAS: both residual bounds carried to the
+            # solution by |op(A)⁻¹|.
+            if T <: BLAS.BlasFloat
+                L = BLAS.trsm!(side, uplo, trans, diag, T(α), A, copy(B))
+                Lr = to_reference(L)
+                SL = side == 'L' ? abs.(M) * abs.(Lr) + abs.(αB) : abs.(Lr) * abs.(M) + abs.(αB)
+                both = K * (gamma_bound(D, T) .* S .+
+                            gamma_bound(library_depth(T, k), T) .* SL)
+                Minv = abs.(inv(M))
+                tol = side == 'L' ? Minv * both : both * Minv
+                @test record!(worst, (T, side, alg, :BLAS), error_ratio(X, Lr, tol)) <= 1
+            end
+        end
+    end
+    report(worst, "trsm!")
+end
+
+@testitem "trsm!: layouts, quick paths and errors" setup = [TestUtils, TrsmCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(152)
+    # Every layout of A and B gives the bits of the unit-stride call.
+    for T in (Float64, ComplexF32), side in ('L', 'R'), uplo in ('U', 'L'),
+        trans in ('N', 'C')
+
+        A, B = trsm_operands(rng, T, side, uplo, 'N', 7, 5)
+        α = rand(rng, trsm_scalars(T))
+        X = IB.trsm!(side, uplo, trans, 'N', α, A, copy(B))
+        As = matrix_variants(A)
+        for (i, (_, Bv)) in enumerate(matrix_variants(B))
+            Av = As[mod1(i + 1, length(As))][2]
+            IB.trsm!(side, uplo, trans, 'N', α, Av, Bv)
+            @test bits_equal(collect(Bv), X)
+        end
+    end
+    # α == 0: B is zero without being read, and A is not read.
+    B = IB.trsm!('L', 'U', 'N', 'N', 0.0, nan_filled(Float64, 3, 3), nan_filled(Float64, 3, 2))
+    @test B == zeros(3, 2)
+    @test size(IB.trsm!('R', 'L', 'T', 'U', 1.0, zeros(0, 0), zeros(4, 0))) == (4, 0)
+    @test size(IB.trsm!('L', 'L', 'T', 'U', 1.0, zeros(0, 0), zeros(0, 4))) == (0, 4)
+    # A real A for a complex B, and Float32 data with a Float64 A.
+    A, B = trsm_operands(rng, Float64, 'L', 'L', 'N', 4, 3)
+    Bc = complex.(B, 2 .* B)
+    Xc = IB.trsm!('L', 'L', 'N', 'N', 1.0, A, copy(Bc))
+    @test bits_equal(real.(Xc), IB.trsm!('L', 'L', 'N', 'N', 1.0, A, copy(B)))
+    @test bits_equal(imag.(Xc), IB.trsm!('L', 'L', 'N', 'N', 1.0, A, 2 .* B))
+    @test IB.trsm!('L', 'L', 'N', 'N', 1.0, A, Float32.(B)) ≈ Float32.(real.(Xc))
+    # Lowercase flags.
+    X = IB.trsm!('L', 'L', 'N', 'N', 1.0, A, copy(B))
+    @test bits_equal(IB.trsm!('l', 'l', 'n', 'n', 1.0, A, copy(B)), X)
+    # A zero on the diagonal divides by zero.
+    Z = [1.0 NaN; 2.0 0.0]
+    @test isinf(IB.trsm!('L', 'L', 'N', 'N', 1.0, Z, [1.0; 1.0;;])[2])
+    # Errors.
+    A, B = randn(3, 3), zeros(3, 2)
+    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(2, 2), B)
+    @test_throws DimensionMismatch IB.trsm!('R', 'U', 'N', 'N', 1.0, A, B)
+    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(3, 2), B)
+    @test_throws ArgumentError IB.trsm!('X', 'U', 'N', 'N', 1.0, A, B)
+    @test_throws ArgumentError IB.trsm!('L', 'X', 'N', 'N', 1.0, A, B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'X', 'N', 1.0, A, B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'X', 1.0, A, B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0im, A, B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(ComplexF64, 3, 3), B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, [1 0; 0 1], [1 2; 3 4])
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, Real[1.0;;], zeros(1, 1))
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B, IB.Vectorized{8,2}())
+end
+
+@testitem "trsm!: allocation and depth" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        R = real(T)
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M))
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms))
+    end
+    @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 0) == 0
+    @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7) == 8
+    @test IB.rounding_depth(IB.trsm!, IB.Reference(), ComplexF64, 7) == 18
+    @test IB.underflow_weight(IB.trsm!, IB.Reference(), Float64, 0.5, 7) == 7
+    @test IB.underflow_weight(IB.trsm!, IB.Reference(), ComplexF64, 0.5, 7) >= sqrt(2) * 14
+    @test_throws ArgumentError IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, -1)
+    @test_throws ArgumentError IB.underflow_weight(IB.trsm!, IB.Reference(), Float64, 1.0im, 3)
+end

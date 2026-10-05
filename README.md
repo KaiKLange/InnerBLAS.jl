@@ -23,7 +23,7 @@ calling code: each kernel runs on one thread with caller-owned storage.
 
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
 `nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg`, `gemv!`, `ger!`,
-`geru!`, `gerc!`, `gemm!`, `syrk!` and `herk!`. Each has
+`geru!`, `gerc!`, `gemm!`, `syrk!`, `herk!` and `trsm!`. Each has
 a reference implementation with a fixed evaluation order. Tests compare
 results with higher-precision references using stated error bounds, and with
 `LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, the
@@ -32,7 +32,8 @@ when all arrays have the same element type among `Float32`, `Float64`,
 `ComplexF32` and `ComplexF64`. For `gemm!` these are register tiles applied
 directly to the operands, for real and complex types, with the results of the
 reference kernel. `syrk!` and `herk!` apply the tiles and drivers of `gemm!`
-to one triangle of the output, with the bits of `gemm!` there.
+to one triangle of the output, with the bits of `gemm!` there. `trsm!` has
+the reference implementation only.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 against OpenBLAS, and on x86 against MKL, with one or several concurrent

@@ -9,6 +9,17 @@
     end
     @test_throws ArgumentError IB.op_flag('X', Float64)
     @test_throws ArgumentError IB.op_flag('H', ComplexF64)
+    # The side and diagonal flags of trsm!.
+    @test IB.side_flag('L') === IB.side_flag('l') === IB.LeftSide()
+    @test IB.side_flag('R') === IB.side_flag('r') === IB.RightSide()
+    @test IB.diag_flag('U') === IB.diag_flag('u') === IB.UnitDiag()
+    @test IB.diag_flag('N') === IB.diag_flag('n') === IB.NonUnitDiag()
+    @test_throws ArgumentError IB.side_flag('U')
+    @test_throws ArgumentError IB.diag_flag('L')
+    # op(A) is lower triangular for a lower A as stored and an upper A
+    # transposed.
+    @test IB.op_lower(IB.Lower(), IB.NoTrans()) && IB.op_lower(IB.Upper(), IB.ConjTrans())
+    @test !IB.op_lower(IB.Upper(), IB.NoTrans()) && !IB.op_lower(IB.Lower(), IB.Trans())
 end
 
 @testitem "LinearAlgebra wrappers" begin

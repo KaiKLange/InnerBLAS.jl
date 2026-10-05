@@ -96,6 +96,40 @@ A real factor multiplies each component of the other once.
 end
 
 """
+    divide(t, a)
+
+`t / a` with a fixed evaluation. A real divisor divides each component of `t`
+once. A complex divisor takes Smith's algorithm with explicit `fma`: with
+`(c, d, p, q) = (ar, ai, tr, ti)` when `|ar| >= |ai|`, and
+`(ai, ar, ti, tr)` otherwise,
+
+    r = d / c
+    e = fma(d, r, c)
+    xr = fma(q, r, p) / e
+    v = fma(-p, r, q) / e
+
+and the imaginary part is `v`, or `-v` in the second case. Base's complex
+division takes another algorithm, which can change between Julia versions.
+Without underflow or overflow, each component of the result differs from that
+of the exact quotient `x` by at most `γ(4)|x|`: the three roundings after `r`
+give `γ(3)` relative to the component, and the rounding of `r` moves it by at
+most `u|x|`.
+"""
+@inline divide(t::Number, a::Real) = t / a
+@inline divide(t::Complex, a::Real) = complex(real(t) / a, imag(t) / a)
+@inline function divide(t::Complex, a::Complex)
+    tr, ti = reim(t)
+    ar, ai = reim(a)
+    s = abs(ar) >= abs(ai)
+    c, d = s ? (ar, ai) : (ai, ar)
+    p, q = s ? (tr, ti) : (ti, tr)
+    r = d / c
+    e = fma(d, r, c)
+    v = fma(-p, r, q) / e
+    return complex(fma(q, r, p) / e, s ? v : -v)
+end
+
+"""
     real_components(a) -> Tuple
 
 `(a,)` for a real `a` and `(real(a), imag(a))` for a complex `a`.

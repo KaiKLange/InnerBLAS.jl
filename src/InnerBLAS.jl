@@ -39,6 +39,7 @@ public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
+public trsm!
 public GemmProfile, GEMM_TILES, PROFILE_KC, pack_thresholds, gemm_profile,
        measure_gemm_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
@@ -64,6 +65,7 @@ include("level2/gemv.jl")
 include("level2/ger.jl")
 include("level3/gemm.jl")
 include("level3/syrk.jl")
+include("level3/trsm.jl")
 
 include("reference/dot.jl")
 include("reference/axpy.jl")
@@ -78,6 +80,7 @@ include("reference/ger.jl")
 include("reference/gemm_tile.jl")
 include("reference/gemm.jl")
 include("reference/syrk.jl")
+include("reference/trsm.jl")
 
 include("level1/axpy_vectorized.jl")
 include("level1/dot_vectorized.jl")
