@@ -177,3 +177,47 @@ end
     @test_throws ArgumentError IB.Unpacked{4,2^62,4,1}()
     @test_throws ArgumentError IB.Packed{4,2^62,4,1}(8, 8, 8)
 end
+
+@testitem "gemm tile: the edge tile covers only its rows" setup = [TestUtils, TileCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(92)
+    # A tile of one vector with `rows < W` rows, A by columns, B by columns and
+    # by rows, C by columns and by rows: the bits of the reference tile for
+    # those rows, NaN in A after them does not reach C, and nothing after
+    # them in C is read or written.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), W in (4, 8, 16), NR in (1, 6)
+        W * sizeof(real(T)) <= 64 || continue
+        tile = IB.RegisterTile{W,1,NR,1}()
+        for rows in 1:(W - 1), kc in (0, 1, 7), rowB in (false, true), rowC in (false, true),
+            (α, β) in tile_scalars(T)[[1, end]]
+
+            A, B = tile_panels(rng, T, W, NR, kc; rowB)
+            parent(A)[(rows + 2):end, :] .= T(NaN)
+            # C as the rows of a matrix, or as the columns of its transpose.
+            PC = randn(rng, T, rowC ? (NR + 2, W + 2) : (W + 2, NR + 2))
+            iszero(β) && (rowC ? (PC[2:(NR + 1), 2:(rows + 1)] .= T(NaN)) :
+                          (PC[2:(rows + 1), 2:(NR + 1)] .= T(NaN)))
+            C = rowC ? transpose(view(PC, 2:(NR + 1), 2:(W + 1))) :
+                view(PC, 2:(W + 1), 2:(NR + 1))
+            expected = IB.gemm_tile_reference!(α, A[1:rows, :], B, β, collect(C[1:rows, :]))
+            outside = copy(PC)
+            S = T <: Real ? T : IB.ScalarParts{real(T)}
+            sc(x) = T <: Real ? T(x) : IB.ScalarParts(real(T), x)
+            GC.@preserve PC begin
+                a = IB.ColumnPanel{T}(pointer(A), stride(A, 2))
+                b = rowB ? IB.RowPanel{T}(pointer(parent(B)), stride(parent(B), 2)) :
+                    IB.ColumnPanel{T}(pointer(B), stride(B, 2))
+                c = rowC ? IB.RowPanel{T}(pointer(PC, 2 + size(PC, 1)), stride(PC, 2)) :
+                    IB.ColumnPanel{T}(pointer(PC, 2 + size(PC, 1)), stride(PC, 2))
+                IB.gemm_tile_edge!(tile, IB.TileProduct{false,false,false}(), kc, sc(α), a, b,
+                                   sc(β), c, rows)
+            end
+            @test bits_equal(collect(C[1:rows, :]), expected)
+            rowC ? (outside[2:(NR + 1), 2:(rows + 1)] .= transpose(C[1:rows, :])) :
+                   (outside[2:(rows + 1), 2:(NR + 1)] .= C[1:rows, :])
+            @test bits_equal(PC, outside)
+        end
+    end
+end

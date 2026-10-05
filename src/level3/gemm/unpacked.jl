@@ -12,13 +12,15 @@
 #
 # Traversal: groups of `NR` columns of `C`, then single columns. In a group,
 # tiles of `R` vectors of `W` rows while they fit, then tiles of `R ÷ 2, R ÷ 4,
-# ..., 1` vectors as many as fit, then single vectors of halving width down to
-# one row, as the blocks of `gemv!` do. For each tile of `RW × NR`, the bottom
-# edge adds about `log2 W + log2 R` tiles and the right edge one tile with one
-# column: for the default tile, `R = 1`, 4 tiles for Float64 and 5 for
-# Float32, each with `NR` columns and with one, are compiled per layout, and 3
-# for ComplexF64 and 4 for ComplexF32 per layout and form of the products: the
-# nine pairs of flags of a complex type give nine forms and layouts.
+# ..., 1` vectors as many as fit, then the remaining rows: one masked tile of
+# one vector for `A` by columns, single vectors of halving width down to one
+# row for `A` by rows (`gemm_rows!`). For each tile of `RW × NR`, the bottom
+# edge adds about `log2 R + 1` tiles, `log2 W + log2 R` with `A` by rows,
+# and the right edge one tile with one column: for the default tile, `R = 1`,
+# 2 tiles, each with `NR` columns and with one, are compiled per layout and
+# form of the products, and with `A` by rows 4 for Float64, 5 for Float32,
+# 3 for ComplexF64 and 4 for ComplexF32. The nine pairs of flags of a complex
+# type give nine forms and layouts.
 #
 # The four flag pairs of a real type, all with unit-stride columns:
 # - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
@@ -165,12 +167,37 @@ end
     return nothing
 end
 
-# All rows of the columns `j, ..., j + NR - 1`.
+# All rows of the columns `j, ..., j + NR - 1`: tiles of whole vectors, then
+# the remaining rows: one masked tile (`gemm_tile_edge!`) for `A` by columns,
+# and single vectors of halving width for `A` by rows, whose elements a mask
+# cannot load together. Loaded one at a time under the mask of every lane,
+# the edges of a row panel took up to 2.6 times as long, filled in a loop up
+# to 2 times, and gathered under a mask up to 9.5 times, on a Xeon W-2145.
 @inline function gemm_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b,
                             β, c, m::Int, j::Int) where {W,R,NR,KU}
     i = gemm_row_vectors!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, 1, j)
-    gemm_row_narrow!(Val(W ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    i <= m && gemm_row_edge!(Val(W), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
     return nothing
+end
+@inline gemm_row_edge!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c, m::Int,
+                       i::Int, j::Int) where {W,NR,KU} =
+    gemm_tile_edge!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                    panel_at(b, 1, j), β, panel_at(c, i, j), m - i + 1)
+@inline gemm_row_edge!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel, b, β, c,
+                       m::Int, i::Int, j::Int) where {W,NR,KU} =
+    gemm_row_narrow!(Val(W ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
+
+# Single vectors of w = W/2, W/4, ..., 1 rows, each if it fits.
+@inline gemm_row_narrow!(::Val{0}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c,
+                         m::Int, i::Int, j::Int) where {NR,KU} = nothing
+@inline function gemm_row_narrow!(::Val{w}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β,
+                                  c, m::Int, i::Int, j::Int) where {w,NR,KU}
+    if i + w - 1 <= m
+        gemm_tile!(RegisterTile{w,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                   panel_at(b, 1, j), β, panel_at(c, i, j))
+        i += w
+    end
+    return gemm_row_narrow!(Val(w ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
 end
 
 # Tiles of R vectors while they fit, then of R ÷ 2, ..., 1; returns the first
@@ -187,19 +214,6 @@ end
     end
     return gemm_row_vectors!(Val(W), Val(R ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c,
                              m, i, j)
-end
-
-# Single vectors of w = W/2, W/4, ..., 1 rows, each if it fits.
-@inline gemm_row_narrow!(::Val{0}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c,
-                         m::Int, i::Int, j::Int) where {NR,KU} = nothing
-@inline function gemm_row_narrow!(::Val{w}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β,
-                                  c, m::Int, i::Int, j::Int) where {w,NR,KU}
-    if i + w - 1 <= m
-        gemm_tile!(RegisterTile{w,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                   panel_at(b, 1, j), β, panel_at(c, i, j))
-        i += w
-    end
-    return gemm_row_narrow!(Val(w ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
 end
 
 # The transpose of a matrix stored by columns, as a panel with unit-stride

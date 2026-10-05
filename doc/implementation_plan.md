@@ -1317,14 +1317,22 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   by 6 columns 0.65 to 0.70, equal to OpenBLAS at 128. Below `n = 16` the
   default takes less time than OpenBLAS at every size.
 - Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
-  after the last full tile take tiles of `R ÷ 2, ..., 1` vectors and then
-  single vectors of halving width, as the blocks of `gemv!`; when `n` is
-  not a multiple of `nr`, the remaining columns take tiles of one column.
-  This compiles `log2 W + log2 R + 1` row variants with `nr` columns and
-  with one per element type and layout of `B`: 8 tiles for Float64 and 10
-  for Float32 with the budget tile, and 6 for ComplexF64 and 8 for
-  ComplexF32 per form of the products. The tile tests cover every edge
-  width.
+  after the last full tile take tiles of `R ÷ 2, ..., 1` vectors, and then,
+  for `A` by columns, one tile of one vector whose loads of `A` and stores of
+  `C` are masked to the remaining rows (`gemm_tile_edge!`); for `A` by rows
+  (`transpose(A)*B`), single vectors of halving width, as the blocks of
+  `gemv!`, since a mask cannot load elements a row apart together. When `n`
+  is not a multiple of `nr`, the remaining columns take tiles of one column.
+  With the budget tile this compiles 2 row variants with `nr` columns and
+  with one per element type and layout, and for `A` by rows `log2 W + 1`:
+  4 tiles per layout of every type, 8 for Float64 and 10 for Float32 with
+  `A` by rows. Against tiles of halving width for every layout, the masked
+  edge took 2.8 MB from the package image of `47da687` (50.0 MB). On a Xeon
+  W-2145 (`doc/measurements/gemm_edges_skylake-avx512_20261005`) it took
+  0.70 to 0.89 of the time at the median of the shapes with edges for the
+  real types and ComplexF32, 1.05 for ComplexF64, and 0.5 to 0.8 for most
+  squares of 3 to 21, but up to 1.7 times as long with 1 or 2 rows left,
+  where it computes a whole vector. The tile tests cover every edge width.
 - Present: the quick paths of section 3.1. An empty `C` returns at once,
   and `alpha == 0` or `k == 0` makes the result `beta*C` without reading `A`
   or `B`, by the elementwise kernels.
@@ -1336,10 +1344,6 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   that of a dot product with several lanes, not the serial order, so it is a
   separate algorithm with other bits. Packing `op(A)` (section 3.8) keeps
   the serial order and replaces the loads of one element at a time.
-- Proposed: edge tiles generated with the edge size as a type parameter,
-  instead of fewer vectors and single columns, if the measurements show the
-  current edges as a cost; the design states the number of kernels and
-  their cost in the specialization budget of section 3.2.
 
 The unpacked driver remains in the package permanently. For small matrices,
 packing costs more than it saves, and threaded callers that perform many small
