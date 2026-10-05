@@ -33,6 +33,14 @@ with a masked gather.
 Masked edges for every layout, the row panels included, gave 44.95 MB: the
 halving tiles of the row panels cost 2.3 MB.
 
+The records of clean trees are
+`budget_skylake-avx512_20261005_innerblas_c1_9623e5e8.toml` (`47da687`) and
+`budget_skylake-avx512_20261005_innerblas_c1_3324f27b.toml` (`15b6179`, this
+change). The second gives the same image, 47.20 MB, but 48.7 s of
+precompilation and 166 ms of load: it ran while another benchmark used a
+neighboring core, so its times are not comparable; the table above is the
+run on a quiet machine.
+
 ## Speed of the edges
 
 `edges.jl` times the default `gemm!` without a workspace, which runs the
