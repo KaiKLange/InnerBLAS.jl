@@ -196,8 +196,9 @@ end
                                         view(zeros(UInt8, 2bytes), 1:2:(2bytes)), alg)
     @test C == C0
     # The other algorithms accept a workspace and do not use it.
-    @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[]),
-                     IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0)))
+    U = IB.Unpacked{8,1,6,1}()
+    @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[], U),
+                     IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), U))
     @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[], IB.Reference()),
                      IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), IB.Reference()))
     # The quick paths check the workspace and leave it unused.

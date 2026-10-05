@@ -202,19 +202,43 @@ struct Packed{W,R,NR,KU} <: Algorithm
 end
 
 """
-    BySize(unpacked::Unpacked, packed::Packed, min_rows, min_dim, min_work) <: Algorithm
+    PackThreshold(rows, cols, k, work)
+
+The size from which [`BySize`](@ref) runs its packed driver in place of one
+form of its unpacked driver: at least `rows` rows along the tiles of the
+unpacked driver, `cols` columns across them, `k` steps of the inner
+dimension, and `rows cols k` at least `work` multiply-adds. Each must be a
+nonnegative `Int`; other values raise an `ArgumentError`.
+"""
+struct PackThreshold
+    rows::Int
+    cols::Int
+    k::Int
+    work::Int
+    function PackThreshold(rows::Integer, cols::Integer, k::Integer, work::Integer)
+        all(t -> 0 <= t <= typemax(Int), (rows, cols, k, work)) ||
+            throw(ArgumentError("PackThreshold needs nonnegative Int sizes, got rows = " *
+                                "$rows, cols = $cols, k = $k, work = $work"))
+        return new(Int(rows), Int(cols), Int(k), Int(work))
+    end
+end
+
+"""
+    BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both) <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
-bytes runs `packed` when the product is large in every direction that
-packing needs:
+bytes runs `packed` for a product at least as large as the
+[`PackThreshold`](@ref) of the form of the unpacked driver that it would run
+otherwise:
 
-- the rows of the tiles of the unpacked driver, `m`, or `n` when both
-  operands are transposed (the driver computes `transpose(C)`), at least
-  `min_rows`: the unpacked driver reads its panels of `A` again for every
-  group of columns, and packing `op(B)` pays for this rows;
-- the other of `m` and `n`, and `k`, at least `min_dim`;
-- `m n k` at least `min_work` multiply-adds.
+- `a_columns`, for `op(A) = A`: the tiles run down the rows of `C` and read
+  `A` by columns;
+- `a_rows`, for `op(A)` transposed and `op(B) = B`: the tiles run down the
+  rows of `C` and read the rows of `A` one element at a time;
+- `both`, for both operands transposed: the driver computes `transpose(C)`,
+  and its tiles run down the columns of `C`, which are the rows of the
+  threshold.
 
 Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
 the inner dimension, the first with `β` and the later ones with `β = 1`, as
@@ -223,28 +247,16 @@ applied to these blocks one after the other, so the shape, the thresholds and
 the presence of a workspace change only the speed; for `k <= packed.kc`
 they are the bits of `Reference` itself. `gemm_workspace_size` is the size
 of `packed`'s workspace for a product that takes it with some pair of flags,
-and 0 otherwise.
-
-The thresholds must be nonnegative `Int`s; the tiles and block sizes are
-those of `unpacked` and `packed`. Other kernels do not accept it.
+and 0 otherwise. The tiles and block sizes are those of `unpacked` and
+`packed`. Other kernels do not accept it.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
     packed::P
-    min_rows::Int
-    min_dim::Int
-    min_work::Int
-    function BySize(unpacked::U, packed::P, min_rows::Integer, min_dim::Integer,
-                    min_work::Integer) where {U<:Unpacked,P<:Packed}
-        (0 <= min_rows <= typemax(Int) && 0 <= min_dim <= typemax(Int) &&
-         0 <= min_work <= typemax(Int)) || throw_thresholds(min_rows, min_dim, min_work)
-        return new{U,P}(unpacked, packed, Int(min_rows), Int(min_dim), Int(min_work))
-    end
+    a_columns::PackThreshold
+    a_rows::PackThreshold
+    both::PackThreshold
 end
-
-@noinline throw_thresholds(min_rows, min_dim, min_work) =
-    throw(ArgumentError("BySize needs nonnegative Int thresholds, got min_rows = " *
-                        "$min_rows, min_dim = $min_dim, min_work = $min_work"))
 
 @noinline throw_block_sizes(mc, kc, nc) =
     throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *

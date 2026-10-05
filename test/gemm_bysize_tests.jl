@@ -28,7 +28,9 @@
         default = IB.default_algorithm(IB.gemm!, T[;;], T[;;], T[;;])
         @test default isa IB.BySize
         # Small thresholds and blocks, so that small shapes take each driver.
-        small = IB.BySize(IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(12, 9, 10), 6, 3, 100)
+        small = IB.BySize(IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(12, 9, 10),
+                          IB.PackThreshold(6, 3, 3, 100), IB.PackThreshold(4, 2, 2, 0),
+                          IB.PackThreshold(6, 4, 1, 0))
         shapes = ((7, 6, 5), (3, 20, 20), (20, 3, 20), (20, 20, 2), (25, 22, 31),
                   (70, 65, 300), (64, 16, 600))
         for alg in (default, small), (m, n, k) in shapes, ta in ('N', 'T', 'C'),
@@ -55,21 +57,34 @@ end
 
 @testitem "gemm!: BySize chooses the packed driver by shape" setup = [TestUtils] begin
     const IB = InnerBLAS
-    alg = IB.BySize(IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(192, 256, 2048), 64, 16,
-                    64^3)
+    alg = IB.BySize(IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(192, 256, 2048),
+                    IB.PackThreshold(64, 16, 16, 64^3), IB.PackThreshold(16, 4, 8, 0),
+                    IB.PackThreshold(32, 8, 2, 0))
     N, T, C = IB.NoTrans(), IB.Trans(), IB.ConjTrans()
-    # The rows of the tiles are m, or n when both operands are transposed.
-    @test IB.packs(alg, N, N, 64, 64, 64)
-    @test !IB.packs(alg, N, N, 63, 512, 512)
-    @test IB.packs(alg, N, T, 512, 16, 512) && IB.packs(alg, T, N, 512, 512, 16)
-    @test !IB.packs(alg, N, N, 512, 15, 512) && !IB.packs(alg, N, N, 512, 512, 15)
-    @test !IB.packs(alg, T, T, 512, 63, 512) && IB.packs(alg, C, T, 16, 512, 512)
-    # Enough work as well: 64 × 16 × 64 is below 64^3.
+    # A by columns: m rows, n columns, and enough work.
+    @test IB.packs(alg, N, N, 64, 64, 64) && IB.packs(alg, N, T, 512, 16, 512)
+    @test !IB.packs(alg, N, N, 63, 512, 512) && !IB.packs(alg, N, C, 512, 15, 512)
+    @test !IB.packs(alg, N, N, 512, 512, 15)
     @test !IB.packs(alg, N, N, 64, 16, 64) && IB.packs(alg, N, N, 64, 16, 256)
+    # A by rows, with op(B) = B: its own threshold.
+    @test IB.packs(alg, T, N, 16, 4, 8) && IB.packs(alg, C, N, 16, 4, 8)
+    @test !IB.packs(alg, T, N, 15, 512, 512) && !IB.packs(alg, T, N, 512, 3, 512)
+    @test !IB.packs(alg, T, N, 512, 512, 7)
+    # Both transposed: the rows are those of transpose(C), n.
+    @test IB.packs(alg, T, T, 8, 32, 2) && IB.packs(alg, C, C, 8, 32, 2)
+    @test !IB.packs(alg, T, C, 32, 8, 512) && !IB.packs(alg, C, T, 7, 512, 512)
+    @test !IB.packs(alg, T, T, 512, 512, 1)
+    # The defaults: the columns of `both` are the rows of a micro-panel.
+    for T in (Float64, Float32, ComplexF64, ComplexF32)
+        d = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
+        W, R = typeof(d.packed).parameters
+        @test d.both.cols == R * W
+        @test (d.a_columns, d.a_rows, d.both) == values(IB.pack_thresholds(d.packed))
+    end
     # The workspace covers the products that pack with some pair of flags.
     @test IB.gemm_workspace_size(Float64, 16, 512, 512, alg) ==
           IB.gemm_workspace_size(Float64, 16, 512, 512, alg.packed)
-    @test IB.gemm_workspace_size(Float64, 63, 63, 512, alg) == 0
+    @test IB.gemm_workspace_size(Float64, 15, 7, 512, alg) == 0
     @test IB.gemm_workspace_size(Float64, 100, 100, 100) ==
           IB.gemm_workspace_size(Float64, 100, 100, 100,
                                  IB.default_algorithm(IB.gemm!, zeros(1, 1), zeros(1, 1),
@@ -92,11 +107,13 @@ end
     using LinearAlgebra
     const IB = InnerBLAS
     U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(16, 10, 12)
-    for t in ((-1, 0, 0), (0, -1, 0), (0, 0, -1))
-        @test_throws ArgumentError IB.BySize(U, P, t...)
+    for t in ((-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (0, 0, 0, -1),
+              (typemax(UInt), 0, 0, 0))
+        @test_throws ArgumentError IB.PackThreshold(t...)
     end
-    @test_throws ArgumentError IB.dot(randn(3), randn(3), IB.BySize(U, P, 1, 1, 1))
-    alg = IB.BySize(U, P, 1, 1, 1)
+    one = IB.PackThreshold(1, 1, 1, 1)
+    @test_throws ArgumentError IB.dot(randn(3), randn(3), IB.BySize(U, P, one, one, one))
+    alg = IB.BySize(U, P, one, one, one)
     for (m, n, k) in ((3, 2, 0), (3, 2, 5), (3, 2, 25))
         @test IB.rounding_depth(IB.gemm!, alg, ComplexF64, m, n, k) ==
               IB.rounding_depth(IB.gemm!, P, ComplexF64, m, n, k)

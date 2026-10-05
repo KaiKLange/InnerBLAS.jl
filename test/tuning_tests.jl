@@ -14,8 +14,7 @@
         @test p.unpacked === IB.Unpacked{W,R,NR,KU}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
-        @test p.bysize === IB.BySize(p.unpacked, p.packed, IB.DEFAULT_PACK_MIN_ROWS,
-                                     IB.DEFAULT_PACK_MIN_DIM, IB.DEFAULT_PACK_MIN_WORK)
+        @test p.bysize === IB.BySize(p.unpacked, p.packed, IB.pack_thresholds(p.packed)...)
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end

@@ -38,13 +38,14 @@ PROFILE_KC = 256`, and the thresholds `min_rows = 64`, `min_dim = 16` and
 The default packs the large products of a call with a workspace `ws`, a
 `Vector{UInt8}` or a range view of one with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
-requires before anything is written: at least 64 rows of `C`, or columns
-when both operands are transposed, 16 of the other dimensions, and `64^3`
-multiply-adds. Without a workspace it computes unpacked, with the same
-bits: the bits of the reference kernel applied to blocks of 256 steps of the
-inner dimension, the reference kernel itself for `k <= 256`. On a Xeon W-2145,
-the packed driver took 0.15 to 1.04 of the time of the unpacked one for the
-products that the default packs, and 0.15 to 0.58 at `n = 1024`.
+requires before anything is written, by thresholds that depend on the flags
+([`pack_thresholds`](@ref InnerBLAS.pack_thresholds)): with `op(A) = A`, at
+least 64 rows and 16 columns of `C`, `k >= 16` and `64^3` multiply-adds;
+with `op(A)` transposed and `op(B) = B`, 16 rows, 4 columns and `k >= 8`;
+with both transposed, 32 columns of `C`, as many rows as a micro-panel of the
+packed tile, and `k >= 2`. Without a workspace it computes unpacked, with the
+same bits: the bits of the reference kernel applied to blocks of 256 steps of
+the inner dimension, the reference kernel itself for `k <= 256`.
 
 [`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
 Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
@@ -136,8 +137,7 @@ function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
     alg isa BySize &&
-        return packs(alg, m, n, k) || packs(alg, n, m, k) ?
-               gemm_workspace_size(T, m, n, k, alg.packed) : 0
+        return packs_some(alg, m, n, k) ? gemm_workspace_size(T, m, n, k, alg.packed) : 0
     alg isa Packed || return 0
     a, b = packed_lengths(alg, m, n, k)
     # Each length is at most 2^126, so the sum below is checked one by one.

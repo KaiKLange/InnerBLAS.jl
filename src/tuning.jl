@@ -56,17 +56,34 @@ every profile, and two profiles give the same bits.
 """
 const PROFILE_KC = 256
 
-# The thresholds of the default algorithm of `gemm!` and of the profiles
-# (`BySize`), measured on a Xeon W-2145 with the default tiles; they change
-# the speed only.
-const DEFAULT_PACK_MIN_ROWS = 64
-const DEFAULT_PACK_MIN_DIM = 16
-const DEFAULT_PACK_MIN_WORK = 64^3
+"""
+    pack_thresholds(packed::Packed{W,R}) -> (; a_columns, a_rows, both)
+
+The [`PackThreshold`](@ref)s of the default algorithm of `gemm!` and of the
+profiles ([`BySize`](@ref)) with the packed algorithm `packed`, the same on
+every machine; they change the speed only. Measured on a Xeon W-2145 with the
+default tiles (`doc/measurements/gemm_thresholds_skylake-avx512_20261005`):
+
+- `a_columns`, 64 rows, 16 columns and `k = 16`, and `64^3` multiply-adds:
+  the unpacked driver reads `A` by columns as vectors, and packing pays only
+  for many rows and enough work;
+- `a_rows`, 16 rows, 4 columns and `k = 8`: the unpacked driver reads the
+  rows of `A` one element at a time, and packing pays early;
+- `both`, 32 rows of `transpose(C)` and `k = 2`, and as many columns as the
+  `R W` rows of a micro-panel of `packed`: fewer leave its micro-panels of
+  `op(A)` mostly empty. With the default tiles, 8 for Float64, 16 for
+  Float32, 4 for ComplexF64 and 8 for ComplexF32; for the tiles of a
+  profile, the same rule, which was not measured with them.
+
+The smallest columns and `k` are the smallest that were measured.
+"""
+pack_thresholds(::Packed{W,R}) where {W,R} =
+    (a_columns=PackThreshold(64, 16, 16, 64^3), a_rows=PackThreshold(16, 4, 8, 0),
+     both=PackThreshold(32, R * W, 2, 0))
 
 # `BySize` of `unpacked` and `packed` with the default thresholds.
 default_bysize(unpacked::Unpacked, packed::Packed) =
-    BySize(unpacked, packed, DEFAULT_PACK_MIN_ROWS, DEFAULT_PACK_MIN_DIM,
-           DEFAULT_PACK_MIN_WORK)
+    BySize(unpacked, packed, pack_thresholds(packed)...)
 
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one

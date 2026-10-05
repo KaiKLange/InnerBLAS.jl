@@ -1435,25 +1435,30 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   `kc` steps one after the other (theory, chapter on matrix multiplication):
   `kc` changes the bits, and the tile, `mc` and `nc` do not. With `kc >= k`
   the results are those of the reference kernel.
-- Present: the default algorithm, `BySize(unpacked, packed, min_rows,
-  min_dim, min_work)` (`src/level3/gemm/bysize.jl`). A call with a workspace
-  runs the packed driver for a product with at least `min_rows` rows along
-  the tiles of the unpacked driver (`m`, or `n` when both operands are
-  transposed, since the driver then computes `Cᵀ`), at least `min_dim` of
-  each other dimension and at least `min_work` multiply-adds; every other
-  call runs the unpacked driver on the same blocks of `kc` steps. Both give
-  the bits of the reference kernel applied to the blocks, so the thresholds
-  and the presence of a workspace change only the speed, and a call without
-  a workspace keeps working at every size. The default has the budget tiles,
-  `kc = 256`, `mc` for a packed block of `op(A)` of about 384 KiB, `nc =
-  2048`, and the thresholds 64, 16 and `64^3`, the same on every machine.
-  For `k > 256` the default therefore gives the bits of the reference
-  kernel on blocks of 256 steps, not those of the reference kernel. The
-  thresholds were measured on a Xeon W-2145 with the budget tiles
-  (`doc/measurements/gemm_bysize_skylake-avx512_20261004`): the packed driver
-  needs many rows, since it copies each element of `op(B)` once for all of
-  them, and pays for few columns or a short inner dimension once the rows
-  are many.
+- Present: the default algorithm, `BySize(unpacked, packed, a_columns,
+  a_rows, both)` (`src/level3/gemm/bysize.jl`). A call with a workspace runs
+  the packed driver for a product that reaches the `PackThreshold` (rows
+  along the tiles, columns across, `k` and multiply-adds) of the form of the
+  unpacked driver that it would run otherwise: `A` by columns, `A` by rows,
+  or both operands transposed, where the driver computes `Cᵀ` and its rows
+  are the columns of `C`. Every other call runs the unpacked driver on the
+  same blocks of `kc` steps. Both give the bits of the reference kernel
+  applied to the blocks, so the thresholds and the presence of a workspace
+  change only the speed, and a call without a workspace keeps working at
+  every size. The default has the budget tiles, `kc = 256`, `mc` for a
+  packed block of `op(A)` of about 384 KiB, `nc = 2048`, and the thresholds
+  of `pack_thresholds`, the same on every machine: 64 rows, 16 columns,
+  `k = 16` and `64^3` multiply-adds with `A` by columns; 16 rows, 4 columns
+  and `k = 8` with `A` by rows; 32 rows, `k = 2` and as many columns as the
+  rows of a packed micro-panel with both transposed. For `k > 256` the
+  default therefore gives the bits of the reference kernel on blocks of 256
+  steps, not those of the reference kernel. The thresholds were measured on
+  a Xeon W-2145 with the budget tiles
+  (`doc/measurements/gemm_bysize_skylake-avx512_20261004`,
+  `doc/measurements/gemm_thresholds_skylake-avx512_20261005`): the packed
+  driver needs enough rows, since it copies each element of `op(B)` once for
+  all of them, and how many depends on how fast the unpacked driver reads
+  `A`.
 - Proposed: default block sizes from the capacity rules of the theory's
   matrix multiplication chapter applied to the smallest cache configuration
   among the measured machines, which the first sweep of section 3.10 fixes.

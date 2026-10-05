@@ -32,12 +32,14 @@ using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize
+public PackThreshold
 public DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public gemm!, gemm_workspace_size
-public GemmProfile, GEMM_TILES, PROFILE_KC, gemm_profile, measure_gemm_profile
+public GemmProfile, GEMM_TILES, PROFILE_KC, pack_thresholds, gemm_profile,
+       measure_gemm_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")
