@@ -74,8 +74,9 @@ end
     # element at a time, for every remainder of the steps, of the rows and of
     # the micro-panels copied together. A complex op(A) is packed into
     # micro-panels of separate parts, and both operands are conjugated for
-    # ConjTrans. Nothing after the whole micro-panels, the space that
-    # `gemm_workspace_size` provides, is written.
+    # ConjTrans. Every element of the micro-panels is written, the missing
+    # rows or columns of a partial one with zeros, and nothing after them, the
+    # space that `gemm_workspace_size` provides.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         PW = IB.pack_lanes(real(T))
         P = randn(rng, T, 3PW + 60, 3PW + 60)
@@ -96,6 +97,9 @@ end
                         IB.pack_a!(Val(MR), fl, G, pointer(g), 2, 2, mb, kb)
                     end
                     @test isequal(v, g) && all(isnan, view(v, (len + 1):(len + 64)))
+                    @test !any(isnan, view(v, 1:len))
+                    @test count(iszero, reinterpret(real(T), v[1:len])) ==
+                          (T <: Complex ? 2 : 1) * (cld(mb, MR) * MR - mb) * kb
                 end
                 for nb in nrs
                     nb + 2 <= size(X, fl isa IB.NoTrans ? 2 : 1) || continue
@@ -106,6 +110,9 @@ end
                         IB.pack_b!(Val(NR), fl, G, pointer(g), 2, 2, kb, nb)
                     end
                     @test isequal(v, g) && all(isnan, view(v, (len + 1):(len + 64)))
+                    @test !any(isnan, view(v, 1:len))
+                    @test count(iszero, reinterpret(real(T), v[1:len])) ==
+                          (T <: Complex ? 2 : 1) * (cld(nb, NR) * NR - nb) * kb
                 end
             end
         end

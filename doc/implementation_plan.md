@@ -1377,11 +1377,13 @@ Packing is present, for the blocked driver of section 3.9
   in registers; other layouts and the remainders are read by indexing.
 - `pack_b!` does the same for a `kc × nc` block of `op(B)`, in `kc × nr`
   micro-panels stored by rows.
-- With packing, one register tile serves every pair of flags. The micro-panels
-  are not padded: a partial micro-panel at the edge of a block is handed to
-  the traversal of the unpacked driver, whose edge tiles read only the rows and
-  columns that exist and store into `C` directly. A padded panel would need a
-  partial store of `C` instead.
+- With packing, one register tile serves every pair of flags. A partial
+  micro-panel at the edge of a block is handed to the traversal of the
+  unpacked driver, whose edge tiles read only the rows and columns that exist
+  and store into `C` directly. Its missing rows or columns hold zeros, for
+  the tiles of `syrk!` across the diagonal, which read whole micro-panels:
+  with subnormal bytes left in a workspace there, they took 10 times as long
+  on the Xeon W-2145.
 - Complex types. `pack_a!` separates the real and imaginary parts of
   `op(A)`: each step of a micro-panel holds the real parts of its `MR` rows
   and then their imaginary parts (`SplitPanel`), which the complex tile

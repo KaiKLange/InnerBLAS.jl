@@ -18,8 +18,11 @@
 # `MR × kc` stored by columns (a `ColumnPanel` with `cs = MR`); in each, the
 # micro-panels of `B`, and in each the micro-panels of `A`, the pair handed to
 # the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
-# partial micro-panel with the tiles of its edges. The micro-panels are not
-# padded: the tiles of the edges read only the rows and columns that exist.
+# partial micro-panel with the tiles of its edges. The tiles of the edges read
+# only the rows and columns that exist; the rows and columns after them in a
+# partial micro-panel hold zeros (`pad_a!`, `pad_b!`), for the tiles of
+# `syrk!` across the diagonal, which read whole micro-panels: whatever bytes a
+# workspace held there, subnormal ones made those tiles 10 times as slow.
 #
 # Packing copies values only, so its order changes the speed and not the bits.
 # For an operand with unit-stride columns, the whole micro-panels are copied by
@@ -144,34 +147,49 @@ end
 @inline packed_panel(p::Ptr{Complex{F}}, MR::Int) where {F} = SplitPanel{F}(Ptr{F}(p), MR)
 
 # Pack rows ic, ..., ic + mb - 1 and steps pc, ..., pc + kb - 1 of op(A) into
-# micro-panels of MR rows stored by columns. The rows after the last full
-# micro-panel are not padded.
+# micro-panels of MR rows stored by columns. A partial last micro-panel has the
+# layout of a full one, with zeros in its missing rows.
 function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
                  mb::Int, kb::Int) where {MR,T<:Real}
     full = layout(A) isa UnitStride ? mb - mb % MR : 0
     full > 0 && pack_a_vectors!(Val(MR), fa, A, a, ic, pc, full, kb)
     ir = full
     while ir < mb
-        pack_a_scalar!(Val(MR), fa, A, a + ir * kb * sizeof(T), ic + ir, pc,
-                       min(MR, mb - ir), 0, kb - 1)
+        mr = min(MR, mb - ir)
+        pack_a_scalar!(Val(MR), fa, A, a + ir * kb * sizeof(T), ic + ir, pc, mr, 0, kb - 1)
+        pad_a!(Val(MR), a + ir * kb * sizeof(T), MR, mr, kb)
         ir += MR
     end
     return nothing
 end
 
 # A complex op(A), into micro-panels of separate parts (`SplitPanel`),
-# conjugated for `ConjTrans`. The rows after the last full micro-panel are not
-# padded: a partial micro-panel keeps the layout of a full one, with the
-# imaginary parts of a step `MR` elements after its real parts.
+# conjugated for `ConjTrans`. A partial last micro-panel keeps the layout of a
+# full one, with the imaginary parts of a step `MR` elements after its real
+# parts, and zeros in its missing rows.
 function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
                  mb::Int, kb::Int) where {MR,T<:Complex}
     full = layout(A) isa UnitStride ? mb - mb % MR : 0
     full > 0 && pack_a_split_vectors!(Val(MR), fa, A, Ptr{real(T)}(a), ic, pc, full, kb)
     ir = full
     while ir < mb
-        pack_a_split!(Val(MR), fa, A, Ptr{real(T)}(a + ir * kb * sizeof(T)), ic + ir, pc,
-                      min(MR, mb - ir), 0, kb - 1)
+        mr = min(MR, mb - ir)
+        base = Ptr{real(T)}(a + ir * kb * sizeof(T))
+        pack_a_split!(Val(MR), fa, A, base, ic + ir, pc, mr, 0, kb - 1)
+        pad_a!(Val(MR), base, 2MR, mr, kb)
+        pad_a!(Val(MR), base + MR * sizeof(real(T)), 2MR, mr, kb)
         ir += MR
+    end
+    return nothing
+end
+
+# Zeros in the rows mr, ..., MR - 1 (from 0) of a partial micro-panel of kb
+# steps whose steps are `step` elements apart: `MR` for a real micro-panel, and
+# `2 MR` for a split one, called for its real parts and for its imaginary
+# parts, `MR` elements after them.
+@inline function pad_a!(::Val{MR}, base::Ptr{F}, step::Int, mr::Int, kb::Int) where {MR,F}
+    for p in 0:(kb - 1), i in mr:(MR - 1)
+        unsafe_store!(base, zero(F), p * step + i + 1)
     end
     return nothing
 end
@@ -284,17 +302,27 @@ function pack_a_vectors!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T},
 end
 
 # Pack steps pc, ..., pc + kb - 1 and columns jc, ..., jc + nb - 1 of op(B)
-# into micro-panels of NR columns stored by rows. The columns after the last
-# full micro-panel are not padded.
+# into micro-panels of NR columns stored by rows. A partial last micro-panel has
+# the layout of a full one, with zeros in its missing columns.
 function pack_b!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T}, pc::Int, jc::Int,
                  kb::Int, nb::Int) where {NR,T}
     full = layout(B) isa UnitStride ? nb - nb % NR : 0
     full > 0 && pack_b_vectors!(Val(NR), fb, B, b, pc, jc, kb, full)
     jr = full
     while jr < nb
-        pack_b_scalar!(Val(NR), fb, B, b + jr * kb * sizeof(T), pc, jc + jr,
-                       min(NR, nb - jr), 0, kb - 1)
+        nr = min(NR, nb - jr)
+        pack_b_scalar!(Val(NR), fb, B, b + jr * kb * sizeof(T), pc, jc + jr, nr, 0, kb - 1)
+        pad_b!(Val(NR), b + jr * kb * sizeof(T), nr, kb)
         jr += NR
+    end
+    return nothing
+end
+
+# Zeros in the columns nr, ..., NR - 1 (from 0) of a partial micro-panel of kb
+# steps stored by rows.
+@inline function pad_b!(::Val{NR}, base::Ptr{T}, nr::Int, kb::Int) where {NR,T}
+    for p in 0:(kb - 1), j in nr:(NR - 1)
+        unsafe_store!(base, zero(T), p * NR + j + 1)
     end
     return nothing
 end

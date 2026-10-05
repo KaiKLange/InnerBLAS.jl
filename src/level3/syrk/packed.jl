@@ -17,8 +17,8 @@
 # each vector of the micro-panel of `op(A)`, a tile of one vector that stores
 # only the elements of the triangle (`gemm_tile_triangle!`). Those tiles read
 # whole micro-panels, also the rows and columns after the last ones of a
-# partial micro-panel, which the workspace holds (`gemm_workspace_size`) and
-# the masks of the store leave out of `C`.
+# partial micro-panel, which the workspace holds (`gemm_workspace_size`),
+# packing fills with zeros, and the masks of the store leave out of `C`.
 
 function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
                         fa::OpFlag, α::Number, A::AbstractMatrix, β::Number,
