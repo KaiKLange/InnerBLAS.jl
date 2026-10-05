@@ -1,0 +1,156 @@
+# The unpacked driver of `trsm!` (implementation plan, section 3.12): the
+# register tiles of `trsm_tile_left!` and `trsm_tile_right!` applied to the
+# operands in the order of the substitution, without copying them.
+#
+# Evaluation: each tile subtracts all the terms of its elements, from the
+# unknowns solved by earlier tiles and then from its own, in the order of the
+# substitution, so every element receives the operations of the reference
+# kernel and the results are its bits for every tile.
+#
+# Side 'L': groups of `NR` columns of `B`, then single columns; in each, the
+# blocks of `R W` rows in the order of the substitution, the last one with
+# fewer rows by masks. A tile reads the columns of `op(A)` of the solved rows
+# as vectors from the columns of `A` for `op(A) = A`, and one element at a
+# time from its rows otherwise, as `transpose(A)*B` in the unpacked `gemm!`.
+# Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
+# the order of the substitution, then single columns. A backward substitution
+# reads its panels from the last row or column, with negative strides. Other
+# layouts run the loops of the reference kernel, with the same bits.
+
+trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag, α::Number,
+             A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int) =
+    trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
+
+@noinline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
+                                fa::OpFlag, α::Number, A::AbstractMatrix{T},
+                                B::AbstractMatrix, m::Int, n::Int) where {W,R,NR,KU,T}
+    check_vectorized(:trsm!, A, B)
+    check_vectorized_length(:trsm!, m)
+    check_vectorized_length(:trsm!, n)
+    if T <: BlasFloat && lay isa UnitStride
+        GC.@preserve A B begin
+            pa, lda = first_address(A), stride(A, 2)
+            pb, ldb = first_address(B), stride(B, 2)
+            if flags.left
+                trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                           tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
+                           tile_scalar(T, α), pa, lda, pb, ldb, m, n)
+            else
+                trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                            tile_product(T, NoTrans(), fa, Val(false)), flags.unit, fa,
+                            tile_scalar(T, α), pa, lda, pb, ldb, m, n)
+            end
+        end
+    else
+        trsm_kernel!(Reference(), lay, flags, fa, α, A, B, m, n)
+    end
+    return nothing
+end
+
+function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
+                    unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
+                    m::Int, n::Int) where {W,R,NR,KU,T}
+    j = 1
+    while j + NR - 1 <= n
+        trsm_left_columns!(RegisterTile{W,R,NR,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
+                           ldb, m, j)
+        j += NR
+    end
+    while j <= n
+        trsm_left_columns!(RegisterTile{W,R,1,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
+                           ldb, m, j)
+        j += 1
+    end
+    return nothing
+end
+
+# The blocks of rows of the columns j0, ... of the tile, in the order of the
+# substitution: block i0, ..., i1 subtracts the k rows solved before it, the
+# rows above it (forward) or below it (backward), read from the nearest.
+@inline function trsm_left_columns!(tile::RegisterTile{W,R}, fwd::Bool,
+                                    form::TileProduct, unit::Bool, fa::OpFlag, α,
+                                    pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
+                                    j0::Int) where {W,R,T}
+    RW = R * W
+    blocks = cld(m, RW)
+    for t in 1:blocks
+        i0 = ((fwd ? t : blocks - t + 1) - 1) * RW + 1
+        i1 = min(i0 + RW - 1, m)
+        k = fwd ? i0 - 1 : m - i1
+        first, step = fwd ? (1, 1) : (m, -1)
+        a = op_vector_panel(fa, pa, lda, i0, first, step)
+        b = StridedPanel{T}(pb + ((first - 1) + (j0 - 1) * ldb) * sizeof(T), step, ldb)
+        d = op_vector_panel(fa, pa, lda, i0, i0, 1)
+        c = ColumnPanel{T}(pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), ldb)
+        trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
+    end
+    return nothing
+end
+
+function trsm_right!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
+                     unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
+                     m::Int, n::Int) where {W,R,NR,KU,T}
+    RW = R * W
+    i0 = 1
+    while i0 <= m
+        rows = min(RW, m - i0 + 1)
+        s0 = 1
+        while s0 + NR - 1 <= n
+            trsm_right_tile!(RegisterTile{W,R,NR,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
+                             ldb, n, i0, s0, rows)
+            s0 += NR
+        end
+        while s0 <= n
+            trsm_right_tile!(RegisterTile{W,R,1,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
+                             ldb, n, i0, s0, rows)
+            s0 += 1
+        end
+        i0 += RW
+    end
+    return nothing
+end
+
+# The tile of rows i0, ... and of the columns s0, ... in the order of the
+# substitution, which are the columns s0, ... forward and n - s0 + 1, ...
+# backward; it subtracts the k = s0 - 1 columns solved before them.
+@inline function trsm_right_tile!(tile::RegisterTile, fwd::Bool, form::TileProduct,
+                                  unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int,
+                                  pb::Ptr{T}, ldb::Int, n::Int, i0::Int, s0::Int,
+                                  rows::Int) where {T}
+    step = fwd ? 1 : -1
+    first = fwd ? 1 : n
+    j0 = fwd ? s0 : n - s0 + 1
+    a = ColumnPanel{T}(pb + ((i0 - 1) + (first - 1) * ldb) * sizeof(T), step * ldb)
+    b = op_panel(fa, pa, lda, first, j0, step, step)
+    d = op_panel(fa, pa, lda, j0, j0, step, step)
+    c = ColumnPanel{T}(pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), step * ldb)
+    trsm_tile_right!(tile, form, unit, s0 - 1, α, a, b, d, c, rows)
+    return nothing
+end
+
+# The panel whose element (i, j) is op(A)[u0 + si (i - 1), v0 + sj (j - 1)],
+# for A at `pa` with columns lda elements apart.
+@inline function op_panel(::NoTrans, pa::Ptr{T}, lda::Int, u0::Int, v0::Int, si::Int,
+                          sj::Int) where {T}
+    return StridedPanel{T}(pa + ((u0 - 1) + (v0 - 1) * lda) * sizeof(T), si, sj * lda)
+end
+@inline function op_panel(::Union{Trans,ConjTrans}, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
+                          si::Int, sj::Int) where {T}
+    return StridedPanel{T}(pa + ((v0 - 1) + (u0 - 1) * lda) * sizeof(T), si * lda, sj)
+end
+
+# The panel whose element (i, p) is op(A)[u0 + i - 1, v0 + sv (p - 1)], read
+# by vectors from the columns of A for op(A) = A.
+@inline op_vector_panel(::NoTrans, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
+                        sv::Int) where {T} =
+    ColumnPanel{T}(pa + ((u0 - 1) + (v0 - 1) * lda) * sizeof(T), sv * lda)
+@inline op_vector_panel(fa::Union{Trans,ConjTrans}, pa::Ptr, lda::Int, u0::Int, v0::Int,
+                        sv::Int) = op_panel(fa, pa, lda, u0, v0, 1, sv)
+
+default_algorithm(::typeof(trsm!), A::AbstractMatrix{T},
+                  B::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+
+rounding_depth(f::typeof(trsm!), ::Union{Unpacked,BySize}, ::Type{T},
+               k::Integer) where {T<:Number} = rounding_depth(f, Reference(), T, k)
+underflow_weight(f::typeof(trsm!), ::Union{Unpacked,BySize}, ::Type{T}, α::Number,
+                 k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, α, k)

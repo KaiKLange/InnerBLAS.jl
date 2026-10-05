@@ -42,32 +42,49 @@ with offset axes, with element types that are not concrete or a compute type
 whose components are not floating-point numbers, for a complex `α` with a
 nonzero imaginary part when `T` is real, and for a `B` that cannot hold
 values of `T`. `alg` defaults to [`default_algorithm(trsm!, A, B)`](@ref
-default_algorithm), [`Reference`](@ref).
+default_algorithm): for arrays of one BLAS element type the [`BySize`](@ref)
+of `gemm!`, which runs its [`Unpacked`](@ref) tile; [`Reference`](@ref)
+otherwise.
+
+`Unpacked{W,R,NR,KU}` solves tiles of `R W` rows and `NR` columns of `B`,
+each of which subtracts the terms of the unknowns solved before it with the
+register tile of `gemm!` and then solves its own unknowns, with the bits of
+`Reference` for every tile, except for the sign and payload of NaN results.
+Arrays with unit-stride columns take the tiles; with `op(A)` transposed on
+the left, a tile reads the rows of `A` one element at a time. Other layouts
+run the loops of `Reference`.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
                alg::Algorithm=default_algorithm(trsm!, A, B))
-    return trsm_flag_uplo!(side_flag(side), uplo, transA, diag, α, A, B, alg)
+    upper = uplo_flag(uplo) isa Upper
+    return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
+                         α, A, B, alg)
 end
 
-# The flags one at a time, as in `gemm!`: a call with all four, of 24
-# combinations of types, is not split by Julia and allocated.
-trsm_flag_uplo!(side::Side, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
-                α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm) =
-    trsm_flag_trans!(side, uplo_flag(uplo), transA, diag, α, A, B, alg)
-trsm_flag_trans!(side::Side, uplo::UpLo, transA::AbstractChar, diag::AbstractChar,
-                 α::Number, A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm) =
-    trsm_flag_diag!(side, uplo, op_flag(transA, eltype(A)), diag, α, A, B, alg)
-trsm_flag_diag!(side::Side, uplo::UpLo, fa::OpFlag, diag::AbstractChar, α::Number,
-                A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm) =
-    trsm_checked!(side, uplo, fa, diag_flag(diag), α, A, B, alg)
+"""
+    TrsmFlags(left, forward, unit)
 
-function trsm_checked!(side::Side, uplo::UpLo, fa::OpFlag, diag::Diag, α::Number,
+The side, the direction and the diagonal of a call of `trsm!` as run-time
+values: `left` for `op(A)` on the left; `forward` for a substitution from the
+first row (side 'L') or column (side 'R'), which is that of a lower
+triangular `op(A)` on the left and an upper triangular one on the right; and
+`unit` for a unit diagonal. As types, with the transpose flag, they gave 24
+compiled entry points and drivers per element type and scalar, where the
+values give 3, one per transpose flag.
+"""
+struct TrsmFlags
+    left::Bool
+    forward::Bool
+    unit::Bool
+end
+
+function trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
                        A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
     check_arrays(:trsm!, A, B)
     m, n = size(B)
-    k = side isa LeftSide ? m : n
-    size(A) == (k, k) || throw_trsm_dims(side, size(A), size(B))
+    k = left ? m : n
+    size(A) == (k, k) || throw_trsm_dims(left, size(A), size(B))
     check_trsm_algorithm(alg, A, B)
     T = compute_type(A, B)
     real(T) <: AbstractFloat || throw_trsm_type(T)
@@ -78,14 +95,15 @@ function trsm_checked!(side::Side, uplo::UpLo, fa::OpFlag, diag::Diag, α::Numbe
         scale_columns!(alg, B, αT, m, n)
         return B
     end
-    trsm_kernel!(alg, layout(A, B), side, uplo, fa, diag, αT, A, B, m, n)
+    flags = TrsmFlags(left, op_lower(upper, fa) == left, unit)
+    trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n)
     return B
 end
 
-@noinline throw_trsm_dims(side::Side, sa, sb) =
+@noinline throw_trsm_dims(left::Bool, sa, sb) =
     throw(DimensionMismatch("trsm!: A has size $(sa[1]) × $(sa[2]), B has size " *
                             "$(sb[1]) × $(sb[2]); A must be square with the " *
-                            (side isa LeftSide ? "rows" : "columns") * " of B"))
+                            (left ? "rows" : "columns") * " of B"))
 
 @noinline throw_trsm_type(::Type{T}) where {T} =
     throw(ArgumentError("trsm!: the compute type $T does not have floating-point " *
@@ -93,15 +111,17 @@ end
 
 # The algorithms of `trsm!`.
 check_trsm_algorithm(::Reference, arrays::AbstractArray...) = nothing
+check_trsm_algorithm(::Union{Unpacked,BySize}, arrays::AbstractArray...) =
+    check_vectorized(:trsm!, arrays...)
 check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:trsm!, alg)
 
 """
-    trsm_kernel!(alg, layout, side, uplo, fa, diag, α, A, B, m, n)
+    trsm_kernel!(alg, layout, flags::TrsmFlags, fa, α, A, B, m, n)
 
 Overwrite nonempty `B` of size `m × n` with the solution of
-`op(A)*X = α*B` (`LeftSide()`) or `X*op(A) = α*B` (`RightSide()`) for the
-triangle `uplo` of `A`, with nonzero `α` converted to the compute type.
-Methods are defined per algorithm.
+`op(A)*X = α*B` (`flags.left`) or `X*op(A) = α*B` for the triangle of `A`
+that `flags.forward` and `fa` give, with nonzero `α` converted to the
+compute type. Methods are defined per algorithm.
 """
 function trsm_kernel! end

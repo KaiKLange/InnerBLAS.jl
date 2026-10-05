@@ -96,13 +96,16 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.gemm_tile!,
                 tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T}, form))
     end
-    # trsm! with A lower triangular on the left, as stored, with a diagonal
-    # that is read.
+    # trsm! on the left with op(A) = A lower triangular: the tile of gemm!'s
+    # default, which subtracts the solved rows and then solves its own.
     if kernel == "trsm!"
         A = zeros(T, 1, 1)
-        return (IB.trsm_kernel!,
-                (alg(A, A), lay, IB.LeftSide, IB.Lower, IB.NoTrans, IB.NonUnitDiag, T,
-                 Matrix{T}, Matrix{T}, Int, Int))
+        W, R, NR, KU = alg(A, A).parameters[1].parameters
+        S = T <: Real ? T : IB.ScalarParts{real(T)}
+        P = IB.ColumnPanel{T}
+        return (IB.trsm_tile_left!,
+                (IB.RegisterTile{W,R,NR,KU}, IB.TileProduct{false,false,false}, Bool, Bool,
+                 Int, S, P, IB.StridedPanel{T}, P, P, Int))
     end
     # The rank-one updates share one kernel; gerc! conjugates y.
     if kernel in ("ger!", "geru!", "gerc!")

@@ -5,7 +5,8 @@
 # every pair of flags of `gemm!`, and of `gemm!` with a workspace on matrices
 # of 64 rows and columns, which take its packed driver, and `syrk!` and `herk!`
 # for both triangles and flags, without a workspace and with one on the
-# matrices of 64 rows and columns. The matrix
+# matrices of 64 rows and columns, and `trsm!` for every side, triangle, flag
+# and diagonal. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -90,6 +91,11 @@
                         herk!(uplo, trans, α, A, one(real(T)), C)
                         herk!(uplo, trans, α, P, one(real(T)), Q, ws)
                     end
+                end
+                for side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+                    diag in ('U', 'N')
+
+                    trsm!(side, uplo, trans, diag, α, A, C)
                 end
             end
         end

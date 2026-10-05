@@ -28,12 +28,12 @@
 # against `K γ(D) (|op(A)| |X| + |α B|) + (1 + γ(D))/2 μ η`, with complex data
 # whose divisions do not underflow.
 
-function trsm_kernel!(::Reference, ::Layout, side::Side, uplo::UpLo, fa::OpFlag, diag::Diag,
-                      α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int)
+function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::Number,
+                      A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int)
     T = compute_type(A, B)
     R = real(T)
-    forward = op_lower(uplo, fa) == (side isa LeftSide)
-    if side isa LeftSide
+    forward, unit = flags.forward, flags.unit
+    if flags.left
         @inbounds for j in 1:n, s in 1:m
             i = forward ? s : m - s + 1
             t = trsm_start(T, α, B[i, j])
@@ -42,7 +42,7 @@ function trsm_kernel!(::Reference, ::Layout, side::Side, uplo::UpLo, fa::OpFlag,
                 a = widen_to(R, op_getindex(fa, A, i, p))
                 t = fma_dot(t, -a, widen_to(R, B[p, j]))
             end
-            B[i, j] = trsm_divide(diag, t, widen_to(R, op_getindex(fa, A, i, i)))
+            B[i, j] = unit ? t : divide(t, widen_to(R, op_getindex(fa, A, i, i)))
         end
     else
         @inbounds for i in 1:m, s in 1:n
@@ -53,7 +53,7 @@ function trsm_kernel!(::Reference, ::Layout, side::Side, uplo::UpLo, fa::OpFlag,
                 x = widen_to(R, B[i, p])
                 t = fma_dot(t, -x, widen_to(R, op_getindex(fa, A, p, j)))
             end
-            B[i, j] = trsm_divide(diag, t, widen_to(R, op_getindex(fa, A, j, j)))
+            B[i, j] = unit ? t : divide(t, widen_to(R, op_getindex(fa, A, j, j)))
         end
     end
     return B
@@ -62,11 +62,6 @@ end
 # The start of an element: α*b in the compute type, b itself for α == 1.
 @inline trsm_start(::Type{T}, α::Number, b) where {T} =
     isone(α) ? convert(T, b) : scale(α, convert(T, b))
-
-# The division by the diagonal element, none for a unit diagonal, which is
-# not read.
-@inline trsm_divide(::UnitDiag, t, a) = t
-@inline trsm_divide(::NonUnitDiag, t, a) = divide(t, a)
 
 default_algorithm(::typeof(trsm!), A::AbstractMatrix, B::AbstractMatrix) = Reference()
 

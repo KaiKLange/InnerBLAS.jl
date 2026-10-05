@@ -42,7 +42,11 @@ function trsm_scalars(::Type{T}) where {T}
     T <: Complex && push!(s, T(0.6 - 1.2im))
     return s
 end
-trsm_algorithms(::Type{T}) where {T} = (IB.Reference(),)
+# Small tiles, so that small sizes take several blocks of rows and groups of
+# columns, and the default.
+trsm_algorithms(::Type{T}) where {T} =
+    (IB.Reference(), IB.Unpacked{4,2,3,1}(), IB.Unpacked{2,1,5,2}(),
+     IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)))
 # Smith's division as `divide` documents it.
 function written_divide(t::Complex, a::Complex)
     if abs(real(a)) >= abs(imag(a))
@@ -118,13 +122,52 @@ end
     end
 end
 
+@testitem "trsm!: the bits of the reference kernel for every algorithm" setup = [TestUtils, TrsmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(153)
+    # Every order of the triangle up to three blocks of the default tile and of
+    # the small tiles, with other dimensions around the groups of columns and
+    # the blocks of rows.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)[2:end],
+        side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')
+
+        W = T <: Complex ? 32 ÷ sizeof(real(T)) : 64 ÷ sizeof(T)
+        for k in 0:(3 * max(W, 8) + 1), other in (1, 6, 9)
+            m, n = side == 'L' ? (k, other) : (other, k)
+            A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+            α = rand(rng, trsm_scalars(T))
+            X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
+            @test bits_equal(IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg), X)
+        end
+    end
+    # Inf and NaN in A and B: the bits of the reference kernel, except for the
+    # sign and payload of NaNs.
+    for T in (Float64, ComplexF32), side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'C')
+        A, B = trsm_operands(rng, T, side, uplo, 'N', 9, 7)
+        alg = IB.default_algorithm(IB.trsm!, A, B)
+        for Bx in exceptional_copies(B)
+            X = IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(Bx), IB.Reference())
+            @test bits_equal(IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(Bx), alg), X;
+                             nan_bits=false)
+        end
+        for Ax in exceptional_copies(A)
+            X = IB.trsm!(side, uplo, trans, 'N', 1.0, Ax, copy(B), IB.Reference())
+            @test bits_equal(IB.trsm!(side, uplo, trans, 'N', 1.0, Ax, copy(B), alg), X;
+                             nan_bits=false)
+        end
+    end
+end
+
 @testitem "trsm!: accuracy" setup = [TestUtils, TrsmCases] begin
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(151)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)
+    # The other algorithms give the bits of the reference kernel (above).
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)[[1, end]]
         R = real(reference_type(T))
         for side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
             diag in ('U', 'N'),
@@ -215,6 +258,10 @@ end
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, [1 0; 0 1], [1 2; 3 4])
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, Real[1.0;;], zeros(1, 1))
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B, IB.Vectorized{8,2}())
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B,
+                                        IB.Packed{8,1,6,1}(16, 16, 16))
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, Float32.(B),
+                                        IB.Unpacked{8,1,6,1}())
 end
 
 @testitem "trsm!: allocation and depth" setup = [TestUtils] begin
@@ -226,6 +273,8 @@ end
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
+                                  IB.Unpacked{4,2,3,1}))
     end
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 0) == 0
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7) == 8

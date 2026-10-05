@@ -143,25 +143,17 @@ end
 @inline triangle_rows(::Lower, j::Int, n::Int) = j:n
 
 """
-    LeftSide(), RightSide()
+    side_flag(c::AbstractChar) -> Bool
 
-The side of the triangular matrix in `trsm!`: `op(A)*X = α*B` for
-`LeftSide()` and `X*op(A) = α*B` for `RightSide()`. Internal: the entry point
-takes `'L'` or `'R'` (`side_flag`).
-"""
-abstract type Side end
-struct LeftSide <: Side end
-struct RightSide <: Side end
-
-"""
-    side_flag(c::AbstractChar) -> Side
-
-`LeftSide()` for `'L'` and `RightSide()` for `'R'`; lowercase letters are
-accepted. Any other character raises an `ArgumentError`.
+`true` for `'L'`, the triangular matrix of `trsm!` on the left, and `false`
+for `'R'`; lowercase letters are accepted. Any other character raises an
+`ArgumentError`. The side, the triangle and the diagonal of `trsm!` are
+run-time values below its entry point, so that one compiled kernel serves
+them; the transpose flag is a type (`OpFlag`).
 """
 function side_flag(c::AbstractChar)
-    (c == 'L' || c == 'l') && return LeftSide()
-    (c == 'R' || c == 'r') && return RightSide()
+    (c == 'L' || c == 'l') && return true
+    (c == 'R' || c == 'r') && return false
     throw_side_flag(c)
 end
 
@@ -169,33 +161,21 @@ end
     throw(ArgumentError("side flag must be 'L' or 'R', got $(repr(c))"))
 
 """
-    UnitDiag(), NonUnitDiag()
+    diag_flag(c::AbstractChar) -> Bool
 
-The diagonal of a triangular matrix: `UnitDiag()` takes every diagonal
-element as one without reading it, `NonUnitDiag()` reads it. Internal: the
-entry points take `'U'` or `'N'` (`diag_flag`).
-"""
-abstract type Diag end
-struct UnitDiag <: Diag end
-struct NonUnitDiag <: Diag end
-
-"""
-    diag_flag(c::AbstractChar) -> Diag
-
-`UnitDiag()` for `'U'` and `NonUnitDiag()` for `'N'`; lowercase letters are
-accepted. Any other character raises an `ArgumentError`.
+`true` for `'U'`, a unit diagonal that is not read, and `false` for `'N'`;
+lowercase letters are accepted. Any other character raises an
+`ArgumentError`.
 """
 function diag_flag(c::AbstractChar)
-    (c == 'U' || c == 'u') && return UnitDiag()
-    (c == 'N' || c == 'n') && return NonUnitDiag()
+    (c == 'U' || c == 'u') && return true
+    (c == 'N' || c == 'n') && return false
     throw_diag_flag(c)
 end
 
 @noinline throw_diag_flag(c::AbstractChar) =
     throw(ArgumentError("diagonal flag must be 'U' or 'N', got $(repr(c))"))
 
-# Whether op(A) is lower triangular, for the stored triangle `uplo` of A.
-@inline op_lower(::Lower, ::NoTrans) = true
-@inline op_lower(::Upper, ::NoTrans) = false
-@inline op_lower(::Lower, ::Union{Trans,ConjTrans}) = false
-@inline op_lower(::Upper, ::Union{Trans,ConjTrans}) = true
+# Whether op(A) is lower triangular, for A upper triangular or not.
+@inline op_lower(upper::Bool, ::NoTrans) = !upper
+@inline op_lower(upper::Bool, ::Union{Trans,ConjTrans}) = upper

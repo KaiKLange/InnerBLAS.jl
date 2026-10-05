@@ -605,9 +605,9 @@ and the time of a call with empty operands beside the latency threshold.
 Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 `gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9,
-`syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11), the
-reference `trsm!` (section 3.12), tests and the measurement harness are
-present. The level 2 triangular, symmetric
+`syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11),
+`trsm!` with its reference kernel and unpacked tiles (section 3.12), tests and
+the measurement harness are present. The level 2 triangular, symmetric
 and Hermitian operations described below are proposed. The dot form,
 default block sizes and the tuning interface of matrix multiplication are
 proposed in sections 3.7--3.10. Their numerical and performance criteria
@@ -1669,26 +1669,43 @@ complex type, `k` the order of `A`, and the solution against
 `LinearAlgebra.BLAS` through `|op(A)⁻¹|` and both residual bounds, on
 diagonally dominant matrices whose other triangle and unit diagonal hold NaN.
 
-Proposed driver: the register tiles of `gemm!` with accumulators loaded from
-`B` (scaled by `α` at the first load) and products subtracted, which is the
-update of the contract, and a diagonal step per tile:
+Unpacked driver (`src/level3/trsm/tile.jl`, `src/level3/trsm/unpacked.jl`):
+the register tiles of `gemm!` with accumulators loaded from `B` and multiplied
+by `α`, products subtracted with the vector operand negated (`fma(-a, b, s)`,
+one `vfnmadd` on x86), which is the update of the contract, and then a solve
+of the unknowns of the tile:
 
 - side 'L': a tile of `R W` rows and `NR` columns of `B` subtracts the terms
-  of all solved rows, as a tile of `gemm!` with the solved rows of `X` as
-  the broadcast operand, and then solves its own rows lane by lane: the lane
-  of row `p` is divided by `op(A)[p, p]`, broadcast, and subtracted from the
-  later lanes with the column `p` of `op(A)` under a mask. Row blocks run in
-  the order of the substitution, column groups independently.
-- side 'R': the same with the roles of rows and columns exchanged; the
-  division of a column of the tile is one vector division.
+  of all solved rows, with the solved rows of `X` as the broadcast operand,
+  and then solves its own rows lane by lane: the lane of row `g` is divided by
+  `op(A)[g, g]`, stored, broadcast, and subtracted from the later lanes with
+  column `g` of the diagonal block under a mask. Row blocks run in the order
+  of the substitution, column groups independently.
+- side 'R': a tile of rows of `B` subtracts the terms of all solved columns,
+  with the solved columns of `X` as the vector operand, and then solves its
+  columns in order, each by one vector division per vector; a complex
+  division by a broadcast element takes the branch of Smith's algorithm once
+  for all lanes.
 - an upper triangular `op(A)` for 'L', or a lower one for 'R', runs backward:
-  panels whose index decreases.
+  panels from the last row or column with negative strides
+  (`StridedPanel`).
 - `op(A)` transposed for 'L' reads `A` by rows, one element at a time, as
-  `transpose(A)*B` in the unpacked `gemm!`; the packed driver of `gemm!`
-  covers it, as for large `B`.
+  `transpose(A)*B` in the unpacked `gemm!`.
+- the side, the direction, the diagonal and the rows of a tile are run-time
+  values, and the solve of side 'L' is a loop over the rows. With all of
+  them as types and the solve unrolled, the package image grew from 56 MB to
+  105 MB; as values, it grows by 7 MB, most of it the compiler's debug
+  information for the inlined helpers of the tiles.
 
-The tests then compare every algorithm bitwise with `Reference`, including
-operands with Inf and NaN.
+The tests compare every algorithm bitwise with `Reference` for every order up
+to three blocks of the tiles, and with Inf and NaN in `A` and `B`, except
+for the sign and payload of NaNs.
+
+Proposed: a packed driver for large `B`, which solves a diagonal block of
+`kc` rows or columns with the unpacked tiles and subtracts it from the rest
+of `B` with the packed tiles of `gemm!`, starting from `B`; a block of terms
+subtracted one at a time keeps the order of every element, so the bits stay
+those of `Reference`. It also covers `op(A)` transposed on the left.
 
 ## 4. After `gemm`
 
@@ -1708,8 +1725,8 @@ extensions:
    measurements. Packing fused with the first microkernel pass (Xu et al.
    2023) is a separate experiment.
 4. **Other level 3 kernels and factorizations.** `syrk!` and `herk!` are
-   present (section 3.11), and `trsm!` with its reference kernel (section
-   3.12), whose driver on the tiles of `gemm!` is proposed there. Cholesky, LU with partial pivoting and QR
+   present (section 3.11), and `trsm!` on the unpacked tiles of `gemm!`
+   (section 3.12), whose packed driver is proposed there. Cholesky, LU with partial pivoting and QR
    follow with their own reference implementations, tests and benchmark
    suites. Each uses caller-owned workspace and the completed level 3 kernels.
 

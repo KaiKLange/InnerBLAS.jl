@@ -21,7 +21,9 @@
              "IB.gemm!('T', 'C', a, A, A, a, C)", "IB.gemm!('C', 'N', b, A, A, b, C)",
              "IB.gemm!(a, At, A, a, C)", "IB.gemm!(b, A, At, b, C)",
              "IB.gemm!(a, Ah, Ah, a, C)", "IB.gemm!('N', 'N', a, P, P, a, Q, ws)",
-             "IB.gemm!('T', 'C', b, P, P, a, Q, ws)", "IB.gemm!('C', 'C', a, P, P, b, Q, ws)"]
+             "IB.gemm!('T', 'C', b, P, P, a, Q, ws)", "IB.gemm!('C', 'C', a, P, P, b, Q, ws)",
+             "IB.trsm!('L', 'L', 'N', 'N', a, A, C)", "IB.trsm!('R', 'U', 'C', 'U', b, A, C)",
+             "IB.trsm!('L', 'U', 'T', 'N', b, A, C)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")

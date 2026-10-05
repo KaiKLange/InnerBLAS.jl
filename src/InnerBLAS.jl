@@ -103,6 +103,8 @@ include("level3/gemm/bysize.jl")
 include("tuning.jl")
 include("level3/syrk/unpacked.jl")
 include("level3/syrk/packed.jl")
+include("level3/trsm/tile.jl")
+include("level3/trsm/unpacked.jl")
 
 include("precompile.jl")
 

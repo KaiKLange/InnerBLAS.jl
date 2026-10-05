@@ -154,7 +154,8 @@ a quarter of the speed of `A*B`. Other layouts run the loops of the
 reference kernel. For a complex type `W` counts complex elements: the tile
 holds vectors of `W` real parts and of `W` imaginary parts. The parameter
 limits are those of `RegisterTile`; other parameters raise an
-`ArgumentError`. Other kernels do not accept it.
+`ArgumentError`. `syrk!`, `herk!` and `trsm!` run the same tiles; other
+kernels do not accept it.
 """
 struct Unpacked{W,R,NR,KU} <: Algorithm
     function Unpacked{W,R,NR,KU}() where {W,R,NR,KU}
@@ -187,7 +188,7 @@ columns runs the loops of the reference kernel on the same blocks.
 `mc`, `kc` and `nc` must be positive `Int`s; the tile parameters are those of
 `RegisterTile`. Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
-Other kernels do not accept it.
+`syrk!` and `herk!` accept it as well; other kernels do not.
 """
 struct Packed{W,R,NR,KU} <: Algorithm
     mc::Int
@@ -248,7 +249,8 @@ the presence of a workspace change only the speed; for `k <= packed.kc`
 they are the bits of `Reference` itself. `gemm_workspace_size` is the size
 of `packed`'s workspace for a product that takes it with some pair of flags,
 and 0 otherwise. The tiles and block sizes are those of `unpacked` and
-`packed`. Other kernels do not accept it.
+`packed`. `syrk!` and `herk!` accept it, and `trsm!`, which runs its
+`unpacked` algorithm; other kernels do not accept it.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
