@@ -14,8 +14,9 @@
 # batch of calls on every caller, and passes a barrier again, so the batches
 # of the callers overlap. Writes CSV lines: op, type, vector bytes, callers,
 # variant, round, the mean and the largest time per call over the callers
-# (ns), and the batch size. Results are checked against the library before
-# timing, and allocations are probed on one caller.
+# (ns), the elapsed span from the first caller's start to the last caller's
+# finish per call, and the batch size. Results are checked against the library
+# before timing, and Julia allocations are probed on one caller.
 #
 # Usage, from the repository root, on the M1:
 #   VECLIB_MAXIMUM_THREADS=1 julia --startup-file=no --project=bench -t4 \
@@ -62,21 +63,28 @@ function caller_case(op, ::Type{T}, bytes, seed) where {T}
     return (; reset, calls)
 end
 
-@noinline function batch_ns(f::F, reps::Int) where {F}
+@noinline function batch_span(f::F, reps::Int) where {F}
     t0 = time_ns()
     for _ in 1:reps
         Base.donotdelete(f())
     end
-    return (time_ns() - t0) / reps
+    return t0, time_ns()
+end
+
+function batch_ns(f, reps::Int)
+    t0, t1 = batch_span(f, reps)
+    return (t1 - t0) / reps
 end
 
 function measure(op, ::Type{T}, bytes, callers) where {T}
     names = (:innerblas, :library)
     probe = caller_case(op, T, bytes, 1)
     allocated = map(f -> (probe.reset(); f(); probe.reset(); @allocated f()), probe.calls)
-    pilot = maximum(f -> (probe.reset(); batch_ns(f, 4)), probe.calls)
+    pilot = minimum(f -> (probe.reset(); batch_ns(f, 4)), probe.calls)
     reps = clamp(ceil(Int, BATCH_NS / max(pilot, 50)), 1, 100_000)
     times = zeros(ROUNDS, length(names), callers)
+    starts = zeros(UInt64, ROUNDS, length(names), callers)
+    ends = zeros(UInt64, ROUNDS, length(names), callers)
     bar = SpinBarrier(callers)
     GC.gc()
     was_enabled = GC.enable(false)
@@ -88,7 +96,10 @@ function measure(op, ::Type{T}, bytes, callers) where {T}
                 for r in 1:ROUNDS, k in (isodd(r) ? (1, 2) : (2, 1))
                     c.reset()
                     wait_barrier(bar)
-                    times[r, k, w] = batch_ns(c.calls[names[k]], reps)
+                    t0, t1 = batch_span(c.calls[names[k]], reps)
+                    starts[r, k, w] = t0
+                    ends[r, k, w] = t1
+                    times[r, k, w] = (t1 - t0) / reps
                     wait_barrier(bar)
                 end
             catch
@@ -101,9 +112,10 @@ function measure(op, ::Type{T}, bytes, callers) where {T}
     end
     for r in 1:ROUNDS, (k, name) in enumerate(names)
         ts = times[r, k, :]
-        @printf("%s,%s,%d,%d,%s,%d,%.3f,%.3f,%d,%d\n", op, string(T), bytes, callers,
+        span = (maximum(@view ends[r, k, :]) - minimum(@view starts[r, k, :])) / reps
+        @printf("%s,%s,%d,%d,%s,%d,%.3f,%.3f,%.3f,%d,%d\n", op, string(T), bytes, callers,
                 name == :library ? LIBRARY : "innerblas", r, sum(ts) / callers,
-                maximum(ts), reps, allocated[name])
+                maximum(ts), span, reps, allocated[name])
     end
     flush(stdout)
 end
@@ -117,7 +129,7 @@ function concurrent_main()
             " cpu=", Sys.CPU_NAME, " julia=", VERSION, " threads=", Threads.nthreads(),
             " library=", LIBRARY, " blas_threads=", BLAS.get_num_threads(),
             " veclib_maximum_threads=", get(ENV, "VECLIB_MAXIMUM_THREADS", ""))
-    println("op,type,vector_bytes,callers,variant,round,mean_ns,max_ns,reps,allocated_bytes")
+    println("op,type,vector_bytes,callers,variant,round,mean_ns,max_ns,wall_ns,reps,allocated_bytes")
     for op in ("dot", "axpy"), T in (Float32, Float64), bytes in SIZES, c in CALLERS
         println(stderr, "$op $T $bytes bytes, $c callers")
         measure(op, T, bytes, c)

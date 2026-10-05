@@ -3,14 +3,15 @@
 `concurrent.jl` measures whether Accelerate's lead over InnerBLAS for
 in-cache Float32 `dot` and real `axpy!` on an M1
 (`doc/measurements/m1_dot_axpy_20261004`) holds when 2 and 4 threads call at
-once, as the threaded callers of InnerBLAS do. If the lead comes from a unit
-that the cores of a cluster share, it would shrink as callers are added.
+once. Shared compute units, caches, memory bandwidth, and macOS scheduling
+can all change the ratio.
 
 Each caller has its own vectors on its own Julia thread. In every round each
 variant restores its output, passes a barrier, and times a batch of calls on
-every caller at once. `summarize.py` reports the median time per call, the
-useful-byte rate per caller and for all callers, InnerBLAS time over
-Accelerate time, and each variant's time relative to one caller.
+every caller at once. `summarize.py` reports the median mean worker time and
+the median wall span from the first worker's start to the last one's finish.
+It uses the wall span for aggregate useful-byte throughput and checks that
+each input has every expected round and no reported Julia allocation.
 
 Run from the repository root on the M1, twice, then summarize both runs:
 
@@ -27,4 +28,6 @@ efficiency core; the report of a run should state the power mode and whether
 other work was running. On another system the script compares with OpenBLAS
 through `LinearAlgebra.BLAS`, which checks the script but not the question.
 
-Status: no M1 run yet.
+The [M1 report](REPORT.md) records two four-thread runs, a separate one-thread
+check, the power state, and the limits of the comparison. Raw results and the
+combined summary are beside this script.
