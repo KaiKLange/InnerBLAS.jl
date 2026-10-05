@@ -63,6 +63,20 @@ function caller_case(op, ::Type{T}, bytes, seed) where {T}
     return (; reset, calls)
 end
 
+# On macOS, the scheduling class of the calling thread: user-interactive, the
+# highest, which the scheduler keeps on the performance cores where it can. A
+# single caller in a four-thread process ran about 1.6 times as slow as in a
+# one-thread process without it (REPORT.md), as on an efficiency core. Each
+# caller sets it on its own thread; elsewhere it does nothing.
+const QOS_CLASS_USER_INTERACTIVE = 0x21
+function set_qos()
+    Sys.isapple() || return nothing
+    status = ccall(:pthread_set_qos_class_self_np, Cint, (Cuint, Cint),
+                   QOS_CLASS_USER_INTERACTIVE, 0)
+    status == 0 || error("pthread_set_qos_class_self_np failed with $status")
+    return nothing
+end
+
 @noinline function batch_span(f::F, reps::Int) where {F}
     t0 = time_ns()
     for _ in 1:reps
@@ -91,6 +105,7 @@ function measure(op, ::Type{T}, bytes, callers) where {T}
     try
         Threads.@threads :static for w in 1:callers
             try
+                set_qos()
                 c = caller_case(op, T, bytes, 100 + w)
                 foreach(f -> (c.reset(); batch_ns(f, 2)), c.calls)
                 for r in 1:ROUNDS, k in (isodd(r) ? (1, 2) : (2, 1))
@@ -127,7 +142,8 @@ function concurrent_main()
         error("Start Julia with -t $(maximum(CALLERS))")
     println("# time_utc=", now(UTC), " commit=", strip(read(`git rev-parse HEAD`, String)),
             " cpu=", Sys.CPU_NAME, " julia=", VERSION, " threads=", Threads.nthreads(),
-            " library=", LIBRARY, " blas_threads=", BLAS.get_num_threads(),
+            " library=", LIBRARY, " qos=", Sys.isapple() ? "user_interactive" : "none",
+            " blas_threads=", BLAS.get_num_threads(),
             " veclib_maximum_threads=", get(ENV, "VECLIB_MAXIMUM_THREADS", ""))
     println("op,type,vector_bytes,callers,variant,round,mean_ns,max_ns,wall_ns,reps,allocated_bytes")
     for op in ("dot", "axpy"), T in (Float32, Float64), bytes in SIZES, c in CALLERS

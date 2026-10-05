@@ -56,7 +56,13 @@ allocations. [Power readings](power_start.txt) at the start and
 [end](power_end.txt) show AC power; [power settings](power_settings.txt) show
 `lowpowermode 0`.
 
-From the repository root, reproduce the recorded four-thread comparison:
+These runs predate the scheduling class that the script now sets on each
+caller's thread (README.md). With it, the single-caller times in the
+four-thread process can be compared with the one-thread check; the paired
+ratios above do not depend on it.
+
+From the repository root, reproduce the recorded four-thread comparison
+with the script of `0a51fbc`:
 
 ```sh
 VECLIB_MAXIMUM_THREADS=1 julia --startup-file=no --project=bench -t4 \
