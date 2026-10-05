@@ -1737,7 +1737,11 @@ the left for a real type from an order of 16 (`trsm_packs`), and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
 for the copies. Without a workspace it runs the unpacked tiles, with the same
 bits. The precompile workload holds the packed driver: the package image
-grew from 63.6 MB to 66.3 MB.
+grew from 63.6 MB to 66.7 MB. Measured on the Skylake-AVX512 machine
+(`doc/measurements/trsm_packed_skylake-avx512_20261005`), with a workspace
+InnerBLAS takes 1.8 to 2.9 times MKL's time in Float64 from 512 on, where the
+unpacked tiles took 3.5 to 15.8, and 2.5 to 3.5 in ComplexF64, where they
+took 3.2 to 18.4; `gemm!`'s default tile accounts for most of it.
 
 ## 4. After `gemm`
 
