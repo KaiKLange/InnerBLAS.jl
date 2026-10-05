@@ -1701,6 +1701,19 @@ The tests compare every algorithm bitwise with `Reference` for every order up
 to three blocks of the tiles, and with Inf and NaN in `A` and `B`, except
 for the sign and payload of NaNs.
 
+Measured on the Skylake-AVX512 machine, one thread
+(`doc/measurements/trsm_unpacked_skylake-avx512_20261005`): InnerBLAS takes
+0.3 to 0.8 of the time of OpenBLAS below 512 in Float64, but MKL is two to
+five times as fast as OpenBLAS there, and InnerBLAS takes 1.5 to 3.9 times
+MKL's time from 16 to 256 in Float64 and 1.8 to 3.7 in ComplexF64, faster
+only at 8 (and 16 for real types on the right side). The gap is that of the
+budget tile of `gemm!`, plus the solves of the tiles. From 512 on it is
+3.1 to 6.4 times in Float64 and 3.1 to 10.6 in ComplexF64: the tiles read their
+panels from beyond L2, with cache-set conflicts for power-of-two leading
+dimensions. `bench/budget.jl` measured the package image at 56.3 MB without
+the tiles and 63.6 MB with them, both sides, triangles, flags and diagonals
+precompiled for the four element types.
+
 Proposed: a packed driver for large `B`, which solves a diagonal block of
 `kc` rows or columns with the unpacked tiles and subtracts it from the rest
 of `B` with the packed tiles of `gemm!`, starting from `B`; a block of terms
