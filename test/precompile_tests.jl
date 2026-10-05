@@ -23,7 +23,9 @@
              "IB.gemm!(a, Ah, Ah, a, C)", "IB.gemm!('N', 'N', a, P, P, a, Q, ws)",
              "IB.gemm!('T', 'C', b, P, P, a, Q, ws)", "IB.gemm!('C', 'C', a, P, P, b, Q, ws)",
              "IB.trsm!('L', 'L', 'N', 'N', a, A, C)", "IB.trsm!('R', 'U', 'C', 'U', b, A, C)",
-             "IB.trsm!('L', 'U', 'T', 'N', b, A, C)"]
+             "IB.trsm!('L', 'U', 'T', 'N', b, A, C)",
+             "IB.trsm!('L', 'L', 'T', 'N', a, P, Q, wst)",
+             "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")
@@ -33,7 +35,9 @@
               "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = one(real($T))",
               "b = one($T); At = transpose(A); Ah = adjoint(A); C = ones($T, 8, 8)",
               "P = ones($T, 64, 64); Q = ones($T, 64, 64)",
-              "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))")
+              "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
+              "pk = IB.default_algorithm(IB.trsm!, P, Q).packed",
+              "wst = zeros(UInt8, IB.trsm_workspace_size($T, 'L', 64, 64, pk))")
         for call in calls
             push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
                   "$call",

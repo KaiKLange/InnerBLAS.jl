@@ -605,8 +605,8 @@ Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 `gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9,
 `syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11),
-`trsm!` with its reference kernel and unpacked tiles (section 3.12), tests and
-the measurement harness are present. The level 2 triangular, symmetric
+`trsm!` with its reference kernel, unpacked tiles and packed driver (section
+3.12), tests and the measurement harness are present. The level 2 triangular, symmetric
 and Hermitian operations described below are proposed. The dot form,
 default block sizes and the tuning interface of matrix multiplication are
 proposed in sections 3.7--3.10. Their numerical and performance criteria
@@ -1713,11 +1713,31 @@ dimensions. `bench/budget.jl` measured the package image at 56.3 MB without
 the tiles and 63.6 MB with them, both sides, triangles, flags and diagonals
 precompiled for the four element types.
 
-Proposed: a packed driver for large `B`, which solves a diagonal block of
-`kc` rows or columns with the unpacked tiles and subtracts it from the rest
-of `B` with the packed tiles of `gemm!`, starting from `B`; a block of terms
-subtracted one at a time keeps the order of every element, so the bits stay
-those of `Reference`. It also covers `op(A)` transposed on the left.
+Packed driver (`src/level3/trsm/packed.jl`), `Packed{W,R,NR,KU}(mc, kc, nc)`
+with a workspace of `trsm_workspace_size(T, side, m, n, alg)` bytes: the
+blocks of `kc` rows (side 'L') or columns (side 'R') of `B` in the order of
+the substitution. Each block is solved with the unpacked tiles and then
+subtracted from the later rows or columns of `B` by update tiles
+(`trsm_tile_update!`): the tiles of `gemm!` on micro-panels packed by
+`pack_a!` and `pack_b!`, with accumulators loaded from `B`, products
+subtracted and the sums stored. A block of terms subtracted one at a time
+from `B` keeps the order of every element, so the bits are those of
+`Reference` for every `mc`, `kc`, `nc` and tile. `α` multiplies each element
+at its first read, by the solve or the update of the first block. A backward
+substitution packs through views with decreasing ranges. The diagonal blocks
+are solved on copies with a leading dimension that is not a power of two:
+side 'L' copies the triangle of `op(A)`, conjugated and transposed, so that
+the tiles read it as vectors for every flag; side 'R' copies the block of
+`B` and copies it back. Solved in place, the diagonal blocks of a 2048 × 2048
+Float64 problem took twice as long, from cache-set conflicts.
+
+`BySize` with a workspace takes the packed driver for an order of `A` above
+its `kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on
+the left for a real type from an order of 16 (`trsm_packs`), and the
+unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
+for the copies. Without a workspace it runs the unpacked tiles, with the same
+bits. The precompile workload holds the packed driver: the package image
+grew from 63.6 MB to 66.3 MB.
 
 ## 4. After `gemm`
 
@@ -1737,8 +1757,8 @@ extensions:
    measurements. Packing fused with the first microkernel pass (Xu et al.
    2023) is a separate experiment.
 4. **Other level 3 kernels and factorizations.** `syrk!` and `herk!` are
-   present (section 3.11), and `trsm!` on the unpacked tiles of `gemm!`
-   (section 3.12), whose packed driver is proposed there. Cholesky, LU with partial pivoting and QR
+   present (section 3.11), and `trsm!` on the tiles and packed operands of
+   `gemm!` (section 3.12). Cholesky, LU with partial pivoting and QR
    follow with their own reference implementations, tests and benchmark
    suites. Each uses caller-owned workspace and the completed level 3 kernels.
 

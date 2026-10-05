@@ -29,7 +29,7 @@
 # whose divisions do not underflow.
 
 function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::Number,
-                      A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int)
+                      A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int, ws=nothing)
     T = compute_type(A, B)
     R = real(T)
     forward, unit = flags.forward, flags.unit

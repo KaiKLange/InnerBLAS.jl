@@ -17,13 +17,10 @@
 # reads its panels from the last row or column, with negative strides. Other
 # layouts run the loops of the reference kernel, with the same bits.
 
-trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag, α::Number,
-             A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int) =
-    trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
-
 @noinline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
-                                B::AbstractMatrix, m::Int, n::Int) where {W,R,NR,KU,T}
+                                B::AbstractMatrix, m::Int, n::Int,
+                                ws=nothing) where {W,R,NR,KU,T}
     check_vectorized(:trsm!, A, B)
     check_vectorized_length(:trsm!, m)
     check_vectorized_length(:trsm!, n)
@@ -150,7 +147,7 @@ end
 default_algorithm(::typeof(trsm!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 
-rounding_depth(f::typeof(trsm!), ::Union{Unpacked,BySize}, ::Type{T},
+rounding_depth(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize}, ::Type{T},
                k::Integer) where {T<:Number} = rounding_depth(f, Reference(), T, k)
-underflow_weight(f::typeof(trsm!), ::Union{Unpacked,BySize}, ::Type{T}, α::Number,
+underflow_weight(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize}, ::Type{T}, α::Number,
                  k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, α, k)

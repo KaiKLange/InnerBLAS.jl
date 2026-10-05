@@ -1,5 +1,5 @@
 """
-    InnerBLAS.trsm!(side, uplo, transA, diag, α, A, B[, alg]) -> B
+    InnerBLAS.trsm!(side, uplo, transA, diag, α, A, B[, ws][, alg]) -> B
 
 Overwrite `B` with the solution `X` of `op(A)*X = α*B` (`side = 'L'`) or
 `X*op(A) = α*B` (`side = 'R'`), where `A` is triangular.
@@ -43,23 +43,68 @@ whose components are not floating-point numbers, for a complex `α` with a
 nonzero imaginary part when `T` is real, and for a `B` that cannot hold
 values of `T`. `alg` defaults to [`default_algorithm(trsm!, A, B)`](@ref
 default_algorithm): for arrays of one BLAS element type the [`BySize`](@ref)
-of `gemm!`, which runs its [`Unpacked`](@ref) tile; [`Reference`](@ref)
-otherwise.
+of `gemm!`, which runs its [`Packed`](@ref) algorithm with a workspace `ws`
+of [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its
+`kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on the
+left for a real type from an order of 16, and its [`Unpacked`](@ref) tile
+otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an `ArgumentError` before `B` is
+written.
 
-`Unpacked{W,R,NR,KU}` solves tiles of `R W` rows and `NR` columns of `B`,
-each of which subtracts the terms of the unknowns solved before it with the
-register tile of `gemm!` and then solves its own unknowns, with the bits of
-`Reference` for every tile, except for the sign and payload of NaN results.
-Arrays with unit-stride columns take the tiles; with `op(A)` transposed on
-the left, a tile reads the rows of `A` one element at a time. Other layouts
-run the loops of `Reference`.
+Every algorithm gives the bits of `Reference`, except for the sign and
+payload of NaN results: each subtracts the terms of every element one at a
+time in the order of the substitution. `Unpacked{W,R,NR,KU}` solves tiles of
+`R W` rows and `NR` columns of `B`, each of which subtracts the terms of the
+unknowns solved before it with the register tile of `gemm!` and then solves
+its own unknowns; with `op(A)` transposed on the left, a tile reads the rows
+of `A` one element at a time. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
+a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
+`B` with these tiles, and subtracts each solved block from the rest of `B`
+with the tiles of `gemm!` on operands copied into micro-panels, blocks of
+`mc` rows and `nc` columns. Arrays without unit-stride columns run the loops
+of `Reference`.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
                alg::Algorithm=default_algorithm(trsm!, A, B))
     upper = uplo_flag(uplo) isa Upper
     return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
-                         α, A, B, alg)
+                         α, A, B, nothing, alg)
+end
+function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+               diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm=default_algorithm(trsm!, A, B))
+    upper = uplo_flag(uplo) isa Upper
+    return trsm_checked!(side_flag(side), upper, op_flag(transA, eltype(A)), diag_flag(diag),
+                         α, A, B, ws, alg)
+end
+
+"""
+    trsm_workspace_size(T, side, m, n[, alg]) -> Int
+
+The number of bytes of workspace that `trsm!` with the algorithm `alg` needs
+for `B` of size `m × n` in the compute type `T`, with `A` of order `m` for
+`side = 'L'` and `n` for `side = 'R'`: for [`Packed`](@ref), that of
+`gemm!` for an `m × n` product with inner dimension the order of `A`,
+[`gemm_workspace_size`](@ref)`(T, m, n, k, alg)`, and a copy of the diagonal
+block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at most
+`(kc + 16) kc` elements, at a 64-byte boundary; for [`BySize`](@ref), that
+of its packed algorithm when it may take it (`trsm_packs`), and 0 otherwise;
+0 for other algorithms. `alg` defaults to the default algorithm
+for arrays of element type `T`. Negative dimensions or an invalid side raise
+an `ArgumentError`.
+"""
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Algorithm=default_gemm(T)) where {T}
+    k = side_flag(side) ? m : n
+    (m >= 0 && n >= 0) || throw_gemm_workspace_dims(m, n, k)
+    alg isa BySize &&
+        return trsm_packs(alg, side_flag(side), true, T, m, n) ?
+               trsm_workspace_size(T, side, m, n, alg.packed) : 0
+    alg isa Packed || return 0
+    total = Int128(gemm_workspace_size(T, m, n, k, alg)) +
+            Int128(trsm_diagonal_length(alg, side_flag(side), m, n)) * sizeof(T) + 63
+    total <= typemax(Int) || throw_gemm_workspace_dims(m, n, k)
+    return Int(total)
 end
 
 """
@@ -80,7 +125,8 @@ struct TrsmFlags
 end
 
 function trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
-                       A::AbstractMatrix, B::AbstractMatrix, alg::Algorithm)
+                       A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
+                       alg::Algorithm)
     check_arrays(:trsm!, A, B)
     m, n = size(B)
     k = left ? m : n
@@ -90,15 +136,21 @@ function trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Numb
     real(T) <: AbstractFloat || throw_trsm_type(T)
     check_result_type(:trsm!, T, B, :B)
     αT = convert_scalar(:trsm!, :α, T, α)
+    alg isa Packed && ws === nothing && throw_trsm_workspace(alg)
+    ws === nothing ||
+        check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
     if iszero(αT)
         scale_columns!(alg, B, αT, m, n)
         return B
     end
     flags = TrsmFlags(left, op_lower(upper, fa) == left, unit)
-    trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n)
+    trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n, ws)
     return B
 end
+
+@noinline throw_trsm_workspace(alg::Algorithm) =
+    throw(ArgumentError("trsm!: $alg needs a workspace of trsm_workspace_size bytes"))
 
 @noinline throw_trsm_dims(left::Bool, sa, sb) =
     throw(DimensionMismatch("trsm!: A has size $(sa[1]) × $(sa[2]), B has size " *
@@ -111,17 +163,18 @@ end
 
 # The algorithms of `trsm!`.
 check_trsm_algorithm(::Reference, arrays::AbstractArray...) = nothing
-check_trsm_algorithm(::Union{Unpacked,BySize}, arrays::AbstractArray...) =
+check_trsm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:trsm!, arrays...)
 check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:trsm!, alg)
 
 """
-    trsm_kernel!(alg, layout, flags::TrsmFlags, fa, α, A, B, m, n)
+    trsm_kernel!(alg, layout, flags::TrsmFlags, fa, α, A, B, m, n, ws)
 
 Overwrite nonempty `B` of size `m × n` with the solution of
 `op(A)*X = α*B` (`flags.left`) or `X*op(A) = α*B` for the triangle of `A`
 that `flags.forward` and `fa` give, with nonzero `α` converted to the
-compute type. Methods are defined per algorithm.
+compute type. `ws` is a checked workspace of `trsm_workspace_size` bytes or
+`nothing`. Methods are defined per algorithm.
 """
 function trsm_kernel! end

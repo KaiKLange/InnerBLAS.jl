@@ -106,6 +106,53 @@ the broadcast operand.
     return nothing
 end
 
+"""
+    trsm_tile_update!(tile::RegisterTile{W,R,NR,KU}, k, α, a, b, c, rows)
+
+Overwrite the tile of `R W` rows and `NR` columns of `B` at `c` with `α`
+times its elements minus the products of column `p` of the packed
+micro-panel `a` and row `p` of the packed micro-panel `b` for
+`p = 1, ..., k`, each subtracted by `fma` in the order of `p` as in
+`trsm_tile_left!`, and then stored as they are: the update of the packed
+driver of `trsm!`, which continues the substitution of every element where
+the solves of earlier blocks left it. Only the first `rows <= R W` rows
+exist. The operands are packed with their conjugations, so the products have
+the plain form.
+"""
+@noinline function trsm_tile_update!(::RegisterTile{W,R,NR,KU}, k::Int, α,
+                                     a::Union{ColumnPanel{T},SplitPanel},
+                                     b::StridedPanel{T}, c::ColumnPanel{T},
+                                     rows::Int) where {W,R,NR,KU,T}
+    accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), TileProduct{false,false,false}(),
+                         k, α, a, b, c, rows)
+    trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
+    return nothing
+end
+
+# Store the accumulators of a tile, the first `rows` rows of each column.
+@inline function trsm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, c::ColumnPanel{T},
+                                  accs::Tuple, rows::Int) where {W,R,NR,T<:Real}
+    ntuple(Val(NR)) do q
+        @inline
+        ntuple(@inline(r -> trsm_store!(Vec{W,T}, c, (r - 1) * W + 1, q, accs[q][r],
+                                        vector_rows(rows, r, W))), Val(R))
+        return nothing
+    end
+    return nothing
+end
+@inline function trsm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, c::ColumnPanel{Complex{F}},
+                                  accs::Tuple, rows::Int) where {W,R,NR,F}
+    res, ims = accs
+    ntuple(Val(NR)) do q
+        @inline
+        ntuple(@inline(r -> trsm_store!(Vec{W,F}, c, (r - 1) * W + 1, q,
+                                        (res[q][r], ims[q][r]), vector_rows(rows, r, W))),
+               Val(R))
+        return nothing
+    end
+    return nothing
+end
+
 # The accumulators after the start and the k steps: with every row of the
 # tile, by whole vectors, or with the first `rows`, by masks.
 @inline function trsm_tile_sum(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
@@ -140,7 +187,8 @@ end
                                  unsafe_load(pointer(a, i + l - 1, p)) : zero(T)), Val(W)))
 
 # The parts of W complex elements of column p from row i, as `trsm_column`.
-@inline trsm_parts(::Type{V}, a::ColumnPanel, i::Int, p::Int, rows) where {V<:Vec} =
+@inline trsm_parts(::Type{V}, a::Union{ColumnPanel,SplitPanel}, i::Int, p::Int,
+                    rows) where {V<:Vec} =
     panel_parts(V, a, i, p, rows)
 @inline function trsm_parts(::Type{Vec{W,F}}, a::StridedPanel{Complex{F}}, i::Int, p::Int,
                             rows::Union{Nothing,Int}) where {W,F}
@@ -226,7 +274,8 @@ end
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline function trsm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
-                                accs::Tuple, a::TrsmPanel{Complex{F}}, b, p::Int,
+                                accs::Tuple,
+                                a::Union{TrsmPanel{Complex{F}},SplitPanel{F}}, b, p::Int,
                                 rows) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs

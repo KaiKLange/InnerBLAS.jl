@@ -33,8 +33,9 @@ when all arrays have the same element type among `Float32`, `Float64`,
 directly to the operands, for real and complex types, with the results of the
 reference kernel. `syrk!` and `herk!` apply the tiles and drivers of `gemm!`
 to one triangle of the output, with the bits of `gemm!` there. `trsm!`
-solves tiles of the output with the register tiles of `gemm!`, with the bits
-of its reference kernel.
+solves tiles of the output with the register tiles of `gemm!`, and large
+problems in blocks with packed operands, with the bits of its reference
+kernel.
 
 The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
 against OpenBLAS, and on x86 against MKL, with one or several concurrent

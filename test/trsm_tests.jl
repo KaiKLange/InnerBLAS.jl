@@ -7,7 +7,8 @@
 @testsetup module TrsmCases
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
-export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, written_divide,
+export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, trsm_ws!, SMALL_PACKED,
+       written_divide,
        residual_ratio
 # A triangular A of order k for B of size m × n, with the other triangle, and
 # for a unit diagonal the diagonal, filled with NaN, which the kernel must not
@@ -42,11 +43,21 @@ function trsm_scalars(::Type{T}) where {T}
     T <: Complex && push!(s, T(0.6 - 1.2im))
     return s
 end
-# Small tiles, so that small sizes take several blocks of rows and groups of
-# columns, and the default.
+# Small tiles and blocks, so that small sizes take several blocks of rows and
+# groups of columns, several diagonal blocks and partial micro-panels, and
+# the default.
+const SMALL_PACKED = IB.Packed{4,2,3,1}(12, 9, 10)
 trsm_algorithms(::Type{T}) where {T} =
-    (IB.Reference(), IB.Unpacked{4,2,3,1}(), IB.Unpacked{2,1,5,2}(),
+    (IB.Reference(), IB.Unpacked{4,2,3,1}(), IB.Unpacked{2,1,5,2}(), SMALL_PACKED,
+     IB.Packed{2,1,5,2}(7, 5, 11),
+     IB.BySize(IB.Unpacked{4,2,3,1}(), SMALL_PACKED, IB.PackThreshold(0, 0, 0, 0),
+               IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0)),
      IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)))
+# A call with a workspace of the size the algorithm needs, filled with bytes
+# that are not zero, as an uninitialized one can hold.
+trsm_ws!(side, uplo, trans, diag, α, A, B, alg) =
+    IB.trsm!(side, uplo, trans, diag, α, A, B,
+             fill(0xff, IB.trsm_workspace_size(eltype(B), side, size(B)..., alg)), alg)
 # Smith's division as `divide` documents it.
 function written_divide(t::Complex, a::Complex)
     if abs(real(a)) >= abs(imag(a))
@@ -139,23 +150,39 @@ end
             A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
             α = rand(rng, trsm_scalars(T))
             X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
-            @test bits_equal(IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg), X)
+            @test bits_equal(trsm_ws!(side, uplo, trans, diag, α, A, copy(B), alg), X)
+            # Without a workspace, the same bits.
+            alg isa IB.Packed ||
+                @test bits_equal(IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg), X)
         end
+    end
+    # Orders over several diagonal blocks of the small packed algorithms, with
+    # B over several blocks of rows and columns.
+    for T in (Float64, ComplexF32), alg in trsm_algorithms(T)[4:6], side in ('L', 'R'),
+        uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
+        (k, other) in ((27, 23), (40, 5), (19, 41))
+
+        m, n = side == 'L' ? (k, other) : (other, k)
+        A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+        α = rand(rng, trsm_scalars(T))
+        X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
+        @test bits_equal(trsm_ws!(side, uplo, trans, diag, α, A, copy(B), alg), X)
     end
     # Inf and NaN in A and B: the bits of the reference kernel, except for the
     # sign and payload of NaNs.
     for T in (Float64, ComplexF32), side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'C')
         A, B = trsm_operands(rng, T, side, uplo, 'N', 9, 7)
-        alg = IB.default_algorithm(IB.trsm!, A, B)
-        for Bx in exceptional_copies(B)
-            X = IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(Bx), IB.Reference())
-            @test bits_equal(IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(Bx), alg), X;
-                             nan_bits=false)
-        end
-        for Ax in exceptional_copies(A)
-            X = IB.trsm!(side, uplo, trans, 'N', 1.0, Ax, copy(B), IB.Reference())
-            @test bits_equal(IB.trsm!(side, uplo, trans, 'N', 1.0, Ax, copy(B), alg), X;
-                             nan_bits=false)
+        for alg in (IB.default_algorithm(IB.trsm!, A, B), SMALL_PACKED)
+            for Bx in exceptional_copies(B)
+                X = IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(Bx), IB.Reference())
+                @test bits_equal(trsm_ws!(side, uplo, trans, 'N', 1.0, A, copy(Bx), alg), X;
+                                 nan_bits=false)
+            end
+            for Ax in exceptional_copies(A)
+                X = IB.trsm!(side, uplo, trans, 'N', 1.0, Ax, copy(B), IB.Reference())
+                @test bits_equal(trsm_ws!(side, uplo, trans, 'N', 1.0, Ax, copy(B), alg), X;
+                                 nan_bits=false)
+            end
         end
     end
 end
@@ -178,7 +205,7 @@ end
             m, n = side == 'L' ? (k, other) : (other, k)
             A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
             α = rand(rng, trsm_scalars(T))
-            X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg)
+            X = trsm_ws!(side, uplo, trans, diag, α, A, copy(B), alg)
             (m == 0 || n == 0) && continue
             # The residual α*B - op(A)*X in higher precision.
             M = op_triangle(to_reference, A, uplo, trans, diag)
@@ -258,8 +285,26 @@ end
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, [1 0; 0 1], [1 2; 3 4])
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, Real[1.0;;], zeros(1, 1))
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B, IB.Vectorized{8,2}())
-    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B,
-                                        IB.Packed{8,1,6,1}(16, 16, 16))
+    # Packed requires a workspace; a short one raises an error before B is
+    # written.
+    packed = IB.Packed{8,1,6,1}(16, 16, 16)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B, packed)
+    bytes = IB.trsm_workspace_size(Float64, 'L', 3, 2, packed)
+    @test bytes >= IB.gemm_workspace_size(Float64, 3, 2, 3, packed) > 0
+    Bw = fill(2.0, 3, 2)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, Bw,
+                                        zeros(UInt8, bytes - 1), packed)
+    @test Bw == fill(2.0, 3, 2)
+    @test_throws ArgumentError IB.trsm_workspace_size(Float64, 'X', 3, 2)
+    @test_throws ArgumentError IB.trsm_workspace_size(Float64, 'L', -1, 2)
+    # The default needs a workspace for large problems only.
+    @test IB.trsm_workspace_size(Float64, 'L', 8, 8) == 0
+    @test IB.trsm_workspace_size(Float64, 'L', 8, 8, IB.Unpacked{8,1,6,1}()) == 0
+    @test IB.trsm_workspace_size(Float64, 'R', 64, 300) > 0
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 300, 300) ==
+          IB.trsm_workspace_size(ComplexF64, 'L', 300, 300,
+                                 IB.default_algorithm(IB.trsm!, zeros(ComplexF64, 0, 0),
+                                                      zeros(ComplexF64, 0, 0)).packed)
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, Float32.(B),
                                         IB.Unpacked{8,1,6,1}())
 end
@@ -275,6 +320,10 @@ end
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
                                   IB.Unpacked{4,2,3,1}))
+        Ws = Vector{UInt8}
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M, Ws))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, Ws,
+                                  IB.Packed{8,1,6,1}))
     end
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 0) == 0
     @test IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7) == 8
