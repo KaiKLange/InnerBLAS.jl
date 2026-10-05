@@ -57,7 +57,8 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     op = Dict("dot" => :dotc, "dotc" => :dotc, "dotu" => :dotu, "axpy!" => :axpy!,
               "axpby!" => :axpby!, "scal!" => :scal!, "copy!" => :copy!, "swap!" => :swap!,
               "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
-              "rot!" => :rot!, "gemv!" => :gemv!, "ger!" => :ger!, "gerc!" => :gerc!)
+              "rot!" => :rot!, "gemv!" => :gemv!, "ger!" => :ger!, "gerc!" => :gerc!,
+              "gemm!" => :gemm!)
     name = row["kernel"]
     row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
                        string(innerblas_algorithm(op[name], T)) : ""
@@ -194,8 +195,11 @@ function main(args)
         push!(rows, row)
         status = haskey(row, "error") ? "  ERROR: $(row["error"])" :
                  failed ? "  FAILED" : ""
+        shape = c.kernel isa GemmKernel ?
+                "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
+                "m=$(c.m) n=$(c.n)"
         println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
-                rpad(row["eltype"], 11), rpad("m=$(c.m) n=$(c.n)", 20),
+                rpad(row["eltype"], 11), rpad(shape, 20),
                 rpad(string(round(1e9 * row["seconds_min"]; sigdigits=4), " ns"), 14),
                 rpad(row["class"], 10), "ratio ", round(row["error_ratio"]; sigdigits=3),
                 " ", row["check_flag"], status)

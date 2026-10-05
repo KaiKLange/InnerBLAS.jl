@@ -204,6 +204,27 @@ end
     ops = Harness.make_operands(r, rng)
     @test size(ops.A) == (3, 7) && Harness.reads_output(r)
     @test Harness.counts(r).bytes == (2 * 21 + 3 + 7) * 8 && Harness.counts(r).flops == 42
+    # A product: C is m × n, op(A) m × k; the workspace of the default packs a
+    # product of 64 rows and columns.
+    p = Harness.Case(Harness.GemmKernel('T', 'N', 5), Float64, 3, 7; alpha=0.7, beta=0.5)
+    ops = Harness.make_operands(p, rng)
+    @test size(ops.A) == (5, 3) && size(ops.B) == (5, 7) && size(ops.y) == (3, 7)
+    @test Harness.kernel_name(p) == "gemm!" && Harness.reads_output(p)
+    @test Harness.counts(p).flops == 2 * 3 * 7 * 5
+    @test Harness.counts(p).bytes == (15 + 35 + 2 * 21) * 8
+    @test Harness.case_fields(p)["k"] == 5 && Harness.case_fields(p)["transA"] == "T"
+    big = Harness.Case(Harness.GemmKernel('N', 'N', 64), ComplexF32, 64, 64)
+    @test length(Harness.make_operands(big, rng).ws) ==
+          InnerBLAS.gemm_workspace_size(ComplexF32, 64, 64, 64) > 0
+    @test !Harness.reads_output(big) && Harness.counts(big).flops == 8 * 64^3
+    # The gemm suite: every pair of flags, with conjugation for complex types.
+    suite = Module()
+    Core.eval(suite, :(const Case = $(Harness.Case); const GemmKernel = $(Harness.GemmKernel)))
+    Base.include(suite, joinpath(Harness.BENCH, "suites", "gemm.jl"))
+    list = Base.invokelatest(suite.cases; quick=true, eltypes=[Float64, ComplexF32])
+    @test all(c -> c.kernel isa Harness.GemmKernel, list)
+    @test length(unique((Harness.eltype_of(c), c.kernel.transA, c.kernel.transB)
+                        for c in list)) == 4 + 9
     comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
     ops = Harness.make_operands(comp, rng; callers=2)
     @test size(ops.H) == (3, 4) && ops.callers == 2
@@ -275,6 +296,14 @@ end
         end
         push!(cases, Harness.Case(Harness.GerKernel(false), T, 5, 7; alpha=0.7))
         push!(cases, Harness.Case(Harness.ComposedKernel(8), T, 32, 3))
+        # Products as stored and conjugated, small, and large enough to pack
+        # with more rows and columns than the check samples, and k > 256.
+        for (ta, tb) in (('N', 'N'), ('C', 'T')), beta in (0.0, -1.3)
+            push!(cases, Harness.Case(Harness.GemmKernel(ta, tb, 6), T, 5, 7; alpha=α,
+                                      beta))
+        end
+        push!(cases, Harness.Case(Harness.GemmKernel('N', 'C', 300), T, 70, 65; alpha=α,
+                                  beta=0.5))
     end
     for b in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()), c in cases
         ops = Harness.make_operands(c, rng)
@@ -315,6 +344,19 @@ end
     else
         @test_skip false  # the composed workload with two callers needs two threads
     end
+    # A wrong element of a product fails the check, also where the check
+    # samples: in the last row and column.
+    c = Harness.Case(Harness.GemmKernel('N', 'N', 9), Float64, 40, 30; alpha=0.7, beta=1.0)
+    ops = Harness.make_operands(c, rng)
+    good = collect(Harness.call!(b, c, Harness.restore!(c, ops)))
+    @test Harness.check_results(b, c, ops, [good]).passed
+    bad = copy(good)
+    bad[end, end] *= 1 + 1e-12
+    @test !Harness.check_results(b, c, ops, [good, bad]).passed
+    @test Harness.check_lines(5) == 1:5 && length(Harness.check_lines(1000)) == 24
+    @test extrema(Harness.check_lines(1000)) == (1, 1000)
+    @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemm!, Float64, 1.0,
+                               3, 4, 5)[1] == 7
     # Depths of the adapters.
     @test Harness.depth_weight(Harness.OpenBLASBackend(), :gemv!, ComplexF64, 1.0,
                                3, 5)[1] == 13

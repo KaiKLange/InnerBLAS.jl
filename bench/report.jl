@@ -96,6 +96,9 @@ function case_label(row)
     alpha = get(row, "alpha", "")
     if k == "gemv!"
         return "$(row["trans"]) $(row["m"])×$(row["n"]) α=$alpha β=$(row["beta"])"
+    elseif k == "gemm!"
+        return "$(row["transA"])$(row["transB"]) $(row["m"])×$(row["n"])×$(row["k"]) " *
+               "α=$alpha β=$(row["beta"])"
     elseif k == "composed"
         return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
     end
@@ -108,7 +111,8 @@ function case_label(row)
 end
 
 case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "trans", ""),
-                 get(row, "alpha", ""), row["beta"], get(row, "chunk", 0))
+                 get(row, "alpha", ""), row["beta"], get(row, "chunk", 0),
+                 get(row, "transA", ""), get(row, "transB", ""), get(row, "k", 0))
 
 function headline(row)
     haskey(row, "error") && return "error: $(row["error"]) ✗"

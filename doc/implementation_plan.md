@@ -16,12 +16,13 @@ four BLAS element types: `Vectorized`, and for `gemm!` the unpacked driver
 `Unpacked`, which uses register tiles for real types and the loops of the
 reference kernel for complex ones.
 
-The harness provides calibration, level 1, level 2 and composed workloads,
-InnerBLAS and OpenBLAS backends, an MKL backend on x86, concurrent callers,
-accuracy checks, measurement records, comparison and reporting. Inputs are
-generated from dimensions and seeds saved in each record. Cold-cache
-measurements, the other backends in section 2.1, projection checks and a
-`gemm` workload are specified here but are not implemented. Records in
+The harness provides calibration, level 1, level 2, `gemm` and composed
+workloads, InnerBLAS and OpenBLAS backends, an MKL backend on x86, concurrent
+callers, accuracy checks, measurement records, comparison and reporting.
+Inputs are generated from dimensions and seeds saved in each record. Cold-cache
+measurements, the other backends in section 2.1, projection checks and the
+composed workloads that need `gemm` are specified here but are not
+implemented. Records in
 `doc/measurements/` include experiments from different commits and machines;
 each record's source fingerprint, calibration drift and accuracy status must
 be checked before using it to support a performance claim.
@@ -555,7 +556,12 @@ calibrated single-core peak catches a library that ignored its thread setting.
   2048. Rectangular cases use a long dimension in {256, 1024, 4096} and short
   dimensions in {1, 2, 4, 8, 16, 32, 64}: large `k` with small `m, n`, or
   large `m` with small `n, k`. Include small-`k` updates and every transpose
-  and conjugation combination.
+  and conjugation combination. `bench/suites/gemm.jl` implements this grid
+  with `α = 1`, `β = 0.5`, and `β = 1` for the updates; the InnerBLAS backend
+  passes the workspace of the default algorithm, so that its large products
+  pack. The accuracy check of a product computes up to 24 rows and 24
+  columns of `C` in higher precision, evenly spaced from the first to the
+  last, since all of `C` in BigFloat would take minutes at `n = 1024`.
 - **Composed workloads:** fixed sequences of kernels on generated arrays.
   Use matrices `V, W` of size `n × k`, with `n` in {1024, 16384, 262144},
   `k` in {4, 16, 64}, and row-chunk lengths in {64, 256, 1024}. The suite

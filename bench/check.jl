@@ -306,6 +306,56 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+# The rows and columns of C that the check of a product computes in higher
+# precision: all of them up to `GEMM_CHECK_LINES`, and otherwise that many,
+# evenly spaced from the first to the last. A product of m n k terms in BigFloat
+# would take minutes at n = 1024; the sample keeps the first and last rows
+# and columns, where the edge tiles write.
+const GEMM_CHECK_LINES = 24
+function check_lines(len::Integer)
+    len <= GEMM_CHECK_LINES && return collect(1:len)
+    return unique(round.(Int, range(1, len; length=GEMM_CHECK_LINES)))
+end
+
+function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    kk = c.kernel.k
+    D, μ, justified = depth_weight(b, :gemm!, T, c.alpha, c.m, c.n, kk)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    fa = InnerBLAS.op_flag(c.kernel.transA, T)
+    fb = InnerBLAS.op_flag(c.kernel.transB, T)
+    α = R(c.alpha)
+    β = R(c.beta)
+    worst = worst_prob = 0.0
+    rows, cols = check_lines(c.m), check_lines(c.n)
+    for j in cols, i in rows
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:kk
+            a = InnerBLAS.op_conj(fa, R(c.kernel.transA == 'N' ? ops.A[i, p] : ops.A[p, i]))
+            v = InnerBLAS.op_conj(fb, R(c.kernel.transB == 'N' ? ops.B[p, j] : ops.B[j, p]))
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = R(ops.y0[i, j])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max(worst, ratio(err, bound(S)))
+            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{GerKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)

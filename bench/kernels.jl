@@ -36,6 +36,16 @@ struct GerKernel <: BenchKernel
     conj::Bool
 end
 """
+Matrix product `C = α op(A) op(B) + β C` with the BLAS characters `transA`
+and `transB` and the inner dimension `k`; the case's `m × n` is the size of
+`C`.
+"""
+struct GemmKernel <: BenchKernel
+    transA::Char
+    transB::Char
+    k::Int
+end
+"""
 The reduction/update sequence of section 2.4 with row chunks of `chunk` rows:
 `h = V'x`, `y = x - V h`, `dot(y, y)` and `nrm2(y)`, each chunk with its own
 partial results, combined in chunk order.
@@ -48,7 +58,8 @@ end
     Case(kernel, T, m, n; stride = 1, offset = 0, alpha, beta)
 
 One benchmark case. For vector kernels `n` is the length and `m` is 0; for
-`gemv!`, `op(A)` is `m × n`; for the composed workload, `V` is `m × n`.
+`gemv!`, `op(A)` is `m × n`; for `gemm!`, `C` is `m × n`; for the composed
+workload, `V` is `m × n`.
 `stride` and `offset` set the layout of the vectors of level 1 kernels: each
 is a view with that stride, starting `offset` elements into its parent.
 `alpha` and `beta` have the type `real(T)` if real and `T` otherwise, as the
@@ -88,6 +99,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa RotKernel && return "rot!"
     k isa GemvKernel && return "gemv!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
+    k isa GemmKernel && return "gemm!"
     return "composed"
 end
 
@@ -101,6 +113,11 @@ function case_fields(c::Case{K,T}) where {K,T}
                          "n" => c.n, "stride" => c.stride, "offset" => c.offset,
                          "alpha" => string(c.alpha), "beta" => string(c.beta))
     c.kernel isa GemvKernel && (d["trans"] = string(c.kernel.trans))
+    if c.kernel isa GemmKernel
+        d["transA"] = string(c.kernel.transA)
+        d["transB"] = string(c.kernel.transB)
+        d["k"] = c.kernel.k
+    end
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
     return d
 end
@@ -196,6 +213,18 @@ function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg))
     return (; A, x, y, y0=copy(y), ws)
 end
+# The product, with the output `C` named `y` as for the other kernels, and the
+# workspace of the default InnerBLAS gemm!, which packs a large product into
+# it, as a caller in threaded code would pass it; the libraries take none.
+function make_operands(c::Case{GemmKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.k
+    A = c.kernel.transA == 'N' ? randn(rng, T, c.m, k) : randn(rng, T, k, c.m)
+    B = c.kernel.transB == 'N' ? randn(rng, T, k, c.n) : randn(rng, T, c.n, k)
+    y = randn(rng, T, c.m, c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.gemm_workspace_size(T, c.m, c.n, k))
+    return (; A, B, y, y0=copy(y), ws)
+end
 function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = randn(rng, T, c.m, c.n)
@@ -223,7 +252,7 @@ reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = fal
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
-reads_output(c::Case{GemvKernel}) = !iszero(c.beta)
+reads_output(c::Case{<:Union{GemvKernel,GemmKernel}}) = !iszero(c.beta)
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{ComposedKernel}) = false
 
@@ -234,7 +263,8 @@ Restore the output of a kernel that reads it, and leave it in the caches
 (`restore_output!`).
 """
 restore!(::Case, ops) = ops
-function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel}}, ops)
+function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,GemmKernel}},
+                  ops)
     restore_output!(ops.y, ops.y0)
     return ops
 end
@@ -293,6 +323,10 @@ call!(b::Backend, c::Case{Nrm2Kernel}, ops) = bl_nrm2(b, ops.x)
 call!(b::Backend, c::Case{RotKernel}, ops) = bl_rot!(b, ops.x, ops.y, c.alpha, c.beta)
 function call!(b::Backend, c::Case{GemvKernel}, ops)
     return bl_gemv!(b, c.kernel.trans, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
+end
+function call!(b::Backend, c::Case{GemmKernel}, ops)
+    k = c.kernel
+    return bl_gemm!(b, k.transA, k.transB, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
 end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
@@ -435,6 +469,13 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (m * n + n + m + (iszero(c.beta) ? 0 : m)) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
                 footprint=(m * n + n + m) * s, kind="sum", terms=m * (n + 1))
+    elseif k isa GemmKernel
+        # A and B read once, C written once and read with β != 0; a product
+        # with enough reuse is bound by flops, which the roofline states.
+        kk = k.k
+        bytes = (m * kk + kk * n + m * n + (iszero(c.beta) ? 0 : m * n)) * s
+        return (; flops=(cx ? 8 : 2) * m * n * kk, bytes, modeled_bytes=bytes,
+                footprint=(m * kk + kk * n + m * n) * s, kind="sum", terms=m * n * (kk + 1))
     elseif k isa GerKernel
         # A is read and written; each element takes one product and one fma.
         bytes = (2 * m * n + m + n) * s
