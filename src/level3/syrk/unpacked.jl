@@ -100,10 +100,12 @@ end
         rank_k_rows!(Val(W), Val(R), Val(NR), Val(KU), lower, form, k, α, a, b, β, c, n, j)
         j += NR
     end
-    while j <= n
-        rank_k_rows!(Val(W), Val(R), Val(1), Val(KU), lower, form, k, α, a, b, β, c, n, j)
-        j += 1
-    end
+    # The columns after the last group: in the lower triangle their rows are
+    # those of their diagonal block; in the upper one, the rows above it, by
+    # tiles of NR columns that end at column n and store only these columns.
+    j <= n && !lower && j > 1 &&
+        gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, j - 1,
+                        n - NR + 1, j, n)
     return nothing
 end
 
@@ -137,55 +139,52 @@ end
 end
 
 # The diagonal blocks of the groups of columns by tiles of one vector that
-# store only the elements of the triangle (`gemm_tile_triangle!`), for
-# `n >= max(W, NR)`. The single columns after the last group, whose rows off
-# the diagonal the row loops cover, take a tile of NR columns that ends at
-# column n and stores only their diagonal elements, so that no tile of one
-# column is compiled.
+# store only the elements of the triangle (`gemm_tile_lanes!`), for
+# `n >= max(W, NR)`. The columns after the last group form the last diagonal
+# block, by a tile of NR columns that ends at column n and stores only their
+# elements.
 @inline function rank_k_diagonal_tiles!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
                                         k::Int, α, a, b, β, c, n::Int) where {W,NR,KU}
     j = 1
     while j + NR - 1 <= n
         rank_k_diagonal_block!(Val(W), Val(NR), Val(KU), lower, form, k, α, a, b, β, c, n, j,
-                               j, j + NR - 1, false)
+                               j, j + NR - 1)
         j += NR
     end
     j <= n && rank_k_diagonal_block!(Val(W), Val(NR), Val(KU), lower, form, k, α, a, b, β, c,
-                                     n, n - NR + 1, j, n, true)
+                                     n, n - NR + 1, j, n)
     return nothing
 end
 
-# The elements of the triangle in rows and columns jf, ..., jl, or with
-# `diagonal` only their diagonal elements, by the tiles of columns g, ...,
-# g + NR - 1, g <= jf: the rows in pieces of at most W,
+# The elements of the triangle in rows and columns jf, ..., jl, by the tiles
+# of columns g, ..., g + NR - 1, g <= jf: the rows in pieces of at most W,
 # each by a tile that starts at the piece or, near the last row, at row
 # n - W + 1, so that its W rows are rows of C.
 @inline function rank_k_diagonal_block!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
                                         k::Int, α, a, b, β, c, n::Int, g::Int, jf::Int,
-                                        jl::Int, diagonal::Bool) where {W,NR,KU}
+                                        jl::Int) where {W,NR,KU}
     lo = jf
     while lo <= jl
         hi = min(lo + W - 1, jl)
         t = min(lo, n - W + 1)
-        lanes = triangle_lanes(Val(NR), lower, diagonal, g, jf, jl, lo, hi, t)
-        gemm_tile_triangle!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
-                            panel_at(b, 1, g), β, panel_at(c, t, g), lanes)
+        lanes = triangle_lanes(Val(NR), lower, g, jf, jl, lo, hi, t)
+        gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
+                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes)
         lo = hi + 1
     end
     return nothing
 end
 
 # The lanes of each column g, ..., g + NR - 1 of a tile from row t that hold
-# elements of the triangle in rows lo, ..., hi, with `diagonal` only its
-# diagonal elements; none for a column outside jf, ..., jl. A function of its
-# arguments, so that the closure captures no variable that a loop assigns,
-# which Julia would allocate.
-@inline function triangle_lanes(::Val{NR}, lower::Bool, diagonal::Bool, g::Int, jf::Int,
-                                jl::Int, lo::Int, hi::Int, t::Int) where {NR}
+# elements of the triangle in rows lo, ..., hi; none for a column outside
+# jf, ..., jl. A function of its arguments, so that the closure captures no
+# variable that a loop assigns, which Julia would allocate.
+@inline function triangle_lanes(::Val{NR}, lower::Bool, g::Int, jf::Int, jl::Int, lo::Int,
+                                hi::Int, t::Int) where {NR}
     return ntuple(Val(NR)) do q
         col = g + q - 1
-        first = col < jf || col > jl ? hi + 1 : lower || diagonal ? max(lo, col) : lo
-        last = !lower || diagonal ? min(hi, col) : hi
+        first = col < jf || col > jl ? hi + 1 : lower ? max(lo, col) : lo
+        last = lower ? hi : min(hi, col)
         return (first - t + 1, last - t + 1)
     end
 end

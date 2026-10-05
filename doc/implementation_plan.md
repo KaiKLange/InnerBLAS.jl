@@ -1329,8 +1329,14 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   `C` are masked to the remaining rows (`gemm_tile_edge!`); for `A` by rows
   (`transpose(A)*B`), single vectors of halving width, as the blocks of
   `gemv!`, since a mask cannot load elements a row apart together. When `n`
-  is not a multiple of `nr`, the remaining columns take tiles of one column.
-  With the budget tile this compiles 2 row variants with `nr` columns and
+  is not a multiple of `nr`, the remaining columns take tiles of `nr`
+  columns that store only them (`gemm_tile_lanes!`): with `n >= nr` they end
+  at column `n` and read columns of the group before, and in a packed
+  micro-panel they read its zero columns; with `n < nr` unpacked, tiles of
+  one column. A tile of one column has one accumulator per vector, whose
+  steps wait for each other: on the Xeon W-2145 the tiles of `nr` columns
+  took 0.73 to 0.95 of the time of single columns on products with columns
+  left, such as 16 × 16 × 16 and 1000 × 100 × 100. With the budget tile this compiles 2 row variants with `nr` columns and
   with one per element type and layout, and for `A` by rows `log2 W + 1`:
   4 tiles per layout of every type, 8 for Float64 and 10 for Float32 with
   `A` by rows. Against tiles of halving width for every layout, the masked

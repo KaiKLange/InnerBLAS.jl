@@ -152,20 +152,80 @@ end
 @inline tile_product(::Type{T}, fv::OpFlag, fu::OpFlag, ::Val{S}) where {T<:Complex,S} =
     TileProduct{fv isa ConjTrans,fu isa ConjTrans,S}()
 
-# Groups of NR columns, then single columns.
+# Groups of NR columns, then the columns left: with `n >= NR`, or with
+# `padded`, which states that NR columns of `b` can be read from every
+# group, by tiles of NR columns that store only those columns
+# (`gemm_rows_last!`): ending at column n, over columns of the group before
+# them, or reading the zeros of a padded micro-panel. Otherwise one column at
+# a time: a tile of one column has one accumulator per vector, and each step
+# waits for the latency of the previous one, so on a Xeon W-2145 it took as
+# long as a tile of six columns, and a product of 16 × 16 × 16 twice as long.
 @inline function gemm_unpacked!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
-                                a, b, β, c, m::Int, n::Int) where {W,R,NR,KU}
+                                a, b, β, c, m::Int, n::Int,
+                                padded::Bool=false) where {W,R,NR,KU}
     j = 1
     while j + NR - 1 <= n
         gemm_rows!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, j)
         j += NR
     end
-    while j <= n
-        gemm_rows!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, j)
-        j += 1
+    if j <= n && (padded || n >= NR)
+        g = padded ? j : n - NR + 1
+        gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, g, j,
+                        n)
+    else
+        while j <= n
+            gemm_rows!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, j)
+            j += 1
+        end
     end
     return nothing
 end
+
+# All rows of the columns jf, ..., jl, by tiles of the columns g, ..., g + NR - 1
+# that store only those (`gemm_tile_lanes!`): tiles of R vectors, then of one
+# vector, then the rows left: a tile of one vector with masked loads for `A`
+# by columns, and for `A` by rows the tiles of one column of `gemm_rows!`.
+@inline function gemm_rows_last!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
+                                 b, β, c, m::Int, g::Int, jf::Int,
+                                 jl::Int) where {W,R,NR,KU}
+    full = column_lanes(Val(NR), g, jf, jl, W)
+    i = 1
+    while i + R * W - 1 <= m
+        gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                         panel_at(b, 1, g), β, panel_at(c, i, g), full)
+        i += R * W
+    end
+    if R > 1
+        while i + W - 1 <= m
+            gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                             panel_at(b, 1, g), β, panel_at(c, i, g), full)
+            i += W
+        end
+    end
+    i <= m && gemm_row_last!(Val(W), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, g, jf, jl)
+    return nothing
+end
+@inline function gemm_row_last!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c,
+                                m::Int, i::Int, g::Int, jf::Int, jl::Int) where {W,NR,KU}
+    rows = m - i + 1
+    gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                     panel_at(b, 1, g), β, panel_at(c, i, g),
+                     column_lanes(Val(NR), g, jf, jl, rows), rows)
+    return nothing
+end
+@inline function gemm_row_last!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel,
+                                b, β, c, m::Int, i::Int, g::Int, jf::Int,
+                                jl::Int) where {W,NR,KU}
+    for j in jf:jl
+        gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    end
+    return nothing
+end
+
+# The lanes 1, ..., last of the columns jf, ..., jl of a tile of the columns
+# g, ..., g + NR - 1, and none of the others.
+@inline column_lanes(::Val{NR}, g::Int, jf::Int, jl::Int, last::Int) where {NR} =
+    ntuple(q -> jf <= g + q - 1 <= jl ? (1, last) : (1, 0), Val(NR))
 
 # All rows of the columns `j, ..., j + NR - 1`: tiles of whole vectors, then
 # the remaining rows: one masked tile (`gemm_tile_edge!`) for `A` by columns,

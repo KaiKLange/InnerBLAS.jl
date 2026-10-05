@@ -133,7 +133,7 @@ end
             gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
                            TileProduct{false,false,false}(), kb, α, ap, bp, β,
                            panel_at(c, ic + ir - 1, jc + jr - 1), min(MR, mb - ir + 1),
-                           min(NR, nb - jr + 1))
+                           min(NR, nb - jr + 1), true)
             ir += MR
         end
         jr += NR

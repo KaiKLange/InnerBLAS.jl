@@ -15,7 +15,7 @@
 # triangle runs the traversal of the unpacked `gemm!`, a pair whose tile lies
 # outside it is skipped, and a pair whose tile crosses the diagonal runs, for
 # each vector of the micro-panel of `op(A)`, a tile of one vector that stores
-# only the elements of the triangle (`gemm_tile_triangle!`). Those tiles read
+# only the elements of the triangle (`gemm_tile_lanes!`). Those tiles read
 # whole micro-panels, also the rows and columns after the last ones of a
 # partial micro-panel, which the workspace holds (`gemm_workspace_size`),
 # packing fills with zeros, and the masks of the store leave out of `C`.
@@ -101,7 +101,7 @@ end
             i1 = i0 + mr - 1
             if lower ? i0 >= j1 : i1 <= j0
                 gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, ap, bp, β,
-                               panel_at(c, i0, j0), mr, nr)
+                               panel_at(c, i0, j0), mr, nr, true)
             elseif lower ? i1 >= j0 : i0 <= j1
                 rank_k_micro_diagonal!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, α,
                                        ap, bp, β, c, i0, i1, j0, j1)
@@ -123,8 +123,8 @@ end
     lo = i0
     while lo <= i1
         hi = min(lo + W - 1, i1)
-        lanes = triangle_lanes(Val(NR), lower, false, j0, j0, j1, lo, hi, lo)
-        gemm_tile_triangle!(RegisterTile{W,1,NR,KU}(), form, kb, α,
+        lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, lo, hi, lo)
+        gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, kb, α,
                             panel_at(ap, lo - i0 + 1, 1), bp, β, panel_at(c, lo, j0), lanes)
         lo = hi + 1
     end

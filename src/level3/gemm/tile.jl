@@ -237,33 +237,37 @@ end
 end
 
 """
-    gemm_tile_triangle!(tile::RegisterTile{W,1,NR}, form, kc, α, a, b, β, c, lanes)
+    gemm_tile_lanes!(tile::RegisterTile{W,R,NR}, form, kc, α, a, b, β, c, lanes[, rows])
 
-`gemm_tile!` for a tile of one vector that stores in its column `q` only the
-lanes `lanes[q][1], ..., lanes[q][2]`, by masks, into a `ColumnPanel`; an
-empty range stores nothing. All `W` rows of `A` are read. Each stored element
-receives the operations of `gemm_tile!`, so the bits are the same. `syrk!`
-places it on the diagonal blocks of a triangle, whose columns start or end
-at different rows.
+`gemm_tile!` that stores, in column `q` of the tile, only the lanes
+`lanes[q][1], ..., lanes[q][2]` of each of its `R` vectors, by masks; an
+empty range stores nothing in that column. All `R W` rows of `A` and `NR`
+columns of `B` are read, or with `rows`, for a tile of one vector of `A` by
+columns, only the first `rows` rows of `A`, by masked loads. Each stored
+element receives the operations of `gemm_tile!`, so the bits are the same.
+`gemm!` stores the last columns of `C` with it from a tile that overlaps the
+columns before them or reads the zeros of a partial micro-panel, and `syrk!`
+the diagonal blocks of a triangle, whose columns start or end at different
+rows.
 """
-@noinline function gemm_tile_triangle!(::RegisterTile{W,1,NR,KU}, form::TileProduct,
-                                       kc::Int, α::T, a::Panel{T}, b::Panel{T}, β::T,
-                                       c::ColumnPanel{T},
-                                       lanes::NTuple{NR,Tuple{Int,Int}}) where {W,NR,KU,
-                                                                              T<:Union{Float32,
-                                                                                       Float64}}
-    accs = gemm_tile_accumulate(Val(W), Val(1), Val(NR), Val(KU), form, kc, a, b, nothing)
-    gemm_tile_store!(Val(W), Val(1), Val(NR), α, β, c, accs, lanes)
+@noinline function gemm_tile_lanes!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
+                                    α::T, a::Panel{T}, b::Panel{T}, β::T, c::Panel{T},
+                                    lanes::NTuple{NR,Tuple{Int,Int}},
+                                    rows::Union{Nothing,Int}=nothing) where {W,R,NR,KU,
+                                                                             T<:Union{Float32,
+                                                                                      Float64}}
+    accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
+    gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, lanes)
     return nothing
 end
-@noinline function gemm_tile_triangle!(::RegisterTile{W,1,NR,KU}, form::TileProduct,
-                                       kc::Int, α::ScalarParts{F},
-                                       a::Union{Panel{T},SplitPanel{F}}, b::Panel{T},
-                                       β::ScalarParts{F}, c::ColumnPanel{T},
-                                       lanes::NTuple{NR,Tuple{Int,Int}}) where {W,NR,KU,F,
-                                                                              T<:Complex{F}}
-    accs = gemm_tile_accumulate(Val(W), Val(1), Val(NR), Val(KU), form, kc, a, b, nothing)
-    gemm_tile_store!(Val(W), Val(1), Val(NR), α, β, c, accs, lanes)
+@noinline function gemm_tile_lanes!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
+                                    α::ScalarParts{F}, a::Union{Panel{T},SplitPanel{F}},
+                                    b::Panel{T}, β::ScalarParts{F}, c::Panel{T},
+                                    lanes::NTuple{NR,Tuple{Int,Int}},
+                                    rows::Union{Nothing,Int}=nothing) where {W,R,NR,KU,F,
+                                                                             T<:Complex{F}}
+    accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
+    gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, lanes)
     return nothing
 end
 
@@ -469,8 +473,9 @@ end
     end
     return nothing
 end
-# The store of the lanes `first, ..., last` of a vector into a column, by a
-# masked load and store, for a tile on a diagonal block.
+# The store of the lanes `first, ..., last` of a vector: into a column by a
+# masked load and store, into a row one element at a time
+# (`gemm_tile_lanes!`).
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Real, β::Real, y, i::Int,
                              (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
     V = Vec{W,T}
@@ -492,6 +497,23 @@ end
         tr, ti = split_scale(β, deinterleave(vload(Vec{2W,R}, q, mask))...)
     end
     vstore(interleave(split_axpy(α, sr, si, tr, ti)...), q, mask)
+    return nothing
+end
+@inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int,
+                             (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
+    for l in first:last
+        t = iszero(β) ? -zero(T) : β * y[i + l - 1]
+        y[i + l - 1] = fma(α, acc[l], t)
+    end
+    return nothing
+end
+@inline function store_rows!(::Layout, ::Val{W}, α::Number, β::Number, y, i::Int,
+                             (first, last)::Tuple{Int,Int}, sr::Vec{W,R},
+                             si::Vec{W,R}) where {W,R}
+    for l in first:last
+        t = iszero(β) ? complex(-zero(R), -zero(R)) : scale(β, y[i + l - 1])
+        y[i + l - 1] = fma_axpy(α, complex(sr[l], si[l]), t)
+    end
     return nothing
 end
 @inline function lane_range(::Val{W}, first::Int, last::Int) where {W}
