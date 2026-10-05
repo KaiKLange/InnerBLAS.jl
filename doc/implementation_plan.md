@@ -1549,6 +1549,19 @@ image can run a code variant narrower than the host's instruction set, and a
 host value captured while building the image need not describe a later
 machine.
 
+A convenience layer above the kernels (`src/tuned.jl`) resolves a profile
+once per process, as CLAUDE.md permits: `tuned_profile(T)` caches the
+profile of `measure_gemm_profile(T)` in a `Base.OncePerProcess`, which
+concurrent first calls share and the package image does not hold, and
+`Tuned()` is an algorithm that the entry points of `gemm!`, `syrk!`,
+`herk!` and `trsm!` and their workspace sizes replace by the `BySize`
+algorithm of that profile before any kernel runs. The kernels see ordinary
+algorithms and keep no state, and the bits are those of the default call.
+The algorithm is known only at run time, so a call with `Tuned()` dispatches
+dynamically: 80 ns and 160 bytes of allocation per call of `gemm!` on the
+Xeon, where the algorithm fetched once and passed costs nothing. With it a
+256 × 256 × 256 Float64 `gemm!` took 0.40 ms against 0.62 ms by default.
+
 Proposed: a sweep of `kc`, `mc`, `nc` and the thresholds of `BySize`
 between the unpacked and packed drivers, keeping earlier choices fixed while
 each parameter is varied, with one and several callers, since concurrent

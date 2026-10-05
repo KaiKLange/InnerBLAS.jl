@@ -125,7 +125,8 @@ end
                                          :underflow_weight, :gemv_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
                                          :measure_gemm_profile, :pack_thresholds,
-                                         :syrk_workspace_size, :trsm_workspace_size)),
+                                         :syrk_workspace_size, :trsm_workspace_size,
+                                         :tuned_profile)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     for kernel in KERNELS, T in (Float32, ComplexF64)

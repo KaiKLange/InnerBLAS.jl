@@ -137,6 +137,27 @@ the speed, and the packed algorithm of every profile has the same `kc`. The
 register file names the code that runs, which can be narrower than the host
 supports; `measure_gemm_profile` times that code instead.
 
+`tuned_profile(T)` measures the profile once per process, on its first call,
+and returns it again on every later call from any thread. `Tuned()` stands
+for its algorithm in the calls of `gemm!`, `syrk!`, `herk!` and `trsm!`, with
+the results of the default call:
+
+```julia
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
+alg = InnerBLAS.tuned_profile(Float64).bysize   # once, for a loop of calls
+InnerBLAS.trsm!('L', 'L', 'N', 'N', 1.0, L, X, alg)
+```
+
+A call with `Tuned()` finds the algorithm at run time, which added 80 ns and
+160 bytes of allocation per call on a Xeon W-2145; a call with the algorithm
+fetched once adds nothing to the call. The first use in a process takes about
+a second to measure and a few seconds to compile the kernels for the measured
+tile; loading the package measures nothing. Each process measures the code
+that it runs, so the processes of a cluster of different machines choose
+their own tiles, with the same results. To take these costs at startup, call
+`tuned_profile` and the kernels once there, in each process. Calls without
+these arguments run the default algorithms, unchanged.
+
 ## Requirements
 
 InnerBLAS requires Julia 1.13 or later. From the repository root:

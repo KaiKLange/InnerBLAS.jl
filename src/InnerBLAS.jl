@@ -41,7 +41,7 @@ public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size
 public GemmProfile, GEMM_TILES, PROFILE_KC, pack_thresholds, gemm_profile,
-       measure_gemm_profile
+       measure_gemm_profile, Tuned, tuned_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")
@@ -106,6 +106,7 @@ include("level3/syrk/packed.jl")
 include("level3/trsm/tile.jl")
 include("level3/trsm/unpacked.jl")
 include("level3/trsm/packed.jl")
+include("tuned.jl")
 
 include("precompile.jl")
 

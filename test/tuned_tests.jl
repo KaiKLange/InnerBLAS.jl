@@ -1,0 +1,71 @@
+# Tests of the convenience layer of tuned parameters: the profile measured
+# once per process, and `Tuned()`, which gives the bits of the default call
+# for every level 3 kernel that accepts it.
+
+@testitem "Tuned: the profile is measured once per process" begin
+    const IB = InnerBLAS
+    # Concurrent first calls wait for one measurement and get the same profile.
+    profiles = fetch.([Threads.@spawn IB.tuned_profile(Float64) for _ in 1:4])
+    @test all(p -> p === profiles[1], profiles)
+    @test IB.tuned_profile(Float64) === profiles[1]
+    p = profiles[1]
+    @test p.register_file === :measured
+    @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
+    @test p.bysize isa IB.BySize
+    # Other element types: the reference kernel.
+    @test IB.tuned_profile(BigFloat).bysize === IB.Reference()
+    @test IB.tuned_algorithm(zeros(Float32, 1), zeros(Float64, 1)) === IB.Reference()
+    @test IB.tuned_algorithm(zeros(1), zeros(1)) === p.bysize
+end
+
+@testitem "Tuned: the bits of the default call" setup = [TestUtils] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(160)
+    for T in (Float64, ComplexF32)
+        tuned = IB.Tuned()
+        m, n, k = 70, 45, 300
+        A, B, C0 = randn(rng, T, m, k), randn(rng, T, k, n), randn(rng, T, m, n)
+        α, β = real(T)(0.7), real(T)(-1.2)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, tuned))
+        @test length(ws) == IB.gemm_workspace_size(T, m, n, k,
+                                                   IB.tuned_profile(T).bysize)
+        D = IB.gemm!('N', 'N', α, A, B, β, copy(C0))
+        @test bits_equal(IB.gemm!('N', 'N', α, A, B, β, copy(C0), tuned), D)
+        @test bits_equal(IB.gemm!('N', 'N', α, A, B, β, copy(C0), ws, tuned), D)
+        @test bits_equal(IB.gemm!(α, A, B, β, copy(C0), tuned), D)
+        Dt = IB.gemm!(α, transpose(B), transpose(A), β, copy(transpose(C0)))
+        @test bits_equal(IB.gemm!(α, transpose(B), transpose(A), β,
+                                  copy(transpose(C0)), ws, tuned), Dt)
+        # syrk! and herk!.
+        S0 = randn(rng, T, m, m)
+        wsk = zeros(UInt8, IB.syrk_workspace_size(T, m, k, tuned))
+        @test bits_equal(IB.syrk!('L', 'N', α, A, β, copy(S0), wsk, tuned),
+                         IB.syrk!('L', 'N', α, A, β, copy(S0)))
+        @test bits_equal(IB.syrk!('U', 'N', α, A, β, copy(S0), tuned),
+                         IB.syrk!('U', 'N', α, A, β, copy(S0)))
+        @test bits_equal(IB.herk!('U', 'N', α, A, β, copy(S0), wsk, tuned),
+                         IB.herk!('U', 'N', α, A, β, copy(S0)))
+        @test bits_equal(IB.herk!('L', 'N', α, A, β, copy(S0), tuned),
+                         IB.herk!('L', 'N', α, A, β, copy(S0)))
+        # trsm!, with a workspace that takes the packed driver.
+        L = Matrix(LowerTriangular(randn(rng, T, 300, 300) ./ 300))
+        foreach(i -> (L[i, i] = 1 + rand(rng)), 1:300)
+        X0 = randn(rng, T, 300, 40)
+        wst = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 300, 40, tuned))
+        @test length(wst) > 0
+        X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0))
+        @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), wst, tuned), X)
+        @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), tuned), X)
+    end
+    # Mixed element types take the reference kernel, as by default.
+    A, B = randn(rng, Float32, 5, 4), randn(rng, 4, 3)
+    @test bits_equal(IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(5, 3), IB.Tuned()),
+                     IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(5, 3)))
+    # Other kernels reject it.
+    x = randn(rng, 8)
+    @test_throws ArgumentError IB.dot(x, x, IB.Tuned())
+    @test_throws ArgumentError IB.gemv!('N', 1.0, randn(rng, 8, 8), x, 0.0, zeros(8),
+                                        IB.Tuned())
+end
