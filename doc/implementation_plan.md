@@ -605,7 +605,7 @@ and the time of a call with empty operands beside the latency threshold.
 Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 `gemm!` with the real and complex register tiles of section 3.6, the unpacked driver of
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9,
-`syrk!` and `herk!` on the unpacked tiles (section 3.11), tests
+`syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11), tests
 and the measurement harness are present. The level 2 triangular, symmetric
 and Hermitian operations described below are proposed. The dot form,
 default block sizes and the tuning interface of matrix multiplication are
@@ -1560,64 +1560,74 @@ cases, and records the time of these first calls.
 
 ### 3.11 `syrk` and `herk`
 
-`syrk!(uplo, trans, α, A, β, C[, alg])` and `herk!` overwrite the triangle
-`uplo` of `C` with that of `α*op(A)*op(A)ᵀ + β*C` or `α*op(A)*op(A)ᴴ + β*C`.
-They take the BLAS flags: `'U'` or `'L'`, and `'N'` with `'T'` (`syrk!`) or
-`'C'` (`herk!`); for a real type both accept all three and are the same
-operation. `herk!` takes real scalars and writes a real diagonal: the real
-part of the computed value, from the real part of `C[i,i]`, with imaginary
-part `+0.0`, as the BLAS does. The other triangle is neither read nor
-written.
+`syrk!(uplo, trans, α, A, β, C[, ws][, alg])` and `herk!` overwrite the
+triangle `uplo` of `C` with that of `α*op(A)*op(A)ᵀ + β*C` or
+`α*op(A)*op(A)ᴴ + β*C`. They take the BLAS flags: `'U'` or `'L'`, and `'N'`
+with `'T'` (`syrk!`) or `'C'` (`herk!`); for a real type both accept all
+three and are the same operation. `herk!` takes real scalars and writes a
+real diagonal: the real part of the computed value, from the real part of
+`C[i,i]`, with imaginary part `+0.0`, as the BLAS does. The other triangle is
+neither read nor written. `syrk_workspace_size(T, n, k[, alg])` is
+`gemm_workspace_size(T, n, n, k, alg)`.
 
 Contract: each element of the triangle has the bits of that element of
 `gemm!` with `B = A` and the flags `('N','T')`, `('T','N')`, `('N','C')` or
-`('C','N')`, and the same algorithm. The algorithms are those of `gemm!`:
-`Reference`, `Unpacked` and `BySize`, whose blocks of `kc` steps the kernels
-take, so the default call has the bits of the default `gemm!`. The test
-compares every element of the triangle with `gemm!` bitwise, for every
-algorithm, triangle and flag, every `n` up to three tiles and `k` over
-several blocks.
+`('C','N')`, and the same algorithm and workspace. The algorithms are those
+of `gemm!`: `Reference`, `Unpacked`, `Packed` and `BySize`, which packs with
+a workspace the products that `gemm!` packs with the same flags and sizes, so
+the default call has the bits of the default `gemm!` with or without a
+workspace. The test compares every element of the triangle with `gemm!`
+bitwise, for every algorithm, triangle and flag, every `n` up to three tiles
+and `k` over several blocks, with small blocks and thresholds so that small
+sizes take every driver, and with the workspace filled with `0xff`.
 
-Driver (`src/level3/syrk/unpacked.jl`): the column groups of `NR` columns of
-`gemm!`'s unpacked driver; for each group, the rows outside its `NR × NR`
-diagonal block are whole rows of the triangle and run the tiles and edges of
-`gemm!`, and the diagonal block is computed one element at a time with the
-operations of the tile. The triangle is a run-time Bool in the driver, so one
-compiled driver serves both. With `op(A) = A`, the tile reads `op(A)` from
-the columns of `A` and the second factor from its rows, the form of
-`A*transpose(B)`; with `op(A)` transposed, the form of `transpose(A)*B`.
+Unpacked driver (`src/level3/syrk/unpacked.jl`): the column groups of `NR`
+columns of `gemm!`'s unpacked driver. For each group, the rows outside its
+`NR × NR` diagonal block are whole rows of the triangle and run the tiles and
+edges of `gemm!`. The diagonal block takes tiles of one vector that store, in
+each column, only the lanes of the triangle (`gemm_tile_triangle!`), placed
+so that their `W` rows are rows of `C`; for `n < max(W, NR)` the diagonal
+blocks are computed one element at a time. The triangle is a run-time Bool in
+the driver, so one compiled driver serves both. With `op(A) = A`, the tile
+reads `op(A)` from the columns of `A` and the second factor from its rows,
+the form of `A*transpose(B)`; with `op(A)` transposed, the form of
+`transpose(A)*B`.
 
-Measured on the Skylake-AVX512 machine, one thread, β = 0.5, lower triangle
-(`doc/measurements/syrk_first_skylake-avx512_20261005`), as ratios of times:
+Packed driver (`src/level3/syrk/packed.jl`): the loops of the packed `gemm!`
+with the block of `op(A)ᵀ` packed as `op(B)`. The blocks of rows cover only
+the rows of the triangle in each block of columns; in the macro-kernel, a
+micro-tile in the triangle runs the tiles of `gemm!`, one outside it is
+skipped, and one across the diagonal runs a triangle tile per vector of the
+micro-panel. These read whole micro-panels, also the rows and columns after
+the end of a partial one, which the workspace holds, and store only the
+elements of the triangle.
 
-| Type | trans | n = k | syrk! / unpacked gemm! | syrk! / OpenBLAS syrk! |
-| ---- | ----- | ----- | ---------------------- | ---------------------- |
-| Float64 | N | 64 | 1.56 | 2.19 |
-| Float64 | N | 256 | 0.80 | 2.76 |
-| Float64 | N | 1024 | 0.67 | 7.81 |
-| Float64 | T | 1024 | 0.52 | 5.35 |
-| ComplexF64 | N | 1024 | 0.52 | 6.06 |
-| ComplexF64 | T | 1024 | 0.50 | 3.66 |
+Measured on the Skylake-AVX512 machine, one thread, β = 0.5, lower triangle,
+with a workspace, as ratios of times
+(`doc/measurements/syrk_packed_skylake-avx512_20261005`; the unpacked version
+before the triangle tiles is in `syrk_first_skylake-avx512_20261005`):
 
-The large products are slow because they are not packed: the packed `gemm!`
-on the same operands takes 0.34 of the time of `syrk!` at `n = k = 1024` in
-Float64. The small ones are slow because of the diagonal blocks, computed
-without tiles: at `n = 64` they are about a tenth of the elements of the
-triangle, and `syrk!` takes 1.56 times as long as `gemm!` on the whole
-matrix. The two remedies, in order:
+| Type | trans | n | k | syrk! / packed gemm! | syrk! / OpenBLAS syrk! |
+| ---- | ----- | - | - | -------------------- | ---------------------- |
+| Float64 | N | 64 | 64 | 0.67 | 1.01 |
+| Float64 | N | 256 | 256 | 0.57 | 1.18 |
+| Float64 | N | 1024 | 1024 | 0.53 | 1.44 |
+| Float64 | T | 1024 | 1024 | 0.54 | 1.44 |
+| Float64 | N | 64 | 1024 | 0.62 | 1.01 |
+| ComplexF64 | N | 1024 | 1024 | 0.51 | 2.17 |
+| ComplexF64 | T | 1024 | 1024 | 0.51 | 2.13 |
 
-1. A store of the tile with a mask per column, so that a tile on a diagonal
-   block writes only the elements of the triangle. The tile's operations are
-   those of `gemm!`, so the bits do not change.
-2. A packed driver with a workspace, as for `gemm!`: the packed blocks of
-   `op(A)` serve as both factors, and the blocks of `C` outside the triangle
-   are skipped. `BySize` then chooses it by size, with the same bits.
+`syrk!` takes about half the time of the packed `gemm!` on the same
+operands, so its rate per multiply-add of the triangle is that of `gemm!`;
+its distance from OpenBLAS is that of `gemm!`, larger for complex types,
+whose default tile is the 32-byte tile of the register budget (section 3.6).
 
 `bench/budget.jl` measured the package image at 49.5 MB without the two
-kernels and 51.9 MB with them, both triangles and flags precompiled for the
-four element types. Passing complex scalars to the driver as `ScalarParts`,
-as `gemm!` does, gave 52.2 MB, because the driver then holds the diagonal and
-reference loops of all four kinds of scalars, and complex `herk!` uses one.
+kernels and 54.3 MB with them: both triangles and flags precompiled for the
+four element types, without and with a workspace. Passing complex scalars to
+the unpacked driver as `ScalarParts`, as `gemm!` does, made the image larger,
+because the driver then holds the diagonal and reference loops of all four
+kinds of scalars, and complex `herk!` uses one.
 
 ## 4. After `gemm`
 
@@ -1637,8 +1647,7 @@ extensions:
    measurements. Packing fused with the first microkernel pass (Xu et al.
    2023) is a separate experiment.
 4. **Other level 3 kernels and factorizations.** `syrk!` and `herk!` are
-   present on the unpacked tiles (section 3.11); a packed driver and tiles
-   on the diagonal blocks follow. Add `trsm!` using `gemm!` for off-diagonal
+   present (section 3.11). Add `trsm!` using `gemm!` for off-diagonal
    updates. Cholesky, LU with partial pivoting and QR
    follow with their own reference implementations, tests and benchmark
    suites. Each uses caller-owned workspace and the completed level 3 kernels.

@@ -124,7 +124,8 @@ end
                                  !(n in (:default_algorithm, :rounding_depth,
                                          :underflow_weight, :gemv_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
-                                         :measure_gemm_profile, :pack_thresholds)),
+                                         :measure_gemm_profile, :pack_thresholds,
+                                         :syrk_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     for kernel in KERNELS, T in (Float32, ComplexF64)

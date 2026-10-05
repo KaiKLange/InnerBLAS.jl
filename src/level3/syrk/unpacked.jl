@@ -28,12 +28,23 @@
 # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
 
 rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-               A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int) =
+               A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int, ws) =
     rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k)
-rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-               A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int) =
-    rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, α, A, β, C,
-                   n, k)
+
+# BySize: the packed driver with a workspace for the products that gemm!
+# packs with the same flags, the unpacked driver on the same blocks of kc
+# steps otherwise, with the same bits.
+function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
+                        α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
+                        k::Int, ws)
+    if ws !== nothing && packs(alg, fa, second_flag(herm, fa), n, n, k)
+        rank_k_kernel!(alg.packed, lay, herm, uplo, fa, α, A, β, C, n, k, ws)
+    else
+        rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, α, A, β,
+                       C, n, k)
+    end
+    return nothing
+end
 
 @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout, herm::Val,
                                   lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -60,11 +71,17 @@ rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::
                 b = fa isa NoTrans ? panel_at(transposed(q), pc, 1) : panel_at(q, pc, 1)
                 rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt,
                               c, n)
-                rank_k_diagonal!(Val(NR), herm, lower, fa, fb, α, A,
-                                 pc == 1 ? β : one(real(β)), C, n, pc, kb)
+                if n >= max(W, NR)
+                    rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b,
+                                           βt, c, n)
+                else
+                    rank_k_diagonal!(Val(NR), herm, lower, fa, fb, α, A,
+                                     pc == 1 ? β : one(real(β)), C, n, pc, kb)
+                end
                 pc += kb
             end
         end
+        herm === Val(true) && T <: Complex && real_diagonal!(C, n)
     elseif lower
         rank_k_blocks_reference!(kc, lay, herm, Lower(), fa, α, A, β, C, n, k)
     else
@@ -101,8 +118,73 @@ end
     return nothing
 end
 
+# The diagonal blocks of the groups of columns by tiles of one vector that
+# store only the elements of the triangle (`gemm_tile_triangle!`), for
+# `n >= max(W, NR)`. The single columns after the last group, whose rows off
+# the diagonal the row loops cover, take a tile of NR columns that ends at
+# column n and stores only their diagonal elements, so that no tile of one
+# column is compiled.
+@inline function rank_k_diagonal_tiles!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
+                                        k::Int, α, a, b, β, c, n::Int) where {W,NR,KU}
+    j = 1
+    while j + NR - 1 <= n
+        rank_k_diagonal_block!(Val(W), Val(NR), Val(KU), lower, form, k, α, a, b, β, c, n, j,
+                               j, j + NR - 1, false)
+        j += NR
+    end
+    j <= n && rank_k_diagonal_block!(Val(W), Val(NR), Val(KU), lower, form, k, α, a, b, β, c,
+                                     n, n - NR + 1, j, n, true)
+    return nothing
+end
+
+# The elements of the triangle in rows and columns jf, ..., jl, or with
+# `diagonal` only their diagonal elements, by the tiles of columns g, ...,
+# g + NR - 1, g <= jf: the rows in pieces of at most W,
+# each by a tile that starts at the piece or, near the last row, at row
+# n - W + 1, so that its W rows are rows of C.
+@inline function rank_k_diagonal_block!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
+                                        k::Int, α, a, b, β, c, n::Int, g::Int, jf::Int,
+                                        jl::Int, diagonal::Bool) where {W,NR,KU}
+    lo = jf
+    while lo <= jl
+        hi = min(lo + W - 1, jl)
+        t = min(lo, n - W + 1)
+        lanes = triangle_lanes(Val(NR), lower, diagonal, g, jf, jl, lo, hi, t)
+        gemm_tile_triangle!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
+                            panel_at(b, 1, g), β, panel_at(c, t, g), lanes)
+        lo = hi + 1
+    end
+    return nothing
+end
+
+# The lanes of each column g, ..., g + NR - 1 of a tile from row t that hold
+# elements of the triangle in rows lo, ..., hi, with `diagonal` only its
+# diagonal elements; none for a column outside jf, ..., jl. A function of its
+# arguments, so that the closure captures no variable that a loop assigns,
+# which Julia would allocate.
+@inline function triangle_lanes(::Val{NR}, lower::Bool, diagonal::Bool, g::Int, jf::Int,
+                                jl::Int, lo::Int, hi::Int, t::Int) where {NR}
+    return ntuple(Val(NR)) do q
+        col = g + q - 1
+        first = col < jf || col > jl ? hi + 1 : lower || diagonal ? max(lo, col) : lo
+        last = !lower || diagonal ? min(hi, col) : hi
+        return (first - t + 1, last - t + 1)
+    end
+end
+
+# The real diagonal of a complex herk!: the tiles compute the real part of a
+# diagonal element with the operations of the reference kernel and also an
+# imaginary part, which is replaced by zero.
+function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
+    @inbounds for i in 1:n
+        C[i, i] = complex(real(C[i, i]), zero(real(T)))
+    end
+    return nothing
+end
+
 # The diagonal blocks of the groups of columns, steps pc, ..., pc + kb - 1,
-# one element at a time with the operations of the reference kernel.
+# one element at a time with the operations of the reference kernel, for
+# `n < max(W, NR)`.
 function rank_k_diagonal!(::Val{NR}, herm::Val, lower::Bool, fa::OpFlag, fb::OpFlag,
                           α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
                           pc::Int, kb::Int) where {NR}

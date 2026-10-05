@@ -38,7 +38,7 @@ public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public gemm!, gemm_workspace_size
-public syrk!, herk!
+public syrk!, herk!, syrk_workspace_size
 public GemmProfile, GEMM_TILES, PROFILE_KC, pack_thresholds, gemm_profile,
        measure_gemm_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
@@ -99,6 +99,7 @@ include("level3/gemm/packed.jl")
 include("level3/gemm/bysize.jl")
 include("tuning.jl")
 include("level3/syrk/unpacked.jl")
+include("level3/syrk/packed.jl")
 
 include("precompile.jl")
 

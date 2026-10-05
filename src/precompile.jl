@@ -4,7 +4,8 @@
 # complex data), in the character and wrapper forms of `gemv!` and `gemm!`,
 # every pair of flags of `gemm!`, and of `gemm!` with a workspace on matrices
 # of 64 rows and columns, which take its packed driver, and `syrk!` and `herk!`
-# for both triangles and flags. The matrix
+# for both triangles and flags, without a workspace and with one on the
+# matrices of 64 rows and columns. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -82,10 +83,12 @@
                 end
                 for β in scalars, uplo in ('U', 'L'), trans in ('N', 'T')
                     syrk!(uplo, trans, α, A, β, C)
+                    syrk!(uplo, trans, α, P, β, Q, ws)
                 end
                 if α isa Real
                     for uplo in ('U', 'L'), trans in ('N', 'C')
                         herk!(uplo, trans, α, A, one(real(T)), C)
+                        herk!(uplo, trans, α, P, one(real(T)), Q, ws)
                     end
                 end
             end

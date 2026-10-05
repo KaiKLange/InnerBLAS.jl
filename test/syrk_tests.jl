@@ -1,6 +1,6 @@
 # Tests of `syrk!` and `herk!`: the bits of `gemm!` with `B = A` on the
-# triangle for every algorithm, the other triangle untouched and the real
-# diagonal of `herk!`; accuracy in higher precision and against
+# triangle for every algorithm, with and without a workspace, the other
+# triangle untouched and the real diagonal of `herk!`; accuracy in higher precision and against
 # LinearAlgebra.BLAS for every triangle and flag, sizes up to three tiles and
 # more, and `β == 0` with a NaN-filled output; layouts; quick paths and errors;
 # allocation and the depth functions.
@@ -19,8 +19,13 @@ function rank_k_scalars(::Type{T}, herm::Bool) where {T}
     T <: Complex && !herm && push!(pairs, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)))
     return pairs
 end
+# Small blocks and thresholds, so that small sizes take every driver and the
+# packed tiles across the diagonal meet partial micro-panels.
 rank_k_algorithms(::Type{T}) where {T} =
-    (IB.Reference(), IB.Unpacked{4,2,5,2}(),
+    (IB.Reference(), IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(12, 9, 10),
+     IB.BySize(IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(12, 9, 10),
+               IB.PackThreshold(6, 3, 3, 100), IB.PackThreshold(4, 2, 2, 0),
+               IB.PackThreshold(6, 4, 1, 0)),
      IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0)))
 end
 
@@ -43,9 +48,14 @@ end
             A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
             C0 = randn(rng, T, n, n)
             iszero(β) && (C0 .= T(NaN))
-            C = rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg)
-            ws = zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, alg))
-            G = IB.gemm!(trans, second_char(herm, trans), α, A, A, β, copy(C0), ws, alg)
+            # The workspace holds garbage where the packed micro-panels end.
+            ws = fill(0xff, IB.syrk_workspace_size(T, n, k, alg))
+            C = rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, alg)
+            G = IB.gemm!(trans, second_char(herm, trans), α, A, A, β, copy(C0),
+                         zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, alg)), alg)
+            # Without a workspace, the same bits.
+            alg isa IB.Packed ||
+                @test bits_equal(rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg), C)
             inside(i, j) = uplo == 'U' ? i <= j : i >= j
             diagonal(i, j) = herm && T <: Complex && i == j
             @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n, i in 1:n
@@ -79,7 +89,8 @@ end
             C0 = randn(rng, T, n, n)
             herm && T <: Complex && foreach(i -> (C0[i, i] = real(C0[i, i])), 1:n)
             Cin = iszero(β) ? fill(T(NaN), n, n) : copy(C0)
-            C = rank_k!(herm, uplo, trans, α, A, β, Cin, alg)
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+            C = rank_k!(herm, uplo, trans, α, A, β, Cin, ws, alg)
             Ar = to_reference(A)
             opA = trans == 'N' ? Ar : (herm ? adjoint(Ar) : transpose(Ar))
             P = herm ? opA * adjoint(opA) : opA * transpose(opA)
@@ -126,10 +137,16 @@ end
         C0 = randn(rng, T, n, n)
         C = rank_k!(herm, uplo, trans, α, A, β, copy(C0))
         As = matrix_variants(A)
+        packed = IB.Packed{4,2,5,2}(12, 9, 10)
+        ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, packed))
+        Cp = rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, packed)
         for (i, (_, Cv)) in enumerate(matrix_variants(C0))
             Av = As[mod1(i + 1, length(As))][2]
+            Cw = copy(Cv)
             rank_k!(herm, uplo, trans, α, Av, β, Cv)
             @test bits_equal(collect(Cv), C)
+            rank_k!(herm, uplo, trans, α, Av, β, Cw, ws, packed)
+            @test bits_equal(collect(Cw), Cp)
         end
     end
     # α == 0 or k == 0: the triangle times β, and a real diagonal for herk!;
@@ -160,6 +177,19 @@ end
                                         zeros(ComplexF64, 3, 3))
     @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, randn(ComplexF64, 3, 4), 0.0, C)
     @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, A, 0.0, C, IB.Vectorized{8,2}())
+    # Packed requires a workspace; a short one raises an error before C is
+    # written.
+    packed = IB.Packed{8,1,6,1}(16, 10, 12)
+    @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, A, 0.0, C, packed)
+    bytes = IB.syrk_workspace_size(Float64, 3, 4, packed)
+    @test bytes == IB.gemm_workspace_size(Float64, 3, 3, 4, packed) > 0
+    Cw = fill(2.0, 3, 3)
+    @test_throws ArgumentError IB.herk!('L', 'T', 1.0, randn(4, 3), 0.0, Cw,
+                                        zeros(UInt8, bytes - 1), packed)
+    @test Cw == fill(2.0, 3, 3)
+    @test IB.syrk_workspace_size(Float64, 100, 100) ==
+          IB.gemm_workspace_size(Float64, 100, 100, 100)
+    @test_throws ArgumentError IB.syrk_workspace_size(Float64, -1, 3)
     # For a real type, 'C' is 'T', and herk! is syrk!.
     A = randn(rng, 5, 3)
     Ct = IB.syrk!('L', 'T', 0.5, A, 0.0, zeros(3, 3))
@@ -179,6 +209,11 @@ end
         @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M))
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, Ms))
+        Ws = Vector{UInt8}
+        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M, Ws))
+        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M, Ws))
+        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M, Ws,
+                                  IB.Packed{8,1,6,1}))
     end
     # The depth of gemm! with inner dimension k and the same algorithm.
     alg = IB.default_algorithm(IB.syrk!, zeros(0, 0), zeros(0, 0))

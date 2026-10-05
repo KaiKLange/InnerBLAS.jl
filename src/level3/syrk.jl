@@ -1,6 +1,6 @@
 """
-    InnerBLAS.syrk!(uplo, trans, α, A, β, C[, alg]) -> C
-    InnerBLAS.herk!(uplo, trans, α, A, β, C[, alg]) -> C
+    InnerBLAS.syrk!(uplo, trans, α, A, β, C[, ws][, alg]) -> C
+    InnerBLAS.herk!(uplo, trans, α, A, β, C[, ws][, alg]) -> C
 
 Overwrite the triangle `uplo` of the `n × n` matrix `C` with that of
 `α*op(A)*transpose(op(A)) + β*C` (`syrk!`) or `α*op(A)*adjoint(op(A)) + β*C`
@@ -26,14 +26,18 @@ does. With `β == 0`, `C` is written without being read. If `k == 0` or
 is not read.
 
 `alg` defaults to [`default_algorithm(syrk!, A, C)`](@ref default_algorithm):
-for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, which
-here runs its unpacked driver on blocks of `kc = 256` steps of `k`, with the
-bits of `gemm!`'s default; [`Unpacked`](@ref) takes the whole of `k`, with the
-bits of the reference kernel; other types take [`Reference`](@ref). The
-tiles of `gemm!` compute the elements off the diagonal, and the diagonal
-blocks of `NR × NR` elements are computed one element at a time. There is no
-packed driver and no workspace argument: every size runs the unpacked tiles,
-at about the rate of the unpacked `gemm!` on the same operands.
+for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, with the
+bits of `gemm!`'s default, those of the reference kernel on blocks of
+`kc = 256` steps of `k`; other types take [`Reference`](@ref). With a
+workspace `ws` of [`syrk_workspace_size`](@ref) bytes, `BySize` packs the
+products that `gemm!` packs with the same flags and sizes; without one it
+runs the unpacked driver. [`Unpacked`](@ref) takes the whole of `k`, with the
+bits of the reference kernel, and [`Packed`](@ref) requires a workspace.
+
+The drivers are those of `gemm!` restricted to the triangle: the tiles of
+`gemm!` compute the blocks of rows outside the diagonal, and tiles of one
+vector that store only the elements of the triangle compute the diagonal
+blocks; the packed driver skips the micro-tiles outside the triangle.
 
 Raises a `DimensionMismatch` if `C` is not square or `op(A)` does not have
 its rows, and an `ArgumentError` for an invalid flag, for arrays with offset
@@ -45,15 +49,41 @@ function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractM
                β::Number, C::AbstractMatrix,
                alg::Algorithm=default_algorithm(syrk!, A, C))
     return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
-                   rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, alg)
+                   rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, nothing,
+                   alg)
+end
+function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(syrk!, A, C))
+    return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
+                   rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, ws, alg)
 end
 
 @doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                                  A::AbstractMatrix, β::Number, C::AbstractMatrix,
                                  alg::Algorithm=default_algorithm(herk!, A, C))
     return rank_k!(:herk!, Val(true), uplo_flag(uplo),
-                   rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, alg)
+                   rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, nothing,
+                   alg)
 end
+function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(herk!, A, C))
+    return rank_k!(:herk!, Val(true), uplo_flag(uplo),
+                   rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, ws, alg)
+end
+
+"""
+    syrk_workspace_size(T, n, k[, alg]) -> Int
+
+The number of bytes of workspace that `syrk!` and `herk!` with the algorithm
+`alg` need for `op(A)` of size `n × k` in the compute type `T`: that of
+`gemm!` for an `n × n` product with inner dimension `k`,
+[`gemm_workspace_size`](@ref)`(T, n, n, k, alg)`. `alg` defaults to the
+default algorithm for arrays of element type `T`.
+"""
+syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Algorithm=default_gemm(T)) where {T} =
+    gemm_workspace_size(T, n, n, k, alg)
 
 # The transpose flag of a rank-k update: for a complex type `syrk!` takes
 # 'N' and 'T', `herk!` 'N' and 'C'; for a real type both take all three.
@@ -75,7 +105,8 @@ second_flag(::Val{herm}, ::NoTrans) where {herm} = herm ? ConjTrans() : Trans()
 second_flag(::Val{herm}, ::Union{Trans,ConjTrans}) where {herm} = NoTrans()
 
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-                 A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
+                 ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(kernel, A, C)
     n, k = op_size(fa, A)
     size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
@@ -86,6 +117,8 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
     βT = convert_scalar(kernel, :β, S, β)
+    alg isa Packed && ws === nothing && throw_rank_k_workspace(kernel, alg)
+    ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
     n == 0 && return C
     # For a real type herk! is syrk!, and compiles to the same methods.
     h = T <: Real ? Val(false) : herm
@@ -93,16 +126,19 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
         scale_triangle!(alg, h, uplo, C, βT, n)
         return C
     end
-    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, αT, A, βT, C, n, k)
+    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, αT, A, βT, C, n, k, ws)
     return C
 end
+
+@noinline throw_rank_k_workspace(kernel::Symbol, alg::Algorithm) =
+    throw(ArgumentError("$kernel: $alg needs a workspace of syrk_workspace_size bytes"))
 
 @noinline throw_rank_k_dims(kernel, sa, sc) =
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), C has size " *
                             "$(sc[1]) × $(sc[2]); C must be square with the rows of op(A)"))
 
 check_rank_k_algorithm(kernel::Symbol, ::Reference, arrays::AbstractArray...) = nothing
-check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,BySize},
+check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                        arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
@@ -125,13 +161,13 @@ function scale_triangle!(alg::Algorithm, ::Val{herm}, uplo::UpLo, C::AbstractMat
 end
 
 """
-    rank_k_kernel!(alg, layout, herm, uplo, fa, α, A, β, C, n, k)
+    rank_k_kernel!(alg, layout, herm, uplo, fa, α, A, β, C, n, k, ws)
 
 Overwrite the triangle `uplo` of nonempty `C` (`n × n`) with that of
 `α*op(A)*op(A)ᵀ + β*C`, conjugating the second factor and making the diagonal
 real for `herm = Val(true)`, for `k >= 1` and nonzero `α` converted to the
-compute type. With `β == 0` it must not read `C`. Methods are defined per
-algorithm.
+compute type, with the checked workspace `ws` or `nothing`. With `β == 0` it
+must not read `C`. Methods are defined per algorithm.
 """
 function rank_k_kernel! end
 

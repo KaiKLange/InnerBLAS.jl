@@ -1,0 +1,132 @@
+# The packed driver of `syrk!` and `herk!`: the loops of the packed `gemm!`
+# with `B = A`, restricted to the triangle of `C`.
+#
+# Evaluation: each element of the triangle receives the operations of the
+# packed `gemm!` with the same parameters, the tile's inner product over each
+# block of `kc` steps and the store with `β` for the first block and a real 1
+# for the later ones, so its bits are those of `gemm!`.
+#
+# Loops: those of `gemm!` (`gemm_packed!`): blocks of `nc` columns of `C`, of
+# `kc` steps, with the block of `op(A)ᵀ` (or `op(A)ᴴ`) packed as `op(B)`, and
+# of `mc` rows, with the block of `op(A)` packed as `op(A)`. The blocks of rows
+# cover only the rows of the triangle in the block of columns: from its first
+# column down for the lower triangle, and up to its last column for the upper
+# one. In the macro-kernel, a pair of micro-panels whose tile lies in the
+# triangle runs the traversal of the unpacked `gemm!`, a pair whose tile lies
+# outside it is skipped, and a pair whose tile crosses the diagonal runs, for
+# each vector of the micro-panel of `op(A)`, a tile of one vector that stores
+# only the elements of the triangle (`gemm_tile_triangle!`). Those tiles read
+# whole micro-panels, also the rows and columns after the last ones of a
+# partial micro-panel, which the workspace holds (`gemm_workspace_size`) and
+# the masks of the store leave out of `C`.
+
+function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
+                        fa::OpFlag, α::Number, A::AbstractMatrix, β::Number,
+                        C::AbstractMatrix, n::Int, k::Int, ws::Workspace) where {W,R,NR,KU}
+    rank_k_packed!(alg, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k, ws)
+    return nothing
+end
+
+@noinline function rank_k_packed!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val,
+                                  lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
+                                  β::Number, C::AbstractMatrix, n::Int, k::Int,
+                                  ws::Workspace) where {W,R,NR,KU,T}
+    check_vectorized(:syrk!, A, C)
+    check_vectorized_length(:syrk!, n)
+    check_vectorized_length(:syrk!, k)
+    fb = second_flag(herm, fa)
+    if T <: BlasFloat && layout(C) isa UnitStride
+        GC.@preserve A C ws begin
+            a, b = packed_buffers(T, alg, ws, n, n, k)
+            c = ColumnPanel{T}(first_address(C), stride(C, 2))
+            rank_k_packed_loops!(alg, lower, fa, fb, tile_scalar(T, α), A,
+                                 tile_scalar(T, β), c, a, b, n, k)
+        end
+        herm === Val(true) && T <: Complex && real_diagonal!(C, n)
+    elseif lower
+        rank_k_blocks_reference!(alg.kc, lay, herm, Lower(), fa, α, A, β, C, n, k)
+    else
+        rank_k_blocks_reference!(alg.kc, lay, herm, Upper(), fa, α, A, β, C, n, k)
+    end
+    return nothing
+end
+
+function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, fb::OpFlag,
+                              α, A::AbstractMatrix{T}, β, c::ColumnPanel{T}, a::Ptr{T},
+                              b::Ptr{T}, n::Int, k::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    jc = 1
+    while jc <= n
+        nb = min(alg.nc, n - jc + 1)
+        # The rows of the triangle in columns jc, ..., jc + nb - 1.
+        first, last = lower ? (jc, n) : (1, jc + nb - 1)
+        pc = 1
+        while pc <= k
+            kb = min(alg.kc, k - pc + 1)
+            βp = pc == 1 ? β : tile_scalar(T, one(real(T)))
+            pack_b!(Val(NR), fb, A, b, pc, jc, kb, nb)
+            ic = first
+            while ic <= last
+                mb = min(alg.mc, last - ic + 1)
+                pack_a!(Val(MR), fa, A, a, ic, pc, mb, kb)
+                rank_k_macro!(Val(W), Val(R), Val(NR), Val(KU), lower, kb, α, a, b, βp, c,
+                              ic, jc, mb, nb)
+                ic += mb
+            end
+            pc += kb
+        end
+        jc += nb
+    end
+    return nothing
+end
+
+# The micro-panels of the packed blocks, as in `gemm_macro!`, with the tiles
+# outside the triangle skipped and those across its diagonal stored by masks.
+@inline function rank_k_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool,
+                               kb::Int, α, a::Ptr{T}, b::Ptr{T}, β, c::ColumnPanel{T},
+                               ic::Int, jc::Int, mb::Int, nb::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    form = TileProduct{false,false,false}()
+    jr = 1
+    while jr <= nb
+        bp = RowPanel{T}(b + (jr - 1) * kb * sizeof(T), NR)
+        j0 = jc + jr - 1
+        nr = min(NR, nb - jr + 1)
+        j1 = j0 + nr - 1
+        ir = 1
+        while ir <= mb
+            ap = packed_panel(a + (ir - 1) * kb * sizeof(T), MR)
+            i0 = ic + ir - 1
+            mr = min(MR, mb - ir + 1)
+            i1 = i0 + mr - 1
+            if lower ? i0 >= j1 : i1 <= j0
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, ap, bp, β,
+                               panel_at(c, i0, j0), mr, nr)
+            elseif lower ? i1 >= j0 : i0 <= j1
+                rank_k_micro_diagonal!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, α,
+                                       ap, bp, β, c, i0, i1, j0, j1)
+            end
+            ir += MR
+        end
+        jr += NR
+    end
+    return nothing
+end
+
+# A tile of rows i0, ..., i1 and columns j0, ..., j1 across the diagonal: one
+# tile of one vector per vector of the micro-panel of op(A), each storing the
+# elements of the triangle in its rows.
+@inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                        lower::Bool, form, kb::Int, α, ap, bp, β,
+                                        c::ColumnPanel, i0::Int, i1::Int, j0::Int,
+                                        j1::Int) where {W,R,NR,KU}
+    lo = i0
+    while lo <= i1
+        hi = min(lo + W - 1, i1)
+        lanes = triangle_lanes(Val(NR), lower, false, j0, j0, j1, lo, hi, lo)
+        gemm_tile_triangle!(RegisterTile{W,1,NR,KU}(), form, kb, α,
+                            panel_at(ap, lo - i0 + 1, 1), bp, β, panel_at(c, lo, j0), lanes)
+        lo = hi + 1
+    end
+    return nothing
+end

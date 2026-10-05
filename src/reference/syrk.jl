@@ -14,7 +14,8 @@
 # inner dimension `k`.
 
 function rank_k_kernel!(::Reference, ::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-                        A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int)
+                        A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int,
+                        ws=nothing)
     fb = second_flag(herm, fa)
     S = accumulator_type(eltype(A), eltype(A), eltype(C))
     R = real(S)
