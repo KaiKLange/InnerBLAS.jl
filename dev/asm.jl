@@ -14,12 +14,13 @@ using LinearAlgebra
 
 # The argument types of `gemm_tile!` for the tile type `tile`, element type `T`
 # and the panel type `B` of `B`: scalars of type `T` for a real type and
-# `ScalarParts` for a complex one, and the plain form of the products.
-function tile_types(tile::Type, ::Type{T}, B::Type) where {T}
+# `ScalarParts` for a complex one, and the form of the products, by default the
+# plain one.
+function tile_types(tile::Type, ::Type{T}, B::Type,
+                    form::Type=InnerBLAS.TileProduct{false,false,false}) where {T}
     IB = InnerBLAS
     S = T <: Real ? T : IB.ScalarParts{real(T)}
-    return (tile, IB.TileProduct{false,false,false}, Int, S, IB.ColumnPanel{T}, B, S,
-            IB.ColumnPanel{T})
+    return (tile, form, Int, S, IB.ColumnPanel{T}, B, S, IB.ColumnPanel{T})
 end
 
 """
@@ -85,6 +86,16 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         W, R, NR, KU = alg(A, A, A).parameters[1].parameters
         return (IB.gemm_tile!, tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.ColumnPanel{T}))
     end
+    # syrk! and herk! with op(A) = A: the register tile of gemm!'s default,
+    # with the second factor read from the rows of A, conjugated for herk!.
+    if kernel in ("syrk!", "herk!")
+        A = zeros(T, 1, 1)
+        W, R, NR, KU = alg(A, A).parameters[1].parameters
+        fb = kernel == "herk!" ? IB.ConjTrans() : IB.Trans()
+        form = typeof(IB.tile_product(T, IB.NoTrans(), fb, Val(false)))
+        return (IB.gemm_tile!,
+                tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T}, form))
+    end
     # The rank-one updates share one kernel; gerc! conjugates y.
     if kernel in ("ger!", "geru!", "gerc!")
         A = zeros(T, 1, 1)
@@ -115,8 +126,8 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "iamax", "nrm2", "rot!",
-                 "scal!", "swap!")
+                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "herk!", "iamax", "nrm2",
+                 "rot!", "scal!", "swap!", "syrk!")
 
 # Internal kernels that the command line also inspects.
 const INTERNAL_KERNELS = ("gemm_tile",)

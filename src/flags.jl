@@ -110,3 +110,34 @@ The element `(i, j)` of `op(A)`, where `A` is the stored matrix.
                              j::Integer)
     return op_conj(flag, A[j, i])
 end
+
+"""
+    Upper(), Lower()
+
+The triangle of a symmetric or Hermitian matrix that a kernel reads or writes:
+the upper triangle, `i <= j`, or the lower one, `i >= j`, the diagonal
+included. Internal, as the transpose flags: the entry points take a BLAS
+character, `'U'` or `'L'` (`uplo_flag`).
+"""
+abstract type UpLo end
+struct Upper <: UpLo end
+struct Lower <: UpLo end
+
+"""
+    uplo_flag(c::AbstractChar) -> UpLo
+
+`Upper()` for `'U'` and `Lower()` for `'L'`; lowercase letters are accepted.
+Any other character raises an `ArgumentError`.
+"""
+function uplo_flag(c::AbstractChar)
+    (c == 'U' || c == 'u') && return Upper()
+    (c == 'L' || c == 'l') && return Lower()
+    throw_uplo_flag(c)
+end
+
+@noinline throw_uplo_flag(c::AbstractChar) =
+    throw(ArgumentError("triangle flag must be 'U' or 'L', got $(repr(c))"))
+
+# The rows of column j of an n × n matrix in the triangle.
+@inline triangle_rows(::Upper, j::Int, n::Int) = 1:j
+@inline triangle_rows(::Lower, j::Int, n::Int) = j:n

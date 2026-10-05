@@ -1,0 +1,150 @@
+"""
+    InnerBLAS.syrk!(uplo, trans, α, A, β, C[, alg]) -> C
+    InnerBLAS.herk!(uplo, trans, α, A, β, C[, alg]) -> C
+
+Overwrite the triangle `uplo` of the `n × n` matrix `C` with that of
+`α*op(A)*transpose(op(A)) + β*C` (`syrk!`) or `α*op(A)*adjoint(op(A)) + β*C`
+(`herk!`), where `op(A)` is `n × k`. The other triangle is neither read nor
+written.
+
+`uplo` is `'U'` for the upper triangle, `i <= j`, or `'L'` for the lower one;
+`trans` is `'N'` for `op(A) = A`, and `'T'` for `syrk!` or `'C'` for `herk!`
+for `op(A)` the transpose or adjoint of `A`, `A` then `k × n`. For a real type
+both kernels accept `'N'`, `'T'` and `'C'`, `'T'` and `'C'` being the same;
+for a complex type, `syrk!` with `'C'` and `herk!` with `'T'` raise an
+`ArgumentError`. Lowercase letters are accepted.
+
+Each element of the triangle receives the operations of `gemm!` with `B = A`
+and the flags `('N','T')` or `('T','N')` for `syrk!`, and `('N','C')` or
+`('C','N')` for `herk!`, with the same algorithm, so it has the bits of that
+element of `gemm!`. For a complex type, `herk!` computes a real diagonal: an
+element of the diagonal is the real part of that of `gemm!`, with `β`
+applied to the real part of `C[i,i]`, and its imaginary part is zero, as in
+the BLAS. `herk!` takes real `α` and `β`; `syrk!` converts them as `gemm!`
+does. With `β == 0`, `C` is written without being read. If `k == 0` or
+`α == 0`, the triangle is `β*C`, with a real diagonal for `herk!`, and `A`
+is not read.
+
+`alg` defaults to [`default_algorithm(syrk!, A, C)`](@ref default_algorithm):
+for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, which
+here runs its unpacked driver on blocks of `kc = 256` steps of `k`, with the
+bits of `gemm!`'s default; [`Unpacked`](@ref) takes the whole of `k`, with the
+bits of the reference kernel; other types take [`Reference`](@ref). The
+tiles of `gemm!` compute the elements off the diagonal, and the diagonal
+blocks of `NR × NR` elements are computed one element at a time. There is no
+packed driver and no workspace argument: every size runs the unpacked tiles,
+at about the rate of the unpacked `gemm!` on the same operands.
+
+Raises a `DimensionMismatch` if `C` is not square or `op(A)` does not have
+its rows, and an `ArgumentError` for an invalid flag, for arrays with offset
+axes or with element types that are not concrete, for a complex scalar with a
+nonzero imaginary part when `T` is real or for `herk!`, and for a `C` that
+cannot hold values of `T`. `C` must not alias `A`.
+"""
+function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+               β::Number, C::AbstractMatrix,
+               alg::Algorithm=default_algorithm(syrk!, A, C))
+    return rank_k!(:syrk!, Val(false), uplo_flag(uplo),
+                   rank_k_flag(:syrk!, Val(false), trans, eltype(A)), α, A, β, C, alg)
+end
+
+@doc (@doc syrk!) function herk!(uplo::AbstractChar, trans::AbstractChar, α::Number,
+                                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
+                                 alg::Algorithm=default_algorithm(herk!, A, C))
+    return rank_k!(:herk!, Val(true), uplo_flag(uplo),
+                   rank_k_flag(:herk!, Val(true), trans, eltype(A)), α, A, β, C, alg)
+end
+
+# The transpose flag of a rank-k update: for a complex type `syrk!` takes
+# 'N' and 'T', `herk!` 'N' and 'C'; for a real type both take all three.
+function rank_k_flag(kernel::Symbol, ::Val{herm}, c::AbstractChar,
+                     ::Type{T}) where {herm,T}
+    f = op_flag(c, T)
+    T <: Complex && f isa (herm ? Trans : ConjTrans) && throw_rank_k_flag(kernel, c)
+    return f
+end
+
+@noinline throw_rank_k_flag(kernel::Symbol, c::AbstractChar) =
+    throw(ArgumentError("$kernel: the transpose flag $(repr(c)) is not defined for a " *
+                        "complex type; use 'N' or $(kernel === :syrk! ? "'T'" : "'C'")"))
+
+# The flag of the second factor, op(A)ᵀ or op(A)ᴴ, as an operand B = A of
+# gemm!: transposed for op(A) = A, and as stored otherwise; conjugated with
+# op(A) = A for herk!.
+second_flag(::Val{herm}, ::NoTrans) where {herm} = herm ? ConjTrans() : Trans()
+second_flag(::Val{herm}, ::Union{Trans,ConjTrans}) where {herm} = NoTrans()
+
+function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+                 A::AbstractMatrix, β::Number, C::AbstractMatrix, alg::Algorithm)
+    check_arrays(kernel, A, C)
+    n, k = op_size(fa, A)
+    size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
+    check_rank_k_algorithm(kernel, alg, A, C)
+    T = compute_type(A, C)
+    check_result_type(kernel, T, C, :C)
+    # herk! takes real scalars.
+    S = herm === Val(true) ? real(T) : T
+    αT = convert_scalar(kernel, :α, S, α)
+    βT = convert_scalar(kernel, :β, S, β)
+    n == 0 && return C
+    # For a real type herk! is syrk!, and compiles to the same methods.
+    h = T <: Real ? Val(false) : herm
+    if k == 0 || iszero(αT)
+        scale_triangle!(alg, h, uplo, C, βT, n)
+        return C
+    end
+    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, αT, A, βT, C, n, k)
+    return C
+end
+
+@noinline throw_rank_k_dims(kernel, sa, sc) =
+    throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), C has size " *
+                            "$(sc[1]) × $(sc[2]); C must be square with the rows of op(A)"))
+
+check_rank_k_algorithm(kernel::Symbol, ::Reference, arrays::AbstractArray...) = nothing
+check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,BySize},
+                       arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
+check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    throw_algorithm(kernel, alg)
+
+# The quick path: the triangle times β, column by column (`scale_output!`),
+# and for herk! of a complex type a real diagonal, β times its real part.
+function scale_triangle!(alg::Algorithm, ::Val{herm}, uplo::UpLo, C::AbstractMatrix,
+                         β::Number, n::Int) where {herm}
+    loop = scale_algorithm(alg)
+    for j in 1:n
+        rows = triangle_rows(uplo, j, n)
+        scale_output!(loop, view(C, rows, j), β, length(rows))
+    end
+    if herm && eltype(C) <: Complex
+        @inbounds for i in 1:n
+            C[i, i] = complex(real(C[i, i]), zero(real(eltype(C))))
+        end
+    end
+    return nothing
+end
+
+"""
+    rank_k_kernel!(alg, layout, herm, uplo, fa, α, A, β, C, n, k)
+
+Overwrite the triangle `uplo` of nonempty `C` (`n × n`) with that of
+`α*op(A)*op(A)ᵀ + β*C`, conjugating the second factor and making the diagonal
+real for `herm = Val(true)`, for `k >= 1` and nonzero `α` converted to the
+compute type. With `β == 0` it must not read `C`. Methods are defined per
+algorithm.
+"""
+function rank_k_kernel! end
+
+default_algorithm(::Union{typeof(syrk!),typeof(herk!)}, A::AbstractMatrix{T},
+                  C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+
+rounding_depth(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T},
+               n::Integer, k::Integer) where {T<:Number} =
+    rounding_depth(gemm!, rank_k_depth_algorithm(alg), T, n, n, k)
+underflow_weight(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T}, α::Number,
+                 n::Integer, k::Integer) where {T<:Number} =
+    underflow_weight(gemm!, rank_k_depth_algorithm(alg), T, α, n, n, k)
+# The blocks of BySize are those of its packed algorithm; the others take the
+# whole of k.
+rank_k_depth_algorithm(alg::BySize) = alg.packed
+rank_k_depth_algorithm(alg::Algorithm) = alg

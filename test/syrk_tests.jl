@@ -1,0 +1,190 @@
+# Tests of `syrk!` and `herk!`: the bits of `gemm!` with `B = A` on the
+# triangle for every algorithm, the other triangle untouched and the real
+# diagonal of `herk!`; accuracy in higher precision and against
+# LinearAlgebra.BLAS for every triangle and flag, sizes up to three tiles and
+# more, and `β == 0` with a NaN-filled output; layouts; quick paths and errors;
+# allocation and the depth functions.
+
+@testsetup module RankKCases
+using InnerBLAS
+const IB = InnerBLAS
+export rank_k!, second_char, rank_k_scalars, rank_k_algorithms
+# The kernel, and the flag of the second factor as an operand of gemm!.
+rank_k!(herm::Bool, args...) = herm ? IB.herk!(args...) : IB.syrk!(args...)
+second_char(herm::Bool, trans::Char) = trans == 'N' ? (herm ? 'C' : 'T') : 'N'
+# Pairs (α, β) with β in {0, 1, other}; complex scalars for a complex syrk!.
+function rank_k_scalars(::Type{T}, herm::Bool) where {T}
+    R = real(T)
+    pairs = Any[(R(0.7), zero(R)), (R(-1.3), one(R)), (R(0.4), R(-2.1))]
+    T <: Complex && !herm && push!(pairs, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)))
+    return pairs
+end
+rank_k_algorithms(::Type{T}) where {T} =
+    (IB.Reference(), IB.Unpacked{4,2,5,2}(),
+     IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0)))
+end
+
+@testitem "syrk!, herk!: the bits of gemm! on the triangle" setup = [TestUtils, RankKCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(140)
+    # Every n up to three tiles of the default and of the small tile, and k
+    # over several blocks of kc = 256 steps.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        alg in rank_k_algorithms(T)
+
+        letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
+        W = T <: Complex ? 32 ÷ sizeof(real(T)) : 64 ÷ sizeof(T)
+        shapes = [[(n, 5) for n in 0:(3 * max(W, 8) + 1)]; [(9, k) for k in 0:4];
+                  [(37, 300), (70, 513)]]
+        for (n, k) in shapes, uplo in ('U', 'L'), trans in letters
+            α, β = rand(rng, rank_k_scalars(T, herm))
+            A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
+            C0 = randn(rng, T, n, n)
+            iszero(β) && (C0 .= T(NaN))
+            C = rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg)
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, alg))
+            G = IB.gemm!(trans, second_char(herm, trans), α, A, A, β, copy(C0), ws, alg)
+            inside(i, j) = uplo == 'U' ? i <= j : i >= j
+            diagonal(i, j) = herm && T <: Complex && i == j
+            @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n, i in 1:n
+                      if inside(i, j) && !diagonal(i, j))
+            # The real diagonal of herk!: the real part of gemm!'s, imaginary +0.
+            @test all(bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
+                      for i in 1:n if diagonal(i, i))
+            # The other triangle is neither read nor written.
+            @test all(bits_equal(C[i, j], C0[i, j]) for j in 1:n, i in 1:n if !inside(i, j))
+        end
+    end
+end
+
+@testitem "syrk!, herk!: accuracy" setup = [TestUtils, RankKCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(141)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        alg in rank_k_algorithms(T)
+
+        letters = T <: Complex ? (herm ? ('N', 'C') : ('N', 'T')) : ('N', 'T')
+        for (n, k) in vcat([(0, 3), (1, 1), (7, 5), (16, 9), (25, 40)],
+                           collect(zip(random_sizes(rng, 2, 1, 60),
+                                       random_sizes(rng, 2, 1, 300)))),
+            uplo in ('U', 'L'), trans in letters
+
+            α, β = rand(rng, rank_k_scalars(T, herm))
+            A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
+            C0 = randn(rng, T, n, n)
+            herm && T <: Complex && foreach(i -> (C0[i, i] = real(C0[i, i])), 1:n)
+            Cin = iszero(β) ? fill(T(NaN), n, n) : copy(C0)
+            C = rank_k!(herm, uplo, trans, α, A, β, Cin, alg)
+            Ar = to_reference(A)
+            opA = trans == 'N' ? Ar : (herm ? adjoint(Ar) : transpose(Ar))
+            P = herm ? opA * adjoint(opA) : opA * transpose(opA)
+            exact = to_reference(α) .* P .+ (iszero(β) ? 0 : to_reference(β) .* to_reference(C0))
+            absA = abs.(opA)
+            S = abs(to_reference(α)) .* (absA * transpose(absA))
+            iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(C0)))
+            D = IB.rounding_depth(herm ? IB.herk! : IB.syrk!, alg, T, n, k)
+            μ = IB.underflow_weight(herm ? IB.herk! : IB.syrk!, alg, T, α, n, k)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            rows(j) = uplo == 'U' ? (1:j) : (j:n)
+            for j in 1:n, i in rows(j)
+                @test record!(worst, (T, herm, trans, alg),
+                              error_ratio(C[i, j], exact[i, j], bound[i, j])) <= 1
+            end
+            if n > 0 && k > 0 && T <: BLAS.BlasFloat
+                L = iszero(β) ? zeros(T, n, n) : copy(C0)
+                # BLAS has herk! for complex types only; for a real type it is syrk!.
+                herm && T <: Complex ? BLAS.herk!(uplo, trans, real(T)(α), A, real(T)(β), L) :
+                BLAS.syrk!(uplo, trans, T(α), A, T(β), L)
+                lb = library_bound(S, D, k, T)
+                for j in 1:n, i in rows(j)
+                    @test record!(worst, (T, herm, trans, alg, :BLAS),
+                                  error_ratio(C[i, j], to_reference(L[i, j]), lb[i, j])) <= 1
+                end
+            end
+        end
+    end
+    report(worst, "syrk!, herk!")
+end
+
+@testitem "syrk!, herk!: layouts, quick paths and errors" setup = [TestUtils, RankKCases] begin
+    using LinearAlgebra, Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(142)
+    # Every layout of A and C gives the bits of the unit-stride call.
+    for T in (Float64, ComplexF32), herm in (false, true), trans in ('N', herm ? 'C' : 'T'),
+        uplo in ('U', 'L')
+
+        n, k = 11, 6
+        α, β = rand(rng, rank_k_scalars(T, herm))
+        A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
+        C0 = randn(rng, T, n, n)
+        C = rank_k!(herm, uplo, trans, α, A, β, copy(C0))
+        As = matrix_variants(A)
+        for (i, (_, Cv)) in enumerate(matrix_variants(C0))
+            Av = As[mod1(i + 1, length(As))][2]
+            rank_k!(herm, uplo, trans, α, Av, β, Cv)
+            @test bits_equal(collect(Cv), C)
+        end
+    end
+    # α == 0 or k == 0: the triangle times β, and a real diagonal for herk!;
+    # A is not read.
+    A = nan_filled(ComplexF64, 3, 4)
+    C0 = ComplexF64[1+1im 2 3; 4 5+2im 6; 7 8 9-1im]
+    C = IB.herk!('U', 'N', 0.0, A, 2.0, copy(C0))
+    @test C == ComplexF64[2 4 6; 4 10 12; 7 8 18]
+    C = IB.syrk!('L', 'N', 1.0, zeros(ComplexF64, 3, 0), 0.0, nan_filled(ComplexF64, 3, 3))
+    @test all(iszero(C[i, j]) for j in 1:3 for i in j:3) && all(isnan, (C[1, 2], C[1, 3], C[2, 3]))
+    C = IB.herk!('L', 'N', 0.0, A, 1.0, copy(C0))
+    @test real.(C) == real.(C0) && all(iszero(imag(C[i, i])) for i in 1:3) &&
+          C[1, 2] == C0[1, 2]
+    @test size(IB.syrk!('U', 'T', 1.0, zeros(0, 0), 0.0, zeros(0, 0))) == (0, 0)
+    # Errors.
+    A, C = randn(3, 4), zeros(3, 3)
+    @test_throws DimensionMismatch IB.syrk!('U', 'N', 1.0, A, 0.0, zeros(3, 4))
+    @test_throws DimensionMismatch IB.syrk!('U', 'T', 1.0, A, 0.0, C)
+    @test_throws ArgumentError IB.syrk!('X', 'N', 1.0, A, 0.0, C)
+    @test_throws ArgumentError IB.syrk!('U', 'X', 1.0, A, 0.0, C)
+    @test_throws ArgumentError IB.syrk!('U', 'C', 1.0, randn(ComplexF64, 3, 4), 0.0,
+                                        zeros(ComplexF64, 3, 3))
+    @test_throws ArgumentError IB.herk!('U', 'T', 1.0, randn(ComplexF64, 3, 4), 0.0,
+                                        zeros(ComplexF64, 3, 3))
+    @test_throws ArgumentError IB.herk!('U', 'N', 1.0im, randn(ComplexF64, 3, 4), 0.0,
+                                        zeros(ComplexF64, 3, 3))
+    @test_throws ArgumentError IB.herk!('U', 'N', 1.0, randn(ComplexF64, 3, 4), 1.0im,
+                                        zeros(ComplexF64, 3, 3))
+    @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, randn(ComplexF64, 3, 4), 0.0, C)
+    @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, A, 0.0, C, IB.Vectorized{8,2}())
+    # For a real type, 'C' is 'T', and herk! is syrk!.
+    A = randn(rng, 5, 3)
+    Ct = IB.syrk!('L', 'T', 0.5, A, 0.0, zeros(3, 3))
+    @test bits_equal(IB.syrk!('L', 'C', 0.5, A, 0.0, zeros(3, 3)), Ct)
+    @test bits_equal(IB.herk!('L', 'T', 0.5, A, 0.0, zeros(3, 3)), Ct)
+    # Integer data takes the reference kernel.
+    @test IB.syrk!('U', 'N', 1, [1 2; 3 4], 0, zeros(Int, 2, 2)) == [5 11; 0 25]
+end
+
+@testitem "syrk!, herk!: allocation and depth" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        R = real(T)
+        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, M))
+        @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M))
+        @test isempty(allocations(IB.herk!, Char, Char, R, M, R, M))
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        @test isempty(allocations(IB.syrk!, Char, Char, R, M, R, Ms))
+    end
+    # The depth of gemm! with inner dimension k and the same algorithm.
+    alg = IB.default_algorithm(IB.syrk!, zeros(0, 0), zeros(0, 0))
+    @test IB.rounding_depth(IB.syrk!, alg, Float64, 5, 300) ==
+          IB.rounding_depth(IB.gemm!, alg.packed, Float64, 5, 5, 300)
+    @test IB.rounding_depth(IB.herk!, IB.Reference(), ComplexF64, 5, 7) == 16
+    @test IB.underflow_weight(IB.syrk!, IB.Reference(), Float64, 0.5, 5, 7) ==
+          IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
+end
