@@ -169,7 +169,7 @@ end
         t = min(lo, n - W + 1)
         lanes = triangle_lanes(Val(NR), lower, g, jf, jl, lo, hi, t)
         gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
-                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes)
+                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, whole_rows(a, W))
         lo = hi + 1
     end
     return nothing

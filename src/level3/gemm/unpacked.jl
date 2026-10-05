@@ -192,13 +192,13 @@ end
     i = 1
     while i + R * W - 1 <= m
         gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                         panel_at(b, 1, g), β, panel_at(c, i, g), full)
+                         panel_at(b, 1, g), β, panel_at(c, i, g), full, whole_rows(a, W))
         i += R * W
     end
     if R > 1
         while i + W - 1 <= m
             gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                             panel_at(b, 1, g), β, panel_at(c, i, g), full)
+                             panel_at(b, 1, g), β, panel_at(c, i, g), full, whole_rows(a, W))
             i += W
         end
     end
@@ -221,6 +221,13 @@ end
     end
     return nothing
 end
+
+# The rows argument of a tile of `gemm_tile_lanes!` that reads whole vectors of
+# `a`: `W` for a panel by columns, whose loads of all W rows under a mask are
+# the loads of the edge, so that one compiled tile serves both; `nothing` for
+# a panel by rows, which has no masked load.
+@inline whole_rows(::Union{ColumnPanel,SplitPanel}, W::Int) = W
+@inline whole_rows(::RowPanel, W::Int) = nothing
 
 # The lanes 1, ..., last of the columns jf, ..., jl of a tile of the columns
 # g, ..., g + NR - 1, and none of the others.

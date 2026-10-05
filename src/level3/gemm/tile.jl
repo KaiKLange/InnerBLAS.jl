@@ -414,7 +414,10 @@ end
 # into a column panel, one store per element into a row panel. The closure of
 # the columns is inlined: compiled as a function, it was called once per
 # column with the accumulators on the stack, which took 30 ns of every tile on
-# a Xeon W-2145, 2.8 times the time of a tile of `kc = 1`.
+# a Xeon W-2145, 2.8 times the time of a tile of `kc = 1`. The complex store
+# below keeps that call: inlined into every tile with each of its four kinds
+# of scalars, it added 6.9 MB to the package image of 56 MB, for 7% to 27%
+# less time on complex products of 10 to 1000 rows.
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
                                   accs::Tuple, rows) where {W,R,NR,T<:Real}
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
@@ -555,7 +558,6 @@ end
     res, ims = accs
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
     ntuple(Val(NR)) do j
-        @inline
         col = tile_column(c, j)
         ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
                                         column_rows(rows, j), res[j][r], ims[j][r])),
