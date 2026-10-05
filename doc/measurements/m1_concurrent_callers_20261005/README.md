@@ -23,13 +23,14 @@ VECLIB_MAXIMUM_THREADS=1 julia --startup-file=no --project=bench -t4 \
 python3 doc/measurements/m1_concurrent_callers_20261005/summarize.py run_a.csv run_b.csv
 ```
 
-macOS does not pin threads to cores. Each caller sets its thread's
-scheduling class to user-interactive (`pthread_set_qos_class_self_np`), which
-the scheduler keeps on the performance cores where it can, and the run
-metadata states it (`qos=`); the runs of `0a51fbc` predate this setting. The
-report of a run should state the power mode and whether other work was
-running. On another system the script compares with OpenBLAS
-through `LinearAlgebra.BLAS`, which checks the script but not the question.
+macOS does not pin threads to cores. Each caller requests user-interactive
+scheduling QoS (`pthread_set_qos_class_self_np`) before timing. The request
+changes scheduling priority and may affect core placement; `qos=` in the run
+metadata records the requested class. The [QoS M1 run](../m1_concurrent_callers_qos_20261005/REPORT.md)
+compares it with a current one-thread baseline. The report of a run should
+state the power mode and whether other work was running. On another system
+the script compares with OpenBLAS through `LinearAlgebra.BLAS`, which checks
+the script but not the question.
 
 The [M1 report](REPORT.md) records two four-thread runs, a separate one-thread
 check, the power state, and the limits of the comparison. Raw results and the

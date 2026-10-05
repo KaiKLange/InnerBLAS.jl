@@ -56,13 +56,13 @@ allocations. [Power readings](power_start.txt) at the start and
 [end](power_end.txt) show AC power; [power settings](power_settings.txt) show
 `lowpowermode 0`.
 
-These runs predate the scheduling class that the script now sets on each
-caller's thread (README.md). With it, the single-caller times in the
-four-thread process can be compared with the one-thread check; the paired
-ratios above do not depend on it.
+These runs predate the scheduling QoS request that the script now makes on
+each caller's thread. The [QoS M1 run](../m1_concurrent_callers_qos_20261005/REPORT.md)
+records its effects. QoS can change scheduling priority and core placement,
+so the ratios above describe only the original run conditions.
 
-From the repository root, reproduce the recorded four-thread comparison
-with the script of `0a51fbc`:
+From a checkout at `0a51fbc`, run these commands at the repository root to
+reproduce the recorded four-thread comparison:
 
 ```sh
 VECLIB_MAXIMUM_THREADS=1 julia --startup-file=no --project=bench -t4 \

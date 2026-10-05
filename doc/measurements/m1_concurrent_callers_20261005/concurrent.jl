@@ -63,11 +63,9 @@ function caller_case(op, ::Type{T}, bytes, seed) where {T}
     return (; reset, calls)
 end
 
-# On macOS, the scheduling class of the calling thread: user-interactive, the
-# highest, which the scheduler keeps on the performance cores where it can. A
-# single caller in a four-thread process ran about 1.6 times as slow as in a
-# one-thread process without it (REPORT.md), as on an efficiency core. Each
-# caller sets it on its own thread; elsewhere it does nothing.
+# On macOS, each caller requests user-interactive QoS on its own thread before
+# timing. This sets scheduling priority but does not pin the thread to a core.
+# Elsewhere this does nothing.
 const QOS_CLASS_USER_INTERACTIVE = 0x21
 function set_qos()
     Sys.isapple() || return nothing
