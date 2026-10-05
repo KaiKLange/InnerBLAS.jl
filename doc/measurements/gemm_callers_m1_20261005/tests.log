@@ -1,0 +1,128 @@
+     Testing InnerBLAS
+      Status `$TMPDIR/jl_vwQyGk/Project.toml`
+  [9b6a8646] AllocCheck v0.2.6
+  [4c88cf16] Aqua v0.8.18
+  [d522fac0] InnerBLAS v0.0.1 `~/Documents/.`
+  [aea7be01] PrecompileTools v1.3.4
+  [817f1d60] ReTestItems v1.35.3
+  [fdea26ae] SIMD v3.7.2
+  [ade2ca70] Dates v1.11.0
+  [b77e0a4c] InteractiveUtils v1.11.0
+  [37e2e46d] LinearAlgebra v1.12.0
+  [9a3f8284] Random v1.11.0
+  [ea8e919c] SHA v0.7.0
+  [fa267f1f] TOML v1.0.3
+  [8dfed614] Test v1.11.0
+  [cf7118a7] UUIDs v1.11.0
+      Status `$TMPDIR/jl_vwQyGk/Manifest.toml`
+  [9b6a8646] AllocCheck v0.2.6
+  [4c88cf16] Aqua v0.8.18
+  [fa961155] CEnum v0.5.0
+  [34da2185] Compat v4.18.1
+  [e2ba6199] ExprTools v0.1.11
+⌅ [61eb1bfa] GPUCompiler v1.23.0
+  [d522fac0] InnerBLAS v0.0.1 `~/Documents/.`
+  [692b3bcd] JLLWrappers v1.8.0
+  [929cbde3] LLVM v9.13.2
+  [1914dd2f] MacroTools v0.5.16
+  [aea7be01] PrecompileTools v1.3.4
+  [21216c6a] Preferences v1.6.0
+  [817f1d60] ReTestItems v1.35.3
+  [fdea26ae] SIMD v3.7.2
+  [6c6a2e73] Scratch v1.3.0
+  [1e6cf692] TestEnv v1.103.7
+  [e689c965] Tracy v0.1.6
+  [dad2f222] LLVMExtra_jll v0.0.47+0
+  [ad6e5548] LibTracyClient_jll v0.13.1+0
+  [0dad84c5] ArgTools v1.1.2
+  [56f22d72] Artifacts v1.11.0
+  [2a0f44e3] Base64 v1.11.0
+  [ade2ca70] Dates v1.11.0
+  [f43a241f] Downloads v1.7.0
+  [7b1f6079] FileWatching v1.11.0
+  [b77e0a4c] InteractiveUtils v1.11.0
+  [ac6e5ff7] JuliaSyntaxHighlighting v1.12.0
+  [4af54fe1] LazyArtifacts v1.11.0
+  [b27032c2] LibCURL v0.6.4
+  [76f85450] LibGit2 v1.11.0
+  [8f399da3] Libdl v1.11.0
+  [37e2e46d] LinearAlgebra v1.12.0
+  [56ddb016] Logging v1.11.0
+  [d6f4376e] Markdown v1.11.0
+  [ca575930] NetworkOptions v1.3.0
+  [44cfe95a] Pkg v1.12.1
+  [de0858da] Printf v1.11.0
+  [3fa0cd96] REPL v1.11.0
+  [9a3f8284] Random v1.11.0
+  [ea8e919c] SHA v0.7.0
+  [9e88b42a] Serialization v1.11.0
+  [6462fe0b] Sockets v1.11.0
+  [f489334b] StyledStrings v1.11.0
+  [fa267f1f] TOML v1.0.3
+  [a4e569a6] Tar v1.10.0
+  [8dfed614] Test v1.11.0
+  [cf7118a7] UUIDs v1.11.0
+  [4ec0a83e] Unicode v1.11.0
+  [e66e0078] CompilerSupportLibraries_jll v1.3.1+2
+  [deac9b47] LibCURL_jll v8.15.0+0
+  [e37daf67] LibGit2_jll v1.9.0+0
+  [29816b5a] LibSSH2_jll v1.11.3+1
+  [14a3606d] MozillaCACerts_jll v2025.11.4
+  [4536629a] OpenBLAS_jll v0.3.29+0
+  [458c3c95] OpenSSL_jll v3.5.6+0
+  [83775a58] Zlib_jll v1.3.1+2
+  [8e850b90] libblastrampoline_jll v5.15.0+0
+  [8e850ede] nghttp2_jll v1.64.0+1
+  [3f19e933] p7zip_jll v17.7.0+0
+        Info Packages marked with ⌅ have new versions available but compatibility constraints restrict them from upgrading.
+Precompiling for configuration --code-coverage=none --color=no --check-bounds=yes --warn-overwrite=yes --depwarn=yes --inline=yes --startup-file=no --track-allocation=none --check-bounds=yes --threads=4
+  31007.7 ms  ✓ InnerBLAS
+  1 dependency successfully precompiled in 31 seconds. 51 already precompiled.
+     Testing Running tests...
+[ Info: Scanning for test items in project `InnerBLAS` at paths: .
+[ Info: Finished scanning for test items in 1.04 seconds.
+[ Info: Scheduling 20 tests on pid 27664
+00:14:34 | maxrss  7.5% | mem 99.1% | START ( 1/20) test item "gemm!: BySize gives the same bits with and without a workspace" at test/gemm_bysize_tests.jl:7
+00:14:50 | maxrss  7.9% | mem 98.4% | DONE  ( 1/20) test item "gemm!: BySize gives the same bits with and without a workspace" 14.9 secs (95.3% compile, 0.4% recompile, 3.6% GC), 38.42 M allocs (2.028 GB)
+00:14:50 | maxrss  7.9% | mem 98.4% | START ( 2/20) test item "gemm!: BySize chooses the packed driver by shape" at test/gemm_bysize_tests.jl:58
+00:14:50 | maxrss  7.9% | mem 98.3% | DONE  ( 2/20) test item "gemm!: BySize chooses the packed driver by shape" 0.3 secs (88.9% compile, 15.3% recompile), 442.70 K allocs (22.226 MB)
+00:14:50 | maxrss  7.9% | mem 98.3% | START ( 3/20) test item "gemm!: BySize parameters, depth and allocation" at test/gemm_bysize_tests.jl:106
+00:15:10 | maxrss  9.6% | mem 99.0% | DONE  ( 3/20) test item "gemm!: BySize parameters, depth and allocation" 19.8 secs (50.7% compile, 2.8% GC), 65.03 M allocs (3.121 GB)
+00:15:10 | maxrss  9.6% | mem 99.0% | START ( 4/20) test item "gemm!: Packed equals the reference by blocks" at test/gemm_packed_tests.jl:42
+00:15:22 | maxrss  9.7% | mem 99.5% | DONE  ( 4/20) test item "gemm!: Packed equals the reference by blocks" 11.8 secs (98.7% compile, 2.0% GC), 22.57 M allocs (1.112 GB)
+00:15:22 | maxrss  9.7% | mem 99.5% | START ( 5/20) test item "gemm!: Packed vector packing equals packing by elements" at test/gemm_packed_tests.jl:67
+00:15:30 | maxrss  9.7% | mem 99.4% | DONE  ( 5/20) test item "gemm!: Packed vector packing equals packing by elements" 8.0 secs (96.0% compile, 2.1% GC), 17.34 M allocs (1.095 GB)
+00:15:30 | maxrss  9.7% | mem 99.4% | START ( 6/20) test item "gemm!: Packed accuracy, layouts and wrapper form" at test/gemm_packed_tests.jl:115
+00:15:47 | maxrss  9.9% | mem 99.6% | DONE  ( 6/20) test item "gemm!: Packed accuracy, layouts and wrapper form" 17.3 secs (99.0% compile, 0.9% recompile, 2.2% GC), 33.20 M allocs (1.666 GB)
+00:15:47 | maxrss  9.9% | mem 99.6% | START ( 7/20) test item "gemm!: Packed workspace" at test/gemm_packed_tests.jl:157
+00:15:48 | maxrss  9.9% | mem 99.6% | DONE  ( 7/20) test item "gemm!: Packed workspace" 0.9 secs (96.7% compile), 1.46 M allocs (73.496 MB)
+00:15:48 | maxrss  9.9% | mem 99.6% | START ( 8/20) test item "gemm!: Packed parameters, depth, allocation and concurrent calls" at test/gemm_packed_tests.jl:209
+00:15:59 | maxrss 10.5% | mem 99.1% | DONE  ( 8/20) test item "gemm!: Packed parameters, depth, allocation and concurrent calls" 10.6 secs (22.1% compile, 5.1% GC), 44.75 M allocs (2.233 GB)
+00:15:59 | maxrss 10.5% | mem 99.2% | START ( 9/20) test item "harness: arguments and record names" at test/harness_tests.jl:53
+00:16:00 | maxrss 10.8% | mem 99.3% | DONE  ( 9/20) test item "harness: arguments and record names" 0.8 secs (95.6% compile), 2.34 M allocs (120.318 MB)
+00:16:00 | maxrss 10.8% | mem 99.3% | START (10/20) test item "harness: performance model" at test/harness_tests.jl:87
+00:16:03 | maxrss 10.8% | mem 98.8% | DONE  (10/20) test item "harness: performance model" 2.6 secs (98.7% compile, 2.4% GC), 6.89 M allocs (352.038 MB)
+00:16:03 | maxrss 10.8% | mem 98.8% | START (11/20) test item "harness: cases and counts" at test/harness_tests.jl:140
+00:16:05 | maxrss 10.8% | mem 98.7% | DONE  (11/20) test item "harness: cases and counts" 1.8 secs (96.1% compile, 9.0% GC), 4.25 M allocs (217.948 MB)
+00:16:05 | maxrss 10.8% | mem 98.7% | START (12/20) test item "harness: concurrent timing checks every worker" at test/harness_tests.jl:235
+00:16:05 | maxrss 10.8% | mem 98.7% | DONE  (12/20) test item "harness: concurrent timing checks every worker" 0.8 secs (146.4% compile), 1.67 M allocs (85.826 MB)
+00:16:05 | maxrss 10.8% | mem 98.7% | START (13/20) test item "harness: backends and accuracy checks" at test/harness_tests.jl:263
+00:16:23 | maxrss 11.5% | mem 99.2% | DONE  (13/20) test item "harness: backends and accuracy checks" 17.8 secs (94.4% compile, 4.0% GC), 50.17 M allocs (2.711 GB)
+00:16:23 | maxrss 11.5% | mem 99.2% | START (14/20) test item "harness: report groups records by comparison" at test/harness_tests.jl:457
+00:16:27 | maxrss 11.5% | mem 98.2% | DONE  (14/20) test item "harness: report groups records by comparison" 3.4 secs (98.4% compile, 4.1% GC), 6.97 M allocs (352.462 MB)
+00:16:27 | maxrss 11.5% | mem 98.2% | START (15/20) test item "harness: calibration" at test/harness_tests.jl:550
+00:16:28 | maxrss 11.5% | mem 98.1% | DONE  (15/20) test item "harness: calibration" 1.0 secs (97.6% compile), 2.85 M allocs (144.486 MB)
+00:16:28 | maxrss 11.5% | mem 98.1% | START (16/20) test item "harness: the scale stream keeps its values normal" at test/harness_tests.jl:595
+00:16:28 | maxrss 11.5% | mem 98.1% | DONE  (16/20) test item "harness: the scale stream keeps its values normal" 0.1 secs (97.6% compile), 253.87 K allocs (13.163 MB)
+00:16:28 | maxrss 11.5% | mem 98.1% | START (17/20) test item "assembly instruction counts" at test/tooling_tests.jl:62
+00:16:36 | maxrss 11.5% | mem 98.9% | DONE  (17/20) test item "assembly instruction counts" 8.2 secs (98.7% compile, 56.5% recompile, 3.0% GC), 8.59 M allocs (442.871 MB)
+00:16:36 | maxrss 11.5% | mem 98.9% | START (18/20) test item "gemm profiles: table" at test/tuning_tests.jl:6
+00:16:36 | maxrss 11.5% | mem 98.9% | DONE  (18/20) test item "gemm profiles: table" 0.3 secs (94.2% compile), 421.03 K allocs (22.049 MB)
+00:16:36 | maxrss 11.5% | mem 98.9% | START (19/20) test item "gemm profiles: every profile gives the same bits" at test/tuning_tests.jl:35
+00:16:53 | maxrss 11.5% | mem 98.6% | DONE  (19/20) test item "gemm profiles: every profile gives the same bits" 17.2 secs (99.7% compile, 3.7% GC), 43.54 M allocs (2.046 GB)
+00:16:53 | maxrss 11.5% | mem 98.6% | START (20/20) test item "gemm profiles: measured" at test/tuning_tests.jl:67
+00:16:55 | maxrss 11.5% | mem 98.7% | DONE  (20/20) test item "gemm profiles: measured" 1.2 secs (98.5% compile), 3.92 M allocs (195.804 MB)
+[ Tests Completed: 20/20 test items were run.
+Test Summary: |  Pass  Total     Time
+InnerBLAS     | 41620  41620  2m21.1s
+     Testing InnerBLAS tests passed

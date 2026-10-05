@@ -6,7 +6,8 @@
 # `mc` is chosen for packed blocks of `op(A)` of `A_KIB` KiB, rounded down to
 # whole micro-panels; `nc` is the number of columns of the packed block of
 # `op(B)`. Writes tab-separated lines: type, tile, callers, mc, nc, A block
-# KiB, B block KiB, the median over the rounds of the mean time per call over
+# KiB, nominal B capacity KiB (kc*nc*sizeof(T), before clipping nc to N),
+# the median over the rounds of the mean time per call over
 # the callers (s), the median of the slowest caller's time (s), and the
 # aggregate GF/s from the median span of the round.
 #

@@ -62,9 +62,10 @@ worst configuration as fractions of the best for that caller count:
 - **`mc`**: a block of 384 KiB is best or within 2% at every caller count.
   The packed block of `op(A)` stays in the L2, which each core has to
   itself, so the callers do not divide it.
-- **`nc`**: from 1024 to 4096 the speeds are within a few percent; 256 loses
-  up to 13% and 512 up to 6%, from packing `op(A)` again for every block of
-  columns.
+- **`nc`**: at `n = 1024`, settings of 1024, 2048 and 4096 all use one
+  block of 1024 columns. Their small timing differences measure variation,
+  not different active B blocks. Settings of 256 lose up to 13% and 512 up
+  to 6%, with `op(A)` packed again for every block of columns.
 - **Scaling**: each caller's rate falls from 1 to 8 callers by 10% to 27%:
   Float64 with the AVX-512 tile from 90 to 66 GF/s, with the default tile
   from 66 to 52, ComplexF64 from 93 to 73 and from 44 to 39. The fall is the
@@ -72,9 +73,14 @@ worst configuration as fractions of the best for that caller count:
   lower clock rate with every core active and the shared L3 and memory are
   likely causes, which this run did not measure.
 
-The block sizes stay as they are. On a machine whose L2 the cores share,
-such as the M1, whose 12 MiB L2 four performance cores share, four callers'
-packed blocks of `op(B)` at `nc = 2048` (4 MiB each in Float64) exceed it;
-there the block sizes may depend on the number of callers. The script takes
-the numbers of callers and the register file of the profile as arguments for
-such a run (`blocks.jl 1,2,4 neon` with `-t4`).
+The block sizes stay as they are. The B-capacity column in `blocks.tsv` is
+`kc * nc * sizeof(T)`, before clipping to the matrix dimensions. For this
+1024-square test, the actual default B block is about 2 MiB for Float64 and
+4 MiB for ComplexF64, including micro-panel padding. Four Float64 callers'
+B blocks therefore fit within the M1 performance cores' shared 12 MiB L2;
+four ComplexF64 callers' blocks exceed it. This comparison excludes the
+space occupied by A, C and other data. At 2048 or more columns the default
+Float64 B block reaches about 4 MiB per caller. The script takes the numbers
+of callers and the register file of the profile as arguments for an M1 run
+(`blocks.jl 1,2,4 neon` with `-t4`). The
+[M1 record](../gemm_callers_m1_20261005/REPORT.md) also checks 2048 columns.
