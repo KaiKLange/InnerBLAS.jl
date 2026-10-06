@@ -112,6 +112,19 @@ The element `(i, j)` of `op(A)`, where `A` is the stored matrix.
 end
 
 """
+    op_widened(flag::OpFlag, R, A::AbstractMatrix, i, j)
+
+The element `(i, j)` of `op(A)` with its components converted to the real type
+`R` ([`widen_to`](@ref)) before it is conjugated, so that the conjugation
+happens in the compute type: conjugating `Complex{Int8}(1, -128)` in its own
+type overflows.
+"""
+@inline op_widened(::NoTrans, ::Type{R}, A::AbstractMatrix, i::Integer,
+                   j::Integer) where {R} = widen_to(R, A[i, j])
+@inline op_widened(flag::Union{Trans,ConjTrans}, ::Type{R}, A::AbstractMatrix, i::Integer,
+                   j::Integer) where {R} = op_conj(flag, widen_to(R, A[j, i]))
+
+"""
     Upper(), Lower()
 
 The triangle of a symmetric or Hermitian matrix that a kernel reads or writes:

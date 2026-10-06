@@ -39,10 +39,10 @@ function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::N
             t = trsm_start(T, α, B[i, j])
             for q in 1:(s - 1)
                 p = forward ? q : m - q + 1
-                a = widen_to(R, op_getindex(fa, A, i, p))
+                a = op_widened(fa, R, A, i, p)
                 t = fma_dot(t, -a, widen_to(R, B[p, j]))
             end
-            B[i, j] = unit ? t : divide(t, widen_to(R, op_getindex(fa, A, i, i)))
+            B[i, j] = unit ? t : divide(t, op_widened(fa, R, A, i, i))
         end
     else
         @inbounds for i in 1:m, s in 1:n
@@ -51,9 +51,9 @@ function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::N
             for q in 1:(s - 1)
                 p = forward ? q : n - q + 1
                 x = widen_to(R, B[i, p])
-                t = fma_dot(t, -x, widen_to(R, op_getindex(fa, A, p, j)))
+                t = fma_dot(t, -x, op_widened(fa, R, A, p, j))
             end
-            B[i, j] = unit ? t : divide(t, widen_to(R, op_getindex(fa, A, j, j)))
+            B[i, j] = unit ? t : divide(t, op_widened(fa, R, A, j, j))
         end
     end
     return B

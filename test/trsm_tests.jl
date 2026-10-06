@@ -265,6 +265,20 @@ end
     @test bits_equal(real.(Xc), IB.trsm!('L', 'L', 'N', 'N', 1.0, A, copy(B)))
     @test bits_equal(imag.(Xc), IB.trsm!('L', 'L', 'N', 'N', 1.0, A, 2 .* B))
     @test IB.trsm!('L', 'L', 'N', 'N', 1.0, A, Float32.(B)) ≈ Float32.(real.(Xc))
+    # Entries of a narrow type are widened before they are conjugated: in
+    # Complex{Int8}, conj(1 - 128im) overflows. Imaginary parts of -128 on and
+    # off the diagonal give the bits of the widened matrix.
+    Ai = Complex{Int8}[1-128im 0 0; -128im 2+3im 0; 5-128im -128im 1-128im]
+    for side in ('L', 'R'), uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+        Au = uplo == 'L' ? Ai : permutedims(Ai)
+        Bi = ComplexF64[1+2im 0; -3im 1; 4 2im]
+        Bi = side == 'L' ? Bi : permutedims(Bi)
+        @test bits_equal(IB.trsm!(side, uplo, trans, diag, 1.0, Au, copy(Bi)),
+                         IB.trsm!(side, uplo, trans, diag, 1.0, ComplexF64.(Au), copy(Bi),
+                                  IB.Reference()))
+    end
+    @test IB.trsm!('L', 'U', 'C', 'N', 1.0, Complex{Int8}[1-128im;;],
+                   ComplexF64[1 + 128im;;]) == [1;;]
     # Lowercase flags.
     X = IB.trsm!('L', 'L', 'N', 'N', 1.0, A, copy(B))
     @test bits_equal(IB.trsm!('l', 'l', 'n', 'n', 1.0, A, copy(B)), X)

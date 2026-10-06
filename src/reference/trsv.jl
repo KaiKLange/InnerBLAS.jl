@@ -29,10 +29,10 @@ function trsv_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag,
         t = convert(T, x[i])
         for q in 1:(s - 1)
             p = forward ? q : n - q + 1
-            a = widen_to(R, op_getindex(fa, A, i, p))
+            a = op_widened(fa, R, A, i, p)
             t = fma_dot(t, -a, widen_to(R, x[p]))
         end
-        x[i] = flags.unit ? t : divide(t, widen_to(R, op_getindex(fa, A, i, i)))
+        x[i] = flags.unit ? t : divide(t, op_widened(fa, R, A, i, i))
     end
     return x
 end
@@ -45,7 +45,7 @@ function trmv_kernel!(::Reference, ::Layout, lower::Bool, unit::Bool, fa::OpFlag
         i = lower ? n - s + 1 : s
         acc = zero(S)
         for p in (lower ? (i:-1:1) : (i:n))
-            a = p == i && unit ? one(R) : widen_to(R, op_getindex(fa, A, i, p))
+            a = p == i && unit ? one(R) : op_widened(fa, R, A, i, p)
             acc = fma_dot(acc, a, widen_to(R, x[p]))
         end
         x[i] = acc

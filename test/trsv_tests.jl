@@ -219,6 +219,19 @@ end
     @test bits_equal(real.(yc), IB.trsv!('L', 'N', 'N', A, copy(x)))
     @test IB.trmv!('U', 'N', 'N', [1 2; 0 3], [1, 1]) == [3, 3]
     @test IB.trmv!('L', 'T', 'U', [9 0; 2 9], [1, 1]) == [3, 1]
+    # Entries of a narrow type are widened before they are conjugated: in
+    # Complex{Int8}, conj(1 - 128im) overflows. Imaginary parts of -128 on and
+    # off the diagonal give the bits of the widened matrix.
+    Ai = Complex{Int8}[1-128im 0 0; -128im 2+3im 0; 5-128im -128im 1-128im]
+    for f in (IB.trsv!, IB.trmv!), uplo in ('L', 'U'), trans in ('N', 'T', 'C'),
+        diag in ('N', 'U')
+
+        Au = uplo == 'L' ? Ai : permutedims(Ai)
+        x = ComplexF64[1 + 2im, -3im, 4]
+        @test bits_equal(f(uplo, trans, diag, Au, copy(x)),
+                         f(uplo, trans, diag, ComplexF64.(Au), copy(x), IB.Reference()))
+    end
+    @test IB.trmv!('U', 'C', 'N', Complex{Int8}[1-128im;;], ComplexF64[1]) == [1 + 128im]
     # Errors.
     A, x = randn(3, 3), zeros(3)
     for f in (IB.trsv!, IB.trmv!)
