@@ -1216,12 +1216,12 @@ proposed.
    MKL in the caches, which computes these elements in lanes too; in lanes,
    up to 1.9 times (a lower triangle, whose parts of columns start at
    different rows, so that the columns of a group do not share their
-   loads of `x`), and 0.62 to 1.09 of the time of OpenBLAS.
+   loads of `x`), and 0.63 to 1.09 of the time of OpenBLAS.
    Measured on the Xeon (`doc/measurements/trsv_trmv_skylake-avx512_20261006`):
    with `op(A) = A`, 0.40 to 0.99 of the time of OpenBLAS and MKL at every
-   order, except MKL's `trmv` at 64 and 256 (up to 1.31); `trsv!`
-   transposed, 0.96 to 1.40 at 1024 and 4096, and 0.53 to 1.31 of
-   OpenBLAS's time below; `trmv!` transposed, 0.85 to 1.01 of the time of
+   order, except MKL's `trmv` at 64 and 256 (up to 1.25); `trsv!`
+   transposed, 0.96 to 1.38 at 1024 and 4096, and 0.54 to 1.16 of
+   OpenBLAS's time below; `trmv!` transposed, 0.82 to 1.01 of the time of
    both libraries at 1024 and 4096. A triangular solve with a blocked update by `gemv!`, as proposed
    earlier, would sum each block of terms from zero and subtract the sum,
    which makes the bits depend on the block size.
