@@ -82,6 +82,15 @@ end
     levels = Harness.cache_levels()
     @test all(l -> l["bytes"] > 0 && l["shared_by"] >= 1, levels)
     @test Harness.cache_line_bytes() in (32, 64, 128, 256)
+    # The partitions of the loaded image, read from its header, when the
+    # tests load InnerBLAS from a package image and `nm` can read its symbols.
+    threads = Harness.image_threads()
+    origin = get(Base.pkgorigins, Base.PkgId(InnerBLAS), nothing)
+    if origin !== nothing && origin.cachepath !== nothing && Sys.which("nm") !== nothing
+        @test 1 <= threads <= max(Sys.CPU_THREADS, 1024)
+    else
+        @test threads == 0
+    end
 end
 
 @testitem "harness: performance model" setup = [Harness] begin

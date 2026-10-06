@@ -92,6 +92,50 @@ function julia_settings()
 end
 
 """
+    image_threads() -> Int
+
+The number of partitions of the package image of InnerBLAS loaded in this
+process, read from the header that Julia writes into the image: the number of
+threads that compiled it, `JULIA_IMAGE_THREADS` if set and otherwise half the
+CPU threads available to the compiling process. Julia optimizes each partition
+on its own, and a function or a constant of another partition is an external
+declaration to it, so the same source can compile to different code: on a Xeon
+W-2145 the tile of the complex transposed `trsv!` took 1.4 times as long in
+some images of 4 and 8 partitions as in one of 1. Return 0 if InnerBLAS is not
+loaded from a package image or the header cannot be read; reading it requires
+`nm`.
+"""
+function image_threads()
+    id = Base.identify_package("InnerBLAS")
+    (id === nothing || !haskey(Base.pkgorigins, id)) && return 0
+    cache = Base.pkgorigins[id].cachepath
+    cache === nothing && return 0
+    image = Base.ocachefile_from_cachefile(cache)
+    Libdl = Base.Libc.Libdl
+    try
+        handle = Libdl.dlopen(image, Libdl.RTLD_NOLOAD; throw_error=false)
+        handle === nothing && return 0
+        # Addresses in the file; on macOS the symbols have a leading underscore.
+        addresses = Dict{String,UInt}()
+        for line in eachline(`nm $image`)
+            fields = split(line)
+            length(fields) == 3 || continue
+            name = lstrip(fields[3], '_')
+            name in ("jl_image_pointers", "jl_image_header") &&
+                (addresses[name] = parse(UInt, fields[1]; base=16))
+        end
+        length(addresses) == 2 || return 0
+        base = UInt(Libdl.dlsym(handle, :jl_image_pointers)) - addresses["jl_image_pointers"]
+        # The header: version, threads, and the numbers of functions and globals.
+        version, threads = unsafe_load(Ptr{NTuple{4,UInt32}}(base +
+                                                              addresses["jl_image_header"]))
+        return version == 1 ? Int(threads) : 0
+    catch
+        return 0
+    end
+end
+
+"""
     record_header(; suite, backend, backend_version, backend_config, callers, t_min,
                   input_seed, order_seed, compare_id = "", pass = 1, position = 1,
                   calibration_before = Dict(), calibration_after = Dict(),
@@ -133,6 +177,7 @@ function record_header(; suite::AbstractString, backend::AbstractString,
         "backend_config" => backend_config,
         "backend_threads" => BLAS.get_num_threads(),
         "settings" => julia_settings(),
+        "image_threads" => image_threads(),
         "callers" => callers,
         "t_min" => t_min,
         "input_seed" => input_seed,

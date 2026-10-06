@@ -95,7 +95,8 @@ be checked before using it to support a performance claim.
   `run.jl` in each, and collects the records.
 - `bench/report.jl`: prints Markdown tables from one or more records.
 - `bench/budget.jl`: the specialization budget of section 3.2, measured in
-  fresh processes with InnerBLAS precompiled into a temporary depot.
+  fresh processes with InnerBLAS precompiled into a temporary depot, in one
+  image partition unless `--image-threads` gives more (section 1.5).
 - `bench/tune_gemm.jl`: the proposed parameter sweep for a matrix product;
   the script is not implemented yet.
 - `bench/sweep_defaults.jl`: the sweep of the `Vectorized` parameters of the
@@ -378,7 +379,9 @@ machine, settings and generated inputs needed to repeat the run.
     (`BLAS.get_config()`, the BLIS configuration name);
   - settings: the Julia command-line options that change code generation or
     threading (`--check-bounds`, `-O`, `--cpu-target`, `--threads`),
-    `backend_threads`, `callers`, `t_min`;
+    `image_threads`, the number of partitions of the loaded package image of
+    InnerBLAS (0 if it is not loaded from one), `backend_threads`, `callers`,
+    `t_min`;
   - seeds: `input_seed`, `order_seed`.
 - **Row:** `kernel`, `eltype`, the shape, the transpose and conjugation flags,
   the strides and offsets, `alpha`, `beta`, `cache` (`"warm"` or `"cold"`),
@@ -393,6 +396,23 @@ machine, settings and generated inputs needed to repeat the run.
 
 A record from a dirty tree is useful during development but does not support a
 performance claim (rule 2).
+
+Julia compiles a package image in `JULIA_IMAGE_THREADS` partitions, by default
+half the CPU threads available to the compiling process, and optimizes each
+partition on its own: a function or a constant of another partition is an
+external declaration to it. The same source can therefore compile to different
+code. On the Xeon W-2145 the complex tile of the transposed `trsv!` loaded a
+constant from memory, transposed with element loads instead of permutes and
+spilled to the stack in some images of 4 and 8 partitions, and took 1.1 to 1.44
+times its time in an image of one partition below order 1024; which images
+were affected changed with unrelated changes to the source. The bits are the
+same. A default precompilation with `Pkg` uses several partitions, and one
+started from a process under `taskset` uses one, since it sees one CPU. A
+record that compares commits or supports a claim uses an image of one
+partition, built for example with
+`JULIA_IMAGE_THREADS=1 julia --project=bench -e 'using InnerBLAS'` in a clone
+with its own depot or project; the header field `image_threads` shows the
+partitions of the image that ran.
 
 ### 1.6 Code inspection
 
@@ -917,7 +937,9 @@ and constrain proposed kernels as well.
   Julia's compile-time counter. Other argument types and explicit algorithm
   parameters may compile on first use. A kernel that adds specializations
   extends the workload, and its cost shows in the precompile time and image
-  size.
+  size. The budget compiles the image in one partition (section 1.5), so that
+  the size does not depend on the CPU threads of the machine; an image of
+  InnerBLAS in 8 partitions was 4.4 MB larger on the Xeon.
 - **Other argument handling.** Dimension checks, and the aliasing rule: aliased
   arguments are unsupported unless a docstring says otherwise, and are not
   checked.

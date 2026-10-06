@@ -6,7 +6,13 @@
 # package precompiled into a temporary depot, so the user's compile cache is
 # not changed. Writes a record with suite `budget` and one row per quantity.
 #
-# Usage: julia --project=bench bench/budget.jl [--repeats=3] [--out=dir]
+# Usage: julia --project=bench bench/budget.jl [--repeats=3] [--image-threads=1]
+#                                              [--out=dir]
+#
+# The image is compiled in `--image-threads` partitions (`JULIA_IMAGE_THREADS`,
+# section 1.5 of the plan), 1 by default, so that its size and code do not
+# depend on the number of CPU threads of the machine; a default precompilation
+# uses half of them.
 #
 # Repeat the measurement after a change that adds many specializations, so its
 # compilation and image-size costs are recorded. The first call includes
@@ -17,7 +23,8 @@
 
 include("common.jl")
 
-const DEFAULTS = Dict{String,Any}("repeats" => 3, "out" => MEASUREMENT_DIR)
+const DEFAULTS = Dict{String,Any}("repeats" => 3, "image-threads" => 1,
+                                  "out" => MEASUREMENT_DIR)
 
 const ELTYPE_NAMES = ("Float32", "Float64", "ComplexF32", "ComplexF64")
 
@@ -46,12 +53,12 @@ const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
 # `depot` in front of this process's depots, so that InnerBLAS is compiled
 # there and its dependencies are found where they are installed. (A trailing
 # separator in JULIA_DEPOT_PATH would add only the bundled depots, not the
-# user's.)
-function run_fresh(code::AbstractString, depot::AbstractString)
+# user's.) `env` adds environment variables.
+function run_fresh(code::AbstractString, depot::AbstractString, env::Pair...)
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) -e $code`
     sep = Sys.iswindows() ? ";" : ":"
-    return strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep)),
-                      String))
+    return strip(read(addenv(cmd, "JULIA_DEPOT_PATH" => join([depot; DEPOT_PATH], sep),
+                             env...), String))
 end
 
 # The compiled files of InnerBLAS in `depot`, by extension, in bytes.
@@ -69,12 +76,14 @@ function main(args)
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
     repeats = opts["repeats"]
+    image_threads = opts["image-threads"]
+    image_threads >= 1 || error("--image-threads must be at least 1")
     rows = Dict{String,Any}[]
     mktempdir() do depot
         precompile = parse(Float64, run_fresh(
             "t = @elapsed Base.compilecache(Base.identify_package(\"InnerBLAS\")); " *
             "print(t)",
-            depot))
+            depot, "JULIA_IMAGE_THREADS" => string(image_threads)))
         push!(rows, Dict{String,Any}("quantity" => "precompile", "seconds" => precompile))
         println("precompile: $(round(precompile; digits=2)) s")
         for (ext, bytes) in image_bytes(depot)
@@ -117,7 +126,8 @@ function main(args)
                            backend_config="",
                            callers=1, t_min=0.0, input_seed=0, order_seed=0,
                            extra=Dict{String,Any}("power_mode" => power_mode(),
-                                                  "repeats" => repeats))
+                                                  "repeats" => repeats,
+                                                  "image_threads" => image_threads))
     path = write_record(record_path("budget", "innerblas", 1, header["run_id"];
                                     dir=opts["out"]), header, rows)
     println("record: ", path)
