@@ -401,18 +401,32 @@ Julia compiles a package image in `JULIA_IMAGE_THREADS` partitions, by default
 half the CPU threads available to the compiling process, and optimizes each
 partition on its own: a function or a constant of another partition is an
 external declaration to it. The same source can therefore compile to different
-code. On the Xeon W-2145 the complex tile of the transposed `trsv!` loaded a
-constant from memory, transposed with element loads instead of permutes and
-spilled to the stack in some images of 4 and 8 partitions, and took 1.1 to 1.44
-times its time in an image of one partition below order 1024; which images
-were affected changed with unrelated changes to the source. The bits are the
-same. A default precompilation with `Pkg` uses several partitions, and one
-started from a process under `taskset` uses one, since it sees one CPU. A
-record that compares commits or supports a claim uses an image of one
-partition, built for example with
-`JULIA_IMAGE_THREADS=1 julia --project=bench -e 'using InnerBLAS'` in a clone
-with its own depot or project; the header field `image_threads` shows the
-partitions of the image that ran.
+code, with the same bits. On the Xeon W-2145, 988 of the 1592 specializations
+of InnerBLAS compiled to the same instructions in images of 1 and 8
+partitions; the others were mostly drivers and error paths, whose loads of
+Julia objects of other partitions differ. Two effects changed timings:
+
+- A choice between a loaded complex element and `zero(Complex{F})` compiles to
+  a load from a choice of two addresses, one of them a constant in memory,
+  which LLVM folds only if the constant is in the same partition. In images of
+  4 and 8 partitions the `trsm!` tiles with transposed loads gathered their
+  elements one at a time and spilled, and `trsv!` with `op(A)` transposed took
+  1.3 times as long below order 1024. The tiles now choose each real part
+  against a real zero (`parts_or_zero`) and compile to the same code in both
+  images. A kernel does not choose between a loaded value and a constant of a
+  composite type.
+- Identical instructions at other addresses: the loop of `nrm2` for
+  ComplexF64 spanned three cache lines in the image of 8 partitions and two in
+  that of 1, and took 1.12 to 1.18 times as long. The source does not control
+  this placement, which also changes with unrelated changes to the package.
+
+A default precompilation with `Pkg` uses several partitions, and one started
+from a process under `taskset` uses one, since it sees one CPU. A record that
+compares commits or supports a claim uses an image of one partition, built for
+example with `JULIA_IMAGE_THREADS=1 julia --project=bench -e 'using InnerBLAS'`
+in a clone with its own depot or project; the header field `image_threads`
+shows the partitions of the image that ran, and `bench/report.jl` does not
+compare records of different partition counts.
 
 ### 1.6 Code inspection
 

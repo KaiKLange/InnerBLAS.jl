@@ -85,7 +85,9 @@ triangles, flags and orders of each row:
   permutes and spills to the stack: 4811 bytes against 4465. Images of 2fb5d00
   are affected in the same way in 4 and 8 partitions, and images of f2e88b7 in
   8 but not in 4, so the source changes of f2e88b7 did not cause it. The first
-  version of this record was measured in an image of 8 partitions.
+  version of this record was measured in an image of 8 partitions. At 5cfabb8
+  the tiles load the parts of complex elements against real zeros, and compile
+  to the same code in images of 1 and 8 partitions.
 
 ## Budget
 
