@@ -1,0 +1,138 @@
+"""
+    InnerBLAS.trsv!(uplo, trans, diag, A, x[, alg]) -> x
+
+Overwrite `x` with the solution of `op(A)*y = x` for a triangular `A`.
+
+`uplo` is `'U'` if `A` is upper triangular and `'L'` if it is lower
+triangular; only that triangle of `A` is read. `trans` is `'N'`, `'T'` or
+`'C'` for `op(A)` equal to `A`, its transpose or its adjoint, and `diag` is
+`'U'` for a unit diagonal, which is not read, or `'N'` otherwise. Lowercase
+letters are accepted. `A` is `n × n` and `x` has length `n`.
+
+The kernel computes in `T`, the promotion of the element types of `A` and
+`x`, which must have floating-point components. Each element of the solution
+is computed by substitution, with the operations of
+[`trsm!`](@ref)`('L', uplo, trans, diag, 1, A, X)` for `X` the one column
+`x`: it starts from `x[i]`, subtracts `op(A)[i, p]*y[p]` for the unknowns `p`
+before it in the order of the substitution, each with `fma` on real
+components, and is divided by `op(A)[i, i]` unless the diagonal is a unit
+one. The substitution runs from the first element for a lower triangular
+`op(A)` and from the last for an upper triangular one. Every algorithm gives
+these bits, except for the sign and payload of NaN results.
+
+`alg` defaults to [`default_algorithm(trsv!, A, x)`](@ref default_algorithm):
+for arrays of one BLAS element type `T`, [`Vectorized`](@ref)`{W,U}` with
+`W = default_width(T)` and `U` 4 for a real and 2 for a complex type, and
+[`Reference`](@ref) otherwise. For `op(A) = A`, `Vectorized{W,U}` takes
+groups of `U` columns of `A` in the order of the substitution: it solves the
+elements of the group and subtracts their columns from the later elements of
+`x`, `W` at a time, each by the columns in order. With `op(A)` transposed it
+solves blocks of `W` elements with the tiles of `trsm!`: each block subtracts
+the terms of the elements solved before it, reading blocks of `W` rows of
+`op(A)` as vectors along the columns of `A` and transposing them in
+registers, and then solves its own elements one lane at a time.
+Arrays without unit stride run the loops of `Reference`. If `x` is empty,
+nothing is read or written. A zero on a diagonal that is read gives infinite
+or NaN elements, as division by zero does; it is not checked. `x` must not
+alias `A`.
+
+Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
+order, and an `ArgumentError` for an invalid flag, for arrays with offset
+axes, with element types that are not concrete or a compute type whose
+components are not floating-point numbers, and for an `x` that cannot hold
+values of `T`.
+"""
+function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+               A::AbstractMatrix, x::AbstractVector,
+               alg::Algorithm=default_algorithm(trsv!, A, x))
+    upper = uplo_flag(uplo) isa Upper
+    return triangular_checked!(trsv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
+                               x, alg)
+end
+
+"""
+    InnerBLAS.trmv!(uplo, trans, diag, A, x[, alg]) -> x
+
+Overwrite `x` with `op(A)*x` for a triangular `A`, with the flags of
+[`trsv!`](@ref): only the triangle `uplo` of `A` is read, and a unit diagonal
+is not read.
+
+The kernel computes in `T`, the promotion of the element types of `A` and
+`x`. Each element `i` of the result is the sum of `op(A)[i, p]*x[p]` over the
+columns `p` of row `i` of the triangle of `op(A)` from the diagonal outward,
+`p = i, i + 1, ...` for an upper and `p = i, i - 1, ...` for a lower
+triangular `op(A)`, the order of the reference BLAS, accumulated from zero
+with explicit `fma` on real components as in the reference `gemv!`, the term
+of a unit diagonal being `1*x[i]`; it is stored as it is. Every element reads
+the elements of `x` as they were. Every algorithm gives these bits, except
+for the sign and payload of NaN results.
+
+`alg` defaults to [`default_algorithm(trmv!, A, x)`](@ref default_algorithm),
+that of `trsv!`. For `op(A) = A`, `Vectorized{W,U}` takes groups of `U`
+columns of `A`, adds them to the elements that they reach, `W` at a time,
+each by the columns in order, and then computes the elements of the group.
+With `op(A)` transposed it computes blocks of `W` elements: the terms of the
+columns of the block, with the lanes of the elements whose row of the
+triangle does not hold the column excluded by a select, and the terms of the
+other columns, reading `A` as `trsv!` does. Arrays without unit stride run
+the loops of `Reference`. If `x` is empty, nothing is read or written. `x` must not alias
+`A`.
+
+Raises the errors of `trsv!`, except that the compute type may have integer
+components.
+"""
+function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+               A::AbstractMatrix, x::AbstractVector,
+               alg::Algorithm=default_algorithm(trmv!, A, x))
+    upper = uplo_flag(uplo) isa Upper
+    return triangular_checked!(trmv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
+                               x, alg)
+end
+
+# The checks of both kernels; the kernel is a type, so that each compiles only
+# its own kernel.
+function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool, fa::OpFlag,
+                             unit::Bool, A::AbstractMatrix, x::AbstractVector,
+                             alg::Algorithm)
+    kernel = f === trsv! ? :trsv! : :trmv!
+    check_arrays(kernel, A, x)
+    n = vector_length(x)
+    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    check_algorithm(kernel, alg, A, x)
+    T = compute_type(A, x)
+    f === trsv! && !(real(T) <: AbstractFloat) && throw_triangular_type(kernel, T)
+    check_result_type(kernel, T, x, :x)
+    n == 0 && return x
+    lower = op_lower(upper, fa)
+    if f === trsv!
+        # The flags of the left side of trsm!: forward for a lower op(A).
+        trsv_kernel!(alg, layout(A, x), TrsmFlags(true, lower, unit), fa, A, x, n)
+    else
+        trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, n)
+    end
+    return x
+end
+
+@noinline throw_triangular_dims(kernel::Symbol, sa, n) =
+    throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), x has length $n; " *
+                            "A must be square with the length of x"))
+
+@noinline throw_triangular_type(kernel::Symbol, ::Type{T}) where {T} =
+    throw(ArgumentError("$kernel: the compute type $T does not have floating-point " *
+                        "components"))
+
+"""
+    trsv_kernel!(alg, layout, flags::TrsmFlags, fa, A, x, n)
+    trmv_kernel!(alg, layout, lower::Bool, unit::Bool, fa, A, x, n)
+
+Overwrite nonempty `x` of length `n` with the solution of `op(A)*y = x`, or
+with `op(A)*x`, for the triangle of `A` that `fa` and the direction of
+`flags` or `lower`, whether `op(A)` is lower triangular, give. Methods are
+defined per algorithm.
+"""
+function trsv_kernel! end
+@doc (@doc trsv_kernel!) function trmv_kernel! end
+
+default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
+                  x::AbstractVector{T}) where {T<:BlasFloat} =
+    Vectorized{default_width(T),T <: Complex ? 2 : 4}()

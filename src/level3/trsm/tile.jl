@@ -50,10 +50,33 @@ end
     a.p + ((i - 1) * a.rs + (j - 1) * a.cs) * sizeof(T)
 @inline Base.getindex(a::StridedPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
 
+"""
+    TransposedPanel{T}(p, ld, step)
+
+The address of `op(A)` transposed, read by rows: element `(i, p)` is at
+`p + ((i - 1) ld + (p - 1) step) sizeof(T)` with `step` 1 or -1, so that the
+steps of a row are contiguous, increasing or decreasing. A tile reads `W`
+steps of `W` rows as `W` vectors along the steps and transposes them in
+registers (`transposed_rows`), where the rows of `A` would take one load per
+element.
+"""
+struct TransposedPanel{T}
+    p::Ptr{T}
+    ld::Int
+    step::Int
+end
+@inline Base.pointer(a::TransposedPanel{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) * a.ld + (j - 1) * a.step) * sizeof(T)
+@inline Base.getindex(a::TransposedPanel, i::Integer, j::Integer) =
+    unsafe_load(pointer(a, i, j))
+
+# The panels read one element at a time where a tile needs single elements.
+const ElementPanel{T} = Union{StridedPanel{T},TransposedPanel{T}}
+
 # The panels of the vector operand: a `ColumnPanel`, possibly with a negative
-# column stride, read by vectors, or a `StridedPanel` read one element at a
-# time.
-const TrsmPanel{T} = Union{ColumnPanel{T},StridedPanel{T}}
+# column stride, read by vectors, a `TransposedPanel`, read by transposed
+# blocks, or a `StridedPanel` read one element at a time.
+const TrsmPanel{T} = Union{ColumnPanel{T},ElementPanel{T}}
 
 """
     trsm_tile_left!(tile::RegisterTile{W,R,NR,KU}, form, fwd, unit, k, α, a, b, d, c, rows)
@@ -181,7 +204,7 @@ end
 @inline trsm_column(::Type{Vec{W,T}}, a::ColumnPanel{T}, i::Int, p::Int,
                     rows::Int) where {W,T} =
     vload(Vec{W,T}, pointer(a, i, p), lane_mask(Val(W), rows))
-@inline trsm_column(::Type{Vec{W,T}}, a::StridedPanel{T}, i::Int, p::Int,
+@inline trsm_column(::Type{Vec{W,T}}, a::ElementPanel{T}, i::Int, p::Int,
                     rows::Union{Nothing,Int}) where {W,T<:Real} =
     Vec{W,T}(ntuple(@inline(l -> rows === nothing || l <= rows ?
                                  unsafe_load(pointer(a, i + l - 1, p)) : zero(T)), Val(W)))
@@ -190,7 +213,7 @@ end
 @inline trsm_parts(::Type{V}, a::Union{ColumnPanel,SplitPanel}, i::Int, p::Int,
                     rows) where {V<:Vec} =
     panel_parts(V, a, i, p, rows)
-@inline function trsm_parts(::Type{Vec{W,F}}, a::StridedPanel{Complex{F}}, i::Int, p::Int,
+@inline function trsm_parts(::Type{Vec{W,F}}, a::ElementPanel{Complex{F}}, i::Int, p::Int,
                             rows::Union{Nothing,Int}) where {W,F}
     z = ntuple(@inline(l -> rows === nothing || l <= rows ?
                             unsafe_load(pointer(a, i + l - 1, p)) : zero(Complex{F})), Val(W))
@@ -261,6 +284,109 @@ end
         p += 1
     end
     return accs
+end
+
+# The k steps of a transposed panel for a tile of one column with all its
+# rows, the tile of `trsv!` and `trmv!`: blocks of W steps, each read as W
+# vectors along the steps of W rows and transposed in registers, then the
+# steps left one element at a time. The steps of a block are applied in their
+# order, so the operations are those of the steps one at a time. The tiles of
+# more columns, those of `trsm!`, load single elements: there the blocks took
+# 0.79 of the time of 256 × 256 Float64 on a Xeon W-2145, but their unrolled
+# code, inlined into every tile, added 4.2 MB to the package image, and
+# `trsm!` with a workspace packs these problems from an order of 16.
+@inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{1}, ::Val{KU},
+                                      form::TileProduct, k::Int, a::TransposedPanel, b,
+                                      accs, ::Nothing) where {W,R,KU}
+    NR = 1
+    p = 1
+    while p + W - 1 <= k
+        accs = trsm_transposed_steps(Val(W), Val(R), Val(NR), form, accs, a, b, p)
+        p += W
+    end
+    while p <= k
+        accs = trsm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p, nothing)
+        p += 1
+    end
+    return accs
+end
+
+# Steps p, ..., p + W - 1 of every vector of the tile, from the transposed
+# blocks of the rows of each vector.
+@inline function trsm_transposed_steps(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
+                                       accs::Tuple, a::TransposedPanel{T}, b,
+                                       p::Int) where {W,R,NR,T<:Real}
+    V = Vec{W,T}
+    news = ntuple(Val(R)) do r
+        @inline
+        rows = transposed_rows(V, a, r, p)
+        return transposed_apply(Val(W), Val(NR), form, rows, b, p, map(acc -> acc[r], accs))
+    end
+    return ntuple(@inline(j -> ntuple(@inline(r -> news[r][j]), Val(R))), Val(NR))
+end
+
+# The W steps of a transposed block, one after the other, onto the
+# accumulators `cols` of the NR columns of one vector, as straight-line code.
+@generated function transposed_apply(::Val{W}, ::Val{NR}, form::TileProduct, rows::Tuple,
+                                     b, p::Int, cols::Tuple) where {W,NR}
+    body = Expr[]
+    for q in 1:W
+        step = Expr(:tuple, (:(transposed_step(form, rows, $q, b, p, cols, $j)) for j in 1:NR)...)
+        push!(body, :(cols = $step))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return cols
+    end
+end
+@inline function transposed_step(::TileProduct, rows::Tuple{Vararg{Vec}}, q::Int, b, p::Int,
+                                 cols::Tuple, j::Int)
+    V = typeof(rows[q])
+    return fma(-rows[q], V(b[p + q - 1, j]), cols[j])
+end
+@inline function transposed_step(form::TileProduct, (rre, rim)::Tuple{Tuple,Tuple}, q::Int,
+                                 b, p::Int, cols::Tuple, j::Int)
+    V = typeof(rre[1])
+    u = b[p + q - 1, j]
+    return tile_fma(form, cols[j][1], cols[j][2], -rre[q], -rim[q], V(real(u)), V(imag(u)))
+end
+@inline function trsm_transposed_steps(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
+                                       accs::Tuple, a::TransposedPanel{Complex{F}}, b,
+                                       p::Int) where {W,R,NR,F}
+    V = Vec{W,F}
+    res, ims = accs
+    news = ntuple(Val(R)) do r
+        @inline
+        rre, rim = transposed_row_parts(V, a, r, p)
+        cols = ntuple(@inline(j -> (res[j][r], ims[j][r])), Val(NR))
+        cols = transposed_apply(Val(W), Val(NR), form, (rre, rim), b, p, cols)
+        return (map(first, cols), map(last, cols))
+    end
+    return (ntuple(@inline(j -> ntuple(@inline(r -> news[r][1][j]), Val(R))), Val(NR)),
+            ntuple(@inline(j -> ntuple(@inline(r -> news[r][2][j]), Val(R))), Val(NR)))
+end
+
+# The W vectors of the rows of vector r of a tile at steps p, ..., p + W - 1, in
+# the order of the steps: W vectors along the steps, one per row, from the
+# lowest address of the block, transposed, and reversed when the steps
+# decrease in memory.
+@inline function transposed_rows(::Type{Vec{W,T}}, a::TransposedPanel{T}, r::Int,
+                                 p::Int) where {W,T}
+    low = a.step == 1 ? p : p + W - 1
+    cols = ntuple(@inline(c -> vload(Vec{W,T}, pointer(a, (r - 1) * W + c, low))), Val(W))
+    rows = transpose_square(Val(W), cols)
+    return a.step == 1 ? rows : reverse(rows)
+end
+@inline function transposed_row_parts(::Type{Vec{W,F}}, a::TransposedPanel{Complex{F}},
+                                      r::Int, p::Int) where {W,F}
+    low = a.step == 1 ? p : p + W - 1
+    cols = ntuple(@inline(c -> deinterleave(vload(Vec{2W,F},
+                                                  Ptr{F}(pointer(a, (r - 1) * W + c,
+                                                                 low))))), Val(W))
+    rre = transpose_square(Val(W), map(first, cols))
+    rim = transpose_square(Val(W), map(last, cols))
+    return a.step == 1 ? (rre, rim) : (reverse(rre), reverse(rim))
 end
 
 # Step p: the negated column p of the vector operand times each element of
@@ -350,7 +476,7 @@ end
     first, last = later_range(Val(W), s, g, fwd, rows)
     return vload(Vec{W,T}, pointer(d, (s - 1) * W + 1, g), lane_range(Val(W), first, last))
 end
-@inline function later_lanes(::Type{Vec{W,T}}, d::StridedPanel{T}, s::Int, g::Int,
+@inline function later_lanes(::Type{Vec{W,T}}, d::ElementPanel{T}, s::Int, g::Int,
                              fwd::Bool, rows::Int) where {W,T}
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W
@@ -364,7 +490,7 @@ end
               lane_range(Val(2W), 2first - 1, 2last))
     return deinterleave(v)
 end
-@inline function later_parts(::Type{Vec{W,F}}, d::StridedPanel{Complex{F}}, s::Int, g::Int,
+@inline function later_parts(::Type{Vec{W,F}}, d::ElementPanel{Complex{F}}, s::Int, g::Int,
                              fwd::Bool, rows::Int) where {W,F}
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W

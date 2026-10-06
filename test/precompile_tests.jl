@@ -25,7 +25,9 @@
              "IB.trsm!('L', 'L', 'N', 'N', a, A, C)", "IB.trsm!('R', 'U', 'C', 'U', b, A, C)",
              "IB.trsm!('L', 'U', 'T', 'N', b, A, C)",
              "IB.trsm!('L', 'L', 'T', 'N', a, P, Q, wst)",
-             "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)"]
+             "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)",
+             "IB.trsv!('L', 'N', 'N', A, x)", "IB.trsv!('U', 'C', 'U', A, x)",
+             "IB.trmv!('U', 'N', 'N', A, x)", "IB.trmv!('L', 'T', 'U', A, x)"]
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")

@@ -23,7 +23,8 @@ calling code: each kernel runs on one thread with caller-owned storage.
 
 The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
 `nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg`, `gemv!`, `ger!`,
-`geru!`, `gerc!`, `gemm!`, `syrk!`, `herk!` and `trsm!`. Each has
+`geru!`, `gerc!`, `trsv!`, `trmv!`, `gemm!`, `syrk!`, `herk!` and `trsm!`.
+Each has
 a reference implementation with a fixed evaluation order. Tests compare
 results with higher-precision references using stated error bounds, and with
 `LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, the

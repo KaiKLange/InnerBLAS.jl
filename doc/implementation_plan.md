@@ -606,8 +606,9 @@ Reference kernels, SIMD primitives, level 1 kernels, `gemv!`, `ger!`,
 section 3.7 and the packed and blocked driver of sections 3.8 and 3.9,
 `syrk!` and `herk!` on the tiles and drivers of `gemm!` (section 3.11),
 `trsm!` with its reference kernel, unpacked tiles and packed driver (section
-3.12), tests and the measurement harness are present. The level 2 triangular, symmetric
-and Hermitian operations described below are proposed. The dot form,
+3.12), `trsv!` and `trmv!` (section 3.5), tests and the measurement harness
+are present. The level 2 symmetric and Hermitian operations described below
+are proposed. The dot form,
 default block sizes and the tuning interface of matrix multiplication are
 proposed in sections 3.7--3.10. Their numerical and performance criteria
 are design targets, not measured properties of the current package. A record in `doc/measurements/` must identify any change to
@@ -1123,8 +1124,9 @@ argument checking, and should be faster than every backend.
 
 ### 3.5 Level 2 kernels
 
-`gemv!` and `ger!` have reference and optimized implementations. The
-triangular, symmetric and Hermitian operations in items 4--6 are proposed.
+`gemv!`, `ger!`, `trsv!` and `trmv!` have reference and optimized
+implementations. The symmetric and Hermitian operations in items 5 and 6 are
+proposed.
 
 1. `gemv!` without transpose (`y = α*A*x + β*y`) uses the axpy form over the
    columns. The `Vectorized{W,U}` kernel keeps `U`
@@ -1167,11 +1169,27 @@ triangular, symmetric and Hermitian operations in items 4--6 are proposed.
    code; Float64 matrices of up to 7 rows and columns take up to 1.3 times
    as long, and some matrices held in L2 up to 1.1 times
    (`doc/measurements/ger_groups_skylake-avx512_20261003`).
-4. Proposed `trmv!` and `trsv!`: upper and lower triangles, unit and non-unit diagonal,
-   all transposes. Blocked: a diagonal block of size `nb` is handled by a small
-   unblocked kernel and the off-diagonal part by `gemv!`. `nb` is a parameter.
-   The internal interfaces must allow the level 3 drivers to reuse these
-   blocks.
+4. `trsv!` and `trmv!`: upper and lower triangles, unit and non-unit
+   diagonal, all transposes (`src/level2/trsv.jl`). Every algorithm gives the
+   bits of the reference kernel. `trsv!` has the operations of `trsm!` on
+   the left for one column. Each element of `trmv!` is accumulated from zero
+   over its row of the triangle from the diagonal outward, the order of the
+   reference BLAS, in which a traversal by rows and one by columns both run
+   in place. With `op(A) = A` both stream groups of `U` columns over the rest
+   of `x`, as the column form of `gemv!` does, each element by the columns in
+   order. Blocks of `U W` rows, which read `U W` elements of each column,
+   took 2.0 to 2.2 times the time of OpenBLAS and MKL at 4096 on the Xeon,
+   where the prefetcher followed them at half the bandwidth of a stream, and
+   1.2 to 2 times the time of the column form below 256 in Float64. With
+   `op(A)` transposed they take blocks of one vector of rows
+   (`TRANSPOSED_VECTORS`), whose `W` streams the prefetcher followed better
+   than those of `U W` columns (5.0 against 6.0 ms at 4096 in Float64): the
+   tiles of `trsm!` for one column (`trsv!`), and for `trmv!` blocks whose
+   columns of the diagonal block are added to the lanes that hold them by
+   selects, the other columns by the steps of the `trsm!` tiles. A
+   subtraction of products has the bits of an addition with `x` negated. A triangular solve with a blocked update by `gemv!`, as proposed
+   earlier, would sum each block of terms from zero and subtract the sum,
+   which makes the bits depend on the block size.
 5. Proposed `symv!` and `hemv!`, reading one stored triangle only. One pass over the
    triangle computes the contributions of the triangle and of its transpose, so
    `A` is read once.
@@ -1701,8 +1719,15 @@ of the unknowns of the tile:
 - an upper triangular `op(A)` for 'L', or a lower one for 'R', runs backward:
   panels from the last row or column with negative strides
   (`StridedPanel`).
-- `op(A)` transposed for 'L' reads `A` by rows, one element at a time, as
-  `transpose(A)*B` in the unpacked `gemm!`.
+- `op(A)` transposed for 'L' reads the rows of `A` one element at a time, as
+  `transpose(A)*B` in the unpacked `gemm!`; `BySize` with a workspace packs
+  these problems for a real type from an order of 16. The tiles of one
+  column of `trsv!` and `trmv!` read blocks of `W` steps of `W` rows of
+  `op(A)` as `W` vectors along the columns of `A` and transpose them in
+  registers (`TransposedPanel`), which keeps the order of the steps. For the
+  tiles of `trsm!` this took 0.79 of the time of the loads of single elements
+  for 256 × 256 Float64, but its code, inlined into every tile, added 4.2 MB
+  to the package image.
 - the side, the direction, the diagonal and the rows of a tile are run-time
   values, and the solve of side 'L' is a loop over the rows. With all of
   them as types and the solve unrolled, the package image grew from 56 MB to

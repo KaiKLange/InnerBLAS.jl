@@ -141,8 +141,9 @@ end
 @inline op_vector_panel(::NoTrans, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
                         sv::Int) where {T} =
     ColumnPanel{T}(pa + ((u0 - 1) + (v0 - 1) * lda) * sizeof(T), sv * lda)
-@inline op_vector_panel(fa::Union{Trans,ConjTrans}, pa::Ptr, lda::Int, u0::Int, v0::Int,
-                        sv::Int) = op_panel(fa, pa, lda, u0, v0, 1, sv)
+@inline op_vector_panel(::Union{Trans,ConjTrans}, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
+                        sv::Int) where {T} =
+    TransposedPanel{T}(pa + ((v0 - 1) + (u0 - 1) * lda) * sizeof(T), lda, sv)
 
 default_algorithm(::typeof(trsm!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)

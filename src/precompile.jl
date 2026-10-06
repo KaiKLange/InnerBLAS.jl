@@ -7,7 +7,8 @@
 # for both triangles and flags, without a workspace and with one on the
 # matrices of 64 rows and columns, and `trsm!` for every side, triangle, flag
 # and diagonal, without a workspace and with one on the matrices of 64 rows
-# and columns, also with the packed algorithm of its default. The matrix
+# and columns, also with the packed algorithm of its default, and `trsv!` and
+# `trmv!` for every triangle, flag and diagonal. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -96,6 +97,10 @@
                         herk!(uplo, trans, α, A, one(real(T)), C)
                         herk!(uplo, trans, α, P, one(real(T)), Q, ws)
                     end
+                end
+                for uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')
+                    trsv!(uplo, trans, diag, A, x)
+                    trmv!(uplo, trans, diag, A, x)
                 end
                 for side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
                     diag in ('U', 'N')
