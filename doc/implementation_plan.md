@@ -1187,7 +1187,14 @@ proposed.
    tiles of `trsm!` for one column (`trsv!`), and for `trmv!` blocks whose
    columns of the diagonal block are added to the lanes that hold them by
    selects, the other columns by the steps of the `trsm!` tiles. A
-   subtraction of products has the bits of an addition with `x` negated. A triangular solve with a blocked update by `gemv!`, as proposed
+   subtraction of products has the bits of an addition with `x` negated.
+   Measured on the Xeon (`doc/measurements/trsv_trmv_skylake-avx512_20261006`):
+   with `op(A) = A`, 0.39 to 0.99 of the time of OpenBLAS and MKL at every
+   order, except MKL's `trmv` at 64 and 256 (up to 1.28); transposed, 0.97 to
+   1.35 at 1024 and 4096, and 0.54 to 1.20 of OpenBLAS's time below, where
+   MKL takes up to 2.2 times less for `trmv`, by dot products with several
+   accumulators, an order that the bits exclude. The kernels added 9.1 MB to
+   the package image of 66.7 MB. A triangular solve with a blocked update by `gemv!`, as proposed
    earlier, would sum each block of terms from zero and subtract the sum,
    which makes the bits depend on the block size.
 5. Proposed `symv!` and `hemv!`, reading one stored triangle only. One pass over the
