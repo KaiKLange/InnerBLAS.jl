@@ -215,9 +215,21 @@ end
     panel_parts(V, a, i, p, rows)
 @inline function trsm_parts(::Type{Vec{W,F}}, a::ElementPanel{Complex{F}}, i::Int, p::Int,
                             rows::Union{Nothing,Int}) where {W,F}
-    z = ntuple(@inline(l -> rows === nothing || l <= rows ?
-                            unsafe_load(pointer(a, i + l - 1, p)) : zero(Complex{F})), Val(W))
-    return (Vec{W,F}(map(real, z)), Vec{W,F}(map(imag, z)))
+    z = ntuple(@inline(l -> parts_or_zero(rows === nothing || l <= rows,
+                                          pointer(a, i + l - 1, p))), Val(W))
+    return (Vec{W,F}(map(t -> t[1], z)), Vec{W,F}(map(t -> t[2], z)))
+end
+
+# The real and imaginary parts of the complex element at `p`, or two zeros
+# without a read if `load` is false. The parts are chosen one at a time: a
+# choice between a loaded complex value and `zero(Complex{F})` compiles to a
+# load from a choice of two addresses, one of them a constant in memory, which
+# LLVM folds only if that constant is in the same partition of the package
+# image (implementation plan, section 1.5); in an image of 8 partitions the
+# tiles of the transposed `trsv!` took 1.3 times as long.
+@inline function parts_or_zero(load::Bool, p::Ptr{Complex{F}}) where {F}
+    q = Ptr{F}(p)
+    return (load ? unsafe_load(q) : zero(F), load ? unsafe_load(q + sizeof(F)) : zero(F))
 end
 
 # Whether α multiplies nothing: a real 1, or a complex 1 + 0im, as `isone`
@@ -441,7 +453,7 @@ end
     V = Vec{W,F}
     res, ims = accs
     r, l = (g - 1) ÷ W + 1, (g - 1) % W + 1
-    dg = unit ? zero(Complex{F}) : vector_conj(form, d[g, g])
+    dg = vector_conj(form, complex(parts_or_zero(!unit, pointer(d, g, g))...))
     xs = ntuple(@inline(q -> begin
                             t = complex(tile_lane(res[q], r, l), tile_lane(ims[q], r, l))
                             x = trsm_divide(unit, t, dg)
@@ -494,9 +506,8 @@ end
                              fwd::Bool, rows::Int) where {W,F}
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W
-    z = ntuple(@inline(l -> first <= l <= last ? unsafe_load(pointer(d, i + l, g)) :
-                            zero(Complex{F})), Val(W))
-    return (Vec{W,F}(map(real, z)), Vec{W,F}(map(imag, z)))
+    z = ntuple(@inline(l -> parts_or_zero(first <= l <= last, pointer(d, i + l, g))), Val(W))
+    return (Vec{W,F}(map(t -> t[1], z)), Vec{W,F}(map(t -> t[2], z)))
 end
 
 # The lanes of vector s, from 1 to W, after g in the order of the substitution
