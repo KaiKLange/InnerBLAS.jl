@@ -55,8 +55,8 @@ comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
 # The fields that every record of one comparison must share.
 const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit",
                        "innerblas_diff_hash", "input_seed", "julia", "julia_commit",
-                       "manifest_hash", "bigfloat_precision", "quick", "eltypes",
-                       "check_lambda")
+                       "manifest_hash", "image_threads", "bigfloat_precision", "quick",
+                       "eltypes", "check_lambda")
 
 """
     group_records(records) -> Vector{Pair{String,Vector}}

@@ -554,6 +554,13 @@ end
     a["julia"] = "1.12.0"
     b["julia"] = "1.12.1"
     @test_throws ErrorException Report.group_records([a, b])
+    # Images of different partition counts can hold different code.
+    a, b = rec(; compare_id="A"), rec(; compare_id="A", backend="openblas")
+    a["image_threads"] = 1
+    b["image_threads"] = 8
+    @test_throws ErrorException Report.group_records([a, b])
+    b["image_threads"] = 1
+    @test length(Report.group_records([a, b])) == 1
     a, b = rec(; compare_id="A"), rec(; compare_id="A", backend="openblas")
     a["settings"] = Dict("opt_level" => 2, "threads" => 1)
     b["settings"] = Dict("opt_level" => 3, "threads" => 1)
