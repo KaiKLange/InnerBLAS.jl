@@ -57,10 +57,26 @@ function rounding_depth(::typeof(trsv!), alg::Union{Reference,Vectorized}, ::Typ
                         n::Integer) where {T<:Number}
     return rounding_depth(trsm!, Reference(), T, n)
 end
-function rounding_depth(::typeof(trmv!), alg::Union{Reference,Vectorized}, ::Type{T},
+function rounding_depth(::typeof(trmv!), alg::Reference, ::Type{T},
                         n::Integer) where {T<:Number}
     check_dims(n)
     return T <: Complex ? 2 * Int(n) : Int(n)
+end
+# Vectorized: the larger of the depth of the reference order, for op(A) = A,
+# and that of the inner products of the transposed forms. A term of a lane
+# takes at most cld(n, W) roundings in its lane and log2(W) in the tree, a
+# term after the last full vector at most W - 1; then the addition of the two
+# sums and the term of the diagonal. For a complex type a term takes two
+# roundings per component in a lane or the elements left, the tree and the
+# addition one, and the diagonal two.
+function rounding_depth(::typeof(trmv!), alg::Vectorized{W}, ::Type{T},
+                        n::Integer) where {W,T<:Number}
+    check_dims(n)
+    n == 0 && return 0
+    tree = trailing_zeros(W)
+    dots = T <: Complex ? max(2 * cld(Int(n), W) + tree, 2 * (W - 1)) + 3 :
+           max(cld(Int(n), W) + tree, W - 1) + 2
+    return max(rounding_depth(trmv!, Reference(), T, n), dots)
 end
 underflow_weight(::typeof(trsv!), alg::Union{Reference,Vectorized}, ::Type{T},
                  n::Integer) where {T<:Number} = underflow_weight(trsm!, Reference(), T, 1, n)

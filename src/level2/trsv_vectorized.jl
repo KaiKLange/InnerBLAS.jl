@@ -18,21 +18,21 @@
 # (`trsm_left!`): the operations of each element are those of the reference
 # kernel, and so are its bits.
 #
-# `trmv!`: the blocks run from the first for an upper triangular `op(A)` and
-# from the last for a lower one, so that a block reads the elements of `x`
-# before any block writes them. A block starts its accumulators from zero and
-# adds the terms of the columns from the diagonal outward: for an upper
-# triangular `op(A)` the columns of the block in increasing order, then those
-# after it; for a lower one the columns of the block in decreasing order, then
-# those before it, from the last. A column of the block
-# adds its term to the lanes of the rows whose row of the triangle holds it,
-# and leaves the others as they are by a select, so that a product with an
-# element of `x` that is not finite cannot reach them; the lane of the
-# diagonal takes `1` for a unit diagonal, which is not read. The columns
-# outside the block run the steps of the `trsm!` tiles, which subtract their
-# products, with the elements of `x` negated: `fma(-a, -x, s)` is
-# `fma(a, x, s)`, since negation is exact. Every element thus receives the
-# operations of the reference kernel in its order.
+# `trmv!` with `op(A)` transposed: each element is the inner product of the
+# off-diagonal part of its column of `A`, conjugated for 'C', with the part of
+# `x` that it meets, by `W` lanes from the first row of the part, the lanes
+# summed by the tree of `hsum` and the elements after the last full vector
+# added one at a time from zero to that sum, as the vectorized `gemv!` computes
+# an element of its 'T' form; the term of the diagonal is then added by
+# `fma_dot`. These are not the operations of the reference kernel, which adds
+# the terms one at a time: elements one after the other in this order run as
+# independent dot products along the contiguous columns of `A`, where the
+# order of the reference kernel needs the columns transposed in registers,
+# which took up to 2.2 times the time of MKL in the caches on a Xeon W-2145.
+# Groups of `U` elements share nothing but the loop; each group computes all
+# its elements before it stores them, so every element reads `x` as it was,
+# from the first group for an upper and from the last for a lower triangular
+# `op(A)`.
 
 function trsv_kernel!(::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                       A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,U,T}
@@ -61,33 +61,18 @@ function trmv_kernel!(::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool, f
                       A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:trmv!, A, x)
     check_vectorized_length(:trmv!, n)
-    if T <: BlasFloat && lay isa UnitStride
-        GC.@preserve A x begin
-            if fa isa NoTrans
-                trmv_columns!(Val(W), Val(U), lower, unit, matrix_address(lay, A),
-                              address(lay, x), n)
-            else
-                trmv_blocks!(RegisterTile{W,TRANSPOSED_VECTORS,1,1}(), lower, unit, fa, A, x,
-                             n)
-            end
+    if fa isa NoTrans
+        if lay isa UnitStride
+            GC.@preserve A x trmv_columns!(Val(W), Val(U), lower, unit, matrix_address(lay, A),
+                                           address(lay, x), n)
+        else
+            trmv_kernel!(Reference(), lay, lower, unit, fa, A, x, n)
         end
     else
-        trmv_kernel!(Reference(), lay, lower, unit, fa, A, x, n)
-    end
-    return nothing
-end
-
-# The blocks of trmv!, of R vectors, from the first for an upper and from the
-# last for a lower triangular op(A).
-@inline function trmv_blocks!(tile::RegisterTile{W,R}, lower::Bool, unit::Bool, fa::OpFlag,
-                              A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,R,T}
-    pa, lda, px = first_address(A), stride(A, 2), first_address(x)
-    form = tile_product(T, fa, NoTrans(), Val(false))
-    RW = R * W
-    blocks = cld(n, RW)
-    for t in 1:blocks
-        i0 = ((lower ? blocks - t + 1 : t) - 1) * RW + 1
-        trmv_block!(tile, form, lower, unit, fa, pa, lda, px, n, i0, min(RW, n - i0 + 1))
+        # Every layout: the inner products load other layouts one element at a
+        # time into the same vectors, as gemv! does.
+        GC.@preserve A x trmv_dots!(Val(W), Val(U), lay, lower, unit, fa,
+                                    matrix_address(lay, A), address(lay, x), n)
     end
     return nothing
 end
@@ -95,7 +80,7 @@ end
 """
     TRANSPOSED_VECTORS = 1
 
-The vectors per block of `trsv!` and `trmv!` with `op(A)` transposed, for every
+The vectors per block of `trsv!` with `op(A)` transposed, for every
 `Vectorized{W,U}`: a block reads `W` steps of each of its rows of `op(A)`, of
 its columns of `A`, as one stream per column, and with more vectors per block
 the hardware prefetcher of a Xeon W-2145 followed the streams of a matrix
@@ -104,162 +89,6 @@ vector, 5.3 with two and 6.0 with four, and of order 256 7.1, 7.7 and 10.9
 µs. The blocks change the speed only.
 """
 const TRANSPOSED_VECTORS = 1
-
-"""
-    NegatedColumn{T}(p, step)
-
-The broadcast operand of the steps of `trmv!` outside a block: element
-`(i, 1)` is the negated element `step (i - 1)` after the one at `p`, so that
-the steps of the `trsm!` tiles, which subtract their products, add them, in
-increasing or decreasing order of the elements.
-"""
-struct NegatedColumn{T}
-    p::Ptr{T}
-    step::Int
-end
-@inline Base.getindex(b::NegatedColumn{T}, i::Integer, ::Integer) where {T} =
-    -unsafe_load(b.p + (i - 1) * b.step * sizeof(T))
-
-# The block of rows i0, ..., i0 + rows - 1 of trmv!.
-@noinline function trmv_block!(::RegisterTile{W,R,1,KU}, form::TileProduct, lower::Bool,
-                               unit::Bool, fa::OpFlag, pa::Ptr{T}, lda::Int, px::Ptr{T},
-                               n::Int, i0::Int, rows::Int) where {W,R,KU,T}
-    i1 = i0 + rows - 1
-    accs = trmv_zeros(Val(W), Val(R), T)
-    # The diagonal block, op(A)[i0:i1, i0:i1], columns from the first.
-    d = op_vector_panel(fa, pa, lda, i0, i0, 1)
-    accs = trmv_inner(Val(W), Val(R), form, accs, d, px + (i0 - 1) * sizeof(T), lower,
-                      unit, rows)
-    if lower
-        accs = trmv_outer(Val(W), Val(R), Val(KU), form, accs, fa, pa, lda, px, i0, i0 - 1,
-                          -1, i0 - 1, rows)
-    else
-        accs = trmv_outer(Val(W), Val(R), Val(KU), form, accs, fa, pa, lda, px, i0, i1 + 1,
-                          1, n - i1, rows)
-    end
-    trsm_tile_store!(Val(W), Val(R), Val(1), ColumnPanel{T}(px + (i0 - 1) * sizeof(T), n),
-                     accs, rows)
-    return nothing
-end
-
-# The accumulators of one column of a tile, at zero.
-@inline trmv_zeros(::Val{W}, ::Val{R}, ::Type{T}) where {W,R,T<:Real} =
-    (ntuple(_ -> zero(Vec{W,T}), Val(R)),)
-@inline function trmv_zeros(::Val{W}, ::Val{R}, ::Type{Complex{F}}) where {W,R,F}
-    z = ntuple(_ -> zero(Vec{W,F}), Val(R))
-    return ((z,), (z,))
-end
-
-# The k columns p0, p0 + step, ... of op(A) outside the block, step 1 or -1,
-# by the steps of the trsm! tiles with x negated.
-@inline function trmv_outer(::Val{W}, ::Val{R}, ::Val{KU}, form::TileProduct, accs, fa::OpFlag,
-                            pa::Ptr{T}, lda::Int, px::Ptr{T}, i0::Int, p0::Int, step::Int,
-                            k::Int, rows::Int) where {W,R,KU,T}
-    k == 0 && return accs
-    a = op_vector_panel(fa, pa, lda, i0, p0, step)
-    b = NegatedColumn{T}(px + (p0 - 1) * sizeof(T), step)
-    if rows >= R * W
-        return trsm_tile_accumulate(Val(W), Val(R), Val(1), Val(KU), form, k, a, b, accs,
-                                    nothing)
-    else
-        return trsm_tile_accumulate(Val(W), Val(R), Val(1), Val(KU), form, k, a, b, accs,
-                                    rows)
-    end
-end
-
-# The columns of the diagonal block d from the diagonal outward, increasing
-# for an upper and decreasing for a lower triangular op(A), each added to the
-# lanes of the rows whose row of the triangle holds it.
-@inline function trmv_inner(::Val{W}, ::Val{R}, form::TileProduct, accs, d, xb::Ptr{T},
-                            lower::Bool, unit::Bool, rows::Int) where {W,R,T}
-    for t in 1:rows
-        g = lower ? rows - t + 1 : t
-        accs = trmv_column(Val(W), Val(R), form, accs, d, unsafe_load(xb, g), g, lower,
-                           unit, rows)
-    end
-    return accs
-end
-
-# The lanes of vector s that take the term of column g: the rows up to g for
-# an upper triangular op(A), from g for a lower one, within the rows; and the
-# lanes read from A: these without the diagonal for a unit diagonal.
-@inline function trmv_lanes(::Val{W}, s::Int, g::Int, lower::Bool, unit::Bool,
-                            rows::Int) where {W}
-    i = (s - 1) * W
-    last = min(W, rows - i)
-    first_t, last_t = lower ? (max(1, g - i), last) : (1, min(last, g - i))
-    first_r, last_r = unit ? (lower ? (max(1, g - i + 1), last) : (1, min(last, g - i - 1))) :
-                      (first_t, last_t)
-    return (first_t, last_t), (first_r, last_r)
-end
-
-@inline function trmv_column(::Val{W}, ::Val{R}, form::TileProduct, accs, d::TrsmPanel{T},
-                             xg::T, g::Int, lower::Bool, unit::Bool,
-                             rows::Int) where {W,R,T<:Real}
-    V = Vec{W,T}
-    xv = V(xg)
-    cols = ntuple(Val(R)) do s
-        @inline
-        (ft, lt), (fr, lr) = trmv_lanes(Val(W), s, g, lower, unit, rows)
-        a = range_lanes(V, d, s, g, fr, lr)
-        diag = lane_range(Val(W), g - (s - 1) * W, g - (s - 1) * W)
-        a = unit ? SIMD.vifelse(diag, one(V), a) : a
-        acc = accs[1][s]
-        return SIMD.vifelse(lane_range(Val(W), ft, lt), fma(a, xv, acc), acc)
-    end
-    return (cols,)
-end
-@inline function trmv_column(::Val{W}, ::Val{R}, form::TileProduct, accs,
-                             d::TrsmPanel{Complex{F}}, xg::Complex{F}, g::Int, lower::Bool,
-                             unit::Bool, rows::Int) where {W,R,F}
-    V = Vec{W,F}
-    ur, ui = V(real(xg)), V(imag(xg))
-    res, ims = accs
-    cols = ntuple(Val(R)) do s
-        @inline
-        (ft, lt), (fr, lr) = trmv_lanes(Val(W), s, g, lower, unit, rows)
-        ar, ai = range_parts(V, d, s, g, fr, lr)
-        sr, si = res[1][s], ims[1][s]
-        nr, ni = tile_fma(form, sr, si, ar, ai, ur, ui)
-        if unit
-            # The term of a unit diagonal is the real 1 times x[g], one fma
-            # per component, as in the reference kernel.
-            diag = lane_range(Val(W), g - (s - 1) * W, g - (s - 1) * W)
-            nr = SIMD.vifelse(diag, fma(one(V), ur, sr), nr)
-            ni = SIMD.vifelse(diag, fma(one(V), ui, si), ni)
-        end
-        mask = lane_range(Val(W), ft, lt)
-        return (SIMD.vifelse(mask, nr, sr), SIMD.vifelse(mask, ni, si))
-    end
-    return ((map(first, cols),), (map(last, cols),))
-end
-
-# The lanes first, ..., last of column g of the panel d in vector s, and zeros
-# in the others: by a masked load from a column panel, one element at a time
-# otherwise.
-@inline function range_lanes(::Type{Vec{W,T}}, d::ColumnPanel{T}, s::Int, g::Int, first::Int,
-                             last::Int) where {W,T}
-    return vload(Vec{W,T}, pointer(d, (s - 1) * W + 1, g), lane_range(Val(W), first, last))
-end
-@inline function range_lanes(::Type{Vec{W,T}}, d::ElementPanel{T}, s::Int, g::Int,
-                             first::Int, last::Int) where {W,T}
-    i = (s - 1) * W
-    return Vec{W,T}(ntuple(@inline(l -> first <= l <= last ?
-                                        unsafe_load(pointer(d, i + l, g)) : zero(T)), Val(W)))
-end
-@inline function range_parts(::Type{Vec{W,F}}, d::ColumnPanel{Complex{F}}, s::Int, g::Int,
-                             first::Int, last::Int) where {W,F}
-    v = vload(Vec{2W,F}, Ptr{F}(pointer(d, (s - 1) * W + 1, g)),
-              lane_range(Val(2W), 2first - 1, 2last))
-    return deinterleave(v)
-end
-@inline function range_parts(::Type{Vec{W,F}}, d::ElementPanel{Complex{F}}, s::Int, g::Int,
-                             first::Int, last::Int) where {W,F}
-    i = (s - 1) * W
-    z = ntuple(@inline(l -> first <= l <= last ? unsafe_load(pointer(d, i + l, g)) :
-                            zero(Complex{F})), Val(W))
-    return (Vec{W,F}(map(real, z)), Vec{W,F}(map(imag, z)))
-end
 
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
 # the substitution, then single columns.
@@ -417,4 +246,159 @@ end
         $(body...)
         return (vr, vi)
     end
+end
+
+# The transposed forms of trmv!: groups of C elements, from the first for an
+# upper and from the last for a lower triangular op(A), then single elements.
+@inline function trmv_dots!(::Val{W}, ::Val{C}, lay::Layout, lower::Bool, unit::Bool,
+                            fa::OpFlag, a, x, n::Int) where {W,C}
+    s = 1
+    while s + C - 1 <= n
+        trmv_dot_group!(Val(W), Val(C), lay, lower, unit, fa, a, x, n, s)
+        s += C
+    end
+    while s <= n
+        trmv_dot_group!(Val(W), Val(1), lay, lower, unit, fa, a, x, n, s)
+        s += 1
+    end
+    return nothing
+end
+
+# The elements at positions s, ..., s + C - 1, computed from the values of x
+# they read, then stored. Element c reads rows c + 1, ..., n of column c of A
+# for an upper and rows 1, ..., c - 1 for a lower triangular op(A).
+@inline function trmv_dot_group!(::Val{W}, ::Val{C}, lay::Layout, lower::Bool, unit::Bool,
+                                 fa::OpFlag, a, x, n::Int, s::Int) where {W,C}
+    cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
+    firsts = map(c -> lower ? 1 : c + 1, cols)
+    lengths = map(c -> lower ? c - 1 : n - c, cols)
+    sums = trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths)
+    return trmv_dot_store!(fa, unit, a, x, cols, sums)
+end
+@inline function trmv_dot_store!(fa::OpFlag, unit::Bool, a, x, cols::Tuple, sums::Tuple)
+    C = length(cols)
+    R = real(eltype(a))
+    ys = ntuple(Val(C)) do q
+        @inline
+        c = cols[q]
+        d = unit ? one(R) : op_conj(fa, a[c, c])
+        return fma_dot(sums[q], d, @inbounds(x[c]))
+    end
+    for q in 1:C
+        @inbounds x[cols[q]] = ys[q]
+    end
+    return nothing
+end
+
+# The inner products of the parts of columns cols of A that start at rows
+# firsts and have the given lengths with the same parts of x: by vectors of W
+# lanes from the first row of each part, the vectors that all parts hold in
+# one loop with one accumulator each, then the rest of each part's vectors,
+# the lanes summed by `hsum`, and the elements after the last full vector of
+# each part added one at a time from zero to that sum.
+@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple) where {W}
+    T = eltype(a)
+    return trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, T)
+end
+@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple, ::Type{T}) where {W,T<:Real}
+    V = Vec{W,T}
+    C = length(cols)
+    vectors = map(m -> m ÷ W, lengths)
+    accs = ntuple(_ -> zero(V), Val(C))
+    k = 0
+    @inbounds while k < minimum(vectors)
+        accs = dot_vectors_step(Val(W), lay, a, x, cols, firsts, k, accs)
+        k += 1
+    end
+    return dot_finish(Val(W), lay, a, x, cols, firsts, lengths, vectors, k, accs)
+end
+# The vectors of each part from k on, the lane sums and the elements left. A
+# function of its own: a closure over the accumulators, which the loop above
+# reassigns, would box them.
+@inline function dot_finish(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,
+                            lengths::Tuple, vectors::Tuple, k::Int,
+                            accs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T<:Real}
+    V = Vec{W,T}
+    C = length(cols)
+    return ntuple(Val(C)) do q
+        @inline
+        acc = accs[q]
+        c, f = cols[q], firsts[q]
+        @inbounds for kk in k:(vectors[q] - 1)
+            i = f + kk * W
+            acc = fma(aget(lay, V, a, i, c), vget(lay, V, x, i), acc)
+        end
+        t = zero(T)
+        @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
+            t = fma(a[i, c], x[i], t)
+        end
+        return hsum(acc) + t
+    end
+end
+@inline function dot_vectors_step(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,
+                                  k::Int, accs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,
+                                                                                         T<:Real}
+    V = Vec{W,T}
+    C = length(cols)
+    return ntuple(@inline(q -> begin
+                              i = firsts[q] + k * W
+                              fma(aget(lay, V, a, i, cols[q]), vget(lay, V, x, i), accs[q])
+                          end), Val(C))
+end
+@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple,
+                               ::Type{Complex{F}}) where {W,F}
+    V = Vec{W,F}
+    C = length(cols)
+    conj_a = Val(fa isa ConjTrans)
+    vectors = map(m -> m ÷ W, lengths)
+    res = ntuple(_ -> zero(V), Val(C))
+    ims = ntuple(_ -> zero(V), Val(C))
+    k = 0
+    @inbounds while k < minimum(vectors)
+        res, ims = dot_vectors_step(Val(W), conj_a, lay, a, x, cols, firsts, k, res, ims)
+        k += 1
+    end
+    return dot_finish(Val(W), lay, fa, a, x, cols, firsts, lengths, vectors, k, res, ims)
+end
+@inline function dot_finish(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                            firsts::Tuple, lengths::Tuple, vectors::Tuple, k::Int,
+                            res::Tuple{Vec{W,F},Vararg{Vec{W,F}}},
+                            ims::Tuple{Vec{W,F},Vararg{Vec{W,F}}}) where {W,F}
+    T = Complex{F}
+    V = Vec{W,F}
+    C = length(cols)
+    conj_a = Val(fa isa ConjTrans)
+    return ntuple(Val(C)) do q
+        @inline
+        sr, si = res[q], ims[q]
+        c, f = cols[q], firsts[q]
+        @inbounds for kk in k:(vectors[q] - 1)
+            i = f + kk * W
+            ar, ai = asget(lay, V, a, i, c)
+            xr, xi = sget(lay, V, x, i)
+            sr, si = split_fma(conj_a, sr, si, ar, ai, xr, xi)
+        end
+        t = zero(T)
+        @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
+            t = fma_dot(t, op_conj(fa, a[i, c]), x[i])
+        end
+        return complex(hsum(sr), hsum(si)) + t
+    end
+end
+@inline function dot_vectors_step(::Val{W}, conj_a::Val, lay::Layout, a, x, cols::Tuple,
+                                  firsts::Tuple, k::Int,
+                                  res::Tuple{Vec{W,F},Vararg{Vec{W,F}}},
+                                  ims::Tuple{Vec{W,F},Vararg{Vec{W,F}}}) where {W,F}
+    V = Vec{W,F}
+    C = length(cols)
+    pairs = ntuple(@inline(q -> begin
+                               i = firsts[q] + k * W
+                               ar, ai = asget(lay, V, a, i, cols[q])
+                               xr, xi = sget(lay, V, x, i)
+                               split_fma(conj_a, res[q], ims[q], ar, ai, xr, xi)
+                           end), Val(C))
+    return (map(first, pairs), map(last, pairs))
 end

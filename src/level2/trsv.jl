@@ -64,17 +64,26 @@ columns `p` of row `i` of the triangle of `op(A)` from the diagonal outward,
 triangular `op(A)`, the order of the reference BLAS, accumulated from zero
 with explicit `fma` on real components as in the reference `gemv!`, the term
 of a unit diagonal being `1*x[i]`; it is stored as it is. Every element reads
-the elements of `x` as they were. Every algorithm gives these bits, except
-for the sign and payload of NaN results.
+the elements of `x` as they were. These are the operations of
+[`Reference`](@ref), and of `Vectorized` for `op(A) = A`, except for the sign
+and payload of NaN results.
 
 `alg` defaults to [`default_algorithm(trmv!, A, x)`](@ref default_algorithm),
 that of `trsv!`. For `op(A) = A`, `Vectorized{W,U}` takes groups of `U`
 columns of `A`, adds them to the elements that they reach, `W` at a time,
-each by the columns in order, and then computes the elements of the group.
-With `op(A)` transposed it computes blocks of `W` elements: the terms of the
-columns of the block, with the lanes of the elements whose row of the
-triangle does not hold the column excluded by a select, and the terms of the
-other columns, reading `A` as `trsv!` does. Arrays without unit stride run
+each by the columns in order, and then computes the elements of the group,
+with the bits of `Reference`. With `op(A)` transposed it computes each
+element in another order, as the vectorized `gemv!` computes an element of
+its `'T'` form: the inner product of the off-diagonal part of its column of
+`A`, conjugated for `'C'`, with the same part of `x`, in `W` lanes from the
+first row of the part, each lane from zero by `fma` in the order of the rows,
+the lanes summed by a tree of halves (`hsum`), the elements after the last
+full vector added one at a time from zero and that sum added to the lanes'
+one; then the term of the diagonal is added by `fma_dot`. These bits depend
+on `W`, which every default gives on every machine, and not on `U`, the
+number of elements per group. The libraries compute these elements as
+inner products in lanes too; the order of `Reference` took up to 2.2 times
+the time of MKL with the matrix in the caches. Arrays without unit stride run
 the loops of `Reference`. If `x` is empty, nothing is read or written. `x` must not alias
 `A`.
 

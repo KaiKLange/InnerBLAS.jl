@@ -7,7 +7,7 @@
 @testsetup module TriangularCases
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
-export triangular_operands, triangular_algorithms, op_dense, residual_ratio
+export triangular_operands, triangular_algorithms, op_dense, residual_ratio, trmv_dots
 # A triangular A of order n and a vector x, with NaN in the other triangle and,
 # for a unit diagonal, on the diagonal, which the kernels must not read; the
 # off-diagonal elements are divided by n and the diagonal ones are at least 1
@@ -38,6 +38,31 @@ end
 residual_ratio(res, bound) =
     maximum((iszero(r) ? 0.0 : iszero(b) ? Inf : Float64(abs(r) / b) for (r, b) in zip(res, bound));
             init=0.0)
+# trmv! with op(A) transposed as Vectorized{W} documents it: for each element,
+# the inner product of the off-diagonal part of its row of op(A) with x in W
+# lanes from the first column of the part, the lanes summed by halves, the
+# elements after the last full vector added from zero, the sum of the two,
+# and then the term of the diagonal; written out with fma_dot_written.
+function trmv_dots(W, uplo, trans, diag, A, x, fma_dot_written)
+    M = op_dense(identity, A, uplo, trans, diag)
+    n = length(x)
+    lower = (uplo == 'L') == (trans == 'N')
+    halves(v) = length(v) == 1 ? v[1] : halves(v[1:(end ÷ 2)] .+ v[(end ÷ 2 + 1):end])
+    return map(1:n) do i
+        f, m = lower ? (1, i - 1) : (i + 1, n - i)
+        lanes = fill(zero(eltype(x)), W)
+        for k in 0:(m ÷ W - 1), l in 1:W
+            p = f + k * W + l - 1
+            lanes[l] = fma_dot_written(lanes[l], M[i, p], x[p])
+        end
+        t = zero(eltype(x))
+        for p in (f + (m ÷ W) * W):(f + m - 1)
+            t = fma_dot_written(t, M[i, p], x[p])
+        end
+        d = diag == 'U' ? one(real(eltype(x))) : M[i, i]
+        return fma_dot_written(halves(lanes) + t, d, x[i])
+    end
+end
 # The default, and small vectors and blocks so that small sizes take several
 # blocks; Vectorized{4,3} has groups of 3 columns in the column forms.
 triangular_algorithms(::Type{T}) where {T} =
@@ -94,23 +119,29 @@ end
             A, x = triangular_operands(rng, T, uplo, diag, n)
             @test bits_equal(IB.trsv!(uplo, trans, diag, A, copy(x), alg),
                              IB.trsv!(uplo, trans, diag, A, copy(x), IB.Reference()))
-            @test bits_equal(IB.trmv!(uplo, trans, diag, A, copy(x), alg),
-                             IB.trmv!(uplo, trans, diag, A, copy(x), IB.Reference()))
+            # trmv! with op(A) transposed: the inner products in lanes.
+            expected = trans == 'N' ? IB.trmv!(uplo, trans, diag, A, copy(x), IB.Reference()) :
+                       trmv_dots(typeof(alg).parameters[1], uplo, trans, diag, A, x,
+                                 fma_dot_written)
+            @test bits_equal(IB.trmv!(uplo, trans, diag, A, copy(x), alg), expected)
         end
     end
     # Inf and NaN in A and x: the bits of the reference kernels, except for the
     # sign and payload of NaNs.
     for T in (Float64, ComplexF32), uplo in ('U', 'L'), trans in ('N', 'C'), diag in ('U', 'N')
         A, x = triangular_operands(rng, T, uplo, diag, 37)
+        W = IB.default_width(T)
         for f in (IB.trsv!, IB.trmv!)
+            # trmv! with op(A) transposed: the inner products in lanes.
+            expected(B, y) = f === IB.trmv! && trans != 'N' ?
+                             trmv_dots(W, uplo, trans, diag, B, y, fma_dot_written) :
+                             f(uplo, trans, diag, B, copy(y), IB.Reference())
             for xx in exceptional_copies(x)
-                @test bits_equal(f(uplo, trans, diag, A, copy(xx)),
-                                 f(uplo, trans, diag, A, copy(xx), IB.Reference());
+                @test bits_equal(f(uplo, trans, diag, A, copy(xx)), expected(A, xx);
                                  nan_bits=false)
             end
             for Ax in exceptional_copies(A)
-                @test bits_equal(f(uplo, trans, diag, Ax, copy(x)),
-                                 f(uplo, trans, diag, Ax, copy(x), IB.Reference());
+                @test bits_equal(f(uplo, trans, diag, Ax, copy(x)), expected(Ax, x);
                                  nan_bits=false)
             end
         end
@@ -149,7 +180,7 @@ end
         z = IB.trmv!(uplo, trans, diag, A, copy(x))
         exact = M * xr
         Sz = abs.(M) * abs.(xr)
-        Dz = IB.rounding_depth(IB.trmv!, IB.Reference(), T, n)
+        Dz = IB.rounding_depth(IB.trmv!, IB.default_algorithm(IB.trmv!, A, x), T, n)
         μz = IB.underflow_weight(IB.trmv!, IB.Reference(), T, n)
         @test record!(worst, (T, :trmv),
                       error_ratio(z, exact, product_bound(Sz, Dz, K, μz, T))) <= 1
@@ -213,7 +244,9 @@ end
     end
     @test IB.rounding_depth(IB.trsv!, IB.Reference(), Float64, 7) ==
           IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7)
-    @test IB.rounding_depth(IB.trmv!, IB.Vectorized{8,4}(), ComplexF64, 7) == 14
+    @test IB.rounding_depth(IB.trmv!, IB.Reference(), ComplexF64, 7) == 14
+    @test IB.rounding_depth(IB.trmv!, IB.Vectorized{8,4}(), Float64, 1000) == 1000
+    @test IB.rounding_depth(IB.trmv!, IB.Vectorized{8,4}(), Float64, 7) == 9
     @test IB.underflow_weight(IB.trmv!, IB.Reference(), Float64, 7) == 7
     @test_throws ArgumentError IB.rounding_depth(IB.trmv!, IB.Reference(), Float64, -1)
 end

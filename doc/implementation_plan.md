@@ -1171,30 +1171,36 @@ proposed.
    (`doc/measurements/ger_groups_skylake-avx512_20261003`).
 4. `trsv!` and `trmv!`: upper and lower triangles, unit and non-unit
    diagonal, all transposes (`src/level2/trsv.jl`). Every algorithm gives the
-   bits of the reference kernel. `trsv!` has the operations of `trsm!` on
-   the left for one column. Each element of `trmv!` is accumulated from zero
-   over its row of the triangle from the diagonal outward, the order of the
-   reference BLAS, in which a traversal by rows and one by columns both run
-   in place. With `op(A) = A` both stream groups of `U` columns over the rest
-   of `x`, as the column form of `gemv!` does, each element by the columns in
-   order. Blocks of `U W` rows, which read `U W` elements of each column,
-   took 2.0 to 2.2 times the time of OpenBLAS and MKL at 4096 on the Xeon,
-   where the prefetcher followed them at half the bandwidth of a stream, and
-   1.2 to 2 times the time of the column form below 256 in Float64. With
-   `op(A)` transposed they take blocks of one vector of rows
-   (`TRANSPOSED_VECTORS`), whose `W` streams the prefetcher followed better
-   than those of `U W` columns (5.0 against 6.0 ms at 4096 in Float64): the
-   tiles of `trsm!` for one column (`trsv!`), and for `trmv!` blocks whose
-   columns of the diagonal block are added to the lanes that hold them by
-   selects, the other columns by the steps of the `trsm!` tiles. A
-   subtraction of products has the bits of an addition with `x` negated.
+   bits of the reference kernel, except the transposed `trmv!` below.
+   `trsv!` has the operations of `trsm!` on the left for one column. Each
+   element of `trmv!` is accumulated from zero over its row of the triangle
+   from the diagonal outward, the order of the reference BLAS, in which a
+   traversal by rows and one by columns both run in place. With
+   `op(A) = A` both stream groups of `U` columns over the rest of `x`, as
+   the column form of `gemv!` does, each element by the columns in order.
+   Blocks of `U W` rows, which read `U W` elements of each column, took 2.0
+   to 2.2 times the time of OpenBLAS and MKL at 4096 on the Xeon, where the
+   prefetcher followed them at half the bandwidth of a stream, and 1.2 to 2
+   times the time of the column form below 256 in Float64. With `op(A)`
+   transposed, `trsv!` takes blocks of one vector of rows
+   (`TRANSPOSED_VECTORS`) with the tiles of `trsm!` for one column, which
+   read blocks of `W` steps along the columns of `A` and transpose them in
+   registers. The vectorized `trmv!` with `op(A)` transposed computes each
+   element as the vectorized `gemv!` computes an element of its `'T'` form,
+   the inner product of the off-diagonal part of its column with `x` in `W`
+   lanes, and then adds the diagonal term: bits that depend on `W`, the
+   same on every machine for the default. In the order of the reference
+   kernel it needed the transposes, and took up to 2.2 times the time of
+   MKL in the caches, which computes these elements in lanes too; in lanes,
+   up to 1.9 times (a lower triangle, whose parts of columns start at
+   different rows, so that the columns of a group do not share their
+   loads of `x`), and 0.62 to 1.09 of the time of OpenBLAS.
    Measured on the Xeon (`doc/measurements/trsv_trmv_skylake-avx512_20261006`):
    with `op(A) = A`, 0.39 to 0.99 of the time of OpenBLAS and MKL at every
-   order, except MKL's `trmv` at 64 and 256 (up to 1.28); transposed, 0.97 to
-   1.35 at 1024 and 4096, and 0.54 to 1.20 of OpenBLAS's time below, where
-   MKL takes up to 2.2 times less for `trmv`, by dot products with several
-   accumulators, an order that the bits exclude. The kernels added 9.1 MB to
-   the package image of 66.7 MB. A triangular solve with a blocked update by `gemv!`, as proposed
+   order, except MKL's `trmv` at 64 and 256 (up to 1.28); `trsv!`
+   transposed, 0.97 to 1.35 at 1024 and 4096, and 0.54 to 1.19 of
+   OpenBLAS's time below; `trmv!` transposed, 0.83 to 0.99 of the time of
+   both libraries at 4096. A triangular solve with a blocked update by `gemv!`, as proposed
    earlier, would sum each block of terms from zero and subtract the sum,
    which makes the bits depend on the block size.
 5. Proposed `symv!` and `hemv!`, reading one stored triangle only. One pass over the
