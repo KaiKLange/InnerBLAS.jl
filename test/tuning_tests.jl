@@ -22,6 +22,9 @@
         @test p.trsm isa IB.Sided
         @test p.trsm.left.unpacked === IB.Unpacked{lb ÷ sizeof(real(T)),lR,lNR,lKU}()
         @test p.trsm.left.packed === p.packed && p.trsm.right === p.bysize
+        @test p.trsm.left.trsm === IB.TRSM_LEFT_TILES[file].threshold
+        @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) ==
+              values(IB.pack_thresholds(p.packed))
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
@@ -39,6 +42,9 @@
     @test p.trsm === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
+    # The default rule except where the left tile was measured against packing.
+    @test IB.TRSM_LEFT_TILES.avx2.threshold === IB.TRSM_PACK_THRESHOLD
+    @test IB.TRSM_LEFT_TILES.avx512.threshold === IB.PackThreshold(192, 256, 192, 0)
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
@@ -94,6 +100,7 @@ end
                      if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
                                                IB.GEMM_TILES[f].real))
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
+        @test p.trsm.left.trsm === IB.TRSM_LEFT_TILES[file].threshold
         @test p.trsm.right === p.bysize
     end
     # A single candidate is the choice.

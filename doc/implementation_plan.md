@@ -1636,10 +1636,14 @@ budget tiles otherwise) and the packed algorithm of the profile, and on the
 right the profile's `BySize`. On the Xeon, against MKL on the left with
 `op(A) = A`: 16 × 16 took 0.72 of MKL's time in Float64 and 0.99 in
 ComplexF64 (2.40 and 1.95 with the profile's tile), 64 × 64 1.69 and 1.45
-(2.25 and 1.82), and 8 × 600 2.06 and 2.31 (5.09 and 3.74); 256 × 256,
-which stays unpacked, 1.73 and 2.06 (1.42 and 1.86); the packed sizes are
-unchanged. Real `op(A)` transposed on the left packs from an order of 16 and
-does not run the left tile.
+(2.25 and 1.82), and 8 × 600 2.06 and 2.31 (5.09 and 3.74). With AVX-512
+the left side also packs from an order of 192 with 256 columns of `B`
+(the threshold of `TRSM_LEFT_TILES`), where the packed tile of the profile
+runs the updates faster than the left tile: 256 × 256 took 1.48 to 1.60 of
+MKL's time in Float64 and 1.46 to 1.65 in ComplexF64, where unpacked it took
+1.66 to 1.71 and 1.56 to 2.10, which varied between runs; the other packed
+sizes are unchanged. Real `op(A)` transposed on the left packs from an order
+of 16 and does not run the left tile.
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
 dynamically: 80 ns and 160 bytes of allocation per call of `gemm!` on the
 Xeon, where the algorithm fetched once and passed costs nothing. With it a
@@ -1858,8 +1862,11 @@ the tiles and updates of both shapes keep their accumulators in registers.
 compiles the drivers of its side only; the package image grew from 80.9 MB
 to 83.5 MB, where with the side as a value it grew to 98.7 MB.
 Each `BySize` with a workspace takes the packed driver for an order of `A`
-above its `kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on
-the left for a real type from an order of 16 (`trsm_packs`), and the
+above its `kc`, for more than `256^3` multiply-adds (`TRSM_PACK_THRESHOLD`),
+for a `B` that reaches its `PackThreshold` `trsm` (rows and columns of `B`,
+the order of `A` as `k`), which adds nothing in the default algorithms, and
+for `op(A)` transposed on the left for a real type from an order of 16
+(`trsm_packs`), and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
 for the copies. Without a workspace it runs the unpacked tiles, with the same
 bits. The precompile workload holds the packed driver: the package image

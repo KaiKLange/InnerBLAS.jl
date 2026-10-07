@@ -47,8 +47,9 @@ two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-for more than `256^3` multiply-adds, and for `op(A)` transposed on the left
-for a real type from an order of 16, and its [`Unpacked`](@ref) tile
+for more than `256^3` multiply-adds or a `B` that reaches its threshold
+`trsm`, and for `op(A)` transposed on the left for a real type from an
+order of 16, and its [`Unpacked`](@ref) tile
 otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
 `ArgumentError` before `B` is written.
 

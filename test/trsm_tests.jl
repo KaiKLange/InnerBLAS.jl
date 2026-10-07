@@ -52,6 +52,9 @@ trsm_algorithms(::Type{T}) where {T} =
      IB.Packed{2,1,5,2}(7, 5, 11),
      IB.BySize(IB.Unpacked{4,2,3,1}(), SMALL_PACKED, IB.PackThreshold(0, 0, 0, 0),
                IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0)),
+     IB.BySize(IB.Unpacked{2,1,5,2}(), SMALL_PACKED, IB.PackThreshold(0, 0, 0, 0),
+               IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0),
+               IB.PackThreshold(0, 0, 0, 0)),
      IB.Sided(IB.Unpacked{2,1,5,2}(), SMALL_PACKED), IB.Sided(SMALL_PACKED, IB.Reference()),
      IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)))
 # A call with a workspace of the size the algorithm needs, filled with bytes
@@ -161,7 +164,7 @@ end
     end
     # Orders over several diagonal blocks of the small packed algorithms, with
     # B over several blocks of rows and columns.
-    for T in (Float64, ComplexF32), alg in trsm_algorithms(T)[4:6], side in ('L', 'R'),
+    for T in (Float64, ComplexF32), alg in trsm_algorithms(T)[4:7], side in ('L', 'R'),
         uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
         (k, other) in ((27, 23), (40, 5), (19, 41))
 
@@ -334,6 +337,34 @@ end
                   IB.trsm_workspace_size(T, side, m, n, side == 'L' ? d.left : d.right)
         end
     end
+    # BySize packs from its threshold `trsm`: rows and columns of B, the order
+    # of A as k. The five-argument constructor takes that of the default.
+    U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(64, 256, 512)
+    z = IB.PackThreshold(0, 0, 0, 0)
+    @test IB.BySize(U, P, z, z, z).trsm === IB.TRSM_PACK_THRESHOLD
+    # The workspace size covers op(A) transposed, which packs a real left side
+    # from an order of 16, so the left side is checked with a complex type.
+    t = IB.BySize(U, P, z, z, z, IB.PackThreshold(192, 256, 192, 0))
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, t) ==
+          IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, P)
+    @test IB.trsm_workspace_size(Float64, 'R', 192, 256, t) ==
+          IB.trsm_workspace_size(Float64, 'R', 192, 256, P)
+    for (side, m, n) in (('L', 191, 256), ('L', 192, 255), ('R', 191, 256), ('R', 192, 255))
+        @test IB.trsm_workspace_size(ComplexF64, side, m, n, t) == 0
+    end
+    for (fa, T) in (('N', Float64), ('T', ComplexF64)), (side, m, n) in (('L', 191, 256), ('R', 192, 255))
+        @test !IB.trsm_packs(t, side == 'L', fa != 'N', T, m, n)
+    end
+    # An order above kc, more than 256^3 multiply-adds and the transposed real
+    # left side pack whatever the threshold.
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 257, 1, t) > 0
+    @test IB.trsm_packs(t, true, false, Float64, 64, 4097)
+    @test !IB.trsm_packs(t, true, false, Float64, 64, 4096)
+    @test IB.trsm_packs(t, true, true, Float64, 16, 1)
+    @test !IB.trsm_packs(t, true, true, ComplexF64, 16, 1)
+    d = IB.default_algorithm(IB.trsm!, zeros(ComplexF64, 0, 0), zeros(ComplexF64, 0, 0))
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 256, 256, d) == 0
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 256, 257, d) > 0
     # An algorithm that trsm! does not accept raises an error for its side only.
     bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)

@@ -225,7 +225,7 @@ struct PackThreshold
 end
 
 """
-    BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both) <: Algorithm
+    BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm]) <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
@@ -249,8 +249,16 @@ the presence of a workspace change only the speed; for `k <= packed.kc`
 they are the bits of `Reference` itself. `gemm_workspace_size` is the size
 of `packed`'s workspace for a product that takes it with some pair of flags,
 and 0 otherwise. The tiles and block sizes are those of `unpacked` and
-`packed`. `syrk!` and `herk!` accept it, and `trsm!`, which runs its
-`unpacked` algorithm; other kernels do not accept it.
+`packed`. `syrk!` and `herk!` accept it.
+
+`trsm!` accepts it as well. A call with a workspace of
+[`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
+`packed.kc`, for `op(A)` transposed on the left for a real type from an order
+of 16, for more than `256^3` multiply-adds (`TRSM_PACK_THRESHOLD`), and for
+`B` at least as large as the threshold `trsm`, with the rows and columns of
+`B` as its rows and columns and the order of `A` as its `k`; every other
+call runs `unpacked`. All give the bits of `Reference`. Without `trsm`, it
+is `TRSM_PACK_THRESHOLD`, which adds nothing.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -258,7 +266,18 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     a_columns::PackThreshold
     a_rows::PackThreshold
     both::PackThreshold
+    trsm::PackThreshold
 end
+BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
+       both::PackThreshold) =
+    BySize(unpacked, packed, a_columns, a_rows, both, TRSM_PACK_THRESHOLD)
+
+# The threshold of `trsm!` of every `BySize` (`trsm_packs`): more than `256^3`
+# multiply-adds, where the copies of the diagonal blocks spare the
+# tiles the cache-set conflicts of a large `B` (a complex 256 × 2048 `B` on the
+# right took 0.15 of the time on a Xeon W-2145). Small squares took up to 1.5
+# times as long packed, for the copies.
+const TRSM_PACK_THRESHOLD = PackThreshold(0, 0, 0, 256^3 + 1)
 
 """
     Sided(left::Algorithm, right::Algorithm) <: Algorithm

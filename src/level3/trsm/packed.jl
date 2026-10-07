@@ -42,20 +42,17 @@
 # flags `left` and `transposed`, and the compute type T, in a call with a
 # workspace: for an order of A above kc, which the unpacked tiles read from
 # beyond L2 (up to 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145,
-# 1.9 times packed); for more than 256^3 multiply-adds, where the copies of
-# the diagonal blocks spare the tiles the cache-set conflicts of a large B
-# (a complex 256 × 2048 B on the right: 0.15 of the time); and for op(A)
-# transposed on the left for a real type from an order of 16, where the copy
-# of the triangle lets the tiles read op(A) as vectors (0.64 to 0.86 of the
-# time from 16 to 256). Small squares otherwise took up to 1.5 times as long
-# packed, for the copies.
+# 1.9 times packed); for op(A) transposed on the left for a real type from an
+# order of 16, where the copy of the triangle lets the tiles read op(A) as
+# vectors (0.64 to 0.86 of the time from 16 to 256); and for `B` that reaches
+# `TRSM_PACK_THRESHOLD` or the threshold `alg.trsm`, which is the same in the
+# default algorithms and earlier in some profiles.
 @inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, ::Type{T}, m::Integer,
                             n::Integer) where {T}
     k = left ? m : n
-    return k > alg.packed.kc || Int128(m) * n * k > TRSM_PACK_WORK ||
-           (left && transposed && T <: Real && k >= 16)
+    return k > alg.packed.kc || packs(TRSM_PACK_THRESHOLD, m, n, k) ||
+           packs(alg.trsm, m, n, k) || (left && transposed && T <: Real && k >= 16)
 end
-const TRSM_PACK_WORK = 256^3
 
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
