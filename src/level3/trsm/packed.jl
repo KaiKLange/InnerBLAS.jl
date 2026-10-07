@@ -38,31 +38,48 @@
 # block packed as the broadcast operand and, in blocks of `mc` rows, the
 # columns of `X` as the vector operand.
 
-# Whether `BySize` takes its packed algorithm for `B` of m × n, op(A) of the
-# flags `left` and `transposed`, and the compute type T, in a call with a
-# workspace: for an order of A above kc, which the unpacked tiles read from
-# beyond L2 (up to 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145,
-# 1.9 times packed); for op(A) transposed on the left for a real type from an
-# order of 16, where the copy of the triangle lets the tiles read op(A) as
-# vectors (0.64 to 0.86 of the time from 16 to 256); and for `B` that reaches
-# the threshold of `alg` for the flag of op(A) (`trsm_thresholds`).
+# Whether `BySize` takes its packed algorithm for `B` of m × n with columns
+# `bytes` apart, op(A) of the flags `left` and `transposed`, and the compute
+# type T, in a call with a workspace: for an order of A above kc, which the
+# unpacked tiles read from beyond L2 (up to 9.6 times MKL's time at 2048 in
+# Float64 on a Xeon W-2145, 1.9 times packed); for op(A) transposed on the
+# left for a real type from an order of 16, where the copy of the triangle lets
+# the tiles read op(A) as vectors (0.64 to 0.86 of the time from 16 to 256);
+# and for `B` that reaches the `TrsmThreshold` of `alg` for the flag of op(A)
+# (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride that every power of two
+# divides.
 @inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, ::Type{T}, m::Integer,
-                            n::Integer) where {T}
+                            n::Integer, bytes::Integer) where {T}
     k = left ? m : n
-    threshold = transposed ? alg.trsm_transposed : alg.trsm
-    return k > alg.packed.kc || packs(threshold, m, n, k) ||
+    t = transposed ? alg.trsm_transposed : alg.trsm
+    return k > alg.packed.kc || packs(t.size, m, n, k) ||
+           (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
            (left && transposed && T <: Real && k >= 16)
 end
-# Whether it does with some flag of op(A): the calls that need a workspace.
+# Whether k times the largest power of two that divides `bytes` is at least
+# `span`.
+@inline function spans(k::Integer, bytes::Integer, span::Int)
+    z = trailing_zeros(Int(bytes))
+    return k > 0 && (z >= 62 || k >= cld(span, 1 << z))
+end
+# Whether it does with some flag of op(A) and some stride of B: the calls that
+# need a workspace.
 @inline function trsm_packs_some(alg::BySize, left::Bool, ::Type{T}, m::Integer,
                                  n::Integer) where {T}
-    return trsm_packs(alg, left, false, T, m, n) || trsm_packs(alg, left, true, T, m, n)
+    return trsm_packs(alg, left, false, T, m, n, 0) ||
+           trsm_packs(alg, left, true, T, m, n, 0)
 end
+
+# The bytes between the columns of `B` for the layout `lay` of the call; other
+# layouts than `UnitStride` run `Reference` with either algorithm.
+@inline column_bytes(::UnitStride, B::AbstractMatrix) = stride(B, 2) * sizeof(eltype(B))
+@inline column_bytes(::Layout, B::AbstractMatrix) = 1
 
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
-    if ws !== nothing && trsm_packs(alg, is_left(flags), !(fa isa NoTrans), T, m, n)
+    if ws !== nothing &&
+       trsm_packs(alg, is_left(flags), !(fa isa NoTrans), T, m, n, column_bytes(lay, B))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)

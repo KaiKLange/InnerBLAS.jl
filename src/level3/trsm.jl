@@ -47,9 +47,9 @@ two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-for a `B` that reaches its threshold for the flag of `op(A)`, and for `op(A)`
-transposed on the left for a real type from an order of 16, and its
-[`Unpacked`](@ref) tile
+for a `B` that reaches its [`TrsmThreshold`](@ref) for the flag of `op(A)`,
+by its size or by the stride of its columns, and for `op(A)` transposed on
+the left for a real type from an order of 16, and its [`Unpacked`](@ref) tile
 otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
 `ArgumentError` before `B` is written.
 
@@ -91,12 +91,11 @@ for `B` of size `m × n` in the compute type `T`, with `A` of order `m` for
 [`gemm_workspace_size`](@ref)`(T, m, n, k, alg)`, and a copy of the diagonal
 block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at most
 `(kc + 16) kc` elements, at a 64-byte boundary; for [`BySize`](@ref), that
-of its packed algorithm when it takes it with some flag of `op(A)`
-(`trsm_packs`), and 0 otherwise;
-for [`Sided`](@ref), that of its algorithm for `side`; 0 for other
-algorithms. `alg` defaults to the default algorithm
-for arrays of element type `T`. Negative dimensions or an invalid side raise
-an `ArgumentError`.
+of its packed algorithm when it takes it with some flag of `op(A)` and some
+stride of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
+its algorithm for `side`; 0 for other algorithms. `alg` defaults to the
+default algorithm for arrays of element type `T`. Negative dimensions or an
+invalid side raise an `ArgumentError`.
 """
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_trsm(T)) where {T}

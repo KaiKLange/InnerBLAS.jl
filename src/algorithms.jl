@@ -225,6 +225,38 @@ struct PackThreshold
 end
 
 """
+    TrsmThreshold(size, span, aliased)
+    TrsmThreshold(size)
+
+The shapes of `B` for which the [`BySize`](@ref) algorithm of `trsm!` runs its
+packed algorithm for one flag of `op(A)`, with an order of `A` up to `kc`:
+`B` at least as large as the [`PackThreshold`](@ref) `size`, and `B` at least
+as large as `aliased` for which the order of `A` times the largest power of
+two that divides the stride of its columns in bytes is at least `span`. Both
+thresholds take the rows and columns of `B` as their rows and columns and
+the order of `A` as their `k`. `span` must be a positive `Int`; other values
+raise an `ArgumentError`. `TrsmThreshold(size)` packs by size only.
+
+The unpacked tiles read the columns of a block of rows of `B` again for each
+group of columns that they solve. Columns `2^p` bytes apart fall into a part
+of the cache sets that shrinks as `p` grows, and the columns of an order of
+`A` of `k` overflow it once `k 2^p` approaches the size of the cache. The
+packed algorithm solves its blocks on a copy whose columns are not a power
+of two apart (`trsm_diagonal_ld`).
+"""
+struct TrsmThreshold
+    size::PackThreshold
+    span::Int
+    aliased::PackThreshold
+    function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold)
+        1 <= span <= typemax(Int) ||
+            throw(ArgumentError("TrsmThreshold needs a positive Int span, got $span"))
+        return new(size, Int(span), aliased)
+    end
+end
+TrsmThreshold(size::PackThreshold) = TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING)
+
+"""
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
            trsm_transposed]) <: Algorithm
 
@@ -255,11 +287,11 @@ and 0 otherwise. The tiles and block sizes are those of `unpacked` and
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
 `packed.kc`, for `op(A)` transposed on the left for a real type from an order
-of 16, and for `B` at least as large as the threshold `trsm` for `op(A) = A`
-or `trsm_transposed` for `op(A)` transposed, with the rows and columns of `B`
-as its rows and columns and the order of `A` as its `k`; every other call
+of 16, and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
+`op(A) = A` or `trsm_transposed` for `op(A)` transposed; every other call
 runs `unpacked`. All give the bits of `Reference`. Without them, both are
-`TRSM_PACK_THRESHOLD`, more than `256^3` multiply-adds.
+`TrsmThreshold(TRSM_PACK_THRESHOLD)`, more than `256^3` multiply-adds
+whatever the stride of `B`.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -267,13 +299,13 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     a_columns::PackThreshold
     a_rows::PackThreshold
     both::PackThreshold
-    trsm::PackThreshold
-    trsm_transposed::PackThreshold
+    trsm::TrsmThreshold
+    trsm_transposed::TrsmThreshold
 end
 BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold) =
-    BySize(unpacked, packed, a_columns, a_rows, both, TRSM_PACK_THRESHOLD,
-           TRSM_PACK_THRESHOLD)
+    BySize(unpacked, packed, a_columns, a_rows, both, TrsmThreshold(TRSM_PACK_THRESHOLD),
+           TrsmThreshold(TRSM_PACK_THRESHOLD))
 
 # The threshold of `trsm!` of a `BySize` built without one (`trsm_packs`): more
 # than `256^3` multiply-adds, where the copies of the diagonal blocks spare the

@@ -8,7 +8,7 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, trsm_ws!, SMALL_PACKED,
-       written_divide,
+       ALIASED_BYSIZE, written_divide,
        residual_ratio
 # A triangular A of order k for B of size m × n, with the other triangle, and
 # for a unit diagonal the diagonal, filled with NaN, which the kernel must not
@@ -47,6 +47,14 @@ end
 # groups of columns, several diagonal blocks and partial micro-panels, and
 # the default.
 const SMALL_PACKED = IB.Packed{4,2,3,1}(12, 9, 10)
+# Packed for an order of A times the largest power of two that divides the
+# stride of B in bytes of at least 1024, and for orders above 32.
+const ALIASED_BYSIZE =
+    IB.BySize(IB.Unpacked{4,2,3,1}(), IB.Packed{4,2,3,1}(12, 32, 10),
+              IB.PackThreshold(0, 0, 0, 0),
+              IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0),
+              IB.TrsmThreshold(IB.TRSM_NO_PACKING, 1024, IB.PackThreshold(0, 0, 0, 0)),
+              IB.TrsmThreshold(IB.TRSM_NO_PACKING, 1024, IB.PackThreshold(0, 0, 0, 0)))
 trsm_algorithms(::Type{T}) where {T} =
     (IB.Reference(), IB.Unpacked{4,2,3,1}(), IB.Unpacked{2,1,5,2}(), SMALL_PACKED,
      IB.Packed{2,1,5,2}(7, 5, 11),
@@ -54,7 +62,9 @@ trsm_algorithms(::Type{T}) where {T} =
                IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0)),
      IB.BySize(IB.Unpacked{2,1,5,2}(), SMALL_PACKED, IB.PackThreshold(0, 0, 0, 0),
                IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0),
-               IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0)),
+               IB.TrsmThreshold(IB.PackThreshold(0, 0, 0, 0)),
+               IB.TrsmThreshold(IB.PackThreshold(0, 0, 0, 0))),
+     ALIASED_BYSIZE,
      IB.Sided(IB.Unpacked{2,1,5,2}(), SMALL_PACKED), IB.Sided(SMALL_PACKED, IB.Reference()),
      IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)))
 # A call with a workspace of the size the algorithm needs, filled with bytes
@@ -164,7 +174,7 @@ end
     end
     # Orders over several diagonal blocks of the small packed algorithms, with
     # B over several blocks of rows and columns.
-    for T in (Float64, ComplexF32), alg in trsm_algorithms(T)[4:7], side in ('L', 'R'),
+    for T in (Float64, ComplexF32), alg in trsm_algorithms(T)[4:8], side in ('L', 'R'),
         uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
         (k, other) in ((27, 23), (40, 5), (19, 41))
 
@@ -173,6 +183,22 @@ end
         α = rand(rng, trsm_scalars(T))
         X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
         @test bits_equal(trsm_ws!(side, uplo, trans, diag, α, A, copy(B), alg), X)
+    end
+    # B of order 19 in a larger matrix, with columns 2^6 bytes (24 rows) and
+    # 2^8 bytes (32 rows) times an odd number apart, which ALIASED_BYSIZE
+    # packs, and 2^3 bytes (25 rows), which it does not; the rows below B are
+    # not written.
+    for T in (Float64, ComplexF32), side in ('L', 'R'), uplo in ('U', 'L'),
+        trans in ('N', 'T', 'C'), ld in (24, 25, 32)
+
+        m, n = side == 'L' ? (19, 23) : (23, 19)
+        A, B = trsm_operands(rng, T, side, uplo, 'N', m, n)
+        X = IB.trsm!(side, uplo, trans, 'N', 1.0, A, copy(B), IB.Reference())
+        Bp = fill(T(7), ld, n)
+        Bp[1:m, :] = B
+        trsm_ws!(side, uplo, trans, 'N', 1.0, A, view(Bp, 1:m, :), ALIASED_BYSIZE)
+        @test bits_equal(Bp[1:m, :], X)
+        @test all(==(T(7)), Bp[(m + 1):ld, :])
     end
     # Inf and NaN in A and B: the bits of the reference kernel, except for the
     # sign and payload of NaNs.
@@ -344,35 +370,56 @@ end
         end
     end
     # BySize packs from its threshold for the flag of op(A), with the rows and
-    # columns of B and the order of A as k; the five-argument constructor
+    # columns of B and the order of A as k, by size or by the order times the
+    # power of two of the stride of B in bytes; the five-argument constructor
     # takes TRSM_PACK_THRESHOLD for both.
     U, P = IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(64, 256, 512)
     z = IB.PackThreshold(0, 0, 0, 0)
-    @test IB.BySize(U, P, z, z, z).trsm === IB.TRSM_PACK_THRESHOLD ===
+    @test IB.BySize(U, P, z, z, z).trsm === IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD) ===
           IB.BySize(U, P, z, z, z).trsm_transposed
-    t = IB.BySize(U, P, z, z, z, IB.PackThreshold(192, 256, 192, 0), IB.TRSM_NO_PACKING)
-    for T in (Float64, ComplexF64)
-        @test IB.trsm_packs(t, true, false, T, 192, 256)
-        @test IB.trsm_packs(t, false, false, T, 192, 256)
-        for (left, m, n) in ((true, 191, 256), (true, 192, 255), (false, 191, 256),
-                             (false, 192, 255), (true, 64, 10^6))
-            @test !IB.trsm_packs(t, left, false, T, m, n)
+    @test IB.TrsmThreshold(z) === IB.TrsmThreshold(z, typemax(Int), IB.TRSM_NO_PACKING)
+    @test_throws ArgumentError IB.TrsmThreshold(z, 0, z)
+    t = IB.BySize(U, P, z, z, z,
+                  IB.TrsmThreshold(IB.PackThreshold(192, 256, 192, 0), 2^18,
+                                   IB.PackThreshold(0, 0, 64, 0)),
+                  IB.TrsmThreshold(IB.TRSM_NO_PACKING))
+    for T in (Float64, ComplexF64), left in (true, false)
+        # By size only for a stride of 8 * 1001 bytes.
+        @test IB.trsm_packs(t, left, false, T, 192, 256, 8 * 1001)
+        for (m, n) in ((191, 256), (192, 255), (64, 255), (255, 64))
+            @test IB.trsm_packs(t, left, false, T, m, n, 8 * 1001) ==
+                  (m >= 192 && n >= 256 && (left ? m : n) >= 192)
+        end
+        # By stride from an order of 2^18 / 4096 = 64 for 4096 bytes, an odd
+        # multiple of it, its negative and 0, of 128 for 2048 bytes, and of 64,
+        # the order of aliased, for 2^16 bytes.
+        for bytes in (4096, 3 * 4096, -4096, 0, 2048, 2^16), order in (63, 64, 127, 128)
+            @test IB.trsm_packs(t, left, false, T, order, order, bytes) ==
+                  (order >= (bytes == 2048 ? 128 : 64))
         end
     end
-    @test !IB.trsm_packs(t, true, true, ComplexF64, 256, 10^6)
-    @test !IB.trsm_packs(t, false, true, Float64, 10^6, 256)
+    @test !IB.trsm_packs(t, true, true, ComplexF64, 256, 10^6, 0)
+    @test !IB.trsm_packs(t, false, true, Float64, 10^6, 256, 0)
+    @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
+    @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
     # An order above kc, and op(A) transposed on the left for a real type from
     # an order of 16, pack whatever the thresholds.
-    @test IB.trsm_packs(t, true, true, ComplexF64, 257, 1)
-    @test IB.trsm_packs(t, false, false, Float64, 1, 257)
-    @test IB.trsm_packs(t, true, true, Float64, 16, 1)
-    @test !IB.trsm_packs(t, true, true, Float64, 15, 1)
-    # The workspace covers both flags of op(A).
+    @test IB.trsm_packs(t, true, true, ComplexF64, 257, 1, 8)
+    @test IB.trsm_packs(t, false, false, Float64, 1, 257, 8)
+    @test IB.trsm_packs(t, true, true, Float64, 16, 1, 8)
+    @test !IB.trsm_packs(t, true, true, Float64, 15, 1, 8)
+    # The workspace covers both flags of op(A) and every stride of B.
     @test IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, t) ==
           IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, P)
+    @test IB.trsm_workspace_size(Float64, 'R', 1, 64, t) ==
+          IB.trsm_workspace_size(Float64, 'R', 1, 64, P)
     @test IB.trsm_workspace_size(Float64, 'L', 16, 1, t) > 0
-    @test IB.trsm_workspace_size(ComplexF64, 'L', 191, 256, t) ==
-          IB.trsm_workspace_size(Float64, 'R', 191, 256, t) == 0
+    @test IB.trsm_workspace_size(ComplexF64, 'L', 63, 256, t) ==
+          IB.trsm_workspace_size(Float64, 'R', 191, 63, t) == 0
+    # The stride of a call is that of the columns of B in bytes.
+    Bv = view(zeros(ComplexF32, 512, 3), 1:100, :)
+    @test IB.column_bytes(IB.UnitStride(), Bv) == 4096
+    @test IB.column_bytes(IB.NonUnitStride(), Bv) == 1
     # An algorithm that trsm! does not accept raises an error for its side only.
     bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)

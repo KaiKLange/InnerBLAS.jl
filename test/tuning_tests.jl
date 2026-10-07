@@ -45,14 +45,10 @@
     @test p.trsm === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
-    # The default rule except where the left tile was measured against packing.
+    # The thresholds of the default except where the tiles were measured.
     @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
-    # AVX2 and NEON: the default on the left, 256^3 multiply-adds on the right.
-    for file in (:avx2, :neon), T in (Float32, Float64, ComplexF32, ComplexF64)
-        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
-        @test th.left === IB.trsm_thresholds(IB.TRSM_THRESHOLDS.default, T).left
-        @test th.right === (IB.TRSM_PACK_THRESHOLD, IB.TRSM_PACK_THRESHOLD)
-    end
+    th = IB.TRSM_THRESHOLDS
+    @test th.avx2 === th.neon === th.default
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin

@@ -33,7 +33,7 @@ using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize,
        Sided
-public PackThreshold
+public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES
 public default_algorithm
 public rounding_depth, underflow_weight

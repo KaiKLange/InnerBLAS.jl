@@ -12,7 +12,8 @@
     @test p.register_file === :measured
     @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
     @test p.bysize isa IB.BySize
-    @test p.trsm isa IB.Sided && p.trsm.right === p.bysize
+    @test p.trsm isa IB.Sided &&
+          (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
     # Other element types: the reference kernel.
     @test IB.tuned_profile(BigFloat).bysize === IB.Reference()
     @test IB.tuned_algorithm(zeros(Float32, 1), zeros(Float64, 1)) === IB.Reference()

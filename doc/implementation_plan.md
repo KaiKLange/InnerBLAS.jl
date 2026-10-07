@@ -1645,7 +1645,9 @@ packed tile of the profile runs the updates faster than the left tile:
 ComplexF64, where unpacked it took 1.66 to 1.71 and 1.56 to 2.10, which
 varied between runs. The left tiles of Float32 and ComplexF32 do not pack
 below `kc`. Real `op(A)` transposed on the left packs from an order of 16
-and does not run the left tile.
+and does not run the left tile. On the right, the profiles with AVX-512
+pack by the stride of `B` only (`TrsmThreshold`), from a span of 1.5 MiB
+and an order of 96 for real types and of 1 MiB for complex ones.
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
 dynamically: 80 ns and 160 bytes of allocation per call of `gemm!` on the
 Xeon, where the algorithm fetched once and passed costs nothing. With it a
@@ -1865,28 +1867,41 @@ compiles the drivers of its side only; the package image grew from 80.9 MB
 to 83.5 MB, where with the side as a value it grew to 98.7 MB.
 Each `BySize` with a workspace takes the packed driver for an order of `A`
 above its `kc`, for `op(A)` transposed on the left for a real type from an
-order of 16, and for a `B` that reaches its `PackThreshold` for the flag of
-`op(A)`, `trsm` for `op(A) = A` and `trsm_transposed` otherwise, with the
-rows and columns of `B` and the order of `A` as `k` (`trsm_packs`), and the
+order of 16, and for a `B` that reaches its `TrsmThreshold` for the flag of
+`op(A)`, `trsm` for `op(A) = A` and `trsm_transposed` otherwise, and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
-for the copies. The thresholds of the default algorithm and of the profiles
-are those of `TRSM_THRESHOLDS`
-(`doc/measurements/trsm_thresholds_skylake-avx512_20261007`): more than
-`256^3` multiply-adds for real types and for complex types on the left with
-`op(A) = A`; for complex types on the right, from 256 rows and an order of
-64, where `B` with rows a power of two apart took 0.26 to 0.95 of the
-unpacked time packed; on the left with `op(A)` transposed, from 128 columns
-for ComplexF32 and never below `kc` for ComplexF64, whose packed driver
-took up to 1.19 times as long there. On the right, the gain of packing
-comes from rows of `B` a power of two apart: with 3000 rows packing took up
-to 1.28 times as long, so a choice by the stride of `B` would fit better
-than one by its size. Without a workspace it runs the unpacked tiles, with
-the same bits. The precompile workload holds the packed driver: the package
-image grew from 63.6 MB to 66.7 MB. Measured on the Skylake-AVX512 machine
-(`doc/measurements/trsm_packed_skylake-avx512_20261005`), with a workspace
-InnerBLAS takes 1.8 to 2.9 times MKL's time in Float64 from 512 on, where the
-unpacked tiles took 3.5 to 15.8, and 2.5 to 3.5 in ComplexF64, where they
-took 3.2 to 18.4; `gemm!`'s default tile accounts for most of it.
+for the copies. A `TrsmThreshold(size, span, aliased)` packs `B` that
+reaches the `PackThreshold` `size`, and `B` that reaches `aliased` and for
+which the order of `A` times the largest power of two that divides the
+stride of its columns in bytes is at least `span`, with the rows and
+columns of `B` and the order of `A` as `k` (`trsm_packs`). The unpacked tiles
+read the columns of a block of rows of `B` again for each group of columns
+that they solve. Columns `2^p` bytes apart fall into a part of the cache
+sets that shrinks as `p` grows, and `k` of them overflow it once `k 2^p`
+approaches the size of the cache; the packed driver solves its blocks on a
+copy whose columns are not a power of two apart. `trsm_workspace_size` does
+not know the stride, so it gives the workspace for any stride. The
+thresholds of the default algorithm and of the profiles are those of
+`TRSM_THRESHOLDS` (`doc/measurements/trsm_thresholds_skylake-avx512_20261007`
+and `doc/measurements/trsm_stride_skylake-avx512_20261007`). On the left,
+more than `256^3` multiply-adds, except with `op(A)` transposed from 128
+columns for ComplexF32 and never below `kc` for ComplexF64, whose packed
+driver took up to 1.19 times as long there. On the right, real types pack
+by stride only, from a span of 1 MiB in Float32 and 512 KiB in Float64 and
+an order of 64; with columns an odd multiple of 64 or 256 bytes apart,
+packing took 0.92 to 1.45 times the unpacked time from an order of 96.
+Complex types pack from 256 rows and an order of 64, and from a span of
+64 KiB and an order of 48. On the shapes of the second record, its sweep
+and its validation, the default chose for the right side
+within 1.001 to 1.008 of the time of the faster algorithm on average and
+up to 1.22 times as long, where the choice by size took 1.014 to 1.065 and
+up to 2.67 times as long. Without a workspace it runs the unpacked tiles,
+with the same bits. The precompile workload holds the packed driver: the
+package image grew from 63.6 MB to 66.7 MB. Measured on the Skylake-AVX512
+machine (`doc/measurements/trsm_packed_skylake-avx512_20261005`), with a
+workspace InnerBLAS takes 1.8 to 2.9 times MKL's time in Float64 from 512 on,
+where the unpacked tiles took 3.5 to 15.8, and 2.5 to 3.5 in ComplexF64,
+where they took 3.2 to 18.4; `gemm!`'s default tile accounts for most of it.
 
 ## 4. After `gemm`
 
