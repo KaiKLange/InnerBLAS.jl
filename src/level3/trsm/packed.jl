@@ -45,13 +45,18 @@
 # 1.9 times packed); for op(A) transposed on the left for a real type from an
 # order of 16, where the copy of the triangle lets the tiles read op(A) as
 # vectors (0.64 to 0.86 of the time from 16 to 256); and for `B` that reaches
-# `TRSM_PACK_THRESHOLD` or the threshold `alg.trsm`, which is the same in the
-# default algorithms and earlier in some profiles.
+# the threshold of `alg` for the flag of op(A) (`trsm_thresholds`).
 @inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, ::Type{T}, m::Integer,
                             n::Integer) where {T}
     k = left ? m : n
-    return k > alg.packed.kc || packs(TRSM_PACK_THRESHOLD, m, n, k) ||
-           packs(alg.trsm, m, n, k) || (left && transposed && T <: Real && k >= 16)
+    threshold = transposed ? alg.trsm_transposed : alg.trsm
+    return k > alg.packed.kc || packs(threshold, m, n, k) ||
+           (left && transposed && T <: Real && k >= 16)
+end
+# Whether it does with some flag of op(A): the calls that need a workspace.
+@inline function trsm_packs_some(alg::BySize, left::Bool, ::Type{T}, m::Integer,
+                                 n::Integer) where {T}
+    return trsm_packs(alg, left, false, T, m, n) || trsm_packs(alg, left, true, T, m, n)
 end
 
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,

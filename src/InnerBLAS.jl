@@ -41,8 +41,8 @@ public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, ge
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!
-public GemmProfile, GEMM_TILES, TRSM_LEFT_TILES, PROFILE_KC, pack_thresholds, gemm_profile,
-       measure_gemm_profile, Tuned, tuned_profile
+public GemmProfile, GEMM_TILES, TRSM_LEFT_TILES, TRSM_THRESHOLDS, PROFILE_KC,
+       pack_thresholds, gemm_profile, measure_gemm_profile, Tuned, tuned_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")

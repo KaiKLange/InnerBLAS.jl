@@ -225,7 +225,8 @@ struct PackThreshold
 end
 
 """
-    BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm]) <: Algorithm
+    BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
+           trsm_transposed]) <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
@@ -254,11 +255,11 @@ and 0 otherwise. The tiles and block sizes are those of `unpacked` and
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
 `packed.kc`, for `op(A)` transposed on the left for a real type from an order
-of 16, for more than `256^3` multiply-adds (`TRSM_PACK_THRESHOLD`), and for
-`B` at least as large as the threshold `trsm`, with the rows and columns of
-`B` as its rows and columns and the order of `A` as its `k`; every other
-call runs `unpacked`. All give the bits of `Reference`. Without `trsm`, it
-is `TRSM_PACK_THRESHOLD`, which adds nothing.
+of 16, and for `B` at least as large as the threshold `trsm` for `op(A) = A`
+or `trsm_transposed` for `op(A)` transposed, with the rows and columns of `B`
+as its rows and columns and the order of `A` as its `k`; every other call
+runs `unpacked`. All give the bits of `Reference`. Without them, both are
+`TRSM_PACK_THRESHOLD`, more than `256^3` multiply-adds.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -267,17 +268,21 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     a_rows::PackThreshold
     both::PackThreshold
     trsm::PackThreshold
+    trsm_transposed::PackThreshold
 end
 BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold) =
-    BySize(unpacked, packed, a_columns, a_rows, both, TRSM_PACK_THRESHOLD)
+    BySize(unpacked, packed, a_columns, a_rows, both, TRSM_PACK_THRESHOLD,
+           TRSM_PACK_THRESHOLD)
 
-# The threshold of `trsm!` of every `BySize` (`trsm_packs`): more than `256^3`
-# multiply-adds, where the copies of the diagonal blocks spare the
+# The threshold of `trsm!` of a `BySize` built without one (`trsm_packs`): more
+# than `256^3` multiply-adds, where the copies of the diagonal blocks spare the
 # tiles the cache-set conflicts of a large `B` (a complex 256 × 2048 `B` on the
 # right took 0.15 of the time on a Xeon W-2145). Small squares took up to 1.5
 # times as long packed, for the copies.
 const TRSM_PACK_THRESHOLD = PackThreshold(0, 0, 0, 256^3 + 1)
+# A threshold that no `B` reaches with an order of A up to kc.
+const TRSM_NO_PACKING = PackThreshold(0, 0, 0, typemax(Int))
 
 """
     Sided(left::Algorithm, right::Algorithm) <: Algorithm

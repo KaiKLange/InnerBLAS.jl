@@ -21,8 +21,11 @@
                             IB.TRSM_LEFT_TILES[file].real)
         @test p.trsm isa IB.Sided
         @test p.trsm.left.unpacked === IB.Unpacked{lb ÷ sizeof(real(T)),lR,lNR,lKU}()
-        @test p.trsm.left.packed === p.packed && p.trsm.right === p.bysize
-        @test p.trsm.left.trsm === IB.TRSM_LEFT_TILES[file].threshold
+        @test p.trsm.left.packed === p.packed
+        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
+        @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
+        @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
+        @test (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
         @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) ==
               values(IB.pack_thresholds(p.packed))
         # mc is a whole number of micro-panels.
@@ -43,8 +46,13 @@
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
     # The default rule except where the left tile was measured against packing.
-    @test IB.TRSM_LEFT_TILES.avx2.threshold === IB.TRSM_PACK_THRESHOLD
-    @test IB.TRSM_LEFT_TILES.avx512.threshold === IB.PackThreshold(192, 256, 192, 0)
+    @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
+    # AVX2 and NEON: the default on the left, 256^3 multiply-adds on the right.
+    for file in (:avx2, :neon), T in (Float32, Float64, ComplexF32, ComplexF64)
+        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
+        @test th.left === IB.trsm_thresholds(IB.TRSM_THRESHOLDS.default, T).left
+        @test th.right === (IB.TRSM_PACK_THRESHOLD, IB.TRSM_PACK_THRESHOLD)
+    end
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
@@ -100,8 +108,9 @@ end
                      if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
                                                IB.GEMM_TILES[f].real))
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
-        @test p.trsm.left.trsm === IB.TRSM_LEFT_TILES[file].threshold
-        @test p.trsm.right === p.bysize
+        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
+        @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
+        @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
     end
     # A single candidate is the choice.
     p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:neon,), rounds=1)

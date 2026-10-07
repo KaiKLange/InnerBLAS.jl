@@ -52,9 +52,7 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
 
 The register tiles of the unpacked algorithm of `trsm!` on the left side in
 the profiles ([`GemmProfile`](@ref)), for each register file of
-[`GEMM_TILES`](@ref), as its entries `(vector bytes, R, NR, KU)`, and the
-[`PackThreshold`](@ref) `threshold` from which the profile's algorithm of the
-left side runs the packed algorithm of the profile ([`BySize`](@ref)). The solve
+[`GEMM_TILES`](@ref), as its entries `(vector bytes, R, NR, KU)`. The solve
 of a tile on the left runs one chain through the rows of each vector, with
 one chain per 32 bytes of the columns of a row, so it favors one vector of
 rows and many columns, where the update and the solve of the right side
@@ -68,22 +66,79 @@ runs the large problems, keeps its tile.
   the tile of the profile took 5.06, 0.68 for 16 × 16 where it took 2.31, and
   1.71 for 64 × 64 where it took 2.29; in ComplexF64 0.96 for 16 × 16 where
   it took 1.89.
-
-The threshold adds to the `256^3` multiply-adds from which every `BySize`
-packs. It adds nothing (`TRSM_PACK_THRESHOLD`) except for `:avx512`: from an
-order of `A` of 192 with at least 256 columns of `B`, where the packed tile
-of the profile runs the updates faster than the left tile. On the Xeon, with
-`op(A) = A`, the packed algorithm took 0.92 to 0.95 of the time of the left
-tile for 256 × 256 in Float64 and 0.79 to 0.89 in ComplexF64, and 0.86 to
-0.93 in Float64 for an order of 192 with 1024 columns; it took 1.01 to 1.03
-for 128 × 256, which stays unpacked.
 """
-const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1),
-                               threshold=TRSM_PACK_THRESHOLD),
-                         avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1),
-                                 threshold=PackThreshold(192, 256, 192, 0)),
-                         neon=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1),
-                               threshold=TRSM_PACK_THRESHOLD))
+const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)),
+                         avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1)),
+                         neon=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)))
+
+"""
+    TRSM_THRESHOLDS
+
+The [`PackThreshold`](@ref)s from which the [`BySize`](@ref) algorithms of
+`trsm!` run their packed algorithm: of the default algorithm (`:default`) and
+of the profiles of each register file of [`GEMM_TILES`](@ref)
+([`GemmProfile`](@ref)), for each BLAS type, as `(left, right)`, each a pair
+of thresholds `(trsm, trsm_transposed)` for `op(A) = A` and for `op(A)`
+transposed. They change the speed only. `TRSM_PACK_THRESHOLD` is more than
+`256^3` multiply-adds, and `TRSM_NO_PACKING` packs no `B` with an order of
+`A` up to `kc`.
+
+Measured on a Xeon W-2145 for orders of `A` from 16 to 256 and 16 to 4096
+rows or columns of `B`, with the mean over the shapes of the time of the
+choice divided by that of the faster algorithm
+(`doc/measurements/trsm_thresholds_skylake-avx512_20261007`):
+
+- `:default`: `TRSM_PACK_THRESHOLD` for real types, within 1.01 of the
+  faster algorithm, and for complex types on the left with `op(A) = A`. On
+  the left with `op(A)` transposed, ComplexF64 never packs (1.010, where
+  `TRSM_PACK_THRESHOLD` gave 1.019 and up to 1.19 times as long), and
+  ComplexF32 packs from 128 columns (1.001, against 1.045). Complex types on
+  the right pack from 256 rows and an order of 64 (1.008 and 1.002, against
+  1.051 and 1.022): the unpacked tiles read rows that are a power of two
+  apart from cache sets that conflict, and packing took 0.26 to 0.95 of the
+  time there, and 0.91 to 1.13 with other rows.
+- `:avx512`: the left tiles of [`TRSM_LEFT_TILES`](@ref) and the packed tile
+  of the profile differ. Against `TRSM_PACK_THRESHOLD` with an order of 192
+  and 256 columns, Float64 packs from an order of 128 with 128 columns
+  (1.003, against 1.015), and ComplexF64 from an order of 192 and `160^3`
+  multiply-adds (1.002, against 1.010); Float32 and ComplexF32 never (1.000,
+  against 1.064 and 1.040). With `op(A)` transposed, ComplexF64 packs from
+  an order of 64 with 128 columns and ComplexF32 from an order of 96 with
+  128 columns (1.000, against 1.039 and 1.025). The right side keeps
+  `TRSM_PACK_THRESHOLD` (1.005 to 1.015 on the grid, but 1.03 to 1.07 on
+  shapes between its points: it packs 3000 rows of `B`, where packing took
+  up to 1.28 times as long, and not 2048 rows with orders below 128, where
+  it took 0.67 to 0.79 of the time).
+- `:avx2` and `:neon`: those of `:default` on the left, whose tiles they
+  share on AVX2, and `TRSM_PACK_THRESHOLD` on the right; not measured
+  separately.
+"""
+const TRSM_THRESHOLDS = let w = TRSM_PACK_THRESHOLD, never = TRSM_NO_PACKING,
+    r = PackThreshold(256, 64, 64, 0),
+    plain = (left=(w, w), right=(w, w)),
+    default = (Float32=plain, Float64=plain,
+               ComplexF32=(left=(w, PackThreshold(16, 128, 16, 0)), right=(r, r)),
+               ComplexF64=(left=(w, never), right=(r, r))),
+    shared = map(t -> (left=t.left, right=(w, w)), default)
+
+    (default=default, avx2=shared,
+     avx512=(Float32=(left=(never, w), right=(w, w)),
+             Float64=(left=(PackThreshold(128, 128, 128, 0), w), right=(w, w)),
+             ComplexF32=(left=(never, PackThreshold(96, 128, 96, 0)), right=(w, w)),
+             ComplexF64=(left=(PackThreshold(192, 0, 192, 160^3),
+                               PackThreshold(64, 128, 64, 0)), right=(w, w))),
+     neon=shared)
+end
+
+# The entry of a BLAS type in each table of `TRSM_THRESHOLDS`.
+trsm_thresholds(table, ::Type{Float32}) = table.Float32
+trsm_thresholds(table, ::Type{Float64}) = table.Float64
+trsm_thresholds(table, ::Type{ComplexF32}) = table.ComplexF32
+trsm_thresholds(table, ::Type{ComplexF64}) = table.ComplexF64
+
+# `alg` with the thresholds of `trsm!` `(trsm, trsm_transposed)`.
+with_trsm(alg::BySize, (plain, transposed)) =
+    BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, plain, transposed)
 
 """
     PROFILE_KC = 256
@@ -157,7 +212,9 @@ function default_trsm(::Type{T}) where {T}
     T <: BlasFloat || return Reference()
     unpacked, packed = profile_algorithms(T, T <: Complex ? TRSM_RIGHT_TILES.complex :
                                              TRSM_RIGHT_TILES.real)
-    return Sided(default_gemm(T), default_bysize(unpacked, packed))
+    th = trsm_thresholds(TRSM_THRESHOLDS.default, T)
+    return Sided(with_trsm(default_gemm(T), th.left),
+                 with_trsm(default_bysize(unpacked, packed), th.right))
 end
 
 # The bytes of the packed block of op(A) that sets `mc`: on the Xeon W-2145,
@@ -168,7 +225,7 @@ const PACKED_A_BYTES = 384 * 1024
 const PROFILE_NC = 2048
 
 """
-    GemmProfile(register_file, unpacked, packed, left, threshold)
+    GemmProfile(register_file, unpacked, packed, left, thresholds)
 
 Parameters of `gemm!` for one element type, which the caller passes to
 `gemm!`: `unpacked`, an algorithm without workspace; `packed`, an algorithm
@@ -177,8 +234,9 @@ with a workspace of [`gemm_workspace_size`](@ref) bytes; and `bysize`, the
 algorithm, which packs the large products of the calls with a workspace.
 `trsm` is the algorithm of `trsm!` of the profile, a [`Sided`](@ref): on the
 left the `BySize` of the unpacked algorithm `left`, with a tile of
-[`TRSM_LEFT_TILES`](@ref), and of `packed`, with the `PackThreshold`
-`threshold` for `trsm!`, and on the right `bysize`.
+[`TRSM_LEFT_TILES`](@ref), and of `packed`, and on the right `bysize`, with
+the thresholds of `trsm!` `thresholds`, an entry of
+[`TRSM_THRESHOLDS`](@ref).
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
 `:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
 bits ([`PROFILE_KC`](@ref)): `unpacked` those of the reference kernel, and
@@ -193,11 +251,11 @@ struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm,M<:Algorithm}
     trsm::M
 end
 function GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed,
-                     left::Unpacked, threshold::PackThreshold)
+                     left::Unpacked, thresholds::NamedTuple)
     bysize = default_bysize(unpacked, packed)
     return GemmProfile(register_file, unpacked, packed, bysize,
-                       Sided(BySize(left, packed, pack_thresholds(packed)..., threshold),
-                             bysize))
+                       Sided(with_trsm(default_bysize(left, packed), thresholds.left),
+                             with_trsm(bysize, thresholds.right)))
 end
 GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
     GemmProfile(register_file, Reference(), Reference(), Reference(), Reference())
@@ -222,7 +280,7 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     tile = first(T <: Complex ? entry.complex : entry.real)
     return GemmProfile(register_file, profile_algorithms(T, tile)...,
                        trsm_left_unpacked(T, register_file),
-                       TRSM_LEFT_TILES[register_file].threshold)
+                       trsm_thresholds(TRSM_THRESHOLDS[register_file], T))
 end
 
 # The unpacked algorithm of the left side of `trsm!` for a register file.
@@ -281,13 +339,14 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
         best[i] = min(best[i], tile_seconds(cases[i]))
     end
     fastest = argmin(best)
-    # The left tile and threshold of `trsm!` of the first register file that
+    # The left tile and thresholds of `trsm!` of the first register file that
     # lists the fastest tile.
     file = first(k for k in register_files
                  if tiles[fastest] in (T <: Complex ? gemm_tiles(k).complex :
                                        gemm_tiles(k).real))
     profile = GemmProfile(:measured, profile_algorithms(T, tiles[fastest])...,
-                          trsm_left_unpacked(T, file), TRSM_LEFT_TILES[file].threshold)
+                          trsm_left_unpacked(T, file),
+                          trsm_thresholds(TRSM_THRESHOLDS[file], T))
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)
