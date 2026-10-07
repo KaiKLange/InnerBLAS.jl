@@ -18,10 +18,14 @@
 #
 # Side 'L' (`trsm_tile_left!`): the vector operand is a part of a column of
 # `op(A)`, the broadcast operand an element of a solved row of `X`, and the
-# unknowns of the tile are its rows, one lane of each column: the lane is
-# divided by `op(A)[g, g]`, stored, broadcast, and subtracted with the column
-# `g` of the diagonal block from the later lanes, which a mask selects; the
-# other lanes of the accumulators are not used after that.
+# unknowns of the tile are its rows. With more than one column, each vector of
+# the tile is transposed in registers into its rows of the `NR` columns: row
+# `g` is divided by `op(A)[g, g]` by vectors and subtracted with the broadcast
+# elements of column `g` of the diagonal block from the later rows of the
+# vector; the solved rows are stored by columns and subtracted from the later
+# vectors by lanes. A tile of one column solves one lane at a time: the lane
+# is divided, stored, broadcast and subtracted with column `g` of the diagonal
+# block from the later lanes, which a mask selects.
 #
 # Side 'R' (`trsm_tile_right!`): the vector operand is a part of a solved
 # column of `X`, the broadcast operand an element of `op(A)`, and the
@@ -90,23 +94,235 @@ the tile with the diagonal block `d` of `op(A)`, from the first row with
 Only the first `rows <= R W` rows exist. `α` is of the real type, or
 `ScalarParts` for a complex one; `form` states the conjugation of `op(A)`.
 
-The direction, the diagonal and the rows are run-time values and the solve
-is a loop over the rows, so that one compiled tile serves every triangle and
-flag with the same panels: with these as types and the solve unrolled, the
-tiles added 48 MB to the package image of 56 MB, against 7 MB.
+The direction, the diagonal and the rows are run-time values, so that one
+compiled tile serves every triangle and flag with the same panels: with these
+as types, the tiles added 48 MB to the package image of 56 MB, against 7 MB.
+The solve by rows is unrolled over the `W` rows of a vector for both
+directions, which added 4.8 MB to an image of 76 MB; a tile of one column
+solves by a loop over the lanes.
 """
 @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
                                    b::StridedPanel{T}, d::TrsmPanel{T}, c::ColumnPanel{T},
                                    rows::Int) where {W,R,NR,KU,T}
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
+    trsm_solve_left!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
+    return nothing
+end
+
+# The solve of side 'L' for a real type, by rows: each vector of the tile in
+# the order of the substitution, transposed in registers into W rows of the NR
+# columns, so that each row is divided by its diagonal element with one vector
+# division and subtracted from the later rows of the vector with one vector
+# `fma` per row; the rows of a solved vector are then stored by columns and
+# subtracted from the later vectors by lanes. Each element receives the
+# operations of `trsm_left_lane`, which took 3 to 4 times the time of MKL on a
+# Xeon W-2145 for its scalar divisions, one lane of every column at a time.
+# One generated function holds the whole solve for both directions: the
+# generated helpers that it replaced were not inferred when called from
+# another generated function.
+@generated function trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
+                                     form::TileProduct, unit::Bool, d::TrsmPanel{T},
+                                     c::ColumnPanel{T}, accs::Tuple,
+                                     rows::Int) where {W,R,NR,T<:Real}
+    NR == 1 && return quote
+        $(Expr(:meta, :inline))
+        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
+    end
+    # The columns of a row in chunks of 32 bytes: a division of 32 bytes has
+    # about half the latency of one of 64 bytes on a Xeon W-2145, and the rows
+    # of a vector are solved one after the other.
+    cw = min(NR, 32 ÷ sizeof(T))
+    chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
+    acc(q, s) = Symbol(:a_, q, :_, s)
+    row(l, h) = Symbol(:x_, l, :_, h)
+    function solve(fwd)
+        code = Expr[]
+        blocks = fwd ? collect(1:R) : collect(R:-1:1)
+        lanes = fwd ? collect(1:W) : collect(W:-1:1)
+        for (t, r) in enumerate(blocks)
+            body = Expr[]
+            push!(body, :(i = $((r - 1) * W)))
+            for l in 1:W, (h, qs) in enumerate(chunks)
+                push!(body, :($(row(l, h)) = Vec{$(length(qs)),$T}($(Expr(:tuple, (:($(acc(q, r))[$l]) for q in qs)...)))))
+            end
+            for (k, l) in enumerate(lanes)
+                step = Expr[]
+                for (h, qs) in enumerate(chunks)
+                    U = :(Vec{$(length(qs)),$T})
+                    push!(step, :(unit || ($(row(l, h)) = $(row(l, h)) / $U(dl))))
+                end
+                for g in lanes[(k + 1):end]
+                    upd = [:($(row(g, h)) = fma(Vec{$(length(qs)),$T}(e), $(row(l, h)), $(row(g, h))))
+                           for (h, qs) in enumerate(chunks)]
+                    push!(step, :(if $g <= n
+                                      e = -d[i + $g, i + $l]
+                                      $(upd...)
+                                  end))
+                end
+                push!(body, :(if $l <= n
+                                  dl = unit ? one($T) : d[i + $l, i + $l]
+                                  $(step...)
+                              end))
+            end
+            for (h, qs) in enumerate(chunks), (j, q) in enumerate(qs)
+                push!(body, :(trsm_store!(V, c, i + 1, $q,
+                                          V($(Expr(:tuple, (:($(row(l, h))[$j]) for l in 1:W)...))),
+                                          n)))
+            end
+            for l in lanes, s in blocks[(t + 1):end]
+                update = [:($(acc(q, s)) = fma(col, V($(row(l, h))[$j]), $(acc(q, s))))
+                          for (h, qs) in enumerate(chunks) for (j, q) in enumerate(qs)]
+                push!(body, :(if $l <= n
+                                  col = -later_lanes(V, d, $s, i + $l, $fwd, rows)
+                                  $(update...)
+                              end))
+            end
+            push!(code, :(n = vector_rows(rows, $r, $W)))
+            push!(code, :(if n > 0
+                              $(body...)
+                          end))
+        end
+        return code
+    end
+    unpack = [:($(acc(q, s)) = accs[$q][$s]) for q in 1:NR for s in 1:R]
+    return quote
+        $(Expr(:meta, :inline))
+        V = Vec{$W,$T}
+        $(unpack...)
+        if fwd
+            $(solve(true)...)
+        else
+            $(solve(false)...)
+        end
+        return nothing
+    end
+end
+# The same for a complex type: the rows hold the real and imaginary parts of
+# the columns; `left_divide` divides them as `divide` divides each element,
+# and `tile_fma` subtracts with the roles of the operands exchanged, which the
+# form exchanges too, so that each element receives the operations of
+# `trsm_left_lane`.
+@generated function trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
+                                     form::TileProduct{CV,CU,SWAP}, unit::Bool,
+                                     d::TrsmPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
+                                     accs::Tuple, rows::Int) where {W,R,NR,CV,CU,SWAP,F}
+    NR == 1 && return quote
+        $(Expr(:meta, :inline))
+        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
+    end
+    cw = min(NR, 32 ÷ sizeof(F))
+    chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
+    re(q, s) = Symbol(:r_, q, :_, s)
+    im(q, s) = Symbol(:i_, q, :_, s)
+    xre(l, h) = Symbol(:xr_, l, :_, h)
+    xim(l, h) = Symbol(:xi_, l, :_, h)
+    rows_form = :(TileProduct{$CU,$CV,$(!SWAP)}())
+    function solve(fwd)
+        code = Expr[]
+        blocks = fwd ? collect(1:R) : collect(R:-1:1)
+        lanes = fwd ? collect(1:W) : collect(W:-1:1)
+        for (t, r) in enumerate(blocks)
+            body = Expr[]
+            push!(body, :(i = $((r - 1) * W)))
+            for l in 1:W, (h, qs) in enumerate(chunks)
+                U = :(Vec{$(length(qs)),$F})
+                push!(body, :($(xre(l, h)) = $U($(Expr(:tuple, (:($(re(q, r))[$l]) for q in qs)...)))))
+                push!(body, :($(xim(l, h)) = $U($(Expr(:tuple, (:($(im(q, r))[$l]) for q in qs)...)))))
+            end
+            for (k, l) in enumerate(lanes)
+                step = Expr[]
+                for h in eachindex(chunks)
+                    push!(step, :(unit || (($(xre(l, h)), $(xim(l, h))) =
+                                               left_divide($(xre(l, h)), $(xim(l, h)), dl))))
+                end
+                for g in lanes[(k + 1):end]
+                    upd = Expr[]
+                    for (h, qs) in enumerate(chunks)
+                        U = :(Vec{$(length(qs)),$F})
+                        push!(upd, :(($(xre(g, h)), $(xim(g, h))) =
+                                         tile_fma($rows_form, $(xre(g, h)), $(xim(g, h)),
+                                                  $(xre(l, h)), $(xim(l, h)), $U(er), $U(ei))))
+                    end
+                    push!(step, :(if $g <= n
+                                      er, ei = reim(-d[i + $g, i + $l])
+                                      $(upd...)
+                                  end))
+                end
+                push!(body, :(if $l <= n
+                                  dl = unit ? one(Complex{$F}) :
+                                       vector_conj(form, d[i + $l, i + $l])
+                                  $(step...)
+                              end))
+            end
+            for (h, qs) in enumerate(chunks), (j, q) in enumerate(qs)
+                xr = :(V($(Expr(:tuple, (:($(xre(l, h))[$j]) for l in 1:W)...))))
+                xi = :(V($(Expr(:tuple, (:($(xim(l, h))[$j]) for l in 1:W)...))))
+                push!(body, :(trsm_store!(V, c, i + 1, $q, ($xr, $xi), n)))
+            end
+            for l in lanes, s in blocks[(t + 1):end]
+                update = Expr[]
+                for (h, qs) in enumerate(chunks), (j, q) in enumerate(qs)
+                    push!(update, :(($(re(q, s)), $(im(q, s))) =
+                                        tile_fma(form, $(re(q, s)), $(im(q, s)), col[1], col[2],
+                                                 V($(xre(l, h))[$j]), V($(xim(l, h))[$j]))))
+                end
+                push!(body, :(if $l <= n
+                                  col = map(-, later_parts(V, d, $s, i + $l, $fwd, rows))
+                                  $(update...)
+                              end))
+            end
+            push!(code, :(n = vector_rows(rows, $r, $W)))
+            push!(code, :(if n > 0
+                              $(body...)
+                          end))
+        end
+        return code
+    end
+    unpack = [:($(f(q, s)) = accs[$k][$q][$s]) for (k, f) in ((1, re), (2, im))
+              for q in 1:NR for s in 1:R]
+    return quote
+        $(Expr(:meta, :inline))
+        V = Vec{$W,$F}
+        $(unpack...)
+        if fwd
+            $(solve(true)...)
+        else
+            $(solve(false)...)
+        end
+        return nothing
+    end
+end
+
+# The vectors of parts (tr, ti) divided by the complex `a` as `divide` divides
+# each element: the branch of Smith's algorithm, the ratio and the
+# denominator are those of the scalar `a`, the rest is done by lanes.
+@inline function left_divide(tr::V, ti::V, a::Complex) where {V<:Vec}
+    ar, ai = reim(a)
+    s = abs(ar) >= abs(ai)
+    c, d = s ? (ar, ai) : (ai, ar)
+    r = d / c
+    e = V(fma(d, r, c))
+    rv = V(r)
+    p, q = s ? (tr, ti) : (ti, tr)
+    v = fma(-p, rv, q) / e
+    return (fma(q, rv, p) / e, s ? v : -v)
+end
+# A tile of one column, for the last columns of `B` and for `trsv!`, solves
+# by lanes: by rows, each row would hold one element, and the unrolled solve
+# would add to the package image without a gain.
+@inline function trsm_left_lanes!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
+                                  form::TileProduct, unit::Bool, d::TrsmPanel,
+                                  c::ColumnPanel, accs::Tuple, rows::Int) where {W,R,NR}
     for s in 1:rows
         g = fwd ? s : rows - s + 1
         accs = trsm_left_lane(Val(W), Val(R), Val(NR), g, fwd, form, unit, d, c, accs,
-                                      rows)
+                              rows)
     end
     return nothing
 end
+
+
 
 """
     trsm_tile_right!(tile::RegisterTile{W,R,NR,KU}, form, unit, k, α, a, b, d, c, rows)

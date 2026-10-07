@@ -1756,10 +1756,20 @@ of the unknowns of the tile:
 
 - side 'L': a tile of `R W` rows and `NR` columns of `B` subtracts the terms
   of all solved rows, with the solved rows of `X` as the broadcast operand,
-  and then solves its own rows lane by lane: the lane of row `g` is divided by
-  `op(A)[g, g]`, stored, broadcast, and subtracted from the later lanes with
-  column `g` of the diagonal block under a mask. Row blocks run in the order
-  of the substitution, column groups independently.
+  and then solves its own rows. With `NR > 1` it transposes each vector in
+  registers into its `W` rows of the `NR` columns, in chunks of 32 bytes:
+  row `g` is divided by `op(A)[g, g]` by vectors, one division for all
+  columns, and subtracted with the broadcast elements of column `g` of the
+  diagonal block from the later rows of the vector; the rows are stored by
+  columns and subtracted from the later vectors by lanes. A division of 32
+  bytes has about half the latency of one of 64 on the Xeon, and the rows of
+  a vector form one chain. On the Xeon this solve took 0.56 to 0.68 of the
+  time of the solve by lanes for 8 rows (Float64 and ComplexF64), where that
+  divided one lane of every column at a time by scalar divisions. A tile of
+  one column solves by lanes: the lane of row `g` is divided, stored,
+  broadcast, and subtracted from the later lanes with column `g` of the
+  diagonal block under a mask. Row blocks run in the order of the
+  substitution, column groups independently.
 - side 'R': a tile of rows of `B` subtracts the terms of all solved columns,
   with the solved columns of `X` as the vector operand, and then solves its
   columns in order, each by one vector division per vector; a complex
