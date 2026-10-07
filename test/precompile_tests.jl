@@ -38,8 +38,10 @@
               "b = one($T); At = transpose(A); Ah = adjoint(A); C = ones($T, 8, 8)",
               "P = ones($T, 64, 64); Q = ones($T, 64, 64)",
               "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
-              "pk = IB.default_algorithm(IB.trsm!, P, Q).packed",
-              "wst = zeros(UInt8, IB.trsm_workspace_size($T, 'L', 64, 64, pk))")
+              "d = IB.default_algorithm(IB.trsm!, P, Q)",
+              "pk = IB.Sided(d.left.packed, d.right.packed)",
+              "wst = zeros(UInt8, max(IB.trsm_workspace_size($T, 'L', 64, 64, pk), " *
+              "IB.trsm_workspace_size($T, 'R', 64, 64, pk)))")
         for call in calls
             push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
                   "$call",

@@ -31,7 +31,8 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
-public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize
+public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize,
+       Sided
 public PackThreshold
 public DEFAULT_STREAMING_BYTES
 public default_algorithm

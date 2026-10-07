@@ -115,7 +115,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     lower = op_lower(upper, fa)
     if f === trsv!
         # The flags of the left side of trsm!: forward for a lower op(A).
-        trsv_kernel!(alg, layout(A, x), TrsmFlags(true, lower, unit), fa, A, x, n)
+        trsv_kernel!(alg, layout(A, x), TrsmFlags(Val(true), lower, unit), fa, A, x, n)
     else
         trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, n)
     end

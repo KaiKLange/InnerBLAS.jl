@@ -260,6 +260,22 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     both::PackThreshold
 end
 
+"""
+    Sided(left::Algorithm, right::Algorithm) <: Algorithm
+
+The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
+`'R'`, each an algorithm that `trsm!` accepts, with the workspace that
+[`trsm_workspace_size`](@ref) gives for that side. Every algorithm of `trsm!`
+gives the bits of [`Reference`](@ref), so the choice per side changes the
+speed only. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
+solves of the two sides favor different shapes of the register tile. Other
+kernels do not accept it.
+"""
+struct Sided{L<:Algorithm,R<:Algorithm} <: Algorithm
+    left::L
+    right::R
+end
+
 @noinline throw_block_sizes(mc, kc, nc) =
     throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *
                         "kc = $kc, nc = $nc"))

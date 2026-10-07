@@ -104,6 +104,24 @@ end
 default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
                   C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 
+# The default algorithm of `trsm!`: the default of `gemm!` on the left, and on
+# the right the accumulators of the budget tile as 2 vectors of rows by 3
+# columns. The solve of the right side divides each column of a tile by
+# vectors, one column after the other, so the vectors of rows are its
+# independent chains: on a Xeon W-2145, with 2 the solve of 8 to 256 columns
+# took 0.60 to 0.81 of the time of the tile of 1 vector by 6 columns, and with
+# a workspace 0.70 to 0.90 in Float64 and 0.80 to 1.02 in ComplexF64. Compiled for
+# Haswell (AVX2), the tiles and the updates of both shapes keep their
+# accumulators in registers.
+const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1))
+
+function default_trsm(::Type{T}) where {T}
+    T <: BlasFloat || return Reference()
+    unpacked, packed = profile_algorithms(T, T <: Complex ? TRSM_RIGHT_TILES.complex :
+                                             TRSM_RIGHT_TILES.real)
+    return Sided(default_gemm(T), default_bysize(unpacked, packed))
+end
+
 # The bytes of the packed block of op(A) that sets `mc`: on the Xeon W-2145,
 # with `kc = 256`, `mc` from 96 to 384 rows of Float64 ran within 3%.
 const PACKED_A_BYTES = 384 * 1024

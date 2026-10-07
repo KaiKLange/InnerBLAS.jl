@@ -33,7 +33,7 @@ function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::N
     T = compute_type(A, B)
     R = real(T)
     forward, unit = flags.forward, flags.unit
-    if flags.left
+    if is_left(flags)
         @inbounds for j in 1:n, s in 1:m
             i = forward ? s : m - s + 1
             t = trsm_start(T, α, B[i, j])

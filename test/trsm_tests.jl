@@ -52,6 +52,7 @@ trsm_algorithms(::Type{T}) where {T} =
      IB.Packed{2,1,5,2}(7, 5, 11),
      IB.BySize(IB.Unpacked{4,2,3,1}(), SMALL_PACKED, IB.PackThreshold(0, 0, 0, 0),
                IB.PackThreshold(0, 0, 0, 0), IB.PackThreshold(0, 0, 0, 0)),
+     IB.Sided(IB.Unpacked{2,1,5,2}(), SMALL_PACKED), IB.Sided(SMALL_PACKED, IB.Reference()),
      IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)))
 # A call with a workspace of the size the algorithm needs, filled with bytes
 # that are not zero, as an uninitialized one can hold.
@@ -151,8 +152,10 @@ end
             α = rand(rng, trsm_scalars(T))
             X = IB.trsm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
             @test bits_equal(trsm_ws!(side, uplo, trans, diag, α, A, copy(B), alg), X)
-            # Without a workspace, the same bits.
-            alg isa IB.Packed ||
+            # Without a workspace, the same bits, unless the algorithm of the
+            # side needs one.
+            side_alg = alg isa IB.Sided ? (side == 'L' ? alg.left : alg.right) : alg
+            side_alg isa IB.Packed ||
                 @test bits_equal(IB.trsm!(side, uplo, trans, diag, α, A, copy(B), alg), X)
         end
     end
@@ -318,7 +321,23 @@ end
     @test IB.trsm_workspace_size(ComplexF64, 'L', 300, 300) ==
           IB.trsm_workspace_size(ComplexF64, 'L', 300, 300,
                                  IB.default_algorithm(IB.trsm!, zeros(ComplexF64, 0, 0),
-                                                      zeros(ComplexF64, 0, 0)).packed)
+                                                      zeros(ComplexF64, 0, 0)).left.packed)
+    # The default runs one algorithm per side, with that side's workspace.
+    for T in (Float64, ComplexF32)
+        d = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
+        @test d isa IB.Sided{<:IB.BySize,<:IB.BySize}
+        @test d.left == IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0),
+                                             zeros(T, 0, 0))
+        @test Tuple(typeof(d.right.unpacked).parameters)[2:3] == (2, 3)
+        for side in ('L', 'R'), (m, n) in ((300, 40), (40, 300), (8, 8))
+            @test IB.trsm_workspace_size(T, side, m, n) ==
+                  IB.trsm_workspace_size(T, side, m, n, side == 'L' ? d.left : d.right)
+        end
+    end
+    # An algorithm that trsm! does not accept raises an error for its side only.
+    bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)
+    @test IB.trsm!('R', 'U', 'N', 'N', 1.0, randn(2, 2) + 4I, copy(B), bad) isa Matrix
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, Float32.(B),
                                         IB.Unpacked{8,1,6,1}())
 end

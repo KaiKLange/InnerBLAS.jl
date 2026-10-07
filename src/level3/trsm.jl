@@ -42,13 +42,15 @@ with offset axes, with element types that are not concrete or a compute type
 whose components are not floating-point numbers, for a complex `α` with a
 nonzero imaginary part when `T` is real, and for a `B` that cannot hold
 values of `T`. `alg` defaults to [`default_algorithm(trsm!, A, B)`](@ref
-default_algorithm): for arrays of one BLAS element type the [`BySize`](@ref)
-of `gemm!`, which runs its [`Packed`](@ref) algorithm with a workspace `ws`
-of [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its
-`kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on the
-left for a real type from an order of 16, and its [`Unpacked`](@ref) tile
-otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an `ArgumentError` before `B` is
-written.
+default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
+two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
+the same accumulators as 2 vectors of rows by 3 columns. Each runs its
+[`Packed`](@ref) algorithm with a workspace `ws` of
+[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
+for more than `256^3` multiply-adds, and for `op(A)` transposed on the left
+for a real type from an order of 16, and its [`Unpacked`](@ref) tile
+otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
+`ArgumentError` before `B` is written.
 
 Every algorithm gives the bits of `Reference`, except for the sign and
 payload of NaN results: each subtracts the terms of every element one at a
@@ -89,14 +91,17 @@ for `B` of size `m × n` in the compute type `T`, with `A` of order `m` for
 block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at most
 `(kc + 16) kc` elements, at a 64-byte boundary; for [`BySize`](@ref), that
 of its packed algorithm when it may take it (`trsm_packs`), and 0 otherwise;
-0 for other algorithms. `alg` defaults to the default algorithm
+for [`Sided`](@ref), that of its algorithm for `side`; 0 for other
+algorithms. `alg` defaults to the default algorithm
 for arrays of element type `T`. Negative dimensions or an invalid side raise
 an `ArgumentError`.
 """
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Algorithm=default_gemm(T)) where {T}
+                             alg::Algorithm=default_trsm(T)) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_gemm_workspace_dims(m, n, k)
+    alg isa Sided &&
+        return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
     alg isa BySize &&
         return trsm_packs(alg, side_flag(side), true, T, m, n) ?
                trsm_workspace_size(T, side, m, n, alg.packed) : 0
@@ -110,23 +115,39 @@ end
 """
     TrsmFlags(left, forward, unit)
 
-The side, the direction and the diagonal of a call of `trsm!` as run-time
-values: `left` for `op(A)` on the left; `forward` for a substitution from the
-first row (side 'L') or column (side 'R'), which is that of a lower
-triangular `op(A)` on the left and an upper triangular one on the right; and
-`unit` for a unit diagonal. As types, with the transpose flag, they gave 24
-compiled entry points and drivers per element type and scalar, where the
-values give 3, one per transpose flag.
+The side, the direction and the diagonal of a call of `trsm!`: `left` for
+`op(A)` on the left (`is_left`); `forward` for a substitution from the first
+row (side 'L') or column (side 'R'), which is that of a lower triangular
+`op(A)` on the left and an upper triangular one on the right; and `unit` for
+a unit diagonal. They are run-time values: as types, with the transpose flag,
+they gave 24 compiled entry points and drivers per element type and scalar,
+where the values give 3, one per transpose flag. The side may also be
+`Val(true)` or `Val(false)`, which a [`Sided`](@ref) algorithm passes, so
+that the algorithm of each side compiles the drivers of that side only: with
+a `Bool`, the default `Sided` compiled the drivers of both sides for both
+of its algorithms, and the package image grew by 18 MB.
 """
-struct TrsmFlags
-    left::Bool
+struct TrsmFlags{S<:Union{Bool,Val{true},Val{false}}}
+    left::S
     forward::Bool
     unit::Bool
 end
 
-function trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
-                       A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
-                       alg::Algorithm)
+# Whether the flags are those of side 'L', a constant for a side of type `Val`.
+@inline is_left(flags::TrsmFlags{Bool}) = flags.left
+@inline is_left(::TrsmFlags{Val{L}}) where {L} = L
+
+# A `Sided` algorithm runs the algorithm of the side of the call, with the
+# side as a type.
+trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
+              B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Sided) =
+    left ? trsm_checked!(Val(true), upper, fa, unit, α, A, B, ws, alg.left) :
+    trsm_checked!(Val(false), upper, fa, unit, α, A, B, ws, alg.right)
+
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm)
+    left = side isa Bool ? side : side === Val(true)
     check_arrays(:trsm!, A, B)
     m, n = size(B)
     k = left ? m : n
@@ -144,7 +165,7 @@ function trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Numb
         scale_columns!(alg, B, αT, m, n)
         return B
     end
-    flags = TrsmFlags(left, op_lower(upper, fa) == left, unit)
+    flags = TrsmFlags(side, op_lower(upper, fa) == left, unit)
     trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n, ws)
     return B
 end
@@ -172,7 +193,7 @@ check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     trsm_kernel!(alg, layout, flags::TrsmFlags, fa, α, A, B, m, n, ws)
 
 Overwrite nonempty `B` of size `m × n` with the solution of
-`op(A)*X = α*B` (`flags.left`) or `X*op(A) = α*B` for the triangle of `A`
+`op(A)*X = α*B` (`is_left(flags)`) or `X*op(A) = α*B` for the triangle of `A`
 that `flags.forward` and `fa` give, with nonzero `α` converted to the
 compute type. `ws` is a checked workspace of `trsm_workspace_size` bytes or
 `nothing`. Methods are defined per algorithm.

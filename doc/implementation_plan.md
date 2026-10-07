@@ -1774,7 +1774,9 @@ of the unknowns of the tile:
   with the solved columns of `X` as the vector operand, and then solves its
   columns in order, each by one vector division per vector; a complex
   division by a broadcast element takes the branch of Smith's algorithm once
-  for all lanes.
+  for all lanes. The vectors of rows are the independent chains of this
+  solve, so the default runs the right side with the accumulators of the
+  budget tile as 2 vectors of rows by 3 columns (`Sided`, below).
 - an upper triangular `op(A)` for 'L', or a lower one for 'R', runs backward:
   panels from the last row or column with negative strides
   (`StridedPanel`).
@@ -1828,8 +1830,19 @@ the tiles read it as vectors for every flag; side 'R' copies the block of
 `B` and copies it back. Solved in place, the diagonal blocks of a 2048 × 2048
 Float64 problem took twice as long, from cache-set conflicts.
 
-`BySize` with a workspace takes the packed driver for an order of `A` above
-its `kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on
+The default is `Sided(left, right)`, which runs `left` for side 'L' and
+`right` for side 'R': on the left the `BySize` of `gemm!`, and on the right a
+`BySize` of the same budget of registers as 2 vectors of rows by 3 columns
+(`TRSM_RIGHT_TILES`). On the Xeon the right side took 0.60 to 0.81 of the
+time of the tile of 1 vector by 6 columns from 8 to 256 columns unpacked,
+and with a workspace 0.70 to 0.90 in Float64 and 0.80 to 1.02 in ComplexF64
+from 64 × 64 to 1024 × 1024 and the panels of 64 and 256; compiled for Haswell,
+the tiles and updates of both shapes keep their accumulators in registers.
+`Sided` passes the side to the drivers as a type, so that each algorithm
+compiles the drivers of its side only; the package image grew from 80.9 MB
+to 83.5 MB, where with the side as a value it grew to 98.7 MB.
+Each `BySize` with a workspace takes the packed driver for an order of `A`
+above its `kc`, for more than `256^3` multiply-adds, and for `op(A)` transposed on
 the left for a real type from an order of 16 (`trsm_packs`), and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
 for the copies. Without a workspace it runs the unpacked tiles, with the same

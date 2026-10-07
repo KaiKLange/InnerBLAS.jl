@@ -60,7 +60,7 @@ const TRSM_PACK_WORK = 256^3
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
-    if ws !== nothing && trsm_packs(alg, flags.left, !(fa isa NoTrans), T, m, n)
+    if ws !== nothing && trsm_packs(alg, is_left(flags), !(fa isa NoTrans), T, m, n)
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
@@ -77,12 +77,12 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B ws begin
-            k = flags.left ? m : n
+            k = is_left(flags) ? m : n
             a, b = packed_buffers(T, alg, ws, m, n, k)
             _, lb = packed_lengths(alg, m, n, k)
             q = b + Int(lb) * sizeof(T)
             d = q + aligned_offset(UInt(q), 64)
-            if flags.left
+            if is_left(flags)
                 trsm_packed_left!(alg, flags, fa, α, A, B, a, b, d, m, n)
             else
                 trsm_packed_right!(alg, flags, fa, α, A, B, a, b, d, m, n)

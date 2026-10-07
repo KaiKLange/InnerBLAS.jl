@@ -7,8 +7,8 @@
 # for both triangles and flags, without a workspace and with one on the
 # matrices of 64 rows and columns, and `trsm!` for every side, triangle, flag
 # and diagonal, without a workspace and with one on the matrices of 64 rows
-# and columns, also with the packed algorithm of its default, and `trsv!` and
-# `trmv!` for every triangle, flag and diagonal. The matrix
+# and columns, also with the packed algorithms of its default as a `Sided`,
+# and `trsv!` and `trmv!` for every triangle, flag and diagonal. The matrix
 # has `2 U W - 1` rows and columns, which run the block of `U` vectors of
 # the vectorized `gemv!`, every smaller block and every vector width after
 # it, and a group of `U` columns and single columns. A first call with these
@@ -33,10 +33,13 @@
             P = ones(T, 64, 64)
             Q = ones(T, 64, 64)
             ws = zeros(UInt8, gemm_workspace_size(T, 64, 64, 64))
-            # The packed algorithm of the default of trsm!, which the default
-            # takes for large problems.
-            packed = default_algorithm(trsm!, P, Q).packed
-            wst = zeros(UInt8, trsm_workspace_size(T, 'L', 64, 64, packed))
+            # The packed algorithms of the default of trsm! for each side,
+            # which the default takes for large problems, as a `Sided`, which
+            # compiles the drivers of each side for its algorithm only.
+            sided = default_algorithm(trsm!, P, Q)
+            packs = Sided(sided.left.packed, sided.right.packed)
+            wst = zeros(UInt8, max(trsm_workspace_size(T, 'L', 64, 64, packs),
+                                   trsm_workspace_size(T, 'R', 64, 64, packs)))
             scalars = T <: Complex ? (one(real(T)), one(T)) : (one(T),)
             dotc(x, y)
             dotu(x, y)
@@ -107,7 +110,7 @@
 
                     trsm!(side, uplo, trans, diag, α, A, C)
                     trsm!(side, uplo, trans, diag, α, P, Q, wst)
-                    trsm!(side, uplo, trans, diag, α, P, Q, wst, packed)
+                    trsm!(side, uplo, trans, diag, α, P, Q, wst, packs)
                 end
             end
         end

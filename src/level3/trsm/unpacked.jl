@@ -28,7 +28,7 @@
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
             pb, ldb = first_address(B), stride(B, 2)
-            if flags.left
+            if is_left(flags)
                 trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                            tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
                            tile_scalar(T, α), pa, lda, pb, ldb, m, n)
@@ -146,9 +146,10 @@ end
     TransposedPanel{T}(pa + ((v0 - 1) + (u0 - 1) * lda) * sizeof(T), lda, sv)
 
 default_algorithm(::typeof(trsm!), A::AbstractMatrix{T},
-                  B::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+                  B::AbstractMatrix{T}) where {T<:BlasFloat} = default_trsm(T)
 
-rounding_depth(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize}, ::Type{T},
+rounding_depth(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize,Sided}, ::Type{T},
                k::Integer) where {T<:Number} = rounding_depth(f, Reference(), T, k)
-underflow_weight(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize}, ::Type{T}, α::Number,
-                 k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, α, k)
+underflow_weight(f::typeof(trsm!), ::Union{Unpacked,Packed,BySize,Sided}, ::Type{T},
+                 α::Number, k::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, α, k)

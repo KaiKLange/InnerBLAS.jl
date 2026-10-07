@@ -96,11 +96,12 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.gemm_tile!,
                 tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T}, form))
     end
-    # trsm! on the left with op(A) = A lower triangular: the tile of gemm!'s
-    # default, which subtracts the solved rows and then solves its own.
+    # trsm! on the left with op(A) = A lower triangular: the tile of the left
+    # side of the default, which subtracts the solved rows and then solves its
+    # own.
     if kernel == "trsm!"
         A = zeros(T, 1, 1)
-        W, R, NR, KU = alg(A, A).parameters[1].parameters
+        W, R, NR, KU = alg(A, A).parameters[1].parameters[1].parameters
         S = T <: Real ? T : IB.ScalarParts{real(T)}
         P = IB.ColumnPanel{T}
         return (IB.trsm_tile_left!,
@@ -111,7 +112,7 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # kernel's method.
     if kernel == "trsv!"
         A = zeros(T, 1, 1)
-        return (IB.trsv_kernel!, (alg(A, x), lay, IB.TrsmFlags, IB.NoTrans, Matrix{T}, V, Int))
+        return (IB.trsv_kernel!, (alg(A, x), lay, IB.TrsmFlags{Val{true}}, IB.NoTrans, Matrix{T}, V, Int))
     end
     if kernel == "trmv!"
         A = zeros(T, 1, 1)
