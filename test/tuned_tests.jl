@@ -12,6 +12,7 @@
     @test p.register_file === :measured
     @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
     @test p.bysize isa IB.BySize
+    @test p.trsm isa IB.Sided && p.trsm.right === p.bysize
     # Other element types: the reference kernel.
     @test IB.tuned_profile(BigFloat).bysize === IB.Reference()
     @test IB.tuned_algorithm(zeros(Float32, 1), zeros(Float64, 1)) === IB.Reference()
@@ -58,6 +59,18 @@ end
         X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0))
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), wst, tuned), X)
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), tuned), X)
+        @test length(wst) == IB.trsm_workspace_size(T, 'L', 300, 40,
+                                                    IB.tuned_profile(T).trsm)
+        # The right side, and small problems, which take the unpacked tiles.
+        Y0 = randn(rng, T, 40, 300)
+        wsr = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 40, 300, tuned))
+        Y = IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0))
+        @test bits_equal(IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0), wsr, tuned), Y)
+        for s in (1, 7, 17, 33)
+            Ls, Bs = L[1:s, 1:s], randn(rng, T, s, 9)
+            @test bits_equal(IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs), tuned),
+                             IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs)))
+        end
     end
     # Mixed element types take the reference kernel, as by default.
     A, B = randn(rng, Float32, 5, 4), randn(rng, 4, 3)

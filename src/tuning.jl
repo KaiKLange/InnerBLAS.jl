@@ -48,6 +48,30 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
                     neon=(real=((64, 1, 6, 1),), complex=((32, 2, 4, 1),)))
 
 """
+    TRSM_LEFT_TILES
+
+The register tiles of the unpacked algorithm of `trsm!` on the left side in
+the profiles ([`GemmProfile`](@ref)), for each register file of
+[`GEMM_TILES`](@ref), as its entries `(vector bytes, R, NR, KU)`. The solve
+of a tile on the left runs one chain through the rows of each vector, with
+one chain per 32 bytes of the columns of a row, so it favors one vector of
+rows and many columns, where the update and the solve of the right side
+favor the tiles of `GEMM_TILES`; the packed algorithm of the profile, which
+runs the large problems, keeps its tile.
+
+- `:avx2` and `:neon`: the budget tiles, those of the default;
+- `:avx512`: 16 columns for a real type and 8 for a complex one. On a Xeon
+  W-2145, with the packed algorithm of the profile and against MKL, the left
+  side took 2.03 times MKL's time in Float64 for 8 rows of 600 columns where
+  the tile of the profile took 5.06, 0.68 for 16 × 16 where it took 2.31, and
+  1.71 for 64 × 64 where it took 2.29, but 1.71 for 256 × 256 where it took
+  1.42; in ComplexF64 0.96 for 16 × 16 where it took 1.89.
+"""
+const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)),
+                         avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1)),
+                         neon=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)))
+
+"""
     PROFILE_KC = 256
 
 The steps of the inner dimension per block of the packed algorithm of every
@@ -130,29 +154,37 @@ const PACKED_A_BYTES = 384 * 1024
 const PROFILE_NC = 2048
 
 """
-    GemmProfile(register_file, unpacked, packed)
+    GemmProfile(register_file, unpacked, packed, left)
 
 Parameters of `gemm!` for one element type, which the caller passes to
 `gemm!`: `unpacked`, an algorithm without workspace; `packed`, an algorithm
 with a workspace of [`gemm_workspace_size`](@ref) bytes; and `bysize`, the
 [`BySize`](@ref) algorithm of the two with the thresholds of the default
 algorithm, which packs the large products of the calls with a workspace.
+`trsm` is the algorithm of `trsm!` of the profile, a [`Sided`](@ref): on the
+left the `BySize` of the unpacked algorithm `left`, with a tile of
+[`TRSM_LEFT_TILES`](@ref), and of `packed`, and on the right `bysize`.
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
 `:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
 bits ([`PROFILE_KC`](@ref)): `unpacked` those of the reference kernel, and
 `packed` and `bysize` those of the reference kernel on blocks of
-`PROFILE_KC` steps.
+`PROFILE_KC` steps; `trsm` those of the reference kernel of `trsm!`.
 """
-struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm}
+struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm,M<:Algorithm}
     register_file::Symbol
     unpacked::U
     packed::P
     bysize::S
+    trsm::M
 end
-GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed) =
-    GemmProfile(register_file, unpacked, packed, default_bysize(unpacked, packed))
+function GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed,
+                     left::Unpacked)
+    bysize = default_bysize(unpacked, packed)
+    return GemmProfile(register_file, unpacked, packed, bysize,
+                       Sided(default_bysize(left, packed), bysize))
+end
 GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
-    GemmProfile(register_file, Reference(), Reference(), Reference())
+    GemmProfile(register_file, Reference(), Reference(), Reference(), Reference())
 
 """
     gemm_profile(T, register_file::Symbol) -> GemmProfile
@@ -172,7 +204,14 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
     T <: BlasFloat || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
-    return GemmProfile(register_file, profile_algorithms(T, tile)...)
+    return GemmProfile(register_file, profile_algorithms(T, tile)...,
+                       trsm_left_unpacked(T, register_file))
+end
+
+# The unpacked algorithm of the left side of `trsm!` for a register file.
+function trsm_left_unpacked(::Type{T}, register_file::Symbol) where {T}
+    entry = TRSM_LEFT_TILES[register_file]
+    return first(profile_algorithms(T, T <: Complex ? entry.complex : entry.real))
 end
 
 function gemm_tiles(register_file::Symbol)
@@ -225,7 +264,13 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
         best[i] = min(best[i], tile_seconds(cases[i]))
     end
     fastest = argmin(best)
-    profile = GemmProfile(:measured, profile_algorithms(T, tiles[fastest])...)
+    # The left tile of `trsm!` of the first register file that lists the
+    # fastest tile.
+    file = first(k for k in register_files
+                 if tiles[fastest] in (T <: Complex ? gemm_tiles(k).complex :
+                                       gemm_tiles(k).real))
+    profile = GemmProfile(:measured, profile_algorithms(T, tiles[fastest])...,
+                          trsm_left_unpacked(T, file))
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)

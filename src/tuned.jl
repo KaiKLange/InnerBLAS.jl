@@ -14,9 +14,10 @@
 
 The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
 `syrk!`, `herk!`, `trsm!` and their workspace sizes: the entry point replaces
-it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)` for
-arrays of one BLAS element type `T`, and by [`Reference`](@ref) otherwise,
-and calls itself with that algorithm. The results are the bits of the
+it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
+`trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
+element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
+that algorithm. The results are the bits of the
 default call: every profile changes the speed only.
 
 The first call in a process measures the profile, about a second per element
@@ -26,8 +27,8 @@ of the profile is known only when the call runs, so each call dispatches on
 it at run time: on a Xeon W-2145 that added 80 ns and 160 bytes of
 allocation to a call of `gemm!`, where the kernels allocate nothing. Code
 that must not allocate, such as a loop of small calls on several threads,
-fetches the algorithm once, `alg = tuned_profile(T).bysize`, and passes it to
-every call. Other kernels do not accept `Tuned()`; it is not in the
+fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
+`trsm!`), and passes it to every call. Other kernels do not accept `Tuned()`; it is not in the
 precompile workload, whose package image holds the default tiles only.
 """
 struct Tuned <: Algorithm end
@@ -94,12 +95,20 @@ herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix, β
       C::AbstractMatrix, ws::Workspace, ::Tuned) =
     herk!(uplo, trans, α, A, β, C, ws, tuned_algorithm(A, C))
 
+# trsm! takes the `Sided` algorithm of the profile.
+function tuned_trsm(A::AbstractMatrix, B::AbstractMatrix)
+    T = eltype(A)
+    (T <: BlasFloat && eltype(B) === T) || return Reference()
+    return tuned_profile(T).trsm
+end
+tuned_trsm(::Type{T}) where {T} = T <: BlasFloat ? tuned_profile(T).trsm : Reference()
+
 trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
       α::Number, A::AbstractMatrix, B::AbstractMatrix, ::Tuned) =
-    trsm!(side, uplo, transA, diag, α, A, B, tuned_algorithm(A, B))
+    trsm!(side, uplo, transA, diag, α, A, B, tuned_trsm(A, B))
 trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
       α::Number, A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, ::Tuned) =
-    trsm!(side, uplo, transA, diag, α, A, B, ws, tuned_algorithm(A, B))
+    trsm!(side, uplo, transA, diag, α, A, B, ws, tuned_trsm(A, B))
 
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Tuned) where {T} =
     gemm_workspace_size(T, m, n, k, tuned_algorithm(T))
@@ -107,4 +116,4 @@ syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Tuned) where {T} =
     syrk_workspace_size(T, n, k, tuned_algorithm(T))
 trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                     ::Tuned) where {T} =
-    trsm_workspace_size(T, side, m, n, tuned_algorithm(T))
+    trsm_workspace_size(T, side, m, n, tuned_trsm(T))

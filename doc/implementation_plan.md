@@ -1622,8 +1622,24 @@ profile of `measure_gemm_profile(T)` in a `Base.OncePerProcess`, which
 concurrent first calls share and the package image does not hold, and
 `Tuned()` is an algorithm that the entry points of `gemm!`, `syrk!`,
 `herk!` and `trsm!` and their workspace sizes replace by the `BySize`
-algorithm of that profile before any kernel runs. The kernels see ordinary
-algorithms and keep no state, and the bits are those of the default call.
+algorithm of that profile, or for `trsm!` by its `Sided` algorithm `trsm`,
+before any kernel runs. The kernels see ordinary algorithms and keep no
+state, and the bits are those of the default call.
+
+The tile of a profile suits the update and the solve of the right side, whose
+independent chains are its vectors of rows, but not the solve of the left
+side, one chain through the rows of a vector with one chain per 32 bytes of
+columns. The `trsm` of a profile therefore runs on the left the unpacked tile
+of `TRSM_LEFT_TILES` for the register file of the profile's tile (one vector
+of 16 columns for a real type and 8 for a complex one with AVX-512, the
+budget tiles otherwise) and the packed algorithm of the profile, and on the
+right the profile's `BySize`. On the Xeon, against MKL on the left with
+`op(A) = A`: 16 × 16 took 0.72 of MKL's time in Float64 and 0.99 in
+ComplexF64 (2.40 and 1.95 with the profile's tile), 64 × 64 1.69 and 1.45
+(2.25 and 1.82), and 8 × 600 2.06 and 2.31 (5.09 and 3.74); 256 × 256,
+which stays unpacked, 1.73 and 2.06 (1.42 and 1.86); the packed sizes are
+unchanged. Real `op(A)` transposed on the left packs from an order of 16 and
+does not run the left tile.
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
 dynamically: 80 ns and 160 bytes of allocation per call of `gemm!` on the
 Xeon, where the algorithm fetched once and passed costs nothing. With it a

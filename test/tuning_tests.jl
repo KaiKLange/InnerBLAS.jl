@@ -15,6 +15,13 @@
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
         @test p.bysize === IB.BySize(p.unpacked, p.packed, IB.pack_thresholds(p.packed)...)
+        # trsm!: the left tile of the register file with the packed algorithm
+        # of the profile on the left, and the profile's BySize on the right.
+        lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
+                            IB.TRSM_LEFT_TILES[file].real)
+        @test p.trsm isa IB.Sided
+        @test p.trsm.left.unpacked === IB.Unpacked{lb ÷ sizeof(real(T)),lR,lNR,lKU}()
+        @test p.trsm.left.packed === p.packed && p.trsm.right === p.bysize
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
@@ -29,7 +36,9 @@
     p = IB.gemm_profile(BigFloat, :avx2)
     @test p.unpacked === IB.Reference() && p.packed === IB.Reference() &&
           p.bysize === IB.Reference()
+    @test p.trsm === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
+    @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
@@ -80,6 +89,12 @@ end
         @test p.packed.kc == IB.PROFILE_KC
         (bytes, R, NR, KU) = tiles[argmin(last.(seconds))]
         @test p.packed isa IB.Packed{bytes ÷ sizeof(real(T)),R,NR,KU}
+        # The left tile of trsm! of the first register file that lists it.
+        file = first(f for f in files
+                     if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
+                                               IB.GEMM_TILES[f].real))
+        @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
+        @test p.trsm.right === p.bysize
     end
     # A single candidate is the choice.
     p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:neon,), rounds=1)
