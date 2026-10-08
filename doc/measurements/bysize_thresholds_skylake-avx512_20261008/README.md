@@ -148,3 +148,14 @@ The other twelve groups of the left side, of the record of the left side
 of the same day, gained less than 0.001 on the set that a fold did not see,
 or lost, and keep their thresholds; over all three records they take 1.000
 to 1.005 of the faster time on average.
+
+## Limits
+
+`sweep.jl` times the unpacked algorithm alone, which computes the whole
+inner dimension in one block, and so does the sizes record for its inner
+dimensions of 480 to 560. `BySize` runs its unpacked tiles on blocks of
+`kc = 256` steps, so for `k > 256` these records time another computation
+than the one that the thresholds choose.
+`doc/measurements/bysize_thresholds_skylake-avx512_20261009` times the
+fallback of `BySize` and chose the thresholds of `gemm!`, `syrk!` and
+`herk!` again.

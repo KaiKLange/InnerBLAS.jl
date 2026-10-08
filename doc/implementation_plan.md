@@ -1536,24 +1536,24 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   every size. The default has the budget tiles, `kc = 256`, `mc` for a
   packed block of `op(A)` of about 384 KiB, `nc = 2048`, and the thresholds
   of `GEMM_THRESHOLDS`, the same on every machine, which depend on the type
-  and the form; in Float64, from 12 rows and `64^3` multiply-adds with `A` by
-  columns, from 6 rows, 2 columns and `16^3` multiply-adds with `A` by rows,
-  and from 32 rows and 8 columns of `Cᵀ` with both transposed. The profiles
+  and the form; in Float64, from 24 rows, 16 columns and `64^3` multiply-adds
+  with `A` by columns, from 6 rows, 6 columns and `16^3` multiply-adds with
+  `A` by rows, and from 32 rows and 8 columns of `Cᵀ` with both transposed. The profiles
   of section 3.10 take the thresholds of their register file. For `k > 256`
   the default therefore gives the bits of the reference kernel on blocks of
   256 steps, not those of the reference kernel. The thresholds were measured
   on a Xeon W-2145 with random shapes of 1 to 768 rows, columns and inner
-  dimension and with every size of one dimension from 1 to 160 and 480 to
-  560 (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`): the
-  packed driver needs enough rows, since it copies each element of `op(B)`
-  once for all of them, and how many depends on how fast the unpacked driver
-  reads `A`. On those shapes the default took 1.003 to 1.042 times the time
-  of the faster driver on average, and no single threshold per form fits
-  them better, because the unpacked driver computed single columns for fewer
-  columns than its tile and the packed one copies long panels for few
-  columns. The unpacked driver takes tiles of that many columns since
-  `doc/measurements/gemm_narrow_skylake-avx512_20261008`, which moves the
-  thresholds.
+  dimension (`doc/measurements/bysize_thresholds_skylake-avx512_20261009`),
+  against the unpacked driver on the blocks of 256 steps that `BySize`
+  runs: the packed driver needs enough rows, since it copies each element of
+  `op(B)` once for all of them, and how many depends on how fast the
+  unpacked driver reads `A`; with tiles of `n` columns for `n < NR`, it
+  needs more columns with `A` by rows, 3 to 24. On those shapes the default
+  took 1.003 to 1.039 times the time of the faster driver on average. No
+  single threshold fits both operands transposed better than 1.015 to 1.054
+  over the default and the profile: the unpacked driver stores `Cᵀ` one
+  element at a time, which dominates for a small inner dimension, and the
+  packed one copies long panels for few columns.
 - Measured with concurrent callers on a Xeon W-2145, whose L2 is private to
   each core (`doc/measurements/gemm_callers_skylake-avx512_20261005`): with
   1, 2, 4 and 8 callers, the default block sizes ran at 0.94 to 1.00 of the
@@ -1716,7 +1716,9 @@ a workspace the products that reach its thresholds of `syrk!` for the flag
 of `op(A)` (`GEMM_THRESHOLDS`; measured on random shapes in
 `doc/measurements/bysize_thresholds_skylake-avx512_20261008`, where those
 of the forms of `gemm!` took up to 1.146 times the time of the faster
-algorithm on average), so the default call has the bits of the default
+algorithm on average, and again in
+`doc/measurements/bysize_thresholds_skylake-avx512_20261009`), so the
+default call has the bits of the default
 `gemm!` with or without a workspace. The test compares every element of the triangle with `gemm!`
 bitwise, for every algorithm, triangle and flag, every `n` up to three tiles
 and `k` over several blocks, with small blocks and thresholds so that small
@@ -2116,7 +2118,10 @@ measurements or an implementation before they can be resolved.
   (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`), with
   thresholds of `syrk!` and `herk!` of their own and none of the fixed rule
   of the left `trsm!`. A change of the paths for the rows and columns left
-  over moves the sizes where packing pays, and the thresholds with it.
+  over moves the sizes where packing pays, and the thresholds with it: after
+  the tiles of fewer columns of `gemm!`, `syrk!` and `herk!`, those of
+  `gemm!`, `syrk!` and `herk!` were chosen again
+  (`doc/measurements/bysize_thresholds_skylake-avx512_20261009`).
 
 ## References
 

@@ -219,50 +219,52 @@ of `A` one element at a time (`a_rows`), or computes `transpose(C)` and
 stores it into the rows of `C` one element at a time (`both`); packing
 copies each element of `op(B)` once for all the rows of the tiles. Measured
 on a Xeon W-2145 with random shapes of 1 to 768 rows, columns and inner
-dimension and with every size of one dimension from 1 to 160 and from 480 to
-560 (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`,
-`doc/measurements/sizes_skylake-avx512_20261008`). A threshold changed where
-it gained in a test on shapes that its search did not see; over all the
-shapes, the changed thresholds took 1.003 to 1.051 times the time of the
-faster algorithm on average, where the earlier ones, 64 rows, 16 columns,
-`k = 16` and `64^3` multiply-adds for `a_columns`, 16 rows, 4 columns and
-`k = 8` for `a_rows`, and 32 rows and the rows of a packed micro-panel for
-`both`, took 1.007 to 1.136. No single threshold fits `a_rows` and `both`
-well: with few columns the unpacked driver computes single columns, and with
-a small inner dimension it stores more than it computes, where packing pays,
-and with few columns and a large inner dimension packing does not. `syrk!`
-and `herk!` took those of the forms of `gemm!` (`a_columns` and `a_rows`);
-their changed thresholds took 1.000 to 1.009 times the time of the faster
-algorithm on average, where those took 1.013 to 1.146. `:avx2` and `:neon`
-take the thresholds of `:default`; they were not measured.
+dimension, against the unpacked driver on the blocks of `kc` steps of the
+inner dimension that `BySize` runs
+(`doc/measurements/bysize_thresholds_skylake-avx512_20261009`, after
+`doc/measurements/bysize_thresholds_skylake-avx512_20261008` and
+`doc/measurements/sizes_skylake-avx512_20261008`, which timed it on the
+whole inner dimension). A threshold changed where it gained in a test on
+shapes that its search did not see. Since the unpacked driver takes tiles of
+`n` columns for `n < NR`, packing pays from more columns with `A` by rows:
+the changed thresholds of `a_rows` pack from 3 to 24 columns, where those of
+2ddf90d did from 0 to 16. Over both sets of shapes, the 12 changed
+thresholds of `gemm!` took 1.003 to 1.023 times the time of the faster
+algorithm on average, where those of 2ddf90d took 1.008 to 1.065, and the 5
+of `syrk!` and `herk!` 1.001 to 1.007, where those took 1.006 to 1.012. No
+single threshold fits `both` well: the unpacked driver stores `transpose(C)`
+one element at a time, which dominates for a small inner dimension, where
+packing pays, and with few columns and a large inner dimension packing does
+not; these took 1.015 to 1.054. `:avx2` and `:neon` take the thresholds of
+`:default`; they were not measured.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 0, 0, 16^3),
                         both=t(0, 32, 0, 0), rank_k=t(64, 0, 128, 0),
                         rank_k_transposed=t(6, 0, 0, 12^3)),
-               Float64=(a_columns=t(12, 0, 0, 64^3), a_rows=t(6, 2, 0, 16^3),
-                        both=t(32, 8, 1, 0), rank_k=t(64, 16, 16, 64^3),
-                        rank_k_transposed=t(16, 4, 8, 0)),
-               ComplexF32=(a_columns=t(16, 4, 0, 24^3), a_rows=t(6, 3, 0, 24^3),
+               Float64=(a_columns=t(24, 16, 0, 64^3), a_rows=t(6, 6, 0, 16^3),
+                        both=t(32, 8, 1, 0), rank_k=t(0, 0, 0, 160^3),
+                        rank_k_transposed=t(24, 0, 6, 0)),
+               ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(6, 24, 0, 0),
                            both=t(12, 6, 0, 8^3), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3)),
-               ComplexF64=(a_columns=t(16, 3, 6, 0), a_rows=t(8, 2, 0, 12^3),
-                           both=t(32, 4, 1, 0), rank_k=t(24, 0, 6, 0),
+               ComplexF64=(a_columns=t(16, 6, 6, 24^3), a_rows=t(8, 8, 6, 0),
+                           both=t(24, 6, 0, 0), rank_k=t(24, 0, 6, 0),
                            rank_k_transposed=t(16, 4, 8, 0)))
 
     (default=default, avx2=default,
-     avx512=(Float32=(a_columns=t(0, 0, 0, 128^3), a_rows=t(8, 0, 0, 16^3),
+     avx512=(Float32=(a_columns=t(0, 0, 0, 128^3), a_rows=t(12, 3, 0, 16^3),
                       both=t(0, 48, 0, 0), rank_k=t(0, 0, 0, 256^3),
-                      rank_k_transposed=t(8, 0, 4, 12^3)),
-             Float64=(a_columns=t(128, 0, 0, 96^3), a_rows=t(12, 2, 0, 12^3),
+                      rank_k_transposed=t(0, 0, 3, 32^3)),
+             Float64=(a_columns=t(128, 0, 0, 96^3), a_rows=t(12, 6, 0, 24^3),
                       both=t(32, 32, 1, 0), rank_k=t(0, 0, 0, 256^3),
                       rank_k_transposed=t(48, 0, 4, 48^3)),
-             ComplexF32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(16, 4, 8, 0),
-                         both=t(0, 32, 0, 0), rank_k=t(64, 16, 16, 64^3),
+             ComplexF32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 24, 0, 0),
+                         both=t(0, 32, 0, 0), rank_k=t(0, 0, 0, 192^3),
                          rank_k_transposed=t(32, 0, 0, 32^3)),
-             ComplexF64=(a_columns=t(48, 0, 0, 64^3), a_rows=t(12, 16, 0, 0),
+             ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
                          both=t(32, 16, 1, 0), rank_k=t(128, 0, 8, 0),
-                         rank_k_transposed=t(48, 0, 6, 0))),
+                         rank_k_transposed=t(96, 0, 6, 0))),
      neon=default)
 end
 
