@@ -138,11 +138,18 @@ end
 @inline is_left(::TrsmFlags{Val{L}}) where {L} = L
 
 # A `Sided` algorithm runs the algorithm of the side of the call, with the
-# side as a type.
+# side as a type; its algorithm for that side may itself be a `Sided` one, or
+# `Tuned` (`src/tuned.jl`), which resolve the same way before the checks.
 trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
               B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Sided) =
     left ? trsm_checked!(Val(true), upper, fa, unit, α, A, B, ws, alg.left) :
     trsm_checked!(Val(false), upper, fa, unit, α, A, B, ws, alg.right)
+trsm_checked!(side::Val{true}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+              A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
+              alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.left)
+trsm_checked!(side::Val{false}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+              A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
+              alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.right)
 
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,

@@ -17,8 +17,9 @@ The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
 it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
 `trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
-that algorithm. The results are the bits of the
-default call: every profile changes the speed only.
+that algorithm; as the algorithm of a side of a `Sided` algorithm of
+`trsm!`, it stands for that algorithm on that side. The results are the bits
+of the default call: every profile changes the speed only.
 
 The first call in a process measures the profile, about a second per element
 type, and the first call of each kernel with its algorithm compiles that
@@ -109,6 +110,12 @@ trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::Abstra
 trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
       α::Number, A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, ::Tuned) =
     trsm!(side, uplo, transA, diag, α, A, B, ws, tuned_trsm(A, B))
+
+# `Tuned` as the algorithm of a side of a `Sided` one.
+trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag, unit::Bool,
+              α::Number, A::AbstractMatrix, B::AbstractMatrix,
+              ws::Union{Workspace,Nothing}, ::Tuned) =
+    trsm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_trsm(A, B))
 
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Tuned) where {T} =
     gemm_workspace_size(T, m, n, k, tuned_algorithm(T))

@@ -343,7 +343,9 @@ const TRSM_NO_PACKING = PackThreshold(0, 0, 0, typemax(Int))
 
 The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `'R'`, each an algorithm that `trsm!` accepts, with the workspace that
-[`trsm_workspace_size`](@ref) gives for that side. Every algorithm of `trsm!`
+[`trsm_workspace_size`](@ref) gives for that side. A `Sided` algorithm of a
+side runs its own algorithm for that side, and `Tuned()` that of the
+profile. Every algorithm of `trsm!`
 gives the bits of [`Reference`](@ref), so the choice per side changes the
 speed only. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
 solves of the two sides favor different shapes of the register tile. Other

@@ -72,6 +72,11 @@ end
             @test bits_equal(IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs), tuned),
                              IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs)))
         end
+        # As the algorithm of a side of a Sided algorithm.
+        sided = IB.Sided(tuned, IB.Reference())
+        @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), wst, sided), X)
+        @test bits_equal(IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0),
+                                  IB.Sided(IB.Reference(), tuned)), Y)
     end
     # Mixed element types take the reference kernel, as by default.
     A, B = randn(rng, Float32, 5, 4), randn(rng, 4, 3)

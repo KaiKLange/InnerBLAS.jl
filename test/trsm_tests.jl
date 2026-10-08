@@ -445,10 +445,29 @@ end
         @test !IB.columns_aligned(IB.UnitStride(), view(X, (o + 2):(o + 100), :))
         @test IB.columns_aligned(IB.NonUnitStride(), view(X, (o + 2):(o + 100), :))
     end
-    # An algorithm that trsm! does not accept raises an error for its side only.
+    # An algorithm that trsm! does not accept raises an error for its side only,
+    # also inside a Sided algorithm of a side.
     bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)
     @test IB.trsm!('R', 'U', 'N', 'N', 1.0, randn(2, 2) + 4I, copy(B), bad) isa Matrix
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B),
+                                        IB.Sided(bad, IB.Reference()))
+    # A Sided algorithm of a side runs its algorithm for that side, with its
+    # workspace.
+    U = Matrix(UpperTriangular(randn(rng, 300, 300) ./ 300)) + I
+    Bl, Br = randn(rng, 300, 40), randn(rng, 40, 300)
+    d = IB.default_algorithm(IB.trsm!, U, Bl)
+    for nested in (IB.Sided(d, IB.Reference()), IB.Sided(IB.Reference(), d),
+                   IB.Sided(IB.Sided(d, d), IB.Sided(d, d)))
+        wl = zeros(UInt8, IB.trsm_workspace_size(Float64, 'L', 300, 40, nested))
+        wr = zeros(UInt8, IB.trsm_workspace_size(Float64, 'R', 40, 300, nested))
+        @test bits_equal(IB.trsm!('L', 'U', 'N', 'N', 1.0, U, copy(Bl), nested),
+                         IB.trsm!('L', 'U', 'N', 'N', 1.0, U, copy(Bl)))
+        @test bits_equal(IB.trsm!('L', 'U', 'N', 'N', 1.0, U, copy(Bl), wl, nested),
+                         IB.trsm!('L', 'U', 'N', 'N', 1.0, U, copy(Bl)))
+        @test bits_equal(IB.trsm!('R', 'U', 'T', 'N', 1.0, U, copy(Br), wr, nested),
+                         IB.trsm!('R', 'U', 'T', 'N', 1.0, U, copy(Br)))
+    end
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, Float32.(B),
                                         IB.Unpacked{8,1,6,1}())
 end
