@@ -522,7 +522,8 @@ end
 # more columns, those of `trsm!`, load single elements: there the blocks took
 # 0.79 of the time of 256 × 256 Float64 on a Xeon W-2145, but their unrolled
 # code, inlined into every tile, added 4.2 MB to the package image, and
-# `trsm!` with a workspace packs these problems from an order of 16.
+# `trsm!` with a workspace packs the larger of these problems
+# (`TRSM_THRESHOLDS`).
 @inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{1}, ::Val{KU},
                                       form::TileProduct, k::Int, a::TransposedPanel, b,
                                       accs, ::Nothing) where {W,R,KU}

@@ -46,11 +46,10 @@ default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
 two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
-[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-for a `B` that reaches its [`TrsmThreshold`](@ref) for the flag of `op(A)`,
-by its size or by the stride of its columns, and for `op(A)` transposed on
-the left for a real type from an order of 16, and its [`Unpacked`](@ref) tile
-otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
+[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`
+and for a `B` that reaches its [`TrsmThreshold`](@ref) for the flag of
+`op(A)`, by its size or by the stride of its columns, and its
+[`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
 `ArgumentError` before `B` is written.
 
 Every algorithm gives the bits of `Reference`, except for the sign and
@@ -104,7 +103,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     alg isa Sided &&
         return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
     alg isa BySize &&
-        return trsm_packs_some(alg, side_flag(side), T, m, n) ?
+        return trsm_packs_some(alg, side_flag(side), m, n) ?
                trsm_workspace_size(T, side, m, n, alg.packed) : 0
     alg isa Packed || return 0
     total = Int128(gemm_workspace_size(T, m, n, k, alg)) +

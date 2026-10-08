@@ -90,14 +90,21 @@ from 16 to 256 and 16 to 6000 columns of `B`
 the same orders and 16 to 4096 rows of `B`
 (`doc/measurements/trsm_thresholds_skylake-avx512_20261007`),
 for `B` with columns an odd multiple of 2^6 to 2^14 bytes apart and for
-shapes between those (`doc/measurements/trsm_stride_skylake-avx512_20261007`):
+shapes between those (`doc/measurements/trsm_stride_skylake-avx512_20261007`).
+On the left, a real type with `op(A)` transposed was measured on random
+shapes of orders up to 256 and up to 2048 columns and on every size of one
+dimension (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`),
+where a fixed rule that packed from an order of 16 took 1.029 to 1.176 on
+average and up to 3.68 times as long:
 
 - `:default`: on the left, `TRSM_PACK_THRESHOLD`, except that Float32 never
   packs with `op(A) = A` (1.002, where `TRSM_PACK_THRESHOLD` gave 1.005 and
   up to 1.17 times as long) and ComplexF64 packs from an order of 224 with
   200 columns (1.002, against 1.005 and up to 1.33 times as long), and that
-  with `op(A)` transposed ComplexF64 never packs (1.005) and ComplexF32
-  packs from 64 columns (1.002, against 1.008 from 128 columns). On the
+  with `op(A)` transposed ComplexF64 never packs (1.005), ComplexF32 packs
+  from 64 columns (1.002, against 1.008 from 128 columns), Float32 from 8
+  columns and `32^3` multiply-adds (1.002) and Float64 from 24 columns and
+  `32^3` multiply-adds (1.001). On the
   right, the span of the stride of `B` decides ([`TrsmThreshold`](@ref)):
   real types pack from a span of 1 MiB (Float32) or 512 KiB (Float64) and an
   order of 64, and not by size (1.004 to 1.008, against 1.025 to 1.065 and
@@ -113,7 +120,9 @@ shapes between those (`doc/measurements/trsm_stride_skylake-avx512_20261007`):
   `op(A)` transposed, ComplexF64 packs from an order of 48 with 64 columns
   (1.002, against 1.014 from an order of 64 with 128 columns) and ComplexF32
   from an order of 80 with 64 columns and `96^3` multiply-adds (1.001,
-  against 1.013 from an order of 96 with 128 columns). On the right, real
+  against 1.013 from an order of 96 with 128 columns), Float32 from an order
+  of 160 with 6 columns and Float64 from an order of 64 and `64^3`
+  multiply-adds (1.004 each). On the right, real
   types pack from a span of 1.5 MiB and an order of 96, and complex types
   from a span of 1 MiB, and not by size (1.001 to 1.014, against 1.014 to
   1.077 and up to 2.05 times as long with `TRSM_PACK_THRESHOLD`).
@@ -129,8 +138,10 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     both(t) = (t, t),
     r = PackThreshold(256, 64, 64, 0),
     complex_right = both(by_stride(64 * 1024, 48, r)),
-    default = (Float32=(left=(never, w), right=both(by_stride(1024 * 1024, 64))),
-               Float64=(left=(w, w), right=both(by_stride(512 * 1024, 64))),
+    default = (Float32=(left=(never, by_size(PackThreshold(0, 8, 0, 32^3))),
+                        right=both(by_stride(1024 * 1024, 64))),
+               Float64=(left=(w, by_size(PackThreshold(0, 24, 0, 32^3))),
+                        right=both(by_stride(512 * 1024, 64))),
                ComplexF32=(left=(w, by_size(PackThreshold(16, 64, 16, 0))),
                            right=complex_right),
                ComplexF64=(left=(by_size(PackThreshold(224, 200, 224, 0)), never),
@@ -139,8 +150,10 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     tuned_complex = both(by_stride(1024 * 1024, 0))
 
     (default=default, avx2=default,
-     avx512=(Float32=(left=(never, w), right=tuned_real),
-             Float64=(left=(by_size(PackThreshold(128, 128, 128, 0)), w),
+     avx512=(Float32=(left=(never, by_size(PackThreshold(160, 6, 0, 0))),
+                      right=tuned_real),
+             Float64=(left=(by_size(PackThreshold(128, 128, 128, 0)),
+                            by_size(PackThreshold(64, 0, 0, 64^3))),
                       right=tuned_real),
              ComplexF32=(left=(never, by_size(PackThreshold(80, 64, 80, 96^3))),
                          right=tuned_complex),

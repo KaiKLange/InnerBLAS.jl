@@ -5,7 +5,7 @@
 # time of the two, for each file and for all of them together.
 #
 # Usage: julia score.jl gemm_sample.tsv gemm_validate.tsv ../sizes_*/sweep_gemm.tsv
-# and the same for syrk.
+# and the same for syrk and trsm.
 
 include("thresholds.jl")
 
@@ -38,7 +38,11 @@ const AFTER = Dict{NTuple{4,String},NTuple{4,Int}}(
     ("syrk", "Float64", "tuned", "transposed") => (48, 0, 4, 48^3),
     ("herk", "ComplexF32", "tuned", "transposed") => (32, 0, 0, 32^3),
     ("herk", "ComplexF64", "tuned", "plain") => (128, 0, 8, 0),
-    ("herk", "ComplexF64", "tuned", "transposed") => (48, 0, 6, 0))
+    ("herk", "ComplexF64", "tuned", "transposed") => (48, 0, 6, 0),
+    ("trsm", "Float32", "default", "left_transposed") => (0, 8, 0, 32^3),
+    ("trsm", "Float64", "default", "left_transposed") => (0, 24, 0, 32^3),
+    ("trsm", "Float32", "tuned", "left_transposed") => (160, 6, 0, 0),
+    ("trsm", "Float64", "tuned", "left_transposed") => (64, 0, 0, 64^3))
 
 sets = load.(ARGS)
 println("group\t", join(basename.(ARGS), '\t'), "\tall")

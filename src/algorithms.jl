@@ -294,8 +294,7 @@ them, they are `a_columns` and `a_rows`, the thresholds of the forms of
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
-`packed.kc`, for `op(A)` transposed on the left for a real type from an order
-of 16, and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
+`packed.kc` and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
 `op(A) = A` or `trsm_transposed` for `op(A)` transposed; every other call
 runs `unpacked`. All give the bits of `Reference`. Without them, both are
 `TrsmThreshold(TRSM_PACK_THRESHOLD)`, more than `256^3` multiply-adds

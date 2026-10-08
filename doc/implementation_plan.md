@@ -1650,9 +1650,11 @@ packed tile of the profile runs the updates faster than the left tile:
 ComplexF64, where unpacked it took 1.66 to 1.71 and 1.56 to 2.10, which
 varied between runs. The left tiles of Float32 and ComplexF32 do not pack
 below `kc` for `op(A) = A`; with `op(A)` transposed, ComplexF64 packs from
-an order of 48 and ComplexF32 from an order of 80, with 64 columns. Real
-`op(A)` transposed on the left packs from an order of 16 and does not run
-the left tile. On the right, the profiles with AVX-512
+an order of 48 and ComplexF32 from an order of 80, with 64 columns, Float32
+from an order of 160 with 6 columns and Float64 from an order of 64 and
+`64^3` multiply-adds
+(`doc/measurements/bysize_thresholds_skylake-avx512_20261008`). On the
+right, the profiles with AVX-512
 pack by the stride of `B` only (`TrsmThreshold`), from a span of 1.5 MiB
 and an order of 96 for real types and of 1 MiB for complex ones.
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
@@ -1816,7 +1818,8 @@ of the unknowns of the tile:
   (`StridedPanel`).
 - `op(A)` transposed for 'L' reads the rows of `A` one element at a time, as
   `transpose(A)*B` in the unpacked `gemm!`; `BySize` with a workspace packs
-  these problems for a real type from an order of 16. The tiles of one
+  the larger of these problems, by the thresholds of `TRSM_THRESHOLDS` for
+  `op(A)` transposed. The tiles of one
   column of `trsv!` and `trmv!` read blocks of `W` steps of `W` rows of
   `op(A)` as `W` vectors along the columns of `A` and transpose them in
   registers (`TransposedPanel`), which keeps the order of the steps. For the
@@ -1876,8 +1879,7 @@ the tiles and updates of both shapes keep their accumulators in registers.
 compiles the drivers of its side only; the package image grew from 80.9 MB
 to 83.5 MB, where with the side as a value it grew to 98.7 MB.
 Each `BySize` with a workspace takes the packed driver for an order of `A`
-above its `kc`, for `op(A)` transposed on the left for a real type from an
-order of 16, and for a `B` that reaches its `TrsmThreshold` for the flag of
+above its `kc` and for a `B` that reaches its `TrsmThreshold` for the flag of
 `op(A)`, `trsm` for `op(A) = A` and `trsm_transposed` otherwise, and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
 for the copies. A `TrsmThreshold(size, span, aliased)` packs `B` that
@@ -2065,11 +2067,14 @@ measurements or an implementation before they can be resolved.
   of `gemv!` with `'N'` and of `op(A)*B` with `op(A)` transposed. Columns
   that do not start at multiples of 64 bytes took up to 1.4 times as long in
   the unpacked right `trsm!` and up to 2.1 times in `gemv!`, and the packed
-  right `trsm!` does not depend on them. The thresholds of `BySize`, chosen
-  on grids of powers of two, chose the slower algorithm on up to 47% of the
-  sizes of a group, by up to 4.1 times; `syrk!` and `herk!` take those of
-  `gemm!`, and the left `trsm!` with a real `op(A)` transposed packs from an
-  order of 16 by a fixed rule. Each change needs a record on the same sizes.
+  right `trsm!` does not depend on them. Each change needs a record on the
+  same sizes. The thresholds of `BySize`, chosen on grids of powers of two,
+  chose the slower algorithm on up to 47% of the sizes of a group, by up to
+  4.1 times; they were chosen again on random shapes and on these sizes
+  (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`), with
+  thresholds of `syrk!` and `herk!` of their own and none of the fixed rule
+  of the left `trsm!`. A change of the paths for the rows and columns left
+  over moves the sizes where packing pays, and the thresholds with it.
 
 ## References
 

@@ -383,37 +383,37 @@ end
                   IB.TrsmThreshold(IB.PackThreshold(192, 256, 192, 0), 2^18,
                                    IB.PackThreshold(0, 0, 64, 0)),
                   IB.TrsmThreshold(IB.TRSM_NO_PACKING))
-    for T in (Float64, ComplexF64), left in (true, false)
+    for left in (true, false)
         # By size only for a stride of 8 * 1001 bytes.
-        @test IB.trsm_packs(t, left, false, T, 192, 256, 8 * 1001)
+        @test IB.trsm_packs(t, left, false, 192, 256, 8 * 1001)
         for (m, n) in ((191, 256), (192, 255), (64, 255), (255, 64))
-            @test IB.trsm_packs(t, left, false, T, m, n, 8 * 1001) ==
+            @test IB.trsm_packs(t, left, false, m, n, 8 * 1001) ==
                   (m >= 192 && n >= 256 && (left ? m : n) >= 192)
         end
         # By stride from an order of 2^18 / 4096 = 64 for 4096 bytes, an odd
         # multiple of it, its negative and 0, of 128 for 2048 bytes, and of 64,
         # the order of aliased, for 2^16 bytes.
         for bytes in (4096, 3 * 4096, -4096, 0, 2048, 2^16), order in (63, 64, 127, 128)
-            @test IB.trsm_packs(t, left, false, T, order, order, bytes) ==
+            @test IB.trsm_packs(t, left, false, order, order, bytes) ==
                   (order >= (bytes == 2048 ? 128 : 64))
         end
     end
-    @test !IB.trsm_packs(t, true, true, ComplexF64, 256, 10^6, 0)
-    @test !IB.trsm_packs(t, false, true, Float64, 10^6, 256, 0)
+    @test !IB.trsm_packs(t, true, true, 256, 10^6, 0)
+    @test !IB.trsm_packs(t, false, true, 10^6, 256, 0)
     @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
     @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
-    # An order above kc, and op(A) transposed on the left for a real type from
-    # an order of 16, pack whatever the thresholds.
-    @test IB.trsm_packs(t, true, true, ComplexF64, 257, 1, 8)
-    @test IB.trsm_packs(t, false, false, Float64, 1, 257, 8)
-    @test IB.trsm_packs(t, true, true, Float64, 16, 1, 8)
-    @test !IB.trsm_packs(t, true, true, Float64, 15, 1, 8)
+    # An order above kc packs whatever the thresholds; below, op(A) transposed
+    # on the left packs by its threshold only.
+    @test IB.trsm_packs(t, true, true, 257, 1, 8)
+    @test IB.trsm_packs(t, false, false, 1, 257, 8)
+    @test !IB.trsm_packs(t, true, true, 256, 10^6, 8)
     # The workspace covers both flags of op(A) and every stride of B.
     @test IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, t) ==
           IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, P)
     @test IB.trsm_workspace_size(Float64, 'R', 1, 64, t) ==
           IB.trsm_workspace_size(Float64, 'R', 1, 64, P)
-    @test IB.trsm_workspace_size(Float64, 'L', 16, 1, t) > 0
+    @test IB.trsm_workspace_size(Float64, 'L', 64, 1, t) > 0 ==
+          IB.trsm_workspace_size(Float64, 'L', 63, 1, t)
     @test IB.trsm_workspace_size(ComplexF64, 'L', 63, 256, t) ==
           IB.trsm_workspace_size(Float64, 'R', 191, 63, t) == 0
     # The stride of a call is that of the columns of B in bytes.

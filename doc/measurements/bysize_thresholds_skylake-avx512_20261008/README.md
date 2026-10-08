@@ -127,3 +127,24 @@ Kept: the default Float64 `syrk!` with both flags, the default ComplexF64
 below `256^3` multiply-adds; with the thresholds of `gemm!`, which packed
 from 64 rows, it took up to 2.2 times as long as unpacked.
 
+## The left trsm!
+
+At 08d29ea, the left `trsm!` packed a real type with `op(A)` transposed from
+an order of 16 by a fixed rule, besides its `TrsmThreshold`s
+(`trsm_left_skylake-avx512_20261008` timed the other cases only). The rule
+is gone; the thresholds of the four real groups with `op(A)` transposed in
+`TRSM_THRESHOLDS` replace it. Changed, with the mean and largest ratio over
+all three records (orders of `A` up to 256, since larger ones pack
+whatever the thresholds):
+
+| algorithm | type | threshold | before | after |
+|---|---|---|---|---|
+| default | Float32 | 0, 8, 0, `32^3` | 1.029 / 2.45 | 1.002 / 1.13 |
+| default | Float64 | 0, 24, 0, `32^3` | 1.029 / 2.52 | 1.001 / 1.08 |
+| AVX-512 | Float32 | 160, 6, 0, 0 | 1.176 / 3.68 | 1.004 / 1.30 |
+| AVX-512 | Float64 | 64, 0, 0, `64^3` | 1.100 / 3.16 | 1.004 / 1.32 |
+
+The other twelve groups of the left side, of the record of the left side
+of the same day, gained less than 0.001 on the set that a fold did not see,
+or lost, and keep their thresholds; over all three records they take 1.000
+to 1.005 of the faster time on average.
