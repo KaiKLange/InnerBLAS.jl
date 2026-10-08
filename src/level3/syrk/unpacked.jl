@@ -15,8 +15,11 @@
 # rows below it, for the lower triangle, or above it, for the upper one, are
 # whole rows of the group in the triangle, which the row traversal of `gemm!`
 # covers with its tiles and edges. The diagonal blocks hold `n nr / 2` of the
-# `n^2 / 2` elements. A triangle with `n < max(W, NR)`, for which no tile of
-# NR columns fits, is computed column by column (`rank_k_columns!`).
+# `n^2 / 2` elements. A triangle with `n < max(W, NR)`, for which the tiles
+# of whole vectors and NR columns do not fit, takes tiles of one vector and
+# of NR columns or fewer on all of it (`rank_k_small!`), or for one element
+# and for few rows with `A` by rows the tiles of one column
+# (`rank_k_columns!`, `small_tiles`).
 #
 # For `op(A) = A`, the tiles read the rows of `op(A)` as vectors from the
 # columns of `A` and the second factor from the rows of `A`: the form of
@@ -82,6 +85,9 @@ end
                                   βt, c, n)
                     rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b,
                                            βt, c, n)
+                elseif small_tiles(a, n, W)
+                    rank_k_small!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c,
+                                  n)
                 else
                     rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c,
                                     n)
@@ -128,12 +134,60 @@ end
     return nothing
 end
 
-# The whole triangle for `n < max(W, NR)`, where no tile of NR columns fits:
-# each column by the tiles of one column of `gemm!` (`gemm_row_vectors!`,
+# The whole triangle for `n < max(W, NR)`, where the tiles of whole vectors
+# and NR columns do not fit: groups of NR columns, then a group of the
+# columns left (`gemm_narrow!` widths), each by tiles of one vector on its
+# rows of the triangle, in pieces of W rows, that store only the elements of
+# the triangle. For n < W, the tile reads the n rows by masks from a column
+# panel, and from a row panel repeats row n in the lanes after them (the
+# `rows` of `panel_column`). Column by column instead, each column read all
+# of the inner dimension again, and a triangle of 15 took up to 2.9 times as
+# long as one of 16 in Float32 on a Xeon W-2145
+# (`doc/measurements/sizes_skylake-avx512_20261008`). `small_tiles` states
+# which triangles take it. Not inlined: in the driver, its code added 4 to
+# 12 ns to triangles of 1 to 4 rows whatever their path.
+@noinline function rank_k_small!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form, k::Int, α,
+                               a, b, β, c, n::Int) where {W,NR,KU}
+    j = 1
+    while j + NR - 1 <= n
+        rank_k_small_group!(Val(W), Val(NR), Val(KU), lower, form, k, α, a, b, β, c, n, j)
+        j += NR
+    end
+    j <= n && rank_k_small_last!(Val(W), Val(NR - 1), Val(KU), lower, form, k, α, a, b, β, c,
+                                 n, j)
+    return nothing
+end
+# The last group, of the n - j + 1 < NR columns j, ..., n, for the widths
+# w, w - 1, ..., 1.
+@inline function rank_k_small_last!(::Val{W}, ::Val{w}, ::Val{KU}, lower::Bool, form,
+                                    k::Int, α, a, b, β, c, n::Int, j::Int) where {W,w,KU}
+    if n - j + 1 == w || w == 1
+        rank_k_small_group!(Val(W), Val(w), Val(KU), lower, form, k, α, a, b, β, c, n, j)
+    else
+        rank_k_small_last!(Val(W), Val(w - 1), Val(KU), lower, form, k, α, a, b, β, c, n, j)
+    end
+    return nothing
+end
+# Whether a triangle of n < max(W, NR) rows takes `rank_k_small!`: with `A`
+# by columns, whose tiles load the n rows by masks, from 2 rows, since one
+# element is a tile of one column either way and the call took up to 15 ns
+# more. A row panel is read one element at a time, and its tiles load W
+# elements per step whatever n: on a Xeon W-2145 they took up to 7.4 times
+# as long as the columns for 1 row of Float32 (W = 16) and less from 9 or 10
+# rows, and for Float64 (W = 8) less from 5 rows with the default tile. A
+# complex element is one load of both parts, and the tiles took less from 3
+# rows with W of 4 and 8 and from 4 or 5 rows with W = 16.
+@inline small_tiles(::ColumnPanel, n::Int, W::Int) = n > 1
+@inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int) = 2n > W
+@inline small_tiles(::RowPanel{<:Complex}, n::Int, W::Int) = n >= 3 && 4n > W
+
+# The triangle column by column, for one element and for `A` by rows below
+# the rows of `small_tiles`: each column
+# by the tiles of one column of `gemm!` (`gemm_row_vectors!`,
 # `gemm_row_edge!`) on its rows in the triangle, j, ..., n for the lower one
 # and 1, ..., j for the upper one, which are contiguous. One element at a time
-# instead, each step waited for the latency of the previous one: with n = 4 and
-# k = 4096, 3 times the time of MKL.
+# instead, each step waited for the latency of the previous one: with n = 4
+# and k = 4096, 3 times the time of MKL.
 @inline function rank_k_columns!(::Val{W}, ::Val{R}, ::Val{KU}, lower::Bool, form, k::Int, α,
                                  a, b, β, c, n::Int) where {W,R,KU}
     for j in 1:n
@@ -141,6 +195,26 @@ end
         i = gemm_row_vectors!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, i,
                               j)
         i <= m && gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    end
+    return nothing
+end
+
+# The elements of the triangle in the columns g, ..., g + w - 1: rows g, ..., n
+# for the lower one and 1, ..., g + w - 1 for the upper one, in pieces of at
+# most W rows, each by a tile from the piece or, near the last row, from row
+# n - W + 1, so that its W rows are rows of C; for n < W from row 1, with
+# its n rows.
+@inline function rank_k_small_group!(::Val{W}, ::Val{w}, ::Val{KU}, lower::Bool, form,
+                                     k::Int, α, a, b, β, c, n::Int, g::Int) where {W,w,KU}
+    jl = g + w - 1
+    lo, last = lower ? (g, n) : (1, jl)
+    while lo <= last
+        hi = min(lo + W - 1, last)
+        t = max(min(lo, n - W + 1), 1)
+        lanes = triangle_lanes(Val(w), lower, g, g, jl, lo, hi, t)
+        gemm_tile_lanes!(RegisterTile{W,1,w,KU}(), form, k, α, panel_at(a, t, 1),
+                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, min(W, n - t + 1))
+        lo = hi + 1
     end
     return nothing
 end

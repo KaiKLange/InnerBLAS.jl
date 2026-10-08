@@ -1726,10 +1726,18 @@ Unpacked driver (`src/level3/syrk/unpacked.jl`): the column groups of `NR`
 columns of `gemm!`'s unpacked driver. For each group, the rows outside its
 `NR × NR` diagonal block are whole rows of the triangle and run the tiles and
 edges of `gemm!`. The diagonal block takes tiles of one vector that store, in
-each column, only the lanes of the triangle (`gemm_tile_triangle!`), placed
-so that their `W` rows are rows of `C`; for `n < max(W, NR)` the diagonal
-blocks are computed one element at a time. The triangle is a run-time Bool in
-the driver, so one compiled driver serves both. With `op(A) = A`, the tile
+each column, only the lanes of the triangle (`gemm_tile_lanes!`), placed
+so that their `W` rows are rows of `C`. For `n < max(W, NR)` the whole
+triangle takes such tiles of `NR` columns and then of the columns left, in
+pieces of `W` rows, which load the `n < W` rows of a column panel by masks
+and repeat the last row of a row panel in the lanes after it; one element,
+and with `op(A)` transposed triangles of up to `W / 2` rows of a real type
+and of fewer than 3 or at most `W / 4` rows of a complex type, take tiles
+of one column, as row panels load `W` elements per step whatever `n`. On a
+Xeon W-2145 the small triangles took 0.64 of the time of single columns on
+average (`doc/measurements/syrk_small_skylake-avx512_20261008`), and the
+package image grew from 106.0 MB to 110.4 MB. The triangle is a run-time
+Bool in the driver, so one compiled driver serves both. With `op(A) = A`, the tile
 reads `op(A)` from the columns of `A` and the second factor from its rows,
 the form of `A*transpose(B)`; with `op(A)` transposed, the form of
 `transpose(A)*B`.
@@ -2089,7 +2097,8 @@ measurements or an implementation before they can be resolved.
   vectors took up to 4.2 times as long as a size one larger: single columns
   of `gemm!` below `NR`, which takes tiles of that many columns since
   `doc/measurements/gemm_narrow_skylake-avx512_20261008`, and of `syrk!` and
-  `herk!` below `max(W, NR)`, the
+  `herk!` below `max(W, NR)`, which take such tiles since
+  `doc/measurements/syrk_small_skylake-avx512_20261008`, the
   widths 6, 3 and 1 of the left `trsm!`, tiles of fewer vectors after those
   of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
   of `gemv!` with `'N'`, which takes them in one pass since

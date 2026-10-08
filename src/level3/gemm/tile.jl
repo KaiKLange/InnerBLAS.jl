@@ -242,8 +242,9 @@ end
 `gemm_tile!` that stores, in column `q` of the tile, only the lanes
 `lanes[q][1], ..., lanes[q][2]` of each of its `R` vectors, by masks; an
 empty range stores nothing in that column. All `R W` rows of `A` and `NR`
-columns of `B` are read, or with `rows`, for a tile of one vector of `A` by
-columns, only the first `rows` rows of `A`, by masked loads. Each stored
+columns of `B` are read, or with `rows`, for a tile of one vector, only the
+first `rows` rows of `A`: by masked loads from a column panel, and from a
+row panel by loading row `rows` again in the lanes after them. Each stored
 element receives the operations of `gemm_tile!`, so the bits are the same.
 `gemm!` stores the last columns of `C` with it from a tile that overlaps the
 columns before them or reads the zeros of a partial micro-panel, and `syrk!`
@@ -364,8 +365,11 @@ end
 # `W` elements of column `p` of `A` from row `i` on: one vector load from a
 # column, one load per element from a row panel, at the stride of its rows.
 # With `rows`, the first `rows` elements of a column and zeros, by a masked
-# load. A row panel has no such load: the rows after its tiles of whole
-# vectors take tiles of halving width (`gemm_rows!`).
+# load, and from a row panel the first `rows` elements and then element
+# `rows` again, so that no row after them is read. `gemm!` takes the rows
+# after the tiles of whole vectors of a row panel by tiles of halving width
+# (`gemm_rows!`); `syrk!` reads a triangle of fewer rows than `W` with
+# `rows`.
 @inline panel_column(::Type{V}, a::Panel, i::Int, p::Int, ::Nothing) where {V<:Vec} =
     panel_column(V, a, i, p)
 @inline panel_column(::Type{Vec{W,T}}, a::ColumnPanel{T}, i::Int, p::Int,
@@ -377,6 +381,9 @@ end
     vload(V, pointer(a, i, p))
 @inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int) where {W,T} =
     Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + l - 1, p))), Val(W)))
+@inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int,
+                     rows::Int) where {W,T} =
+    Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + min(l, rows) - 1, p))), Val(W)))
 
 # The real and imaginary parts of `W` complex elements of column `p` of `A`
 # from row `i` on: from a column, one vector load of their interleaved parts;
@@ -400,6 +407,14 @@ end
 end
 @inline panel_parts(::Type{V}, a, i::Int, p::Int, ::Nothing) where {V<:Vec} =
     panel_parts(V, a, i, p)
+@inline function panel_parts(::Type{Vec{W,F}}, a::RowPanel{Complex{F}}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    q = Ptr{F}(pointer(a, i, p))
+    step = a.rs * sizeof(Complex{F})
+    return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
+                                                               q + (min(l, rows) - 1) *
+                                                                   step)), Val(W))))
+end
 @inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int, p::Int,
                     rows::Int) where {W,F} =
     deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), lane_mask(Val(2W), 2rows)))
