@@ -1,0 +1,96 @@
+# Thresholds of BySize on random shapes, Xeon W-2145
+
+Date: 2026-10-08. Source: the commit that adds this directory; the timings
+ran at commit 8b25a8b, whose algorithms are those of 08d29ea, the commit
+before this one. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512,
+32 KiB L1 and private 1 MiB L2), pinned to core 2 with `taskset` on an
+otherwise idle machine, turbo off, with a package image of one partition
+(section 1.5 of the implementation plan).
+
+## Question
+
+The thresholds of `BySize` were chosen on grids of powers of two and
+multiples of 8 or 16, and the record of every size between such points
+(`doc/measurements/sizes_skylake-avx512_20261008`) found that they chose
+the slower algorithm on up to 47% of the sizes of a group, by up to 4.1
+times. Which thresholds fit shapes between the grid points?
+
+## Method
+
+`sweep.jl` times the unpacked and the packed algorithm of the `BySize` of
+the default and of `tuned_profile` for each BLAS type on 200 random shapes
+per type, algorithm and case, each dimension drawn from a log-uniform
+distribution: `gemm!` with the four forms of `A` and `B` and 1 to 768 rows,
+columns and inner dimension; `syrk!` and `herk!` with both flags of `op(A)`
+and 1 to 768 rows and inner dimension; the left `trsm!` with `op(A) = A` and
+transposed, orders of 1 to 256 and 1 to 2048 columns. Two sets of shapes,
+`sample` and `validate`, from different seeds. From the root of a clone at
+8b25a8b, built with `JULIA_IMAGE_THREADS=1`, for each of `gemm`, `syrk` and
+`trsm`:
+
+```sh
+taskset -c 2 julia --project=bench sweep.jl gemm sample > gemm_sample.tsv
+taskset -c 2 julia --project=bench sweep.jl gemm validate > gemm_validate.tsv
+```
+
+`search.jl` (with `thresholds.jl`) takes the records of both sets and of
+the sizes record. For each group of kernel, type, algorithm and form, it
+searches every `PackThreshold` of a grid of rows, columns, inner dimension
+and multiply-adds for the least geometric mean of the time of the chosen
+algorithm divided by that of the faster one, preferring the simplest within
+0.001 of the best. It searches `sample` with the sizes and scores the
+result on `validate`, and the other way round. A group changes its
+threshold only where both folds gained at least 0.001 on the set that they
+did not see, to the threshold of the search on all three records; the
+others keep theirs. `score.jl` scores the thresholds of 08d29ea and the new
+ones:
+
+```sh
+julia search.jl gemm_sample.tsv gemm_validate.tsv ../sizes_skylake-avx512_20261008/sweep_gemm.tsv
+julia score.jl gemm_sample.tsv gemm_validate.tsv ../sizes_skylake-avx512_20261008/sweep_gemm.tsv
+```
+
+## gemm!
+
+The thresholds of 08d29ea were the same for every type and profile: 64
+rows, 16 columns, `k = 16` and `64^3` multiply-adds with `A` by columns
+(`a_columns`); 16 rows, 4 columns and `k = 8` with `A` by rows
+(`a_rows`); 32 rows of `transpose(C)` and the rows of a packed micro-panel
+with both transposed (`both`). They are now `GEMM_THRESHOLDS`, by register
+file and type. Changed (`PackThreshold(rows, cols, k, work)`), with the mean
+and largest ratio over all three records before and after:
+
+| algorithm | type | form | threshold | before | after |
+|---|---|---|---|---|---|
+| default | Float32 | `a_rows` | 6, 0, 0, `16^3` | 1.047 / 4.10 | 1.009 / 1.62 |
+| default | Float32 | `both` | 0, 32, 0, 0 | 1.077 / 2.98 | 1.042 / 4.01 |
+| default | Float64 | `a_columns` | 12, 0, 0, `64^3` | 1.026 / 2.88 | 1.019 / 1.78 |
+| default | Float64 | `a_rows` | 6, 2, 0, `16^3` | 1.027 / 2.33 | 1.009 / 1.89 |
+| default | ComplexF32 | `a_columns` | 16, 4, 0, `24^3` | 1.038 / 2.21 | 1.003 / 1.20 |
+| default | ComplexF32 | `a_rows` | 6, 3, 0, `24^3` | 1.021 / 2.00 | 1.012 / 2.00 |
+| default | ComplexF32 | `both` | 12, 6, 0, `8^3` | 1.043 / 2.10 | 1.024 / 1.78 |
+| default | ComplexF64 | `a_columns` | 16, 3, 6, 0 | 1.029 / 2.38 | 1.003 / 1.48 |
+| default | ComplexF64 | `a_rows` | 8, 2, 0, `12^3` | 1.017 / 2.24 | 1.006 / 1.46 |
+| AVX-512 | Float32 | `a_columns` | 0, 0, 0, `128^3` | 1.109 / 2.10 | 1.006 / 2.10 |
+| AVX-512 | Float32 | `a_rows` | 8, 0, 0, `16^3` | 1.051 / 4.44 | 1.011 / 2.51 |
+| AVX-512 | Float32 | `both` | 0, 48, 0, 0 | 1.136 / 5.26 | 1.051 / 3.75 |
+| AVX-512 | Float64 | `a_columns` | 128, 0, 0, `96^3` | 1.044 / 1.71 | 1.006 / 1.71 |
+| AVX-512 | Float64 | `a_rows` | 12, 2, 0, `12^3` | 1.028 / 2.74 | 1.006 / 1.85 |
+| AVX-512 | ComplexF32 | `both` | 0, 32, 0, 0 | 1.076 / 2.76 | 1.031 / 2.18 |
+| AVX-512 | ComplexF64 | `a_columns` | 48, 0, 0, `64^3` | 1.007 / 2.50 | 1.004 / 1.49 |
+| AVX-512 | ComplexF64 | `a_rows` | 12, 16, 0, 0 | 1.016 / 2.19 | 1.012 / 1.87 |
+
+Kept: the default Float32 `a_columns`, the default Float64 and ComplexF64
+`both`, the AVX-512 ComplexF32 `a_columns` and `a_rows`, and the AVX-512
+Float64 and ComplexF64 `both`, where one fold or both lost on the set that
+they did not see. The AVX2 and NEON profiles take the thresholds of the
+default; they were not measured.
+
+With `A` by columns, packing pays from fewer rows than 64 for the default
+tiles and only from much more work for the tuned real tiles. With `A` by
+rows, packing pays from 6 to 12 rows. No single threshold fits `a_rows`
+and `both` well: the mean stays at 1.006 to 1.051 after the search. The
+unpacked driver computes single columns for fewer columns than its tile and,
+with both transposed, stores `transpose(C)` one element at a time, which
+dominates for a small inner dimension; packing pays there, and loses for few
+columns with a large inner dimension, which it copies into long panels.

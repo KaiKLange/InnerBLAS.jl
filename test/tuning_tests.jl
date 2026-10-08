@@ -14,7 +14,8 @@
         @test p.unpacked === IB.Unpacked{W,R,NR,KU}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
-        @test p.bysize === IB.BySize(p.unpacked, p.packed, IB.pack_thresholds(p.packed)...)
+        g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
+        @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both)
         # trsm!: the left tile of the register file with the packed algorithm
         # of the profile on the left, and the profile's BySize on the right.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
@@ -22,12 +23,11 @@
         @test p.trsm isa IB.Sided
         @test p.trsm.left.unpacked === IB.Unpacked{lb ÷ sizeof(real(T)),lR,lNR,lKU}()
         @test p.trsm.left.packed === p.packed
-        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
+        th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
         @test (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
-        @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) ==
-              values(IB.pack_thresholds(p.packed))
+        @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) == values(g)
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
@@ -104,7 +104,9 @@ end
                      if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
                                                IB.GEMM_TILES[f].real))
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
-        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS[file], T)
+        g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
+        @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both) == values(g)
+        th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
     end

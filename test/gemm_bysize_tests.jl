@@ -74,12 +74,14 @@ end
     @test IB.packs(alg, T, T, 8, 32, 2) && IB.packs(alg, C, C, 8, 32, 2)
     @test !IB.packs(alg, T, C, 32, 8, 512) && !IB.packs(alg, C, T, 7, 512, 512)
     @test !IB.packs(alg, T, T, 512, 512, 1)
-    # The defaults: the columns of `both` are the rows of a micro-panel.
+    # The defaults: the thresholds of the type in GEMM_THRESHOLDS, the same for
+    # every register file without measured thresholds.
     for T in (Float64, Float32, ComplexF64, ComplexF32)
         d = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
-        W, R = typeof(d.packed).parameters
-        @test d.both.cols == R * W
-        @test (d.a_columns, d.a_rows, d.both) == values(IB.pack_thresholds(d.packed))
+        g = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
+        @test (d.a_columns, d.a_rows, d.both) == values(g)
+        @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.neon === IB.GEMM_THRESHOLDS.default
+        @test keys(IB.GEMM_THRESHOLDS) ⊇ keys(IB.GEMM_TILES)
     end
     # The workspace covers the products that pack with some pair of flags.
     @test IB.gemm_workspace_size(Float64, 16, 512, 512, alg) ==

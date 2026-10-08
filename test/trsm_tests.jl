@@ -360,7 +360,7 @@ end
         l = d.left
         @test (l.unpacked, l.packed, l.a_columns, l.a_rows, l.both) ==
               (g.unpacked, g.packed, g.a_columns, g.a_rows, g.both)
-        th = IB.trsm_thresholds(IB.TRSM_THRESHOLDS.default, T)
+        th = IB.type_entry(IB.TRSM_THRESHOLDS.default, T)
         @test (d.left.trsm, d.left.trsm_transposed) === th.left
         @test (d.right.trsm, d.right.trsm_transposed) === th.right
         @test Tuple(typeof(d.right.unpacked).parameters)[2:3] == (2, 3)

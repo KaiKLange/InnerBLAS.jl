@@ -32,18 +32,17 @@ values of `T` (`check_result_type`). `alg` defaults to
 one BLAS element type, [`BySize`](@ref) with the budget tile, one vector of 64
 bytes by 6 columns for a real type and, for a complex type, vectors of 32
 bytes of real and of imaginary parts by 6 columns (`narrow_width`), `kc =
-PROFILE_KC = 256`, and the thresholds `min_rows = 64`, `min_dim = 16` and
-`min_work = 64^3`; [`Reference`](@ref) otherwise.
+PROFILE_KC = 256`, and the thresholds of `:default` in
+[`GEMM_THRESHOLDS`](@ref); [`Reference`](@ref) otherwise.
 
 The default packs the large products of a call with a workspace `ws`, a
 `Vector{UInt8}` or a range view of one with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
-requires before anything is written, by thresholds that depend on the flags
-([`pack_thresholds`](@ref InnerBLAS.pack_thresholds)): with `op(A) = A`, at
-least 64 rows and 16 columns of `C`, `k >= 16` and `64^3` multiply-adds;
-with `op(A)` transposed and `op(B) = B`, 16 rows, 4 columns and `k >= 8`;
-with both transposed, 32 columns of `C` and as many rows as a micro-panel of
-the packed tile. Without a workspace it computes unpacked, with the
+requires before anything is written, by thresholds that depend on the type
+and the flags: in Float64, with `op(A) = A`, from 12 rows of `C` and `64^3`
+multiply-adds; with `op(A)` transposed and `op(B) = B`, from 6 rows, 2
+columns and `16^3` multiply-adds; with both transposed, from 32 columns of
+`C`, 8 rows and `k >= 1`. Without a workspace it computes unpacked, with the
 same bits: the bits of the reference kernel applied to blocks of 256 steps of
 the inner dimension, the reference kernel itself for `k <= 256`.
 

@@ -9,17 +9,13 @@
 # bits, and a call gives the same bits with and without a workspace.
 #
 # The thresholds follow the form of the unpacked driver that the packed driver
-# replaces (`pack_thresholds`). Packing copies each element of op(B) once for
+# replaces (`GEMM_THRESHOLDS`). Packing copies each element of op(B) once for
 # all the rows of the tiles, so it needs enough of them; how many depends on
 # what the unpacked driver does with A. With A by columns it reads A as
-# vectors and is fast, and packing paid from 64 rows, 16 columns and `64^3`
-# multiply-adds; with A by rows it reads A one element at a time, and packing
-# paid from 16 rows; with both operands transposed it paid from 32 rows once
-# the columns filled a micro-panel. On a Xeon W-2145 with the default tiles
-# (`doc/measurements/gemm_thresholds_skylake-avx512_20261005`), the defaults
-# took 1.00 to 1.02 times the time of the faster driver at the mean of the
-# measured shapes, against up to 1.30 with the thresholds of A by columns for
-# every form.
+# vectors and is fast, and packing pays only with enough rows and work; with
+# A by rows it reads A one element at a time, and packing pays early; with
+# both operands transposed it stores transpose(C) into the rows of C one
+# element at a time, and packing pays once the columns fill micro-panels.
 
 # Whether a product with `rows` rows along the tiles, `cols` columns across
 # them and inner dimension `k` reaches the threshold `t`.

@@ -1523,18 +1523,23 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   change only the speed, and a call without a workspace keeps working at
   every size. The default has the budget tiles, `kc = 256`, `mc` for a
   packed block of `op(A)` of about 384 KiB, `nc = 2048`, and the thresholds
-  of `pack_thresholds`, the same on every machine: 64 rows, 16 columns,
-  `k = 16` and `64^3` multiply-adds with `A` by columns; 16 rows, 4 columns
-  and `k = 8` with `A` by rows; 32 rows and as many columns as the rows of a
-  packed micro-panel, for every `k`, with both transposed. For `k > 256` the
-  default therefore gives the bits of the reference kernel on blocks of 256
-  steps, not those of the reference kernel. The thresholds were measured on
-  a Xeon W-2145 with the budget tiles
-  (`doc/measurements/gemm_bysize_skylake-avx512_20261004`,
-  `doc/measurements/gemm_thresholds_skylake-avx512_20261005`): the packed
-  driver needs enough rows, since it copies each element of `op(B)` once for
-  all of them, and how many depends on how fast the unpacked driver reads
-  `A`.
+  of `GEMM_THRESHOLDS`, the same on every machine, which depend on the type
+  and the form; in Float64, from 12 rows and `64^3` multiply-adds with `A` by
+  columns, from 6 rows, 2 columns and `16^3` multiply-adds with `A` by rows,
+  and from 32 rows and 8 columns of `Cᵀ` with both transposed. The profiles
+  of section 3.10 take the thresholds of their register file. For `k > 256`
+  the default therefore gives the bits of the reference kernel on blocks of
+  256 steps, not those of the reference kernel. The thresholds were measured
+  on a Xeon W-2145 with random shapes of 1 to 768 rows, columns and inner
+  dimension and with every size of one dimension from 1 to 160 and 480 to
+  560 (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`): the
+  packed driver needs enough rows, since it copies each element of `op(B)`
+  once for all of them, and how many depends on how fast the unpacked driver
+  reads `A`. On those shapes the default took 1.003 to 1.042 times the time
+  of the faster driver on average, and no single threshold per form fits
+  them better, because the unpacked driver computes single columns for fewer
+  columns than its tile and the packed one copies long panels for few
+  columns.
 - Measured with concurrent callers on a Xeon W-2145, whose L2 is private to
   each core (`doc/measurements/gemm_callers_skylake-avx512_20261005`): with
   1, 2, 4 and 8 callers, the default block sizes ran at 0.94 to 1.00 of the

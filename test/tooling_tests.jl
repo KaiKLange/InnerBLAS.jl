@@ -124,7 +124,7 @@ end
                                  !(n in (:default_algorithm, :rounding_depth,
                                          :underflow_weight, :gemv_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
-                                         :measure_gemm_profile, :pack_thresholds,
+                                         :measure_gemm_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,
                                          :tuned_profile)),
                             names(InnerBLAS))
