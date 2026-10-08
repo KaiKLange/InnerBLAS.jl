@@ -1832,7 +1832,12 @@ of the unknowns of the tile:
   one column solves by lanes: the lane of row `g` is divided, stored,
   broadcast, and subtracted from the later lanes with column `g` of the
   diagonal block under a mask. Row blocks run in the order of the
-  substitution, column groups independently.
+  substitution, column groups independently: groups of `NR` columns, then
+  one group of the columns left by the tile of their width. On the Xeon the
+  column counts that groups of `NR ÷ 2, ..., 1` columns had split took 0.27
+  to 0.98 of their time with it, 0.68 on average
+  (`doc/measurements/trsm_columns_skylake-avx512_20261009`); the tiles of
+  every width below `NR` grew the package image from 110.4 MB to 124.2 MB.
 - side 'R': a tile of rows of `B` subtracts the terms of all solved columns,
   with the solved columns of `X` as the vector operand, and then solves its
   columns in order, each by one vector division per vector; a complex
@@ -2101,7 +2106,9 @@ measurements or an implementation before they can be resolved.
   `doc/measurements/gemm_narrow_skylake-avx512_20261008`, and of `syrk!` and
   `herk!` below `max(W, NR)`, which take such tiles since
   `doc/measurements/syrk_small_skylake-avx512_20261008`, the
-  widths 6, 3 and 1 of the left `trsm!`, tiles of fewer vectors after those
+  widths 6, 3 and 1 of the left `trsm!`, which takes one group of the
+  columns left since `doc/measurements/trsm_columns_skylake-avx512_20261009`,
+  tiles of fewer vectors after those
   of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
   of `gemv!` with `'N'`, which takes them in one pass since
   `doc/measurements/gemv_rows_skylake-avx512_20261008`, and of `op(A)*B`

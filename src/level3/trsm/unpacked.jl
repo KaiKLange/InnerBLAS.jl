@@ -7,8 +7,8 @@
 # substitution, so every element receives the operations of the reference
 # kernel and the results are its bits for every tile.
 #
-# Side 'L': groups of `NR` columns of `B`, then groups of halving width
-# (`halving_groups`); in each, the blocks of `R W` rows in the order of the
+# Side 'L': groups of `NR` columns of `B`, then one group of the columns left
+# (`column_groups`); in each, the blocks of `R W` rows in the order of the
 # substitution, the last one with fewer rows by masks. A tile reads the
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
@@ -49,28 +49,43 @@ end
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                     unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
                     m::Int, n::Int) where {W,R,NR,KU,T}
-    halving_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
+    column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
         trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j)
     end
     return nothing
 end
 
 # Calls `f(tile, j)` for the groups of the columns j0, ..., n, with the tile
-# of their width: groups of NR columns while they fit, then of NR ÷ 2,
-# NR ÷ 4, ..., 1 columns, each while they fit. A tile of one column has one
-# accumulator per vector, whose steps wait for the latency of the previous
-# one: with the left tiles of one vector, on a Xeon W-2145 a column took
-# about 4.7 times as long alone as in a tile of 16 columns.
-@inline function halving_groups(f::F, tile::RegisterTile{W,R,NR,KU}, j0::Int,
-                                n::Int) where {F,W,R,NR,KU}
+# of their width: groups of NR columns while they fit, then one group of the
+# columns left. A tile of one column has one accumulator per vector, whose
+# steps wait for the latency of the previous one: with the left tiles of one
+# vector, on a Xeon W-2145 a column took about 4.7 times as long alone as in
+# a tile of 16 columns. Groups of NR ÷ 2, NR ÷ 4, ..., 1 columns left single
+# columns: 5 columns took 1.9 to 2.3 times as long as 6 with NR = 6
+# (`doc/measurements/sizes_skylake-avx512_20261008`).
+@inline function column_groups(f::F, tile::RegisterTile{W,R,NR,KU}, j0::Int,
+                               n::Int) where {F,W,R,NR,KU}
     j = j0
     while j + NR - 1 <= n
         f(tile, j)
         j += NR
     end
-    NR > 1 && halving_groups(f, RegisterTile{W,R,NR ÷ 2,KU}(), j, n)
+    NR > 1 && j <= n && last_group(f, RegisterTile{W,R,NR - 1,KU}(), j, n)
     return nothing
 end
+# The group of the columns j, ..., n, fewer than w + 1, by the tile of their
+# width.
+@inline function last_group(f::F, tile::RegisterTile{W,R,w,KU}, j::Int,
+                            n::Int) where {F,W,R,w,KU}
+    if n - j + 1 == w
+        f(tile, j)
+    else
+        last_group(f, RegisterTile{W,R,w - 1,KU}(), j, n)
+    end
+    return nothing
+end
+@inline last_group(f::F, tile::RegisterTile{W,R,1,KU}, j::Int, n::Int) where {F,W,R,KU} =
+    f(tile, j)
 
 # The blocks of rows of the columns j0, ... of the tile, in the order of the
 # substitution: block i0, ..., i1 subtracts the k rows solved before it, the
