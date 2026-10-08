@@ -1407,10 +1407,15 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   columns that store only them (`gemm_tile_lanes!`): with `n >= nr` they end
   at column `n` and read columns of the group before, and in a packed
   micro-panel they read its zero columns; with `n < nr` unpacked, tiles of
-  one column. A tile of one column has one accumulator per vector, whose
+  `n` columns, whose rows after the whole vectors take tiles of one column
+  for `A` by rows. A tile of one column has one accumulator per vector, whose
   steps wait for each other: on the Xeon W-2145 the tiles of `nr` columns
   took 0.73 to 0.95 of the time of single columns on products with columns
-  left, such as 16 × 16 × 16 and 1000 × 100 × 100. With the budget tile this compiles 2 row variants with `nr` columns and
+  left, such as 16 × 16 × 16 and 1000 × 100 × 100, and tiles of 2 to 5
+  columns took 0.25 to 0.81 of the time of single columns, which read all
+  of `A` again for each column
+  (`doc/measurements/gemm_narrow_skylake-avx512_20261008`); they grew the
+  package image from 91.4 MB to 106.0 MB. With the budget tile this compiles 2 row variants with `nr` columns and
   with one per element type and layout, and for `A` by rows `log2 W + 1`:
   4 tiles per layout of every type, 8 for Float64 and 10 for Float32 with
   `A` by rows. Against tiles of halving width for every layout, the masked
@@ -1544,9 +1549,11 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   once for all of them, and how many depends on how fast the unpacked driver
   reads `A`. On those shapes the default took 1.003 to 1.042 times the time
   of the faster driver on average, and no single threshold per form fits
-  them better, because the unpacked driver computes single columns for fewer
+  them better, because the unpacked driver computed single columns for fewer
   columns than its tile and the packed one copies long panels for few
-  columns.
+  columns. The unpacked driver takes tiles of that many columns since
+  `doc/measurements/gemm_narrow_skylake-avx512_20261008`, which moves the
+  thresholds.
 - Measured with concurrent callers on a Xeon W-2145, whose L2 is private to
   each core (`doc/measurements/gemm_callers_skylake-avx512_20261005`): with
   1, 2, 4 and 8 callers, the default block sizes ran at 0.94 to 1.00 of the
@@ -2080,7 +2087,9 @@ measurements or an implementation before they can be resolved.
   dimension from 1 to 160 and from 480 to 560 of the level 2 and level 3
   kernels. The paths for the rows and columns left after the tiles and
   vectors took up to 4.2 times as long as a size one larger: single columns
-  of `gemm!` below `NR` and of `syrk!` and `herk!` below `max(W, NR)`, the
+  of `gemm!` below `NR`, which takes tiles of that many columns since
+  `doc/measurements/gemm_narrow_skylake-avx512_20261008`, and of `syrk!` and
+  `herk!` below `max(W, NR)`, the
   widths 6, 3 and 1 of the left `trsm!`, tiles of fewer vectors after those
   of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
   of `gemv!` with `'N'`, which takes them in one pass since

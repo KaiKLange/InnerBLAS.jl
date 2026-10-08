@@ -10,17 +10,21 @@
 # the blocks of `kc` steps of its packed driver (`gemm_unpacked_blocks!`), so
 # that both give the same bits.
 #
-# Traversal: groups of `NR` columns of `C`, then single columns. In a group,
-# tiles of `R` vectors of `W` rows while they fit, then tiles of `R ÷ 2, R ÷ 4,
-# ..., 1` vectors as many as fit, then the remaining rows: one masked tile of
-# one vector for `A` by columns, single vectors of halving width down to one
-# row for `A` by rows (`gemm_rows!`). For each tile of `RW × NR`, the bottom
-# edge adds about `log2 R + 1` tiles, `log2 W + log2 R` with `A` by rows,
-# and the right edge one tile with one column: for the default tile, `R = 1`,
-# 2 tiles, each with `NR` columns and with one, are compiled per layout and
-# form of the products, and with `A` by rows 4 for Float64, 5 for Float32,
-# 3 for ComplexF64 and 4 for ComplexF32. The nine pairs of flags of a complex
-# type give nine forms and layouts.
+# Traversal: groups of `NR` columns of `C`, then the columns left by a tile of
+# `NR` columns over the group before them, or, for `n < NR`, tiles of `n`
+# columns (`gemm_narrow!`). In a group, tiles of `R` vectors of `W` rows
+# while they fit, then tiles of `R ÷ 2, R ÷ 4, ..., 1` vectors as many as
+# fit, then the remaining rows: one masked tile of one vector for `A` by
+# columns, single vectors of halving width down to one row for `A` by rows
+# (`gemm_rows!`). For each tile of `RW × NR`, the bottom edge adds about
+# `log2 R + 1` tiles, `log2 W + log2 R` with `A` by rows: for the default
+# tile, `R = 1`, 2 tiles are compiled per layout, form of the products and
+# number of columns from 1 to `NR`, and with `A` by rows 4 for Float64, 5
+# for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
+# one, and 1 with 2 to `NR - 1` columns, whose rows after the whole vectors
+# take the tiles of one column. The nine pairs of flags of a complex type
+# give nine forms and layouts. The tiles of 2 to `NR - 1` columns grew the
+# package image from 91.4 MB to 106.0 MB.
 #
 # The four flag pairs of a real type, all with unit-stride columns:
 # - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
@@ -156,10 +160,8 @@ end
 # `padded`, which states that NR columns of `b` can be read from every
 # group, by tiles of NR columns that store only those columns
 # (`gemm_rows_last!`): ending at column n, over columns of the group before
-# them, or reading the zeros of a padded micro-panel. Otherwise one column at
-# a time: a tile of one column has one accumulator per vector, and each step
-# waits for the latency of the previous one, so on a Xeon W-2145 it took as
-# long as a tile of six columns, and a product of 16 × 16 × 16 twice as long.
+# them, or reading the zeros of a padded micro-panel. Otherwise, for
+# `n < NR`, by tiles of n columns (`gemm_narrow!`).
 @inline function gemm_unpacked!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
                                 a, b, β, c, m::Int, n::Int,
                                 padded::Bool=false) where {W,R,NR,KU}
@@ -172,11 +174,40 @@ end
         g = padded ? j : n - NR + 1
         gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, g, j,
                         n)
+    elseif j <= n
+        gemm_narrow!(Val(W), Val(R), Val(NR - 1), Val(KU), form, k, α, a, b, β, c, m, n)
+    end
+    return nothing
+end
+
+# All rows of the n < NR columns of a product, by the tiles of n columns of
+# `gemm_rows!`, for n = 1, ..., w. Column by column instead, each column read
+# all of `a` again, and each step of a tile of one column waits for the
+# latency of the previous one: on a Xeon W-2145, 5 columns took 1.5 to 4.2
+# times as long as 6 (`doc/measurements/sizes_skylake-avx512_20261008`).
+@inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α, a,
+                              b, β, c, m::Int, n::Int) where {W,R,w,KU}
+    if n == w || w == 1
+        i = gemm_row_vectors!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, 1,
+                              1)
+        i <= m && gemm_narrow_edge!(Val(W), Val(w), Val(KU), form, k, α, a, b, β, c, m, i)
     else
-        while j <= n
-            gemm_rows!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, j)
-            j += 1
-        end
+        gemm_narrow!(Val(W), Val(R), Val(w - 1), Val(KU), form, k, α, a, b, β, c, m, n)
+    end
+    return nothing
+end
+
+# The rows i, ..., m of the w columns of a narrow product after its tiles of
+# whole vectors: by the masked tile of w columns for `A` by columns, and for
+# `A` by rows by the edges of one column, which need no tiles of w columns
+# for each width of their vectors.
+@inline gemm_narrow_edge!(::Val{W}, ::Val{w}, ::Val{KU}, form, k::Int, α, a, b, β, c,
+                          m::Int, i::Int) where {W,w,KU} =
+    gemm_row_edge!(Val(W), Val(w), Val(KU), form, k, α, a, b, β, c, m, i, 1)
+@inline function gemm_narrow_edge!(::Val{W}, ::Val{w}, ::Val{KU}, form, k::Int, α,
+                                   a::RowPanel, b, β, c, m::Int, i::Int) where {W,w,KU}
+    for j in 1:w
+        gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
     end
     return nothing
 end
