@@ -1167,7 +1167,14 @@ proposed.
 1. `gemv!` without transpose (`y = α*A*x + β*y`) uses the axpy form over the
    columns. The `Vectorized{W,U}` kernel keeps `U`
    vectors of `W` partial sums in registers and sweeps all columns per block, which
-   is the evaluation of the reference kernel for every element; a matrix of
+   is the evaluation of the reference kernel for every element. On a
+   unit-stride matrix, rows left after the blocks that blocks of fewer
+   vectors and vectors of halving width would take in more than one pass,
+   other than whole vectors, take one pass: the whole vectors and a masked
+   vector for the rows after them: on a Xeon W-2145, 7 rows of Float32 and
+   Float64 with 16 and 96 columns took 0.44 to 0.74 of the time of the passes
+   and 63 rows 0.25 to 0.69
+   (`doc/measurements/gemv_rows_skylake-avx512_20261008`); a matrix of
    `GEMV_COLUMNS_BYTES` (1 MiB) and more with `GEMV_COLUMNS_MIN` (32)
    columns and more streams groups of `U` columns over
    the accumulators instead, which reads memory at the bandwidth of the
@@ -2076,7 +2083,9 @@ measurements or an implementation before they can be resolved.
   of `gemm!` below `NR` and of `syrk!` and `herk!` below `max(W, NR)`, the
   widths 6, 3 and 1 of the left `trsm!`, tiles of fewer vectors after those
   of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
-  of `gemv!` with `'N'` and of `op(A)*B` with `op(A)` transposed. Columns
+  of `gemv!` with `'N'`, which takes them in one pass since
+  `doc/measurements/gemv_rows_skylake-avx512_20261008`, and of `op(A)*B`
+  with `op(A)` transposed. Columns
   that do not start at multiples of 64 bytes took up to 1.4 times as long in
   the unpacked right `trsm!` and up to 2.1 times in `gemv!`, and the packed
   right `trsm!` does not depend on them; the `BySize` of the right `trsm!`

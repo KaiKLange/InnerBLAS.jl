@@ -11,9 +11,11 @@
 # or with `-0.0` in place of `β*y` when `β == 0`. This is the evaluation of
 # the reference kernel for every element, so the results equal the reference
 # kernel's bit for bit for every `W`, `U` and layout, except for the sign and
-# payload of NaN results (`Vectorized`). The rows after the last block take
-# blocks of `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of each as fit, and
-# then vectors of halving width, each a pass over all columns. A complex
+# payload of NaN results (`Vectorized`). For unit stride, the rows after the
+# last block take one more pass over all columns, with the whole vectors left
+# and a masked vector of the rows after them. Other layouts take blocks of
+# `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of each as fit, and then vectors of
+# halving width, each a pass over all columns. A complex
 # type keeps a vector of real and a vector of imaginary parts per row vector
 # (`split_fma`, the operations of `fma_dot` lane by lane) and loads `x[j]`
 # as two broadcasts.

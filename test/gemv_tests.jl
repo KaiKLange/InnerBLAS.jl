@@ -219,7 +219,7 @@ end
     # 'N' gives the reference kernel's bits for every size, and 'T' and 'C'
     # give for each y[j] the Vectorized{W,1} dot of column j and x, then the
     # store of the reference kernel; the sizes cover the blocks of U
-    # vectors, the blocks after them, the vectors of halving width, the
+    # vectors, the whole and masked vectors of the pass after them, the
     # groups of U columns and the single columns.
     # Besides the default, unroll counts that are not powers of two, whose
     # remainder blocks repeat: with U = 3 a block of one vector runs twice.

@@ -1,77 +1,118 @@
 # The 'N' form of the Vectorized `gemv!` in register blocks.
 
 # The 'N' form: blocks of U vectors of W rows, then blocks of U ÷ 2, U ÷ 4,
-# ..., 1 vectors, then vectors of halving width.
+# ..., 1 vectors, then vectors of halving width, each a pass over all
+# columns. For unit stride, rows left that these would take in more than one
+# pass, other than whole vectors, take one pass instead: the whole vectors
+# and a masked vector for the rows after them (`gemv_n_rest_call!`).
 @inline function gemv_n!(::Val{W}, ::Val{U}, lay::Layout, α::Number, A, x, β::Number, y,
                          m::Int, n::Int) where {W,U}
-    # A nearly full tail otherwise needs two or more passes over the columns.
-    # Short tails cost less with the narrower vectors below.
-    if lay isa UnitStride && W >= 8 && 2W - 2 <= m < 2W
-        gemv_n_partial_pair!(Val(W), α, A, x, β, y, m - W, n)
-        return nothing
-    end
     i = 1
     while i + U * W - 1 <= m
         gemv_n_block!(Val(W), Val(U), lay, α, A, x, β, y, i, n)
         i += U * W
     end
-    i = gemv_n_vectors!(Val(W), Val(U ÷ 2), lay, α, A, x, β, y, i, m, n)
-    gemv_n_rows!(Val(W ÷ 2), lay, α, A, x, β, y, i, m, n)
+    rows = m - i + 1
+    if lay isa UnitStride && rows % W != 0 && (rows > W || !ispow2(rows))
+        gemv_n_rest_call!(Val(W), Val(U - 1), α, A, x, β, y, i, m, n)
+    else
+        i = gemv_n_vectors!(Val(W), Val(U ÷ 2), lay, α, A, x, β, y, i, m, n)
+        gemv_n_rows!(Val(W ÷ 2), lay, α, A, x, β, y, i, m, n)
+    end
     return nothing
 end
 
-# A full vector and a partial vector share one pass over the columns. Masked
-# loads keep the final column in bounds, and only valid output lanes are stored.
-# The real form is inlined: as a call, it changes the register allocation of
-# the kernel, and with AVX-512 code for znver4 and znver5 the main loop of the
-# Float64 blocks then reloads the column stride from the stack. The complex
-# form is a call: inlined, its loop has 3 stack accesses with AVX2 code.
-@inline function gemv_n_partial_pair!(::Val{W}, α::Real, A,
-                                      x::VecLike{<:Real}, β::Real, y,
-                                      tail::Int, n::Int) where {W}
+# The rows i, ..., m, fewer than (R + 1) W and not a multiple of W, in one
+# pass over the columns: whole vectors and a masked one for the rows after
+# them. With vectors of halving width, each a pass, 7 rows of Float64 took
+# 2.2 to 2.8 times as long as 8 on a Xeon W-2145
+# (`doc/measurements/sizes_skylake-avx512_20261008`). Not inlined: a call
+# site per number of vectors changed the register allocation of the loops of
+# the kernel. The call costs about 5 ns, so rows that the narrower vectors
+# take in one pass do not take it.
+@noinline function gemv_n_rest_call!(::Val{W}, ::Val{R}, α::Number, A, x, β::Number, y,
+                                     i::Int, m::Int, n::Int) where {W,R}
+    vectors, tail = divrem(m - i + 1, W)
+    gemv_n_rest!(Val(W), Val(R), α, A, x, β, y, i, n, vectors, tail)
+    return nothing
+end
+# `vectors` whole vectors, at most R, and a masked one of `tail` rows.
+@inline function gemv_n_rest!(::Val{W}, ::Val{R}, α::Number, A, x, β::Number, y, i::Int,
+                              n::Int, vectors::Int, tail::Int) where {W,R}
+    if vectors == R
+        gemv_n_partial!(Val(W), Val(R), α, A, x, β, y, i, n, tail)
+    else
+        gemv_n_rest!(Val(W), Val(R - 1), α, A, x, β, y, i, n, vectors, tail)
+    end
+    return nothing
+end
+# Without whole vectors, a vector of the least width of W, W ÷ 2, ..., 1 that
+# holds the rows, masked unless they fill it: on a Xeon W-2145, a masked
+# vector of 64 bytes for 1, 2 or 4 rows of Float64 took 1.1 times as long as
+# a vector of their width.
+@inline function gemv_n_rest!(::Val{W}, ::Val{0}, α::Number, A, x, β::Number, y, i::Int,
+                              n::Int, vectors::Int, tail::Int) where {W}
+    if tail == W
+        gemv_n_block!(Val(W), Val(1), UnitStride(), α, A, x, β, y, i, n)
+    elseif W > 1 && 2tail <= W
+        gemv_n_rest!(Val(W ÷ 2), Val(0), α, A, x, β, y, i, n, 0, tail)
+    else
+        gemv_n_partial!(Val(W), Val(0), α, A, x, β, y, i, n, tail)
+    end
+    return nothing
+end
+
+# Rows i, ..., i + R W + tail - 1 of y, all n columns: R whole vectors and a
+# vector of `tail` rows, 0 < tail < W. Masked loads and stores keep to the
+# rows of the call. Unit stride only.
+@inline function gemv_n_partial!(::Val{W}, ::Val{R}, α::Real, A, x::VecLike{<:Real},
+                                 β::Real, y, i::Int, n::Int, tail::Int) where {W,R}
     T = eltype(A)
     V = Vec{W,T}
-    first = last = zero(V)
-    @inbounds for j in 1:n
+    accs = ntuple(_ -> zero(V), Val(R))
+    last = zero(V)
+    k = i + R * W
+    @inbounds @nounroll for j in 1:n
         xj = V(x[j])
-        first = fma(aget(UnitStride(), V, A, 1, j), xj, first)
-        last = fma(aget_partial(Val(W), A, W + 1, j, tail), xj, last)
+        accs = gemv_n_step(accs, UnitStride(), A, xj, i, j)
+        last = fma(aget_partial(Val(W), A, k, j, tail), xj, last)
     end
-    store_block!(UnitStride(), Val(W), α, β, y, 1, first)
-    previous = iszero(β) ? V(-zero(T)) : V(β) * rget_partial(UnitStride(), Val(W), y,
-                                                              W + 1, tail)
-    result = fma(V(α), last, previous)
-    @inbounds for k in 1:tail
-        y[W + k] = result[k]
+    for r in 1:R
+        store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, accs[r])
     end
+    previous = iszero(β) ? V(-zero(T)) : V(β) * rget_partial(UnitStride(), Val(W), y, k,
+                                                              tail)
+    mask = Vec{W,Int}(ntuple(identity, Val(W))) <= tail
+    vstore(fma(V(α), last, previous), pointer(y, k), mask)
     return nothing
 end
-
-@noinline function gemv_n_partial_pair!(::Val{W}, α::Number, A,
-                                      x::VecLike{<:Complex}, β::Number, y,
-                                      tail::Int, n::Int) where {W}
-    R = real(eltype(A))
-    V = Vec{W,R}
-    fr = fi = lr = li = zero(V)
-    @inbounds for j in 1:n
+@inline function gemv_n_partial!(::Val{W}, ::Val{R}, α::Number, A,
+                                 x::VecLike{<:Complex}, β::Number, y, i::Int, n::Int,
+                                 tail::Int) where {W,R}
+    Rt = real(eltype(A))
+    V = Vec{W,Rt}
+    res = ntuple(_ -> zero(V), Val(R))
+    ims = ntuple(_ -> zero(V), Val(R))
+    lr = li = zero(V)
+    k = i + R * W
+    @inbounds @nounroll for j in 1:n
         xj = x[j]
         xr, xi = V(real(xj)), V(imag(xj))
-        ar, ai = asget(UnitStride(), V, A, 1, j)
-        fr, fi = split_fma(Val(false), fr, fi, ar, ai, xr, xi)
-        ar, ai = asget_partial(Val(W), A, W + 1, j, tail)
+        res, ims = gemv_n_step(res, ims, UnitStride(), A, xr, xi, i, j)
+        ar, ai = asget_partial(Val(W), A, k, j, tail)
         lr, li = split_fma(Val(false), lr, li, ar, ai, xr, xi)
     end
-    store_block!(UnitStride(), Val(W), α, β, y, 1, fr, fi)
+    for r in 1:R
+        store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, res[r], ims[r])
+    end
     if iszero(β)
-        tr = ti = V(-zero(R))
+        tr = ti = V(-zero(Rt))
     else
-        yr, yi = deinterleave(rget_partial(UnitStride(), Val(W), y, W + 1, tail))
+        yr, yi = deinterleave(rget_partial(UnitStride(), Val(W), y, k, tail))
         tr, ti = split_scale(β, yr, yi)
     end
-    rr, ri = split_axpy(α, lr, li, tr, ti)
-    @inbounds for k in 1:tail
-        y[W + k] = complex(rr[k], ri[k])
-    end
+    mask = Vec{2W,Int}(ntuple(identity, Val(2W))) <= 2tail
+    vstore(interleave(split_axpy(α, lr, li, tr, ti)...), Ptr{Rt}(pointer(y, k)), mask)
     return nothing
 end
 @inline gemv_n_vectors!(::Val{W}, ::Val{0}, ::Layout, α, A, x, β, y, i::Int, m::Int,
