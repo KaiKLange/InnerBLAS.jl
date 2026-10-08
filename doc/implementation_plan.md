@@ -2046,6 +2046,22 @@ measurements or an implementation before they can be resolved.
   other than `Vectorized{W,U}`, such as a complex `dot` on interleaved
   components, and the size thresholds of the kernels (`iamax_search_length`,
   `ALIGN_HEAD_BYTES`), which change only the speed.
+- **Sizes between the grid points.** On a Xeon W-2145,
+  `doc/measurements/sizes_skylake-avx512_20261008` times every size of one
+  dimension from 1 to 160 and from 480 to 560 of the level 2 and level 3
+  kernels. The paths for the rows and columns left after the tiles and
+  vectors took up to 4.2 times as long as a size one larger: single columns
+  of `gemm!` below `NR` and of `syrk!` and `herk!` below `max(W, NR)`, the
+  widths 6, 3 and 1 of the left `trsm!`, tiles of fewer vectors after those
+  of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
+  of `gemv!` with `'N'` and of `op(A)*B` with `op(A)` transposed. Columns
+  that do not start at multiples of 64 bytes took up to 1.4 times as long in
+  the unpacked right `trsm!` and up to 2.1 times in `gemv!`, and the packed
+  right `trsm!` does not depend on them. The thresholds of `BySize`, chosen
+  on grids of powers of two, chose the slower algorithm on up to 47% of the
+  sizes of a group, by up to 4.1 times; `syrk!` and `herk!` take those of
+  `gemm!`, and the left `trsm!` with a real `op(A)` transposed packs from an
+  order of 16 by a fixed rule. Each change needs a record on the same sizes.
 
 ## References
 
