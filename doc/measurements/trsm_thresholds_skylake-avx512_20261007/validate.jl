@@ -1,6 +1,7 @@
 # Checks the thresholds of `TRSM_THRESHOLDS` on shapes between those of
 # `sweep.jl`: for each BLAS type, the default algorithm and the profile of
-# `tuned_profile`, each side and flag of op(A), the times of the unpacked
+# AVX-512 (`gemm_profile(T, :avx512)`, the tiles that `tuned_profile` takes on
+# the Xeon W-2145), each side and flag of op(A), the times of the unpacked
 # and the packed algorithm, whether the thresholds of this commit pack the
 # shape, and whether those of commit 1c961a9 did: more than `256^3`
 # multiply-adds, and with AVX-512 profiles also an order of 192 with 256
@@ -32,7 +33,7 @@ end
 println("T\talg\tcase\tk\tother\tunpacked\tpacked\tpacks\tpacked_before")
 for T in (Float32, Float64, ComplexF32, ComplexF64), name in ("default", "tuned")
     s = name == "default" ? IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0)) :
-        IB.tuned_profile(T).trsm
+        IB.gemm_profile(T, :avx512).trsm
     tc = T <: Complex ? 'C' : 'T'
     cases = [('L', 'L', 'N'), ('L', 'U', 'N'), ('R', 'U', 'N'), ('R', 'L', tc)]
     T <: Complex && push!(cases, ('L', 'L', tc))
