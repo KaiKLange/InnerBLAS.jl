@@ -50,6 +50,8 @@ julia search.jl gemm_sample.tsv gemm_validate.tsv ../sizes_skylake-avx512_202610
 julia score.jl gemm_sample.tsv gemm_validate.tsv ../sizes_skylake-avx512_20261008/sweep_gemm.tsv
 ```
 
+and the same for `syrk`.
+
 ## gemm!
 
 The thresholds of 08d29ea were the same for every type and profile: 64
@@ -94,3 +96,34 @@ unpacked driver computes single columns for fewer columns than its tile and,
 with both transposed, stores `transpose(C)` one element at a time, which
 dominates for a small inner dimension; packing pays there, and loses for few
 columns with a large inner dimension, which it copies into long panels.
+
+## syrk! and herk!
+
+At 08d29ea, `syrk!` and `herk!` packed by the thresholds of the forms of
+`gemm!` that their products take: `a_columns` for `op(A) = A` and `a_rows`
+for `op(A)` transposed, with `n` rows and columns. They now have thresholds
+of their own, `rank_k` and `rank_k_transposed` of `BySize` and of
+`GEMM_THRESHOLDS`; where they did not change, they keep those of 08d29ea.
+Changed, with the mean and largest ratio over all three records:
+
+| algorithm | kernel | type | `op(A)` | threshold | before | after |
+|---|---|---|---|---|---|---|
+| default | syrk | Float32 | `A` | 64, 0, 128, 0 | 1.060 / 1.69 | 1.005 / 1.51 |
+| default | syrk | Float32 | transposed | 6, 0, 0, `12^3` | 1.022 / 2.47 | 1.003 / 1.42 |
+| default | herk | ComplexF32 | `A` | 24, 0, 8, 0 | 1.022 / 1.42 | 1.002 / 1.18 |
+| default | herk | ComplexF32 | transposed | 32, 0, 3, `32^3` | 1.013 / 1.72 | 1.003 / 1.22 |
+| default | herk | ComplexF64 | `A` | 24, 0, 6, 0 | 1.016 / 1.32 | 1.002 / 1.18 |
+| AVX-512 | syrk | Float32 | `A` | 0, 0, 0, `256^3` | 1.141 / 2.09 | 1.000 / 1.02 |
+| AVX-512 | syrk | Float32 | transposed | 8, 0, 4, `12^3` | 1.018 / 2.26 | 1.004 / 1.45 |
+| AVX-512 | syrk | Float64 | `A` | 0, 0, 0, `256^3` | 1.146 / 2.16 | 1.000 / 1.13 |
+| AVX-512 | syrk | Float64 | transposed | 48, 0, 4, `48^3` | 1.021 / 1.92 | 1.002 / 1.20 |
+| AVX-512 | herk | ComplexF32 | transposed | 32, 0, 0, `32^3` | 1.016 / 1.75 | 1.009 / 1.71 |
+| AVX-512 | herk | ComplexF64 | `A` | 128, 0, 8, 0 | 1.013 / 1.22 | 1.002 / 1.13 |
+| AVX-512 | herk | ComplexF64 | transposed | 48, 0, 6, 0 | 1.021 / 1.75 | 1.005 / 1.39 |
+
+Kept: the default Float64 `syrk!` with both flags, the default ComplexF64
+`herk!` with `op(A)` transposed and the AVX-512 ComplexF32 `herk!` with
+`op(A) = A`. With `op(A) = A` and the tuned real tiles, packing did not pay
+below `256^3` multiply-adds; with the thresholds of `gemm!`, which packed
+from 64 rows, it took up to 2.2 times as long as unpacked.
+

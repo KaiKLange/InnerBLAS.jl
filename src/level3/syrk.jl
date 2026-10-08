@@ -30,8 +30,9 @@ for arrays of one BLAS element type the [`BySize`](@ref) of `gemm!`, with the
 bits of `gemm!`'s default, those of the reference kernel on blocks of
 `kc = 256` steps of `k`; other types take [`Reference`](@ref). With a
 workspace `ws` of [`syrk_workspace_size`](@ref) bytes, `BySize` packs the
-products that `gemm!` packs with the same flags and sizes; without one it
-runs the unpacked driver. [`Unpacked`](@ref) takes the whole of `k`, with the
+products that reach its threshold for the flag of `op(A)` (`rank_k` and
+`rank_k_transposed`, from [`GEMM_THRESHOLDS`](@ref)); without one it runs the
+unpacked driver. [`Unpacked`](@ref) takes the whole of `k`, with the
 bits of the reference kernel, and [`Packed`](@ref) requires a workspace.
 
 The drivers are those of `gemm!` restricted to the triangle: the tiles of
@@ -79,11 +80,16 @@ end
 The number of bytes of workspace that `syrk!` and `herk!` with the algorithm
 `alg` need for `op(A)` of size `n × k` in the compute type `T`: that of
 `gemm!` for an `n × n` product with inner dimension `k`,
-[`gemm_workspace_size`](@ref)`(T, n, n, k, alg)`. `alg` defaults to the
-default algorithm for arrays of element type `T`.
+[`gemm_workspace_size`](@ref)`(T, n, n, k, alg)`, except that a
+[`BySize`](@ref) needs that of its packed algorithm for the products that
+reach its threshold `rank_k` or `rank_k_transposed`, and none for others.
+`alg` defaults to the default algorithm for arrays of element type `T`.
 """
-syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Algorithm=default_gemm(T)) where {T} =
-    gemm_workspace_size(T, n, n, k, alg)
+function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
+                             alg::Algorithm=default_gemm(T)) where {T}
+    bytes = gemm_workspace_size(T, n, n, k, alg isa BySize ? alg.packed : alg)
+    return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
+end
 
 # The transpose flag of a rank-k update: for a complex type `syrk!` takes
 # 'N' and 'T', `herk!` 'N' and 'C'; for a real type both take all three.

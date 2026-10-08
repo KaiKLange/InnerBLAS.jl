@@ -258,7 +258,7 @@ TrsmThreshold(size::PackThreshold) = TrsmThreshold(size, typemax(Int), TRSM_NO_P
 
 """
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
-           trsm_transposed]) <: Algorithm
+           trsm_transposed[, rank_k, rank_k_transposed]]) <: Algorithm
 
 The algorithm of `gemm!` that takes `packed` for large products and `unpacked`
 for the others. A call with a workspace of [`gemm_workspace_size`](@ref)
@@ -282,7 +282,15 @@ the presence of a workspace change only the speed; for `k <= packed.kc`
 they are the bits of `Reference` itself. `gemm_workspace_size` is the size
 of `packed`'s workspace for a product that takes it with some pair of flags,
 and 0 otherwise. The tiles and block sizes are those of `unpacked` and
-`packed`. `syrk!` and `herk!` accept it.
+`packed`.
+
+`syrk!` and `herk!` accept it. A call with a workspace of
+[`syrk_workspace_size`](@ref) bytes runs `packed` for an `n × n` product
+with inner dimension `k` that reaches the [`PackThreshold`](@ref) `rank_k`
+for `op(A) = A` or `rank_k_transposed` for `op(A)` transposed, with `n` rows
+and columns; every other call runs `unpacked`, with the same bits. Without
+them, they are `a_columns` and `a_rows`, the thresholds of the forms of
+`gemm!` that the products take.
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
@@ -301,11 +309,17 @@ struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     both::PackThreshold
     trsm::TrsmThreshold
     trsm_transposed::TrsmThreshold
+    rank_k::PackThreshold
+    rank_k_transposed::PackThreshold
 end
 BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
        both::PackThreshold) =
     BySize(unpacked, packed, a_columns, a_rows, both, TrsmThreshold(TRSM_PACK_THRESHOLD),
            TrsmThreshold(TRSM_PACK_THRESHOLD))
+BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::PackThreshold,
+       both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold) =
+    BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, a_columns,
+           a_rows)
 
 # The threshold of `trsm!` of a `BySize` built without one (`trsm_packs`): more
 # than `256^3` multiply-adds, where the copies of the diagonal blocks spare the

@@ -1693,9 +1693,12 @@ Contract: each element of the triangle has the bits of that element of
 `gemm!` with `B = A` and the flags `('N','T')`, `('T','N')`, `('N','C')` or
 `('C','N')`, and the same algorithm and workspace. The algorithms are those
 of `gemm!`: `Reference`, `Unpacked`, `Packed` and `BySize`, which packs with
-a workspace the products that `gemm!` packs with the same flags and sizes, so
-the default call has the bits of the default `gemm!` with or without a
-workspace. The test compares every element of the triangle with `gemm!`
+a workspace the products that reach its thresholds of `syrk!` for the flag
+of `op(A)` (`GEMM_THRESHOLDS`; measured on random shapes in
+`doc/measurements/bysize_thresholds_skylake-avx512_20261008`, where those
+of the forms of `gemm!` took up to 1.146 times the time of the faster
+algorithm on average), so the default call has the bits of the default
+`gemm!` with or without a workspace. The test compares every element of the triangle with `gemm!`
 bitwise, for every algorithm, triangle and flag, every `n` up to three tiles
 and `k` over several blocks, with small blocks and thresholds so that small
 sizes take every driver, and with the workspace filled with `0xff`.

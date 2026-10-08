@@ -5,6 +5,7 @@
 # time of the two, for each file and for all of them together.
 #
 # Usage: julia score.jl gemm_sample.tsv gemm_validate.tsv ../sizes_*/sweep_gemm.tsv
+# and the same for syrk.
 
 include("thresholds.jl")
 
@@ -25,7 +26,19 @@ const AFTER = Dict{NTuple{4,String},NTuple{4,Int}}(
     ("gemm", "Float64", "tuned", "a_rows") => (12, 2, 0, 12^3),
     ("gemm", "ComplexF32", "tuned", "both") => (0, 32, 0, 0),
     ("gemm", "ComplexF64", "tuned", "a_columns") => (48, 0, 0, 64^3),
-    ("gemm", "ComplexF64", "tuned", "a_rows") => (12, 16, 0, 0))
+    ("gemm", "ComplexF64", "tuned", "a_rows") => (12, 16, 0, 0),
+    ("syrk", "Float32", "default", "plain") => (64, 0, 128, 0),
+    ("syrk", "Float32", "default", "transposed") => (6, 0, 0, 12^3),
+    ("herk", "ComplexF32", "default", "plain") => (24, 0, 8, 0),
+    ("herk", "ComplexF32", "default", "transposed") => (32, 0, 3, 32^3),
+    ("herk", "ComplexF64", "default", "plain") => (24, 0, 6, 0),
+    ("syrk", "Float32", "tuned", "plain") => (0, 0, 0, 256^3),
+    ("syrk", "Float32", "tuned", "transposed") => (8, 0, 4, 12^3),
+    ("syrk", "Float64", "tuned", "plain") => (0, 0, 0, 256^3),
+    ("syrk", "Float64", "tuned", "transposed") => (48, 0, 4, 48^3),
+    ("herk", "ComplexF32", "tuned", "transposed") => (32, 0, 0, 32^3),
+    ("herk", "ComplexF64", "tuned", "plain") => (128, 0, 8, 0),
+    ("herk", "ComplexF64", "tuned", "transposed") => (48, 0, 6, 0))
 
 sets = load.(ARGS)
 println("group\t", join(basename.(ARGS), '\t'), "\tall")

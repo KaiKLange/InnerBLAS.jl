@@ -32,13 +32,13 @@ rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α
                A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int, ws) =
     rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k)
 
-# BySize: the packed driver with a workspace for the products that gemm!
-# packs with the same flags, the unpacked driver on the same blocks of kc
+# BySize: the packed driver with a workspace for the products that reach the
+# threshold of the flag of op(A), the unpacked driver on the same blocks of kc
 # steps otherwise, with the same bits.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                         α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
                         k::Int, ws)
-    if ws !== nothing && packs(alg, fa, second_flag(herm, fa), n, n, k)
+    if ws !== nothing && rank_k_packs(alg, fa, n, k)
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, α, A, β, C, n, k, ws)
     else
         rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, α, A, β,
@@ -46,6 +46,13 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
     end
     return nothing
 end
+# Whether an n × n product with inner dimension k and the flag fa of op(A)
+# takes the packed algorithm of `alg` when the call has a workspace, and
+# whether it does with some flag: the products that need a workspace.
+@inline rank_k_packs(alg::BySize, fa::OpFlag, n::Integer, k::Integer) =
+    packs(fa isa NoTrans ? alg.rank_k : alg.rank_k_transposed, n, n, k)
+@inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
+    packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
 
 @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout, herm::Val,
                                   lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},

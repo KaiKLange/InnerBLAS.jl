@@ -15,7 +15,9 @@
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
         g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
-        @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both)
+        w = IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD)
+        @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both, w, w,
+                                     g.rank_k, g.rank_k_transposed)
         # trsm!: the left tile of the register file with the packed algorithm
         # of the profile on the left, and the profile's BySize on the right.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
@@ -27,7 +29,8 @@
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
         @test (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
-        @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) == values(g)
+        @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) ==
+              (g.a_columns, g.a_rows, g.both)
         # mc is a whole number of micro-panels.
         @test p.packed.mc % (R * W) == 0
     end
@@ -105,7 +108,8 @@ end
                                                IB.GEMM_TILES[f].real))
         @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
         g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
-        @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both) == values(g)
+        @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both, p.bysize.rank_k,
+               p.bysize.rank_k_transposed) == values(g)
         th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right

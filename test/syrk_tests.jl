@@ -189,6 +189,26 @@ end
     @test Cw == fill(2.0, 3, 3)
     @test IB.syrk_workspace_size(Float64, 100, 100) ==
           IB.gemm_workspace_size(Float64, 100, 100, 100)
+    # BySize packs by its thresholds of syrk!, whatever those of gemm!: here
+    # never with op(A) = A and from n = 4 with op(A) transposed. Without them,
+    # they are those of the forms of gemm!.
+    t, w = IB.PackThreshold, IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD)
+    one_ = t(1, 1, 1, 0)
+    alg = IB.BySize(IB.Unpacked{8,1,6,1}(), packed, one_, one_, one_, w, w,
+                    t(typemax(Int), 0, 0, 0), t(4, 0, 0, 0))
+    N, Tr = IB.NoTrans(), IB.Trans()
+    @test !IB.rank_k_packs(alg, N, 100, 100) && IB.rank_k_packs(alg, Tr, 4, 1)
+    @test !IB.rank_k_packs(alg, Tr, 3, 100)
+    @test IB.syrk_workspace_size(Float64, 3, 100, alg) == 0
+    @test IB.syrk_workspace_size(Float64, 4, 100, alg) ==
+          IB.gemm_workspace_size(Float64, 4, 4, 100, packed) > 0
+    g = IB.BySize(IB.Unpacked{8,1,6,1}(), packed, t(6, 3, 3, 100), t(4, 2, 2, 0), one_)
+    @test (g.rank_k, g.rank_k_transposed) == (g.a_columns, g.a_rows)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        d = IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0))
+        e = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
+        @test (d.rank_k, d.rank_k_transposed) == (e.rank_k, e.rank_k_transposed)
+    end
     @test_throws ArgumentError IB.syrk_workspace_size(Float64, -1, 3)
     # For a real type, 'C' is 'T', and herk! is syrk!.
     A = randn(rng, 5, 3)

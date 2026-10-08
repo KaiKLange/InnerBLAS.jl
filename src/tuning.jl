@@ -159,7 +159,8 @@ type_entry(table, ::Type{ComplexF64}) = table.ComplexF64
 
 # `alg` with the thresholds of `trsm!` `(trsm, trsm_transposed)`.
 with_trsm(alg::BySize, (plain, transposed)) =
-    BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, plain, transposed)
+    BySize(alg.unpacked, alg.packed, alg.a_columns, alg.a_rows, alg.both, plain, transposed,
+           alg.rank_k, alg.rank_k_transposed)
 
 """
     PROFILE_KC = 256
@@ -174,11 +175,13 @@ const PROFILE_KC = 256
     GEMM_THRESHOLDS
 
 The [`PackThreshold`](@ref)s from which the [`BySize`](@ref) algorithms of
-`gemm!` run their packed algorithm: of the default algorithm (`:default`) and
-of the profiles of each register file of [`GEMM_TILES`](@ref)
-([`GemmProfile`](@ref)), for each BLAS type, as `(; a_columns, a_rows,
-both)`, one for each form of the unpacked driver that the packed algorithm
-replaces. They are the same on every machine and change the speed only.
+`gemm!`, `syrk!` and `herk!` run their packed algorithm: of the default
+algorithm (`:default`) and of the profiles of each register file of
+[`GEMM_TILES`](@ref) ([`GemmProfile`](@ref)), for each BLAS type, as `(;
+a_columns, a_rows, both, rank_k, rank_k_transposed)`: one for each form of
+the unpacked driver of `gemm!` that the packed algorithm replaces, and those
+of `syrk!` and `herk!` for `op(A) = A` and transposed. They are the same on
+every machine and change the speed only.
 
 The unpacked driver reads `A` by columns as vectors (`a_columns`), the rows
 of `A` one element at a time (`a_rows`), or computes `transpose(C)` and
@@ -194,38 +197,50 @@ faster algorithm on average, where the earlier ones, 64 rows, 16 columns,
 `k = 16` and `64^3` multiply-adds for `a_columns`, 16 rows, 4 columns and
 `k = 8` for `a_rows`, and 32 rows and the rows of a packed micro-panel for
 `both`, took 1.007 to 1.136. No single threshold fits `a_rows` and `both`
-well: with few columns the unpacked driver solves single columns, and with
+well: with few columns the unpacked driver computes single columns, and with
 a small inner dimension it stores more than it computes, where packing pays,
-and with few columns and a large inner dimension packing does not.
-`:avx2` and `:neon` take the thresholds of `:default`; they were not
-measured.
+and with few columns and a large inner dimension packing does not. `syrk!`
+and `herk!` took those of the forms of `gemm!` (`a_columns` and `a_rows`);
+their changed thresholds took 1.000 to 1.009 times the time of the faster
+algorithm on average, where those took 1.013 to 1.146. `:avx2` and `:neon`
+take the thresholds of `:default`; they were not measured.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 0, 0, 16^3),
-                        both=t(0, 32, 0, 0)),
+                        both=t(0, 32, 0, 0), rank_k=t(64, 0, 128, 0),
+                        rank_k_transposed=t(6, 0, 0, 12^3)),
                Float64=(a_columns=t(12, 0, 0, 64^3), a_rows=t(6, 2, 0, 16^3),
-                        both=t(32, 8, 1, 0)),
+                        both=t(32, 8, 1, 0), rank_k=t(64, 16, 16, 64^3),
+                        rank_k_transposed=t(16, 4, 8, 0)),
                ComplexF32=(a_columns=t(16, 4, 0, 24^3), a_rows=t(6, 3, 0, 24^3),
-                           both=t(12, 6, 0, 8^3)),
+                           both=t(12, 6, 0, 8^3), rank_k=t(24, 0, 8, 0),
+                           rank_k_transposed=t(32, 0, 3, 32^3)),
                ComplexF64=(a_columns=t(16, 3, 6, 0), a_rows=t(8, 2, 0, 12^3),
-                           both=t(32, 4, 1, 0)))
+                           both=t(32, 4, 1, 0), rank_k=t(24, 0, 6, 0),
+                           rank_k_transposed=t(16, 4, 8, 0)))
 
     (default=default, avx2=default,
      avx512=(Float32=(a_columns=t(0, 0, 0, 128^3), a_rows=t(8, 0, 0, 16^3),
-                      both=t(0, 48, 0, 0)),
+                      both=t(0, 48, 0, 0), rank_k=t(0, 0, 0, 256^3),
+                      rank_k_transposed=t(8, 0, 4, 12^3)),
              Float64=(a_columns=t(128, 0, 0, 96^3), a_rows=t(12, 2, 0, 12^3),
-                      both=t(32, 32, 1, 0)),
+                      both=t(32, 32, 1, 0), rank_k=t(0, 0, 0, 256^3),
+                      rank_k_transposed=t(48, 0, 4, 48^3)),
              ComplexF32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(16, 4, 8, 0),
-                         both=t(0, 32, 0, 0)),
+                         both=t(0, 32, 0, 0), rank_k=t(64, 16, 16, 64^3),
+                         rank_k_transposed=t(32, 0, 0, 32^3)),
              ComplexF64=(a_columns=t(48, 0, 0, 64^3), a_rows=t(12, 16, 0, 0),
-                         both=t(32, 16, 1, 0))),
+                         both=t(32, 16, 1, 0), rank_k=t(128, 0, 8, 0),
+                         rank_k_transposed=t(48, 0, 6, 0))),
      neon=default)
 end
 
 # `BySize` of `unpacked` and `packed` with the thresholds `th`, an entry of
-# `GEMM_THRESHOLDS`.
+# `GEMM_THRESHOLDS`, and those of `trsm!` without an entry.
 default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
-    BySize(unpacked, packed, th.a_columns, th.a_rows, th.both)
+    BySize(unpacked, packed, th.a_columns, th.a_rows, th.both,
+           TrsmThreshold(TRSM_PACK_THRESHOLD), TrsmThreshold(TRSM_PACK_THRESHOLD), th.rank_k,
+           th.rank_k_transposed)
 
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one
