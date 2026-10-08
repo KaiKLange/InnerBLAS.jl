@@ -7,15 +7,17 @@
 # substitution, so every element receives the operations of the reference
 # kernel and the results are its bits for every tile.
 #
-# Side 'L': groups of `NR` columns of `B`, then single columns; in each, the
-# blocks of `R W` rows in the order of the substitution, the last one with
-# fewer rows by masks. A tile reads the columns of `op(A)` of the solved rows
-# as vectors from the columns of `A` for `op(A) = A`, and one element at a
-# time from its rows otherwise, as `transpose(A)*B` in the unpacked `gemm!`.
+# Side 'L': groups of `NR` columns of `B`, then groups of halving width
+# (`halving_groups`); in each, the blocks of `R W` rows in the order of the
+# substitution, the last one with fewer rows by masks. A tile reads the
+# columns of `op(A)` of the solved rows as vectors from the columns of `A` for
+# `op(A) = A`, and one element at a time from its rows otherwise, as
+# `transpose(A)*B` in the unpacked `gemm!`.
 # Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
-# the order of the substitution, then single columns. A backward substitution
-# reads its panels from the last row or column, with negative strides. Other
-# layouts run the loops of the reference kernel, with the same bits.
+# the order of the substitution, then single columns, which keep the `R`
+# vectors of the tile. A backward substitution reads its panels from the last
+# row or column, with negative strides. Other layouts run the loops of the
+# reference kernel, with the same bits.
 
 @noinline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -47,17 +49,26 @@ end
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                     unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
                     m::Int, n::Int) where {W,R,NR,KU,T}
-    j = 1
+    halving_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
+        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j)
+    end
+    return nothing
+end
+
+# Calls `f(tile, j)` for the groups of the columns j0, ..., n, with the tile
+# of their width: groups of NR columns while they fit, then of NR ÷ 2,
+# NR ÷ 4, ..., 1 columns, each while they fit. A tile of one column has one
+# accumulator per vector, whose steps wait for the latency of the previous
+# one: with the left tiles of one vector, on a Xeon W-2145 a column took
+# about 4.7 times as long alone as in a tile of 16 columns.
+@inline function halving_groups(f::F, tile::RegisterTile{W,R,NR,KU}, j0::Int,
+                                n::Int) where {F,W,R,NR,KU}
+    j = j0
     while j + NR - 1 <= n
-        trsm_left_columns!(RegisterTile{W,R,NR,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
-                           ldb, m, j)
+        f(tile, j)
         j += NR
     end
-    while j <= n
-        trsm_left_columns!(RegisterTile{W,R,1,KU}(), fwd, form, unit, fa, α, pa, lda, pb,
-                           ldb, m, j)
-        j += 1
-    end
+    NR > 1 && halving_groups(f, RegisterTile{W,R,NR ÷ 2,KU}(), j, n)
     return nothing
 end
 
