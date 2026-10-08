@@ -95,7 +95,13 @@ On the left, a real type with `op(A)` transposed was measured on random
 shapes of orders up to 256 and up to 2048 columns and on every size of one
 dimension (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`),
 where a fixed rule that packed from an order of 16 took 1.029 to 1.176 on
-average and up to 3.68 times as long:
+average and up to 3.68 times as long. On the right, random shapes of orders
+up to 256 and up to 4096 rows with columns of every alignment
+(`doc/measurements/trsm_right_skylake-avx512_20261008`) chose the
+thresholds for columns that do not all start at a multiple of 64 bytes,
+which the records of the stride did not time; with them the groups that
+changed take 1.002 to 1.007 of the faster time on average, against 1.004 to
+1.017:
 
 - `:default`: on the left, `TRSM_PACK_THRESHOLD`, except that Float32 never
   packs with `op(A) = A` (1.002, where `TRSM_PACK_THRESHOLD` gave 1.005 and
@@ -112,7 +118,11 @@ average and up to 3.68 times as long:
   256 bytes apart, packing took 0.92 to 1.45 of the unpacked time from an
   order of 96. Complex types pack from 256 rows and an order of 64, and from
   a span of 64 KiB and an order of 48 (1.001 to 1.007, against 1.014 to
-  1.028).
+  1.028). With columns that do not all start at a multiple of 64 bytes,
+  Float64 also packs from 64 rows and an order of 96 with `op(A) = A` and
+  from 8 rows and an order of 128 with `op(A)` transposed, ComplexF64 from an
+  order of 96 with `op(A) = A` and ComplexF32 from an order of 64 with
+  `op(A)` transposed.
 - `:avx512`: the left tiles of [`TRSM_LEFT_TILES`](@ref) and the packed tile
   of the profile differ. With `op(A) = A`, Float64 packs from an order of
   128 with 128 columns and ComplexF64 from an order of 192 and `160^3`
@@ -125,29 +135,36 @@ average and up to 3.68 times as long:
   multiply-adds (1.004 each). On the right, real
   types pack from a span of 1.5 MiB and an order of 96, and complex types
   from a span of 1 MiB, and not by size (1.001 to 1.014, against 1.014 to
-  1.077 and up to 2.05 times as long with `TRSM_PACK_THRESHOLD`).
+  1.077 and up to 2.05 times as long with `TRSM_PACK_THRESHOLD`). With
+  columns that do not all start at a multiple of 64 bytes, ComplexF32 also
+  packs from `160^3` multiply-adds with `op(A)` transposed.
 - `:avx2` and `:neon`: those of `:default`, whose tiles they share on the
   left with AVX2; not measured separately.
 """
 const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     never = TrsmThreshold(TRSM_NO_PACKING), by_size = TrsmThreshold,
-    # By the stride of B from a span of `bytes` and an order of A of k, and by
-    # the size t.
-    by_stride(bytes, k, t=TRSM_NO_PACKING) =
-        TrsmThreshold(t, bytes, PackThreshold(0, 0, k, 0)),
+    # By the stride of B from a span of `bytes` and an order of A of k, by the
+    # size t, and from u with columns that do not start at multiples of 64
+    # bytes.
+    by_stride(bytes, k, t=TRSM_NO_PACKING, u=TRSM_NO_PACKING) =
+        TrsmThreshold(t, bytes, PackThreshold(0, 0, k, 0), u),
     both(t) = (t, t),
     r = PackThreshold(256, 64, 64, 0),
-    complex_right = both(by_stride(64 * 1024, 48, r)),
+    complex_right(u=TRSM_NO_PACKING) = by_stride(64 * 1024, 48, r, u),
+    real_right(u) = by_stride(512 * 1024, 64, TRSM_NO_PACKING, u),
     default = (Float32=(left=(never, by_size(PackThreshold(0, 8, 0, 32^3))),
                         right=both(by_stride(1024 * 1024, 64))),
                Float64=(left=(w, by_size(PackThreshold(0, 24, 0, 32^3))),
-                        right=both(by_stride(512 * 1024, 64))),
+                        right=(real_right(PackThreshold(64, 96, 0, 0)),
+                               real_right(PackThreshold(8, 128, 0, 0)))),
                ComplexF32=(left=(w, by_size(PackThreshold(16, 64, 16, 0))),
-                           right=complex_right),
+                           right=(complex_right(),
+                                  complex_right(PackThreshold(0, 64, 0, 0)))),
                ComplexF64=(left=(by_size(PackThreshold(224, 200, 224, 0)), never),
-                           right=complex_right)),
+                           right=(complex_right(PackThreshold(0, 96, 0, 0)),
+                                  complex_right()))),
     tuned_real = both(by_stride(1536 * 1024, 96)),
-    tuned_complex = both(by_stride(1024 * 1024, 0))
+    tuned_complex(u=TRSM_NO_PACKING) = by_stride(1024 * 1024, 0, TRSM_NO_PACKING, u)
 
     (default=default, avx2=default,
      avx512=(Float32=(left=(never, by_size(PackThreshold(160, 6, 0, 0))),
@@ -156,10 +173,11 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
                             by_size(PackThreshold(64, 0, 0, 64^3))),
                       right=tuned_real),
              ComplexF32=(left=(never, by_size(PackThreshold(80, 64, 80, 96^3))),
-                         right=tuned_complex),
+                         right=(tuned_complex(),
+                                tuned_complex(PackThreshold(0, 0, 0, 160^3)))),
              ComplexF64=(left=(by_size(PackThreshold(192, 0, 192, 160^3)),
                                by_size(PackThreshold(48, 64, 48, 0))),
-                         right=tuned_complex)),
+                         right=both(tuned_complex()))),
      neon=default)
 end
 

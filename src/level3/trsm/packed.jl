@@ -39,18 +39,20 @@
 # columns of `X` as the vector operand.
 
 # Whether `BySize` takes its packed algorithm for `B` of m × n with columns
-# `bytes` apart and op(A) of the flags `left` and `transposed`, in a call with
-# a workspace: for an order of A above kc, which the unpacked tiles read from
-# beyond L2 (up to 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145,
-# 1.9 times packed), and for `B` that reaches the `TrsmThreshold` of `alg` for
-# the flag of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride that
-# every power of two divides.
+# `bytes` apart, `aligned` when they all start at a multiple of 64 bytes, and
+# op(A) of the flags `left` and `transposed`, in a call with a workspace: for
+# an order of A above kc, which the unpacked tiles read from beyond L2 (up to
+# 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145, 1.9 times
+# packed), and for `B` that reaches the `TrsmThreshold` of `alg` for the flag
+# of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride that every
+# power of two divides.
 @inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, m::Integer,
-                            n::Integer, bytes::Integer)
+                            n::Integer, bytes::Integer, aligned::Bool)
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
     return k > alg.packed.kc || packs(t.size, m, n, k) ||
-           (packs(t.aliased, m, n, k) && spans(k, bytes, t.span))
+           (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
+           (!aligned && packs(t.unaligned, m, n, k))
 end
 # Whether k times the largest power of two that divides `bytes` is at least
 # `span`.
@@ -58,22 +60,28 @@ end
     z = trailing_zeros(Int(bytes))
     return k > 0 && (z >= 62 || k >= cld(span, 1 << z))
 end
-# Whether it does with some flag of op(A) and some stride of B: the calls that
+# Whether it does with some flag of op(A) and some layout of B: the calls that
 # need a workspace.
 @inline function trsm_packs_some(alg::BySize, left::Bool, m::Integer, n::Integer)
-    return trsm_packs(alg, left, false, m, n, 0) || trsm_packs(alg, left, true, m, n, 0)
+    return trsm_packs(alg, left, false, m, n, 0, false) ||
+           trsm_packs(alg, left, true, m, n, 0, false)
 end
 
-# The bytes between the columns of `B` for the layout `lay` of the call; other
-# layouts than `UnitStride` run `Reference` with either algorithm.
+# The bytes between the columns of `B` for the layout `lay` of the call, and
+# whether its columns all start at a multiple of 64 bytes; other layouts than
+# `UnitStride` run `Reference` with either algorithm.
 @inline column_bytes(::UnitStride, B::AbstractMatrix) = stride(B, 2) * sizeof(eltype(B))
 @inline column_bytes(::Layout, B::AbstractMatrix) = 1
+@inline columns_aligned(lay::UnitStride, B::AbstractMatrix) =
+    UInt(first_address(B)) % 64 == 0 && column_bytes(lay, B) % 64 == 0
+@inline columns_aligned(::Layout, B::AbstractMatrix) = true
 
 @noinline function trsm_kernel!(alg::BySize, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
     if ws !== nothing &&
-       trsm_packs(alg, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B))
+       trsm_packs(alg, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
+                  columns_aligned(lay, B))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)

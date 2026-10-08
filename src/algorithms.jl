@@ -225,36 +225,45 @@ struct PackThreshold
 end
 
 """
-    TrsmThreshold(size, span, aliased)
+    TrsmThreshold(size, span, aliased[, unaligned])
     TrsmThreshold(size)
 
 The shapes of `B` for which the [`BySize`](@ref) algorithm of `trsm!` runs its
 packed algorithm for one flag of `op(A)`, with an order of `A` up to `kc`:
-`B` at least as large as the [`PackThreshold`](@ref) `size`, and `B` at least
+`B` at least as large as the [`PackThreshold`](@ref) `size`; `B` at least
 as large as `aliased` for which the order of `A` times the largest power of
-two that divides the stride of its columns in bytes is at least `span`. Both
-thresholds take the rows and columns of `B` as their rows and columns and
-the order of `A` as their `k`. `span` must be a positive `Int`; other values
-raise an `ArgumentError`. `TrsmThreshold(size)` packs by size only.
+two that divides the stride of its columns in bytes is at least `span`; and
+`B` at least as large as `unaligned` whose columns do not all start at a
+multiple of 64 bytes, because its first element or the stride of its
+columns in bytes is not one. The thresholds take the rows and columns of `B`
+as their rows and columns and the order of `A` as their `k`. `span` must be
+a positive `Int`; other values raise an `ArgumentError`. `unaligned`
+defaults to `TRSM_NO_PACKING`, and `TrsmThreshold(size)` packs by size only.
 
 The unpacked tiles read the columns of a block of rows of `B` again for each
 group of columns that they solve. Columns `2^p` bytes apart fall into a part
 of the cache sets that shrinks as `p` grows, and the columns of an order of
-`A` of `k` overflow it once `k 2^p` approaches the size of the cache. The
-packed algorithm solves its blocks on a copy whose columns are not a power
-of two apart (`trsm_diagonal_ld`).
+`A` of `k` overflow it once `k 2^p` approaches the size of the cache. A
+column that does not start at a multiple of 64 bytes splits vectors of 64
+bytes across two cache lines. The packed algorithm solves its blocks on a
+copy whose columns are not a power of two apart (`trsm_diagonal_ld`).
 """
 struct TrsmThreshold
     size::PackThreshold
     span::Int
     aliased::PackThreshold
-    function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold)
+    unaligned::PackThreshold
+    function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold,
+                           unaligned::PackThreshold)
         1 <= span <= typemax(Int) ||
             throw(ArgumentError("TrsmThreshold needs a positive Int span, got $span"))
-        return new(size, Int(span), aliased)
+        return new(size, Int(span), aliased, unaligned)
     end
 end
-TrsmThreshold(size::PackThreshold) = TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING)
+TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold) =
+    TrsmThreshold(size, span, aliased, TRSM_NO_PACKING)
+TrsmThreshold(size::PackThreshold) =
+    TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING)
 
 """
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,

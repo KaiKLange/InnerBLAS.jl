@@ -1655,8 +1655,11 @@ from an order of 160 with 6 columns and Float64 from an order of 64 and
 `64^3` multiply-adds
 (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`). On the
 right, the profiles with AVX-512
-pack by the stride of `B` only (`TrsmThreshold`), from a span of 1.5 MiB
-and an order of 96 for real types and of 1 MiB for complex ones.
+pack by the stride of `B` (`TrsmThreshold`), from a span of 1.5 MiB and an
+order of 96 for real types and of 1 MiB for complex ones, and ComplexF32
+with `op(A)` transposed also from `160^3` multiply-adds with columns that
+do not all start at a multiple of 64 bytes
+(`doc/measurements/trsm_right_skylake-avx512_20261008`).
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
 dynamically: 80 ns and 160 bytes of allocation per call of `gemm!` on the
 Xeon, where the algorithm fetched once and passed costs nothing. With it a
@@ -1882,17 +1885,20 @@ Each `BySize` with a workspace takes the packed driver for an order of `A`
 above its `kc` and for a `B` that reaches its `TrsmThreshold` for the flag of
 `op(A)`, `trsm` for `op(A) = A` and `trsm_transposed` otherwise, and the
 unpacked tiles otherwise: small squares took up to 1.5 times as long packed,
-for the copies. A `TrsmThreshold(size, span, aliased)` packs `B` that
-reaches the `PackThreshold` `size`, and `B` that reaches `aliased` and for
+for the copies. A `TrsmThreshold(size, span, aliased, unaligned)` packs `B`
+that reaches the `PackThreshold` `size`, `B` that reaches `aliased` and for
 which the order of `A` times the largest power of two that divides the
-stride of its columns in bytes is at least `span`, with the rows and
-columns of `B` and the order of `A` as `k` (`trsm_packs`). The unpacked tiles
-read the columns of a block of rows of `B` again for each group of columns
-that they solve. Columns `2^p` bytes apart fall into a part of the cache
-sets that shrinks as `p` grows, and `k` of them overflow it once `k 2^p`
-approaches the size of the cache; the packed driver solves its blocks on a
-copy whose columns are not a power of two apart. `trsm_workspace_size` does
-not know the stride, so it gives the workspace for any stride. The
+stride of its columns in bytes is at least `span`, and `B` that reaches
+`unaligned` and whose first element or column stride is not a multiple of
+64 bytes, with the rows and columns of `B` and the order of `A` as `k`
+(`trsm_packs`). The unpacked tiles read the columns of a block of rows of
+`B` again for each group of columns that they solve. Columns `2^p` bytes
+apart fall into a part of the cache sets that shrinks as `p` grows, and `k`
+of them overflow it once `k 2^p` approaches the size of the cache; columns
+that do not start at a multiple of 64 bytes split vectors of 64 bytes
+across two cache lines. The packed driver solves its blocks on a copy whose
+columns are not a power of two apart. `trsm_workspace_size` does not know
+the layout of `B`, so it gives the workspace for any layout. The
 thresholds of the default algorithm and of the profiles are those of
 `TRSM_THRESHOLDS` (`doc/measurements/trsm_left_skylake-avx512_20261008`,
 `doc/measurements/trsm_thresholds_skylake-avx512_20261007` and
@@ -1907,7 +1913,13 @@ by stride only, from a span of 1 MiB in Float32 and 512 KiB in Float64 and
 an order of 64; with columns an odd multiple of 64 or 256 bytes apart,
 packing took 0.92 to 1.45 times the unpacked time from an order of 96.
 Complex types pack from 256 rows and an order of 64, and from a span of
-64 KiB and an order of 48. On the shapes of the second record, its sweep
+64 KiB and an order of 48. With columns that do not all start at a
+multiple of 64 bytes, Float64 also packs from 64 rows and an order of 96
+with `op(A) = A` and from 8 rows and an order of 128 with `op(A)`
+transposed, ComplexF64 from an order of 96 with `op(A) = A` and ComplexF32
+from an order of 64 with `op(A)` transposed
+(`doc/measurements/trsm_right_skylake-avx512_20261008`). On the shapes of
+the second record, its sweep
 and its validation, the default chose for the right side
 within 1.001 to 1.008 of the time of the faster algorithm on average and
 up to 1.22 times as long, where the choice by size took 1.014 to 1.065 and
@@ -2067,7 +2079,10 @@ measurements or an implementation before they can be resolved.
   of `gemv!` with `'N'` and of `op(A)*B` with `op(A)` transposed. Columns
   that do not start at multiples of 64 bytes took up to 1.4 times as long in
   the unpacked right `trsm!` and up to 2.1 times in `gemv!`, and the packed
-  right `trsm!` does not depend on them. Each change needs a record on the
+  right `trsm!` does not depend on them; the `BySize` of the right `trsm!`
+  packs such columns by thresholds of their own
+  (`doc/measurements/trsm_right_skylake-avx512_20261008`), for the default
+  Float64, ComplexF64 and ComplexF32. Each change needs a record on the
   same sizes. The thresholds of `BySize`, chosen on grids of powers of two,
   chose the slower algorithm on up to 47% of the sizes of a group, by up to
   4.1 times; they were chosen again on random shapes and on these sizes

@@ -377,7 +377,9 @@ end
     z = IB.PackThreshold(0, 0, 0, 0)
     @test IB.BySize(U, P, z, z, z).trsm === IB.TrsmThreshold(IB.TRSM_PACK_THRESHOLD) ===
           IB.BySize(U, P, z, z, z).trsm_transposed
-    @test IB.TrsmThreshold(z) === IB.TrsmThreshold(z, typemax(Int), IB.TRSM_NO_PACKING)
+    @test IB.TrsmThreshold(z) ===
+          IB.TrsmThreshold(z, typemax(Int), IB.TRSM_NO_PACKING, IB.TRSM_NO_PACKING)
+    @test IB.TrsmThreshold(z, 2, z) === IB.TrsmThreshold(z, 2, z, IB.TRSM_NO_PACKING)
     @test_throws ArgumentError IB.TrsmThreshold(z, 0, z)
     t = IB.BySize(U, P, z, z, z,
                   IB.TrsmThreshold(IB.PackThreshold(192, 256, 192, 0), 2^18,
@@ -385,28 +387,28 @@ end
                   IB.TrsmThreshold(IB.TRSM_NO_PACKING))
     for left in (true, false)
         # By size only for a stride of 8 * 1001 bytes.
-        @test IB.trsm_packs(t, left, false, 192, 256, 8 * 1001)
+        @test IB.trsm_packs(t, left, false, 192, 256, 8 * 1001, true)
         for (m, n) in ((191, 256), (192, 255), (64, 255), (255, 64))
-            @test IB.trsm_packs(t, left, false, m, n, 8 * 1001) ==
+            @test IB.trsm_packs(t, left, false, m, n, 8 * 1001, true) ==
                   (m >= 192 && n >= 256 && (left ? m : n) >= 192)
         end
         # By stride from an order of 2^18 / 4096 = 64 for 4096 bytes, an odd
         # multiple of it, its negative and 0, of 128 for 2048 bytes, and of 64,
         # the order of aliased, for 2^16 bytes.
         for bytes in (4096, 3 * 4096, -4096, 0, 2048, 2^16), order in (63, 64, 127, 128)
-            @test IB.trsm_packs(t, left, false, order, order, bytes) ==
+            @test IB.trsm_packs(t, left, false, order, order, bytes, true) ==
                   (order >= (bytes == 2048 ? 128 : 64))
         end
     end
-    @test !IB.trsm_packs(t, true, true, 256, 10^6, 0)
-    @test !IB.trsm_packs(t, false, true, 10^6, 256, 0)
+    @test !IB.trsm_packs(t, true, true, 256, 10^6, 0, true)
+    @test !IB.trsm_packs(t, false, true, 10^6, 256, 0, true)
     @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
     @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
     # An order above kc packs whatever the thresholds; below, op(A) transposed
     # on the left packs by its threshold only.
-    @test IB.trsm_packs(t, true, true, 257, 1, 8)
-    @test IB.trsm_packs(t, false, false, 1, 257, 8)
-    @test !IB.trsm_packs(t, true, true, 256, 10^6, 8)
+    @test IB.trsm_packs(t, true, true, 257, 1, 8, true)
+    @test IB.trsm_packs(t, false, false, 1, 257, 8, true)
+    @test !IB.trsm_packs(t, true, true, 256, 10^6, 8, true)
     # The workspace covers both flags of op(A) and every stride of B.
     @test IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, t) ==
           IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, P)
@@ -416,10 +418,33 @@ end
           IB.trsm_workspace_size(Float64, 'L', 63, 1, t)
     @test IB.trsm_workspace_size(ComplexF64, 'L', 63, 256, t) ==
           IB.trsm_workspace_size(Float64, 'R', 191, 63, t) == 0
-    # The stride of a call is that of the columns of B in bytes.
+    # Columns that do not all start at a multiple of 64 bytes pack from
+    # `unaligned`, and need a workspace from it.
+    u = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(IB.TRSM_NO_PACKING),
+                  IB.TrsmThreshold(IB.TRSM_NO_PACKING, typemax(Int), IB.TRSM_NO_PACKING,
+                                   IB.PackThreshold(64, 32, 0, 0)))
+    for left in (true, false), (m, n) in ((64, 32), (63, 32), (64, 31))
+        @test IB.trsm_packs(u, left, true, m, n, 8 * 1001, false) == (m >= 64 && n >= 32)
+        @test !IB.trsm_packs(u, left, true, m, n, 8 * 1001, true)
+        @test !IB.trsm_packs(u, left, false, m, n, 8 * 1001, false)
+    end
+    @test IB.trsm_workspace_size(Float64, 'R', 64, 32, u) ==
+          IB.trsm_workspace_size(Float64, 'R', 64, 32, P)
+    @test IB.trsm_workspace_size(Float64, 'R', 63, 32, u) == 0
+    # The stride of a call is that of the columns of B in bytes, and its columns
+    # are aligned when their first element and their stride are multiples of
+    # 64 bytes.
     Bv = view(zeros(ComplexF32, 512, 3), 1:100, :)
     @test IB.column_bytes(IB.UnitStride(), Bv) == 4096
     @test IB.column_bytes(IB.NonUnitStride(), Bv) == 1
+    for ld in (1024, 1001)
+        X = zeros(Float64, ld, 3)
+        o = Int(-UInt(IB.first_address(X)) % 64) ÷ 8
+        @test IB.columns_aligned(IB.UnitStride(), view(X, (o + 1):(o + 100), :)) ==
+              (ld == 1024)
+        @test !IB.columns_aligned(IB.UnitStride(), view(X, (o + 2):(o + 100), :))
+        @test IB.columns_aligned(IB.NonUnitStride(), view(X, (o + 2):(o + 100), :))
+    end
     # An algorithm that trsm! does not accept raises an error for its side only.
     bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)

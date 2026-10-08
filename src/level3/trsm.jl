@@ -48,9 +48,9 @@ the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`
 and for a `B` that reaches its [`TrsmThreshold`](@ref) for the flag of
-`op(A)`, by its size or by the stride of its columns, and its
-[`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other arrays. A short workspace raises an
-`ArgumentError` before `B` is written.
+`op(A)`, by its size, by the stride of its columns or by their alignment,
+and its [`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other
+arrays. A short workspace raises an `ArgumentError` before `B` is written.
 
 Every algorithm gives the bits of `Reference`, except for the sign and
 payload of NaN results: each subtracts the terms of every element one at a
@@ -91,7 +91,7 @@ for `B` of size `m × n` in the compute type `T`, with `A` of order `m` for
 block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at most
 `(kc + 16) kc` elements, at a 64-byte boundary; for [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
-stride of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
+layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
 its algorithm for `side`; 0 for other algorithms. `alg` defaults to the
 default algorithm for arrays of element type `T`. Negative dimensions or an
 invalid side raise an `ArgumentError`.
