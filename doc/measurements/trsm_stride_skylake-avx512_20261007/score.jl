@@ -55,8 +55,11 @@ for path in ARGS
         side, flag = case[1], case[3] == 'N' ? 'N' : 'T'
         m, n = side == 'L' ? (k, other) : (other, k)
         s = algorithms(T, alg)
-        now = IB.trsm_packs(side == 'L' ? s.left : s.right, side == 'L', flag == 'T', T, m, n,
-                            ld * sizeof(T))
+        # B is the first rows of an array of ld rows, which starts at a
+        # multiple of 64 bytes.
+        bytes = ld * sizeof(T)
+        now = IB.trsm_packs(side == 'L' ? s.left : s.right, side == 'L', flag == 'T', m, n,
+                            bytes, bytes % 64 == 0)
         old = reaches(before(alg, T, side, flag), m, n, k)
         push!(get!(groups, (string(T), alg, side, flag), NTuple{2,Float64}[]),
               ((now ? p : u) / min(u, p), (old ? p : u) / min(u, p)))

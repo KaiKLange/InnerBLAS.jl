@@ -44,7 +44,9 @@ for T in (Float32, Float64, ComplexF32, ComplexF64), name in ("default", "tuned"
             ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg.packed))
             tu = tm(B -> IB.trsm!(side, uplo, tr, 'N', one(T), A, B, alg.unpacked), B0)
             tp = tm(B -> IB.trsm!(side, uplo, tr, 'N', one(T), A, B, ws, alg.packed), B0)
-            now = IB.trsm_packs(alg, side == 'L', tr != 'N', T, m, n)
+            # B is an array of its own of m rows.
+            bytes = m * sizeof(T)
+            now = IB.trsm_packs(alg, side == 'L', tr != 'N', m, n, bytes, bytes % 64 == 0)
             println(T, '\t', name, '\t', side, uplo, tr, '\t', k, '\t', o, '\t', tu, '\t', tp,
                     '\t', now, '\t', packed_before(T, name, side == 'L', tr != 'N', m, n))
             flush(stdout)

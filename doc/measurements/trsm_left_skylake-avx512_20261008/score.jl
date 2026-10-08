@@ -49,8 +49,11 @@ for path in ARGS
         m, n = parse.(Int, (f[col("k")], f[col("other")]))
         u, p = parse.(Float64, (f[col("unpacked")], f[col("packed")]))
         flag = case[3] == 'N' ? 'N' : 'T'
-        now = IB.trsm_packs(algorithms(T, alg).left, true, flag == 'T', T, m, n,
-                            m * sizeof(T))
+        # B is an array of its own, m elements and m * sizeof(T) bytes per
+        # column; large arrays start at a multiple of 64 bytes.
+        bytes = m * sizeof(T)
+        now = IB.trsm_packs(algorithms(T, alg).left, true, flag == 'T', m, n, bytes,
+                            bytes % 64 == 0)
         old = reaches(before(alg, T, flag), m, n, m)
         push!(get!(groups, (string(T), alg, flag), NTuple{2,Float64}[]),
               ((now ? p : u) / min(u, p), (old ? p : u) / min(u, p)))
