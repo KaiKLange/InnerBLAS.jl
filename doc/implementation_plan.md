@@ -1644,8 +1644,10 @@ packed tile of the profile runs the updates faster than the left tile:
 256 × 256 took 1.48 to 1.60 of MKL's time in Float64 and 1.46 to 1.65 in
 ComplexF64, where unpacked it took 1.66 to 1.71 and 1.56 to 2.10, which
 varied between runs. The left tiles of Float32 and ComplexF32 do not pack
-below `kc`. Real `op(A)` transposed on the left packs from an order of 16
-and does not run the left tile. On the right, the profiles with AVX-512
+below `kc` for `op(A) = A`; with `op(A)` transposed, ComplexF64 packs from
+an order of 48 and ComplexF32 from an order of 80, with 64 columns. Real
+`op(A)` transposed on the left packs from an order of 16 and does not run
+the left tile. On the right, the profiles with AVX-512
 pack by the stride of `B` only (`TrsmThreshold`), from a span of 1.5 MiB
 and an order of 96 for real types and of 1 MiB for complex ones.
 The algorithm is known only at run time, so a call with `Tuned()` dispatches
@@ -1882,11 +1884,15 @@ approaches the size of the cache; the packed driver solves its blocks on a
 copy whose columns are not a power of two apart. `trsm_workspace_size` does
 not know the stride, so it gives the workspace for any stride. The
 thresholds of the default algorithm and of the profiles are those of
-`TRSM_THRESHOLDS` (`doc/measurements/trsm_thresholds_skylake-avx512_20261007`
-and `doc/measurements/trsm_stride_skylake-avx512_20261007`). On the left,
-more than `256^3` multiply-adds, except with `op(A)` transposed from 128
-columns for ComplexF32 and never below `kc` for ComplexF64, whose packed
-driver took up to 1.19 times as long there. On the right, real types pack
+`TRSM_THRESHOLDS` (`doc/measurements/trsm_left_skylake-avx512_20261008`,
+`doc/measurements/trsm_thresholds_skylake-avx512_20261007` and
+`doc/measurements/trsm_stride_skylake-avx512_20261007`). On the left, more
+than `256^3` multiply-adds, except that with `op(A) = A` Float32 never packs
+below `kc` and ComplexF64 packs from an order of 224 with 200 columns, and
+with `op(A)` transposed ComplexF32 from 64 columns and ComplexF64 never
+below `kc`; on the shapes of the first record the default chose within
+1.002 to 1.005 of the time of the faster algorithm on average and up to
+1.12 times as long. On the right, real types pack
 by stride only, from a span of 1 MiB in Float32 and 512 KiB in Float64 and
 an order of 64; with columns an odd multiple of 64 or 256 bytes apart,
 packing took 0.92 to 1.45 times the unpacked time from an order of 96.
