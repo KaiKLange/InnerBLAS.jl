@@ -81,3 +81,11 @@ are triangles of 1 to 3 rows with an inner dimension of 16, by 3 to 14 ns:
 the 2 × 2 Float64 triangle took 57 ns against 43. With `op(A) = A` and an
 inner dimension of 96, the order below `max(W, NR)` took 0.49 to 0.90 of
 the time of `max(W, NR)` after, against 0.88 to 2.18 before.
+
+## Limits
+
+The rules of `small_tiles` come from this Xeon only. With `op(A) = A`, the
+5 × 5 ComplexF64 triangle with an inner dimension of 16 gained least here,
+0.96 to 0.98 of the time before, against 0.82 to 0.88 transposed; on an
+Apple M1 it took 1.30 times as long as before. `sweep.jl` repeats the
+measurement on another machine.
