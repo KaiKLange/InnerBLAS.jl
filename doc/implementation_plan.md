@@ -1182,7 +1182,14 @@ proposed.
    and page, ran at half of it on a Xeon W-2145, alone beyond the caches
    and with eight concurrent callers from 8 MB; the accumulators are `y`
    with `β == 0` and otherwise a workspace of `gemv_workspace_size` bytes,
-   which the caller passes when this form is wanted with `β != 0`.
+   which the caller passes when this form is wanted with `β != 0`. Columns
+   that do not start at multiples of 64 bytes take 1.8 to 2.2 times as long
+   from L2, where every load spans two cache lines, as with MKL (1.5 to 1.8)
+   and OpenBLAS; loads at multiples of 64 bytes with a shuffle into the
+   rows, as the realigned `dot`, gained 12 to 15% and took 1.7 times the
+   time of aligned columns, since the shuffle takes the port of a
+   multiply-add, and are not used
+   (`doc/measurements/gemv_misaligned_skylake-avx512_20261009`).
    `Streaming{W,U}(min_bytes)` streams the columns of every matrix of
    `min_bytes` and more, whatever its number of columns, for the caller whose
    matrices come from memory, which no rule of the kernel can tell from
