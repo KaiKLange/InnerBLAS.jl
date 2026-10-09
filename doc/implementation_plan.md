@@ -1562,11 +1562,25 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   `op(B)` once for all of them, and how many depends on how fast the
   unpacked driver reads `A`; with tiles of `n` columns for `n < NR`, it
   needs more columns with `A` by rows, 3 to 24. On those shapes the default
-  took 1.003 to 1.039 times the time of the faster driver on average. No
-  single threshold fits both operands transposed better than 1.015 to 1.054
-  over the default and the profile: the unpacked driver stores `Cᵀ` one
-  element at a time, which dominates for a small inner dimension, and the
-  packed one copies long panels for few columns.
+  took 1.003 to 1.039 times the time of the faster driver on average. With
+  both operands transposed, the unpacked driver stores the tile of `Cᵀ`
+  into the rows of `C`: the `NR` elements of a row of the tile are
+  contiguous, and a transpose of blocks of P × P lanes in registers,
+  P = min(W, nextpow2(NR)), stores each as a vector, for real `α` and `β`
+  (for a complex type, elements of two lanes, its interleaved parts). On the
+  Xeon the unpacked driver of the real types took 0.78 to 0.93 of the time
+  of the store of one element at a time on average, and of the complex types
+  with real scalars 0.88 to 0.98
+  (`doc/measurements/gemm_both_skylake-avx512_20261009`). One element at a
+  time remains for complex `α` or `β` and where the transpose costs more:
+  rows of parts of fewer than 32 bytes (2.5 to 5 times as long), a complex
+  tile of P < 8 that splits its vectors, and fewer than P / 2 rows or
+  columns to store. The store compiles in every tile of the form: the
+  package image grew from 126.1 MB to 140.0 MB, and the first call of
+  `gemm!` with the algorithms of `:avx512` took 1.1 to 1.9 times as long,
+  26.2 s in Float32. No single threshold fits both operands transposed better
+  than 1.011 to 1.051 over the default and the profile: the packed driver
+  pays for small products and copies long panels for few columns of `C`.
 - Measured with concurrent callers on a Xeon W-2145, whose L2 is private to
   each core (`doc/measurements/gemm_callers_skylake-avx512_20261005`): with
   1, 2, 4 and 8 callers, the default block sizes ran at 0.94 to 1.00 of the

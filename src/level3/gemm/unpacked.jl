@@ -36,7 +36,8 @@
 #   same vectors. On a Xeon W-2145 this ran at about a quarter of the speed of
 #   `A*B`, and its loop keeps stack accesses with AVX2 code.
 # - `transpose(A)*transpose(B)`: computed as `transpose(C) = B*A`, a tile of
-#   rows of `B` by columns of `A` stored into rows of `C`. The product of two
+#   rows of `B` by columns of `A` stored into rows of `C`, transposed in
+#   registers (`row_store!`). The product of two
 #   elements is the same in either order, `fma(a, b, s) == fma(b, a, s)`, so
 #   the bits are those of `C = op(A)*op(B)`.
 # Complex types take the same paths with the complex tile, whose form of the
@@ -300,7 +301,7 @@ end
 # rows are whole vectors, and fewer than W of a row panel. Masked for whole
 # vectors, the tile took 1.12 times as long with both operands transposed in
 # Float32 (`doc/measurements/gemm_rows_skylake-avx512_20261009`), where it
-# stores into the rows of `C` one element at a time.
+# stored into the rows of `C` one element at a time.
 @inline function gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
                                 b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU}
     rows = m - i + 1

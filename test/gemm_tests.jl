@@ -2,7 +2,8 @@
 # accuracy in higher precision for every pair of transpose flags, comparison
 # with LinearAlgebra.BLAS, the bits of the reference kernel for every
 # algorithm, β == 0 with a NaN-filled output, edge tiles of every size, other
-# tiles, layouts and the wrapper form, quick paths and errors, mixed element
+# tiles, the store of transpose(C) into the rows of C, layouts and the
+# wrapper form, quick paths and errors, mixed element
 # types, allocation, concurrent calls and the depth functions.
 
 @testsetup module GemmCases
@@ -103,6 +104,41 @@ end
             C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
             expected = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg), expected)
+        end
+    end
+end
+
+@testitem "gemm!: the store of transpose(C) into the rows of C" setup = [TestUtils, GemmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(103)
+    # With both operands transposed, the tile of transpose(C) is stored into
+    # the rows of C, transposed in registers in blocks of P = min(W,
+    # nextpow2(NR)) lanes, or one element at a time for narrow rows and for
+    # few rows or columns to store. Tiles with NR above, at and below W, of
+    # one and several vectors, every number of rows of C up to past one
+    # group, and columns up to two tiles and more; real and complex scalars.
+    # C is a view of a matrix with more rows, which must not be written.
+    tiles(T) = (IB.Unpacked{64 ÷ sizeof(T),1,6,1}(), IB.Unpacked{64 ÷ sizeof(T),2,12,1}(),
+                IB.Unpacked{64 ÷ sizeof(T),4,6,2}(), IB.Unpacked{4,2,5,3}(),
+                IB.Unpacked{8,1,3,1}())
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in tiles(T)
+        MR, NR = tile_rows(alg), tile_columns(alg)
+        t = T <: Complex ? 'C' : 'T'
+        R = real(T)
+        scalars = T <: Complex ? ((R(0.7), zero(R)), (R(1.3), R(-0.4)), (T(0.3 - 1im), T(2))) :
+                  ((R(0.7), zero(R)), (R(1.3), R(-0.4)))
+        for m in 0:(NR + 3), n in (0:(2MR + 1)..., 3MR + 5), (α, β) in scalars
+            k = rand(rng, 1:6)
+            A, B = randn(rng, T, k, m), randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            expected = IB.gemm!(t, t, α, A, B, β, copy(C0), IB.Reference())
+            Cp = fill(T(7), m + 3, n)
+            Cp[1:m, :] = C0
+            IB.gemm!(t, t, α, A, B, β, view(Cp, 1:m, :), alg)
+            @test bits_equal(Cp[1:m, :], expected)
+            @test all(==(T(7)), Cp[(m + 1):end, :])
         end
     end
 end

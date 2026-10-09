@@ -440,8 +440,11 @@ end
 # column with the accumulators on the stack, which took 30 ns of every tile on
 # a Xeon W-2145, 2.8 times the time of a tile of `kc = 1`. The complex store
 # below inlines it for real `α` and `β` only.
-@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
-                                  accs::Tuple, rows) where {W,R,NR,T<:Real}
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T}, accs::Tuple,
+                         rows) where {W,R,NR,T<:Real} =
+    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+@inline function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
+                               accs::Tuple, rows) where {W,R,NR,T<:Real}
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
     ntuple(Val(NR)) do j
         @inline
@@ -549,6 +552,196 @@ end
 @inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
 @inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)
 
+# The store into a row panel, the rows of `C` of the form `transpose(C) = B*A`
+# of `gemm!`: the NR elements of a row of the tile are contiguous, so a
+# transpose of blocks of P × P lanes in registers (`transpose_square`), with
+# P = min(W, nextpow2(NR)), gives each row as vectors of P elements, which
+# `store_masked!` stores under a mask of the elements of the row that `rows`
+# keeps. Each element receives the operations of `store_rows!`, so the bits
+# are those of the store of one element at a time, which took 2 to 3.8 times
+# as long per tile on a Xeon W-2145.
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::RowPanel{T},
+                         accs::Tuple, rows) where {W,R,NR,T<:Real} =
+    row_store!(Val(W), Val(R), Val(NR), transposed_lanes(Val(W), Val(NR)), α, β, c, accs,
+               rows)
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
+                         c::RowPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
+    row_store!(Val(W), Val(R), Val(NR), transposed_lanes(Val(W), Val(NR)), α, β, c, accs,
+               rows)
+# The store of one element at a time where the transpose costs more than it
+# saves: rows of parts of fewer than 32 bytes, P sizeof(real(T)) < 32, which
+# the tiles of fewer columns than `NR` of products with few rows of `C` have;
+# a complex tile of P < 8 that splits its vectors, P < W; and fewer than P / 2
+# rows or columns to store, of products with few columns of `C` and of the
+# last tile of a row, which stores the columns after the groups. On a Xeon
+# W-2145 the transposed store took 2.5 to 5 times as long with rows of 4 to
+# 16 bytes and 0.35 to 0.8 of the time with 32 and 64, 1.6 times as long for
+# ComplexF64 with P = 4 of W = 8, and up to 1.35 times as long with 1 to 3
+# rows of Float64 and 1.18 with one column stored.
+@inline function row_store!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, α, β, c::RowPanel{T},
+                            accs::Tuple, rows) where {W,R,NR,P,T}
+    if P * sizeof(real(T)) < 32 || (T <: Complex && P < W && P < 8) ||
+       2last_row(rows, R * W) < P || 2stored_columns(rows, NR) < P
+        column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+    else
+        transposed_store!(Val(W), Val(R), Val(NR), Val(P), α, β, c, accs, rows)
+    end
+    return nothing
+end
+@inline transposed_lanes(::Val{W}, ::Val{NR}) where {W,NR} =
+    Val(min(W, NR <= 1 ? 1 : NR <= 2 ? 2 : NR <= 4 ? 4 : NR <= 8 ? 8 : NR <= 16 ? 16 :
+                       NR <= 32 ? 32 : 64))
+
+@inline transposed_store!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, α, β, c::RowPanel{T},
+                          accs::Tuple, rows) where {W,R,NR,P,T<:Real} =
+    transposed_blocks!(Val(W), Val(R), Val(NR), Val(P), Val(1), α, β, c, rows,
+                       (j, r) -> accs[j][r],
+                       (j, r, q) -> vector_lanes(accs[j][r], Val(P), q), zero(Vec{P,T}))
+# A complex type with real `α` and `β`, whose operations are those of each
+# part: the parts of each column interleaved, and blocks of P × P elements of
+# two lanes transposed. With a complex `α` or `β`, the operations combine the
+# parts, and the store of `Panel{<:Complex}` stores one element at a time:
+# transposed by parts and split again for each row, the store took up to 1.13
+# times as long.
+@inline transposed_store!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, α::Real, β::Real,
+                          c::RowPanel{Complex{F}}, (res, ims)::Tuple,
+                          rows) where {W,R,NR,P,F} =
+    transposed_blocks!(Val(W), Val(R), Val(NR), Val(P), Val(2), α, β, c, rows,
+                       (j, r) -> (res[j][r], ims[j][r]),
+                       (j, r, q) -> interleave(vector_lanes(res[j][r], Val(P), q),
+                                               vector_lanes(ims[j][r], Val(P), q)),
+                       zero(Vec{2P,F}))
+
+# The rows of the tile in pieces of P: piece q of vector r, rows t0 + 1, ...,
+# t0 + P, as the rows of blocks of P columns, block b holding the columns
+# (b - 1) P + 1, ..., b P, `piece(j, r, q)` of each and `padding` after NR,
+# for elements of D lanes. Only the rows up to the last that `rows` keeps are
+# stored, and fewer than P / 2 of them one element at a time
+# (`element_rows!`): a transpose costs about as much, and with 1 to 4 columns
+# of `C` (rows of the tile), the transposed store took up to 1.5 times as
+# long as one element at a time on a Xeon W-2145.
+@inline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
+                                    c::RowPanel, rows, column::C, piece::Q,
+                                    padding) where {W,R,NR,P,D,C,Q}
+    RW = R * W
+    last = last_row(rows, RW)
+    ntuple(Val(R)) do r
+        @inline
+        ntuple(Val(W ÷ P)) do q
+            @inline
+            t0 = (r - 1) * W + (q - 1) * P
+            count = min(last - t0, P)
+            if 2count >= P
+                ntuple(Val(cld(NR, P))) do b
+                    @inline
+                    block = ntuple(Val(P)) do l
+                        @inline
+                        j = (b - 1) * P + l
+                        j <= NR ? piece(j, r, q) : padding
+                    end
+                    transposed_rows!(Val(P), Val(NR), Val(D), α, β, c, rows, RW, t0, b,
+                                     count, transpose_square(Val(P), Val(D), block))
+                    return nothing
+                end
+            elseif count > 0
+                element_rows!(Val(NR), α, β, c, rows, RW, t0, count, (q - 1) * P,
+                              j -> column(j, r))
+            end
+            return nothing
+        end
+    end
+    return nothing
+end
+
+# The number of columns of the tile that `rows` stores.
+@inline stored_columns(::Union{Nothing,Int}, NR::Int) = NR
+@inline stored_columns(lanes::Tuple, NR::Int) = count(((f, l),) -> f <= l, lanes)
+
+# The last row of the tile that `rows` keeps.
+@inline last_row(::Nothing, RW::Int) = RW
+@inline last_row(rows::Int, RW::Int) = rows
+@inline last_row(lanes::Tuple, RW::Int) = mapreduce(last, max, lanes)
+
+# Rows t0 + 1, ..., t0 + count of the tile, one element at a time with the
+# operations of `store_rows!`: element (t, j) is lane `lane0 + t - t0` of
+# `column(j)`, a vector or the vectors of the parts.
+@inline function element_rows!(::Val{NR}, α, β, c::RowPanel, rows, RW::Int, t0::Int,
+                               count::Int, lane0::Int, column::C) where {NR,C}
+    for l in 1:count
+        t = t0 + l
+        ntuple(Val(NR)) do j
+            @inline
+            first, last = row_bounds(rows, j, RW)
+            first <= t <= last && element_store!(α, β, pointer(c, t, j), column(j), lane0 + l)
+            return nothing
+        end
+    end
+    return nothing
+end
+@inline function element_store!(α::T, β::T, p::Ptr{T}, v::Vec, l::Int) where {T<:Real}
+    t = iszero(β) ? -zero(T) : β * unsafe_load(p)
+    unsafe_store!(p, fma(α, v[l], t))
+    return nothing
+end
+@inline function element_store!(α::F, β::F, p::Ptr{Complex{F}}, (sr, si)::Tuple,
+                                l::Int) where {F}
+    t = iszero(β) ? complex(-zero(F), -zero(F)) : scale(β, unsafe_load(p))
+    unsafe_store!(p, fma_axpy(α, complex(sr[l], si[l]), t))
+    return nothing
+end
+
+# Lanes (q - 1) P + 1, ..., q P of `v`.
+@inline vector_lanes(v::Vec{W}, ::Val{W}, q::Int) where {W} = v
+@generated function vector_lanes(v::Vec{W,T}, ::Val{P}, q::Int) where {W,T,P}
+    branches = [:(q == $q && return shufflevector(v, Val($(Tuple((q - 1) * P .+ (0:(P - 1)))))))
+                for q in 1:(W ÷ P)]
+    return quote
+        $(Expr(:meta, :inline))
+        $(branches...)
+        return zero(Vec{P,T})
+    end
+end
+
+# Rows t0 + 1, ..., t0 + count of the tile in the columns of block b, from the
+# transposed block `rows_b` of elements of D lanes, under the mask of the
+# elements that `rows` keeps: element l of row t for column j = (b - 1) P + l
+# <= NR and t in `row_bounds(rows, j, RW)`.
+@inline function transposed_rows!(::Val{P}, ::Val{NR}, ::Val{D}, α, β, c::RowPanel, rows,
+                                  RW::Int, t0::Int, b::Int, count::Int,
+                                  rows_b::Tuple) where {P,NR,D}
+    bounds = ntuple(Val(P)) do l
+        @inline
+        j = (b - 1) * P + l
+        j <= NR ? row_bounds(rows, j, RW) : (1, 0)
+    end
+    first = Vec{D * P,Int}(ntuple(l -> bounds[cld(l, D)][1], Val(D * P)))
+    last = Vec{D * P,Int}(ntuple(l -> bounds[cld(l, D)][2], Val(D * P)))
+    ntuple(Val(P)) do l
+        @inline
+        l <= count || return nothing
+        t = t0 + l
+        store_masked!(α, β, pointer(c, t, (b - 1) * P + 1), (first <= t) & (t <= last),
+                      rows_b[l])
+        return nothing
+    end
+    return nothing
+end
+@inline row_bounds(::Nothing, j::Int, RW::Int) = (1, RW)
+@inline row_bounds(rows::Int, j::Int, RW::Int) = (1, rows)
+@inline row_bounds(lanes::Tuple, j::Int, RW::Int) = lanes[j]
+
+# The operations of `store_rows!` on the lanes of `mask`, which are contiguous
+# elements at `p`.
+@inline function store_masked!(α::T, β::T, p::Ptr{T}, mask::Vec{P,Bool},
+                               acc::Vec{P,T}) where {P,T<:Real}
+    V = Vec{P,T}
+    t = iszero(β) ? V(-zero(T)) : V(β) * vload(V, p, mask)
+    vstore(fma(V(α), acc, t), p, mask)
+    return nothing
+end
+@inline store_masked!(α::F, β::F, p::Ptr{Complex{F}}, mask::Vec{N,Bool},
+                       v::Vec{N,F}) where {N,F} = store_masked!(α, β, Ptr{F}(p), mask, v)
+
 # The complex store, with the store of the kind of `α` and of `β` chosen once
 # for the tile, and then by column as the real one (`store_block!`). Each of
 # the four stores is straight-line code; with the branches in the store of
@@ -579,9 +772,11 @@ end
 # products of `k = 1` took up to 1.7 times as long on a Xeon W-2145; inlined
 # for all four kinds of scalars, the store added 6.9 MB to the package image
 # of 56 MB, and for the real kind only, 2.7 MB.
-@inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
-                                  c::Panel{<:Complex}, accs::Tuple,
-                                  rows) where {W,R,NR}
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
+                         c::Panel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
+    column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
+@inline function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
+                               c::Panel{<:Complex}, accs::Tuple, rows) where {W,R,NR}
     res, ims = accs
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()
     ntuple(Val(NR)) do j

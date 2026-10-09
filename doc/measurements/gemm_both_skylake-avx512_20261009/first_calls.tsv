@@ -1,0 +1,38 @@
+commit	quantity	eltype	register_file	seconds_first	seconds_second
+this record	precompile			159.197859789	
+this record	image_bytes			139965572	
+this record	load			0.256594756	
+this record	load			0.255616828	
+this record	load			0.256608935	
+this record	gemm!	Float32	:avx512	26.154756855	3.4494e-5
+this record	syrk!/herk!	Float32	:avx512	5.073237429	3.3006e-5
+this record	trsm! left	Float32	:avx512	62.007381107	3.9265e-5
+this record	trsm! right	Float32	:avx512	62.043336555	2.6207e-5
+this record	gemm!	Float32	:neon	0.01266963	3.5787e-5
+this record	syrk!/herk!	Float32	:neon	0.012520487	2.926e-5
+this record	trsm! left	Float32	:neon	0.744537438	5.0487e-5
+this record	trsm! right	Float32	:neon	0.745502488	2.7457e-5
+this record	gemm!	Float64	:avx512	18.756671197	4.4067e-5
+this record	syrk!/herk!	Float64	:avx512	4.624007819	4.928e-5
+this record	trsm! left	Float64	:avx512	20.880607519	4.1901e-5
+this record	trsm! right	Float64	:avx512	20.838166579	3.7751e-5
+this record	gemm!	Float64	:neon	0.01273855	4.3338e-5
+this record	syrk!/herk!	Float64	:neon	0.012454441	3.4948e-5
+this record	trsm! left	Float64	:neon	0.854356781	3.9981e-5
+this record	trsm! right	Float64	:neon	0.853311041	4.0597e-5
+this record	gemm!	ComplexF32	:avx512	36.965365207	5.9031e-5
+this record	syrk!/herk!	ComplexF32	:avx512	6.122798735	5.5429e-5
+this record	trsm! left	ComplexF32	:avx512	85.588397592	5.5989e-5
+this record	trsm! right	ComplexF32	:avx512	85.309351773	4.9429e-5
+this record	gemm!	ComplexF32	:neon	11.257868287	6.7116e-5
+this record	syrk!/herk!	ComplexF32	:neon	3.048268497	5.9874e-5
+this record	trsm! left	ComplexF32	:neon	6.155524426	6.4877e-5
+this record	trsm! right	ComplexF32	:neon	6.152163363	5.911e-5
+this record	gemm!	ComplexF64	:avx512	25.074632667	7.0447e-5
+this record	syrk!/herk!	ComplexF64	:avx512	5.669860696	6.3338e-5
+this record	trsm! left	ComplexF64	:avx512	26.439965377	6.5692e-5
+this record	trsm! right	ComplexF64	:avx512	26.471383524	6.3305e-5
+this record	gemm!	ComplexF64	:neon	10.749390345	9.4589e-5
+this record	syrk!/herk!	ComplexF64	:neon	2.716594643	7.13e-5
+this record	trsm! left	ComplexF64	:neon	3.53606702	8.6809e-5
+this record	trsm! right	ComplexF64	:neon	3.536938593	8.0996e-5
