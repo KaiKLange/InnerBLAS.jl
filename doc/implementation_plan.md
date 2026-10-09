@@ -1398,11 +1398,17 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   by 6 columns 0.65 to 0.70, equal to OpenBLAS at 128. Below `n = 16` the
   default takes less time than OpenBLAS at every size.
 - Present: edge tiles. When `m` is not a multiple of `mr = R W`, the rows
-  after the last full tile take tiles of `R ÷ 2, ..., 1` vectors, and then,
-  for `A` by columns, one tile of one vector whose loads of `A` and stores of
-  `C` are masked to the remaining rows (`gemm_tile_edge!`); for `A` by rows
-  (`transpose(A)*B`), single vectors of halving width, as the blocks of
-  `gemv!`, since a mask cannot load elements a row apart together. When `n`
+  after the last full tile take, for `A` by columns, one tile of as many
+  vectors as they need, whose loads of `A` and stores of `C` are masked to
+  them (`gemm_tile_edge!`), unmasked for whole vectors: with tiles of
+  `R ÷ 2, ..., 1` vectors and then a masked one, each a pass over `B`, 31
+  rows took 1.4 to 1.8 times as long as 32 with the tuned tiles
+  (`doc/measurements/sizes_skylake-avx512_20261008`), and the one tile took
+  0.83 to 0.96 of their time on average for 1 to 100 rows unpacked and 0.94
+  to 0.98 packed (`doc/measurements/gemm_rows_skylake-avx512_20261009`);
+  for `A` by rows (`transpose(A)*B`), tiles of `R ÷ 2, ..., 1` vectors and
+  single vectors of halving width, as the blocks of `gemv!`, since a mask
+  cannot load elements a row apart together. When `n`
   is not a multiple of `nr`, the remaining columns take tiles of `nr`
   columns that store only them (`gemm_tile_lanes!`): with `n >= nr` they end
   at column `n` and read columns of the group before, and in a packed
@@ -2109,7 +2115,9 @@ measurements or an implementation before they can be resolved.
   widths 6, 3 and 1 of the left `trsm!`, which takes one group of the
   columns left since `doc/measurements/trsm_columns_skylake-avx512_20261009`,
   tiles of fewer vectors after those
-  of `R` vectors of the tuned `gemm!` tiles, and the vectors of halving width
+  of `R` vectors of the tuned `gemm!` tiles, which take one masked tile with
+  `A` by columns since `doc/measurements/gemm_rows_skylake-avx512_20261009`,
+  and the vectors of halving width
   of `gemv!` with `'N'`, which takes them in one pass since
   `doc/measurements/gemv_rows_skylake-avx512_20261008`, and of `op(A)*B`
   with `op(A)` transposed. Columns

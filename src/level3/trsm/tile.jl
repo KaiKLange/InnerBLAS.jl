@@ -407,11 +407,6 @@ end
     end
 end
 
-# The rows of vector `r` of a tile that exist: all, or of the first `rows` rows
-# of the tile those in this vector, between 0 and W.
-@inline vector_rows(::Nothing, r::Int, W::Int) = nothing
-@inline vector_rows(rows::Int, r::Int, W::Int) = clamp(rows - (r - 1) * W, 0, W)
-
 # W elements of column p of a panel from row i, the first `rows` of them and
 # zeros after them with `rows::Int`: one vector load from a column panel, one
 # load per element otherwise.

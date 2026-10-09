@@ -130,7 +130,8 @@ end
     i, m = lower ? (j + nr, n) : (1, j - 1)
     i <= m || return nothing
     i = gemm_row_vectors!(Val(W), Val(R), Val(nr), Val(KU), form, k, α, a, b, β, c, m, i, j)
-    i <= m && gemm_row_edge!(Val(W), Val(nr), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    i <= m && gemm_row_edge!(Val(W), Val(R), Val(nr), Val(KU), form, k, α, a, b, β, c, m, i,
+                             j)
     return nothing
 end
 
@@ -194,7 +195,8 @@ end
         i, m = lower ? (j, n) : (1, j)
         i = gemm_row_vectors!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m, i,
                               j)
-        i <= m && gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+        i <= m && gemm_row_edge!(Val(W), Val(R), Val(1), Val(KU), form, k, α, a, b, β, c, m,
+                                 i, j)
     end
     return nothing
 end

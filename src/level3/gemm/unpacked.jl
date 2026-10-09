@@ -13,11 +13,12 @@
 # Traversal: groups of `NR` columns of `C`, then the columns left by a tile of
 # `NR` columns over the group before them, or, for `n < NR`, tiles of `n`
 # columns (`gemm_narrow!`). In a group, tiles of `R` vectors of `W` rows
-# while they fit, then tiles of `R ÷ 2, R ÷ 4, ..., 1` vectors as many as
-# fit, then the remaining rows: one masked tile of one vector for `A` by
-# columns, single vectors of halving width down to one row for `A` by rows
-# (`gemm_rows!`). For each tile of `RW × NR`, the bottom edge adds about
-# `log2 R + 1` tiles, `log2 W + log2 R` with `A` by rows: for the default
+# while they fit, then the remaining rows: for `A` by columns one tile of as
+# many vectors as they need, masked to them; for `A` by rows tiles of
+# `R ÷ 2, R ÷ 4, ..., 1` vectors as many as fit and single vectors of halving
+# width down to one row (`gemm_rows!`). For each tile of `RW × NR`, the
+# bottom edge adds `R` tiles, `log2 W + log2 R` with `A` by rows: for the
+# default
 # tile, `R = 1`, 2 tiles are compiled per layout, form of the products and
 # number of columns from 1 to `NR`, and with `A` by rows 4 for Float64, 5
 # for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
@@ -190,7 +191,8 @@ end
     if n == w || w == 1
         i = gemm_row_vectors!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, 1,
                               1)
-        i <= m && gemm_narrow_edge!(Val(W), Val(w), Val(KU), form, k, α, a, b, β, c, m, i)
+        i <= m && gemm_narrow_edge!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m,
+                                    i)
     else
         gemm_narrow!(Val(W), Val(R), Val(w - 1), Val(KU), form, k, α, a, b, β, c, m, n)
     end
@@ -201,54 +203,66 @@ end
 # whole vectors: by the masked tile of w columns for `A` by columns, and for
 # `A` by rows by the edges of one column, which need no tiles of w columns
 # for each width of their vectors.
-@inline gemm_narrow_edge!(::Val{W}, ::Val{w}, ::Val{KU}, form, k::Int, α, a, b, β, c,
-                          m::Int, i::Int) where {W,w,KU} =
-    gemm_row_edge!(Val(W), Val(w), Val(KU), form, k, α, a, b, β, c, m, i, 1)
-@inline function gemm_narrow_edge!(::Val{W}, ::Val{w}, ::Val{KU}, form, k::Int, α,
-                                   a::RowPanel, b, β, c, m::Int, i::Int) where {W,w,KU}
+@inline gemm_narrow_edge!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α, a, b, β,
+                          c, m::Int, i::Int) where {W,R,w,KU} =
+    gemm_row_edge!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, i, 1)
+@inline function gemm_narrow_edge!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α,
+                                   a::RowPanel, b, β, c, m::Int, i::Int) where {W,R,w,KU}
     for j in 1:w
-        gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+        gemm_row_edge!(Val(W), Val(1), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
     end
     return nothing
 end
 
 # All rows of the columns jf, ..., jl, by tiles of the columns g, ..., g + NR - 1
-# that store only those (`gemm_tile_lanes!`): tiles of R vectors, then of one
-# vector, then the rows left: a tile of one vector with masked loads for `A`
-# by columns, and for `A` by rows the tiles of one column of `gemm_rows!`.
+# that store only those (`gemm_tile_lanes!`): tiles of R vectors, then the
+# rows left: a tile of as many vectors as they need with masked loads for `A`
+# by columns, and for `A` by rows tiles of one vector and then the tiles of
+# one column of `gemm_rows!`.
 @inline function gemm_rows_last!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
                                  b, β, c, m::Int, g::Int, jf::Int,
                                  jl::Int) where {W,R,NR,KU}
-    full = column_lanes(Val(NR), g, jf, jl, W)
+    full = column_lanes(Val(NR), g, jf, jl, R * W)
     i = 1
     while i + R * W - 1 <= m
         gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                         panel_at(b, 1, g), β, panel_at(c, i, g), full, whole_rows(a, W))
+                         panel_at(b, 1, g), β, panel_at(c, i, g), full, whole_rows(a, R * W))
         i += R * W
     end
+    i <= m && gemm_row_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, g,
+                             jf, jl)
+    return nothing
+end
+# The rows i, ..., m, fewer than R W: a tile of `cld(m - i + 1, W)` vectors.
+@inline function gemm_row_last!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
+                                b, β, c, m::Int, i::Int, g::Int, jf::Int,
+                                jl::Int) where {W,R,NR,KU}
+    rows = m - i + 1
+    if R == 1 || rows > (R - 1) * W
+        gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                         panel_at(b, 1, g), β, panel_at(c, i, g),
+                         column_lanes(Val(NR), g, jf, jl, rows), rows)
+    else
+        gemm_row_last!(Val(W), Val(R - 1), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, g,
+                       jf, jl)
+    end
+    return nothing
+end
+@inline function gemm_row_last!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
+                                a::RowPanel, b, β, c, m::Int, i::Int, g::Int, jf::Int,
+                                jl::Int) where {W,R,NR,KU}
     if R > 1
+        full = column_lanes(Val(NR), g, jf, jl, W)
         while i + W - 1 <= m
             gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                             panel_at(b, 1, g), β, panel_at(c, i, g), full, whole_rows(a, W))
+                             panel_at(b, 1, g), β, panel_at(c, i, g), full, nothing)
             i += W
         end
     end
-    i <= m && gemm_row_last!(Val(W), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, g, jf, jl)
-    return nothing
-end
-@inline function gemm_row_last!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c,
-                                m::Int, i::Int, g::Int, jf::Int, jl::Int) where {W,NR,KU}
-    rows = m - i + 1
-    gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                     panel_at(b, 1, g), β, panel_at(c, i, g),
-                     column_lanes(Val(NR), g, jf, jl, rows), rows)
-    return nothing
-end
-@inline function gemm_row_last!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel,
-                                b, β, c, m::Int, i::Int, g::Int, jf::Int,
-                                jl::Int) where {W,NR,KU}
-    for j in jf:jl
-        gemm_row_edge!(Val(W), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    if i <= m
+        for j in jf:jl
+            gemm_row_edge!(Val(W), Val(1), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
+        end
     end
     return nothing
 end
@@ -265,24 +279,44 @@ end
 @inline column_lanes(::Val{NR}, g::Int, jf::Int, jl::Int, last::Int) where {NR} =
     ntuple(q -> jf <= g + q - 1 <= jl ? (1, last) : (1, 0), Val(NR))
 
-# All rows of the columns `j, ..., j + NR - 1`: tiles of whole vectors, then
-# the remaining rows: one masked tile (`gemm_tile_edge!`) for `A` by columns,
+# All rows of the columns `j, ..., j + NR - 1`: tiles of R vectors, then the
+# remaining rows: one masked tile of as many vectors as they need
+# (`gemm_tile_edge!`) for `A` by columns, and tiles of R ÷ 2, ..., 1 vectors
 # and single vectors of halving width for `A` by rows, whose elements a mask
 # cannot load together. Loaded one at a time under the mask of every lane,
 # the edges of a row panel took up to 2.6 times as long, filled in a loop up
 # to 2 times, and gathered under a mask up to 9.5 times, on a Xeon W-2145.
+# With tiles of R ÷ 2, ..., 1 vectors and then a masked one, each a pass over
+# `b`, 31 rows took 1.4 to 1.8 times as long as 32 with the tuned tiles of
+# `R` from 2 to 4 (`doc/measurements/sizes_skylake-avx512_20261008`).
 @inline function gemm_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b,
                             β, c, m::Int, j::Int) where {W,R,NR,KU}
     i = gemm_row_vectors!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, 1, j)
-    i <= m && gemm_row_edge!(Val(W), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    i <= m && gemm_row_edge!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
     return nothing
 end
-@inline gemm_row_edge!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b, β, c, m::Int,
-                       i::Int, j::Int) where {W,NR,KU} =
-    gemm_tile_edge!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, i, 1),
-                    panel_at(b, 1, j), β, panel_at(c, i, j), m - i + 1)
-@inline gemm_row_edge!(::Val{W}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel, b, β, c,
-                       m::Int, i::Int, j::Int) where {W,NR,KU} =
+# The rows i, ..., m after the tiles of `gemm_row_vectors!`: fewer than R W of
+# a column panel, by a tile of `cld(m - i + 1, W)` vectors, masked unless the
+# rows are whole vectors, and fewer than W of a row panel. Masked for whole
+# vectors, the tile took 1.12 times as long with both operands transposed in
+# Float32 (`doc/measurements/gemm_rows_skylake-avx512_20261009`), where it
+# stores into the rows of `C` one element at a time.
+@inline function gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
+                                b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU}
+    rows = m - i + 1
+    if rows == R * W
+        gemm_tile!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1), panel_at(b, 1, j),
+                   β, panel_at(c, i, j))
+    elseif R == 1 || rows > (R - 1) * W
+        gemm_tile_edge!(RegisterTile{W,R,NR,KU}(), form, k, α, panel_at(a, i, 1),
+                        panel_at(b, 1, j), β, panel_at(c, i, j), rows)
+    else
+        gemm_row_edge!(Val(W), Val(R - 1), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
+    end
+    return nothing
+end
+@inline gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel,
+                       b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU} =
     gemm_row_narrow!(Val(W ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
 
 # Single vectors of w = W/2, W/4, ..., 1 rows, each if it fits.
@@ -298,8 +332,8 @@ end
     return gemm_row_narrow!(Val(w ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
 end
 
-# Tiles of R vectors while they fit, then of R ÷ 2, ..., 1; returns the first
-# row left.
+# Tiles of R vectors while they fit, then, for a row panel, of R ÷ 2, ..., 1;
+# returns the first row left.
 @inline gemm_row_vectors!(::Val{W}, ::Val{0}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b,
                           β, c, m::Int, i::Int, j::Int) where {W,NR,KU} = i
 @inline function gemm_row_vectors!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int,
@@ -310,6 +344,7 @@ end
                    panel_at(b, 1, j), β, panel_at(c, i, j))
         i += R * W
     end
+    a isa RowPanel || return i
     return gemm_row_vectors!(Val(W), Val(R ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c,
                              m, i, j)
 end
