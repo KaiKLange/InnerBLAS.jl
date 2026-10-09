@@ -216,7 +216,9 @@ every machine and change the speed only.
 
 The unpacked driver reads `A` by columns as vectors (`a_columns`), the rows
 of `A` one element at a time (`a_rows`), or computes `transpose(C)` and
-stores it into the rows of `C` one element at a time (`both`); packing
+stores it into the rows of `C` (`both`), by vectors of the rows of tiles
+transposed in registers for real `α` and `β`, and one element at a time for
+complex ones and for the tiles of few columns or rows; packing
 copies each element of `op(B)` once for all the rows of the tiles. Measured
 on a Xeon W-2145 with random shapes of 1 to 768 rows, columns and inner
 dimension, against the unpacked driver on the blocks of `kc` steps of the
@@ -232,18 +234,19 @@ the changed thresholds of `a_rows` pack from 3 to 24 columns, where those of
 thresholds of `gemm!` took 1.003 to 1.023 times the time of the faster
 algorithm on average, where those of 2ddf90d took 1.008 to 1.065, and the 5
 of `syrk!` and `herk!` 1.001 to 1.007, where those took 1.006 to 1.012. No
-single threshold fits `both` well: the unpacked driver stores `transpose(C)`
-one element at a time, which dominates for a small inner dimension, where
-packing pays, and with few columns and a large inner dimension packing does
-not; these took 1.015 to 1.054. `:avx2` and `:neon` take the thresholds of
-`:default`; they were not measured.
+single threshold fits `both` well: these took 1.011 to 1.051 after the
+transposed store, which made the unpacked driver of the real types take 0.77
+to 0.94 of its time on average, and only the default Float64 changed, to
+packing from 32 columns and 16 rows of `C`
+(`doc/measurements/gemm_both_skylake-avx512_20261009`). `:avx2` and `:neon`
+take the thresholds of `:default`; they were not measured.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 0, 0, 16^3),
                         both=t(0, 32, 0, 0), rank_k=t(64, 0, 128, 0),
                         rank_k_transposed=t(6, 0, 0, 12^3)),
                Float64=(a_columns=t(24, 16, 0, 64^3), a_rows=t(6, 6, 0, 16^3),
-                        both=t(32, 8, 1, 0), rank_k=t(0, 0, 0, 160^3),
+                        both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 160^3),
                         rank_k_transposed=t(24, 0, 6, 0)),
                ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(6, 24, 0, 0),
                            both=t(12, 6, 0, 8^3), rank_k=t(24, 0, 8, 0),

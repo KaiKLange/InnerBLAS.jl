@@ -1551,7 +1551,7 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   of `GEMM_THRESHOLDS`, the same on every machine, which depend on the type
   and the form; in Float64, from 24 rows, 16 columns and `64^3` multiply-adds
   with `A` by columns, from 6 rows, 6 columns and `16^3` multiply-adds with
-  `A` by rows, and from 32 rows and 8 columns of `Cᵀ` with both transposed. The profiles
+  `A` by rows, and from 32 rows and 16 columns of `Cᵀ` with both transposed. The profiles
   of section 3.10 take the thresholds of their register file. For `k > 256`
   the default therefore gives the bits of the reference kernel on blocks of
   256 steps, not those of the reference kernel. The thresholds were measured
