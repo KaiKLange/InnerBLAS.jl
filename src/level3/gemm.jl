@@ -48,8 +48,9 @@ the inner dimension, the reference kernel itself for `k <= 256`.
 
 [`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
 Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
-flags, `transpose(A)*B` at about a quarter of the speed of the others
-because it reads the rows of `A` one element at a time; other layouts run
+flags, `transpose(A)*B` at 1.2 to 1.4 times the time of `A*B` for a real
+type, because it reads the rows of `A` in blocks transposed in registers;
+other layouts run
 the loops of the reference kernel. [`Packed{W,R,NR,KU}`](@ref
 Packed)`(mc, kc, nc)` copies the operands into micro-panels in a workspace
 that it requires and adds blocks of `kc` steps of the inner dimension to

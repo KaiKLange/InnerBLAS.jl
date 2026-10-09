@@ -32,9 +32,10 @@
 #   from the columns of `A`, and the elements of `op(B)` from the columns of
 #   `B` (`ColumnPanel`) or from its rows (`RowPanel`).
 # - `transpose(A)*B`: the rows of `op(A)` are rows of `A`, which the tile
-#   reads one element at a time at the stride of the columns of `A` into the
-#   same vectors. On a Xeon W-2145 this ran at about a quarter of the speed of
-#   `A*B`, and its loop keeps stack accesses with AVX2 code.
+#   reads in blocks of W steps, W contiguous elements of each row transposed
+#   in registers, and the steps after them one element at a time
+#   (`gemm_tile_accumulate`). On a Xeon W-2145 this took 1.2 to 1.4 times the
+#   time of `A*B` for a real type, and with one element at a time 1.9 to 3.1.
 # - `transpose(A)*transpose(B)`: computed as `transpose(C) = B*A`, a tile of
 #   rows of `B` by columns of `A` stored into rows of `C`, transposed in
 #   registers (`row_store!`). The product of two

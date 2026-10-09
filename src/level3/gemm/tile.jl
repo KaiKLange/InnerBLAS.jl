@@ -286,9 +286,12 @@ end
 
 # The accumulators of the tile after `kc` steps: `KU` steps per iteration,
 # then the remaining steps one at a time.
-@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
-                                      form::TileProduct, kc::Int, a, b,
-                                      rows::Union{Nothing,Int}) where {W,R,NR,KU}
+@inline gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+                             kc::Int, a, b, rows::Union{Nothing,Int}) where {W,R,NR,KU} =
+    step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
+@inline function step_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                 form::TileProduct, kc::Int, a, b,
+                                 rows::Union{Nothing,Int}) where {W,R,NR,KU}
     accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
     p = 1
     while p + KU - 1 <= kc
@@ -302,6 +305,111 @@ end
         p += 1
     end
     return accs
+end
+
+# From a row panel, the tile reads the rows of a vector at the stride of the
+# rows of the panel, one element per lane and step. In blocks of W steps it
+# loads instead W contiguous elements of each row, the steps of one row of the
+# vector, and transposes them in registers (`transpose_square`) into the W
+# steps; the steps after the blocks load one element at a time. Each element
+# receives the same operations in the same order, so the bits are those of
+# the loads of one element at a time. On a Xeon W-2145, `transpose(A)*B`
+# took 1.2 to 1.4 times the time of `A*B` for a real type with the blocks
+# and 1.9 to 3.1 with one element at a time
+# (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). A tile
+# with `rows` loads row `rows` of
+# a vector again in the lanes after it, as `panel_column` does. One element
+# at a time remains for fewer steps than W, which make no block, and for a
+# complex tile of several vectors, whose accumulators of parts fill the
+# registers, or with rows of a block of more than 64 bytes: with the blocks,
+# these took up to 1.4, 1.9 and 1.6 times as long.
+@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                      form::TileProduct, kc::Int, a::RowPanel{T}, b,
+                                      rows::Union{Nothing,Int}) where {W,R,NR,KU,T}
+    if kc < W || (T <: Complex && (R > 1 || 2W * sizeof(real(T)) > 64))
+        return step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
+    end
+    accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
+    p = 1
+    while p + W - 1 <= kc
+        accs = gemm_tile_block(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
+        p += W
+    end
+    while p <= kc
+        accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
+        p += 1
+    end
+    return accs
+end
+
+# Steps p, ..., p + W - 1 from a row panel, one vector of the tile at a time:
+# the transposed block of its rows, then its steps in order. Each accumulator
+# depends only on its own earlier steps, so the order of each element is that
+# of the steps; with the blocks of all R vectors at once, the tiles of several
+# vectors kept the blocks on the stack.
+@generated function gemm_tile_block(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
+                                    accs::Tuple, a::RowPanel, b, p::Int,
+                                    rows::Union{Nothing,Int}) where {W,R,NR}
+    body = [:(accs = block_steps(Val($W), Val($NR), Val($r), form, accs,
+                                 row_block(Val($W), a, $((r - 1) * W + 1), p,
+                                           vector_rows(rows, $r, $W)), b, p))
+            for r in 1:R]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return accs
+    end
+end
+@generated function block_steps(::Val{W}, ::Val{NR}, ::Val{r}, form::TileProduct,
+                                accs::Tuple, block::Tuple, b, p::Int) where {W,NR,r}
+    body = [:(accs = vector_step(Val($NR), Val($r), form, accs, block[$s], b, p + $(s - 1)))
+            for s in 1:W]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return accs
+    end
+end
+
+# The W steps of the rows i, ..., i + W - 1 of a row panel from step p: the
+# rows as W vectors of steps, transposed into the steps as vectors of the rows.
+@inline function row_block(::Val{W}, a::RowPanel{T}, i::Int, p::Int,
+                           rows::Union{Nothing,Int}) where {W,T<:Real}
+    vs = ntuple(@inline(l -> vload(Vec{W,T}, pointer(a, i + block_row(l, rows) - 1, p))),
+                Val(W))
+    return transpose_square(Val(W), vs)
+end
+# A complex row panel: the interleaved parts of each row's steps, transposed as
+# elements of two lanes, and the parts of each step split.
+@inline function row_block(::Val{W}, a::RowPanel{Complex{F}}, i::Int, p::Int,
+                           rows::Union{Nothing,Int}) where {W,F}
+    vs = ntuple(@inline(l -> vload(Vec{2W,F},
+                                   Ptr{F}(pointer(a, i + block_row(l, rows) - 1, p)))),
+                Val(W))
+    return map(deinterleave, transpose_square(Val(W), Val(2), vs))
+end
+@inline block_row(l::Int, ::Nothing) = l
+@inline block_row(l::Int, rows::Int) = min(l, rows)
+
+# Step p of vector r of the accumulators with the vector `v` of its rows: for
+# a complex type, the parts of the rows.
+@inline function vector_step(::Val{NR}, ::Val{r}, ::TileProduct, accs::Tuple, v::Vec{W,T}, b,
+                             p::Int) where {NR,r,W,T<:Real}
+    V = Vec{W,T}
+    return ntuple(@inline(j -> Base.setindex(accs[j], fma(v, V(b[p, j]), accs[j][r]), r)),
+                  Val(NR))
+end
+@inline function vector_step(::Val{NR}, ::Val{r}, form::TileProduct, accs::Tuple,
+                             (vr, vi)::Tuple{Vec{W,F},Vec{W,F}}, b, p::Int) where {NR,r,W,F}
+    V = Vec{W,F}
+    res, ims = accs
+    cols = ntuple(@inline(j -> begin
+                              u = b[p, j]
+                              tile_fma(form, res[j][r], ims[j][r], vr, vi, V(real(u)),
+                                       V(imag(u)))
+                          end), Val(NR))
+    return (ntuple(@inline(j -> Base.setindex(res[j], cols[j][1], r)), Val(NR)),
+            ntuple(@inline(j -> Base.setindex(ims[j], cols[j][2], r)), Val(NR)))
 end
 
 # The accumulators: `NR` columns of `R` vectors, and for a complex type one

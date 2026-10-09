@@ -27,8 +27,8 @@
 # For `op(A) = A`, the tiles read the rows of `op(A)` as vectors from the
 # columns of `A` and the second factor from the rows of `A`: the form of
 # `gemm!`'s `A*transpose(B)`. For `op(A)` transposed, they read the rows of
-# `op(A)`, rows of `A`, one element at a time: the form of
-# `transpose(A)*B`, at about a quarter of the speed. A complex `herk!`
+# `op(A)`, rows of `A`, in blocks of steps transposed in registers: the
+# form of `transpose(A)*B`. A complex `herk!`
 # conjugates the second factor or the first by the form of the products.
 #
 # The triangle selects only the rows of each group of columns, so the driver

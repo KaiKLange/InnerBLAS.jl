@@ -1391,9 +1391,19 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   from the columns of `B` (`ColumnPanel`) or, for `Bᵀ`, from its rows
   (`RowPanel`). `C = Aᵀ*Bᵀ` is computed as `Cᵀ = B*A`, with the tile stored
   into rows of `C`; `fma(a, b, s) == fma(b, a, s)`, so the bits are the
-  same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, one element at a
-  time into the same vectors, at about a quarter of the speed of `A*B` on a
-  Xeon W-2145.
+  same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, in blocks of `W`
+  steps: `W` contiguous elements of each row of a vector of the tile,
+  transposed in registers into the vectors of the steps, and the steps after
+  the blocks one element at a time, with the same operations in the same
+  order. On a Xeon W-2145 it took 1.22 to 1.29 times the time of `A*B` in
+  Float64 and 1.35 to 1.43 in Float32, where one element at a time took 1.9
+  to 2.0 and 3.0 to 3.1 (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`).
+  One element at a time remains for fewer than `W` steps and for a complex
+  tile of several vectors or of rows of blocks of more than 64 bytes, which
+  took up to 1.9 times as long with blocks. The blocks compile in every
+  tile that reads a row panel: the package image grew from 140.0 MB to
+  152.6 MB, and the first call of `gemm!` with the algorithms of `:avx512`
+  took 32.1 s in Float32, against 26.2 s.
 - Present, complex types with unit-stride columns, every pair of flags, by
   the same paths with the complex tile. A flag `'C'` conjugates its operand
   through the form of the tile's products, and `Cᵀ = B*A` swaps their
