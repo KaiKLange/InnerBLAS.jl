@@ -154,12 +154,14 @@ end
     rng = Xoshiro(153)
     # Every order of the triangle up to three blocks of the default tile and of
     # the small tiles, with other dimensions around the groups of columns and
-    # the blocks of rows.
+    # the blocks of rows; on the left, every number of columns up to one group
+    # of the default tile, whose last group takes a tile of its columns.
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)[2:end],
         side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')
 
         W = T <: Complex ? 32 ÷ sizeof(real(T)) : 64 ÷ sizeof(T)
-        for k in 0:(3 * max(W, 8) + 1), other in (1, 6, 9)
+        others = side == 'L' ? (1:6..., 9) : (1, 6, 9)
+        for k in 0:(3 * max(W, 8) + 1), other in others
             m, n = side == 'L' ? (k, other) : (other, k)
             A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
             α = rand(rng, trsm_scalars(T))
