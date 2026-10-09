@@ -8,13 +8,16 @@
 # kernel on the blocks, so the results are those of `gemm!` with the same
 # algorithm on the triangle.
 #
-# Traversal, for each block of steps: the columns of `C` in groups of `NR`,
-# then single columns, as in `gemm!`. A group of columns `j, ..., j + nr - 1`
-# has a diagonal block of `nr × nr` elements, computed by tiles of one vector
-# that store only the elements of the triangle (`rank_k_diagonal_tiles!`). The
-# rows below it, for the lower triangle, or above it, for the upper one, are
-# whole rows of the group in the triangle, which the row traversal of `gemm!`
-# covers with its tiles and edges. The diagonal blocks hold `n nr / 2` of the
+# Traversal, for each block of steps: the columns of `C` in groups of `NR`.
+# A group of columns `j, ..., j + nr - 1` has a diagonal block of `nr × nr`
+# elements, computed by tiles of one vector that store only the elements of
+# the triangle (`rank_k_diagonal_tiles!`). The rows below it, for the lower
+# triangle, or above it, for the upper one, are whole rows of the group in
+# the triangle, which the row traversal of `gemm!` covers with its tiles and
+# edges. The columns after the last group form the last diagonal block, by a
+# tile of `NR` columns that ends at column `n`; in the upper triangle, the
+# rows above it take the tiles of `NR` columns that end at column `n` and
+# store only these columns, as in `gemm!`. The diagonal blocks hold `n nr / 2` of the
 # `n^2 / 2` elements. A triangle with `n < max(W, NR)`, for which the tiles
 # of whole vectors and NR columns do not fit, takes tiles of one vector and
 # of NR columns or fewer on all of it (`rank_k_small!`), or for one element
@@ -105,7 +108,7 @@ end
 end
 
 # The tiles of the triangle off the diagonal blocks: groups of NR columns,
-# then single columns.
+# then, in the upper triangle, the rows above the columns after them.
 @inline function rank_k_tiles!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
                                k::Int, α, a, b, β, c, n::Int) where {W,R,NR,KU}
     j = 1

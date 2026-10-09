@@ -39,9 +39,9 @@ The default packs the large products of a call with a workspace `ws`, a
 `Vector{UInt8}` or a range view of one with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
 requires before anything is written, by thresholds that depend on the type
-and the flags: in Float64, with `op(A) = A`, from 12 rows of `C` and `64^3`
-multiply-adds; with `op(A)` transposed and `op(B) = B`, from 6 rows, 2
-columns and `16^3` multiply-adds; with both transposed, from 32 columns of
+and the flags: in Float64, with `op(A) = A`, from 24 rows and 16 columns of
+`C` and `64^3` multiply-adds; with `op(A)` transposed and `op(B) = B`, from
+6 rows, 6 columns and `16^3` multiply-adds; with both transposed, from 32 columns of
 `C`, 8 rows and `k >= 1`. Without a workspace it computes unpacked, with the
 same bits: the bits of the reference kernel applied to blocks of 256 steps of
 the inner dimension, the reference kernel itself for `k <= 256`.
