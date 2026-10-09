@@ -1560,7 +1560,7 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   packed block of `op(A)` of about 384 KiB, `nc = 2048`, and the thresholds
   of `GEMM_THRESHOLDS`, the same on every machine, which depend on the type
   and the form; in Float64, from 24 rows, 16 columns and `64^3` multiply-adds
-  with `A` by columns, from 6 rows, 6 columns and `16^3` multiply-adds with
+  with `A` by columns, from 12 rows, 8 columns and `16^3` multiply-adds with
   `A` by rows, and from 32 rows and 16 columns of `Cᵀ` with both transposed. The profiles
   of section 3.10 take the thresholds of their register file. For `k > 256`
   the default therefore gives the bits of the reference kernel on blocks of
@@ -1570,9 +1570,11 @@ for jc in 1:nc:n                 # block of nc columns of B and C
   against the unpacked driver on the blocks of 256 steps that `BySize`
   runs: the packed driver needs enough rows, since it copies each element of
   `op(B)` once for all of them, and how many depends on how fast the
-  unpacked driver reads `A`; with tiles of `n` columns for `n < NR`, it
-  needs more columns with `A` by rows, 3 to 24. On those shapes the default
-  took 1.003 to 1.039 times the time of the faster driver on average. With
+  unpacked driver reads `A`: with `A` by rows, whose blocks of steps it
+  transposes in registers, from 6 to 12 columns for the real types
+  (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). On
+  those shapes the default took 1.003 to 1.039 times the time of the faster
+  driver on average. With
   both operands transposed, the unpacked driver stores the tile of `Cᵀ`
   into the rows of `C`: the `NR` elements of a row of the tile are
   contiguous, and a transpose of blocks of P × P lanes in registers,
