@@ -1697,7 +1697,13 @@ The algorithms of a profile accept every array that a default call accepts:
 other layouts run the loops of the reference kernel, and element types
 without a SIMD path take `Reference()`. They are not in the precompile
 workload, which would grow by the tiles of every register file (section
-3.2); the first call with each compiles it instead.
+3.2); the first call with each compiles it instead. On the Xeon, the first
+call with the algorithms of `:avx512` took 12 to 26 s for `gemm!`, 5 to 6 s
+for `syrk!` and `herk!`, and 21 to 86 s for `trsm!`, which compiles the
+algorithms of both sides; the tiles of every width below `NR` and of every
+number of vectors at the row edge made these 2.1 to 3.9 times as long as at
+eff4a3d, and precompilation 1.41 times
+(`doc/measurements/first_calls_skylake-avx512_20261009`).
 `doc/measurements/gemm_profiles_skylake-avx512_20261004` compares the
 algorithms of the profiles with the machine-independent default on the same
 cases, and records the time of these first calls.
