@@ -1,0 +1,36 @@
+["haswell"]
+default	Float64	96x96x96	NN 43121	TN 69295
+default	Float64	64x64x256	NN 51536	TN 83350
+default	Float32	96x96x96	NN 20879	TN 42146
+default	Float32	64x64x256	NN 24947	TN 50430
+default	ComplexF64	96x96x96	NN 193993	CN 157405
+default	ComplexF64	64x64x256	NN 235377	CN 237294
+default	ComplexF32	96x96x96	NN 90550	CN 136027
+default	ComplexF32	64x64x256	NN 108005	CN 165070
+edge	ComplexF32	neon svec(8, 2, 4, 1)	9x24x96	4272
+edge	ComplexF32	neon svec(8, 2, 4, 1)	17x24x96	6314
+edge	ComplexF32	neon svec(8, 2, 4, 1)	24x24x96	5876
+edge	ComplexF32	neon svec(8, 2, 4, 1)	31x24x96	8691
+edge	ComplexF32	neon svec(8, 2, 4, 1)	40x24x96	10152
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	9x24x96	7853
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	17x24x96	12230
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	24x24x96	11492
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	31x24x96	15962
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	40x24x96	19127
+edge	Float64	avx512 svec(8, 4, 6, 2)	9x24x96	2628
+edge	Float64	avx512 svec(8, 4, 6, 2)	17x24x96	5002
+edge	Float64	avx512 svec(8, 4, 6, 2)	24x24x96	5036
+edge	Float64	avx512 svec(8, 4, 6, 2)	31x24x96	6890
+edge	Float64	avx512 svec(8, 4, 6, 2)	40x24x96	7325
+edge	Float32	avx512 svec(16, 4, 6, 2)	9x24x96	1222
+edge	Float32	avx512 svec(16, 4, 6, 2)	17x24x96	2607
+edge	Float32	avx512 svec(16, 4, 6, 2)	24x24x96	2533
+edge	Float32	avx512 svec(16, 4, 6, 2)	31x24x96	2681
+edge	Float32	avx512 svec(16, 4, 6, 2)	40x24x96	4944
+both	Float64	15x262x3	unpacked 3628	packed 1896	bysize 3686
+both	Float64	16x262x3	unpacked 3858	packed 1776	bysize 1803
+both	Float64	15x262x8	unpacked 4547	packed 3415	bysize 4587
+both	Float64	8x262x3	unpacked 2156	packed 1034	bysize 2150
+both	Float64	15x64x3	unpacked 762	packed 633	bysize 775
+both	Float64	31x262x3	unpacked 6113	packed 3484	bysize 3507
+both	Float64	15x512x3	unpacked 7408	packed 3649	bysize 7564

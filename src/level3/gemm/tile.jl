@@ -326,16 +326,19 @@ end
 # took 1.2 to 1.4 times the time of `A*B` for a real type with the blocks
 # and 1.9 to 3.1 with one element at a time
 # (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). A tile
-# with `rows` loads row `rows` of
-# a vector again in the lanes after it, as `panel_column` does. One element
-# at a time remains for fewer steps than W, which make no block, and for a
-# complex tile of several vectors, whose accumulators of parts fill the
-# registers, or with rows of a block of more than 64 bytes: with the blocks,
-# these took up to 1.4, 1.9 and 1.6 times as long.
+# with `rows` loads row `rows` of a vector again in the lanes after it, as
+# `panel_column` does. One element at a time remains for fewer steps than W,
+# which make no block, and for a complex tile of several vectors, whose
+# accumulators of parts fill the registers, or with rows of a block of more
+# than 64 bytes: with the blocks, these took up to 1.4, 1.9 and 1.6 times as
+# long. It remains as well for elements of 16 bytes, ComplexF64, which each
+# load of one element moves whole: with the blocks, the default tile took up
+# to 1.43 times as long in code for 16 registers of 32 bytes on the Xeon,
+# and 1.37 on an Apple M1 (`doc/measurements/gemm_register_file_20261010`).
 @inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                       form::TileProduct, kc::Int, a::RowPanel{T}, b,
                                       rows::Union{Nothing,Int}) where {W,R,NR,KU,T}
-    if kc < W || (T <: Complex && (R > 1 || 2W * sizeof(real(T)) > 64))
+    if kc < W || (T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16))
         return step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     end
     accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))

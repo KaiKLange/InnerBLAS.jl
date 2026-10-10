@@ -1400,7 +1400,11 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   to 2.0 and 3.0 to 3.1 (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`).
   One element at a time remains for fewer than `W` steps and for a complex
   tile of several vectors or of rows of blocks of more than 64 bytes, which
-  took up to 1.9 times as long with blocks. The blocks compile in every
+  took up to 1.9 times as long with blocks, and for ComplexF64, whose loads
+  of one element move 16 bytes each: with blocks, its default tile took up
+  to 1.43 times as long in code for 16 registers of 32 bytes, the register
+  file of AVX2 and the size of that of NEON, and 1.37 on an Apple M1
+  (`doc/measurements/gemm_register_file_20261010`). The blocks compile in every
   tile that reads a row panel: the package image grew from 140.0 MB to
   152.6 MB, and the first call of `gemm!` with the algorithms of `:avx512`
   took 32.1 s in Float32, against 26.2 s.

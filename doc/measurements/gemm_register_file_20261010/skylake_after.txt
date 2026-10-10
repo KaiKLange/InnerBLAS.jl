@@ -1,0 +1,36 @@
+["skylake-avx512"]
+default	Float64	96x96x96	NN 32907	TN 40209
+default	Float64	64x64x256	NN 38547	TN 47933
+default	Float32	96x96x96	NN 16565	TN 22330
+default	Float32	64x64x256	NN 19328	TN 26608
+default	ComplexF64	96x96x96	NN 191620	CN 241760
+default	ComplexF64	64x64x256	NN 237467	CN 292461
+default	ComplexF32	96x96x96	NN 102431	CN 93483
+default	ComplexF32	64x64x256	NN 122272	CN 112618
+edge	ComplexF32	neon svec(8, 2, 4, 1)	9x24x96	4550
+edge	ComplexF32	neon svec(8, 2, 4, 1)	17x24x96	6554
+edge	ComplexF32	neon svec(8, 2, 4, 1)	24x24x96	6108
+edge	ComplexF32	neon svec(8, 2, 4, 1)	31x24x96	8788
+edge	ComplexF32	neon svec(8, 2, 4, 1)	40x24x96	10224
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	9x24x96	3204
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	17x24x96	5614
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	24x24x96	4900
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	31x24x96	7026
+edge	ComplexF64	avx512 svec(8, 2, 6, 1)	40x24x96	7981
+edge	Float64	avx512 svec(8, 4, 6, 2)	9x24x96	832
+edge	Float64	avx512 svec(8, 4, 6, 2)	17x24x96	1123
+edge	Float64	avx512 svec(8, 4, 6, 2)	24x24x96	1046
+edge	Float64	avx512 svec(8, 4, 6, 2)	31x24x96	1517
+edge	Float64	avx512 svec(8, 4, 6, 2)	40x24x96	1984
+edge	Float32	avx512 svec(16, 4, 6, 2)	9x24x96	592
+edge	Float32	avx512 svec(16, 4, 6, 2)	17x24x96	803
+edge	Float32	avx512 svec(16, 4, 6, 2)	24x24x96	814
+edge	Float32	avx512 svec(16, 4, 6, 2)	31x24x96	831
+edge	Float32	avx512 svec(16, 4, 6, 2)	40x24x96	1081
+both	Float64	15x262x3	unpacked 3003	packed 1570	bysize 3021
+both	Float64	16x262x3	unpacked 2405	packed 1377	bysize 1411
+both	Float64	15x262x8	unpacked 3658	packed 2633	bysize 3653
+both	Float64	8x262x3	unpacked 1700	packed 840	bysize 1737
+both	Float64	15x64x3	unpacked 614	packed 480	bysize 623
+both	Float64	31x262x3	unpacked 4780	packed 3034	bysize 2992
+both	Float64	15x512x3	unpacked 5650	packed 3034	bysize 5732
