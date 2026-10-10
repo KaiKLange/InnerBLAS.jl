@@ -762,7 +762,7 @@ end
             S = T <: Real ? T : IB.ScalarParts{real(T)}
             forms = T <: Real ? (IB.TileProduct{false,false,false},) :
                     (IB.TileProduct{false,false,false}, IB.TileProduct{true,true,true})
-            for B in (IB.RowPanel{T}, IB.ColumnPanel{T}), form in forms
+            for B in (IB.RowPanel{T,1}, IB.ColumnPanel{T}), form in forms
                 loops = inspect_code(IB.gemm_tile!,
                                      (tile, form, Int, S, IB.ColumnPanel{T}, B, S,
                                       IB.ColumnPanel{T}); name="gemm_tile", outdir=dir)
@@ -773,7 +773,7 @@ end
             if T <: Complex
                 loops = inspect_code(IB.gemm_tile!,
                                      (tile, forms[1], Int, S, IB.SplitPanel{real(T)},
-                                      IB.RowPanel{T}, S, IB.ColumnPanel{T});
+                                      IB.RowPanel{T,1}, S, IB.ColumnPanel{T});
                                      name="gemm_tile_split", outdir=dir)
                 @test main_loop_ok(loops, :vector_fma, "gemm_tile_split", dir)
             end

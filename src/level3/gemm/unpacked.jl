@@ -58,11 +58,11 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
 # product with C is exact, as the packed driver adds them (`BySize`). With
 # kc >= k, one block: the bits of the reference kernel. Other layouts run the
 # loops of the reference kernel on the same blocks.
-@noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout,
+@noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout,
                                          fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                          A::AbstractMatrix{T}, B::AbstractMatrix,
                                          β::DriverScalar, C::AbstractMatrix, m::Int, n::Int,
-                                         k::Int) where {W,R,NR,KU,T}
+                                         k::Int) where {W,R,NR,KU,KB,T}
     check_vectorized(:gemm!, A, B, C)
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
@@ -89,8 +89,8 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
                 elseif fb isa NoTrans
                     gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
                                    tile_product(T, fa, fb, Val(false)), kb, αt,
-                                   panel_at(transposed(a), 1, pc), panel_at(b, pc, 1), βt,
-                                   c, m, n)
+                                   panel_at(transposed(a, Val(KB)), 1, pc),
+                                   panel_at(b, pc, 1), βt, c, m, n)
                 else
                     # transpose(C) = B*A: a tile of rows of B by columns of A,
                     # stored into rows of C.
@@ -352,14 +352,15 @@ end
 end
 
 # The transpose of a matrix stored by columns, as a panel with unit-stride
-# rows.
-@inline transposed(p::ColumnPanel{T}) where {T} = RowPanel{T}(p.p, p.cs)
+# rows, read in blocks of `KB` steps as the vector operand of a tile.
+@inline transposed(p::ColumnPanel{T}, ::Val{KB}=Val(1)) where {T,KB} =
+    RowPanel{T,KB}(p.p, p.cs)
 
 # The panel whose first element is element (i, j) of `p`.
 @inline panel_at(p::ColumnPanel{T}, i::Int, j::Int) where {T} =
     ColumnPanel{T}(pointer(p, i, j), p.cs)
-@inline panel_at(p::RowPanel{T}, i::Int, j::Int) where {T} =
-    RowPanel{T}(pointer(p, i, j), p.rs)
+@inline panel_at(p::RowPanel{T,KB}, i::Int, j::Int) where {T,KB} =
+    RowPanel{T,KB}(pointer(p, i, j), p.rs)
 @inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
     SplitPanel{F}(pointer(p, i, j), p.mr)
 

@@ -48,6 +48,36 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
                     neon=(real=((64, 1, 6, 1),), complex=((32, 2, 4, 1),)))
 
 """
+    GEMM_ROW_BLOCK_BYTES
+
+The bytes of each row of `A` in a block of steps of the unpacked algorithm of
+the profiles of `gemm!`, `syrk!` and `herk!`, for each register file of
+[`GEMM_TILES`](@ref) and for real and complex element types: the tile reads
+the rows of `A` (`transpose(A)*B` and the transposed `syrk!` and `herk!`) in
+blocks of `KB` steps, these bytes divided by the size of an element, at
+least 1 and at most `W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one
+element per lane and step. A block takes registers besides the accumulators
+of the tile; a load of one element per lane takes an instruction per lane on
+x86 and per pair of lanes on NEON. Measured with the default tiles
+(`doc/measurements/gemm_row_blocks_20261010`), on 96 × 96 × 96 and
+64 × 64 × 256:
+
+- `:avx512`, 64 bytes, whole vectors of the default tiles: on a Xeon
+  W-2145, blocks of 16 bytes took 1.07 to 1.47 times as long.
+- `:avx2`, 16 bytes: in code for 16 registers of 32 bytes on the Xeon, 0.85
+  to 0.88 of the time of whole vectors in Float64, 0.90 to 0.92 in Float32
+  and 0.71 to 0.72 in ComplexF32.
+- `:neon`, one element for a real type: on an Apple M1, whole vectors took
+  1.20 to 1.32 times the time of one element. The AArch64 code of the tile
+  with blocks moves registers through the stack, 4 to 29 loads and stores
+  per 24 multiply-adds, and with one element at a time none. The complex
+  tile of `:neon`, of two vectors, reads one element at a time for every
+  block.
+"""
+const GEMM_ROW_BLOCK_BYTES = (avx2=(real=16, complex=16), avx512=(real=64, complex=64),
+                              neon=(real=0, complex=64))
+
+"""
     TRSM_LEFT_TILES
 
 The register tiles of the unpacked algorithm of `trsm!` on the left side in
@@ -370,12 +400,13 @@ GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
     gemm_profile(T, register_file::Symbol) -> GemmProfile
 
 The profile of `gemm!` for element type `T` from the table [`GEMM_TILES`](@ref):
-its first tile for `register_file`, as [`Unpacked`](@ref) and as
-[`Packed`](@ref) with `kc = PROFILE_KC`. The caller names the register file of
-the code that will run, which can be narrower than the host's: a Julia image
-built for AVX2 runs AVX2 code on an AVX-512 machine. Nothing here reads the
-host. For an element type other than the four BLAS types, both algorithms are
-[`Reference`](@ref). An unknown register file raises an `ArgumentError`.
+its first tile for `register_file`, as [`Unpacked`](@ref) with the blocks of
+the rows of `A` of [`GEMM_ROW_BLOCK_BYTES`](@ref) and as [`Packed`](@ref) with
+`kc = PROFILE_KC`. The caller names the register file of the code that will
+run, which can be narrower than the host's: a Julia image built for AVX2 runs
+AVX2 code on an AVX-512 machine. Nothing here reads the host. For an element
+type other than the four BLAS types, both algorithms are [`Reference`](@ref).
+An unknown register file raises an `ArgumentError`.
 
 The first call of `gemm!` with a profile's algorithm compiles it, unless it is
 the default: the package image holds the default algorithms only.
@@ -384,7 +415,8 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
     T <: BlasFloat || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
-    return GemmProfile(register_file, profile_algorithms(T, tile)...,
+    return GemmProfile(register_file,
+                       profile_algorithms(T, tile, row_block_bytes(T, register_file))...,
                        trsm_left_unpacked(T, register_file),
                        type_entry(GEMM_THRESHOLDS[register_file], T),
                        type_entry(TRSM_THRESHOLDS[register_file], T))
@@ -405,13 +437,26 @@ end
     throw(ArgumentError("unknown register file :$register_file; known: " *
                         join((":$k" for k in keys(GEMM_TILES)), ", ")))
 
-# `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T.
-function profile_algorithms(::Type{T}, (bytes, R, NR, KU)) where {T}
+# `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T, and
+# blocks of `row_bytes` of each row of `A` (`GEMM_ROW_BLOCK_BYTES`), whole
+# vectors without it.
+function profile_algorithms(::Type{T}, (bytes, R, NR, KU),
+                            row_bytes::Union{Int,Nothing}=nothing) where {T}
     W = bytes ÷ sizeof(real(T))
     MR = R * W
     mc = MR * max(1, PACKED_A_BYTES ÷ (PROFILE_KC * sizeof(T) * MR))
-    return (Unpacked{W,R,NR,KU}(), Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
+    KB = row_bytes === nothing ? W : row_block_steps(T, W, row_bytes)
+    return (Unpacked{W,R,NR,KU,KB}(), Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
 end
+
+# The steps of a block of `row_bytes` of the rows of `A`, from 1 to W.
+row_block_steps(::Type{T}, W::Int, row_bytes::Int) where {T} =
+    clamp(row_bytes ÷ sizeof(T), 1, W)
+
+# The entry of `GEMM_ROW_BLOCK_BYTES` of a register file for type T.
+row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
+    T <: Complex ? GEMM_ROW_BLOCK_BYTES[register_file].complex :
+    GEMM_ROW_BLOCK_BYTES[register_file].real
 
 """
     measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7)
@@ -425,6 +470,10 @@ pairs in the order of the table. A tile is timed alone, on packed panels of
 `PROFILE_KC` steps that stay in the cache, as the packed algorithm runs it;
 each time is the least of `rounds` rounds, in which the tiles take turns, so
 that a change of clock speed during the measurement affects them alike.
+The unpacked algorithm of the profile reads the rows of `A` in the blocks of
+[`GEMM_ROW_BLOCK_BYTES`](@ref) of the given register files that the fastest
+tile runs fastest on a panel of rows of `PROFILE_KC` steps, timed the same
+way.
 
 The choice measures the code that runs, whatever the host reports. It can
 differ between runs when two tiles are about as fast; the bits do not depend
@@ -439,19 +488,19 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                               Pair{Algorithm,Float64}[])
     tiles = unique([t for k in register_files
                     for t in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real)])
-    cases = [TileCase(T, t) for t in tiles]
-    best = fill(Inf, length(cases))
-    for r in 1:rounds, j in eachindex(cases)
-        i = mod1(j + r, length(cases))
-        best[i] = min(best[i], tile_seconds(cases[i]))
-    end
-    fastest = argmin(best)
+    best = fastest_cases([TileCase(T, t) for t in tiles], rounds)
+    tile = tiles[argmin(best)]
     # The thresholds and the left tile of `trsm!` of the first register file
     # that lists the fastest tile.
     file = first(k for k in register_files
-                 if tiles[fastest] in (T <: Complex ? gemm_tiles(k).complex :
-                                       gemm_tiles(k).real))
-    profile = GemmProfile(:measured, profile_algorithms(T, tiles[fastest])...,
+                 if tile in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real))
+    # The blocks of the rows of `A` of the register files, with the tile on a
+    # panel of rows.
+    W = first(tile) ÷ sizeof(real(T))
+    steps = unique([row_block_steps(T, W, row_block_bytes(T, k)) for k in register_files])
+    kb = length(steps) == 1 ? only(steps) :
+         steps[argmin(fastest_cases([TileCase(T, tile, s) for s in steps], rounds))]
+    profile = GemmProfile(:measured, profile_algorithms(T, tile, kb * sizeof(T))...,
                           trsm_left_unpacked(T, file),
                           type_entry(GEMM_THRESHOLDS[file], T),
                           type_entry(TRSM_THRESHOLDS[file], T))
@@ -460,13 +509,25 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     return (profile, seconds)
 end
 
+# The least time of each case over `rounds` rounds, in which the cases take
+# turns.
+function fastest_cases(cases::Vector, rounds::Integer)
+    best = fill(Inf, length(cases))
+    for r in 1:rounds, j in eachindex(cases)
+        i = mod1(j + r, length(cases))
+        best[i] = min(best[i], tile_seconds(cases[i]))
+    end
+    return best
+end
+
 # A tile on its own panels: `A` packed as the packed driver packs it, by
-# columns of elements or, for a complex type, of separate parts; `B` by rows;
-# `α = 1` and `β = 0`, so that repeated calls keep `C` bounded. `reps` calls
-# take about `TIMING_SECONDS`.
-mutable struct TileCase{T,F,K<:RegisterTile}
+# columns of elements or, for a complex type, of separate parts, or for
+# `P > 0` by rows of `PROFILE_KC` elements, read in blocks of `P` steps
+# (`RowPanel{T,P}`); `B` by rows; `α = 1` and `β = 0`, so that repeated calls
+# keep `C` bounded. `reps` calls take about `TIMING_SECONDS`.
+mutable struct TileCase{T,K<:RegisterTile,P,A<:Vector}
     tile::K
-    a::Vector{F}
+    a::A
     b::Vector{T}
     c::Vector{T}
     reps::Int
@@ -474,15 +535,17 @@ end
 
 const TIMING_SECONDS = 2e-4
 
-function TileCase(::Type{T}, (bytes, R, NR, KU)) where {T}
+function TileCase(::Type{T}, (bytes, R, NR, KU), P::Int=0) where {T}
     F = real(T)
     W = bytes ÷ sizeof(F)
     MR = R * W
-    parts = T <: Complex ? 2 : 1
+    parts = T <: Complex && P == 0 ? 2 : 1
     # Values in [0.5, 1), the same on every run.
-    a = [F(0.5 + 0.5 * ((7i) % 97) / 97) for i in 1:(parts * MR * PROFILE_KC)]
+    E = P == 0 ? F : T
+    a = [E(0.5 + 0.5 * ((7i) % 97) / 97) for i in 1:(parts * MR * PROFILE_KC)]
     b = [T(0.5 + 0.5 * ((5i) % 89) / 89) for i in 1:(NR * PROFILE_KC)]
-    case = TileCase(RegisterTile{W,R,NR,KU}(), a, b, zeros(T, MR * NR), 1)
+    tile = RegisterTile{W,R,NR,KU}()
+    case = TileCase{T,typeof(tile),P,typeof(a)}(tile, a, b, zeros(T, MR * NR), 1)
     run_tile(case)
     once = run_tile(case)
     case.reps = clamp(ceil(Int, TIMING_SECONDS / max(once, 1e-9)), 1, 10^6)
@@ -490,17 +553,19 @@ function TileCase(::Type{T}, (bytes, R, NR, KU)) where {T}
 end
 
 # The seconds per multiply-add of the tile.
-tile_seconds(case::TileCase{T,F,RegisterTile{W,R,NR,KU}}) where {T,F,W,R,NR,KU} =
+tile_seconds(case::TileCase{T,RegisterTile{W,R,NR,KU}}) where {T,W,R,NR,KU} =
     run_tile(case) / (R * W * NR * PROFILE_KC)
 
 # The seconds per call of `case.reps` calls of the tile.
-@noinline function run_tile(case::TileCase{T,F,RegisterTile{W,R,NR,KU}}) where {T,F,W,R,
-                                                                                NR,KU}
+@noinline function run_tile(case::TileCase{T,RegisterTile{W,R,NR,KU},P}) where {T,W,R,NR,
+                                                                                KU,P}
+    F = real(T)
     MR = R * W
     form = TileProduct{false,false,false}()
     α, β = tile_scalar(T, one(F)), tile_scalar(T, zero(F))
     GC.@preserve case begin
-        a = T <: Complex ? SplitPanel{F}(pointer(case.a), MR) :
+        a = P > 0 ? RowPanel{T,P}(pointer(case.a), PROFILE_KC) :
+            T <: Complex ? SplitPanel{F}(pointer(case.a), MR) :
             ColumnPanel{T}(pointer(case.a), MR)
         b = RowPanel{T}(pointer(case.b), NR)
         c = ColumnPanel{T}(pointer(case.c), MR)

@@ -150,22 +150,27 @@ end
     assert_fp_environment()
     rng = Xoshiro(104)
     # With op(A) transposed, a tile reads the rows of op(A) from a row panel in
-    # blocks of W steps, transposed in registers, and the steps after them one
-    # element at a time; fewer than W steps, and complex tiles of several
-    # vectors or of rows of blocks of more than 64 bytes, take one element at a
-    # time. Inner dimensions around one and several blocks, tiles of one and
-    # several vectors, every number of rows up to two tiles and more, and the
-    # small triangles of syrk! and herk!, whose tiles repeat their last row.
+    # blocks of KB steps, transposed in registers, and the steps after them one
+    # element at a time; fewer than KB steps, KB = 1, and complex tiles of
+    # several vectors or of rows of blocks of more than 64 bytes, take one
+    # element at a time. Blocks of W steps and of fewer, inner dimensions
+    # around one and several blocks, tiles of one and several vectors, every
+    # number of rows up to two tiles and more, and the small triangles of
+    # syrk! and herk!, whose tiles repeat their last row.
     tiles(T) = (IB.Unpacked{64 ÷ sizeof(T),1,6,1}(), IB.Unpacked{64 ÷ sizeof(T),2,5,2}(),
                 IB.Unpacked{32 ÷ sizeof(T),1,4,1}(), IB.Unpacked{4,2,3,1}(),
-                IB.Unpacked{1,1,2,1}())
+                IB.Unpacked{1,1,2,1}(), IB.Unpacked{64 ÷ sizeof(T),1,6,1,2}(),
+                IB.Unpacked{64 ÷ sizeof(T),2,5,2,1}(),
+                IB.Unpacked{32 ÷ sizeof(T),1,4,1,2}(), IB.Unpacked{8,2,3,1,4}())
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in tiles(T)
         MR, NR = tile_rows(alg), tile_columns(alg)
         W = MR ÷ (alg isa IB.Unpacked{<:Any,2} ? 2 : 1)
+        KB = typeof(alg).parameters[5]
         t = T <: Complex ? 'C' : 'T'
         R = real(T)
         α, β = T <: Complex ? (T(0.3 - 1im), T(0.5)) : (R(1.3), R(-0.4))
-        for k in unique((1, W - 1, W, W + 1, 2W + 3, 5W)), m in (0:(2MR + 1)..., 3MR + 2),
+        for k in unique((1, KB - 1, KB + 1, 3KB + 1, W - 1, W, W + 1, 2W + 3, 5W)),
+            m in (0:(2MR + 1)..., 3MR + 2),
             n in (1, NR, NR + 2)
 
             k < 1 && continue
@@ -175,7 +180,7 @@ end
             @test bits_equal(IB.gemm!(t, 'N', α, A, B, β, copy(C0), alg), expected)
         end
         f = T <: Complex ? IB.herk! : IB.syrk!
-        for k in unique((W, 2W + 3)), n in 0:(MR + NR + 2), uplo in ('U', 'L')
+        for k in unique((KB + 1, W, 2W + 3)), n in 0:(MR + NR + 2), uplo in ('U', 'L')
             A = randn(rng, T, k, n)
             C0 = randn(rng, T, n, n)
             expected = f(uplo, t, R(0.7), A, R(1.1), copy(C0), IB.Reference())
@@ -269,6 +274,10 @@ end
                                         IB.Unpacked{8,1,6,1}())
     @test_throws ArgumentError IB.Unpacked{3,1,6,1}()
     @test_throws ArgumentError IB.Unpacked{8,1,6,9}()
+    for KB in (0, 3, 16, 2.0, -2)
+        @test_throws ArgumentError IB.Unpacked{8,1,6,1,KB}()
+    end
+    @test IB.Unpacked{8,1,6,1}() === IB.Unpacked{8,1,6,1,8}()
     # Other kernels do not accept the algorithm of gemm!.
     @test_throws ArgumentError IB.gemv!('N', 1.0, A, randn(4), 0.0, zeros(3),
                                         IB.Unpacked{8,1,6,1}())

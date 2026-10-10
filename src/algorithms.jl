@@ -138,6 +138,7 @@ end
     throw(ArgumentError("Streaming needs 0 <= min_bytes <= typemax(Int), got $min_bytes"))
 
 """
+    Unpacked{W,R,NR,KU,KB}() <: Algorithm
     Unpacked{W,R,NR,KU}() <: Algorithm
 
 The unpacked driver of `gemm!`: register tiles of `R` vectors of `W` lanes by
@@ -149,20 +150,35 @@ its store, so the results equal those of [`Reference`](@ref) bit for bit for
 every parameter, except for the sign and payload of NaN results
 ([`Vectorized`](@ref)). The parameters change only the speed. Arrays with
 unit-stride columns of `A`, `B` and `C` take the tiles for every pair of
-flags; `transpose(A)*B` reads the rows of `A` one element at a time, at about
-a quarter of the speed of `A*B`. Other layouts run the loops of the
-reference kernel. For a complex type `W` counts complex elements: the tile
-holds vectors of `W` real parts and of `W` imaginary parts. The parameter
-limits are those of `RegisterTile`; other parameters raise an
+flags; other layouts run the loops of the reference kernel. For a complex
+type `W` counts complex elements: the tile holds vectors of `W` real parts
+and of `W` imaginary parts.
+
+`KB` sets how a tile reads the rows of `A`, for `transpose(A)*B` and the
+transposed `syrk!` and `herk!`: in blocks of `KB` steps, it loads `KB`
+contiguous elements of each row and transposes them in registers, and with
+`KB = 1` it loads one element per lane and step. `KB` is a power of two of
+at most `W`, and `W` without the parameter. Which is faster depends on the
+register file (`GEMM_ROW_BLOCK_BYTES`). A complex tile of several vectors,
+of more than 64 bytes of rows, or of `ComplexF64` loads one element at a
+time for every `KB`.
+
+The parameter limits are those of `RegisterTile`; other parameters raise an
 `ArgumentError`. `syrk!`, `herk!` and `trsm!` run the same tiles; other
 kernels do not accept it.
 """
-struct Unpacked{W,R,NR,KU} <: Algorithm
-    function Unpacked{W,R,NR,KU}() where {W,R,NR,KU}
+struct Unpacked{W,R,NR,KU,KB} <: Algorithm
+    function Unpacked{W,R,NR,KU,KB}() where {W,R,NR,KU,KB}
         RegisterTile{W,R,NR,KU}()
-        return new{W,R,NR,KU}()
+        (KB isa Int && ispow2(KB) && KB <= W) || throw_row_block(W, KB)
+        return new{W,R,NR,KU,KB}()
     end
 end
+Unpacked{W,R,NR,KU}() where {W,R,NR,KU} = Unpacked{W,R,NR,KU,W}()
+
+@noinline throw_row_block(W, KB) =
+    throw(ArgumentError("Unpacked{W,R,NR,KU,KB} needs KB a power of two of at most " *
+                        "W = $W, an Int; got KB = $KB"))
 
 """
     Packed{W,R,NR,KU}(mc, kc, nc) <: Algorithm

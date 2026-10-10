@@ -484,7 +484,7 @@ end
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, Ms))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M,
-                                  IB.Unpacked{4,2,3,1}))
+                                  IB.Unpacked{4,2,3,1,4}))
         Ws = Vector{UInt8}
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M, Ws))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, Ws,

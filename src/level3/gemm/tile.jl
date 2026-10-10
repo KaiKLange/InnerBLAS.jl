@@ -63,6 +63,7 @@ end
     unsafe_load(pointer(a, i, j))
 
 """
+    RowPanel{T,KB}(p, rs)
     RowPanel{T}(p, rs)
 
 The address of a matrix with unit-stride rows: element `(i, j)` is at
@@ -70,11 +71,16 @@ The address of a matrix with unit-stride rows: element `(i, j)` is at
 `NR` elements follow each other, has this layout with `rs = NR`, and so has
 `B` given as the transpose of a matrix stored by columns. The caller keeps the
 array alive with `GC.@preserve` while the address is used.
+
+As the vector operand of a tile, the panel is read in blocks of `KB` steps of
+its rows, or of `W` for a tile of `W < KB` lanes (`gemm_tile_accumulate`);
+`RowPanel{T}` reads one element per lane and step, `KB = 1`.
 """
-struct RowPanel{T}
+struct RowPanel{T,KB}
     p::Ptr{T}
     rs::Int
 end
+@inline RowPanel{T}(p::Ptr{T}, rs::Int) where {T} = RowPanel{T,1}(p, rs)
 @inline Base.pointer(a::RowPanel{T}, i::Integer, j::Integer) where {T} =
     a.p + ((i - 1) * a.rs + (j - 1)) * sizeof(T)
 @inline Base.getindex(a::RowPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
@@ -317,35 +323,38 @@ end
 end
 
 # From a row panel, the tile reads the rows of a vector at the stride of the
-# rows of the panel, one element per lane and step. In blocks of W steps it
-# loads instead W contiguous elements of each row, the steps of one row of the
-# vector, and transposes them in registers (`transpose_square`) into the W
-# steps; the steps after the blocks load one element at a time. Each element
-# receives the same operations in the same order, so the bits are those of
-# the loads of one element at a time. On a Xeon W-2145, `transpose(A)*B`
-# took 1.2 to 1.4 times the time of `A*B` for a real type with the blocks
-# and 1.9 to 3.1 with one element at a time
-# (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). A tile
-# with `rows` loads row `rows` of a vector again in the lanes after it, as
-# `panel_column` does. One element at a time remains for fewer steps than W,
-# which make no block, and for a complex tile of several vectors, whose
-# accumulators of parts fill the registers, or with rows of a block of more
-# than 64 bytes: with the blocks, these took up to 1.4, 1.9 and 1.6 times as
+# rows of the panel, one element per lane and step. In blocks of
+# H = min(KB, W) steps (`RowPanel{T,KB}`) it loads instead H contiguous
+# elements of each row, the steps of one row of the vector, transposes them
+# in registers (`transpose_square`) for H rows at a time, and joins the
+# parts of the vector of each step; the steps after the blocks load one
+# element at a time. Each element receives the same operations in the same
+# order, so the bits are those of the loads of one element at a time. On a
+# Xeon W-2145, `transpose(A)*B` took 1.2 to 1.4 times the time of `A*B` for
+# a real type with blocks of W steps and 1.9 to 3.1 with one element at a
+# time (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). A
+# tile with `rows` loads row `rows` of a vector again in the lanes after it,
+# as `panel_column` does. One element at a time remains for fewer steps than
+# H, which make no block, and for a complex tile of several vectors, whose
+# accumulators of parts fill the registers, or of more than 64 bytes of
+# rows: with blocks of W steps, these took up to 1.4, 1.9 and 1.6 times as
 # long. It remains as well for elements of 16 bytes, ComplexF64, which each
 # load of one element moves whole: with the blocks, the default tile took up
 # to 1.43 times as long in code for 16 registers of 32 bytes on the Xeon,
 # and 1.37 on an Apple M1 (`doc/measurements/gemm_register_file_20261010`).
 @inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
-                                      form::TileProduct, kc::Int, a::RowPanel{T}, b,
-                                      rows::Union{Nothing,Int}) where {W,R,NR,KU,T}
-    if kc < W || (T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16))
+                                      form::TileProduct, kc::Int, a::RowPanel{T,KB}, b,
+                                      rows::Union{Nothing,Int}) where {W,R,NR,KU,T,KB}
+    H = min(KB, W)
+    if H == 1 || kc < H ||
+       (T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16))
         return step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     end
     accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
     p = 1
-    while p + W - 1 <= kc
-        accs = gemm_tile_block(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
-        p += W
+    while p + H - 1 <= kc
+        accs = gemm_tile_block(Val(W), Val(H), Val(R), Val(NR), form, accs, a, b, p, rows)
+        p += H
     end
     while p <= kc
         accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
@@ -354,16 +363,16 @@ end
     return accs
 end
 
-# Steps p, ..., p + W - 1 from a row panel, one vector of the tile at a time:
+# Steps p, ..., p + H - 1 from a row panel, one vector of the tile at a time:
 # the transposed block of its rows, then its steps in order. Each accumulator
 # depends only on its own earlier steps, so the order of each element is that
 # of the steps; with the blocks of all R vectors at once, the tiles of several
 # vectors kept the blocks on the stack.
-@generated function gemm_tile_block(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
-                                    accs::Tuple, a::RowPanel, b, p::Int,
-                                    rows::Union{Nothing,Int}) where {W,R,NR}
-    body = [:(accs = block_steps(Val($W), Val($NR), Val($r), form, accs,
-                                 row_block(Val($W), a, $((r - 1) * W + 1), p,
+@generated function gemm_tile_block(::Val{W}, ::Val{H}, ::Val{R}, ::Val{NR},
+                                    form::TileProduct, accs::Tuple, a::RowPanel, b, p::Int,
+                                    rows::Union{Nothing,Int}) where {W,H,R,NR}
+    body = [:(accs = block_steps(Val($H), Val($NR), Val($r), form, accs,
+                                 row_block(Val($W), Val($H), a, $((r - 1) * W + 1), p,
                                            vector_rows(rows, Val($R), $r, $W)), b, p))
             for r in 1:R]
     return quote
@@ -372,10 +381,10 @@ end
         return accs
     end
 end
-@generated function block_steps(::Val{W}, ::Val{NR}, ::Val{r}, form::TileProduct,
-                                accs::Tuple, block::Tuple, b, p::Int) where {W,NR,r}
+@generated function block_steps(::Val{H}, ::Val{NR}, ::Val{r}, form::TileProduct,
+                                accs::Tuple, block::Tuple, b, p::Int) where {H,NR,r}
     body = [:(accs = vector_step(Val($NR), Val($r), form, accs, block[$s], b, p + $(s - 1)))
-            for s in 1:W]
+            for s in 1:H]
     return quote
         $(Expr(:meta, :inline))
         $(body...)
@@ -383,22 +392,38 @@ end
     end
 end
 
-# The W steps of the rows i, ..., i + W - 1 of a row panel from step p: the
-# rows as W vectors of steps, transposed into the steps as vectors of the rows.
-@inline function row_block(::Val{W}, a::RowPanel{T}, i::Int, p::Int,
-                           rows::Union{Nothing,Int}) where {W,T<:Real}
-    vs = ntuple(@inline(l -> vload(Vec{W,T}, pointer(a, i + block_row(l, rows) - 1, p))),
-                Val(W))
-    return transpose_square(Val(W), vs)
-end
-# A complex row panel: the interleaved parts of each row's steps, transposed as
-# elements of two lanes, and the parts of each step split.
-@inline function row_block(::Val{W}, a::RowPanel{Complex{F}}, i::Int, p::Int,
-                           rows::Union{Nothing,Int}) where {W,F}
-    vs = ntuple(@inline(l -> vload(Vec{2W,F},
-                                   Ptr{F}(pointer(a, i + block_row(l, rows) - 1, p)))),
-                Val(W))
-    return map(deinterleave, transpose_square(Val(W), Val(2), vs))
+# The H steps from step p of the rows i, ..., i + W - 1 of a row panel: for
+# each H of the rows, their steps as H vectors, transposed into the steps as
+# vectors of those rows, and the vectors of each step joined
+# (`concat_tree`). For a complex type, the interleaved parts of each row's
+# steps, transposed as elements of two lanes, and the parts of each step
+# split.
+@generated function row_block(::Val{W}, ::Val{H}, a::RowPanel{T}, i::Int, p::Int,
+                              rows::Union{Nothing,Int}) where {W,H,T}
+    G = W ÷ H
+    F = real(T)
+    body = Expr[]
+    for g in 1:G
+        rows_g = [:(pointer(a, i + block_row($((g - 1) * H + l), rows) - 1, p))
+                  for l in 1:H]
+        if T <: Complex
+            loads = [:(vload(Vec{$(2H),$F}, Ptr{$F}($q))) for q in rows_g]
+            block = :(map(deinterleave, transpose_square(Val($H), Val(2), ($(loads...),))))
+        else
+            loads = [:(vload(Vec{$H,$T}, $q)) for q in rows_g]
+            block = :(transpose_square(Val($H), ($(loads...),)))
+        end
+        push!(body, :($(Symbol(:g, g)) = $block))
+    end
+    # Step s of each H of the rows, or its part `k` for a complex type, joined.
+    join(s) = :(concat_tree(($([:($(Symbol(:g, g))[$s]) for g in 1:G]...),)))
+    join(s, k) = :(concat_tree(($([:($(Symbol(:g, g))[$s][$k]) for g in 1:G]...),)))
+    steps = [T <: Complex ? :(($(join(s, 1)), $(join(s, 2)))) : join(s) for s in 1:H]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(steps...),)
+    end
 end
 @inline block_row(l::Int, ::Nothing) = l
 @inline block_row(l::Int, rows::Int) = min(l, rows)

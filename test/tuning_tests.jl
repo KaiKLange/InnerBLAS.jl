@@ -11,7 +11,11 @@
         tiles = T <: Complex ? IB.GEMM_TILES[file].complex : IB.GEMM_TILES[file].real
         bytes, R, NR, KU = first(tiles)
         W = bytes ÷ sizeof(real(T))
-        @test p.unpacked === IB.Unpacked{W,R,NR,KU}()
+        # The blocks of the rows of A of the register file, from 1 to W steps.
+        row_bytes = (T <: Complex ? IB.GEMM_ROW_BLOCK_BYTES[file].complex :
+                     IB.GEMM_ROW_BLOCK_BYTES[file].real)
+        KB = clamp(row_bytes ÷ sizeof(T), 1, W)
+        @test p.unpacked === IB.Unpacked{W,R,NR,KU,KB}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
         g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
@@ -48,6 +52,9 @@
     @test p.trsm === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
+    @test keys(IB.GEMM_ROW_BLOCK_BYTES) == keys(IB.GEMM_TILES)
+    @test typeof(IB.gemm_profile(Float64, :neon).unpacked) === IB.Unpacked{8,1,6,1,1}
+    @test typeof(IB.gemm_profile(Float32, :avx2).unpacked) === IB.Unpacked{16,1,6,1,4}
     # The thresholds of the default except where the tiles were measured.
     @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
     th = IB.TRSM_THRESHOLDS
@@ -98,9 +105,15 @@ end
                                   IB.GEMM_TILES[f].real)])
         @test length(seconds) == length(tiles)
         @test all(s -> 0 < s < Inf, last.(seconds))
-        @test p.unpacked === first(seconds[argmin(last.(seconds))])
-        @test p.packed.kc == IB.PROFILE_KC
         (bytes, R, NR, KU) = tiles[argmin(last.(seconds))]
+        # The tile of the fastest, with the blocks of the rows of A of one of
+        # the register files.
+        W = bytes ÷ sizeof(real(T))
+        steps = [clamp((T <: Complex ? IB.GEMM_ROW_BLOCK_BYTES[f].complex :
+                        IB.GEMM_ROW_BLOCK_BYTES[f].real) ÷ sizeof(T), 1, W) for f in files]
+        @test any(kb -> p.unpacked === IB.Unpacked{W,R,NR,KU,kb}(), steps)
+        @test first(seconds[argmin(last.(seconds))]) === IB.Unpacked{W,R,NR,KU}()
+        @test p.packed.kc == IB.PROFILE_KC
         @test p.packed isa IB.Packed{bytes ÷ sizeof(real(T)),R,NR,KU}
         # The left tile of trsm! of the first register file that lists it.
         file = first(f for f in files

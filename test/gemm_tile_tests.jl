@@ -155,7 +155,7 @@ end
         S = T <: Real ? T : IB.ScalarParts{real(T)}
         form = T <: Real ? IB.TileProduct{false,false,false} :
                IB.TileProduct{true,false,true}
-        for B in (IB.ColumnPanel{T}, IB.RowPanel{T})
+        for B in (IB.ColumnPanel{T}, IB.RowPanel{T,1})
             @test isempty(allocations(IB.gemm_tile!, IB.RegisterTile{W,2,12,2}, form, Int,
                                       S, IB.ColumnPanel{T}, B, S, IB.ColumnPanel{T}))
         end

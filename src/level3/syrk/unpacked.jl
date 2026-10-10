@@ -60,10 +60,10 @@ end
 @inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
 
-@noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU}, kc::Int, lay::Layout, herm::Val,
+@noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout, herm::Val,
                                   lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
                                   β::Number, C::AbstractMatrix, n::Int,
-                                  k::Int) where {W,R,NR,KU,T}
+                                  k::Int) where {W,R,NR,KU,KB,T}
     check_vectorized(:syrk!, A, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
@@ -81,7 +81,8 @@ end
                 βt = pc == 1 ? βfirst : βlater
                 # The steps pc, ..., pc + kb - 1: the columns of the vector
                 # operand and the rows of the broadcast operand from pc on.
-                a = fa isa NoTrans ? panel_at(q, 1, pc) : panel_at(transposed(q), 1, pc)
+                a = fa isa NoTrans ? panel_at(q, 1, pc) :
+                    panel_at(transposed(q, Val(KB)), 1, pc)
                 b = fa isa NoTrans ? panel_at(transposed(q), pc, 1) : panel_at(q, pc, 1)
                 if n >= max(W, NR)
                     rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b,

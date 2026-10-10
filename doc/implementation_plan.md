@@ -1373,7 +1373,7 @@ panels exceed its 32 KB L1, and 0.85 to 0.90 at `kc = 128`, where they fit.
 ### 3.7 Unpacked `gemm`
 
 A driver that applies the microkernel directly to the operands, without
-packing. `gemm!` and its algorithm `Unpacked{W,R,NR,KU}` are present
+packing. `gemm!` and its algorithm `Unpacked{W,R,NR,KU,KB}` are present
 (`src/level3/gemm.jl`, `src/level3/gemm/unpacked.jl`); the default algorithm,
 `BySize` (section 3.9), runs this driver with the budget tile of section 3.6
 for the calls that it does not pack. Every case of `Unpacked` gives the bits
@@ -1391,14 +1391,16 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   from the columns of `B` (`ColumnPanel`) or, for `Bᵀ`, from its rows
   (`RowPanel`). `C = Aᵀ*Bᵀ` is computed as `Cᵀ = B*A`, with the tile stored
   into rows of `C`; `fma(a, b, s) == fma(b, a, s)`, so the bits are the
-  same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, in blocks of `W`
-  steps: `W` contiguous elements of each row of a vector of the tile,
-  transposed in registers into the vectors of the steps, and the steps after
-  the blocks one element at a time, with the same operations in the same
-  order. On a Xeon W-2145 it took 1.22 to 1.29 times the time of `A*B` in
-  Float64 and 1.35 to 1.43 in Float32, where one element at a time took 1.9
-  to 2.0 and 3.0 to 3.1 (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`).
-  One element at a time remains for fewer than `W` steps and for a complex
+  same. `C = Aᵀ*B` reads the rows of `op(A)`, rows of `A`, in blocks of `KB`
+  steps, `W` by default: `KB` contiguous elements of each row of a vector of
+  the tile, transposed in registers into the vectors of the steps for `KB`
+  rows at a time, and the steps after the blocks one element at a time, with
+  the same operations in the same order; `KB = 1` reads one element at a
+  time. With blocks of `W` steps, on a Xeon W-2145 it took 1.22 to 1.29
+  times the time of `A*B` in Float64 and 1.35 to 1.43 in Float32, where one
+  element at a time took 1.9 to 2.0 and 3.0 to 3.1
+  (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). One
+  element at a time remains for fewer than `KB` steps and for a complex
   tile of several vectors or of rows of blocks of more than 64 bytes, which
   took up to 1.9 times as long with blocks, and for ComplexF64, whose loads
   of one element move 16 bytes each: with blocks, its default tile took up
@@ -1407,7 +1409,15 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   (`doc/measurements/gemm_register_file_20261010`). The blocks compile in every
   tile that reads a row panel: the package image grew from 140.0 MB to
   152.6 MB, and the first call of `gemm!` with the algorithms of `:avx512`
-  took 32.1 s in Float32, against 26.2 s.
+  took 32.1 s in Float32, against 26.2 s. The fastest block depends on the
+  register file (`doc/measurements/gemm_row_blocks_20261010`): with the
+  default tiles, blocks of 16 bytes took 1.07 to 1.47 times the time of
+  whole vectors with AVX-512 and 0.71 to 0.92 in code for 16 registers of 32
+  bytes, and on an Apple M1 whole vectors took 1.20 to 1.32 times the time
+  of one element at a time in the real types, whose AArch64 code with
+  blocks moves registers through the stack. The default keeps whole
+  vectors; the profiles take the blocks of their register files (section
+  3.10).
 - Present, complex types with unit-stride columns, every pair of flags, by
   the same paths with the complex tile. A flag `'C'` conjugates its operand
   through the form of the tile's products, and `Cᵀ = B*A` swaps their
@@ -1656,14 +1666,18 @@ once, outside the kernel, and passes its algorithms as ordinary arguments:
   bytes), `:avx512` (32 of 64 bytes) and `:neon` (32 of 16 bytes). Each entry
   lists the tiles measured fastest on one machine of that register file,
   first the one the profile takes. The `:neon` tiles come from an exploratory
-  sweep on an Apple M1 that is not in the repository.
+  sweep on an Apple M1 that is not in the repository. The unpacked
+  algorithm reads the rows of `A` in the blocks of `GEMM_ROW_BLOCK_BYTES`
+  (section 3.7): whole vectors for `:avx512`, 16 bytes of each row for
+  `:avx2`, and one element at a time for the real types of `:neon`.
 - `measure_gemm_profile(T)` times every tile of the table on the host, each
   alone on packed panels of `PROFILE_KC` steps in the cache, the tiles taking
   turns over several rounds, and takes the one with the least time per
-  multiply-add. It measures the code that runs, which a register-file name
-  can only describe. On a Xeon W-2145 it took about 1 s per element type, most
-  of it compilation, and chose the `:avx512` tiles with AVX-512 code and the
-  `:avx2` tiles with AVX2 code.
+  multiply-add; then the blocks of the rows of `A` of the register files,
+  with that tile on a panel of rows. It measures the code that runs, which a
+  register-file name can only describe. On a Xeon W-2145 it took about 1 s
+  per element type, most of it compilation, and chose the `:avx512` tiles
+  with AVX-512 code and the `:avx2` tiles with AVX2 code.
 
 The tile, `mc` and `nc` change only the speed, and every profile has the same
 `kc`, `PROFILE_KC = 256`, the one parameter that changes the bits of

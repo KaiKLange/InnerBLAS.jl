@@ -1,0 +1,10 @@
+file	instructions	fmla	loads	stores	stack
+Float64_1.ll	49	24	14	0	0
+Float64_2.ll	131	48	24	4	8
+Float64_4.ll	206	96	51	20	43
+Float64_8.ll	423	192	104	59	116
+Float32_1.ll	57	24	22	0	0
+Float32_2.ll	161	48	40	12	24
+Float32_4.ll	223	96	53	15	33
+Float32_8.ll	595	192	173	87	203
+Float32_16.ll	1132	384	355	200	457
