@@ -2154,8 +2154,8 @@ measurements or an implementation before they can be resolved.
   widths 6, 3 and 1 of the left `trsm!`, which takes one group of the
   columns left since `doc/measurements/trsm_columns_skylake-avx512_20261009`,
   tiles of fewer vectors after those
-  of `R` vectors of the tuned `gemm!` tiles, which take one masked tile with
-  `A` by columns since `doc/measurements/gemm_rows_skylake-avx512_20261009`,
+  of `R` vectors of the tuned `gemm!` tiles, which take one tile masked in
+  its last vector with `A` by columns since `doc/measurements/gemm_rows_skylake-avx512_20261009`,
   and the vectors of halving width
   of `gemv!` with `'N'`, which takes them in one pass since
   `doc/measurements/gemv_rows_skylake-avx512_20261008`, and of `op(A)*B`

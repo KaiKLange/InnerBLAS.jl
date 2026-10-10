@@ -211,14 +211,14 @@ end
 """
     gemm_tile_edge!(tile::RegisterTile{W,R,NR}, form, kc, α, a, b, β, c, rows)
 
-`gemm_tile!` for the first `rows <= R W` rows of a tile, with `A` by columns
-(a `ColumnPanel` or a `SplitPanel`): the loads of the columns of `A` and the
-stores of `C` cover only those rows, by masks, and for a tile of `C` by rows
-one element at a time, so that nothing after them is read or written. Each
-of the `rows` elements receives the operations of `gemm_tile!`, so the bits
-are the same. One such tile of `cld(rows, W)` vectors covers the rows after
-the last tile of `R` vectors, where tiles of fewer vectors and of halving
-width need a pass over `B` each.
+`gemm_tile!` for the first `rows` rows of a tile, `(R - 1) W < rows <= R W`,
+with `A` by columns (a `ColumnPanel` or a `SplitPanel`): the loads of the
+columns of `A` and the stores of `C` cover only those rows, by masks in the
+last vector, and for a tile of `C` by rows one element at a time, so that
+nothing after them is read or written. Each of the `rows` elements receives
+the operations of `gemm_tile!`, so the bits are the same. One such tile of
+`cld(rows, W)` vectors covers the rows after the last tile of `R` vectors,
+where tiles of fewer vectors and of halving width need a pass over `B` each.
 """
 @noinline function gemm_tile_edge!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                                    α::T, a::ColumnPanel{T}, b::Panel{T}, β::T, c::Panel{T},
@@ -241,11 +241,12 @@ end
 
 `gemm_tile!` that stores, in column `q` of the tile, only its rows
 `lanes[q][1], ..., lanes[q][2]`, counted over its `R` vectors, by masks; an
-empty range stores nothing in that column. All `R W` rows of `A` and `NR` columns of `B` are read, or with
-`rows`, only the first `rows` rows of `A`: by masked loads from a column
+empty range stores nothing in that column. All `R W` rows of `A` and `NR`
+columns of `B` are read, or with `rows`, `(R - 1) W < rows <= R W`, only the
+first `rows` rows of `A`: by masked loads of the last vector from a column
 panel, and from a row panel by loading row `rows` of a vector again in the
-lanes after them. Each stored
-element receives the operations of `gemm_tile!`, so the bits are the same.
+lanes after them. Each stored element receives the operations of
+`gemm_tile!`, so the bits are the same.
 `gemm!` stores the last columns of `C` with it from a tile that overlaps the
 columns before them or reads the zeros of a partial micro-panel, and `syrk!`
 the diagonal blocks of a triangle, whose columns start or end at different
@@ -283,6 +284,14 @@ end
 @inline vector_rows(rows::Int, r::Int, W::Int) = clamp(rows - (r - 1) * W, 0, W)
 @inline vector_rows((first, last)::Tuple{Int,Int}, r::Int, W::Int) =
     (max(first - (r - 1) * W, 1), min(last - (r - 1) * W, W))
+# The same for a tile of `R` vectors: a tile with `rows` has `cld(rows, W)`
+# vectors, so `rows > (R - 1) W` and the vectors before the last are whole.
+# Their rows are the constant `W`, whose mask of all lanes compiles to plain
+# loads and stores; NEON has no masked load or store, and LLVM emulates one
+# with a branch per lane.
+@inline vector_rows(rows::Int, ::Val{R}, r::Int, W::Int) where {R} =
+    r < R ? W : rows - (R - 1) * W
+@inline vector_rows(rows, ::Val, r::Int, W::Int) = vector_rows(rows, r, W)
 
 # The accumulators of the tile after `kc` steps: `KU` steps per iteration,
 # then the remaining steps one at a time.
@@ -352,7 +361,7 @@ end
                                     rows::Union{Nothing,Int}) where {W,R,NR}
     body = [:(accs = block_steps(Val($W), Val($NR), Val($r), form, accs,
                                  row_block(Val($W), a, $((r - 1) * W + 1), p,
-                                           vector_rows(rows, $r, $W)), b, p))
+                                           vector_rows(rows, Val($R), $r, $W)), b, p))
             for r in 1:R]
     return quote
         $(Expr(:meta, :inline))
@@ -429,8 +438,8 @@ end
                                 a::Panel{T}, b, p::Int,
                                 rows::Union{Nothing,Int}) where {W,R,NR,T<:Real}
     V = Vec{W,T}
-    as = ntuple(@inline(r -> panel_column(V, a, (r - 1) * W + 1, p, vector_rows(rows, r, W))),
-                Val(R))
+    as = ntuple(@inline(r -> panel_column(V, a, (r - 1) * W + 1, p,
+                                          vector_rows(rows, Val(R), r, W))), Val(R))
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline gemm_tile_column(acc::Tuple, as::Tuple, bj::Vec) =
@@ -443,8 +452,8 @@ end
                                 p::Int, rows::Union{Nothing,Int}) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
-    as = ntuple(@inline(r -> panel_parts(V, a, (r - 1) * W + 1, p, vector_rows(rows, r, W))),
-                Val(R))
+    as = ntuple(@inline(r -> panel_parts(V, a, (r - 1) * W + 1, p,
+                                         vector_rows(rows, Val(R), r, W))), Val(R))
     cols = ntuple(@inline(j -> begin
                               u = b[p, j]
                               gemm_tile_column(form, res[j], ims[j], as, V(real(u)),
@@ -558,7 +567,7 @@ end
         @inline
         col = tile_column(c, j)
         ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
-                                        vector_rows(column_rows(rows, j), r, W), accs[j][r])), Val(R))
+                                        vector_rows(column_rows(rows, j), Val(R), r, W), accs[j][r])), Val(R))
         return nothing
     end
     return nothing
@@ -891,7 +900,7 @@ end
         @inline
         col = tile_column(c, j)
         ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
-                                        vector_rows(column_rows(rows, j), r, W), res[j][r], ims[j][r])),
+                                        vector_rows(column_rows(rows, j), Val(R), r, W), res[j][r], ims[j][r])),
                Val(R))
         return nothing
     end
@@ -905,7 +914,7 @@ end
     ntuple(Val(NR)) do j
         col = tile_column(c, j)
         ntuple(@inline(r -> store_rows!(lay, Val(W), α, β, col, (r - 1) * W + 1,
-                                        vector_rows(column_rows(rows, j), r, W), res[j][r], ims[j][r])),
+                                        vector_rows(column_rows(rows, j), Val(R), r, W), res[j][r], ims[j][r])),
                Val(R))
         return nothing
     end
