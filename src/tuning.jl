@@ -275,7 +275,14 @@ types changed with it
 (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`), where
 the 7 changed took 1.002 to 1.027 times the time of the faster algorithm on
 average, and 1.007 to 1.066 before. ComplexF64 reads its rows one element at
-a time (`doc/measurements/gemm_register_file_20261010`). Over both sets of shapes, the 12 changed
+a time (`doc/measurements/gemm_register_file_20261010`). The default Float64
+reads blocks of 32 bytes of the rows, which took 0.91 of the time of whole
+vectors in `gemm!` and 0.89 in `syrk!` on shapes from 1 μs; its
+`rank_k_transposed` changed with it to `PackThreshold(48, 0, 6, 0)`, 1.008
+times the time of the faster algorithm on average where that before took
+1.016, and its `a_rows` stayed
+(`doc/measurements/default_row_blocks_skylake-avx512_20261011`). Over both
+sets of shapes, the 12 changed
 thresholds of `gemm!` took 1.003 to 1.023 times the time of the faster
 algorithm on average, where those of 2ddf90d took 1.008 to 1.065, and the 5
 of `syrk!` and `herk!` 1.001 to 1.007, where those took 1.006 to 1.012. No
@@ -292,7 +299,7 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
                         rank_k_transposed=t(24, 0, 0, 24^3)),
                Float64=(a_columns=t(24, 16, 0, 64^3), a_rows=t(12, 8, 0, 16^3),
                         both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 160^3),
-                        rank_k_transposed=t(32, 0, 4, 32^3)),
+                        rank_k_transposed=t(48, 0, 6, 0)),
                ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(6, 24, 0, 0),
                            both=t(12, 6, 0, 8^3), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3)),
