@@ -1,0 +1,11 @@
+rounds = 6
+seed_base = 1700
+code_mode = "all three modules compiled from source in one process"
+julia_threads = 1
+seconds = 0.03
+cpu = "apple-m1"
+blas_threads = 1
+finished_utc = "2026-10-10T14:38:52.744"
+julia = "1.13.0"
+source_sha256 = "a8819c2be5a51bbdc8983c4cc5474d4a12224816d2e1f0b8f8fa8e790449243a"
+blas = "LBTConfig([ILP64] libopenblas64_.0.3.30.dylib)"

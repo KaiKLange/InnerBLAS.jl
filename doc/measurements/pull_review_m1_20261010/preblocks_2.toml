@@ -1,0 +1,35 @@
+image_threads = 1
+order_seed = 19
+pass = "2"
+manifest_sha256 = "db6fa30e32ae39837bfb2a7e5c38007f7b56b561722b6d899b3d2594a21dd26c"
+input_seed = 17
+started = "2026-10-10T14:32:31.563"
+revision = "preblocks"
+os = "Darwin"
+beta = 0.0
+seconds_per_measurement = 0.05
+benchmark_sha256 = "0428ad2832039311d0e85492be4beb88c1062f8392bc70c98d6b5a2717be7147"
+alpha = 0.7
+cpu = "apple-m1"
+blas_threads = 1
+power = "normal"
+julia = "1.13.0"
+cases = 12
+finished = "2026-10-10T14:32:48.646"
+blas = "LBTConfig([ILP64] libopenblas64_.0.3.30.dylib)"
+
+[algorithms]
+"Float64/gemm/workspace" = "InnerBLAS.BySize{InnerBLAS.Unpacked{8, 1, 6, 1}, InnerBLAS.Packed{8, 1, 6, 1}}(InnerBLAS.Unpacked{8, 1, 6, 1}(), InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048), InnerBLAS.PackThreshold(24, 16, 0, 262144), InnerBLAS.PackThreshold(6, 6, 0, 4096), InnerBLAS.PackThreshold(32, 16, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(0, 0, 0, 4096000), InnerBLAS.PackThreshold(24, 0, 6, 0))"
+"Float32/gemm/packed" = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+"Float64/gemm/neon" = "InnerBLAS.BySize{InnerBLAS.Unpacked{8, 1, 6, 1}, InnerBLAS.Packed{8, 1, 6, 1}}(InnerBLAS.Unpacked{8, 1, 6, 1}(), InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048), InnerBLAS.PackThreshold(24, 16, 0, 262144), InnerBLAS.PackThreshold(6, 6, 0, 4096), InnerBLAS.PackThreshold(32, 16, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(0, 0, 0, 4096000), InnerBLAS.PackThreshold(24, 0, 6, 0))"
+"Float32/gemm/default" = "InnerBLAS.BySize{InnerBLAS.Unpacked{16, 1, 6, 1}, InnerBLAS.Packed{16, 1, 6, 1}}(InnerBLAS.Unpacked{16, 1, 6, 1}(), InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048), InnerBLAS.PackThreshold(64, 16, 16, 262144), InnerBLAS.PackThreshold(6, 0, 0, 4096), InnerBLAS.PackThreshold(0, 32, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(64, 0, 128, 0), InnerBLAS.PackThreshold(6, 0, 0, 1728))"
+"Float64/gemm/packed" = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+"Float32/gemm/neon" = "InnerBLAS.BySize{InnerBLAS.Unpacked{16, 1, 6, 1}, InnerBLAS.Packed{16, 1, 6, 1}}(InnerBLAS.Unpacked{16, 1, 6, 1}(), InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048), InnerBLAS.PackThreshold(64, 16, 16, 262144), InnerBLAS.PackThreshold(6, 0, 0, 4096), InnerBLAS.PackThreshold(0, 32, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(64, 0, 128, 0), InnerBLAS.PackThreshold(6, 0, 0, 1728))"
+"Float64/gemm/default" = "InnerBLAS.BySize{InnerBLAS.Unpacked{8, 1, 6, 1}, InnerBLAS.Packed{8, 1, 6, 1}}(InnerBLAS.Unpacked{8, 1, 6, 1}(), InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048), InnerBLAS.PackThreshold(24, 16, 0, 262144), InnerBLAS.PackThreshold(6, 6, 0, 4096), InnerBLAS.PackThreshold(32, 16, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(0, 0, 0, 4096000), InnerBLAS.PackThreshold(24, 0, 6, 0))"
+"Float32/gemm/workspace" = "InnerBLAS.BySize{InnerBLAS.Unpacked{16, 1, 6, 1}, InnerBLAS.Packed{16, 1, 6, 1}}(InnerBLAS.Unpacked{16, 1, 6, 1}(), InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048), InnerBLAS.PackThreshold(64, 16, 16, 262144), InnerBLAS.PackThreshold(6, 0, 0, 4096), InnerBLAS.PackThreshold(0, 32, 0, 0), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.TrsmThreshold(InnerBLAS.PackThreshold(0, 0, 0, 16777217), 9223372036854775807, InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807), InnerBLAS.PackThreshold(0, 0, 0, 9223372036854775807)), InnerBLAS.PackThreshold(64, 0, 128, 0), InnerBLAS.PackThreshold(6, 0, 0, 1728))"
+
+[settings]
+opt_level = 2
+check_bounds = "default"
+cpu_target = "native"
+threads = 1

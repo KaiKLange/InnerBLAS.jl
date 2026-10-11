@@ -1,0 +1,6 @@
+(Float64, InnerBLAS.Unpacked{8, 3, 5, 3}()) passed 24 cases
+(Float64, InnerBLAS.Unpacked{8, 1, 12, 2}()) passed 24 cases
+(ComplexF64, InnerBLAS.Unpacked{4, 1, 7, 3}()) passed 54 cases
+(ComplexF64, InnerBLAS.Unpacked{8, 2, 5, 2}()) passed 54 cases
+(Float32, InnerBLAS.Unpacked{16, 3, 5, 2}()) passed 24 cases
+(ComplexF32, InnerBLAS.Unpacked{8, 2, 4, 1}()) passed 54 cases

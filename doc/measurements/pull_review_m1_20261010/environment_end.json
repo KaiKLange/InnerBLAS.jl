@@ -1,0 +1,5 @@
+{
+  "finished_utc": "2026-10-10T14:40:55.555979+00:00",
+  "battery": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=7471203)\t8%; charging; 7:32 remaining present: true",
+  "swap": "vm.swapusage: total = 18432.00M  used = 17657.31M  free = 774.69M  (encrypted)"
+}
