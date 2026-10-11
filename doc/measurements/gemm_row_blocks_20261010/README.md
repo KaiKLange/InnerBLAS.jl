@@ -115,6 +115,6 @@ types and ComplexF32.
 
 ## Limits
 
-The output of the M1 runs is not in this record; the review reported the
-ratios above. `-C haswell` on this machine has the register file of AVX2 but not
+The output of the M1 runs is in
+`doc/measurements/gemm_row_blocks_m1_20261010`. `-C haswell` on this machine has the register file of AVX2 but not
 its latencies and ports. Two shapes per type.
