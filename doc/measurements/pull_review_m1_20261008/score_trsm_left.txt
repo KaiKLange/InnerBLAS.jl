@@ -1,0 +1,13 @@
+group                 now           831abcd
+ComplexF32 default N  1.003 / 1.07   1.003 / 1.07
+ComplexF32 default T  1.002 / 1.08   1.008 / 1.07
+ComplexF32 tuned N    1.000 / 1.06   1.000 / 1.06
+ComplexF32 tuned T    1.001 / 1.07   1.013 / 1.20
+ComplexF64 default N  1.002 / 1.12   1.005 / 1.33
+ComplexF64 default T  1.005 / 1.10   1.005 / 1.10
+ComplexF64 tuned N    1.005 / 1.17   1.005 / 1.17
+ComplexF64 tuned T    1.002 / 1.08   1.014 / 1.15
+Float32 default N     1.002 / 1.10   1.005 / 1.17
+Float32 tuned N       1.000 / 1.00   1.000 / 1.00
+Float64 default N     1.002 / 1.04   1.002 / 1.04
+Float64 tuned N       1.005 / 1.13   1.005 / 1.13

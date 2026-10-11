@@ -1,0 +1,8 @@
+== compile-before round 1 21:57:25 total = 18432.00M  used = 16781.06M  free = 1650.94M  (encrypted)
+== compile-after round 1 21:58:23 total = 18432.00M  used = 17068.12M  free = 1363.88M  (encrypted)
+== compile-before round 2 22:00:01 total = 18432.00M  used = 17151.12M  free = 1280.88M  (encrypted)
+== compile-after round 2 22:00:52 total = 18432.00M  used = 17069.31M  free = 1362.69M  (encrypted)
+== focus 22:02:30 total = 18432.00M  used = 17116.31M  free = 1315.69M  (encrypted)
+focus done
+EXIT=0
+== done 22:03:13 total = 18432.00M  used = 16964.31M  free = 1467.69M  (encrypted)
