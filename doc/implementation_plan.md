@@ -1677,8 +1677,8 @@ once, outside the kernel, and passes its algorithms as ordinary arguments:
 - `measure_gemm_profile(T)` times every tile of the table on the host, each
   alone on packed panels of `PROFILE_KC` steps in the cache, the tiles taking
   turns over several rounds, and takes the one with the least time per
-  multiply-add; then the blocks of the rows of `A` of the register files,
-  with that tile on a panel of rows. It measures the code that runs, which a
+  multiply-add; then the blocks of the rows of `A` of the register files
+  and of the default, with that tile on a panel of rows. It measures the code that runs, which a
   register-file name can only describe. On a Xeon W-2145 it took about 1 s
   per element type, most of it compilation, and chose the `:avx512` tiles
   with AVX-512 code and the `:avx2` tiles with AVX2 code.

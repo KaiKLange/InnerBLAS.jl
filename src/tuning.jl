@@ -489,9 +489,9 @@ pairs in the order of the table. A tile is timed alone, on packed panels of
 each time is the least of `rounds` rounds, in which the tiles take turns, so
 that a change of clock speed during the measurement affects them alike.
 The unpacked algorithm of the profile reads the rows of `A` in the blocks of
-[`GEMM_ROW_BLOCK_BYTES`](@ref) of the given register files that the fastest
-tile runs fastest on a panel of rows of `PROFILE_KC` steps, timed the same
-way.
+[`GEMM_ROW_BLOCK_BYTES`](@ref) of the given register files and of the
+default that the fastest tile runs fastest on a panel of rows of
+`PROFILE_KC` steps, timed the same way.
 
 The choice measures the code that runs, whatever the host reports. It can
 differ between runs when two tiles are about as fast; the bits do not depend
@@ -512,10 +512,11 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     # that lists the fastest tile.
     file = first(k for k in register_files
                  if tile in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real))
-    # The blocks of the rows of `A` of the register files, with the tile on a
-    # panel of rows.
+    # The blocks of the rows of `A` of the register files and of the default,
+    # with the tile on a panel of rows.
     W = first(tile) ÷ sizeof(real(T))
-    steps = unique([row_block_steps(T, W, row_block_bytes(T, k)) for k in register_files])
+    steps = unique([row_block_steps(T, W, row_block_bytes(T, k))
+                    for k in (register_files..., :default)])
     kb = length(steps) == 1 ? only(steps) :
          steps[argmin(fastest_cases([TileCase(T, tile, s) for s in steps], rounds))]
     profile = GemmProfile(:measured, profile_algorithms(T, tile, kb * sizeof(T))...,

@@ -112,10 +112,10 @@ end
         @test all(s -> 0 < s < Inf, last.(seconds))
         (bytes, R, NR, KU) = tiles[argmin(last.(seconds))]
         # The tile of the fastest, with the blocks of the rows of A of one of
-        # the register files.
+        # the register files or of the default.
         W = bytes ÷ sizeof(real(T))
         steps = [clamp(IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[f], T) ÷ sizeof(T), 1, W)
-                 for f in files]
+                 for f in (files..., :default)]
         @test any(kb -> p.unpacked === IB.Unpacked{W,R,NR,KU,kb}(), steps)
         @test first(seconds[argmin(last.(seconds))]) === IB.Unpacked{W,R,NR,KU}()
         @test p.packed.kc == IB.PROFILE_KC
