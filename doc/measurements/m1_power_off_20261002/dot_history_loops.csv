@@ -1,0 +1,9 @@
+type,source,U,instructions,fma,stack
+ComplexF64,historical,1,41,16,0
+ComplexF64,historical,2,106,32,6
+ComplexF64,current,1,35,16,0
+ComplexF64,current,2,69,32,2
+ComplexF32,historical,1,41,16,0
+ComplexF32,historical,2,106,32,6
+ComplexF32,current,1,35,16,0
+ComplexF32,current,2,87,32,12
