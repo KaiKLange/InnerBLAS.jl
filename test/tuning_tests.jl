@@ -12,8 +12,7 @@
         bytes, R, NR, KU = first(tiles)
         W = bytes ÷ sizeof(real(T))
         # The blocks of the rows of A of the register file, from 1 to W steps.
-        row_bytes = (T <: Complex ? IB.GEMM_ROW_BLOCK_BYTES[file].complex :
-                     IB.GEMM_ROW_BLOCK_BYTES[file].real)
+        row_bytes = IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[file], T)
         KB = clamp(row_bytes ÷ sizeof(T), 1, W)
         @test p.unpacked === IB.Unpacked{W,R,NR,KU,KB}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
@@ -54,6 +53,7 @@
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
     @test keys(IB.GEMM_ROW_BLOCK_BYTES) == keys(IB.GEMM_TILES)
     @test typeof(IB.gemm_profile(Float64, :neon).unpacked) === IB.Unpacked{8,1,6,1,1}
+    @test typeof(IB.gemm_profile(Float32, :neon).unpacked) === IB.Unpacked{16,1,6,1,4}
     @test typeof(IB.gemm_profile(Float32, :avx2).unpacked) === IB.Unpacked{16,1,6,1,4}
     # The thresholds of the default except where the tiles were measured.
     @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
@@ -109,8 +109,8 @@ end
         # The tile of the fastest, with the blocks of the rows of A of one of
         # the register files.
         W = bytes ÷ sizeof(real(T))
-        steps = [clamp((T <: Complex ? IB.GEMM_ROW_BLOCK_BYTES[f].complex :
-                        IB.GEMM_ROW_BLOCK_BYTES[f].real) ÷ sizeof(T), 1, W) for f in files]
+        steps = [clamp(IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[f], T) ÷ sizeof(T), 1, W)
+                 for f in files]
         @test any(kb -> p.unpacked === IB.Unpacked{W,R,NR,KU,kb}(), steps)
         @test first(seconds[argmin(last.(seconds))]) === IB.Unpacked{W,R,NR,KU}()
         @test p.packed.kc == IB.PROFILE_KC

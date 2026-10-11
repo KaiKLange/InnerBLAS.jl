@@ -52,13 +52,13 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
 
 The bytes of each row of `A` in a block of steps of the unpacked algorithm of
 the profiles of `gemm!`, `syrk!` and `herk!`, for each register file of
-[`GEMM_TILES`](@ref) and for real and complex element types: the tile reads
-the rows of `A` (`transpose(A)*B` and the transposed `syrk!` and `herk!`) in
-blocks of `KB` steps, these bytes divided by the size of an element, at
-least 1 and at most `W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one
-element per lane and step. A block takes registers besides the accumulators
-of the tile; a load of one element per lane takes an instruction per lane on
-x86 and per pair of lanes on NEON. Measured with the default tiles
+[`GEMM_TILES`](@ref) and each BLAS type: the tile reads the rows of `A`
+(`transpose(A)*B` and the transposed `syrk!` and `herk!`) in blocks of `KB`
+steps, these bytes divided by the size of an element, at least 1 and at most
+`W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one element per lane and
+step. A block takes registers besides the accumulators of the tile; a load
+of one element per lane takes an instruction per lane on x86 and per pair of
+lanes on NEON. Measured with the default tiles
 (`doc/measurements/gemm_row_blocks_20261010`), on 96 × 96 × 96 and
 64 × 64 × 256:
 
@@ -67,15 +67,18 @@ x86 and per pair of lanes on NEON. Measured with the default tiles
 - `:avx2`, 16 bytes: in code for 16 registers of 32 bytes on the Xeon, 0.85
   to 0.88 of the time of whole vectors in Float64, 0.90 to 0.92 in Float32
   and 0.71 to 0.72 in ComplexF32.
-- `:neon`, one element for a real type: on an Apple M1, whole vectors took
-  1.20 to 1.32 times the time of one element. The AArch64 code of the tile
-  with blocks moves registers through the stack, 4 to 29 loads and stores
-  per 24 multiply-adds, and with one element at a time none. The complex
-  tile of `:neon`, of two vectors, reads one element at a time for every
-  block.
+- `:neon`, one element in Float64 and 16 bytes in Float32: on an Apple M1,
+  whole vectors took 1.20 to 1.32 times the time of one element in the real
+  types, and blocks of 16 bytes were 17 to 23% faster than one element in
+  Float32. The AArch64 code of the Float64 tile with blocks moves registers
+  through the stack, 4 to 14.5 loads and stores per 24 multiply-adds, and with
+  one element at a time none. The complex tile of `:neon`, of two vectors,
+  reads one element at a time for every block.
 """
-const GEMM_ROW_BLOCK_BYTES = (avx2=(real=16, complex=16), avx512=(real=64, complex=64),
-                              neon=(real=0, complex=64))
+const GEMM_ROW_BLOCK_BYTES = (avx2=(Float64=16, Float32=16, ComplexF64=16, ComplexF32=16),
+                              avx512=(Float64=64, Float32=64, ComplexF64=64,
+                                      ComplexF32=64),
+                              neon=(Float64=0, Float32=16, ComplexF64=64, ComplexF32=64))
 
 """
     TRSM_LEFT_TILES
@@ -455,8 +458,7 @@ row_block_steps(::Type{T}, W::Int, row_bytes::Int) where {T} =
 
 # The entry of `GEMM_ROW_BLOCK_BYTES` of a register file for type T.
 row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
-    T <: Complex ? GEMM_ROW_BLOCK_BYTES[register_file].complex :
-    GEMM_ROW_BLOCK_BYTES[register_file].real
+    type_entry(GEMM_ROW_BLOCK_BYTES[register_file], T)
 
 """
     measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7)

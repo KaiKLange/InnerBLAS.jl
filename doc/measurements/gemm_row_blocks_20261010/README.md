@@ -98,9 +98,15 @@ registers, and a load of a pair of lanes is one instruction. The blocks
 move registers through the stack, as AVX-512's 32 registers of 64 bytes
 need not.
 
+On an Apple M1, a review of 258a35b ran `blocks.jl` and six rounds of the
+default tiles in alternating order. Blocks of 16 bytes in Float32 were 17 to
+23% faster than one element at a time on both shapes. Float64 was fastest
+with one element at a time; its blocks of 32 bytes were 14 to 17% faster
+than whole vectors.
+
 `GEMM_ROW_BLOCK_BYTES` therefore takes whole vectors for `:avx512`, 16 bytes
-for `:avx2`, and one element at a time for the real types of `:neon`, the
-fastest on the M1 of the review; the default keeps whole vectors. With
+for `:avx2`, and for `:neon` one element at a time in Float64 and 16 bytes
+in Float32; the default keeps whole vectors. With
 these, `measure_gemm_profile` chose with AVX-512 the tile of `:avx512` with
 blocks of `W` steps for Float64, and for Float32 a tile of 3 vectors with
 blocks of 16 bytes; with `-C haswell`, blocks of 16 bytes for the real
@@ -108,7 +114,6 @@ types and ComplexF32.
 
 ## Limits
 
-The M1 timed one element and blocks of `W` steps only; 16 bytes in Float32,
-whose code on AArch64 is as short as that of one element, was not timed
-there. `-C haswell` on this machine has the register file of AVX2 but not
+The output of the M1 runs is not in this record; the review reported the
+ratios above. `-C haswell` on this machine has the register file of AVX2 but not
 its latencies and ports. Two shapes per type.

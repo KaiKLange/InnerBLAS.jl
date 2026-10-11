@@ -1415,7 +1415,8 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   whole vectors with AVX-512 and 0.71 to 0.92 in code for 16 registers of 32
   bytes, and on an Apple M1 whole vectors took 1.20 to 1.32 times the time
   of one element at a time in the real types, whose AArch64 code with
-  blocks moves registers through the stack. The default keeps whole
+  blocks moves registers through the stack, and blocks of 16 bytes were 17
+  to 23% faster than one element at a time in Float32. The default keeps whole
   vectors; the profiles take the blocks of their register files (section
   3.10).
 - Present, complex types with unit-stride columns, every pair of flags, by
@@ -1669,7 +1670,8 @@ once, outside the kernel, and passes its algorithms as ordinary arguments:
   sweep on an Apple M1 that is not in the repository. The unpacked
   algorithm reads the rows of `A` in the blocks of `GEMM_ROW_BLOCK_BYTES`
   (section 3.7): whole vectors for `:avx512`, 16 bytes of each row for
-  `:avx2`, and one element at a time for the real types of `:neon`.
+  `:avx2`, and for `:neon` one element at a time in Float64 and 16 bytes in
+  Float32.
 - `measure_gemm_profile(T)` times every tile of the table on the host, each
   alone on packed panels of `PROFILE_KC` steps in the cache, the tiles taking
   turns over several rounds, and takes the one with the least time per
