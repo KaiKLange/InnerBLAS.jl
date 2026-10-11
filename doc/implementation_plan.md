@@ -1673,7 +1673,12 @@ once, outside the kernel, and passes its algorithms as ordinary arguments:
   algorithm reads the rows of `A` in the blocks of `GEMM_ROW_BLOCK_BYTES`
   (section 3.7): whole vectors for `:avx512`, 16 bytes of each row for
   `:avx2`, and for `:neon` one element at a time in Float64 and 16 bytes in
-  Float32.
+  Float32. The `:neon` packing thresholds were measured on the M1 with these
+  row blocks, on 6400 GEMM and 3200 rank-k shapes from 1 to 768
+  (`doc/measurements/bysize_thresholds_apple-m1_20261011`). The selected
+  driver took 1.005 and 1.001 times the time of the faster driver on average,
+  against 1.029 and 1.049 with the default thresholds. Finite work cutoffs
+  retain packing for larger products, checked at 1024 and 2048.
 - `measure_gemm_profile(T)` times every tile of the table on the host, each
   alone on packed panels of `PROFILE_KC` steps in the cache, the tiles taking
   turns over several rounds, and takes the one with the least time per

@@ -1,0 +1,4 @@
+Validated 9600 timing pairs in 20 groups.
+Changed 18 thresholds; 2106 decisions differ.
+gemm: old/oracle 1.029540, new/oracle 1.005408, new/old 0.976560
+rank-k: old/oracle 1.050326, new/oracle 1.002193, new/old 0.954173

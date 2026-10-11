@@ -290,8 +290,17 @@ single threshold fits `both` well: these took 1.011 to 1.051 after the
 transposed store, which made the unpacked driver of the real types take 0.77
 to 0.94 of its time on average, and only the default Float64 changed, to
 packing from 32 columns and 16 rows of `C`
-(`doc/measurements/gemm_both_skylake-avx512_20261009`). `:avx2` and `:neon`
-take the thresholds of `:default`; they were not measured.
+(`doc/measurements/gemm_both_skylake-avx512_20261009`). `:avx2` takes the
+thresholds of `:default`; it was not measured.
+
+The thresholds of `:neon` were measured on an Apple M1, on two sets of
+random shapes from 1 to 768 with the profile's row blocks
+(`doc/measurements/bysize_thresholds_apple-m1_20261011`). Each changed
+threshold improved both held-out sets. Over 6400 GEMM and 3200 rank-k
+shapes, the chosen driver took 1.005 and 1.001 times the time of the faster
+driver on average, against 1.029 and 1.049 with the default thresholds.
+Finite work cutoffs keep packing available for larger products: checks at
+1024 and 2048 found gains where no packing was best on the smaller shapes.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 12, 0, 12^3),
@@ -320,7 +329,18 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
              ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
                          both=t(32, 16, 1, 0), rank_k=t(128, 0, 8, 0),
                          rank_k_transposed=t(96, 0, 6, 0))),
-     neon=default)
+     neon=(Float32=(a_columns=t(0, 0, 0, 192^3), a_rows=t(128, 32, 0, 0),
+                     both=t(0, 48, 0, 8^3), rank_k=t(0, 0, 0, 384^3),
+                     rank_k_transposed=t(128, 0, 0, 160^3)),
+           Float64=(a_columns=t(0, 160, 0, 128^3), a_rows=t(32, 24, 2, 0),
+                     both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 384^3),
+                     rank_k_transposed=t(128, 0, 12, 0)),
+           ComplexF32=(a_columns=t(0, 0, 0, 512^3), a_rows=t(48, 24, 0, 0),
+                        both=t(0, 128, 0, 8^3), rank_k=t(0, 0, 0, 768^3),
+                        rank_k_transposed=t(256, 0, 0, 128^3)),
+           ComplexF64=(a_columns=t(24, 128, 0, 0), a_rows=t(24, 24, 0, 0),
+                        both=t(0, 0, 0, 256^3), rank_k=t(0, 0, 0, 384^3),
+                        rank_k_transposed=t(160, 0, 4, 0))))
 end
 
 # `BySize` of `unpacked` and `packed` with the thresholds `th`, an entry of

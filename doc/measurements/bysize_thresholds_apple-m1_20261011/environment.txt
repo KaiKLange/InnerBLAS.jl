@@ -1,0 +1,36 @@
+Sun Oct 11 14:54:35 UTC 2026
+f76d5d64c226c335d30d108ca877a06014908d72
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=7471203)	67%; charging; (no estimate) present: true
+Battery Power:
+ Sleep On Power Button 1
+ lowpowermode         1
+ standby              1
+ ttyskeepawake        1
+ hibernatemode        3
+ powernap             1
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         2
+ womp                 0
+ networkoversleep     0
+ sleep                1
+ lessbright           1
+ tcpkeepalive         1
+ disksleep            10
+AC Power:
+ Sleep On Power Button 1
+ lowpowermode         0
+ standby              1
+ ttyskeepawake        1
+ hibernatemode        3
+ powernap             1
+ hibernatefile        /var/vm/sleepimage
+ displaysleep         0
+ womp                 1
+ networkoversleep     0
+ sleep                1
+ tcpkeepalive         1
+ disksleep            10
+machdep.cpu.brand_string: Apple M1
+hw.memsize: 8589934592
+vm.swapusage: total = 20480.00M  used = 19598.12M  free = 881.88M  (encrypted)

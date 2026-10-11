@@ -61,6 +61,17 @@ function before(kernel, T, alg, name)
     return [(p.rows, p.cols, p.k, p.work)]
 end
 
+# A saved baseline keeps the search reproducible after the package's table
+# changes. Fields are the group key followed by the four threshold integers.
+function load_thresholds(file)
+    thresholds = Dict{NTuple{4,String},Vector{NTuple{4,Int}}}()
+    for line in Iterators.drop(eachline(file), 1)
+        kernel, T, alg, name, r, c, k, w = split(line, '\t')
+        thresholds[(kernel, T, alg, name)] = [parse.(Int, (r, c, k, w))]
+    end
+    return thresholds
+end
+
 fmt((m, w)) = "$(round(m; digits = 3)) / $(round(w; digits = 2))"
 name(x) = x == typemax(Int) ? "never" : string(x)
 cube(w) = w == 0 ? "0" : (c = round(Int, cbrt(w)); c^3 == w ? "$(c)^3" : string(w))

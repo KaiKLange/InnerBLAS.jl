@@ -26,7 +26,8 @@ rank_k_algorithms(::Type{T}) where {T} =
      IB.BySize(IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(12, 9, 10),
                IB.PackThreshold(6, 3, 3, 100), IB.PackThreshold(4, 2, 2, 0),
                IB.PackThreshold(6, 4, 1, 0)),
-     IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0)))
+     IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0)),
+     IB.gemm_profile(T, :neon).bysize)
 end
 
 @testitem "syrk!, herk!: the bits of gemm! on the triangle" setup = [TestUtils, RankKCases] begin

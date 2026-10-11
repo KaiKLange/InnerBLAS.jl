@@ -33,7 +33,8 @@
                           IB.PackThreshold(6, 4, 1, 0))
         shapes = ((7, 6, 5), (3, 20, 20), (20, 3, 20), (20, 20, 2), (25, 22, 31),
                   (70, 65, 300), (64, 16, 600))
-        for alg in (default, small), (m, n, k) in shapes, ta in ('N', 'T', 'C'),
+        neon = IB.gemm_profile(T, :neon).bysize
+        for alg in (default, small, neon), (m, n, k) in shapes, ta in ('N', 'T', 'C'),
             tb in ('N', 'T', 'C')
 
             α, β = rand(rng, ((R(0.7), zero(R)), (T(0.3), one(R)), (R(-1.2), T(0.4))))
@@ -80,9 +81,19 @@ end
         d = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
         g = IB.type_entry(IB.GEMM_THRESHOLDS.default, T)
         @test (d.a_columns, d.a_rows, d.both, d.rank_k, d.rank_k_transposed) == values(g)
-        @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.neon === IB.GEMM_THRESHOLDS.default
+        @test IB.GEMM_THRESHOLDS.avx2 === IB.GEMM_THRESHOLDS.default
         @test keys(IB.GEMM_THRESHOLDS) ⊇ keys(IB.GEMM_TILES)
     end
+    # The M1 profile avoids packing these small row products, but retains it
+    # for large products where packing pays beyond the threshold search range.
+    neon64 = IB.gemm_profile(Float64, :neon).bysize
+    neon32 = IB.gemm_profile(Float32, :neon).bysize
+    neonc32 = IB.gemm_profile(ComplexF32, :neon).bysize
+    @test !IB.packs(neon64, IB.Trans(), IB.NoTrans(), 12, 8, 96)
+    @test !IB.packs(neon32, IB.Trans(), IB.NoTrans(), 6, 12, 24)
+    @test IB.packs(neonc32, IB.NoTrans(), IB.NoTrans(), 1024, 1024, 1024)
+    @test IB.rank_k_packs(neon32, IB.NoTrans(), 1024, 1024)
+    @test IB.rank_k_packs(neonc32, IB.NoTrans(), 1024, 1024)
     # The workspace covers the products that pack with some pair of flags.
     @test IB.gemm_workspace_size(Float64, 16, 512, 512, alg) ==
           IB.gemm_workspace_size(Float64, 16, 512, 512, alg.packed)

@@ -16,13 +16,18 @@
 #
 # Usage, from this directory:
 #   julia --project=../../.. search.jl gemm_sample.tsv gemm_validate.tsv
+# An optional third argument is a baseline table saved before tuning.
+# A fourth argument, "finite", adds larger work cutoffs and prefers a finite
+# threshold when its complexity and worst ratio tie those of "never".
 
 using InnerBLAS
 include("thresholds.jl")
 
 const STEPS = [0, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 192, 256, 384, 512,
                typemax(Int)]
-const WORK = [0; [x^3 for x in (8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 192, 256)]]
+const FINITE = length(ARGS) == 4 && ARGS[4] == "finite"
+const WORK = [0; [x^3 for x in (8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 192, 256,
+                               (FINITE ? (384, 512, 768, 1024) : ())...)]]
 const CANDIDATES = [(r, c, k, w) for r in STEPS, c in STEPS, k in STEPS, w in WORK
                     if !(typemax(Int) in (c, k) && r != typemax(Int))]
 
@@ -40,15 +45,17 @@ function search(shapes)
     best = minimum(means)
     near = [(score([t], shapes)[2], t) for (m, t) in zip(means, CANDIDATES)
             if m <= best + log(1.001)]
-    return last(near[argmin([(count(!=(0), t), w) for (w, t) in near])])
+    return last(near[argmin([(count(!=(0), t), w, FINITE && typemax(Int) in t)
+                             for (w, t) in near])])
 end
 
 sample, validate = load(ARGS[1]), load(ARGS[2])
+baseline = length(ARGS) >= 3 ? load_thresholds(ARGS[3]) : nothing
 println("group\tbefore on validate\tsample on validate\tbefore on sample\t",
         "validate on sample\tthreshold\tbefore on both\tafter on both\tdecision")
 for key in sort!(collect(keys(sample)))
     a, b = search(sample[key]), search(validate[key])
-    old = before(key...)
+    old = baseline === nothing ? before(key...) : baseline[key]
     va, vo = score([a], validate[key]), score(old, validate[key])
     sb, so = score([b], sample[key]), score(old, sample[key])
     both = [sample[key]; validate[key]]
