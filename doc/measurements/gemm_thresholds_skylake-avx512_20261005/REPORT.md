@@ -1,10 +1,15 @@
 # Thresholds of BySize by form of the unpacked driver, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-05. Source: the commit that adds this directory and
 `pack_thresholds`. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 6 with `taskset` on an otherwise idle machine.
 
-## Question
+## Purpose
 
 `BySize` packed a product with one threshold for every pair of flags: at
 least 64 rows along the tiles, 16 of the other dimensions and `64^3`

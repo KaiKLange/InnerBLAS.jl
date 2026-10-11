@@ -1,29 +1,23 @@
 # M1: nrm2 recovery and complex unrolling
 
-## Decisions supported by these measurements
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
 
-- The current Float64 and ComplexF64 `nrm2` bulk regression is reproducible.
-  A prototype that loads and processes one vector at a time recovers the old
-  throughput while retaining the current group size and accumulator arithmetic.
-  It is the candidate to take forward. Its serial extrema comparisons need an
-  x86 measurement before applying it everywhere.
-- Complex GEMV with U = 2 is faster on this M1 at 64–256 rows, for both
-  precisions and all three operations. M1 register pressure does not justify
-  rejecting it. It is a good default candidate, subject to accepting the small
-  absolute cost on tiny matrices and the repository's full measurement gate.
-- Do not change all complex dot defaults to U = 2. Current ComplexF64 benefits
-  at larger sizes; ComplexF32 still loses. The earlier M1 ComplexF64 result
-  remains reproducible on the historical source, but no longer describes the
-  current generated code.
 
-This is a measurement record. Production kernels and defaults are unchanged.
-No tests were run. Output comparisons described below were outside timing.
+## Scope of the comparisons
+
+The measured candidates compare sequential NRM2 loading and extrema updates,
+complex GEMV output groups, and complex dot accumulator counts. Their rankings
+depend on element type and problem size. The current API exposes explicit
+`Nrm2Sequential` and vectorized parameters; portable defaults and profile tables
+are defined by the implementation, not by these prototype results.
 
 ## Environment and method
 
-Current source: `8360dc918d76ad1265262f53668427181a931893`.
-Historical source: `f4b7052`, loaded from an exported `src` tree inside a
-separate module, using the current benchmark environment and dependencies.
+Measured source: `8360dc918d76ad1265262f53668427181a931893`.
+Baseline source: `f4b7052`, loaded from an exported `src` tree inside a
+separate module, using the recorded benchmark environment and dependencies.
 Apple M1, Julia 1.12.7, one Julia thread and one OpenBLAS thread. Low power
 mode was enabled. This was an active desktop, without CPU affinity or a
 reserved core. `metadata.toml` records the environment from the complex sweep.
@@ -37,7 +31,7 @@ Julia measurement process ran at a time. Compilation and setup are excluded.
 GEMV restores its output before a batch, then makes four timed calls (32 in
 the tiny sweep), consuming each result. These are repeated hot-data calls.
 
-This focused sweep is not the complete stage 8 harness: it has no calibration
+This focused sweep is not the calibrated concurrent harness: it has no calibration
 drift gate or full level 1/2 geometric mean. Treat differences of a few percent
 cautiously. It establishes M1 behavior for the measured cases, not a formal
 pass of section 3.10. The GEMV grid covers square and tall matrices, contiguous
@@ -46,7 +40,7 @@ every stride, workspace path, or matrix shape.
 
 The complex sweep has 2,304 timing rows and 384 comparisons against Reference,
 including the OpenBLAS results. All comparisons passed the script's stated
-tolerance and all timing allocation flags are false. The separate historical
+tolerance and all timing allocation flags are false. The separate baseline
 dot sweep, tiny GEMV sweep, and final nrm2 candidate sweeps also report no timed
 allocations. The deliberately outlined `group` nrm2 experiment allocates and
 is rejected. These observations are not substitutes for AllocCheck or tests.
@@ -56,7 +50,7 @@ is rejected. These observations are not substitutes for AllocCheck or tests.
 Normal random inputs, n = 16,384. Time relative to f4b7052, lower is faster.
 These values come from `nrm2_sequential.csv`, the complete sequential sweep.
 
-| Type | Current | Sequential, group 16 | Sequential, group 32 | Sequential, group 64 |
+| Type | Recorded | Sequential, group 16 | Sequential, group 32 | Sequential, group 64 |
 |---|---:|---:|---:|---:|
 | Float64 | 1.082 | 0.997 | 0.967 | 0.954 |
 | ComplexF64 | 1.089 | 0.994 | 0.967 | 0.963 |
@@ -69,35 +63,35 @@ same order. It changes the extrema comparisons from a tree across the vectors
 to serial updates. That reduces the simultaneously live vectors, but also
 lengthens the extrema dependency chain: an x86 speedup is not established here.
 The independent paired sweep reproduced the Float64 and ComplexF64 recovery
-(both 0.995 of historical time). One ComplexF32 paired-sweep case varied more;
+(both 0.995 of baseline time). One ComplexF32 paired-sweep case varied more;
 use the complete sequential sweep above for the conservative comparison.
 
 The same sweep includes n = 4,096 and four input profiles: normal, all small,
 every seventh element zero, and every seventh element small. Every output
-comparison was bitwise equal to the current implementation. Group 16 keeps
+comparison was bitwise equal to the recorded implementation. Group 16 keeps
 the small-input improvement: at n = 16,384 its times are about 0.75–0.81 of
-historical across the four types. Larger groups sometimes hurt zero-containing
-or small inputs, so they are not needed to repair this regression.
+baseline across the four types. Larger groups sometimes hurt zero-containing
+or small inputs, so larger groups are not uniformly preferable.
 
 Other measured alternatives:
 
 - Outlining the recovery branch makes normal double-precision inputs about
-  30% slower than historical; outlining the whole group allocates.
-- Inlining the small-value scan reduces the double-precision normal regression
+  30% slower than baseline; outlining the whole group allocates.
+- Inlining the small-value scan reduces the double-precision normal slowdown
   to about 4%. Combining that with larger groups gets within about 2%.
 - Pairing each load with its FMA while retaining the existing extrema tree
-  leaves a 7–8% regression. Changing source expression order alone is not enough.
+  leaves a 7–8% slowdown. Changing source expression order alone is not enough.
 
 ### Short strided calls
 
-The latest source is already faster than f4b7052 in the sampled short strided
+The measured source is faster than f4b7052 in the sampled short strided
 cases. The remaining opportunity is avoiding the full `vnrm2` setup for n < W.
 `nrm2_short.csv` measures strides +2 and -2, sizes 1, 2, 3, 7, all four types.
 All 512 output comparisons are bitwise equal; no timing allocation was seen.
 
 Selected stride +2 times in ns:
 
-| Type, n | Current | Full-width partial helper | Narrow short helper |
+| Type, n | Recorded | Full-width partial helper | Narrow short helper |
 |---|---:|---:|---:|
 | Float64, 2 | 22.95 | 17.36 | 11.22 |
 | Float64, 3 | 22.95 | 17.34 | 13.27 |
@@ -110,8 +104,8 @@ requiring narrower SIMD gathers. The narrow helper gives larger M1 gains.
 Keep the exact real n = 1 shortcut. Apply either candidate only for n < W:
 the standalone prototype wrapper adds overhead when it delegates longer
 vectors back to the public kernel. Do not interpret that wrapper overhead as
-a regression in the proposed short path. Short-path selection still needs x86
-measurement before a global change.
+a slowdown in the proposed short path. The [x86 comparison](../nrm2_x86_skylake-avx512_20261003/REPORT.md)
+measures these short-path candidates on a second target.
 
 ## Complex GEMV
 
@@ -153,16 +147,16 @@ documented arithmetic order. This differs from dot's multiple accumulators.
 
 ## Complex dot
 
-Current ComplexF64, W = 8: U = 2 takes 0.904–0.918 of U = 1 at n >= 512
+Recorded ComplexF64, W = 8: U = 2 takes 0.904–0.918 of U = 1 at n >= 512
 in the sweep, including both 64-byte aligned views and one-element offsets.
 At n = 8 it costs about 18%; by n = 64–128 it starts to win.
 
-Current ComplexF32, W = 16: U = 2 remains slower, including 4.7–9.2% at
+Recorded ComplexF32, W = 16: U = 2 remains slower, including 4.7–9.2% at
 n >= 512 across both offsets. Keep U = 1 for this type.
 
-The historical comparison runs both sources in the same process:
+The baseline comparison runs both sources in the same process:
 
-| Type | n | f4b7052 U2/U1 | Current U2/U1 |
+| Type | n | f4b7052 U2/U1 | Recorded U2/U1 |
 |---|---:|---:|---:|
 | ComplexF64 | 512 | 1.139 | 0.918 |
 | ComplexF64 | 4096 | 1.135 | 0.911 |
@@ -185,7 +179,7 @@ change also changes result bits because it changes the accumulation tree.
 
 Run from the repository root at the recorded revision, with the benchmark
 environment already instantiated. Run the Julia commands sequentially.
-Use a fresh directory for the historical export:
+Use a fresh directory for the baseline export:
 
 ```sh
 mkdir -p /tmp/innerblas-nrm2-baseline-f4b7052

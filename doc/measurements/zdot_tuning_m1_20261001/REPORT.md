@@ -1,5 +1,10 @@
 # ComplexF64 dotc on Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 ## Decision
 
 Keep the machine-independent default `Vectorized{8,1}`. Increasing U to 2

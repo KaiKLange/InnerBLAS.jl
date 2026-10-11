@@ -95,7 +95,7 @@ Whether an elementwise kernel takes its method with `Val(true)`, which aligns
 the stores of its output `out` (`aligned_loop`): for the loop of `Vectorized`
 on a unit-stride output of `n` elements holding at least `ALIGN_HEAD_BYTES`
 whose first element is not at a multiple of 64 bytes. An aligned output keeps
-the loop without a head; through the head method it took 3-6% longer.
+the loop without a head, avoiding unnecessary alignment setup.
 """
 @inline function takes_head(alg::Algorithm, lay::Layout, out::AbstractArray, n::Int)
     loop_algorithm(alg) isa Vectorized && lay isa UnitStride || return false
@@ -110,11 +110,10 @@ The number of leading elements of the output `x` of an elementwise kernel
 that precede its first element at a multiple of 64 bytes, or of the vector
 size if smaller: `foreach_vector` stores them first, so that the vectors after
 them do not cross cache lines. A vector store that crosses a line writes two
-lines; on a Xeon W-2145 the head took 0.5-0.75 of the time for misaligned
-outputs in L1 and 0.72-0.94 in L2 (0.61-0.81 with AVX2 code). The head is
+lines. The head is
 taken for a unit-stride output of `n` elements holding at least
-`ALIGN_HEAD_BYTES` and below `max_bytes`; shorter outputs, for which the head
-cost 1-3 ns, and other layouts return 0, as does an output whose elements
+`ALIGN_HEAD_BYTES` and below `max_bytes`; shorter outputs and other layouts
+return 0, as does an output whose elements
 cannot reach such an address. The results do not change: each element is
 computed by the same operations in a step of any width.
 """
@@ -219,10 +218,8 @@ end
 The loop shape of an elementwise kernel: `alg` for unit stride, and for other
 layouts one element per step, four steps per iteration. The elements of an
 elementwise kernel do not depend on each other, so the shape does not change
-the results. With vectors at a non-unit stride, the compiler combined the
-loads of a vector's lanes into gather instructions and kept one register per
-lane offset, and the kernels took two to six times as long as with single
-elements, which run at the speed of the load and store ports.
+the results. Scalar steps avoid vector gather index arithmetic and reduce
+register pressure for non-unit strides.
 """
 @inline element_loop(::UnitStride, alg::Vectorized) = alg
 @inline element_loop(::Layout, ::Vectorized) = Vectorized{1,4}()

@@ -1,5 +1,10 @@
 # Columns after the groups of the left trsm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. Source: the commit that adds this directory; `before_*`
 ran at b2c9ab4, the commit before it, and `after_*` on this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at b2c9ab4, the commit before it, and `after_*` on this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 The unpacked tiles of the left `trsm!`, which also solve the diagonal
 blocks of its packed algorithm, take the columns of `B` in groups of `NR`
@@ -19,7 +24,7 @@ columns, groups of 8, 4, 2 and 1, took up to 2.2 times as long as 16
 column runs one chain per vector. Does one group of the columns left, by the
 tile of their width, do better?
 
-## Change
+## Algorithm
 
 The columns after the groups of `NR` take one group, by the tile of their
 number of columns (`column_groups`). The columns of `B` are solved

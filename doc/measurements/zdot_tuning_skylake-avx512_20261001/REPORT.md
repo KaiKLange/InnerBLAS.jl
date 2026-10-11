@@ -1,5 +1,10 @@
 # Complex dot: width and accumulator count on AVX-512
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 ComplexF64 `dotc` with `Vectorized{W,U}` on a Xeon W-2145 (Skylake-SP core,
 AVX-512 with two FMA units), one thread. The default for complex `dot` is
 `Vectorized{8,1}`: one accumulator, a pair of vectors of 8 real and 8

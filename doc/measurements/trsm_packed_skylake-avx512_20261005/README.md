@@ -1,10 +1,15 @@
 # trsm! with the packed driver against OpenBLAS and MKL, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-05. Commit 5f38154. Machine: Intel Xeon W-2145 (Skylake-SP,
 AVX-512, private 1 MiB L2), Julia 1.13.0, OpenBLAS 0.3.30 and MKL 2025.2 at
 one thread, pinned to core 2 on an otherwise idle machine.
 
-## Question
+## Purpose
 
 How does the packed driver of `trsm!` (implementation plan, section 3.12),
 which the default takes with a workspace, compare with the unpacked tiles,

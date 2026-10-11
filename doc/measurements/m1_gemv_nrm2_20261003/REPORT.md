@@ -1,5 +1,10 @@
 # M1 GEMV tails and nrm2 group schedule
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 ## Method
 
 The baseline is commit `86beff1799e48a00c7fda1d576382482490508bd`.
@@ -22,7 +27,7 @@ do not replace the full performance harness.
 ## GEMV
 
 For contiguous `A`, `x`, and `y`, the row counts immediately below two vector
-widths now load the full and partial row vectors in one pass over all columns.
+widths load the full and partial row vectors in one pass over all columns.
 Other row counts retain the existing path. The table shows `n = 4096`,
 `beta = 0`, and times in nanoseconds; larger speedup is better.
 

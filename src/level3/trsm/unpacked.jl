@@ -55,14 +55,9 @@ function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::T
     return nothing
 end
 
-# Calls `f(tile, j)` for the groups of the columns j0, ..., n, with the tile
-# of their width: groups of NR columns while they fit, then one group of the
-# columns left. A tile of one column has one accumulator per vector, whose
-# steps wait for the latency of the previous one: with the left tiles of one
-# vector, on a Xeon W-2145 a column took about 4.7 times as long alone as in
-# a tile of 16 columns. Groups of NR ÷ 2, NR ÷ 4, ..., 1 columns left single
-# columns: 5 columns took 1.9 to 2.3 times as long as 6 with NR = 6
-# (`doc/measurements/sizes_skylake-avx512_20261008`).
+# Handle the remaining columns as one tile of their width. Independent columns
+# provide arithmetic chains for the left solve; one-column passes would repeat
+# panel reads and serialize the divisions.
 @inline function column_groups(f::F, tile::RegisterTile{W,R,NR,KU}, j0::Int,
                                n::Int) where {F,W,R,NR,KU}
     j = j0

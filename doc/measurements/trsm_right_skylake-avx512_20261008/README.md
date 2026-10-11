@@ -1,5 +1,10 @@
 # Packing of the right trsm! by the alignment of B, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-08. Source: the commit that adds this directory and the
 `unaligned` threshold of `TrsmThreshold`; the timings ran at commit 8b25a8b,
 whose unpacked and packed algorithms are those of this commit. Julia 1.13.0
@@ -8,7 +13,7 @@ L2), pinned to core 2 with `taskset` on an otherwise idle machine, turbo
 off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 The unpacked right `trsm!` reads and writes the columns of `B` as vectors of
 rows. In the record of every size

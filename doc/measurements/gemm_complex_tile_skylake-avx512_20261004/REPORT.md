@@ -1,5 +1,10 @@
 # Complex register tile of the matrix product, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: the commit that adds this directory and the
 complex tile in `src/level3/gemm/tile.jl`. Julia 1.13.0 on an Intel Xeon
 W-2145 (Skylake-SP, two AVX-512 FMA units), pinned to core 6 with `taskset`

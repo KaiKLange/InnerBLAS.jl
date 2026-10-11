@@ -5,9 +5,10 @@
 
 This document explains the design of InnerBLAS, a pure-Julia library of dense
 linear-algebra kernels. The current package implements vector reductions and
-updates, matrix--vector products and rank-one updates. The chapters on
-triangular solves and matrix multiplication describe algorithms for kernels
-that are not yet in the package. Every implemented kernel runs on
+updates, matrix--vector products, rank-one updates, triangular vector solves
+and products, general matrix multiplication, symmetric and Hermitian rank-k
+updates, and triangular matrix solves. Symmetric and Hermitian level 2
+operations are proposed extensions. Every kernel runs on
 the thread that calls it, allocates no memory,
 and reads or writes no global mutable state. For an element type whose
 arithmetic allocates, such as \code{BigFloat}, a kernel allocates only what
@@ -81,12 +82,12 @@ below lists the main rules and where each is justified.
     \Cref{sec:latency-throughput,sec:level1-reductions} \\
   Performance targets follow the operation's intensity and the available
     bandwidth and arithmetic rate. & \Cref{ch:roofline} \\
-  The proposed matrix multiplication kernel keeps an
+  The packed matrix multiplication kernel keeps an
     $\mr\times\nr$ tile of the result in registers and packs its operands. &
     \Cref{ch:gemm} \\
   A kernel that needs scratch memory takes it from the caller. &
     \Cref{sec:workspace} \\
-  The proposed triangular-solve test checks the residual. &
+  Triangular-solve tests check the residual. &
     \Cref{sec:trsv-error} \\
   \bottomrule
 \end{tabular}

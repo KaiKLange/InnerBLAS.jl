@@ -81,11 +81,11 @@ the lanes summed by a tree of halves (`hsum`), the elements after the last
 full vector added one at a time from zero and that sum added to the lanes'
 one; then the term of the diagonal is added by `fma_dot`. These bits depend
 on `W`, which every default gives on every machine, and not on `U`, the
-number of elements per group. The libraries compute these elements as
-inner products in lanes too; the order of `Reference` took up to 2.2 times
-the time of MKL with the matrix in the caches. Arrays without unit stride run
-the loops of `Reference`. If `x` is empty, nothing is read or written. `x` must not alias
-`A`.
+number of elements per group. The transposed vectorized path preserves this
+lane grouping for every layout, loading non-unit strides and generic arrays
+one element at a time. The untransposed path uses reference loops when the
+layout is not unit-stride. If `x` is empty, nothing is read or written.
+`x` must not alias `A`.
 
 Raises the errors of `trsv!`, except that the compute type may have integer
 components.

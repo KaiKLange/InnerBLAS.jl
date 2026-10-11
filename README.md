@@ -4,182 +4,134 @@
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 [![Code Style: Blue](https://img.shields.io/badge/code%20style-blue-4495d1.svg)](https://github.com/invenia/BlueStyle)
 
-InnerBLAS is a pure-Julia package of dense linear-algebra kernels for threaded
-code. Every kernel:
+InnerBLAS is a pure-Julia package of dense linear-algebra kernels for use
+inside threaded code. Kernels run on the calling thread, take scratch memory
+from the caller, and keep no mutable global state. They allocate nothing for
+element types whose arithmetic does not allocate. Types such as `BigFloat`
+remain supported for correctness, with the allocation costs of their arithmetic.
 
-- runs on the calling thread only;
-- allocates nothing for element types whose arithmetic does not allocate,
-  which the test suite checks with AllocCheck;
-- takes any workspace it needs from the caller, with a function that states
-  the size (`gemv!` can use one for large matrices, and the packed `gemm!`
-  needs one);
-- reads and writes no global state.
+## Operations
 
-Nested threading can oversubscribe the cores, and process-wide BLAS thread
-settings are shared by all callers. InnerBLAS leaves parallelism to the
-calling code: each kernel runs on one thread with caller-owned storage.
+- Vector movement and updates: `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`,
+  `axpby!`, `rot!`, and the scalar rotation constructor `rotg`.
+- Reductions: `dot`, `dotc`, `dotu`, `asum`, `iamax`, and `nrm2`.
+- Matrix–vector operations: `gemv!`, `ger!`, `geru!`, `gerc!`, `trsv!`, and `trmv!`.
+- Matrix operations: `gemm!`, `syrk!`, `herk!`, and `trsm!`.
 
-## Status
+Every operation has a reference implementation and numerical tests. SIMD.jl
+paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supported
+and mixed element types use generic reference paths by default. Cholesky, LU,
+QR, and the remaining BLAS operations are proposed extensions.
 
-The package provides `dot`, `dotc`, `dotu`, `axpy!`, `axpby!`, `asum`, `iamax`,
-`nrm2`, `copy!`, `swap!`, `fill!`, `scal!`, `rot!`, `rotg`, `gemv!`, `ger!`,
-`geru!`, `gerc!`, `trsv!`, `trmv!`, `gemm!`, `syrk!`, `herk!` and `trsm!`.
-Each has
-a reference implementation with a fixed evaluation order. Tests compare
-results with higher-precision references using stated error bounds, and with
-`LinearAlgebra.BLAS`. The level 1 kernels other than the scalar `rotg`, the
-level 2 kernels and `gemm!` also have SIMD.jl implementations, used by default
-when all arrays have the same element type among `Float32`, `Float64`,
-`ComplexF32` and `ComplexF64`. For `gemm!` these are register tiles applied
-directly to the operands, for real and complex types, with the results of the
-reference kernel. `syrk!` and `herk!` apply the tiles and drivers of `gemm!`
-to one triangle of the output, with the bits of `gemm!` there. `trsm!`
-solves tiles of the output with the register tiles of `gemm!`, and large
-problems in blocks with packed operands, with the bits of its reference
-kernel.
-
-The benchmark harness in `bench/` calibrates the machine, measures InnerBLAS
-against OpenBLAS, and on x86 against MKL, with one or several concurrent
-callers, checks results in higher precision, and writes measurement records.
-Its inputs are generated from recorded dimensions and seeds. The top of each
-script in `bench/` states its usage, and the implementation plan describes the
-measurements.
-
-Element types such as `BigFloat` are supported, but their arithmetic
-allocates, so the allocation-free contract covers only element types whose
-arithmetic does not allocate. Arithmetic kernels compute in the promotion of
-their array element types. They convert `α` and `β` at entry: real scalars to
-the real component type, and complex scalars to the compute type. A complex
-scalar for real data must have a zero imaginary part. Arrays must have
-concrete element types; `Vector{Number}` or `Vector{Union{Float32,Float64}}`
-raises an `ArgumentError`.
-
-The other level 3 operations and factorizations are not part of the current
-API. Their proposed algorithms,
-workspace contracts and measurement criteria are described in the
-implementation plan.
-
-The package image precompiles common calls on `Vector` and `Matrix` arguments
-for the four BLAS element types. Other argument types or algorithm parameters
-may compile on first use. Set the PrecompileTools preference
-`precompile_workload = false` to skip this during development.
+Arithmetic uses the promotion of the array element types. Real scalars convert
+to its real component type and complex scalars to the compute type. A complex
+scalar for real data must have zero imaginary part. Arrays need concrete element types and one-based axes; abstract element types
+and offset axes are rejected.
+Inputs and outputs must not alias unless the operation explicitly permits it.
 
 ## Usage
 
-Kernel names are qualified to avoid clashes with `LinearAlgebra` and `Base`:
+Names are qualified to avoid clashes with Base and LinearAlgebra:
 
 ```julia
 using InnerBLAS
 
 x = [1.0, 2.0]
 y = [3.0, 4.0]
-InnerBLAS.dot(x, y)                    # 11.0
-InnerBLAS.axpy!(2.0, x, y)             # y = [5.0, 8.0]
-
+InnerBLAS.dot(x, y)                     # 11.0
+InnerBLAS.axpy!(2.0, x, y)              # y = [5.0, 8.0]
 A = [1.0 2.0; 3.0 4.0]
 fill!(y, NaN)
 InnerBLAS.gemv!('N', 1.0, A, x, 0.0, y) # y = [5.0, 11.0]
+
+B = [2.0 0.0; 1.0 2.0]
+C = Matrix{Float64}(undef, 2, 2)
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2))
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
 ```
 
-The zero `β` in `gemv!` overwrites `y` without reading it. Pass an algorithm as
-the final argument to choose its evaluation order explicitly, for example
-`InnerBLAS.dot(x, y, InnerBLAS.Reference())`.
+Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
+operands. Products with beta zero overwrite their output without reading it.
+Workspace queries give bytes, including alignment slack. Use the operation's
+own query: `gemv_workspace_size`, `gemm_workspace_size`, `syrk_workspace_size`
+(for SYRK and HERK), or `trsm_workspace_size`.
 
-In `gemv!`, `op(A)` means `A`, its transpose, or its conjugate transpose,
-selected by `'N'`, `'T'`, or `'C'`. The call forms `α*op(A)*x + β*y` and writes
-the result into `y`. Kernels with both `α` and `β` use this overwrite
-convention. Inputs and outputs must not alias unless a kernel's docstring
-explicitly permits it.
+## Algorithms and reproducibility
 
-`Reference()` uses plain loops with a fixed order. `Vectorized{W,U}()` uses
-vectors of `W` elements and processes `U` vectors in each main-loop step;
-for a reduction, `U` is also its accumulator count. Different values of
-`W` or `U` can change the last bits of a reduction. `Streaming{W,U}(min_bytes)`
-uses the same arithmetic as `Vectorized` but selects a memory access path
-according to the size threshold. `Nrm2Sequential{W,U}()` computes `nrm2`
-with the same accumulators and arithmetic as `Vectorized{W,U}()`, loading and
-updating one vector of a medium group at a time. A caller can pass it when a
-measurement favors that schedule. `Unpacked{W,R,NR,KU}()` computes `gemm!`
-in register tiles of `R` vectors of `W` elements by `NR` columns, with `KU`
-steps of the inner loop at a time; every tile gives the results of
-`Reference()`, so a caller can pass a tile measured on its machine.
-`Packed{W,R,NR,KU}(mc, kc, nc)` copies the operands into blocks in a
-workspace that the caller passes (`gemm_workspace_size`) for large matrices;
-its results depend on `kc`, the number of inner steps it adds to `C` at a
-time. The default algorithm of `gemm!`, `BySize`, packs the large products
-of a call that passes a workspace, and computes the others unpacked on the
-same blocks of 256 inner steps, so a call gives the same results with and
-without a workspace:
+An optional final argument selects an explicit algorithm:
+
+| Algorithm | Behavior |
+| --- | --- |
+| `Reference()` | Plain loops with a stated arithmetic order |
+| `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
+| `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
+| `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |
+| `Unpacked{W,R,NR,KU,KB}()` | Matrix register tiles without packing; KB controls row loads |
+| `Packed{W,R,NR,KU}(mc,kc,nc)` | Matrix drivers using caller-owned packed buffers |
+| `BySize(...)` | Packed or unpacked matrix driver selected by explicit thresholds and workspace availability |
+| `Sided(left,right)` | Separate algorithms for the two sides of TRSM |
+
+The four-parameter `Unpacked` constructor uses `KB = W`. Tile dimensions are
+`R*W` rows by `NR` columns, and `KU` unrolls inner steps. Each kernel's docstring
+states which algorithms it accepts.
+
+Defaults depend on element types, never on the host CPU. For fixed inputs,
+evaluation path, parameters, and floating-point environment, results repeat
+bit for bit across supported targets, except arithmetic NaN signs and payloads.
+Different algorithms, reduction widths, or accumulator counts can change results.
+Layout paths preserve the arithmetic of the selected algorithm. See the theory for the floating-point assumptions.
+
+The default GEMM and rank-k algorithm is `BySize`, using inner blocks of 256
+steps. It uses the same blocks with or without workspace, so packing selection
+does not change results. Explicit `Unpacked` accumulates the entire inner
+dimension; `Packed` results depend on `kc`. TRSM preserves substitution order
+for all its tile and block sizes.
+
+## Profiles
+
+Select table parameters or measure a profile outside a repeated kernel loop:
 
 ```julia
-ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, m, n, k))
-InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)   # packs when m, n, k are large
+p = InnerBLAS.gemm_profile(Float64, :neon) # also :avx2 and :avx512
+# Alternatively: p, seconds = InnerBLAS.measure_gemm_profile(Float64)
+alg = p.bysize
+ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2, alg))
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 ```
 
-The default algorithm depends on element types, never on the host CPU.
+Register-file names select explicit tables; kernels do not detect the machine.
+`measure_gemm_profile` times candidate tiles and row-load blocks in the code
+that runs. It uses table cache blocks and packing thresholds; it does not tune
+those thresholds. All supplied profiles share `kc = 256`, preserving the
+default GEMM/rank-k arithmetic. Their `trsm` field supplies a Sided algorithm.
 
-The default tile of `gemm!` fits the 16 vector registers of AVX2. With
-AVX-512 code it reaches about two thirds of the speed of a larger tile for
-real types, and half for complex ones. A
-profile gives tuned algorithms of `gemm!`, which the caller selects once and
-passes to each call:
+`tuned_profile(T)` caches a measured profile once per process and element type.
+`Tuned()` resolves it at a GEMM, SYRK, HERK, or TRSM entry point. This convenience
+layer can allocate and dispatch dynamically. For allocation-sensitive loops,
+resolve the algorithm at setup and pass it through a function barrier. Warm the
+actual call signatures when first-call compilation matters. Loading the package
+performs no tuning; the package image precompiles common default calls.
 
-```julia
-p = InnerBLAS.gemm_profile(Float64, :avx512)          # from the table of tiles
-p, seconds = InnerBLAS.measure_gemm_profile(Float64)  # or timed on this host
-InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, p.unpacked)
-ws = zeros(UInt8, InnerBLAS.gemm_workspace_size(Float64, 2, 2, 2, p.packed))
-InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, ws, p.packed)
-InnerBLAS.gemm!('N', 'N', 1.0, A, A, 0.0, C, ws, p.bysize) # packs when large
-```
+## Tests and measurements
 
-Every profile gives the same results on every machine: the tile changes only
-the speed, and the packed algorithm of every profile has the same `kc`. The
-register file names the code that runs, which can be narrower than the host
-supports; `measure_gemm_profile` times that code instead.
-
-`tuned_profile(T)` measures the profile once per process, on its first call,
-and returns it again on every later call from any thread. `Tuned()` stands
-for its algorithm in the calls of `gemm!`, `syrk!`, `herk!` and `trsm!`, with
-the results of the default call:
-
-```julia
-InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
-alg = InnerBLAS.tuned_profile(Float64).bysize   # once, for a loop of calls
-InnerBLAS.trsm!('L', 'L', 'N', 'N', 1.0, L, X, alg)
-```
-
-A call with `Tuned()` finds the algorithm at run time, which added 80 ns and
-160 bytes of allocation per call on a Xeon W-2145; a call with the algorithm
-fetched once adds nothing to the call. The first use in a process takes about
-a second to measure and a few seconds to compile the kernels for the measured
-tile; loading the package measures nothing. Each process measures the code
-that it runs, so the processes of a cluster of different machines choose
-their own tiles, with the same results. To take these costs at startup, call
-`tuned_profile` and the kernels once there, in each process. Calls without
-these arguments run the default algorithms, unchanged.
-
-## Requirements
-
-InnerBLAS requires Julia 1.13 or later. From the repository root:
+Julia 1.13 or later is required. From the repository root:
 
 ```sh
-julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(julia_args=["--check-bounds=yes"])'
 ```
+
+Tests compare higher-precision references and one-thread BLAS, check layouts,
+remainders, exceptional values, workspace bounds, allocation, and concurrent
+callers. The benchmark harness measures generated workloads with calibration,
+accuracy checks, and reproducible records against OpenBLAS and, on x86, MKL.
+Benchmark scripts use `--project=bench` and document their options in their headers.
 
 ## Design documents
 
-- [Implementation plan](doc/implementation_plan.md): current kernel contracts,
-  generated benchmark workloads, measurement records, test requirements and
-  proposed matrix kernels.
-- [Theory](doc/theory/theory.tex): operations, error bounds, machine models
-  and kernel design, with exercises and references.
+- [Implementation and measurement guide](doc/implementation_plan.md): contracts,
+  current implementation, harness behavior, and proposed extensions.
+- [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
+- [Measurement evidence](doc/measurements/README.md): how to interpret recorded results.
 
-Build the theory document from the repository root with:
-
-```sh
-cd doc/theory
-latexmk
-```
-
-The PDF is written to `doc/theory/build/theory.pdf`.
+Build the theory with `cd doc/theory && latexmk`; the PDF is written to
+`doc/theory/build/theory.pdf`.

@@ -1,5 +1,10 @@
 # Thresholds of BySize against its unpacked fallback, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. Source: the commit that adds this directory; the timings
 ran at commit 2ddf90d, whose algorithms are those of this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at commit 2ddf90d, whose algorithms are those of this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 `doc/measurements/bysize_thresholds_skylake-avx512_20261008` chose the
 thresholds of `gemm!`, `syrk!` and `herk!` against the unpacked algorithm

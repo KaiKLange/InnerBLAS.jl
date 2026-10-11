@@ -22,9 +22,7 @@
 # operand per vector, 64 bytes each with three accumulators (`U = 3`). Its
 # vectors hold the components of the elements, so a complex type takes
 # 32-byte vectors (`narrow_width`), which hold 64 bytes of components, and the
-# same three accumulators; with 64-byte vectors of complex elements one
-# accumulator would fit, and its chain of additions took 60% longer than
-# OpenBLAS on a Xeon W-2145.
+# same three accumulators. The narrower width leaves room for independent sums.
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}()
@@ -38,11 +36,9 @@ function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
     return vasum(Val(W), Val(U), lay, x, n)
 end
 
-# `asum` keeps unaligned loads for misaligned operands (`Realigned`): on an
-# Apple M1 the realigned loop took 1.5 times the time of the unaligned
-# loads for 32 to 64 KiB of Float64 or Float32, and 1.25 at 256 KiB, where
-# on a Xeon W-2145 it took 0.65; a gain on one machine that loses elsewhere
-# is a choice for a tuned profile, not a default.
+# ASUM uses unaligned loads for misaligned operands. Reconstructing aligned
+# vectors needs extra shuffles and does not provide a consistent gain across
+# the measured x86 and AArch64 targets.
 function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
     V = raw_type(Val(W), T)
     return vasum_from(Val(W), Val(U), lay, x, n, ntuple(_ -> zero(V), Val(U)), 1)

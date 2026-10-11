@@ -1,10 +1,15 @@
 # trsm! on the unpacked tiles against OpenBLAS and MKL, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-05. Commit 5ae7aa6. Machine: Intel Xeon W-2145 (Skylake-SP,
 AVX-512, private 1 MiB L2), Julia 1.13.0, OpenBLAS 0.3.30 and MKL 2025.2 at
 one thread, pinned to core 2 on an otherwise idle machine.
 
-## Question
+## Purpose
 
 How does `trsm!` with its default algorithm, the unpacked tiles of the budget
 tile of `gemm!` (implementation plan, section 3.12), compare with the

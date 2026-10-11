@@ -1,5 +1,10 @@
 # Compile costs of the narrow tiles and row edges, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. `before.tsv` ran at eff4a3d and `after.tsv` at 78c7ca7.
 Between them, `gemm!` takes tiles of every width below `NR` for `n < NR`
 (afa1260), `syrk!` and `herk!` take tiles on small triangles (2ddf90d), the
@@ -65,6 +70,6 @@ the default algorithms in the package image:
 
 The tiles of the profile have more columns and vectors than the default:
 the left tile of `trsm!` has 16 columns for a real type, whose last group
-now takes one of 15 widths where it took groups of 8, 4, 2 and 1 columns,
+takes one of 15 widths where it took groups of 8, 4, 2 and 1 columns,
 and the tile of the update has `R` of 2 to 4 vectors, each of whose numbers
-of vectors at the row edge is now a tile of its own, masked and unmasked.
+of vectors at the row edge is a tile of its own, masked and unmasked.

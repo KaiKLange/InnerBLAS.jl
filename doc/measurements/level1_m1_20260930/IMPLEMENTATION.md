@@ -1,8 +1,15 @@
-# Interleaved complex update kernels
+# Interleaved complex update measurements
 
-Implemented on top of `3731b9a`; changes are uncommitted. The new shared `raw_axpy` and `raw_scale` helpers preserve the scalar reference multiplication/FMA order. Complex `axpy!`, `scal!`, scaled copy, `axpby!` and `rot!` use interleaved component vectors. Real coefficients retain their own arithmetic, and rotation loads both old operands before writing either result.
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
 
-Public scalar conversion, quick paths, scalar tails, nonunit-stride behavior, default widths and unroll counts are unchanged. Reduction algorithms and streaming thresholds are unchanged. Skylake-specific parameters and blocked iamax remain measurement candidates.
+
+The shared raw complex operations preserve scalar reference multiplication/FMA
+order. Complex AXPY, SCAL, AXPBY, scaled copy, and rotation use interleaved
+component vectors; real coefficients retain their own arithmetic. Rotation
+loads both input elements before writing either output. The metadata below
+identifies the implementations used for these measurements.
 
 ## Measurement
 
@@ -27,14 +34,8 @@ ComplexF32 axpy with a real coefficient improved from 2.708 to 1.375 µs at 4096
 - The final paired run covers 60 cases, including mixed real/complex axpby coefficients; all original/new output comparisons matched. Its 720 timing rows report no allocations. This observation is not a substitute for AllocCheck.
 - Saved native listings for all four kernels and both precisions contain vector FMAs and adjacent component swaps, with no `ld2`/`st2` split-component loads/stores.
 - The standalone before/after runs showed clock or scheduling variation, including gains in unchanged paths; use the paired results for the comparisons above.
-- Added an unrun SIMD regression item for the shared helpers against scalar reference arithmetic, covering signed zeros, subnormals, infinities, NaNs and zero imaginary coefficients across vector widths.
-- No test suite or test item was executed. `git diff --check` passed. No commit or push was made.
 
 ## Files
-
-- [Shared SIMD arithmetic](./src/simd.jl:533)
-
-- [Unrun regression cases](./test/simd_tests.jl:225)
 
 Raw results are in `implementation_before.csv`, `implementation_after.csv` and `implementation_paired.csv`, with output-comparison CSVs alongside them. The before/after metadata includes the source diff; `implementation_paired_metadata.json` records the final source diff. Native code is saved as `implemented_*.s`.
 

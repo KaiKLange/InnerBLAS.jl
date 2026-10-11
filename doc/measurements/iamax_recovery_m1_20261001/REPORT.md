@@ -1,93 +1,39 @@
-# Block bounds, calibration synchronization and iamax recovery
+# M1 IAMAX recovery experiments
 
-## Production fixes
+## Scope
 
-`nrm2` bounds a block before multiplying its iteration count by its step.
-The previous Float64 default on a 32-bit index type could multiply
-`2^29 * 16`, wrap to zero and leave the outer loop without progress, even
-for a short vector. The helper compares `B` with `(n - i) ÷ step` first.
-If the block reaches the end, it returns `n`. Otherwise the product is at
-most `n - i`, so both the multiplication and final addition fit.
-The block boundaries and floating-point operations are unchanged when the
-old calculation fits. Added regression test items cover Int32 and Int64
-arithmetic; they have not been run. No 32-bit Julia runtime was used.
+Source identifiers: the source base and diff in recovery_metadata.toml. Measurements describe those sources and their
+recorded settings, not the current branch. See the [measurement guide](../README.md)
+and [implementation guide](../../implementation_plan.md) for current contracts
+and the interpretation of these records.
 
-The concurrent bandwidth sweep now has a barrier after each timed size.
-Every caller finishes its measurement before another caller warms the next
-size. The existing abort mechanism releases waiting peers on worker errors.
-The short calibration measurement completed all five stream patterns at
-4 KiB, 64 KiB and 1 MiB with one and two callers. Its rates are saved in
-`calibration.toml`; this is an execution check, not a comparison of bandwidth
-before and after the fix.
+The scripts compare scalar, vector-mask, and hybrid recovery of the first maximum. The index must be the first maximum or first NaN for ties and exceptional inputs. Random and increasing inputs exercise different recovery costs. The experiments do not establish a uniform replacement for the current search algorithm. Calibration output is an execution check, not a calibrated throughput claim.
 
-## Experimental iamax
+## Method and limits
 
-`proto_iamax_recovery.jl` reuses the original blocked maximum scan and replaces
-its scalar recovery pass with vector comparisons. A matching mask selects
-the first lane using an integer minimum. Blocks and vectors are visited in
-order, preserving the first maximum and first NaN. Only a short tail uses
-scalar recovery.
+Apple M1, Julia 1.12.7, Low Power Mode on, without affinity. IAMAX uses one Julia thread and one BLAS thread; calibration uses two Julia threads. Main comparisons use StableRNG seed 20260930 plus vector length. Times are medians of four per-pass medians in microseconds for 65,536 elements, with alternating order and a 25 ms budget per timing.
 
-An alternative packs the mask into bits and counts trailing zeros. It uses
-SIMD 3.7.2 in the benchmark environment; the minimum version supported by the
-package lacks this helper. The integer-minimum version requires no dependency
-change. The measured bitmask variant does not offer a clear advantage here.
+## Recorded tables
 
-A hybrid variant switches to the indexed SIMD scan after a maximum at the
-end of a block or four consecutive improving blocks. This avoids repeatedly
-scanning increasing data twice. The decision depends on the input values,
-not the machine or timing. Its block size, vector width and accumulator count
-are explicit prototype parameters.
+Consult the raw records for dimensions, scalar kinds, and individual rounds.
 
-### Measurements
+IAMAX scalar and vector recovery at 65,536 elements, in microseconds per call.
 
-Apple M1, Julia 1.12.7, low power mode, unpinned. One Julia thread and one
-BLAS thread for iamax; calibration uses two Julia threads. StableRNG seed
-20260930 plus vector length in the main comparisons. Four alternating-order
-passes per case, with 25 ms requested per timing. Times below are medians
-across the four per-pass medians, in microseconds, for 65,536 elements.
-Clock variation is visible, particularly in the complex and hybrid runs;
-compare variants within a run and do not treat these as peak rates.
-
-| Recovery run | Current default | Scalar recovery, B=256 | Vector recovery, B=256 |
+| Recovery run | Recorded default | Scalar recovery, B=256 | Vector recovery, B=256 |
 | --- | ---: | ---: | ---: |
 | Float64, random | 22.13 | 14.88 | 14.47 |
 | Float64, increasing | 22.17 | 58.33 | 29.27 |
 | ComplexF64, random | 64.88 | 38.35 | 38.33 |
 | ComplexF64, increasing | 42.00 | 85.74 | 73.65 |
 
-The hybrid closes much of the increasing-input gap but does not establish
-a consistent win: Float64 W=8/U=2 takes 34.17 us versus 33.81 us for the
-default in that run; ComplexF64 W=8/U=2 takes 44.21 us versus 42.21 us.
-ComplexF64 W=4/U=2 takes 40.25 us, but that setting regresses the real case.
-Random-input hybrid results remain promising (Float64 W=8/U=2: 15.66 us
-versus 22.31 us; ComplexF64 W=4/U=2: 35.17 us versus 42.88 us).
+## Reproduction and data
 
-**Decision:** keep production iamax unchanged. Vector recovery improves the
-old prototype's worst case, but the required improvement on both random and
-increasing inputs is not established. The hybrid remains a candidate for
-measurement on the target machine. No Skylake work was performed here.
+Run measurement scripts sequentially from the repository root, using the
+recorded Julia version and source snapshots. Read each script’s header for
+arguments and output paths; a rerun can overwrite its output files. Reproducing
+a source comparison requires the recorded revisions, not just running both
+variants against the current package.
 
-The recovery and hybrid runs contain 704 timing records and 176 output
-comparisons against the current kernel. Every compared index agrees and no
-timed call reports allocation. These benchmark comparisons are outside the
-timed region and are not a replacement for the test suite. `measure_tails.jl`
-adds representative odd-length, stride-two, Float32/ComplexF32 and
-Float64/ComplexF64 workloads, including NaNs after switching to the indexed
-scan and ties with an earlier block. Results are in `tails.csv`.
+Scripts: [measure.jl](measure.jl), [measure_calibration.jl](measure_calibration.jl), [measure_hybrid.jl](measure_hybrid.jl), [measure_tails.jl](measure_tails.jl), [proto_iamax_recovery.jl](proto_iamax_recovery.jl).
 
-## Reproduce
-
-Run from the repository root, with only one measurement process active:
-
-```sh
-julia --startup-file=no --project=bench -t 1 doc/measurements/iamax_recovery_m1_20261001/measure.jl
-julia --startup-file=no --project=bench -t 1 doc/measurements/iamax_recovery_m1_20261001/measure_hybrid.jl
-julia --startup-file=no --project=bench -t 1 doc/measurements/iamax_recovery_m1_20261001/measure_tails.jl
-julia --startup-file=no --project=bench -t 2 doc/measurements/iamax_recovery_m1_20261001/measure_calibration.jl
-```
-
-The scripts use repository-local harness and prototype files. CSV files keep
-all passes, output comparisons and allocation flags. `recovery_metadata.toml`
-records the source base, production diff and environment. Tests were not run,
-as requested.
+Data and metadata: [calibration.toml](calibration.toml), [hybrid.csv](hybrid.csv), [hybrid_checks.csv](hybrid_checks.csv), [recovery.csv](recovery.csv), [recovery_checks.csv](recovery_checks.csv), [recovery_metadata.toml](recovery_metadata.toml), [tails.csv](tails.csv).

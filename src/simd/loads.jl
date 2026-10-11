@@ -50,11 +50,9 @@ end
     return :($(Expr(:meta, :inline)); shufflevector(a, b, Val($idx)))
 end
 
-# The lanes of a `Strided` address, one load per lane. The loads are unordered
-# atomic loads, which compile to ordinary loads: the compiler does not combine
-# them into a gather instruction, as it does with plain loads at a common
-# stride, and the gathers, with a vector multiply for their indices, took four
-# times as long on x86.
+# Load each Strided lane with an unordered atomic load. These lower to
+# ordinary loads while preventing LLVM from combining them into a gather
+# with vector index arithmetic.
 @inline function gather_vec(::Type{Vec{W,T}}, x::Strided{T}, i::Integer) where {W,T}
     q = pointer(x, i)
     step = x.s * sizeof(T)
@@ -148,10 +146,8 @@ end
     gather_vec(Vec{w,T}, x, i)
 @inline gather_raw(::Val{w}, x::VecLike{Complex{R}}, i::Integer) where {w,R} =
     interleave(gather_split(Vec{w,R}, x, i)...)
-# The components of a `Strided` complex vector in storage order: one vector load
-# of the two components of each element, concatenated by a tree of shuffles.
-# One load per component and its assembly lane by lane took about three times
-# as many shuffles; a 2-lane load per element also forms no gather.
+# Load each strided complex element as a two-component vector and concatenate
+# with a shuffle tree. Pair loads reduce shuffle work and avoid gathers.
 @inline function gather_raw(::Val{w}, x::Strided{Complex{R}}, i::Integer) where {w,R}
     q = Ptr{R}(pointer(x, i))
     step = x.s * sizeof(Complex{R})

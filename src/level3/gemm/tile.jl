@@ -322,26 +322,14 @@ end
     return accs
 end
 
-# From a row panel, the tile reads the rows of a vector at the stride of the
-# rows of the panel, one element per lane and step. In blocks of
-# H = min(KB, W) steps (`RowPanel{T,KB}`) it loads instead H contiguous
-# elements of each row, the steps of one row of the vector, transposes them
-# in registers (`transpose_square`) for H rows at a time, and joins the
-# parts of the vector of each step; the steps after the blocks load one
-# element at a time. Each element receives the same operations in the same
-# order, so the bits are those of the loads of one element at a time. On a
-# Xeon W-2145, `transpose(A)*B` took 1.2 to 1.4 times the time of `A*B` for
-# a real type with blocks of W steps and 1.9 to 3.1 with one element at a
-# time (`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`). A
-# tile with `rows` loads row `rows` of a vector again in the lanes after it,
-# as `panel_column` does. One element at a time remains for fewer steps than
-# H, which make no block, and for a complex tile of several vectors, whose
-# accumulators of parts fill the registers, or of more than 64 bytes of
-# rows: with blocks of W steps, these took up to 1.4, 1.9 and 1.6 times as
-# long. It remains as well for elements of 16 bytes, ComplexF64, which each
-# load of one element moves whole: with the blocks, the default tile took up
-# to 1.43 times as long in code for 16 registers of 32 bytes on the Xeon,
-# and 1.37 on an Apple M1 (`doc/measurements/gemm_register_file_20261010`).
+# RowPanel{T,KB} loads H = min(KB,W) consecutive steps from each row and
+# transposes H-row groups in registers. The resulting vectors receive the same
+# operations in the same order as scalar row loads. A partial row tile repeats
+# its last valid row in unused lanes, which are not stored.
+#
+# Scalar row loads handle fewer than H steps and complex tiles with R > 1,
+# vectors of complex elements wider than 64 bytes, or elements of at least 16 bytes.
+# These fallbacks limit transpose temporaries and register pressure.
 @inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                       form::TileProduct, kc::Int, a::RowPanel{T,KB}, b,
                                       rows::Union{Nothing,Int}) where {W,R,NR,KU,T,KB}
@@ -366,8 +354,8 @@ end
 # Steps p, ..., p + H - 1 from a row panel, one vector of the tile at a time:
 # the transposed block of its rows, then its steps in order. Each accumulator
 # depends only on its own earlier steps, so the order of each element is that
-# of the steps; with the blocks of all R vectors at once, the tiles of several
-# vectors kept the blocks on the stack.
+# of the steps. Handling one vector's block at a time bounds the live
+# transpose temporaries alongside the accumulators.
 @generated function gemm_tile_block(::Val{W}, ::Val{H}, ::Val{R}, ::Val{NR},
                                     form::TileProduct, accs::Tuple, a::RowPanel, b, p::Int,
                                     rows::Union{Nothing,Int}) where {W,H,R,NR}
@@ -579,12 +567,9 @@ end
     return (vload(Vec{W,F}, q, mask), vload(Vec{W,F}, q + a.mr * sizeof(F), mask))
 end
 
-# The store of the tile, column by column (`store_block!`): vector stores
-# into a column panel, one store per element into a row panel. The closure of
-# the columns is inlined: compiled as a function, it was called once per
-# column with the accumulators on the stack, which took 30 ns of every tile on
-# a Xeon W-2145, 2.8 times the time of a tile of `kc = 1`. The complex store
-# below inlines it for real `α` and `β` only.
+# Store the tile column by column. Inline the real store closure to keep
+# accumulators in registers across columns. Complex stores inline this path
+# only for real alpha and beta to limit code duplication.
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T}, accs::Tuple,
                          rows) where {W,R,NR,T<:Real} =
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
@@ -697,14 +682,9 @@ end
 @inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
 @inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)
 
-# The store into a row panel, the rows of `C` of the form `transpose(C) = B*A`
-# of `gemm!`: the NR elements of a row of the tile are contiguous, so a
-# transpose of blocks of P × P lanes in registers (`transpose_square`), with
-# P = min(W, nextpow2(NR)), gives each row as vectors of P elements, which
-# `store_masked!` stores under a mask of the elements of the row that `rows`
-# keeps. Each element receives the operations of `store_rows!`, so the bits
-# are those of the store of one element at a time, which took 2 to 3.8 times
-# as long per tile on a Xeon W-2145.
+# Store into rows of C for transpose(C) = B*A. Transpose P × P lane blocks
+# in registers, P = min(W,nextpow2(NR)), then store contiguous row vectors
+# under the mask selected by rows. Each element keeps store_rows! arithmetic.
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::RowPanel{T},
                          accs::Tuple, rows) where {W,R,NR,T<:Real} =
     row_store!(Val(W), Val(R), Val(NR), transposed_lanes(Val(W), Val(NR)), α, β, c, accs,
@@ -713,16 +693,9 @@ end
                          c::RowPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
     row_store!(Val(W), Val(R), Val(NR), transposed_lanes(Val(W), Val(NR)), α, β, c, accs,
                rows)
-# The store of one element at a time where the transpose costs more than it
-# saves: rows of parts of fewer than 32 bytes, P sizeof(real(T)) < 32, which
-# the tiles of fewer columns than `NR` of products with few rows of `C` have;
-# a complex tile of P < 8 that splits its vectors, P < W; and fewer than P / 2
-# rows or columns to store, of products with few columns of `C` and of the
-# last tile of a row, which stores the columns after the groups. On a Xeon
-# W-2145 the transposed store took 2.5 to 5 times as long with rows of 4 to
-# 16 bytes and 0.35 to 0.8 of the time with 32 and 64, 1.6 times as long for
-# ComplexF64 with P = 4 of W = 8, and up to 1.35 times as long with 1 to 3
-# rows of Float64 and 1.18 with one column stored.
+# Use scalar stores when a register transpose has too little useful work:
+# component rows shorter than 32 bytes, complex pieces with P < 8 and P < W,
+# or fewer than P/2 rows or columns to store.
 @inline function row_store!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, α, β, c::RowPanel{T},
                             accs::Tuple, rows) where {W,R,NR,P,T}
     if P * sizeof(real(T)) < 32 || (T <: Complex && P < W && P < 8) ||
@@ -742,12 +715,9 @@ end
     transposed_blocks!(Val(W), Val(R), Val(NR), Val(P), Val(1), α, β, c, rows,
                        (j, r) -> accs[j][r],
                        (j, r, q) -> vector_lanes(accs[j][r], Val(P), q), zero(Vec{P,T}))
-# A complex type with real `α` and `β`, whose operations are those of each
-# part: the parts of each column interleaved, and blocks of P × P elements of
-# two lanes transposed. With a complex `α` or `β`, the operations combine the
-# parts, and the store of `Panel{<:Complex}` stores one element at a time:
-# transposed by parts and split again for each row, the store took up to 1.13
-# times as long.
+# For complex data with real alpha and beta, interleave each column's parts
+# and transpose P × P blocks of two-lane elements. Complex scalars combine
+# the parts and use elementwise stores to avoid extra transpose/split work.
 @inline transposed_store!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, α::Real, β::Real,
                           c::RowPanel{Complex{F}}, (res, ims)::Tuple,
                           rows) where {W,R,NR,P,F} =
@@ -757,14 +727,10 @@ end
                                                vector_lanes(ims[j][r], Val(P), q)),
                        zero(Vec{2P,F}))
 
-# The rows of the tile in pieces of P: piece q of vector r, rows t0 + 1, ...,
-# t0 + P, as the rows of blocks of P columns, block b holding the columns
-# (b - 1) P + 1, ..., b P, `piece(j, r, q)` of each and `padding` after NR,
-# for elements of D lanes. Only the rows up to the last that `rows` keeps are
-# stored, and fewer than P / 2 of them one element at a time
-# (`element_rows!`): a transpose costs about as much, and with 1 to 4 columns
-# of `C` (rows of the tile), the transposed store took up to 1.5 times as
-# long as one element at a time on a Xeon W-2145.
+# Split the tile into P-row pieces and P-column blocks. piece(j,r,q) supplies
+# each D-lane element; padding supplies columns beyond NR. Store only rows
+# selected by rows. Fewer than P/2 remaining rows use element_rows! to avoid
+# a mostly unused transpose.
 @inline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
                                     c::RowPanel, rows, column::C, piece::Q,
                                     padding) where {W,R,NR,P,D,C,Q}
@@ -912,11 +878,8 @@ end
     end
     return nothing
 end
-# With real `α` and `β`, the closure of the columns is inlined, as for a real
-# type; with a complex one, it is a call per column. With calls, complex
-# products of `k = 1` took up to 1.7 times as long on a Xeon W-2145; inlined
-# for all four kinds of scalars, the store added 6.9 MB to the package image
-# of 56 MB, and for the real kind only, 2.7 MB.
+# Inline column stores for real alpha and beta. Complex scalars use a call
+# per column to limit duplication of the four scalar-kind combinations.
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
                          c::Panel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)

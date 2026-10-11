@@ -1,12 +1,16 @@
 # Blocks of steps from the rows of A in gemm! and syrk!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 2 with `taskset` on an otherwise idle machine,
 turbo off, with package images of one partition (section 1.5 of the
-implementation plan). `before_*` and `ratio_before.tsv` ran at 4382a43, the
-commit before this record, and the others with the code of this record.
+implementation plan). `before_*` and `ratio_before.tsv` ran at 4382a43; the candidate outputs use 02a069e.
 
-## Question
+## Purpose
 
 With `op(A)` transposed, the tiles of `gemm!` (`op(A)*B`) and of `syrk!`
 and `herk!` read the rows of `op(A)`, rows of `A`, from a row panel: one
@@ -17,7 +21,7 @@ dimension 3 to 6 times the time of `op(A) = A`, where the packed algorithm
 took longer still. The steps of a row of `op(A)` are contiguous in a column
 of `A`: does a transpose in registers do better?
 
-## Change
+## Algorithm
 
 For a row panel, the tile takes blocks of `W` steps: for each vector of the
 tile, `W` contiguous elements of each of its rows, transposed in registers
@@ -82,7 +86,7 @@ more than 1.1 times as long, the profile of AVX-512 in Float64 with an inner
 dimension of 1 to 3 (up to 1.31 times), which runs the loads of one element
 in a function compiled with the blocks; `BySize` packs most of these.
 
-The search changed 8 thresholds, which now pack from larger products:
+The search selects eight thresholds for larger products:
 
 | algorithm | kernel | type | form | before | after | mean before / after |
 |---|---|---|---|---|---|---|

@@ -1,5 +1,10 @@
 # Small triangles of syrk! and herk!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-08. Source: the commit that adds this directory; `before_*`
 ran at afa1260, the commit before it, and `after_*` on this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at afa1260, the commit before it, and `after_*` on this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 The unpacked driver of `syrk!` and `herk!` computes a triangle of order
 `n < max(W, NR)`, where its tiles of whole vectors and `NR` columns do not
@@ -17,7 +22,7 @@ finding 1), a real triangle of 15 took up to 2.9 times as long as one of 16
 in Float32. Do tiles of one vector of rows and up to `NR` columns, which
 store only the elements of the triangle, do better?
 
-## Change
+## Algorithm
 
 A small triangle takes groups of `NR` columns and then a group of the
 columns left, with the tiles of `gemm!` of that many columns

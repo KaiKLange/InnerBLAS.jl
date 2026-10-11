@@ -1,13 +1,16 @@
 # Thresholds of BySize on random shapes, Xeon W-2145
 
-Date: 2026-10-08. Source: the commit that adds this directory; the timings
-ran at commit 8b25a8b, whose algorithms are those of 08d29ea, the commit
-before this one. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512,
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
+Date: 2026-10-08. Timed source: 8b25a8b, with the algorithms of 08d29ea. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512,
 32 KiB L1 and private 1 MiB L2), pinned to core 2 with `taskset` on an
 otherwise idle machine, turbo off, with a package image of one partition
 (section 1.5 of the implementation plan).
 
-## Question
+## Purpose
 
 The thresholds of `BySize` were chosen on grids of powers of two and
 multiples of 8 or 16, and the record of every size between such points
@@ -58,8 +61,8 @@ The thresholds of 08d29ea were the same for every type and profile: 64
 rows, 16 columns, `k = 16` and `64^3` multiply-adds with `A` by columns
 (`a_columns`); 16 rows, 4 columns and `k = 8` with `A` by rows
 (`a_rows`); 32 rows of `transpose(C)` and the rows of a packed micro-panel
-with both transposed (`both`). They are now `GEMM_THRESHOLDS`, by register
-file and type. Changed (`PackThreshold(rows, cols, k, work)`), with the mean
+with both transposed (`both`). The candidate `GEMM_THRESHOLDS` entries distinguish register
+file and type. Selected entries (`PackThreshold(rows, cols, k, work)`), with the mean
 and largest ratio over all three records before and after:
 
 | algorithm | type | form | threshold | before | after |
@@ -101,7 +104,7 @@ columns with a large inner dimension, which it copies into long panels.
 
 At 08d29ea, `syrk!` and `herk!` packed by the thresholds of the forms of
 `gemm!` that their products take: `a_columns` for `op(A) = A` and `a_rows`
-for `op(A)` transposed, with `n` rows and columns. They now have thresholds
+for `op(A)` transposed, with `n` rows and columns. They have thresholds
 of their own, `rank_k` and `rank_k_transposed` of `BySize` and of
 `GEMM_THRESHOLDS`; where they did not change, they keep those of 08d29ea.
 Changed, with the mean and largest ratio over all three records:

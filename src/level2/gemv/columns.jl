@@ -6,13 +6,9 @@
 
 The size of the stored matrix from which the `'N'` form of the vectorized
 `gemv!` takes the column form, which streams the columns of `A` and keeps
-the accumulators in `y` or in a workspace: 1 MiB. On a Xeon W-2145 the
-column form took 1.1 to 1.8 times the time of the blocks for Float64
-matrices of 512 KB and less and the same time from 2 MB, and 0.9 of the
-time for ComplexF64 matrices of 64 KB and more; from 8 MB with eight
-concurrent callers, whose matrices no longer share the last-level cache,
-the blocks ran at half the bandwidth of the column form. The choice
-changes only the speed.
+the accumulators in `y` or in a workspace: 1 MiB. Column streaming improves
+sequential access for large matrices; register blocks avoid intermediate
+accumulator traffic for small matrices. The choice changes speed only.
 """
 const GEMV_COLUMNS_BYTES = 2^20
 
@@ -22,8 +18,8 @@ const GEMV_COLUMNS_BYTES = 2^20
 The number of columns from which the `'N'` form of the vectorized `gemv!`
 takes the column form: with fewer columns the blocks read as many
 sequential streams as columns, which the hardware prefetches, and the
-blocks were faster for a memory-resident matrix of 8 and 16 columns on a
-Xeon W-2145 and slower from 32. The choice changes only the speed.
+register blocks can reuse the output accumulators without repeatedly writing
+them. The choice changes speed only.
 """
 const GEMV_COLUMNS_MIN = 32
 

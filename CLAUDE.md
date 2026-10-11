@@ -111,8 +111,8 @@ commits, and do not commit when a check fails.
 ## Design documents
 
 - `doc/implementation_plan.md`: the current kernel contracts, the measurement
-  harness, comparisons with other BLAS libraries, and the proposed matrix
-  product and tuning interfaces with their test and performance criteria.
+  harness, comparisons with other BLAS libraries, matrix products, profiles, and proposed
+  extensions with their test and performance criteria.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
   rounding-error analysis and the test tolerances derived from it, the machine
   and roofline models, and the design of vector, matrix-vector and blocked

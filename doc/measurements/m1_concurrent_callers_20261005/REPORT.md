@@ -1,5 +1,10 @@
 # Concurrent `dot` and `axpy!` calls on Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Two independent runs of [concurrent.jl](concurrent.jl) used four Julia threads
 on an Apple M1 with macOS 14.4.1 and Julia 1.12.7. The Mac was plugged in,
 the battery was charged, and Low Power Mode was off. Accelerate's internal
@@ -56,7 +61,7 @@ allocations. [Power readings](power_start.txt) at the start and
 [end](power_end.txt) show AC power; [power settings](power_settings.txt) show
 `lowpowermode 0`.
 
-These runs predate the scheduling QoS request that the script now makes on
+These runs predate the scheduling QoS request that the script makes on
 each caller's thread. The [QoS M1 run](../m1_concurrent_callers_qos_20261005/REPORT.md)
 records its effects. QoS can change scheduling priority and core placement,
 so the ratios above describe only the original run conditions.

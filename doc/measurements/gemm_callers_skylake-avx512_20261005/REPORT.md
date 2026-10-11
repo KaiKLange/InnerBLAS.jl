@@ -1,11 +1,16 @@
 # Block sizes of the packed gemm! with concurrent callers, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-05. Source: the commit that adds this directory. Julia 1.13.0
 on an Intel Xeon W-2145: 8 cores, a private 1 MiB L2 per core and an 11 MiB
 L3 that the cores share. The process ran on CPUs 0 to 7, one per core, with
 `taskset`, on an otherwise idle machine; Linux placed the Julia threads.
 
-## Question
+## Purpose
 
 `Packed` and the default `BySize` take `mc` for a packed block of `op(A)` of
 about 384 KiB and `nc = 2048` (`PACKED_A_BYTES`, `PROFILE_NC`), measured

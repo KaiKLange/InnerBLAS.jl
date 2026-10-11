@@ -297,22 +297,17 @@ end
 #
 # - `"sum"` reads one array. It adds the loaded bits as integers, whose
 #   additions take a cycle or two, so that the loads limit it: a sum of
-#   floating-point numbers in four accumulators was limited by the latency of
-#   its additions to about half of the L1 read bandwidth on a Xeon W-2145.
+#   floating-point numbers can instead be limited by addition latency.
 # - `"copy"` reads one array and writes another, which the processor first
 #   reads into its cache (write-allocate).
 # - `"update"` reads two arrays and writes one of them in place,
 #   `a = a + b/2`: the pattern of `axpy!` and `axpby!`, whose written lines
-#   are already in the cache. It moves more useful bytes per second than a copy
-#   or a triad into a third array, which on the same machine made the in-place
-#   kernels reach 1.3 to 2.3 times those bandwidths.
+#   are already in the cache, so this pattern has different traffic from a
+#   copy or triad into a separate output.
 # - `"scale"` reads one array and writes it in place, `a = -a`: the pattern
-#   of `scal!`, `rot!` and `swap!`, which read and write equal amounts; in L3
-#   and memory they ran about 1.25 times as fast as `"update"`. The factor -1
-#   keeps the values unchanged in magnitude: one buffer serves every size and
-#   every calibration, and its first elements take about 10^6 passes, which
-#   with a factor 1/2 made them subnormal and slowed the multiplications by
-#   microcode assists.
+#   of `scal!`, `rot!` and `swap!`, which read and write equal amounts.
+#   Negation preserves magnitude across repeated passes, avoiding gradual
+#   decay into subnormal values when the same buffer serves many sizes.
 # - `"fill"` writes one array without reading it.
 #
 # The copy and fill loops use ordinary stores. The default `copy!` and `fill!`
@@ -719,11 +714,9 @@ The largest relative difference between two calibrations in the single-caller
 FMA peaks and the single-caller bandwidths of the last cache level and of
 memory, for every kind. These reveal a change of the machine, such as a
 lower clock or another process competing for the shared cache or memory.
-The bandwidths of the other levels are left out: on a Xeon W-2145 with fixed
-core and uncore clocks, the L1 and L2 bandwidths of a working set changed by
-up to 30% with the working sets measured before it, and two calibrations in
-a row differed by up to 12%, while the FMA peaks agreed exactly and the last
-level and memory within 3%.
+L1 and L2 bandwidths are excluded because their dependence on the preceding
+working sets can obscure otherwise stable arithmetic and memory throughput.
+They remain in the calibration record for inspection.
 """
 function calibration_drift(before::AbstractDict, after::AbstractDict)
     rel(a, b) = abs(a - b) / max(abs(a), abs(b))

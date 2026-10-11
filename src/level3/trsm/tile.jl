@@ -95,11 +95,10 @@ Only the first `rows <= R W` rows exist. `α` is of the real type, or
 `ScalarParts` for a complex one; `form` states the conjugation of `op(A)`.
 
 The direction, the diagonal and the rows are run-time values, so that one
-compiled tile serves every triangle and flag with the same panels: with these
-as types, the tiles added 48 MB to the package image of 56 MB, against 7 MB.
-The solve by rows is unrolled over the `W` rows of a vector for both
-directions, which added 4.8 MB to an image of 76 MB; a tile of one column
-solves by a loop over the lanes.
+compiled tile serves every triangle and flag with the same panels. The row
+solve is unrolled over W rows for both directions; a one-column tile uses a
+loop over lanes. These choices bound specialization while exposing the row
+arithmetic to the compiler.
 """
 @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
@@ -110,17 +109,11 @@ solves by a loop over the lanes.
     return nothing
 end
 
-# The solve of side 'L' for a real type, by rows: each vector of the tile in
-# the order of the substitution, transposed in registers into W rows of the NR
-# columns, so that each row is divided by its diagonal element with one vector
-# division and subtracted from the later rows of the vector with one vector
-# `fma` per row; the rows of a solved vector are then stored by columns and
-# subtracted from the later vectors by lanes. Each element receives the
-# operations of `trsm_left_lane`, which took 3 to 4 times the time of MKL on a
-# Xeon W-2145 for its scalar divisions, one lane of every column at a time.
-# One generated function holds the whole solve for both directions: the
-# generated helpers that it replaced were not inferred when called from
-# another generated function.
+# Solve side L by rows: transpose each vector into W rows of NR columns,
+# divide a row by its diagonal with vector arithmetic, and subtract it from
+# later rows. Store solved rows by columns and update later vectors by lanes.
+# The operations match trsm_left_lane. A single generated function holds
+# both substitution directions so inference sees the complete solve.
 @generated function trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                      form::TileProduct, unit::Bool, d::TrsmPanel{T},
                                      c::ColumnPanel{T}, accs::Tuple,
@@ -431,13 +424,9 @@ end
     return (Vec{W,F}(map(t -> t[1], z)), Vec{W,F}(map(t -> t[2], z)))
 end
 
-# The real and imaginary parts of the complex element at `p`, or two zeros
-# without a read if `load` is false. The parts are chosen one at a time: a
-# choice between a loaded complex value and `zero(Complex{F})` compiles to a
-# load from a choice of two addresses, one of them a constant in memory, which
-# LLVM folds only if that constant is in the same partition of the package
-# image (implementation plan, section 1.5); in an image of 8 partitions the
-# tiles of the transposed `trsv!` took 1.3 times as long.
+# Choose each real component independently between its load and zero, without
+# reading when load is false. Avoid a composite complex constant: constant
+# folding across package-image partitions can otherwise change the load path.
 @inline function parts_or_zero(load::Bool, p::Ptr{Complex{F}}) where {F}
     q = Ptr{F}(p)
     return (load ? unsafe_load(q) : zero(F), load ? unsafe_load(q + sizeof(F)) : zero(F))
@@ -509,16 +498,10 @@ end
     return accs
 end
 
-# The k steps of a transposed panel for a tile of one column with all its
-# rows, the tile of `trsv!` and `trmv!`: blocks of W steps, each read as W
-# vectors along the steps of W rows and transposed in registers, then the
-# steps left one element at a time. The steps of a block are applied in their
-# order, so the operations are those of the steps one at a time. The tiles of
-# more columns, those of `trsm!`, load single elements: there the blocks took
-# 0.79 of the time of 256 × 256 Float64 on a Xeon W-2145, but their unrolled
-# code, inlined into every tile, added 4.2 MB to the package image, and
-# `trsm!` with a workspace packs the larger of these problems
-# (`TRSM_THRESHOLDS`).
+# A one-column TransposedPanel tile loads W steps of W rows and transposes
+# them in registers, then handles remaining steps individually. Step order is
+# unchanged. Multi-column TRSM uses scalar row loads to limit generated code;
+# its BySize driver can pack larger problems when workspace is supplied.
 @inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{1}, ::Val{KU},
                                       form::TileProduct, k::Int, a::TransposedPanel, b,
                                       accs, ::Nothing) where {W,R,KU}

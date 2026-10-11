@@ -1,5 +1,10 @@
 # Packed gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: `f598880`, clean tree. Julia 1.13.0 on an Intel Xeon
 W-2145 (Skylake-SP, AVX-512), one BLAS thread, each backend in its own process
 pinned to core 6 on an otherwise idle machine. OpenBLAS through
@@ -76,7 +81,7 @@ that of MKL.
   (`pack_time.txt`), above the plan's 5% (section 3.8). Both routines copy one
   element at a time.
 
-## Experiments not kept
+## Alternative parameter choices
 
 - **Block sizes.** With the 4 × 6 Float64 tile at 1024 × 1024, `kc` of 256
   or 384 and `mc` of 96 to 384 ran at 84 to 87 GF/s, and the 3 × 8 tile at 82

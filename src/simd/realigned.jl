@@ -10,16 +10,10 @@ multiple of the vector size, for the real `dot` on misaligned operands of
 `REALIGN_BYTES` and more. A vector of `W` elements at `x[i]` is loaded from
 the two aligned vectors that hold its elements and formed by one shuffle
 (`realign`), which gives the lanes of the unaligned load, so the results do
-not change. A 64-byte load that crosses a cache line reads two lines; on a
-Xeon W-2145 the misaligned `dot` of operands in L2 ran at 0.55 of the speed
-of aligned operands with unaligned loads and at the aligned speed with
-realigned loads, while on an Apple M1, whose unaligned loads cost nothing,
-the realigned loop took 1.07 times the time of the unaligned loads at 32
-KiB per operand and the same time above. Complex operands and `asum` keep
-the unaligned loads: the complex `dot` gained nothing, with the 16
-registers of AVX2 the loops of complex vectors of 128 bytes of components
-spill, and the realigned `asum` took 1.25 to 1.5 times the time of the
-unaligned loads on the M1. The first vector, whose aligned
+not change. Realignment can reduce split-cache-line loads, at the cost of
+shuffles and extra live registers. Complex dot products and ASUM use ordinary
+unaligned loads because this tradeoff does not consistently favor realignment.
+The first vector, whose aligned
 vector would start before `x[1]`, a vector whose second aligned vector would
 end after `x[n]`, and a vector at an index that is not one past a multiple
 of `W`, where the lane offset differs, are loaded unaligned, so no memory

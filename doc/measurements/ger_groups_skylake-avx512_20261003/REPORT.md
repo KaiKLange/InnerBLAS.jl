@@ -1,5 +1,10 @@
 # Groups of columns in `ger!`, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-03. The comparison is between `d7d0559` (before), where the
 Vectorized `ger!` updates one column per pass, and `86685c0` (after), where it
 updates groups of `ger_group(T)` columns: 4 for real types and 2 for complex

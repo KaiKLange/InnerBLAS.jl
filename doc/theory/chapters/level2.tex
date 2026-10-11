@@ -175,7 +175,7 @@ same two forms.
 
 \subsection{Blocking}
 
-A blocked solver partitions
+A general blocked-solve model partitions
 \[
   L = \begin{bmatrix} L_{11} & 0\\ L_{21} & L_{22}\end{bmatrix},\qquad
   x = \begin{bmatrix} x_1\\ x_2\end{bmatrix},\qquad
@@ -195,6 +195,16 @@ sequence. A form that first sums each block and then subtracts its result
 changes the sequence when $n_b$ changes. The block size is an explicit
 parameter, and the residual bound counts the operations of the chosen update.
 
+InnerBLAS TRSV and TRSM preserve the substitution sequence: their update
+tiles subtract terms directly from the current right-hand side, rather than
+calling GEMV to accumulate a separate block sum. TRSV uses column groups or
+transposed register blocks; TRSM also supports packed update panels. Their
+block and tile sizes change data movement without changing the reference bits.
+Transposed vectorized TRMV is different: it reduces the off-diagonal product
+in lanes and then adds the diagonal term, so its result depends on the vector
+width and can differ from an explicit reference call. Its vectorized path
+preserves the lane grouping for all layouts.
+
 The error test checks the residual in higher precision. For real arithmetic
 without underflow, use $\abs{b - L\hat x}\le\gamma_d\abs{L}\abs{\hat x}$ from
 \cref{thm:trsv-backward}. Complex arithmetic and underflow use the local error
@@ -202,7 +212,8 @@ bounds of \cref{sec:trsv-error,ch:testing}.
 
 \section{Symmetric and Hermitian kernels}
 
-\code{symv!} computes $y\leftarrow\alpha Ax + \beta y$ for a symmetric $A$ of
+The following level 2 kernels are proposed extensions, not current public
+operations. \code{symv!} computes $y\leftarrow\alpha Ax + \beta y$ for a symmetric $A$ of
 which only one triangle, say the lower, is stored and read. An element $a_{ij}$
 with $i > j$ contributes $a_{ij}x_j$ to $y_i$ and $a_{ij}x_i$ to $y_j$. One
 pass over column $j$ of the lower triangle does both:

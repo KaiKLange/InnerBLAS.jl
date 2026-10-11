@@ -1,5 +1,10 @@
 # Level 1 InnerBLAS and Accelerate on Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 The measurements compare public InnerBLAS calls with direct calls to Apple
 Accelerate's modern ILP64 CBLAS entry points. Julia's `LinearAlgebra.BLAS` is
 OpenBLAS in these processes. The source tree is commit `0bd53cc7d8d0f378f6025d7d8981dedcc68776c4`.

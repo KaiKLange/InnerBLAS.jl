@@ -1,5 +1,10 @@
 # gemm! with register files of 512 bytes, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-10. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 2 with `taskset` on an otherwise idle machine,
 turbo off, with package images of one partition (section 1.5 of the
@@ -12,7 +17,7 @@ commit before the blocks of steps of 02a069e, `*_203d1c7` ran 203d1c7, and
 whole vectors of the edge tiles of `gemm!` without masks, and the change
 of this record.
 
-## Question
+## Purpose
 
 A review of 203d1c7 on an Apple M1 found, against fbe67a8:
 
@@ -54,7 +59,7 @@ Blocks of steps from the rows of `A`, the default tiles, time of
 The default ComplexF64 tile holds 384 bytes of accumulators, and a block
 of 4 steps 256 bytes more, which a register file of 512 bytes does not
 hold; a load of one element moves its 16 bytes whole, so the blocks save
-little. ComplexF64 now loads one element at a time, as at 4382a43: its
+little. ComplexF64 loads one element at a time, as at 4382a43: its
 times in `*_after` are those of 4382a43, 1.10 to 1.12 times those of
 203d1c7 with AVX-512. The threshold of `rank_k_transposed` of the default
 ComplexF64, which 203d1c7 changed for the blocks, is that of 4382a43

@@ -1,5 +1,10 @@
 # Rows after the tiles of R vectors in gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. Source: the commit that adds this directory; `before_*`
 ran at fbe67a8, the commit before it, and `after_*` on this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at fbe67a8, the commit before it, and `after_*` on this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 The register tiles of `gemm!` take `R` vectors of `W` rows; the tiles of
 the profile of AVX-512 have `R` of 2 to 4. The rows after the last tile of
@@ -17,12 +22,12 @@ times as long as 32 unpacked and 1.2 to 1.3 times packed
 (`doc/measurements/sizes_skylake-avx512_20261008`, finding 3). Does one
 tile of as many vectors as the rows need, masked to them, do better?
 
-## Change
+## Algorithm
 
 With `A` by columns, and in the micro-panels of the packed algorithm, the
 rows after the tiles of `R` vectors take one tile of `cld(rows, W)`
 vectors (`gemm_row_edge!`, `gemm_row_last!`): masked to the rows
-(`gemm_tile_edge!`, `gemm_tile_lanes!`), whose row count now counts the
+(`gemm_tile_edge!`, `gemm_tile_lanes!`), whose row count counts the
 rows of all vectors of a tile, and unmasked for whole vectors. With `A` by
 rows, whose rows a mask cannot load together, the rows keep the tiles of
 fewer vectors and halving width. Each element receives the operations of

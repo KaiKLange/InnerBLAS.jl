@@ -1,12 +1,17 @@
 # Thresholds of the BySize algorithms of trsm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-07. Source: the commit that adds this directory and
 `TRSM_THRESHOLDS`; the sweep ran at commit 1c961a9. Julia 1.13.0 on an
 Intel Xeon W-2145 (Skylake-SP, AVX-512, private 1 MiB L2), pinned to core 2
 with `taskset` on an otherwise idle machine, turbo off, with a package image
 of one partition (section 1.5 of the implementation plan).
 
-## Question
+## Purpose
 
 `BySize` ran the packed algorithm of `trsm!` for an order of `A` above `kc`,
 for `op(A)` transposed on the left for a real type from an order of 16, and
@@ -46,7 +51,7 @@ their choices with those of 1c961a9.
 `TRSM_THRESHOLDS`: `TRSM_PACK_THRESHOLD`, more than `256^3` multiply-adds,
 except:
 
-| algorithm | type | side | `op(A)` | packs from | grid: before | grid: now |
+| algorithm | type | side | `op(A)` | packs from | grid: before | grid: selected |
 |---|---|---|---|---|---|---|
 | default | ComplexF32 | left | transposed | 128 columns | 1.045 / 1.14 | 1.001 / 1.02 |
 | default | ComplexF64 | left | transposed | never below `kc` | 1.019 / 1.18 | 1.010 / 1.16 |
@@ -69,7 +74,7 @@ measured.
 On the shapes of `validate.jl`, the choice of this commit against that of
 1c961a9, mean / worst:
 
-| algorithm | type | side | `op(A)` | 1c961a9 | now |
+| algorithm | type | side | `op(A)` | 1c961a9 | selected |
 |---|---|---|---|---|---|
 | default | ComplexF32 | left | transposed | 1.058 / 1.15 | 1.012 / 1.07 |
 | default | ComplexF64 | left | transposed | 1.050 / 1.21 | 1.007 / 1.04 |

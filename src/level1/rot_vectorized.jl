@@ -70,11 +70,9 @@ end
     return nothing
 end
 
-# One pair with a complex s: at a non-unit stride each element as a vector of
-# its two components, with the operations of the vector steps, which are the
-# reference kernel's lane by lane; this took 0.60-0.73 of the time of the
-# scalar operations on complex numbers in L1 and L2. Other arrays, and the
-# one-element tail of unit-stride arrays, take the scalar operations.
+# For complex s and non-unit strides, load each element as a two-component
+# vector and apply the reference operations lane by lane. Other arrays and
+# the unit-stride one-element tail use scalar operations.
 @inline rot_element!(c::Real, s::Complex, x, y, i::Int) = rot_scalar!(c, s, x, y, i)
 @inline function rot_element!(c::Real, s::Complex, x::Strided{Complex{R}},
                               y::Strided{Complex{R}}, i::Int) where {R}

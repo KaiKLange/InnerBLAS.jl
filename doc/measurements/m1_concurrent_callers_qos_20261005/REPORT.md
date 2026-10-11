@@ -1,5 +1,10 @@
 # Concurrent callers with user-interactive QoS on Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 The [concurrent-caller benchmark](../m1_concurrent_callers_20261005/concurrent.jl)
 ran twice at commit `bed8f5e` on an Apple M1, macOS 14.4.1, Julia 1.12.7,
 with four Julia threads. On macOS each caller requested user-interactive QoS
@@ -29,7 +34,7 @@ four-thread processes' **one-caller** medians, in nanoseconds per call:
 | InnerBLAS Float32 `axpy!`, 1 MiB | 30,122 | 30,245–30,924 |
 | Accelerate Float32 `axpy!`, 1 MiB | 13,102 | 13,447–13,833 |
 
-The 1 MiB single-caller times now agree closely with the fresh one-thread
+The 1 MiB single-caller times agree closely with the fresh one-thread
 check. At 32 KiB, run B agrees closely for `dot`, while run A's `dot` is
 slower. In the [earlier runs without the QoS request](../m1_concurrent_callers_20261005/REPORT.md),
 one-caller Float32 `dot` in the four-thread process took 758–852 ns for

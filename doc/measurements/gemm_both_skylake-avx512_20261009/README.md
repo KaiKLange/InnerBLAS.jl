@@ -1,13 +1,16 @@
 # The store of transpose(C) in gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 2 with `taskset` on an otherwise idle machine,
 turbo off, with package images of one partition (section 1.5 of the
-implementation plan). `before_*` ran at 78c7ca7, whose code of `gemm!` is
-that of the commit before this record, and `both_*` with the store of this
-record.
+implementation plan). `before_*` ran at 78c7ca7; `both_*` uses the transposed-store candidate at 96a99cb.
 
-## Question
+## Purpose
 
 With both operands transposed, the unpacked driver of `gemm!` computes
 `transpose(C) = B*A` and stored each element of the tile into the rows of
@@ -20,7 +23,7 @@ time of the faster algorithm on average
 elements of a row of the tile are contiguous in a column of `C`: does a
 transpose in registers, with vector stores of the rows, do better?
 
-## Change
+## Algorithm
 
 The tile transposes blocks of P × P lanes, P = min(W, nextpow2(NR)), with
 `transpose_square`, and stores each row of the block under a mask of the
@@ -46,7 +49,7 @@ taskset -c 2 julia --project=bench doc/measurements/gemm_both_skylake-avx512_202
 ```
 
 `search.jl` runs the search of the threshold record on the groups of `both`
-against the thresholds before this record (`both.jl`), and `effect.jl`
+against the baseline thresholds (`both.jl`), and `effect.jl`
 gives the time of `BySize` with those thresholds, after divided by before:
 
 ```sh
@@ -88,7 +91,7 @@ The store of one element at a time remains where the transpose cost more:
   long with 1 to 3 columns of Float64 `C`, and 1.18 times for the last tile
   of a row that stores one column.
 
-With the thresholds before this record, `BySize` took 0.95 (Float32), 0.96
+With the baseline thresholds, `BySize` took 0.95 (Float32), 0.96
 to 0.99 (Float64), 0.91 (AVX-512 Float32) and 0.88 to 0.89 (AVX-512 Float64) of its time
 before; the complex types, with scalars of `T`, 0.97 to 1.03. The search
 kept every threshold of `both` except the default Float64, which changed

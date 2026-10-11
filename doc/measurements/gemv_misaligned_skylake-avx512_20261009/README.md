@@ -1,10 +1,15 @@
 # Columns that do not start at a multiple of 64 bytes in gemv!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-09, at dcf21d4. Julia 1.13.0 on an Intel Xeon W-2145
 (Skylake-SP, AVX-512, 32 KiB L1 and private 1 MiB L2), pinned to core 2
 with `taskset` on an otherwise idle machine, turbo off.
 
-## Question
+## Purpose
 
 `gemv!` with `'N'` took up to 2.1 times as long for 481 or 487 rows of
 Float32 as for 496, and `trsv!` up to 1.5 times as long for an order of 495

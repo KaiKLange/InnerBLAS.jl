@@ -60,9 +60,10 @@ The design fixes the operation sequence within the required environment.
 \begin{itemize}
   \item Kernels run on the calling thread and never divide work among threads.
   \item Every choice that changes the order of operations is an input: the
-    vector width, the unroll width and accumulator count, the register tile,
-    the cache blocks, the triangular block size, and the switch between the
-    unpacked and packed paths. A choice that fixes the shape of the generated
+    reduction vector width and accumulator count,
+    and the inner block size of a matrix product. Tile dimensions, other cache
+    blocks, and packing thresholds are explicit performance parameters even
+    where they preserve association. A choice that fixes the shape of the generated
     code is a type parameter, and a choice that only sets loop bounds is a
     field of a parameter argument. Both are recorded with every measurement.
   \item The hardware's vector width changes only how the compiler splits the
@@ -73,9 +74,10 @@ The design fixes the operation sequence within the required environment.
     machine are an input of the kernels, never a default: a caller obtains
     them from a table, a sweep or a planner and passes them, and passing the
     same parameters on another machine repeats the result.
-  \item No reduction or arithmetic kernel peels for alignment; the streamed
-    \code{copy!} and \code{fill!}, which do no arithmetic, store a head before
-    their aligned non-temporal stores. Alignment of the workspace changes speed
+  \item Reductions do not peel for alignment. Elementwise kernels may process
+    a head to align stores because each element has the same arithmetic
+    independently of its grouping. Streamed \code{copy!} and \code{fill!}
+    likewise align their non-temporal stores. Workspace alignment changes speed
     only (\cref{sec:workspace}).
   \item No parameter is read from global mutable state or from the environment.
   \item Kernels that rely on fusion call \code{fma} explicitly.
@@ -84,9 +86,10 @@ The design fixes the operation sequence within the required environment.
     with a reassociation flag.
 \end{itemize}
 Within this contract, the result depends on the input values, element types
-and parameters. Different layouts select different evaluation paths, but the
-paths of a kernel use the same order of operations, so the layout does not
-change the bits (\cref{sec:dispatch}). The tests check that a repeated call gives the same bits,
+and parameters. Layout paths preserve the arithmetic of the selected algorithm,
+including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
+different algorithm can change the order, as for transposed \code{trmv!}
+with \code{Reference} instead of \code{Vectorized}. The tests check that a repeated call gives the same bits,
 a call with the workspace at every byte offset gives the same bits, and calls
 from many concurrent tasks give the same bits as a call made alone.
 
@@ -106,7 +109,7 @@ code establish their cost on each target.
     Explicit shuffles and additions preserve this tree without permitting
     compiler reassociation. Instruction counts and latency depend on how the
     compiler maps the tree to the target's instructions.
-  \item \emph{No alignment peeling.} A vector load that crosses a cache-line
+  \item \emph{No alignment peeling in reductions.} A vector load that crosses a cache-line
     boundary is a split load. In a contiguous stream of 16-byte vectors with
     128-byte lines, at most one load in eight splits. With 64-byte vectors and
     64-byte lines, every unaligned load splits. The cost depends on the
@@ -118,14 +121,12 @@ code establish their cost on each target.
     provide both the specified rounding and high throughput. Software
     emulation can be much slower. Calibration uses the same operation as the
     kernels, and code inspection checks its lowering.
-  \item \emph{Gradual underflow.} x86 processors handle a subnormal result
-    in microcode, about a hundred cycles per operation. A rare scaled branch
-    that the compiler turns into a computation on every element and a
-    selection can produce a subnormal on every element, which made a
-    per-element overflow check in \code{nrm2} about 40 times slower on a
-    Xeon W-2145. The reference \code{nrm2} therefore checks its accumulators
-    once per block of components. The problem shows only on processors with
-    this penalty, so the kernels are also measured on x86.
+  \item \emph{Gradual underflow.} Subnormal arithmetic can require slow
+    instruction assists on some processors. A compiler may evaluate both arms
+    of a selection, including a scaled expression that produces subnormals.
+    The reference \code{nrm2} checks accumulator transfers in blocks to keep
+    these checks out of the per-element path. Inspect and measure this code
+    on targets with different subnormal costs.
   \item \emph{Parameters as arguments, no global state.} Type parameters
     allow compile-time specialization. Fields of an immutable argument supply
     loop bounds without global lookups. Inspect the generated loop for

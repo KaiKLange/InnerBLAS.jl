@@ -77,11 +77,9 @@ end
     end
 end
 
-# Real vectors of strides ±2 from 2W elements on load their vectors as
-# `StrideTwo`; the lanes are the same. On a Xeon W-2145 this took 0.15-0.55 of
-# the time for Float32 and 0.38-0.65 for Float64 from 64 elements on (0.32-0.62
-# and about 1.0 with AVX2 code). Not inlined, so that the code of other strided
-# calls stays as it was.
+# Real vectors of strides ±2 use StrideTwo from 2W elements onward, preserving
+# lane grouping. Keep this path out of line to isolate its generated code from
+# other strided calls.
 @noinline function stride_two_dot(::Val{W}, ::Val{U}, flag, x::Strided{T}, y::Strided{T},
                                   n::Int) where {W,U,T}
     lay = NonUnitStride()

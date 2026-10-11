@@ -13,20 +13,9 @@
 # in groups of half as many, down to one. A group loads each vector of `x` once
 # for all its columns, forms the broadcasts of its elements of `y` before the
 # loop over rows (`scale_broadcasts`), and loads a vector of every column
-# before it stores any: with a column stride that is a multiple of 4 KiB, a
-# load of the next column after the store of the previous one at the same
-# address bits was slower. One column per pass reloads `x` for every column
-# and pays the setup of its loop per column. On a Xeon W-2145
-# (`doc/measurements/ger_groups_skylake-avx512_20261003`), the groups take
-# about half its time for matrices of 8 to 64 rows and columns, 0.2-1 for
-# wide matrices of few rows and 0.6-0.85 for tall matrices from memory, with
-# AVX-512 and AVX2 code. Matrices of 256 KB to 1 MB with columns of 8 to 16
-# KB, held in L2, take up to 1.1 times as long, and Float64 matrices of up to
-# 7 rows and columns up to 1.3 times, against a loop over single columns
-# that LLVM specialized for each number of rows. In prototypes, groups of
-# two real columns kept the L2 matrices near 1 but lost much of the other
-# gains. Complex groups take two columns: with four, their broadcasts exceed
-# the register budget, and the loop spilled with AVX2 code. Columns shorter
+# before it stores any, avoiding load/store address conflicts within a group.
+# Grouping reuses x and amortizes loop setup. Complex groups use two columns
+# to limit the registers needed for scalar broadcasts. Columns shorter
 # than a vector take only the narrower steps, without broadcasts.
 #
 # A column of at least `ALIGN_HEAD_BYTES` whose first element is not at a
@@ -34,8 +23,7 @@
 # elementwise kernels do. The columns of a group share the head of their
 # first column when the column stride is a multiple of 64 bytes, so that
 # every column has the same offset. Long columns with different offsets take
-# one column per pass, each with its own head: without the heads, the groups
-# lost their gain on such matrices. A strided or generic matrix takes one
+# one column per pass, each with its own head. A strided or generic matrix takes one
 # element per step, one column at a time.
 #
 # The default: two vectors per iteration, as for `axpy!`, of 64 bytes for a
@@ -81,9 +69,8 @@ ger_group(::Type{<:Complex}) = 2
 # left to the loop over single columns: all of them for other layouts, and
 # for long columns that need heads of different lengths, since the columns
 # of a group share the head of the first. The remaining columns also go
-# through groups: in the loop over single columns after the groups, LLVM no
-# longer moved the choice of a short column's steps out of the loop, and a
-# column of 2-7 rows of Float64 took several times as long on a Xeon W-2145.
+# through groups so the short-column step selection can stay outside the loop.
+
 @inline ger_groups!(::Vectorized, ::Layout, conj_y::Val, α, x, y, a, m::Int, n::Int) = 1
 @inline function ger_groups!(alg::Vectorized, lay::UnitStride, conj_y::Val, α::Number,
                              x::Contiguous, y::AbstractVector, a::ColumnAddress{T}, m::Int,

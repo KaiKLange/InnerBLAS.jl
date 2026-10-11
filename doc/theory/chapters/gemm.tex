@@ -40,11 +40,12 @@ and caches.
 
 \subsection{The register tile}
 
-The microkernel computes
+The microkernel first accumulates
 \[
-  C_{\mathrm{tile}} \leftarrow C_{\mathrm{tile}} + A_{\mathrm{panel}}\,
-  B_{\mathrm{panel}},
+  \mathrm{acc} \leftarrow A_{\mathrm{panel}} B_{\mathrm{panel}}
 \]
+from zero, then stores $C_{\mathrm{tile}}\leftarrow
+\alpha\,\mathrm{acc}+\beta C_{\mathrm{tile}}$,
 where $C_{\mathrm{tile}}$ is $\mr\times\nr$, $A_{\mathrm{panel}}$ is
 $\mr\times\kc$ and $B_{\mathrm{panel}}$ is $\kc\times\nr$. It holds the whole
 tile of $C$ in $\mr\nr/W$ vector registers, the \emph{accumulators}, for the
@@ -107,7 +108,11 @@ update of the tile (\cref{fig:microkernel}):
 The elements of $B$ enter the FMAs as scalars applied to all lanes. On x86 each
 is \emph{broadcast} into a register, one at a time. NEON has an FMA that takes
 one lane of a vector register as the scalar (\code{fmla v.2d, v.2d, v.d[lane]}),
-so the row of $B$ can be loaded as $\nr/W$ vectors and used lane by lane.
+so a hardware-oriented implementation can load a row of $B$ as $\nr/W$
+vectors and use it lane by lane. InnerBLAS expresses broadcasts through SIMD.jl;
+inspect generated code to determine whether LLVM uses this instruction form.
+The examples and register counts below model hardware vectors, not the
+portable default tile, whose wider vectors LLVM can split.
 
 After the loop, the \emph{store step} computes $C_{\mathrm{tile}} \leftarrow
 \beta C_{\mathrm{tile}} + \alpha\,\mathrm{acc}$ from the accumulators, which
@@ -194,23 +199,25 @@ loaded as vectors, and the elements of a row of $B$ are $\mathrm{ld}B$ apart.
 A broadcast microkernel loads them one at a time anyway; a lane-indexed one
 must first gather them into vectors.
 
-The transpose variants change which operand is contiguous along $p$:
+The implementation uses the outer-product evaluation for all flags:
 \begin{itemize}
-  \item $C = A^\T B$: both $A$ and $B$ are contiguous along $p$. A microkernel in
-    \emph{dot form} keeps accumulators that run along $p$ and reduces each one
-    horizontally after the loop. It is a separate kernel with its own tile
-    sizes, and its order of summation for an element of $C$ is that of a dot
-    product with several lanes (\cref{sec:level1-reductions}), not a serial one.
-  \item $C = AB^\T$ and $C = A^\T B^\T$: rows of $\op(B)$ are columns of $B$
-    and contiguous; the $A$ side is as in the first two cases.
+  \item $C = A^\T B$ reads contiguous blocks of steps from rows of
+    $\op(A)$ and transposes them in registers. The explicit row-load block
+    parameter \code{KB} changes loads, not the order of additions. Short
+    tails and complex tiles with high register pressure use scalar row loads.
+  \item $C = AB^\T$ reads the broadcast operand along stored columns of $B$.
+  \item $C = A^\T B^\T$ is evaluated as $C^\T = BA$, with stores into rows
+    of $C$. Complex variants retain the original factor order in their FMAs.
 \end{itemize}
 
-When $m$ or $n$ is not a multiple of $\mr$ or $\nr$, the tiles at the lower and
-right edges of $C$ are smaller. Edge tiles can be handled by kernels generated
-for each edge size, which is $\mr\nr - 1$ extra kernels per variant (47 for
-$8\times6$), or by kernels with a partial last vector and a run-time loop over
-columns. Most defects in matrix multiplication are in edge handling, and the
-tests cover every edge size.
+Column-panel row edges use a masked final vector; row-panel edges use narrower
+tiles. Column edges restrict stores from a full tile when its inputs are
+available, or use a narrower column tile. Packed panels permit loads from
+allocated zero padding. Every edge size is covered by correctness tests.
+
+A proposed \emph{dot-form} microkernel would accumulate along the inner
+index in lanes and reduce horizontally. Its association would differ from the
+serial outer-product form, so it would need a separate explicit algorithm.
 
 The unpacked driver avoids the copying and workspace setup needed for packing,
 so it is a useful candidate for small matrices. For large matrices, strided
@@ -290,8 +297,8 @@ Packing has several effects.
     of the tile are computed but not stored. They do not affect the stored
     elements, because each element of the tile depends only on its own row of
     $A$ and column of $B$.
-  \item For complex types, packing can separate real and imaginary parts, so
-    that the complex microkernel works on split data without shuffles.
+  \item For complex types, InnerBLAS packs the vector operand with separate
+    real and imaginary parts, avoiding de-interleaving shuffles in its loads.
 \end{itemize}
 
 \paragraph{Cost.} In the blocked algorithm of the next section, every element
@@ -314,7 +321,7 @@ $\ceil{\min(\mc, m)/\mr}\,\mr$ rows and $\min(\kc, k)$ columns, and a packed blo
 of $\op(B)$ with $\min(\kc,k)$ rows and $\ceil{\min(\nc,n)/\nr}\,\nr$ columns.
 
 Each buffer should start at an address that is a multiple of an alignment $a$,
-for example the cache line. The start of the caller's buffer can have any
+which is 64 bytes in InnerBLAS, independent of the host cache-line size. The start of the caller's buffer can have any
 remainder modulo $a$, and rounding the start up to the next multiple of $a$
 skips up to $a - 1$ bytes. The required size is therefore the sum of the buffer
 sizes plus $a-1$ bytes per buffer. This size does not depend on the address of
@@ -486,8 +493,11 @@ $\nc$. These change which elements are computed together, not the order of the
 terms of any element. For this microkernel form the computed $C$ is therefore
 the same, bit for bit, for all tile and cache block sizes with the same $\kc$
 (\cref{ex:gemm-invariance}). A dot-form microkernel, or an unpacked path that
-does not block along $k$, orders the terms differently; the size at which a
-kernel switches between paths therefore also changes the bits.
+does not block along $k$, orders the terms differently. InnerBLAS
+\code{BySize} applies the same inner blocks on both its packed and unpacked
+paths, so its packing thresholds and workspace presence do not change the
+bits. The portable default and all supplied profiles use $\kc=256$.
+An explicit \code{Unpacked} call accumulates the whole inner dimension.
 
 \section{Complex matrix multiplication}
 

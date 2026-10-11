@@ -1,13 +1,17 @@
 # Rows after the blocks of gemv!, Xeon W-2145
 
-Date: 2026-10-08. Source: the commit that adds this directory; `before_*`
-ran at 8b25a8b, whose `gemv!` is that of the commit before this one, and
-`after_*` on this commit. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
+Date: 2026-10-08. Baseline source: 8b25a8b (`before_*`).
+Candidate source: eff4a3d (`after_*`). Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512, 32 KiB L1 and private 1 MiB L2), pinned to core 2 with `taskset` on
 an otherwise idle machine, turbo off, with a package image of one partition
 (section 1.5 of the implementation plan).
 
-## Question
+## Purpose
 
 The `'N'` form of the vectorized `gemv!` computes blocks of `U` vectors of
 `W` rows, each a pass over all columns, and took the rows after them in
@@ -18,7 +22,7 @@ another pass. In the record of every size
 Does one pass with a masked vector for the rows after the whole vectors
 remove that, with the same bits?
 
-## Change
+## Algorithm
 
 On a unit-stride matrix, the rows left after the blocks of `U` vectors that
 the narrower blocks and vectors would take in more than one pass, other than

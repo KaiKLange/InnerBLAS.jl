@@ -21,13 +21,10 @@ that algorithm; as the algorithm of a side of a `Sided` algorithm of
 `trsm!`, it stands for that algorithm on that side. The results are the bits
 of the default call: every profile changes the speed only.
 
-The first call in a process measures the profile, about a second per element
-type, and the first call of each kernel with its algorithm compiles that
-kernel, a few seconds; later calls take the time of the kernel. The algorithm
-of the profile is known only when the call runs, so each call dispatches on
-it at run time: on a Xeon W-2145 that added 80 ns and 160 bytes of
-allocation to a call of `gemm!`, where the kernels allocate nothing. Code
-that must not allocate, such as a loop of small calls on several threads,
+The first call in a process measures the profile; each kernel can also compile
+on its first call with the selected algorithm. Later calls reuse the profile.
+Resolving the algorithm at run time can incur dynamic dispatch and allocation.
+Code that must not allocate, such as a loop of small calls on several threads,
 fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
 `trsm!`), and passes it to every call. Other kernels do not accept `Tuned()`; it is not in the
 precompile workload, whose package image holds the default tiles only.

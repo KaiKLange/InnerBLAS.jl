@@ -12,11 +12,10 @@ the same result with the same operations.
 
 The kernel computes in `T`, the promotion of the element types of `A`, `B`
 and `C`. `α` and `β` are each converted to `real(T)` if real and to `T`
-otherwise, and the kernel computes with the converted values. Each element
-of `C` is the inner product of a row of `op(A)` and a column of `op(B)`,
-accumulated from zero in the order of the inner index with explicit `fma`,
-and then stored as `α*s + β*C[i, j]`, as `gemv!` computes each element of
-its output.
+otherwise. `Reference` and `Unpacked` accumulate each inner product from zero
+in increasing inner-index order with explicit `fma`, then store
+`α*s + β*C[i,j]` in the order used by `gemv!`. `Packed` and `BySize` apply
+that evaluation to blocks of `kc` inner steps, as described below.
 
 With `β == 0` after conversion, `C` is written without being read, so NaN or
 uninitialized values in `C` do not propagate. If the inner dimension is zero
@@ -39,19 +38,16 @@ reads the rows of `A` in the blocks of `:default` in
 The default packs the large products of a call with a workspace `ws`, a
 `Vector{UInt8}` or a range view of one with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
-requires before anything is written, by thresholds that depend on the type
-and the flags: in Float64, with `op(A) = A`, from 24 rows and 16 columns of
-`C` and `64^3` multiply-adds; with `op(A)` transposed and `op(B) = B`, from
-12 rows, 8 columns and `16^3` multiply-adds; with both transposed, from 32
-columns and 16 rows of `C`. Without a workspace it computes unpacked, with the
+requires before anything is written. Selection uses the element-type and
+operand-form entries of [`GEMM_THRESHOLDS`](@ref).
+Without a workspace it computes unpacked, with the
 same bits: the bits of the reference kernel applied to blocks of 256 steps of
 the inner dimension, the reference kernel itself for `k <= 256`.
 
 [`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
 Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
-flags, `transpose(A)*B` at 1.2 to 1.4 times the time of `A*B` for a real
-type, because it reads the rows of `A` in blocks transposed in registers;
-other layouts run
+flags. A transposed vector operand uses row loads, with blocks transposed in
+registers where the tile supports them; other layouts run
 the loops of the reference kernel. [`Packed{W,R,NR,KU}`](@ref
 Packed)`(mc, kc, nc)` copies the operands into micro-panels in a workspace
 that it requires and adds blocks of `kc` steps of the inner dimension to
@@ -71,8 +67,8 @@ function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstra
 end
 
 # The flags one at a time: a call with both of them, each one of three types,
-# has nine combinations, more than Julia splits, and allocated; one call per
-# flag splits three.
+# has nine combinations. Resolving one flag per call keeps each union split
+# to three alternatives and avoids dynamic dispatch in the checked entry point.
 gemm_flag_b!(fa::OpFlag, transB::AbstractChar, α::Number, A::AbstractMatrix,
              B::AbstractMatrix, β::Number, C::AbstractMatrix,
              ws::Union{Workspace,Nothing}, alg::Algorithm) =
@@ -122,7 +118,7 @@ end
 
 The number of bytes of workspace that `gemm!` with the algorithm `alg` needs
 for `op(A)` of size `m × k` and `op(B)` of size `k × n` in the compute type
-`T`. For [`Packed{W,R,NR}`](@ref Packed)`(mc, kc, nc)`, the packed block of
+`T`. For [`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)`, the packed block of
 `op(A)`, `min(mc, m)` rows rounded up to a multiple of `R W` by `min(kc, k)`
 columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
 columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so

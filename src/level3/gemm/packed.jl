@@ -21,8 +21,8 @@
 # partial micro-panel with the tiles of its edges. The tiles of the edges read
 # only the rows and columns that exist; the rows and columns after them in a
 # partial micro-panel hold zeros (`pad_a!`, `pad_b!`), for the tiles of
-# `syrk!` across the diagonal, which read whole micro-panels: whatever bytes a
-# workspace held there, subnormal ones made those tiles 10 times as slow.
+# `syrk!` across the diagonal, which read whole micro-panels. Zero padding
+# prevents unused workspace bits from triggering exceptional arithmetic.
 #
 # Packing copies values only, so its order changes the speed and not the bits.
 # For an operand with unit-stride columns, the whole micro-panels are copied by
@@ -34,23 +34,17 @@
 # copied `PACK_GROUP` at a time from each column of `B`, so that each column
 # is read in a piece of several cache lines. Other layouts, the last partial
 # micro-panel and the steps after the last block are read by indexing, one
-# element at a time. On a Xeon W-2145, packing took 4.1% of the time of a
-# 1024 × 1024 product as stored and 5.3% with both operands transposed, against
-# 5.7% and 10% one element at a time.
+# element at a time.
 #
 # Complex types: packing conjugates the operands of the flag `'C'`, so every
 # pair of flags takes the one form of the tile's products, and packs `op(A)`
 # into micro-panels of separate parts (`SplitPanel`): each step holds the real
 # parts of the `MR` rows and then their imaginary parts, which the tile loads
-# as vectors without shuffles. The tile of 2 vectors of 64-byte parts by 6
-# columns reached 0.81 to 0.87 of the FMA peak on such panels on a Xeon
-# W-2145, and 0.72 to 0.78 on interleaved ones. `op(B)` keeps its elements
+# as vectors without shuffles. `op(B)` keeps its elements
 # interleaved, since the tile broadcasts each part. Unit-stride operands are
 # packed by vectors as for a real type: the parts of a column of `A` are
 # separated by shuffles, and the blocks of `pack_lanes` steps are transposed
-# by parts, the real and the imaginary parts separately. Packing took 2.4% to
-# 3.5% of the time of a 1024 × 1024 product as stored and with both operands
-# conjugated and transposed.
+# by parts, the real and imaginary parts separately.
 #
 # A `C` without unit-stride columns runs the loops of the reference kernel on
 # the same blocks of `kc` steps, with the same bits.

@@ -22,14 +22,10 @@
     return nothing
 end
 
-# The rows i, ..., m, fewer than (R + 1) W and not a multiple of W, in one
-# pass over the columns: whole vectors and a masked one for the rows after
-# them. With vectors of halving width, each a pass, 7 rows of Float64 took
-# 2.2 to 2.8 times as long as 8 on a Xeon W-2145
-# (`doc/measurements/sizes_skylake-avx512_20261008`). Not inlined: a call
-# site per number of vectors changed the register allocation of the loops of
-# the kernel. The call costs about 5 ns, so rows that the narrower vectors
-# take in one pass do not take it.
+# Process a partial row block in one pass over columns, with whole vectors
+# and one masked tail. Keep this call out of line to isolate its register
+# allocation. A narrower vector that covers the rows in one pass avoids
+# this call's setup.
 @noinline function gemv_n_rest_call!(::Val{W}, ::Val{R}, α::Number, A, x, β::Number, y,
                                      i::Int, m::Int, n::Int) where {W,R}
     vectors, tail = divrem(m - i + 1, W)
@@ -46,10 +42,8 @@ end
     end
     return nothing
 end
-# Without whole vectors, a vector of the least width of W, W ÷ 2, ..., 1 that
-# holds the rows, masked unless they fill it: on a Xeon W-2145, a masked
-# vector of 64 bytes for 1, 2 or 4 rows of Float64 took 1.1 times as long as
-# a vector of their width.
+# With no whole vectors, choose the smallest halving width that holds the
+# remaining rows, and mask only if they do not fill it.
 @inline function gemv_n_rest!(::Val{W}, ::Val{0}, α::Number, A, x, β::Number, y, i::Int,
                               n::Int, vectors::Int, tail::Int) where {W}
     if tail == W

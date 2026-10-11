@@ -25,8 +25,7 @@
 # depend on the grouping (theory, proposition on iamax), so the result equals
 # the reference kernel's for every `W` and `U`; `W` and `U` change only the
 # speed. A vector shorter than one iteration of `U W` elements takes two
-# overlapping narrower vectors or the loop over single elements, whichever
-# was faster for its length (`iamax_short`).
+# overlapping narrower vectors or scalar steps according to `iamax_short`.
 #
 # From `iamax_search_length(T)` elements on, a second loop takes its place
 # (`viamax_search`), with one vector `m` of lane-wise largest keys and one
@@ -61,14 +60,8 @@
 # offsets, the `U` vectors of keys of an iteration and, for 64-bit parts,
 # the vector of sums that detects NaN, so `U = 4` for `Float32`, `U = 3` for
 # `Float64` and `U = 2` for a complex type, whose keys need both parts, take
-# at most 384 bytes; with `U = 4` the `Float64` loop spilled with the 16
-# registers of AVX2, and on a Xeon W-2145 (AVX-512) `U = 3` took 1.04 times
-# the time of `U = 4` in L2. The loop over vectors with its own accumulators runs with
-# `U = 1` below `iamax_search_length`, whatever the `U` of the algorithm.
-# On a Xeon W-2145 the search loop took 0.40 of the time of the loop over
-# vectors for real types in L1 and L2 with unsigned maxima, 0.52 with
-# floating-point maxima, and 0.78-0.84 for complex types; with AVX2 code the
-# floating-point maxima took 0.62 for Float64 and the unsigned ones 0.89.
+# at most 384 bytes. The loop over vectors with its own accumulators runs with
+# U = 1 below iamax_search_length, independently of the algorithm's U.
 
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
     Vectorized{default_width(T),T === Float64 ? 3 : T <: Complex ? 2 : 4}()
@@ -78,9 +71,8 @@ default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
 
 The length from which the vectorized `iamax` uses its search loop: 256 for
 `Float32`, 512 for `Float64` and `ComplexF32`, and 1024 for `ComplexF64`.
-Below it the loop over vectors is faster: on a Xeon W-2145 the search loop
-took 1.2 to 1.6 times as long at 32 to 128 elements, and from these lengths on
-it took at most the time of the loop over vectors, aligned and offset.
+Short vectors avoid the search loop's setup and final scan. These explicit
+thresholds change traversal, not the first-maximum or first-NaN result.
 """
 iamax_search_length(::Type{T}) where {T} =
     T === Float32 ? 256 : T === ComplexF64 ? 1024 : 512
@@ -171,11 +163,9 @@ function viamax(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
     return k
 end
 
-# The index of 1 <= n < U W elements by two vectors of w elements, x[1:w] and
-# x[n-w+1:n], which together cover them, for w < n <= 2w with w = 4, 8 or 16
-# and w < W (`iamax_two`), and otherwise 0. On a Xeon W-2145 the two vectors
-# took 0.54-0.93 of the time of the loop over single elements; for n <= 4 the
-# loop was faster.
+# For 1 <= n < U W, use overlapping vectors x[1:w] and x[n-w+1:n] when
+# w < n <= 2w, w is 4, 8, or 16, and w < W. Return 0 when this short-vector
+# path does not apply. The two vectors cover every candidate index.
 @inline function iamax_short(::Val{W}, lay::Layout, x, n::Int) where {W}
     W > 16 && 16 < n <= 32 && return iamax_two(Val(16), lay, x, n)
     W > 8 && 8 < n <= 16 && return iamax_two(Val(8), lay, x, n)

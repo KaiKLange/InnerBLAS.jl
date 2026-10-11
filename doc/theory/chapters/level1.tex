@@ -77,16 +77,15 @@ the loops, and the loops of the fast path contain no stride tests. In compiler
 terms, the loop-invariant test is \emph{hoisted} out of the loop and the loop
 is \emph{specialized} for each outcome.
 
-All paths compute the same operation, but a strided path may use a different
-order of summation than the fast path. Each path's order is fixed, so each path
-gives reproducible results. InnerBLAS gives its paths the same order, so every
-layout gives the same bits.
+InnerBLAS preserves the evaluation order of a selected algorithm across
+layouts. Vectorized reductions, including transposed \code{trmv!}, load
+strided or generic operands into the same lanes. An explicit \code{Reference}
+algorithm can have a different order from \code{Vectorized}.
 
 A gather in the source need not be a gather in the machine code. Loads of the
 lanes of a vector at a common stride can be combined by the compiler into a
 gather instruction, whose lane addresses it computes with vector
-multiplications; on x86 this made the strided reductions four times slower
-than separate loads. The strided loads of InnerBLAS are unordered atomic loads,
+multiplications. The cost of a gather can exceed that of separate loads. The strided loads of InnerBLAS are unordered atomic loads,
 which compile to ordinary loads but which the compiler does not combine. Such
 a load requires an address that is a multiple of the size of the loaded
 value, and so does a vector load that declares the alignment of its

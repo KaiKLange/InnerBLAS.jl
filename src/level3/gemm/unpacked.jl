@@ -24,18 +24,16 @@
 # for Float32, 3 for ComplexF64 and 4 for ComplexF32 with `NR` columns and
 # one, and 1 with 2 to `NR - 1` columns, whose rows after the whole vectors
 # take the tiles of one column. The nine pairs of flags of a complex type
-# give nine forms and layouts. The tiles of 2 to `NR - 1` columns grew the
-# package image from 91.4 MB to 106.0 MB.
+# give nine forms and layouts.
 #
 # The four flag pairs of a real type, all with unit-stride columns:
 # - `A*B` and `A*transpose(B)`: the tile reads the rows of `op(A)` as vectors
 #   from the columns of `A`, and the elements of `op(B)` from the columns of
 #   `B` (`ColumnPanel`) or from its rows (`RowPanel`).
 # - `transpose(A)*B`: the rows of `op(A)` are rows of `A`, which the tile
-#   reads in blocks of W steps, W contiguous elements of each row transposed
+#   reads in blocks of KB steps, KB contiguous elements of each row transposed
 #   in registers, and the steps after them one element at a time
-#   (`gemm_tile_accumulate`). On a Xeon W-2145 this took 1.2 to 1.4 times the
-#   time of `A*B` for a real type, and with one element at a time 1.9 to 3.1.
+#   (`gemm_tile_accumulate`), with scalar fallbacks for unsupported block shapes.
 # - `transpose(A)*transpose(B)`: computed as `transpose(C) = B*A`, a tile of
 #   rows of `B` by columns of `A` stored into rows of `C`, transposed in
 #   registers (`row_store!`). The product of two
@@ -183,11 +181,8 @@ end
     return nothing
 end
 
-# All rows of the n < NR columns of a product, by the tiles of n columns of
-# `gemm_rows!`, for n = 1, ..., w. Column by column instead, each column read
-# all of `a` again, and each step of a tile of one column waits for the
-# latency of the previous one: on a Xeon W-2145, 5 columns took 1.5 to 4.2
-# times as long as 6 (`doc/measurements/sizes_skylake-avx512_20261008`).
+# Process n < NR columns together with a tile of n columns. This reuses A
+# across columns and provides independent accumulator chains.
 @inline function gemm_narrow!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α, a,
                               b, β, c, m::Int, n::Int) where {W,R,w,KU}
     if n == w || w == 1
@@ -281,28 +276,19 @@ end
 @inline column_lanes(::Val{NR}, g::Int, jf::Int, jl::Int, last::Int) where {NR} =
     ntuple(q -> jf <= g + q - 1 <= jl ? (1, last) : (1, 0), Val(NR))
 
-# All rows of the columns `j, ..., j + NR - 1`: tiles of R vectors, then the
-# remaining rows: one masked tile of as many vectors as they need
-# (`gemm_tile_edge!`) for `A` by columns, and tiles of R ÷ 2, ..., 1 vectors
-# and single vectors of halving width for `A` by rows, whose elements a mask
-# cannot load together. Loaded one at a time under the mask of every lane,
-# the edges of a row panel took up to 2.6 times as long, filled in a loop up
-# to 2 times, and gathered under a mask up to 9.5 times, on a Xeon W-2145.
-# With tiles of R ÷ 2, ..., 1 vectors and then a masked one, each a pass over
-# `b`, 31 rows took 1.4 to 1.8 times as long as 32 with the tuned tiles of
-# `R` from 2 to 4 (`doc/measurements/sizes_skylake-avx512_20261008`).
+# Process columns j through j + NR - 1 with full R-vector tiles. A column-panel
+# row edge uses one masked tile; a row-panel edge uses smaller tiles and
+# halving vector widths because its strided row elements cannot share a
+# contiguous masked load.
 @inline function gemm_rows!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a, b,
                             β, c, m::Int, j::Int) where {W,R,NR,KU}
     i = gemm_row_vectors!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, 1, j)
     i <= m && gemm_row_edge!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
     return nothing
 end
-# The rows i, ..., m after the tiles of `gemm_row_vectors!`: fewer than R W of
-# a column panel, by a tile of `cld(m - i + 1, W)` vectors, masked unless the
-# rows are whole vectors, and fewer than W of a row panel. Masked for whole
-# vectors, the tile took 1.12 times as long with both operands transposed in
-# Float32 (`doc/measurements/gemm_rows_skylake-avx512_20261009`), where it
-# stored into the rows of `C` one element at a time.
+# Rows i through m after the full tiles: a column panel uses cld(m-i+1, W)
+# vectors, masking only a partial final vector; a row panel has fewer than W
+# rows and uses the row-edge path.
 @inline function gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a,
                                 b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU}
     rows = m - i + 1

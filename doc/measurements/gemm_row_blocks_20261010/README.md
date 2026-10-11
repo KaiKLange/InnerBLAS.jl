@@ -1,5 +1,10 @@
 # Blocks of the rows of A by register file, Xeon W-2145 and AArch64 code
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-10. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 2 with `taskset` on an otherwise idle machine,
 turbo off, with package images of one partition (section 1.5 of the
@@ -8,7 +13,7 @@ implementation plan), each from a clone of its own and a depot of its own.
 registers of 32 bytes: 512 bytes, the register file of AVX2 and the size of
 that of NEON (32 registers of 16 bytes).
 
-## Question
+## Purpose
 
 With `op(A)` transposed, the unpacked tiles read the rows of `A` in blocks
 of `W` steps transposed in registers
@@ -28,7 +33,7 @@ algorithm took longer with the blocks than with one element at a time:
 (`doc/measurements/gemm_register_file_20261010`). Which block suits which
 register file?
 
-## Change
+## Algorithm
 
 The steps of a block are the parameter `KB` of `Unpacked{W,R,NR,KU,KB}`, a
 power of two from 1 to `W`, `W` by default. A block of `KB < W` steps loads

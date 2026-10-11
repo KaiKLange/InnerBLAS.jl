@@ -1,5 +1,10 @@
 # syrk! and herk! on the unpacked tiles, Skylake-AVX512
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Machine: Xeon W-2145 (AVX-512, 8 cores, private 1 MiB L2), one thread,
 OpenBLAS at one thread. `compare.jl` times `syrk!` (lower triangle, α = 1,
 β = 0.5) with the default algorithm, `gemm!` on the same operands with

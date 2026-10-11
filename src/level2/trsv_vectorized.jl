@@ -8,9 +8,7 @@
 # the columns in order, and then computes the elements of the group from the
 # values of `x` that they read. Each element receives its terms in the order of
 # the reference kernel. The columns are read as streams, which the hardware
-# prefetcher follows: on a Xeon W-2145, blocks of rows that read `U W` elements
-# of every column took 2.0 to 2.2 times the time of OpenBLAS and MKL at 4096,
-# and 1.2 to 2 times the time of the column forms below 256 in Float64.
+# prefetcher can follow.
 #
 # For `op(A)` transposed, blocks of one vector of `W` elements
 # (`TRANSPOSED_VECTORS`), with the tiles of `trsm!` for one column. `trsv!`
@@ -27,8 +25,7 @@
 # `fma_dot`. These are not the operations of the reference kernel, which adds
 # the terms one at a time: elements one after the other in this order run as
 # independent dot products along the contiguous columns of `A`, where the
-# order of the reference kernel needs the columns transposed in registers,
-# which took up to 2.2 times the time of MKL in the caches on a Xeon W-2145.
+# order of the reference kernel needs the columns transposed in registers.
 # Groups of `U` elements share nothing but the loop; each group computes all
 # its elements before it stores them, so every element reads `x` as it was,
 # from the first group for an upper and from the last for a lower triangular
@@ -82,11 +79,9 @@ end
 
 The vectors per block of `trsv!` with `op(A)` transposed, for every
 `Vectorized{W,U}`: a block reads `W` steps of each of its rows of `op(A)`, of
-its columns of `A`, as one stream per column, and with more vectors per block
-the hardware prefetcher of a Xeon W-2145 followed the streams of a matrix
-from memory more slowly. Float64 `trsv!` of order 4096 took 5.0 ms with one
-vector, 5.3 with two and 6.0 with four, and of order 256 7.1, 7.7 and 10.9
-µs. The blocks change the speed only.
+its columns of `A`, as one stream per column. One vector per block bounds
+the number of simultaneous streams and register-transpose work. Block size
+changes speed only.
 """
 const TRANSPOSED_VECTORS = 1
 

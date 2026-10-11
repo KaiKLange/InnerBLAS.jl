@@ -1,5 +1,10 @@
 # Concurrent callers of dot and axpy!, Apple M1 (script)
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 `concurrent.jl` measures whether Accelerate's lead over InnerBLAS for
 in-cache Float32 `dot` and real `axpy!` on an M1
 (`doc/measurements/m1_dot_axpy_20261004`) holds when 2 and 4 threads call at

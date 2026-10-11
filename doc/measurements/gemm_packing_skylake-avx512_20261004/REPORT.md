@@ -1,5 +1,10 @@
 # Vectorized packing of gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: `8984992`, clean tree. Julia 1.13.0 on an Intel Xeon
 W-2145 (Skylake-SP, AVX-512), one thread, pinned to core 6 on an otherwise
 idle machine. The FMA peak is 118 GF/s for Float64 and 236 GF/s for Float32
@@ -75,5 +80,5 @@ previous record's GF/s, and the time divided by that of each library:
 - **Against the libraries.** The packed 4 × 6 tile takes 0.74 to 0.93 of the
   time of OpenBLAS up to 512, 0.97 to 1.06 at 1024 and 1.11 to 1.14 at 2048 in
   Float64, and 1.03 to 1.13 of the time of MKL from 256 on. The plan's
-  criterion of section 3.9, at least equal to OpenBLAS above 256, now holds
+  criterion of section 3.9, at least equal to OpenBLAS above 256, holds
   to 512 and within 6% at 1024.

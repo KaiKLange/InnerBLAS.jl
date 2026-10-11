@@ -145,8 +145,8 @@ fill_kernel!(alg::Vectorized, lay::Layout, a, x::AbstractVector, n::Int, head::V
     return nothing
 end
 
-# One pair of elements; a complex element at a non-unit stride as one vector
-# of its two components, which took 0.67-0.85 of the time for ComplexF64.
+# One pair of elements; load a non-unit-stride complex element as a vector
+# of its two components.
 @inline function swap_element!(x, y, i::Int)
     @inbounds begin
         t = x[i]

@@ -1,16 +1,20 @@
 # trsv! and trmv! against OpenBLAS and MKL, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-06. Commit f2e88b7, which computes the transposed `trmv!` as
-the vectorized `gemv!` computes its `'T'` form; the first version of this
-record, at 2fb5d00, is in the history of the repository. The package image
+the vectorized `gemv!` computes its `'T'` form. The package image
 has one partition (section 1.5 of the implementation plan). Machine: Intel Xeon W-2145 (Skylake-SP,
 AVX-512, private 1 MiB L2), Julia 1.13.0, OpenBLAS 0.3.30 and MKL 2025.2 at
 one thread, pinned to core 2 on an otherwise idle machine.
 
-## Question
+## Purpose
 
 How do `trsv!` and `trmv!` with their default algorithm (implementation
-plan, section 3.5, item 4) compare with the libraries, for `op(A) = A`,
+plan, section 3.5) compare with the libraries, for `op(A) = A`,
 which streams groups of columns, and for `op(A)` transposed, which takes
 blocks of one vector with transposed loads?
 

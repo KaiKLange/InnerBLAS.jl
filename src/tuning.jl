@@ -1,30 +1,7 @@
-# Tuned parameters of `gemm!` (implementation plan, section 3.10): a table of
-# register tiles keyed by a register file that the caller names, and a chooser
-# that times the tiles of the table on the host. Both run outside the kernels,
-# once, and return algorithms that the caller passes to `gemm!` as it passes
-# any other algorithm. Nothing here is read by a kernel or kept in the process.
-#
-# Every profile gives the same bits. A tile changes the speed only, and so do
-# `mc` and `nc`; the one parameter that changes the bits of `Packed`, `kc`, is
-# `PROFILE_KC` in every profile. So `gemm!` with the unpacked algorithm of any
-# profile gives the bits of the reference kernel, and with the packed
-# algorithm of any profile the bits of the reference kernel applied to blocks
-# of `PROFILE_KC` steps, on every machine.
-#
-# The tiles of the table are those measured fastest on one machine of each
-# register file (records in `doc/measurements`):
-# - `:avx2`, 16 registers of 32 bytes: the budget tiles, measured with AVX2
-#   code on a Xeon W-2145 (`gemm_tile_skylake-avx512_20261004`,
-#   `gemm_complex_tile_skylake-avx512_20261004`).
-# - `:avx512`, 32 registers of 64 bytes: the tiles of 24 accumulators, the
-#   real one in `gemm_packed_skylake-avx512_20261004` and the complex one in
-#   `gemm_complex_packed_skylake-avx512_20261004`.
-# - `:neon`, 32 registers of 16 bytes: the tiles that an exploratory sweep of
-#   `Packed` on an Apple M1 found fastest for Float64 and ComplexF64 at 512;
-#   the sweep is not in the repository. Float32 and ComplexF32 take tiles of
-#   the same vector bytes.
-# Block sizes were measured on the Xeon only: `mc` within 3% from 96 to 384
-# rows, the packed block of `op(A)` of about `PACKED_A_BYTES`.
+# Explicit GEMM and TRSM profiles. Table lookup and measurement run outside
+# kernels; callers pass the returned algorithms. The optional process cache
+# lives in tuned.jl. All profiles share PROFILE_KC, so profile selection keeps
+# the arithmetic of each operation while changing its data access and tile.
 
 """
     GEMM_TILES
@@ -59,27 +36,12 @@ steps, these bytes divided by the size of an element, at least 1 and at most
 `W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one element per lane and
 step. A block takes registers besides the accumulators of the tile; a load
 of one element per lane takes an instruction per lane on x86 and per pair of
-lanes on NEON. Measured with the default tiles
-(`doc/measurements/gemm_row_blocks_20261010`), on 96 × 96 × 96 and
-64 × 64 × 256:
-
-- `:default`, 32 bytes in Float64 and whole vectors in the other types:
-  blocks of 32 bytes in Float64 took 0.91 of the time of whole vectors on a
-  Xeon W-2145, 0.90 to 0.92 in code for 16 registers of 32 bytes there, and
-  were 14 to 17% faster on an Apple M1. In Float32, blocks of 16 or 32
-  bytes took 1.10 to 1.15 times as long on the Xeon.
-- `:avx512`, 64 bytes, whole vectors of the default tiles: on a Xeon
-  W-2145, blocks of 16 bytes took 1.07 to 1.47 times as long.
-- `:avx2`, 16 bytes: in code for 16 registers of 32 bytes on the Xeon, 0.85
-  to 0.88 of the time of whole vectors in Float64, 0.90 to 0.92 in Float32
-  and 0.71 to 0.72 in ComplexF32.
-- `:neon`, one element in Float64 and 16 bytes in Float32: on an Apple M1,
-  whole vectors took 1.20 to 1.32 times the time of one element in the real
-  types, and blocks of 16 bytes were 17 to 23% faster than one element in
-  Float32. The AArch64 code of the Float64 tile with blocks moves registers
-  through the stack, 4 to 14.5 loads and stores per 24 multiply-adds, and with
-  one element at a time none. The complex tile of `:neon`, of two vectors,
-  reads one element at a time for every block.
+lanes on NEON. The table uses 32-byte Float64 blocks for the portable default,
+16-byte blocks for AVX2, and 64-byte settings for AVX-512. NEON uses scalar
+Float64 row loads and 16-byte Float32 blocks. Complex scalar fallbacks apply
+regardless of the requested block when the tile does not support block loads.
+See `doc/measurements/gemm_row_blocks_20261010` for the row-block sweep and
+`doc/measurements/gemm_row_blocks_m1_20261010` for M1 results.
 """
 const GEMM_ROW_BLOCK_BYTES = (default=(Float64=32, Float32=64, ComplexF64=64,
                                        ComplexF32=64),
@@ -100,13 +62,9 @@ rows and many columns, where the update and the solve of the right side
 favor the tiles of `GEMM_TILES`; the packed algorithm of the profile, which
 runs the large problems, keeps its tile.
 
-- `:avx2` and `:neon`: the budget tiles, those of the default;
-- `:avx512`: 16 columns for a real type and 8 for a complex one. On a Xeon
-  W-2145, with the packed algorithm of the profile and against MKL, the left
-  side took 2.03 times MKL's time in Float64 for 8 rows of 600 columns where
-  the tile of the profile took 5.06, 0.68 for 16 × 16 where it took 2.31, and
-  1.71 for 64 × 64 where it took 2.29; in ComplexF64 0.96 for 16 × 16 where
-  it took 1.89.
+`:avx2` and `:neon` use the portable left tile; `:avx512` uses 16 columns
+for real types and 8 for complex types. These are explicit profile settings,
+not CPU detection. See `doc/measurements/trsm_left_skylake-avx512_20261008`.
 """
 const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)),
                          avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1)),
@@ -124,63 +82,14 @@ transposed. They change the speed only. `TRSM_PACK_THRESHOLD` is more than
 `256^3` multiply-adds, and `TRSM_NO_PACKING` packs no `B` with an order of
 `A` up to `kc`.
 
-Measured on a Xeon W-2145, with the mean over the shapes of the time of the
-choice divided by that of the faster algorithm: on the left for orders of `A`
-from 16 to 256 and 16 to 6000 columns of `B`
-(`doc/measurements/trsm_left_skylake-avx512_20261008`), and on the right for
-the same orders and 16 to 4096 rows of `B`
-(`doc/measurements/trsm_thresholds_skylake-avx512_20261007`),
-for `B` with columns an odd multiple of 2^6 to 2^14 bytes apart and for
-shapes between those (`doc/measurements/trsm_stride_skylake-avx512_20261007`).
-On the left, a real type with `op(A)` transposed was measured on random
-shapes of orders up to 256 and up to 2048 columns and on every size of one
-dimension (`doc/measurements/bysize_thresholds_skylake-avx512_20261008`),
-where a fixed rule that packed from an order of 16 took 1.029 to 1.176 on
-average and up to 3.68 times as long. On the right, random shapes of orders
-up to 256 and up to 4096 rows with columns of every alignment
-(`doc/measurements/trsm_right_skylake-avx512_20261008`) chose the
-thresholds for columns that do not all start at a multiple of 64 bytes,
-which the records of the stride did not time; with them the groups that
-changed take 1.002 to 1.007 of the faster time on average, against 1.004 to
-1.017:
-
-- `:default`: on the left, `TRSM_PACK_THRESHOLD`, except that Float32 never
-  packs with `op(A) = A` (1.002, where `TRSM_PACK_THRESHOLD` gave 1.005 and
-  up to 1.17 times as long) and ComplexF64 packs from an order of 224 with
-  200 columns (1.002, against 1.005 and up to 1.33 times as long), and that
-  with `op(A)` transposed ComplexF64 never packs (1.005), ComplexF32 packs
-  from 64 columns (1.002, against 1.008 from 128 columns), Float32 from 8
-  columns and `32^3` multiply-adds (1.002) and Float64 from 24 columns and
-  `32^3` multiply-adds (1.001). On the
-  right, the span of the stride of `B` decides ([`TrsmThreshold`](@ref)):
-  real types pack from a span of 1 MiB (Float32) or 512 KiB (Float64) and an
-  order of 64, and not by size (1.004 to 1.008, against 1.025 to 1.065 and
-  up to 2.67 times as long by size); with columns an odd multiple of 64 or
-  256 bytes apart, packing took 0.92 to 1.45 of the unpacked time from an
-  order of 96. Complex types pack from 256 rows and an order of 64, and from
-  a span of 64 KiB and an order of 48 (1.001 to 1.007, against 1.014 to
-  1.028). With columns that do not all start at a multiple of 64 bytes,
-  Float64 also packs from 64 rows and an order of 96 with `op(A) = A` and
-  from 8 rows and an order of 128 with `op(A)` transposed, ComplexF64 from an
-  order of 96 with `op(A) = A` and ComplexF32 from an order of 64 with
-  `op(A)` transposed.
-- `:avx512`: the left tiles of [`TRSM_LEFT_TILES`](@ref) and the packed tile
-  of the profile differ. With `op(A) = A`, Float64 packs from an order of
-  128 with 128 columns and ComplexF64 from an order of 192 and `160^3`
-  multiply-adds (1.005 each); Float32 and ComplexF32 never (1.000). With
-  `op(A)` transposed, ComplexF64 packs from an order of 48 with 64 columns
-  (1.002, against 1.014 from an order of 64 with 128 columns) and ComplexF32
-  from an order of 80 with 64 columns and `96^3` multiply-adds (1.001,
-  against 1.013 from an order of 96 with 128 columns), Float32 from an order
-  of 160 with 6 columns and Float64 from an order of 64 and `64^3`
-  multiply-adds (1.004 each). On the right, real
-  types pack from a span of 1.5 MiB and an order of 96, and complex types
-  from a span of 1 MiB, and not by size (1.001 to 1.014, against 1.014 to
-  1.077 and up to 2.05 times as long with `TRSM_PACK_THRESHOLD`). With
-  columns that do not all start at a multiple of 64 bytes, ComplexF32 also
-  packs from `160^3` multiply-adds with `op(A)` transposed.
-- `:avx2` and `:neon`: those of `:default`, whose tiles they share on the
-  left with AVX2; not measured separately.
+The portable and AVX-512 entries use Xeon W-2145 measurements of shape,
+column stride, and alignment. See `doc/measurements/trsm_left_skylake-avx512_20261008`,
+`doc/measurements/trsm_stride_skylake-avx512_20261007`, and
+`doc/measurements/trsm_right_skylake-avx512_20261008`. AVX2 and NEON use the
+portable entries; their TRSM thresholds are not independently tuned.
+The size, stride-span, and alignment conditions are alternatives, as defined
+by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` packs whenever
+workspace is supplied, regardless of these thresholds.
 """
 const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     never = TrsmThreshold(TRSM_NO_PACKING), by_size = TrsmThreshold,
@@ -255,52 +164,21 @@ the unpacked driver of `gemm!` that the packed algorithm replaces, and those
 of `syrk!` and `herk!` for `op(A) = A` and transposed. They are the same on
 every machine and change the speed only.
 
-The unpacked driver reads `A` by columns as vectors (`a_columns`), the rows
-of `A` one element at a time (`a_rows`), or computes `transpose(C)` and
-stores it into the rows of `C` (`both`), by vectors of the rows of tiles
-transposed in registers for real `α` and `β`, and one element at a time for
-complex ones and for the tiles of few columns or rows; packing
-copies each element of `op(B)` once for all the rows of the tiles. Measured
-on a Xeon W-2145 with random shapes of 1 to 768 rows, columns and inner
-dimension, against the unpacked driver on the blocks of `kc` steps of the
-inner dimension that `BySize` runs
-(`doc/measurements/bysize_thresholds_skylake-avx512_20261009`, after
-`doc/measurements/bysize_thresholds_skylake-avx512_20261008` and
-`doc/measurements/sizes_skylake-avx512_20261008`, which timed it on the
-whole inner dimension). A threshold changed where it gained in a test on
-shapes that its search did not see. With `A` by rows the unpacked driver
-reads blocks of steps transposed in registers, and packing pays from larger
-products: the thresholds of `a_rows` and `rank_k_transposed` of the real
-types changed with it
-(`doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`), where
-the 7 changed took 1.002 to 1.027 times the time of the faster algorithm on
-average, and 1.007 to 1.066 before. ComplexF64 reads its rows one element at
-a time (`doc/measurements/gemm_register_file_20261010`). The default Float64
-reads blocks of 32 bytes of the rows, which took 0.91 of the time of whole
-vectors in `gemm!` and 0.89 in `syrk!` on shapes from 1 μs; its
-`rank_k_transposed` changed with it to `PackThreshold(48, 0, 6, 0)`, 1.008
-times the time of the faster algorithm on average where that before took
-1.016, and its `a_rows` stayed
-(`doc/measurements/default_row_blocks_skylake-avx512_20261011`). Over both
-sets of shapes, the 12 changed
-thresholds of `gemm!` took 1.003 to 1.023 times the time of the faster
-algorithm on average, where those of 2ddf90d took 1.008 to 1.065, and the 5
-of `syrk!` and `herk!` 1.001 to 1.007, where those took 1.006 to 1.012. No
-single threshold fits `both` well: these took 1.011 to 1.051 after the
-transposed store, which made the unpacked driver of the real types take 0.77
-to 0.94 of its time on average, and only the default Float64 changed, to
-packing from 32 columns and 16 rows of `C`
-(`doc/measurements/gemm_both_skylake-avx512_20261009`). `:avx2` takes the
-thresholds of `:default`; it was not measured.
+`a_columns` describes a stored A, `a_rows` a transposed A with stored B,
+and `both` two transposed operands. Row panels use the row-load block of the
+unpacked algorithm, including its scalar fallbacks. For `both`, threshold rows
+are columns of C and threshold columns are rows of C. Rank-k thresholds use
+n rows, n columns, and the inner dimension k.
 
-The thresholds of `:neon` were measured on an Apple M1, on two sets of
-random shapes from 1 to 768 with the profile's row blocks
-(`doc/measurements/bysize_thresholds_apple-m1_20261011`). Each changed
-threshold improved both held-out sets. Over 6400 GEMM and 3200 rank-k
-shapes, the chosen driver took 1.005 and 1.001 times the time of the faster
-driver on average, against 1.029 and 1.049 with the default thresholds.
-Finite work cutoffs keep packing available for larger products: checks at
-1024 and 2048 found gains where no packing was best on the smaller shapes.
+The portable and AVX-512 entries use Xeon W-2145 measurements; AVX2 shares the
+portable thresholds. NEON uses the M1 shape sweep with its profile row blocks.
+Evidence and scope are in `doc/measurements/bysize_thresholds_skylake-avx512_20261009`,
+`doc/measurements/default_row_blocks_skylake-avx512_20261011`, and
+`doc/measurements/bysize_thresholds_apple-m1_20261011`.
+Finite work cutoffs retain packing beyond the measured shape range. A single
+set of lower bounds can still select a slower path for individual shapes,
+especially both-transposed products. These tables are not measured by
+`measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 12, 0, 12^3),
@@ -367,15 +245,9 @@ end
 default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
                   C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 
-# The default algorithm of `trsm!`: the default of `gemm!` on the left, and on
-# the right the accumulators of the budget tile as 2 vectors of rows by 3
-# columns. The solve of the right side divides each column of a tile by
-# vectors, one column after the other, so the vectors of rows are its
-# independent chains: on a Xeon W-2145, with 2 the solve of 8 to 256 columns
-# took 0.60 to 0.81 of the time of the tile of 1 vector by 6 columns, and with
-# a workspace 0.70 to 0.90 in Float64 and 0.80 to 1.02 in ComplexF64. Compiled for
-# Haswell (AVX2), the tiles and the updates of both shapes keep their
-# accumulators in registers.
+# The default TRSM uses the portable GEMM tile on the left and two vectors
+# by three columns on the right. Right solves advance by columns; independent
+# vectors of rows provide concurrent arithmetic chains within each column.
 const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1))
 
 function default_trsm(::Type{T}) where {T}

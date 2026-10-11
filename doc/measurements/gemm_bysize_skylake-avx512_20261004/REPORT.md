@@ -1,5 +1,10 @@
 # Thresholds of the default gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: the commit that adds this directory and
 `src/level3/gemm/bysize.jl`. Julia 1.13.0 on an Intel Xeon W-2145
 (Skylake-SP, AVX-512), pinned to core 6 with `taskset` on an otherwise idle
@@ -66,7 +71,7 @@ against `19713b8` (`budget_skylake-avx512_20261004_innerblas_c1_0602faea.toml`):
 | load | 157 ms | 166 ms |
 | method specializations | 8254 | 8953 |
 
-The precompile workload now also calls `gemm!` with a workspace on matrices
+The measured precompile workload calls `gemm!` with a workspace on matrices
 that the default packs, for the nine pairs of flags and the real and complex
 scalars of each type, so that such a call does not compile: the packed driver
 with the budget tiles, its packing routines and the unpacked driver on

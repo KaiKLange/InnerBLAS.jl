@@ -1,11 +1,16 @@
-# Thresholds of the default Float64 after blocks of 32 bytes, Xeon W-2145
+# Default Float64 thresholds with 32-byte row blocks, Xeon W-2145
+
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
 
 Date: 2026-10-11. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
 AVX-512), pinned to core 2 with `taskset` on an otherwise idle machine,
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan), from a clone at 1fba138 and a depot of its own.
 
-## Question
+## Purpose
 
 Since 4bb52bd the default Float64 `gemm!` and `syrk!` read the rows of `A`
 in blocks of 32 bytes (`Unpacked{8,1,6,1,4}`) instead of whole vectors

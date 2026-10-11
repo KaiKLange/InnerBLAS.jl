@@ -1,41 +1,8 @@
-# M1 row-block review at 258a35b
+# M1 GEMM row-block measurements
 
-Commit: `258a35b9d37d7fd7dc69e0d27704bba07070e119`, pulled from `e367781`.
-Measured on October 10, 2026 local time (October 11 UTC).
-
-The M1 favors 16-byte blocks for Float32 with the default/NEON real tile:
-17–23% less time than one-element loads on both measured shapes. Float64
-still favors one-element loads; its 32-byte option takes 14–17% less time
-than whole vectors. The inherited NEON packing thresholds select paths
-2.4–3.3 times slower than unpacked in several small real TN cases. These
-results support per-type NEON row-block choices and a separate threshold
-retune. No new correctness defect was found. No production code was changed.
-
-## Review
-
-The reviewed change adds `KB` to `Unpacked`, propagates it through transposed
-GEMM and rank-k panels, and selects it explicitly through register profiles
-or setup-time measurements. The default remains `KB = W`.
-
-The review checked constructor validation, preservation of `KB` in
-`panel_at`, narrowed edge tiles using `min(KB,W)`, repeated last rows in
-partial tiles, complex fallbacks, and the order of each accumulator's
-arithmetic. The packed and TRSM panels continue to use scalar row loads.
-No new correctness defect was found by inspection.
-
-Security: no new external input or system access in the kernels.
-Correctness: the explicit parameter and unchanged arithmetic order preserve
-the intended contract; local validation is recorded below.
-Maintainability: the parameter is documented and the tests cover intermediate
-blocks and rank-k triangles. Performance: the M1 results and remaining
-threshold work are recorded below.
-
-`measure_gemm_profile` considers the block sizes in the supplied register
-profiles, rather than all powers of two. With all register files, Float64
-candidates are `KB = 2, 8, 1`; `KB = 4` (32 bytes) is absent. Float32
-candidates are `KB = 4, 16, 1`. A returned profile is a measured choice of
-tile and row block; its packing thresholds remain those of the first table
-entry listing the chosen tile. They are not measured by this function.
+Source: 258a35b. Results describe the recorded source and environment.
+The current row-block settings and packing rules are documented in the
+[implementation guide](../../implementation_plan.md), sections 3.7 and 3.10.
 
 ## Method
 
@@ -63,10 +30,8 @@ outputs. The script runs benchmarks and tests sequentially.
 
 ## Validation
 
-The Linux CI run for this commit passed:
+The recorded source has a passing Linux CI run:
 https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38072659779
-
-`git diff --check e367781..258a35b` passed. No kernel or default was edited.
 
 The local bounds-checked run passed all **22,174 assertions in five test
 items**: row blocks for GEMM/rank-k, GEMM quick paths/errors, the profile
@@ -74,7 +39,7 @@ table, profile bitwise agreement, and measured profile selection. See
 `tests.log`. This was a targeted run, not a full local suite. The test-item
 run took 4m18s, largely compilation, after 129s of package precompilation.
 
-## Requested sweep: every KB
+## Sweep of every KB
 
 Times of `op(A)*B` in microseconds. Each pair is 96 × 96 × 96 /
 64 × 64 × 256. Complex types use conjugate transpose.
@@ -156,23 +121,11 @@ on both shapes. Even those best choices are slower than the smaller
 default tile on this M1. See `summary.txt` for every six-round result and
 ratio range.
 
-## Written review comments
+## Packing probes and interpretation
 
-1. **Use a precision-specific real NEON row-block choice.**
-   `src/tuning.jl:77–78` assigns `real=0` to both real types. The default
-   real tile is also the NEON real tile. For Float32 its 16-byte option is
-   17–23% faster than that selection on the two shapes, confirmed in every
-   round; Float64 still favors one element. A Float32/Float64 distinction
-   in the profile table would capture this gain without runtime machine
-   detection or changing the portable default. Check a wider shape set
-   before adopting the new profile value.
-
-2. **Retune the NEON packing boundaries on the M1.**
-   `src/tuning.jl:278–305` still aliases the default Xeon thresholds. This
-   is an existing open issue, not a new numerical defect. The local real TN
-   probe demonstrates that the current boundaries can select a path over
-   twice as slow. The following are times including packing, excluding
-   workspace allocation:
+The recorded small-TN probes compare packed and unpacked execution including
+packing time and excluding workspace allocation. The table's BySize column is
+the selection at the recorded source, not a current selection claim.
 
 | Type | Shape | Unpacked (µs) | Packed (µs) | BySize (µs) | BySize / unpacked |
 |---|---|---:|---:|---:|---:|
@@ -182,15 +135,10 @@ ratio range.
 | Float32 | 6×12×96 | 0.501 | 1.462 | 1.463 | 2.92× |
 | Float32 | 6×13×96 | 0.703 | 2.340 | 2.343 | 3.33× |
 
-All these BySize calls select packing. Packing still wins at the two
-larger shapes in this probe. These 20 real TN shapes do not establish
-replacement thresholds and do not cover other flag pairs, complex types,
-rank-k, or TRSM. Fit and validate a wider M1 shape set with the intended
-row-block setting before changing the table.
-
-3. **The Float64 32-byte portable-default option has M1 support too.**
-   It improves whole-vector time by about 14–17% here. Together with the
-   supplied x86 measurements, that makes it a useful candidate for a
-   per-type default. Float32 does not support a shared 32-byte default
-   from the x86 results; the profile and default decisions should be
-   evaluated separately. The review leaves all production choices unchanged.
+The current NEON table uses scalar Float64 row loads and 16-byte Float32 blocks.
+The chooser includes row-block candidates from the requested profiles and the
+portable default. NEON GEMM and rank-k packing thresholds use the separate
+[M1 threshold sweep](../bysize_thresholds_apple-m1_20261011/README.md).
+TRSM thresholds remain a separate measurement need. Broadening shapes, layouts,
+scalars, and caller counts is more informative than repeating only these two
+square/panel cases.

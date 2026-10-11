@@ -24,8 +24,8 @@
 # strictly between zero and `t_sml` (`nrm2_has_small`), is taken again from
 # its start with the classification of every vector. In a group of medium and
 # zero lanes both give the same bits, since the classification then also only
-# adds the squares to the medium accumulators. Classifying every vector took
-# about a dozen instructions per fused multiply-add.
+# adds the squares to the medium accumulators. Group checks amortize
+# classification overhead over the common medium-magnitude path.
 #
 # Small data: after a group that is taken again, the next groups of the same
 # block are classified at once while a lane of a medium accumulator lies
@@ -33,11 +33,9 @@
 # lane. The optimistic fused multiply-add of a small component into such a
 # lane gives a subnormal result, which x86 processors complete in microcode;
 # for data whose components are all small the medium accumulators stay zero,
-# so every optimistic operation would be such a case. On a Xeon W-2145 these
-# data took 0.30-0.54 of the time at 1024 elements and 0.07 at 65536. The
-# classified groups run inside the branch that takes a group again, so the
-# loop of the optimistic groups keeps its registers: with a mode carried
-# through that loop, other data took 4-10% longer on an M1. A group of medium
+# so every optimistic operation would be such a case. Classified groups stay
+# inside the retry branch to keep mode state out of the optimistic loop.
+# A group of medium
 # and zero lanes returns to the optimistic groups. The groups and the order
 # of the squares are those of the optimistic groups, so the choice changes
 # only the speed.
@@ -46,10 +44,8 @@
 # small components reads the group a second time. After the first group whose
 # smallest value is a zero, the groups instead record whether a lane lies
 # strictly between zero and `t_sml` (`nonzero_key`), which needs no second
-# reading but three more instructions per vector. On a Xeon W-2145 such a
-# group took about 30% longer than one that keeps the smallest values, and
-# data with zeros from 1024 elements on 0.55 to 0.7 times as long as with the
-# second reading. The choice changes only the speed, not the squares that are
+# reading at the cost of extra per-vector comparisons. The choice changes
+# speed only, not the squares that are
 # added.
 #
 # Moves: after every `max(1, nrm2_lane_block(R, U L) ÷ U)` iterations, lanes of
@@ -106,12 +102,8 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout,
                           x::AbstractVector{T}, n::Int) where {W,U,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
-    # Fewer than W elements take the narrower vectors of `nrm2_short` here,
-    # outside `vnrm2`, whose loop then compiles as without them; inside, they
-    # made the loop on an M1 2-3% slower. A strided vector takes them too:
-    # on a Xeon W-2145 and an Apple M1 the narrower vectors took 0.69 to 0.78
-    # of the time of the vector of W elements for 2 to 7 elements at stride 2
-    # (`doc/measurements/m1_open_items_20261002`, `nrm2_short.csv`).
+    # Dispatch short vectors before vnrm2 so its main loop does not carry the
+    # short-width selection. Strided inputs use the same narrowed lane grouping.
     short = n < W && !(T <: Real && n == 1)
     if lay isa NonUnitStride
         GC.@preserve x begin
@@ -272,8 +264,7 @@ end
 # which holds them in its lowest lanes and zeros above, narrowed to W/8, W/4
 # or W/2 elements if they fit. `hsum` adds the halves of a vector first and
 # the other accumulators hold zeros, so the result is the same bit for bit;
-# the narrower loads took 0.61-0.88 of the time. At most three levels are
-# dropped, which bounds the number of compiled widths.
+# at most three levels are dropped to bound the number of compiled widths.
 @inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, x, n::Int) where {W,U}
     W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, x, n)
     W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, x, n)

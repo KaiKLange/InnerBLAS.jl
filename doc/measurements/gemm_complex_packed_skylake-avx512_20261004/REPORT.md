@@ -1,5 +1,10 @@
 # Packed complex gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: the commit that adds this directory and complex
 packing in `src/level3/gemm/packed.jl`. Julia 1.13.0 on an Intel Xeon W-2145
 (Skylake-SP, AVX-512), pinned to core 6 with `taskset` on an otherwise idle

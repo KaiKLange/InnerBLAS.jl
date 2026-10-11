@@ -1,5 +1,10 @@
 # Thresholds of BySize in the profile of NEON, Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Measured on 2026-10-11 at `f76d5d64c226c335d30d108ca877a06014908d72`,
 with Julia 1.13.0, native `apple-m1` code, one Julia thread, one package-image
 partition, AC power and Low Power Mode off. The machine has 8 GB RAM and
@@ -8,7 +13,7 @@ substantial swap use; this is an interactive desktop. `environment.txt` and
 `--startup-file=no`, `JULIA_IMAGE_THREADS=1`, `JULIA_NUM_THREADS=1` and
 `OPENBLAS_NUM_THREADS=1`.
 
-## Question
+## Purpose
 
 The profile of NEON (`gemm_profile(T, :neon)`) takes the thresholds of the
 default, which were measured on a Xeon W-2145. A review on an Apple M1 found
@@ -73,7 +78,7 @@ the timing order in alternate rounds, with a 0.05-second budget and one
 evaluation per sample. All recorded measurements allocate nothing, and
 both algorithms give identical outputs on every probe, including a
 NaN-filled output with beta zero. Eight additional cases check square
-products of order 1024 and 2048, and two check the previously reported
+products of order 1024 and 2048, and two check the small
 small row products. The matrix seed for the probes is 11102026.
 
 `refine.py` copies the four original tables and replaces the 22 selected
@@ -122,8 +127,8 @@ per shape, not wall-clock totals or a claim about every workload.
 `selected_refined.tsv` is the exact table used in `GEMM_THRESHOLDS.neon`.
 All selected thresholds are finite.
 
-The previously reported Float64 TN 12 × 8 × 96 and Float32 TN 6 × 12 × 24
-now choose unpacked execution. In the repeated probe, the median unpacked
+Float64 TN 12 × 8 × 96 and Float32 TN 6 × 12 × 24
+choose unpacked execution with the selected table. In the repeated probe, the median unpacked
 and packed times were 0.917 / 2.083 microseconds and 0.083 / 0.416
 microseconds, respectively. These probes use the current NEON row-block
 settings; the Float32 setting differs from the earlier threshold probe.

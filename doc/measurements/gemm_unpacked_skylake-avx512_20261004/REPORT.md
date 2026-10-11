@@ -1,5 +1,10 @@
 # Unpacked gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-04. Source: `544f924`, clean tree. Julia 1.13.0 on an Intel Xeon
 W-2145 (Skylake-SP, AVX-512), one BLAS thread, each backend in its own process
 pinned to core 6 on an otherwise idle machine. OpenBLAS through

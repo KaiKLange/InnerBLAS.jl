@@ -51,10 +51,8 @@ types and the same for all arrays; other types raise an `ArgumentError`.
 `ArgumentError`. These are several times the widest vectors and the most
 accumulators of any register file. Within them the accumulator tuples stay
 short enough for Base to unroll their operations, so the kernels allocate
-nothing, and a first call compiles in seconds: the generic layout loads each
-lane with its own bounds check, and under `--check-bounds=yes` a reduction
-with `U W = 1024` overflowed the stack of the code generator. The bounds also
-keep `U W` and the loop bounds built from it far within `Int`. The kernels
+nothing. The bounds limit generated code for generic lane loads with bounds
+checks and keep `U W` and derived loop bounds far within `Int`. The kernels
 accept lengths up to `typemax(Int) ÷ 2` (`check_vectorized_length`).
 """
 struct Vectorized{W,U} <: Algorithm
@@ -204,7 +202,9 @@ columns runs the loops of the reference kernel on the same blocks.
 `mc`, `kc` and `nc` must be positive `Int`s; the tile parameters are those of
 `RegisterTile`. Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
-`syrk!` and `herk!` accept it as well; other kernels do not.
+`syrk!`, `herk!` and `trsm!` accept it as well; other kernels do not.
+For `trsm!`, blocking preserves substitution order, so `kc` does not change
+the reference result.
 """
 struct Packed{W,R,NR,KU} <: Algorithm
     mc::Int
@@ -294,7 +294,7 @@ otherwise:
 - `a_columns`, for `op(A) = A`: the tiles run down the rows of `C` and read
   `A` by columns;
 - `a_rows`, for `op(A)` transposed and `op(B) = B`: the tiles run down the
-  rows of `C` and read the rows of `A` one element at a time;
+  rows of `C` and read row panels of `A` with the row-load block of `unpacked`;
 - `both`, for both operands transposed: the driver computes `transpose(C)`,
   and its tiles run down the columns of `C`, which are the rows of the
   threshold.
@@ -345,11 +345,9 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, a_columns,
            a_rows)
 
-# The threshold of `trsm!` of a `BySize` built without one (`trsm_packs`): more
-# than `256^3` multiply-adds, where the copies of the diagonal blocks spare the
-# tiles the cache-set conflicts of a large `B` (a complex 256 × 2048 `B` on the
-# right took 0.15 of the time on a Xeon W-2145). Small squares took up to 1.5
-# times as long packed, for the copies.
+# Fallback TRSM threshold for a BySize constructed without explicit solve
+# thresholds. Packing large problems reduces repeated strided reads and
+# cache-set conflicts; copying small diagonal blocks can cost more than it saves.
 const TRSM_PACK_THRESHOLD = PackThreshold(0, 0, 0, 256^3 + 1)
 # A threshold that no `B` reaches with an order of A up to kc.
 const TRSM_NO_PACKING = PackThreshold(0, 0, 0, typemax(Int))

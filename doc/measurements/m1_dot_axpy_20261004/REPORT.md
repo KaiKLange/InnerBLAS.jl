@@ -1,5 +1,10 @@
 # Dot and axpy! cache behavior on Apple M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 The source tree was `8fe82ca156ef848f87d18d1110aeb3ba97fbfbbc`, which
 includes the masked GEMM edge change `15b6179`. This run addresses the
 remaining in-cache `dot` and `axpy!` questions. The short result is that the

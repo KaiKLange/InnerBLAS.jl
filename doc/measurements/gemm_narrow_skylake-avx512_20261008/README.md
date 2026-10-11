@@ -1,5 +1,10 @@
 # Tiles of fewer columns than NR in gemm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-08. Source: the commit that adds this directory; `before_*`
 ran at eff4a3d, the commit before it, and `after_*` on this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at eff4a3d, the commit before it, and `after_*` on this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 The unpacked driver of `gemm!` takes the columns after its groups of `NR`
 by a tile of `NR` columns over the group before them, which needs
@@ -18,7 +23,7 @@ latency of the previous one. In the record of every size
 took 1.5 to 4.2 times as long as 6 with `NR = 6`. What do tiles of `n`
 columns gain, and what do they cost?
 
-## Change
+## Algorithm
 
 For `n < NR`, the driver takes the tiles of `n` columns (`gemm_narrow!`):
 tiles of whole vectors of rows, then, for `A` by columns, the masked tile of

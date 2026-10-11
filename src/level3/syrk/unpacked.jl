@@ -139,18 +139,10 @@ end
     return nothing
 end
 
-# The whole triangle for `n < max(W, NR)`, where the tiles of whole vectors
-# and NR columns do not fit: groups of NR columns, then a group of the
-# columns left (`gemm_narrow!` widths), each by tiles of one vector on its
-# rows of the triangle, in pieces of W rows, that store only the elements of
-# the triangle. For n < W, the tile reads the n rows by masks from a column
-# panel, and from a row panel repeats row n in the lanes after them (the
-# `rows` of `panel_column`). Column by column instead, each column read all
-# of the inner dimension again, and a triangle of 15 took up to 2.9 times as
-# long as one of 16 in Float32 on a Xeon W-2145
-# (`doc/measurements/sizes_skylake-avx512_20261008`). `small_tiles` states
-# which triangles take it. Not inlined: in the driver, its code added 4 to
-# 12 ns to triangles of 1 to 4 rows whatever their path.
+# For n < max(W,NR), process groups of columns with one-vector tiles and
+# triangle-restricted stores. Column panels mask missing rows; row panels
+# repeat the last valid row in unused lanes. small_tiles selects this path.
+# Keep it out of line to limit the small-call driver's code size.
 @noinline function rank_k_small!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form, k::Int, α,
                                a, b, β, c, n::Int) where {W,NR,KU}
     j = 1
@@ -173,26 +165,16 @@ end
     end
     return nothing
 end
-# Whether a triangle of n < max(W, NR) rows takes `rank_k_small!`: with `A`
-# by columns, whose tiles load the n rows by masks, from 2 rows, since one
-# element is a tile of one column either way and the call took up to 15 ns
-# more. A row panel is read one element at a time, and its tiles load W
-# elements per step whatever n: on a Xeon W-2145 they took up to 7.4 times
-# as long as the columns for 1 row of Float32 (W = 16) and less from 9 or 10
-# rows, and for Float64 (W = 8) less from 5 rows with the default tile. A
-# complex element is one load of both parts, and the tiles took less from 3
-# rows with W of 4 and 8 and from 4 or 5 rows with W = 16.
+# Choose multi-column tiles only when enough rows are useful. Column panels
+# mask missing lanes; row panels load all W lanes, so very short row panels
+# use the one-column path instead.
 @inline small_tiles(::ColumnPanel, n::Int, W::Int) = n > 1
 @inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int) = 2n > W
 @inline small_tiles(::RowPanel{<:Complex}, n::Int, W::Int) = n >= 3 && 4n > W
 
-# The triangle column by column, for one element and for `A` by rows below
-# the rows of `small_tiles`: each column
-# by the tiles of one column of `gemm!` (`gemm_row_vectors!`,
-# `gemm_row_edge!`) on its rows in the triangle, j, ..., n for the lower one
-# and 1, ..., j for the upper one, which are contiguous. One element at a time
-# instead, each step waited for the latency of the previous one: with n = 4
-# and k = 4096, 3 times the time of MKL.
+# One-column tiles for a single element or row panels below small_tiles's
+# threshold. Each column visits only its contiguous rows in the triangle,
+# using gemm_row_vectors! and gemm_row_edge!.
 @inline function rank_k_columns!(::Val{W}, ::Val{R}, ::Val{KU}, lower::Bool, form, k::Int, α,
                                  a, b, β, c, n::Int) where {W,R,KU}
     for j in 1:n

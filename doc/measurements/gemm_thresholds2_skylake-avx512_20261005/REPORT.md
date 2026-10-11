@@ -1,4 +1,9 @@
-# Thresholds of BySize after the tile store was inlined, Xeon W-2145
+# BySize thresholds with inlined tile stores, Xeon W-2145
+
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
 
 Date: 2026-10-05. Source: b953d79 (the tile store inlined), with the
 thresholds of `pack_thresholds` before the commit that adds this directory.
@@ -7,7 +12,7 @@ with `taskset`. Another measurement ran on core 2 throughout, and test runs
 used core 6 for part of the time, so single cases are noisy; the means over
 hundreds of cases are what the choice below rests on.
 
-## Question
+## Purpose
 
 The thresholds of `gemm_thresholds_skylake-avx512_20261005` were measured
 while each tile called its store as a function, which cost about 30 ns per
@@ -41,7 +46,7 @@ python3 $D/search.py $D/validate.tsv > $D/search.txt
 | a_rows | (16, 4, 8, 0): 1.042 | 2.81 | (16, 2, 0, 16^3) | 1.034 | 2.23 |
 | both | (32, R W, 2, 0): 1.079 | 6.76 | (32, R W, 0, 0) | 1.019 | 3.44 |
 
-Only `both` changes: it now packs at every `k`. For the other two forms the
+Only `both` changes: it packs at every `k`. For the other two forms the
 best combination gains less than 1% on the mean, within the noise of this
 run, and they keep their thresholds. The worst cases of `both` that remain
 are Float32 products with a `C` of 256 × 8 or 256 × 16, where packing is up

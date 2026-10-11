@@ -119,13 +119,10 @@ The side, the direction and the diagonal of a call of `trsm!`: `left` for
 `op(A)` on the left (`is_left`); `forward` for a substitution from the first
 row (side 'L') or column (side 'R'), which is that of a lower triangular
 `op(A)` on the left and an upper triangular one on the right; and `unit` for
-a unit diagonal. They are run-time values: as types, with the transpose flag,
-they gave 24 compiled entry points and drivers per element type and scalar,
-where the values give 3, one per transpose flag. The side may also be
-`Val(true)` or `Val(false)`, which a [`Sided`](@ref) algorithm passes, so
-that the algorithm of each side compiles the drivers of that side only: with
-a `Bool`, the default `Sided` compiled the drivers of both sides for both
-of its algorithms, and the package image grew by 18 MB.
+a unit diagonal. Run-time flags share compiled drivers across triangles and
+diagonal kinds. The side can also be `Val(true)` or `Val(false)`, as passed
+by a [`Sided`](@ref) algorithm, so each side's algorithm compiles only its
+own driver.
 """
 struct TrsmFlags{S<:Union{Bool,Val{true},Val{false}}}
     left::S

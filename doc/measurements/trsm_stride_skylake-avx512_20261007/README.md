@@ -1,5 +1,10 @@
 # Packing of trsm! by the stride of B, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-07. Source: the commit that adds this directory and
 `TrsmThreshold`; the timings ran at commit 8fb4eff, whose algorithms are
 those of this commit. Julia 1.13.0 on an Intel Xeon W-2145 (Skylake-SP,
@@ -7,7 +12,7 @@ AVX-512, 32 KiB L1 and private 1 MiB L2), pinned to core 2 with `taskset` on
 an otherwise idle machine, turbo off, with a package image of one partition
 (section 1.5 of the implementation plan).
 
-## Question
+## Purpose
 
 At commit 8fb4eff, the `BySize` algorithms of `trsm!` chose between their
 unpacked and packed algorithm by the size of `B` only

@@ -1,12 +1,17 @@
 # gemm!, syrk! and herk! against OpenBLAS and MKL, and the level 1 defaults, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-05. Machine: Intel Xeon W-2145 (Skylake-SP, AVX-512, 8 cores,
 private 1 MiB L2), Julia 1.13.0, OpenBLAS 0.3.30 and MKL 2025.2 at one
 thread, one caller, pinned to core 2 with `taskset` on an otherwise idle
 machine. Every record states its commit and calibration; none is marked
 disturbed.
 
-## Question
+## Purpose
 
 How do `gemm!`, `syrk!` and `herk!` compare with OpenBLAS and MKL over the
 shapes of the harness suites, which problems does the comparison show, and
@@ -15,9 +20,8 @@ are the defaults of the level 1 kernels good on more than one code target?
 ## Method
 
 1. A comparison of the full `gemm` and `syrk` suites in Float64 at
-   bbddd54 (`records_before/`, one pass), to find the problems.
-2. Fixes, each measured on its own and committed (next section).
-3. At 7631654: the full suites in Float64 with two passes in reversed
+   bbddd54 (`records_before/`, one pass).
+2. At 7631654: the full suites in Float64 with two passes in reversed
    order of the backends (`records/gemm_*`, `records/syrk_*`), the suites
    on a reduced grid (`gemm_reduced.jl`, `syrk_reduced.jl`) for Float32,
    one pass (`records/*screen*`), and the sweep of the `Vectorized`
@@ -48,16 +52,12 @@ The records at 7631654 and 071750b state a modified tree
 load. `analyze.py`, `beforeafter.py`, `sweepsum.py` and `sweepboth.py`
 produce the tables below from the records; each states its usage.
 
-## Problems found and fixed
+## Interpretation
 
-| commit | problem | effect |
-|---|---|---|
-| b953d79 | The store of every register tile called a closure once per column, with the accumulators spilled to the stack: 30 ns per tile. | 11 ns per tile; `gemm!` of 256 × 256 × 1 from 42 to 15 µs. |
-| 9d3b33c | The tiles of `syrk!` across the diagonal read the unused rows and columns of partial micro-panels; the harness passes an uninitialized workspace, and subnormal bytes there made `syrk!` 10 times as slow (n = 19, 26, 47, ...). | Packing writes zeros there. |
-| 0d63882 | `syrk!` computed a triangle with `n` below the tile width one element at a time, each element a chain of `k` dependent fmas. | Column by column with the tiles of `gemm!`: n = 4, k = 4096 from 31 to 17 µs (MKL 10.5), 7 × 7 × 7 from 555 to 72 ns. |
-| c1cfe28 | `BySize` packed products with both operands transposed only from `k = 2`; the grid of its thresholds started there. At `k = 1` the unpacked driver stores `transpose(C)` into the rows of `C` one element at a time: 7 times as slow as packed for a 4096 × 4096 `C`. | Packs at every `k`; record `gemm_thresholds2_skylake-avx512_20261005`. |
-| 461fd45 | The columns left after the groups of `NR` took tiles of one column, whose single accumulator per vector waits for each step. | Tiles of `NR` columns that store only those columns: 0.73 to 0.95 of the time on such shapes. |
-| 7631654, 071750b | b953d79 and 461fd45 grew the package image from 54.6 MB to 70.8 MB. | The complex store is inlined for real `α` and `β` only, and one lane tile serves whole and partial vectors: 59.1 MB. |
+Tile-store inlining, zero-padded panels, and grouped edge columns affect both
+runtime and compilation cost. The current implementation states these choices
+in the driver comments. The tables below compare the recorded variants and
+libraries, with numerical values and source identities in the raw records.
 
 ## Results
 

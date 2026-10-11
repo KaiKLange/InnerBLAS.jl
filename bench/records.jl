@@ -99,9 +99,8 @@ process, read from the header that Julia writes into the image: the number of
 threads that compiled it, `JULIA_IMAGE_THREADS` if set and otherwise half the
 CPU threads available to the compiling process. Julia optimizes each partition
 on its own, and a function or a constant of another partition is an external
-declaration to it, so the same source can compile to different code: on a Xeon
-W-2145 the tile of the complex transposed `trsv!` took 1.4 times as long in
-some images of 4 and 8 partitions as in one of 1. Return 0 if InnerBLAS is not
+declaration to it. Partition count can therefore change generated code and
+instruction placement without changing the arithmetic. Return 0 if InnerBLAS is not
 loaded from a package image or the header cannot be read; reading it requires
 `nm`.
 """

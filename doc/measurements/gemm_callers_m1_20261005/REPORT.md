@@ -1,5 +1,10 @@
 # Packed GEMM block sizes with concurrent callers on M1
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 The alternating comparisons support keeping the default blocks for the
 1024-square products tested here. For Float64 with `m = k = 1024`,
 `n = 2048` and four callers, a 96 KiB A block with `nc = 1024` took 7–9%

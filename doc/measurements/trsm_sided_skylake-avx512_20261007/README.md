@@ -1,5 +1,10 @@
 # trsm! with the solve by rows and the Sided default, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-07. Commit f98c461, which holds the solve of the left tiles by
 rows (ab2f843) and the default `Sided` algorithm with a tile of 2 vectors of
 rows by 3 columns on the right (f98c461). The package image has one
@@ -8,7 +13,7 @@ W-2145 (Skylake-SP, AVX-512, private 1 MiB L2), Julia 1.13.0, OpenBLAS 0.3.30
 and MKL 2025.2 at one thread, pinned to core 2 on an otherwise idle machine,
 turbo off.
 
-## Question
+## Purpose
 
 How do the two changes of the solves of `trsm!` (implementation plan, section
 3.12) change its time against MKL and OpenBLAS, against the record of the

@@ -9,13 +9,11 @@
 # bits, and a call gives the same bits with and without a workspace.
 #
 # The thresholds follow the form of the unpacked driver that the packed driver
-# replaces (`GEMM_THRESHOLDS`). Packing copies each element of op(B) once for
-# all the rows of the tiles, so it needs enough of them; how many depends on
-# what the unpacked driver does with A. With A by columns it reads A as
-# vectors and is fast, and packing pays only with enough rows and work; with
-# A by rows it reads A one element at a time, and packing pays early; with
-# both operands transposed it stores transpose(C) into the rows of C one
-# element at a time, and packing pays once the columns fill micro-panels.
+# replaces (GEMM_THRESHOLDS). Packing reuses a copy of op(B) across output
+# rows. The crossover depends on tile orientation, row-load blocks, and output
+# stores: row panels can use register-transposed blocks, and a both-transposed
+# product can transpose its store vectors. The threshold table is measured
+# against this blocked unpacked fallback, not a whole-inner-dimension call.
 
 # Whether a product with `rows` rows along the tiles, `cols` columns across
 # them and inner dimension `k` reaches the threshold `t`.

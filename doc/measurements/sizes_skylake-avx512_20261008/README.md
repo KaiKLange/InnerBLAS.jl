@@ -1,5 +1,10 @@
 # Sizes between the grid points, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-08. Source: the commit that adds this directory; the timings
 ran at commit 8b25a8b, whose kernels are those of this commit. Julia 1.13.0
 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private 1 MiB
@@ -7,7 +12,7 @@ L2), pinned to core 2 with `taskset` on an otherwise idle machine, turbo off,
 with a package image of one partition (section 1.5 of the implementation
 plan).
 
-## Question
+## Purpose
 
 The earlier records of the level 2 and level 3 kernels timed mostly powers
 of two and multiples of 8 or 16, and the thresholds of `BySize` and

@@ -17,10 +17,8 @@
 # `op(A)` of the block, conjugated and transposed as `op` states, so that the
 # tiles read it as vectors for every flag; side 'R' copies the block of `kc`
 # columns of `B` of each block of `mc` rows, solves it there and copies it
-# back. Solved in place, a block of 256 rows of a 2048 × 2048 Float64 problem
-# took twice as long on a Xeon W-2145: with columns 16 KiB apart, the columns
-# of the panel of a tile fall into the same cache sets. Copies move values
-# only, so they change no bits.
+# back. These leading dimensions reduce cache-set conflicts when the original
+# columns are a large power of two apart. Copies preserve values and bits.
 #
 # Packing copies the operands in the order of the substitution: for a
 # backward substitution through views with decreasing ranges, which `pack_a!`

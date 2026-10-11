@@ -1,7 +1,12 @@
 # M1 rerun with power saving disabled
 
-The earlier tuning conclusions hold with power saving off. Across each sweep,
-the median ratio of new to old case times is about 0.62: roughly 38% less time,
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for recorded behavior.
+
+
+The candidate rankings agree across the two power settings. Across each sweep,
+the median ratio of saving-off to saving-on case times is about 0.62: roughly 38% less time,
 or 1.61 times the throughput. The absolute performance changes substantially;
 the ranking of the main candidates does not.
 
@@ -9,7 +14,7 @@ the ranking of the main candidates does not.
 
 Source revision: `e9912c79ce5cc5509f69264a4ce146622654c15c`. Its `src/` tree
 is identical to `8360dc9`, the source of the previous measurements in
-`../m1_open_items_20261002/`. The historical baseline remains `f4b7052`.
+`../m1_open_items_20261002/`. The baseline baseline remains `f4b7052`.
 Julia 1.12.7, Apple M1, one Julia thread, one OpenBLAS thread, AC power.
 `pmset` reports `lowpowermode 0`; `power_start.txt`, `power_end.txt`, and
 `metadata.toml` retain the settings. No affinity was set and the desktop was
@@ -21,7 +26,7 @@ tables comparing candidates use median paired ratios of round minima. The
 power comparison takes each case's median round minimum in each run, then
 divides the new time by the old time. These separate desktop runs are not a
 controlled experiment isolating power mode from all other conditions. The
-record does not pass the full stage 8 calibration and drift gate.
+record does not pass the full harness calibration and drift gate.
 
 ## Absolute times
 
@@ -31,7 +36,7 @@ Median round minima, in nanoseconds:
 |---|---:|---:|---:|
 | ComplexF64 dotc, n=4096, aligned, U=1 | 3525.00 | 1765.63 | 0.501 |
 | ComplexF64 GEMV N, 128 square, real scalars, U=1 | 8552.13 | 5322.75 | 0.622 |
-| Float64 nrm2, n=16384, current | 7281.25 | 4569.33 | 0.628 |
+| Float64 nrm2, n=16384, recorded | 7281.25 | 4569.33 | 0.628 |
 | Float64 nrm2, n=16384, sequential prototype | 6708.25 | 4169.62 | 0.622 |
 
 The dot example improved more than the median; the comparison CSVs retain
@@ -48,29 +53,29 @@ every case instead of treating one overall factor as universal.
 | GEMV ComplexF64, W=8 | 64–256 square, N/T/C, both scalar kinds | 0.806–0.874 |
 | GEMV ComplexF32, W=16 | 64–256 square, N/T/C, both scalar kinds | 0.787–0.867 |
 
-U=2 remains a good complex GEMV default candidate and benefits bulk
-ComplexF64 dot. Keep ComplexF32 dot at U=1. The tiny GEMV and historical dot
+U=2 benefits complex GEMV and bulk ComplexF64 dot in these cases;
+ComplexF32 dot favors U=1. The tiny GEMV and baseline dot
 sweeps were also rerun; their full results are in the CSV files. The earlier
 report's cautions about tiny calls, dot result bits, and the scope of the
 default-selection gate still apply.
 
 ### nrm2
 
-Normal inputs, n=16384, time relative to historical f4b7052, from the complete
+Normal inputs, n=16384, time relative to baseline f4b7052, from the complete
 sequential sweep:
 
-| Type | Current | Sequential, group 16 | Sequential, group 32 | Sequential, group 64 |
+| Type | Recorded | Sequential, group 16 | Sequential, group 32 | Sequential, group 64 |
 |---|---:|---:|---:|---:|
 | Float64 | 1.084 | 0.995 | 0.961 | 0.948 |
 | ComplexF64 | 1.089 | 0.994 | 0.967 | 0.956 |
 | Float32 | 0.999 | 0.998 | 0.971 | 0.959 |
 | ComplexF32 | 1.000 | 0.997 | 0.969 | 0.959 |
 
-Power saving was not responsible for the double-precision regression.
-Processing one vector at a time again restores historical throughput without
+Power saving was not responsible for the double-precision slowdown.
+Processing one vector at a time again restores baseline throughput without
 enlarging the groups. The separate paired sweep reproduces this result; the
 alternative that retains the original extrema tree still leaves a 7–8%
-regression. Short strided measurements and all small/zero/mixed profiles are
+slowdown. Short strided measurements and all small/zero/mixed profiles are
 retained as well. Cross-machine measurements remain necessary before adopting
 the sequential extrema updates or a different short path globally.
 
@@ -80,14 +85,14 @@ There are 6,480 timing rows and 3,456 outside-timing output comparisons.
 All recorded comparisons passed. Only the already-rejected outlined `group`
 nrm2 experiment reports allocations (128 rows); the other candidates do not.
 These are benchmark observations, not AllocCheck results. No tests were run.
-Production code and defaults were not changed.
+The measurements do not establish current default parameters.
 
 - `complex.csv`, `complex_short.csv`, `dot_history.csv`: complex timing sweeps.
 - `nrm2*.csv`: norm experiments and their output comparisons.
 - `*_power_comparison.csv`: matched per-case old/new times.
 - `summarize.py`: paired candidate ratios, Python standard library only.
 - `compare_power.py`: regenerates the old/new comparison CSVs.
-- `assembly/` and `dot_history_loops.csv`: generated by the historical-dot
+- `assembly/` and `dot_history_loops.csv`: generated by the baseline-dot
   rerun. The separate full complex assembly inspection was not rerun because
   the kernel source is unchanged; use the previous record for those counts.
 
@@ -96,7 +101,7 @@ Production code and defaults were not changed.
 Run the saved scripts from the repository root, sequentially, using the same
 commands as the previous report but replacing `m1_open_items_20261002` with
 `m1_power_off_20261002`. The scripts overwrite their named outputs. The
-historical-source scripts take `/tmp/innerblas-nrm2-baseline-f4b7052`, exported
+baseline-source scripts take `/tmp/innerblas-nrm2-baseline-f4b7052`, exported
 with `git archive 0c345db src`, as their argument. This run executed:
 
 1. `complex_sweep.jl`

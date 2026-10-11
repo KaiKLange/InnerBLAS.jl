@@ -84,9 +84,8 @@ scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
-    # The scaled copy, which writes y without reading it, took 5-7% longer
-    # with the head for misaligned outputs of 64 MiB, so it stops at the size
-    # from which copy! streams.
+    # Limit alignment-head setup for the scaled copy to sizes below the copy
+    # streaming threshold; this path writes y without reading it.
     GC.@preserve x y aligned_loop(head, scale_loop!, shape, lay, address(lay, y), n,
                                   DEFAULT_STREAMING_BYTES, α, address(lay, x),
                                   address(lay, y))

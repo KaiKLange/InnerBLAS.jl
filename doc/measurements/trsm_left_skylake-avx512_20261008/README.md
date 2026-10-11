@@ -1,5 +1,10 @@
 # Left thresholds of trsm!, Xeon W-2145
 
+This report describes the recorded sources and settings. See the
+[measurement guide](../README.md) for scope and the
+[implementation guide](../../implementation_plan.md) for current behavior.
+
+
 Date: 2026-10-08. Source: the commit that adds this directory; the timings
 ran at commit 831abcd, whose algorithms are those of this commit. Julia
 1.13.0 on an Intel Xeon W-2145 (Skylake-SP, AVX-512, 32 KiB L1 and private
@@ -7,7 +12,7 @@ ran at commit 831abcd, whose algorithms are those of this commit. Julia
 turbo off, with a package image of one partition (section 1.5 of the
 implementation plan).
 
-## Question
+## Purpose
 
 Commit 831abcd solves the columns of `B` after the groups of the left tiles
 of `trsm!` by tiles of halving width, where they were solved one at a time:
@@ -85,7 +90,7 @@ measured.
 
 Mean / worst over the three sets, this commit against 831abcd:
 
-| algorithm | type | `op(A)` | now | 831abcd |
+| algorithm | type | `op(A)` | selected | 831abcd |
 |---|---|---|---|---|
 | default | Float32 | `A` | 1.002 / 1.10 | 1.005 / 1.17 |
 | default | Float64 | `A` | 1.002 / 1.04 | 1.002 / 1.04 |
