@@ -1,0 +1,102 @@
+┌ Warning: The active manifest file has dependencies that were resolved with a different julia version (1.12.7). Unexpected behavior may occur.
+└ @ ~/Documents/./Manifest.toml:0
+     Testing InnerBLAS
+      Status `$TMPDIR/jl_Lt1k9p/Project.toml`
+  [9b6a8646] AllocCheck v0.2.6
+  [4c88cf16] Aqua v0.8.18
+  [d522fac0] InnerBLAS v0.0.1 `~/Documents/.`
+  [aea7be01] PrecompileTools v1.3.4
+  [817f1d60] ReTestItems v1.35.3
+⌃ [fdea26ae] SIMD v3.7.2
+  [ade2ca70] Dates v1.11.0
+  [b77e0a4c] InteractiveUtils v1.11.0
+  [37e2e46d] LinearAlgebra v1.13.0
+  [9a3f8284] Random v1.11.0
+  [ea8e919c] SHA v1.0.0
+  [fa267f1f] TOML v1.0.3
+  [8dfed614] Test v1.11.0
+  [cf7118a7] UUIDs v1.11.0
+      Status `$TMPDIR/jl_Lt1k9p/Manifest.toml`
+  [9b6a8646] AllocCheck v0.2.6
+  [4c88cf16] Aqua v0.8.18
+  [fa961155] CEnum v0.5.0
+  [34da2185] Compat v4.18.1
+  [e2ba6199] ExprTools v0.1.11
+⌅ [61eb1bfa] GPUCompiler v1.23.0
+  [d522fac0] InnerBLAS v0.0.1 `~/Documents/.`
+  [692b3bcd] JLLWrappers v1.8.0
+⌅ [929cbde3] LLVM v9.13.2
+  [1914dd2f] MacroTools v0.5.16
+  [aea7be01] PrecompileTools v1.3.4
+  [21216c6a] Preferences v1.6.0
+  [817f1d60] ReTestItems v1.35.3
+⌃ [fdea26ae] SIMD v3.7.2
+  [6c6a2e73] Scratch v1.3.0
+  [1e6cf692] TestEnv v1.103.7
+  [e689c965] Tracy v0.1.6
+⌅ [dad2f222] LLVMExtra_jll v0.0.47+0
+  [ad6e5548] LibTracyClient_jll v0.13.1+0
+  [0dad84c5] ArgTools v1.1.2
+  [56f22d72] Artifacts v1.11.0
+  [2a0f44e3] Base64 v1.11.0
+  [ade2ca70] Dates v1.11.0
+  [f43a241f] Downloads v1.7.0
+  [7b1f6079] FileWatching v1.11.0
+  [b77e0a4c] InteractiveUtils v1.11.0
+  [ac6e5ff7] JuliaSyntaxHighlighting v1.12.0
+  [4af54fe1] LazyArtifacts v1.11.0
+  [b27032c2] LibCURL v1.0.0
+  [76f85450] LibGit2 v1.11.0
+  [8f399da3] Libdl v1.11.0
+  [37e2e46d] LinearAlgebra v1.13.0
+  [56ddb016] Logging v1.11.0
+  [d6f4376e] Markdown v1.11.0
+  [ca575930] NetworkOptions v1.3.0
+  [44cfe95a] Pkg v1.13.0
+  [de0858da] Printf v1.11.0
+  [3fa0cd96] REPL v1.11.0
+  [9a3f8284] Random v1.11.0
+  [ea8e919c] SHA v1.0.0
+  [9e88b42a] Serialization v1.11.0
+  [6462fe0b] Sockets v1.11.0
+  [f489334b] StyledStrings v1.11.0
+  [fa267f1f] TOML v1.0.3
+  [a4e569a6] Tar v1.10.0
+  [8dfed614] Test v1.11.0
+  [cf7118a7] UUIDs v1.11.0
+  [4ec0a83e] Unicode v1.11.0
+  [e66e0078] CompilerSupportLibraries_jll v1.5.5+2
+  [deac9b47] LibCURL_jll v8.18.0+1
+  [e37daf67] LibGit2_jll v1.9.1+0
+  [29816b5a] LibSSH2_jll v1.11.103+0
+  [14a3606d] MozillaCACerts_jll v2026.8.13
+  [4536629a] OpenBLAS_jll v0.3.30+0
+  [458c3c95] OpenSSL_jll v3.5.6+0
+  [efcefdf7] PCRE2_jll v10.46.0+0
+  [83775a58] Zlib_jll v1.3.1+2
+  [3161d3a3] Zstd_jll v1.5.7+1
+  [8e850b90] libblastrampoline_jll v5.15.0+0
+  [8e850ede] nghttp2_jll v1.67.1+0
+  [3f19e933] p7zip_jll v17.8.2+0
+        Info Packages marked with ⌃ and ⌅ have new versions available. Those with ⌃ may be upgradable, but those with ⌅ are restricted by compatibility constraints from upgrading.
+Precompiling for configuration --code-coverage=none --color=no --warn-overwrite=yes --depwarn=yes --inline=yes --startup-file=no --track-allocation=none --check-bounds=yes
+ 128.8 s  ✓ InnerBLAS
+  1 dependency successfully precompiled in 129 seconds. 53 already precompiled.
+     Testing Running tests...
+[ Info: Scanning for test items in project `InnerBLAS` at paths: .
+[ Info: Finished scanning for test items in 1.32 seconds.
+[ Info: Scheduling 5 tests on pid 31170
+21:03:18 | maxrss  6.6% | mem 99.2% | START (1/5) test item "gemm!, syrk!: blocks of steps from the rows of A" at test/gemm_tests.jl:147
+21:05:17 | maxrss 11.6% | mem 99.0% | DONE  (1/5) test item "gemm!, syrk!: blocks of steps from the rows of A" 118.1 secs (99.8% compile, 0.2% recompile, 6.2% GC), 280.71 M allocs (15.059 GB)
+21:05:17 | maxrss 11.6% | mem 99.2% | START (2/5) test item "gemm!: quick paths and errors" at test/gemm_tests.jl:237
+21:05:19 | maxrss 11.6% | mem 99.1% | DONE  (2/5) test item "gemm!: quick paths and errors" 1.9 secs (96.7% compile), 2.71 M allocs (153.706 MB)
+21:05:19 | maxrss 11.6% | mem 99.1% | START (3/5) test item "gemm profiles: table" at test/tuning_tests.jl:6
+21:05:19 | maxrss 11.6% | mem 98.9% | DONE  (3/5) test item "gemm profiles: table" 0.7 secs (95.5% compile), 454.17 K allocs (24.986 MB)
+21:05:19 | maxrss 11.6% | mem 98.9% | START (4/5) test item "gemm profiles: every profile gives the same bits" at test/tuning_tests.jl:64
+21:07:33 | maxrss 17.1% | mem 99.4% | DONE  (4/5) test item "gemm profiles: every profile gives the same bits" 133.8 secs (99.9% compile, 15.6% GC), 284.50 M allocs (15.028 GB)
+21:07:33 | maxrss 17.1% | mem 99.4% | START (5/5) test item "gemm profiles: measured" at test/tuning_tests.jl:96
+21:07:35 | maxrss 17.1% | mem 99.3% | DONE  (5/5) test item "gemm profiles: measured" 1.5 secs (96.2% compile), 4.33 M allocs (232.425 MB)
+[ Tests Completed: 5/5 test items were run.
+Test Summary: |  Pass  Total     Time
+InnerBLAS     | 22174  22174  4m18.0s
+     Testing InnerBLAS tests passed 
