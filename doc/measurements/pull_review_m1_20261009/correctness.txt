@@ -1,0 +1,10 @@
+Julia 1.13.0; revision 203d1c70f087187792b2ab4799bb6a57da83e387
+Command executed: julia --startup-file=no --compiled-modules=existing --check-bounds=yes --project=. $TMPDIR/innerblas_gemm_review_probe.jl
+The probe source is preserved as correctness.jl. Output copied from the completed tool result:
+
+(Float64, InnerBLAS.Unpacked{8, 3, 5, 3}()) passed 12 cases
+(Float64, InnerBLAS.Unpacked{8, 1, 12, 2}()) passed 12 cases
+(ComplexF64, InnerBLAS.Unpacked{4, 1, 7, 3}()) passed 36 cases
+(ComplexF64, InnerBLAS.Unpacked{8, 2, 5, 2}()) passed 36 cases
+
+Exit code: 0

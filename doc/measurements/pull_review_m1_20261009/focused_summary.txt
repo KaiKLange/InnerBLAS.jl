@@ -1,0 +1,28 @@
+{
+  "checks": {
+    "before": [
+      240,
+      0,
+      0
+    ],
+    "after": [
+      240,
+      0,
+      0
+    ]
+  },
+  "rows": 60,
+  "repeatable_regressions": 10,
+  "openblas_control_gmean": 1.0328676858502122
+}
+Top regressions:
+{'T': 'ComplexF32', 'kernel': 'gemm', 'flags': 'NN', 'm': '9', 'n': '24', 'k': '96', 'mode': 'neon', 'before_ns': 7083.000000000001, 'after_ns': 13249.5, 'ratio': 1.8706056755612028, 'pass1_ratio': 2.5059296908089794, 'pass2_ratio': 1.379137544507451}
+{'T': 'ComplexF64', 'kernel': 'syrk', 'flags': 'C', 'm': '5', 'n': '5', 'k': '96', 'mode': 'workspace', 'before_ns': 1364.5000000000002, 'after_ns': 2041.0, 'ratio': 1.4957860021986074, 'pass1_ratio': 1.4957860021986074, 'pass2_ratio': 1.480762183950165}
+{'T': 'ComplexF64', 'kernel': 'syrk', 'flags': 'C', 'm': '5', 'n': '5', 'k': '96', 'mode': 'default', 'before_ns': 1354.0, 'after_ns': 2000.0000000000002, 'ratio': 1.4771048744460857, 'pass1_ratio': 1.4922451994091583, 'pass2_ratio': 1.4768321949418497}
+{'T': 'ComplexF32', 'kernel': 'gemm', 'flags': 'NN', 'm': '12', 'n': '8', 'k': '96', 'mode': 'neon', 'before_ns': 2500.0, 'after_ns': 3625.0, 'ratio': 1.45, 'pass1_ratio': 1.45, 'pass2_ratio': 1.4416}
+{'T': 'Float64', 'kernel': 'gemm', 'flags': 'TT', 'm': '15', 'n': '262', 'k': '3', 'mode': 'workspace', 'before_ns': 2833.0000000000005, 'after_ns': 3875.0, 'ratio': 1.367807977409107, 'pass1_ratio': 1.367807977409107, 'pass2_ratio': 1.3675666137286042}
+{'T': 'ComplexF64', 'kernel': 'gemm', 'flags': 'CN', 'm': '96', 'n': '96', 'k': '96', 'mode': 'default', 'before_ns': 283791.5, 'after_ns': 387937.50000000006, 'ratio': 1.3669806882869997, 'pass1_ratio': 1.366852397620436, 'pass2_ratio': 1.3670615270205018}
+{'T': 'ComplexF64', 'kernel': 'gemm', 'flags': 'CN', 'm': '32', 'n': '24', 'k': '96', 'mode': 'default', 'before_ns': 23541.0, 'after_ns': 32042.000000000004, 'ratio': 1.3611146510343657, 'pass1_ratio': 1.3610934114948388, 'pass2_ratio': 1.3611146510343657}
+{'T': 'Float64', 'kernel': 'gemm', 'flags': 'TT', 'm': '15', 'n': '505', 'k': '3', 'mode': 'workspace', 'before_ns': 5458.0, 'after_ns': 7333.000000000001, 'ratio': 1.3435324294613413, 'pass1_ratio': 1.3434093615462124, 'pass2_ratio': 1.3435324294613413}
+{'T': 'Float32', 'kernel': 'syrk', 'flags': 'T', 'm': '9', 'n': '9', 'k': '570', 'mode': 'neon', 'before_ns': 6042.000000000001, 'after_ns': 7292.000000000001, 'ratio': 1.206885137371731, 'pass1_ratio': 1.2930321085733198, 'pass2_ratio': 1.202721649484536}
+{'T': 'Float32', 'kernel': 'syrk', 'flags': 'T', 'm': '9', 'n': '9', 'k': '570', 'mode': 'default', 'before_ns': 6062.5, 'after_ns': 7312.500000000001, 'ratio': 1.2061855670103094, 'pass1_ratio': 1.205490711819826, 'pass2_ratio': 1.2069022593726724}
