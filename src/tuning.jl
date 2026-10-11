@@ -51,8 +51,9 @@ const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
     GEMM_ROW_BLOCK_BYTES
 
 The bytes of each row of `A` in a block of steps of the unpacked algorithm of
-the profiles of `gemm!`, `syrk!` and `herk!`, for each register file of
-[`GEMM_TILES`](@ref) and each BLAS type: the tile reads the rows of `A`
+`gemm!`, `syrk!` and `herk!`, of the default (`:default`) and of the
+profiles of each register file of [`GEMM_TILES`](@ref), for each BLAS type:
+the tile reads the rows of `A`
 (`transpose(A)*B` and the transposed `syrk!` and `herk!`) in blocks of `KB`
 steps, these bytes divided by the size of an element, at least 1 and at most
 `W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one element per lane and
@@ -62,6 +63,11 @@ lanes on NEON. Measured with the default tiles
 (`doc/measurements/gemm_row_blocks_20261010`), on 96 × 96 × 96 and
 64 × 64 × 256:
 
+- `:default`, 32 bytes in Float64 and whole vectors in the other types:
+  blocks of 32 bytes in Float64 took 0.91 of the time of whole vectors on a
+  Xeon W-2145, 0.90 to 0.92 in code for 16 registers of 32 bytes there, and
+  were 14 to 17% faster on an Apple M1. In Float32, blocks of 16 or 32
+  bytes took 1.10 to 1.15 times as long on the Xeon.
 - `:avx512`, 64 bytes, whole vectors of the default tiles: on a Xeon
   W-2145, blocks of 16 bytes took 1.07 to 1.47 times as long.
 - `:avx2`, 16 bytes: in code for 16 registers of 32 bytes on the Xeon, 0.85
@@ -75,7 +81,9 @@ lanes on NEON. Measured with the default tiles
   one element at a time none. The complex tile of `:neon`, of two vectors,
   reads one element at a time for every block.
 """
-const GEMM_ROW_BLOCK_BYTES = (avx2=(Float64=16, Float32=16, ComplexF64=16, ComplexF32=16),
+const GEMM_ROW_BLOCK_BYTES = (default=(Float64=32, Float32=64, ComplexF64=64,
+                                       ComplexF32=64),
+                              avx2=(Float64=16, Float32=16, ComplexF64=16, ComplexF32=16),
                               avx512=(Float64=64, Float32=64, ComplexF64=64,
                                       ComplexF32=64),
                               neon=(Float64=0, Float32=16, ComplexF64=64, ComplexF32=64))
@@ -318,14 +326,15 @@ default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
 # The default algorithm of `gemm!`: the budget tiles, 6 accumulators of 64
 # bytes for a real type and 6 pairs of 32 bytes for a complex one
 # (`narrow_width`), whose vectors of parts, broadcasts and accumulators take
-# the 512 bytes of the real tile, unpacked and packed with the block sizes of
+# the 512 bytes of the real tile, unpacked with the blocks of the rows of `A`
+# of `:default` in `GEMM_ROW_BLOCK_BYTES` and packed with the block sizes of
 # the profiles, and the reference kernel for other element types.
 const BUDGET_TILES = (real=(64, 1, 6, 1), complex=(32, 1, 6, 1))
 
 function default_gemm(::Type{T}) where {T}
     T <: BlasFloat || return Reference()
-    unpacked, packed = profile_algorithms(T, T <: Complex ? BUDGET_TILES.complex :
-                                             BUDGET_TILES.real)
+    tile = T <: Complex ? BUDGET_TILES.complex : BUDGET_TILES.real
+    unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, :default))
     return default_bysize(unpacked, packed, type_entry(GEMM_THRESHOLDS.default, T))
 end
 default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},

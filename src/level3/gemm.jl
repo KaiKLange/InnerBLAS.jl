@@ -31,8 +31,9 @@ values of `T` (`check_result_type`). `alg` defaults to
 [`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm): for arrays of
 one BLAS element type, [`BySize`](@ref) with the budget tile, one vector of 64
 bytes by 6 columns for a real type and, for a complex type, vectors of 32
-bytes of real and of imaginary parts by 6 columns (`narrow_width`), `kc =
-PROFILE_KC = 256`, and the thresholds of `:default` in
+bytes of real and of imaginary parts by 6 columns (`narrow_width`), which
+reads the rows of `A` in the blocks of `:default` in
+[`GEMM_ROW_BLOCK_BYTES`](@ref), `kc = PROFILE_KC = 256`, and the thresholds of `:default` in
 [`GEMM_THRESHOLDS`](@ref); [`Reference`](@ref) otherwise.
 
 The default packs the large products of a call with a workspace `ws`, a

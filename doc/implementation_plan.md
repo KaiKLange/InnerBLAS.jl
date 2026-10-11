@@ -1416,9 +1416,11 @@ driver (`gemm_unpacked_blocks!`), with the bits of the packed driver.
   bytes, and on an Apple M1 whole vectors took 1.20 to 1.32 times the time
   of one element at a time in the real types, whose AArch64 code with
   blocks moves registers through the stack, and blocks of 16 bytes were 17
-  to 23% faster than one element at a time in Float32. The default keeps whole
-  vectors; the profiles take the blocks of their register files (section
-  3.10).
+  to 23% faster than one element at a time in Float32. The default reads
+  blocks of 32 bytes in Float64, which took 0.90 to 0.92 of the time of
+  whole vectors on the Xeon in both codes and were 14 to 17% faster on the
+  M1, and whole vectors in the other types; the profiles take the blocks of
+  their register files (section 3.10).
 - Present, complex types with unit-stride columns, every pair of flags, by
   the same paths with the complex tile. A flag `'C'` conjugates its operand
   through the form of the tile's products, and `Cᵀ = B*A` swaps their

@@ -51,7 +51,12 @@
     @test p.trsm === IB.Reference()
     @test_throws ArgumentError IB.gemm_profile(Float64, :sse2)
     @test keys(IB.TRSM_LEFT_TILES) == keys(IB.GEMM_TILES)
-    @test keys(IB.GEMM_ROW_BLOCK_BYTES) == keys(IB.GEMM_TILES)
+    @test keys(IB.GEMM_ROW_BLOCK_BYTES) == (:default, keys(IB.GEMM_TILES)...)
+    # The default reads blocks of 32 bytes of the rows of A in Float64 and
+    # whole vectors in the other types.
+    @test IB.default_gemm(Float64).unpacked === IB.Unpacked{8,1,6,1,4}()
+    @test IB.default_gemm(Float32).unpacked === IB.Unpacked{16,1,6,1,16}()
+    @test IB.default_gemm(ComplexF32).unpacked === IB.Unpacked{8,1,6,1,8}()
     @test typeof(IB.gemm_profile(Float64, :neon).unpacked) === IB.Unpacked{8,1,6,1,1}
     @test typeof(IB.gemm_profile(Float32, :neon).unpacked) === IB.Unpacked{16,1,6,1,4}
     @test typeof(IB.gemm_profile(Float32, :avx2).unpacked) === IB.Unpacked{16,1,6,1,4}

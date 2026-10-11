@@ -106,7 +106,8 @@ than whole vectors.
 
 `GEMM_ROW_BLOCK_BYTES` therefore takes whole vectors for `:avx512`, 16 bytes
 for `:avx2`, and for `:neon` one element at a time in Float64 and 16 bytes
-in Float32; the default keeps whole vectors. With
+in Float32. The default takes blocks of 32 bytes in Float64, faster than
+whole vectors on all three, and whole vectors in the other types. With
 these, `measure_gemm_profile` chose with AVX-512 the tile of `:avx512` with
 blocks of `W` steps for Float64, and for Float32 a tile of 3 vectors with
 blocks of 16 bytes; with `-C haswell`, blocks of 16 bytes for the real
