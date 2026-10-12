@@ -560,7 +560,8 @@ pairs with `callers` callers: for a cache level, the median over the working
 sets that exceed the previous level's share and fit in half of its own share,
 where a shared level is divided among the callers; for memory, the median
 over the working sets of at least four times the last level. A level without
-a working set in its range takes the one nearest to a quarter of its share.
+a working set in that range uses the nearest sample within the level, still
+above the previous level. A level without such a sample is unmeasured (`NaN`).
 """
 function level_values(points, levels, callers::Integer)
     result = Dict{String,Any}()
@@ -570,15 +571,16 @@ function level_values(points, levels, callers::Integer)
         inside = [p[2] for p in points if lower < p[1] <= share / 2]
         if isempty(inside)
             target = share / 4
-            inside = [argmin(p -> abs(log(p[1] / target)), points)[2]]
+            candidates = [p for p in points if lower < p[1] <= share]
+            isempty(candidates) ||
+                (inside = [argmin(p -> abs(log(p[1] / target)), candidates)[2]])
         end
-        result[level["name"]] = median(inside)
+        result[level["name"]] = isempty(inside) ? NaN : median(inside)
         lower = share
     end
     last_share = isempty(levels) ? 0.0 : levels[end]["bytes"]
     outside = [p[2] for p in points if p[1] >= 4 * last_share]
-    isempty(outside) && (outside = [points[end][2]])
-    result["memory"] = median(outside)
+    result["memory"] = isempty(outside) ? NaN : median(outside)
     return result
 end
 

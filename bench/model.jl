@@ -176,7 +176,7 @@ end
 
 """
     rounds_summary(times)
-        -> (; seconds_median, seconds_min, slowest_median, calls_per_second)
+        -> (; seconds_median, seconds_min, slowest_median, slowest_min, calls_per_second)
 
 Summarize synchronized rounds, where `times[r, w]` is the time per call of
 caller `w` in round `r`. A round ends when its slowest caller ends, so the
@@ -184,11 +184,21 @@ aggregate throughput of a round is the number of callers divided by its
 slowest time per call; `calls_per_second` is the median of the rounds'
 throughputs, and `slowest_median` the median of the slowest times (plan,
 section 1.9). The median and minimum of all times per call describe the
-latency of one call.
+latency of one call. The headline for warm synchronized rounds is
+`slowest_min`, the fastest complete round.
 """
 function rounds_summary(times::AbstractMatrix)
     callers = size(times, 2)
     slowest = [maximum(view(times, r, :)) for r in axes(times, 1)]
     return (; seconds_median=median(times), seconds_min=minimum(times),
-            slowest_median=median(slowest), calls_per_second=median(callers ./ slowest))
+            slowest_median=median(slowest), slowest_min=minimum(slowest),
+            calls_per_second=median(callers ./ slowest))
+end
+
+# Legacy rounds lack the minimum round maximum; do not substitute a caller's
+# minimum latency for a synchronized round's time.
+function row_seconds(row)
+    get(row, "policy", "") == "rounds" && return get(row, "seconds_slowest_min", NaN)
+    return headline_seconds(row["seconds_min"], get(row, "seconds_median", row["seconds_min"]),
+                            get(row, "cache", "warm"))
 end

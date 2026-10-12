@@ -120,7 +120,8 @@ case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "tra
 
 function headline(row)
     haskey(row, "error") && return "error: $(row["error"]) ✗"
-    t = row["seconds_min"]
+    t = row_seconds(row)
+    isfinite(t) || return "unresolved timing"
     f = row["roofline_fraction"]
     fraction = isfinite(f) ? "$(round(Int, 100 * f))%" : "–"
     text = if t == 0
@@ -201,7 +202,7 @@ function time_ratios(cases, other::AbstractString)
             excluded["uncertified"] = get(excluded, "uncertified", 0) + 1
             continue
         end
-        ta, tb = a["seconds_min"], b["seconds_min"]
+        ta, tb = row_seconds(a), row_seconds(b)
         if !(isfinite(ta) && isfinite(tb) && ta > 0 && tb > 0)
             excluded["unresolved"] = get(excluded, "unresolved", 0) + 1
             continue
@@ -274,7 +275,7 @@ function print_group(key, records)
                 other = "$backend p$(pass == "1" ? 2 : 1)"
                 text = headline(row)
                 if haskey(entries, other)
-                    a, b = row["seconds_min"], entries[other]["seconds_min"]
+                    a, b = row_seconds(row), row_seconds(entries[other])
                     abs(a - b) / min(a, b) > t.drift && (text *= " ≠")
                 end
                 text

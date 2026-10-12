@@ -299,7 +299,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Ge
     return ops
 end
 function restore!(::Case{GerKernel}, ops)
-    copyto!(ops.A, ops.A0)
+    restore_output!(ops.A, ops.A0)
     return ops
 end
 function restore!(::Case{<:Union{SwapKernel,RotKernel}}, ops)
@@ -331,6 +331,7 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
+with_output_copy(::Case{GerKernel}, ops) = merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
 

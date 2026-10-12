@@ -650,3 +650,31 @@ end
     end
     @test a == -a0
 end
+
+@testitem "harness: GER batches own their outputs" setup = [Harness] begin
+    using Random
+    c = Harness.Case(Harness.GerKernel(false), Float64, 7, 5)
+    ops = Harness.make_operands(c, Xoshiro(905))
+    batch = [Harness.with_output_copy(c, ops) for _ in 1:3]
+    @test all(copy -> copy.x === ops.x && copy.y === ops.y, batch)
+    @test Harness.output_bytes(c, ops) == 7 * 5 * sizeof(Float64)
+    batch[1].A[1, 1] = Inf
+    @test isfinite(ops.A[1, 1]) && isfinite(batch[2].A[1, 1])
+    Harness.restore!(c, batch[1])
+    @test batch[1].A == ops.A0
+end
+
+@testitem "harness: round headlines and unsampled cache levels" setup = [Harness] begin
+    times = [1.0 9.0; 4.0 5.0]
+    s = Harness.rounds_summary(times)
+    @test s.seconds_min == 1.0 && s.slowest_min == 5.0
+    @test Harness.row_seconds(Dict("policy" => "rounds", "seconds_min" => 1.0,
+                                   "seconds_slowest_min" => 5.0)) == 5.0
+    @test isnan(Harness.row_seconds(Dict("policy" => "rounds", "seconds_min" => 1.0)))
+    levels = [Dict("name" => "L2", "bytes" => 1024, "shared_by" => 1),
+              Dict("name" => "L3", "bytes" => 1536, "shared_by" => 1)]
+    v = Harness.level_values([[256.0, 100.0], [1200.0, 30.0]], levels, 1)
+    @test v["L3"] == 30.0 && isnan(v["memory"])
+    v = Harness.level_values([[256.0, 100.0]], levels, 1)
+    @test isnan(v["L3"])
+end

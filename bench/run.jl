@@ -88,6 +88,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
             "batch" => many.batch, "ring_copies" => 0, "cache" => "warm",
             "seconds_median_one_caller" => single.seconds_median,
             "seconds_slowest_median" => many.slowest_median,
+            "seconds_slowest_min" => many.slowest_min,
             "per_caller_relative" => single.seconds_median / many.slowest_median,
             "aggregate_calls_per_second" => many.calls_per_second))
         row["allocated"] = single.allocated || many.allocated
@@ -109,7 +110,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,
                   footprint=timed_footprint, realtype=string(real(T)), kind=k.kind,
                   callers)
-    t = headline_seconds(row["seconds_min"], row["seconds_median"], row["cache"])
+    t = row_seconds(row)
     class = performance_class(rf.t_roof, rf.intensity, rf.ridge, m.t_min)
     # A time of zero is below the timer's resolution, as a single evaluation of
     # a tiny case can be; its rates are then undefined and recorded as NaN.
