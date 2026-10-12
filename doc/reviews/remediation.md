@@ -151,7 +151,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-12](2026-10-12_tests_1.md) | syrk!/herk! bits sweep stops below 3x the unroll width of a listed tile and never runs the default Float64 packed 'N' driver | Rank-k sweeps derive their size bounds from each listed tile, cross two reduction blocks and explicitly exercise the default Packed driver for every type and flag; 39,576 checks pass on M1 with bounds checks enabled |
 | [TEST1-13](2026-10-12_tests_1.md) | The realigned dot path is tested only with each type's default W and U | Open |
 | [TEST1-14](2026-10-12_tests_1.md) | Matrix layout variants omit negative and zero column strides, which take the UnitStride pointer paths | Open |
-| [TEST1-15](2026-10-12_tests_1.md) | The iamax search-loop item runs Float64 with U = 4, not the shipped default U = 3 | Open |
+| [TEST1-15](2026-10-12_tests_1.md) | The iamax search-loop item runs Float64 with U = 4, not the shipped default U = 3 | The search-loop sweep includes the actual default parameters and retains the explicit alternatives; 37,252 checks pass on M1 with bounds checks enabled |
 | [TEST1-16](2026-10-12_tests_1.md) | Harness timing, calibration sweeps, drift and the run loop have no unit tests; the weekly smoke run skips gemm, syrk and calibrate.jl | Open |
 | [TEST1-17](2026-10-12_tests_1.md) | AllocCheck coverage: two element types only, on a false justification; no geru!, profile algorithms or reversed views | Open |
 | [TEST1-18](2026-10-12_tests_1.md) | 'Output not written' tests cannot fail for a kernel that rescales by one | Open |

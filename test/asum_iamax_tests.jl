@@ -203,7 +203,8 @@ end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W0 = IB.default_width(T)
-        for (W, U) in ((W0, T <: Complex ? 2 : 4), (4, 2), (2, 3), (8, 1))
+        Wd, Ud = typeof(IB.default_algorithm(IB.iamax, zeros(T, 1))).parameters
+        for (W, U) in unique(((Wd, Ud), (W0, T <: Complex ? 2 : 4), (4, 2), (2, 3), (8, 1)))
             for n in 1:(3U * W + W + 3)
                 xs = [randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n),
                       fill(T(-0.0), n), fill(T(-3), n)]
