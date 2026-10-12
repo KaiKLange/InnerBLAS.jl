@@ -46,11 +46,15 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # products.
     if kernel == "gemm_tile"
         tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
-        return (IB.gemm_tile!, tile_types(tile, T, IB.RowPanel{T}))
+        return (IB.gemm_tile!, tile_types(tile, T, IB.RowPanel{T,1}))
     end
     f = getfield(IB, Symbol(kernel))
     alg(args...) = typeof(IB.default_algorithm(f, args...))
     params(A) = (Val{A.parameters[1]}, Val{A.parameters[2]})
+    function tile_params(A)
+        length(A.parameters) == 5 || error("expected W, R, NR, KU and KB for Unpacked")
+        return Tuple(A.parameters)
+    end
     x = zeros(T, 1)
     flag = T <: Complex ? IB.ConjTrans : IB.Trans
     kernel in ("dot", "dotc") &&
@@ -83,25 +87,25 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     if kernel == "gemm!"
         A = zeros(T, 1, 1)
         # The default BySize algorithm: its unpacked tile.
-        W, R, NR, KU = alg(A, A, A).parameters[1].parameters
+        W, R, NR, KU, KB = tile_params(alg(A, A, A).parameters[1])
         return (IB.gemm_tile!, tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.ColumnPanel{T}))
     end
     # syrk! and herk! with op(A) = A: the register tile of gemm!'s default,
     # with the second factor read from the rows of A, conjugated for herk!.
     if kernel in ("syrk!", "herk!")
         A = zeros(T, 1, 1)
-        W, R, NR, KU = alg(A, A).parameters[1].parameters
+        W, R, NR, KU, KB = tile_params(alg(A, A).parameters[1])
         fb = kernel == "herk!" ? IB.ConjTrans() : IB.Trans()
         form = typeof(IB.tile_product(T, IB.NoTrans(), fb, Val(false)))
         return (IB.gemm_tile!,
-                tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T}, form))
+                tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T,1}, form))
     end
     # trsm! on the left with op(A) = A lower triangular: the tile of the left
     # side of the default, which subtracts the solved rows and then solves its
     # own.
     if kernel == "trsm!"
         A = zeros(T, 1, 1)
-        W, R, NR, KU = alg(A, A).parameters[1].parameters[1].parameters
+        W, R, NR, KU, KB = tile_params(alg(A, A).parameters[1].parameters[1])
         S = T <: Real ? T : IB.ScalarParts{real(T)}
         P = IB.ColumnPanel{T}
         return (IB.trsm_tile_left!,
@@ -170,12 +174,12 @@ const PATTERNS = (
     vector_fma=r"\bfml[as](\.\d+[sdh])?\s+v\d+|\bvf(n)?m(add|sub)\w*p[sdh]\b",
     scalar_fp=Regex(raw"\bf(add|sub|mul|div|madd|msub|nmadd|nmsub|sqrt)\s+[sdh]\d|" *
                     raw"\bv?(add|sub|mul|div|sqrt)s[sd]\b|\bvf(n)?m(add|sub)\w*s[sd]\b"),
-    vector_load=Regex(raw"\bld[rp]\s+q\d|\bld[1-4](\.\w+)?\s+(\{|v\d)|" *
-                      raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])\s+-?\w*\(|" *
+    vector_load=Regex(raw"\b(ld[rp]|ldur)\s+q\d|\bld[1-4]r?(\.\w+)?\s+(\{|v\d)|" *
+                      raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh]|ddup)\s+-?\w*\(|" *
                       raw"\bvbroadcasts[sd]\s+-?\w*\(|" *
                       raw"\bv[a-z0-9]*p[sdh]\s+-?\w*" *
                       raw"\(%r[a-z0-9]+(,%r[a-z0-9]+(,[1248])?)?\),"),
-    vector_store=Regex(raw"\bst[rp]\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|" *
+    vector_store=Regex(raw"\b(st[rp]|stur)\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|" *
                        raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])" *
                        raw"\s+%[xyz]mm\d+,\s*-?\w*\("),
     stream_store=r"\bstnp\s+q\d|\bvmovnt(dq|p[sd])\s+%[xyz]mm\d+,\s*-?\w*\(",
