@@ -3,8 +3,8 @@
 # The 'N' form: blocks of U vectors of W rows, then blocks of U ÷ 2, U ÷ 4,
 # ..., 1 vectors, then vectors of halving width, each a pass over all
 # columns. For unit stride, rows left that these would take in more than one
-# pass, other than whole vectors, take one pass instead: the whole vectors
-# and a masked vector for the rows after them (`gemv_n_rest_call!`).
+# pass take one pass instead: the whole vectors and, if needed, a masked
+# vector for the rows after them (`gemv_n_rest_call!`).
 @inline function gemv_n!(::Val{W}, ::Val{U}, lay::Layout, α::Number, A, x, β::Number, y,
                          m::Int, n::Int) where {W,U}
     i = 1
@@ -13,7 +13,7 @@
         i += U * W
     end
     rows = m - i + 1
-    if lay isa UnitStride && rows % W != 0 && (rows > W || !ispow2(rows))
+    if lay isa UnitStride && rows > 0 && !ispow2(rows)
         gemv_n_rest_call!(Val(W), Val(U - 1), α, A, x, β, y, i, m, n)
     else
         i = gemv_n_vectors!(Val(W), Val(U ÷ 2), lay, α, A, x, β, y, i, m, n)
@@ -22,8 +22,8 @@
     return nothing
 end
 
-# Process a partial row block in one pass over columns, with whole vectors
-# and one masked tail. Keep this call out of line to isolate its register
+# Process remaining rows in one pass over columns, with whole vectors
+# and an optional masked tail. Keep this call out of line to isolate its register
 # allocation. A narrower vector that covers the rows in one pass avoids
 # this call's setup.
 @noinline function gemv_n_rest_call!(::Val{W}, ::Val{R}, α::Number, A, x, β::Number, y,
@@ -32,11 +32,15 @@ end
     gemv_n_rest!(Val(W), Val(R), α, A, x, β, y, i, n, vectors, tail)
     return nothing
 end
-# `vectors` whole vectors, at most R, and a masked one of `tail` rows.
+# `vectors` whole vectors, at most R, and an optional tail of fewer than W rows.
 @inline function gemv_n_rest!(::Val{W}, ::Val{R}, α::Number, A, x, β::Number, y, i::Int,
                               n::Int, vectors::Int, tail::Int) where {W,R}
     if vectors == R
-        gemv_n_partial!(Val(W), Val(R), α, A, x, β, y, i, n, tail)
+        if iszero(tail)
+            gemv_n_block!(Val(W), Val(R), UnitStride(), α, A, x, β, y, i, n)
+        else
+            gemv_n_partial!(Val(W), Val(R), α, A, x, β, y, i, n, tail)
+        end
     else
         gemv_n_rest!(Val(W), Val(R - 1), α, A, x, β, y, i, n, vectors, tail)
     end

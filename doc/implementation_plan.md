@@ -743,7 +743,12 @@ an explicit acknowledgement that the default arithmetic changes.
 ### 3.5 Level 2 kernels
 
 GEMV without transpose accumulates each output in reference order. Small and
-medium matrices use register blocks of rows. The column-streaming path visits
+medium matrices use register blocks of rows. A unit-stride remainder whose
+row count is not a power of two uses one pass over the columns, including
+remainders of three whole vectors; only a partial final vector needs a mask.
+The [M1 remainder comparison](measurements/gemv_whole_remainders_apple-m1_20261012/README.md)
+records the shape-dependent gain and small regressions.
+The column-streaming path visits
 groups of columns over output accumulators when the matrix reaches
 `GEMV_COLUMNS_BYTES = 1 MiB` and `GEMV_COLUMNS_MIN = 32` columns. With beta zero,
 `y` supplies the accumulators; otherwise that path needs caller workspace.

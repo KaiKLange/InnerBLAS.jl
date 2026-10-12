@@ -52,6 +52,7 @@ competing for the same machine.
 | GER column groups | [Xeon group sweep](ger_groups_skylake-avx512_20261003/REPORT.md) | Group size trades input reuse against register pressure; evidence is target-specific |
 | TRSV and TRMV tiles | [Xeon tile sweep](trsv_trmv_skylake-avx512_20261006/README.md) | Default tile evidence; broader shapes and M1 validation remain useful |
 | Complex dot parameters | [M1](zdot_tuning_m1_20261001/REPORT.md), [x86](zdot_tuning_skylake-avx512_20261001/REPORT.md) | Reduction parameter changes also change arithmetic association |
+| GEMV whole-vector remainders | [M1 one-pass comparison](gemv_whole_remainders_apple-m1_20261012/README.md) | Shape-dependent gains up to 35%, with small measured regressions; x86 and image-size checks remain open |
 | Stride-two dot reads | [M1 paired load patterns](dot_stride_two_apple-m1_20261012/README.md) | Exact-element loads preserve disjoint interleaved storage; Float32 has a measured cost, while Float64 is roughly unchanged |
 | Load calibration | [M1 accumulator comparison](load_calibration_apple-m1_20261012/README.md) | Integer accumulation helps at 16 bytes; neither loop establishes peak load throughput |
 

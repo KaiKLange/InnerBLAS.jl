@@ -94,7 +94,7 @@ performance claim.
 | [L2-1](2026-10-12_level2.md) | A strided x or y makes gemv! read a contiguous A one element at a time (about 5x slower) | Open |
 | [L2-2](2026-10-12_level2.md) | Generic paths allocate when a matrix operand is a SubArray with a vector row index | Implemented; relevant local checks passed |
 | [L2-3](2026-10-12_level2.md) | trsv!/trsm! with an output narrower than T round each solved unknown before later unknowns use it; the docstrings do not say so | Prose corrected; documentation checks passed |
-| [L2-4](2026-10-12_level2.md) | 'N': three whole vectors after the U-blocks take two passes (m = 24 slower than m = 32), and the comments say one | Open |
+| [L2-4](2026-10-12_level2.md) | 'N': three whole vectors after the U-blocks take two passes (m = 24 slower than m = 32), and the comments say one | Implemented; whole-vector remainders use one pass with unchanged arithmetic. 448,947 focused checks, package-image reuse and 69,152 protected-memory checks pass. [M1 measurements](../measurements/gemv_whole_remainders_apple-m1_20261012/README.md) show shape-dependent gains and small regressions; x86 performance and image-size cost remain unmeasured |
 | [L2-5](2026-10-12_level2.md) | default_algorithm(geru!/gerc!, ...) returns Reference although both kernels run Vectorized by default | Implemented; relevant local checks passed |
 | [L2-6](2026-10-12_level2.md) | trsv! 'T'/'C' transposed W x W block and the complex U = 2 defaults exceed the 384-byte register budget; ComplexF32 spills even with AVX-512 code | Open |
 | [L2-7](2026-10-12_level2.md) | The gemv! 'T'/'C' bits contract names `dot`, which is dotc; for complex 'T' the element is `dotu` | Prose corrected; documentation checks passed |
