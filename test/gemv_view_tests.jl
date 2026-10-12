@@ -50,3 +50,38 @@
         end
     end
 end
+
+@testitem "gemv!: all layouts through three explicit groups" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
+        rng = Xoshiro(163)
+        W, U = typeof(alg).parameters
+        shapes = unique(vcat([(m, 5) for m in 0:(3U * W + 1)],
+                             [(5, n) for n in 0:(3U * W + 1)]))
+        alpha = T <: Complex ? T(0.5 + 0.25im) : T(0.75)
+        for (m, n) in shapes, trans in ('N', 'T', 'C'), beta in (zero(real(T)), real(T)(-0.5))
+            A = randn(rng, T, m, n)
+            rows, cols = trans == 'N' ? (m, n) : (n, m)
+            x = randn(rng, T, cols)
+            initial = iszero(beta) ? nan_filled(T, rows) : randn(rng, T, rows)
+            expected = IB.gemv!(trans, alpha, A, x, beta, copy(initial), alg)
+            matrices = matrix_variants(A)
+            # Reverse storage and indexing together to retain the same values.
+            push!(matrices, "reversed columns" => view(reverse(A; dims=2), :, n:-1:1))
+            push!(matrices, "reversed rows" => view(reverse(A; dims=1), m:-1:1, :))
+            for (_, Av) in matrices, (i, (_, xv)) in enumerate(vector_variants(x))
+                yv = vector_variants(initial)[end + 1 - i][2]
+                @test bits_equal(IB.gemv!(trans, alpha, Av, xv, beta, yv, alg), expected)
+            end
+        end
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), zeros(T, 0), zeros(T, 0))
+        W = typeof(default).parameters[1]
+        for alg in unique((default, IB.Vectorized{W,3}()))
+            Base.invokelatest(check_algorithm, T, alg)
+        end
+    end
+end

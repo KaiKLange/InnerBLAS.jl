@@ -630,6 +630,11 @@ blocks. Candidate selection is deterministic and does not run timings.
 Separate `Tuned()` wrapper checks cover all four BLAS types and valid level-3
 flags, with and without workspace.
 
+Level-2 layout sweeps cover full groups and their remainders with explicit
+vector widths and accumulator counts. They compare strided, offset, reversed
+and generic layouts with dense calls of the same algorithm, including all
+BLAS types and transpose flags.
+
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For
 development, the PrecompileTools preference `precompile_workload = false`
