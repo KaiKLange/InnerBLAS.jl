@@ -1,6 +1,11 @@
 using InnerBLAS
 using LinearAlgebra: BLAS
 using ReTestItems
+using InteractiveUtils: versioninfo
+
+# Native-code checks depend on the compiler and target, even when they pass.
+versioninfo()
+println("CPU name: ", Sys.CPU_NAME)
 include("support/fp_environment.jl")
 using .FPEnvironment: assert_fp_environment
 
