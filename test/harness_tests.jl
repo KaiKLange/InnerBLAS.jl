@@ -64,7 +64,7 @@ end
     @test_throws ErrorException Harness.parse_args(["a", "--seconds"], ["suite"], d)
     path = Harness.record_path("level1", "openblas", 4, "0123456789abcdef"; dir="/tmp/r",
                                cpu="cpu", date=Harness.Date(2026, 9, 26))
-    @test path == "/tmp/r/level1_cpu_20260926_openblas_c4_01234567.toml"
+    @test path == joinpath("/tmp/r", "level1_cpu_20260926_openblas_c4_01234567.toml")
     @test Harness.parse_size("48K") == 48 * 1024 && Harness.parse_size("30M") == 30 * 2^20
     @test Harness.cpu_list_length("0-3,8-11") == 8 && Harness.cpu_list_length("5") == 1
     # SMT siblings share a core: CPUs 0 and 8 are one core, 1 and 9 another.

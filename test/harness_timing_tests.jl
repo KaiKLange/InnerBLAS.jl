@@ -5,6 +5,11 @@ end
 @testitem "harness: timing policies and summaries" setup = [TimingHarness] begin
     using Random
     const H = TimingHarness
+    if H.HARNESS_SOURCE_STATE === nothing
+        @test_throws ErrorException H.measurement_source_state()
+    else
+        @test H.measurement_source_state() === H.HARNESS_SOURCE_STATE
+    end
     samples = [(; time=4.0, evals=5.0, allocs=0.0, bytes=0.0),
                (; time=8.0, evals=5.0, allocs=0.0, bytes=16.0)]
     summary = H.summarize((; samples), "batch", 2)

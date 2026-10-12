@@ -149,7 +149,7 @@ end
 function main(args)
     check_measurement_settings()
     opts = parse_args(args, ["suite", "backend", "callers"], DEFAULTS)
-    source_at_start = HARNESS_SOURCE_STATE
+    source_at_start = measurement_source_state()
     suite = opts["suite"]
     callers = parse(Int, opts["callers"])
     callers >= 1 || error("callers must be at least 1")

@@ -167,7 +167,7 @@ performance claim.
 | [TEST1-28](2026-10-12_tests_1.md) | SIMD layer: no static check against reassociating reductions or for @nounroll metadata | Open |
 | [TEST1-29](2026-10-12_tests_1.md) | trsm!/trsv! library comparisons reuse the product library depth | Fixed; separate library solve depths are stated as a conditional model and BLAS residuals are checked directly; 5,232 solve/product accuracy assertions pass |
 | [TEST1-30](2026-10-12_tests_1.md) | No time limit for CI jobs or test items | Implemented; relevant local checks passed |
-| [TEST1-31](2026-10-12_tests_1.md) | Tests assume POSIX and a git executable | Open |
+| [TEST1-31](2026-10-12_tests_1.md) | Tests assume POSIX and a git executable | Fixed; portable paths and hook fixtures, Windows filename/symlink guards, and explicit missing-Git skips. Harness helpers load without Git while measurement startup still requires captured source identity. 73 normal checks and 24 missing-Git checks pass with one intended skip; Windows execution remains unverified |
 | [TEST1-32](2026-10-12_tests_1.md) | Host-native codegen assertions depend on the runner CPU and Julia release, and passing logs do not record the CPU | Open |
 | [TEST1-33](2026-10-12_tests_1.md) | TestUtils.fma_dot_written uses Base.fma, which double-rounds for Float16 | Scalar fusion uses the package arithmetic; 27,267 Float16 reference checks and affected arithmetic-order tests pass |
 | [TEST1-34](2026-10-12_tests_1.md) | gamma_bound rounds to nearest, so the tolerance is not a strict upper bound | Gamma rounds upward with explicit depth and precision limits; exact-rational comparisons pass |

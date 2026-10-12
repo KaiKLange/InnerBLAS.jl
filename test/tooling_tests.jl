@@ -1,61 +1,70 @@
 @testitem "measurement source fingerprints" begin
     include(joinpath(@__DIR__, "..", "bench", "common.jl"))
-    mktempdir() do root
-        git(args...) = run(pipeline(`git -C $root $args`; stdout=devnull))
-        git("init", "-q")
-        write(joinpath(root, "tracked.bin"), UInt8[0, 1, 2])
-        write(joinpath(root, ".gitignore"), "ignored.jl\n")
-        git("add", ".")
-        git("-c", "user.name=InnerBLAS tests", "-c", "user.email=tests@example.invalid",
-            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
-            "commit", "-qm", "Test fixture")
-        clean = git_state(root)
-        @test !clean.dirty && isempty(clean.diff_hash)
+    if Sys.which("git") === nothing
+        @test_skip false # Fingerprint fixtures require the optional git executable.
+    else
+        mktempdir() do root
+            git(args...) = run(pipeline(`git -C $root $args`; stdout=devnull))
+            git("init", "-q")
+            write(joinpath(root, "tracked.bin"), UInt8[0, 1, 2])
+            write(joinpath(root, ".gitignore"), "ignored.jl\n")
+            git("add", ".")
+            hooks = mkpath(joinpath(root, ".git", "disabled-hooks"))
+            git("-c", "user.name=InnerBLAS tests", "-c", "user.email=tests@example.invalid",
+                "-c", "commit.gpgsign=false", "-c", "core.hooksPath=$hooks",
+                "commit", "-qm", "Test fixture")
+            clean = git_state(root)
+            @test !clean.dirty && isempty(clean.diff_hash)
 
-        path = joinpath(root, "new kernel\n.jl")
-        write(path, "kernel() = 1\n")
-        first = git_state(root)
-        @test first.dirty && !isempty(first.diff_hash)
-        @test first.commit == clean.commit
-        @test git_state(root) == first
-        write(path, "kernel() = 2\n")
-        second = git_state(root)
-        @test second.diff_hash != first.diff_hash
-        renamed = joinpath(root, "renamed.jl")
-        mv(path, renamed)
-        @test git_state(root).diff_hash != second.diff_hash
-        rm(renamed)
-        @test git_state(root) == clean
+            path = joinpath(root, Sys.iswindows() ? "new kernel.jl" : "new kernel\n.jl")
+            write(path, "kernel() = 1\n")
+            first = git_state(root)
+            @test first.dirty && !isempty(first.diff_hash)
+            @test first.commit == clean.commit
+            @test git_state(root) == first
+            write(path, "kernel() = 2\n")
+            second = git_state(root)
+            @test second.diff_hash != first.diff_hash
+            renamed = joinpath(root, "renamed.jl")
+            mv(path, renamed)
+            @test git_state(root).diff_hash != second.diff_hash
+            rm(renamed)
+            @test git_state(root) == clean
 
-        link = joinpath(root, "link.jl")
-        symlink("tracked.bin", link)
-        linked = git_state(root)
-        rm(link)
-        symlink("missing.jl", link)
-        dangling = git_state(root)
-        @test dangling.diff_hash != linked.diff_hash
-        rm(link)
-        write(link, "missing.jl")
-        @test git_state(root).diff_hash != dangling.diff_hash
-        rm(link)
-        @test git_state(root) == clean
+            if Sys.iswindows()
+                @test_skip false # Symlink creation can require Windows privileges.
+            else
+                link = joinpath(root, "link.jl")
+                symlink("tracked.bin", link)
+                linked = git_state(root)
+                rm(link)
+                symlink("missing.jl", link)
+                dangling = git_state(root)
+                @test dangling.diff_hash != linked.diff_hash
+                rm(link)
+                write(link, "missing.jl")
+                @test git_state(root).diff_hash != dangling.diff_hash
+                rm(link)
+                @test git_state(root) == clean
+            end
 
-        write(joinpath(root, "ignored.jl"), "ignored() = 1\n")
-        @test git_state(root) == clean
-        # Generated records do not change the fingerprint; a source file next
-        # to them in another directory does.
-        mkpath(joinpath(root, "doc", "measurements"))
-        write(joinpath(root, "doc", "measurements", "level1_x.toml"), "suite = 1\n")
-        @test git_state(root) == clean
-        write(joinpath(root, "doc", "notes.md"), "notes\n")
-        @test git_state(root).dirty
-        rm(joinpath(root, "doc", "notes.md"))
-        @test git_state(root; exclude=()).dirty
-        write(joinpath(root, "tracked.bin"), UInt8[0, 3, 4])
-        binary = git_state(root)
-        @test binary.dirty && !isempty(binary.diff_hash)
-        write(joinpath(root, "tracked.bin"), UInt8[0, 5, 6])
-        @test git_state(root).diff_hash != binary.diff_hash
+            write(joinpath(root, "ignored.jl"), "ignored() = 1\n")
+            @test git_state(root) == clean
+            # Generated records do not change the fingerprint; a source file next
+            # to them in another directory does.
+            mkpath(joinpath(root, "doc", "measurements"))
+            write(joinpath(root, "doc", "measurements", "level1_x.toml"), "suite = 1\n")
+            @test git_state(root) == clean
+            write(joinpath(root, "doc", "notes.md"), "notes\n")
+            @test git_state(root).dirty
+            rm(joinpath(root, "doc", "notes.md"))
+            @test git_state(root; exclude=()).dirty
+            write(joinpath(root, "tracked.bin"), UInt8[0, 3, 4])
+            binary = git_state(root)
+            @test binary.dirty && !isempty(binary.diff_hash)
+            write(joinpath(root, "tracked.bin"), UInt8[0, 5, 6])
+            @test git_state(root).diff_hash != binary.diff_hash
+        end
     end
 end
 
