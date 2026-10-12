@@ -1,7 +1,6 @@
-# Tests of the parts of the benchmark harness that need only the standard
-# library and InnerBLAS: argument parsing, record names, the performance model,
-# the cases, the backends and the accuracy check. The timing and the
-# calibration need the benchmark environment and run in the CI smoke run.
+# Harness checks use the standard library and InnerBLAS. They cover parsing,
+# records, case ownership, performance models, accuracy checks and small
+# calibration sweeps. End-to-end timing runs use the benchmark environment.
 
 @testsetup module Harness
 const BENCH = joinpath(@__DIR__, "..", "bench")
@@ -787,5 +786,33 @@ end
         r = H.check(b, c, ops, result)
         @test r.passed
         @test r.terms == terms
+    end
+end
+
+@testitem "harness: small bandwidth sweeps and buffer limits" setup = [Harness] begin
+    const H = Harness
+    sizes = [4096, 8192]
+    for callers in unique((1, min(2, Threads.nthreads())))
+        buffers = H.CalibrationBuffers(callers, maximum(sizes))
+        @test length(buffers.storage) == callers
+        @test all(i == j || buffers.storage[i] !== buffers.storage[j]
+                  for i in 1:callers, j in 1:callers)
+        sweep = H.bandwidth_sweep(sizes, callers; min_seconds=1e-4, buffers)
+        @test Set(keys(sweep)) == Set(H.STREAM_KINDS)
+        for points in values(sweep)
+            @test first.(points) == sizes
+            @test all(p -> isfinite(p[2]) && p[2] > 0, points)
+        end
+        @test_throws ArgumentError H.bandwidth_sweep([16384], callers; buffers)
+        @test_throws ArgumentError H.bandwidth_sweep(sizes, callers + 1; buffers)
+    end
+    storage = ones(1024)
+    GC.@preserve storage begin
+        for kind in H.STREAM_KINDS
+            run, moved = H.stream_pass(kind, H.stream_buffers(kind, storage), 4096)
+            @test moved >= 65536
+            @test isfinite(H.seconds_per_pass(run; min_seconds=1e-4))
+        end
+        @test_throws ArgumentError H.stream_pass("unknown", H.stream_buffers("sum", storage), 4096)
     end
 end
