@@ -101,13 +101,20 @@ end
                 @test bits_equal(y[3], complex(fma(αr, xr, fma(-αi, xi, yr)),
                                                fma(αr, xi, fma(αi, xr, yi))))
             end
-            # Every layout, paired so that the two arrays differ in layout and
-            # the common layout is not that of either one alone.
-            for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y0)))
-                IB.axpy!(α, xv, yv)
-                @test bits_equal(collect(yv), y)
+            # Each output owns its storage; compare every pair of layouts
+            # with a dense call of the same explicit algorithm.
+            for alg in (IB.Reference(), IB.default_algorithm(IB.axpy!, x, y0)),
+                (_, xv) in vector_variants(x), (_, yv) in vector_variants(y0)
+                expected = IB.axpy!(α, x, copy(y0), alg)
+                IB.axpy!(α, xv, yv, alg)
+                @test bits_equal(collect(yv), expected)
             end
         end
+    end
+    x, y0 = randn(rng, Float32, 11), randn(rng, ComplexF64, 11)
+    expected = IB.axpy!(0.75, x, copy(y0), IB.Reference())
+    for (_, xv) in vector_variants(x), (_, yv) in vector_variants(y0)
+        @test bits_equal(IB.axpy!(0.75, xv, yv, IB.Reference()), expected)
     end
     # Mixed element types: real data added to complex data.
     y = [1.0 + 2.0im, -1.0 + 0.5im]

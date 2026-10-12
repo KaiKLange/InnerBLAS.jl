@@ -154,10 +154,10 @@ end
         end
         @test bits_equal(IB.dot(x, y), IB.dotc(x, y))
         T <: Real && @test bits_equal(IB.dotu(x, y), IB.dotc(x, y))
-        # Every layout gives the same bits, as does a repeated call.
-        for ((_, xv), (_, yv)) in zip(vector_variants(x), reverse(vector_variants(y)))
-            @test bits_equal(IB.dotc(xv, yv), IB.dotc(x, y))
-            @test bits_equal(IB.dotu(xv, yv), IB.dotu(x, y))
+        # Every pair of layouts preserves the bits of its explicit algorithm.
+        for f in (IB.dotc, IB.dotu), alg in (IB.Reference(), IB.default_algorithm(f, x, y)),
+            (_, xv) in vector_variants(x), (_, yv) in vector_variants(y)
+            @test bits_equal(f(xv, yv, alg), f(x, y, alg))
         end
         @test bits_equal(IB.dotc(x, y), IB.dotc(x, y))
     end
@@ -165,6 +165,10 @@ end
     # treated as complex, so Inf in the other factor does not produce NaN.
     x = randn(rng, Float32, 5)
     y = randn(rng, ComplexF64, 5)
+    for f in (IB.dotc, IB.dotu), (_, xv) in vector_variants(x), (_, yv) in vector_variants(y)
+        @test bits_equal(f(xv, yv, IB.Reference()), f(x, y, IB.Reference()))
+        @test bits_equal(f(xv, yv), f(x, y, IB.Reference()))
+    end
     @test IB.dotc(x, y) isa ComplexF64
     @test IB.dotc(x, y) ≈ sum(Float64.(x) .* y)
     @test IB.dotc([2.0], [complex(Inf, 0.0)]) === complex(Inf, 0.0)

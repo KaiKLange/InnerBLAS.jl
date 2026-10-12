@@ -155,7 +155,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-16](2026-10-12_tests_1.md) | Harness timing, calibration sweeps, drift and the run loop have no unit tests; the weekly smoke run skips gemm, syrk and calibrate.jl | Open |
 | [TEST1-17](2026-10-12_tests_1.md) | AllocCheck coverage: two element types only, on a false justification; no geru!, profile algorithms or reversed views | Open |
 | [TEST1-18](2026-10-12_tests_1.md) | 'Output not written' tests cannot fail for a kernel that rescales by one | Open |
-| [TEST1-19](2026-10-12_tests_1.md) | Reference dot, dotu and axpy! never run on strided, offset, reversed or generic layouts | Open |
+| [TEST1-19](2026-10-12_tests_1.md) | Reference dot, dotu and axpy! never run on strided, offset, reversed or generic layouts | Reference and default dot/axpy tests cover every vector-layout pair and mixed element types; 908 checks pass on M1 with bounds checks enabled |
 | [TEST1-20](2026-10-12_tests_1.md) | ger! and gemv! bit tests never run non-default Vectorized parameters at full size ranges | Open |
 | [TEST1-21](2026-10-12_tests_1.md) | Tile-level gemm tests cover only part of the tile parameter space | Open |
 | [TEST1-22](2026-10-12_tests_1.md) | Precompile reuse test uses only unit scalars and omits syrk!, herk!, geru! and the realigned dot; geru! is not in the workload | Open |
