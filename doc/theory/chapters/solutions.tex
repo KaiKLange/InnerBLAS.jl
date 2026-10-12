@@ -156,8 +156,10 @@ summation tree.
 elements of $x$, and reads and writes $m$ elements of $y$ for every column:
 $mn+n+2mn$ elements in total. Its ratio to the useful traffic is
 $(3mn+n)/(mn+n+2m)$, which approaches 3 for large $m$ and $n$. The
-register-blocked form reads $y$ only for the final store, so its traffic is
-$mn+n+2m$ elements. If $y$ fits in L1, the extra direct-form traffic may stay
+register-blocked form reads and writes each output once, but reads $x$ for
+every row block of at most $m_b$ rows. Its traffic is
+$mn+n\lceil m/m_b\rceil+2m$ elements. Repeated reads of $x$ are cheap while
+it remains in cache. If $y$ fits in L1, the extra direct-form traffic may stay
 there, but it still requires load and store instructions.
 
 \sol{ex:substitution-orders} Row form: for $i$, $t\leftarrow b_i$; for $j<i$,

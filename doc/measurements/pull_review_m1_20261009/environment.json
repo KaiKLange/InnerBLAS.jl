@@ -3,7 +3,7 @@
   "memory": "8589934592",
   "swap": "vm.swapusage: total = 17408.00M  used = 16647.06M  free = 760.94M  (encrypted)",
   "power": "Battery Power:\n Sleep On Power Button 1\n lowpowermode         1\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         2\n womp                 0\n networkoversleep     0\n sleep                1\n lessbright           1\n tcpkeepalive         1\n disksleep            10\nAC Power:\n Sleep On Power Button 1\n lowpowermode         0\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         0\n womp                 1\n networkoversleep     0\n sleep                1\n tcpkeepalive         1\n disksleep            10",
-  "battery": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=7471203)\t52%; discharging; 3:50 remaining present: true",
+  "battery": "battery power",
   "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t14.4.1\nBuildVersion:\t\t23E224",
   "started": "2026-10-09T22:08:56.960719+00:00",
   "before": "fbe67a831054a2cb14a86bf1474f8f239dea8cd1",

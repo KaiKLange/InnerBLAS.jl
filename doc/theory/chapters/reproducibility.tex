@@ -50,7 +50,8 @@ the caller.
     generated code rather than assuming that a library reduction fixes its
     association.
   \item \emph{Subnormal handling.} Some processors can be set to flush subnormal
-    results to zero, which changes results for tiny data. The setting is
+    results to zero or treat subnormal inputs as zero, which changes results
+    for tiny data. The setting is
     global state of the thread (in Julia, \code{set\_zero\_subnormals}).
 \end{itemize}
 

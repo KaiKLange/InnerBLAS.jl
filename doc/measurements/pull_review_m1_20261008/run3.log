@@ -6,7 +6,7 @@ $TMPDIR/ibrev/newpkg/src/InnerBLAS.jl
 real 154.77
 user 185.14
 sys 15.81
--rwxr-xr-x  1 user  wheel  124573408 Oct  8 22:21 $TMPDIR/ibrev/depot_fbe67a8/compiled/v1.12/InnerBLAS/fNaLr_GG6eF.dylib
+-rwxr-xr-x  1 <user>  wheel  124573408 Oct  8 22:21 $TMPDIR/ibrev/depot_fbe67a8/compiled/v1.12/InnerBLAS/fNaLr_GG6eF.dylib
 == build $TMPDIR/ibrev/oldpkg 22:21:13 total = 19456.00M  used = 18029.00M  free = 1427.00M  (encrypted)
 Precompiling packages...
   99415.6 ms  ✓ InnerBLAS
@@ -15,7 +15,7 @@ $TMPDIR/ibrev/oldpkg/src/InnerBLAS.jl
 real 102.36
 user 124.33
 sys 8.47
--rwxr-xr-x  1 user  wheel  89055120 Oct  8 22:22 $TMPDIR/ibrev/depot_eff4a3d/compiled/v1.12/InnerBLAS/fNaLr_rsHFJ.dylib
+-rwxr-xr-x  1 <user>  wheel  89055120 Oct  8 22:22 $TMPDIR/ibrev/depot_eff4a3d/compiled/v1.12/InnerBLAS/fNaLr_rsHFJ.dylib
 == load 22:22:55 total = 18432.00M  used = 17566.44M  free = 865.56M  (encrypted)
 load_seconds,eff4a3d,0.216344875
 load_seconds,fbe67a8,0.331442

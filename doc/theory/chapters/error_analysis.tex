@@ -220,8 +220,8 @@ terms that pass through it.
   \end{enumerate}
   Every term enters the computation once and reaches the result. The
   \emph{rounding depth} $d_i$ of $t_i$ is the number of roundings on the path
-  from the operation that creates it to the result, including that
-  operation. The rounding depth of the computation is $D = \max_i d_i$.
+  from its input factors to the result, including every rounded operation
+  used to form the term and every rounded operation through which it passes. The rounding depth of the computation is $D = \max_i d_i$.
 \end{definition}
 
 \begin{theorem}

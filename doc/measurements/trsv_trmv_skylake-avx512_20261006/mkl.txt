@@ -1,4 +1,4 @@
-# backend = mkl, library = ~/.julia/artifacts/27edf95310a71d47422663c3aea849f56efb1360/lib/libmkl_rt.so
+# backend = mkl, library = <JULIA_DEPOT>/artifacts/27edf95310a71d47422663c3aea849f56efb1360/lib/libmkl_rt.so
 # kernel T uplo trans n innerblas_seconds library_seconds
 trsv! Float64 L N 16 1.16e-7 2.15e-7
 trsv! Float64 L N 64 4.13e-7 7.02e-7

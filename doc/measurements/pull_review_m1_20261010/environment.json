@@ -3,7 +3,7 @@
   "cpu": "Apple M1",
   "memory": "8589934592",
   "power": "Battery Power:\n Sleep On Power Button 1\n lowpowermode         1\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         2\n womp                 0\n networkoversleep     0\n sleep                1\n lessbright           1\n tcpkeepalive         1\n disksleep            10\nAC Power:\n Sleep On Power Button 1\n lowpowermode         0\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         0\n womp                 1\n networkoversleep     0\n sleep                1\n tcpkeepalive         1\n disksleep            10",
-  "battery": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=7471203)\t3%; charging; 6:20 remaining present: true",
+  "battery": "AC power",
   "swap": "vm.swapusage: total = 18432.00M  used = 17370.31M  free = 1061.69M  (encrypted)",
   "os": "ProductName:\t\tmacOS\nProductVersion:\t\t14.4.1\nBuildVersion:\t\t23E224",
   "revisions": {

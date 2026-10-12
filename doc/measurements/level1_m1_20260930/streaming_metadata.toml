@@ -1,7 +1,7 @@
 blas = "LBTConfig([ILP64] libopenblas64_.dylib)"
 mode = "streaming"
 cpu = "apple-m1"
-source_file = "./doc/measurements/level1_m1_20260930/explore.jl"
+source_file = "doc/measurements/level1_m1_20260930/explore.jl"
 blas_threads = 1
 time_utc = "2026-10-01T02:45:08.143"
 julia_threads = 1

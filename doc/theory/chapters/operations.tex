@@ -203,7 +203,8 @@ Hermitian updates, and $T_\triangle$ is a triangular matrix.
     \code{gemm!} & $C \leftarrow \alpha \op(A)\op(B) + \beta C$ & $2mnk$ \\
     \code{syrk!}, \code{herk!} & $C \leftarrow \alpha A A^\T + \beta C$ or
       $\alpha A A^\Hm + \beta C$, one triangle of $C$ & $n^2 k$ \\
-    \code{trsm!} & $B \leftarrow \alpha \op(T_\triangle)^{-1} B$ & $m^2 n$ \\
+    \code{trsm!}, left & $B \leftarrow \alpha \op(T_\triangle)^{-1} B$ & $m^2 n$ \\
+    \code{trsm!}, right & $B \leftarrow \alpha B\op(T_\triangle)^{-1}$ & $mn^2$ \\
     \bottomrule
   \end{tabular}
 \end{table}

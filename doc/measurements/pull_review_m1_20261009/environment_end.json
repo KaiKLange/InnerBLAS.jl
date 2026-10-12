@@ -1,5 +1,5 @@
 {
   "finished_utc": "2026-10-09T22:27:00.797293+00:00",
-  "battery": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=7471203)\t49%; discharging; 4:29 remaining present: true",
+  "battery": "battery power",
   "swap": "vm.swapusage: total = 18432.00M  used = 17085.75M  free = 1346.25M  (encrypted)"
 }

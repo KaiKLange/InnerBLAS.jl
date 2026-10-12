@@ -58,8 +58,10 @@ commits, and do not commit when a check fails.
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)
   for a kernel whose operands and scalar broadcasts of one vector exceed the
-  register budget of 384 bytes at 64, and the accumulator counts follow the
-  same budget.
+  nominal register budget of 384 bytes at 64. This is a design heuristic,
+  not a strict live-register ceiling: measured exceptions include complex
+  dot, GEMV, TRSV and IAMAX; broadcasts can occupy one hardware register
+  rather than one logical vector. The plan records these qualifications.
 - Parameters tuned to a machine are an input, never a default. A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a

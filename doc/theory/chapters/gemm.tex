@@ -293,10 +293,11 @@ Packing has several effects.
   \item Transposition and conjugation are done while packing: the routine reads
     $A$, $A^\T$ or $A^\Hm$ and always writes the same layout. One microkernel
     then serves every transpose and conjugation variant.
-  \item Edge tiles are handled by the zero padding. The padded rows and columns
-    of the tile are computed but not stored. They do not affect the stored
-    elements, because each element of the tile depends only on its own row of
-    $A$ and column of $B$.
+  \item Column-edge tiles read all columns of a zero-padded $B$ micro-panel
+    and store only the existing columns. GEMM masks the missing rows of an
+    $A$ micro-panel; rank-$k$ diagonal tiles can read the whole padded panel.
+    Padding does not affect stored elements, since each depends only on its
+    own row of $A$ and column of $B$.
   \item For complex types, InnerBLAS packs the vector operand with separate
     real and imaginary parts, avoiding de-interleaving shuffles in its loads.
 \end{itemize}
@@ -439,25 +440,23 @@ lowers the cost of $C$, and so on.
 
 \subsection{Choosing the block sizes}
 
-Each block must fit, with room to spare, in the level where it is reused.
-\begin{itemize}
-  \item \textbf{$\kc$ from L1.} A micro-panel of $\tilde B$ ($\kc\nr$ elements)
-    must stay in L1 while micro-panels of $\tilde A$ ($\kc\mr$ elements each)
-    stream through it; with room for two $A$ micro-panels at once,
-    $(\nr + 2\mr)\kc s$ should be at most about half of L1. For the M1 with
-    $8\times4$ tiles, $\kc\le 65536/(20\cdot8)\approx 409$.
-  \item \textbf{$\mc$ from L2.} $\tilde A$ ($\mc\kc$ elements) should use about
-    half of the caller's share of L2. On the M1 with $\kc = 384$: $\mc\approx
-    6\text{ MB}/(384\cdot 8) = 2048$ for one caller, and a quarter of that with
-    four callers.
-  \item \textbf{$\nc$ from L3 or memory.} $\tilde B$ ($\kc\nc$ elements) lives
-    in the last level of cache or in memory. $\nc$ is large, several thousand,
-    and is limited mostly by the workspace the caller provides.
-\end{itemize}
-These capacity rules give starting values. Low et al.\ \cite{low2016} derive
-the block sizes from the cache parameters with a more detailed model, and the
-final values come from measurement on each machine, for each number of
-concurrent callers.
+The supplied profiles fix $\kc = 256$, because this boundary changes the
+association of each output. They choose $\mc$ from 384 KiB of packed $A$,
+rounded to a whole register tile, and use $\nc = 2048$. These are portable
+table choices, not values detected from the host or its caller count.
+On the Xeon W-2145, Float64 measurements with $\kc = 256$ put $\mc$ from
+96 to 384 rows within 3\% of one another.
+
+For a caller-built \code{Packed} algorithm, cache capacity provides starting
+values for measurement. The broadcast micro-panel of $\tilde B$ has
+$\kc\nr$ elements, and a vector micro-panel of $\tilde A$ has $\kc\mr$.
+Their reuse competes for L1 space. The larger $\mc\kc$ packed $A$ block
+competes for the caller's share of L2, while $\kc\nc$ limits the size of the
+packed $B$ workspace. These capacities are model inputs, not requirements
+satisfied by every supplied tile: a tile can exceed an L1 capacity heuristic
+and still run well through L2. Low et al.\ \cite{low2016} derive a more
+detailed model. Changing $\mc$ or $\nc$ preserves each element's arithmetic;
+changing $\kc$ requires recording the new arithmetic parameter.
 
 \paragraph{The factor $\beta$.} The first $p_c$ block computes
 $C\leftarrow\beta C + \alpha\op(A)_{:,1:\kc}\op(B)_{1:\kc,:}$, and each later
@@ -539,6 +538,49 @@ $Y$ from cache or registers while streaming $V$ avoids redundant traffic.
 For $V^\T W$, the output consists of $n^2$ dot products of length $m$.
 A dot-form microkernel can process a tile of these outputs together, with
 independent accumulators for each output.
+
+\section{Rank-k updates and triangular solves}
+
+\paragraph{Rank-k updates.} \code{syrk!} and \code{herk!} use the GEMM
+block traversal with both factors taken from the same matrix, and visit only
+the selected triangle of $C$. Tiles wholly outside that triangle are skipped;
+tiles crossing the diagonal store only selected elements. The packed panels
+include zero padding for partial tiles. HERK writes a real diagonal and does
+not use an input diagonal's imaginary part. The opposite triangle is unchanged.
+For an $n\times k$ factor, real arithmetic costs approximately $n^2k$ flops.
+With nonzero $\beta$, useful traffic is approximately $(nk+n^2)s$ bytes:
+one factor read and one read and write of the stored triangle. Packing,
+repeated panels and diagonal tile work increase actual traffic.
+
+\paragraph{Triangular solves.} \code{trsm!} substitutes through the triangular
+factor and updates blocks of right-hand sides in the reference order.
+\code{Sided} supplies separate algorithms for left and right solves, because
+those sides traverse the column-major right-hand sides differently. Packed
+execution copies blocks into caller workspace; the unpacked execution works
+through the original arrays. For an $m\times n$ right-hand side, a left solve
+costs approximately $m^2n$ real flops and moves at least
+$(m^2/2+2mn)s$ useful bytes. A right solve exchanges the triangular order $m$
+with $n$, giving $mn^2$ flops and $(n^2/2+2mn)s$ useful bytes. Substitution
+has dependencies that can make a narrow solve latency-bound even when the
+useful-byte intensity is high.
+
+A solved unknown is stored before later substitutions read it. Narrower output
+storage therefore adds rounding to the promoted-type arithmetic. Bounds using
+only the compute type do not account for that storage rounding. Complex solves
+use Smith division with explicit FMAs. Without a separate scaling step, its
+intermediate denominator may overflow for large finite divisors; infinite
+components can also produce NaN. The division error model assumes its
+intermediate range conditions hold.
+
+\paragraph{Packing thresholds.} \code{BySize} compares dimensions and work
+against caller-supplied thresholds. TRSM also has thresholds for column
+alignment and strides with large power-of-two factors. In a simple cache
+with $S$ sets and line size $\ell$, a stride of $d\ell$ bytes visits only
+$S/\gcd(S,d)$ sets. Columns separated by a large power of two can therefore
+compete for a small fraction of the cache. Packed TRSM uses a padded diagonal
+leading dimension to reduce this conflict. This is a model of possible
+traffic, not a universal cache mapping: threshold choices require measured
+comparisons on the target, including the cost of packing.
 
 \section*{Exercises}
 \addcontentsline{toc}{section}{Exercises}

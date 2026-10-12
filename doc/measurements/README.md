@@ -15,6 +15,14 @@ of paired ratios are different statistics and need not agree numerically.
 Source revisions and baseline/candidate filenames identify experimental inputs;
 they are retained for reproducibility, not as a development sequence.
 
+For harness TOML rows with `policy = "rounds"`, the throughput headline uses
+`seconds_slowest_min`: the minimum, across rounds, of the slowest caller in
+each round. `seconds_min` is a fastest-call latency diagnostic. A record that
+lacks `seconds_slowest_min` cannot supply that headline; a slowest-caller
+median is a different statistic, not a reconstruction of the minimum. Compare
+backend rows only when their protocol version, policy, batch size, and cache
+regime agree. The report excludes incompatible pairs and disturbed runs.
+
 A warm same-process comparison can isolate a variant while differing from a
 package-image call. Low-power, unpinned, or interactive desktop measurements
 can rank candidates within a controlled run but do not establish a calibrated
@@ -39,9 +47,17 @@ competing for the same machine.
 | TRSM selection | [left](trsm_left_skylake-avx512_20261008/README.md), [stride](trsm_stride_skylake-avx512_20261007/README.md), [right alignment](trsm_right_skylake-avx512_20261008/README.md) | Xeon measurements; NEON thresholds need a dedicated sweep |
 | Concurrent GEMM | [M1](gemm_callers_m1_20261005/REPORT.md), [Xeon](gemm_callers_skylake-avx512_20261005/REPORT.md) | Shared-cache and scheduling effects require caller-specific calibration |
 | Compilation cost | [profile first calls](first_calls_skylake-avx512_20261009/README.md) | Explicit profiles can compile on first use; compare specialization cost with steady-state gains |
+| GER column groups | [Xeon group sweep](ger_groups_skylake-avx512_20261003/REPORT.md) | Group size trades input reuse against register pressure; evidence is target-specific |
+| TRSV and TRMV tiles | [Xeon tile sweep](trsv_trmv_skylake-avx512_20261006/README.md) | Default tile evidence; broader shapes and M1 validation remain useful |
 | Complex dot parameters | [M1](zdot_tuning_m1_20261001/REPORT.md), [x86](zdot_tuning_skylake-avx512_20261001/REPORT.md) | Reduction parameter changes also change arithmetic association |
 
 The tables in `src/tuning.jl` define current profile values. Reports need not
 repeat those values; they should state what was measured and the limits of
 that evidence. Local prototype functions remain experiments unless exposed by
 the package's public API.
+
+Paths in stored records are relative to the repository root. `<JULIA_DEPOT>`
+denotes the local Julia depot in diagnostic logs; it is not a required user
+account or installation path. Host names and battery percentages are omitted;
+power-source and low-power-mode information remain relevant to timing.
+The NEON threshold analysis scripts also require Python 3.

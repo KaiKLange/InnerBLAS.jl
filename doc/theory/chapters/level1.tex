@@ -179,11 +179,11 @@ depend on the address of $x$ or $y$. A kernel that first processes a
 few scalar elements until $x$ reaches an aligned address (a \emph{peeling}
 loop) assigns elements to lanes differently for different addresses, and its
 result then depends on where the data lies in memory
-(\cref{sec:reproducibility-sources}). No reduction or arithmetic kernel of
-InnerBLAS peels for alignment. The streamed \code{copy!} and \code{fill!}
-store a head of fewer than $W$ elements before their aligned non-temporal
-stores, which changes only the speed, because they move each element without
-arithmetic.
+(\cref{sec:reproducibility-sources}). No reduction of InnerBLAS peels for alignment. Elementwise kernels may
+store a head of fewer than $W$ elements to align a sufficiently large output;
+\code{ger!} applies this rule per column. Streamed \code{copy!} and
+\code{fill!} also align their non-temporal stores. This preserves the bits
+because each output element uses the same operations at every step width.
 
 \paragraph{Speed.} With data in L1 the kernel is limited by the number of
 chains ($A$ vectors, \cref{eq:chains}) and by the loads (two per FMA,
@@ -434,17 +434,19 @@ For real $a$ and $b$, not both zero, the plane rotation
 satisfies $c^2 + s^2 = 1$ and $G\,(a, b)^\T = (r, 0)^\T$. \code{rotg} computes
 $c$, $s$ and $r$; \code{rot!} applies $G$ to pairs $(x_i, y_i)$. The complex
 form has real $c$ and complex $s$, with $c^2 + \abs s^2 = 1$. The computation of
-$r$ has the same overflow problem as the norm. \code{rotg} follows Anderson
-(2017) and divides the inputs by their largest magnitude, limited to the range
-from the smallest normal number to its inverse (for complex inputs the largest
-component magnitude, and only outside a range where no scaling is needed);
-unlike the power-of-two factors of the norm, this scaling rounds, except where
-the limit applies. A
-subnormal $r$ carries few significant bits, and $c = a/r$ inherits its error:
-for $a = b = \etamin$ the rounded $r$ is $\etamin$ and $c = s = 1$. For inputs
-below the smallest normal number, which the scaling multiplies by a power of
-two exactly, \code{rotg} therefore divides the scaled inputs by their scaled
-norm. The
+$r$ has the same overflow problem as the norm. \code{rotg} uses the scaling
+approach of Anderson \cite{anderson2017}. Real inputs are divided by their
+largest magnitude, clamped to the safe range except in \code{Float16}, where
+the actual magnitude keeps tiny scaled squares in the normal range. Complex
+inputs use component magnitudes, with separate scales when one input is much
+smaller than the other; an intermediate range needs no scaling.
+
+A subnormal $r$ carries few significant bits. Dividing the original inputs by
+that rounded value can spoil the rotation: for $a=b=\etamin$, $r=\etamin$
+would give $c=s=1$. The real kernel therefore uses ratios of the scaled inputs
+and scaled norm for tiny inputs, for \code{Float16}, and when restoring the
+norm overflows. Thus an unrepresentable $r$ can be infinite while the rotation
+coefficients remain finite. The
 choice of the sign of $r$ and the results for $a = 0$ or $b = 0$ are
 conventions; InnerBLAS follows those of LAPACK 3.10. A test checks the
 identities $c^2+\abs s^2 = 1$ and $G(a,b)^\T = (r,0)^\T$ within a few units of

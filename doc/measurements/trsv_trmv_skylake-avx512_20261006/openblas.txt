@@ -1,4 +1,4 @@
-# backend = openblas, library = ~/.julia/juliaup/julia-1.13.0+0.x64.linux.gnu/bin/../lib/julia/libopenblas64_.so
+# backend = openblas, library = <JULIA_DEPOT>/juliaup/julia-1.13.0+0.x64.linux.gnu/bin/../lib/julia/libopenblas64_.so
 # kernel T uplo trans n innerblas_seconds library_seconds
 trsv! Float64 L N 16 1.16e-7 1.9400000000000002e-7
 trsv! Float64 L N 64 4.09e-7 7.270000000000001e-7

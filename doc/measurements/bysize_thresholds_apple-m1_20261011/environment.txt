@@ -1,7 +1,6 @@
 Sun Oct 11 14:54:35 UTC 2026
 f76d5d64c226c335d30d108ca877a06014908d72
 Now drawing from 'AC Power'
- -InternalBattery-0 (id=7471203)	67%; charging; (no estimate) present: true
 Battery Power:
  Sleep On Power Button 1
  lowpowermode         1

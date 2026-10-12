@@ -5,8 +5,8 @@ A computer represents real numbers by a finite set of \emph{floating-point
 numbers}, and every arithmetic operation returns a floating-point number close
 to the exact result. This chapter defines the set, the rounding rule and the few
 properties that the error analysis of \cref{ch:error-analysis} needs. The
-analysis uses the IEEE 754 binary32 and binary64 formats \cite{ieee754},
-corresponding to \code{Float32} and \code{Float64}.
+analysis uses the IEEE 754 binary16, binary32 and binary64 formats \cite{ieee754},
+corresponding to \code{Float16}, \code{Float32} and \code{Float64}.
 
 \section{Floating-point numbers}
 
@@ -31,7 +31,7 @@ has its leading bit set, so the formats store only the $p-1$ bits after it.
 
 \begin{table}[h]
   \centering
-  \caption{Parameters of the two IEEE formats. $\urd$, $\eps$ and $\etamin$ are
+  \caption{Parameters of the three IEEE formats. $\urd$, $\eps$ and $\etamin$ are
   defined in this chapter.}
   \label{tab:formats}
   \begin{tabular}{lcccccc}
@@ -39,6 +39,8 @@ has its leading bit set, so the formats store only the $p-1$ bits after it.
     Format & $p$ & $e_{\min}$ & $e_{\max}$ & $\urd = 2^{-p}$ &
       $\eps = 2^{1-p}$ & $\etamin = 2^{e_{\min}-p+1}$ \\
     \midrule
+    \code{Float16} & 11 & $-14$ & 15 & $2^{-11}\approx 4.9\cdot 10^{-4}$
+      & $2^{-10}$ & $2^{-24}$ \\
     \code{Float32} & 24 & $-126$ & 127 & $2^{-24}\approx 6.0\cdot 10^{-8}$
       & $2^{-23}$ & $2^{-149}$ \\
     \code{Float64} & 53 & $-1022$ & 1023 & $2^{-53}\approx 1.1\cdot 10^{-16}$
@@ -77,7 +79,6 @@ $[2^{e_{\min}}, 2^{e_{\min}+1})$.
     \foreach \x in {1,1.25,1.5,1.75} \draw (\x,-0.15) -- (\x,0.15);
     \foreach \x in {2,2.5,3,3.5} \draw (\x,-0.15) -- (\x,0.15);
     \foreach \x in {4,5,6,7} \draw (\x,-0.15) -- (\x,0.15);
-    \draw (8,-0.15) -- (8,0.15);
     \draw[thick] (0,-0.2) -- (0,0.2);
     \node[below] at (0,-0.2) {$0$};
     \node[below] at (0.5,-0.2) {$\tfrac12$};
@@ -108,7 +109,9 @@ rounded}: the result is the exact result rounded to a floating-point number.
   For a real number $x$ with $\abs{x} \le \code{floatmax}$, $\fl(x)$ is the
   floating-point number nearest to $x$. If two numbers are equally near,
   $\fl(x)$ is the one whose significand $M$ is even (\emph{round to nearest,
-  ties to even}). A result with larger magnitude than the largest finite number
+  ties to even}). For $\code{floatmax} < \abs{x} <$
+  $\code{floatmax} + 2^{e_{\max}-p}$, it rounds to the signed largest finite
+  number. A result with larger magnitude than the largest finite number
   by at least half a spacing \emph{overflows}: it is rounded to $\pm\infty$.
 \end{definition}
 

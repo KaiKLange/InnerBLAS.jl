@@ -61,22 +61,24 @@ or overflow, and retain the higher-precision check as the primary test.
 
 \paragraph{Why not compare bits?} A reference library uses a different order of
 summation, so its result differs from a correct InnerBLAS result in the last
-bits. Bitwise comparison is used only where the result is exactly defined: for
-the quick paths, for \code{iamax}, for elementwise kernels against the
-reference implementation, whose evaluation is fixed with explicit \code{fma} or
-explicitly unfused operations, and for repeated calls of the same kernel.
+bits. Bitwise comparisons check the identities promised by the API: algorithm
+equivalences, layouts, workspace contents and offsets, tuned profiles, repeated
+and concurrent calls, quick paths and \code{iamax}. The reference evaluation
+fixes fusion and reduction order. Comparisons with external libraries use
+error bounds instead.
 
 \paragraph{Large problems.} As $D\urd$ grows, $\gamma_D$ grows faster than the
 actual errors (\cref{sec:probabilistic}), and for $D\urd\ge1$ it is undefined.
-Tests normally use sizes with $D\urd\le 1/10$. The deterministic bound remains
-the criterion at every size: a case with $D\urd > 1/10$ is flagged as loose,
+Package tests assert $D\urd\le 1/10$. The benchmark harness also accepts
+larger cases: a case with $D\urd > 1/10$ is flagged as loose,
 because the bound then detects only gross errors, and a case with $D\urd\ge1$
 as inconclusive, because the stated bound is undefined. The probabilistic bound of
 \cref{thm:probabilistic} is reported beside it as a diagnostic; random inputs
 alone do not justify its assumptions. Smaller cases with useful bounds remain
 necessary.
 
-\paragraph{Checking a projection.} Checking every element of a large product in
+\paragraph{Proposed projection check.} The current harness samples output
+entries. A future check can use random projections: checking every element of a large product in
 \code{BigFloat} costs $O(mnk)$ operations in slow arithmetic. A cheaper check
 multiplies by a random vector $x$ and compares $\hat Cx$ with
 $\alpha\op(A)(\op(B)x) + \beta C_0x$, computed in higher precision in $O(mk +
@@ -85,7 +87,7 @@ kn + mn)$ operations. If every element satisfies \eqref{eq:test-criterion}, then
   \abs{\hat Cx - Cx} \le \abs{\hat C - C}\,\abs x
   \le K\gamma_D\,S\abs x + \mu\,\etamin\,\sum_j\abs{x_j}\,\mathbf 1,
 \]
-which the test evaluates. Conversely, an error matrix $E = \hat C - C$ that is
+which a projection check would evaluate with its own rounding allowance. Conversely, an error matrix $E = \hat C - C$ that is
 not zero gives $Ex = 0$ only for $x$ in a subspace of lower dimension, which a
 random $x$ with a continuous distribution avoids with probability 1. This is
 the idea of Freivalds' algorithm \cite{freivalds1977}. The check detects a
@@ -99,7 +101,7 @@ and underflow use the local residual bounds of \cref{sec:trsv-error}, including
 the error of the chosen division algorithm. Compare solutions with another
 library only for well-conditioned matrices.
 
-\paragraph{Floating-point environment.} Tests establish round-to-nearest,
+\paragraph{Floating-point environment.} Tests require and check round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. These are
 preconditions of the accuracy bounds and reproducibility checks
 (\cref{ch:reproducibility}); kernels do not change the thread's environment.

@@ -35,7 +35,7 @@ doubles. Other kernels use their own counts (\cref{sec:flops}). For example,
 \begin{table}[t]
   \centering
   \caption{Nominal flops, useful bytes and arithmetic intensity for real
-  element types of size $s$ bytes. For \code{gemv!} and \code{gemm!} with
+  element types of size $s$ bytes. Products use
   $\beta\ne0$. The last column is for \code{Float64} ($s = 8$).}
   \label{tab:intensity}
   \begin{tabular}{llll}
@@ -48,6 +48,9 @@ doubles. Other kernels use their own counts (\cref{sec:flops}). For example,
     \code{gemv!} & $2mn$ & $mn + n + 2m$ & $\approx 1/4$ \\
     \code{ger!} & $2mn$ & $2mn + m + n$ & $\approx 1/8$ \\
     \code{symv!} (one triangle read) & $2n^2$ & $\approx n^2/2$ & $\approx 1/2$ \\
+    \code{trsv!}, \code{trmv!} & $n^2$ & $\approx n^2/2$ & $\approx 1/4$ \\
+    \code{syrk!}, real & $n^2 k$ & $nk+n^2$ & $nk/[8(k+n)]$ \\
+    \code{trsm!}, left & $m^2 n$ & $m^2/2+2mn$ & $mn/[8(m/2+2n)]$ \\
     \code{gemm!}, $m = n = k$ & $2n^3$ & $4n^2$ & $n/16$ \\
     \bottomrule
   \end{tabular}

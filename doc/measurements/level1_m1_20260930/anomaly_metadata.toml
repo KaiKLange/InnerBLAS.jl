@@ -1,6 +1,6 @@
 blas = "LBTConfig([ILP64] libopenblas64_.dylib)"
 cpu = "apple-m1"
-source_file = "./doc/measurements/level1_m1_20260930/anomaly.jl"
+source_file = "doc/measurements/level1_m1_20260930/anomaly.jl"
 blas_threads = 1
 capture_note = "Listings cover the actual call!, backend, public, kernel and time_case specializations. The out-of-line timed closure may require separate inspection. No cause is established by this capture alone."
 time_utc = "2026-10-01T02:48:34.550"

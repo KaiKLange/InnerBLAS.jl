@@ -1,7 +1,6 @@
 Sun Oct 11 00:51:53 UTC 2026
-Darwin benchmark-host 23.4.0 Darwin Kernel Version 23.4.0: Fri Mar 15 00:12:41 PDT 2024; root:xnu-10063.101.17~1/RELEASE_ARM64_T8103 arm64
+Darwin 23.4.0 Darwin Kernel Version 23.4.0: Fri Mar 15 00:12:41 PDT 2024; root:xnu-10063.101.17~1/RELEASE_ARM64_T8103 arm64
 Now drawing from 'AC Power'
- -InternalBattery-0 (id=7471203)	27%; charging; 3:28 remaining present: true
 Battery Power:
  Sleep On Power Button 1
  lowpowermode         1

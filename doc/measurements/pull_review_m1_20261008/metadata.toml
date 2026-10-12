@@ -15,7 +15,7 @@ rounds_first_call = 2
 rounds_thresholds = 2
 time_utc_start = "2026-10-09T01:22:00Z"
 time_utc_end = "2026-10-09T02:27:38Z"
-battery = " -InternalBattery-0 (id=7471203) 64%; discharging; 8:15 remaining present: true"
+battery = "battery power"
 swap = "16.3 to 19.1 GB in use throughout, of 17.4 to 19.5 GB"
 swap_at_end = "total = 17408.00M  used = 16304.25M  free = 1103.75M  (encrypted)"
 other_load = "desktop active; two Julia language servers of the editor running"

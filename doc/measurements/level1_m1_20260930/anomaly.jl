@@ -73,7 +73,7 @@ function anomaly_main()
             "blas_threads" => BLAS.get_num_threads(),
             "julia_threads" => Threads.nthreads(),
             "bounds" => Int(Base.JLOptions().check_bounds),
-            "seed" => 20260930, "source_file" => @__FILE__,
+            "seed" => 20260930, "source_file" => relpath(@__FILE__, joinpath(@__DIR__, "..", "..", "..")),
             "capture_note" => "Listings cover the actual call!, backend, public, kernel and time_case specializations. The out-of-line timed closure may require separate inspection. No cause is established by this capture alone."))
     end
     println("anomaly timings and generated code written to ", @__DIR__)

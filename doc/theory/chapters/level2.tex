@@ -202,7 +202,8 @@ transposed register blocks; TRSM also supports packed update panels. Their
 block and tile sizes change data movement without changing the reference bits.
 Transposed vectorized TRMV is different: it reduces the off-diagonal product
 in lanes and then adds the diagonal term, so its result depends on the vector
-width and can differ from an explicit reference call. Its vectorized path
+width. Even at width one, adding the diagonal last can differ from the
+reference order, which starts with the diagonal. Its vectorized path
 preserves the lane grouping for all layouts.
 
 The error test checks the residual in higher precision. For real arithmetic

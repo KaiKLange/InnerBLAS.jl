@@ -110,7 +110,7 @@ function main(mode)
             "blas"=>string(BLAS.get_config()),"blas_threads"=>BLAS.get_num_threads(),
             "julia_threads"=>Threads.nthreads(),"bounds"=>Int(Base.JLOptions().check_bounds),
             "seed"=>20260930,"mode"=>mode,"power_mode"=>power_mode(),
-            "cache_levels"=>cache_levels(),"source_file"=>@__FILE__))
+            "cache_levels"=>cache_levels(),"source_file"=>relpath(@__FILE__, joinpath(@__DIR__, "..", "..", ".."))))
     end
     open(joinpath(@__DIR__,mode*".csv"),"w") do io
         println(io,"mode,pass,variant,kernel,type,n,stride,scalar,min_ns,median_ns,samples,policy,batch,allocated")

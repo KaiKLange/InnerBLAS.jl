@@ -1,6 +1,14 @@
 \chapter{Notation}
 \label{app:notation}
 
+The table gives the main meanings. Some equations define local uses:
+$p$ also counts accumulators or indexes product terms, $r$ can denote a tree
+depth, a rounding index or a test remainder, and $A$ and $L$ also denote
+matrices. The IAMAX key $\kappa$ is distinct from a condition number
+$\kappa_n$; the vector $u_p$ in the complex error proof is distinct from the
+scalar unit roundoff $u$. Local definitions take precedence within those
+equations.
+
 \begin{center}
 \begin{longtable}{p{0.16\textwidth}p{0.56\textwidth}l}
   \toprule
@@ -39,6 +47,14 @@
   $S$ & $\abs\alpha\abs{\op(A)}\abs{\op(B)} + \abs\beta\abs{C_0}$ &
     \cref{sec:alpha-beta-bound} \\
   $\mu$ & weight of the underflow term & \cref{sec:underflow-bounds} \\
+  $\mu_r$ & propagation weight of one rounding's absolute error &
+    \cref{sec:underflow-bounds} \\
+  $d_+$ & maximum addition depth of a complex accumulation &
+    \cref{rem:complex-depth} \\
+  $t_{\mathrm{sml}},t_{\mathrm{big}}$ & thresholds of the scaled norm &
+    \cref{ch:level1} \\
+  $s_{\mathrm{sml}},s_{\mathrm{big}}$ & scale factors of the scaled norm &
+    \cref{ch:level1} \\
   $K$ & 1 for real, $\sqrt2$ or 2 for complex types &
     \cref{thm:complex-product-bound} \\
   \midrule

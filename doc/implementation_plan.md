@@ -4,6 +4,17 @@ This guide describes the current API, its numerical contracts, the measurement
 harness, and proposed extensions. Section 3 describes implemented kernels;
 section 4 identifies functionality that is not implemented. Performance targets
 are acceptance criteria, not claims that every kernel meets them.
+The [remediation ledger](reviews/remediation.md) tracks implementation and
+validation still required by the per-area review.
+
+The package implements the operations listed below, with optimized paths for
+four BLAS types and generic reference paths. Accepted numerical limits include
+algorithm-dependent norm saturation bounds, first-NaN IAMAX selection, and
+storage rounding in mixed-precision triangular solves. Complex triangular
+division can overflow internally for extreme divisors. Current performance
+work targets generic matrix layouts, narrow packed solves, NEON edge masks,
+and compilation cost; changing these paths requires measurements and bitwise
+checks. Cholesky, LU, QR and the other extensions in section 4 are proposals.
 
 ## Conventions and scope
 
@@ -48,8 +59,8 @@ reference implementations by default. Public names are qualified, as in
 2. Each operation has a plain-loop reference in `src/reference/`. Explicit
    real operations fix complex arithmetic, fusion, and summation order.
 3. Parameters that affect arithmetic are explicit inputs. Defaults are the
-   same on every machine. Reproducibility assumes the same inputs, evaluation
-   path, parameters, and floating-point environment; arithmetic NaN signs and
+   same on every machine. Reproducibility assumes the same inputs, algorithm
+   parameters, and floating-point environment; arithmetic NaN signs and
    payloads are unspecified.
 4. Performance claims require reproducible inputs, source and environment
    metadata, accuracy checks, and stable calibration. Measurements from a
@@ -75,7 +86,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
-| `bench/suites/` | `level1`, `level2`, `gemm`, and `composed` case grids |
+| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `doc/measurements/` | Scripts, raw records, and scoped measurement reports |
 
@@ -110,10 +121,16 @@ so repeated calls preserve their magnitudes. Copy and fill calibration use
 ordinary stores; non-temporal kernel stores can therefore exceed that model's
 bandwidth by avoiding write allocation.
 
-The default drift limit is 5%. Drift in FMA throughput and last-level-cache or
-memory bandwidth marks a run as disturbed. L1 and L2 bandwidth are recorded
-but excluded from this drift decision. Record power mode, core class, clock
-controls, page settings, Julia options, and competing load. On heterogeneous
+The default drift limit is 5%. The drift check compares FMA throughput for
+every recorded caller count and bandwidth at the last cache level and in
+memory. A missing or nonfinite comparison also marks the run as disturbed.
+Earlier cache levels are excluded; L2 is included when it is the last level.
+For a performance claim, use AC power and a stable performance setting, close
+competing CPU- and memory-heavy work, warm the code, and allow temperature to
+stabilize. Run paired backends under the same conditions and inspect the
+before/after calibration. The harness records power mode and Julia options;
+record core placement, clock controls, page settings and competing load
+separately where the harness cannot observe them. On heterogeneous
 machines, calibration can detect a throughput change but cannot prove which
 core executed each call. Do not infer a machine's constants from its name.
 
@@ -125,14 +142,19 @@ cannot remain stable.
 ### 1.3 Timing protocol
 
 Single-caller warm cases use Chairmarks samples, keeping minimum, median, and
-sample count. Inputs use StableRNGs and recorded seeds; case order is shuffled
+sample count. Inputs use StableRNGs and recorded seeds; complex inputs are
+formed from separate real draws with a stated normalization and input-scheme
+version; case order is shuffled
 with a separate recorded seed. Subnormal inputs belong in correctness tests,
 not ordinary throughput measurements.
 
 A call that reads an output it mutates must not repeatedly consume changed
 values. The harness uses `evals = 1` with either restoration before each sample
 or a prepared batch of independent copies. A batch records its larger timed
-footprint. Calls whose output is not read may repeat on the same storage.
+footprint. The copy count depends only on the case and limits a small case
+to 16 KiB of timed storage (at most 256 copies); larger cases use one copy.
+Backends do not select different protocols from their own pilot timings.
+Calls whose output is not read may repeat on the same storage.
 Timed calls go through a function barrier and are checked for allocation.
 
 Accuracy checks run on restored operands. The harness uses higher-precision
@@ -141,6 +163,9 @@ rows and 24 columns spaced across the output; this samples entries and is not
 an exhaustive large-matrix correctness test. Depth flags are `ok`, `loose`
 (`D u > 0.1`), `inconclusive` (`D u >= 1`), or `diagnostic` when a backend's
 bound is not justified. The probabilistic estimate is diagnostic only.
+Nonfinite errors fail even when a bound is inconclusive or diagnostic. Rank-k
+checks inspect the entire untouched triangle for exact preservation and require
+an exactly real HERK diagonal, independently of numerical sampling.
 
 Cold-cache operand rings and random-projection checks are proposed, not part
 of the current timing protocol. They need separate cache-state and accuracy
@@ -167,9 +192,19 @@ Harness records are TOML files with run metadata and `[[rows]]` tables.
 `bench/records.jl` defines the serialized fields. Metadata identifies the
 source commit and dirty-tree fingerprint, dependency manifest, Julia and
 backend versions, machine, code-generation settings, package-image partition
-count, caller count, seeds, and calibration. Rows identify dimensions, flags,
+count and target names, caller count, seeds, and calibration. OpenBLAS records
+its runtime configuration and core name; backend dispatch environment variables
+are recorded as well. A multi-target image lists available targets, not proof
+of which variant was selected. Rows identify dimensions, flags,
 scalars, layouts, algorithm parameters, evaluation policy, timing samples,
 footprints, performance class, and accuracy status.
+
+The harness captures source identity before loading kernels and backends, then
+checks it again after measurement. A changed tree marks the record disturbed.
+Once measurement starts, an interrupt or a final-calibration failure writes
+the collected rows with `complete = false` and the error. Such a record cannot
+support a performance comparison. Records include the input-generation scheme
+so comparisons do not silently mix complex random-data constructions.
 
 Generated measurements are excluded from the source fingerprint. A dirty-tree
 record is useful for exploration but needs its exact source preserved before
@@ -200,13 +235,13 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the full suite on Linux with the current Julia release and four threads;
-documentation-only changes skip it. Weekly and manual runs cover Julia 1.13
+documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread.
 
-The weekly/manual harness job runs `level1`, `level2`, and `composed` with
+The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It also measures
-the specialization budget and prints reports. The `gemm` suite is available
-but is not included in that smoke job. CI does not measure performance targets
+the specialization budget and prints reports. Jobs have a 90-minute limit.
+CI does not measure performance targets
 or run AArch64 jobs; AArch64 correctness and generated code need local checks.
 
 ### 1.9 Concurrent callers
@@ -214,7 +249,9 @@ or run AArch64 jobs; AArch64 correctness and generated code need local checks.
 Kernels create no tasks. The harness starts callers on Julia threads, with
 private outputs and workspaces. Independent cases use timing rounds: restore,
 barrier, timed batch, barrier. No caller restores while another is timing.
-The slowest caller determines each round's aggregate throughput. A one-caller
+The slowest caller determines each round's aggregate throughput. The warm
+headline is the minimum of these round maxima, while the minimum over all
+individual calls remains a separate latency statistic. A one-caller
 round uses the same protocol for a fair scaling comparison.
 
 Composed cases divide row chunks across callers and combine partial results
@@ -262,13 +299,16 @@ The suite source files are the executable definitions of the grids:
   products with long dimension 256, 1024, or 4096 and short dimensions from
   1 through 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
   small-inner-dimension updates use `β = 1`. InnerBLAS receives workspace.
+- `syrk`: SYRK/HERK for both triangles and every supported transpose flag;
+  squares from 1 to 64 and multiples of 32 through 2048, small triangles
+  with long inner dimensions, and updates with `α = -1, β = 1`.
 - `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
   Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
   {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
   combine in chunk order.
 
 Each suite has a smaller `--quick` grid. Composed matrix–matrix workloads,
-dedicated rank-k and triangular suites, and broader layout grids are future
+dedicated triangular suites, and broader layout grids are future
 extensions. Test grids additionally cover all remainders and degenerate sizes.
 
 ### 2.5 Report
@@ -317,8 +357,8 @@ The depth `D`, factor `K` and underflow allowance `μ` follow the actual
 operations, as derived in `doc/theory/chapters/error_analysis.tex`.
 
 - Compute `C` and `S` in higher precision: Float64 for Float32 data, and
-  BigFloat for Float64 data, by running the reference kernel of rule 1 on
-  operands converted to that type. The reference error must be negligible
+  BigFloat for Float64 data. Float64 reference calls use the default algorithm;
+  BigFloat calls use the plain-loop reference of rule 2 on converted operands. The reference error must be negligible
   beside the bound. Computing `S` in the kernel's type can overflow or round to
   zero.
 - Count every rounding on a path from an exact term to the output, including
@@ -478,7 +518,9 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 - A kernel that needs scratch memory takes a unit-stride vector of bytes, such
   as a `Vector{UInt8}` or a contiguous view of one, and has a companion
   function `<kernel>_workspace_size(T, dims..., params)` that returns the
-  required length in bytes.
+  required length in bytes. Workspace axes must be one-based. The call writes
+  this storage: it must not alias an operand or another active call's workspace,
+  and the caller must not access it until the call returns.
 - The size covers every buffer at its padded size and the worst-case alignment
   slack. For `gemm`: a packed `A` block of `cld(min(mc, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
@@ -486,8 +528,8 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   `align = 64` is the alignment of a packed buffer, independent of the host cache line. The size does
   not depend on the address of the workspace, so any buffer of that length
   works.
-- The kernel checks the length before it writes anything, including the output,
-  and raises an error that states the required and the given length.
+- The kernel checks workspace axes, stride, and length before it writes anything,
+  including the output. A size error states the required and given lengths.
 - Results do not depend on the address or on any length beyond the required
   one. Tests: a buffer of exactly the required length, at every byte offset from
   0 to `align - 1` within a larger allocation, gives bitwise identical results; a
@@ -540,6 +582,36 @@ and first-call costs in fresh processes. Keep type specialization where it
 improves the hot loop, and use run-time flags where specialization only duplicates
 code. The tests check reuse of the precompiled default calls.
 
+`Tuned` bound queries need no measurement. They take the larger bound of the
+portable blocked profile and `Reference`, since the compute type alone does
+not distinguish homogeneous inputs from the mixed-type reference fallback.
+Pass the resolved explicit algorithm for its tighter bound.
+
+The source map follows these contracts: `algorithms.jl`, `defaults.jl` and
+`tuning.jl` define explicit parameter choices; `checks.jl`, `layout.jl`,
+`flags.jl`, `slices.jl` and `workspace.jl` handle inputs and storage;
+`arithmetic.jl`, `depth.jl` and `simd/` define arithmetic primitives and bounds.
+`reference/` contains scalar specifications; `level1/`, `level2/` and
+`level3/` contain public entries and optimized drivers.
+
+`test/testutils_testsetup.jl` supplies reference calculations, tolerances,
+layout fixtures and allocation helpers to the ReTestItems test files. For
+development, the PrecompileTools preference `precompile_workload = false`
+can disable the package workload; restore it before checking image reuse or
+first-call performance. Julia 1.13 is the minimum supported compiler version.
+
+CI also checks scalar fused arithmetic and image reuse on generic x86
+with automatic bounds checks, covering the software-FMA path. Dependency
+automation uses the repository token; its new commits do not trigger other
+workflows automatically. CI retains at most two compiled-image variants per
+package and saves its dependency cache only after successful jobs.
+
+For conditional complex loads, select each real component against its scalar
+constant before constructing the complex value. Selecting between a loaded
+complex value and a composite constant can introduce address selections in
+partitioned package images. Inspect the emitted code for the actual image
+partition count when changing these paths.
+
 ### 3.3 Vector primitives
 
 `src/simd/` implements loads, stores, address wrappers, complex arithmetic, and
@@ -553,6 +625,17 @@ component size. Complex interleaved loads can therefore hold twice as many
 real components as the algorithm's element count. Defaults and accumulator
 counts are defined beside the kernel implementations, not inferred from the
 host. Caller-supplied widths remain subject to constructor limits.
+
+The register model budgets 384 bytes, leaving one quarter of the 512-byte
+AVX2 or NEON register file for loop overhead and temporaries. This is a
+selection heuristic, not a measured live-register ceiling. ComplexF64 dot
+uses a recorded 512-byte exception. Complex GEMV and TRSV use two groups
+beyond the nominal budget; TRSV's transposed register block also exceeds it.
+ComplexF64 IAMAX's search loop has an estimated 448-byte live set. Complex AXPY also exceeds 384 bytes if both
+scalar broadcasts are counted as full logical vectors. Its current width is
+64 bytes; whether broadcasts should count at hardware width or the default
+should use 32-byte vectors remains a measured design decision. GEMM counts
+its 384 bytes of accumulators separately from operand and broadcast registers.
 
 Loads into reduction lanes preserve their grouping across supported layouts.
 Elementwise kernels can use scalar loops for strided data without changing
@@ -588,8 +671,10 @@ as `Float16` and `BigFloat`; arithmetic allocation remains type-dependent.
 
 `Streaming{W,U}(min_bytes)` is accepted by copy and fill and by GEMV. For copy
 and fill it selects non-temporal stores when all relevant arrays are unit-stride
-and their combined size reaches the threshold. The default is 16 MiB. An aligned
-store head and a final fence preserve ordinary caller synchronization semantics.
+and their combined size reaches the threshold. The default is 16 MiB. Ordinary
+stores handle the alignment head; a final store fence preserves ordinary caller
+synchronization semantics. Cache bypass and write-allocation savings depend on
+the target instruction set and its lowering of non-temporal stores.
 Other kernels reject this algorithm; `Nrm2Sequential` is specific to NRM2.
 
 Performance criteria distinguish short-call latency from sustained bandwidth.
@@ -743,8 +828,12 @@ thresholds from `GEMM_THRESHOLDS`, and triangular choices from
 panels, selects the fastest per multiply-add, then times distinct row-block
 settings from the requested register files and the portable default. It does
 not sweep every possible KB, tune cache blocks, or measure packing thresholds.
-Thresholds and the left TRSM tile come from the first requested register file
-containing the selected tile. The returned profile is labeled `:measured`.
+Thresholds and the left TRSM tile use the caller's `threshold_file` when
+specified. Otherwise they use `:neon` on AArch64 and the first requested
+register file containing the winning tile on other architectures. This setup
+policy is independent of tile selection: duplicate tiles in different tables
+do not select x86 thresholds on AArch64. All requested tile candidates remain
+in the timing sweep. The returned profile is labeled `:measured`.
 
 All profiles use `PROFILE_KC = 256`. Their unpacked algorithm matches Reference;
 their packed and BySize algorithms match reference accumulation in those inner
@@ -753,8 +842,10 @@ Packed A targets about 384 KiB and `nc` is 2048; these are table choices,
 not a measurement of each caller's available cache.
 
 `tuned_profile(T)` caches one measured profile per element type and process,
-sharing concurrent first calls through `Base.OncePerProcess`. Loading the
-package performs no measurement. `Tuned()` resolves to the profile's BySize
+using a process-local slot initialized by `Base.OncePerProcess` and a lock
+that serializes measurements. Only a successful measurement fills the slot;
+failed or interrupted initialization can be retried. Loading the package
+performs no measurement. `Tuned()` resolves to the profile's BySize
 algorithm for GEMM/rank-k and its Sided algorithm for TRSM. This convenience
 layer can allocate and dispatch dynamically. Allocation-sensitive code resolves
 and passes the concrete algorithm through a function barrier outside its loop.
@@ -809,16 +900,27 @@ Complex division uses the explicit `divide` implementation. All drivers retain
 this sequence, so tile and cache-block sizes preserve the reference bits.
 An update that first sums a block and then subtracts it would violate this rule.
 
+TRSV and TRSM store each solved unknown in the output element type before
+later unknowns read it. If the output is narrower than the promoted compute
+type, those stores add rounding that a compute-type-only error bound does not
+cover. Use an output of the compute type when that bound is required.
+Smith complex division has no general rescaling for extreme divisors: its
+denominator can overflow although the quotient is representable, and infinite
+components can produce NaN. Its stated error bounds exclude intermediate
+overflow and include only the documented underflow allowances.
+
 Unpacked tiles load accumulators from B. Left solves transpose vectors into
 rows of columns and solve those rows in order; one-column tiles solve by lanes.
 Right solves advance by columns, with independent vectors of rows. Backward
 substitution uses panels with negative strides. Transposed left TRSM reads
-single row elements; the block-transpose panel used by TRSV is a distinct path.
+single row elements except for one-column tiles, which use TRSV's
+block-transpose path.
 
 Packed TRSM solves blocks of `kc` unknowns and updates the unsolved region with
-packed operands. Diagonal copies avoid unfavorable power-of-two leading
-dimensions: the left side copies the triangle, the right side copies a block
-of B. Alpha is applied on each element's first read. Other output layouts take
+packed operands. A copy with `rows` rows has leading dimension
+`8*cld(rows, 8) + 8`: padding breaks power-of-two strides for power-of-two
+row counts of at least 16, but not for every row count. The left side copies
+the triangle, the right side copies a block of B. Alpha is applied on each element's first read. Other output layouts take
 the reference loops.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
@@ -852,8 +954,8 @@ These proposals are outside the current public API.
    `kc`, `nc`, and thresholds, including several caller counts. Keep `kc`
    explicit because it changes GEMM/rank-k association. Report image size and
    first-call compilation alongside throughput.
-4. **Broaden the harness.** Add rank-k and triangular suites, a GEMM smoke case,
-   composed matrix products, cold-cache sampling, and scalable projection
+4. **Broaden the harness.** Add triangular suites, composed matrix products,
+   cold-cache sampling, and scalable projection
    checks with justified bounds. Add backends through isolated processes with
    verified one-thread operation and reproducible inputs.
 5. **Reuse operands.** Explore caller-owned reusable packed operands and a

@@ -17,7 +17,14 @@ number of accumulators needed to reach FMA throughput
 (\cref{fig:calibration}). Loads can lower this requirement in an actual
 reduction (\cref{eq:fma-rate}). Exclude cases that spill registers and inspect
 the generated code to check that the intended chains remain independent.
-A single chain ($c = 1$) measures the latency directly.
+A single chain ($c = 1$) measures the latency directly. The harness records
+GFLOP/s, latency in nanoseconds and chain counts. It does not measure clock
+frequency; the cycle units in this model therefore require an independently
+measured frequency before they can be compared with a record.
+
+The harness also measures the split complex multiply-add sequence and vector
+loads per FMA slot from L1. These distinguish arithmetic throughput from load
+supply when predicting a kernel's useful accumulator count.
 
 \begin{figure}[h]
   \centering
@@ -43,7 +50,7 @@ A single chain ($c = 1$) measures the latency directly.
 kernels, for buffer sizes from a few KB to hundreds of MB: a read-only sum, the
 pattern of the reductions; a copy to another array ($b_i = a_i$); an update in
 place ($a_i = a_i + b_i/2$), the pattern of \code{axpy!}; a scaling in place
-($a_i = a_i/2$), the pattern of \code{scal!}, \code{rot!} and \code{swap!};
+($a_i = -a_i$), the pattern of \code{scal!}, \code{rot!} and \code{swap!};
 and a fill, which only writes. The patterns differ in speed: a copy reads its
 destination into the cache before writing it, while an update in place writes
 lines that are already there. The measured bandwidth forms plateaus, one per
@@ -59,10 +66,12 @@ the prefetchers cannot predict the next address, so the time per step is the
 load latency of the level that holds the buffer. The permutation must be a
 single cycle so that the chain visits every element before it repeats.
 
-A calibration runs before and after each set of measurements. If the two
-disagree by more than a few percent, something disturbed the run, such as
-thermal limiting or another process. The run is marked as disturbed, and its
-measurements cannot support a performance claim.
+A calibration runs before and after each set of measurements. The harness
+compares FMA peaks at every recorded caller count and bandwidth at the last
+cache level and in memory. A relative drift above the configured limit
+(5\% by default), or a missing or nonfinite comparison, marks the run as
+disturbed. Such measurements cannot support a performance claim. Thermal
+limiting and competing processes are possible causes.
 
 \section{Timing a kernel}
 

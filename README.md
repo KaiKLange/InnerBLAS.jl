@@ -25,8 +25,10 @@ QR, and the remaining BLAS operations are proposed extensions.
 
 Arithmetic uses the promotion of the array element types. Real scalars convert
 to its real component type and complex scalars to the compute type. A complex
-scalar for real data must have zero imaginary part. Arrays need concrete element types and one-based axes; abstract element types
-and offset axes are rejected.
+scalar for real data must have zero imaginary part. A scalar that cannot be
+converted, such as `0.5` for integer data, raises the conversion error before
+output is written. Arrays need concrete element types and one-based axes;
+abstract element types and offset axes are rejected.
 Inputs and outputs must not alias unless the operation explicitly permits it.
 
 ## Usage
@@ -72,11 +74,17 @@ An optional final argument selects an explicit algorithm:
 | `Sided(left,right)` | Separate algorithms for the two sides of TRSM |
 
 The four-parameter `Unpacked` constructor uses `KB = W`. Tile dimensions are
-`R*W` rows by `NR` columns, and `KU` unrolls inner steps. Each kernel's docstring
-states which algorithms it accepts.
+`R*W` rows by `NR` columns, and `KU` unrolls inner steps. Level 1 and level 2
+kernels accept `Reference` and `Vectorized`, except `rotg`, which accepts
+`Reference`. `copy!`, `fill!`, and `gemv!` also accept `Streaming`; `nrm2` also
+accepts `Nrm2Sequential`. Matrix kernel docstrings specify their tile, packing,
+and profile options.
+
+Workspace is written during a call and must be exclusive to that call. It must
+not alias an operand or storage used by another active call.
 
 Defaults depend on element types, never on the host CPU. For fixed inputs,
-evaluation path, parameters, and floating-point environment, results repeat
+algorithm parameters, and floating-point environment, results repeat
 bit for bit across supported targets, except arithmetic NaN signs and payloads.
 Different algorithms, reduction widths, or accumulator counts can change results.
 Layout paths preserve the arithmetic of the selected algorithm. See the theory for the floating-point assumptions.
@@ -111,6 +119,19 @@ layer can allocate and dispatch dynamically. For allocation-sensitive loops,
 resolve the algorithm at setup and pass it through a function barrier. Warm the
 actual call signatures when first-call compilation matters. Loading the package
 performs no tuning; the package image precompiles common default calls.
+
+```julia
+p = InnerBLAS.tuned_profile(Float64)  # measure once; reuse p.bysize in a function
+InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
+```
+
+The current performance limits include generic matrix layouts, narrow right-hand
+sides in packed triangular solves, and masked edge loads on NEON. The
+[implementation guide](doc/implementation_plan.md) identifies the measurements
+needed before changing these paths. Numerical conventions include the first
+NaN key for `iamax`, algorithm-dependent saturation bounds for `nrm2`, and
+storage rounding when a triangular solve writes a narrower output type.
+Complex triangular division is not fully scaled for extreme divisors.
 
 ## Tests and measurements
 
