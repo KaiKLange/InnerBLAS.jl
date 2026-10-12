@@ -1,14 +1,17 @@
-# Tests of `ger!`, `geru!` and `gerc!` with the Reference and the default
-# Vectorized algorithm: accuracy in higher precision, comparison with
+# Tests of `ger!`, `geru!` and `gerc!` with Reference and explicit
+# Vectorized algorithms: accuracy in higher precision, comparison with
 # LinearAlgebra.BLAS, the evaluation written out, layouts, quick paths,
 # mixed element types, allocation and concurrent calls.
 
 @testsetup module GerCases
 using InnerBLAS
-export ger_algorithms, ger_scalars
+export ger_algorithms, ger_scalars, ger_parameter_algorithms
 ger_algorithms(::Type{T}) where {T} =
     (InnerBLAS.Reference(), InnerBLAS.default_algorithm(InnerBLAS.ger!, zeros(T, 0),
                                                         zeros(T, 0), zeros(T, 0, 0)))
+ger_parameter_algorithms(::Type{T}) where {T} =
+    unique((ger_algorithms(T)[2], InnerBLAS.Vectorized{1,1}(),
+            InnerBLAS.Vectorized{2,3}(), InnerBLAS.Vectorized{32,2}()))
 ger_scalars(::Type{T}) where {T} =
     T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
 end
@@ -105,16 +108,18 @@ end
     assert_fp_environment()
     rng = Xoshiro(84)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        W, U = typeof(ger_algorithms(T)[2]).parameters
         G = IB.ger_group(T)
-        # Every number of rows up to three times U W, and every number of
-        # columns up to three groups and the remainders after them.
-        for m in 0:(3U * W + 1), n in 0:(3G + 1), α in ger_scalars(T),
-            f in (IB.ger!, IB.gerc!)
-            x = randn(rng, T, m)
-            y = randn(rng, T, n)
-            A0 = randn(rng, T, m, n)
-            @test bits_equal(f(α, x, y, copy(A0)), f(α, x, y, copy(A0), IB.Reference()))
+        for alg in ger_parameter_algorithms(T)
+            W, U = typeof(alg).parameters
+            # Every number of rows up to three times U W, and every number of
+            # columns up to three groups and the remainders after them.
+            for m in 0:(3U * W + 1), n in 0:(3G + 1), α in ger_scalars(T),
+                f in (IB.ger!, IB.gerc!)
+                x = randn(rng, T, m)
+                y = randn(rng, T, n)
+                A0 = randn(rng, T, m, n)
+                @test bits_equal(f(α, x, y, copy(A0), alg), f(α, x, y, copy(A0), IB.Reference()))
+            end
         end
         # Long columns, of ALIGN_HEAD_BYTES and more, that start one element
         # after a multiple of 64 bytes, so that the vectors take a head. With
@@ -209,4 +214,28 @@ end
                                zeros(ComplexF64, 4, 4)) === IB.Vectorized{4,2}()
     @test IB.default_algorithm(IB.ger!, zeros(4), zeros(Float32, 4), zeros(4, 4)) ===
           IB.Reference()
+end
+
+@testitem "ger!: explicit parameters and layouts through three tiles" setup = [TestUtils, GerCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(85)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in ger_parameter_algorithms(T)
+        W, U = typeof(alg).parameters
+        sizes = unique([0:(3U * W + 1); IB.ALIGN_HEAD_BYTES ÷ sizeof(T) + W + 1])
+        for m in sizes, alpha in ger_scalars(T), f in (IB.ger!, IB.gerc!)
+            n = 2IB.ger_group(T) + 1
+            x, y, A = randn(rng, T, m), randn(rng, T, n), randn(rng, T, m, n)
+            expected = f(alpha, x, y, copy(A), IB.Reference())
+            matrices = matrix_variants(A)
+            # Rotate matrix layouts across the vector layout pairs so each
+            # layout reaches full tiles, aligned heads and every remainder.
+            for (i, (_, xv)) in enumerate(vector_variants(x))
+                yv = vector_variants(y)[end + 1 - i][2]
+                Av = deepcopy(matrices[mod1(i, length(matrices))][2])
+                @test bits_equal(f(alpha, xv, yv, Av, alg), expected)
+            end
+        end
+    end
 end

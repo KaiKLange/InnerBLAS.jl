@@ -231,7 +231,7 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64), (α, β) in test_scalars(T)[2:end]
         for alg in orders(T)
         W, U = typeof(alg).parameters
-        sizes = [0:(2U * W + 1); 3U * W - 1; 100]
+        sizes = unique([0:(3U * W + 1); 100])
         for (m, n) in [[(m, 5) for m in sizes]; [(6, n) for n in sizes]; [(37, 37)]]
             for trans in ('N', 'T', 'C')
                 A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
