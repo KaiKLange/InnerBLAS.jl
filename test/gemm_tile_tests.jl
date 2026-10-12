@@ -205,7 +205,7 @@ end
             outside = copy(PC)
             S = T <: Real ? T : IB.ScalarParts{real(T)}
             sc(x) = T <: Real ? T(x) : IB.ScalarParts(real(T), x)
-            GC.@preserve PC begin
+            GC.@preserve PC A B begin
                 a = IB.ColumnPanel{T}(pointer(A), stride(A, 2))
                 b = rowB ? IB.RowPanel{T}(pointer(parent(B)), stride(parent(B), 2)) :
                     IB.ColumnPanel{T}(pointer(B), stride(B, 2))
