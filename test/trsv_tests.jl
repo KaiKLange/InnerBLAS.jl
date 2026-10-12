@@ -128,7 +128,8 @@ end
     end
     # Inf and NaN in A and x: the bits of the reference kernels, except for the
     # sign and payload of NaNs.
-    for T in (Float64, ComplexF32), uplo in ('U', 'L'), trans in ('N', 'C'), diag in ('U', 'N')
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+        trans in ('N', 'T', 'C'), diag in ('U', 'N')
         A, x = triangular_operands(rng, T, uplo, diag, 37)
         W = IB.default_width(T)
         for f in (IB.trsv!, IB.trmv!)
@@ -197,16 +198,30 @@ end
     assert_fp_environment()
     rng = Xoshiro(173)
     # Every layout of A and x gives the bits of the unit-stride call.
-    for T in (Float64, ComplexF32), f in (IB.trsv!, IB.trmv!), uplo in ('U', 'L'),
-        trans in ('N', 'C')
-
-        A, x = triangular_operands(rng, T, uplo, 'N', 11)
-        y = f(uplo, trans, 'N', A, copy(x))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
+        W, U = typeof(IB.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0))).parameters
+        for uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+            n in (0, 3, 2W + 5, 3U * W + 1)
+            A, x = triangular_operands(rng, T, uplo, diag, n)
+            y = f(uplo, trans, diag, A, copy(x))
+            As = matrix_variants(A)
+            for (i, (_, xv)) in enumerate(vector_variants(x))
+                Av = As[mod1(i, length(As))][2]
+                f(uplo, trans, diag, Av, xv)
+                @test bits_equal(collect(xv), y)
+            end
+        end
+    end
+    # Zero diagonals follow scalar division, including Inf and NaN results.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+        trans in ('N', 'T', 'C'), position in (1, 9, 17)
+        A, x = triangular_operands(rng, T, uplo, 'N', 17)
+        A[position, position] = zero(T)
+        expected = IB.trsv!(uplo, trans, 'N', A, copy(x), IB.Reference())
         As = matrix_variants(A)
         for (i, (_, xv)) in enumerate(vector_variants(x))
             Av = As[mod1(i, length(As))][2]
-            f(uplo, trans, 'N', Av, xv)
-            @test bits_equal(collect(xv), y)
+            @test bits_equal(IB.trsv!(uplo, trans, 'N', Av, xv), expected; nan_bits=false)
         end
     end
     @test IB.trsv!('L', 'N', 'N', zeros(0, 0), zeros(0)) == zeros(0)
