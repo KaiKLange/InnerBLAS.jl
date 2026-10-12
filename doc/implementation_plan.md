@@ -617,6 +617,12 @@ reference, applied block by block for packed algorithms, including the
 untouched triangle and the real HERK diagonal. The tests call `Packed`
 directly, so packing coverage does not depend on the `BySize` thresholds.
 
+The TRSM profile tests cover both solve sides, every triangular flag and
+all BLAS types. They sweep the table-selected `Sided` profiles and every
+distinct unpacked and packed tuning candidate against the scalar reference,
+including the separate left-solve tiles and solves spanning three diagonal
+blocks. Candidate selection is deterministic and does not run timings.
+
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For
 development, the PrecompileTools preference `precompile_workload = false`

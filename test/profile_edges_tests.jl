@@ -105,3 +105,62 @@ end
         end
     end
 end
+
+@testitem "trsm!: every tuning candidate tile and row block" setup = [TestUtils, TrsmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+
+    function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
+        rng = Xoshiro(159)
+        W, R, NR = typeof(alg).parameters[1:3]
+        rows = W * R
+        packed = alg isa IB.Packed
+        alpha = T <: Complex ? T(0.5 + 0.25im) : T(0.75)
+        for side in ('L', 'R')
+            shapes = vcat([(m, NR + 1) for m in 0:(3rows + 1)],
+                          [(rows + 1, n) for n in 0:(3NR + 1)])
+            # A solve spanning several diagonal blocks also exercises the
+            # packed updates between those blocks.
+            if packed
+                for order in (alg.kc + 1, 2alg.kc + 1)
+                    push!(shapes, side == 'L' ? (order, NR + 1) : (rows + 1, order))
+                end
+            end
+            shapes = unique(shapes)
+            bytes = maximum(IB.trsm_workspace_size(T, side, m, n, alg) for (m, n) in shapes)
+            ws = fill(0xff, bytes)
+            for (m, n) in shapes, uplo in ('L', 'U'), trans in ('N', 'T', 'C'),
+                diag in ('N', 'U')
+                A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+                expected = IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), IB.Reference())
+                actual = packed ? IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), ws, alg) :
+                         IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), alg)
+                @test bits_equal(actual, expected)
+            end
+        end
+    end
+
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        tiles = unique([tile for file in values(IB.GEMM_TILES)
+                        for tile in (T <: Complex ? file.complex : file.real)])
+        algorithms = Any[]
+        for tile in tiles
+            unpacked, packed = Base.invokelatest(IB.profile_algorithms, T, tile)
+            push!(algorithms, unpacked, packed)
+            for file in keys(IB.GEMM_ROW_BLOCK_BYTES)
+                row_bytes = IB.row_block_bytes(T, file)
+                push!(algorithms, first(Base.invokelatest(IB.profile_algorithms, T, tile, row_bytes)))
+            end
+        end
+        # Measured profiles select their left solve tile from this table,
+        # independently of the tile used by packed updates and right solves.
+        for file in keys(IB.TRSM_LEFT_TILES)
+            push!(algorithms, Base.invokelatest(IB.trsm_left_unpacked, T, file))
+        end
+        for alg in unique(algorithms)
+            @info "TRSM candidate sweep" type=T algorithm=alg
+            Base.invokelatest(check_algorithm, T, alg)
+        end
+    end
+end
