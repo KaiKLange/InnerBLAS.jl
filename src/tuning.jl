@@ -17,6 +17,15 @@ times all of them.
 - `:avx2`, 16 registers of 32 bytes (x86-64 with AVX2 and without AVX-512);
 - `:avx512`, 32 registers of 64 bytes (x86-64 with AVX-512);
 - `:neon`, 32 registers of 16 bytes (AArch64 with NEON, such as Apple M1).
+
+The AVX2 tile evidence is in
+`doc/measurements/gemm_tile_skylake-avx512_20261004` and
+`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`; the AVX-512
+packed-tile evidence is in `doc/measurements/gemm_packed_skylake-avx512_20261004`
+and `doc/measurements/gemm_complex_packed_skylake-avx512_20261004`.
+These records use a Xeon W-2145 with the stated compiled target.
+The NEON entries lack a reproducible tile-selection sweep in this repository;
+they are candidates, with no claim of optimality across shapes or precisions.
 """
 const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
                           complex=((32, 1, 6, 1), (32, 1, 4, 1))),
@@ -83,7 +92,10 @@ requires more than `256^3` multiply-adds; a threshold of `typemax(Int)`
 disables that packing condition for practical problem sizes.
 
 The portable and AVX-512 entries use Xeon W-2145 measurements of shape,
-column stride, and alignment. See `doc/measurements/trsm_left_skylake-avx512_20261008`,
+column stride, and alignment. The size-threshold evidence is in
+`doc/measurements/trsm_thresholds_skylake-avx512_20261007`; the left-tile,
+stride and alignment comparisons are in
+`doc/measurements/trsm_left_skylake-avx512_20261008`,
 `doc/measurements/trsm_stride_skylake-avx512_20261007`, and
 `doc/measurements/trsm_right_skylake-avx512_20261008`. AVX2 and NEON use the
 portable entries; their TRSM thresholds are not independently tuned.
@@ -172,9 +184,20 @@ n rows, n columns, and the inner dimension k.
 
 The portable and AVX-512 entries use Xeon W-2145 measurements; AVX2 shares the
 portable thresholds. NEON uses the M1 shape sweep with its profile row blocks.
-Evidence and scope are in `doc/measurements/bysize_thresholds_skylake-avx512_20261009`,
-`doc/measurements/default_row_blocks_skylake-avx512_20261011`, and
-`doc/measurements/bysize_thresholds_apple-m1_20261011`.
+The measurements supporting the current entries are:
+
+- `doc/measurements/bysize_thresholds_skylake-avx512_20261008` and
+  `doc/measurements/bysize_thresholds_skylake-avx512_20261009`: broad x86
+  shape sweeps; the latter compares against the blocked unpacked fallback.
+- `doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`: real
+  `a_rows` entries and transposed rank-k thresholds with row-block loads.
+- `doc/measurements/gemm_both_skylake-avx512_20261009`: default Float64 `both`.
+- `doc/measurements/gemm_register_file_20261010`: default ComplexF64
+  `rank_k_transposed` with scalar row loads.
+- `doc/measurements/default_row_blocks_skylake-avx512_20261011`: default
+  Float64 `a_rows` and `rank_k_transposed` with 32-byte blocks.
+- `doc/measurements/bysize_thresholds_apple-m1_20261011`: NEON entries.
+
 Finite work cutoffs retain packing beyond the measured shape range. A single
 set of lower bounds can still select a slower path for individual shapes,
 especially both-transposed products. These tables are not measured by

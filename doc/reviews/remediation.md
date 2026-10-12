@@ -220,7 +220,7 @@ performance claim.
 | [TUNE-11](2026-10-12_tuning.md) | The precompile workload sizes the `syrk!`/`herk!` workspace with `gemm_workspace_size` | Fixed; rank-k workload uses syrk_workspace_size |
 | [TUNE-12](2026-10-12_tuning.md) | Precompile coverage gaps: default workspace-size queries and `geru!`; the test omits `syrk!`/`herk!` | Fixed; default workspace queries and geru! included; rank-k reuse checked in a fresh process |
 | [TUNE-13](2026-10-12_tuning.md) | `measure_gemm_profile` does not validate `register_files` | Implemented; relevant local checks passed |
-| [TUNE-14](2026-10-12_tuning.md) | The threshold and tile docstrings dropped the records that set current values | Open |
+| [TUNE-14](2026-10-12_tuning.md) | The threshold and tile docstrings dropped the records that set current values | Fixed; table docstrings and the measurement index identify broad sweeps and entry-specific evidence, and state the NEON tile-evidence gap; source parses, runtime text is unchanged, and all evidence paths resolve |
 | [TUNE-15](2026-10-12_tuning.md) | Public docstrings name non-public constants | Public parameter tables and constructor limits documented directly; local validation passed |
 | [TUNE-16](2026-10-12_tuning.md) | Outdated gemv path description in `precompile.jl`; Vectorized docstring points to `src/level1/` only | Fixed; workload comment states its current coverage and Vectorized points to each implementation file |
 | [TUNE-17](2026-10-12_tuning.md) | `GEMM_ROW_BLOCK_BYTES` docstring: "per pair of lanes on NEON" contradicts the AArch64 record | Scalar-load cost described without an unsupported NEON instruction count |
