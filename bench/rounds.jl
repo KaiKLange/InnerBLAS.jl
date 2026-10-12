@@ -25,6 +25,19 @@ output_bytes(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
 storage_bytes(v::SubArray) = sizeof(parent(v))
 storage_bytes(v::AbstractArray) = sizeof(eltype(v)) * length(v)
 
+# The protocol depends only on the case, never on a backend's pilot timing.
+# Mutable outputs enlarge a small case to at most 16 KiB, capped at 256
+# copies; a case already above that size uses one copy for every caller count.
+function protocol_batch(c::Case, ops; seconds_per_round::Real=2e-4)
+    if reads_output(c)
+        extra = max(0, 16 * 2^10 - counts(c).footprint)
+        return clamp(1 + extra ÷ max(output_bytes(c, ops), 1), 1, 256)
+    end
+    work = counts(c)
+    nominal = max(50e-9, work.flops / 1e10, work.bytes / 1e10)
+    return clamp(ceil(Int, seconds_per_round / nominal), 1, 4096)
+end
+
 # Warm the call, then measure it on restored operands. Restoration is outside
 # the allocation count, as it is outside the timed interval.
 function allocated_bytes(b::Backend, c::Case, ops)
@@ -60,17 +73,13 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
         error("$callers callers need at least $callers Julia threads; " *
               "start Julia with -t $callers")
     probe = make_ops()
-    t = pilot_seconds(b, c, probe)
-    # Calls per round: about `seconds_per_round`, and for a kernel that reads
-    # its output at most 16 MB of output copies.
-    nb = clamp(ceil(Int, seconds_per_round / max(t, 1e-9)), 1, 4096)
-    if reads_output(c)
-        nb = max(1, min(nb, 16 * 2^20 ÷ max(output_bytes(c, probe), 1)))
-    end
+    nb = protocol_batch(c, probe; seconds_per_round)
     times = zeros(rounds, callers)
     results = Vector{Any}(undef, callers)
     allocations = zeros(Int, callers)
     bar = SpinBarrier(callers)
+    failure = Ref{Any}(nothing)
+    failure_lock = ReentrantLock()
     Threads.@threads :static for w in 1:callers
         try
             ops = make_ops()
@@ -93,11 +102,11 @@ function time_rounds(b::Backend, c::Case, make_ops, callers::Integer; rounds::In
                 wait_barrier(bar)
             end
             results[w] = snapshot(call!(b, c, restore!(c, o)))
-        catch
-            abort_barrier!(bar)
-            rethrow()
+        catch err
+            fail_barrier!(bar, failure, failure_lock, err)
         end
     end
+    failure[] === nothing || throw(failure[])
     return (; rounds_summary(times)..., batch=nb, results, allocated=any(>(0), allocations))
 end
 

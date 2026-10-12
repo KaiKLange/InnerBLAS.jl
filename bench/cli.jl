@@ -13,12 +13,15 @@ function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{S
                     defaults::AbstractDict)
     parsed = Dict{String,Any}(defaults)
     values = String[]
+    seen = Set{String}()
     for a in args
         if startswith(a, "--")
             key, value = occursin('=', a) ? split(a[3:end], '='; limit=2) :
                          (a[3:end], nothing)
             haskey(defaults, key) || error("unknown option --$key; known: " *
                                            join(sort!(collect(keys(defaults))), ", "))
+            key in seen && error("option --$key is repeated")
+            push!(seen, key)
             d = defaults[key]
             parsed[key] = if value === nothing
                 d isa Bool || error("option --$key needs a value")
@@ -43,5 +46,34 @@ function parse_args(args::AbstractVector{<:AbstractString}, positional::Vector{S
     for (name, value) in zip(positional, values)
         parsed[name] = String(value)
     end
+    validate_options(parsed)
     return parsed
+end
+
+# Reject invalid configurations before allocating operands or calibrating.
+function validate_options(opts)
+    for key in ("seconds", "drift", "lambda")
+        haskey(opts, key) || continue
+        value = opts[key]
+        isfinite(value) && value > 0 || error("--$key must be finite and positive")
+    end
+    for key in ("rounds", "position")
+        haskey(opts, key) && opts[key] < 1 && error("--$key must be at least 1")
+    end
+    for key in ("pass", "passes")
+        haskey(opts, key) && !(opts[key] in (1, 2)) && error("--$key must be 1 or 2")
+    end
+    for key in ("input-seed", "order-seed")
+        haskey(opts, key) && opts[key] < 0 && error("--$key must be nonnegative")
+    end
+    if haskey(opts, "input-seed")
+        opts["input-seed"] <= typemax(Int) ÷ 1_000_003 || error("--input-seed is too large")
+    end
+    if haskey(opts, "eltypes")
+        types = opts["eltypes"]
+        !isempty(types) && allunique(types) || error("--eltypes must be nonempty and unique")
+        all(t -> t in ("Float32", "Float64", "ComplexF32", "ComplexF64"), types) ||
+            error("--eltypes must name BLAS element types")
+    end
+    return nothing
 end

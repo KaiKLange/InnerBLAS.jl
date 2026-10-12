@@ -5,6 +5,15 @@
 
 using Random
 
+# StableRNGs guarantees real normal draws; form complex values explicitly so
+# a change to Random's complex sampler cannot change seeded benchmark inputs.
+stable_randn(rng, ::Type{T}, dims...) where {T<:Real} = randn(rng, T, dims...)
+function stable_randn(rng, ::Type{Complex{R}}, dims...) where {R<:Real}
+    re = randn(rng, R, dims...)
+    im = randn(rng, R, dims...)
+    return complex.(re, im) ./ sqrt(R(2))
+end
+
 abstract type BenchKernel end
 
 """Inner product; `conj` selects `dotc` over `dotu`."""
@@ -154,7 +163,7 @@ stride 2 cases keep that cost, as any strided caller does.
 function strided_vector(rng::AbstractRNG, ::Type{T}, n::Integer, stride::Integer,
                         offset::Integer) where {T}
     last = offset + stride * (n - 1) + 1
-    parent = randn(rng, T, max(last, offset))
+    parent = stable_randn(rng, T, max(last, offset))
     stride == 1 && offset == 0 && return parent
     stride == 1 && return view(parent, (offset + 1):(offset + n))
     return view(parent, (offset + 1):stride:last)
@@ -224,9 +233,9 @@ end
 # libraries take none.
 function make_operands(c::Case{GemvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
-    A = c.kernel.trans == 'N' ? randn(rng, T, c.m, c.n) : randn(rng, T, c.n, c.m)
-    x = randn(rng, T, c.n)
-    y = randn(rng, T, c.m)
+    A = c.kernel.trans == 'N' ? stable_randn(rng, T, c.m, c.n) : stable_randn(rng, T, c.n, c.m)
+    x = stable_randn(rng, T, c.n)
+    y = stable_randn(rng, T, c.m)
     alg = InnerBLAS.default_algorithm(InnerBLAS.gemv!, A, x, y)
     ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, c.m, c.n, alg))
     return (; A, x, y, y0=copy(y), ws)
@@ -237,9 +246,9 @@ end
 function make_operands(c::Case{GemmKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     k = c.kernel.k
-    A = c.kernel.transA == 'N' ? randn(rng, T, c.m, k) : randn(rng, T, k, c.m)
-    B = c.kernel.transB == 'N' ? randn(rng, T, k, c.n) : randn(rng, T, c.n, k)
-    y = randn(rng, T, c.m, c.n)
+    A = c.kernel.transA == 'N' ? stable_randn(rng, T, c.m, k) : stable_randn(rng, T, k, c.m)
+    B = c.kernel.transB == 'N' ? stable_randn(rng, T, k, c.n) : stable_randn(rng, T, c.n, k)
+    y = stable_randn(rng, T, c.m, c.n)
     ws = Vector{UInt8}(undef, InnerBLAS.gemm_workspace_size(T, c.m, c.n, k))
     return (; A, B, y, y0=copy(y), ws)
 end
@@ -249,24 +258,24 @@ end
 function make_operands(c::Case{SyrkKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     k = c.kernel.k
-    A = c.kernel.trans == 'N' ? randn(rng, T, c.n, k) : randn(rng, T, k, c.n)
-    y = randn(rng, T, c.n, c.n)
+    A = c.kernel.trans == 'N' ? stable_randn(rng, T, c.n, k) : stable_randn(rng, T, k, c.n)
+    y = stable_randn(rng, T, c.n, c.n)
     c.kernel.herm && T <: Complex && foreach(i -> (y[i, i] = real(y[i, i])), 1:c.n)
     ws = Vector{UInt8}(undef, InnerBLAS.syrk_workspace_size(T, c.n, k))
     return (; A, y, y0=copy(y), ws)
 end
 function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
-    A = randn(rng, T, c.m, c.n)
-    return (; x=randn(rng, T, c.m), y=randn(rng, T, c.n), A, A0=copy(A))
+    A = stable_randn(rng, T, c.m, c.n)
+    return (; x=stable_randn(rng, T, c.m), y=stable_randn(rng, T, c.n), A, A0=copy(A))
 end
 function make_operands(c::Case{ComposedKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     n, k, L = c.m, c.n, c.kernel.chunk
     n % L == 0 || error("composed: chunk length $L does not divide $n")
     nchunks = n ÷ L
-    V = randn(rng, T, n, k)
-    x = randn(rng, T, n)
+    V = stable_randn(rng, T, n, k)
+    x = stable_randn(rng, T, n)
     return (; V, x, y=zeros(T, n), H=zeros(T, k, nchunks), h=zeros(T, k),
             d=zeros(T, nchunks), cn=zeros(real(T), nchunks), callers=Int(callers))
 end
@@ -275,8 +284,8 @@ end
     reads_output(case) -> Bool
 
 Whether the kernel reads the output that it writes, so that repeated calls
-work on changed data: `axpy!`, `scal!`, `swap!`, `rot!`, and `axpby!` and
-`gemv!` with `β != 0`.
+work on changed data: `axpy!`, `scal!`, `swap!`, `rot!`, `ger!` and `gerc!`;
+`axpby!`, `gemv!`, `gemm!`, `syrk!` and `herk!` with `β != 0`.
 """
 reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = false
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
@@ -463,7 +472,8 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         # Per complex element: 6 flops for a product with a complex scalar, 2
         # with a real one, and 2 for the sum.
         scaling(a) = a isa Complex ? 6 : 2
-        flops = (cx ? scaling(c.alpha) + scaling(c.beta) + 2 : 3) * n
+        flops = (iszero(c.beta) ? (cx ? scaling(c.alpha) : 1) :
+                 cx ? scaling(c.alpha) + scaling(c.beta) + 2 : 3) * n
         return (; flops, bytes, modeled_bytes=bytes * waste,
                 footprint=2span(n), kind=iszero(c.beta) ? "copy" : "update", terms=3n)
     elseif k isa ScalKernel
@@ -524,7 +534,7 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         # A is read and written; each element takes one product and one fma.
         bytes = (2 * m * n + m + n) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
-                footprint=(m * n + m + n) * s, kind="scale", terms=2)
+                footprint=(m * n + m + n) * s, kind="scale", terms=2m * n)
     else
         # V is m × n. Useful bytes: V and x read once, y written once. The
         # traffic model reads V and x in both passes; chunk-local vectors are

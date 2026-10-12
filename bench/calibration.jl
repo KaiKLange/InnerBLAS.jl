@@ -101,6 +101,7 @@ function concurrent_fma_rate(::Type{T}, W, K, c; vector_fmas) where {T}
     c == 1 && return fma_rate(T, W, K; vector_fmas)
     rates = zeros(c)
     bar = SpinBarrier(c)
+    failure, failure_lock = Ref{Any}(nothing), ReentrantLock()
     Threads.@threads :static for w in 1:c
         try
             a = Vec{W,T}(T(1 - 2.0^-10))
@@ -113,11 +114,11 @@ function concurrent_fma_rate(::Type{T}, W, K, c; vector_fmas) where {T}
                 best = min(best, @elapsed(fma_chains(Val(K), a, b, iters)))
             end
             rates[w] = 2W * K * iters / best
-        catch
-            abort_barrier!(bar)
-            rethrow()
+        catch err
+            fail_barrier!(bar, failure, failure_lock, err)
         end
     end
+    failure[] === nothing || throw(failure[])
     return minimum(rates)
 end
 
@@ -203,7 +204,7 @@ end
 """
     load_calibration(T, W, fma_peak_gflops) -> Dict
 
-The rate of vector loads of `Vec{W,T}` from a buffer of 8 KB, held in L1 on
+The rate of vector loads of `Vec{W,T}` from a buffer of 8 KiB, held in L1 on
 every target, and its ratio to the rate of vector FMAs at the FMA peak. The
 ratio is `N_ld / P` of the machine model, independent of the clock: a kernel
 that needs `l` loads per FMA reaches at most `min(1, ratio / l)` of the FMA
@@ -448,7 +449,7 @@ end
 A closure that makes passes of the kernel `kind` over a working set of about
 `bytes` bytes in `buffers`, and the bytes it reads and writes per call. The
 number of elements per array is a multiple of 32. A call makes as many passes
-as cover at least 64 KB, so that the time of the call itself is a small part
+as cover at least 64 KiB, so that the time of the call itself is a small part
 even for working sets in L1. The sum is kept, so that the compiler does not
 remove the loads.
 """
@@ -528,6 +529,7 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
     for kind in STREAM_KINDS
         rates = zeros(length(sizes), callers)
         bar = SpinBarrier(callers)
+        failure, failure_lock = Ref{Any}(nothing), ReentrantLock()
         Threads.@threads :static for w in 1:callers
             try
                 storage = buffers.storage[w]
@@ -541,11 +543,11 @@ function bandwidth_sweep(sizes, callers::Integer; min_seconds::Real=2e-2,
                         wait_barrier(bar)
                     end
                 end
-            catch
-                abort_barrier!(bar)
-                rethrow()
+            catch err
+                fail_barrier!(bar, failure, failure_lock, err)
             end
         end
+        failure[] === nothing || throw(failure[])
         result[kind] = [[bytes, minimum(rates[i, :]) / 1e9]
                         for (i, bytes) in enumerate(sizes)]
     end
@@ -621,8 +623,8 @@ end
 """
     calibration_sizes(; quick = false, levels = cache_levels()) -> (sizes, max_bytes)
 
-The working-set sizes of the sweeps, from 4 KB to `max_bytes`, eight times
-the last cache level and at least 256 MB (32 MB with `quick`), in steps of
+The working-set sizes of the sweeps, from 4 KiB to `max_bytes`, eight times
+the last cache level and at least 256 MiB (32 MiB with `quick`), in steps of
 `√2` (2 with `quick`): the sizes `4096 · 2^(k/2)` up to `max_bytes`. The
 exponents are counted in integers, so that a `max_bytes` that is one of the
 sizes is the last one; a logarithm in floating point can fall just below an
@@ -712,16 +714,17 @@ end
 """
     calibration_drift(before, after) -> Float64
 
-The largest relative difference between two calibrations in the single-caller
-FMA peaks and the single-caller bandwidths of the last cache level and of
-memory, for every kind. These reveal a change of the machine, such as a
+The largest relative difference between two calibrations in the FMA peaks
+and the bandwidths of the last cache level and memory, for every recorded
+caller count and kind. A non-finite or missing value gives infinite drift. These reveal a change of the machine, such as a
 lower clock or another process competing for the shared cache or memory.
-L1 and L2 bandwidths are excluded because their dependence on the preceding
-working sets can obscure otherwise stable arithmetic and memory throughput.
-They remain in the calibration record for inspection.
+Cache levels before the last are excluded because their dependence on preceding
+working sets can obscure stable throughput. On a machine whose last cache is
+L2, that L2 is watched. All levels remain in the record for inspection.
 """
 function calibration_drift(before::AbstractDict, after::AbstractDict)
-    rel(a, b) = abs(a - b) / max(abs(a), abs(b))
+    rel(a, b) = !isfinite(a) || !isfinite(b) ? Inf :
+                a == b ? 0.0 : abs(a - b) / max(abs(a), abs(b))
     drift = 0.0
     for T in keys(before["fma"])
         drift = max(drift,
@@ -729,8 +732,14 @@ function calibration_drift(before::AbstractDict, after::AbstractDict)
     end
     levels = before["levels"]
     watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]
-    for level in watched, (kind, v) in before["level_bandwidth"]["1"][level]
-        drift = max(drift, rel(v, after["level_bandwidth"]["1"][level][kind]))
+    for callers in keys(before["level_bandwidth"]), level in watched,
+        (kind, v) in before["level_bandwidth"][callers][level]
+        after_values = get(get(get(after["level_bandwidth"], callers, Dict()), level, Dict()), kind, NaN)
+        drift = max(drift, rel(v, after_values))
+    end
+    for T in keys(before["fma"]), (callers, v) in get(before["fma"][T], "peak_gflops_per_caller", Dict())
+        after_values = get(get(after["fma"][T], "peak_gflops_per_caller", Dict()), callers, NaN)
+        drift = max(drift, rel(v, after_values))
     end
     return drift
 end

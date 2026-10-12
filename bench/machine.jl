@@ -27,6 +27,17 @@ function cache_levels()
     elseif Sys.islinux()
         root = "/sys/devices/system/cpu/cpu0/cache"
         isdir(root) || return levels
+        return linux_cache_levels(root)
+    end
+    return levels
+end
+
+# sysfs may expose only part of a cache description in a container. A partial
+# hierarchy cannot support cache-level labels, so report it as unknown.
+function linux_cache_levels(root::AbstractString)
+    levels = Dict{String,Any}[]
+    isdir(root) || return levels
+    try
         for index in sort!(filter(startswith("index"), readdir(root)))
             dir = joinpath(root, index)
             kind = strip(read(joinpath(dir, "type"), String))
@@ -38,6 +49,9 @@ function cache_levels()
             push!(levels, Dict{String,Any}("name" => "L$level", "bytes" => bytes,
                                            "shared_by" => shared))
         end
+    catch err
+        err isa InterruptException && rethrow()
+        return Dict{String,Any}[]
     end
     return levels
 end

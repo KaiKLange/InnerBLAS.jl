@@ -27,8 +27,9 @@ libblastrampoline to one library per process: [`OpenBLASBackend`](@ref) or
 every library. Their bounds assume classical arithmetic in the input
 precision: depth `k + 2` for
 a real and `2k + 3` for a complex product with inner dimension `k` (plan,
-section 3.1), `k` the columns of `gemv!` and the inner dimension of `gemm!`, with
-`k = 1` for the updates `axpy!`, `axpby!` and `scal!` and
+section 3.1), `k` the columns of `gemv!` and the inner dimension of `gemm!`,
+`syrk!` or `herk!`, with `k = 1` for `axpy!`, `axpby!`, `scal!`, `ger!`
+and `gerc!`, and
 `k = 2` for `rot!`, whose outputs are each a sum of two products;
 `m` for `asum`, a sum of `m` nonnegative terms (`2n` for complex data), whose
 depth is at most `m` in any order; and `4m + 2` for `nrm2` with `m` real
@@ -88,10 +89,28 @@ end
 
 # Each row states the algorithm of its kernel (`innerblas_algorithm`).
 backend_config(::InnerBLASBackend) = "default algorithms"
-backend_config(::OpenBLASBackend) = string(BLAS.get_config())
+function openblas_detail(name::Symbol)
+    for lib in BLAS.get_config().loaded_libs
+        occursin("openblas", lowercase(lib.libname)) || continue
+        for suffix in unique((lib.suffix, "64_", ""))
+            ptr = Base.Libc.Libdl.dlsym(lib.handle, Symbol(name, suffix); throw_error=false)
+            ptr === nothing && continue
+            value = ccall(ptr, Cstring, ())
+            value == C_NULL || return unsafe_string(value)
+        end
+    end
+    return "unknown"
+end
+function backend_config(::OpenBLASBackend)
+    return "$(BLAS.get_config()), config=$(openblas_detail(:openblas_get_config)), " *
+           "core=$(openblas_detail(:openblas_get_corename)), " *
+           "OPENBLAS_CORETYPE=$(get(ENV, "OPENBLAS_CORETYPE", ""))"
+end
 function backend_config(::MKLBackend)
     layer = get(ENV, "MKL_THREADING_LAYER", "INTEL")
     return "$(BLAS.get_config()), MKL_THREADING_LAYER=$layer, " *
+           "MKL_ENABLE_INSTRUCTIONS=$(get(ENV, "MKL_ENABLE_INSTRUCTIONS", "")), " *
+           "MKL_CBWR=$(get(ENV, "MKL_CBWR", "")), " *
            "CPU $(strip(Sys.cpu_info()[1].model))"
 end
 
@@ -207,8 +226,14 @@ for (fname, T) in ((:sswap_, Float32), (:dswap_, Float64), (:cswap_, ComplexF32)
         return (x, y)
     end
 end
-function bl_gemv!(::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y,
+function bl_gemv!(b::LibraryBackend, trans, α, A::AbstractMatrix{T}, x, β, y,
                   ws=nothing) where {T}
+    # BLAS quick-returns for an empty matrix before applying beta. The
+    # benchmark case defines an empty inner product as y = beta*y.
+    if isempty(x)
+        iszero(β) ? fill!(y, zero(T)) : isone(β) ? y : bl_scal!(b, β, y)
+        return y
+    end
     return BLAS.gemv!(trans, T(α), A, x, T(β), y)
 end
 function bl_gemm!(::LibraryBackend, ta, tb, α, A::AbstractMatrix{T}, B, β, C,
@@ -253,7 +278,7 @@ end
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
 (`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2`, `:rot!`,
-`:gemv!`, `:gemm!`, `:syrk!` or `:herk!`) in the compute type `T`, with the scalar `α` (ignored by kernels
+`:gemv!`, `:gemm!`, `:syrk!`, `:herk!`, `:ger!` or `:gerc!`) in the compute type `T`, with the scalar `α` (ignored by kernels
 without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
 whether the bound is justified. The
 dimensions are those of `InnerBLAS.rounding_depth`.

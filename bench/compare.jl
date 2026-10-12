@@ -60,7 +60,7 @@ function main(args)
     opts["passes"] in (1, 2) || error("--passes must be 1 or 2")
     compare_id = string(uuid4())
     run_jl = joinpath(@__DIR__, "run.jl")
-    julia = Base.julia_cmd()
+    julia = `$(joinpath(Sys.BINDIR, Base.julia_exename())) --startup-file=no`
     results = Tuple{String,Int,Int,Bool,String}[]
     for c in parse.(Int, opts["callers"]), pass in 1:opts["passes"]
         order = pass == 1 ? opts["backends"] : reverse(opts["backends"])
@@ -85,4 +85,4 @@ function main(args)
     return results
 end
 
-main(ARGS)
+abspath(PROGRAM_FILE) == @__FILE__ && main(ARGS)

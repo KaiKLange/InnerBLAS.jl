@@ -34,7 +34,7 @@ end
 # A calibration dictionary with round numbers: one cache level of 1 MB shared
 # by two callers, and memory.
 function synthetic_calibration()
-    fma = Dict("peak_gflops_per_caller" => Dict("1" => 10.0, "2" => 10.0))
+    fma = Dict{String,Any}("peak_gflops_per_caller" => Dict("1" => 10.0, "2" => 10.0))
     bw(x) = Dict("sum" => x, "copy" => x / 2, "update" => x / 3, "scale" => x / 3,
                  "fill" => x / 4)
     return Dict{String,Any}(
@@ -277,7 +277,7 @@ end
                                           rounds=2, seconds_per_round=1e-6)
         @test allocating.allocated
         @test length(backend.saved) == 8
-        @test_throws CompositeException Harness.time_rounds(
+        @test_throws ErrorException("worker failed") Harness.time_rounds(
             Harness.FailingBackend(workers[2]), c, make, 2; rounds=2)
     else
         @test_skip false  # concurrent callers need at least two threads
@@ -677,4 +677,115 @@ end
     @test v["L3"] == 30.0 && isnan(v["memory"])
     v = Harness.level_values([[256.0, 100.0]], levels, 1)
     @test isnan(v["L3"])
+end
+
+@testitem "harness: exact rank-k invariants and failed calibration" setup = [Harness] begin
+    using Random
+    rng = Xoshiro(919)
+    backend = Harness.InnerBLASBackend()
+    for herm in (false, true), uplo in ('U', 'L')
+        c = Harness.Case(Harness.SyrkKernel(herm, uplo, 'N', 3), ComplexF64, 4, 4)
+        ops = Harness.make_operands(c, rng)
+        good = copy(Harness.call!(backend, c, Harness.restore!(c, ops)))
+        @test Harness.check_results(backend, c, ops, [good]).passed
+        bad = copy(good)
+        bad[uplo == 'L' ? CartesianIndex(1, 2) : CartesianIndex(2, 1)] += 1
+        @test !Harness.check_results(backend, c, ops, [bad]).passed
+        if herm
+            bad = copy(good)
+            bad[1, 1] += 1e-300im
+            @test !Harness.check_results(backend, c, ops, [bad]).passed
+        end
+    end
+    @test !Harness.finish(2^25, true, eps(Float32)/2, Inf, Inf, 1, 1).passed
+    @test !Harness.finish(2, false, eps(Float64)/2, Inf, Inf, 1, 1).passed
+    @test Harness.maximum_ratio(identity, [NaN, Inf]) == Inf
+    before = Harness.synthetic_calibration()
+    for T in keys(before["fma"])
+        before["fma"][T]["peak_gflops"] = 10.0
+    end
+    after = deepcopy(before)
+    after["fma"]["Float64"]["peak_gflops"] = NaN
+    @test isinf(Harness.calibration_drift(before, after))
+    after = deepcopy(before)
+    after["level_bandwidth"]["2"]["memory"]["sum"] /= 2
+    @test Harness.calibration_drift(before, after) == 0.5
+end
+
+@testitem "harness: case-derived timing protocol" setup = [Harness] begin
+    using Random
+    for n in (0, 4, 100, 4096), k in (Harness.AxpyKernel(), Harness.GerKernel(false))
+        c = Harness.Case(k, Float64, min(n, 7), n)
+        ops = Harness.make_operands(c, Xoshiro(920))
+        batch = Harness.protocol_batch(c, ops)
+        @test batch == Harness.protocol_batch(c, ops; seconds_per_round=1.0)
+        bytes = Harness.counts(c).footprint
+        @test bytes + (batch - 1) * Harness.output_bytes(c, ops) <= max(bytes, 16 * 2^10)
+    end
+end
+
+@testitem "harness: invalid options and partial cache metadata" setup = [Harness] begin
+    defaults = Dict("seconds" => 0.1, "rounds" => 3, "eltypes" => ["Float64"],
+                    "input-seed" => 1, "drift" => 0.05)
+    for args in (["--seconds=0"], ["--seconds=NaN"], ["--rounds=0"],
+                 ["--eltypes="], ["--eltypes=Float64,Float64"],
+                 ["--input-seed=-1"], ["--drift=-0.1"],
+                 ["--seconds=0.1", "--seconds=0.2"])
+        @test_throws ErrorException Harness.parse_args(args, String[], defaults)
+    end
+    mktempdir() do root
+        dir = mkpath(joinpath(root, "index0"))
+        write(joinpath(dir, "type"), "Data")
+        @test isempty(Harness.linux_cache_levels(root))
+    end
+end
+
+@testitem "harness: empty library GEMV and stable complex draws" setup = [Harness] begin
+    using Random
+    b = Harness.OpenBLASBackend()
+    for trans in ('N', 'T'), beta in (0.0, 0.5, 1.0)
+        A = trans == 'N' ? zeros(3, 0) : zeros(0, 3)
+        y = beta == 0 ? fill(NaN, 3) : ones(3)
+        Harness.bl_gemv!(b, trans, 1.0, A, Float64[], beta, y)
+        @test y == fill(beta, 3)
+    end
+    seed = 921
+    z = Harness.stable_randn(Xoshiro(seed), ComplexF64, 3)
+    rng = Xoshiro(seed)
+    expected = complex.(randn(rng, 3), randn(rng, 3)) ./ sqrt(2.0)
+    @test z == expected
+end
+
+@testitem "harness: calibration preserves the initiating failure" setup = [Harness] begin
+    if Threads.nthreads() > 1
+        @test_throws DivideError Harness.concurrent_fma_rate(Float64, 2, 0, 2;
+                                                            vector_fmas=16)
+    end
+end
+
+@testitem "harness: loaded code identity" setup = [Harness] begin
+    @test Harness.image_target() isa String
+    @test haskey(Harness.julia_settings(), "julia_cpu_target")
+    config = Harness.backend_config(Harness.OpenBLASBackend())
+    @test occursin("core=", config)
+    @test occursin("config=", config)
+    @test occursin("MKL_ENABLE_INSTRUCTIONS=", Harness.backend_config(Harness.MKLBackend()))
+end
+
+@testitem "harness: probability terms count checked outputs" setup = [Harness] begin
+    using Random
+    H = Harness
+    cases = ((H.Case(H.GerKernel(false), Float32, 3, 5; alpha=0.7), 30),
+             (H.Case(H.GemmKernel('N', 'N', 2), Float32, 100, 90;
+                     alpha=0.7, beta=0.5), 24 * 24 * 3),
+             (H.Case(H.SyrkKernel(false, 'L', 'N', 2), Float32, 100, 100;
+                     alpha=0.7, beta=0.5), 24 * 25 ÷ 2 * 3))
+    b = H.InnerBLASBackend()
+    for (c, terms) in cases
+        ops = H.make_operands(c, Xoshiro(519))
+        result = H.call!(b, c, H.restore!(c, ops))
+        r = H.check(b, c, ops, result)
+        @test r.passed
+        @test r.terms == terms
+    end
 end

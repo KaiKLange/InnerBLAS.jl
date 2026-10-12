@@ -24,7 +24,8 @@ justified, the flag (`"ok"`, `"loose"`, `"inconclusive"` or `"diagnostic"`),
 the largest ratio of error to the deterministic bound and to the probabilistic
 bound with parameter `λ`, over all checked results, the number of rounding-error
 terms that the probabilistic model covers, and the number of results checked.
-`passed` is false only for a ratio above 1 under a justified, defined bound.
+`passed` is false for non-finite errors, for violated exact output invariants,
+or for a ratio above 1 under a justified, defined bound.
 """
 struct CheckResult
     depth::Int
@@ -61,12 +62,15 @@ end
 complex_factor(::Type{T}, α, β) where {T} =
     T <: Real ? 1 : (α isa Real && β isa Real ? sqrt(real(reference_type(T))(2)) : 2)
 
-ratio(err, bound) = iszero(err) ? 0.0 : isnan(bound) ? NaN : iszero(bound) ? Inf :
+ratio(err, bound) = !isfinite(err) ? Inf : iszero(err) ? 0.0 : isnan(bound) ? NaN : iszero(bound) ? Inf :
                     Float64(err / bound)
+
+max_ratio(a, b) = isinf(a) || isinf(b) ? Inf : max(a, b)
+maximum_ratio(f, xs) = mapreduce(f, max_ratio, xs)
 
 function finish(D, justified, u, worst, worst_prob, terms, nresults)
     flag = check_flag(D, u; justified)
-    passed = !(flag in ("ok", "loose")) || worst <= 1
+    passed = !isinf(worst) && (!(flag in ("ok", "loose")) || worst <= 1)
     return CheckResult(D, justified, flag, worst, worst_prob, terms, passed, nresults)
 end
 
@@ -103,8 +107,8 @@ function check_results(b::Backend, c::Case{DotKernel,T}, ops, results::AbstractV
     end
     bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
     errs = [abs(R(r) - s) for r in results]
-    return finish(D, justified, eps(real(T)) / 2, maximum(e -> ratio(e, bound(S)), errs),
-                  maximum(e -> ratio(e, pbound(S)), errs), counts(c).terms, length(results))
+    return finish(D, justified, eps(real(T)) / 2, maximum_ratio(e -> ratio(e, bound(S)), errs),
+                  maximum_ratio(e -> ratio(e, pbound(S)), errs), counts(c).terms, length(results))
 end
 
 function check_results(b::Backend, c::Case{AxpyKernel,T}, ops, results::AbstractVector;
@@ -122,8 +126,8 @@ function check_results(b::Backend, c::Case{AxpyKernel,T}, ops, results::Abstract
         S = abs(α) * abs(x) + abs(y0)
         for result in results
             err = abs(R(result[i]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -146,8 +150,8 @@ function check_results(b::Backend, c::Case{AxpbyKernel,T}, ops, results::Abstrac
         S = abs(α) * abs(x) + abs(β) * abs(y0)
         for result in results
             err = abs(R(result[i]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -167,8 +171,8 @@ function check_results(b::Backend, c::Case{ScalKernel,T}, ops, results::Abstract
         S = abs(α) * abs(y0)
         for result in results
             err = abs(R(result[i]) - α * y0)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -186,8 +190,8 @@ function check_results(b::Backend, c::Case{AsumKernel,T}, ops, results::Abstract
     bound, pbound = bounds(T, D, 1, μ, λ)
     errs = [abs(R(r) - exact) for r in results]
     return finish(D, justified, eps(real(T)) / 2,
-                  maximum(e -> ratio(e, bound(exact)), errs),
-                  maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
+                  maximum_ratio(e -> ratio(e, bound(exact)), errs),
+                  maximum_ratio(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
                   length(results))
 end
 
@@ -210,8 +214,8 @@ function check_results(b::Backend, c::Case{RotKernel,T}, ops, results::AbstractV
         S = (abs(cr) * abs(x) + abs(sr) * abs(y), abs(cr) * abs(y) + abs(sr) * abs(x))
         for result in results, k in 1:2
             err = abs(R(result[k][i]) - exact[k])
-            worst = max(worst, ratio(err, bound(S[k])))
-            worst_prob = max(worst_prob, ratio(err, pbound(S[k])))
+            worst = max_ratio(worst, ratio(err, bound(S[k])))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S[k])))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -264,8 +268,8 @@ function check_results(b::Backend, c::Case{Nrm2Kernel,T}, ops, results::Abstract
     bound, pbound = bounds(T, D, 1, μ, λ)
     errs = [abs(R(r) - exact) for r in results]
     return finish(D, justified, eps(real(T)) / 2,
-                  maximum(e -> ratio(e, bound(exact)), errs),
-                  maximum(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
+                  maximum_ratio(e -> ratio(e, bound(exact)), errs),
+                  maximum_ratio(e -> ratio(e, pbound(exact)), errs), counts(c).terms,
                   length(results))
 end
 
@@ -298,8 +302,8 @@ function check_results(b::Backend, c::Case{GemvKernel,T}, ops, results::Abstract
         end
         for result in results
             err = abs(R(result[i]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -310,7 +314,7 @@ end
 # precision: all of them up to `GEMM_CHECK_LINES`, and otherwise that many,
 # evenly spaced from the first to the last. A product of m n k terms in BigFloat
 # would take minutes at n = 1024; the sample keeps the first and last rows
-# and columns, where the edge tiles write.
+# and columns. Interior edge-tile rows need separate deterministic tests.
 const GEMM_CHECK_LINES = 24
 function check_lines(len::Integer)
     len <= GEMM_CHECK_LINES && return collect(1:len)
@@ -348,11 +352,12 @@ function check_results(b::Backend, c::Case{GemmKernel,T}, ops, results::Abstract
         end
         for result in results
             err = abs(R(result[i, j]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
-    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+    terms = length(rows) * length(cols) * (kk + 1)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
 
@@ -371,7 +376,17 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
     conj_b = k.herm && T <: Complex
     α = R(c.alpha)
     β = R(c.beta)
-    worst = worst_prob = 0.0
+    invariant = all(results) do result
+        all(CartesianIndices(result)) do index
+            i, j = Tuple(index)
+            if k.uplo == 'L' ? i < j : i > j
+                isequal(result[i, j], ops.y0[i, j])
+            else
+                !(conj_b && i == j) || iszero(imag(result[i, j]))
+            end
+        end
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
     lines = check_lines(c.n)
     for j in lines, i in lines
         (k.uplo == 'L' ? i >= j : i <= j) || continue
@@ -397,11 +412,12 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
         end
         for result in results
             err = abs(R(result[i, j]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
-    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+    terms = length(lines) * (length(lines) + 1) ÷ 2 * (k.k + 1)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
                   length(results))
 end
 
@@ -423,8 +439,8 @@ function check_results(b::Backend, c::Case{GerKernel,T}, ops, results::AbstractV
         S = abs(α) * abs(xi) * abs(yj) + abs(a0)
         for result in results
             err = abs(R(result[i, j]) - exact)
-            worst = max(worst, ratio(err, bound(S)))
-            worst_prob = max(worst_prob, ratio(err, pbound(S)))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
@@ -449,7 +465,7 @@ The composed workload is checked through its parts, each against the exact
 result of the exact inputs, with errors carried forward:
 
 - `h`, a sum over chunks of partial products combined by `axpy!`, with depth
-  `D_h = D_gemv(n, L) + (nchunks - 1) D_axpy`: `|ĥ - h| <= K γ(D_h) |V|'|x|`;
+  `D_h = D_gemv(k, L) + (nchunks - 1) D_axpy`: `|ĥ - h| <= K γ(D_h) |V|'|x|`;
 - `y = x - V h`: `|ŷ - y| <= K γ(D_y) (|x| + |V||ĥ|) + |V| e_h`, with `e_h`
   the bound of `h`;
 - `s = Σ y'y`: `|ŝ - s| <= K γ(D_s) Σ|ŷ|² + |Σŷ'ŷ - Σy'y|`, the second term
@@ -491,8 +507,8 @@ function check_results(b::Backend, c::Case{ComposedKernel,T}, ops, results::Abst
     worst = worst_prob = 0.0
     for j in 1:k
         err = abs(R(ops.h[j]) - h[j])
-        worst = max(worst, ratio(err, K * γ(Dh) * Sh[j]))
-        worst_prob = max(worst_prob, ratio(err, K * γp(Dh) * Sh[j]))
+        worst = max_ratio(worst, ratio(err, K * γ(Dh) * Sh[j]))
+        worst_prob = max_ratio(worst_prob, ratio(err, K * γp(Dh) * Sh[j]))
     end
     # y, with the error of ĥ carried through V.
     ĥ = R.(ops.h)
@@ -509,8 +525,8 @@ function check_results(b::Backend, c::Case{ComposedKernel,T}, ops, results::Abst
         carry_p = sum(abs(R(V[i, j])) * K * γp(Dh) * Sh[j] for j in 1:k)
         ŷ = R(ops.y[i])
         err = abs(ŷ - y)
-        worst = max(worst, ratio(err, K * γ(Dy) * Sy + carry))
-        worst_prob = max(worst_prob, ratio(err, K * γp(Dy) * Sy + carry_p))
+        worst = max_ratio(worst, ratio(err, K * γ(Dy) * Sy + carry))
+        worst_prob = max_ratio(worst_prob, ratio(err, K * γp(Dy) * Sy + carry_p))
         ysq_hat += conj(ŷ) * ŷ
         ysq += conj(y) * y
         Sy2 += abs2(ŷ)
@@ -518,13 +534,13 @@ function check_results(b::Backend, c::Case{ComposedKernel,T}, ops, results::Abst
     # s and r.
     err = abs(R(result.s) - ysq)
     diff = abs(ysq_hat - ysq)
-    worst = max(worst, ratio(err, K * γ(Ds) * Sy2 + diff))
-    worst_prob = max(worst_prob, ratio(err, K * γp(Ds) * Sy2 + diff))
+    worst = max_ratio(worst, ratio(err, K * γ(Ds) * Sy2 + diff))
+    worst_prob = max_ratio(worst_prob, ratio(err, K * γp(Ds) * Sy2 + diff))
     r_hat = sqrt(real(ysq_hat))
     r = sqrt(real(ysq))
     err = abs(RR(result.r) - r)
-    worst = max(worst, ratio(err, γ(Dr) * r_hat + abs(r_hat - r)))
-    worst_prob = max(worst_prob, ratio(err, γp(Dr) * r_hat + abs(r_hat - r)))
+    worst = max_ratio(worst, ratio(err, γ(Dr) * r_hat + abs(r_hat - r)))
+    worst_prob = max_ratio(worst_prob, ratio(err, γp(Dr) * r_hat + abs(r_hat - r)))
     D = max(Dh, Dy, Ds, Dr)
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms, 1)
 end

@@ -1,6 +1,5 @@
 # Sweep of the parameters of `Vectorized` for the level 1 kernels, to choose
-# defaults that are the same on every machine (implementation plan, section 5,
-# "Defaults of Vectorized"). One run times every candidate `Vectorized{W,U}` on
+# defaults that are the same on every machine (implementation plan, sections 3.3 and 3.4). One run times every candidate `Vectorized{W,U}` on
 # this host and writes a record; `summarize` reads the records of several
 # machines and ranks the candidates by their worst ratio to the fastest
 # candidate of each machine, so that a default is chosen for all of them at
@@ -16,7 +15,7 @@
 #   --kernels=dot,asum         kernels (default all: dot, asum, nrm2, iamax, axpy!,
 #                              axpby!, scal!, copy!, swap!, fill!, rot!)
 #   --eltypes=Float64          element types (default the four BLAS types)
-#   --widths=16,32,64,128      vector sizes in bytes; W = bytes ÷ sizeof(T)
+#   --widths=16,32,64,128      bytes per W-element group; W = bytes ÷ sizeof(T)
 #   --unrolls=1,2,4,8          vectors per main-loop iteration; the default of
 #                              each kernel and type is always a candidate
 #   --seconds=0.05             Chairmarks time budget per case
@@ -185,20 +184,6 @@ function run_sweep(opts)
         println("calibration drift $(round(100drift; digits=1))% marks the run disturbed")
     println("record: ", path)
     return path
-end
-
-# The CPU target of the loaded InnerBLAS package image, which fixes the
-# instructions that the kernels use: the loader takes any valid image, so the
-# host's name does not determine it.
-function image_target()
-    path = Base.pkgorigins[Base.PkgId(InnerBLAS)].cachepath
-    path === nothing && return "unknown"
-    try
-        targets = Base.parse_image_targets(Base.parse_cache_header(path)[6])
-        return join((t.name for t in targets), ", ")
-    catch
-        return "unknown"
-    end
 end
 
 # For each kernel and element type: the ratio of each candidate's time to the

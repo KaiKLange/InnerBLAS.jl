@@ -18,7 +18,11 @@ flush-to-zero or a rounding mode other than round-to-nearest on the calling
 thread or on any thread of the default pool.
 """
 function check_measurement_settings()
-    Base.JLOptions().check_bounds == 1 &&
+    opts = Base.JLOptions()
+    (opts.code_coverage == 0 && opts.malloc_log == 0 && opts.can_inline == 1 &&
+     opts.compile_enabled in (1, 2) && opts.opt_level >= 2) ||
+        error("measurements require optimized native code, inlining, and no coverage or allocation instrumentation")
+    opts.check_bounds == 1 &&
         error("measurements must not run with --check-bounds=yes")
     ok = zeros(Bool, Threads.nthreads())
     Threads.@threads :static for i in 1:Threads.nthreads()
@@ -88,7 +92,31 @@ function julia_settings()
     check_bounds = ("default", "yes", "no")[opts.check_bounds + 1]
     cpu_target = opts.cpu_target == C_NULL ? "native" : unsafe_string(opts.cpu_target)
     return Dict("check_bounds" => check_bounds, "opt_level" => Int(opts.opt_level),
-                "cpu_target" => cpu_target, "threads" => Threads.nthreads())
+                "cpu_target" => cpu_target, "threads" => Threads.nthreads(),
+                "julia_cpu_target" => get(ENV, "JULIA_CPU_TARGET", ""),
+                "coverage" => Int(opts.code_coverage), "allocation_tracking" => Int(opts.malloc_log),
+                "inlining" => Int(opts.can_inline), "compile" => Int(opts.compile_enabled))
+end
+
+"""
+    image_target() -> String
+
+Target names available in the loaded InnerBLAS package image, or `"unknown"`
+when no readable image header exists. A multi-target image lists candidates;
+these names do not identify which candidate the loader selected.
+"""
+function image_target()
+    id = Base.identify_package("InnerBLAS")
+    (id === nothing || !haskey(Base.pkgorigins, id)) && return "unknown"
+    path = Base.pkgorigins[id].cachepath
+    path === nothing && return "unknown"
+    try
+        targets = Base.parse_image_targets(Base.parse_cache_header(path)[6])
+        return join((t.name for t in targets), ", ")
+    catch err
+        err isa InterruptException && rethrow()
+        return "unknown"
+    end
 end
 
 """
@@ -151,8 +179,9 @@ function record_header(; suite::AbstractString, backend::AbstractString,
                        pass::Integer=1, position::Integer=1,
                        calibration_before::AbstractDict=Dict{String,Any}(),
                        calibration_after::AbstractDict=Dict{String,Any}(),
-                       extra::AbstractDict=Dict{String,Any}())
-    src = git_state()
+                       extra::AbstractDict=Dict{String,Any}(),
+                       source_state=git_state())
+    src = source_state
     header = Dict{String,Any}(
         "suite" => suite,
         "run_id" => string(uuid4()),
@@ -177,6 +206,7 @@ function record_header(; suite::AbstractString, backend::AbstractString,
         "backend_threads" => BLAS.get_num_threads(),
         "settings" => julia_settings(),
         "image_threads" => image_threads(),
+        "image_target" => image_target(),
         "callers" => callers,
         "t_min" => t_min,
         "input_seed" => input_seed,

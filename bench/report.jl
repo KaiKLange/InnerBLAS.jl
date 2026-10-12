@@ -1,7 +1,7 @@
 # Prints Markdown tables from one or more records: the headline value of each
 # case's class per comparison, kernel, element type, caller count, size and
 # backend, and geometric-mean time ratios of InnerBLAS to each other backend
-# per class (implementation plan, section 2.5).
+# per holding level, with latency cases separate (implementation plan, section 2.5).
 #
 # Usage: julia --project=bench bench/report.jl <record.toml or directory>...
 #
@@ -40,7 +40,7 @@ function load_records(paths)
     records = [TOML.parsefile(f) for f in sort!(files)]
     # A TOML file without a suite, such as a manifest, is not a record.
     # Calibration and budget records hold no measured cases.
-    return filter(r -> haskey(r, "suite") && !(r["suite"] in ("calibration", "budget")),
+    return filter(r -> haskey(r, "suite") && !(r["suite"] in ("calibration", "budget", "defaults")),
                   records)
 end
 
@@ -56,7 +56,7 @@ comparison_key(r) = isempty(r["compare_id"]) ? r["run_id"] : r["compare_id"]
 const SHARED_FIELDS = ("suite", "cpu", "arch", "os", "innerblas_commit",
                        "innerblas_diff_hash", "input_seed", "julia", "julia_commit",
                        "manifest_hash", "image_threads", "bigfloat_precision", "quick",
-                       "eltypes", "check_lambda")
+                       "eltypes", "check_lambda", "input_scheme", "image_target")
 
 """
     group_records(records) -> Vector{Pair{String,Vector}}
@@ -102,6 +102,8 @@ function case_label(row)
     elseif k in ("syrk!", "herk!")
         return "$(row["uplo"])$(row["trans"]) $(row["n"])×$(row["k"]) " *
                "α=$alpha β=$(row["beta"])"
+    elseif k in ("ger!", "gerc!")
+        return "$(row["m"])×$(row["n"]) α=$alpha"
     elseif k == "composed"
         return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
     end
@@ -169,7 +171,7 @@ function tables(records)
         # scalars alone do not establish that two backends received the same data.
         all(other -> get(other, "input_index", nothing) == get(row, "input_index", nothing),
             values(entries)) || error("case $(case_label(row)): input indices differ")
-        entries[column] = row
+        entries[column] = merge(row, Dict("disturbed" => get(r, "disturbed", false)))
         column in t.columns || push!(t.columns, column)
     end
     return result
@@ -185,7 +187,8 @@ allocating and both times are finite and positive; `excluded` counts the
 other pairs by reason: `"failed"` for a failed check or an allocating call on
 either side, `"uncertified"` for a check without a justified, defined bound
 (`inconclusive` or `diagnostic`), which passes but cannot fail, and
-`"unresolved"` for a time below the timer resolution or undefined.
+`"unresolved"` for a time below the timer resolution or undefined, and
+`"protocol"` for different timing policies or working sets.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -194,12 +197,20 @@ function time_ratios(cases, other::AbstractString)
         haskey(entries, "innerblas p1") && haskey(entries, "$other p1") || continue
         a = entries["innerblas p1"]
         b = entries["$other p1"]
+        if get(a, "disturbed", false) || get(b, "disturbed", false)
+            excluded["disturbed"] = get(excluded, "disturbed", 0) + 1
+            continue
+        end
         if !valid_result(a) || !valid_result(b)
             excluded["failed"] = get(excluded, "failed", 0) + 1
             continue
         end
         if !certified(a) || !certified(b)
             excluded["uncertified"] = get(excluded, "uncertified", 0) + 1
+            continue
+        end
+        if protocol_key(a) != protocol_key(b)
+            excluded["protocol"] = get(excluded, "protocol", 0) + 1
             continue
         end
         ta, tb = row_seconds(a), row_seconds(b)
@@ -211,6 +222,12 @@ function time_ratios(cases, other::AbstractString)
     end
     return (; ratios, excluded)
 end
+
+# Chairmarks may choose different eval counts for read-only calls. Mutable
+# calls require matching policies and copies as well as a shared protocol.
+protocol_key(row) = (get(row, "protocol_version", 0), get(row, "policy", ""),
+                     get(row, "batch", 1), get(row, "cache", "warm"),
+                     get(row, "ring_copies", 0))
 
 geomean(v) = exp(sum(log, v) / length(v))
 
@@ -289,7 +306,7 @@ function print_group(key, records)
             isempty(ratios) && isempty(excluded) && continue
             summary = ["$cat $(round(geomean(v); sigdigits=3)) ($(length(v)))"
                        for (cat, v) in sort!(collect(ratios))]
-            println("\nTime of InnerBLAS / $other, geometric mean by class (cases): ",
+            println("\nTime of InnerBLAS / $other, geometric mean by holding level (latency separate; cases): ",
                     isempty(summary) ? "none" : join(summary, ", "),
                     ". Below 1, InnerBLAS is faster.",
                     excluded_note(excluded))

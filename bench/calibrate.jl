@@ -57,4 +57,4 @@ function main(args)
     return path
 end
 
-main(ARGS)
+abspath(PROGRAM_FILE) == @__FILE__ && main(ARGS)

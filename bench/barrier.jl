@@ -39,3 +39,13 @@ function wait_barrier(bar::SpinBarrier)
     end
     return nothing
 end
+
+# Save the initiating failure before releasing peers, whose barrier errors must
+# not replace it. The caller throws the saved error after all workers finish.
+function fail_barrier!(bar::SpinBarrier, failure, failure_lock, err)
+    lock(failure_lock) do
+        failure[] === nothing && (failure[] = err)
+        abort_barrier!(bar)
+    end
+    return nothing
+end

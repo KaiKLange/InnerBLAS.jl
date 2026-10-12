@@ -4,7 +4,7 @@
 # - "any": the kernel does not read its output, so any number of evaluations
 #   per sample is valid, and Chairmarks chooses it;
 # - "restore": one evaluation per sample, and the setup restores the output
-#   from an unchanged source; used when one call takes 1 µs or more;
+#   from an unchanged source when the case uses one output copy;
 # - "batch": one evaluation per sample, and the setup restores `b` independent
 #   copies of the output; the timed expression calls the kernel once on each
 #   copy, and the time per call is the sample time divided by `b`.
@@ -40,13 +40,6 @@ function timing_fields(t::Timing)
                             "allocated" => t.allocated)
 end
 
-# The batch size for a call that takes `t` seconds: enough calls for about
-# 2 µs per sample, at most 256, and at most 16 MB of output copies.
-function batch_size(t::Real, output_bytes::Integer)
-    b = clamp(ceil(Int, 2e-6 / max(t, 1e-9)), 2, 256)
-    return max(1, min(b, 16 * 2^20 ÷ max(output_bytes, 1)))
-end
-
 """
     time_case(backend, case, ops; seconds, quick) -> Timing
 
@@ -62,8 +55,8 @@ function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=fals
         bench = Chairmarks.benchmark(nothing, nothing, f, nothing; kw...)
         return summarize(bench, "any", 1)
     end
-    t = pilot_seconds(b, c, ops)
-    if t >= 1e-6
+    nb = protocol_batch(c, ops)
+    if nb == 1
         setup = let c = c, ops = ops
             () -> restore!(c, ops)
         end
@@ -74,7 +67,6 @@ function time_case(b::Backend, c::Case, ops; seconds::Real=0.1, quick::Bool=fals
                                      (quick ? (; samples=1) : (; seconds))...)
         return summarize(bench, "restore", 1)
     end
-    nb = batch_size(t, output_bytes(c, ops))
     copies = [with_output_copy(c, ops) for _ in 1:nb]
     setup = let c = c, copies = copies
         () -> (foreach(o -> restore!(c, o), copies); copies)

@@ -1,6 +1,6 @@
 # Reserved command for a future `gemm!` parameter sweep of the tiles and block
 # sizes of `Unpacked` and `Packed`. The proposed sweep and its measurement
-# criteria are in the implementation guide, section 3.10.
+# criteria are in the implementation guide, section 4.
 #
 # Usage: julia --project=bench bench/tune_gemm.jl
 

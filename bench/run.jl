@@ -45,7 +45,8 @@ end
 
 # Inputs depend only on the input seed and the case's position in the suite,
 # so every backend and every pass receives the same numbers.
-input_rng(seed::Integer, index::Integer) = StableRNG(seed * 1_000_003 + index)
+input_rng(seed::Integer, index::Integer) =
+    StableRNG(Base.Checked.checked_add(Base.Checked.checked_mul(seed, 1_000_003), index))
 
 function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers::Integer,
                   line::Integer)
@@ -54,6 +55,7 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     quick = opts["quick"]
     row = case_fields(c)
     row["input_index"] = index
+    row["protocol_version"] = 2
     op = Dict("dot" => :dotc, "dotc" => :dotc, "dotu" => :dotu, "axpy!" => :axpy!,
               "axpby!" => :axpby!, "scal!" => :scal!, "copy!" => :copy!, "swap!" => :swap!,
               "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
@@ -131,7 +133,7 @@ end
 function error_row(c::Case, index::Integer, err)
     row = case_fields(c)
     row["input_index"] = index
-    row["error"] = sprint(showerror, err)
+    row["error"] = join(split(sprint(showerror, err)), " ")
     merge!(row, Dict{String,Any}(
         "seconds_min" => NaN, "seconds_median" => NaN, "samples" => 0, "policy" => "none",
         "evals" => 0, "batch" => 0, "ring_copies" => 0, "cache" => "warm",
@@ -147,6 +149,7 @@ end
 function main(args)
     check_measurement_settings()
     opts = parse_args(args, ["suite", "backend", "callers"], DEFAULTS)
+    source_at_start = HARNESS_SOURCE_STATE
     suite = opts["suite"]
     callers = parse(Int, opts["callers"])
     callers >= 1 || error("callers must be at least 1")
@@ -159,6 +162,7 @@ function main(args)
     eltypes = parse_eltype.(opts["eltypes"])
     suite_cases = Base.invokelatest(getglobal, @__MODULE__, :cases)
     list = Base.invokelatest(suite_cases; quick=opts["quick"], eltypes)
+    Base.Checked.checked_add(Base.Checked.checked_mul(opts["input-seed"], 1_000_003), length(list))
     backend = backend_from_name(opts["backend"])
     counts_c = unique([1, callers])
 
@@ -181,57 +185,82 @@ function main(args)
     order = shuffle(StableRNG(opts["order-seed"]), collect(eachindex(list)))
     rows = Dict{String,Any}[]
     failures = 0
-    for (i, index) in enumerate(order)
-        c = list[index]
-        # An error in one case, such as a backend call that rejects its
-        # arguments, fails that case and keeps the other rows.
-        row = try
-            run_case(backend, c, index, machine, opts, callers, line)
-        catch err
-            err isa InterruptException && rethrow()
-            error_row(c, index, err)
-        end
-        failed = !row["check_passed"] || row["allocated"]
-        failures += failed
-        push!(rows, row)
-        status = haskey(row, "error") ? "  ERROR: $(row["error"])" :
-                 failed ? "  FAILED" : ""
-        shape = c.kernel isa GemmKernel ?
-                "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
-                c.kernel isa SyrkKernel ?
-                "$(c.kernel.uplo)$(c.kernel.trans) $(c.n)×$(c.kernel.k)" :
-                "m=$(c.m) n=$(c.n)"
-        println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
-                rpad(row["eltype"], 11), rpad(shape, 20),
-                rpad(string(round(1e9 * row["seconds_min"]; sigdigits=4), " ns"), 14),
-                rpad(row["class"], 10), "ratio ", round(row["error_ratio"]; sigdigits=3),
-                " ", row["check_flag"], status)
-    end
-
-    println("calibrating again")
-    after = calibrate(; callers=counts_c, quick=opts["quick"], buffers)
-    drift = calibration_drift(before, after)
     header = record_header(; suite, backend=backend_name(backend),
                            backend_version=backend_version(backend),
                            backend_config=backend_config(backend), callers,
                            t_min=machine.t_min, input_seed=opts["input-seed"],
                            order_seed=opts["order-seed"], compare_id=opts["compare-id"],
                            pass=opts["pass"], position=opts["position"],
-                           calibration_before=before, calibration_after=after,
+                           calibration_before=before, source_state=source_at_start,
                            extra=Dict{String,Any}(
-                               "calibration_drift" => drift,
-                               "disturbed" => drift > opts["drift"],
+                               "calibration_drift" => Inf,
+                               "disturbed" => true,
                                "drift_threshold" => opts["drift"],
                                "quick" => opts["quick"],
                                "seconds_budget" => opts["seconds"],
                                "eltypes" => opts["eltypes"],
                                "check_lambda" => opts["lambda"],
-                               "failures" => failures))
-    path = write_record(record_path(suite, backend_name(backend), callers, header["run_id"];
-                                    dir=opts["out"]), header, rows)
-    drift > opts["drift"] &&
-        println("calibration drift $(round(100drift; digits=1))% marks the run disturbed")
-    println("record: ", path)
+                               "input_scheme" => "real-components-v1",
+                               "complete" => false,
+                               "failures" => 0))
+    path = record_path(suite, backend_name(backend), callers, header["run_id"]; dir=opts["out"])
+    try
+        for (i, index) in enumerate(order)
+            c = list[index]
+            # An error in one case, such as a backend call that rejects its
+            # arguments, fails that case and keeps the other rows.
+            row = try
+                run_case(backend, c, index, machine, opts, callers, line)
+            catch err
+                err isa InterruptException && rethrow()
+                error_row(c, index, err)
+            end
+            failed = !row["check_passed"] || row["allocated"]
+            failures += failed
+            push!(rows, row)
+            status = haskey(row, "error") ? "  ERROR: $(row["error"])" :
+                     failed ? "  FAILED" : ""
+            shape = c.kernel isa GemmKernel ?
+                    "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
+                    c.kernel isa SyrkKernel ?
+                    "$(c.kernel.uplo)$(c.kernel.trans) $(c.n)×$(c.kernel.k)" :
+                    "m=$(c.m) n=$(c.n)"
+            println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
+                    rpad(row["eltype"], 11), rpad(shape, 20),
+                    rpad(string(round(1e9 * row_seconds(row); sigdigits=4), " ns"), 14),
+                    rpad(row["class"], 10), "ratio ", round(row["error_ratio"]; sigdigits=3),
+                    " ", row["check_flag"], status)
+        end
+
+        println("calibrating again")
+        after = calibrate(; callers=counts_c, quick=opts["quick"], buffers)
+        drift = calibration_drift(before, after)
+        header["calibration_after"] = after
+        header["calibration_drift"] = drift
+        header["disturbed"] = !(drift <= opts["drift"])
+        header["complete"] = true
+        try
+            source_at_end = git_state()
+            header["source_changed"] = source_at_end != source_at_start
+            header["source_end_commit"] = source_at_end.commit
+            header["source_end_diff_hash"] = source_at_end.diff_hash
+            header["disturbed"] |= header["source_changed"]
+        catch err
+            err isa InterruptException && rethrow()
+            header["source_check_error"] = join(split(sprint(showerror, err)), " ")
+            header["disturbed"] = true
+        end
+    catch err
+        header["complete"] = false
+        header["run_error"] = join(split(sprint(showerror, err)), " ")
+        header["disturbed"] = true
+        rethrow()
+    finally
+        header["failures"] = failures
+        write_record(path, header, rows)
+        println("record: ", path)
+    end
+    header["disturbed"] && println("the run is marked disturbed; inspect calibration and source metadata")
     failures > 0 && (println("$failures case(s) failed"); exit(1))
     return path
 end
