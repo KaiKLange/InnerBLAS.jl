@@ -332,6 +332,17 @@ end
             x = fill(value, 16W * U + 1)
             @test isequal(IB.nrm2(x, sequential), IB.nrm2(x, ordinary))
         end
+        # Zero mode starts after a full group. Exercise another complete
+        # iteration, plus transitions back to classified small/large data.
+        for n in (17W * U - 1, 17W * U, 33W * U + 1),
+            value in (zero(T), T(tsml / 2), T(tbig * 2))
+            x = ones(T, n)
+            x[1] = zero(T)
+            x[16W * U + 1] = value
+            for v in (x, view(repeat(x; inner=2), 1:2:(2n)))
+                @test bits_equal(IB.nrm2(v, sequential), IB.nrm2(v, ordinary))
+            end
+        end
         @test isempty(allocations(IB.nrm2, Vector{T}, typeof(sequential)))
     end
     @test_throws ArgumentError IB.asum([1.0], IB.Nrm2Sequential{8,2}())

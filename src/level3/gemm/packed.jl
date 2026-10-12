@@ -75,7 +75,7 @@ end
 @inline function packed_buffers(::Type{T}, alg::Packed, ws::Workspace, m::Int, n::Int,
                                 k::Int) where {T}
     la, _ = packed_lengths(alg, m, n, k)
-    p = pointer(ws, 1)
+    p = pointer(ws, firstindex(ws))
     a = p + aligned_offset(UInt(p), 64)
     q = a + Int(la) * sizeof(T)
     b = q + aligned_offset(UInt(q), 64)

@@ -31,7 +31,7 @@ elements of type `T`, which the caller keeps alive with `GC.@preserve`. The
 checked size of `gemv_workspace_size` leaves room for the elements after it.
 """
 @inline function workspace_address(::Type{T}, ws::Workspace) where {T}
-    p = pointer(ws, 1)
+    p = pointer(ws, firstindex(ws))
     return Contiguous{T}(Ptr{T}(p + aligned_offset(UInt(p), 64)))
 end
 

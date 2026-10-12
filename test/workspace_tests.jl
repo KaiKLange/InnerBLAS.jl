@@ -1,31 +1,52 @@
-@testitem "workspace length check" setup = [TestUtils] begin
+@testitem "workspace: axes, alignment, exact size and guards" setup = [TestUtils] begin
+    using Random
     const IB = InnerBLAS
-    ws = zeros(UInt8, 16)
-    @test IB.check_workspace(:k, ws, 16) === nothing
-    @test IB.check_workspace(:k, view(ws, 2:16), 15) === nothing
-    @test IB.check_workspace(:k, view(ws, 1:1:16), 16) === nothing
-    @test IB.check_workspace(:k, view(ws, 2:1:16), 15) === nothing
-    @test_throws ArgumentError IB.check_workspace(:k, view(ws, 1:2:16), 8)
-    @test_throws ArgumentError IB.check_workspace(:k, view(ws, 16:-1:1), 16)
-    @test isempty(allocations(IB.check_workspace, Symbol, typeof(view(ws, 1:1:16)), Int))
-    err = try
-        IB.check_workspace(:gemm!, view(ws, 1:15), 16)
-    catch e
-        e
+    rng = Xoshiro(903)
+    function check_workspace_call(call, initial, bytes)
+        expected = call(copy(initial), zeros(UInt8, bytes))
+        for offset in 0:63
+            guard = GuardedBuffer(bytes; offset)
+            result = call(copy(initial), workspace_view(guard))
+            @test bits_equal(result, expected)
+            @test guards_intact(guard)
+        end
+        storage = fill(0xa5, 2bytes + 256)
+        bad_views = (view(storage, Base.IdentityUnitRange(129:(128 + bytes))),
+                     view(storage, 1:2:(2bytes)), view(storage, 1:(bytes - 1)))
+        for ws in bad_views
+            output = copy(initial)
+            @test_throws ArgumentError call(output, ws)
+            @test bits_equal(output, initial)
+            @test all(==(0xa5), storage)
+        end
     end
-    @test err isa ArgumentError
-    @test occursin("15 bytes", err.msg) && occursin("16 are required", err.msg)
-    g = GuardedBuffer(32; offset=5)
-    @test IB.check_workspace(:k, workspace_view(g), 32) === nothing
-end
-
-@testitem "alignment" begin
-    const IB = InnerBLAS
-    @test IB.aligned_offset(UInt(0), 128) == 0
-    @test IB.aligned_offset(UInt(1), 128) == 127
-    @test IB.aligned_offset(UInt(127), 128) == 1
-    @test IB.aligned_offset(UInt(128), 128) == 0
-    @test IB.aligned_offset(UInt(0x1003), 16) == 13
-    @test all(p -> (p + IB.aligned_offset(p, 64)) % 64 == 0, UInt.(0:200))
-    @test_throws ArgumentError IB.aligned_offset(UInt(0), 48)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        m, n, k = 7, 5, 9
+        packed = IB.Packed{4,1,3,1}(8, 4, 6)
+        A, B, C = randn(rng, T, m, k), randn(rng, T, k, n), randn(rng, T, m, n)
+        check_workspace_call((out, ws) -> IB.gemm!('N', 'N', 0.5, A, B, -0.25,
+                                                  out, ws, packed),
+                             C, IB.gemm_workspace_size(T, m, n, k, packed))
+        C = randn(rng, T, m, m)
+        for f in (IB.syrk!, IB.herk!)
+            check_workspace_call((out, ws) -> f('L', 'N', 0.5, A, -0.25,
+                                               out, ws, packed),
+                                 C, IB.syrk_workspace_size(T, m, k, packed))
+        end
+        for side in ('L', 'R')
+            order = side == 'L' ? m : n
+            triangle = randn(rng, T, order, order) ./ order
+            for i in 1:order
+                triangle[i, i] = T(2)
+            end
+            initial = randn(rng, T, m, n)
+            check_workspace_call((out, ws) -> IB.trsm!(side, 'L', 'N', 'N', 0.5,
+                                                       triangle, out, ws, packed),
+                                 initial, IB.trsm_workspace_size(T, side, m, n, packed))
+        end
+        stream = IB.Streaming{4,2}(0)
+        x, y = randn(rng, T, k), randn(rng, T, m)
+        check_workspace_call((out, ws) -> IB.gemv!('N', 0.5, A, x, -0.25, out, ws, stream),
+                             y, IB.gemv_workspace_size(T, m, k, stream))
+    end
 end

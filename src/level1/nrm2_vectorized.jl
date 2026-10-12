@@ -360,7 +360,7 @@ end
 # The accumulator for each vector has the same sequence of additions as the
 # default group. Only the order of loads and updates between vectors changes.
 @generated function nrm2_sequential_medium(nonzero::Val, ::Val{W},
-                                           ms::NTuple{U,V}, hi::V, lo::V,
+                                           ms::NTuple{U,V}, hi::V, lo::Vec,
                                            lay::Layout, x, i::Int,
                                            tsml::V) where {W,U,V<:Vec}
     steps = Expr(:block)

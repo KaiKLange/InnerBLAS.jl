@@ -8,7 +8,7 @@
     Workspace
 
 Byte-vector storage for workspace: a `Vector{UInt8}` or a range view of one.
-`check_workspace` requires stride one before a kernel uses the storage.
+`check_workspace` requires one-based axes and stride one before use.
 """
 const Workspace = Union{Vector{UInt8},
                         SubArray{UInt8,1,Vector{UInt8},<:Tuple{AbstractRange},true}}
@@ -16,14 +16,23 @@ const Workspace = Union{Vector{UInt8},
 """
     check_workspace(kernel::Symbol, ws, required::Integer)
 
-Require stride one and at least `required` bytes. Raise an `ArgumentError`
-for an invalid stride or insufficient space. A kernel calls this before
+Require one-based axes, stride one and at least `required` bytes. Raise an
+`ArgumentError` for invalid axes, stride or insufficient space. A kernel calls this before
 writing its output or workspace.
 """
 function check_workspace(kernel::Symbol, ws::Workspace, required::Integer)
-    stride(ws, 1) == 1 || throw(ArgumentError("$kernel: workspace must have stride one"))
+    Base.has_offset_axes(ws) && throw_workspace_axes(kernel)
+    stride(ws, 1) == 1 || throw_workspace_stride(kernel)
     length(ws) >= required && return nothing
-    throw(ArgumentError("$kernel: workspace has $(length(ws)) bytes, " *
+    throw_workspace_size(kernel, length(ws), required)
+end
+
+@noinline throw_workspace_axes(kernel::Symbol) =
+    throw(ArgumentError("$kernel: workspace must have one-based axes"))
+@noinline throw_workspace_stride(kernel::Symbol) =
+    throw(ArgumentError("$kernel: workspace must have stride one"))
+@noinline function throw_workspace_size(kernel::Symbol, available::Integer, required::Integer)
+    throw(ArgumentError("$kernel: workspace has $available bytes, " *
                         "$required are required"))
 end
 
