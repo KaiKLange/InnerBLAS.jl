@@ -1,23 +1,14 @@
-# The precompile workload: the package image holds the compiled public kernels
-# for the four BLAS element types on `Vector` and `Matrix` arguments, with
-# scalars of the types that the entry points convert to (`real(T)`, and `T` for
-# complex data), in the character and wrapper forms of `gemv!` and `gemm!`,
-# every pair of flags of `gemm!`, and of `gemm!` with a workspace on matrices
-# of 64 rows and columns, which take its packed driver, and `syrk!` and `herk!`
-# for both triangles and flags, without a workspace and with one on the
-# matrices of 64 rows and columns, and `trsm!` for every side, triangle, flag
-# and diagonal, without a workspace and with one on the matrices of 64 rows
-# and columns, also with the packed algorithms of its default as a `Sided`,
-# and `trsv!` and `trmv!` for every triangle, flag and diagonal. The matrix
-# has `2 U W - 1` rows and columns, which run the block of `U` vectors of
-# the vectorized `gemv!`, every smaller block and every vector width after
-# it, and a group of `U` columns and single columns. A first call with these
-# argument types then runs without compiling, as does a call of the real
-# `dot` on a misaligned view of a `Vector` of `REALIGN_BYTES` and more.
-# Other argument types,
-# such as views, compile on their first call as usual. The workload can be
-# disabled with the preference `precompile_workload = false` of
-# PrecompileTools.
+# The package image covers default calls for all four BLAS element types on
+# Vector and Matrix arguments, with real and complex scalar types. The workload
+# includes character and wrapper forms, all valid matrix flags, workspace-size
+# queries, and matrix products both with and without packing. GEMV includes its
+# workspace form; TRSM includes the packed algorithm for each side. Real dot
+# products also cover misaligned vector views at every lane offset.
+#
+# The small matrix order, 2 U W - 1, exercises the GEMV vector groups and tails.
+# Matrices of order 64 exercise packed products. Other argument types and
+# explicit profiles can compile on first use. The PrecompileTools preference
+# `precompile_workload = false` disables this workload.
 
 @setup_workload begin
     types = (Float32, Float64, ComplexF32, ComplexF64)
@@ -33,6 +24,10 @@
             P = ones(T, 64, 64)
             Q = ones(T, 64, 64)
             ws = zeros(UInt8, gemm_workspace_size(T, 64, 64, 64))
+            wsr = zeros(UInt8, syrk_workspace_size(T, 64, 64))
+            wsv = zeros(UInt8, gemv_workspace_size(T, m, m))
+            trsm_workspace_size(T, 'L', 64, 64)
+            trsm_workspace_size(T, 'R', 64, 64)
             # The packed algorithms of the default of trsm! for each side,
             # which the default takes for large problems, as a `Sided`, which
             # compiles the drivers of each side for its algorithm only.
@@ -70,13 +65,18 @@
                 end
                 for β in scalars, trans in ('N', 'T', 'C')
                     gemv!(trans, α, A, x, β, y)
+                    gemv!(trans, α, A, x, β, y, wsv)
                 end
                 for β in scalars
                     gemv!(α, A, x, β, y)
                     gemv!(α, transpose(A), x, β, y)
                     gemv!(α, adjoint(A), x, β, y)
+                    gemv!(α, A, x, β, y, wsv)
+                    gemv!(α, transpose(A), x, β, y, wsv)
+                    gemv!(α, adjoint(A), x, β, y, wsv)
                 end
                 ger!(α, x, y, A)
+                geru!(α, x, y, A)
                 gerc!(α, x, y, A)
                 for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
                     gemm!(ta, tb, α, A, A, β, C)
@@ -93,12 +93,12 @@
                 end
                 for β in scalars, uplo in ('U', 'L'), trans in ('N', 'T')
                     syrk!(uplo, trans, α, A, β, C)
-                    syrk!(uplo, trans, α, P, β, Q, ws)
+                    syrk!(uplo, trans, α, P, β, Q, wsr)
                 end
                 if α isa Real
                     for uplo in ('U', 'L'), trans in ('N', 'C')
                         herk!(uplo, trans, α, A, one(real(T)), C)
-                        herk!(uplo, trans, α, P, one(real(T)), Q, ws)
+                        herk!(uplo, trans, α, P, one(real(T)), Q, wsr)
                     end
                 end
                 for uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')

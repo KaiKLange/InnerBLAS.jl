@@ -580,7 +580,9 @@ on vectors and matrices. Explicit profiles and other argument types can compile
 on first use. `bench/budget.jl` measures package-image size, compilation, loading,
 and first-call costs in fresh processes. Keep type specialization where it
 improves the hot loop, and use run-time flags where specialization only duplicates
-code. The tests check reuse of the precompiled default calls.
+code. Fresh-process tests check reuse of default calls for all four types,
+including non-unit and zero scalars, public workspace-size queries, GEMV with
+a workspace, rank-k kernels and real dot products on misaligned vector views.
 
 `Tuned` bound queries need no measurement. They take the larger bound of the
 portable blocked profile and `Reference`, since the compute type alone does

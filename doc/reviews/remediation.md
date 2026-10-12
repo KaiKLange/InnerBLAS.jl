@@ -14,16 +14,16 @@ The correctness regressions run with bounds checks enabled. Changes to arithmeti
 require numerical and bitwise checks; performance claims require comparable
 measurements on the relevant target. No x86 timing is inferred from M1 runs.
 
-Local validation covers 199 test items and 1,874,029 assertions with bounds
-checks enabled, including targeted reruns for the final changes. The local
-Julia 1.13.0 ReTestItems runner stalls during inference; an isolated-module
-runner executes the same test bodies through `Test`. This is not a successful
-`Pkg.test()` run. [Generic-x86 CI](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38282751215)
-passes the arithmetic, Aqua and automatic-bounds package-image checks through
-`Pkg.test()`. Full-suite CI validation is pending after correction of the
-assembly inventory classification; its 164 focused local checks pass. The theory PDF builds successfully. Harness smoke runs pass 88
-two-caller InnerBLAS level-1 cases and 28 OpenBLAS level-2 cases; their records
-are marked disturbed and support no performance claim.
+Local validation runs the unchanged test bodies in isolated modules with bounds
+checks enabled; focused results are recorded below. The local Julia 1.13.0
+ReTestItems runner stalls during normal inference. Its floating-point environment
+checks also pass through ReTestItems with `--compile=min`; this does not validate
+the full suite. The [full Linux and generic-x86 CI baseline](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38292152198)
+passes at `57c43c1`. Subsequent coverage and diagnostic changes have focused local
+validation; their full-suite CI result remains pending. The theory PDF builds
+successfully. Harness smoke runs pass 88 two-caller InnerBLAS level-1 cases and
+28 OpenBLAS level-2 cases; their records are marked disturbed and support no
+performance claim.
 
 | Finding | Description | Status |
 |---|---|---|
@@ -158,7 +158,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-19](2026-10-12_tests_1.md) | Reference dot, dotu and axpy! never run on strided, offset, reversed or generic layouts | Reference and default dot/axpy tests cover every vector-layout pair and mixed element types; 908 checks pass on M1 with bounds checks enabled |
 | [TEST1-20](2026-10-12_tests_1.md) | ger! and gemv! bit tests never run non-default Vectorized parameters at full size ranges | GER default and explicit scalar, odd-unroll and wide-vector parameters cover full size/layout sweeps; GEMV parameters cover every size through three groups. 93,108 checks pass on M1 |
 | [TEST1-21](2026-10-12_tests_1.md) | Tile-level gemm tests cover only part of the tile parameter space | Open |
-| [TEST1-22](2026-10-12_tests_1.md) | Precompile reuse test uses only unit scalars and omits syrk!, herk!, geru! and the realigned dot; geru! is not in the workload | Open |
+| [TEST1-22](2026-10-12_tests_1.md) | Precompile reuse test uses only unit scalars and omits syrk!, herk!, geru! and the realigned dot; geru! is not in the workload | Fixed; fresh-process reuse passes for all four types with non-unit and zero scalars, rank-k kernels, geru! and realigned dot |
 | [TEST1-23](2026-10-12_tests_1.md) | The abstract-element-type test covers level 1 and gemv! only | Matrix entries reject abstract/union element types and incompatible output types before mutation, including empty and zero-alpha calls; 562 focused checks pass on M1 |
 | [TEST1-24](2026-10-12_tests_1.md) | rotg tests never reach the upper scaling clamp (components of 2^1022 and above) | Fixed; focused checks passed |
 | [TEST1-25](2026-10-12_tests_1.md) | Aqua runs without the undocumented-names check; gerc!, geru! and rotg have no docstring binding | Fixed; focused checks passed |
@@ -212,17 +212,17 @@ are marked disturbed and support no performance claim.
 | [TUNE-3](2026-10-12_tuning.md) | An interrupted or failed first measurement disables `tuned_profile(T)` and `Tuned()` for the rest of the process | Implemented; relevant local checks passed |
 | [TUNE-4](2026-10-12_tuning.md) | The setup advice in the `Tuned`/`tuned_profile` docstrings avoids neither allocation nor compilation | Setup guidance includes function barriers and warming each call signature |
 | [TUNE-5](2026-10-12_tuning.md) | Each `Tuned()` call boxes the 392-byte or 784-byte algorithm | Open |
-| [TUNE-6](2026-10-12_tuning.md) | `gemv!` with a workspace is not precompiled (0.4-1.5 s first call) | Open |
+| [TUNE-6](2026-10-12_tuning.md) | `gemv!` with a workspace is not precompiled (0.4-1.5 s first call) | Fixed; workspace character and wrapper forms included; fresh-process reuse passed |
 | [TUNE-7](2026-10-12_tuning.md) | `Tuned()` measures the profile before it validates the arguments | Implemented; relevant local checks passed |
 | [TUNE-8](2026-10-12_tuning.md) | `rounding_depth`/`underflow_weight` have no methods for `Tuned()` | Bounds cover both profile and mixed-type Reference paths without measuring; regression checks passed |
 | [TUNE-9](2026-10-12_tuning.md) | Row-block KB values that the tile ignores split types, so the choice among them is noise and kernels are compiled twice | Open |
 | [TUNE-10](2026-10-12_tuning.md) | The `:avx2`/`:neon` profiles solve the right side of `trsm!` with the 1x6 tile, not the default's 2x3 | Open |
-| [TUNE-11](2026-10-12_tuning.md) | The precompile workload sizes the `syrk!`/`herk!` workspace with `gemm_workspace_size` | Open |
-| [TUNE-12](2026-10-12_tuning.md) | Precompile coverage gaps: default workspace-size queries and `geru!`; the test omits `syrk!`/`herk!` | Open |
+| [TUNE-11](2026-10-12_tuning.md) | The precompile workload sizes the `syrk!`/`herk!` workspace with `gemm_workspace_size` | Fixed; rank-k workload uses syrk_workspace_size |
+| [TUNE-12](2026-10-12_tuning.md) | Precompile coverage gaps: default workspace-size queries and `geru!`; the test omits `syrk!`/`herk!` | Fixed; default workspace queries and geru! included; rank-k reuse checked in a fresh process |
 | [TUNE-13](2026-10-12_tuning.md) | `measure_gemm_profile` does not validate `register_files` | Implemented; relevant local checks passed |
 | [TUNE-14](2026-10-12_tuning.md) | The threshold and tile docstrings dropped the records that set current values | Open |
 | [TUNE-15](2026-10-12_tuning.md) | Public docstrings name non-public constants | Public parameter tables and constructor limits documented directly; local validation passed |
-| [TUNE-16](2026-10-12_tuning.md) | Outdated gemv path description in `precompile.jl`; Vectorized docstring points to `src/level1/` only | Open |
+| [TUNE-16](2026-10-12_tuning.md) | Outdated gemv path description in `precompile.jl`; Vectorized docstring points to `src/level1/` only | Fixed; workload comment states its current coverage and Vectorized points to each implementation file |
 | [TUNE-17](2026-10-12_tuning.md) | `GEMM_ROW_BLOCK_BYTES` docstring: "per pair of lanes on NEON" contradicts the AArch64 record | Scalar-load cost described without an unsupported NEON instruction count |
 | [TUNE-18](2026-10-12_tuning.md) | Character-flag entry points compile every flag pair on the first call with a non-default algorithm | Open |
 | [TUNE-19](2026-10-12_tuning.md) | The `:neon` complex tile (32,2,4,1) needs the whole NEON register file for its accumulators | Open |

@@ -3,8 +3,7 @@
     # reads Julia's cumulative compile time around each call. The calls are
     # top-level statements, which the interpreter runs, so they add no code of
     # their own to compile; any compile time comes from the kernel.
-    # `a` is the real scalar type of the workload and `b` its complex one,
-    # `one(T)`, the same as `a` for a real `T`.
+    # Non-unit scalars check reuse beyond the values used by the workload.
     calls = ["IB.dotc(x, y)", "IB.dotu(x, y)", "IB.dot(x, y)", "IB.nrm2(x)", "IB.asum(x)",
              "IB.iamax(x)", "IB.axpy!(a, x, y)", "IB.copy!(y, x)", "IB.swap!(x, y)",
              "IB.fill!(x, a)", "IB.scal!(a, x)", "IB.axpby!(a, x, a, y)",
@@ -28,25 +27,54 @@
              "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)",
              "IB.trsv!('L', 'N', 'N', A, x)", "IB.trsv!('U', 'C', 'U', A, x)",
              "IB.trmv!('U', 'N', 'N', A, x)", "IB.trmv!('L', 'T', 'U', A, x)"]
+    append!(calls, ["IB.scal!(z, x)", "IB.axpby!(a, x, z, y)",
+                    "IB.axpby!(z, x, b, y)", "IB.gemv!('N', z, A, x, b, y)",
+                    "IB.gemm!('N', 'N', z, A, A, b, C)",
+                    "IB.geru!(a, x, y, A)", "IB.geru!(b, x, y, A)",
+                    "IB.gemv!('T', a, A, x, b, y, wsv)",
+                    "IB.gemv!('C', b, A, x, a, y, wsv)",
+                    "IB.gemv!(b, Ah, x, b, y, wsv)",
+                    "IB.syrk!('U', 'N', b, A, a, C)",
+                    "IB.syrk!('L', 'T', a, P, b, Q, wsr)",
+                    "IB.herk!('L', 'N', a, A, a, C)",
+                    "IB.herk!('U', 'C', a, P, a, Q, wsr)"])
+    function timed_call!(lines, T, call)
+        push!(lines, "t = Base.cumulative_compile_time_ns()[1]", call,
+              "Base.cumulative_compile_time_ns()[1] > t && " *
+              "push!(compiled, \"$T $(escape_string(call))\")")
+    end
     lines = ["using InnerBLAS", "const IB = InnerBLAS", "compiled = String[]",
              "Base.cumulative_compile_timing(true)"]
     for T in ("Float32", "Float64", "ComplexF32", "ComplexF64")
+        for call in ("IB.gemv_workspace_size($T, 8, 8)",
+                     "IB.gemm_workspace_size($T, 64, 64, 64)",
+                     "IB.syrk_workspace_size($T, 64, 64)",
+                     "IB.trsm_workspace_size($T, 'L', 64, 64)",
+                     "IB.trsm_workspace_size($T, 'R', 64, 64)")
+            timed_call!(lines, T, call)
+        end
         # The wrappers are made outside the measured calls: LinearAlgebra may
         # compile `adjoint` itself on its first use.
         push!(lines,
-              "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = one(real($T))",
-              "b = one($T); At = transpose(A); Ah = adjoint(A); C = ones($T, 8, 8)",
+              "x = ones($T, 8); y = ones($T, 8); A = ones($T, 8, 8); a = real($T)(0.75); z = zero(a)",
+              "b = $T <: Complex ? $T(0.5, -0.25) : $T(-0.5); At = transpose(A); Ah = adjoint(A); C = ones($T, 8, 8)",
               "P = ones($T, 64, 64); Q = ones($T, 64, 64)",
+              "wsv = zeros(UInt8, IB.gemv_workspace_size($T, 8, 8))",
+              "wsr = zeros(UInt8, IB.syrk_workspace_size($T, 64, 64))",
               "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
               "d = IB.default_algorithm(IB.trsm!, P, Q)",
               "pk = IB.Sided(d.left.packed, d.right.packed)",
               "wst = zeros(UInt8, max(IB.trsm_workspace_size($T, 'L', 64, 64, pk), " *
               "IB.trsm_workspace_size($T, 'R', 64, 64, pk)))")
         for call in calls
-            push!(lines, "t = Base.cumulative_compile_time_ns()[1]",
-                  "$call",
-                  "Base.cumulative_compile_time_ns()[1] > t && " *
-                  "push!(compiled, \"$T $(escape_string(call))\")")
+            timed_call!(lines, T, call)
+        end
+        if T in ("Float32", "Float64")
+            push!(lines, "big = ones($T, IB.REALIGN_BYTES ÷ sizeof($T) + 32)",
+                  "v = view(big, 2:(IB.REALIGN_BYTES ÷ sizeof($T) + 1))")
+            for call in ("IB.dotc(v, v)", "IB.dotu(v, v)")
+                timed_call!(lines, T, call)
+            end
         end
     end
     push!(lines, "print(join(compiled, '\\n'))")
