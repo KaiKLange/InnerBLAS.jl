@@ -25,6 +25,8 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
+env:
+  JULIA_MAX_NUM_PRECOMPILE_FILES: 2
 permissions:
   contents: read
 jobs:
@@ -32,6 +34,7 @@ jobs:
     name: Julia 1 - ubuntu-latest - 4 threads
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
@@ -39,11 +42,13 @@ jobs:
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
     steps:
-      - uses: actions/checkout@v5
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
       # Coverage prevents the use of precompiled native code, whose reuse
       # is checked by the precompilation test.
@@ -55,6 +60,7 @@ jobs:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     # The Linux runner is x86-64 with AVX2 or AVX-512. Each Julia version runs
     # with one thread and with four, here or in the push job: with one thread
     # the concurrency tests run their callers one after another, with four in
@@ -63,18 +69,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, version: '1.13', threads: 1}
+          - {os: ubuntu-latest, version: '1.13.0', threads: 1}
           - {os: ubuntu-latest, version: '1', threads: 1}
-          - {os: ubuntu-latest, version: '1.13', threads: 4}
+          - {os: ubuntu-latest, version: '1.13.0', threads: 4}
     env:
       JULIA_NUM_THREADS: ${{ matrix.threads }}
       OPENBLAS_NUM_THREADS: 1
     steps:
-      - uses: actions/checkout@v5
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
         with:
@@ -84,6 +92,7 @@ jobs:
     name: Harness smoke run - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     # Runs every suite of the benchmark harness at its smallest sizes, with one
     # sample per case, a quick calibration, InnerBLAS and OpenBLAS, and one and
     # two callers, measures the specialization budget, then prints the report.
@@ -92,19 +101,41 @@ jobs:
     env:
       OPENBLAS_NUM_THREADS: 1
     steps:
-      - uses: actions/checkout@v5
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
       - name: Instantiate the benchmark environment
         run: julia --project=bench -e 'using Pkg; Pkg.instantiate()'
       - name: Run the suites
         run: |
-          for suite in level1 level2 composed; do
+          for suite in level1 level2 gemm syrk composed; do
             julia --project=bench bench/compare.jl $suite --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
           done
       - name: Specialization budget
         run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
+  portable-arithmetic:
+    name: Generic x86 arithmetic and automatic bounds
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      JULIA_NUM_THREADS: 1
+      OPENBLAS_NUM_THREADS: 1
+      JULIA_CPU_TARGET: generic
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
+      - name: Test scalar fusion and package image reuse without hardware FMA
+        run: >-
+          julia --startup-file=no --cpu-target=generic --check-bounds=auto --project=.
+          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["arithmetic:", "precompiled kernels", "Aqua"], julia_args=["--cpu-target=generic", "--check-bounds=auto"])'

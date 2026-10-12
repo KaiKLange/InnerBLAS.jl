@@ -1,8 +1,6 @@
 *.jl.cov
 *.jl.*.cov
 *.jl.mem
-/docs/build/
-/docs/site/
 lcov.info
 .vscode/*
 /Manifest.toml
@@ -17,3 +15,6 @@ LocalPreferences.toml
 
 # Output of dev/asm.jl.
 /dev/asm/
+
+# Python measurement helpers.
+__pycache__/
