@@ -60,7 +60,7 @@ are marked disturbed and support no performance claim.
 | [DOC-14](2026-10-12_docs.md) | Reproducing the NEON threshold records requires python3, which no document lists | Implemented; relevant local checks passed |
 | [GEMM-1](2026-10-12_gemm.md) | Legal register tiles with 32 or more elements in one tuple allocate in gemm!, syrk! and trsm! | Implemented; relevant local checks passed |
 | [GEMM-2](2026-10-12_gemm.md) | Every gemm!/syrk!/herk!/trsm! call sets up a GC frame in its checked layer; the GC-frame test does not inspect that layer | Fixed; 20 direct checked-layer and 56 public-entry GC-frame checks passed |
-| [GEMM-3](2026-10-12_gemm.md) | Error messages name the wrong function, type or algorithm; the gemm! Raises paragraph is incomplete | Open |
+| [GEMM-3](2026-10-12_gemm.md) | Error messages name the wrong function, type or algorithm; the gemm! Raises paragraph is incomplete | Fixed; public caller and constructor names preserved through shared checks; 3,494 diagnostic, workspace, quick-path and allocation checks passed |
 | [GEMM-4](2026-10-12_gemm.md) | Full tiles of the last column group load A under run-time masks (emulated per lane on NEON) | Open |
 | [GEMM-5](2026-10-12_gemm.md) | First-call compile time of tuned real profiles is mostly Julia inference, led by the both-transposed store | Open |
 | [GEMM-6](2026-10-12_gemm.md) | Element-wise tile stores re-spill the accumulator and bounds-check every lane | Open |

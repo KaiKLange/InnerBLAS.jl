@@ -26,7 +26,8 @@ Raises a `DimensionMismatch` if the sizes do not fit, and an `ArgumentError`
 for an invalid flag, for arrays with offset axes or with element types that
 are not concrete, for conjugation without transposition, for a complex scalar
 with a nonzero imaginary part when `T` is real, and for a `C` that cannot hold
-values of `T` (`check_result_type`). `alg` defaults to
+values of `T` (`check_result_type`), for an unsupported algorithm, and for
+`Packed` without a workspace. `alg` defaults to
 [`default_algorithm(gemm!, A, B, C)`](@ref default_algorithm): for arrays of
 one BLAS element type, [`BySize`](@ref) with the budget tile, one vector of 64
 bytes by 6 columns for a real type and, for a complex type, vectors of 32
@@ -133,16 +134,26 @@ Negative dimensions raise an `ArgumentError`, as does a size that exceeds
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
+    return product_workspace_size(:gemm_workspace_size, T, m, n, k, alg)
+end
+
+# The caller checks its own dimensions and supplies its public name for errors.
+function product_workspace_size(kernel::Symbol, ::Type{T}, m::Integer, n::Integer,
+                                k::Integer, alg::Algorithm) where {T}
     alg isa BySize &&
-        return packs_some(alg, m, n, k) ? gemm_workspace_size(T, m, n, k, alg.packed) : 0
+        return packs_some(alg, m, n, k) ?
+               product_workspace_size(kernel, T, m, n, k, alg.packed) : 0
     alg isa Packed || return 0
     a, b = packed_lengths(alg, m, n, k)
     # Each length is at most 2^126, so the sum below is checked one by one.
-    (a <= typemax(Int) && b <= typemax(Int)) || throw_gemm_workspace_dims(m, n, k)
+    (a <= typemax(Int) && b <= typemax(Int)) || throw_product_workspace_overflow(kernel)
     total = (a + b) * sizeof(T) + 2 * 63
-    total <= typemax(Int) || throw_gemm_workspace_dims(m, n, k)
+    total <= typemax(Int) || throw_product_workspace_overflow(kernel)
     return Int(total)
 end
+
+@noinline throw_product_workspace_overflow(kernel::Symbol) =
+    throw(ArgumentError("$kernel: workspace byte count must fit Int"))
 
 @noinline throw_gemm_workspace_dims(m, n, k) =
     throw(ArgumentError("gemm_workspace_size: m, n and k must be nonnegative and the " *

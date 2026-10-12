@@ -116,7 +116,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
         return trsm_packs_some(alg, side_flag(side), m, n) ?
                trsm_workspace_size(T, side, m, n, alg.packed) : 0
     alg isa Packed || return 0
-    total = Int128(gemm_workspace_size(T, m, n, k, alg)) +
+    total = Int128(product_workspace_size(:trsm_workspace_size, T, m, n, k, alg)) +
             Int128(trsm_diagonal_length(alg, side_flag(side), m, n)) * sizeof(T) + 63
     total <= typemax(Int) || throw_trsm_workspace_dims(side, m, n)
     return Int(total)

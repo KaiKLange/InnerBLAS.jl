@@ -90,7 +90,8 @@ reach its threshold `rank_k` or `rank_k_transposed`, and none for others.
 function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
-    bytes = gemm_workspace_size(T, n, n, k, alg isa BySize ? alg.packed : alg)
+    bytes = product_workspace_size(:syrk_workspace_size, T, n, n, k,
+                                   alg isa BySize ? alg.packed : alg)
     return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
 end
 

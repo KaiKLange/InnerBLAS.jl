@@ -173,7 +173,7 @@ kernels do not accept it.
 """
 struct Unpacked{W,R,NR,KU,KB} <: Algorithm
     function Unpacked{W,R,NR,KU,KB}() where {W,R,NR,KU,KB}
-        RegisterTile{W,R,NR,KU}()
+        check_tile_parameters(:Unpacked, W, R, NR, KU)
         (KB isa Int && ispow2(KB) && KB <= W) || throw_row_block(W, KB)
         return new{W,R,NR,KU,KB}()
     end
@@ -217,7 +217,7 @@ struct Packed{W,R,NR,KU} <: Algorithm
     kc::Int
     nc::Int
     function Packed{W,R,NR,KU}(mc::Integer, kc::Integer, nc::Integer) where {W,R,NR,KU}
-        RegisterTile{W,R,NR,KU}()
+        check_tile_parameters(:Packed, W, R, NR, KU)
         (1 <= mc <= typemax(Int) && 1 <= kc <= typemax(Int) && 1 <= nc <= typemax(Int)) ||
             throw_block_sizes(mc, kc, nc)
         return new{W,R,NR,KU}(Int(mc), Int(kc), Int(nc))

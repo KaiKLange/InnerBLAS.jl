@@ -133,16 +133,21 @@ whose inner grouping is set by the row panel's `KB`.
 """
 struct RegisterTile{W,R,NR,KU}
     function RegisterTile{W,R,NR,KU}() where {W,R,NR,KU}
-        # Divisions, not products: a product of large parameters wraps.
-        (W isa Int && ispow2(W) && W <= MAX_VECTOR_LANES && R isa Int && R >= 1 &&
-         R <= MAX_ITERATION_LANES ÷ W && NR isa Int && NR >= 1 && NR <= 64 ÷ R &&
-         KU isa Int && 1 <= KU <= 8) || throw_tile_parameters(W, R, NR, KU)
+        check_tile_parameters(:RegisterTile, W, R, NR, KU)
         return new{W,R,NR,KU}()
     end
 end
 
-@noinline throw_tile_parameters(W, R, NR, KU) =
-    throw(ArgumentError("RegisterTile{W,R,NR,KU} needs Int parameters: W a power of " *
+function check_tile_parameters(algorithm::Symbol, W, R, NR, KU)
+    # Divisions, not products: a product of large parameters wraps.
+    (W isa Int && ispow2(W) && W <= MAX_VECTOR_LANES && R isa Int && R >= 1 &&
+     R <= MAX_ITERATION_LANES ÷ W && NR isa Int && NR >= 1 && NR <= 64 ÷ R &&
+     KU isa Int && 1 <= KU <= 8) || throw_tile_parameters(algorithm, W, R, NR, KU)
+    return nothing
+end
+
+@noinline throw_tile_parameters(algorithm::Symbol, W, R, NR, KU) =
+    throw(ArgumentError("$algorithm{W,R,NR,KU} needs Int parameters: W a power of " *
                         "two in 1:$MAX_VECTOR_LANES, R*W <= $MAX_ITERATION_LANES, " *
                         "R >= 1, NR >= 1, R*NR <= 64 and KU in 1:8; got W = $W, " *
                         "R = $R, NR = $NR, KU = $KU"))

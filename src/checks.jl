@@ -221,7 +221,7 @@ function check_vectorized_length(kernel::Symbol, n::Int)
 end
 
 @noinline throw_vectorized_length(kernel::Symbol, n::Int) =
-    throw(ArgumentError("$kernel: Vectorized supports lengths up to " *
+    throw(ArgumentError("$kernel: this algorithm supports lengths up to " *
                         "$(typemax(Int) ÷ 2), got $n"))
 
 """
