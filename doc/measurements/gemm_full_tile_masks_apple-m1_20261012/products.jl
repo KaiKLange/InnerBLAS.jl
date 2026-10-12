@@ -13,11 +13,11 @@ function products(::Type{T}) where {T}
         f()
         for repeat in 1:5
             ns = (@b f() seconds=0.05).time * 1e9
-            println(T, '\t', m, '\t', n, '\t', k, '\t', trans, '\t', repeat, '\t', ns)
+            println(T, '\t', m, '\t', n, '\t', k, '\t', trans, '\t', repeat, '\t', ns, '\t', typeof(alg))
         end
     end
 end
-println("type\tm\tn\tk\ttransA\trepeat\tns")
+println("type\tm\tn\tk\ttransA\trepeat\tns\talgorithm")
 for T in (Float32, Float64, ComplexF32, ComplexF64)
     Base.invokelatest(products, T)
 end

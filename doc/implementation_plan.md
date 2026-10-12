@@ -789,6 +789,10 @@ order matters when the driver computes the transpose of a complex output.
 Accumulators start at zero. The store applies alpha and beta in the reference
 order; beta zero never reads the output. Full, masked, and triangle stores
 share this arithmetic. The tile and inner-loop unroll change speed only.
+Full row tiles in a partial GEMM column group load without a row mask; column
+ranges still restrict stores. Actual row edges retain masked loads. The
+[M1 comparison](measurements/gemm_full_tile_masks_apple-m1_20261012/README.md)
+records complete-product timings and the package-image size tradeoff.
 
 The portable tile is one vector by six columns: 64-byte vectors for real types
 and 32-byte component vectors for complex types. Profile tiles are explicit
