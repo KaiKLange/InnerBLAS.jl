@@ -10,14 +10,15 @@ error is bounded by `|r̂ - r| <= γ(D) r + (1 + γ(D))/2 μ η`, where `D` is
 smallest subnormal number, provided `D*u < 1` for the unit roundoff `u` of the
 result type; the absolute term covers subnormal results, for which no relative
 bound holds (`nrm2([η, η]) == η`). With `Float16` the condition holds only up
-to about two thousand real components, beyond which the sum of squares loses
-terms. Under that condition the result is finite whenever the
+to 1767 real components (883 complex elements). Beyond 2^11 equal terms,
+the sum of squares also stops growing. Under that condition the result is finite whenever the
 norm is at most `floatmax`: a computed norm above `floatmax` by no more than
 the bound is returned as `floatmax`. A NaN entry gives NaN; otherwise an
 infinite entry gives `Inf`.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
-for arrays with offset axes or with element types that are not concrete. `alg`
+for arrays with offset axes, non-concrete element types, or a norm result type
+that is not an `AbstractFloat`. `alg`
 defaults to [`default_algorithm(nrm2, x)`](@ref default_algorithm).
 [`Nrm2Sequential{W,U}`](@ref Nrm2Sequential) uses the same arithmetic as
 `Vectorized{W,U}` with a different load schedule; pass it explicitly when
@@ -30,8 +31,10 @@ function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     else
         check_algorithm(:nrm2, alg, x)
     end
+    R = nrm2_result_type(x)
+    R <: AbstractFloat || throw_norm_type(:nrm2, R)
     n = vector_length(x)
-    n == 0 && return zero(nrm2_result_type(x))
+    n == 0 && return zero(R)
     return nrm2_kernel(alg, layout(x), x, n)
 end
 

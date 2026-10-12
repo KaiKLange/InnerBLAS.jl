@@ -8,17 +8,23 @@ accumulators, tails, blocks and the final scaling and addition (theory, chapter
 "Rounding-error analysis"). For a complex `T` the count is over real
 operations. The value is an upper bound over the scalars and the quick paths
 of the kernel. The depth and the bound below apply to the value computed in
-`T`; storing it in an output of a narrower element type, such as a `Float32`
-`y` for `Float64` data, adds one rounding in that type, bounded by its own
-unit roundoff and smallest subnormal number.
+`T`. A product or elementwise update stored in a narrower output type adds
+one rounding, bounded by that type's unit roundoff and smallest subnormal
+number. Triangular solves reuse each stored unknown; their compute-type
+bound does not cover repeated rounding through narrower output storage.
+For `Tuned`, the bound covers both the measured profile and the reference
+fallback for mixed input types, without measuring a profile.
 
 The tests use it in the bound `|ĉ - c| <= K γ(D) S + (1 + γ(D))/2 μ η`,
 where `γ(D) = D u / (1 - D u)` requires `D u < 1`. Here `u` is the unit
 roundoff, `S` is the absolute-term scale, `K` accounts for complex arithmetic,
 `μ` is the underflow weight, and `η` is the smallest positive subnormal.
 The benchmark harness records the depth with every case. Each kernel defines
-its methods next to its implementation; the dimensions are those in the
-kernel's docstring, for example
+its methods next to its implementation. A bound is defined only for element
+types supported by the selected algorithm. Dimensions are the vector length for
+level 1; `(m, n)` of `op(A)` for `gemv!` and of `A` for `ger!`; `(m, n, k)`
+for `gemm!`; `(n, k)` for `syrk!` and `herk!`; and the order of the triangular
+matrix for `trsv!`, `trmv!` and `trsm!`. For example
 `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`. A dimension
 that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`.
 """
@@ -29,8 +35,9 @@ function rounding_depth end
 
 The weight `μ` of the underflow term of `kernel` computed with `alg` in the
 compute type `T`, for the scalars of the kernel in the order of its arguments
-(`α` of `axpy!`, `scal!` and `gemv!`, `α` and `β` of `axpby!`, `c` and `s` of
-`rot!`, none for the others): the sum,
+(`α` of `axpy!`, `scal!`, `gemv!`, `ger!`/`geru!`/`gerc!`, `gemm!`,
+`syrk!`, `herk!` and `trsm!`; `α` and `β` of `axpby!`; `c` and `s` of
+`rot!`; none for reductions, `trsv!` and `trmv!`): the sum,
 over the product, scaling, division and FMA roundings on a path to one output
 element, of the product of the absolute values of the scalars applied after
 that rounding (theory, proposition on underflow). Additions contribute
@@ -63,7 +70,7 @@ const SQRT2_UP = up(sqrt(2.0))
 The largest dimension that `rounding_depth` and `underflow_weight` accept.
 The depths are at most a few times a dimension plus a small constant, so
 below this bound they fit in `Int`. Only a lazy vector is longer, and at such
-lengths `D u >= 1` for every IEEE type, so the bound `γ(D)` does not exist.
+lengths `D u >= 1` for Float16, Float32 and Float64, so the bound `γ(D)` does not exist.
 """
 const MAX_DEPTH_DIM = typemax(Int) ÷ 4
 

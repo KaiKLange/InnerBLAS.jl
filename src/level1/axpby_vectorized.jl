@@ -17,7 +17,7 @@
 
 default_algorithm(::typeof(axpby!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
+    is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 function axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
                        β::Number, y::AbstractVector, n::Int)
@@ -84,8 +84,9 @@ scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
-    # Limit alignment-head setup for the scaled copy to sizes below the copy
-    # streaming threshold; this path writes y without reading it.
+    # Limit the alignment head to outputs below DEFAULT_STREAMING_BYTES
+    # (16 MiB of y, twice the output size at which copy! streams). Large
+    # misaligned outputs can be slower with a head. This path does not read y.
     GC.@preserve x y aligned_loop(head, scale_loop!, shape, lay, address(lay, y), n,
                                   DEFAULT_STREAMING_BYTES, α, address(lay, x),
                                   address(lay, y))

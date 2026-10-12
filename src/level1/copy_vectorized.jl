@@ -20,14 +20,14 @@
 
 default_algorithm(::typeof(copy!), y::AbstractVector{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =
-    Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES)
+    is_blas_type(T) ? Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES) : Reference()
 default_algorithm(::typeof(swap!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    is_blas_type(T) ? Vectorized{default_width(T),2}() : Reference()
 default_algorithm(::typeof(fill!), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES)
+    is_blas_type(T) ? Streaming{default_width(T),2}(DEFAULT_STREAMING_BYTES) : Reference()
 default_algorithm(::typeof(scal!), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    is_blas_type(T) ? Vectorized{default_width(T),2}() : Reference()
 
 # Each kernel passes the addresses of strided arrays (`address`) to its
 # inlined loop, so that they stay in registers across the stores, and takes

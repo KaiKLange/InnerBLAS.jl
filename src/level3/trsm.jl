@@ -27,6 +27,12 @@ triangular `op(A)` and from the last for a lower triangular one. With
 `α == 1` the start is `B[i, j]` itself. Complex division takes Smith's
 algorithm with explicit `fma` (`divide`), not Base's.
 
+If the output element type is narrower than `T`, each solved value is
+rounded on storage and later substitutions use that stored value. Complex
+division uses Smith's formula with fused operations. It is not fully scaled:
+extreme finite or infinite divisors can produce intermediate overflow or NaN
+even when a finite quotient exists.
+
 These are the operations of every algorithm: [`Reference`](@ref) evaluates
 them element by element, and a blocked driver keeps the order of the terms of
 every element and so its bits.
@@ -34,7 +40,8 @@ every element and so its bits.
 With `α == 0`, `B` is set to zero without being read, and `A` is not read. If
 `B` is empty, nothing is read or written. A zero on a diagonal that is read
 gives infinite or NaN elements, as division by zero does; it is not checked.
-`B` must not alias `A`.
+`B` must not alias `A`. A supplied workspace must not alias either operand
+and must be exclusive to this call.
 
 Raises a `DimensionMismatch` if `A` is not square or does not have the order
 that `side` requires, and an `ArgumentError` for an invalid flag, for arrays
@@ -58,7 +65,8 @@ time in the order of the substitution. `Unpacked{W,R,NR,KU}` solves tiles of
 `R W` rows and `NR` columns of `B`, each of which subtracts the terms of the
 unknowns solved before it with the register tile of `gemm!` and then solves
 its own unknowns; with `op(A)` transposed on the left, a tile reads the rows
-of `A` one element at a time. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
+of `A` one element at a time, except that one-column tiles use the
+block-transpose path of `trsv!`. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of
@@ -88,8 +96,10 @@ for `B` of size `m × n` in the compute type `T`, with `A` of order `m` for
 `side = 'L'` and `n` for `side = 'R'`: for [`Packed`](@ref), that of
 `gemm!` for an `m × n` product with inner dimension the order of `A`,
 [`gemm_workspace_size`](@ref)`(T, m, n, k, alg)`, and a copy of the diagonal
-block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at most
-`(kc + 16) kc` elements, at a 64-byte boundary; for [`BySize`](@ref), that
+block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at a
+64-byte boundary. With `kb = min(kc, k)` and `rows = kb` on the left or
+`min(mc, m)` on the right, this copy uses `(8*cld(rows, 8) + 8)*kb`
+elements. For [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
 layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
 its algorithm for `side`; 0 for other algorithms. `alg` defaults to the
@@ -99,7 +109,7 @@ invalid side raise an `ArgumentError`.
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_trsm(T)) where {T}
     k = side_flag(side) ? m : n
-    (m >= 0 && n >= 0) || throw_gemm_workspace_dims(m, n, k)
+    (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
     alg isa Sided &&
         return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
     alg isa BySize &&
@@ -108,7 +118,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     alg isa Packed || return 0
     total = Int128(gemm_workspace_size(T, m, n, k, alg)) +
             Int128(trsm_diagonal_length(alg, side_flag(side), m, n)) * sizeof(T) + 63
-    total <= typemax(Int) || throw_gemm_workspace_dims(m, n, k)
+    total <= typemax(Int) || throw_trsm_workspace_dims(side, m, n)
     return Int(total)
 end
 
@@ -175,7 +185,7 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
 end
 
 @noinline throw_trsm_workspace(alg::Algorithm) =
-    throw(ArgumentError("trsm!: $alg needs a workspace of trsm_workspace_size bytes"))
+    throw(ArgumentError("trsm!: $(nameof(typeof(alg))) needs a workspace of trsm_workspace_size bytes"))
 
 @noinline throw_trsm_dims(left::Bool, sa, sb) =
     throw(DimensionMismatch("trsm!: A has size $(sa[1]) × $(sa[2]), B has size " *
@@ -203,3 +213,6 @@ compute type. `ws` is a checked workspace of `trsm_workspace_size` bytes or
 `nothing`. Methods are defined per algorithm.
 """
 function trsm_kernel! end
+
+@noinline throw_trsm_workspace_dims(side, m, n) =
+    throw(ArgumentError("trsm_workspace_size: dimensions must be nonnegative and the byte count must fit Int; got side=$side, m=$m, n=$n"))

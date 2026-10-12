@@ -16,7 +16,7 @@
 # loads and stores, so a longer unroll only lengthens the tail.
 default_algorithm(::typeof(axpy!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),2}()
+    is_blas_type(T) ? Vectorized{default_width(T),2}() : Reference()
 
 # The method without a head runs the body itself, so that the call has no
 # further layer; outputs that take a head (`takes_head`) go to the method with

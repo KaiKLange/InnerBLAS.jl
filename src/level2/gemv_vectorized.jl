@@ -72,7 +72,10 @@
 # stack access and the `'T'` loop 4 to 6.
 default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 2 : 4}()
+    default_gemv(T)
+
+default_gemv(::Type{T}) where {T} =
+    is_blas_type(T) ? Vectorized{default_width(T),T <: Complex ? 2 : 4}() : Reference()
 
 # The loops, in src/level2/gemv/, are inlined into `gemv_kernel!`, where the
 # addresses are made, so that they are values in registers: a

@@ -1,4 +1,5 @@
-# Tests of `gemm!` with the Reference and the default Unpacked algorithm:
+# Tests of `gemm!` with Reference and the default BySize algorithm, whose
+# unpacked driver runs on blocks of 256 steps without a workspace:
 # accuracy in higher precision for every pair of transpose flags, comparison
 # with LinearAlgebra.BLAS, the bits of the reference kernel for every
 # algorithm, β == 0 with a NaN-filled output, edge tiles of every size, other

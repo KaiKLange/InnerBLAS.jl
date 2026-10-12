@@ -111,7 +111,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
 end
 
 @noinline throw_no_workspace(alg::Algorithm) =
-    throw(ArgumentError("gemm!: $alg needs a workspace of gemm_workspace_size bytes"))
+    throw(ArgumentError("gemm!: $(nameof(typeof(alg))) needs a workspace of gemm_workspace_size bytes"))
 
 """
     gemm_workspace_size(T, m, n, k[, alg]) -> Int
@@ -176,7 +176,7 @@ end
     throw(DimensionMismatch("gemm!: op(A) has size $(sa[1]) × $(sa[2]), op(B) has size " *
                             "$(sb[1]) × $(sb[2]), C has size $(sc[1]) × $(sc[2])"))
 
-# The algorithms of `gemm!`: `Reference`, and `Unpacked` for arrays of one
+# The algorithms of `gemm!`: `Reference`; `Unpacked`, `Packed` and `BySize` for one
 # BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
 check_gemm_algorithm(::Reference, arrays::AbstractArray...) = nothing
@@ -186,12 +186,12 @@ check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:gemm!, alg)
 
 # The quick path: `C = β*C` column by column (`scale_output!`), by the
-# elementwise kernels of `Vectorized` for `Unpacked`, whose results do not
+# elementwise kernels of `Vectorized` for the tiled algorithms; results do not
 # depend on their parameters.
-function scale_columns!(alg::Algorithm, C::AbstractMatrix, β::Number, m::Int, n::Int)
+@noinline function scale_columns!(alg::Algorithm, C::AbstractMatrix, β::Number, m::Int, n::Int)
     loop = scale_algorithm(alg)
     for j in 1:n
-        scale_output!(loop, view(C, :, j), β, m)
+        scale_output!(loop, kernel_view(C, :, j), β, m)
     end
     return nothing
 end

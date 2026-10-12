@@ -13,7 +13,7 @@
 # update; the later blocks read elements that it scaled.
 #
 # The diagonal blocks are solved on copies with a leading dimension that is
-# not a power of two (`trsm_diagonal_ld`): side 'L' copies the triangle of
+# padded by 8 to 15 elements (`trsm_diagonal_ld`): side 'L' copies the triangle of
 # `op(A)` of the block, conjugated and transposed as `op` states, so that the
 # tiles read it as vectors for every flag; side 'R' copies the block of `kc`
 # columns of `B` of each block of `mc` rows, solves it there and copies it
@@ -46,6 +46,7 @@
 # power of two divides.
 @inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, m::Integer,
                             n::Integer, bytes::Integer, aligned::Bool)
+    (m == 0 || n == 0) && return false
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
     return k > alg.packed.kc || packs(t.size, m, n, k) ||
@@ -114,9 +115,9 @@ end
 end
 
 # The leading dimension of the copy of a diagonal block of `rows` rows: a
-# multiple of 8 elements plus 8, never a power of two times 8 elements, so
-# that its columns do not fall into the same cache sets.
-@inline trsm_diagonal_ld(rows::Int) = cld(rows, 8) * 8 + 8
+# multiple of 8 elements plus 8. This breaks the power-of-two stride for
+# power-of-two row counts of at least 16; other counts can still produce one.
+@inline trsm_diagonal_ld(rows::Integer) = cld(rows, 8) * 8 + 8
 
 # The number of elements of the copy of the diagonal blocks: the triangle of
 # op(A) of a block of kc rows for side 'L', a block of mc rows and kc columns
@@ -125,7 +126,7 @@ function trsm_diagonal_length(alg::Packed, left::Bool, m::Integer, n::Integer)
     k = left ? m : n
     kb = Int128(min(alg.kc, k))
     rows = left ? kb : Int128(min(alg.mc, m))
-    return (cld(rows, 8) * 8 + 8) * kb
+    return trsm_diagonal_ld(rows) * kb
 end
 
 # The first and last index of block t of `kc` among `count` indices, in the
@@ -160,8 +161,8 @@ function trsm_packed_left!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag,
             # The rows after the block in the order of the substitution.
             qs, qe = flags.forward ? (pe + 1, m) : (1, ps - 1)
             qs > qe && continue
-            pack_b!(Val(NR), NoTrans(), view(B, steps, jc:(jc + nb - 1)), b, 1, 1, kb, nb)
-            opA = fa isa NoTrans ? view(A, :, steps) : view(A, steps, :)
+            pack_b!(Val(NR), NoTrans(), kernel_view(B, steps, jc:(jc + nb - 1)), b, 1, 1, kb, nb)
+            opA = fa isa NoTrans ? kernel_view(A, :, steps) : kernel_view(A, steps, :)
             ic = qs
             while ic <= qe
                 mb = min(alg.mc, qe - ic + 1)
@@ -202,8 +203,8 @@ function trsm_packed_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag
         # The columns after the block in the order of the substitution.
         qs, qe = flags.forward ? (pe + 1, n) : (1, ps - 1)
         qs > qe && continue
-        opA = fa isa NoTrans ? view(A, steps, :) : view(A, :, steps)
-        X = view(B, :, steps)
+        opA = fa isa NoTrans ? kernel_view(A, steps, :) : kernel_view(A, :, steps)
+        X = kernel_view(B, :, steps)
         jc = qs
         while jc <= qe
             nb = min(alg.nc, qe - jc + 1)

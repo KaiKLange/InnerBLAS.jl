@@ -74,7 +74,9 @@ array alive with `GC.@preserve` while the address is used.
 
 As the vector operand of a tile, the panel is read in blocks of `KB` steps of
 its rows, or of `W` for a tile of `W < KB` lanes (`gemm_tile_accumulate`);
-`RowPanel{T}` reads one element per lane and step, `KB = 1`.
+`RowPanel{T}` reads one element per lane and step, `KB = 1`. Scalar lane
+loads also handle fewer than `min(KB, W)` inner steps, complex tiles with
+`R > 1`, complex row vectors wider than 64 bytes, and `ComplexF64`.
 """
 struct RowPanel{T,KB}
     p::Ptr{T}
@@ -125,8 +127,9 @@ accumulator of imaginary parts.
 `W` is a power of two of at most `MAX_VECTOR_LANES`, `R W` at most
 `MAX_ITERATION_LANES`, `R` and `NR` at least 1 with at most 64 accumulators,
 and `KU` in `1:8`; other parameters raise an `ArgumentError`. These are
-several times the registers of any register file, and keep the tuples of
-accumulators short enough for Base to unroll their operations.
+larger than hardware register files and bound generated-code size. Tuple
+operations are explicitly unrolled. `KU` does not change the row-block path,
+whose inner grouping is set by the row panel's `KB`.
 """
 struct RegisterTile{W,R,NR,KU}
     function RegisterTile{W,R,NR,KU}() where {W,R,NR,KU}
@@ -187,9 +190,11 @@ const DriverScalar = Union{Number,ScalarParts}
 
 Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
 `R W × kc` panel at `a` and `B` the `kc × NR` panel at `b`, in the order of
-`gemm_tile_reference!`. Each of `a`, `b` and `c` is a `ColumnPanel` or a
-`RowPanel`: a column of `A` in a row panel is loaded one element at a time,
-and a column of the tile in a row panel is stored one element at a time.
+`gemm_tile_reference!`. Operands use `ColumnPanel` or `RowPanel`; complex
+`a` may also be a `SplitPanel`. Row-panel A uses transposed register blocks
+when its `KB`, shape and type permit them, and scalar lane loads otherwise.
+Row-panel C uses register transposes and masked row stores where supported,
+with elementwise stores as a fallback.
 Every element of the panels and of the tile must be readable, and the tile
 writable. With `β == 0`, `C` is not read. The element type is `Float32`,
 `Float64`, `ComplexF32` or `ComplexF64`. For a real type, `α` and `β` are of
@@ -220,7 +225,8 @@ end
 `gemm_tile!` for the first `rows` rows of a tile, `(R - 1) W < rows <= R W`,
 with `A` by columns (a `ColumnPanel` or a `SplitPanel`): the loads of the
 columns of `A` and the stores of `C` cover only those rows, by masks in the
-last vector, and for a tile of `C` by rows one element at a time, so that
+last vector. Row-panel C uses transposed masked stores where supported and
+elementwise stores otherwise, so that
 nothing after them is read or written. Each of the `rows` elements receives
 the operations of `gemm_tile!`, so the bits are the same. One such tile of
 `cld(rows, W)` vectors covers the rows after the last tile of `R` vectors,
@@ -396,7 +402,7 @@ end
                   for l in 1:H]
         if T <: Complex
             loads = [:(vload(Vec{$(2H),$F}, Ptr{$F}($q))) for q in rows_g]
-            block = :(map(deinterleave, transpose_square(Val($H), Val(2), ($(loads...),))))
+            block = :(tuple_map(deinterleave, transpose_square(Val($H), Val(2), ($(loads...),))))
         else
             loads = [:(vload(Vec{$H,$T}, $q)) for q in rows_g]
             block = :(transpose_square(Val($H), ($(loads...),)))
@@ -459,7 +465,7 @@ end
     return ntuple(@inline(j -> gemm_tile_column(accs[j], as, V(b[p, j]))), Val(NR))
 end
 @inline gemm_tile_column(acc::Tuple, as::Tuple, bj::Vec) =
-    map(@inline((s, ar) -> fma(ar, bj, s)), acc, as)
+    tuple_map(@inline((s, ar) -> fma(ar, bj, s)), acc, as)
 
 # A complex step: the parts of column `p` of `A`, and the broadcast parts of
 # each element of row `p` of `B`.
@@ -475,13 +481,13 @@ end
                               gemm_tile_column(form, res[j], ims[j], as, V(real(u)),
                                                V(imag(u)))
                           end), Val(NR))
-    return (map(first, cols), map(last, cols))
+    return (tuple_map(first, cols), tuple_map(last, cols))
 end
 @inline function gemm_tile_column(form::TileProduct, res::Tuple, ims::Tuple, as::Tuple,
                                   ur::V, ui::V) where {V<:Vec}
-    parts = map(@inline((sr, si, v) -> tile_fma(form, sr, si, v[1], v[2], ur, ui)), res,
+    parts = tuple_map(@inline((sr, si, v) -> tile_fma(form, sr, si, v[1], v[2], ur, ui)), res,
                 ims, as)
-    return (map(first, parts), map(last, parts))
+    return (tuple_map(first, parts), tuple_map(last, parts))
 end
 
 # `s + x*y` for the vector operand `v` and the broadcast operand `u`, with

@@ -42,11 +42,12 @@
 # elements on an Apple M1, and with AVX2 code 1.02 to 1.06 at 32 to 100
 # elements and 0.90 to 0.92 for offset operands in L2, with 2 stack accesses
 # in its loop; for `ComplexF32` two accumulators lose 5 to 9% on the M1, so
-# it keeps one. On NEON the real default keeps 16 independent chains of 2
-# lanes, and the `ComplexF32` default 8 chains of two dependent fmas per
-# part.
+# it keeps one. On NEON the real default keeps 16 independent hardware
+# vector chains: two lanes for Float64 and four for Float32. The ComplexF32
+# default has four chains per part, each updated by two dependent fmas.
 function default_algorithm(::DotKernel, x::AbstractVector{T},
                            y::AbstractVector{T}) where {T<:BlasFloat}
+    is_blas_type(T) || return Reference()
     return Vectorized{default_width(T),T === ComplexF64 ? 2 : T <: Complex ? 1 : 4}()
 end
 
@@ -129,8 +130,8 @@ end
 
 # Misaligned unit-stride real operands of REALIGN_BYTES and more with the
 # same lane offset are loaded realigned. The test is here and not in
-# `dot_kernel`, whose code, and that of the entry point into which it is
-# inlined, then stay as they were.
+# `dot_kernel`, so that the kernel and its inlined entry point do not
+# specialize on the realigned path.
 @inline function takes_realigned(lay::Layout, ::Val{W}, x, y, n::Int) where {W}
     lay isa UnitStride && x isa AbstractVector && y isa AbstractVector || return false
     bytes = W * sizeof(eltype(x))

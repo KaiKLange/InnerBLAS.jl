@@ -3,7 +3,8 @@
 # Evaluation: for j = 1, ..., n and i = 1, ..., m, with `t = op(y[j])`
 # widened to the real type of the compute type and conjugated for `gerc!`,
 # `A[i, j] = fma_axpy(α, scale(t, x[i]), A[i, j])`: the product of the two
-# elements rounded once per real component, `t*x[i]` for a real type and
+# elements with one rounding for real data and two per complex component:
+# `t*x[i]` for a real type and
 # `(fma(-ti, xi, tr*xr), fma(ti, xr, tr*xi))` for a complex one, then one
 # `fma` per component with `α`, or two for a complex `α` (`fma_axpy`).
 #

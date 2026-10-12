@@ -19,7 +19,7 @@
 # them and inner dimension `k` reaches the threshold `t`.
 @inline function packs(t::PackThreshold, rows::Integer, cols::Integer, k::Integer)
     return rows >= t.rows && cols >= t.cols && k >= t.k &&
-           Int128(rows) * cols * k >= t.work
+           (t.work == 0 || (rows > 0 && cols > 0 && k >= cld(cld(t.work, rows), cols)))
 end
 # Whether a product of m × k by k × n with the flags fa and fb takes the packed
 # algorithm of `alg` when the call has a workspace.

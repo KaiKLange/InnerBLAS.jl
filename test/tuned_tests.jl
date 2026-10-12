@@ -6,8 +6,11 @@
     const IB = InnerBLAS
     # Concurrent first calls wait for one measurement and get the same profile.
     profiles = fetch.([Threads.@spawn IB.tuned_profile(Float64) for _ in 1:4])
-    @test all(p -> p === profiles[1], profiles)
-    @test IB.tuned_profile(Float64) === profiles[1]
+    same_profile(p, q) = typeof(p) === typeof(q) &&
+                         all(name -> getfield(p, name) === getfield(q, name),
+                             fieldnames(typeof(p)))
+    @test all(p -> same_profile(p, profiles[1]), profiles)
+    @test same_profile(IB.tuned_profile(Float64), profiles[1])
     p = profiles[1]
     @test p.register_file === :measured
     @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC

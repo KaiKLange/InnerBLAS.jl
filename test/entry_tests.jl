@@ -169,12 +169,42 @@ end
                           (IB.rot!, (x, y, R(1), R(0))), (IB.rot!, (x, y, C(1), C(0))),
                           (IB.gemv!, ('N', R(1), A, x, R(0), y)),
                           (IB.gemv!, (C(1), transpose(A), x, C(0), y)),
-                          (IB.ger!, (R(1), x, y, A)), (IB.gerc!, (C(1), x, y, A)),
+                          (IB.ger!, (R(1), x, y, A)), (IB.geru!, (R(1), x, y, A)),
+                          (IB.gerc!, (C(1), x, y, A)),
+                          (IB.syrk!, ('U', 'N', R(1), A, R(0), zeros(T, 2, 2))),
+                          (IB.herk!, ('U', 'N', R(1), A, R(0), zeros(T, 2, 2))),
                           (IB.gemm!, ('N', 'T', R(1), A, A, R(0), zeros(T, 2, 2))),
                           (IB.gemm!, (C(1), transpose(A), A, C(0), zeros(T, 2, 2))),
                           (IB.trsm!, ('L', 'U', 'N', 'N', R(1), A, zeros(T, 2, 2))),
                           (IB.trsv!, ('L', 'T', 'N', A, x)), (IB.trmv!, ('U', 'N', 'U', A, x)))
             @test !sets_up_gc_frame(f, args...)
+        end
+    end
+end
+
+@testitem "checked matrix entries set up no GC frame" begin
+    using InteractiveUtils
+    const IB = InnerBLAS
+    function has_frame(f, args)
+        return occursin("gcframe", sprint(io -> code_llvm(io, f, map(typeof, args);
+                                                          debuginfo=:none)))
+    end
+    for T in (Float64, ComplexF32)
+        A, B, C = zeros(T, 2, 2), zeros(T, 2, 2), zeros(T, 2, 2)
+        a, b = one(real(T)), zero(real(T))
+        alg = IB.default_algorithm(IB.gemm!, A, B, C)
+        for ws in (nothing, zeros(UInt8, 4096))
+            @test !has_frame(IB.gemm_checked!,
+                             (IB.NoTrans(), IB.NoTrans(), a, A, B, b, C, ws, alg))
+            for (name, herm) in ((:syrk!, false), (:herk!, true))
+                @test !has_frame(IB.rank_k!,
+                                 (name, Val(herm), IB.Upper(), IB.NoTrans(), a, A, b, C, ws, alg))
+            end
+            trsm = IB.default_algorithm(IB.trsm!, A, B)
+            for (side, side_alg) in ((Val(true), trsm.left), (Val(false), trsm.right))
+                @test !has_frame(IB.trsm_checked!,
+                                 (side, false, IB.NoTrans(), false, a, A, B, ws, side_alg))
+            end
         end
     end
 end

@@ -7,7 +7,9 @@ Overwrite `y` with `α*op(A)*x + β*y`.
 In the first form `trans` is a BLAS character: `'N'` for `op(A) = A`, `'T'` for
 `transpose(A)`, `'C'` for `adjoint(A)`; lowercase letters are accepted. In the
 second form `opA` is `A`, `transpose(A)` or `adjoint(A)` as a `LinearAlgebra`
-wrapper. Both forms compute the same result with the same operations.
+wrapper. Applying the character form to the unwrapped matrix with the
+corresponding flag gives the same operations as the wrapper form. Passing a
+wrapper as `A` to the character form instead composes the two operations.
 
 The kernel computes in `T`, the promotion of the element types of `A`, `x` and
 `y`. `α` and `β` are each converted to `real(T)` if real and to `T` otherwise,
@@ -32,28 +34,21 @@ With [`Vectorized{W,U}`](@ref Vectorized), `op(A) = A` is computed in the axpy
 form with register blocks of `U` vectors of `W` rows of `y`, which gives the
 bits of the reference kernel for every element, and `transpose(A)` or
 `adjoint(A)` in the dot form with groups of `U` columns, which gives for each
-element the inner product of its column with `x` as `dot` computes it with
-`Vectorized{W,1}`, followed by the store of the reference kernel. A matrix of
-`GEMV_COLUMNS_BYTES` (1 MiB) and more with at least `GEMV_COLUMNS_MIN` (32)
-columns and `β == 0` streams its columns
-instead of reading them in blocks, with the same bits; with `β != 0` the
-accumulators cannot be `y`, and the columns are streamed only when the call
-passes a workspace `ws` of at least [`gemv_workspace_size`](@ref) bytes, a
-`Vector{UInt8}` or a range view of one, which an `ArgumentError` requires
-before anything is written. A call without a workspace reads the matrix in
-blocks at every size, which for a matrix beyond the caches, or beyond the
-share of the last-level cache that concurrent callers leave it, runs at
-about half the bandwidth of the streamed columns. [`Streaming{W,U}`](@ref
-Streaming)`(min_bytes)` runs the same kernel and streams the columns of
-every matrix of `min_bytes` and more, whatever its number of columns, with
-`β == 0` or a workspace: a caller whose many small matrices come from
-memory, where the blocks lost 12 to 14% on a Xeon W-2145, passes
-`Streaming{W,U}(0)`; a kernel cannot tell a matrix in cache from one in
-memory, and in cache the blocks are the faster form for matrices below
-`GEMV_COLUMNS_BYTES`. The matrix needs
-contiguous columns for vector loads;
-a strided or generic matrix is read one element at a time into the same
-vectors, with the same bits.
+element the inner product of its column with `x` as `dotu` for transpose
+and `dotc` for adjoint compute it with
+`Vectorized{W,1}`, followed by the store of the reference kernel. For unit-stride `A`, `x` and `y`, a matrix of at least 1 MiB
+and 32 columns uses the column form when `β == 0` or a workspace is
+supplied. The column form visits each matrix column once and retains its
+accumulators in `y` for `β == 0`, or in `ws` otherwise. It gives the same
+bits as the register-blocked form. Other layouts load elements individually
+into the same lanes.
+
+[`Streaming{W,U}`](@ref Streaming)`(min_bytes)` uses the same column form
+from `min_bytes`, without a minimum column count; its stride and workspace
+conditions are unchanged. A supplied workspace is a one-based, unit-stride
+byte vector of at least [`gemv_workspace_size`](@ref) bytes. It must be
+exclusive to the call and must not alias `A`, `x` or `y`. An invalid workspace
+raises an `ArgumentError` before output is written.
 """
 function gemv!(trans::AbstractChar, α::Number, A::AbstractMatrix, x::AbstractVector,
                β::Number, y::AbstractVector,
@@ -99,7 +94,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
 end
 
 """
-    gemv_workspace_size(T, m, n, alg) -> Int
+    gemv_workspace_size(T, m, n[, alg]) -> Int
 
 The number of bytes of workspace that `gemv!` with the algorithm `alg` can
 use for `op(A)` of size `m × n` in the compute type `T`: for
@@ -108,11 +103,13 @@ at a 64-byte boundary,
 `m * sizeof(T) + 63` bytes, which holds the accumulators of the column form
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
-without it. Negative dimensions raise an `ArgumentError` for every algorithm.
+without it. The default algorithm is the default for arrays of type `T`.
+Negative dimensions raise an `ArgumentError` for every algorithm.
 For a vectorized algorithm, the same error is raised when the required byte
 count exceeds `typemax(Int)`.
 """
-function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Algorithm) where {T}
+function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
+                             alg::Algorithm=default_gemv(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
     loop_algorithm(alg) isa Vectorized || return 0
     m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)

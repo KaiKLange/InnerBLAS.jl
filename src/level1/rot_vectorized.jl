@@ -18,7 +18,7 @@
 
 default_algorithm(::typeof(rot!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
+    is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 function rot_kernel!(alg::Vectorized, lay::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)

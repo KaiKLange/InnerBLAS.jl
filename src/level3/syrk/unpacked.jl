@@ -277,7 +277,7 @@ function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, f
     pc = 1
     while pc <= k
         kb = min(kc, k - pc + 1)
-        Ab = fa isa NoTrans ? view(A, :, pc:(pc + kb - 1)) : view(A, pc:(pc + kb - 1), :)
+        Ab = fa isa NoTrans ? kernel_view(A, :, pc:(pc + kb - 1)) : kernel_view(A, pc:(pc + kb - 1), :)
         rank_k_kernel!(Reference(), lay, herm, uplo, fa, α, Ab, pc == 1 ? β : one(real(β)),
                        C, n, kb)
         pc += kb

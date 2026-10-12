@@ -20,6 +20,12 @@ one. The substitution runs from the first element for a lower triangular
 `op(A)` and from the last for an upper triangular one. Every algorithm gives
 these bits, except for the sign and payload of NaN results.
 
+If the output element type is narrower than `T`, each solved value is
+rounded on storage and later substitutions use that stored value. Complex
+division uses Smith's formula with fused operations. It is not fully scaled:
+extreme finite or infinite divisors can produce intermediate overflow or NaN
+even when a finite quotient exists.
+
 `alg` defaults to [`default_algorithm(trsv!, A, x)`](@ref default_algorithm):
 for arrays of one BLAS element type `T`, [`Vectorized`](@ref)`{W,U}` with
 `W = default_width(T)` and `U` 4 for a real and 2 for a complex type, and
@@ -144,4 +150,4 @@ function trsv_kernel! end
 
 default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T <: Complex ? 2 : 4}()
+    is_blas_type(T) ? Vectorized{default_width(T),T <: Complex ? 2 : 4}() : Reference()

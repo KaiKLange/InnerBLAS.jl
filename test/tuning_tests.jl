@@ -120,15 +120,17 @@ end
         @test first(seconds[argmin(last.(seconds))]) === IB.Unpacked{W,R,NR,KU}()
         @test p.packed.kc == IB.PROFILE_KC
         @test p.packed isa IB.Packed{bytes ÷ sizeof(real(T)),R,NR,KU}
-        # The left tile of trsm! of the first register file that lists it.
+        # Tile selection is independent of the threshold family: AArch64 uses
+        # the measured NEON thresholds even when an x86-sized tile wins.
         file = first(f for f in files
                      if (bytes, R, NR, KU) in (T <: Complex ? IB.GEMM_TILES[f].complex :
                                                IB.GEMM_TILES[f].real))
-        @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, file)
-        g = IB.type_entry(IB.GEMM_THRESHOLDS[file], T)
+        family = Sys.ARCH === :aarch64 ? :neon : file
+        @test p.trsm.left.unpacked === IB.trsm_left_unpacked(T, family)
+        g = IB.type_entry(IB.GEMM_THRESHOLDS[family], T)
         @test (p.bysize.a_columns, p.bysize.a_rows, p.bysize.both, p.bysize.rank_k,
                p.bysize.rank_k_transposed) == values(g)
-        th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
+        th = IB.type_entry(IB.TRSM_THRESHOLDS[family], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
     end

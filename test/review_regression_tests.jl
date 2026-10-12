@@ -1,0 +1,156 @@
+@testitem "review regressions: API validation" begin
+    const IB = InnerBLAS
+    for T in (Union{Float32,Float64}, Union{Float64,ComplexF64})
+        x, y, A, B, C = T[1.0, 2.0], T[3.0, 4.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0]
+        calls = (() -> IB.dot(x, y), () -> IB.nrm2(x), () -> IB.asum(x),
+                 () -> IB.iamax(x), () -> IB.axpy!(1, x, y),
+                 () -> IB.axpby!(1, x, 1, y), () -> IB.copy!(y, x),
+                 () -> IB.swap!(x, y), () -> IB.fill!(y, 0), () -> IB.scal!(1, y),
+                 () -> IB.rot!(x, y, 1, 0), () -> IB.gemv!('N', 1, A, x, 0, y),
+                 () -> IB.ger!(1, x, y, A), () -> IB.gemm!(1, A, B, 0, C),
+                 () -> IB.syrk!('L', 'N', 1, A, 0, C),
+                 () -> IB.trsm!('L', 'L', 'N', 'N', 1, A, B),
+                 () -> IB.trsv!('L', 'N', 'N', A, x))
+        for call in calls
+            @test_throws ArgumentError call()
+        end
+        @test y == T[3.0, 4.0] && C == T[1.0 0.0; 0.0 1.0]
+    end
+    @test_throws ArgumentError IB.dot(["a"], ["b"])
+    @test_throws ArgumentError IB.nrm2(["a"])
+    for T in (Float32, ComplexF64)
+        x, A = zeros(T, 2), zeros(T, 2, 2)
+        @test IB.default_algorithm(IB.ger!, x, x, A) ===
+              IB.default_algorithm(IB.geru!, x, x, A) ===
+              IB.default_algorithm(IB.gerc!, x, x, A)
+    end
+    @test_throws MethodError IB.default_algorithm(sin, 1.0)
+    @test_throws MethodError IB.default_algorithm(IB.gemm!, zeros(2, 2), zeros(2, 2))
+    @test_throws ArgumentError IB.underflow_weight(IB.herk!, IB.Reference(), ComplexF64,
+                                                 1im, 3, 2)
+    @test IB.packs(IB.PackThreshold(1, 1, 1, typemax(Int)), typemax(Int),
+                   typemax(Int), typemax(Int))
+    for side in ('L', 'R')
+        m, n = side == 'L' ? (300, 0) : (0, 300)
+        A, B = zeros(300, 300), zeros(m, n)
+        @test IB.trsm_workspace_size(Float64, side, m, n) == 0
+        @test IB.trsm!(side, 'L', 'N', 'N', 1.0, A, B, UInt8[]) === B
+    end
+end
+
+@testitem "review regressions: retryable profile setup and threshold family" begin
+    const IB = InnerBLAS
+    slot = IB.ProfileSlot()
+    calls = Ref(0)
+    measure = () -> begin
+        calls[] += 1
+        calls[] == 1 && throw(InterruptException())
+        IB.gemm_profile(Float64, :neon)
+    end
+    @test_throws InterruptException IB.cached_profile!(measure, slot)
+    @test slot.profile === nothing
+    profiles = fetch.([Threads.@spawn IB.cached_profile!(measure, slot) for _ in 1:4])
+    @test calls[] == 2
+    @test all(p -> all(name -> getfield(p, name) === getfield(profiles[1], name),
+                          fieldnames(typeof(p))), profiles)
+    @test IB.measured_threshold_file(nothing, :avx2; arch=:aarch64) === :neon
+    @test IB.measured_threshold_file(:avx512, :avx2; arch=:aarch64) === :avx512
+    for files in ((), (:missing,), (123,))
+        @test_throws ArgumentError IB.measure_gemm_profile(Float64; register_files=files)
+    end
+    @test_throws DimensionMismatch IB.gemm!(1.0, zeros(2, 3), zeros(2, 2), 0.0,
+                                            zeros(2, 2), IB.Tuned())
+    @test_throws ArgumentError IB.herk!('L', 'N', 1im, zeros(ComplexF64, 2, 2), 0,
+                                       zeros(ComplexF64, 2, 2), IB.Tuned())
+    # The compute type alone does not reveal mixed input types, which use Reference.
+    for (f, dims) in ((IB.gemm!, (2, 3, 600)), (IB.syrk!, (3, 600)),
+                     (IB.herk!, (3, 600)))
+        @test IB.rounding_depth(f, IB.Tuned(), Float64, dims...) >=
+              IB.rounding_depth(f, IB.Reference(), Float64, dims...)
+        @test IB.underflow_weight(f, IB.Tuned(), Float64, 0.5, dims...) >=
+              IB.underflow_weight(f, IB.Reference(), Float64, 0.5, dims...)
+    end
+    for (f, dims) in ((IB.gemm!, (2, 3, 4)), (IB.syrk!, (3, 4)),
+                       (IB.herk!, (3, 4)), (IB.trsm!, (4,)))
+        alg = f === IB.trsm! ? IB.default_trsm(Float64) : IB.default_gemm(Float64)
+        @test IB.rounding_depth(f, IB.Tuned(), Float64, dims...) ==
+              IB.rounding_depth(f, alg, Float64, dims...)
+        @test IB.underflow_weight(f, IB.Tuned(), Float64, 0.5, dims...) ==
+              IB.underflow_weight(f, alg, Float64, 0.5, dims...)
+    end
+end
+
+@testitem "review regressions: long register tuples and indexed slices" setup = [TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(909)
+    function check_tile(rng, ::Type{T}, alg::Alg, m, n) where {T,Alg}
+        A, B, C = randn(rng, T, m, 3), randn(rng, T, 3, n), zeros(T, m, n)
+        expected = IB.gemm!(1.0, A, B, 0.0, similar(C), IB.Reference())
+        run = () -> IB.gemm!(1.0, A, B, 0.0, C, alg)
+        run()
+        @test bits_equal(C, expected)
+        @test (@allocated run()) == 0
+    end
+    for (T, alg, m, n) in ((Float64, IB.Unpacked{1,32,1,1}(), 32, 2),
+                            (ComplexF64, IB.Unpacked{2,1,32,1}(), 4, 32))
+        Base.invokelatest(check_tile, rng, T, alg, m, n)
+    end
+    parent = randn(rng, 12, 12)
+    A = view(parent, [2, 4, 6, 8], [1, 3, 5, 7])
+    x, y = randn(rng, 4), randn(rng, 4)
+    B = randn(rng, 4, 4)
+    function indexed_allocations(A, x, y, B)
+        IB.ger!(0.5, x, y, A)
+        IB.gemm!(0.0, B, B, 0.5, A)
+        IB.syrk!('L', 'N', 0.0, B, 0.5, A)
+        return ((@allocated IB.ger!(0.5, x, y, A)),
+                (@allocated IB.gemm!(0.0, B, B, 0.5, A)),
+                (@allocated IB.syrk!('L', 'N', 0.0, B, 0.5, A)))
+    end
+    @test indexed_allocations(A, x, y, B) == (0, 0, 0)
+    # Slices preserve the indexing of a vector-indexed parent without copies.
+    S = IB.kernel_view(A, 2:4, 1:3)
+    @test Matrix(S) == Matrix(A)[2:4, 1:3]
+    S[1, 1] = 7
+    @test A[2, 1] == 7
+end
+
+@testitem "review regressions: explicit errors and public parameters" begin
+    const IB = InnerBLAS
+    struct NonFloatingReal <: Real
+        value::Float64
+    end
+    Base.zero(::Type{NonFloatingReal}) = NonFloatingReal(0.0)
+    Base.abs2(x::NonFloatingReal) = NonFloatingReal(abs2(x.value))
+    Base.sqrt(x::NonFloatingReal) = NonFloatingReal(sqrt(x.value))
+    Base.float(x::NonFloatingReal) = x
+    @test_throws ArgumentError IB.nrm2(NonFloatingReal[NonFloatingReal(1)])
+    @test_throws ArgumentError IB.rotg(NonFloatingReal(1), NonFloatingReal(2))
+    for alg in (IB.Vectorized{8,2}(), IB.Nrm2Sequential{8,2}()), T in (Float16, BigFloat, Int)
+        @test_throws ArgumentError IB.rounding_depth(IB.nrm2, alg, T, 10)
+        @test_throws ArgumentError IB.underflow_weight(IB.nrm2, alg, T, 10)
+    end
+    for (name, call) in (("dot:", () -> IB.dot(zeros(1), zeros(2))),
+                         ("geru!:", () -> IB.geru!(1, zeros(1), zeros(2), zeros(1, 1))),
+                         ("gerc!:", () -> IB.gerc!(1, zeros(1), zeros(2), zeros(1, 1))),
+                         ("syrk_workspace_size:", () -> IB.syrk_workspace_size(Float64, -1, 2)),
+                         ("trsm_workspace_size:", () -> IB.trsm_workspace_size(Float64, 'R', 2, -1)))
+        err = try call(); nothing catch ex; ex end
+        @test err isa Exception
+        @test startswith(sprint(showerror, err), err isa DimensionMismatch ? "DimensionMismatch: $name" : "ArgumentError: $name")
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
+        alg = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), T[], T[])
+        @test IB.gemv_workspace_size(T, 3, 4) == IB.gemv_workspace_size(T, 3, 4, alg)
+    end
+    for name in (:GEMM_ROW_BLOCK_BYTES, :DEFAULT_VECTOR_BYTES, :default_width, :narrow_width)
+        @test Base.ispublic(IB, name)
+    end
+    alg = IB.default_gemm(Float64)
+    @test occursin("unpacked =", repr(MIME"text/plain"(), alg))
+    err = try IB.dot(zeros(1), zeros(1), alg); nothing catch ex; ex end
+    @test err isa ArgumentError
+    @test occursin("BySize", sprint(showerror, err))
+    @test length(sprint(showerror, err)) < 100
+end

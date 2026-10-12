@@ -17,7 +17,10 @@ The first vector, whose aligned
 vector would start before `x[1]`, a vector whose second aligned vector would
 end after `x[n]`, and a vector at an index that is not one past a multiple
 of `W`, where the lane offset differs, are loaded unaligned, so no memory
-outside `x` is read. The caller keeps `x` alive with `GC.@preserve`.
+outside `x` is read. These are necessary exclusions; the dot loop also uses
+ordinary unaligned loads for the whole first group of `U` vectors and for
+vectors after its last complete realigned group. The caller keeps `x` alive
+with `GC.@preserve`.
 """
 struct Realigned{T,O}
     p::Ptr{T}
@@ -98,8 +101,8 @@ its realigned main loop; other operands unchanged.
     aligned_block(V, x::Realigned, i) -> V
 
 The aligned vector of `N` real components that holds the first component
-of `x[i]`, by an aligned load, for `i > 1` one past a multiple of the
-vector's elements.
+of `x[i]`, for `i > 1` one past a multiple of the vector's elements. The
+address is vector-aligned, but the load declares only element alignment to LLVM.
 """
 @inline function aligned_block(::Type{V}, x::Realigned{T,O},
                                i::Int) where {N,R,V<:Vec{N,R},T,O}
@@ -118,10 +121,9 @@ vectors that hold `x[i]` and `y[i]`; those after the last vector are
 returned for the next call. Each vector is formed and consumed before the
 next is loaded, which keeps the live vectors to the accumulators, the
 carried aligned vectors and the vector in hand: with the `U` vectors of
-both operands formed first, the loops spilled with the 16 registers of
-AVX2.
-The count `k` decreases in the recursion, which inference follows; a
-growing index widened to a dynamic call.
+both operands formed first, the live set can exceed the 16 registers of
+AVX2. The count `k` decreases in the recursion to keep inference finite and
+the recursive calls statically resolved.
 """
 @inline realigned_fold(g::G, ::Type{V}, accs, x::Realigned, y::Realigned, i::Int, px::V,
                        py::V, ::Val{0}, ::Val{U}) where {G,V<:Vec,U} = (accs, px, py)

@@ -48,6 +48,7 @@ The element types with strided and unit-stride paths: `Float32`, `Float64`,
 as vectors of its real type.
 """
 const BlasFloat = Union{Float32,Float64,ComplexF32,ComplexF64}
+is_blas_type(::Type{T}) where {T} = isconcretetype(T) && T <: BlasFloat
 
 """
     layout(A::AbstractArray) -> Layout
@@ -59,6 +60,7 @@ layout ([`components_aligned`](@ref)). An empty array has the layout its type,
 strides and address give; kernels return before they access it.
 """
 function layout(A::StridedArray{<:BlasFloat})
+    is_blas_type(eltype(A)) || return GenericLayout()
     components_aligned(A) || return GenericLayout()
     return stride(A, 1) == 1 ? UnitStride() : NonUnitStride()
 end

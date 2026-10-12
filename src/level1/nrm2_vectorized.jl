@@ -89,7 +89,7 @@
 # 64-byte vectors of components.
 
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
+    is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 @inline nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                     n::Int) where {W,U,T} =
@@ -491,6 +491,7 @@ end
 
 function rounding_depth(::typeof(nrm2), ::Vectorized{W,U}, ::Type{T},
                         n::Integer) where {W,U,T<:Number}
+    is_blas_type(T) || throw_norm_vector_type(T)
     check_dims(n)
     n == 0 && return 0
     R = typeof(sqrt(abs2(zero(T))))
@@ -500,13 +501,15 @@ function rounding_depth(::typeof(nrm2), ::Vectorized{W,U}, ::Type{T},
     return U * k + nrm2_lane_moves(R, U * L, U * k) + trees + 5
 end
 
-underflow_weight(f::typeof(nrm2), ::Vectorized, ::Type{T}, n::Integer) where {T<:Number} =
-    underflow_weight(f, Reference(), T, n)
+function underflow_weight(f::typeof(nrm2), ::Union{Vectorized,Nrm2Sequential},
+                          ::Type{T}, n::Integer) where {T<:Number}
+    is_blas_type(T) || throw_norm_vector_type(T)
+    return underflow_weight(f, Reference(), T, n)
+end
+
+@noinline throw_norm_vector_type(T) =
+    throw(ArgumentError("nrm2: vectorized bounds require Float32, Float64, ComplexF32 or ComplexF64; got $T"))
 
 rounding_depth(f::typeof(nrm2), ::Nrm2Sequential{W,U}, ::Type{T},
                n::Integer) where {W,U,T<:Number} =
     rounding_depth(f, Vectorized{W,U}(), T, n)
-
-underflow_weight(f::typeof(nrm2), ::Nrm2Sequential, ::Type{T},
-                 n::Integer) where {T<:Number} =
-    underflow_weight(f, Reference(), T, n)

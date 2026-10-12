@@ -60,11 +60,12 @@
 # offsets, the `U` vectors of keys of an iteration and, for 64-bit parts,
 # the vector of sums that detects NaN, so `U = 4` for `Float32`, `U = 3` for
 # `Float64` and `U = 2` for a complex type, whose keys need both parts, take
-# at most 384 bytes. The loop over vectors with its own accumulators runs with
+# at most 384 bytes except for ComplexF64, whose NaN-sum vector raises the
+# estimate to 448 bytes. The loop with its own accumulators runs with
 # U = 1 below iamax_search_length, independently of the algorithm's U.
 
 default_algorithm(::typeof(iamax), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{default_width(T),T === Float64 ? 3 : T <: Complex ? 2 : 4}()
+    is_blas_type(T) ? Vectorized{default_width(T),T === Float64 ? 3 : T <: Complex ? 2 : 4}() : Reference()
 
 """
     iamax_search_length(T) -> Int

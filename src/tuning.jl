@@ -35,8 +35,8 @@ the tile reads the rows of `A`
 steps, these bytes divided by the size of an element, at least 1 and at most
 `W` ([`Unpacked`](@ref)`{W,R,NR,KU,KB}`); 0 reads one element per lane and
 step. A block takes registers besides the accumulators of the tile; a load
-of one element per lane takes an instruction per lane on x86 and per pair of
-lanes on NEON. The table uses 32-byte Float64 blocks for the portable default,
+of one element per lane can require separate loads and lane insertion
+instructions; the cost depends on the target and element type. The table uses 32-byte Float64 blocks for the portable default,
 16-byte blocks for AVX2, and 64-byte settings for AVX-512. NEON uses scalar
 Float64 row loads and 16-byte Float32 blocks. Complex scalar fallbacks apply
 regardless of the requested block when the tile does not support block loads.
@@ -78,9 +78,9 @@ The [`TrsmThreshold`](@ref)s from which the [`BySize`](@ref) algorithms of
 of the profiles of each register file of [`GEMM_TILES`](@ref)
 ([`GemmProfile`](@ref)), for each BLAS type, as `(left, right)`, each a pair
 of thresholds `(trsm, trsm_transposed)` for `op(A) = A` and for `op(A)`
-transposed. They change the speed only. `TRSM_PACK_THRESHOLD` is more than
-`256^3` multiply-adds, and `TRSM_NO_PACKING` packs no `B` with an order of
-`A` up to `kc`.
+transposed. They change the speed only. The work threshold of `256^3 + 1`
+requires more than `256^3` multiply-adds; a threshold of `typemax(Int)`
+disables that packing condition for practical problem sizes.
 
 The portable and AVX-512 entries use Xeon W-2145 measurements of shape,
 column stride, and alignment. See `doc/measurements/trsm_left_skylake-avx512_20261008`,
@@ -237,7 +237,7 @@ default_bysize(unpacked::Unpacked, packed::Packed, th::NamedTuple) =
 const BUDGET_TILES = (real=(64, 1, 6, 1), complex=(32, 1, 6, 1))
 
 function default_gemm(::Type{T}) where {T}
-    T <: BlasFloat || return Reference()
+    is_blas_type(T) || return Reference()
     tile = T <: Complex ? BUDGET_TILES.complex : BUDGET_TILES.real
     unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, :default))
     return default_bysize(unpacked, packed, type_entry(GEMM_THRESHOLDS.default, T))
@@ -251,7 +251,7 @@ default_algorithm(::typeof(gemm!), A::AbstractMatrix{T}, B::AbstractMatrix{T},
 const TRSM_RIGHT_TILES = (real=(64, 2, 3, 1), complex=(32, 2, 3, 1))
 
 function default_trsm(::Type{T}) where {T}
-    T <: BlasFloat || return Reference()
+    is_blas_type(T) || return Reference()
     unpacked, packed = profile_algorithms(T, T <: Complex ? TRSM_RIGHT_TILES.complex :
                                              TRSM_RIGHT_TILES.real)
     th = type_entry(TRSM_THRESHOLDS.default, T)
@@ -324,7 +324,7 @@ the default: the package image holds the default algorithms only.
 """
 function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
-    T <: BlasFloat || return GemmProfile(register_file, Reference(), Reference())
+    is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
     return GemmProfile(register_file,
                        profile_algorithms(T, tile, row_block_bytes(T, register_file))...,
@@ -385,6 +385,10 @@ The unpacked algorithm of the profile reads the rows of `A` in the blocks of
 default that the fastest tile runs fastest on a panel of rows of
 `PROFILE_KC` steps, timed the same way.
 
+`threshold_file` selects the packing-threshold family independently of the
+measured tile. Its default is `:neon` on AArch64 and the winning tile's first
+register file elsewhere. All requested tile candidates remain eligible.
+
 The choice measures the code that runs, whatever the host reports. It can
 differ between runs when two tiles are about as fast; the bits do not depend
 on it. The first call compiles every tile, a few seconds in all; the timing
@@ -392,18 +396,24 @@ itself takes a few milliseconds per tile. For an element type other than the
 four BLAS types, the profile of `Reference` is returned without timing.
 """
 function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
-                              rounds::Integer=7) where {T}
+                              rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing) where {T}
+    register_files = Tuple(register_files)
+    isempty(register_files) && throw(ArgumentError("measure_gemm_profile: register_files must not be empty"))
+    all(k -> k isa Symbol && k in keys(GEMM_TILES), register_files) ||
+        throw(ArgumentError("measure_gemm_profile: register_files must name known register files"))
+    threshold_file === nothing || gemm_tiles(threshold_file)
     rounds >= 1 || throw(ArgumentError("measure_gemm_profile: rounds must be positive"))
-    T <: BlasFloat || return (GemmProfile(:measured, Reference(), Reference()),
+    is_blas_type(T) || return (GemmProfile(:measured, Reference(), Reference()),
                               Pair{Algorithm,Float64}[])
     tiles = unique([t for k in register_files
                     for t in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real)])
     best = fastest_cases([TileCase(T, t) for t in tiles], rounds)
     tile = tiles[argmin(best)]
-    # The thresholds and the left tile of `trsm!` of the first register file
-    # that lists the fastest tile.
-    file = first(k for k in register_files
-                 if tile in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real))
+    # Tile candidates remain independent of the threshold family: a wide
+    # tile can win on NEON without selecting x86 packing thresholds.
+    winner_file = first(k for k in register_files
+                        if tile in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real))
+    file = measured_threshold_file(threshold_file, winner_file)
     # The blocks of the rows of `A` of the register files and of the default,
     # with the tile on a panel of rows.
     W = first(tile) ÷ sizeof(real(T))
@@ -487,4 +497,19 @@ tile_seconds(case::TileCase{T,RegisterTile{W,R,NR,KU}}) where {T,W,R,NR,KU} =
         t1 = time_ns()
     end
     return (t1 - t0) * 1e-9 / case.reps
+end
+
+# This is a setup policy, not an instruction-set query inside a kernel.
+measured_threshold_file(requested, winner; arch=Sys.ARCH) =
+    requested === nothing ? (arch === :aarch64 ? :neon : winner) : requested
+
+# Keep the compact representation used in records; interactive displays name
+# the fields of composite parameter objects.
+function Base.show(io::IO, ::MIME"text/plain", value::Union{PackThreshold,TrsmThreshold,BySize,Sided,GemmProfile})
+    print(io, nameof(typeof(value)), "(")
+    for name in fieldnames(typeof(value))
+        print(io, "\n  ", name, " = ")
+        show(io, getfield(value, name))
+    end
+    print(io, "\n)")
 end

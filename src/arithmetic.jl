@@ -176,3 +176,14 @@ result, its own arithmetic applies.
 """
 @inline widen_to(::Type{R}, a::Real) where {R<:Real} = convert(R, a)
 @inline widen_to(::Type{R}, a::Complex) where {R<:Real} = convert(Complex{R}, a)
+
+# Fixed-size accumulator tuples must not take Base.map's allocating path for
+# long tuples. Generate one expression per position for every accepted tile.
+@generated function tuple_map(f, tuples::Vararg{Tuple,N}) where {N}
+    N > 0 || return :(())
+    count = fieldcount(first(tuples))
+    all(t -> fieldcount(t) == count, tuples) ||
+        return :(throw(DimensionMismatch("tuple lengths must agree")))
+    values = [:(f($( [:(tuples[$j][$i]) for j in 1:N]... ))) for i in 1:count]
+    return Expr(:block, Expr(:meta, :inline), Expr(:tuple, values...))
+end

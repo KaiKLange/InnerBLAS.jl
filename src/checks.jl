@@ -36,8 +36,14 @@ function check_arrays(kernel::Symbol, arrays::AbstractArray...)
     check_one_based(kernel, arrays...)
     foreach(a -> isconcretetype(eltype(a)) || throw_abstract_eltype(kernel, eltype(a)),
             arrays)
+    if kernel ∉ (:copy!, :swap!, :fill!)
+        foreach(a -> eltype(a) <: Number || throw_nonnumeric_eltype(kernel, eltype(a)), arrays)
+    end
     return nothing
 end
+
+@noinline throw_nonnumeric_eltype(kernel::Symbol, T::Type) =
+    throw(ArgumentError("$kernel: element type $T must be a Number"))
 
 @noinline throw_abstract_eltype(kernel::Symbol, T::Type) =
     throw(ArgumentError("$kernel: the element type $T is not concrete; convert the " *
@@ -59,7 +65,7 @@ check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
 @noinline throw_algorithm(kernel::Symbol, alg::Algorithm) =
-    throw(ArgumentError("$kernel does not support the algorithm $alg"))
+    throw(ArgumentError("$kernel does not support the algorithm $(nameof(typeof(alg)))"))
 
 """
     vector_length(x::AbstractVector) -> Int
@@ -134,7 +140,7 @@ function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) wher
 end
 
 @noinline throw_complex_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =
-    throw(ArgumentError("$kernel: $name = $a is complex, but the element type $T is real"))
+    throw(ArgumentError("$kernel: $name = $a cannot be converted to the required real scalar type $T"))
 
 """
     check_output_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)
@@ -229,7 +235,14 @@ function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
     T = eltype(first(arrays))
     (T <: BlasFloat && isconcretetype(T) && all(a -> eltype(a) === T, arrays)) &&
         return nothing
-    throw(ArgumentError("$kernel: Vectorized needs arrays of one element type among " *
+    return throw_vectorized_type(kernel, arrays...)
+end
+
+@noinline function throw_vectorized_type(kernel::Symbol, arrays::AbstractArray...)
+    throw(ArgumentError("$kernel: this algorithm needs arrays of one element type among " *
                         "Float32, Float64, ComplexF32 and ComplexF64, got " *
                         join(map(a -> string(eltype(a)), arrays), ", ")))
 end
+
+@noinline throw_norm_type(kernel::Symbol, T::Type) =
+    throw(ArgumentError("$kernel: the result must have AbstractFloat components, got $T"))

@@ -19,9 +19,10 @@
 # micro-panels of `B`, and in each the micro-panels of `A`, the pair handed to
 # the traversal of the unpacked driver (`gemm_unpacked!`), which covers a
 # partial micro-panel with the tiles of its edges. The tiles of the edges read
-# only the rows and columns that exist; the rows and columns after them in a
-# partial micro-panel hold zeros (`pad_a!`, `pad_b!`), for the tiles of
-# `syrk!` across the diagonal, which read whole micro-panels. Zero padding
+# only existing A rows through masks. Column-edge tiles read all NR columns
+# of a partial B micro-panel and store only existing columns. Rank-k diagonal
+# tiles also read full A micro-panels. Both panels are zero-padded
+# (`pad_a!`, `pad_b!`). Zero padding
 # prevents unused workspace bits from triggering exceptional arithmetic.
 #
 # Packing copies values only, so its order changes the speed and not the bits.
@@ -558,7 +559,7 @@ end
 # columns of op(A) and rows of op(B).
 @inline function k_block(flag::OpFlag, M::AbstractMatrix, pc::Int, kb::Int, isA::Bool)
     along_columns = (flag isa NoTrans) == isA
-    return along_columns ? view(M, :, pc:(pc + kb - 1)) : view(M, pc:(pc + kb - 1), :)
+    return along_columns ? kernel_view(M, :, pc:(pc + kb - 1)) : kernel_view(M, pc:(pc + kb - 1), :)
 end
 
 # The depth of the blocks: the inner product of the first block and one

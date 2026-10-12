@@ -9,14 +9,15 @@ written.
 
 `uplo` is `'U'` for the upper triangle, `i <= j`, or `'L'` for the lower one;
 `trans` is `'N'` for `op(A) = A`, and `'T'` for `syrk!` or `'C'` for `herk!`
-for `op(A)` the transpose or adjoint of `A`, `A` then `k × n`. For a real type
+for `op(A)` the transpose or adjoint of `A`, `A` then `k × n`. For real `A`
 both kernels accept `'N'`, `'T'` and `'C'`, `'T'` and `'C'` being the same;
-for a complex type, `syrk!` with `'C'` and `herk!` with `'T'` raise an
+for complex `A`, `syrk!` with `'C'` and `herk!` with `'T'` raise an
 `ArgumentError`. Lowercase letters are accepted.
 
 Each element of the triangle receives the operations of `gemm!` with `B = A`
 and the flags `('N','T')` or `('T','N')` for `syrk!`, and `('N','C')` or
-`('C','N')` for `herk!`, with the same algorithm, so it has the bits of that
+`('C','N')` for `herk!`, with the same algorithm and the scalar values converted as this kernel
+converts them, so it has the bits of that
 element of `gemm!`. For a complex type, `herk!` computes a real diagonal: an
 element of the diagonal is the real part of that of `gemm!`, with `β`
 applied to the real part of `C[i,i]`, and its imaginary part is zero, as in
@@ -44,7 +45,8 @@ Raises a `DimensionMismatch` if `C` is not square or `op(A)` does not have
 its rows, and an `ArgumentError` for an invalid flag, for arrays with offset
 axes or with element types that are not concrete, for a complex scalar with a
 nonzero imaginary part when `T` is real or for `herk!`, and for a `C` that
-cannot hold values of `T`. `C` must not alias `A`.
+cannot hold values of `T`. `C` must not alias `A`. A supplied workspace
+must not alias either array and must be exclusive to this call.
 """
 function syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                β::Number, C::AbstractMatrix,
@@ -87,6 +89,7 @@ reach its threshold `rank_k` or `rank_k_transposed`, and none for others.
 """
 function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
+    (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
     bytes = gemm_workspace_size(T, n, n, k, alg isa BySize ? alg.packed : alg)
     return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
 end
@@ -137,7 +140,7 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
 end
 
 @noinline throw_rank_k_workspace(kernel::Symbol, alg::Algorithm) =
-    throw(ArgumentError("$kernel: $alg needs a workspace of syrk_workspace_size bytes"))
+    throw(ArgumentError("$kernel: $(nameof(typeof(alg))) needs a workspace of syrk_workspace_size bytes"))
 
 @noinline throw_rank_k_dims(kernel, sa, sc) =
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), C has size " *
@@ -151,12 +154,12 @@ check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...)
 
 # The quick path: the triangle times β, column by column (`scale_output!`),
 # and for herk! of a complex type a real diagonal, β times its real part.
-function scale_triangle!(alg::Algorithm, ::Val{herm}, uplo::UpLo, C::AbstractMatrix,
+@noinline function scale_triangle!(alg::Algorithm, ::Val{herm}, uplo::UpLo, C::AbstractMatrix,
                          β::Number, n::Int) where {herm}
     loop = scale_algorithm(alg)
     for j in 1:n
         rows = triangle_rows(uplo, j, n)
-        scale_output!(loop, view(C, rows, j), β, length(rows))
+        scale_output!(loop, kernel_view(C, rows, j), β, length(rows))
     end
     if herm && eltype(C) <: Complex
         @inbounds for i in 1:n
@@ -183,10 +186,16 @@ default_algorithm(::Union{typeof(syrk!),typeof(herk!)}, A::AbstractMatrix{T},
 rounding_depth(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T},
                n::Integer, k::Integer) where {T<:Number} =
     rounding_depth(gemm!, rank_k_depth_algorithm(alg), T, n, n, k)
-underflow_weight(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T}, α::Number,
-                 n::Integer, k::Integer) where {T<:Number} =
-    underflow_weight(gemm!, rank_k_depth_algorithm(alg), T, α, n, n, k)
+function underflow_weight(f::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm,
+                          ::Type{T}, α::Number, n::Integer, k::Integer) where {T<:Number}
+    check_dims(n, k)
+    αT = convert_scalar(f === herk! ? :herk! : :syrk!, :α, f === herk! ? real(T) : T, α)
+    return underflow_weight(gemm!, rank_k_depth_algorithm(alg), T, αT, n, n, k)
+end
 # The blocks of BySize are those of its packed algorithm; the others take the
 # whole of k.
 rank_k_depth_algorithm(alg::BySize) = alg.packed
 rank_k_depth_algorithm(alg::Algorithm) = alg
+
+@noinline throw_rank_k_workspace_dims(n, k) =
+    throw(ArgumentError("syrk_workspace_size: dimensions must be nonnegative and the byte count must fit Int; got n=$n, k=$k"))

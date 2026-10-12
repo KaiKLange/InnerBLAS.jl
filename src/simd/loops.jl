@@ -5,14 +5,11 @@
     @nounroll for ... end
     @nounroll while ... end
 
-The loop with LLVM's metadata `llvm.loop.unroll.disable`, which keeps LLVM
-from unrolling it: its body already holds as many vectors as the registers
-allow. The unroller's thresholds depend on the target and the LLVM version:
-for `znver3`, LLVM 18 (Julia 1.12) unrolled the column loop of the complex
-'N' `gemv!` eight times, and the loads of the later columns, scheduled
-early, made 51 to 93 stack accesses per iteration with AVX2 code, against
-none for `haswell`. Julia 1.13 does not unroll it; the metadata keeps a later
-LLVM from doing so. It changes neither the operations nor their order.
+Mark a loop with LLVM's `llvm.loop.unroll.disable`. The body already uses
+as many vectors as the register budget allows. Unrolling can schedule later
+iterations' loads early and spill on targets with 16 vector registers.
+Unroll thresholds depend on the target and LLVM version. This annotation
+changes neither the operations nor their order.
 """
 macro nounroll(loop)
     (loop isa Expr && loop.head in (:for, :while)) ||
@@ -76,9 +73,8 @@ end
 
 Run the loop of an elementwise kernel, `loop!(alg, layout, args..., n, h)`, with
 the head `h` of its output `out` (`align_head`) if `head` is `Val(true)` and
-`h = 0` if it is `Val(false)`. Each kernel has a method without the head, which
-takes the `Val(true)` method for outputs that `takes_head` selects and
-otherwise runs the loop without an alignment head. Inlining the head path
+`h = 0` if it is `Val(false)`. Callers use `takes_head` to select the head
+path and otherwise invoke their loop directly. Inlining the head path
 into short calls that use no head costs about 1 ns; selection adds a
 comparison of the output size.
 """

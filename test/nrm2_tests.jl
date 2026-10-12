@@ -134,7 +134,7 @@ end
         @test IB.nrm2(fill(complex(2.0f0^52, 2.0f0^52), 2^23), alg) === 2.0f0^64
     end
     # Moves of the Float16 accumulators with a useful bound, D u <= 1/10: the
-    # small one moves after about 64 squares of nearly 2^-7, and the medium
+    # small one moves after about 32 squares of nearly 2^-7, and the medium
     # one after about 9 squares of 63.
     for (v, n) in ((prevfloat(Float16(2^-7)), 100), (Float16(63), 40))
         x = fill(v, n)

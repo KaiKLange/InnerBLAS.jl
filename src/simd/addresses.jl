@@ -31,7 +31,8 @@ end
 The first element's address and the stride in elements of a strided vector
 whose stride is not 1, including a negative stride: element `i` is at
 `p + (i - 1) s`. The reductions load the lanes of their vectors from these two
-values, one load per lane (`gather_vec`, `gather_split`), and the elementwise
+values (`gather_vec`, `gather_split`): one scalar load per real lane or one
+two-component load per complex element. The elementwise
 kernels index it one element at a time (`element_loop`). The caller keeps `x`
 alive with `GC.@preserve` while the address is used.
 """
@@ -80,7 +81,7 @@ itself for the generic layout. The caller keeps `x` alive with `GC.@preserve`.
 """
     VecLike{T}
 
-A vector or a `Contiguous` or `Strided` address with element type `T`: the
+A vector or a `Contiguous`, `Strided` or `StrideTwo` address with element type `T`: the
 operands of the vectorized loops.
 """
 const VecLike{T} = Union{AbstractVector{T},Contiguous{T},Strided{T},StrideTwo{T}}

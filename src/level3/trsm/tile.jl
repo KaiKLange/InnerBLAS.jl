@@ -261,7 +261,7 @@ end
                                                  V($(xre(l, h))[$j]), V($(xim(l, h))[$j]))))
                 end
                 push!(body, :(if $l <= n
-                                  col = map(-, later_parts(V, d, $s, i + $l, $fwd, rows))
+                                  col = tuple_map(-, later_parts(V, d, $s, i + $l, $fwd, rows))
                                   $(update...)
                               end))
             end
@@ -421,7 +421,7 @@ end
                             rows::Union{Nothing,Int}) where {W,F}
     z = ntuple(@inline(l -> parts_or_zero(rows === nothing || l <= rows,
                                           pointer(a, i + l - 1, p))), Val(W))
-    return (Vec{W,F}(map(t -> t[1], z)), Vec{W,F}(map(t -> t[2], z)))
+    return (Vec{W,F}(tuple_map(t -> t[1], z)), Vec{W,F}(tuple_map(t -> t[2], z)))
 end
 
 # Choose each real component independently between its load and zero, without
@@ -474,9 +474,9 @@ end
                                                          α === nothing ? (re, im) :
                                                          split_scale(α, re, im)
                                                      end), Val(R))
-                              (map(first, parts), map(last, parts))
+                              (tuple_map(first, parts), tuple_map(last, parts))
                           end), Val(NR))
-    return (map(first, cols), map(last, cols))
+    return (tuple_map(first, cols), tuple_map(last, cols))
 end
 
 # The k steps: KU per iteration, then the rest one at a time.
@@ -527,7 +527,7 @@ end
     news = ntuple(Val(R)) do r
         @inline
         rows = transposed_rows(V, a, r, p)
-        return transposed_apply(Val(W), Val(NR), form, rows, b, p, map(acc -> acc[r], accs))
+        return transposed_apply(Val(W), Val(NR), form, rows, b, p, tuple_map(acc -> acc[r], accs))
     end
     return ntuple(@inline(j -> ntuple(@inline(r -> news[r][j]), Val(R))), Val(NR))
 end
@@ -568,7 +568,7 @@ end
         rre, rim = transposed_row_parts(V, a, r, p)
         cols = ntuple(@inline(j -> (res[j][r], ims[j][r])), Val(NR))
         cols = transposed_apply(Val(W), Val(NR), form, (rre, rim), b, p, cols)
-        return (map(first, cols), map(last, cols))
+        return (tuple_map(first, cols), tuple_map(last, cols))
     end
     return (ntuple(@inline(j -> ntuple(@inline(r -> news[r][1][j]), Val(R))), Val(NR)),
             ntuple(@inline(j -> ntuple(@inline(r -> news[r][2][j]), Val(R))), Val(NR)))
@@ -591,8 +591,8 @@ end
     cols = ntuple(@inline(c -> deinterleave(vload(Vec{2W,F},
                                                   Ptr{F}(pointer(a, (r - 1) * W + c,
                                                                  low))))), Val(W))
-    rre = transpose_square(Val(W), map(first, cols))
-    rim = transpose_square(Val(W), map(last, cols))
+    rre = transpose_square(Val(W), tuple_map(first, cols))
+    rim = transpose_square(Val(W), tuple_map(last, cols))
     return a.step == 1 ? (rre, rim) : (reverse(rre), reverse(rim))
 end
 
@@ -612,14 +612,14 @@ end
                                 rows) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
-    as = ntuple(@inline(r -> map(-, trsm_parts(V, a, (r - 1) * W + 1, p,
+    as = ntuple(@inline(r -> tuple_map(-, trsm_parts(V, a, (r - 1) * W + 1, p,
                                                vector_rows(rows, r, W)))), Val(R))
     cols = ntuple(@inline(j -> begin
                               u = b[p, j]
                               gemm_tile_column(form, res[j], ims[j], as, V(real(u)),
                                                V(imag(u)))
                           end), Val(NR))
-    return (map(first, cols), map(last, cols))
+    return (tuple_map(first, cols), tuple_map(last, cols))
 end
 
 # Row g: the unknowns of row g in each column, stored, and subtracted with
@@ -655,15 +655,15 @@ end
                             unsafe_store!(pointer(c, g, q), x)
                             (V(real(x)), V(imag(x)))
                         end), Val(NR))
-    col = ntuple(@inline(s -> map(-, later_parts(V, d, s, g, fwd, rows))), Val(R))
+    col = ntuple(@inline(s -> tuple_map(-, later_parts(V, d, s, g, fwd, rows))), Val(R))
     cols = ntuple(@inline(q -> begin
                               parts = ntuple(@inline(s -> tile_fma(form, res[q][s], ims[q][s],
                                                                    col[s][1], col[s][2],
                                                                    xs[q][1], xs[q][2])),
                                              Val(R))
-                              (map(first, parts), map(last, parts))
+                              (tuple_map(first, parts), tuple_map(last, parts))
                           end), Val(NR))
-    return (map(first, cols), map(last, cols))
+    return (tuple_map(first, cols), tuple_map(last, cols))
 end
 
 # Lane l of vector r of the accumulators `vs` of a column, for run-time r and l.
@@ -702,7 +702,7 @@ end
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W
     z = ntuple(@inline(l -> parts_or_zero(first <= l <= last, pointer(d, i + l, g))), Val(W))
-    return (Vec{W,F}(map(t -> t[1], z)), Vec{W,F}(map(t -> t[2], z)))
+    return (Vec{W,F}(tuple_map(t -> t[1], z)), Vec{W,F}(tuple_map(t -> t[2], z)))
 end
 
 # The lanes of vector s, from 1 to W, after g in the order of the substitution
@@ -749,7 +749,7 @@ end
         trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
         return nothing
     end
-    nx = map(-, xs)
+    nx = tuple_map(-, xs)
     return ntuple(@inline(j -> j > q ? gemm_tile_column(accs[j], nx, V(d[q, j])) : accs[j]),
                   Val(NR))
 end
@@ -766,7 +766,7 @@ end
         trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
         return nothing
     end
-    nx = map(x -> map(-, x), xs)
+    nx = tuple_map(x -> tuple_map(-, x), xs)
     cols = ntuple(@inline(j -> begin
                               j > q || return (res[j], ims[j])
                               u = d[q, j]
@@ -774,9 +774,9 @@ end
                               parts = ntuple(@inline(r -> tile_fma(form, res[j][r], ims[j][r],
                                                                    nx[r][1], nx[r][2], ur,
                                                                    ui)), Val(R))
-                              (map(first, parts), map(last, parts))
+                              (tuple_map(first, parts), tuple_map(last, parts))
                           end), Val(NR))
-    return (map(first, cols), map(last, cols))
+    return (tuple_map(first, cols), tuple_map(last, cols))
 end
 
 # The R vectors of parts (tr, ti) divided by the complex `a` as `divide`
@@ -789,7 +789,7 @@ end
     r = d / c
     e = V(fma(d, r, c))
     rv = V(r)
-    return map(trs, tis) do tr, ti
+    return tuple_map(trs, tis) do tr, ti
         p, q = s ? (tr, ti) : (ti, tr)
         v = fma(-p, rv, q) / e
         return (fma(q, rv, p) / e, s ? v : -v)

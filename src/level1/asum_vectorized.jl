@@ -25,7 +25,7 @@
 # same three accumulators. The narrower width leaves room for independent sums.
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
-    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}()
+    is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}() : Reference()
 
 function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}

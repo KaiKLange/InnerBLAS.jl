@@ -25,6 +25,7 @@ higher-precision results.
 """
 function gemm_tile_reference!(α::Number, A::AbstractMatrix, B::AbstractMatrix, β::Number,
                               C::AbstractMatrix)
+    check_one_based(:gemm_tile_reference!, A, B, C)
     mr, kc = size(A)
     size(B, 1) == kc && size(C) == (mr, size(B, 2)) ||
         throw(DimensionMismatch("gemm_tile_reference!: A is $(size(A)), B is " *

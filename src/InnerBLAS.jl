@@ -6,17 +6,19 @@ or constrained environments.
 
 The kernels use BLAS names and are not exported; call them qualified, as in
 `InnerBLAS.gemv!('N', α, A, x, β, y)`, so that they do not clash with the
-exported names of `LinearAlgebra`. A matrix operand is given either with a BLAS
-character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
+exported names of `LinearAlgebra`. The `gemv!` and `gemm!` entry points accept
+a matrix operand either with a BLAS character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
 `adjoint` wrapper. Every kernel takes an optional last argument, an
 [`Algorithm`](@ref), that selects the implementation and carries its parameters.
 
 An arithmetic kernel computes in `T`, the promotion of the element types of
 its array arguments. Scalars `α` and `β` are converted at entry: a real scalar to
 `real(T)` and a complex scalar to `T`, and the kernel computes with the
-converted value. Complex scalars for real data must have zero imaginary parts.
+converted value. An unrepresentable scalar raises the conversion error before
+writing output. Boolean compute types are unsupported for arithmetic outputs.
+Complex scalars for real data must have zero imaginary parts.
 Copying and filling convert directly to the destination element type. Element
-types must be concrete: an array with an abstract element type such as
+types must be concrete, and arithmetic kernels require subtypes of `Number`: an array with an abstract element type such as
 `Number`, or a union such as `Union{Float32,Float64}`, raises an
 `ArgumentError`.
 
@@ -34,14 +36,14 @@ using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize,
        Sided
 public PackThreshold, TrsmThreshold
-public DEFAULT_STREAMING_BYTES
+public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!
-public GemmProfile, GEMM_TILES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
+public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
        PROFILE_KC, gemm_profile, measure_gemm_profile, Tuned, tuned_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
@@ -51,6 +53,7 @@ include("flags.jl")
 include("layout.jl")
 include("simd.jl")
 include("checks.jl")
+include("slices.jl")
 include("workspace.jl")
 include("depth.jl")
 
@@ -112,6 +115,7 @@ include("level3/trsm/packed.jl")
 include("level2/trsv_vectorized.jl")
 include("tuned.jl")
 
+include("defaults.jl")
 include("precompile.jl")
 
 end

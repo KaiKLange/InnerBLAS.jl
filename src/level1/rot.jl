@@ -101,12 +101,15 @@ real data the rule for `a == 0`. Otherwise a NaN or an infinite input gives
 NaN in at least one result. Unlike `drotg`,
 `rotg` does not return the value `z` from which the BLAS reconstructs `c` and
 `s`. Raises an `ArgumentError` for an algorithm other than
-[`Reference`](@ref).
+[`Reference`](@ref), or if promotion and `float` do not yield a type with
+`AbstractFloat` components.
 """
 @inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
     alg isa Reference ||
         throw(ArgumentError("rotg: only the Reference algorithm is supported"))
-    T = float(promote_type(typeof(a), typeof(b)))
+    P = promote_type(typeof(a), typeof(b))
+    T = rotg_float_type(P)
+    real(T) <: AbstractFloat || throw_norm_type(:rotg, T)
     return rotg_kernel(alg, convert(T, a), convert(T, b))
 end
 
@@ -117,3 +120,12 @@ The plane rotation for `a` and `b` of one floating-point type. Methods are
 defined per algorithm and for real and complex types.
 """
 function rotg_kernel end
+
+function rotg_float_type(::Type{T}) where {T}
+    try
+        return float(T)
+    catch err
+        err isa MethodError || rethrow()
+        return throw_norm_type(:rotg, T)
+    end
+end

@@ -2,7 +2,7 @@
     InnerBLAS.dotc(x, y[, alg]) -> Number
 
 The conjugated inner product `xᴴy = Σᵢ conj(xᵢ) yᵢ` of two vectors of equal
-length. For real element types it equals [`dotu`](@ref). The result and the
+length. The read-only arguments may alias each other. For real element types it equals [`dotu`](@ref). The result and the
 accumulators have the type of a sum of products of the two element types.
 
 Returns `zero` of the result type for empty vectors without reading them. Raises
@@ -12,9 +12,13 @@ with offset axes or with element types that are not concrete. `alg` defaults to
 """
 function dotc(x::AbstractVector, y::AbstractVector,
               alg::Algorithm=default_algorithm(dotc, x, y))
-    check_arrays(:dotc, x, y)
-    n = check_lengths(:dotc, x, y)
-    check_algorithm(:dotc, alg, x, y)
+    return dot_checked(:dotc, x, y, alg)
+end
+
+function dot_checked(kernel::Symbol, x::AbstractVector, y::AbstractVector, alg::Algorithm)
+    check_arrays(kernel, x, y)
+    n = check_lengths(kernel, x, y)
+    check_algorithm(kernel, alg, x, y)
     n == 0 && return zero(dot_result_type(x, y))
     flag = eltype(x) <: Real ? Trans() : ConjTrans()
     return dot_kernel(alg, layout(x, y), flag, x, y, n)
@@ -42,7 +46,7 @@ The inner product `Σᵢ conj(xᵢ) yᵢ`, the same as [`dotc`](@ref) and as
 `LinearAlgebra.dot` for vectors of numbers: the first argument is conjugated.
 """
 dot(x::AbstractVector, y::AbstractVector, alg::Algorithm=default_algorithm(dotc, x, y)) =
-    dotc(x, y, alg)
+    dot_checked(:dot, x, y, alg)
 
 dot_result_type(x::AbstractVector, y::AbstractVector) = product_type(eltype(x), eltype(y))
 

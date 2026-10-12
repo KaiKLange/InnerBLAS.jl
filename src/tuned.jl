@@ -26,7 +26,8 @@ on its first call with the selected algorithm. Later calls reuse the profile.
 Resolving the algorithm at run time can incur dynamic dispatch and allocation.
 Code that must not allocate, such as a loop of small calls on several threads,
 fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
-`trsm!`), and passes it to every call. Other kernels do not accept `Tuned()`; it is not in the
+`trsm!`), and passes it across a function barrier to a worker specialized on
+its concrete type. Warm each kernel and flag combination before timing. Other kernels do not accept `Tuned()`; it is not in the
 precompile workload, whose package image holds the default tiles only.
 """
 struct Tuned <: Algorithm end
@@ -45,79 +46,130 @@ another CPU measures that variant, and each process of a cluster of different
 machines measures its own; the profiles differ in speed only. Loading the
 package measures nothing: a program that does not use the profile pays
 nothing for it. A program that wants the measurement and the compilation of
-the kernels for its tile done before the first timed call makes one call at
-startup, in each process. For an element type other than the four BLAS types,
+the kernels for its tile done before timing obtains the profile at startup,
+then calls each required kernel and flag combination with that profile.
+A failed or interrupted measurement can be retried by the next call. For an element type other than the four BLAS types,
 the profile of [`Reference`](@ref).
 """
 tuned_profile(::Type{T}) where {T} = GemmProfile(:measured, Reference(), Reference())
-tuned_profile(::Type{Float32}) = TUNED_PROFILES.f32()
-tuned_profile(::Type{Float64}) = TUNED_PROFILES.f64()
-tuned_profile(::Type{ComplexF32}) = TUNED_PROFILES.c32()
-tuned_profile(::Type{ComplexF64}) = TUNED_PROFILES.c64()
-
+# OncePerProcess resets the slot for each process; a failed measurement leaves
+# the slot empty, so the next caller can retry. The lock belongs only to setup.
+mutable struct ProfileSlot
+    lock::ReentrantLock
+    profile::Union{Nothing,GemmProfile}
+end
+ProfileSlot() = ProfileSlot(ReentrantLock(), nothing)
+function cached_profile!(measure, slot::ProfileSlot)
+    lock(slot.lock)
+    try
+        slot.profile === nothing && (slot.profile = measure())
+        return slot.profile::GemmProfile
+    finally
+        unlock(slot.lock)
+    end
+end
 const TUNED_PROFILES =
-    (f32=Base.OncePerProcess{GemmProfile}(() -> first(measure_gemm_profile(Float32))),
-     f64=Base.OncePerProcess{GemmProfile}(() -> first(measure_gemm_profile(Float64))),
-     c32=Base.OncePerProcess{GemmProfile}(() -> first(measure_gemm_profile(ComplexF32))),
-     c64=Base.OncePerProcess{GemmProfile}(() -> first(measure_gemm_profile(ComplexF64))))
+    (f32=Base.OncePerProcess{ProfileSlot}(ProfileSlot),
+     f64=Base.OncePerProcess{ProfileSlot}(ProfileSlot),
+     c32=Base.OncePerProcess{ProfileSlot}(ProfileSlot),
+     c64=Base.OncePerProcess{ProfileSlot}(ProfileSlot))
+for (T, field) in ((Float32, :f32), (Float64, :f64), (ComplexF32, :c32), (ComplexF64, :c64))
+    @eval tuned_profile(::Type{$T}) =
+        cached_profile!(() -> first(measure_gemm_profile($T)), TUNED_PROFILES.$field())
+end
 
 # The algorithm that `Tuned()` stands for with arrays of these element types:
 # that of the profile for one BLAS type, and the reference kernel otherwise,
 # which is the default of mixed or other types.
 function tuned_algorithm(arrays::AbstractArray...)
     T = eltype(first(arrays))
-    (T <: BlasFloat && all(a -> eltype(a) === T, arrays)) || return Reference()
+    (is_blas_type(T) && all(a -> eltype(a) === T, arrays)) || return Reference()
     return tuned_profile(T).bysize
 end
-tuned_algorithm(::Type{T}) where {T} = T <: BlasFloat ? tuned_profile(T).bysize : Reference()
+tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).bysize : Reference()
 
-gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
-      B::AbstractMatrix, β::Number, C::AbstractMatrix, ::Tuned) =
-    gemm!(transA, transB, α, A, B, β, C, tuned_algorithm(A, B, C))
-gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
-      B::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace, ::Tuned) =
-    gemm!(transA, transB, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
-gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number, C::AbstractMatrix,
-      ::Tuned) = gemm!(α, opA, opB, β, C, tuned_algorithm(opA, opB, C))
-gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number, C::AbstractMatrix,
-      ws::Workspace, ::Tuned) = gemm!(α, opA, opB, β, C, ws, tuned_algorithm(opA, opB, C))
-
-syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix, β::Number,
-      C::AbstractMatrix, ::Tuned) = syrk!(uplo, trans, α, A, β, C, tuned_algorithm(A, C))
-syrk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix, β::Number,
-      C::AbstractMatrix, ws::Workspace, ::Tuned) =
-    syrk!(uplo, trans, α, A, β, C, ws, tuned_algorithm(A, C))
-herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix, β::Number,
-      C::AbstractMatrix, ::Tuned) = herk!(uplo, trans, α, A, β, C, tuned_algorithm(A, C))
-herk!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix, β::Number,
-      C::AbstractMatrix, ws::Workspace, ::Tuned) =
-    herk!(uplo, trans, α, A, β, C, ws, tuned_algorithm(A, C))
+# Flags are parsed by the ordinary public methods before reaching these
+# overloads. Cheap validation precedes any host measurement.
+function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
+                       B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, ::Tuned)
+    check_arrays(:gemm!, A, B, C)
+    check_gemm_dims(fa, fb, A, B, C)
+    T = compute_type(A, B, C)
+    check_result_type(:gemm!, T, C, :C)
+    convert_scalar(:gemm!, :α, T, α)
+    convert_scalar(:gemm!, :β, T, β)
+    ws === nothing || check_workspace(:gemm!, ws, 0)
+    return gemm_checked!(fa, fb, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
+end
+function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
+                 ws::Union{Workspace,Nothing}, ::Tuned)
+    check_arrays(kernel, A, C)
+    n, k = op_size(fa, A)
+    size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
+    T = compute_type(A, C)
+    check_result_type(kernel, T, C, :C)
+    S = herm === Val(true) ? real(T) : T
+    convert_scalar(kernel, :α, S, α)
+    convert_scalar(kernel, :β, S, β)
+    ws === nothing || check_workspace(kernel, ws, 0)
+    return rank_k!(kernel, herm, uplo, fa, α, A, β, C, ws, tuned_algorithm(A, C))
+end
 
 # trsm! takes the `Sided` algorithm of the profile.
 function tuned_trsm(A::AbstractMatrix, B::AbstractMatrix)
     T = eltype(A)
-    (T <: BlasFloat && eltype(B) === T) || return Reference()
+    (is_blas_type(T) && eltype(B) === T) || return Reference()
     return tuned_profile(T).trsm
 end
-tuned_trsm(::Type{T}) where {T} = T <: BlasFloat ? tuned_profile(T).trsm : Reference()
+tuned_trsm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).trsm : Reference()
 
-trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
-      α::Number, A::AbstractMatrix, B::AbstractMatrix, ::Tuned) =
-    trsm!(side, uplo, transA, diag, α, A, B, tuned_trsm(A, B))
-trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar, diag::AbstractChar,
-      α::Number, A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, ::Tuned) =
-    trsm!(side, uplo, transA, diag, α, A, B, ws, tuned_trsm(A, B))
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, ::Tuned)
+    left = side isa Bool ? side : side === Val(true)
+    check_arrays(:trsm!, A, B)
+    m, n = size(B)
+    k = left ? m : n
+    size(A) == (k, k) || throw_trsm_dims(left, size(A), size(B))
+    T = compute_type(A, B)
+    real(T) <: AbstractFloat || throw_trsm_type(T)
+    check_result_type(:trsm!, T, B, :B)
+    convert_scalar(:trsm!, :α, T, α)
+    ws === nothing || check_workspace(:trsm!, ws, 0)
+    return trsm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_trsm(A, B))
+end
 
-# `Tuned` as the algorithm of a side of a `Sided` one.
-trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag, unit::Bool,
-              α::Number, A::AbstractMatrix, B::AbstractMatrix,
-              ws::Union{Workspace,Nothing}, ::Tuned) =
-    trsm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_trsm(A, B))
+function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
+                             ::Tuned) where {T}
+    (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
+    return gemm_workspace_size(T, m, n, k, tuned_algorithm(T))
+end
+function syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Tuned) where {T}
+    (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
+    return syrk_workspace_size(T, n, k, tuned_algorithm(T))
+end
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             ::Tuned) where {T}
+    left = side_flag(side)
+    (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
+    return trsm_workspace_size(T, side, m, n, tuned_trsm(T))
+end
 
-gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Tuned) where {T} =
-    gemm_workspace_size(T, m, n, k, tuned_algorithm(T))
-syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Tuned) where {T} =
-    syrk_workspace_size(T, n, k, tuned_algorithm(T))
-trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                    ::Tuned) where {T} =
-    trsm_workspace_size(T, side, m, n, tuned_trsm(T))
+# Measurement does not alter kc. Bounds also cover the Reference fallback for
+# mixed array types, which a compute type alone cannot distinguish.
+for f in (gemm!, syrk!, herk!, trsm!)
+    @eval function rounding_depth(f::typeof($f), ::Tuned, ::Type{T},
+                                  dims::Integer...) where {T<:Number}
+        alg = f === trsm! ? default_trsm(T) : default_gemm(T)
+        return max(rounding_depth(f, alg, T, dims...),
+                   rounding_depth(f, Reference(), T, dims...))
+    end
+    @eval function underflow_weight(f::typeof($f), ::Tuned, ::Type{T}, α::Number,
+                                    dims::Integer...) where {T<:Number}
+        alg = f === trsm! ? default_trsm(T) : default_gemm(T)
+        return max(underflow_weight(f, alg, T, α, dims...),
+                   underflow_weight(f, Reference(), T, α, dims...))
+    end
+end

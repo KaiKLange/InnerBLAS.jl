@@ -31,9 +31,9 @@
 # of `t` and of `α`, leave room for the operands at the narrower width, as
 # for `axpby!`.
 
-default_algorithm(::typeof(ger!), x::AbstractVector{T}, y::AbstractVector{T},
+default_algorithm(::GerKernel, x::AbstractVector{T}, y::AbstractVector{T},
                   A::AbstractMatrix{T}) where {T<:BlasFloat} =
-    Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}()
+    is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 @noinline function ger_kernel!(alg::Vectorized, lay::Layout, conj_y::Val, α::Number,
                                x::AbstractVector{T}, y::AbstractVector, A::AbstractMatrix,
@@ -180,7 +180,7 @@ end
 @inline column_address(::NonUnitStride, A::ColumnAddress{T}, j::Int, m::Int) where {T} =
     Strided{T}(pointer(A, 1, j), A.rs)
 @inline column_address(::GenericLayout, A::AbstractMatrix, j::Int, m::Int) =
-    view(A, 1:m, j)
+    kernel_view(A, 1:m, j)
 
 # One vector of w elements at row i of the column, or one element for w = 1.
 @inline function ger_step!(lay::Layout, ::Val{w}, α::Number, t::Number, x, col,

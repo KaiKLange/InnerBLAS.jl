@@ -14,9 +14,9 @@ abstract type Algorithm end
 """
     Reference() <: Algorithm
 
-The reference implementation: plain loops over the indices in increasing
-order, no SIMD, for every supported element type, stride, transpose and
-conjugation. Its order of operations is fixed in its source file under
+The reference implementation uses scalar loops for every supported element
+type, stride, transpose and conjugation. Products accumulate in index order;
+triangular kernels follow their documented substitution or traversal order. Its order of operations is fixed in its source file under
 `src/reference/`, and its rounding depth is stated by
 [`rounding_depth`](@ref).
 
@@ -29,20 +29,21 @@ struct Reference <: Algorithm end
 """
     Vectorized{W,U}() <: Algorithm
 
-The SIMD kernels: vectors of `W` lanes, a power of two, and `U` vectors per
-main-loop iteration. For a reduction, `U` is also the number of independent
-vector accumulators. Unit-stride arrays whose components are aligned are read
+The SIMD kernels use vectors of `W` lanes, a power of two. In level 1, `U`
+is the number of vectors per main-loop iteration and, for a reduction, the
+number of independent vector accumulators. Matrix-vector and triangular
+kernels use `U` for their documented column groups. Unit-stride arrays whose components are aligned are read
 with vector loads (`layout`); the real `dot` reads a misaligned one of
 `REALIGN_BYTES` and more from aligned vectors and shuffles (`Realigned`). A
 reduction reads other strided and generic arrays
 with loads of one element at a time into the same vectors; an elementwise
 kernel, whose elements do not depend on each other, processes them one element
-per step. Every layout gives the same results on machines with a hardware fused
-multiply-add ([`DEFAULT_VECTOR_BYTES`](@ref)). The sign and payload of a NaN
+per step. Every layout gives the same results under the same floating-point
+environment. The sign and payload of a NaN
 result of arithmetic are unspecified: they depend on the instructions that the
 compiler selects, which differ between the scalar and vector code of one kernel.
 The order of operations and the default `U` of each kernel are stated at the top
-of its source file under `src/level1/`, next to the implementation; its
+of its implementation source file; its
 docstring lists its quick paths. The element types must be one of the four BLAS
 types and the same for all arrays; other types raise an `ArgumentError`.
 
@@ -103,7 +104,7 @@ For the kernels that write their output without reading it, `copy!` and
 `fill!`, non-temporal stores when every array of the call is unit-stride (the
 output of `fill!`, both arrays of `copy!`) and the arrays hold at least
 `min_bytes` bytes together: `2n` elements for `copy!` and `n` for `fill!`. A
-copy from a strided or generic input uses ordinary stores at any size. A
+copy from a strided or generic input uses ordinary stores at any size. On x86, a
 non-temporal store writes a vector to memory without first reading its cache
 line into the caches. A copy larger than the caches then moves two bytes of
 memory traffic per byte of output instead of three, and a fill one instead of
@@ -112,15 +113,17 @@ reads it from memory. The non-temporal stores start at the first element
 whose address is a multiple of the vector size, `W` elements (`stream_head`).
 The elements before it, the last fewer than `W` elements, and an output whose
 elements cannot reach such an address are stored as by `Vectorized`. The
-kernel ends with a store fence, so that other threads that synchronize with
-the caller see the output as after ordinary stores.
+x86 kernel ends with a store fence, so that other threads that synchronize
+with the caller see the output as after ordinary stores. LLVM may use ordinary
+cached stores on other targets, including NEON; cache bypass and traffic
+savings are target-dependent.
 
-For `gemv!` with `op(A) = A`, the column form, which streams the columns of
-the matrix and keeps the accumulators in `y` or in a workspace, for every
-matrix of `min_bytes` and more, whatever its number of columns, where
-`Vectorized` takes it from `GEMV_COLUMNS_BYTES` and `GEMV_COLUMNS_MIN`
-columns: `Streaming{W,U}(0)` streams every matrix, the choice for a caller
-whose matrices come from memory. Other kernels raise an `ArgumentError` for
+For `gemv!` with `op(A) = A`, unit-stride `A`, `x` and `y`, and either
+`β == 0` or a workspace, the column form streams the matrix columns for
+matrices of at least `min_bytes`, whatever their number of columns. It keeps
+accumulators in `y` or the workspace and uses ordinary stores. `Vectorized`
+requires at least 1 MiB and 32 columns; `Streaming{W,U}(0)` removes these
+size thresholds. Other kernels raise an `ArgumentError` for
 this algorithm.
 """
 struct Streaming{W,U} <: Algorithm
@@ -157,12 +160,15 @@ transposed `syrk!` and `herk!`: in blocks of `KB` steps, it loads `KB`
 contiguous elements of each row and transposes them in registers, and with
 `KB = 1` it loads one element per lane and step. `KB` is a power of two of
 at most `W`, and `W` without the parameter. Which is faster depends on the
-register file (`GEMM_ROW_BLOCK_BYTES`). A complex tile of several vectors,
+register file. The four-parameter `Unpacked` constructor uses whole-vector
+blocks; [`GEMM_ROW_BLOCK_BYTES`](@ref) sets the blocks of the portable and
+named profiles. A complex tile of several vectors,
 of more than 64 bytes of rows, or of `ComplexF64` loads one element at a
 time for every `KB`.
 
-The parameter limits are those of `RegisterTile`; other parameters raise an
-`ArgumentError`. `syrk!`, `herk!` and `trsm!` run the same tiles; other
+`W` must be a power of two in `1:64`, `R` and `NR` positive with
+`R*W <= 256` and `R*NR <= 64`, and `KU` in `1:8`; all are `Int`s.
+Other parameters raise an `ArgumentError`. `syrk!`, `herk!` and `trsm!` run the same tiles; other
 kernels do not accept it.
 """
 struct Unpacked{W,R,NR,KU,KB} <: Algorithm
@@ -199,8 +205,8 @@ and every pair of flags, and conjugates for `'C'`; for a complex type it
 separates the real and imaginary parts of `op(A)`. A `C` without unit-stride
 columns runs the loops of the reference kernel on the same blocks.
 
-`mc`, `kc` and `nc` must be positive `Int`s; the tile parameters are those of
-`RegisterTile`. Other parameters raise an `ArgumentError`. `mc` a multiple of
+`mc`, `kc` and `nc` must fit positive `Int`s; the tile parameters have the
+limits of [`Unpacked`](@ref). Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
 `syrk!`, `herk!` and `trsm!` accept it as well; other kernels do not.
 For `trsm!`, blocking preserves substitution order, so `kc` does not change
@@ -254,7 +260,7 @@ multiple of 64 bytes, because its first element or the stride of its
 columns in bytes is not one. The thresholds take the rows and columns of `B`
 as their rows and columns and the order of `A` as their `k`. `span` must be
 a positive `Int`; other values raise an `ArgumentError`. `unaligned`
-defaults to `TRSM_NO_PACKING`, and `TrsmThreshold(size)` packs by size only.
+defaults to `PackThreshold(0, 0, 0, typemax(Int))`, and `TrsmThreshold(size)` packs by size only.
 
 The unpacked tiles read the columns of a block of rows of `B` again for each
 group of columns that they solve. Columns `2^p` bytes apart fall into a part
@@ -405,10 +411,14 @@ state or on the machine. A kernel with an optimized implementation defaults to
 [`Vectorized`](@ref) with the width `default_width(T)`, or `narrow_width(T)`
 where its register budget requires it, when all its arrays have the same
 element type `T` among the four BLAS types; `copy!` and `fill!` default to
-[`Streaming`](@ref) with the same loop and `DEFAULT_STREAMING_BYTES`. Every
-other call defaults to [`Reference`](@ref).
+[`Streaming`](@ref) with the same loop and the threshold documented for copy and fill.
+For one BLAS element type, `gemm!`, `syrk!` and `herk!` use the portable
+profile's [`BySize`](@ref), and `trsm!` uses its [`Sided`](@ref) algorithm.
+Other element types and mixed element types use [`Reference`](@ref).
+Pass only the array arguments, or the two numbers for `rotg`; unsupported
+kernels and argument lists have no method.
 """
-default_algorithm(kernel, args...) = Reference()
+function default_algorithm end
 
 """
     DEFAULT_VECTOR_BYTES = 64
@@ -432,9 +442,10 @@ const DEFAULT_VECTOR_BYTES = 64
 The number of lanes `W` of a default vector for data of element type `T`:
 `DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))`, so 8 for `Float64` and 16 for
 `Float32`. For complex data the width counts complex elements: `dot` and
-`iamax` load vectors of `W` real parts and `W` imaginary parts
-(`load_split`), and the other kernels load the interleaved components of `W`
-elements as one vector of `2W` lanes (`raw_type`), twice the default size.
+matrix-vector, triangular and matrix-product kernels use split real and
+imaginary vectors. Componentwise kernels can load the interleaved components
+of `W` elements as one vector of `2W` lanes, twice the nominal size; `iamax`
+uses both representations in its two loops.
 """
 default_width(::Type{T}) where {T<:Number} = DEFAULT_VECTOR_BYTES ÷ sizeof(real(T))
 
@@ -445,10 +456,9 @@ The number of lanes of a vector of half the default size, 32 bytes: the
 default width of a kernel whose operands and scalar broadcasts of one vector
 exceed the register budget with 64-byte vectors. The budget is 384 bytes,
 three quarters of the 512 bytes of vector registers of both 128-bit NEON and
-AVX2 (implementation plan, section 3.4). The complex `axpby!` and `rot!`,
-whose scalar broadcasts need the parts of their scalars, and the complex
-`nrm2` and `asum`, whose vectors of components are twice as wide as their
-vectors of elements, use it; like `default_width`, the value is the same on
-every target.
+AVX2. Complex `axpby!`, `rot!`, `nrm2`, `asum` and `ger!` use this width.
+The budget is a design heuristic with measured exceptions, described in the
+implementation plan, section 3.3. Like `default_width`, this value is the same
+on every target.
 """
 narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeof(real(T))

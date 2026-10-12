@@ -17,7 +17,9 @@
 # `rotg` evaluation: the algorithm of Anderson (2017) in the form of the
 # reference BLAS `drotg` and `zrotg`, with `safmin` the smallest normal number
 # (the Fortran `radix**max(minexponent - 1, 1 - maxexponent)`), `safmax =
-# 1/safmin` (the LAPACK `la_constants` value) and `rtmin = sqrt(safmin)`, all powers of two. Where the Fortran
+# 1/safmin` (LAPACK's `la_constants`, as in lartg) and `rtmin = sqrt(safmin)`.
+# This upper scale differs from drotg/zrotg near the upper range and the
+# complex thresholds, so their bits need not agree. Where the Fortran
 # source leaves the evaluation to the compiler, it is fixed here: a sum of
 # squares `p² + q²` is `fma(p, p, q*q)`, `p*q + r` is `fma(p, q, r)`, a complex
 # number divided or multiplied by a real one is scaled component by component,

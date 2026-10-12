@@ -6,14 +6,16 @@
 Overwrite `A` with `A + α*x*transpose(y)`, the rank-one update of the BLAS
 `ger` and `geru`; `gerc!` uses `adjoint(y)`, the conjugated `y`. `geru!` is
 `ger!`. `A` is `m × n` for `x` of length `m` and `y` of length `n`, and must
-not alias `x` or `y`.
+not alias `x` or `y`. For complex data, `InnerBLAS.ger!` is unconjugated;
+`LinearAlgebra.BLAS.ger!` uses the conjugated update instead.
 
 The kernel computes in `T`, the promotion of the element types of `x`, `y`
 and `A`. `α` is converted to `real(T)` if it is real and to `T` otherwise,
 and the kernel computes with the converted value. Each element is
 `fma_axpy(α, scale(op(y[j]), x[i]), A[i, j])`: the product of the two
-elements rounded once per real component (`scale`), then added to `A[i, j]`
-times `α` by `fma`.
+elements formed by `scale`, then added to `A[i, j]` times `α` by `fma`.
+The product has one rounding for real data and two per component for complex
+data; a complex `α` also requires two fused operations per component.
 
 With `α == 0` after conversion or an empty `A`, returns `A` unchanged
 without reading `x` or `y`, as the reference BLAS does. Raises a
@@ -28,14 +30,15 @@ kernel.
 """
 function ger!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
               alg::Algorithm=default_algorithm(ger!, x, y, A))
-    ger_checked!(Val(false), α, x, y, A, alg)
+    ger_checked!(:ger!, Val(false), α, x, y, A, alg)
     return A
 end
 geru!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
-      alg::Algorithm=default_algorithm(ger!, x, y, A)) = ger!(α, x, y, A, alg)
+      alg::Algorithm=default_algorithm(geru!, x, y, A)) =
+    (ger_checked!(:geru!, Val(false), α, x, y, A, alg); A)
 function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
                alg::Algorithm=default_algorithm(ger!, x, y, A))
-    ger_checked!(Val(eltype(y) <: Complex), α, x, y, A, alg)
+    ger_checked!(:gerc!, Val(eltype(y) <: Complex), α, x, y, A, alg)
     return A
 end
 
@@ -44,14 +47,14 @@ end
 
 # Check the arguments and run the selected kernel; the public entry point
 # returns `A`.
-function ger_checked!(conj_y::Val, α::Number, x::AbstractVector, y::AbstractVector,
-                      A::AbstractMatrix, alg::Algorithm)
-    check_arrays(:ger!, x, y, A)
-    m, n = check_ger_dims(x, y, A)
-    check_algorithm(:ger!, alg, x, y, A)
+function ger_checked!(kernel::Symbol, conj_y::Val, α::Number, x::AbstractVector,
+                      y::AbstractVector, A::AbstractMatrix, alg::Algorithm)
+    check_arrays(kernel, x, y, A)
+    m, n = check_ger_dims(x, y, A, kernel)
+    check_algorithm(kernel, alg, x, y, A)
     T = compute_type(x, y, A)
-    check_result_type(:ger!, T, A, :A)
-    αT = convert_scalar(:ger!, :α, T, α)
+    check_result_type(kernel, T, A, :A)
+    αT = convert_scalar(kernel, :α, T, α)
     (m == 0 || n == 0 || iszero(αT)) && return nothing
     ger_kernel!(alg, layout(A, x, y), conj_y, αT, x, y, A, m, n)
     return nothing
@@ -63,16 +66,17 @@ end
 Raise a `DimensionMismatch` unless `A` is `m × n` for `x` of length `m` and
 `y` of length `n`, and return `(m, n)`.
 """
-function check_ger_dims(x::AbstractVector, y::AbstractVector, A::AbstractMatrix)
+function check_ger_dims(x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
+                        kernel::Symbol=:ger!)
     m, n = size(A)
     nx = vector_length(x)
     ny = vector_length(y)
     nx == m && ny == n && return (m, n)
-    throw_ger_dims(m, n, nx, ny)
+    throw_ger_dims(kernel, m, n, nx, ny)
 end
 
-@noinline throw_ger_dims(m::Int, n::Int, nx::Int, ny::Int) =
-    throw(DimensionMismatch("ger!: A has size $m × $n, x has length $nx, " *
+@noinline throw_ger_dims(kernel::Symbol, m::Int, n::Int, nx::Int, ny::Int) =
+    throw(DimensionMismatch("$kernel: A has size $m × $n, x has length $nx, " *
                             "y has length $ny"))
 
 """
