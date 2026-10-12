@@ -140,7 +140,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-1](2026-10-12_tests_1.md) | Nrm2Sequential tests never reach a second group, so the zeros mode and its MethodError go untested | Fixed; 3,837 focused checks passed |
 | [TEST1-2](2026-10-12_tests_1.md) | syrk!, herk!, trsm!, trsv! and trmv! have no concurrency test | Fixed; focused checks passed |
 | [TEST1-3](2026-10-12_tests_1.md) | Workspace tests skip the plan's every-offset, exact-length and guard-byte checks for most kernels | Fixed; 3,837 focused checks passed |
-| [TEST1-4](2026-10-12_tests_1.md) | No test can detect a read outside an operand | Open |
+| [TEST1-4](2026-10-12_tests_1.md) | No test can detect a read outside an operand | Guard-page subprocess checks pass 69,152 vector, matrix and workspace checks on M1; broader algorithm/layout coverage remains open |
 | [TEST1-5](2026-10-12_tests_1.md) | No exceptional-value (Inf/NaN) tests for gemm!, syrk!, herk! and ger!/geru!/gerc! | Open |
 | [TEST1-6](2026-10-12_tests_1.md) | Shipped profile tiles have no deterministic size and flag sweeps; the Tuned test runs a timing-dependent tile | Open |
 | [TEST1-7](2026-10-12_tests_1.md) | The GC-frame test misses the level 3 checked functions (which set up a frame on every call), syrk!/herk!/geru! and all workspace methods | Checked-layer and workspace GC-frame regressions added; all 76 frame checks passed |

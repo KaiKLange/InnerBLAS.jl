@@ -594,6 +594,15 @@ The source map follows these contracts: `algorithms.jl`, `defaults.jl` and
 `reference/` contains scalar specifications; `level1/`, `level2/` and
 `level3/` contain public entries and optimized drivers.
 
+`test/support/guard_pages.jl` provides Linux and macOS mappings with
+inaccessible pages before and after the accessible storage. The subprocess in
+`test/read_safety_tests.jl` places each tested operand or workspace against
+either boundary, so a pointer overread or overwrite fails the test without
+corrupting the test runner. It covers default level 1 kernels, GEMV and GER
+matrix operands, and GEMV, GEMM, rank-k and TRSM workspaces. It does not detect
+reads of interleaved elements inside a strided operand's parent storage;
+broader algorithm and matrix-layout coverage remains planned.
+
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For
 development, the PrecompileTools preference `precompile_workload = false`
