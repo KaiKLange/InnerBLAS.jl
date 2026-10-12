@@ -42,13 +42,11 @@ end
     end
     return nothing
 end
-# With no whole vectors, choose the smallest halving width that holds the
-# remaining rows, and mask only if they do not fill it.
+# With no whole vectors, the caller supplies a non-power-of-two tail.
+# Choose the smallest halving width that holds it; it cannot fill that width.
 @inline function gemv_n_rest!(::Val{W}, ::Val{0}, α::Number, A, x, β::Number, y, i::Int,
                               n::Int, vectors::Int, tail::Int) where {W}
-    if tail == W
-        gemv_n_block!(Val(W), Val(1), UnitStride(), α, A, x, β, y, i, n)
-    elseif W > 1 && 2tail <= W
+    if W > 1 && 2tail <= W
         gemv_n_rest!(Val(W ÷ 2), Val(0), α, A, x, β, y, i, n, 0, tail)
     else
         gemv_n_partial!(Val(W), Val(0), α, A, x, β, y, i, n, tail)

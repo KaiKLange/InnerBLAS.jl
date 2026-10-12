@@ -110,7 +110,7 @@ performance claim.
 | [L2-17](2026-10-12_level2.md) | The complex gemv default U = 2 exceeds the 384-byte budget, which CLAUDE.md states without exceptions | Open |
 | [L2-18](2026-10-12_level2.md) | "Both forms compute the same result with the same operations" does not hold for a wrapper passed to the character form | Prose corrected; documentation checks passed |
 | [L2-19](2026-10-12_level2.md) | trmv! accumulates from +0.0, so exact -0.0 results become +0.0 (BLAS keeps -0.0) | Accepted contract; docstring and plan state the zero-sign difference; 48 checks pin the existing real arithmetic |
-| [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Open |
+| [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Fixed; removed the full-width branch and stated the non-power-of-two tail precondition; 21,754 bitwise size/order checks and 69,152 protected-memory checks pass |
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |
 | [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 224 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI validation pending |
