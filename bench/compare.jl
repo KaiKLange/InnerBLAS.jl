@@ -85,4 +85,4 @@ function main(args)
     return results
 end
 
-abspath(PROGRAM_FILE) == @__FILE__ && main(ARGS)
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)

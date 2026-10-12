@@ -115,6 +115,8 @@ jobs:
           for suite in level1 level2 gemm syrk composed; do
             julia --project=bench bench/compare.jl $suite --quick --callers=1,2 --passes=1 --out="$RUNNER_TEMP/records"
           done
+      - name: Calibration command smoke check
+        run: julia --project=bench -t 2 bench/calibrate.jl --quick --out="$RUNNER_TEMP/records"
       - name: Specialization budget
         run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report

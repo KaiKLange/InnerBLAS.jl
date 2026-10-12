@@ -239,8 +239,10 @@ documentation-only changes skip it. Weekly and manual runs cover the minimum Jul
 with one and four threads and the current release with one thread.
 
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
-`--quick`, InnerBLAS and OpenBLAS, and one and two callers. It also measures
-the specialization budget and prints reports. Jobs have a 90-minute limit.
+`--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
+calibration command with two callers, measures the specialization budget and
+prints reports. Unit tests cover timing policies, summaries, case records,
+failure records and small calibration sweeps. Jobs have a 90-minute limit.
 CI does not measure performance targets
 or run AArch64 jobs; AArch64 correctness and generated code need local checks.
 

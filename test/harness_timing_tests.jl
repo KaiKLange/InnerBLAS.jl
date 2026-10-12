@@ -1,0 +1,63 @@
+@testsetup module TimingHarness
+include(joinpath(@__DIR__, "..", "bench", "run.jl"))
+end
+
+@testitem "harness: timing policies and summaries" setup = [TimingHarness] begin
+    using Random
+    const H = TimingHarness
+    samples = [(; time=4.0, evals=5.0, allocs=0.0, bytes=0.0),
+               (; time=8.0, evals=5.0, allocs=0.0, bytes=16.0)]
+    summary = H.summarize((; samples), "batch", 2)
+    @test summary.seconds_min == 2 && summary.seconds_median == 3
+    @test summary.samples == 2 && summary.evals == 5 && summary.batch == 2
+    @test summary.allocated
+    cases = ((H.Case(H.DotKernel(true), Float64, 0, 16), "any"),
+             (H.Case(H.AxpyKernel(), Float64, 0, 4), "batch"),
+             (H.Case(H.AxpyKernel(), Float64, 0, 4096), "restore"))
+    for (c, policy) in cases
+        ops = H.make_operands(c, Xoshiro(923))
+        timing = H.time_case(H.InnerBLASBackend(), c, ops; quick=true)
+        @test timing.policy == policy && timing.samples == 1 && timing.evals == 1
+        @test isfinite(timing.seconds_min) && timing.seconds_min >= 0
+        @test timing.seconds_min == timing.seconds_median
+        @test timing.batch == (policy == "batch" ? H.protocol_batch(c, ops) : 1)
+        @test !timing.allocated
+        fields = H.timing_fields(timing)
+        @test fields["policy"] == policy && fields["samples"] == 1
+    end
+end
+
+@testitem "harness: run-case checks and failed records" setup = [Harness, TimingHarness] begin
+    const H = TimingHarness
+    machine = H.Machine(Harness.synthetic_calibration())
+    opts = merge(H.DEFAULTS, Dict("quick" => true))
+    cases = (H.Case(H.DotKernel(true), Float64, 0, 16),
+             H.Case(H.GemmKernel('N', 'T', 7), Float64, 5, 3; beta=0.5),
+             H.Case(H.SyrkKernel(true, 'L', 'C', 7), ComplexF64, 5, 5; beta=0.5))
+    for (index, c) in enumerate(cases)
+        row = H.run_case(H.InnerBLASBackend(), c, index, machine, opts, 1, 64)
+        @test row["check_passed"] && !row["allocated"]
+        @test row["input_index"] == index && row["samples"] == 1
+        @test row["checked_results"] >= 1 && row["protocol_version"] == 2
+        @test isfinite(row["t_roof"]) && row["timed_footprint_bytes"] >= row["footprint_bytes"]
+    end
+    if Threads.nthreads() >= 2
+        row = H.run_case(H.InnerBLASBackend(), first(cases), 1, machine, opts, 2, 64)
+        @test row["policy"] == "rounds" && row["samples"] == 6
+        @test row["check_passed"] && !row["allocated"] && row["checked_results"] >= 3
+    end
+    err = CompositeException([ErrorException("first failure"), ErrorException("second failure")])
+    row = H.error_row(first(cases), 7, err)
+    @test row["input_index"] == 7 && row["check_flag"] == "error"
+    @test !row["check_passed"] && !row["bound_justified"]
+    @test row["samples"] == 0 && isnan(row["seconds_min"])
+    @test occursin("first failure", row["error"]) && !occursin('\n', row["error"])
+end
+
+@testitem "harness: command entry points load without running" begin
+    for name in ("calibrate.jl", "compare.jl")
+        host = Core.eval(@__MODULE__, :(module $(gensym(:HarnessCommand)) end))
+        Base.include(host, joinpath(@__DIR__, "..", "bench", name))
+        @test isdefined(host, :main)
+    end
+end
