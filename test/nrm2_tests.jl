@@ -294,7 +294,7 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = Xoshiro(51)
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         x = randn(rng, T, 23)
         for (_, v) in vector_variants(x)
             @test bits_equal(IB.nrm2(v), IB.nrm2(x))

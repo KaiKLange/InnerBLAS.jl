@@ -312,7 +312,7 @@ end
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         R = real(T)

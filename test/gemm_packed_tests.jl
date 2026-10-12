@@ -236,7 +236,7 @@ end
     @test 16.5 <= μ <= 16.5 * (1 + 1e-14)
     @test IB.underflow_weight(IB.gemm!, alg, Float64, -0.5, 3, 2, 5) >=
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, -0.5, 3, 2, 5)
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, Ws = Matrix{T}, Vector{UInt8}
         Wv = SubArray{UInt8,1,Vector{UInt8},Tuple{UnitRange{Int}},true}
         P = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}

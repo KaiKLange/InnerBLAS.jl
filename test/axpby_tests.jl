@@ -123,7 +123,7 @@ end
     @test_throws ArgumentError IB.axpby!(1.0, v, 1.0, v)
     @test_throws ArgumentError IB.axpby!(1.0, Float32.(x), 2.0, randn(4),
                                          IB.Vectorized{2,1}())
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))
         @test isempty(allocations(IB.axpby!, T, V, T, V))

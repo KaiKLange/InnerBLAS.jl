@@ -126,7 +126,7 @@ end
     using Random
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         W = typeof(view(zeros(T, 4), 1:2:3))
         @test isempty(allocations(IB.axpy!, T, V, V))

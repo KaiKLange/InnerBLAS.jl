@@ -133,7 +133,7 @@ end
         @test IB.underflow_weight(IB.gemm!, alg, Float64, -0.5, m, n, k) ==
               IB.underflow_weight(IB.gemm!, P, Float64, -0.5, m, n, k)
     end
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, Ws = Matrix{T}, Vector{UInt8}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, Ws))

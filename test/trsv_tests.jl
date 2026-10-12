@@ -265,7 +265,7 @@ end
 
 @testitem "trsv!, trmv!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
-    for T in (Float64, ComplexF32), f in (IB.trsv!, IB.trmv!)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(f, Char, Char, Char, M, V))
         @test isempty(allocations(f, Char, Char, Char, M, typeof(view(zeros(T, 4), 1:2:3))))

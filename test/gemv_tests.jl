@@ -260,7 +260,7 @@ end
     # matrix with any number of columns, with β == 0 or a workspace, and the
     # blocks otherwise, with the bits of Vectorized{W,U} in every case; the
     # quick paths run its loop.
-    for T in (Float64, ComplexF32), (α, β) in test_scalars(T)[1:3]
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (α, β) in test_scalars(T)[1:3]
         W, U = typeof(algorithms(T)[2]).parameters
         stream = IB.Streaming{W,U}(0)
         for (m, n) in ((1, 1), (3, 5), (W + 1, 2), (2U * W + 3, 7), (37, 40)),
@@ -288,7 +288,7 @@ end
     end
     # The column form of 'N', from GEMV_COLUMNS_BYTES on with β == 0, gives
     # the same bits as the blocks, through the entry point and directly.
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         W, U = typeof(algorithms(T)[2]).parameters
         n = IB.GEMV_COLUMNS_MIN + 3U + 2
         m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + W + 3
@@ -318,7 +318,7 @@ end
     # With a workspace, a large matrix with β != 0 takes the column form,
     # whose accumulators are the workspace, with the bits of the reference
     # kernel; the workspace may be a range view, and any address works.
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         n = 70
         m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + 11
         A = randn(rng, T, m, n)
@@ -358,7 +358,7 @@ end
                          expected)
     end
     # The column form with separate accumulators at small sizes, directly.
-    for T in (Float64, ComplexF32), (m, n) in ((1, 1), (7, 3), (17, 5), (64, 9))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (7, 3), (17, 5), (64, 9))
         W, U = typeof(algorithms(T)[2]).parameters
         A = randn(rng, T, m, n)
         x = randn(rng, T, n)
@@ -372,7 +372,7 @@ end
                                                   IB.Contiguous(y))
         @test bits_equal(y, IB.gemv!('N', T(0.3), A, x, β, copy(y0), IB.Reference()))
     end
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V, M, Ws = Vector{T}, Matrix{T}, Vector{UInt8}
         Wv = SubArray{UInt8,1,Vector{UInt8},Tuple{UnitRange{Int}},true}
         @test isempty(allocations(IB.gemv!, Char, T, M, V, T, V, Ws))
@@ -425,7 +425,7 @@ end
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         M = Matrix{T}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))

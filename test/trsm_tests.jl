@@ -476,7 +476,7 @@ end
 
 @testitem "trsm!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         M = Matrix{T}
         R = real(T)
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M))

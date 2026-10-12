@@ -133,7 +133,7 @@ end
     y = randn(4)
     @test IB.rot!(copy(x), copy(y), 0.6 + 0im, 0.8) == IB.rot!(copy(x), copy(y), 0.6, 0.8)
     @test IB.rot!(Float64[], Float64[], 0.6, 0.8) == (Float64[], Float64[])
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))
         R = real(T)

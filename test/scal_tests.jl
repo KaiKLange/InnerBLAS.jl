@@ -98,7 +98,7 @@ end
     @test_throws InexactError IB.scal!(0.5, [1, 2])
     x = zeros(2)
     IB.scal!(2.0 + 0im, x)
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))
         @test isempty(allocations(IB.scal!, T, V))

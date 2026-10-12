@@ -185,9 +185,8 @@ end
     using Random
     const IB = InnerBLAS
     assert_fp_environment()
-    # One real and one complex type, each precision once: the code paths do
-    # not depend on the precision.
-    for T in (Float64, ComplexF32)
+    # Widths, thresholds and row-block paths can differ for every BLAS type.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         W = typeof(view(zeros(T, 4), 1:2:3))
         for f in (IB.dotc, IB.dotu)

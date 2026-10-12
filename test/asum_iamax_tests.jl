@@ -307,7 +307,7 @@ end
     @test_throws ArgumentError IB.iamax(Int[], IB.Vectorized{2,1}())
     @test IB.asum(Float32[], IB.Vectorized{2,1}()) === 0.0f0
     @test IB.iamax(Float32[], IB.Vectorized{2,1}()) == 0
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         S = typeof(view(zeros(T, 4), 1:2:3))
         for A in (V, S)

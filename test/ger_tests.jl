@@ -176,7 +176,7 @@ end
     using LinearAlgebra, Random
     const IB = InnerBLAS
     assert_fp_environment()
-    for T in (Float64, ComplexF32)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
         M = Matrix{T}
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
@@ -184,6 +184,12 @@ end
         R = real(T)
         @test isempty(allocations(IB.ger!, T, V, V, M))
         @test isempty(allocations(IB.gerc!, R, V, V, M))
+        @test isempty(allocations(IB.geru!, T, V, V, M))
+        Vr = typeof(view(zeros(T, 4), 4:-1:1))
+        Mr = typeof(view(zeros(T, 4, 4), 4:-1:1, :))
+        for f in (IB.ger!, IB.geru!, IB.gerc!)
+            @test isempty(allocations(f, T, Vr, Vr, Mr))
+        end
         @test isempty(allocations(IB.ger!, R, S, V, Ms))
         @test isempty(allocations(IB.ger!, Int, V, V, M, IB.Reference))
     end
