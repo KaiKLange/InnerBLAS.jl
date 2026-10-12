@@ -631,6 +631,9 @@ including the separate left-solve tiles and solves spanning three diagonal
 blocks. Candidate selection is deterministic and does not run timings.
 Separate `Tuned()` wrapper checks cover all four BLAS types and valid level-3
 flags, with and without workspace.
+Allocation checks cover all four BLAS types, reversed vectors and GER views,
+and the product and triangular-solve algorithms selected by each register-file
+profile. `geru!` has its own public-entry check.
 
 Level-2 layout sweeps cover full groups and their remainders with explicit
 vector widths and accumulator counts. They compare strided, offset, reversed
