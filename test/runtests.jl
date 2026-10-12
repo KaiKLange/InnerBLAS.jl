@@ -18,7 +18,8 @@ assert_fp_environment()
 
 # Arguments select test items by name: each is a regular expression, and
 # `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
-# "gemv" or "SIMD". Without arguments every item runs, as in CI.
+# "gemv" or "SIMD". Without arguments every item runs. CI partitions the full
+# suite with complementary name filters.
 if isempty(ARGS)
     ReTestItems.runtests(InnerBLAS; nworkers=0)
 else

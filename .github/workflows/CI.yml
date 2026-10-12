@@ -31,10 +31,17 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Julia 1 - ubuntu-latest - 4 threads
+    name: Julia 1 - ubuntu-latest - 4 threads - ${{ matrix.group.name }}
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Separate runners bound compilation memory; the filters partition every name.
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:))'}
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
@@ -56,8 +63,9 @@ jobs:
         with:
           annotate: true
           coverage: false
+          test_args: "'${{ matrix.group.filter }}'"
   weekly-test:
-    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads - ${{ matrix.group.name }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -68,10 +76,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-latest, version: '1.13.0', threads: 1}
-          - {os: ubuntu-latest, version: '1', threads: 1}
-          - {os: ubuntu-latest, version: '1.13.0', threads: 4}
+        os: [ubuntu-latest]
+        version: ['1.13.0', '1']
+        threads: [1, 4]
+        group:
+          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:))'}
+        exclude:
+          - {version: '1', threads: 4}
     env:
       JULIA_NUM_THREADS: ${{ matrix.threads }}
       OPENBLAS_NUM_THREADS: 1
@@ -88,6 +100,7 @@ jobs:
         with:
           annotate: true
           coverage: false
+          test_args: "'${{ matrix.group.filter }}'"
   harness:
     name: Harness smoke run - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

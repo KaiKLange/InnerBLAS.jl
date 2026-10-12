@@ -113,7 +113,7 @@ performance claim.
 | [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Open |
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |
-| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Open |
+| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 224 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI validation pending |
 | [REPO-4](2026-10-12_repo.md) | CI never tests the default `--check-bounds=auto` package image | Generic-x86 automatic-bounds and package-image reuse CI checks pass |
 | [REPO-5](2026-10-12_repo.md) | Each main cache entry carries up to ten stale InnerBLAS package images | CI limits retained compiled variants to two and saves cache only on success |
 | [REPO-6](2026-10-12_repo.md) | Action versions lag; Dependabot PRs open since 2026-09-26; Node.js 20 warning | Actions updated to the versions in the existing dependency PRs; checkout, setup and cache steps pass in CI |

@@ -234,9 +234,11 @@ instrumentation outside kernels so it does not change the measured hot loop.
 ### 1.8 Continuous integration
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
-run the full suite on Linux with the current Julia release and four threads;
+run the full suite on Linux with the current Julia release and four threads,
+split between product tests and the remaining tests on independent runners;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
-with one and four threads and the current release with one thread.
+with one and four threads and the current release with one thread. Each
+configuration uses the same complementary groups, so every test item runs once.
 
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
