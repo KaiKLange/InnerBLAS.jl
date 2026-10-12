@@ -159,7 +159,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-20](2026-10-12_tests_1.md) | ger! and gemv! bit tests never run non-default Vectorized parameters at full size ranges | GER default and explicit scalar, odd-unroll and wide-vector parameters cover full size/layout sweeps; GEMV parameters cover every size through three groups. 93,108 checks pass on M1 |
 | [TEST1-21](2026-10-12_tests_1.md) | Tile-level gemm tests cover only part of the tile parameter space | Open |
 | [TEST1-22](2026-10-12_tests_1.md) | Precompile reuse test uses only unit scalars and omits syrk!, herk!, geru! and the realigned dot; geru! is not in the workload | Open |
-| [TEST1-23](2026-10-12_tests_1.md) | The abstract-element-type test covers level 1 and gemv! only | Open |
+| [TEST1-23](2026-10-12_tests_1.md) | The abstract-element-type test covers level 1 and gemv! only | Matrix entries reject abstract/union element types and incompatible output types before mutation, including empty and zero-alpha calls; 562 focused checks pass on M1 |
 | [TEST1-24](2026-10-12_tests_1.md) | rotg tests never reach the upper scaling clamp (components of 2^1022 and above) | Fixed; focused checks passed |
 | [TEST1-25](2026-10-12_tests_1.md) | Aqua runs without the undocumented-names check; gerc!, geru! and rotg have no docstring binding | Fixed; focused checks passed |
 | [TEST1-26](2026-10-12_tests_1.md) | Reproducibility and concurrency items do not assert the floating-point environment, contrary to plan 3.1 | The runner and concurrency helper share an all-thread environment check; 11 focused checks pass with four Julia threads, including rejection before the callback runs |

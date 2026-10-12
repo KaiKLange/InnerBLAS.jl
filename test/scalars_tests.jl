@@ -171,6 +171,27 @@ end
         @test_throws ArgumentError IB.gemv!('N', 0.5, A, z, 0.0, y)
         @test_throws ArgumentError IB.gemv!('N', 0.5, ones(3, 3), x, 0.0, z)
         @test_throws ArgumentError IB.gemv!('T', 0.5, ones(3, 3), z, 0.0, y)
+        D, C = ones(3, 3), zeros(3, 3)
+        A0 = copy(A)
+        for alpha in (0.0, 1.0)
+            for f in (IB.ger!, IB.geru!, IB.gerc!)
+                @test_throws ArgumentError f(alpha, x, z, C)
+                @test_throws ArgumentError f(alpha, z, y, C)
+                @test_throws ArgumentError f(alpha, z, z, A)
+            end
+            @test_throws ArgumentError IB.gemm!('N', 'N', alpha, A, D, 1.0, C)
+            @test_throws ArgumentError IB.gemm!('N', 'N', alpha, D, A, 1.0, C)
+            @test_throws ArgumentError IB.gemm!('N', 'N', alpha, D, D, 1.0, A)
+            for f in (IB.syrk!, IB.herk!)
+                @test_throws ArgumentError f('L', 'N', alpha, A, 1.0, C)
+                @test_throws ArgumentError f('L', 'N', alpha, D, 1.0, A)
+            end
+            @test_throws ArgumentError IB.trsm!('L', 'L', 'N', 'N', alpha, A, C)
+            @test_throws ArgumentError IB.trsm!('R', 'L', 'N', 'N', alpha, D, A)
+        end
+        @test isequal(A, A0) && iszero(C)
+        @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, Matrix{T}(undef, 0, 0),
+                                           zeros(0, 0), 1.0, zeros(0, 0))
         # The check comes first, so empty arrays raise it as well.
         @test_throws ArgumentError IB.dotc(T[], T[])
         @test_throws ArgumentError IB.fill!(T[], 0.5)
@@ -243,6 +264,16 @@ end
         @test_throws ArgumentError IB.gemv!('N', 1.0, ones(4, 4), x, 0.0, y)
         @test_throws ArgumentError IB.gemv!('N', 0.0, ones(4, 4), x, 0.5, y)
         @test_throws ArgumentError IB.gemv!('T', 1, ones(4, 4), z, 0, y)
+        C = reshape(copy(y0), 2, 2)
+        C0 = copy(C)
+        for alpha in (0.0, 1.0)
+            @test_throws ArgumentError IB.gemm!('N', 'N', alpha, ones(2, 2), ones(2, 2), 1.0, C)
+            for f in (IB.syrk!, IB.herk!)
+                @test_throws ArgumentError f('L', 'N', alpha, ones(2, 2), 1.0, C)
+            end
+            @test_throws ArgumentError IB.trsm!('L', 'L', 'N', 'N', alpha, ones(2, 2), C)
+        end
+        @test C == C0
         @test y == y0
     end
     # A narrower integer output for wider integer data.
