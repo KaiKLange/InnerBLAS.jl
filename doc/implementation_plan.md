@@ -610,9 +610,12 @@ nonzero beta, tile remainders and packed block boundaries. Packed results
 use the reference applied to successive reduction blocks.
 
 The rank-k bitwise tests sweep each listed algorithm through three row and
-column tiles and cross two reduction blocks. They also call the default
-`Packed` algorithm directly, so packing coverage does not depend on the
-`BySize` thresholds.
+column tiles and cross two reduction blocks. A deterministic candidate sweep
+also covers every tuning tile and row-block setting, both triangles and all
+valid transpose flags. It compares the entire output with the scalar rank-k
+reference, applied block by block for packed algorithms, including the
+untouched triangle and the real HERK diagonal. The tests call `Packed`
+directly, so packing coverage does not depend on the `BySize` thresholds.
 
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For

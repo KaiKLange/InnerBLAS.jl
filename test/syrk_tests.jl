@@ -258,3 +258,73 @@ end
     @test IB.underflow_weight(IB.syrk!, IB.Reference(), Float64, 0.5, 5, 7) ==
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
 end
+
+@testitem "syrk!, herk!: every tuning candidate tile and row block" setup = [TestUtils, RankKCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+
+    function blocked_rank_k_reference(herm, uplo, trans, alpha, A, beta, C, kc)
+        k = size(A, trans == 'N' ? 2 : 1)
+        k == 0 && return rank_k!(herm, uplo, trans, alpha, A, beta, C, IB.Reference())
+        for first in 1:kc:k
+            last = min(first + kc - 1, k)
+            block = trans == 'N' ? A[:, first:last] : A[first:last, :]
+            rank_k!(herm, uplo, trans, alpha, block, first == 1 ? beta : one(real(beta)),
+                    C, IB.Reference())
+        end
+        return C
+    end
+
+    function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
+        rng = Xoshiro(158)
+        W, R, NR, KU = typeof(alg).parameters[1:4]
+        packed = alg isa IB.Packed
+        KB = packed ? W : typeof(alg).parameters[5]
+        edge = max(W * R, NR)
+        shapes = vcat([(n, 2KB + 1) for n in 0:(3edge + 1)],
+                      [(edge + 1, k) for k in 0:(3max(KU, KB) + 1)])
+        # Cross reduction blocks and the packed row-panel boundary separately.
+        packed && append!(shapes, [(edge + 1, alg.kc + 1),
+                                   (edge + 1, 2alg.kc + 1), (alg.mc + 1, 5)])
+        shapes = unique(shapes)
+        bytes = maximum(IB.syrk_workspace_size(T, n, k, alg) for (n, k) in shapes)
+        ws = fill(0xff, bytes)
+        for herm in (false, true)
+            letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
+            S = herm ? real(T) : T
+            alpha = S <: Complex ? S(0.5 + 0.25im) : S(0.75)
+            for (n, k) in shapes, uplo in ('L', 'U'), trans in letters,
+                beta in (zero(S), S <: Complex ? S(-0.5 + 0.25im) : S(-0.5))
+                A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
+                C0 = iszero(beta) ? nan_filled(T, n, n) : randn(rng, T, n, n)
+                expected = packed ? blocked_rank_k_reference(herm, uplo, trans, alpha,
+                                                               A, beta, copy(C0), alg.kc) :
+                           rank_k!(herm, uplo, trans, alpha, A, beta, copy(C0), IB.Reference())
+                actual = packed ? rank_k!(herm, uplo, trans, alpha, A, beta, copy(C0), ws, alg) :
+                         rank_k!(herm, uplo, trans, alpha, A, beta, copy(C0), alg)
+                # Whole-matrix equality also checks the untouched triangle and
+                # the positive-zero imaginary diagonal required by HERK.
+                @test bits_equal(actual, expected)
+            end
+        end
+    end
+
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        tiles = unique([tile for file in values(IB.GEMM_TILES)
+                        for tile in (T <: Complex ? file.complex : file.real)])
+        algorithms = Any[]
+        for tile in tiles
+            unpacked, packed = Base.invokelatest(IB.profile_algorithms, T, tile)
+            push!(algorithms, unpacked, packed)
+            for file in keys(IB.GEMM_ROW_BLOCK_BYTES)
+                row_bytes = IB.row_block_bytes(T, file)
+                push!(algorithms, first(Base.invokelatest(IB.profile_algorithms, T, tile, row_bytes)))
+            end
+        end
+        for alg in unique(algorithms)
+            @info "Rank-k candidate sweep" type=T algorithm=alg
+            Base.invokelatest(check_algorithm, T, alg)
+        end
+    end
+end
