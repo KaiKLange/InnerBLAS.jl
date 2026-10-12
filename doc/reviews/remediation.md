@@ -18,8 +18,8 @@ Local validation runs the unchanged test bodies in isolated modules with bounds
 checks enabled; focused results are recorded below. The local Julia 1.13.0
 ReTestItems runner stalls during normal inference. Its floating-point environment
 checks also pass through ReTestItems with `--compile=min`; this does not validate
-the full suite. The [full Linux and generic-x86 CI baseline](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38292152198)
-passes at `57c43c1`. Subsequent coverage and diagnostic changes have focused local
+the full suite. The [full Linux and generic-x86 CI baseline](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38300962128)
+passes at `335d060`. Subsequent coverage and diagnostic changes have focused local
 validation; their full-suite CI result remains pending. The theory PDF builds
 successfully. Harness smoke runs pass 88 two-caller InnerBLAS level-1 cases and
 28 OpenBLAS level-2 cases; their records are marked disturbed and support no
@@ -61,7 +61,7 @@ performance claim.
 | [GEMM-1](2026-10-12_gemm.md) | Legal register tiles with 32 or more elements in one tuple allocate in gemm!, syrk! and trsm! | Implemented; relevant local checks passed |
 | [GEMM-2](2026-10-12_gemm.md) | Every gemm!/syrk!/herk!/trsm! call sets up a GC frame in its checked layer; the GC-frame test does not inspect that layer | Fixed; 20 direct checked-layer and 56 public-entry GC-frame checks passed |
 | [GEMM-3](2026-10-12_gemm.md) | Error messages name the wrong function, type or algorithm; the gemm! Raises paragraph is incomplete | Fixed; public caller and constructor names preserved through shared checks; 3,494 diagnostic, workspace, quick-path and allocation checks passed |
-| [GEMM-4](2026-10-12_gemm.md) | Full tiles of the last column group load A under run-time masks (emulated per lane on NEON) | Open |
+| [GEMM-4](2026-10-12_gemm.md) | Full tiles of the last column group load A under run-time masks (emulated per lane on NEON) | Open; [paired M1 tile measurements](../measurements/gemm_full_tile_masks_apple-m1_20261012/README.md) favor unmasked full tiles; whole-product and image-size comparison pending |
 | [GEMM-5](2026-10-12_gemm.md) | First-call compile time of tuned real profiles is mostly Julia inference, led by the both-transposed store | Open |
 | [GEMM-6](2026-10-12_gemm.md) | Element-wise tile stores re-spill the accumulator and bounds-check every lane | Open |
 | [GEMM-7](2026-10-12_gemm.md) | The unpacked A*B tile runs 1.2-1.5x slower than A*transpose(B) for in-cache sizes; cause not isolated | Open |
