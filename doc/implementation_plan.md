@@ -622,6 +622,8 @@ all BLAS types. They sweep the table-selected `Sided` profiles and every
 distinct unpacked and packed tuning candidate against the scalar reference,
 including the separate left-solve tiles and solves spanning three diagonal
 blocks. Candidate selection is deterministic and does not run timings.
+Separate `Tuned()` wrapper checks cover all four BLAS types and valid level-3
+flags, with and without workspace.
 
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For

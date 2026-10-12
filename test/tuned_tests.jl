@@ -91,3 +91,51 @@ end
     @test_throws ArgumentError IB.gemv!('N', 1.0, randn(rng, 8, 8), x, 0.0, zeros(8),
                                         IB.Tuned())
 end
+
+@testitem "Tuned: all BLAS types and level 3 flags" setup = [TestUtils, TrsmCases, PackedCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    function check_type(::Type{T}) where {T}
+        rng = Xoshiro(161)
+        tuned = IB.Tuned()
+        alpha, beta = real(T)(0.75), real(T)(-0.5)
+        m, n, k = 17, 13, IB.PROFILE_KC + 1
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, tuned))
+        for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+            A = randn(rng, T, op_dims(ta, m, k)...)
+            B = randn(rng, T, op_dims(tb, k, n)...)
+            C = randn(rng, T, m, n)
+            expected = IB.gemm!(ta, tb, alpha, A, B, beta, copy(C))
+            @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), tuned), expected)
+            @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), ws, tuned), expected)
+        end
+        wsk = zeros(UInt8, IB.syrk_workspace_size(T, n, k, tuned))
+        for f in (IB.syrk!, IB.herk!)
+            letters = T <: Real ? ('N', 'T', 'C') : f === IB.herk! ? ('N', 'C') : ('N', 'T')
+            for uplo in ('L', 'U'), trans in letters
+                A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
+                C = randn(rng, T, n, n)
+                expected = f(uplo, trans, alpha, A, beta, copy(C))
+                @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), tuned), expected)
+                @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), wsk, tuned), expected)
+            end
+        end
+        # Above kc, a workspace selects the packed solve for either side.
+        for side in ('L', 'R')
+            rows, cols = side == 'L' ? (k, n) : (m, k)
+            wst = zeros(UInt8, IB.trsm_workspace_size(T, side, rows, cols, tuned))
+            for uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+                A, B = trsm_operands(rng, T, side, uplo, diag, rows, cols)
+                expected = IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B))
+                @test bits_equal(IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), tuned),
+                                 expected)
+                @test bits_equal(IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), wst, tuned),
+                                 expected)
+            end
+        end
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        Base.invokelatest(check_type, T)
+    end
+end
