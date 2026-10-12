@@ -142,12 +142,12 @@ are marked disturbed and support no performance claim.
 | [TEST1-3](2026-10-12_tests_1.md) | Workspace tests skip the plan's every-offset, exact-length and guard-byte checks for most kernels | Fixed; 3,837 focused checks passed |
 | [TEST1-4](2026-10-12_tests_1.md) | No test can detect a read outside an operand | Guard-page subprocess checks pass 69,152 vector, matrix and workspace checks on M1; broader algorithm/layout coverage remains open |
 | [TEST1-5](2026-10-12_tests_1.md) | No exceptional-value (Inf/NaN) tests for gemm!, syrk!, herk! and ger!/geru!/gerc! | GEMM, SYRK/HERK and GER alias exceptional-value sweeps pass 163,530 checks, including packed edges, both triangles and beta-zero output handling |
-| [TEST1-6](2026-10-12_tests_1.md) | Shipped profile tiles have no deterministic size and flag sweeps; the Tuned test runs a timing-dependent tile | Open |
+| [TEST1-6](2026-10-12_tests_1.md) | Shipped profile tiles have no deterministic size and flag sweeps; the Tuned test runs a timing-dependent tile | Default and table-selected TRSM profiles pass 50,304 deterministic edge checks across all types and flags; GEMM/rank-k and other measured candidates remain open |
 | [TEST1-7](2026-10-12_tests_1.md) | The GC-frame test misses the level 3 checked functions (which set up a frame on every call), syrk!/herk!/geru! and all workspace methods | Checked-layer and workspace GC-frame regressions added; all 76 frame checks passed |
 | [TEST1-8](2026-10-12_tests_1.md) | gemv! layout test never runs the unit-stride fast path on views or offset vectors; column form and Streaming run only on dense arrays | Unit-stride padded views, offset vectors and reversed columns pass 111,712 checks across all BLAS types and transpose flags; workspace writes verify column-form selection |
 | [TEST1-9](2026-10-12_tests_1.md) | gemv! and ger! layout tests use one shape (7 x 5), below one vector of most types | Open |
 | [TEST1-10](2026-10-12_tests_1.md) | trsv!/trmv! layout tests miss 'T', unit diagonal, Float32, ComplexF64 and full complex vectors; no zero-diagonal test | Open |
-| [TEST1-11](2026-10-12_tests_1.md) | trsm! bit test never runs the default right tile on a full row block, nor 3·NR on the left | Open |
+| [TEST1-11](2026-10-12_tests_1.md) | trsm! bit test never runs the default right tile on a full row block, nor 3·NR on the left | Default row and column dimensions sweep through three tiles; default/profile edge checks and 3,600 zero, subnormal and extreme-diagonal checks pass |
 | [TEST1-12](2026-10-12_tests_1.md) | syrk!/herk! bits sweep stops below 3x the unroll width of a listed tile and never runs the default Float64 packed 'N' driver | Open |
 | [TEST1-13](2026-10-12_tests_1.md) | The realigned dot path is tested only with each type's default W and U | Open |
 | [TEST1-14](2026-10-12_tests_1.md) | Matrix layout variants omit negative and zero column strides, which take the UnitStride pointer paths | Open |
