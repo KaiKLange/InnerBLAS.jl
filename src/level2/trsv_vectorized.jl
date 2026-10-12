@@ -108,7 +108,6 @@ end
 @inline function trsv_columns_group!(::Val{W}, ::Val{C}, forward::Bool, unit::Bool,
                                      a::ColumnAddress{T}, x, n::Int, s::Int) where {W,C,T}
     cols = ntuple(@inline(q -> forward ? s + q - 1 : n - s - q + 2), Val(C))
-    R = real(T)
     solved = ntuple(Val(C)) do q
         @inline
         c = cols[q]

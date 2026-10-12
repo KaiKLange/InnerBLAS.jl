@@ -110,10 +110,10 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in triangular_algorithms(T),
         uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')
 
-        # Every order up to three blocks of the default and over the groups of
-        # columns, and orders of a matrix of 1 MiB.
+        # Small groups and tails, then long columns in matrices near 1 MiB.
+        # Triangular kernels do not use a size-dependent algorithm switch.
         W = IB.default_width(T)
-        large = IB.GEMV_COLUMNS_BYTES ÷ sizeof(T)
+        large = 2^20 ÷ sizeof(T)
         for n in [0:(3 * 4 * W + 1); isqrt(large) + 1; isqrt(large) + 6]
             alg isa IB.Vectorized{4,2} && n > 3 * 4 * W + 1 && continue
             A, x = triangular_operands(rng, T, uplo, diag, n)
