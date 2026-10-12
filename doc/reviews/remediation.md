@@ -144,7 +144,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-5](2026-10-12_tests_1.md) | No exceptional-value (Inf/NaN) tests for gemm!, syrk!, herk! and ger!/geru!/gerc! | GEMM, SYRK/HERK and GER alias exceptional-value sweeps pass 163,530 checks, including packed edges, both triangles and beta-zero output handling |
 | [TEST1-6](2026-10-12_tests_1.md) | Shipped profile tiles have no deterministic size and flag sweeps; the Tuned test runs a timing-dependent tile | Open |
 | [TEST1-7](2026-10-12_tests_1.md) | The GC-frame test misses the level 3 checked functions (which set up a frame on every call), syrk!/herk!/geru! and all workspace methods | Checked-layer and workspace GC-frame regressions added; all 76 frame checks passed |
-| [TEST1-8](2026-10-12_tests_1.md) | gemv! layout test never runs the unit-stride fast path on views or offset vectors; column form and Streaming run only on dense arrays | Open |
+| [TEST1-8](2026-10-12_tests_1.md) | gemv! layout test never runs the unit-stride fast path on views or offset vectors; column form and Streaming run only on dense arrays | Unit-stride padded views, offset vectors and reversed columns pass 111,712 checks across all BLAS types and transpose flags; workspace writes verify column-form selection |
 | [TEST1-9](2026-10-12_tests_1.md) | gemv! and ger! layout tests use one shape (7 x 5), below one vector of most types | Open |
 | [TEST1-10](2026-10-12_tests_1.md) | trsv!/trmv! layout tests miss 'T', unit diagonal, Float32, ComplexF64 and full complex vectors; no zero-diagonal test | Open |
 | [TEST1-11](2026-10-12_tests_1.md) | trsm! bit test never runs the default right tile on a full row block, nor 3·NR on the left | Open |
