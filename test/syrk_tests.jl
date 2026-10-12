@@ -34,38 +34,52 @@ end
     using Random
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(140)
-    # Every n up to three tiles of the default and of the small tile, and k
-    # over several blocks of kc = 256 steps.
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
-        alg in rank_k_algorithms(T)
-
-        letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
-        W = T <: Complex ? 32 ÷ sizeof(real(T)) : 64 ÷ sizeof(T)
-        shapes = [[(n, 5) for n in 0:(3 * max(W, 8) + 1)]; [(9, k) for k in 0:4];
-                  [(37, 300), (70, 513)]]
-        for (n, k) in shapes, uplo in ('U', 'L'), trans in letters
-            α, β = rand(rng, rank_k_scalars(T, herm))
-            A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
-            C0 = randn(rng, T, n, n)
-            iszero(β) && (C0 .= T(NaN))
-            # The workspace holds garbage where the packed micro-panels end.
-            ws = fill(0xff, IB.syrk_workspace_size(T, n, k, alg))
-            C = rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, alg)
-            G = IB.gemm!(trans, second_char(herm, trans), α, A, A, β, copy(C0),
-                         zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, alg)), alg)
-            # Without a workspace, the same bits.
-            alg isa IB.Packed ||
-                @test bits_equal(rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg), C)
-            inside(i, j) = uplo == 'U' ? i <= j : i >= j
-            diagonal(i, j) = herm && T <: Complex && i == j
-            @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n, i in 1:n
-                      if inside(i, j) && !diagonal(i, j))
-            # The real diagonal of herk!: the real part of gemm!'s, imaginary +0.
-            @test all(bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
-                      for i in 1:n if diagonal(i, i))
-            # The other triangle is neither read nor written.
-            @test all(bits_equal(C[i, j], C0[i, j]) for j in 1:n, i in 1:n if !inside(i, j))
+    function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
+        rng = Xoshiro(140)
+        tile = alg isa IB.BySize ? alg.unpacked : alg
+        W, R, NR = tile isa IB.Reference ? (1, 1, 1) : typeof(tile).parameters[1:3]
+        packed = alg isa IB.BySize ? alg.packed : alg isa IB.Packed ? alg : nothing
+        kc = packed === nothing ? 256 : packed.kc
+        # Sweep through three full row and column tiles, and through two
+        # complete reduction blocks plus a remainder.
+        shapes = unique(vcat([(n, 5) for n in 0:(3 * max(W * R, NR, 8) + 1)],
+                             [(9, k) for k in 0:4],
+                             [(37, 300), (70, 513), (37, kc + 1), (70, 2kc + 1)]))
+        for herm in (false, true)
+            letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
+            for (n, k) in shapes, uplo in ('U', 'L'), trans in letters
+                α, β = rand(rng, rank_k_scalars(T, herm))
+                A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
+                C0 = randn(rng, T, n, n)
+                iszero(β) && (C0 .= T(NaN))
+                # The workspace holds garbage where the packed micro-panels end.
+                ws = fill(0xff, IB.syrk_workspace_size(T, n, k, alg))
+                C = rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, alg)
+                G = IB.gemm!(trans, second_char(herm, trans), α, A, A, β, copy(C0),
+                             zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, alg)), alg)
+                # Without a workspace, the same bits.
+                alg isa IB.Packed ||
+                    @test bits_equal(rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg), C)
+                inside(i, j) = uplo == 'U' ? i <= j : i >= j
+                diagonal(i, j) = herm && T <: Complex && i == j
+                @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n, i in 1:n
+                          if inside(i, j) && !diagonal(i, j))
+                # The real diagonal of herk!: the real part of gemm!'s, imaginary +0.
+                @test all(bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
+                          for i in 1:n if diagonal(i, i))
+                # The other triangle is neither read nor written.
+                @test all(bits_equal(C[i, j], C0[i, j]) for j in 1:n, i in 1:n if !inside(i, j))
+            end
+        end
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        algorithms = Any[rank_k_algorithms(T)...]
+        # Packed directly selects the default packing driver at every size,
+        # including Float64 NoTrans below the BySize threshold.
+        default = IB.default_algorithm(IB.syrk!, zeros(T, 0, 0), zeros(T, 0, 0))
+        push!(algorithms, default.packed)
+        for alg in unique(algorithms)
+            Base.invokelatest(check_algorithm, T, alg)
         end
     end
 end

@@ -603,6 +603,11 @@ matrix operands, and GEMV, GEMM, rank-k and TRSM workspaces. It does not detect
 reads of interleaved elements inside a strided operand's parent storage;
 broader algorithm and matrix-layout coverage remains planned.
 
+The rank-k bitwise tests sweep each listed algorithm through three row and
+column tiles and cross two reduction blocks. They also call the default
+`Packed` algorithm directly, so packing coverage does not depend on the
+`BySize` thresholds.
+
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. For
 development, the PrecompileTools preference `precompile_workload = false`
