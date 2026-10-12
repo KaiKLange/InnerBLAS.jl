@@ -9,3 +9,14 @@
         @test_skip "guard pages require Linux or macOS"
     end
 end
+
+@testitem "guard pages: quick paths do not write output" begin
+    if Sys.islinux() || Sys.isapple()
+        script = joinpath(@__DIR__, "support", "no_write_checks.jl")
+        project = dirname(Base.active_project())
+        cmd = `$(Base.julia_cmd()) --startup-file=no --check-bounds=yes --project=$project $script`
+        @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
+    else
+        @test_skip "guard pages require Linux or macOS"
+    end
+end

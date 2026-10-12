@@ -605,6 +605,8 @@ broader algorithm and matrix-layout coverage remains planned. The separate
 realigned-dot subprocess covers default and non-default widths and accumulator
 counts, all lane offsets, threshold and tail lengths, and protected storage
 boundaries. Aligned copies use the same explicit algorithm as the operands.
+Read-only mappings verify no-write quick paths for scaling, axpby!, GEMV and
+GEMM: even a store of the existing value fails in the subprocess.
 
 `test/profile_edges_tests.jl` checks GEMM against the scalar reference for
 every distinct tuning tile, whole-vector row loads and every table-selected
