@@ -109,7 +109,7 @@ performance claim.
 | [L2-16](2026-10-12_level2.md) | The masked 'N' rest pass compiles to a branch and a lane load per lane on AArch64 (unmeasured on NEON) | Open |
 | [L2-17](2026-10-12_level2.md) | The complex gemv default U = 2 exceeds the 384-byte budget, which CLAUDE.md states without exceptions | Open |
 | [L2-18](2026-10-12_level2.md) | "Both forms compute the same result with the same operations" does not hold for a wrapper passed to the character form | Prose corrected; documentation checks passed |
-| [L2-19](2026-10-12_level2.md) | trmv! accumulates from +0.0, so exact -0.0 results become +0.0 (BLAS keeps -0.0) | Open |
+| [L2-19](2026-10-12_level2.md) | trmv! accumulates from +0.0, so exact -0.0 results become +0.0 (BLAS keeps -0.0) | Accepted contract; docstring and plan state the zero-sign difference; 48 checks pin the existing real arithmetic |
 | [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Open |
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |

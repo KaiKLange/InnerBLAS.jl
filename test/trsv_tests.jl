@@ -278,3 +278,14 @@ end
     @test IB.underflow_weight(IB.trmv!, IB.Reference(), Float64, 7) == 7
     @test_throws ArgumentError IB.rounding_depth(IB.trmv!, IB.Reference(), Float64, -1)
 end
+
+@testitem "trmv!: positive-zero accumulation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for T in (Float32, Float64), uplo in ('L', 'U'), trans in ('N', 'T', 'C'),
+        diag in ('N', 'U'), alg in (IB.Reference(), IB.Vectorized{2,3}())
+        A = ones(T, 1, 1)
+        x = T[-0.0]
+        @test bits_equal(IB.trmv!(uplo, trans, diag, A, x, alg), T[0.0])
+    end
+end

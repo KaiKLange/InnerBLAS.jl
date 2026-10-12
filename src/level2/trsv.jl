@@ -67,12 +67,14 @@ The kernel computes in `T`, the promotion of the element types of `A` and
 `x`. Each element `i` of the result is the sum of `op(A)[i, p]*x[p]` over the
 columns `p` of row `i` of the triangle of `op(A)` from the diagonal outward,
 `p = i, i + 1, ...` for an upper and `p = i, i - 1, ...` for a lower
-triangular `op(A)`, the order of the reference BLAS, accumulated from zero
+triangular `op(A)`, accumulated from positive zero
 with explicit `fma` on real components as in the reference `gemv!`, the term
 of a unit diagonal being `1*x[i]`; it is stored as it is. Every element reads
 the elements of `x` as they were. These are the operations of
 [`Reference`](@ref), and of `Vectorized` for `op(A) = A`, except for the sign
-and payload of NaN results.
+and payload of NaN results. Accumulating from positive zero can turn an exact
+negative-zero product into positive zero, including a one-element product with
+a unit diagonal. The sign of zero need not match an external BLAS.
 
 `alg` defaults to [`default_algorithm(trmv!, A, x)`](@ref default_algorithm),
 that of `trsv!`. For `op(A) = A`, `Vectorized{W,U}` takes groups of `U`

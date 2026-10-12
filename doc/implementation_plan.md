@@ -757,7 +757,9 @@ TRMV preserves input values while overwriting its vector. Its untransposed SIMD
 path matches the reference; its transposed path reduces the off-diagonal inner
 product in lanes and adds the diagonal term. The transposed vectorized path
 uses that lane grouping for every layout, while an explicit Reference call
-uses serial accumulation.
+uses serial accumulation. TRMV starts accumulations from positive zero, so an
+exact negative-zero product can become positive zero; its zero sign need not
+match an external BLAS.
 
 Triangular kernels read only the specified triangle and do not read a unit
 diagonal. TRSV requires floating-point components and does not test singularity:
