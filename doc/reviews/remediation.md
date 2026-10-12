@@ -104,7 +104,7 @@ performance claim.
 | [L2-11](2026-10-12_level2.md) | Public geru!, gerc! (and rotg) have no docstring binding | Fixed; focused checks passed |
 | [L2-12](2026-10-12_level2.md) | InnerBLAS.ger! on complex data is geru, unlike LinearAlgebra.BLAS.ger! (gerc); the docstring does not warn | Prose corrected; documentation checks passed |
 | [L2-13](2026-10-12_level2.md) | The workspace kernels' docstrings list forbidden aliases but omit the workspace | Workspace exclusivity and alias constraints documented in the common contract and matrix docstrings |
-| [L2-14](2026-10-12_level2.md) | The Streaming gemv_kernel! method repeats the Vectorized body by hand | Open |
+| [L2-14](2026-10-12_level2.md) | The Streaming gemv_kernel! method repeats the Vectorized body by hand | Fixed; one source template generates separate methods with their own thresholds; all 48 inspected lowered bodies are unchanged and 133,588 bitwise, layout, workspace, allocation, concurrency and precompile checks pass |
 | [L2-15](2026-10-12_level2.md) | Unused local in trsv_columns_group!, and trsv test orders coupled to a gemv threshold | Fixed; unused local removed and long-column sizes specified independently; 59,254 bitwise, allocation and depth checks passed |
 | [L2-16](2026-10-12_level2.md) | The masked 'N' rest pass compiles to a branch and a lane load per lane on AArch64 (unmeasured on NEON) | Open |
 | [L2-17](2026-10-12_level2.md) | The complex gemv default U = 2 exceeds the 384-byte budget, which CLAUDE.md states without exceptions | Open |

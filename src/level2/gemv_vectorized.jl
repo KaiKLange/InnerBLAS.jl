@@ -83,72 +83,44 @@ default_gemv(::Type{T}) where {T} =
 # its fields after each store. Not inlined: the addresses are preserved
 # here, and inlined into the entry point the preservation would give every
 # call a GC frame.
-@noinline function gemv_kernel!(::Vectorized{W,U}, lay::Layout, flag::OpFlag, α::Number,
-                                A::AbstractMatrix{T}, x::AbstractVector, β::Number,
-                                y::AbstractVector, m::Int, n::Int,
-                                ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
-    check_vectorized(:gemv!, A, x, y)
-    check_vectorized_length(:gemv!, m)
-    check_vectorized_length(:gemv!, n)
-    GC.@preserve A x y ws begin
-        a = matrix_address(lay, A)
-        if flag isa NoTrans
-            columns = lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
-                      m * n * sizeof(T) >= GEMV_COLUMNS_BYTES
-            if columns && iszero(β)
-                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
-                                m, n)
-            elseif columns && ws !== nothing
-                acc = workspace_address(T, ws)
-                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
-                                address(lay, y))
+# Both methods share a source template, with the column-form condition
+# inserted into each body. Separate methods keep the portable thresholds
+# constant and the Streaming threshold in its algorithm argument.
+for (signature, columns_condition) in (
+    (:(::Vectorized{W,U}), :(lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
+                            m * n * sizeof(T) >= GEMV_COLUMNS_BYTES)),
+    (:(alg::Streaming{W,U}), :(lay isa UnitStride && m * n * sizeof(T) >= alg.min_bytes)),
+)
+    @eval @noinline function gemv_kernel!($signature, lay::Layout, flag::OpFlag, α::Number,
+                                    A::AbstractMatrix{T}, x::AbstractVector, β::Number,
+                                    y::AbstractVector, m::Int, n::Int,
+                                    ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
+        check_vectorized(:gemv!, A, x, y)
+        check_vectorized_length(:gemv!, m)
+        check_vectorized_length(:gemv!, n)
+        GC.@preserve A x y ws begin
+            a = matrix_address(lay, A)
+            if flag isa NoTrans
+                columns = $columns_condition
+                if columns && iszero(β)
+                    gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
+                                    m, n)
+                elseif columns && ws !== nothing
+                    acc = workspace_address(T, ws)
+                    gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
+                                    address(lay, y))
+                else
+                    gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
+                            n)
+                end
             else
-                gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
-                        n)
+                # The stored matrix has n rows, the length of x, and m columns.
+                gemv_t!(Val(W), Val(U), lay, flag, α, a, address(lay, x), β, address(lay, y),
+                        n, m)
             end
-        else
-            # The stored matrix has n rows, the length of x, and m columns.
-            gemv_t!(Val(W), Val(U), lay, flag, α, a, address(lay, x), β, address(lay, y),
-                    n, m)
         end
+        return nothing
     end
-    return nothing
-end
-
-# `Streaming{W,U}(min_bytes)` runs the kernel of `Vectorized{W,U}` and takes
-# the column form from `min_bytes` of matrix, whatever the number of
-# columns. The bits are the same. The body repeats the method above: a
-# shared helper, or the thresholds as arguments, changed the code of the
-# method above and cost 1 to 2 ns per short call.
-@noinline function gemv_kernel!(alg::Streaming{W,U}, lay::Layout, flag::OpFlag, α::Number,
-                                A::AbstractMatrix{T}, x::AbstractVector, β::Number,
-                                y::AbstractVector, m::Int, n::Int,
-                                ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
-    check_vectorized(:gemv!, A, x, y)
-    check_vectorized_length(:gemv!, m)
-    check_vectorized_length(:gemv!, n)
-    GC.@preserve A x y ws begin
-        a = matrix_address(lay, A)
-        if flag isa NoTrans
-            columns = lay isa UnitStride && m * n * sizeof(T) >= alg.min_bytes
-            if columns && iszero(β)
-                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
-                                m, n)
-            elseif columns && ws !== nothing
-                acc = workspace_address(T, ws)
-                gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
-                                address(lay, y))
-            else
-                gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
-                        n)
-            end
-        else
-            # The stored matrix has n rows, the length of x, and m columns.
-            gemv_t!(Val(W), Val(U), lay, flag, α, a, address(lay, x), β, address(lay, y),
-                    n, m)
-        end
-    end
-    return nothing
 end
 
 function rounding_depth(f::typeof(gemv!), ::Vectorized{W,U}, ::Type{T}, m::Integer,
