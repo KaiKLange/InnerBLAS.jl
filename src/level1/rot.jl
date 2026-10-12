@@ -89,7 +89,8 @@ those of the reference BLAS:
 - `b == 0`: `c = 1`, `s = 0` and `r = a`, also for a NaN `a`.
 - For real data with `a == 0` and `b != 0`: `c = 0`, `s = 1` and `r = b`.
   Otherwise `r` has the sign of the input of larger magnitude, of `b` on a
-  tie, and `c = a/r`, `s = b/r`.
+  tie. For finite normal `r`, `c = a/r` and `s = b/r`; for a subnormal or
+  overflowing `r`, the ratios use scaled inputs and a finite scaled norm.
 - For complex data with `a == 0` and `b != 0`: `c = 0`, `r = |b|` and
   `s = conj(b)/|b|`. Otherwise `c >= 0`, and `r` has the phase of `a` and the
   modulus `sqrt(|a|² + |b|²)`; `c` is zero for a nonzero `a` only when
@@ -102,8 +103,6 @@ NaN in at least one result. Unlike `drotg`,
 `s`. Raises an `ArgumentError` for an algorithm other than
 [`Reference`](@ref).
 """
-# Inlined, with its kernel, into the caller: one rotg takes about 20 ns, and
-# a call and the return of the tuple add a quarter to that.
 @inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
     alg isa Reference ||
         throw(ArgumentError("rotg: only the Reference algorithm is supported"))

@@ -183,9 +183,9 @@ compiler choose a fused or an unfused evaluation. For \code{Float16}, Julia's
 \code{fma} computes in \code{Float32} and rounds the result again, so it can
 differ from the single rounding of \eqref{eq:fma}; the kernels compute a
 \code{Float16} multiply-add in \code{Float64} and round it once. On a processor
-without an FMA instruction, Julia emulates \code{fma} for \code{Float32} and
-\code{Float64} in software; the emulation rounds a subnormal result incorrectly
-(\cref{ch:reproducibility}). The choice changes the result in the last bits. A kernel whose
+without an FMA instruction, the kernels use LLVM fused operations and their
+correctly rounded library fallback for both scalar and vector arithmetic
+(\cref{ch:reproducibility}). A kernel whose
 results must be reproducible states which evaluation it uses and uses
 \code{fma} where it relies on fusion (\cref{ch:reproducibility}).
 

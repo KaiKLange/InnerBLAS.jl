@@ -419,10 +419,9 @@ Lane arithmetic and explicit reduction trees retain their order, so default
 parameters do not depend on instruction-set detection or the machine that
 compiled a package image. Results agree under the same floating-point
 environment, except for the sign and payload of arithmetic NaNs, on machines
-with a hardware fused multiply-add (x86-64 from Haswell, AArch64). On an x86
-target without one, Julia's scalar `fma` is emulated and rounds subnormal
-results differently from the vector lanes, so bits can differ between the
-paths of one kernel and from other machines. On 128-bit NEON a 64-byte vector
+with or without a hardware fused multiply-add. Scalar and vector floating-point
+operations both use LLVM fused instructions, with a correctly rounded library
+fallback when hardware FMA is unavailable. On 128-bit NEON a 64-byte vector
 occupies four registers.
 """
 const DEFAULT_VECTOR_BYTES = 64

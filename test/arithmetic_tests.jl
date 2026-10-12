@@ -1,0 +1,84 @@
+@testitem "arithmetic: promoted Float16 and fused subnormals" begin
+    const IB = InnerBLAS
+    a = Float16(244)
+    b = Int8(126)
+    c = reinterpret(Float16, 0x9138)
+    expected = Float16(fma(Float64(a), Float64(b), Float64(c)))
+    @test expected == Float16(30736)
+    @test IB.fma(a, b, c) === expected
+    for update! in (IB.axpy!, (a, x, y) -> IB.axpby!(a, x, one(a), y))
+        y = [c]
+        update!(a, [b], y)
+        @test only(y) === expected
+        y = [complex(c, c)]
+        update!(a, [complex(b, b)], y)
+        @test only(y) === complex(expected, expected)
+    end
+    a64 = -1.9755843364301585e-162
+    b64 = 1.2822690965404757e-162
+    @test IB.fma(a64, b64, -0.0) === -nextfloat(0.0)
+    @test IB.fma(big"2", big"3", big"4") == 10
+end
+
+@testitem "arithmetic: Boolean outputs reject before writes" begin
+    const IB = InnerBLAS
+    for T in (Bool, Complex{Bool})
+        x = T[true, true]
+        y = T[false, true]
+        for call in (
+            y -> IB.axpy!(true, x, y),
+            y -> IB.axpby!(true, x, true, y),
+            y -> IB.gemv!('N', true, T[1 0; 1 1], x, true, y),
+            y -> IB.trmv!('L', 'N', 'N', T[1 0; 1 1], y),
+        )
+            out = copy(y)
+            @test_throws ArgumentError call(out)
+            @test out == y
+        end
+        for call in (
+            A -> IB.ger!(true, x, x, A),
+            A -> IB.gemm!(true, T[1 0; 1 1], T[1 0; 1 1], true, A),
+        )
+            A = T[0 1; 1 0]
+            before = copy(A)
+            @test_throws ArgumentError call(A)
+            @test A == before
+        end
+    end
+end
+
+@testitem "rotg: finite inputs with overflowing norm" begin
+    for T in (Float16, Float32, Float64)
+        for a in (floatmax(T), -floatmax(T)), b in (floatmax(T), -floatmax(T))
+            c, s, r = InnerBLAS.rotg(a, b)
+            @test isinf(r)
+            @test isfinite(c) && isfinite(s)
+            @test abs(Float64(c)^2 + Float64(s)^2 - 1) <= 4eps(T)
+            @test abs(Float64(c) * sign(b) - Float64(s) * sign(a)) <= 4eps(T)
+        end
+    end
+end
+
+@testitem "rotg: Float16 scaled rotations" begin
+    using Random
+    rng = Xoshiro(917)
+    eta = nextfloat(Float16(0))
+    pairs = [(ComplexF16(0, eta), ComplexF16(127eta, 255eta))]
+    for exponent in -24:15, j in 1:12
+        scale = ldexp(1.0, exponent)
+        a = ComplexF16(scale * randn(rng), scale * randn(rng))
+        b = ComplexF16(scale * randn(rng), scale * randn(rng))
+        isfinite(a) && isfinite(b) && push!(pairs, (a, b))
+    end
+    for (a, b) in pairs
+        c, s, r = InnerBLAS.rotg(a, b)
+        ah, bh, sh = ComplexF64(a), ComplexF64(b), ComplexF64(s)
+        ch = Float64(c)
+        @test abs(ch^2 + abs2(sh) - 1) <= 8eps(Float16)
+        @test abs(ch * bh - conj(sh) * ah) <= 8eps(Float16) * hypot(abs(ah), abs(bh))
+        if isfinite(r)
+            @test abs(ch * ah + sh * bh - ComplexF64(r)) <=
+                8eps(Float16) * hypot(abs(ah), abs(bh)) + Float64(eta)
+        end
+    end
+end

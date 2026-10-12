@@ -17,7 +17,7 @@
 # `rotg` evaluation: the algorithm of Anderson (2017) in the form of the
 # reference BLAS `drotg` and `zrotg`, with `safmin` the smallest normal number
 # (the Fortran `radix**max(minexponent - 1, 1 - maxexponent)`), `safmax =
-# 1/safmin` and `rtmin = sqrt(safmin)`, all powers of two. Where the Fortran
+# 1/safmin` (the LAPACK `la_constants` value) and `rtmin = sqrt(safmin)`, all powers of two. Where the Fortran
 # source leaves the evaluation to the compiler, it is fixed here: a sum of
 # squares `p² + q²` is `fma(p, p, q*q)`, `p*q + r` is `fma(p, q, r)`, a complex
 # number divided or multiplied by a real one is scaled component by component,
@@ -66,27 +66,30 @@ function rotg_constants(::Type{R}) where {R<:AbstractFloat}
     return (safmin, inv(safmin), sqrt(safmin))
 end
 
+# Float16 needs a scale below safmin for tiny inputs: otherwise even the
+# scaled sum of squares can be subnormal. Its largest finite scale is also
+# safe because division, rather than a reciprocal, applies the scale.
+@inline rotg_scale(m::R, lo::R, hi::R) where {R} = clamp(m, lo, hi)
+@inline rotg_scale(m::Float16, lo::Float16, hi::Float16) = m
+
 @inline function rotg_kernel(::Reference, a::R, b::R) where {R<:AbstractFloat}
     safmin, safmax, _ = rotg_constants(R)
     anorm = abs(a)
     bnorm = abs(b)
     iszero(bnorm) && return (one(R), zero(R), a)
     iszero(anorm) && return (zero(R), one(R), b)
-    # scl = min(safmax, max(safmin, anorm, bnorm)) and the sign of r from the
-    # input of larger magnitude, written so that the common case, a larger
-    # magnitude in [safmin, safmax], takes one comparison and one select; a
-    # NaN input gives NaN results either way.
+    # The sign of r follows the input of larger magnitude, with b on a tie.
     big = anorm > bnorm
     m = ifelse(big, anorm, bnorm)
-    scl = (m >= safmin) & (m <= safmax) ? m : min(safmax, max(safmin, anorm, bnorm))
+    scl = rotg_scale(m, safmin, safmax)
     p = a / scl
     q = b / scl
     rs = copysign(sqrt(fma(p, p, q * q)), ifelse(big, a, b))
     r = scl * rs
     # With scl = safmin both inputs were below safmin and are scaled up
-    # exactly, and r can be subnormal, rounded far more than rs: c and s come
-    # from the scaled values. For a normal r both forms give the same bits.
-    scl == safmin && return (p / rs, q / rs, r)
+    # exactly, and r can be subnormal, rounded far more than rs. Float16
+    # and an overflowing norm also use ratios of the scaled values.
+    (R === Float16 || scl == safmin || (isinf(r) && isfinite(rs))) && return (p / rs, q / rs, r)
     return (a / r, b / r, r)
 end
 
@@ -105,7 +108,7 @@ function rotg_kernel(::Reference, f::Complex{R}, g::Complex{R}) where {R<:Abstra
             d = sqrt(abssq(g))
             return (zero(R), cdiv(conj(g), d), complex(d))
         end
-        u = min(safmax, max(safmin, g1))
+        u = rotg_scale(g1, safmin, safmax)
         gs = cdiv(g, u)
         d = sqrt(abssq(gs))
         return (zero(R), cdiv(conj(gs), d), complex(d * u))
@@ -119,11 +122,11 @@ function rotg_kernel(::Reference, f::Complex{R}, g::Complex{R}) where {R<:Abstra
     end
     # Scale f and g by u, or f separately by v when f/u would lose accuracy;
     # then w = v/u relates the two scalings.
-    u = min(safmax, max(safmin, f1, g1))
+    u = rotg_scale(max(f1, g1), safmin, safmax)
     gs = cdiv(g, u)
     g2 = abssq(gs)
     if f1 / u < rtmin
-        v = min(safmax, max(safmin, f1))
+        v = rotg_scale(f1, safmin, safmax)
         w = v / u
         fs = cdiv(f, v)
         f2 = abssq(fs)

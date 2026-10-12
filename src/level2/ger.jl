@@ -39,6 +39,9 @@ function gerc!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatr
     return A
 end
 
+@doc (@doc ger!) geru!
+@doc (@doc ger!) gerc!
+
 # Check the arguments and run the selected kernel; the public entry point
 # returns `A`.
 function ger_checked!(conj_y::Val, α::Number, x::AbstractVector, y::AbstractVector,

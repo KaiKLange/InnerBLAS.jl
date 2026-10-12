@@ -170,14 +170,13 @@ implemented by splitting vectors into smaller operations. This preserves the
 result only if each lane operation and the reduction order remain unchanged.
 Cross-machine checks compare NaN classification, not sign or payload bits.
 
-The kernels also assume a hardware fused multiply-add, as on x86-64 processors
-from Haswell (AVX2) on and on AArch64. On an x86 target without one, such as
-code compiled with \code{-C x86-64}, Julia's scalar \code{fma} is emulated in
-software and rounds a subnormal result incorrectly, while the vector lanes call
-the C library's \code{fma}. The scalar tail and the vector lanes of one call,
-and the layouts of one kernel, can then give different bits, and the results
-differ from those of a machine with the instruction. Results stay within the
-error bounds, which allow the underflow of each operation.
+Scalar and vector Float32 and Float64 multiply-adds both use LLVM fused
+operations. On a target without hardware FMA, the compiler lowers these to a
+correctly rounded library operation. Thus the scalar tails and vector lanes
+use the same rounding rule even when the machine lacks an FMA instruction.
+Float16 operations use a Float64 fused intermediate and round to Float16;
+the product is exact in Float64, and any inexact addition has a smaller term
+too small to move the sum across a Float16 rounding boundary.
 
 \section*{Exercises}
 \addcontentsline{toc}{section}{Exercises}

@@ -8,8 +8,10 @@
 """
     fma(a, b, c)
 
-`a*b + c` rounded once: the `fma` that every kernel calls. It is `Base.fma`,
-except for `Float16`. Julia computes a `Float16` fma as a `Float32` multiply-add
+`a*b + c` rounded once after promoting scalar operands to one type.
+Float32 and Float64 use the LLVM fused operation on every target, including
+its correctly rounded library fallback on targets without hardware FMA.
+Other types use `Base.fma`, except for `Float16`. Julia computes a `Float16` fma as a `Float32` multiply-add
 rounded again to `Float16`, which can differ from the correctly rounded result
 and gives `Inf` for some results below the overflow threshold. This method
 computes in `Float64` and rounds once more to `Float16`. The result is
@@ -18,8 +20,12 @@ the smaller term is too small to move the sum across a `Float16` rounding
 boundary.
 """
 @inline fma(a, b, c) = Base.fma(a, b, c)
+@inline fma(a::Number, b::Number, c::Number) = fma(promote(a, b, c)...)
+@inline fma(a::T, b::T, c::T) where {T<:Number} = Base.fma(a, b, c)
+@inline fma(a::T, b::T, c::T) where {T<:Union{Float32,Float64}} =
+    Core.Intrinsics.fma_float(a, b, c)
 @inline fma(a::Float16, b::Float16, c::Float16) =
-    Float16(Base.fma(Float64(a), Float64(b), Float64(c)))
+    Float16(fma(Float64(a), Float64(b), Float64(c)))
 
 """
     fma_dot(s, a, b)

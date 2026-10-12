@@ -159,7 +159,8 @@ Raise an `ArgumentError` unless the output `y` of an arithmetic kernel can
 hold its results, values of the compute type `T`: `check_output_type`, and
 the element type `S` of `y` must contain `T` (`promote_type(T, S) == S`)
 unless both have floating-point components, between which a store only
-rounds. An integer, `Bool` or `Rational` output for floating-point data, or
+rounds. Boolean compute types are rejected because sums and differences of
+Boolean values produce integers. An integer, `Bool` or `Rational` output for floating-point data, or
 an `Int8` output for `Int` data, would otherwise raise an `InexactError`
 after some elements have been written.
 """
@@ -167,6 +168,7 @@ function check_result_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
                            name::Symbol=:y) where {T}
     check_output_type(kernel, T, y, name)
     S = eltype(y)
+    real(T) === Bool && throw_result_type(kernel, T <: Complex ? Complex{Int} : Int, S, name)
     (promote_type(T, S) === S || (real(T) <: AbstractFloat && real(S) <: AbstractFloat)) ||
         throw_result_type(kernel, T, S, name)
     return nothing
