@@ -109,6 +109,7 @@ function sweep_sizes(kernel::String, ::Type{T}, quick::Bool) where {T}
 end
 
 function run_sweep(opts)
+    measurement_source_state()
     check_measurement_settings()
     kernels = opts["kernels"]
     eltypes = [SWEEP_ELTYPES[e] for e in opts["eltypes"]]

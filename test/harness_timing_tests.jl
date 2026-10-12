@@ -60,9 +60,19 @@ end
 end
 
 @testitem "harness: command entry points load without running" begin
-    for name in ("calibrate.jl", "compare.jl")
+    for name in ("calibrate.jl", "compare.jl", "sweep_defaults.jl")
         host = Core.eval(@__MODULE__, :(module $(gensym(:HarnessCommand)) end))
         Base.include(host, joinpath(@__DIR__, "..", "bench", name))
         @test isdefined(host, :main)
+        if isdefined(host, :HARNESS_SOURCE_STATE) &&
+            Base.invokelatest(getproperty, host, :HARNESS_SOURCE_STATE) === nothing
+            if name == "calibrate.jl"
+                run = Base.invokelatest(getproperty, host, :main)
+                @test_throws ErrorException Base.invokelatest(run, ["--quick"])
+            elseif name == "sweep_defaults.jl"
+                run = Base.invokelatest(getproperty, host, :run_sweep)
+                @test_throws ErrorException Base.invokelatest(run, Dict())
+            end
+        end
     end
 end

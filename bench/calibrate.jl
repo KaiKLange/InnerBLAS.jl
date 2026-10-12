@@ -15,6 +15,7 @@ include("harness.jl")
 const DEFAULTS = Dict{String,Any}("quick" => false, "out" => MEASUREMENT_DIR)
 
 function main(args)
+    measurement_source_state()
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
     callers = collect(1:Threads.nthreads())
