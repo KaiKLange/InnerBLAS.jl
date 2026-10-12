@@ -174,8 +174,10 @@ end
         L = BLAS.trsv!(uplo, trans, diag, A, copy(x))
         Lr = to_reference(L)
         SL = abs.(M) * abs.(Lr) + abs.(xr)
-        tol = abs.(inv(M)) * (K * (gamma_bound(D, T) .* S .+
-                                   gamma_bound(library_depth(T, n), T) .* SL))
+        library_residual = K * gamma_bound(library_solve_depth(T, n), T) .* SL
+        @test record!(worst, (T, :trsv, :BLAS_residual),
+                      residual_ratio(xr - M * Lr, library_residual)) <= 1
+        tol = abs.(inv(M)) * (K * gamma_bound(D, T) .* S .+ library_residual)
         @test record!(worst, (T, :trsv, :BLAS), error_ratio(y, Lr, tol)) <= 1
         # trmv!: the product, against the exact one and BLAS.
         z = IB.trmv!(uplo, trans, diag, A, copy(x))

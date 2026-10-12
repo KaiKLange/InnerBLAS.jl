@@ -165,7 +165,7 @@ performance claim.
 | [TEST1-26](2026-10-12_tests_1.md) | Reproducibility and concurrency items do not assert the floating-point environment, contrary to plan 3.1 | The runner and concurrency helper share an all-thread environment check; 11 focused checks pass with four Julia threads, including rejection before the callback runs |
 | [TEST1-27](2026-10-12_tests_1.md) | Edge-tile test takes pointers into A and B outside GC.@preserve | Edge-tile test preserves both input arrays and the output owner while raw pointers are used; all 6,720 edge checks pass |
 | [TEST1-28](2026-10-12_tests_1.md) | SIMD layer: no static check against reassociating reductions or for @nounroll metadata | Open |
-| [TEST1-29](2026-10-12_tests_1.md) | trsm!/trsv! library comparisons reuse the product library depth | Open |
+| [TEST1-29](2026-10-12_tests_1.md) | trsm!/trsv! library comparisons reuse the product library depth | Fixed; separate library solve depths are stated as a conditional model and BLAS residuals are checked directly; 5,232 solve/product accuracy assertions pass |
 | [TEST1-30](2026-10-12_tests_1.md) | No time limit for CI jobs or test items | Implemented; relevant local checks passed |
 | [TEST1-31](2026-10-12_tests_1.md) | Tests assume POSIX and a git executable | Open |
 | [TEST1-32](2026-10-12_tests_1.md) | Host-native codegen assertions depend on the runner CPU and Julia release, and passing logs do not record the CPU | Open |
@@ -199,7 +199,7 @@ performance claim.
 | [TRSM-5](2026-10-12_trsm.md) | trsm_diagonal_ld returns power-of-two leading dimensions, contrary to its comment and the docs | Prose corrected; documentation checks passed |
 | [TRSM-6](2026-10-12_trsm.md) | Right-side unpacked solve handles leftover columns one per pass | Open |
 | [TRSM-7](2026-10-12_trsm.md) | Right-side solves read op(A) for 'T'/'C' along lda-strided lines; the selection rules ignore A's stride | Open |
-| [TRSM-8](2026-10-12_trsm.md) | Complex trsm!/trsv! test bound counts Smith's division as depth 4, which no document justifies | Open |
+| [TRSM-8](2026-10-12_trsm.md) | Complex trsm!/trsv! test bound counts Smith's division as depth 4, which no document justifies | Fixed; the theory derives the componentwise Smith bound and global complex residual bound with explicit range assumptions; accuracy checks and the theory build pass |
 | [TRSM-9](2026-10-12_trsm.md) | Docs say transposed left tiles read A one element at a time; one-column tiles use the trsv! block-transpose path | Prose corrected; documentation checks passed |
 | [TRSM-10](2026-10-12_trsm.md) | The vector form of Smith's division is written twice (left_divide duplicates divide_parts) | Open |
 | [TRSM-11](2026-10-12_trsm.md) | trsm_workspace_size errors name gemm_workspace_size and a k the caller did not pass | Negative-dimension errors identify TRSM and caller dimensions; oversized delegated GEMM errors remain open |

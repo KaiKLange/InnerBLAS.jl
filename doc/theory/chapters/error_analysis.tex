@@ -597,6 +597,64 @@ All bounds are evaluated in higher precision. Even a real scalar solve needs
 an underflow allowance: $2x=\etamin$ rounds to $\hat x=0$, with residual
 $\etamin$ despite $\abs L\abs{\hat x}=0$.
 
+\begin{lemma}[Smith division with fused numerators]
+\label{lem:smith-division}
+Let $x=t/a$, where $a\ne0$, and evaluate the Smith division in
+\code{divide} with round-to-nearest arithmetic, fused multiply--adds, and
+no intermediate underflow or overflow. If $4\urd<1$, each computed component
+has absolute error at most $\gamma_4\abs{x}$, and hence
+\[
+  \abs{\hat x-x}\le\sqrt{2}\gamma_4\abs{x}.
+\]
+\end{lemma}
+\begin{proof}
+Consider the branch $a=c+\mathrm{i}d$ with $\abs d\le\abs c$, and write
+$t=p+\mathrm{i}q$. Put $r_0=d/c$ and $r=r_0(1+\delta)$, where
+$\abs\delta\le\urd$. Before the three subsequent roundings, the two
+components are those of
+\[
+ H(r)=\frac{(p+qr)+\mathrm{i}(q-pr)}{c+dr}.
+\]
+Since $1+r_0r\ge1$, direct subtraction gives
+\[
+ H(r)-x=\frac{r-r_0}{1+r_0r}
+             (\operatorname{Im}x-\mathrm{i}\operatorname{Re}x).
+\]
+The absolute value of the prefactor is at most $\urd$, so each component
+moves by at most $\urd\abs{x}$ and has magnitude at most
+$(1+\urd)\abs{x}$. Rounding its fused numerator, the common fused
+denominator, and the final quotient contributes at most $\gamma_3$ times
+that magnitude. Thus each component error is bounded by
+\[
+ [\urd+(1+\urd)\gamma_3]\abs{x}\le\gamma_4\abs{x}.
+\]
+The other branch exchanges components and changes one sign, preserving
+these bounds. Taking the Euclidean norm proves the modulus bound.
+\end{proof}
+
+\paragraph{Global complex solve check.}
+For a solve of order $k$, let
+$S_i=\abs{\alpha b_i}+\sum_j\abs{l_{ij}}\abs{\hat x_j}$.
+Without underflow or overflow, the complex numerator evaluation satisfies
+$E_i\le2\gamma_{2k}S_i$, allowing two roundings for the initial scaling
+and two per earlier term. Also
+$\abs{\hat s_i}\le S_i+E_i$.
+By \cref{lem:smith-division}, the division contributes at most
+$\sqrt{2}\gamma_4\abs{\hat s_i}$ to the residual. Consequently
+\[
+ E_i+\abs{l_{ii}}F_i
+ \le [2\gamma_{2k}+\sqrt{2}\gamma_4(1+2\gamma_{2k})]S_i
+ \le 2\gamma_{2k+4}S_i,
+\]
+provided $(2k+4)\urd<1$. The last inequality uses
+$\gamma_{a+b}\ge\gamma_a+\gamma_b+2\gamma_a\gamma_b$ and
+$\sqrt{2}\le2$. This explains the tests' factor $2$ and residual depth
+$2k+4$; it does not treat complex division as four serial roundings of a
+complex number. A unit diagonal omits the division and obeys the same
+conservative bound. Right-side solves use the transposed residual relation.
+Underflow requires the local allowances above; the division lemma does not
+cover underflowing complex divisions.
+
 \paragraph{Forward error and conditioning.} Under the assumptions of
 \cref{thm:trsv-backward}, $L(x - \hat x) = b - L\hat x$ gives
 \[

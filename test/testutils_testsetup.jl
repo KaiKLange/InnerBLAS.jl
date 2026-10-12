@@ -14,7 +14,7 @@ using AllocCheck: check_allocs
 
 export assert_fp_environment
 export unit_roundoff, smallest_subnormal, reference_type, to_reference
-export gamma_bound, complex_factor, product_bound, library_depth, library_bound
+export gamma_bound, complex_factor, product_bound, library_depth, library_solve_depth, library_bound
 export error_ratio, abs_dot, abs_matvec
 export WorstRatios, record!, report
 export sizes_upto, random_sizes
@@ -146,6 +146,18 @@ inner dimension `k`: `k + 2` for a real product and `2k + 3` for a complex one
 (plan, section 3.1).
 """
 library_depth(::Type{T}, k::Integer) where {T} = T <: Complex ? 2k + 3 : k + 2
+
+"""
+    library_solve_depth(T, k) -> Int
+
+Assumed residual depth for a BLAS triangular solve of order `k`: `k + 3`
+for real and `2k + 6` for complex data. This reserves two roundings beyond
+InnerBLAS's solve model for reciprocal-and-multiply evaluation. It is a test
+model, not a guarantee for every BLAS implementation. Check the library
+residual against it directly, without underflow or overflow, before comparing
+solutions through the absolute inverse (plan, section 3.12).
+"""
+library_solve_depth(::Type{T}, k::Integer) where {T} = T <: Complex ? 2k + 6 : k + 3
 
 """
     library_bound(S, D, k, T) -> Array or Number

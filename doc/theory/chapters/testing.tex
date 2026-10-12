@@ -96,10 +96,15 @@ check complements, not replaces, the elementwise checks on smaller sizes.
 
 \paragraph{Triangular solves.} For real arithmetic without underflow, check
 $\abs{b - L\hat x}\le\gamma_d\abs L\abs{\hat x}$ in higher precision, with $d$
-derived for the evaluation order (\cref{thm:trsv-backward}). Complex arithmetic
-and underflow use the local residual bounds of \cref{sec:trsv-error}, including
-the error of the chosen division algorithm. Compare solutions with another
-library only for well-conditioned matrices.
+derived for the evaluation order (\cref{thm:trsv-backward}). Complex tests without underflow or overflow use the global bound
+$2\gamma_{2k+4}(\abs{L}\abs{\hat x}+\abs{\alpha b})$ derived from
+\cref{lem:smith-division}; real tests include the local underflow allowances
+of \cref{sec:trsv-error}. The BLAS comparison assumes residual depths $k+3$
+for real and $2k+6$ for complex arithmetic, reserving two extra roundings
+for reciprocal-and-multiply evaluation. This is a library test model, not
+a guarantee for every backend. Tests check the library residual directly
+before carrying both residual bounds through $\abs{L^{-1}}$ to compare
+solutions on well-conditioned matrices.
 
 \paragraph{Floating-point environment.} Tests require and check round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. These are

@@ -997,6 +997,12 @@ Tests check bitwise agreement with Reference across algorithms and flags,
 higher-precision residuals, and BLAS solutions on well-conditioned matrices.
 For the stated arithmetic, real and complex residual depths are `k + 1` and
 `2k + 4`, with the local underflow allowances derived in the theory.
+The BLAS comparison has a separate assumed residual depth: `k + 3` for real
+and `2k + 6` for complex data, reserving two extra roundings for a reciprocal
+and multiply. This model is conditional on the library evaluation and on no
+underflow or overflow; it is not a bound for every BLAS implementation.
+Tests first check each library residual directly, then carry both residual
+bounds through `abs(inv(op(A)))` to compare solutions.
 
 ## 4. Proposed extensions and priorities
 

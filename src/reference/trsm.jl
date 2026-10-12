@@ -19,8 +19,9 @@
 # Rounding depth: the start, one rounding per term for a real type and two
 # per component for a complex one, and the division: `D = k + 1` for a real
 # type and `2k + 4` for a complex one, with `k` the order of `A`, the depth of
-# the last element; Smith's division counts 4 (`divide`). The underflow weight
-# counts the start and the terms, `k` for a real type and `√2 2k` for a
+# the last element. The theory's Smith-division lemma bounds each component
+# by γ(4)|x|; its global solve bound justifies the complex depth and factor 2.
+# The underflow weight counts the start and the terms, `k` for a real type and `√2 2k` for a
 # complex one: each of their roundings adds at most `η/2` to the residual of
 # its element. The rounding of a real division adds at most `η/2` to the
 # solution, and so `|op(A)[i, i]| η/2` to the residual, which depends on the

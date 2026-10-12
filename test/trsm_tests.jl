@@ -257,8 +257,11 @@ end
                 L = BLAS.trsm!(side, uplo, trans, diag, T(α), A, copy(B))
                 Lr = to_reference(L)
                 SL = side == 'L' ? abs.(M) * abs.(Lr) + abs.(αB) : abs.(Lr) * abs.(M) + abs.(αB)
-                both = K * (gamma_bound(D, T) .* S .+
-                            gamma_bound(library_depth(T, k), T) .* SL)
+                library_residual = K * gamma_bound(library_solve_depth(T, k), T) .* SL
+                RL = side == 'L' ? αB - M * Lr : αB - Lr * M
+                @test record!(worst, (T, side, alg, :BLAS_residual),
+                              residual_ratio(RL, library_residual)) <= 1
+                both = K * gamma_bound(D, T) .* S .+ library_residual
                 Minv = abs.(inv(M))
                 tol = side == 'L' ? Minv * both : both * Minv
                 @test record!(worst, (T, side, alg, :BLAS), error_ratio(X, Lr, tol)) <= 1
