@@ -18,8 +18,9 @@ Local validation covers 199 test items and 1,874,029 assertions with bounds
 checks enabled, including targeted reruns for the final changes. The local
 Julia 1.13.0 ReTestItems runner stalls during inference; an isolated-module
 runner executes the same test bodies through `Test`. This is not a successful
-`Pkg.test()` run. Standard-runner and generic-x86 CI validation remain separate
-checks. The theory PDF builds successfully. Harness smoke runs pass 88
+`Pkg.test()` run. [Generic-x86 CI](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38282751215)
+passes the arithmetic, Aqua and automatic-bounds package-image checks through
+`Pkg.test()`; the full Linux suite remains a separate check. The theory PDF builds successfully. Harness smoke runs pass 88
 two-caller InnerBLAS level-1 cases and 28 OpenBLAS level-2 cases; their records
 are marked disturbed and support no performance claim.
 
@@ -28,7 +29,7 @@ are marked disturbed and support no performance claim.
 | [CORE-1](2026-10-12_core.md) | Workspace views with offset axes pass check_workspace, and the kernels write caller memory outside the view | Fixed; 3,837 focused checks passed |
 | [CORE-2](2026-10-12_core.md) | Bool and Complex{Bool} data pass check_result_type, then kernels write part of the output and throw InexactError | Fixed; focused checks passed |
 | [CORE-3](2026-10-12_core.md) | default_algorithm returns Reference() for geru!/gerc! and for any misuse through its catch-all | Implemented; relevant local checks passed |
-| [CORE-4](2026-10-12_core.md) | Scalar fma takes Julia's emulated path on targets without FMA, so scalar tails and vector lanes round Float64 subnormals differently | LLVM FMA implemented; M1 tests pass, no-FMA x86 CI validation pending |
+| [CORE-4](2026-10-12_core.md) | Scalar fma takes Julia's emulated path on targets without FMA, so scalar tails and vector lanes round Float64 subnormals differently | LLVM FMA implemented; M1 and generic-x86 arithmetic CI checks pass |
 | [CORE-5](2026-10-12_core.md) | default_algorithm docstring says every non-Vectorized call defaults to Reference; level 3 kernels default to BySize and Sided | Implemented; relevant local checks passed |
 | [CORE-6](2026-10-12_core.md) | underflow_weight/rounding_depth docstrings disagree with the methods; herk! accepts a complex α there | Implemented; relevant local checks passed |
 | [CORE-7](2026-10-12_core.md) | check_workspace builds its error messages inline, adding a GC frame to every call that passes a workspace | Fixed; 3,837 focused checks passed |
@@ -46,7 +47,7 @@ are marked disturbed and support no performance claim.
 | [DOC-2](2026-10-12_docs.md) | The 384-byte register budget is stated without its exceptions; since fbda9b7 the plan no longer states it | Prose corrected; documentation checks passed |
 | [DOC-3](2026-10-12_docs.md) | No kernel gets the full workspace test protocol of plan 3.1 | Workspace offset, exact-size, one-short, stride, axes and guard checks passed |
 | [DOC-4](2026-10-12_docs.md) | Tracked measurement files contain personal absolute paths, account and host names, and battery state | Implemented; relevant local checks passed |
-| [DOC-5](2026-10-12_docs.md) | CLAUDE.md and plan rule 3 promise identical bits on every machine but omit the hardware-FMA assumption | LLVM FMA implemented; M1 tests pass, no-FMA x86 CI validation pending |
+| [DOC-5](2026-10-12_docs.md) | CLAUDE.md and plan rule 3 promise identical bits on every machine but omit the hardware-FMA assumption | LLVM FMA implemented; M1 and generic-x86 arithmetic CI checks pass |
 | [DOC-6](2026-10-12_docs.md) | The plan and the theory describe a test method that the tests do not follow | Implemented; relevant local checks passed |
 | [DOC-7](2026-10-12_docs.md) | The plan calls the existing rank-k (syrk) harness suite future work | Implemented; relevant local checks passed |
 | [DOC-8](2026-10-12_docs.md) | No document states package status, known performance gaps, or limits accepted as closed | README and plan state implemented scope, accepted numerical limits and remaining performance work |
@@ -112,9 +113,9 @@ are marked disturbed and support no performance claim.
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |
 | [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Open |
-| [REPO-4](2026-10-12_repo.md) | CI never tests the default `--check-bounds=auto` package image | Generic-x86 automatic-bounds and image-reuse job added; CI execution pending |
+| [REPO-4](2026-10-12_repo.md) | CI never tests the default `--check-bounds=auto` package image | Generic-x86 automatic-bounds and package-image reuse CI checks pass |
 | [REPO-5](2026-10-12_repo.md) | Each main cache entry carries up to ten stale InnerBLAS package images | CI limits retained compiled variants to two and saves cache only on success |
-| [REPO-6](2026-10-12_repo.md) | Action versions lag; Dependabot PRs open since 2026-09-26; Node.js 20 warning | Actions updated to the versions in the existing dependency PRs; workflow YAML parses; CI pending |
+| [REPO-6](2026-10-12_repo.md) | Action versions lag; Dependabot PRs open since 2026-09-26; Node.js 20 warning | Actions updated to the versions in the existing dependency PRs; checkout, setup and cache steps pass in CI |
 | [REPO-7](2026-10-12_repo.md) | CompatHelper and TagBot use `secrets.DOCUMENTER_KEY`, which does not exist | Removed absent SSH-key references; workflows use the repository token and its trigger limitations |
 | [REPO-8](2026-10-12_repo.md) | dev/asm.jl load/store patterns miss AVX-512 broadcasts, vmovddup, ldur/stur/ld1r | Implemented; relevant local checks passed |
 | [REPO-9](2026-10-12_repo.md) | Weekly matrix duplicates itself and the push job: '1.13' and '1' are both 1.13.1 | Minimum pinned to 1.13.0; weekly matrix no longer duplicates current stable by version alias |
@@ -173,7 +174,7 @@ are marked disturbed and support no performance claim.
 | [TEST2-2](2026-10-12_tests_2.md) | Two tolerances are not derived bounds, and the random streams are not pinned | Open |
 | [THEORY-1](2026-10-12_theory.md) | gemm.tex and introduction.tex say block sizes are tuned per machine; the code fixes kc, mc and nc everywhere | Implemented; relevant local checks passed |
 | [THEORY-2](2026-10-12_theory.md) | The workspace-offset, guard, exceptional-value and concurrency checks described in testing.tex are missing for several public kernels | Open |
-| [THEORY-3](2026-10-12_theory.md) | "Results stay within the error bounds" without hardware FMA is false: emulated fma errs by up to η in the subnormal range | LLVM FMA implemented; M1 tests pass, no-FMA x86 CI validation pending |
+| [THEORY-3](2026-10-12_theory.md) | "Results stay within the error bounds" without hardware FMA is false: emulated fma errs by up to η in the subnormal range | LLVM FMA implemented; M1 and generic-x86 arithmetic CI checks pass |
 | [THEORY-4](2026-10-12_theory.md) | level1.tex says no arithmetic kernel peels for alignment; all elementwise kernels and ger! store an alignment head | Implemented; relevant local checks passed |
 | [THEORY-5](2026-10-12_theory.md) | testing.tex describes a random-projection (Freivalds) check for large products that does not exist | Implemented; relevant local checks passed |
 | [THEORY-6](2026-10-12_theory.md) | testing.tex lists only four cases where bits are compared; the suite's main contracts are bit equalities | Implemented; relevant local checks passed |
@@ -254,7 +255,7 @@ are marked disturbed and support no performance claim.
 | [BENCH-26](2026-10-12_bench.md) | power_mode warns on "governor powersave" under intel_pstate/amd-pstate active mode and does not record EPP | Open |
 | [BENCH-27](2026-10-12_bench.md) | Records lack competing load and key machine identity fields | Open |
 | [BENCH-28](2026-10-12_bench.md) | Complex operands come from Random's complex randn, which StableRNGs does not guarantee across Julia versions | Implemented; relevant local checks passed |
-| [BENCH-29](2026-10-12_bench.md) | Load calibration is limited by addition latency on Apple M1 and under-reports loads per FMA | Open |
+| [BENCH-29](2026-10-12_bench.md) | Load calibration is limited by addition latency on Apple M1 and under-reports loads per FMA | Open; [paired M1 measurements](../measurements/load_calibration_apple-m1_20261012/README.md) favor integer accumulation at 16 bytes but show no consistent gain at 32 or 64 bytes; peak throughput remains unverified |
 | [BENCH-30](2026-10-12_bench.md) | calibration_drift prose from fbda9b7 says L1 and L2 are excluded, but the code watches the last reported level, which is L2 on Apple | Implemented; relevant local checks passed |
 | [BENCH-31](2026-10-12_bench.md) | Test helpers and bound formulas are duplicated across test setup modules and bench/check.jl | Open |
 | [BENCH-32](2026-10-12_bench.md) | Harness prose uses KB and MB for binary sizes | Prose corrected; documentation checks passed |
