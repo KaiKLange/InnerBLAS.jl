@@ -36,6 +36,17 @@ the largest seven-vector cases regress by about 4%. This record does not
 establish x86 performance, image-size cost, or an optimum for other explicit
 vector widths and accumulator counts.
 
+`ac_repeat.tsv` repeats the comparison with the source and script in
+`6e665e6`. AC power was checked immediately before and after the two
+sequential benchmark runs; low-power mode was off. No local test job ran
+during either comparison. All bitwise checks passed.
+
+The repeat gives driver/two-pass ratios of 0.647–0.648 for three-vector
+remainders at 256 columns, and 0.786–0.800 for seven-vector rows. At
+2048 columns these ranges are 0.741–0.742 and 1.042–1.045. Across the
+one- and five-column cases, ratios are 1.013–1.040. The repeat supports
+the same shape-dependent tradeoff as `driver.tsv`.
+
 Run from the repository root:
 
 ```sh

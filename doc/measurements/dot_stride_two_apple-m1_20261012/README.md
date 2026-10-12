@@ -33,6 +33,16 @@ The Float32 cost is substantial for the larger cases. A faster implementation
 must still load only operand elements and preserve the reduction's lane groups.
 These results do not establish x86 performance or concurrent throughput.
 
+`ac_repeat.tsv` repeats the comparison with the source and script in
+`6e665e6`. AC power was checked immediately before and after the two
+sequential benchmark runs; low-power mode was off. No local test job ran
+during either comparison. All bitwise checks passed.
+
+In the repeat, Float32 exact/overlapping ratios are 1.724–1.734 at
+4096 elements and 1.543–1.548 at 65536. Float64 ranges from 0.952 to
+1.001 across all sizes and directions. The larger Float32 regression
+therefore remains a performance priority under the exact-read contract.
+
 Run from the repository root:
 
 ```sh
