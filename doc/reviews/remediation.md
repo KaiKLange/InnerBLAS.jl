@@ -113,7 +113,7 @@ performance claim.
 | [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Fixed; removed the full-width branch and stated the non-power-of-two tail precondition; 21,754 bitwise size/order checks and 69,152 protected-memory checks pass |
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |
-| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 224 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI validation pending |
+| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 225 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI validation pending |
 | [REPO-4](2026-10-12_repo.md) | CI never tests the default `--check-bounds=auto` package image | Generic-x86 automatic-bounds and package-image reuse CI checks pass |
 | [REPO-5](2026-10-12_repo.md) | Each main cache entry carries up to ten stale InnerBLAS package images | CI limits retained compiled variants to two and saves cache only on success |
 | [REPO-6](2026-10-12_repo.md) | Action versions lag; Dependabot PRs open since 2026-09-26; Node.js 20 warning | Actions updated to the versions in the existing dependency PRs; checkout, setup and cache steps pass in CI |
@@ -126,7 +126,7 @@ performance claim.
 | [SIMD-2](2026-10-12_simd.md) | Docstrings of `Realigned` and `aligned_block` do not describe which loads are unaligned or how they are declared | Prose corrected; documentation checks passed |
 | [SIMD-3](2026-10-12_simd.md) | Docstring drift: `VecLike`, `rget_partial`, `aligned_loop`, `Strided` | Prose corrected; documentation checks passed |
 | [SIMD-4](2026-10-12_simd.md) | Docstrings and comments describe history instead of the current behavior | Prose corrected; documentation checks passed |
-| [SIMD-5](2026-10-12_simd.md) | The stride ±2 real dot reads the elements between its operand's elements | Open |
+| [SIMD-5](2026-10-12_simd.md) | The stride ±2 real dot reads the elements between its operand's elements | Fixed; exact-element scalar loads replace overlapping vector reads. 2,772 bitwise, 48 LLVM/read-layout, 30 allocation/concurrency and 69,152 protected-memory checks pass; the paired M1 record documents the Float32 cost |
 | [SIMD-6](2026-10-12_simd.md) | Loop helpers do not check the head preconditions and skip elements when they are violated | Private helper preconditions; public entry validation remains the contract boundary |
 | [SIMD-7](2026-10-12_simd.md) | Realignment uses vector-size granularity, so every real dot parameterization compiles W-1 realigned loops | Compilation-cost investigation; arithmetic and correctness are unchanged |
 | [SIMD-8](2026-10-12_simd.md) | Four generated shuffle helpers have no inline hint | Optional inline tuning; adopt only with generated-code and timing evidence |

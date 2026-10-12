@@ -33,21 +33,10 @@ stride. The lanes are the same as those of `load_vec` on unit-stride storage.
     return Vec{W,T}(ntuple(k -> @inbounds(T(x[i + k - 1])), Val(W)))
 end
 
-# The lanes of a `StrideTwo` address: the loads A of the storage elements 0 to
-# W - 1 and B of W - 1 to 2W - 2 from the lowest address, and lane l takes
-# storage element 2l (stride 2) or 2(W - 1 - l) (stride -2), which is lane d
-# of A for d <= W - 1 and index d + 1 of the concatenation of A and B
-# otherwise.
+# Load only the operand elements. Unordered atomic loads prevent widening
+# across the interleaved elements, which may belong to another caller.
 @inline function gather_vec(::Type{Vec{W,T}}, x::StrideTwo{T,F}, i::Integer) where {W,T,F}
-    low = F ? pointer(x, i) : pointer(x, i + W - 1)
-    a = vload(Vec{W,T}, low)
-    b = vload(Vec{W,T}, low + (W - 1) * sizeof(T))
-    return select_stride_two(a, b, Val(F))
-end
-@generated function select_stride_two(a::Vec{W,T}, b::Vec{W,T}, ::Val{F}) where {W,T,F}
-    pick(d) = d <= W - 1 ? d : d + 1
-    idx = Tuple(pick(F ? 2l : 2(W - 1 - l)) for l in 0:(W - 1))
-    return :($(Expr(:meta, :inline)); shufflevector(a, b, Val($idx)))
+    return Vec{W,T}(ntuple(k -> unsafe_load(pointer(x, i + k - 1), :unordered), Val(W)))
 end
 
 # Load each Strided lane with an unordered atomic load. These lower to

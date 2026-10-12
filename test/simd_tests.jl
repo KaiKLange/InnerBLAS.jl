@@ -371,3 +371,21 @@ end
     @test (@inferred width_of(Float32)) === Val(16)
     @test (@inferred width_of(ComplexF64)) === Val(8)
 end
+
+@testitem "SIMD: stride-two loads touch only operand elements" begin
+    using InteractiveUtils, SIMD
+    const IB = InnerBLAS
+    load_lanes(p::Ptr{T}, ::Val{W}, ::Val{F}) where {T,W,F} =
+        IB.gather_vec(Vec{W,T}, IB.StrideTwo{T,F}(p), 1)
+    for T in (Float32, Float64), W in (2, 4, 8, 16), forward in (true, false)
+        ir = sprint(io -> code_llvm(io, load_lanes,
+                    Tuple{Ptr{T},Val{W},Val{forward}}; debuginfo=:none))
+        # Atomic scalar loads cannot widen across neighboring storage.
+        @test count("load atomic ", ir) == W
+        @test !occursin(r"load(?: atomic)? <", ir)
+        data = T.(1:(2W))
+        start = forward ? 1 : 2W - 1
+        lanes = GC.@preserve data load_lanes(pointer(data, start), Val(W), Val(forward))
+        @test Tuple(lanes) == ntuple(k -> data[start + (forward ? 2 : -2) * (k - 1)], W)
+    end
+end

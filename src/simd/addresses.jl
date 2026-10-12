@@ -53,11 +53,11 @@ end
     StrideTwo{T,F}(p)
 
 The first element's address of a real vector of stride 2 (`F = true`) or -2
-(`F = false`), for the strided dot. A vector of `W` of its elements spans
-`2W - 1` elements of storage, which two contiguous vector loads cover without
-reading outside its first and last element, and one shuffle selects its
-lanes (`gather_vec`): about a seventh of the shuffles of one load per lane.
-The memory between two elements belongs to the parent array of the view.
+(`F = false`), for the strided dot. Vector gathers load only these elements,
+using unordered atomic scalar loads to prevent the compiler from widening
+reads across the interleaved elements. The direction is a type parameter,
+so each lane's displacement is constant. This does not permit concurrent
+writes to the operand elements themselves.
 """
 struct StrideTwo{T,F}
     p::Ptr{T}

@@ -227,8 +227,8 @@ end
     using Random
     const IB = InnerBLAS
     rng = Xoshiro(37)
-    # From 2W elements on, real vectors of strides ±2 load each vector from two
-    # contiguous loads and a shuffle; the bits are those of dense copies.
+    # Real vectors of strides ±2 load only operand elements; their direction
+    # is specialized from 2W elements on. The bits match dense copies.
     view_of(v, n, s) = s > 0 ? view(v, 1:s:(s * (n - 1) + 1)) :
                        view(v, (abs(s) * (n - 1) + 1):s:1)
     for T in (Float32, Float64)

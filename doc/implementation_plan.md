@@ -250,6 +250,10 @@ or run AArch64 jobs; AArch64 correctness and generated code need local checks.
 
 ### 1.9 Concurrent callers
 
+Real dot products with strides ±2 read only their operand elements. The SIMD
+loads do not read interleaved elements owned by another caller. Concurrent
+writes to the operand elements themselves remain unsupported.
+
 Kernels create no tasks. The harness starts callers on Julia threads, with
 private outputs and workspaces. Independent cases use timing rounds: restore,
 barrier, timed batch, barrier. No caller restores while another is timing.
