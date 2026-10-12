@@ -32,19 +32,21 @@ export fma_dot_written
 independently of `InnerBLAS.fma_dot`: a complex product adds the product of
 the real parts first, `sr = fma(-ai, bi, fma(ar, br, sr))` and
 `si = fma(ai, br, fma(ar, bi, si))`; a real factor gives one `fma` per
-component.
+component. Scalar fusion uses `InnerBLAS.fma`, including its Float16 and
+subnormal rules; the complex composition is written independently.
 """
-fma_dot_written(s::Real, a::Real, b::Real) = fma(a, b, s)
+fma_dot_written(s::Real, a::Real, b::Real) = InnerBLAS.fma(a, b, s)
 function fma_dot_written(s::Complex, a::Complex, b::Complex)
     sr, si = reim(s)
     ar, ai = reim(a)
     br, bi = reim(b)
-    return complex(fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
+    return complex(InnerBLAS.fma(-ai, bi, InnerBLAS.fma(ar, br, sr)),
+                   InnerBLAS.fma(ai, br, InnerBLAS.fma(ar, bi, si)))
 end
 fma_dot_written(s::Complex, a::Real, b::Complex) =
-    complex(fma(a, real(b), real(s)), fma(a, imag(b), imag(s)))
+    complex(InnerBLAS.fma(a, real(b), real(s)), InnerBLAS.fma(a, imag(b), imag(s)))
 fma_dot_written(s::Complex, a::Complex, b::Real) =
-    complex(fma(real(a), b, real(s)), fma(imag(a), b, imag(s)))
+    complex(InnerBLAS.fma(real(a), b, real(s)), InnerBLAS.fma(imag(a), b, imag(s)))
 
 # Floating-point environment.
 
@@ -115,14 +117,21 @@ to_reference(a::Number) = convert(reference_type(typeof(a)), a)
 """
     gamma_bound(D, T) -> real(reference_type(T))
 
-`γ(D) = D u / (1 - D u)` with the unit roundoff `u` of `T`, computed in the
-reference precision. Raises an error if `D u >= 1`, where `γ(D)` is undefined.
+An upper bound on `γ(D) = D u / (1 - D u)` with the unit roundoff `u` of `T`,
+computed in the reference precision. Requires nonnegative `D`, `D u < 1`,
+and reference precision at least as wide as the element precision.
 """
 function gamma_bound(D::Integer, ::Type{T}) where {T}
     R = real(reference_type(T))
-    Du = D * R(unit_roundoff(T))
+    D >= 0 || throw(ArgumentError("rounding depth must be nonnegative"))
+    precision(R) >= precision(real(T)) ||
+        throw(ArgumentError("reference precision is narrower than the element precision"))
+    Du = R(D) * R(unit_roundoff(T))
     Du < 1 || error("γ($D) is undefined for $T: D u = $(Float64(Du)) >= 1")
-    return Du / (1 - Du)
+    iszero(D) && return zero(R)
+    # Under these precision and depth limits, Du and 1-Du are exact. One
+    # upward step bounds the quotient rounded to nearest.
+    return nextfloat(Du / (1 - Du))
 end
 
 """

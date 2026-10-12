@@ -19,8 +19,18 @@ end
     @test unit_roundoff(ComplexF32) == 2.0f0^-24
     @test smallest_subnormal(Float64) == 2.0^-1074
     u = big(2.0)^-53
-    @test gamma_bound(1, Float64) == u / (1 - u)
-    @test gamma_bound(10, Float64) == 10u / (1 - 10u)
+    @test gamma_bound(1, Float64) == nextfloat(u / (1 - u))
+    @test gamma_bound(10, Float64) == nextfloat(10u / (1 - 10u))
+    @test_throws ArgumentError gamma_bound(-1, Float64)
+    for T in (Float16, Float32, Float64, ComplexF32, ComplexF64)
+        denominator = big(1) << precision(real(T))
+        for D in (0, 1, 3, 17, denominator ÷ 2, denominator - 1)
+            bound = gamma_bound(D, T)
+            exact = D // (denominator - D)
+            @test Rational{BigInt}(bound) >= exact
+            @test iszero(D) ? iszero(bound) : Rational{BigInt}(prevfloat(bound, 2)) <= exact
+        end
+    end
     @test_throws ErrorException gamma_bound(2^24, Float32)
     @test complex_factor(Float64, 2.0, 0.5) == 1
     @test complex_factor(ComplexF64, 2.0, 0.5) == sqrt(big(2))
@@ -30,6 +40,25 @@ end
     # With D u <= 1/2 the underflow term is at most μ η.
     b = product_bound(0.0, 4, 1, 3, Float64)
     @test 3 * big(2.0)^-1075 <= b <= 3 * big(2.0)^-1074
+end
+
+@testitem "written FMA reference: Float16 fusion" setup = [TestUtils] begin
+    using Random
+    rng = Xoshiro(331)
+    triples = [(Float16(244), Float16(126), reinterpret(Float16, 0x9138))]
+    for _ in 1:10_000
+        a, b, c = reinterpret.(Float16, rand(rng, UInt16, 3))
+        all(isfinite, (a, b, c)) && push!(triples, (a, b, c))
+    end
+    for (a, b, c) in triples
+        # Float64 has enough precision for this Float16 fused reference.
+        expected = Float16(fma(Float64(a), Float64(b), Float64(c)))
+        @test isequal(fma_dot_written(c, a, b), expected)
+        @test isequal(fma_dot_written(complex(c, c), a, complex(b, b)),
+                      complex(expected, expected))
+        @test isequal(fma_dot_written(complex(c, c), complex(a, a), b),
+                      complex(expected, expected))
+    end
 end
 
 @testitem "error ratio and S" setup = [TestUtils] begin

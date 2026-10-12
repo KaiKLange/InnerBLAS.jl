@@ -20,7 +20,8 @@ Julia 1.13.0 ReTestItems runner stalls during inference; an isolated-module
 runner executes the same test bodies through `Test`. This is not a successful
 `Pkg.test()` run. [Generic-x86 CI](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38282751215)
 passes the arithmetic, Aqua and automatic-bounds package-image checks through
-`Pkg.test()`; the full Linux suite remains a separate check. The theory PDF builds successfully. Harness smoke runs pass 88
+`Pkg.test()`. Full-suite CI validation is pending after correction of the
+assembly inventory classification; its 164 focused local checks pass. The theory PDF builds successfully. Harness smoke runs pass 88
 two-caller InnerBLAS level-1 cases and 28 OpenBLAS level-2 cases; their records
 are marked disturbed and support no performance claim.
 
@@ -168,8 +169,8 @@ are marked disturbed and support no performance claim.
 | [TEST1-30](2026-10-12_tests_1.md) | No time limit for CI jobs or test items | Implemented; relevant local checks passed |
 | [TEST1-31](2026-10-12_tests_1.md) | Tests assume POSIX and a git executable | Open |
 | [TEST1-32](2026-10-12_tests_1.md) | Host-native codegen assertions depend on the runner CPU and Julia release, and passing logs do not record the CPU | Open |
-| [TEST1-33](2026-10-12_tests_1.md) | TestUtils.fma_dot_written uses Base.fma, which double-rounds for Float16 | Open |
-| [TEST1-34](2026-10-12_tests_1.md) | gamma_bound rounds to nearest, so the tolerance is not a strict upper bound | Open |
+| [TEST1-33](2026-10-12_tests_1.md) | TestUtils.fma_dot_written uses Base.fma, which double-rounds for Float16 | Scalar fusion uses the package arithmetic; 27,267 Float16 reference checks and affected arithmetic-order tests pass |
+| [TEST1-34](2026-10-12_tests_1.md) | gamma_bound rounds to nearest, so the tolerance is not a strict upper bound | Gamma rounds upward with explicit depth and precision limits; exact-rational comparisons pass |
 | [TEST2-1](2026-10-12_tests_2.md) | Code-generation assertions in the correctness suite depend on the runner's CPU and the LLVM version | Open |
 | [TEST2-2](2026-10-12_tests_2.md) | Two tolerances are not derived bounds, and the random streams are not pinned | Open |
 | [THEORY-1](2026-10-12_theory.md) | gemm.tex and introduction.tex say block sizes are tuned per machine; the code fixes kc, mc and nc everywhere | Implemented; relevant local checks passed |
