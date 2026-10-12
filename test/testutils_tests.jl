@@ -3,7 +3,13 @@
     old = get_zero_subnormals()
     try
         set_zero_subnormals(true) || @test_skip "flush-to-zero is not settable here"
-        get_zero_subnormals() && @test_throws ErrorException assert_fp_environment()
+        if get_zero_subnormals()
+            @test_throws ErrorException assert_fp_environment()
+            called = Ref(false)
+            call(out) = (called[] = true; out)
+            @test_throws ErrorException concurrent_results_match(call, () -> zeros(1), ())
+            @test !called[]
+        end
     finally
         set_zero_subnormals(old)
     end

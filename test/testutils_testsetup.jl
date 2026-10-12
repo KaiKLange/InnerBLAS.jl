@@ -48,32 +48,8 @@ fma_dot_written(s::Complex, a::Real, b::Complex) =
 fma_dot_written(s::Complex, a::Complex, b::Real) =
     complex(InnerBLAS.fma(real(a), b, real(s)), InnerBLAS.fma(imag(a), b, imag(s)))
 
-# Floating-point environment.
-
-"""
-    assert_fp_environment()
-
-Raise an error unless every thread of the default pool, and the calling thread,
-rounds `Float32` and `Float64` to nearest and uses gradual underflow. Both are
-per-thread hardware state: flush-to-zero is set by `set_zero_subnormals`, and
-the rounding mode can be changed with `Base.Rounding.setrounding_raw`. The
-accuracy bounds and the reproducibility checks assume the default of both.
-"""
-function assert_fp_environment()
-    ok = zeros(Bool, Threads.nthreads())
-    Threads.@threads :static for i in 1:Threads.nthreads()
-        ok[i] = _default_fp_environment()
-    end
-    if !all(ok) || !_default_fp_environment()
-        error("a thread flushes subnormals to zero or does not round to nearest; " *
-              "the tests require the default floating-point environment")
-    end
-    return nothing
-end
-
-_default_fp_environment() =
-    !get_zero_subnormals() && rounding(Float64) == RoundNearest &&
-    rounding(Float32) == RoundNearest
+include(joinpath(@__DIR__, "support", "fp_environment.jl"))
+using .FPEnvironment: assert_fp_environment
 
 # Precision.
 
@@ -525,6 +501,7 @@ With one Julia thread, tasks can interleave but cannot execute in parallel.
 function concurrent_results_match(call, make_output, inputs::Tuple;
                                   ntasks::Integer=2 * Threads.nthreads(),
                                   repeats::Integer=10)
+    assert_fp_environment()
     before = deepcopy(inputs)
     alone = deepcopy(call(make_output()))
     tasks = @sync map(1:ntasks) do _

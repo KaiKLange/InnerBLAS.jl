@@ -162,7 +162,7 @@ are marked disturbed and support no performance claim.
 | [TEST1-23](2026-10-12_tests_1.md) | The abstract-element-type test covers level 1 and gemv! only | Open |
 | [TEST1-24](2026-10-12_tests_1.md) | rotg tests never reach the upper scaling clamp (components of 2^1022 and above) | Fixed; focused checks passed |
 | [TEST1-25](2026-10-12_tests_1.md) | Aqua runs without the undocumented-names check; gerc!, geru! and rotg have no docstring binding | Fixed; focused checks passed |
-| [TEST1-26](2026-10-12_tests_1.md) | Reproducibility and concurrency items do not assert the floating-point environment, contrary to plan 3.1 | Open |
+| [TEST1-26](2026-10-12_tests_1.md) | Reproducibility and concurrency items do not assert the floating-point environment, contrary to plan 3.1 | The runner and concurrency helper share an all-thread environment check; 11 focused checks pass with four Julia threads, including rejection before the callback runs |
 | [TEST1-27](2026-10-12_tests_1.md) | Edge-tile test takes pointers into A and B outside GC.@preserve | Edge-tile test preserves both input arrays and the output owner while raw pointers are used; all 6,720 edge checks pass |
 | [TEST1-28](2026-10-12_tests_1.md) | SIMD layer: no static check against reassociating reductions or for @nounroll metadata | Open |
 | [TEST1-29](2026-10-12_tests_1.md) | trsm!/trsv! library comparisons reuse the product library depth | Open |

@@ -1,6 +1,8 @@
 using InnerBLAS
 using LinearAlgebra: BLAS
 using ReTestItems
+include("support/fp_environment.jl")
+using .FPEnvironment: assert_fp_environment
 
 # The kernels are compared with LinearAlgebra.BLAS as well as with their
 # reference implementations run in higher precision. The BLAS thread count is
@@ -12,6 +14,7 @@ using ReTestItems
 # element type; ReTestItems prints the logs of an item that fails, and every
 # item's logs with the environment variable RETESTITEMS_LOGS=eager.
 BLAS.set_num_threads(1)
+assert_fp_environment()
 
 # Arguments select test items by name: each is a regular expression, and
 # `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
