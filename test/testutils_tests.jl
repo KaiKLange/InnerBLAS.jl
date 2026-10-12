@@ -217,6 +217,10 @@ end
     @test any(v -> isinf(imag(v[2])) && isfinite(real(v[2])), z)
     @test isempty(exceptional_copies(Float64[]))
     @test length(exceptional_copies(ones(2, 3))) == 9
+    chosen = exceptional_copies(ones(3, 3); positions=(3, 7, 3))
+    @test length(chosen) == 6
+    @test all(count(!isfinite, A) == 1 && all(isfinite, A[[1, 2, 4, 5, 6, 8, 9]])
+              for A in chosen)
 end
 
 @testitem "report of error ratios" setup = [TestUtils] begin

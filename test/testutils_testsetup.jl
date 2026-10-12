@@ -368,17 +368,19 @@ operands.
 const EXCEPTIONAL_VALUES = (Inf, -Inf, NaN)
 
 """
-    exceptional_copies(A) -> Vector
+    exceptional_copies(A; positions) -> Vector
 
 Copies of the array `A`, each with one element replaced: every value of
-[`EXCEPTIONAL_VALUES`](@ref) at the first, middle and last linear index, in
-the real part and, for a complex `A`, in the imaginary part.
+[`EXCEPTIONAL_VALUES`](@ref) at each specified linear index, in the real part
+and, for a complex `A`, in the imaginary part. The default positions are the
+first, middle and last entries; duplicates are removed.
 """
-function exceptional_copies(A::AbstractArray{T}) where {T}
+function exceptional_copies(A::AbstractArray{T};
+                            positions=(1, cld(length(A), 2), length(A))) where {T}
     copies = typeof(A)[]
     isempty(A) && return copies
-    positions = unique((1, cld(length(A), 2), length(A)))
-    for v in EXCEPTIONAL_VALUES, p in positions, part in (T <: Complex ? (1, 2) : (1,))
+    for v in EXCEPTIONAL_VALUES, p in unique(positions),
+        part in (T <: Complex ? (1, 2) : (1,))
         C = copy(A)
         C[p] = _replace_part(C[p], part, v)
         push!(copies, C)
