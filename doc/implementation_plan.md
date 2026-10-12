@@ -601,7 +601,10 @@ either boundary, so a pointer overread or overwrite fails the test without
 corrupting the test runner. It covers default level 1 kernels, GEMV and GER
 matrix operands, and GEMV, GEMM, rank-k and TRSM workspaces. It does not detect
 reads of interleaved elements inside a strided operand's parent storage;
-broader algorithm and matrix-layout coverage remains planned.
+broader algorithm and matrix-layout coverage remains planned. The separate
+realigned-dot subprocess covers default and non-default widths and accumulator
+counts, all lane offsets, threshold and tail lengths, and protected storage
+boundaries. Aligned copies use the same explicit algorithm as the operands.
 
 `test/profile_edges_tests.jl` checks GEMM against the scalar reference for
 every distinct tuning tile, whole-vector row loads and every table-selected
