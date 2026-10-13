@@ -49,8 +49,8 @@ end
 end
 
 @testitem "written FMA reference: Float16 fusion" setup = [TestUtils] begin
-    using Random
-    rng = Xoshiro(331)
+    using Random, StableRNGs
+    rng = StableRNG(331)
     triples = [(Float16(244), Float16(126), reinterpret(Float16, 0x9138))]
     for _ in 1:10_000
         a, b, c = reinterpret.(Float16, rand(rng, UInt16, 3))
@@ -117,18 +117,18 @@ end
 end
 
 @testitem "sizes" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     @test sizes_upto(4, 2) == 0:24
-    s = random_sizes(Xoshiro(1), 5, 100, 200)
+    s = random_sizes(StableRNG(1), 5, 100, 200)
     @test length(s) == 5 && issorted(s) && all(in(100:200), s)
 end
 
 @testitem "layout variants" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(2)
+    rng = StableRNG(2)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        x = randn(rng, T, 7)
+        x = test_randn(rng, T, 7)
         expected = Dict("contiguous" => IB.UnitStride(), "stride 2" => IB.NonUnitStride(),
                         "offset 1" => IB.UnitStride(), "reversed" => IB.NonUnitStride(),
                         "generic" => IB.GenericLayout())
@@ -136,7 +136,7 @@ end
             @test collect(v) == x
             @test IB.layout(v) === expected[name]
         end
-        A = randn(rng, T, 5, 3)
+        A = test_randn(rng, T, 5, 3)
         expected = Dict("contiguous" => IB.UnitStride(), "submatrix" => IB.UnitStride(),
                         "row stride 2" => IB.NonUnitStride(),
                         "generic" => IB.GenericLayout())

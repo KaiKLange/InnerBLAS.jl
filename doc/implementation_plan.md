@@ -424,6 +424,16 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
 - A level 1 reduction uses the same analysis: `dot` is one inner product, and
   `asum` is a sum of nonnegative terms (`2n` real terms for complex input).
 
+#### Reproducible test inputs
+
+Core vector tests (`dot`, `nrm2`, `asum`, `iamax`, `axpy!`, `scal!`,
+`copy!`, `swap!`, `fill!` and rotations) use explicit StableRNGs seeds.
+`TestUtils.test_randn` builds complex arrays from alternating real component
+draws in column-major order, normalized by `sqrt(real(T)(2))`. This avoids
+relying on Julia's complex sampler. Error tests whose result does not depend
+on element values use fixed inputs. Matrix and auxiliary tests should use
+the same convention; the review ledger tracks their remaining coverage.
+
 #### Floating-point environment
 
 Accuracy and reproducibility checks use round-to-nearest, ties-to-even and

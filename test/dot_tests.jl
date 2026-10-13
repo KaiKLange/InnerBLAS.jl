@@ -4,15 +4,15 @@
 # reproducibility, allocation and concurrent calls.
 
 @testitem "dot: accuracy" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(30)
+    rng = StableRNG(30)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 4, 4, 400)]
-            x = randn(rng, T, n)
-            y = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y = test_randn(rng, T, n)
             S = abs_dot(x, y)
             # The reference algorithm and the default, each with its own depth.
             for f in (IB.dotc, IB.dotu, IB.dot),
@@ -36,18 +36,18 @@
 end
 
 @testitem "dot: large sizes" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(35)
+    rng = StableRNG(35)
     worst = WorstRatios()
     # Sizes that leave a scalar tail after many main-loop iterations, and for
     # the defaults with U > 1, the real types and ComplexF64, also remainder
     # vectors; the ComplexF32 default has U = 1 and no remainder vectors.
     for (T, n) in ((Float32, 200_035), (ComplexF32, 100_005), (Float64, 20_011),
                    (ComplexF64, 10_011))
-        x = randn(rng, T, n)
-        y = randn(rng, T, n)
+        x = test_randn(rng, T, n)
+        y = test_randn(rng, T, n)
         S = abs_dot(x, y)
         for f in (IB.dotc, IB.dotu)
             # The default algorithm, with its own depth.
@@ -68,10 +68,10 @@ end
 end
 
 @testitem "dot: exceptional values" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(36)
+    rng = StableRNG(36)
     # The class of each component is compared with the reference kernel in
     # higher precision and with the plain sum of products, which forms the same
     # real products in another order.
@@ -89,8 +89,8 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))).parameters
         for n in (7, 2U * W + W + 3)
-            x0 = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x0 = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             p = 2U * W + 2
             extra(v) = n < p ? typeof(v)[] :
                        [setindex!(copy(v), T(e), p) for e in EXCEPTIONAL_VALUES]
@@ -110,18 +110,18 @@ end
 end
 
 @testitem "dot: subnormal products" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(31)
+    rng = StableRNG(31)
     # The products, about s², lie in the subnormal range, where the underflow
     # term governs: 2^-140 for Float32 and 2^-1064 for Float64, above the
     # smallest subnormal numbers 2^-149 and 2^-1074.
     for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-532), (ComplexF32, 2.0f0^-70),
                    (ComplexF64, 2.0^-532))
         for n in (1, 2, 7, 64)
-            x = s .* randn(rng, T, n)
-            y = s .* randn(rng, T, n)
+            x = s .* test_randn(rng, T, n)
+            y = s .* test_randn(rng, T, n)
             exact = IB.dotc(to_reference(x), to_reference(y))
             for alg in (IB.Reference(), IB.default_algorithm(IB.dotc, x, y))
                 D = IB.rounding_depth(IB.dotc, alg, T, n)
@@ -134,13 +134,13 @@ end
 end
 
 @testitem "dot: evaluation, layouts and mixed types" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(32)
+    rng = StableRNG(32)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        x = randn(rng, T, 13)
-        y = randn(rng, T, 13)
+        x = test_randn(rng, T, 13)
+        y = test_randn(rng, T, 13)
         # The documented evaluation, written out.
         s = zero(T)
         for i in 1:13
@@ -163,8 +163,8 @@ end
     end
     # Mixed element types accumulate in the promoted type; a real factor is not
     # treated as complex, so Inf in the other factor does not produce NaN.
-    x = randn(rng, Float32, 5)
-    y = randn(rng, ComplexF64, 5)
+    x = test_randn(rng, Float32, 5)
+    y = test_randn(rng, ComplexF64, 5)
     for f in (IB.dotc, IB.dotu), (_, xv) in vector_variants(x), (_, yv) in vector_variants(y)
         @test bits_equal(f(xv, yv, IB.Reference()), f(x, y, IB.Reference()))
         @test bits_equal(f(xv, yv), f(x, y, IB.Reference()))
@@ -182,7 +182,7 @@ end
 end
 
 @testitem "dot: allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     # Widths, thresholds and row-block paths can differ for every BLAS type.
@@ -196,8 +196,8 @@ end
         end
         @test isempty(allocations(IB.dot, V, V))
     end
-    x = randn(Xoshiro(33), ComplexF64, 500)
-    y = randn(Xoshiro(34), ComplexF64, 500)
+    x = test_randn(StableRNG(33), ComplexF64, 500)
+    y = test_randn(StableRNG(34), ComplexF64, 500)
     @test concurrent_results_match(_ -> IB.dotc(x, y), () -> nothing, (x, y))
     @test concurrent_results_match(_ -> IB.dotu(x, y), () -> nothing, (x, y))
 end
@@ -224,9 +224,9 @@ end
 end
 
 @testitem "dot: real vectors of strides 2 and -2" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(37)
+    rng = StableRNG(37)
     # Real vectors of strides ±2 load only operand elements; their direction
     # is specialized from 2W elements on. The bits match dense copies.
     view_of(v, n, s) = s > 0 ? view(v, 1:s:(s * (n - 1) + 1)) :
@@ -238,8 +238,8 @@ end
             W, U = typeof(alg).parameters
             for (sx, sy) in ((2, 2), (-2, 2), (2, -2), (-2, -2), (2, 3), (-2, -1)),
                 n in [0:(3U * W + 2W); random_sizes(rng, 2, 100, 3000)]
-                px = randn(rng, T, abs(sx) * max(n, 1))
-                py = randn(rng, T, abs(sy) * max(n, 1))
+                px = test_randn(rng, T, abs(sx) * max(n, 1))
+                py = test_randn(rng, T, abs(sy) * max(n, 1))
                 x = view_of(px, n, sx)
                 y = view_of(py, n, sy)
                 @test bits_equal(IB.dotc(x, y, alg), IB.dotc(collect(x), collect(y), alg))

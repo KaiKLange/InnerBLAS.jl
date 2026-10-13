@@ -3,16 +3,16 @@
 # with the depth and weight of the kernel.
 
 @testitem "nrm2: accuracy" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(50)
+    rng = StableRNG(50)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.nrm2, zeros(T, 1))
         W, U = typeof(dflt).parameters
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 4, 4, 400)]
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             exact = IB.nrm2(to_reference(x))
             R = real(reference_type(T))
             @test exact ≈ sqrt(sum(abs2, to_reference(x); init=zero(R)))
@@ -42,14 +42,14 @@
 end
 
 @testitem "nrm2: large sizes" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(52)
+    rng = StableRNG(52)
     worst = WorstRatios()
     for (T, n) in ((Float32, 1_000_000), (ComplexF32, 500_000), (Float64, 100_000),
                    (ComplexF64, 50_000))
-        x = randn(rng, T, n)
+        x = test_randn(rng, T, n)
         exact = IB.nrm2(to_reference(x))
         for alg in (IB.Reference(), IB.default_algorithm(IB.nrm2, x))
             D = IB.rounding_depth(IB.nrm2, alg, T, n)
@@ -217,10 +217,10 @@ end
 end
 
 @testitem "nrm2: zeros and the groups of medium lanes" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(53)
+    rng = StableRNG(53)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
         tsml = IB.nrm2_constants(R)[1]
@@ -229,9 +229,9 @@ end
         V = IB.raw_type(Val(W), T)
         group = 16 * U * W
         # Both kinds of group add the same squares to the medium accumulators.
-        x = randn(rng, T, 3 * group)
+        x = test_randn(rng, T, 3 * group)
         x[3:7:end] .= 0
-        ms = ntuple(_ -> V(Tuple(abs.(randn(rng, R, length(V))))), Val(U))
+        ms = ntuple(_ -> V(Tuple(abs.(test_randn(rng, R, length(V))))), Val(U))
         medium_group(nonzero, x) =
             IB.nrm2_medium_group(nonzero, Val(W), ms, IB.UnitStride(), x, 1, length(x),
                                  V(tsml))
@@ -251,8 +251,8 @@ end
         # nonzero values; a later group of small components must still be
         # classified: squared unscaled, they would underflow to zero.
         for (x, later) in (([zeros(T, group); fill(T(tsml / 2^30), 3 * group)], :small),
-                               ([zeros(T, group); randn(rng, T, 2 * group)], :medium),
-                               ([randn(rng, T, group); zeros(T, 5);
+                               ([zeros(T, group); test_randn(rng, T, 2 * group)], :medium),
+                               ([test_randn(rng, T, group); zeros(T, 5);
                                  fill(T(tsml / 2^30), 2 * group)], :small))
             n = length(x)
             exact = IB.nrm2(to_reference(x))
@@ -268,9 +268,9 @@ end
         # once, until a group of medium and zero lanes; each pattern enters and
         # leaves that mode, or stays in it to the end.
         small = T(tsml / 2^20)
-        for x in ([fill(small, 3 * group); randn(rng, T, 3 * group)],
+        for x in ([fill(small, 3 * group); test_randn(rng, T, 3 * group)],
                   [fill(small, 2 * group); zeros(T, 2 * group); fill(small, group + 5)],
-                  [randn(rng, T, group); fill(small, 2 * group); randn(rng, T, group)],
+                  [test_randn(rng, T, group); fill(small, 2 * group); test_randn(rng, T, group)],
                   [fill(small, 2 * group); T(4 * IB.nrm2_constants(R)[2]);
                    fill(small, 2 * group)],
                   [fill(small, 2 * group); fill(T(NaN), 3); fill(small, group)],
@@ -290,12 +290,12 @@ end
 end
 
 @testitem "nrm2: layouts, allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(51)
+    rng = StableRNG(51)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
-        x = randn(rng, T, 23)
+        x = test_randn(rng, T, 23)
         for (_, v) in vector_variants(x)
             @test bits_equal(IB.nrm2(v), IB.nrm2(x))
         end
@@ -310,10 +310,10 @@ end
 end
 
 @testitem "nrm2: sequential vector groups" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(802)
+    rng = StableRNG(802)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         W, U = typeof(IB.default_algorithm(IB.nrm2, zeros(T, 1))).parameters
         ordinary = IB.Vectorized{W,U}()
@@ -321,7 +321,7 @@ end
         @test IB.rounding_depth(IB.nrm2, sequential, T, 3W * U) ==
               IB.rounding_depth(IB.nrm2, ordinary, T, 3W * U)
         for n in 0:(3W * U + 1)
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             for v in (x, view([x; x], 1:2:(2n)))
                 @test bits_equal(IB.nrm2(v, sequential), IB.nrm2(v, ordinary))
             end

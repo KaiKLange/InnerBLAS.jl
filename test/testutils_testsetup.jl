@@ -17,13 +17,28 @@ export unit_roundoff, smallest_subnormal, reference_type, to_reference
 export gamma_bound, complex_factor, product_bound, library_depth, library_solve_depth, library_bound
 export error_ratio, abs_dot, abs_matvec
 export WorstRatios, record!, report
-export sizes_upto, random_sizes
+export sizes_upto, random_sizes, test_randn
 export GenericVector, GenericMatrix, vector_variants, matrix_variants
 export nan_value, nan_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, allocations, concurrent_results_match
 export fma_dot_written
+
+"""
+    test_randn(rng, T, dims...)
+
+Normal test samples from an explicit RNG. Use `StableRNG` for reproducible
+inputs across Julia versions. Complex samples use alternating real component
+draws in column-major order, scaled by `sqrt(real(T)(2))`; they do not depend
+on Random's complex sampler.
+"""
+function test_randn(rng::AbstractRNG, ::Type{T}, dims::Integer...) where {T}
+    T <: Real && return randn(rng, T, dims...)
+    R = real(T)
+    return T[complex(randn(rng, R), randn(rng, R)) / sqrt(R(2))
+             for _ in CartesianIndices(dims)]
+end
 
 """
     fma_dot_written(s, a, b)

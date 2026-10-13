@@ -2,16 +2,16 @@
 # algorithm. `iamax` is exact, so every result is compared exactly.
 
 @testitem "asum: accuracy" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(100)
+    rng = StableRNG(100)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.asum, zeros(T, 1))
         W, U = typeof(dflt).parameters
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 4, 200, 5000)]
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             exact = IB.asum(to_reference(x))
             for alg in (IB.Reference(), dflt)
                 s = IB.asum(x, alg)
@@ -38,11 +38,11 @@
 end
 
 @testitem "asum: layouts, exceptional values and generic types" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(101)
+    rng = StableRNG(101)
     for T in (Float32, ComplexF64)
-        x = randn(rng, T, 57)
+        x = test_randn(rng, T, 57)
         for alg in (IB.Reference(), IB.default_algorithm(IB.asum, x))
             s = IB.asum(x, alg)
             for (_, xv) in vector_variants(x)
@@ -69,9 +69,9 @@ end
 end
 
 @testitem "iamax: first index of the largest key" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(102)
+    rng = StableRNG(102)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.iamax, zeros(T, 1))
         W, U = typeof(dflt).parameters
@@ -80,7 +80,7 @@ end
         # random lengths.
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 6, 200, 40 * U * W)]
             n == 0 && continue
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             r = IB.iamax(x, IB.Reference())
             @test IB.iamax(x) == r
             @test BLAS.iamax(x) == r
@@ -99,14 +99,14 @@ end
 end
 
 @testitem "iamax: NaN, Inf, ties of complex keys, layouts" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(103)
+    rng = StableRNG(103)
     for T in (Float32, ComplexF64)
         dflt = IB.default_algorithm(IB.iamax, zeros(T, 1))
         W, U = typeof(dflt).parameters
         n = 70 * U * W + 5
-        x = randn(rng, T, n)
+        x = test_randn(rng, T, n)
         for alg in (IB.Reference(), dflt)
             # The first NaN key wins, before and after larger finite keys and Inf.
             for (nanpos, bigpos) in ((5, 3), (3, 5), (n, 1), (40 * U * W + 1, 2), (7, n))
@@ -145,9 +145,9 @@ end
 end
 
 @testitem "iamax: chunks of the vectorized search" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(105)
+    rng = StableRNG(105)
     # The vectorized search takes chunks of at most 2^31 elements for 32-bit
     # parts, so that the lanes can count iterations in Int32. Short chunks
     # combine the same way: the first of equal maxima and the first NaN win
@@ -161,7 +161,7 @@ end
         step = U * W
         chunk = chunks * step
         for n in [step:(4 * chunk + 2 * step); random_sizes(rng, 3, 10 * chunk, 30 * chunk)]
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             call(x) = loop(Val(W), Val(U), IB.UnitStride(), x, n, chunk)
             @test call(x) == IB.iamax(x, IB.Reference())
             # Ties at the last element of a chunk and the first of the next, in
@@ -186,9 +186,9 @@ end
 end
 
 @testitem "iamax: the search loop at every short size and layout" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(106)
+    rng = StableRNG(106)
     # The search loop runs from iamax_search_length on; called directly it is
     # checked at every size up to 3 U W + W + 3, including those with fewer
     # than W elements, on every layout.
@@ -206,14 +206,14 @@ end
         Wd, Ud = typeof(IB.default_algorithm(IB.iamax, zeros(T, 1))).parameters
         for (W, U) in unique(((Wd, Ud), (W0, T <: Complex ? 2 : 4), (4, 2), (2, 3), (8, 1)))
             for n in 1:(3U * W + W + 3)
-                xs = [randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n),
+                xs = [test_randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n),
                       fill(T(-0.0), n), fill(T(-3), n)]
-                y = randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 for p in unique(rand(rng, 1:n, min(n, 3)))
                     y[p] = T(-100)
                 end
                 push!(xs, y)
-                y = randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 y[rand(rng, 1:n)] = T(Inf)
                 y[rand(rng, 1:n)] = nan_value(T)
                 push!(xs, y)
@@ -248,9 +248,9 @@ end
 end
 
 @testitem "iamax: two overlapping vectors below one iteration" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(107)
+    rng = StableRNG(107)
     # Fewer than U W elements take two overlapping vectors of 4, 8 or 16
     # elements for w < n <= 2w and w < W (iamax_short): every such length, with
     # the largest key in each vector, in both, on ties and at NaN and Inf,
@@ -267,19 +267,19 @@ end
 
         alg = IB.Vectorized{W,U}()
         for n in 1:(U * W - 1)
-            xs = [randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n), fill(T(-0.0), n),
+            xs = [test_randn(rng, T, n), T.(1:n), T.(n:-1:1), zeros(T, n), fill(T(-0.0), n),
                   fill(T(-3), n)]
             for p in 1:n
-                y = randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 y[p] = T(-100)
                 push!(xs, y)
             end
             for (a, b) in ((1, n), (n, 1), (n ÷ 2 + 1, n ÷ 2 + 1), (2, n - 1))
-                y = randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 y[clamp(a, 1, n)] = T(Inf)
                 y[clamp(b, 1, n)] = nan_value(T)
                 push!(xs, y)
-                y = randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 y[clamp(a, 1, n)] = T(7)
                 y[clamp(b, 1, n)] = T(-7)
                 push!(xs, y)
@@ -296,9 +296,9 @@ end
 end
 
 @testitem "asum, iamax: errors, allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    v = view(zeros(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.asum(v)
     @test_throws ArgumentError IB.iamax(v)
     @test_throws ArgumentError IB.asum(big.(ones(2)), IB.Vectorized{2,1}())
@@ -316,7 +316,7 @@ end
         end
         @test isempty(allocations(IB.asum, Vector{Int}, IB.Reference))
     end
-    x = randn(Xoshiro(104), 3000)
+    x = randn(StableRNG(104), 3000)
     @test concurrent_results_match(_ -> IB.asum(x), () -> nothing, (x,))
     @test concurrent_results_match(_ -> IB.iamax(x), () -> nothing, (x,))
     alg = IB.Vectorized{8,3}()

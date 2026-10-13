@@ -4,7 +4,6 @@
 # specific checks).
 
 @testsetup module RotScalars
-using Random
 # The rotations: real and complex `s` for complex types, `c` of both signs.
 rotations(::Type{T}) where {T<:Real} = ((T(0.6), T(0.8)), (T(-0.28), T(0.96)))
 function rotations(::Type{T}) where {T<:Complex}
@@ -12,12 +11,7 @@ function rotations(::Type{T}) where {T<:Complex}
     return ((R(0.6), R(0.8)), (R(-0.28), R(0.96)), (R(0.6), T(0.48 - 0.64im)),
             (R(0.8), T(-0.36 + 0.48im)))
 end
-function rotation_samples(rng, ::Type{T}, n) where {T}
-    T <: Real && return randn(rng, T, n)
-    R = real(T)
-    return [complex(randn(rng, R), randn(rng, R)) / sqrt(R(2)) for _ in 1:n]
-end
-export rotations, rotation_samples
+export rotations
 end
 
 @testitem "rot!: accuracy" setup = [TestUtils, RotScalars] begin
@@ -31,8 +25,8 @@ end
         W, U = typeof(dflt).parameters
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 500)],
             (c, s) in rotations(T)
-            x0 = rotation_samples(rng, T, n)
-            y0 = rotation_samples(rng, T, n)
+            x0 = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             cr, sr = to_reference(c), to_reference(s)
             xr, yr = to_reference(x0), to_reference(y0)
             ex, ey = IB.rot!(copy(xr), copy(yr), cr, sr)
@@ -68,8 +62,8 @@ end
     const IB = InnerBLAS
     rng = StableRNG(111)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (c, s) in rotations(T)
-        x0 = rotation_samples(rng, T, 37)
-        y0 = rotation_samples(rng, T, 37)
+        x0 = test_randn(rng, T, 37)
+        y0 = test_randn(rng, T, 37)
         x, y = IB.rot!(copy(x0), copy(y0), c, s, IB.Reference())
         @test bits_equal(x, IB.fma_axpy.(s, y0, IB.scale.(c, x0)))
         @test bits_equal(y, IB.fma_axpy.(-conj(s), x0, IB.scale.(c, y0)))

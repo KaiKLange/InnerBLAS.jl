@@ -2,16 +2,16 @@
 # items, the default algorithm.
 
 @testitem "axpy!: accuracy" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(40)
+    rng = StableRNG(40)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
         for n in [collect(sizes_upto(1, 1)); random_sizes(rng, 3, 4, 300)], α in scalars
-            x = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             exact = IB.axpy!(to_reference(α), to_reference(x), to_reference(y0))
             S = abs(to_reference(α)) .* abs.(to_reference(x)) .+ abs.(to_reference(y0))
             library = BLAS.axpy!(T(α), x, copy(y0))
@@ -32,10 +32,10 @@
 end
 
 @testitem "axpy!: large sizes" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(44)
+    rng = StableRNG(44)
     alg = IB.Reference()
     worst = WorstRatios()
     for (T, α) in ((Float32, 0.7f0), (Float64, -1.9), (ComplexF32, ComplexF32(0.3, -1.1)),
@@ -43,8 +43,8 @@ end
         # A remainder vector and a tail after many main-loop iterations: n mod
         # U W is 27 for U W = 32 and 11 for U W = 16.
         n = 100_027
-        x = randn(rng, T, n)
-        y0 = randn(rng, T, n)
+        x = test_randn(rng, T, n)
+        y0 = test_randn(rng, T, n)
         W, U = typeof(IB.default_algorithm(IB.axpy!, x, y0)).parameters
         @test n % (U * W) >= W && n % W != 0
         y = IB.axpy!(α, x, copy(y0))
@@ -59,16 +59,16 @@ end
 end
 
 @testitem "axpy!: exceptional values" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(45)
+    rng = StableRNG(45)
     # Compared with the reference kernel in higher precision and with the
     # plain expression α*x + y, which forms the same real products.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
-        x0 = randn(rng, T, 7)
-        y0 = randn(rng, T, 7)
+        x0 = test_randn(rng, T, 7)
+        y0 = test_randn(rng, T, 7)
         xs = [[x0]; exceptional_copies(x0)]
         ys = [[y0]; exceptional_copies(y0)]
         for α in scalars, x in xs, y in ys
@@ -83,15 +83,15 @@ end
 end
 
 @testitem "axpy!: evaluation and layouts" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(41)
+    rng = StableRNG(41)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for α in scalars
-            x = randn(rng, T, 11)
-            y0 = randn(rng, T, 11)
+            x = test_randn(rng, T, 11)
+            y0 = test_randn(rng, T, 11)
             y = IB.axpy!(α, x, copy(y0))
             @test bits_equal(y, IB.fma_axpy.(α, x, y0))
             if T <: Complex && α isa Complex
@@ -111,7 +111,7 @@ end
             end
         end
     end
-    x, y0 = randn(rng, Float32, 11), randn(rng, ComplexF64, 11)
+    x, y0 = test_randn(rng, Float32, 11), test_randn(rng, ComplexF64, 11)
     expected = IB.axpy!(0.75, x, copy(y0), IB.Reference())
     for (_, xv) in vector_variants(x), (_, yv) in vector_variants(y0)
         @test bits_equal(IB.axpy!(0.75, xv, yv, IB.Reference()), expected)
@@ -123,7 +123,7 @@ end
 end
 
 @testitem "axpy!: allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -134,8 +134,8 @@ end
         @test isempty(allocations(IB.axpy!, Float64, V, W))
         @test isempty(allocations(IB.axpy!, Int, V, V, IB.Reference))
     end
-    x = randn(Xoshiro(42), 300)
-    y0 = randn(Xoshiro(43), 300)
+    x = randn(StableRNG(42), 300)
+    y0 = randn(StableRNG(43), 300)
     call(out) = (copyto!(out, y0); IB.axpy!(0.25, x, out))
     @test concurrent_results_match(call, () -> zeros(300), (x, y0))
 end

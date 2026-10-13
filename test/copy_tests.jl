@@ -2,12 +2,12 @@
 # compared bit for bit, for every layout and both algorithms.
 
 @testitem "copy!: exact copies" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(60)
+    rng = StableRNG(60)
     for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
         for n in [collect(0:20); random_sizes(rng, 3, 21, 300)]
-            x = T <: BigFloat ? big.(randn(rng, n)) : randn(rng, T, n)
+            x = T <: BigFloat ? big.(randn(rng, n)) : test_randn(rng, T, n)
             # Signed zeros and a NaN with a payload are copied as they are.
             if n >= 3 && !(T <: BigFloat)
                 x[1] = -zero(T)
@@ -39,13 +39,13 @@
 end
 
 @testitem "swap!: exact exchange" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(61)
+    rng = StableRNG(61)
     for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
         for n in [collect(0:20); random_sizes(rng, 3, 21, 300)]
-            x = T <: BigFloat ? big.(randn(rng, n)) : randn(rng, T, n)
-            y = T <: BigFloat ? big.(randn(rng, n)) : randn(rng, T, n)
+            x = T <: BigFloat ? big.(randn(rng, n)) : test_randn(rng, T, n)
+            y = T <: BigFloat ? big.(randn(rng, n)) : test_randn(rng, T, n)
             n >= 2 && (x[2] = nan_value(T); y[1] = -zero(T))
             for alg in (nothing, IB.Reference())
                 for ((_, xv), (_, yv)) in zip(vector_variants(x),
@@ -60,9 +60,9 @@ end
 end
 
 @testitem "fill!: every element" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(62)
+    rng = StableRNG(62)
     for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
         values = T <: Complex ? (T(1.5, -2), real(T)(-0.0), nan_value(T)) :
                  (T(1.5), -zero(T), nan_value(T))
@@ -93,7 +93,7 @@ end
     x = [1, 2]
     @test_throws InexactError IB.fill!(x, 0.5)
     @test x == [1, 2]
-    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    v = view(zeros(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.copy!(v, v)
     @test_throws ArgumentError IB.swap!(v, v)
     @test_throws ArgumentError IB.fill!(v, 0.0)
@@ -104,7 +104,7 @@ end
 end
 
 @testitem "copy!, swap!, fill!: allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
@@ -118,11 +118,11 @@ end
         @test isempty(allocations(IB.copy!, V, Vector{Float32}))
         @test isempty(allocations(IB.fill!, Vector{Int}, Int, IB.Reference))
     end
-    x = randn(Xoshiro(63), 300)
+    x = randn(StableRNG(63), 300)
     @test concurrent_results_match(out -> IB.copy!(out, x), () -> zeros(300), (x,))
     @test concurrent_results_match(out -> IB.fill!(out, 0.25), () -> zeros(300), (x,))
     # swap! writes both arguments; each task owns both.
-    y = randn(Xoshiro(64), 300)
+    y = randn(StableRNG(64), 300)
     function swapped(out)
         a, b = out
         copyto!(a, x)

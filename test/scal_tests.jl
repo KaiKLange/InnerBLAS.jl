@@ -2,15 +2,15 @@
 # which gives the same bits.
 
 @testitem "scal!: accuracy" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(70)
+    rng = StableRNG(70)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7), T(-2.5))
         for n in [collect(0:20); random_sizes(rng, 3, 21, 300)], α in scalars
-            x0 = randn(rng, T, n)
+            x0 = test_randn(rng, T, n)
             exact = IB.scal!(to_reference(α), to_reference(x0))
             S = abs(to_reference(α)) .* abs.(to_reference(x0))
             for alg in (IB.Reference(), IB.default_algorithm(IB.scal!, x0))
@@ -31,13 +31,13 @@
 end
 
 @testitem "scal!: evaluation and layouts" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(71)
+    rng = StableRNG(71)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for α in scalars, n in (1, 11, 40)
-            x0 = randn(rng, T, n)
+            x0 = test_randn(rng, T, n)
             x = IB.scal!(α, copy(x0), IB.Reference())
             @test bits_equal(x, IB.scale.(α, x0))
             if α isa Complex
@@ -58,9 +58,9 @@ end
 end
 
 @testitem "scal!: quick paths and exceptional values" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(72)
+    rng = StableRNG(72)
     for T in (Float32, ComplexF64), alg in (IB.Reference(), IB.Vectorized{4,2}())
         # α == 0 writes zeros without reading x, so NaN and Inf do not propagate.
         x = nan_filled(T, 13)
@@ -74,7 +74,7 @@ end
         @test IB.scal!(T(3), T[], alg) == T[]
         # Inf and NaN entries propagate as in the reference kernel in higher
         # precision and as in the plain product.
-        x0 = randn(rng, T, 9)
+        x0 = test_randn(rng, T, 9)
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for x in exceptional_copies(x0), α in scalars
             computed = IB.scal!(α, copy(x), alg)
@@ -90,10 +90,10 @@ end
 end
 
 @testitem "scal!: errors, allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     @test_throws ArgumentError IB.scal!(1.0im, zeros(2))
-    @test_throws ArgumentError IB.scal!(2.0, view(randn(4), Base.IdentityUnitRange(2:3)))
+    @test_throws ArgumentError IB.scal!(2.0, view(zeros(4), Base.IdentityUnitRange(2:3)))
     @test_throws ArgumentError IB.scal!(2.0, big.(ones(2)), IB.Vectorized{2,1}())
     @test_throws InexactError IB.scal!(0.5, [1, 2])
     x = zeros(2)
@@ -105,7 +105,7 @@ end
         @test isempty(allocations(IB.scal!, real(T), S))
         @test isempty(allocations(IB.scal!, Int, V, IB.Reference))
     end
-    x0 = randn(Xoshiro(73), 300)
+    x0 = randn(StableRNG(73), 300)
     call(out) = (copyto!(out, x0); IB.scal!(0.25, out))
     @test concurrent_results_match(call, () -> zeros(300), (x0,))
     alg = IB.Vectorized{8,2}()
