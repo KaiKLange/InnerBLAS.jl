@@ -18,8 +18,8 @@ Local validation runs the unchanged test bodies in isolated modules with bounds
 checks enabled; focused results are recorded below. The local Julia 1.13.0
 ReTestItems runner stalls during normal inference. Its floating-point environment
 checks also pass through ReTestItems with `--compile=min`; this does not validate
-the full suite. The [full Linux and generic-x86 CI baseline](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38300962128)
-passes at `335d060`. Subsequent coverage and diagnostic changes have focused local
+the full suite. The [full Linux and generic-x86 CI baseline](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/38313930323)
+passes at `3760458`. Subsequent coverage and diagnostic changes have focused local
 validation; their full-suite CI result remains pending. The theory PDF builds
 successfully. Harness smoke runs pass 88 two-caller InnerBLAS level-1 cases and
 28 OpenBLAS level-2 cases; their records are marked disturbed and support no
@@ -113,7 +113,7 @@ performance claim.
 | [L2-20](2026-10-12_level2.md) | Unreachable branch in gemv_n_rest! (`tail == W`) | Fixed; removed the full-width branch and stated the non-power-of-two tail precondition; 21,754 bitwise size/order checks and 69,152 protected-memory checks pass |
 | [REPO-1](2026-10-12_repo.md) | dev/asm.jl inspects the non-concrete `RowPanel{T}` and drops the KB parameter | Implemented; relevant local checks passed |
 | [REPO-2](2026-10-12_repo.md) | Weekly harness smoke run skips the gemm and syrk suites; CI comment and plan disagree | Implemented; relevant local checks passed |
-| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 225 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI validation pending |
+| [REPO-3](2026-10-12_repo.md) | Push CI job grew to 22-36 min of serial tests, peak RSS 58% of runner memory | Full suite partitioned across two independent runners; all 226 names belong to exactly one group; baseline at 335d060 was 52m44s with 79.7% peak RSS; grouped CI passed at 3760458; subsequent changes await CI |
 | [REPO-4](2026-10-12_repo.md) | CI never tests the default `--check-bounds=auto` package image | Generic-x86 automatic-bounds and package-image reuse CI checks pass |
 | [REPO-5](2026-10-12_repo.md) | Each main cache entry carries up to ten stale InnerBLAS package images | CI limits retained compiled variants to two and saves cache only on success |
 | [REPO-6](2026-10-12_repo.md) | Action versions lag; Dependabot PRs open since 2026-09-26; Node.js 20 warning | Actions updated to the versions in the existing dependency PRs; checkout, setup and cache steps pass in CI |
@@ -164,7 +164,7 @@ performance claim.
 | [TEST1-25](2026-10-12_tests_1.md) | Aqua runs without the undocumented-names check; gerc!, geru! and rotg have no docstring binding | Fixed; focused checks passed |
 | [TEST1-26](2026-10-12_tests_1.md) | Reproducibility and concurrency items do not assert the floating-point environment, contrary to plan 3.1 | The runner and concurrency helper share an all-thread environment check; 11 focused checks pass with four Julia threads, including rejection before the callback runs |
 | [TEST1-27](2026-10-12_tests_1.md) | Edge-tile test takes pointers into A and B outside GC.@preserve | Edge-tile test preserves both input arrays and the output owner while raw pointers are used; all 6,720 edge checks pass |
-| [TEST1-28](2026-10-12_tests_1.md) | SIMD layer: no static check against reassociating reductions or for @nounroll metadata | Open |
+| [TEST1-28](2026-10-12_tests_1.md) | SIMD layer: no static check against reassociating reductions or for @nounroll metadata | Fixed; 36 LLVM checks reject reassociation flags in horizontal and accumulator sums and verify no-unroll metadata before LLVM optimization for both loop forms |
 | [TEST1-29](2026-10-12_tests_1.md) | trsm!/trsv! library comparisons reuse the product library depth | Fixed; separate library solve depths are stated as a conditional model and BLAS residuals are checked directly; 5,232 solve/product accuracy assertions pass |
 | [TEST1-30](2026-10-12_tests_1.md) | No time limit for CI jobs or test items | Implemented; relevant local checks passed |
 | [TEST1-31](2026-10-12_tests_1.md) | Tests assume POSIX and a git executable | Fixed; portable paths and hook fixtures, Windows filename/symlink guards, and explicit missing-Git skips. Harness helpers load without Git while measurement startup still requires captured source identity. 73 normal checks and 24 missing-Git checks pass with one intended skip; Windows execution remains unverified |
