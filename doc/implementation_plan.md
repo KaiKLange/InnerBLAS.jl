@@ -486,8 +486,12 @@ kernels that promise not to overflow, such as `nrm2`.
   `(a, b)`: `c² + |s|² = 1`, and the rotation applied to `(a, b)` gives
   `(r, 0)`. Real output, identity and residual bounds follow the scaling,
   sum of squares and divisions, including underflow (theory, real rotation
-  bounds). Complex tolerances remain empirical pending a branch-specific
-  derivation. These accuracy items use StableRNGs and real-component draws.
+  bounds). Unscaled complex square-root branches have bounds for both
+  formulas for `s`, including uncertainty at their selection boundary.
+  Other complex branches retain empirical tolerances pending their
+  derivation. Cross-library comparisons retain regression tolerances; the
+  bounds above cover InnerBLAS's evaluation. Randomized rotation accuracy
+  and library comparisons use StableRNGs and real-component draws.
   The zero cases
   and sign conventions follow LAPACK 3.10 `drotg` and `zrotg`, and are checked
   exactly. `rot!` uses the product check with `k = 2`.

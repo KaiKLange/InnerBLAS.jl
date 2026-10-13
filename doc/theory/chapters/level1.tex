@@ -522,9 +522,85 @@ The output bounds imply the identity and residual bounds used by the tests:
    &\le \max\{|a|E_c+|b|E_s+E_r,\ |a|E_s+|b|E_c\}.
 \end{align*}
 The helper evaluates these expressions in \code{BigFloat}, as it does the
-reference outputs. The complex scaling branches have separate empirical
-regression tolerances; a corresponding forward-error derivation remains
-required before those tolerances can be called bounds.
+reference outputs.
+
+\subsection{Complex unscaled rotation bounds}
+\label{sec:complex-rotg-unscaled-bounds}
+
+For complex $f,g$, write $A=|f|^2$, $B=|g|^2$, $H=A+B$ and
+$D=\sqrt{AH}$. In the unscaled square-root branch the exact outputs are
+\[
+ c=\sqrt{A/H},\qquad r=f/c,\qquad s=\bar g f/D.
+\]
+The implementation evaluates $s$ either as $\bar g(f/\sqrt{AH})$ or as
+$\bar g(r/H)$. The intermediate roundings differ, so each formula needs
+its own bound. The formulas below use exact arithmetic, include absolute
+underflow terms, and assume finite intermediate results on the selected path.
+
+For a numerator $x$ with absolute error $e_x$ and a positive real denominator
+$y$ with error $e_y<y$, define
+\[
+ \mathcal{Q}_\kappa(x,e_x;y,e_y)=
+ \frac{e_x+|x/y|e_y+u(|x|+e_x)}{y-e_y}+\kappa\eta/2.
+\]
+Subtracting the exact quotient before its final rounding proves this bound.
+Here $\kappa=1$ for a real numerator and $\kappa=\sqrt2$ for componentwise
+complex division. For $x>e\ge0$, the square-root bound is
+\[
+ \mathcal{S}(x,e)=\frac{e}{\sqrt{x}+\sqrt{x-e}}+u\sqrt{x+e}+\eta/2.
+\]
+For positive $x,y$ with errors $e_x,e_y$, one rounded multiplication has bound
+\[
+ \mathcal{P}(x,e_x;y,e_y)=x e_y+y e_x+e_xe_y
+                         +u(x+e_x)(y+e_y)+\eta/2.
+\]
+These follow respectively by rationalizing the square-root difference and
+expanding the perturbed product, followed by the rounding model.
+
+The two squared moduli and their rounded sum have bounds
+\begin{align*}
+ E_A&=(2u+u^2)A+(1+u/2)\eta,\\
+ E_B&=(2u+u^2)B+(1+u/2)\eta,\\
+ E_H&=E_A+E_B+u(H+E_A+E_B)+\eta/2.
+\end{align*}
+The sum-of-squares argument is the one used for the real rotation. With
+$E_Q=\mathcal{Q}_1(A,E_A;H,E_H)$, it gives
+\[
+ E_c=\mathcal{S}(A/H,E_Q),\qquad
+ E_r=\mathcal{Q}_{\sqrt2}(f,0;c,E_c).
+\]
+All denominator and square-root lower bounds must be positive.
+
+Set $z=f/D=r/H$. For the first formula for $s$,
+\[
+ E_D=\mathcal{S}(AH,\mathcal{P}(A,E_A;H,E_H)),\qquad
+ E_z=\mathcal{Q}_{\sqrt2}(f,0;D,E_D).
+\]
+For the second formula use instead
+$E_z=\mathcal{Q}_{\sqrt2}(r,E_r;H,E_H)$.
+The final complex multiplication has one product and one fused multiply-add
+per component. Its error relative to $\bar g z$ is at most
+\[
+ E_s=|g|E_z+\sqrt2(2u+u^2)|g|(|z|+E_z)
+                  +(2+u)\eta/\sqrt2.
+\]
+For this inequality, each component's sum of absolute products is at most
+$|g|\,|\hat z|$ by Cauchy--Schwarz; combine the two component errors in the
+Euclidean norm. The identity and residual inequalities of
+\cref{sec:real-rotg-bounds} then apply with complex moduli and the conjugate
+in the second residual.
+
+The test helper first verifies that the input magnitudes select no scaling.
+It certifies the square-root branch using
+\[
+ A-E_A\ge (H+E_H)\,\mathrm{safmin}(1+u)+\eta/2,
+\]
+which bounds the rounded comparison threshold from above. The intervals
+$[A-E_A,A+E_A]$ and $[H-E_H,H+E_H]$ determine which formula for $s$ can be
+selected. If both are possible, the helper takes the larger bound. It
+returns no bound outside this certified range. Scaled, zero-input and
+small-ratio complex branches retain empirical regression tolerances;
+their forward-error derivations remain open.
 
 \code{rot!} computes each pair $(x_i, y_i)$ from the old pair only, so like
 \code{axpy!} its result does not depend on the vectorization. Each output is a
