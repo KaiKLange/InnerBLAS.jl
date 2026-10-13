@@ -72,9 +72,9 @@ end
     O = lane_offset(x, W * sizeof(T))
     GC.@preserve x y begin
         return offset_dispatch(@inline(o -> vdot(Val(W), Val(U), UnitStride(), flag,
-                                                 Realigned{T,offset_value(o)}(x, n),
-                                                 Realigned{T,offset_value(o)}(y, n), n)),
-                               O, Val(W), Val(1))
+                                                 Realigned{T,offset_value(o)}(x),
+                                                 Realigned{T,offset_value(o)}(y), n)),
+                               O, Val(W))
     end
 end
 

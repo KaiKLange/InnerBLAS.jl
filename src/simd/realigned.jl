@@ -2,11 +2,10 @@
 # and shuffled into place (`Realigned`).
 
 """
-    Realigned{T,O}(x, n)
+    Realigned{T,O}(x)
 
-The first element's address and the end of a unit-stride vector `x` of `n`
-elements of a real type whose first element lies `O` elements past a
-multiple of the vector size, for the real `dot` on misaligned operands of
+The starting address of a unit-stride vector `x` of real elements, whose
+first element lies `O` elements past a multiple of the vector size, for the real `dot` on misaligned operands of
 `REALIGN_BYTES` and more. A vector of `W` elements at `x[i]` is loaded from
 the two aligned vectors that hold its elements and formed by one shuffle
 (`realign`), which gives the lanes of the unaligned load, so the results do
@@ -15,21 +14,18 @@ shuffles and extra live registers. Complex dot products and ASUM use ordinary
 unaligned loads because this tradeoff does not consistently favor realignment.
 The first vector, whose aligned
 vector would start before `x[1]`, a vector whose second aligned vector would
-end after `x[n]`, and a vector at an index that is not one past a multiple
-of `W`, where the lane offset differs, are loaded unaligned, so no memory
+end after the last element of `x`, and a vector at an index that is not one
+past a multiple of `W`, where the lane offset differs, are loaded unaligned, so no memory
 outside `x` is read. These are necessary exclusions; the dot loop also uses
 ordinary unaligned loads for the whole first group of `U` vectors and for
 vectors after its last complete realigned group. The caller keeps `x` alive
 with `GC.@preserve`.
 """
-struct Realigned{T,O}
+struct Realigned{T<:Real,O}
     p::Ptr{T}
-    pend::Ptr{T}
 end
-@inline function Realigned{T,O}(x::AbstractVector{T}, n::Int) where {T,O}
-    p = pointer(x, 1)
-    return Realigned{T,O}(p, p + n * sizeof(T))
-end
+@inline Realigned{T,O}(x::AbstractVector{T}) where {T<:Real,O} =
+    Realigned{T,O}(pointer(x, 1))
 Base.eltype(::Type{Realigned{T,O}}) where {T,O} = T
 @inline Base.pointer(c::Realigned{T}, i::Integer) where {T} = c.p + (i - 1) * sizeof(T)
 @inline Base.getindex(c::Realigned, i::Integer) = unsafe_load(pointer(c, i))
@@ -60,12 +56,11 @@ end
     realigns(x, n, bytes) -> Bool
 
 Whether the real `dot` loads the unit-stride operand `x` of `n` elements
-realigned: a real element type, `n` elements holding at least
-`REALIGN_BYTES`, and `x[1]` not at a multiple of `bytes`, the kernel's
-vector size.
+realigned: `n` elements holding at least `REALIGN_BYTES`, and `x[1]` not at
+a multiple of `bytes`, the kernel's vector size.
 """
-@inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T}
-    return T <: Real && n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
+@inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T<:Real}
+    return n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
 end
 
 # The lanes O, ..., O + N - 1 of the concatenation of a and b.
@@ -77,24 +72,21 @@ end
 """
     main_length(x, n, W) -> Int
 
-The last index up to which a loop over vectors of `W` elements of the
-operand `x` of `n` elements may load realigned vectors: `n` for other
-operands, and for a `Realigned` operand `n - W + o`, where `o` is the lane
-offset in elements, so that the second aligned vector of a vector at `i`
-with `i + W - 1` within it ends within `x`.
+The last permitted vector-end index in the realigned main loop:
+`n - W + O`, where `n` is the operand length, `W` is the vector width and
+`O` is the lane offset in elements. Requiring `i + W - 1` to be at most
+this index keeps the second aligned load within `x`.
 """
-@inline main_length(x, n::Int, W::Int) = n
 @inline function main_length(::Realigned{T,O}, n::Int, W::Int) where {T,O}
-    return n - W + O ÷ (sizeof(T) ÷ sizeof(real(T)))
+    return n - W + O
 end
 
 """
     unaligned(x)
 
 The `Contiguous` address of a `Realigned` operand, for the vectors after
-its realigned main loop; other operands unchanged.
+its realigned main loop.
 """
-@inline unaligned(x) = x
 @inline unaligned(x::Realigned{T}) where {T} = Contiguous{T}(x.p)
 
 """
@@ -144,16 +136,16 @@ end
 end
 
 """
-    offset_dispatch(f, O, Val(N), Val(step))
+    offset_dispatch(f, O, Val(N))
 
-Call `f(Val(O))` for the lane offset `O`, one of `step, 2 step, ..., N - step`,
-where `N` is the number of elements of a vector and `step` is 1, so that
-the loop of `f` is compiled for each offset.
+Call `f(Val(O))` for the lane offset `O` in `1:(N - 1)`, where `N` is the
+number of elements of a vector. The loop of `f` is compiled for each offset.
 """
 @inline offset_value(::Val{k}) where {k} = k
-@generated function offset_dispatch(f::F, O::Int, ::Val{N}, ::Val{step}) where {F,N,step}
-    ex = :(throw(ArgumentError("lane offset $O is not a multiple of $($step) below $($N)")))
-    for k in reverse(step:step:(N - step))
+@generated function offset_dispatch(f::F, O::Int, ::Val{N}) where {F,N}
+    ex = :(throw(ArgumentError(string("lane offset ", O,
+                                      " must be between 1 and ", $(N - 1)))))
+    for k in reverse(1:(N - 1))
         ex = :(O == $k ? f(Val($k)) : $ex)
     end
     return :($(Expr(:meta, :inline)); $ex)
