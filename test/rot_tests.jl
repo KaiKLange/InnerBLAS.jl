@@ -166,7 +166,7 @@ end
 
 @testsetup module RotgChecks
 using InnerBLAS
-export rotg_errors
+export rotg_errors, real_rotg_bounds
 
 """
     rotg_errors(a, b, c, s, r) -> (identity, residual)
@@ -183,20 +183,66 @@ function rotg_errors(a, b, c, s, r)
                (u * (abs(a) + abs(b)))
     return (Float64(identity), Float64(residual))
 end
+
+"""
+    real_rotg_bounds(a, b)
+
+Absolute bounds for the real rotation outputs, identity and residual,
+computed in BigFloat from the inputs. The scaled norm and its restored value
+must remain finite. The derivation is in the theory, real rotation bounds.
+"""
+function real_rotg_bounds(a::R, b::R) where {R<:Union{Float16,Float32,Float64}}
+    A, B = big(a), big(b)
+    if iszero(a) || iszero(b)
+        exact = iszero(b) ? (big(1), big(0), A) : (big(0), big(1), B)
+        return (; exact, outputs=(big(0), big(0), big(0)), identity=big(0), residual=big(0))
+    end
+    u, eta = big(eps(R)) / 2, big(nextfloat(zero(R)))
+    safmin = big(floatmin(R))
+    magnitude = max(abs(A), abs(B))
+    sigma = R === Float16 ? magnitude : clamp(magnitude, safmin, inv(safmin))
+    p, q = A / sigma, B / sigma
+    h = sqrt(p^2 + q^2)
+    H = sigma * h
+    r = (abs(A) > abs(B) ? sign(A) : sign(B)) * H
+    c, s = A / r, B / r
+    # Normwise error in the two rounded input divisions.
+    e0 = u * h + eta / sqrt(big(2))
+    low, high = h - e0, h + e0
+    # q*q followed by fma(p,p,...), including absolute underflow errors.
+    e2 = (2u + u^2) * high^2 + (1 + u / 2) * eta
+    @assert low > 0 && low^2 > e2
+    # Rationalize the square-root difference, then round the square root.
+    es = e0 + e2 / (low + sqrt(low^2 - e2)) +
+         u * sqrt(high^2 + e2) + eta / 2
+    er = sigma * es + u * sigma * (h + es) + eta / 2
+    @assert h > es && H > er && H + er < big(floatmax(R))
+    if R === Float16 || sigma == safmin
+        coefficient(z, exact) =
+            (u * abs(z) + eta / 2 + abs(exact) * es +
+             u * ((1 + u) * abs(z) + eta / 2)) / (h - es) + eta / 2
+        ec, ess = coefficient(p, c), coefficient(q, s)
+    else
+        ec = (abs(c) * er + u * abs(A)) / (H - er) + eta / 2
+        ess = (abs(s) * er + u * abs(B)) / (H - er) + eta / 2
+    end
+    identity = 2abs(c) * ec + ec^2 + 2abs(s) * ess + ess^2
+    residual = max(abs(A) * ec + abs(B) * ess + er,
+                   abs(A) * ess + abs(B) * ec)
+    return (; exact=(c, s, r), outputs=(ec, ess, er), identity, residual)
+end
+
 end
 
 @testitem "rotg: identities, conventions and extreme magnitudes" setup = [TestUtils,
                                                                           RotgChecks] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(114)
+    rng = StableRNG(114)
     worst = WorstRatios()
-    # Bounds in units of u: the real outputs each have at most 5 roundings
-    # relative to the exact values and the complex outputs at most about 16,
-    # so the identity holds within 2 D + 1 units and the residual within a
-    # few more.
-    limit(T) = T <: Complex ? (40, 40) : (12, 12)
+    # Complex tolerances are empirical checks; their scaling branches still
+    # require a forward-error derivation. Real limits are derived from inputs.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
         scales = R[1, 2.0^-20, 2.0^20, floatmax(R) / 8, floatmin(R) * 8, sqrt(floatmin(R)),
@@ -212,7 +258,14 @@ end
             @test c isa R && s isa T && r isa T
             @test isfinite(c) && isfinite(s) && isfinite(r)
             identity, residual = rotg_errors(a, b, c, s, r)
-            li, lr = limit(T)
+            if T <: Real
+                bounds = real_rotg_bounds(a, b)
+                u = big(eps(R)) / 2
+                li = bounds.identity / u
+                lr = bounds.residual / (u * (abs(big(a)) + abs(big(b))))
+            else
+                li, lr = 40, 40
+            end
             @test record!(worst, (T, :identity), identity / li) <= 1
             @test record!(worst, (T, :residual), residual / lr) <= 1
         end
@@ -227,7 +280,7 @@ end
             a = rand(rng, (-1, 1)) * η * rand(rng, 1:2^20)
             b = rand(rng, (-1, 1)) * η * rand(rng, 0:2^20)
             c, s, r = IB.rotg(a, b)
-            @test abs(big(c)^2 + big(s)^2 - 1) <= 12 * eps(R) / 2
+            @test abs(big(c)^2 + big(s)^2 - 1) <= real_rotg_bounds(a, b).identity
         end
         c, s, r = IB.rotg(η, η)
         @test c === s && abs(c - sqrt(big(0.5))) <= 2 * eps(R) && r === η
@@ -266,13 +319,13 @@ end
     @test IB.rotg(big(3.0), big(4.0)) == (big(3) / 5, big(4) / 5, 5)
 end
 
-@testitem "rotg: each output within a relative bound of its exact value" setup = [
-    TestUtils,
+@testitem "rotg: output accuracy across scaling branches" setup = [
+    TestUtils, RotgChecks,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(116)
+    rng = StableRNG(116)
     worst = WorstRatios()
     # The exact outputs in BigFloat: the forms of drotg for real inputs, with
     # r carrying the sign of the input of larger magnitude, and of zrotg for
@@ -292,10 +345,8 @@ end
         h = sqrt(abs2(f) + abs2(g))
         return (abs(f) / h, conj(g) * f / (abs(f) * h), f * h / abs(f))
     end
-    # A relative error of each output, the modulus for a complex one, with an
-    # allowance of a few units of the smallest subnormal for the outputs that
-    # underflow. The real outputs have at most about 5 roundings and the
-    # complex ones at most about 16.
+    # Complex output tolerances remain empirical, including their subnormal
+    # allowance. Real output tolerances follow the scaling analysis.
     function ratio(computed, e, k, R)
         u = big(eps(R)) / 2
         η = big(nextfloat(zero(R)))
@@ -303,7 +354,6 @@ end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
-        k = T <: Complex ? 17 : 6
         rtmin = sqrt(floatmin(R))
         # Pairs whose ratio of magnitudes lies below rtmin and below u, both
         # ways, near the limits of the range, and subnormal ones.
@@ -316,9 +366,32 @@ end
             b = draw(sb)
             c, s, r = IB.rotg(a, b)
             ec, es, er = exact(a, b)
-            @test record!(worst, (T, :c), ratio(c, ec, k, R)) <= 1
-            @test record!(worst, (T, :s), ratio(s, es, k, R)) <= 1
-            @test record!(worst, (T, :r), ratio(r, er, k, R)) <= 1
+            if T <: Real
+                bounds = real_rotg_bounds(a, b)
+                for (name, computed, expected, bound) in
+                    zip((:c, :s, :r), (c, s, r), (ec, es, er), bounds.outputs)
+                    @test record!(worst, (T, name), error_ratio(computed, expected, bound)) <= 1
+                end
+            else
+                @test record!(worst, (T, :c), ratio(c, ec, 17, R)) <= 1
+                @test record!(worst, (T, :s), ratio(s, es, 17, R)) <= 1
+                @test record!(worst, (T, :r), ratio(r, er, 17, R)) <= 1
+            end
+        end
+    end
+    # Exact zeros, the lower scaling boundary, and the upper clamp. Float16
+    # always divides scaled inputs; the wider types also exercise a/r and b/r.
+    for R in (Float16, Float32, Float64)
+        eta, small = nextfloat(zero(R)), floatmin(R)
+        large = inv(small)
+        pairs = ((eta, eta), (eta, zero(R)), (zero(R), eta), (one(R), eta),
+                 (prevfloat(small), small), (small, small), (nextfloat(small), small),
+                 (R(3) * large, large / 2), (-large / 2, R(3) * large))
+        for (a, b) in pairs
+            bounds = real_rotg_bounds(a, b)
+            for (value, expected, bound) in zip(IB.rotg(a, b), bounds.exact, bounds.outputs)
+                @test error_ratio(value, expected, bound) <= 1
+            end
         end
     end
     report(worst, "rotg outputs")

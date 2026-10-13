@@ -449,8 +449,82 @@ norm overflows. Thus an unrepresentable $r$ can be infinite while the rotation
 coefficients remain finite. The
 choice of the sign of $r$ and the results for $a = 0$ or $b = 0$ are
 conventions; InnerBLAS follows those of LAPACK 3.10. A test checks the
-identities $c^2+\abs s^2 = 1$ and $G(a,b)^\T = (r,0)^\T$ within a few units of
-$\urd$, and the conventions exactly.
+identities $c^2+\abs s^2 = 1$ and $G(a,b)^\T = (r,0)^\T$ using the real
+bounds below or empirical complex tolerances, and the conventions exactly.
+
+\subsection{Real rotation bounds}
+\label{sec:real-rotg-bounds}
+
+The following input-dependent bounds include underflow and cover both ways
+of forming the real coefficients. All formulas in this subsection denote
+exact arithmetic. Assume finite inputs, a finite scaled norm, and a restored
+norm that does not overflow. Zero-input branches return exact values and
+have zero error. Write $u=\urd$ and $\eta=\etamin$.
+
+Let $\sigma>0$ be the scale selected by the kernel: the largest input
+magnitude clamped between the smallest normal number and its reciprocal,
+or the actual largest magnitude for \code{Float16}. Set
+\[
+ p=a/\sigma,\quad q=b/\sigma,\quad h=\sqrt{p^2+q^2},\quad H=\sigma h.
+\]
+The exact signed norm is $r=\pm H$, with the kernel's sign convention, and
+$c=a/r$, $s=b/r$. The two rounded divisions satisfy
+\[
+ \| (\hat p,\hat q)-(p,q)\|_2 \le e_0=uh+\eta/\sqrt2.
+\]
+Thus $\ell=h-e_0$ and $v=h+e_0$ bound their norm. The sum of squares is
+$t=\fl(\hat p^2+\fl(\hat q^2))$, with one fused multiply-add for the outer
+operation. Its error relative to $\hat p^2+\hat q^2$ is at most
+\[
+ e_2=(2u+u^2)v^2+(1+u/2)\eta.
+\]
+Indeed, the inner multiplication contributes at most
+$u\hat q^2+\eta/2$, and the fused operation contributes at most $u$ times
+the magnitude of its exact argument plus $\eta/2$.
+
+Assume $\ell>0$ and $\ell^2>e_2$. Rationalizing the difference of square
+roots and then bounding the rounding of the square root gives
+\[
+ E_h=e_0+\frac{e_2}{\ell+\sqrt{\ell^2-e_2}}
+          +u\sqrt{v^2+e_2}+\eta/2,
+ \qquad |\widehat{r_s}-(\pm h)|\le E_h.
+\]
+Restoring the scale gives an absolute norm bound
+\[
+ E_r=\sigma E_h+u\sigma(h+E_h)+\eta/2,
+ \qquad |\hat r-r|\le E_r.
+\]
+The tests require $h>E_h$, $H>E_r$ and $H+E_r$ below the largest finite
+number. They do not apply this bound to an overflowing restored norm.
+
+If the kernel forms $\hat c=\fl(a/\hat r)$ and
+$\hat s=\fl(b/\hat r)$, the coefficient bounds are
+\[
+ E_c=\frac{|c|E_r+u|a|}{H-E_r}+\eta/2,\qquad
+ E_s=\frac{|s|E_r+u|b|}{H-E_r}+\eta/2.
+\]
+For the scaled-input branch, let $e_p=u|p|+\eta/2$ and
+$e_q=u|q|+\eta/2$. Perturbing both numerator and denominator before the
+final division gives instead
+\[
+ E_c=\frac{e_p+|c|E_h+u(|p|+e_p)}{h-E_h}+\eta/2,\qquad
+ E_s=\frac{e_q+|s|E_h+u(|q|+e_q)}{h-E_h}+\eta/2.
+\]
+These formulas cover the lower scale clamp and the \code{Float16} path,
+including a subnormal restored norm. They follow by subtracting the exact
+quotient and using the positive lower bound on the computed denominator.
+
+The output bounds imply the identity and residual bounds used by the tests:
+\begin{align*}
+ |\hat c^2+\hat s^2-1|
+   &\le 2|c|E_c+E_c^2+2|s|E_s+E_s^2,\\
+ \max\{|\hat c a+\hat s b-\hat r|,|-\hat s a+\hat c b|\}
+   &\le \max\{|a|E_c+|b|E_s+E_r,\ |a|E_s+|b|E_c\}.
+\end{align*}
+The helper evaluates these expressions in \code{BigFloat}, as it does the
+reference outputs. The complex scaling branches have separate empirical
+regression tolerances; a corresponding forward-error derivation remains
+required before those tolerances can be called bounds.
 
 \code{rot!} computes each pair $(x_i, y_i)$ from the old pair only, so like
 \code{axpy!} its result does not depend on the vectorization. Each output is a

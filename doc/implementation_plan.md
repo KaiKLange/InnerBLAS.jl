@@ -483,8 +483,12 @@ kernels that promise not to overflow, such as `nrm2`.
   `floatmax(T)` by no more than `γ(D)` is returned as `floatmax(T)`.
   Inf and NaN entries follow the rules of LAPACK 3.10.
 - **`rotg`** is checked through identities of its outputs `(c, s, r)` for inputs
-  `(a, b)`: `c² + |s|² = 1` within a few `u`, and the rotation applied to
-  `(a, b)` gives `(r, 0)` within a bound scaled by `|a| + |b|`. The zero cases
+  `(a, b)`: `c² + |s|² = 1`, and the rotation applied to `(a, b)` gives
+  `(r, 0)`. Real output, identity and residual bounds follow the scaling,
+  sum of squares and divisions, including underflow (theory, real rotation
+  bounds). Complex tolerances remain empirical pending a branch-specific
+  derivation. These accuracy items use StableRNGs and real-component draws.
+  The zero cases
   and sign conventions follow LAPACK 3.10 `drotg` and `zrotg`, and are checked
   exactly. `rot!` uses the product check with `k = 2`.
 - **`iamax`** is checked exactly. The result is the first index of the largest
