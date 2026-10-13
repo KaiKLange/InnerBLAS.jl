@@ -4,6 +4,7 @@
 # specific checks).
 
 @testsetup module RotScalars
+using Random
 # The rotations: real and complex `s` for complex types, `c` of both signs.
 rotations(::Type{T}) where {T<:Real} = ((T(0.6), T(0.8)), (T(-0.28), T(0.96)))
 function rotations(::Type{T}) where {T<:Complex}
@@ -11,22 +12,27 @@ function rotations(::Type{T}) where {T<:Complex}
     return ((R(0.6), R(0.8)), (R(-0.28), R(0.96)), (R(0.6), T(0.48 - 0.64im)),
             (R(0.8), T(-0.36 + 0.48im)))
 end
-export rotations
+function rotation_samples(rng, ::Type{T}, n) where {T}
+    T <: Real && return randn(rng, T, n)
+    R = real(T)
+    return [complex(randn(rng, R), randn(rng, R)) / sqrt(R(2)) for _ in 1:n]
+end
+export rotations, rotation_samples
 end
 
 @testitem "rot!: accuracy" setup = [TestUtils, RotScalars] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(110)
+    rng = StableRNG(110)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         dflt = IB.default_algorithm(IB.rot!, zeros(T, 1), zeros(T, 1))
         W, U = typeof(dflt).parameters
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 500)],
             (c, s) in rotations(T)
-            x0 = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x0 = rotation_samples(rng, T, n)
+            y0 = rotation_samples(rng, T, n)
             cr, sr = to_reference(c), to_reference(s)
             xr, yr = to_reference(x0), to_reference(y0)
             ex, ey = IB.rot!(copy(xr), copy(yr), cr, sr)
@@ -58,12 +64,12 @@ end
 
 @testitem "rot!: evaluation, layouts and exceptional values" setup = [TestUtils,
                                                                       RotScalars] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(111)
+    rng = StableRNG(111)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (c, s) in rotations(T)
-        x0 = randn(rng, T, 37)
-        y0 = randn(rng, T, 37)
+        x0 = rotation_samples(rng, T, 37)
+        y0 = rotation_samples(rng, T, 37)
         x, y = IB.rot!(copy(x0), copy(y0), c, s, IB.Reference())
         @test bits_equal(x, IB.fma_axpy.(s, y0, IB.scale.(c, x0)))
         @test bits_equal(y, IB.fma_axpy.(-conj(s), x0, IB.scale.(c, y0)))
@@ -108,13 +114,14 @@ end
 end
 
 @testitem "rot!: errors, allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    x = randn(4)
-    @test_throws DimensionMismatch IB.rot!(x, randn(3), 0.6, 0.8)
-    @test_throws ArgumentError IB.rot!(x, randn(4), 0.6im, 0.8)
-    @test_throws ArgumentError IB.rot!(x, randn(4), 0.6, 0.8im)
-    @test_throws ArgumentError IB.rot!(complex.(x), randn(4), 0.6, 0.8)
+    rng = StableRNG(118)
+    x = randn(rng, 4)
+    @test_throws DimensionMismatch IB.rot!(x, randn(rng, 3), 0.6, 0.8)
+    @test_throws ArgumentError IB.rot!(x, randn(rng, 4), 0.6im, 0.8)
+    @test_throws ArgumentError IB.rot!(x, randn(rng, 4), 0.6, 0.8im)
+    @test_throws ArgumentError IB.rot!(complex.(x), randn(rng, 4), 0.6, 0.8)
     @test_throws ArgumentError IB.rot!(x, complex.(x), 0.6, 0.8)
     # The error names the real argument.
     for (u, v, name) in ((x, complex.(x), "x"), (complex.(x), x, "y"))
@@ -125,12 +132,12 @@ end
         end
         @test occursin("but $name has the real element type", err.msg)
     end
-    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    v = view(randn(rng, 4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.rot!(v, v, 0.6, 0.8)
-    @test_throws ArgumentError IB.rot!(Float32.(x), randn(4), 0.6, 0.8,
+    @test_throws ArgumentError IB.rot!(Float32.(x), randn(rng, 4), 0.6, 0.8,
                                        IB.Vectorized{2,1}())
     # A complex c with a zero imaginary part is accepted.
-    y = randn(4)
+    y = randn(rng, 4)
     @test IB.rot!(copy(x), copy(y), 0.6 + 0im, 0.8) == IB.rot!(copy(x), copy(y), 0.6, 0.8)
     @test IB.rot!(Float64[], Float64[], 0.6, 0.8) == (Float64[], Float64[])
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -142,8 +149,8 @@ end
         @test isempty(allocations(IB.rot!, S, V, R, T))
         @test isempty(allocations(IB.rot!, V, V, R, R, IB.Reference))
     end
-    x0 = randn(Xoshiro(112), 300)
-    y0 = randn(Xoshiro(113), 300)
+    x0 = randn(StableRNG(112), 300)
+    y0 = randn(StableRNG(113), 300)
     function call(out)
         copyto!(out[1], x0)
         copyto!(out[2], y0)
@@ -166,7 +173,8 @@ end
 
 @testsetup module RotgChecks
 using InnerBLAS
-export rotg_errors, real_rotg_bounds, complex_rotg_unscaled_bounds, complex_rotg_bounds
+export rotg_errors, real_rotg_bounds, complex_rotg_unscaled_bounds, complex_rotg_bounds,
+       library_rotg_bounds
 
 """
     rotg_errors(a, b, c, s, r) -> (identity, residual)
@@ -394,6 +402,81 @@ function complex_rotg_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float
     identity = 2es + es^2
     residual = H * es + er
     return (; exact, outputs=(big(0), es, er), identity, residual)
+end
+
+
+"""
+    library_rotg_bounds(a, b)
+
+Absolute output bounds for the library comparison's stated evaluation models:
+the safe-scaling formulas and the modulus/phase formulas. This is a conditional
+model, not a guarantee for arbitrary BLAS implementations. Inputs have nonzero
+components of magnitude in [2^-20, 2^20], keeping all intermediates normal.
+"""
+function library_rotg_bounds(a::T, b::T) where {T<:Union{Float64,ComplexF64}}
+    parts(z::Real) = (z,)
+    parts(z::Complex) = (real(z), imag(z))
+    @assert all(x -> 2.0^-20 <= abs(x) <= 2.0^20, (parts(a)..., parts(b)...))
+    u = big(eps(Float64)) / 2
+    k = sqrt(big(2))
+    # Each pair stores an exact algebraic value and its absolute error bound.
+    exact(x) = (big(x), big(0))
+    function add(x, y)
+        v, e = x[1] + y[1], x[2] + y[2]
+        return (v, e + u * (abs(v) + e))
+    end
+    function mul(x, y; complex_product=false)
+        v = x[1] * y[1]
+        e = abs(x[1]) * y[2] + abs(y[1]) * x[2] + x[2] * y[2]
+        # A complex component is a sum of two rounded products. Cauchy--Schwarz
+        # bounds its sum of absolute terms by |x| |y|; combine two components.
+        rho = complex_product ? k * (2u + u^2) : u
+        return (v, e + rho * (abs(x[1]) + x[2]) * (abs(y[1]) + y[2]))
+    end
+    function divide(x, y)
+        @assert y[1] > y[2]
+        v = x[1] / y[1]
+        e = (x[2] + abs(v) * y[2] + u * (abs(x[1]) + x[2])) / (y[1] - y[2])
+        return (v, e)
+    end
+    function root(x)
+        @assert x[1] > x[2]
+        v = sqrt(x[1])
+        e = x[2] / (v + sqrt(x[1] - x[2])) + u * sqrt(x[1] + x[2])
+        return (v, e)
+    end
+    function norm_pair(x, y)
+        direct = root(add(mul(x, x), mul(y, y)))
+        # Cover direct, maximum-scaled and sum-scaled norms. The maximum
+        # is Lipschitz with constant one in the componentwise maximum norm.
+        scales = ((max(x[1], y[1]), max(x[2], y[2])), add(x, y))
+        e = direct[2]
+        for scale in scales
+            p, q = divide(x, scale), divide(y, scale)
+            candidate = mul(scale, root(add(mul(p, p), mul(q, q))))
+            e = max(e, candidate[2])
+        end
+        return (direct[1], e)
+    end
+    modulus(z::Real) = exact(abs(z))
+    modulus(z::Complex) = norm_pair(exact(abs(real(z))), exact(abs(imag(z))))
+    A, B = modulus(a), modulus(b)
+    H = norm_pair(A, B)
+    if T <: Real
+        classical = (divide(exact(a), H)[2], divide(exact(b), H)[2], H[2])
+        safe = real_rotg_bounds(a, b)
+    else
+        phase = divide(exact(a), A)
+        c = divide(A, H)
+        r = mul(phase, H)
+        # Both placements of division in s = phase * conj(b) / H are covered.
+        s1 = divide(mul(phase, exact(conj(b)); complex_product=true), H)
+        s2 = mul(phase, divide(exact(conj(b)), H); complex_product=true)
+        classical = (c[2], max(s1[2], s2[2]), r[2])
+        safe = complex_rotg_bounds(a, b)
+    end
+    @assert safe !== nothing
+    return (; exact=safe.exact, outputs=max.(classical, safe.outputs))
 end
 
 end
@@ -692,9 +775,16 @@ end
         b = draw(T)
         c, s, r = IB.rotg(a, b)
         cb, sb, rb = blas_rotg(a, b)
-        # Both are rotations with the same conventions, each within a few u.
-        tol = 64 * eps(Float64)
-        @test abs(c - cb) <= tol && abs(s - sb) <= tol && abs(r - rb) <= tol * abs(r)
+        bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_bounds(a, b)
+        library = library_rotg_bounds(a, b)
+        for (got, lib, ref, ei, eb) in zip((c, s, r), (cb, sb, rb),
+                                          bounds.exact, bounds.outputs, library.outputs)
+            # Check the library model independently before using the triangle
+            # inequality for the comparison between implementations.
+            @test abs(big(got) - ref) <= ei
+            @test abs(big(lib) - ref) <= eb
+            @test abs(big(got) - big(lib)) <= ei + eb
+        end
     end
     @test_throws ArgumentError IB.rotg(1.0, 2.0, IB.Vectorized{2,1}())
     for T in (Float32, Float64, ComplexF32, ComplexF64)

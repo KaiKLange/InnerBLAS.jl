@@ -491,9 +491,12 @@ kernels that promise not to overflow, such as `nrm2`.
   formulas can be selected at a boundary; the test uses the largest bound
   among them. Every finite accuracy-grid case must obtain a bound under
   its stated range conditions. Overflowing norms have separate checks.
-  Cross-library comparisons retain regression tolerances; the derivations
-  cover InnerBLAS's evaluation. Randomized rotation accuracy and library
-  comparisons use stable streams. Trivial zero and axis-aligned cases and
+  Cross-library comparisons use conditional bounds for safe-scaling and
+  modulus/phase evaluations on moderate inputs (theory, library comparison
+  bounds). Each implementation is checked against higher precision before
+  comparing them with the sum of their bounds. Other library evaluations
+  need their own derivation. All randomized rotation tests use stable streams
+  and construct complex samples from real component draws. Trivial zero and axis-aligned cases and
   sign conventions follow LAPACK 3.10 `drotg` and `zrotg`, and are checked
   exactly. `rot!` uses the product check with `k = 2`.
 - **`iamax`** is checked exactly. The result is the first index of the largest

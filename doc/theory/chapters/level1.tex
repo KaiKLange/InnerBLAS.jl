@@ -763,6 +763,67 @@ exactly zero. Hence the identity error is at most $2E_s+E_s^2$ and the
 maximum residual is at most $H E_s+E_r$. The same positivity and finite-norm
 conditions apply. These bounds include subnormal inputs and outputs.
 
+\subsection{Conditional library comparison bounds}
+\label{sec:rotg-library-bounds}
+
+A library comparison needs a bound for each implementation. The comparison
+in \code{rot\_tests.jl} uses nonzero \code{Float64} components with magnitudes
+between $2^{-20}$ and $2^{20}$. Its library model admits the safe-scaling
+formulas above, with fused or separate sums of products, and the following
+modulus/phase formulas. These are conditional evaluation models, not an
+accuracy guarantee imposed by the BLAS interface. The test checks the
+library outputs against a higher-precision reference before using their
+bounds in a comparison with InnerBLAS.
+
+For the modulus/phase model, write $A=|a|$, $B=|b|$ and
+$H=\sqrt{A^2+B^2}$. Real rotations compute the signed norm and divide each
+input by it. Complex rotations compute $p=a/A$ and then
+\[
+ c=A/H,\qquad s=p\bar b/H,\qquad r=pH.
+\]
+The division in $s$ may precede or follow the complex product. A norm may
+use the direct sum of squares or normalize its two nonnegative arguments
+by their maximum or their sum and then restore that scale. This also
+specifies the admitted evaluations of the input complex moduli. Real
+scaling and division of complex values operate componentwise. The tested
+range keeps nonzero intermediates normal and finite, so the propagation
+below needs no absolute underflow term.
+
+Represent each intermediate by its exact algebraic value $x$ and an
+absolute error bound $E_x$. For addition and multiplication, use
+\begin{align*}
+ E_{x+y}&=E_x+E_y+u(|x+y|+E_x+E_y),\\
+ E_{xy}&=|x|E_y+|y|E_x+E_xE_y
+                +\rho(|x|+E_x)(|y|+E_y),
+\end{align*}
+where $\rho=u$ for real multiplication or real scaling of a complex value,
+and $\rho=\sqrt2(2u+u^2)$ for a complex product. The latter follows by
+bounding each component's two products and sum, then using
+Cauchy--Schwarz. For a positive real divisor and a square root, use
+\begin{align*}
+ E_{x/y}&=\frac{E_x+|x/y|E_y+u(|x|+E_x)}{y-E_y},\\
+ E_{\sqrt{x}}&=\frac{E_x}{\sqrt{x}+\sqrt{x-E_x}}+u\sqrt{x+E_x}.
+\end{align*}
+Their lower bounds must be positive. For a maximum scale,
+$E_{\max(x,y)}\le\max(E_x,E_y)$, since maximum is Lipschitz in the
+componentwise maximum norm. A sum scale uses the addition bound. Propagate
+these bounds through every admitted norm and product evaluation, taking
+the largest output bound. Sharing an intermediate does not require
+independent rounding errors: these inequalities hold for every error
+within the stated intervals.
+
+Let $E_I$ be an InnerBLAS output bound and $E_L$ the maximum of the
+safe-scaling and modulus/phase library bounds. For each of $c,s,r$, the
+test requires
+\[
+ |\widehat x_I-x|\le E_I,\qquad
+ |\widehat x_L-x|\le E_L,\qquad
+ |\widehat x_I-\widehat x_L|\le E_I+E_L.
+\]
+The last inequality is the triangle inequality; all bounds depend on the
+inputs and the admitted evaluations, not on the observed output errors.
+A library outside these models needs its own derivation.
+
 \code{rot!} computes each pair $(x_i, y_i)$ from the old pair only, so like
 \code{axpy!} its result does not depend on the vectorization. Each output is a
 sum of two products, a term computation with $k = 2$.
