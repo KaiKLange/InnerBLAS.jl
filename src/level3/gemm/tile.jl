@@ -186,7 +186,7 @@ end
 ScalarParts(::Type{R}, a::Real) where {R} = ScalarParts{R}(R(a), zero(R), false)
 ScalarParts(::Type{R}, a::Complex) where {R} = ScalarParts{R}(R(real(a)), R(imag(a)), true)
 
-# α and β in the drivers of `gemm!`: of the compute type, or for a complex
+# α and β in the GEMM and rank-k drivers: of the compute type, or for a complex
 # type with a tiled algorithm their parts (`driver_scalar`).
 const DriverScalar = Union{Number,ScalarParts}
 
@@ -738,41 +738,49 @@ end
                                                vector_lanes(ims[j][r], Val(P), q)),
                        zero(Vec{2P,F}))
 
+# Select a fixed row group without a closure in generated store code.
+struct TileColumn{R,C}
+    column::C
+end
+TileColumn(column::C, ::Val{R}) where {C,R} = TileColumn{R,C}(column)
+@inline (c::TileColumn{R})(j) where {R} = c.column(j, R)
+
 # Split the tile into P-row pieces and P-column blocks. piece(j,r,q) supplies
 # each D-lane element; padding supplies columns beyond NR. Store only rows
 # selected by rows. Fewer than P/2 remaining rows use element_rows! to avoid
 # a mostly unused transpose.
-@inline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
-                                    c::RowPanel, rows, column::C, piece::Q,
-                                    padding) where {W,R,NR,P,D,C,Q}
-    RW = R * W
-    last = last_row(rows, RW)
-    ntuple(Val(R)) do r
-        @inline
-        ntuple(Val(W ÷ P)) do q
-            @inline
-            t0 = (r - 1) * W + (q - 1) * P
-            count = min(last - t0, P)
-            if 2count >= P
-                ntuple(Val(cld(NR, P))) do b
-                    @inline
-                    block = ntuple(Val(P)) do l
-                        @inline
-                        j = (b - 1) * P + l
-                        j <= NR ? piece(j, r, q) : padding
-                    end
-                    transposed_rows!(Val(P), Val(NR), Val(D), α, β, c, rows, RW, t0, b,
-                                     count, transpose_square(Val(P), Val(D), block))
-                    return nothing
-                end
-            elseif count > 0
-                element_rows!(Val(NR), α, β, c, rows, RW, t0, count, (q - 1) * P,
-                              j -> column(j, r))
-            end
-            return nothing
+# Emit fixed block indices to limit inference through nested tuple closures.
+@generated function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
+                                       c::RowPanel, rows, column::C, piece::Q,
+                                       padding) where {W,R,NR,P,D,C,Q}
+    blocks = Expr[]
+    for r in 1:R, q in 1:(W ÷ P)
+        t0 = (r - 1) * W + (q - 1) * P
+        stores = Expr[]
+        for b in 1:cld(NR, P)
+            pieces = [j <= NR ? :(piece($j, $r, $q)) : :padding
+                      for j in ((b - 1) * P + 1):(b * P)]
+            block = Expr(:tuple, pieces...)
+            push!(stores, :(transposed_rows!(Val(P), Val(NR), Val(D), α, β, c, rows,
+                                             $(R * W), $t0, $b, count,
+                                             transpose_square(Val(P), Val(D), $block))))
         end
+        push!(blocks, quote
+            count = min(last - $t0, P)
+            if 2count >= P
+                $(stores...)
+            elseif count > 0
+                element_rows!(Val(NR), α, β, c, rows, $(R * W), $t0, count,
+                              $((q - 1) * P), TileColumn(column, Val($r)))
+            end
+        end)
     end
-    return nothing
+    return quote
+        $(Expr(:meta, :inline))
+        last = last_row(rows, $(R * W))
+        $(blocks...)
+        return nothing
+    end
 end
 
 # The number of columns of the tile that `rows` stores.

@@ -23,11 +23,17 @@ of the default call: every profile changes the speed only.
 
 The first call in a process measures the profile; each kernel can also compile
 on its first call with the selected algorithm. Later calls reuse the profile.
-Resolving the algorithm at run time can incur dynamic dispatch and allocation.
+GEMM flags are parsed before dynamic dispatch, so the selected kernel compiles
+for the requested operation pair. Profile measurement has its own compilation
+cost. An explicit algorithm with run-time character flags can instead compile
+all four real or nine complex pairs at once; matrix wrappers defer unused pairs.
+The resolved algorithms are boxed once and reused. Dynamic dispatch can still
+allocate scalar arguments or return values.
 Code that must not allocate, such as a loop of small calls on several threads,
 fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
 `trsm!`), and passes it across a function barrier to a worker specialized on
-its concrete type. Warm each kernel and flag combination before timing. Other kernels do not accept `Tuned()`; it is not in the
+its concrete type. Warm each kernel and flag combination before timing.
+Other kernels do not accept `Tuned()`; it is not in the
 precompile workload, whose package image holds the default tiles only.
 """
 struct Tuned <: Algorithm end
@@ -57,12 +63,21 @@ tuned_profile(::Type{T}) where {T} = GemmProfile(:measured, Reference(), Referen
 mutable struct ProfileSlot
     lock::ReentrantLock
     profile::Union{Nothing,GemmProfile}
+    bysize::Any
+    trsm::Any
 end
-ProfileSlot() = ProfileSlot(ReentrantLock(), nothing)
+ProfileSlot() = ProfileSlot(ReentrantLock(), nothing, nothing, nothing)
 function cached_profile!(measure, slot::ProfileSlot)
     lock(slot.lock)
     try
-        slot.profile === nothing && (slot.profile = measure())
+        if slot.profile === nothing
+            profile = measure()::GemmProfile
+            # Store the large isbits algorithms in boxes once, at setup. Field
+            # extraction from an abstract GemmProfile would box on every call.
+            slot.bysize = profile.bysize
+            slot.trsm = profile.trsm
+            slot.profile = profile
+        end
         return slot.profile::GemmProfile
     finally
         unlock(slot.lock)
@@ -74,8 +89,15 @@ const TUNED_PROFILES =
      c32=Base.OncePerProcess{ProfileSlot}(ProfileSlot),
      c64=Base.OncePerProcess{ProfileSlot}(ProfileSlot))
 for (T, field) in ((Float32, :f32), (Float64, :f64), (ComplexF32, :c32), (ComplexF64, :c64))
-    @eval tuned_profile(::Type{$T}) =
-        cached_profile!(() -> first(measure_gemm_profile($T)), TUNED_PROFILES.$field())
+    @eval begin
+        tuned_profile(::Type{$T}) =
+            cached_profile!(() -> first(measure_gemm_profile($T)), TUNED_PROFILES.$field())
+        function tuned_cached_algorithm(::Type{$T}, ::Val{which}) where {which}
+            slot = TUNED_PROFILES.$field()
+            cached_profile!(() -> first(measure_gemm_profile($T)), slot)
+            return getfield(slot, which)
+        end
+    end
 end
 
 # The algorithm that `Tuned()` stands for with arrays of these element types:
@@ -84,9 +106,9 @@ end
 function tuned_algorithm(arrays::AbstractArray...)
     T = eltype(first(arrays))
     (is_blas_type(T) && all(a -> eltype(a) === T, arrays)) || return Reference()
-    return tuned_profile(T).bysize
+    return tuned_cached_algorithm(T, Val(:bysize))
 end
-tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).bysize : Reference()
+tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(T, Val(:bysize)) : Reference()
 
 # Flags are parsed by the ordinary public methods before reaching these
 # overloads. Cheap validation precedes any host measurement.
@@ -121,9 +143,9 @@ end
 function tuned_trsm(A::AbstractMatrix, B::AbstractMatrix)
     T = eltype(A)
     (is_blas_type(T) && eltype(B) === T) || return Reference()
-    return tuned_profile(T).trsm
+    return tuned_cached_algorithm(T, Val(:trsm))
 end
-tuned_trsm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).trsm : Reference()
+tuned_trsm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(T, Val(:trsm)) : Reference()
 
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,

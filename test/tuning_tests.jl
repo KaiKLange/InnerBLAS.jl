@@ -14,6 +14,9 @@
         # The blocks of the rows of A of the register file, from 1 to W steps.
         row_bytes = IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[file], T)
         KB = clamp(row_bytes ÷ sizeof(T), 1, W)
+        if T === ComplexF64
+            KB = clamp(IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES.default, T) ÷ sizeof(T), 1, W)
+        end
         @test p.unpacked === IB.Unpacked{W,R,NR,KU,KB}()
         @test p.packed isa IB.Packed{W,R,NR,KU}
         @test p.packed.kc == IB.PROFILE_KC
@@ -25,8 +28,10 @@
         # of the profile on the left, and the profile's BySize on the right.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
                             IB.TRSM_LEFT_TILES[file].real)
+        lW = lb ÷ sizeof(real(T))
+        lKB = T === ComplexF64 ? min(4, lW) : lW
         @test p.trsm isa IB.Sided
-        @test p.trsm.left.unpacked === IB.Unpacked{lb ÷ sizeof(real(T)),lR,lNR,lKU}()
+        @test p.trsm.left.unpacked === IB.Unpacked{lW,lR,lNR,lKU,lKB}()
         @test p.trsm.left.packed === p.packed
         th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
@@ -64,6 +69,37 @@
     @test keys(IB.TRSM_THRESHOLDS) == (:default, keys(IB.GEMM_TILES)...)
     th = IB.TRSM_THRESHOLDS
     @test th.avx2 === th.neon === th.default
+end
+
+@testitem "gemm profiles: equivalent row-block candidates" begin
+    const IB = InnerBLAS
+    files = keys(IB.GEMM_TILES)
+    # The AVX2 ComplexF64 profile can reuse the complete portable algorithm.
+    @test IB.gemm_profile(ComplexF64, :avx2).bysize === IB.default_gemm(ComplexF64)
+    @test IB.default_gemm(ComplexF64).unpacked === IB.Unpacked{4,1,6,1,4}()
+    # ComplexF64 has one candidate, independent of
+    # the requested row-byte count. Explicit Unpacked constructors stay literal.
+    for T in (ComplexF32, ComplexF64), file in files, tile in IB.GEMM_TILES[file].complex
+        bytes, R, NR, KU = tile
+        W = bytes ÷ sizeof(real(T))
+        fallback = T === ComplexF64
+        if fallback
+            steps = IB.profile_row_steps(T, tile, files)
+            @test length(steps) == 1
+            canonical = first(IB.profile_algorithms(T, tile, 0))
+            for row_bytes in (16, 32, 64, 128)
+                @test first(IB.profile_algorithms(T, tile, row_bytes)) === canonical
+            end
+        end
+        @test IB.Unpacked{W,R,NR,KU,1}() isa IB.Unpacked{W,R,NR,KU,1}
+    end
+    # Real tiles and the one-vector ComplexF32 AVX2 tile still measure distinct
+    # row loads; their block settings are not interchangeable.
+    @test IB.profile_row_steps(Float64, (64, 1, 6, 1), files) == [2, 8, 1, 4]
+    @test IB.profile_row_steps(ComplexF32, (32, 1, 6, 1), files) == [2, 8]
+    # Full-tile scalar fallback does not imply that edge tiles ignore KB.
+    @test IB.profile_row_steps(ComplexF32, (64, 2, 6, 1), files) == [2, 8]
+    @test IB.profile_row_steps(ComplexF32, (32, 2, 4, 1), files) == [2, 8]
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin

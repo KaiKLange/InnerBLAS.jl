@@ -51,6 +51,8 @@ end
     @test slot.profile === nothing
     profiles = fetch.([Threads.@spawn IB.cached_profile!(measure, slot) for _ in 1:4])
     @test calls[] == 2
+    @test slot.bysize === profiles[1].bysize
+    @test slot.trsm === profiles[1].trsm
     @test all(p -> all(name -> getfield(p, name) === getfield(profiles[1], name),
                           fieldnames(typeof(p))), profiles)
     @test IB.measured_threshold_file(nothing, :avx2; arch=:aarch64) === :neon
@@ -153,4 +155,36 @@ end
     @test err isa ArgumentError
     @test occursin("BySize", sprint(showerror, err))
     @test length(sprint(showerror, err)) < 100
+end
+
+@testitem "review regressions: wide TRSM tiles use bounded solve code" setup = [TestUtils] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(940)
+    allocation_count(A, B, alpha, alg) =
+        @allocated IB.trsm!('L', 'L', 'N', 'N', alpha, A, B, alg)
+    assert_fp_environment()
+    for (T, W, R) in ((Float32, 64, 1), (Float64, 32, 2),
+                       (ComplexF32, 32, 2), (ComplexF64, 16, 4))
+        alg = IB.Unpacked{W,R,3,1}()
+        alpha = T <: Real ? T(0.75) : T(0.75, 0.125)
+        for n in (1, W - 1, W, W + 1, R * W, R * W + 1),
+            uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+            A = test_randn(rng, T, n, n) ./ T(4n)
+            for i in 1:n
+                A[i, i] = diag == 'U' ? nan_value(T) : T(2)
+            end
+            B = test_randn(rng, T, n, 4)
+            expected = IB.trsm!('L', uplo, trans, diag, alpha, A, copy(B), IB.Reference())
+            actual = IB.trsm!('L', uplo, trans, diag, alpha, A, copy(B), alg)
+            @test bits_equal(actual, expected; nan_bits=false)
+        end
+        n = R * W + 1
+        A, B = zeros(T, n, n), zeros(T, n, 4)
+        for i in 1:n
+            A[i, i] = T(2)
+        end
+        allocation_count(A, B, alpha, alg)
+        @test allocation_count(A, B, alpha, alg) == 0
+    end
 end

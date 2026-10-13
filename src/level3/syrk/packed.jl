@@ -21,15 +21,15 @@
 # packing fills with zeros, and the masks of the store leave out of `C`.
 
 function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
-                        fa::OpFlag, α::Number, A::AbstractMatrix, β::Number,
+                        fa::OpFlag, α::DriverScalar, A::AbstractMatrix, β::DriverScalar,
                         C::AbstractMatrix, n::Int, k::Int, ws::Workspace) where {W,R,NR,KU}
     rank_k_packed!(alg, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k, ws)
     return nothing
 end
 
 @noinline function rank_k_packed!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val,
-                                  lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
-                                  β::Number, C::AbstractMatrix, n::Int, k::Int,
+                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
+                                  β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
                                   ws::Workspace) where {W,R,NR,KU,T}
     check_vectorized(:syrk!, A, C)
     check_vectorized_length(:syrk!, n)

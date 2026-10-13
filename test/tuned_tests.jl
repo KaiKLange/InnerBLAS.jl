@@ -125,3 +125,23 @@ end
         Base.invokelatest(check_type, T)
     end
 end
+
+@testitem "Tuned: cached algorithms avoid repeated large boxes" setup = [TestUtils] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    function check_allocations(::Type{T}) where {T}
+        A = Matrix{T}(I, 8, 8)
+        C = zeros(T, 8, 8)
+        alpha, beta = Ref(real(T)(0.75)), Ref(real(T)(0.25))
+        gemm() = IB.gemm!(alpha[], A, A, beta[], C, IB.Tuned())
+        trsm() = IB.trsm!('L', 'L', 'N', 'N', alpha[], A, C, IB.Tuned())
+        workspace() = IB.gemm_workspace_size(T, 8, 8, 8, IB.Tuned())
+        for f in (gemm, trsm, workspace)
+            f(); f()
+            # Dynamic scalar dispatch may allocate small boxes. Reboxing the
+            # cached BySize or Sided algorithm is substantially larger.
+            @test minimum(@allocated(f()) for _ in 1:5) <= 128
+        end
+    end
+    foreach(check_allocations, (Float32, Float64, ComplexF32, ComplexF64))
+end

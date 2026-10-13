@@ -136,7 +136,8 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
         scale_triangle!(alg, h, uplo, C, βT, n)
         return C
     end
-    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, αT, A, βT, C, n, k, ws)
+    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, driver_scalar(alg, T, αT), A,
+                   driver_scalar(alg, T, βT), C, n, k, ws)
     return C
 end
 

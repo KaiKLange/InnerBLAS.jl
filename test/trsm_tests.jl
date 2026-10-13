@@ -477,6 +477,36 @@ end
                                         IB.Unpacked{8,1,6,1}())
 end
 
+@testitem "trsm!: row-block parameters share solve arithmetic" setup = [TestUtils, TrsmCases] begin
+    using Random
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = Xoshiro(913)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), side in ('L', 'R'),
+        uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+        (m, n) in ((0, 0), (5, 7), (25, 11))
+        A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+        alpha = T <: Complex ? T(0.5 + 0.25im) : T(0.75)
+        expected = IB.trsm!(side, uplo, trans, diag, alpha, A, copy(B), IB.Reference())
+        for kb in (1, 2, 4), strided in (false, true), workspace in (false, true)
+            output = if strided
+                parent = zeros(T, 2m, n)
+                view(parent, 1:2:2m, :)
+            else
+                similar(B)
+            end
+            copyto!(output, B)
+            alg = IB.Unpacked{4,2,3,1,kb}()
+            if workspace
+                IB.trsm!(side, uplo, trans, diag, alpha, A, output, UInt8[], alg)
+            else
+                IB.trsm!(side, uplo, trans, diag, alpha, A, output, alg)
+            end
+            @test bits_equal(output, expected)
+        end
+    end
+end
+
 @testitem "trsm!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)

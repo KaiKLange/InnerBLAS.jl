@@ -18,12 +18,14 @@
 #
 # Side 'L' (`trsm_tile_left!`): the vector operand is a part of a column of
 # `op(A)`, the broadcast operand an element of a solved row of `X`, and the
-# unknowns of the tile are its rows. With more than one column, each vector of
-# the tile is transposed in registers into its rows of the `NR` columns: row
+# unknowns of the tile are its rows. With more than one column and at most
+# 64 bytes per real-component vector, each vector is transposed in registers
+# into its rows of the `NR` columns: row
 # `g` is divided by `op(A)[g, g]` by vectors and subtracted with the broadcast
 # elements of column `g` of the diagonal block from the later rows of the
 # vector; the solved rows are stored by columns and subtracted from the later
-# vectors by lanes. A tile of one column solves one lane at a time: the lane
+# vectors by lanes. One-column tiles and wider vectors solve one lane at a
+# time: the lane
 # is divided, stored, broadcast and subtracted with column `g` of the diagonal
 # block from the later lanes, which a mask selects.
 #
@@ -96,9 +98,9 @@ Only the first `rows <= R W` rows exist. `α` is of the real type, or
 
 The direction, the diagonal and the rows are run-time values, so that one
 compiled tile serves every triangle and flag with the same panels. The row
-solve is unrolled over W rows for both directions; a one-column tile uses a
-loop over lanes. These choices bound specialization while exposing the row
-arithmetic to the compiler.
+solve is unrolled over W rows for both directions when the real-component
+vector is at most 64 bytes wide. Wider vectors and one-column tiles use a
+loop over lanes to avoid quadratic growth of generated code.
 """
 @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
@@ -118,9 +120,9 @@ end
                                      form::TileProduct, unit::Bool, d::TrsmPanel{T},
                                      c::ColumnPanel{T}, accs::Tuple,
                                      rows::Int) where {W,R,NR,T<:Real}
-    NR == 1 && return quote
+    (NR == 1 || W * sizeof(T) > 64) && return quote
         $(Expr(:meta, :inline))
-        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
+        trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
     end
     # The columns of a row in chunks of 32 bytes: a division of 32 bytes has
     # about half the latency of one of 64 bytes on a Xeon W-2145, and the rows
@@ -200,9 +202,9 @@ end
                                      form::TileProduct{CV,CU,SWAP}, unit::Bool,
                                      d::TrsmPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
                                      accs::Tuple, rows::Int) where {W,R,NR,CV,CU,SWAP,F}
-    NR == 1 && return quote
+    (NR == 1 || W * sizeof(F) > 64) && return quote
         $(Expr(:meta, :inline))
-        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
+        trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
     end
     cw = min(NR, 32 ÷ sizeof(F))
     chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
@@ -243,8 +245,8 @@ end
                                   end))
                 end
                 push!(body, :(if $l <= n
-                                  dl = unit ? one(Complex{$F}) :
-                                       vector_conj(form, d[i + $l, i + $l])
+                                  dl = vector_conj(form, complex(parts_or_zero(!unit,
+                                       pointer(d, i + $l, i + $l))...))
                                   $(step...)
                               end))
             end
@@ -290,20 +292,11 @@ end
 # The vectors of parts (tr, ti) divided by the complex `a` as `divide` divides
 # each element: the branch of Smith's algorithm, the ratio and the
 # denominator are those of the scalar `a`, the rest is done by lanes.
-@inline function left_divide(tr::V, ti::V, a::Complex) where {V<:Vec}
-    ar, ai = reim(a)
-    s = abs(ar) >= abs(ai)
-    c, d = s ? (ar, ai) : (ai, ar)
-    r = d / c
-    e = V(fma(d, r, c))
-    rv = V(r)
-    p, q = s ? (tr, ti) : (ti, tr)
-    v = fma(-p, rv, q) / e
-    return (fma(q, rv, p) / e, s ? v : -v)
-end
-# A tile of one column, for the last columns of `B` and for `trsv!`, solves
-# by lanes: by rows, each row would hold one element, and the unrolled solve
-# would add to the package image without a gain.
+@inline left_divide(tr::V, ti::V, a::Complex) where {V<:Vec} =
+    first(divide_parts(V, (tr,), (ti,), a))
+# One-column tiles solve by lanes: a row would hold just one element. Wide
+# custom tiles use this loop to keep generated code from growing quadratically
+# with the lane count. The arithmetic order is the same as the row solve.
 @inline function trsm_left_lanes!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                   form::TileProduct, unit::Bool, d::TrsmPanel,
                                   c::ColumnPanel, accs::Tuple, rows::Int) where {W,R,NR}

@@ -49,6 +49,9 @@ instructions; the cost depends on the target and element type. The table uses 32
 16-byte blocks for AVX2, and 64-byte settings for AVX-512. NEON uses scalar
 Float64 row loads and 16-byte Float32 blocks. Complex scalar fallbacks apply
 regardless of the requested block when the tile does not support block loads.
+Profiles give ComplexF64 the default's block setting, clamped to their vector
+width, so equivalent settings share one algorithm type. ComplexF32 keeps its
+requested setting because narrower edge tiles can use block loads.
 See `doc/measurements/gemm_row_blocks_20261010` for the row-block sweep and
 `doc/measurements/gemm_row_blocks_m1_20261010` for M1 results.
 """
@@ -344,6 +347,9 @@ An unknown register file raises an `ArgumentError`.
 
 The first call of `gemm!` with a profile's algorithm compiles it, unless it is
 the default: the package image holds the default algorithms only.
+Run-time character flags can compile all four real or nine complex operation
+pairs at once. The matrix-wrapper form specializes on the requested pair and
+defers other pairs until used. Warm the chosen entry form before timing.
 """
 function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
@@ -373,19 +379,34 @@ end
 
 # `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T, and
 # blocks of `row_bytes` of each row of `A` (`GEMM_ROW_BLOCK_BYTES`), whole
-# vectors without it.
+# vectors without it, with equivalent scalar-fallback settings canonicalized.
 function profile_algorithms(::Type{T}, (bytes, R, NR, KU),
                             row_bytes::Union{Int,Nothing}=nothing) where {T}
     W = bytes ÷ sizeof(real(T))
     MR = R * W
     mc = MR * max(1, PACKED_A_BYTES ÷ (PROFILE_KC * sizeof(T) * MR))
     KB = row_bytes === nothing ? W : row_block_steps(T, W, row_bytes)
+    KB = effective_row_block_steps(T, W, KB)
     return (Unpacked{W,R,NR,KU,KB}(), Packed{W,R,NR,KU}(mc, PROFILE_KC, PROFILE_NC))
 end
 
 # The steps of a block of `row_bytes` of the rows of `A`, from 1 to W.
 row_block_steps(::Type{T}, W::Int, row_bytes::Int) where {T} =
     clamp(row_bytes ÷ sizeof(T), 1, W)
+
+# Complex elements of at least 16 bytes use scalar loads even in edge tiles.
+# Match the portable setting to reuse equivalent specializations. ComplexF32
+# edges can use blocks even when the full tile cannot, so retain their KB.
+effective_row_block_steps(::Type{T}, W::Int, KB::Int) where {T} =
+    T <: Complex && sizeof(T) >= 16 ?
+    row_block_steps(T, W, row_block_bytes(T, :default)) : KB
+
+function profile_row_steps(::Type{T}, (bytes, R, NR, KU), register_files) where {T}
+    W = bytes ÷ sizeof(real(T))
+    return unique([effective_row_block_steps(T, W,
+                       row_block_steps(T, W, row_block_bytes(T, k)))
+                   for k in (register_files..., :default)])
+end
 
 # The entry of `GEMM_ROW_BLOCK_BYTES` of a register file for type T.
 row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
@@ -407,6 +428,10 @@ The unpacked algorithm of the profile reads the rows of `A` in the blocks of
 [`GEMM_ROW_BLOCK_BYTES`](@ref) of the given register files and of the
 default that the fastest tile runs fastest on a panel of rows of
 `PROFILE_KC` steps, timed the same way.
+Settings ignored by both full and edge tiles share the default's block setting.
+A single remaining block candidate needs no row-panel timing. ComplexF32 keeps
+distinct settings because its edge tiles can use block loads even when its full
+tile cannot; full-tile timing alone does not rank those edge costs.
 
 `threshold_file` selects the packing-threshold family independently of the
 measured tile. Its default is `:neon` on AArch64 and the winning tile's first
@@ -439,9 +464,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     file = measured_threshold_file(threshold_file, winner_file)
     # The blocks of the rows of `A` of the register files and of the default,
     # with the tile on a panel of rows.
-    W = first(tile) ÷ sizeof(real(T))
-    steps = unique([row_block_steps(T, W, row_block_bytes(T, k))
-                    for k in (register_files..., :default)])
+    steps = profile_row_steps(T, tile, register_files)
     kb = length(steps) == 1 ? only(steps) :
          steps[argmin(fastest_cases([TileCase(T, tile, s) for s in steps], rounds))]
     profile = GemmProfile(:measured, profile_algorithms(T, tile, kb * sizeof(T))...,

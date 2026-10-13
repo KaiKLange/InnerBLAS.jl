@@ -34,15 +34,15 @@
 # The triangle selects only the rows of each group of columns, so the driver
 # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
 
-rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-               A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int, ws) =
+rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::DriverScalar,
+               A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws) =
     rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k)
 
 # BySize: the packed driver with a workspace for the products that reach the
 # threshold of the flag of op(A), the unpacked driver on the same blocks of kc
 # steps otherwise, with the same bits.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
-                        α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
+                        α::DriverScalar, A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int,
                         k::Int, ws)
     if ws !== nothing && rank_k_packs(alg, fa, n, k)
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, α, A, β, C, n, k, ws)
@@ -61,8 +61,8 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
 
 @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout, herm::Val,
-                                  lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
-                                  β::Number, C::AbstractMatrix, n::Int,
+                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
+                                  β::DriverScalar, C::AbstractMatrix, n::Int,
                                   k::Int) where {W,R,NR,KU,KB,T}
     check_vectorized(:syrk!, A, C)
     check_vectorized_length(:syrk!, n)
@@ -284,3 +284,10 @@ function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, f
     end
     return nothing
 end
+
+# Preserve real versus complex scalar arithmetic on the generic layout path.
+@inline rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo,
+                                  fa::OpFlag, α::ScalarParts, A::AbstractMatrix,
+                                  β::ScalarParts, C::AbstractMatrix, n::Int, k::Int) =
+    with_kinds((a, b) -> rank_k_blocks_reference!(kc, lay, herm, uplo, fa, a, A, b,
+                                                 C, n, k), α, β)
