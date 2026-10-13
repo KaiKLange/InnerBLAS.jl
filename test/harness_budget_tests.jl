@@ -1,0 +1,74 @@
+@testsetup module BudgetHarness
+include(joinpath(@__DIR__, "..", "bench", "budget.jl"))
+include(joinpath(@__DIR__, "..", "bench", "budget_specializations.jl"))
+module Fixture
+struct Token{T}
+    value::T
+end
+struct Callable end
+(c::Callable)(x) = x + 1
+make_closure(value) = i -> value + i
+const alias = make_closure
+end
+end
+
+@testitem "harness: budget workload selection" setup = [BudgetHarness] begin
+    const B = BudgetHarness
+    opts = B.parse_args(["--eltypes=Float64", "--kernels=^dot\$", "--repeats=1"],
+                        String[], B.DEFAULTS)
+    @test opts["eltypes"] == ["Float64"]
+    @test first.(B.budget_calls(opts)) == ("dot",)
+    @test_throws ErrorException B.budget_calls(merge(opts, Dict("kernels" => "no such kernel")))
+    @test_throws ErrorException B.budget_calls(merge(opts, Dict("repeats" => 0)))
+    @test_throws ErrorException B.budget_calls(merge(opts, Dict("image-threads" => 0)))
+    @test_throws ErrorException B.parse_args(["--eltypes="], String[], B.DEFAULTS)
+    mktempdir() do depot
+        cache = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", "InnerBLAS")
+        mkpath(joinpath(cache, "image.dSYM"))
+        write(joinpath(cache, "image.dSYM", "debug"), zeros(UInt8, 100))
+        write(joinpath(cache, "image.ji"), zeros(UInt8, 7))
+        write(joinpath(cache, "image.dylib"), zeros(UInt8, 11))
+        @test B.image_bytes(depot) == Dict(".ji" => 7, ".dylib" => 11)
+    end
+end
+
+@testitem "harness: budget first-call boundaries" setup = [BudgetHarness] begin
+    const B = BudgetHarness
+    cases = B.matrix_budget_calls()
+    @test length(unique(first.(B.CALLS))) == length(B.CALLS)
+    @test length(cases) == 20
+    for case in cases
+        name, call, setup = case
+        code = B.budget_first_call_code("Float64", case)
+        @test Meta.parseall(code) isa Expr
+        @test occursin("t1 = @elapsed " * call, code)
+        if occursin("Tuned cold", name)
+            @test !occursin("tuned_profile", setup)
+            @test !occursin("workspace_size", setup)
+        end
+    end
+end
+
+@testitem "harness: budget counts callable and external specializations" setup = [BudgetHarness] begin
+    const B = BudgetHarness
+    const F = B.Fixture
+    token = Base.invokelatest(F.Token, 3)
+    callable = F.Callable()
+    closure = Base.invokelatest(F.make_closure, 4)
+    @test Base.invokelatest(callable, 2) == 3
+    @test Base.invokelatest(Base.ntuple, closure, Val(2)) == (5, 6)
+    instances = B.budget_specializations(F)
+    for method in (which(F.Token, (Int,)), which(callable, (Int,)), which(closure, (Int,)))
+        @test any(mi -> mi.def === method, instances)
+    end
+    @test any(mi -> mi.def.module === Base && mi.def.name === :ntuple, instances)
+    @test B.budget_signature_owned(Tuple{Vector{typeof(token)}}, F)
+    @test B.budget_signature_owned(Tuple{Vararg{typeof(token)}}, F)
+    @test !B.budget_signature_owned(Tuple{typeof(identity),Int}, F)
+    counts = B.budget_specialization_counts(F)
+    @test counts["count"] == length(instances)
+    @test counts["defined_in_package"] > 0
+    @test counts["external_with_package_signature"] > 0
+    @test counts["count"] == counts["defined_in_package"] + counts["external_with_package_signature"]
+    @test 0 <= counts["with_code_instance"] <= counts["count"]
+end
