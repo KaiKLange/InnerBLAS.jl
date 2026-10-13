@@ -123,10 +123,10 @@ end
 """
     power_mode() -> String
 
-The power setting that limits the clock: `"low power"` or `"normal"` from
-`pmset` on macOS, the frequency governor of CPU 0 on Linux, or `"unknown"`. A
-calibration in a low-power mode does not represent the machine and does not
-support a performance claim.
+The power-mode label: `"low power"` or `"normal"` from `pmset` on macOS,
+the frequency governor of CPU 0 on Linux, or `"unknown"`. A Linux governor
+name alone does not establish a frequency limit; `power_warnings` interprets
+it with the CPU-frequency settings recorded by `machine_settings`.
 """
 function power_mode()
     if Sys.isapple()
@@ -139,14 +139,54 @@ function power_mode()
         m === nothing && return "unknown"
         return m.captures[1] == "1" ? "low power" : "normal"
     end
-    path = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
-    return isfile(path) ? "governor " * strip(read(path, String)) : "unknown"
+    governor = cpufreq_settings()["scaling_governor"]
+    return governor == "unknown" ? "unknown" : "governor " * governor
+end
+
+# CPU 0 is a representative policy, not a census of heterogeneous policies.
+function cpufreq_settings(root::AbstractString="/sys/devices/system/cpu/cpu0/cpufreq")
+    fields = ("scaling_driver", "scaling_governor", "energy_performance_preference",
+              "scaling_min_freq", "scaling_max_freq", "cpuinfo_min_freq", "cpuinfo_max_freq")
+    return Dict{String,Any}(field => try
+        value = strip(read(joinpath(root, field), String))
+        isempty(value) ? "unknown" : value
+    catch
+        "unknown"
+    end for field in fields)
+end
+
+"""
+    power_warnings(mode, settings) -> Vector{String}
+
+Reasons to qualify a performance claim: macOS low-power mode, ACPI powersave,
+an energy-biased EPP, or a configured maximum below the reported hardware
+maximum. Missing data gives no conclusion. Frequencies are sysfs values in kHz;
+a silent result does not establish a quiet machine or absence of throttling.
+"""
+function power_warnings(mode::AbstractString, settings::AbstractDict)
+    reasons = String[]
+    mode == "low power" && push!(reasons, "macOS low-power mode is enabled")
+    driver = get(settings, "scaling_driver", "unknown")
+    governor = get(settings, "scaling_governor", "unknown")
+    if driver == "acpi-cpufreq" && governor == "powersave"
+        push!(reasons, "acpi-cpufreq uses the powersave governor")
+    end
+    epp = get(settings, "energy_performance_preference", "unknown")
+    epp in ("power", "balance_power") && push!(reasons, "energy preference is $epp")
+    limit = tryparse(Int, string(get(settings, "scaling_max_freq", "unknown")))
+    maximum = tryparse(Int, string(get(settings, "cpuinfo_max_freq", "unknown")))
+    if limit !== nothing && maximum !== nothing && 0 < limit < maximum
+        push!(reasons, "CPU 0 maximum frequency is capped at $limit kHz (reported maximum $maximum kHz)")
+    end
+    return reasons
 end
 
 """
     machine_settings() -> Dict
 
-The Linux settings besides the governor that change measured speeds, each
+The Linux CPU-0 frequency driver, governor, energy preference and configured
+and hardware min/max frequencies (sysfs kHz strings), plus the settings below,
+each
 `"unknown"` where the system does not report it: `turbo`, `"on"` or `"off"`,
 from `intel_pstate/no_turbo` or `cpufreq/boost`; `uncore_khz`, the lower and
 upper limit of the clock of the L3 cache and the on-chip network of each die
@@ -178,9 +218,9 @@ function machine_settings()
         end
     end
     m = match(r"\[(\w+)\]", setting("/sys/kernel/mm/transparent_hugepage/enabled"))
-    return Dict{String,Any}("turbo" => turbo,
+    return merge(cpufreq_settings(), Dict{String,Any}("turbo" => turbo,
                             "uncore_khz" =>
                                 isempty(uncore) ? "unknown" : join(uncore, ", "),
                             "transparent_hugepage" =>
-                                m === nothing ? "unknown" : m.captures[1])
+                                m === nothing ? "unknown" : m.captures[1]))
 end

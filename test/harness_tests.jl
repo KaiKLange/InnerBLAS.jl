@@ -866,3 +866,46 @@ end
         end
     end
 end
+
+@testitem "harness: frequency policy metadata and warnings" setup = [Harness] begin
+    const H = Harness
+    mktempdir() do root
+        missing = H.cpufreq_settings(root)
+        @test length(missing) == 7
+        @test all(==("unknown"), values(missing))
+        @test isempty(H.power_warnings("unknown", missing))
+        @test length(H.power_warnings("low power", missing)) == 1
+        fields = Dict("scaling_driver" => "intel_pstate", "scaling_governor" => "powersave",
+                      "energy_performance_preference" => "balance_performance",
+                      "scaling_min_freq" => "800000", "scaling_max_freq" => "4200000",
+                      "cpuinfo_min_freq" => "800000", "cpuinfo_max_freq" => "4200000")
+        for (field, value) in fields
+            write(joinpath(root, field), value * "\n")
+        end
+        settings = H.cpufreq_settings(root)
+        @test settings == fields
+        for driver in ("intel_pstate", "amd-pstate-epp", "amd_pstate_epp")
+            settings["scaling_driver"] = driver
+            @test isempty(H.power_warnings("governor powersave", settings))
+        end
+        settings["scaling_driver"] = "acpi-cpufreq"
+        @test length(H.power_warnings("governor powersave", settings)) == 1
+        settings["scaling_governor"] = "performance"
+        @test isempty(H.power_warnings("governor performance", settings))
+        for epp in ("power", "balance_power")
+            settings["energy_performance_preference"] = epp
+            @test length(H.power_warnings("governor performance", settings)) == 1
+        end
+        settings["energy_performance_preference"] = "performance"
+        settings["scaling_max_freq"] = "3200000"
+        @test length(H.power_warnings("governor performance", settings)) == 1
+        for value in ("unknown", "bad", "0", "-1", "9999999999999999999999999")
+            settings["scaling_max_freq"] = value
+            @test isempty(H.power_warnings("governor performance", settings))
+        end
+        write(joinpath(root, "scaling_governor"), "\n")
+        @test H.cpufreq_settings(root)["scaling_governor"] == "unknown"
+        @test H.TOML.parse(sprint(io -> H.TOML.print(io, settings))) == settings
+    end
+    @test haskey(H.machine_settings(), "energy_performance_preference")
+end
