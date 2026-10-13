@@ -816,3 +816,53 @@ end
         @test_throws ArgumentError H.stream_pass("unknown", H.stream_buffers("sum", storage), 4096)
     end
 end
+
+@testitem "harness: suite conjugation and product scalars" setup = [Harness] begin
+    using Random, LinearAlgebra
+    const H = Harness
+    BLAS.set_num_threads(1)
+    rng = Xoshiro(819)
+    for name in ("level2", "gemm", "syrk")
+        suite = Module()
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel)
+            Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
+        end
+        Base.include(suite, joinpath(H.BENCH, "suites", name * ".jl"))
+        types = [Float32, Float64, ComplexF32, ComplexF64]
+        make_cases = Base.invokelatest(getfield, suite, :cases)
+        quick = Base.invokelatest(make_cases; quick=true, eltypes=types)
+        full = Base.invokelatest(make_cases; eltypes=types)
+        for T in types
+            selected = filter(c -> H.eltype_of(c) == T, quick)
+            if name == "level2"
+                @test any(c -> c.kernel isa H.GerKernel && c.kernel.conj, selected) == (T <: Complex)
+            else
+                @test any(c -> iszero(c.beta), selected)
+                @test any(c -> !isreal(c.alpha) && !isreal(c.beta), selected) == (T <: Complex)
+                @test any(c -> c.n == 384 && iszero(c.beta) && H.eltype_of(c) == T, full)
+                @test all(c -> !(c.kernel isa H.SyrkKernel && c.kernel.herm) ||
+                          (c.alpha isa Real && c.beta isa Real), selected)
+            end
+        end
+        # Execute added quick cases, plus one large orientation per type/scalar.
+        additions = filter(quick) do c
+            name == "level2" ? c.kernel isa H.GerKernel && c.kernel.conj :
+                iszero(c.beta) || !isreal(c.alpha)
+        end
+        if name != "level2"
+            append!(additions, filter(full) do c
+                c.n == 384 && (iszero(c.beta) || !isreal(c.alpha)) &&
+                    (c.kernel isa H.GemmKernel ?
+                     c.kernel.transA == c.kernel.transB == 'N' :
+                     c.kernel.uplo == 'L' && c.kernel.trans == 'N')
+            end)
+        end
+        for c in additions, backend in (H.InnerBLASBackend(), H.OpenBLASBackend())
+            ops = H.make_operands(c, rng)
+            result = H.call!(backend, c, ops)
+            @test H.check(backend, c, ops, result).passed
+            fields = H.case_fields(c)
+            @test haskey(fields, "alpha") && haskey(fields, "beta")
+        end
+    end
+end

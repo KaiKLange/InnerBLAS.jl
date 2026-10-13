@@ -5,8 +5,10 @@
 # rectangular shapes with a long dimension L in {256, 1024, 4096} and a short
 # dimension s in {1, 2, 4, 8, 16, 32, 64}: a small triangle of a long inner
 # dimension (n = s, k = L, α = 1, β = 0.5), and updates of small rank, as in a
-# blocked Cholesky factorization (n = L, k = s, α = -1, β = 1). The square
-# products take α = 1 and β = 0.5. The matrices are contiguous. The InnerBLAS
+# blocked Cholesky factorization (n = L, k = s, α = -1, β = 1). The main square
+# grid takes α = 1 and β = 0.5. Squares of order 7, 96 and 384 also
+# cover β = 0, and SYRK covers nonreal α/β for complex types; HERK keeps
+# real scalars. Quick runs omit 384. The matrices are contiguous. The InnerBLAS
 # backend passes the workspace of its default algorithm, so that its large
 # updates pack.
 #
@@ -25,6 +27,13 @@ function cases(; quick::Bool=false, eltypes=[Float64])
             for n in square, uplo in ('L', 'U')
                 push!(list, Case(SyrkKernel(herm, uplo, trans, n), T, n, n; alpha=1.0,
                                  beta=0.5))
+            end
+            scalars = T <: Complex && !herm ?
+                ((1.0, 0.0), (0.7 + 0.2im, 0.0), (0.7 + 0.2im, -0.3 + 0.1im)) :
+                ((1.0, 0.0),)
+            for n in (quick ? (7, 96) : (7, 96, 384)), uplo in ('L', 'U'),
+                (alpha, beta) in scalars
+                push!(list, Case(SyrkKernel(herm, uplo, trans, n), T, n, n; alpha, beta))
             end
             for L in longs, s in shorts
                 push!(list, Case(SyrkKernel(herm, 'L', trans, L), T, s, s; alpha=1.0,

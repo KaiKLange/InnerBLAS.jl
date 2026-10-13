@@ -4,8 +4,10 @@
 # dimensions s in {1, 2, 4, 8, 16, 32, 64}: large k with small m and n
 # (s × s × L), large m with small n and k (L × s × s), and updates of small k
 # (L × L × s, β = 1); every pair of transpose flags, and for complex types
-# every pair with conjugation. The products other than the updates take
-# α = 1 and β = 0.5. The matrices are contiguous. The InnerBLAS backend passes
+# every pair with conjugation. The main grid outside the updates takes
+# α = 1 and β = 0.5. Squares of order 7, 96 and 384 also cover β = 0
+# and nonreal α/β for complex types; quick runs omit 384.
+# The matrices are contiguous. The InnerBLAS backend passes
 # the workspace of its default algorithm, so that its large products pack.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
@@ -21,6 +23,12 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         for ta in letters, tb in letters
             for n in square
                 push!(list, Case(GemmKernel(ta, tb, n), T, n, n; alpha=1.0, beta=0.5))
+            end
+            scalars = T <: Complex ?
+                ((1.0, 0.0), (0.7 + 0.2im, 0.0), (0.7 + 0.2im, -0.3 + 0.1im)) :
+                ((1.0, 0.0),)
+            for n in (quick ? (7, 96) : (7, 96, 384)), (alpha, beta) in scalars
+                push!(list, Case(GemmKernel(ta, tb, n), T, n, n; alpha, beta))
             end
             for L in longs, s in shorts
                 push!(list, Case(GemmKernel(ta, tb, L), T, s, s; alpha=1.0, beta=0.5))
