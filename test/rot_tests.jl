@@ -234,76 +234,112 @@ end
 
 
 """
-    complex_rotg_square_root_bounds(f, g)
+    complex_rotg_nonzero_bounds(f, g)
 
-Input-derived output and residual bounds for the complex square-root branch,
-without scaling or with one common input scale. Return `nothing` outside
-this certified range. Both formulas for s and their selection boundary are
-covered by the theory's complex rotation bounds.
+Input-derived absolute bounds for finite nonzero complex inputs. Error
+intervals cover every possible scaling and core branch. The positive
+lower bounds and finite restored norm required by the theory are checked.
 """
-function complex_rotg_square_root_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float16,Float32,Float64}}
+function complex_rotg_nonzero_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float16,Float32,Float64}}
     sf = floatmin(R)
     rtmin, rtmax = sqrt(sf), sqrt(inv(sf) / 4)
     f1, g1 = max(abs(real(f)), abs(imag(f))), max(abs(real(g)), abs(imag(g)))
     scaled = !(rtmin < f1 < rtmax && rtmin < g1 < rtmax)
     u, eta = big(eps(R)) / 2, big(nextfloat(zero(R)))
-    magnitude = big(max(f1, g1))
-    sigma = !scaled ? big(1) : R === Float16 ? magnitude :
-            clamp(magnitude, big(sf), inv(big(sf)))
+    scale(x) = R === Float16 ? big(x) : clamp(big(x), big(sf), inv(big(sf)))
+    sigma = scaled ? scale(max(f1, g1)) : big(1)
+    paths = Bool[]
     if scaled
-        # A lower bound on fl(f1/sigma) must exclude separate input scales.
-        big(f1) / sigma * (1 - u) - eta / 2 >= big(rtmin) || return nothing
+        q = big(f1) / sigma
+        q * (1 + u) + eta / 2 >= big(rtmin) && push!(paths, false)
+        q * (1 - u) - eta / 2 < big(rtmin) && push!(paths, true)
+    else
+        push!(paths, false)
     end
-    F, G = big(f) / sigma, big(g) / sigma
-    ef = scaled ? u * abs(F) + eta / sqrt(big(2)) : big(0)
-    eg = scaled ? u * abs(G) + eta / sqrt(big(2)) : big(0)
-    A, B = abs2(F), abs2(G)
-    H = A + B
+    # These operators propagate errors around exact algebraic values, not
+    # around a second floating-point implementation of the kernel.
+    function quotient(x, ex, y, ey, k; lower=y-ey)
+        @assert lower > 0
+        return (ex + abs(x / y) * ey + u * (abs(x) + ex)) / lower + k * eta / 2
+    end
+    function root(x, ex)
+        @assert x > ex
+        return ex / (sqrt(x) + sqrt(x - ex)) + u * sqrt(x + ex) + eta / 2
+    end
+    product(x, ex, y, ey, k=1) = abs(x) * ey + abs(y) * ex + ex * ey +
+                                u * (abs(x) + ex) * (abs(y) + ey) + k * eta / 2
     sq_error(x) = (2u + u^2) * x + (1 + u / 2) * eta
-    ea = 2abs(F) * ef + ef^2 + sq_error((abs(F) + ef)^2)
-    eb = 2abs(G) * eg + eg^2 + sq_error((abs(G) + eg)^2)
-    eh = ea + eb + u * (H + ea + eb) + eta / 2
-    # The computed comparison Ahat >= fl(Hhat*safmin) must select sqrt(Ahat/Hhat).
-    A - ea >= (H + eh) * big(sf) * (1 + u) + eta / 2 || return nothing
-    @assert H > eh
-    Q = A / H
-    eq = (ea + Q * eh + u * (A + ea)) / (H - eh) + eta / 2
-    @assert Q > eq
-    c = sqrt(Q)
-    ec = eq / (c + sqrt(Q - eq)) + u * sqrt(Q + eq) + eta / 2
-    @assert c > ec
-    r = F / c
-    er = (ef + abs(r) * ec + u * (abs(F) + ef)) / (c - ec) + eta / sqrt(big(2))
-    D = sqrt(A * H)
-    z = F / D
-    s = conj(G) * z
-    # Normwise complex multiply: one product and one FMA per component.
-    product_error(ez) = abs(G) * ez + abs(z) * eg + eg * ez +
-                        sqrt(big(2)) * (2u + u^2) * (abs(G) + eg) * (abs(z) + ez) +
-                        (2 + u) * eta / sqrt(big(2))
-    candidates = BigFloat[]
-    threshold = big(2 * rtmax)
-    if A + ea > big(rtmin) && H - eh < threshold
-        ep = A * eh + H * ea + ea * eh + u * (A + ea) * (H + eh) + eta / 2
-        @assert A * H > ep
-        ed = ep / (D + sqrt(A * H - ep)) + u * sqrt(A * H + ep) + eta / 2
-        @assert D > ed
-        ez = (ef + abs(z) * ed + u * (abs(F) + ef)) / (D - ed) + eta / sqrt(big(2))
-        push!(candidates, product_error(ez))
+    k = sqrt(big(2))
+    bounds = NTuple{3,BigFloat}[]
+    for separate in paths
+        tau = separate ? scale(f1) : sigma
+        w = tau / sigma
+        ew = separate ? u * w + eta / 2 : big(0)
+        F, G = big(f) / tau, big(g) / sigma
+        ef = scaled ? u * abs(F) + eta / k : big(0)
+        eg = scaled ? u * abs(G) + eta / k : big(0)
+        A, B = abs2(F), abs2(G)
+        H = A * w^2 + B
+        ea = 2abs(F) * ef + ef^2 + sq_error((abs(F) + ef)^2)
+        eb = 2abs(G) * eg + eg^2 + sq_error((abs(G) + eg)^2)
+        if separate
+            ew2 = product(w, ew, w, ew)
+            eh = w^2 * ea + (A + ea) * ew2 + eb +
+                 u * ((A + ea) * (w^2 + ew2) + B + eb) + eta / 2
+        else
+            eh = ea + eb + u * (H + ea + eb) + eta / 2
+        end
+        @assert H > eh
+        c, D = sqrt(A / H), sqrt(A * H)
+        r, z = F / c, F / D
+        complex_product(ez) = abs(G) * ez + abs(z) * eg + eg * ez +
+            k * (2u + u^2) * (abs(G) + eg) * (abs(z) + ez) + (2 + u) * eta / k
+        core = NTuple{3,BigFloat}[]
+        threshold_low = (H - eh) * big(sf) * (1 - u) - eta / 2
+        threshold_high = (H + eh) * big(sf) * (1 + u) + eta / 2
+        if A + ea >= threshold_low
+            ec = root(A / H, quotient(A, ea, H, eh, 1))
+            er = quotient(F, ef, c, ec, k)
+            errors_s = BigFloat[]
+            if A + ea > big(rtmin) && H - eh < big(2rtmax)
+                ed = root(A * H, product(A, ea, H, eh))
+                push!(errors_s, complex_product(quotient(F, ef, D, ed, k)))
+            end
+            if A - ea <= big(rtmin) || H + eh >= big(2rtmax)
+                push!(errors_s, complex_product(quotient(r, er, H, eh, k)))
+            end
+            push!(core, (ec, maximum(errors_s), er))
+        end
+        if A - ea < threshold_high
+            ed = root(A * H, product(A, ea, H, eh))
+            ec = quotient(A, ea, D, ed, 1)
+            es = complex_product(quotient(F, ef, D, ed, k))
+            errors_r = BigFloat[]
+            if c + ec >= big(sf)
+                # This branch itself guarantees a positive computed divisor.
+                push!(errors_r, quotient(F, ef, c, ec, k; lower=max(c-ec, big(sf))))
+            end
+            if c - ec < big(sf)
+                q = H / D
+                eq = quotient(H, eh, D, ed, 1)
+                push!(errors_r, product(q, eq, abs(F), ef, k))
+            end
+            push!(core, (ec, es, maximum(errors_r)))
+        end
+        for (ec, es, er) in core
+            separate && (ec = product(c, ec, w, ew))
+            scaled && (er = sigma * er + u * sigma * (abs(r) + er) + eta / k)
+            push!(bounds, (ec, es, er))
+        end
     end
-    if A - ea <= big(rtmin) || H + eh >= threshold
-        ez = (er + abs(z) * eh + u * (abs(r) + er)) / (H - eh) + eta / sqrt(big(2))
-        push!(candidates, product_error(ez))
-    end
-    es = maximum(candidates)
-    if scaled
-        er = sigma * er + u * sigma * (abs(r) + er) + eta / sqrt(big(2))
-        r *= sigma
-    end
+    ec, es, er = ntuple(i -> maximum(b[i] for b in bounds), 3)
+    F, G = big(f), big(g)
+    h = sqrt(abs2(F) + abs2(G))
+    c, s, r = abs(F) / h, conj(G) * F / (abs(F) * h), F * h / abs(F)
     abs(r) + er < big(floatmax(R)) || return nothing
     identity = 2abs(c) * ec + ec^2 + 2abs(s) * es + es^2
-    residual = max(abs(big(f)) * ec + abs(big(g)) * es + er,
-                   abs(big(f)) * es + abs(big(g)) * ec)
+    residual = max(abs(F) * ec + abs(G) * es + er,
+                   abs(F) * es + abs(G) * ec)
     return (; exact=(c, s, r), outputs=(ec, es, er), identity, residual)
 end
 
@@ -312,7 +348,7 @@ function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Un
     rtmin, rtmax = sqrt(floatmin(R)), sqrt(inv(floatmin(R)) / 4)
     f1, g1 = max(abs(real(f)), abs(imag(f))), max(abs(real(g)), abs(imag(g)))
     rtmin < f1 < rtmax && rtmin < g1 < rtmax || return nothing
-    return complex_rotg_square_root_bounds(f, g)
+    return complex_rotg_nonzero_bounds(f, g)
 end
 
 
@@ -320,8 +356,9 @@ end
     complex_rotg_bounds(f, g)
 
 Use exact zero-input results or derived phase-normalization bounds when one
-input is zero. Otherwise use the square-root range with at most one common input scale.
-Return `nothing` for finite inputs outside these proved ranges.
+input is zero. Otherwise propagate bounds through all possible nonzero-input branches.
+Return `nothing` for non-finite inputs or a restored norm outside the bound's
+finite range. Positive intermediate lower bounds are asserted.
 """
 function complex_rotg_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float16,Float32,Float64}}
     isfinite(f) && isfinite(g) || return nothing
@@ -331,7 +368,7 @@ function complex_rotg_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float
                 identity=big(0), residual=big(0))
     end
     if !iszero(f)
-        return complex_rotg_square_root_bounds(f, g)
+        return complex_rotg_nonzero_bounds(f, g)
     end
     H = abs(G)
     exact = (big(0), conj(G) / H, complex(H))
@@ -368,8 +405,7 @@ end
     assert_fp_environment()
     rng = StableRNG(114)
     worst = WorstRatios()
-    # Separate-scale and small-ratio complex branches retain empirical tolerances.
-    # The other branches use bounds derived from the inputs.
+    # Every finite case in this grid must have an input-derived bound.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
         scales = R[1, 2.0^-20, 2.0^20, floatmax(R) / 8, floatmin(R) * 8, sqrt(floatmin(R)),
@@ -386,15 +422,14 @@ end
             @test isfinite(c) && isfinite(s) && isfinite(r)
             identity, residual = rotg_errors(a, b, c, s, r)
             bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_bounds(a, b)
+            @test bounds !== nothing
             if bounds !== nothing
                 u = big(eps(R)) / 2
                 li = bounds.identity / u
                 lr = bounds.residual / (u * (abs(big(a)) + abs(big(b))))
-            else
-                li, lr = 40, 40
+                @test record!(worst, (T, :identity), identity / li) <= 1
+                @test record!(worst, (T, :residual), residual / lr) <= 1
             end
-            @test record!(worst, (T, :identity), identity / li) <= 1
-            @test record!(worst, (T, :residual), residual / lr) <= 1
         end
     end
     report(worst, "rotg")
@@ -472,13 +507,6 @@ end
         h = sqrt(abs2(f) + abs2(g))
         return (abs(f) / h, conj(g) * f / (abs(f) * h), f * h / abs(f))
     end
-    # Complex cases outside the bound's certified range retain empirical
-    # tolerances, including their subnormal allowance.
-    function ratio(computed, e, k, R)
-        u = big(eps(R)) / 2
-        η = big(nextfloat(zero(R)))
-        return Float64(abs(big(computed) - e) / (k * u * abs(e) + 4η))
-    end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
         rtmin = sqrt(floatmin(R))
@@ -494,15 +522,12 @@ end
             c, s, r = IB.rotg(a, b)
             ec, es, er = exact(a, b)
             bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_bounds(a, b)
+            @test bounds !== nothing
             if bounds !== nothing
                 for (name, computed, expected, bound) in
                     zip((:c, :s, :r), (c, s, r), (ec, es, er), bounds.outputs)
                     @test record!(worst, (T, name), error_ratio(computed, expected, bound)) <= 1
                 end
-            else
-                @test record!(worst, (T, :c), ratio(c, ec, 17, R)) <= 1
-                @test record!(worst, (T, :s), ratio(s, es, 17, R)) <= 1
-                @test record!(worst, (T, :r), ratio(r, er, 17, R)) <= 1
             end
         end
     end
@@ -551,7 +576,7 @@ end
                 @test error_ratio(value, expected, bound) <= 1
             end
         end
-        @test complex_rotg_unscaled_bounds(complex(2rtmin), complex(rtmax / 2)) === nothing
+        @test complex_rotg_unscaled_bounds(complex(2rtmin), complex(rtmax / 2)) !== nothing
         @test complex_rotg_unscaled_bounds(complex(floatmin(R)), complex(one(R))) === nothing
         @test complex_rotg_unscaled_bounds(complex(one(R)), complex(floatmax(R))) === nothing
     end
@@ -601,7 +626,43 @@ end
             @test abs(C^2 + abs2(S) - 1) <= bounds.identity
             @test max(abs(C * A + S * B - N), abs(-conj(S) * A + C * B)) <= bounds.residual
         end
-        @test complex_rotg_bounds(complex(floatmin(R)), complex(floatmax(R) / 4)) === nothing
+        @test complex_rotg_bounds(complex(floatmin(R)), complex(floatmax(R) / 4)) !== nothing
+    end
+end
+
+@testitem "rotg: separate-scale and small-ratio bounds" setup = [TestUtils, RotgChecks] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(117)
+    function check(a, b)
+        bounds = complex_rotg_bounds(a, b)
+        @test bounds !== nothing
+        bounds === nothing && return
+        c, s, r = IB.rotg(a, b)
+        for (value, expected, bound) in zip((c, s, r), bounds.exact, bounds.outputs)
+            @test error_ratio(value, expected, bound) <= 1
+        end
+        A, B, C, S, N = big(a), big(b), big(c), big(s), big(r)
+        @test abs(C^2 + abs2(S) - 1) <= bounds.identity
+        @test max(abs(C * A + S * B - N), abs(-conj(S) * A + C * B)) <= bounds.residual
+    end
+    for R in (Float16, Float32, Float64)
+        sf = floatmin(R)
+        rtmin, rtmax = sqrt(sf), sqrt(inv(sf) / 4)
+        for edge in (rtmin, inv(sf) * rtmin), t in (prevfloat(edge), edge, nextfloat(edge))
+            g = edge == rtmin ? one(R) : inv(sf)
+            check(complex(t), complex(g))
+        end
+        check(complex(2rtmin), complex(rtmax / 2))
+        check(complex(sf), complex(floatmax(R) / 8))
+        # Dyadic mantissas and stable integer draws keep the exponent sweep
+        # independent of Random's real and complex floating-point samplers.
+        lo, hi = exponent(nextfloat(zero(R))) + 1, exponent(floatmax(R)) - 3
+        part() = rand(rng, (-1, 1)) * ldexp(R(rand(rng, 512:1023)) / R(1024), rand(rng, lo:hi))
+        for _ in 1:1000
+            check(complex(part(), part()), complex(part(), part()))
+        end
     end
 end
 

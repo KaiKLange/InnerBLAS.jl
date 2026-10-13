@@ -450,7 +450,7 @@ coefficients remain finite. The
 choice of the sign of $r$ and the results for $a = 0$ or $b = 0$ are
 conventions; InnerBLAS follows those of LAPACK 3.10. A test checks the
 identities $c^2+\abs s^2 = 1$ and $G(a,b)^\T = (r,0)^\T$ using the real
-bounds below or empirical complex tolerances, and the conventions exactly.
+bounds below on their stated finite ranges, and the conventions exactly.
 
 \subsection{Real rotation bounds}
 \label{sec:real-rotg-bounds}
@@ -590,17 +590,16 @@ Euclidean norm. The identity and residual inequalities of
 \cref{sec:real-rotg-bounds} then apply with complex moduli and the conjugate
 in the second residual.
 
-The test helper first verifies that the input magnitudes select no scaling.
-It certifies the square-root branch using
+These formulas apply directly when the input magnitudes select no scaling.
+The square-root branch is certain when
 \[
  A-E_A\ge (H+E_H)\,\mathrm{safmin}(1+u)+\eta/2,
 \]
 which bounds the rounded comparison threshold from above. The intervals
 $[A-E_A,A+E_A]$ and $[H-E_H,H+E_H]$ determine which formula for $s$ can be
-selected. If both are possible, the helper takes the larger bound. It
-returns no bound outside this certified range. Common scaling and zero
-inputs are covered below; separate-scale and small-ratio complex branches
-retain empirical regression tolerances pending their derivations.
+selected. If both are possible, the helper takes the larger bound. Common
+scaling, zero inputs, separate input scales, and uncertain selection between
+the square-root and small-ratio branches are covered below.
 
 \subsection{Complex rotations with one common scale}
 \label{sec:complex-rotg-common-scale}
@@ -648,8 +647,98 @@ The helper certifies the common-scale choice from the lower bound
  \qquad f_1=\max\{|\Re f|,|\Im f|\}.
 \]
 It retains the square-root-branch and positive-denominator checks and
-requires $|r|+E_r$ below the largest finite number. A separate input scale
-or an unproved branch therefore does not silently receive this bound.
+requires $|r|+E_r$ below the largest finite number. When this comparison
+cannot certify one common scale, the helper also considers the separate-scale
+bounds below.
+
+\subsection{Separate input scales}
+\label{sec:complex-rotg-separate-scales}
+
+Let $\sigma$ be the scale for $g$ and $\tau$ the scale for $f$, with
+$F=f/\tau$, $G=g/\sigma$ and $w=\tau/\sigma$. The exact squared norm in
+units of $\sigma$ is now $H=A w^2+B$, where $A=|F|^2$ and $B=|G|^2$.
+The input and squared-modulus bounds $E_F,E_G,E_A,E_B$ are those of
+\cref{sec:complex-rotg-common-scale}. The rounded ratio and its rounded square
+have bounds
+\[
+ E_w=uw+\eta/2,\qquad E_{w^2}=\mathcal{P}(w,E_w;w,E_w).
+\]
+Since the weighted squared norm is one fused multiply-add after squaring
+$\hat w$, its error is at most
+\[
+ E_H=w^2E_A+(A+E_A)E_{w^2}+E_B
+       +u\bigl((A+E_A)(w^2+E_{w^2})+B+E_B\bigr)+\eta/2.
+\]
+Expand the exact perturbed product and sum to obtain the first three terms;
+the last two bound the fused rounding. This includes an underflowing
+$\hat w$ or $\fl(\hat w^2)$.
+
+The core's exact values are
+\[
+ c_0=\sqrt{A/H},\qquad r_0=F/c_0,\qquad
+ s=\bar G F/\sqrt{AH}.
+\]
+Use the square-root-branch formulas, or the small-ratio formulas below,
+with the weighted $H,E_H$. The final values are $c=w c_0$ and
+$r=\sigma r_0$. Their error bounds are
+\begin{align*}
+ E_c&=wE_{c_0}+c_0E_w+E_{c_0}E_w
+           +u(w+E_w)(c_0+E_{c_0})+\eta/2,\\
+ E_r&=\sigma E_{r_0}+u\sigma(|r_0|+E_{r_0})+\eta/\sqrt2.
+\end{align*}
+The bound for $s$ does not need a final rescaling. These exact outputs equal
+the rotation of the original inputs, because $f=\tau F=\sigma wF$.
+
+The separate-scale decision compares $\fl(f_1/\sigma)$ with
+$\mathrm{rtmin}$. Its enclosing interval is
+\[
+ [(f_1/\sigma)(1-u)-\eta/2,\ (f_1/\sigma)(1+u)+\eta/2].
+\]
+The helper considers every scale choice consistent with this interval and
+takes the componentwise maximum of their output bounds. Thus a decision
+near the threshold does not require guessing which rounding occurred.
+
+\subsection{The small-ratio complex branch}
+\label{sec:complex-rotg-small-ratio}
+
+When the computed comparison selects the small-ratio branch, the kernel
+forms $d=\sqrt{\hat A\hat H}$, then $\hat c_0=\fl(\hat A/\hat d)$.
+With $D=\sqrt{AH}$, the bounds are
+\[
+ E_D=\mathcal{S}(AH,\mathcal{P}(A,E_A;H,E_H)),\qquad
+ E_{c_0}=\mathcal{Q}_1(A,E_A;D,E_D).
+\]
+The formula for $s$ uses $F/D$, so its bound is the first complex product
+bound with $E_z=\mathcal{Q}_{\sqrt2}(F,E_F;D,E_D)$.
+
+For $r_0$, if $\hat c_0\ge\mathrm{safmin}$, use the quotient bound with the
+conditional denominator lower bound
+$L=\max\{c_0-E_{c_0},\mathrm{safmin}\}$:
+\[
+ E_{r_0}=\frac{E_F+|r_0|E_{c_0}+u(|F|+E_F)}{L}
+                  +\eta/\sqrt2.
+\]
+Otherwise the kernel uses $\fl(\hat H/\hat d)\hat F$. Put
+$q=H/D$, $E_q=\mathcal{Q}_1(H,E_H;D,E_D)$. Componentwise real scaling gives
+\[
+ E_{r_0}=|F|E_q+qE_F+E_qE_F
+              +u(|F|+E_F)(q+E_q)+\eta/\sqrt2.
+\]
+The helper includes either formula whenever its condition is possible in
+$[c_0-E_{c_0},c_0+E_{c_0}]$ and takes the larger bound.
+
+The first core decision compares $\hat A$ with $\fl(\hat H\,\mathrm{safmin})$.
+Enclose the latter by
+\[
+ [(H-E_H)\mathrm{safmin}(1-u)-\eta/2,
+   (H+E_H)\mathrm{safmin}(1+u)+\eta/2].
+\]
+As for scaling, include every consistent branch and take componentwise
+maxima. Positive lower bounds in the square-root and division operators
+remain preconditions, as do finite intermediate results and a finite
+restored norm. Every finite accuracy case in the test grids must obtain a
+bound; there is no fallback to an empirical complex tolerance. Overflowing
+norms retain separate finite-coefficient and convention checks.
 
 \subsection{Complex rotations with a zero input}
 \label{sec:complex-rotg-zero}
