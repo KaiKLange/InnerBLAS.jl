@@ -598,9 +598,81 @@ It certifies the square-root branch using
 which bounds the rounded comparison threshold from above. The intervals
 $[A-E_A,A+E_A]$ and $[H-E_H,H+E_H]$ determine which formula for $s$ can be
 selected. If both are possible, the helper takes the larger bound. It
-returns no bound outside this certified range. Scaled, zero-input and
-small-ratio complex branches retain empirical regression tolerances;
-their forward-error derivations remain open.
+returns no bound outside this certified range. Common scaling and zero
+inputs are covered below; separate-scale and small-ratio complex branches
+retain empirical regression tolerances pending their derivations.
+
+\subsection{Complex rotations with one common scale}
+\label{sec:complex-rotg-common-scale}
+
+Suppose both inputs use the same positive scale $\sigma$, and the core
+selects the square-root branch. Put $F=f/\sigma$, $G=g/\sigma$ in exact
+arithmetic. The rounded complex divisions have normwise errors
+\[
+ E_F=u|F|+\eta/\sqrt2,\qquad E_G=u|G|+\eta/\sqrt2.
+\]
+Define $A=|F|^2$, $B=|G|^2$, $H=A+B$, and use the squared-modulus bounds
+\begin{align*}
+ E_A&=2|F|E_F+E_F^2+(2u+u^2)(|F|+E_F)^2+(1+u/2)\eta,\\
+ E_B&=2|G|E_G+E_G^2+(2u+u^2)(|G|+E_G)^2+(1+u/2)\eta.
+\end{align*}
+The first two terms bound the change in the exact squared modulus; the
+remaining terms bound its floating-point evaluation. The formulas for
+$E_H,E_Q,E_c$ and $E_D$ in \cref{sec:complex-rotg-unscaled-bounds} apply with
+these errors. Write $r_0=F/c$ and $z=F/\sqrt{AH}$ for the exact core values.
+Use
+\[
+ E_{r_0}=\mathcal{Q}_{\sqrt2}(F,E_F;c,E_c)
+\]
+in the second formula for $s$, and
+$E_z=\mathcal{Q}_{\sqrt2}(F,E_F;\sqrt{AH},E_D)$ in the first formula.
+The perturbed factor $\bar G$ changes the final multiplication bound to
+\[
+ E_s=|G|E_z+|z|E_G+E_GE_z
+       +\sqrt2(2u+u^2)(|G|+E_G)(|z|+E_z)
+       +(2+u)\eta/\sqrt2.
+\]
+This follows by expanding the exact perturbed product and applying the
+same componentwise rounding bound. Restoring the scale componentwise gives
+\[
+ r=\sigma r_0,\qquad
+ E_r=\sigma E_{r_0}+u\sigma(|r_0|+E_{r_0})+\eta/\sqrt2.
+\]
+The factor $w$ returned by this branch is exactly one, so the final
+multiplication of $c$ by $w$ adds no error. The identity and residual bounds
+use the original inputs $f,g$ and the restored $E_r$.
+
+The helper certifies the common-scale choice from the lower bound
+\[
+ (f_1/\sigma)(1-u)-\eta/2\ge\mathrm{rtmin},
+ \qquad f_1=\max\{|\Re f|,|\Im f|\}.
+\]
+It retains the square-root-branch and positive-denominator checks and
+requires $|r|+E_r$ below the largest finite number. A separate input scale
+or an unproved branch therefore does not silently receive this bound.
+
+\subsection{Complex rotations with a zero input}
+\label{sec:complex-rotg-zero}
+
+For $g=0$, the outputs $(1,0,f)$ are exact. For $f=0$ and $g$ on a real or
+imaginary axis, $(0,\bar g/|g|,|g|)$ is also exact: the nonzero phase component
+is $1$ or $-1$. Otherwise the kernel normalizes $g$, either directly or
+after scaling. Let $X=g/\sigma$, $h=|X|$ and $H=|g|$. In the unscaled case
+$\sigma=1$ and $E_X=0$; in the scaled case
+$E_X=uh+\eta/\sqrt2$. The squared-norm and norm bounds are
+\[
+ E_{h^2}=2hE_X+E_X^2+(2u+u^2)(h+E_X)^2+(1+u/2)\eta,
+ \qquad E_d=\mathcal{S}(h^2,E_{h^2}).
+\]
+The phase bound is
+\[
+ E_s=\mathcal{Q}_{\sqrt2}(\bar X,E_X;h,E_d).
+\]
+For the real restored modulus, $E_r=E_d$ without scaling; with scaling,
+$E_r=\sigma E_d+u\sigma(h+E_d)+\eta/2$. The final imaginary component is
+exactly zero. Hence the identity error is at most $2E_s+E_s^2$ and the
+maximum residual is at most $H E_s+E_r$. The same positivity and finite-norm
+conditions apply. These bounds include subnormal inputs and outputs.
 
 \code{rot!} computes each pair $(x_i, y_i)$ from the old pair only, so like
 \code{axpy!} its result does not depend on the vectorization. Each output is a

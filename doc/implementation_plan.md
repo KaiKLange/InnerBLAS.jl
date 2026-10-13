@@ -486,15 +486,15 @@ kernels that promise not to overflow, such as `nrm2`.
   `(a, b)`: `c² + |s|² = 1`, and the rotation applied to `(a, b)` gives
   `(r, 0)`. Real output, identity and residual bounds follow the scaling,
   sum of squares and divisions, including underflow (theory, real rotation
-  bounds). Unscaled complex square-root branches have bounds for both
-  formulas for `s`, including uncertainty at their selection boundary.
-  Other complex branches retain empirical tolerances pending their
-  derivation. Cross-library comparisons retain regression tolerances; the
+  bounds). Complex square-root branches, unscaled or with one common scale,
+  have bounds for both formulas for `s`, including uncertainty at their
+  selection boundary. Complex zero-input normalization also has a bound.
+  Separate-scale and small-ratio branches retain empirical tolerances
+  pending their derivation. Cross-library comparisons retain regression tolerances; the
   bounds above cover InnerBLAS's evaluation. Randomized rotation accuracy
   and library comparisons use StableRNGs and real-component draws.
-  The zero cases
-  and sign conventions follow LAPACK 3.10 `drotg` and `zrotg`, and are checked
-  exactly. `rot!` uses the product check with `k = 2`.
+  Trivial zero and axis-aligned cases and sign conventions follow LAPACK
+  3.10 `drotg` and `zrotg`, and are checked exactly. `rot!` uses the product check with `k = 2`.
 - **`iamax`** is checked exactly. The result is the first index of the largest
   key, where the key is `|x[i]|` for real types and `|re(x[i])| + |im(x[i])|`
   for complex types, computed in `T` by the same formula as the reference. The

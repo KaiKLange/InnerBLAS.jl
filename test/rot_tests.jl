@@ -166,7 +166,7 @@ end
 
 @testsetup module RotgChecks
 using InnerBLAS
-export rotg_errors, real_rotg_bounds, complex_rotg_unscaled_bounds
+export rotg_errors, real_rotg_bounds, complex_rotg_unscaled_bounds, complex_rotg_bounds
 
 """
     rotg_errors(a, b, c, s, r) -> (identity, residual)
@@ -234,24 +234,34 @@ end
 
 
 """
-    complex_rotg_unscaled_bounds(f, g)
+    complex_rotg_square_root_bounds(f, g)
 
-Input-derived absolute output and residual bounds for the unscaled complex
-square-root branch. Return `nothing` outside its certified range. Both
-formulas for s are covered, including uncertainty at their branch boundary.
-The theory's complex unscaled rotation bounds define the error propagation.
+Input-derived output and residual bounds for the complex square-root branch,
+without scaling or with one common input scale. Return `nothing` outside
+this certified range. Both formulas for s and their selection boundary are
+covered by the theory's complex rotation bounds.
 """
-function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float32,Float64}}
+function complex_rotg_square_root_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float16,Float32,Float64}}
     sf = floatmin(R)
     rtmin, rtmax = sqrt(sf), sqrt(inv(sf) / 4)
     f1, g1 = max(abs(real(f)), abs(imag(f))), max(abs(real(g)), abs(imag(g)))
-    rtmin < f1 < rtmax && rtmin < g1 < rtmax || return nothing
-    F, G = big(f), big(g)
+    scaled = !(rtmin < f1 < rtmax && rtmin < g1 < rtmax)
     u, eta = big(eps(R)) / 2, big(nextfloat(zero(R)))
+    magnitude = big(max(f1, g1))
+    sigma = !scaled ? big(1) : R === Float16 ? magnitude :
+            clamp(magnitude, big(sf), inv(big(sf)))
+    if scaled
+        # A lower bound on fl(f1/sigma) must exclude separate input scales.
+        big(f1) / sigma * (1 - u) - eta / 2 >= big(rtmin) || return nothing
+    end
+    F, G = big(f) / sigma, big(g) / sigma
+    ef = scaled ? u * abs(F) + eta / sqrt(big(2)) : big(0)
+    eg = scaled ? u * abs(G) + eta / sqrt(big(2)) : big(0)
     A, B = abs2(F), abs2(G)
     H = A + B
     sq_error(x) = (2u + u^2) * x + (1 + u / 2) * eta
-    ea, eb = sq_error(A), sq_error(B)
+    ea = 2abs(F) * ef + ef^2 + sq_error((abs(F) + ef)^2)
+    eb = 2abs(G) * eg + eg^2 + sq_error((abs(G) + eg)^2)
     eh = ea + eb + u * (H + ea + eb) + eta / 2
     # The computed comparison Ahat >= fl(Hhat*safmin) must select sqrt(Ahat/Hhat).
     A - ea >= (H + eh) * big(sf) * (1 + u) + eta / 2 || return nothing
@@ -263,13 +273,14 @@ function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Un
     ec = eq / (c + sqrt(Q - eq)) + u * sqrt(Q + eq) + eta / 2
     @assert c > ec
     r = F / c
-    er = (abs(r) * ec + u * abs(F)) / (c - ec) + eta / sqrt(big(2))
+    er = (ef + abs(r) * ec + u * (abs(F) + ef)) / (c - ec) + eta / sqrt(big(2))
     D = sqrt(A * H)
     z = F / D
     s = conj(G) * z
     # Normwise complex multiply: one product and one FMA per component.
-    product_error(ez) = abs(G) * ez + sqrt(big(2)) * (2u + u^2) *
-                        abs(G) * (abs(z) + ez) + (2 + u) * eta / sqrt(big(2))
+    product_error(ez) = abs(G) * ez + abs(z) * eg + eg * ez +
+                        sqrt(big(2)) * (2u + u^2) * (abs(G) + eg) * (abs(z) + ez) +
+                        (2 + u) * eta / sqrt(big(2))
     candidates = BigFloat[]
     threshold = big(2 * rtmax)
     if A + ea > big(rtmin) && H - eh < threshold
@@ -277,7 +288,7 @@ function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Un
         @assert A * H > ep
         ed = ep / (D + sqrt(A * H - ep)) + u * sqrt(A * H + ep) + eta / 2
         @assert D > ed
-        ez = (abs(z) * ed + u * abs(F)) / (D - ed) + eta / sqrt(big(2))
+        ez = (ef + abs(z) * ed + u * (abs(F) + ef)) / (D - ed) + eta / sqrt(big(2))
         push!(candidates, product_error(ez))
     end
     if A - ea <= big(rtmin) || H + eh >= threshold
@@ -285,10 +296,67 @@ function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Un
         push!(candidates, product_error(ez))
     end
     es = maximum(candidates)
+    if scaled
+        er = sigma * er + u * sigma * (abs(r) + er) + eta / sqrt(big(2))
+        r *= sigma
+    end
+    abs(r) + er < big(floatmax(R)) || return nothing
     identity = 2abs(c) * ec + ec^2 + 2abs(s) * es + es^2
-    residual = max(abs(F) * ec + abs(G) * es + er,
-                   abs(F) * es + abs(G) * ec)
+    residual = max(abs(big(f)) * ec + abs(big(g)) * es + er,
+                   abs(big(f)) * es + abs(big(g)) * ec)
     return (; exact=(c, s, r), outputs=(ec, es, er), identity, residual)
+end
+
+# Restrict the general helper to the unscaled range for its branch tests.
+function complex_rotg_unscaled_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float32,Float64}}
+    rtmin, rtmax = sqrt(floatmin(R)), sqrt(inv(floatmin(R)) / 4)
+    f1, g1 = max(abs(real(f)), abs(imag(f))), max(abs(real(g)), abs(imag(g)))
+    rtmin < f1 < rtmax && rtmin < g1 < rtmax || return nothing
+    return complex_rotg_square_root_bounds(f, g)
+end
+
+
+"""
+    complex_rotg_bounds(f, g)
+
+Use exact zero-input results or derived phase-normalization bounds when one
+input is zero. Otherwise use the square-root range with at most one common input scale.
+Return `nothing` for finite inputs outside these proved ranges.
+"""
+function complex_rotg_bounds(f::Complex{R}, g::Complex{R}) where {R<:Union{Float16,Float32,Float64}}
+    isfinite(f) && isfinite(g) || return nothing
+    F, G = big(f), big(g)
+    if iszero(g)
+        return (; exact=(big(1), zero(G), F), outputs=(big(0), big(0), big(0)),
+                identity=big(0), residual=big(0))
+    end
+    if !iszero(f)
+        return complex_rotg_square_root_bounds(f, g)
+    end
+    H = abs(G)
+    exact = (big(0), conj(G) / H, complex(H))
+    if iszero(real(g)) || iszero(imag(g))
+        return (; exact, outputs=(big(0), big(0), big(0)), identity=big(0), residual=big(0))
+    end
+    sf = floatmin(R)
+    magnitude = max(abs(real(g)), abs(imag(g)))
+    scaled = !(sqrt(sf) < magnitude < sqrt(inv(sf) / 2))
+    sigma = !scaled ? big(1) : R === Float16 ? big(magnitude) :
+            clamp(big(magnitude), big(sf), inv(big(sf)))
+    u, eta = big(eps(R)) / 2, big(nextfloat(zero(R)))
+    h = H / sigma
+    ex = scaled ? u * h + eta / sqrt(big(2)) : big(0)
+    # Perturbing the scaled vector changes its squared norm before rounding.
+    eh = 2h * ex + ex^2 + (2u + u^2) * (h + ex)^2 + (1 + u / 2) * eta
+    @assert h^2 > eh
+    ed = eh / (h + sqrt(h^2 - eh)) + u * sqrt(h^2 + eh) + eta / 2
+    @assert h > ed
+    es = (ex + ed + u * (h + ex)) / (h - ed) + eta / sqrt(big(2))
+    er = scaled ? sigma * ed + u * sigma * (h + ed) + eta / 2 : ed
+    H + er < big(floatmax(R)) || return nothing
+    identity = 2es + es^2
+    residual = H * es + er
+    return (; exact, outputs=(big(0), es, er), identity, residual)
 end
 
 end
@@ -300,7 +368,7 @@ end
     assert_fp_environment()
     rng = StableRNG(114)
     worst = WorstRatios()
-    # Scaled and small-ratio complex branches retain empirical tolerances.
+    # Separate-scale and small-ratio complex branches retain empirical tolerances.
     # The other branches use bounds derived from the inputs.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
@@ -317,7 +385,7 @@ end
             @test c isa R && s isa T && r isa T
             @test isfinite(c) && isfinite(s) && isfinite(r)
             identity, residual = rotg_errors(a, b, c, s, r)
-            bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_unscaled_bounds(a, b)
+            bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_bounds(a, b)
             if bounds !== nothing
                 u = big(eps(R)) / 2
                 li = bounds.identity / u
@@ -404,7 +472,7 @@ end
         h = sqrt(abs2(f) + abs2(g))
         return (abs(f) / h, conj(g) * f / (abs(f) * h), f * h / abs(f))
     end
-    # Complex cases outside the unscaled bound's range retain empirical
+    # Complex cases outside the bound's certified range retain empirical
     # tolerances, including their subnormal allowance.
     function ratio(computed, e, k, R)
         u = big(eps(R)) / 2
@@ -425,7 +493,7 @@ end
             b = draw(sb)
             c, s, r = IB.rotg(a, b)
             ec, es, er = exact(a, b)
-            bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_unscaled_bounds(a, b)
+            bounds = T <: Real ? real_rotg_bounds(a, b) : complex_rotg_bounds(a, b)
             if bounds !== nothing
                 for (name, computed, expected, bound) in
                     zip((:c, :s, :r), (c, s, r), (ec, es, er), bounds.outputs)
@@ -486,6 +554,54 @@ end
         @test complex_rotg_unscaled_bounds(complex(2rtmin), complex(rtmax / 2)) === nothing
         @test complex_rotg_unscaled_bounds(complex(floatmin(R)), complex(one(R))) === nothing
         @test complex_rotg_unscaled_bounds(complex(one(R)), complex(floatmax(R))) === nothing
+    end
+end
+
+@testitem "rotg: complex zero-input bounds" setup = [TestUtils, RotgChecks] begin
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for R in (Float16, Float32, Float64)
+        scales = (nextfloat(zero(R)), floatmin(R), sqrt(floatmin(R)), one(R),
+                  sqrt(floatmax(R)) / 4, floatmax(R) / 4)
+        for t in scales, z in (complex(t), complex(zero(R), -t), complex(t, -t),
+                               complex(-t, t / 2)), reverse in (false, true)
+            a, b = reverse ? (z, zero(z)) : (zero(z), z)
+            bounds = complex_rotg_bounds(a, b)
+            @test bounds !== nothing
+            c, s, r = IB.rotg(a, b)
+            for (value, expected, bound) in zip((c, s, r), bounds.exact, bounds.outputs)
+                @test error_ratio(value, expected, bound) <= 1
+            end
+            A, B, C, S, N = big(a), big(b), big(c), big(s), big(r)
+            @test abs(C^2 + abs2(S) - 1) <= bounds.identity
+            @test max(abs(C * A + S * B - N), abs(-conj(S) * A + C * B)) <= bounds.residual
+        end
+        z = zero(Complex{R})
+        bounds = complex_rotg_bounds(z, z)
+        @test IB.rotg(z, z) == (one(R), z, z)
+        @test all(iszero, bounds.outputs)
+    end
+end
+
+@testitem "rotg: complex common-scale bounds" setup = [TestUtils, RotgChecks] begin
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for R in (Float16, Float32, Float64)
+        scales = (nextfloat(zero(R)), floatmin(R) / 2, floatmin(R),
+                  sqrt(floatmin(R)) / 2, sqrt(floatmax(R)), floatmax(R) / 8)
+        for t in scales, phase in (-1, 1)
+            a, b = complex(t, phase * t), complex(-t, t / 2)
+            bounds = complex_rotg_bounds(a, b)
+            @test bounds !== nothing
+            c, s, r = IB.rotg(a, b)
+            for (value, expected, bound) in zip((c, s, r), bounds.exact, bounds.outputs)
+                @test error_ratio(value, expected, bound) <= 1
+            end
+            A, B, C, S, N = big(a), big(b), big(c), big(s), big(r)
+            @test abs(C^2 + abs2(S) - 1) <= bounds.identity
+            @test max(abs(C * A + S * B - N), abs(-conj(S) * A + C * B)) <= bounds.residual
+        end
+        @test complex_rotg_bounds(complex(floatmin(R)), complex(floatmax(R) / 4)) === nothing
     end
 end
 
