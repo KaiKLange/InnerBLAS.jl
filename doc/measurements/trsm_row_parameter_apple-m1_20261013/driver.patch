@@ -1,0 +1,25 @@
+diff --git a/src/level3/trsm/unpacked.jl b/src/level3/trsm/unpacked.jl
+index 6effbaf..f79f06f 100644
+--- a/src/level3/trsm/unpacked.jl
++++ b/src/level3/trsm/unpacked.jl
+@@ -19,10 +19,19 @@
+ # row or column, with negative strides. Other layouts run the loops of the
+ # reference kernel, with the same bits.
+ 
+-@noinline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
++@inline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
+                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
+                                 B::AbstractMatrix, m::Int, n::Int,
+                                 ws=nothing) where {W,R,NR,KU,T}
++    return trsm_unpacked!(RegisterTile{W,R,NR,KU}(), lay, flags, fa, α, A, B, m, n)
++end
++
++# TRSM does not use row-load blocks. Omit KB from the shared driver so that
++# algorithms differing only in that GEMM parameter reuse its specialization.
++@noinline function trsm_unpacked!(::RegisterTile{W,R,NR,KU}, lay::Layout,
++                                  flags::TrsmFlags, fa::OpFlag, α::Number,
++                                  A::AbstractMatrix{T}, B::AbstractMatrix,
++                                  m::Int, n::Int) where {W,R,NR,KU,T}
+     check_vectorized(:trsm!, A, B)
+     check_vectorized_length(:trsm!, m)
+     check_vectorized_length(:trsm!, n)

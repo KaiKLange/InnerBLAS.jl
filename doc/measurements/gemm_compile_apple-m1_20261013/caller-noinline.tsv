@@ -1,0 +1,48 @@
+first	Float32	neon	NN	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	2.778764584	2.778607041	859570048
+warm	Float32	16	2.0665999999999997e-7	0
+warm	Float32	31	1.64083e-6	0
+warm	Float32	64	7.16292e-6	0
+warm	Float32	65	1.0287090000000001e-5	0
+warm	Float32	128	5.492917e-5	0
+first	Float32	neon	TT	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	3.619850875	3.619764167	1167149472
+warm	Float32	16	2.7292e-7	0
+warm	Float32	31	1.90458e-6	0
+warm	Float32	64	8.30875e-6	0
+warm	Float32	65	1.109542e-5	0
+warm	Float32	128	5.933916e-5	0
+first	Float32	avx512	NN	InnerBLAS.Unpacked{16, 4, 6, 2, 16}	8.0499605	8.0498515	2324962576
+warm	Float32	16	2.675e-7	0
+warm	Float32	31	2.09292e-6	0
+warm	Float32	64	1.553459e-5	0
+warm	Float32	65	1.945e-5	0
+warm	Float32	128	0.00012767458	0
+first	Float32	avx512	TT	InnerBLAS.Unpacked{16, 4, 6, 2, 16}	14.278225708	14.278095541	4367701440
+warm	Float32	16	3.1917e-7	0
+warm	Float32	31	2.42208e-6	0
+warm	Float32	64	1.611667e-5	0
+warm	Float32	65	1.9545e-5	0
+warm	Float32	128	0.0001234575	0
+first	Float64	neon	NN	InnerBLAS.Unpacked{8, 1, 6, 1, 1}	2.087504708	2.087432499	738711248
+warm	Float64	16	3.3042e-7	0
+warm	Float64	31	2.2512500000000003e-6	0
+warm	Float64	64	1.398917e-5	0
+warm	Float64	65	1.644208e-5	0
+warm	Float64	128	0.00011067499999999999	0
+first	Float64	neon	TT	InnerBLAS.Unpacked{8, 1, 6, 1, 1}	3.008297791	3.008181333	1054409664
+warm	Float64	16	4.2957999999999996e-7	0
+warm	Float64	31	2.52583e-6	0
+warm	Float64	64	1.542459e-5	0
+warm	Float64	65	1.774708e-5	0
+warm	Float64	128	0.00011585292000000001	0
+first	Float64	avx512	NN	InnerBLAS.Unpacked{8, 4, 6, 2, 8}	6.885517166	6.885381542	2215717408
+warm	Float64	16	5.5958e-7	0
+warm	Float64	31	3.79334e-6	0
+warm	Float64	64	3.13575e-5	0
+warm	Float64	65	3.450583e-5	0
+warm	Float64	128	0.0002597875	0
+first	Float64	avx512	TT	InnerBLAS.Unpacked{8, 4, 6, 2, 8}	12.964380042	12.96422275	4190908640
+warm	Float64	16	5.65e-7	0
+warm	Float64	31	4.48667e-6	0
+warm	Float64	64	3.111791e-5	0
+warm	Float64	65	3.419e-5	0
+warm	Float64	128	0.00025921959	0

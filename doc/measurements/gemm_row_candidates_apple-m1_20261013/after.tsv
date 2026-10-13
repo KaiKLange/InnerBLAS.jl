@@ -1,0 +1,14 @@
+profile	Float32	avx2	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	false
+profile	Float32	avx512	InnerBLAS.Unpacked{16, 4, 6, 2, 16}	false
+profile	Float32	neon	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	false
+profile	Float64	avx2	InnerBLAS.Unpacked{8, 1, 6, 1, 2}	false
+profile	Float64	avx512	InnerBLAS.Unpacked{8, 4, 6, 2, 8}	false
+profile	Float64	neon	InnerBLAS.Unpacked{8, 1, 6, 1, 1}	false
+profile	ComplexF32	avx2	InnerBLAS.Unpacked{8, 1, 6, 1, 2}	false
+profile	ComplexF32	avx512	InnerBLAS.Unpacked{16, 2, 6, 1, 8}	false
+profile	ComplexF32	neon	InnerBLAS.Unpacked{8, 2, 4, 1, 8}	false
+profile	ComplexF64	avx2	InnerBLAS.Unpacked{4, 1, 6, 1, 4}	true
+profile	ComplexF64	avx512	InnerBLAS.Unpacked{8, 2, 6, 1, 4}	false
+profile	ComplexF64	neon	InnerBLAS.Unpacked{4, 2, 4, 1, 4}	false
+chooser	1.57142575	1.569517793	215730000	InnerBLAS.Unpacked{4, 1, 6, 1, 4}
+row_candidate_steps	

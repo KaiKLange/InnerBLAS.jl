@@ -1,0 +1,7 @@
+precompile: 116.21 s
+image .dylib: 113715280 bytes
+image .ji: 606116 bytes
+load: 148.37 ms
+first call dot, Float64:                0.03 ms, then 3.88 µs
+method specializations retained after the calls: 19062
+record: doc/measurements/budget_accounting_apple-m1_20261013/budget_apple-m1_20261013_innerblas_c1_d701cfc3.toml

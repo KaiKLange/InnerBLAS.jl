@@ -1,0 +1,82 @@
+case Float32 geru!
+case Float32 trsv!
+case Float32 trmv!
+case Float32 gemv! workspace streaming
+case Float32 gemm! default 64
+case Float32 gemm! profile neon
+case Float32 gemm! workspace neon packed
+case Float32 gemm! Tuned cold
+case Float32 syrk! default 64
+case Float32 syrk! profile neon
+case Float32 syrk! workspace neon packed
+case Float32 syrk! Tuned cold
+case Float32 herk! default 64
+case Float32 herk! profile neon
+case Float32 herk! workspace neon packed
+case Float32 herk! Tuned cold
+case Float32 trsm! default 64
+case Float32 trsm! profile neon
+case Float32 trsm! workspace neon packed
+case Float32 trsm! Tuned cold
+case Float64 geru!
+case Float64 trsv!
+case Float64 trmv!
+case Float64 gemv! workspace streaming
+case Float64 gemm! default 64
+case Float64 gemm! profile neon
+case Float64 gemm! workspace neon packed
+case Float64 gemm! Tuned cold
+case Float64 syrk! default 64
+case Float64 syrk! profile neon
+case Float64 syrk! workspace neon packed
+case Float64 syrk! Tuned cold
+case Float64 herk! default 64
+case Float64 herk! profile neon
+case Float64 herk! workspace neon packed
+case Float64 herk! Tuned cold
+case Float64 trsm! default 64
+case Float64 trsm! profile neon
+case Float64 trsm! workspace neon packed
+case Float64 trsm! Tuned cold
+case ComplexF32 geru!
+case ComplexF32 trsv!
+case ComplexF32 trmv!
+case ComplexF32 gemv! workspace streaming
+case ComplexF32 gemm! default 64
+case ComplexF32 gemm! profile neon
+case ComplexF32 gemm! workspace neon packed
+case ComplexF32 gemm! Tuned cold
+case ComplexF32 syrk! default 64
+case ComplexF32 syrk! profile neon
+case ComplexF32 syrk! workspace neon packed
+case ComplexF32 syrk! Tuned cold
+case ComplexF32 herk! default 64
+case ComplexF32 herk! profile neon
+case ComplexF32 herk! workspace neon packed
+case ComplexF32 herk! Tuned cold
+case ComplexF32 trsm! default 64
+case ComplexF32 trsm! profile neon
+case ComplexF32 trsm! workspace neon packed
+case ComplexF32 trsm! Tuned cold
+case ComplexF64 geru!
+case ComplexF64 trsv!
+case ComplexF64 trmv!
+case ComplexF64 gemv! workspace streaming
+case ComplexF64 gemm! default 64
+case ComplexF64 gemm! profile neon
+case ComplexF64 gemm! workspace neon packed
+case ComplexF64 gemm! Tuned cold
+case ComplexF64 syrk! default 64
+case ComplexF64 syrk! profile neon
+case ComplexF64 syrk! workspace neon packed
+case ComplexF64 syrk! Tuned cold
+case ComplexF64 herk! default 64
+case ComplexF64 herk! profile neon
+case ComplexF64 herk! workspace neon packed
+case ComplexF64 herk! Tuned cold
+case ComplexF64 trsm! default 64
+case ComplexF64 trsm! profile neon
+case ComplexF64 trsm! workspace neon packed
+case ComplexF64 trsm! Tuned cold
+Test Summary:               | Pass  Total     Time
+matrix budget calls execute |  160    160  1m15.3s

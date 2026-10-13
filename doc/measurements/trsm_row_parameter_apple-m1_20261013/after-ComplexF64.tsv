@@ -1,0 +1,21 @@
+call	ComplexF64	1	8.410648625	8.410555625	798902864
+instances	1	trsm_checked!	3
+instances	1	trsm_kernel!	3
+instances	1	trsm_left!	3
+instances	1	trsm_right!	3
+instances	1	trsm_unpacked!	3
+call	ComplexF64	2	0.0351995	0.035152292	2097472
+instances	2	trsm_checked!	6
+instances	2	trsm_kernel!	6
+instances	2	trsm_left!	3
+instances	2	trsm_right!	3
+instances	2	trsm_unpacked!	3
+call	ComplexF64	4	0.038150125	0.038113958	2097568
+instances	4	trsm_checked!	9
+instances	4	trsm_kernel!	9
+instances	4	trsm_left!	3
+instances	4	trsm_right!	3
+instances	4	trsm_unpacked!	3
+warm	ComplexF64	1	1.85625e-6	0
+warm	ComplexF64	2	1.8702049999999998e-6	0
+warm	ComplexF64	4	1.89042e-6	0

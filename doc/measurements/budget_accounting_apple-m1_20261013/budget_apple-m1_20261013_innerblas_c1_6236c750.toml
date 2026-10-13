@@ -1,0 +1,80 @@
+arch = "aarch64"
+backend = "innerblas"
+backend_config = ""
+backend_threads = 1
+backend_version = "0.0.1"
+bigfloat_precision = 256
+callers = 1
+compare_id = ""
+cpu = "apple-m1"
+date = "2026-10-13T14:55:18.924"
+eltypes = ["Float64"]
+first_call_cases = ["dot"]
+image_target = "unknown"
+image_threads = 1
+image_threads_requested = 1
+image_threads_verified = true
+innerblas_commit = "5b1c0ab206dcbf53f44910656c43c6e2d5605e8e"
+innerblas_diff_hash = "4047f5363342e62eedc2e7ceed958692a51cb1f5b6fba18396dc1f81928f000c"
+innerblas_dirty = true
+input_seed = 0
+julia = "1.13.0"
+julia_commit = "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c"
+manifest_hash = "db6fa30e32ae39837bfb2a7e5c38007f7b56b561722b6d899b3d2594a21dd26c"
+order_seed = 0
+os = "Darwin"
+pass = 1
+position = 1
+power_mode = "normal"
+repeats = 1
+run_id = "6236c750-6b6b-4e75-a595-c7127025450b"
+suite = "budget"
+t_min = 0.0
+
+[calibration_after]
+
+[calibration_before]
+
+[[rows]]
+quantity = "precompile"
+seconds = 111.523442333
+[[rows]]
+bytes = 113715280
+file_type = ".dylib"
+quantity = "image"
+[[rows]]
+bytes = 96
+file_type = ".dSYM"
+quantity = "image"
+[[rows]]
+bytes = 606116
+file_type = ".ji"
+quantity = "image"
+[[rows]]
+quantity = "load"
+seconds_all = [0.149953375]
+seconds_min = 0.149953375
+[[rows]]
+eltype = "Float64"
+kernel = "dot"
+quantity = "first_call"
+seconds_first = 4.1083e-5
+seconds_second = 1.6292e-5
+[[rows]]
+count = 19062
+defined_in_package = 14566
+external_with_package_signature = 4496
+quantity = "specializations"
+scope = "global_method_table_package_methods_and_signatures_v1"
+with_code_instance = 18814
+
+[settings]
+allocation_tracking = 0
+check_bounds = "default"
+compile = 1
+coverage = 0
+cpu_target = "native"
+inlining = 1
+julia_cpu_target = ""
+opt_level = 2
+threads = 1

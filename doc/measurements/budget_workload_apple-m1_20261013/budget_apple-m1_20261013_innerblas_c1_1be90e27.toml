@@ -1,0 +1,120 @@
+arch = "aarch64"
+backend = "innerblas"
+backend_config = ""
+backend_threads = 1
+backend_version = "0.0.1"
+bigfloat_precision = 256
+callers = 1
+compare_id = ""
+cpu = "apple-m1"
+date = "2026-10-13T15:31:33.930"
+eltypes = ["Float64"]
+first_call_cases = ["geru!", "trsv!", "trmv!", "gemv! workspace streaming", "gemm! default 64", "gemm! profile neon", "gemm! workspace neon packed", "gemm! Tuned cold"]
+first_call_workload = "default8_matrix64_v2"
+image_size_scope = "regular_files_excluding_debug_bundles_v1"
+image_target = "unknown"
+image_threads = 1
+image_threads_requested = 1
+image_threads_verified = true
+innerblas_commit = "5b1c0ab206dcbf53f44910656c43c6e2d5605e8e"
+innerblas_diff_hash = "77da4b2f4f7368a0a0960b5632c0ab23fae1063ce85f5cf23ae420bd7688d30b"
+innerblas_dirty = true
+input_seed = 0
+julia = "1.13.0"
+julia_commit = "d1c37793dd2ab0de6bca636e1d7f2ceb43150a9c"
+manifest_hash = "db6fa30e32ae39837bfb2a7e5c38007f7b56b561722b6d899b3d2594a21dd26c"
+order_seed = 0
+os = "Darwin"
+pass = 1
+position = 1
+power_mode = "low power"
+repeats = 1
+run_id = "1be90e27-ced3-4b7e-8acb-491b9bc35526"
+suite = "budget"
+t_min = 0.0
+
+[calibration_after]
+
+[calibration_before]
+
+[[rows]]
+quantity = "precompile"
+seconds = 179.814318917
+[[rows]]
+bytes = 113715280
+file_type = ".dylib"
+quantity = "image"
+[[rows]]
+bytes = 606116
+file_type = ".ji"
+quantity = "image"
+[[rows]]
+quantity = "load"
+seconds_all = [0.230221459]
+seconds_min = 0.230221459
+[[rows]]
+eltype = "Float64"
+kernel = "geru!"
+quantity = "first_call"
+seconds_first = 6.9667e-5
+seconds_second = 1.6208e-5
+[[rows]]
+eltype = "Float64"
+kernel = "trsv!"
+quantity = "first_call"
+seconds_first = 5.9917e-5
+seconds_second = 6.459e-6
+[[rows]]
+eltype = "Float64"
+kernel = "trmv!"
+quantity = "first_call"
+seconds_first = 6.7417e-5
+seconds_second = 1.5125e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemv! workspace streaming"
+quantity = "first_call"
+seconds_first = 0.355859458
+seconds_second = 1.9958e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! default 64"
+quantity = "first_call"
+seconds_first = 0.000104292
+seconds_second = 3.9375e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! profile neon"
+quantity = "first_call"
+seconds_first = 0.772778125
+seconds_second = 3.6167e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! workspace neon packed"
+quantity = "first_call"
+seconds_first = 0.077411834
+seconds_second = 3.3458e-5
+[[rows]]
+eltype = "Float64"
+kernel = "gemm! Tuned cold"
+quantity = "first_call"
+seconds_first = 3.756828833
+seconds_second = 4.1791e-5
+[[rows]]
+count = 20927
+defined_in_package = 15607
+external_with_package_signature = 5320
+quantity = "specializations"
+scope = "global_method_table_package_methods_and_signatures_v1"
+with_code_instance = 20644
+
+[settings]
+allocation_tracking = 0
+check_bounds = "default"
+compile = 1
+coverage = 0
+cpu_target = "native"
+inlining = 1
+julia_cpu_target = ""
+opt_level = 2
+threads = 1

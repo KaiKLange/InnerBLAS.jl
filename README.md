@@ -120,6 +120,13 @@ resolve the algorithm at setup and pass it through a function barrier. Warm the
 actual call signatures when first-call compilation matters. Loading the package
 performs no tuning; the package image precompiles common default calls.
 
+With an explicit non-default GEMM algorithm, run-time character flags can compile
+all four real or nine complex operation pairs on the first call. The wrapper
+form, such as `gemm!(alpha, transpose(A), B, beta, C, alg)`, specializes on the
+requested pair and defers other pairs until used. `Tuned()` parses flags before
+its dynamic call, so the selected kernel compiles for the requested pair;
+profile measurement has its own compilation cost.
+
 ```julia
 p = InnerBLAS.tuned_profile(Float64)  # measure once; reuse p.bysize in a function
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())

@@ -1,0 +1,11 @@
+--- a/src/level3/gemm/tile.jl
++++ b/src/level3/gemm/tile.jl
+@@ -742,7 +742,7 @@
+ # each D-lane element; padding supplies columns beyond NR. Store only rows
+ # selected by rows. Fewer than P/2 remaining rows use element_rows! to avoid
+ # a mostly unused transpose.
+-@inline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
++@noinline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
+                                     c::RowPanel, rows, column::C, piece::Q,
+                                     padding) where {W,R,NR,P,D,C,Q}
+     RW = R * W

@@ -1,0 +1,513 @@
+diff --git a/Project.toml b/Project.toml
+index bd1e7f9..bcb7e6f 100644
+--- a/Project.toml
++++ b/Project.toml
+@@ -12,18 +12,18 @@ SIMD = "fdea26ae-647d-5447-a871-4b548cad5224"
+ AllocCheck = "0.2"
+ Aqua = "0.8"
+ Chairmarks = "1"
+-Dates = ">= 1.11.0"
+-InteractiveUtils = ">= 1.11.0"
+-LinearAlgebra = ">= 1.11.0"
++Dates = "1.11"
++InteractiveUtils = "1.11"
++LinearAlgebra = "1.11"
+ PrecompileTools = "1"
+-Random = ">= 1.11.0"
++Random = "1.11"
+ ReTestItems = "1"
+-SHA = "0.7, 1"
++SHA = "1"
+ SIMD = "3.4"
+ StableRNGs = "1"
+ TOML = "1"
+-Test = ">= 1.11.0"
+-UUIDs = ">= 1.11.0"
++Test = "1.11"
++UUIDs = "1.11"
+ julia = "1.13"
+ 
+ [extras]
+diff --git a/src/level1/dot_vectorized.jl b/src/level1/dot_vectorized.jl
+index ed40990..69c9006 100644
+--- a/src/level1/dot_vectorized.jl
++++ b/src/level1/dot_vectorized.jl
+@@ -72,9 +72,9 @@ end
+     O = lane_offset(x, W * sizeof(T))
+     GC.@preserve x y begin
+         return offset_dispatch(@inline(o -> vdot(Val(W), Val(U), UnitStride(), flag,
+-                                                 Realigned{T,offset_value(o)}(x, n),
+-                                                 Realigned{T,offset_value(o)}(y, n), n)),
+-                               O, Val(W), Val(1))
++                                                 Realigned{T,offset_value(o)}(x),
++                                                 Realigned{T,offset_value(o)}(y), n)),
++                               O, Val(W))
+     end
+ end
+ 
+diff --git a/src/level3/gemm/tile.jl b/src/level3/gemm/tile.jl
+index ac75dcb..2bf70f7 100644
+--- a/src/level3/gemm/tile.jl
++++ b/src/level3/gemm/tile.jl
+@@ -186,7 +186,7 @@ end
+ ScalarParts(::Type{R}, a::Real) where {R} = ScalarParts{R}(R(a), zero(R), false)
+ ScalarParts(::Type{R}, a::Complex) where {R} = ScalarParts{R}(R(real(a)), R(imag(a)), true)
+ 
+-# α and β in the drivers of `gemm!`: of the compute type, or for a complex
++# α and β in the GEMM and rank-k drivers: of the compute type, or for a complex
+ # type with a tiled algorithm their parts (`driver_scalar`).
+ const DriverScalar = Union{Number,ScalarParts}
+ 
+@@ -738,41 +738,49 @@ end
+                                                vector_lanes(ims[j][r], Val(P), q)),
+                        zero(Vec{2P,F}))
+ 
++# Select a fixed row group without a closure in generated store code.
++struct TileColumn{R,C}
++    column::C
++end
++TileColumn(column::C, ::Val{R}) where {C,R} = TileColumn{R,C}(column)
++@inline (c::TileColumn{R})(j) where {R} = c.column(j, R)
++
+ # Split the tile into P-row pieces and P-column blocks. piece(j,r,q) supplies
+ # each D-lane element; padding supplies columns beyond NR. Store only rows
+ # selected by rows. Fewer than P/2 remaining rows use element_rows! to avoid
+ # a mostly unused transpose.
+-@inline function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
+-                                    c::RowPanel, rows, column::C, piece::Q,
+-                                    padding) where {W,R,NR,P,D,C,Q}
+-    RW = R * W
+-    last = last_row(rows, RW)
+-    ntuple(Val(R)) do r
+-        @inline
+-        ntuple(Val(W ÷ P)) do q
+-            @inline
+-            t0 = (r - 1) * W + (q - 1) * P
+-            count = min(last - t0, P)
++# Emit fixed block indices to limit inference through nested tuple closures.
++@generated function transposed_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{P}, ::Val{D}, α, β,
++                                       c::RowPanel, rows, column::C, piece::Q,
++                                       padding) where {W,R,NR,P,D,C,Q}
++    blocks = Expr[]
++    for r in 1:R, q in 1:(W ÷ P)
++        t0 = (r - 1) * W + (q - 1) * P
++        stores = Expr[]
++        for b in 1:cld(NR, P)
++            pieces = [j <= NR ? :(piece($j, $r, $q)) : :padding
++                      for j in ((b - 1) * P + 1):(b * P)]
++            block = Expr(:tuple, pieces...)
++            push!(stores, :(transposed_rows!(Val(P), Val(NR), Val(D), α, β, c, rows,
++                                             $(R * W), $t0, $b, count,
++                                             transpose_square(Val(P), Val(D), $block))))
++        end
++        push!(blocks, quote
++            count = min(last - $t0, P)
+             if 2count >= P
+-                ntuple(Val(cld(NR, P))) do b
+-                    @inline
+-                    block = ntuple(Val(P)) do l
+-                        @inline
+-                        j = (b - 1) * P + l
+-                        j <= NR ? piece(j, r, q) : padding
+-                    end
+-                    transposed_rows!(Val(P), Val(NR), Val(D), α, β, c, rows, RW, t0, b,
+-                                     count, transpose_square(Val(P), Val(D), block))
+-                    return nothing
+-                end
++                $(stores...)
+             elseif count > 0
+-                element_rows!(Val(NR), α, β, c, rows, RW, t0, count, (q - 1) * P,
+-                              j -> column(j, r))
++                element_rows!(Val(NR), α, β, c, rows, $(R * W), $t0, count,
++                              $((q - 1) * P), TileColumn(column, Val($r)))
+             end
+-            return nothing
+-        end
++        end)
++    end
++    return quote
++        $(Expr(:meta, :inline))
++        last = last_row(rows, $(R * W))
++        $(blocks...)
++        return nothing
+     end
+-    return nothing
+ end
+ 
+ # The number of columns of the tile that `rows` stores.
+diff --git a/src/level3/syrk.jl b/src/level3/syrk.jl
+index e784478..99f6e35 100644
+--- a/src/level3/syrk.jl
++++ b/src/level3/syrk.jl
+@@ -136,7 +136,8 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+         scale_triangle!(alg, h, uplo, C, βT, n)
+         return C
+     end
+-    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, αT, A, βT, C, n, k, ws)
++    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, driver_scalar(alg, T, αT), A,
++                   driver_scalar(alg, T, βT), C, n, k, ws)
+     return C
+ end
+ 
+diff --git a/src/level3/syrk/packed.jl b/src/level3/syrk/packed.jl
+index 8544c15..2c10d71 100644
+--- a/src/level3/syrk/packed.jl
++++ b/src/level3/syrk/packed.jl
+@@ -21,15 +21,15 @@
+ # packing fills with zeros, and the masks of the store leave out of `C`.
+ 
+ function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
+-                        fa::OpFlag, α::Number, A::AbstractMatrix, β::Number,
++                        fa::OpFlag, α::DriverScalar, A::AbstractMatrix, β::DriverScalar,
+                         C::AbstractMatrix, n::Int, k::Int, ws::Workspace) where {W,R,NR,KU}
+     rank_k_packed!(alg, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k, ws)
+     return nothing
+ end
+ 
+ @noinline function rank_k_packed!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val,
+-                                  lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
+-                                  β::Number, C::AbstractMatrix, n::Int, k::Int,
++                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
++                                  β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
+                                   ws::Workspace) where {W,R,NR,KU,T}
+     check_vectorized(:syrk!, A, C)
+     check_vectorized_length(:syrk!, n)
+diff --git a/src/level3/syrk/unpacked.jl b/src/level3/syrk/unpacked.jl
+index 01c44d7..912974a 100644
+--- a/src/level3/syrk/unpacked.jl
++++ b/src/level3/syrk/unpacked.jl
+@@ -34,15 +34,15 @@
+ # The triangle selects only the rows of each group of columns, so the driver
+ # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
+ 
+-rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+-               A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int, k::Int, ws) =
++rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::DriverScalar,
++               A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws) =
+     rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k)
+ 
+ # BySize: the packed driver with a workspace for the products that reach the
+ # threshold of the flag of op(A), the unpacked driver on the same blocks of kc
+ # steps otherwise, with the same bits.
+ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
+-                        α::Number, A::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
++                        α::DriverScalar, A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int,
+                         k::Int, ws)
+     if ws !== nothing && rank_k_packs(alg, fa, n, k)
+         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, α, A, β, C, n, k, ws)
+@@ -61,8 +61,8 @@ end
+     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
+ 
+ @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout, herm::Val,
+-                                  lower::Bool, fa::OpFlag, α::Number, A::AbstractMatrix{T},
+-                                  β::Number, C::AbstractMatrix, n::Int,
++                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
++                                  β::DriverScalar, C::AbstractMatrix, n::Int,
+                                   k::Int) where {W,R,NR,KU,KB,T}
+     check_vectorized(:syrk!, A, C)
+     check_vectorized_length(:syrk!, n)
+@@ -284,3 +284,10 @@ function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, f
+     end
+     return nothing
+ end
++
++# Preserve real versus complex scalar arithmetic on the generic layout path.
++@inline rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo,
++                                  fa::OpFlag, α::ScalarParts, A::AbstractMatrix,
++                                  β::ScalarParts, C::AbstractMatrix, n::Int, k::Int) =
++    with_kinds((a, b) -> rank_k_blocks_reference!(kc, lay, herm, uplo, fa, a, A, b,
++                                                 C, n, k), α, β)
+diff --git a/src/level3/trsm/tile.jl b/src/level3/trsm/tile.jl
+index 3e338e3..8f5324a 100644
+--- a/src/level3/trsm/tile.jl
++++ b/src/level3/trsm/tile.jl
+@@ -18,12 +18,14 @@
+ #
+ # Side 'L' (`trsm_tile_left!`): the vector operand is a part of a column of
+ # `op(A)`, the broadcast operand an element of a solved row of `X`, and the
+-# unknowns of the tile are its rows. With more than one column, each vector of
+-# the tile is transposed in registers into its rows of the `NR` columns: row
++# unknowns of the tile are its rows. With more than one column and at most
++# 64 bytes per real-component vector, each vector is transposed in registers
++# into its rows of the `NR` columns: row
+ # `g` is divided by `op(A)[g, g]` by vectors and subtracted with the broadcast
+ # elements of column `g` of the diagonal block from the later rows of the
+ # vector; the solved rows are stored by columns and subtracted from the later
+-# vectors by lanes. A tile of one column solves one lane at a time: the lane
++# vectors by lanes. One-column tiles and wider vectors solve one lane at a
++# time: the lane
+ # is divided, stored, broadcast and subtracted with column `g` of the diagonal
+ # block from the later lanes, which a mask selects.
+ #
+@@ -96,9 +98,9 @@ Only the first `rows <= R W` rows exist. `α` is of the real type, or
+ 
+ The direction, the diagonal and the rows are run-time values, so that one
+ compiled tile serves every triangle and flag with the same panels. The row
+-solve is unrolled over W rows for both directions; a one-column tile uses a
+-loop over lanes. These choices bound specialization while exposing the row
+-arithmetic to the compiler.
++solve is unrolled over W rows for both directions when the real-component
++vector is at most 64 bytes wide. Wider vectors and one-column tiles use a
++loop over lanes to avoid quadratic growth of generated code.
+ """
+ @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
+                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
+@@ -118,9 +120,9 @@ end
+                                      form::TileProduct, unit::Bool, d::TrsmPanel{T},
+                                      c::ColumnPanel{T}, accs::Tuple,
+                                      rows::Int) where {W,R,NR,T<:Real}
+-    NR == 1 && return quote
++    (NR == 1 || W * sizeof(T) > 64) && return quote
+         $(Expr(:meta, :inline))
+-        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
++        trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
+     end
+     # The columns of a row in chunks of 32 bytes: a division of 32 bytes has
+     # about half the latency of one of 64 bytes on a Xeon W-2145, and the rows
+@@ -200,9 +202,9 @@ end
+                                      form::TileProduct{CV,CU,SWAP}, unit::Bool,
+                                      d::TrsmPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
+                                      accs::Tuple, rows::Int) where {W,R,NR,CV,CU,SWAP,F}
+-    NR == 1 && return quote
++    (NR == 1 || W * sizeof(F) > 64) && return quote
+         $(Expr(:meta, :inline))
+-        trsm_left_lanes!(Val($W), Val($R), Val(1), fwd, form, unit, d, c, accs, rows)
++        trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
+     end
+     cw = min(NR, 32 ÷ sizeof(F))
+     chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
+@@ -243,8 +245,8 @@ end
+                                   end))
+                 end
+                 push!(body, :(if $l <= n
+-                                  dl = unit ? one(Complex{$F}) :
+-                                       vector_conj(form, d[i + $l, i + $l])
++                                  dl = vector_conj(form, complex(parts_or_zero(!unit,
++                                       pointer(d, i + $l, i + $l))...))
+                                   $(step...)
+                               end))
+             end
+@@ -290,20 +292,11 @@ end
+ # The vectors of parts (tr, ti) divided by the complex `a` as `divide` divides
+ # each element: the branch of Smith's algorithm, the ratio and the
+ # denominator are those of the scalar `a`, the rest is done by lanes.
+-@inline function left_divide(tr::V, ti::V, a::Complex) where {V<:Vec}
+-    ar, ai = reim(a)
+-    s = abs(ar) >= abs(ai)
+-    c, d = s ? (ar, ai) : (ai, ar)
+-    r = d / c
+-    e = V(fma(d, r, c))
+-    rv = V(r)
+-    p, q = s ? (tr, ti) : (ti, tr)
+-    v = fma(-p, rv, q) / e
+-    return (fma(q, rv, p) / e, s ? v : -v)
+-end
+-# A tile of one column, for the last columns of `B` and for `trsv!`, solves
+-# by lanes: by rows, each row would hold one element, and the unrolled solve
+-# would add to the package image without a gain.
++@inline left_divide(tr::V, ti::V, a::Complex) where {V<:Vec} =
++    first(divide_parts(V, (tr,), (ti,), a))
++# One-column tiles solve by lanes: a row would hold just one element. Wide
++# custom tiles use this loop to keep generated code from growing quadratically
++# with the lane count. The arithmetic order is the same as the row solve.
+ @inline function trsm_left_lanes!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
+                                   form::TileProduct, unit::Bool, d::TrsmPanel,
+                                   c::ColumnPanel, accs::Tuple, rows::Int) where {W,R,NR}
+diff --git a/src/simd/realigned.jl b/src/simd/realigned.jl
+index 99ef57c..899d420 100644
+--- a/src/simd/realigned.jl
++++ b/src/simd/realigned.jl
+@@ -2,11 +2,10 @@
+ # and shuffled into place (`Realigned`).
+ 
+ """
+-    Realigned{T,O}(x, n)
++    Realigned{T,O}(x)
+ 
+-The first element's address and the end of a unit-stride vector `x` of `n`
+-elements of a real type whose first element lies `O` elements past a
+-multiple of the vector size, for the real `dot` on misaligned operands of
++The starting address of a unit-stride vector `x` of real elements, whose
++first element lies `O` elements past a multiple of the vector size, for the real `dot` on misaligned operands of
+ `REALIGN_BYTES` and more. A vector of `W` elements at `x[i]` is loaded from
+ the two aligned vectors that hold its elements and formed by one shuffle
+ (`realign`), which gives the lanes of the unaligned load, so the results do
+@@ -15,21 +14,18 @@ shuffles and extra live registers. Complex dot products and ASUM use ordinary
+ unaligned loads because this tradeoff does not consistently favor realignment.
+ The first vector, whose aligned
+ vector would start before `x[1]`, a vector whose second aligned vector would
+-end after `x[n]`, and a vector at an index that is not one past a multiple
+-of `W`, where the lane offset differs, are loaded unaligned, so no memory
++end after the last element of `x`, and a vector at an index that is not one
++past a multiple of `W`, where the lane offset differs, are loaded unaligned, so no memory
+ outside `x` is read. These are necessary exclusions; the dot loop also uses
+ ordinary unaligned loads for the whole first group of `U` vectors and for
+ vectors after its last complete realigned group. The caller keeps `x` alive
+ with `GC.@preserve`.
+ """
+-struct Realigned{T,O}
++struct Realigned{T<:Real,O}
+     p::Ptr{T}
+-    pend::Ptr{T}
+-end
+-@inline function Realigned{T,O}(x::AbstractVector{T}, n::Int) where {T,O}
+-    p = pointer(x, 1)
+-    return Realigned{T,O}(p, p + n * sizeof(T))
+ end
++@inline Realigned{T,O}(x::AbstractVector{T}) where {T<:Real,O} =
++    Realigned{T,O}(pointer(x, 1))
+ Base.eltype(::Type{Realigned{T,O}}) where {T,O} = T
+ @inline Base.pointer(c::Realigned{T}, i::Integer) where {T} = c.p + (i - 1) * sizeof(T)
+ @inline Base.getindex(c::Realigned, i::Integer) = unsafe_load(pointer(c, i))
+@@ -60,12 +56,11 @@ end
+     realigns(x, n, bytes) -> Bool
+ 
+ Whether the real `dot` loads the unit-stride operand `x` of `n` elements
+-realigned: a real element type, `n` elements holding at least
+-`REALIGN_BYTES`, and `x[1]` not at a multiple of `bytes`, the kernel's
+-vector size.
++realigned: `n` elements holding at least `REALIGN_BYTES`, and `x[1]` not at
++a multiple of `bytes`, the kernel's vector size.
+ """
+-@inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T}
+-    return T <: Real && n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
++@inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T<:Real}
++    return n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
+ end
+ 
+ # The lanes O, ..., O + N - 1 of the concatenation of a and b.
+@@ -77,24 +72,21 @@ end
+ """
+     main_length(x, n, W) -> Int
+ 
+-The last index up to which a loop over vectors of `W` elements of the
+-operand `x` of `n` elements may load realigned vectors: `n` for other
+-operands, and for a `Realigned` operand `n - W + o`, where `o` is the lane
+-offset in elements, so that the second aligned vector of a vector at `i`
+-with `i + W - 1` within it ends within `x`.
++The last permitted vector-end index in the realigned main loop:
++`n - W + O`, where `n` is the operand length, `W` is the vector width and
++`O` is the lane offset in elements. Requiring `i + W - 1` to be at most
++this index keeps the second aligned load within `x`.
+ """
+-@inline main_length(x, n::Int, W::Int) = n
+ @inline function main_length(::Realigned{T,O}, n::Int, W::Int) where {T,O}
+-    return n - W + O ÷ (sizeof(T) ÷ sizeof(real(T)))
++    return n - W + O
+ end
+ 
+ """
+     unaligned(x)
+ 
+ The `Contiguous` address of a `Realigned` operand, for the vectors after
+-its realigned main loop; other operands unchanged.
++its realigned main loop.
+ """
+-@inline unaligned(x) = x
+ @inline unaligned(x::Realigned{T}) where {T} = Contiguous{T}(x.p)
+ 
+ """
+@@ -144,16 +136,16 @@ end
+ end
+ 
+ """
+-    offset_dispatch(f, O, Val(N), Val(step))
++    offset_dispatch(f, O, Val(N))
+ 
+-Call `f(Val(O))` for the lane offset `O`, one of `step, 2 step, ..., N - step`,
+-where `N` is the number of elements of a vector and `step` is 1, so that
+-the loop of `f` is compiled for each offset.
++Call `f(Val(O))` for the lane offset `O` in `1:(N - 1)`, where `N` is the
++number of elements of a vector. The loop of `f` is compiled for each offset.
+ """
+ @inline offset_value(::Val{k}) where {k} = k
+-@generated function offset_dispatch(f::F, O::Int, ::Val{N}, ::Val{step}) where {F,N,step}
+-    ex = :(throw(ArgumentError("lane offset $O is not a multiple of $($step) below $($N)")))
+-    for k in reverse(step:step:(N - step))
++@generated function offset_dispatch(f::F, O::Int, ::Val{N}) where {F,N}
++    ex = :(throw(ArgumentError(string("lane offset ", O,
++                                      " must be between 1 and ", $(N - 1)))))
++    for k in reverse(1:(N - 1))
+         ex = :(O == $k ? f(Val($k)) : $ex)
+     end
+     return :($(Expr(:meta, :inline)); $ex)
+diff --git a/src/tuned.jl b/src/tuned.jl
+index b9ebd7f..8658989 100644
+--- a/src/tuned.jl
++++ b/src/tuned.jl
+@@ -23,7 +23,8 @@ of the default call: every profile changes the speed only.
+ 
+ The first call in a process measures the profile; each kernel can also compile
+ on its first call with the selected algorithm. Later calls reuse the profile.
+-Resolving the algorithm at run time can incur dynamic dispatch and allocation.
++The resolved algorithms are boxed once and reused. Dynamic dispatch can still
++allocate scalar arguments or return values.
+ Code that must not allocate, such as a loop of small calls on several threads,
+ fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
+ `trsm!`), and passes it across a function barrier to a worker specialized on
+@@ -57,12 +58,21 @@ tuned_profile(::Type{T}) where {T} = GemmProfile(:measured, Reference(), Referen
+ mutable struct ProfileSlot
+     lock::ReentrantLock
+     profile::Union{Nothing,GemmProfile}
++    bysize::Any
++    trsm::Any
+ end
+-ProfileSlot() = ProfileSlot(ReentrantLock(), nothing)
++ProfileSlot() = ProfileSlot(ReentrantLock(), nothing, nothing, nothing)
+ function cached_profile!(measure, slot::ProfileSlot)
+     lock(slot.lock)
+     try
+-        slot.profile === nothing && (slot.profile = measure())
++        if slot.profile === nothing
++            profile = measure()::GemmProfile
++            # Store the large isbits algorithms in boxes once, at setup. Field
++            # extraction from an abstract GemmProfile would box on every call.
++            slot.bysize = profile.bysize
++            slot.trsm = profile.trsm
++            slot.profile = profile
++        end
+         return slot.profile::GemmProfile
+     finally
+         unlock(slot.lock)
+@@ -74,8 +84,15 @@ const TUNED_PROFILES =
+      c32=Base.OncePerProcess{ProfileSlot}(ProfileSlot),
+      c64=Base.OncePerProcess{ProfileSlot}(ProfileSlot))
+ for (T, field) in ((Float32, :f32), (Float64, :f64), (ComplexF32, :c32), (ComplexF64, :c64))
+-    @eval tuned_profile(::Type{$T}) =
+-        cached_profile!(() -> first(measure_gemm_profile($T)), TUNED_PROFILES.$field())
++    @eval begin
++        tuned_profile(::Type{$T}) =
++            cached_profile!(() -> first(measure_gemm_profile($T)), TUNED_PROFILES.$field())
++        function tuned_cached_algorithm(::Type{$T}, ::Val{which}) where {which}
++            slot = TUNED_PROFILES.$field()
++            cached_profile!(() -> first(measure_gemm_profile($T)), slot)
++            return getfield(slot, which)
++        end
++    end
+ end
+ 
+ # The algorithm that `Tuned()` stands for with arrays of these element types:
+@@ -84,9 +101,9 @@ end
+ function tuned_algorithm(arrays::AbstractArray...)
+     T = eltype(first(arrays))
+     (is_blas_type(T) && all(a -> eltype(a) === T, arrays)) || return Reference()
+-    return tuned_profile(T).bysize
++    return tuned_cached_algorithm(T, Val(:bysize))
+ end
+-tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).bysize : Reference()
++tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(T, Val(:bysize)) : Reference()
+ 
+ # Flags are parsed by the ordinary public methods before reaching these
+ # overloads. Cheap validation precedes any host measurement.
+@@ -121,9 +138,9 @@ end
+ function tuned_trsm(A::AbstractMatrix, B::AbstractMatrix)
+     T = eltype(A)
+     (is_blas_type(T) && eltype(B) === T) || return Reference()
+-    return tuned_profile(T).trsm
++    return tuned_cached_algorithm(T, Val(:trsm))
+ end
+-tuned_trsm(::Type{T}) where {T} = is_blas_type(T) ? tuned_profile(T).trsm : Reference()
++tuned_trsm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(T, Val(:trsm)) : Reference()
+ 
+ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                        unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,

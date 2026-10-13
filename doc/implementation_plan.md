@@ -128,8 +128,19 @@ Earlier cache levels are excluded; L2 is included when it is the last level.
 For a performance claim, use AC power and a stable performance setting, close
 competing CPU- and memory-heavy work, warm the code, and allow temperature to
 stabilize. Run paired backends under the same conditions and inspect the
-before/after calibration. The harness records power mode and Julia options;
-record core placement, clock controls, page settings and competing load
+before/after calibration. The harness records power mode and Julia options.
+On Linux, `machine_settings` records CPU 0's scaling driver, governor, energy
+performance preference (EPP), and configured and hardware frequency limits in
+kHz. Missing fields are `unknown`. The run warns for macOS low-power mode,
+ACPI `powersave`, EPP `power`/`balance_power`, or a configured maximum below
+the reported hardware maximum. A `powersave` name alone is not evidence of a
+cap under active [Intel P-state](https://docs.kernel.org/admin-guide/pm/intel_pstate.html)
+or [AMD P-state](https://docs.kernel.org/admin-guide/pm/amd-pstate.html).
+The limits use the [CPUFreq policy fields](https://docs.kernel.org/admin-guide/pm/cpufreq.html).
+CPU 0 does not describe every policy on a heterogeneous system; absence of a
+warning does not establish absence of thermal or power throttling. Budget
+records also include these machine settings.
+Record core placement, clock controls, page settings and competing load
 separately where the harness cannot observe them. On heterogeneous
 machines, calibration can detect a throughput change but cannot prove which
 core executed each call. Do not infer a machine's constants from its name.
@@ -302,20 +313,25 @@ The suite source files are the executable definitions of the grids:
   stride two, and an offset view.
 - `level2`: GEMV on small squares, larger powers of two and tall matrices,
   transpose/conjugation variants and several beta values; GER on squares and
-  tall matrices. TRSV and TRMV measurements use separate scripts.
+  tall matrices, including GERC for complex types. TRSV and TRMV measurements use separate scripts.
 - `gemm`: squares from 1 to 64 and multiples of 32 through 2048; rectangular
   products with long dimension 256, 1024, or 4096 and short dimensions from
   1 through 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
-  small-inner-dimension updates use `β = 1`. InnerBLAS receives workspace.
+  small-inner-dimension updates use `β = 1`. Squares of order 7, 96 and 384
+  also cover `β = 0` and nonreal alpha/beta for complex types. InnerBLAS
+  receives workspace.
 - `syrk`: SYRK/HERK for both triangles and every supported transpose flag;
   squares from 1 to 64 and multiples of 32 through 2048, small triangles
-  with long inner dimensions, and updates with `α = -1, β = 1`.
+  with long inner dimensions, and updates with `α = -1, β = 1`. Squares of
+  order 7, 96 and 384 also cover `β = 0`; complex SYRK additionally uses
+  nonreal alpha/beta. HERK scalars remain real.
 - `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
   Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
   {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
   combine in chunk order.
 
-Each suite has a smaller `--quick` grid. Composed matrix–matrix workloads,
+Each suite has a smaller `--quick` grid; product scalar variants keep orders
+7 and 96. Composed matrix–matrix workloads,
 dedicated triangular suites, and broader layout grids are future
 extensions. Test grids additionally cover all remainders and degenerate sizes.
 
@@ -610,9 +626,44 @@ on vectors and matrices. Explicit profiles and other argument types can compile
 on first use. `bench/budget.jl` measures package-image size, compilation, loading,
 and first-call costs in fresh processes. Keep type specialization where it
 improves the hot loop, and use run-time flags where specialization only duplicates
-code. Fresh-process tests check reuse of default calls for all four types,
+code. The transposed GEMM output store emits fixed block indices in generated
+code to limit inference through nested tuple closures. It keeps the same
+arithmetic, row masks and scalar edge stores. First-call probes must separate
+compilation of a profile-selecting caller from compilation of the chosen kernel;
+use a top-level call or an explicit inference boundary. Fresh-process tests check reuse of default calls for all four types,
 including non-unit and zero scalars, public workspace-size queries, GEMV with
 a workspace, rank-k kernels and real dot products on misaligned vector views.
+
+The budget harness accepts `--eltypes` and a `--kernels` regular expression for
+its first-call and retained-instance workload. These filters do not reduce the
+package's precompile workload. Records identify the selected cases and distinguish
+requested image partitions from the count read from a loaded child image; zero
+means the count could not be read. Image-byte totals include regular compiled
+files and exclude debug-symbol bundle directories. Its versioned specialization scope includes
+package-defined methods, constructors and closures, plus external methods whose
+retained signatures contain package-owned types, deduplicated by instance.
+This is not a native-code census or an attribution of external scalar-only
+instances. The count includes image-loaded instances and is not comparable to
+older counts restricted to globally bound functions. Workload
+`default8_matrix64_v2` keeps the original order-eight default cases and adds
+order-64 geru!, triangular-vector, GEMV column-form workspace, and level-3
+cases. Each of GEMM, SYRK, HERK and TRSM has separate default, explicit `:neon`
+profile, forced-packed workspace and cold `Tuned()` cases. Level-3 added cases
+use character flags with no transpose. GEMV uses `Streaming` with a zero
+threshold so the small matrix exercises the column form. Setup allocates
+operands and workspaces and constructs explicit profiles before timing; cold
+`Tuned()` cases resolve their profile inside the first call. The second call
+reuses that profile. These are top-level call timings, including dynamic
+dispatch, rather than steady-state kernel benchmarks. The retained-instance
+workload shares a process and therefore resolves each tuned type only once.
+
+For an explicit non-default GEMM algorithm, run-time character flags can infer
+all four real or nine complex operation pairs at the first call. Matrix wrappers
+carry the operation in their types, so each pair compiles when used. Literal
+flags in a specialized caller can also benefit from constant propagation;
+first-call measurements must state the entry form. `Tuned()` parses flags before
+dispatching dynamically to the resolved algorithm, limiting that kernel call to
+the requested pair. Profile measurement still compiles its candidate workloads.
 
 `Tuned` bound queries need no measurement. They take the larger bound of the
 portable blocked profile and `Reference`, since the compute type alone does
@@ -815,7 +866,10 @@ Real tiles use one accumulator per vector and column. Complex tiles use separate
 real and imaginary accumulators and the explicit four-FMA product order of
 `fma_dot`. `TileProduct` carries conjugation and operand order; preserving factor
 order matters when the driver computes the transpose of a complex output.
-`ScalarParts` shares compiled tile code between scalar kinds.
+`ScalarParts` shares compiled tile code between scalar kinds. GEMM and rank-k
+entry points also pass these parts to the tiled drivers, so real and complex
+scalar arguments share driver specializations. Generic layouts restore the
+original scalar kinds before reference evaluation.
 
 Accumulators start at zero. The store applies alpha and beta in the reference
 order; beta zero never reads the output. Full, masked, and triangle stores
@@ -853,6 +907,9 @@ vectors of complex elements wider than 64 bytes, and ComplexF64. The portable de
 uses 32-byte row blocks for Float64 and whole-vector settings for the other
 types; scalar fallbacks still apply. `GEMM_ROW_BLOCK_BYTES` defines profile
 settings. KB does not alter association.
+ComplexF64 profiles use the default's KB, clamped to W, because full and edge
+tiles both use scalar loads. ComplexF32 keeps the requested KB: an edge tile
+can use block loads even when the full tile falls back to scalar loads.
 
 Column-panel row edges use a tile with a masked final vector. Row-panel edges
 use smaller tiles and vector widths. Column edges use a full-width tile with
@@ -919,6 +976,15 @@ thresholds from `GEMM_THRESHOLDS`, and triangular choices from
 panels, selects the fastest per multiply-add, then times distinct row-block
 settings from the requested register files and the portable default. It does
 not sweep every possible KB, tune cache blocks, or measure packing thresholds.
+Equivalent ComplexF64 settings collapse to one candidate, which needs no
+row-panel timing. Full-tile timing does not distinguish the cost of ComplexF32
+edge loads when the full tile uses scalar loads; an edge-aware measurement
+remains needed for those candidates.
+The [M1 ComplexF32 edge sweep](measurements/complexf32_edges_apple-m1_20261013/README.md)
+confirms that one smaller TileCase is not a reliable replacement: its preferred
+KB can lose on actual transposed-A products. A replacement score should use
+explicitly weighted product shapes and account for short depths and narrow
+outputs, with held-out validation and a setup-compilation budget.
 Thresholds and the left TRSM tile use the caller's `threshold_file` when
 specified. Otherwise they use `:neon` on AArch64 and the first requested
 register file containing the winning tile on other architectures. This setup
@@ -937,8 +1003,9 @@ using a process-local slot initialized by `Base.OncePerProcess` and a lock
 that serializes measurements. Only a successful measurement fills the slot;
 failed or interrupted initialization can be retried. Loading the package
 performs no measurement. `Tuned()` resolves to the profile's BySize
-algorithm for GEMM/rank-k and its Sided algorithm for TRSM. This convenience
-layer can allocate and dispatch dynamically. Allocation-sensitive code resolves
+algorithm for GEMM/rank-k and its Sided algorithm for TRSM. The slot stores
+both algorithms already boxed, so repeated calls reuse those boxes. This
+convenience layer can still allocate small scalar boxes and dispatch dynamically. Allocation-sensitive code resolves
 and passes the concrete algorithm through a function barrier outside its loop.
 Profile kernels may compile on first use; warm the actual signatures at setup.
 
@@ -1001,11 +1068,18 @@ components can produce NaN. Its stated error bounds exclude intermediate
 overflow and include only the documented underflow allowances.
 
 Unpacked tiles load accumulators from B. Left solves transpose vectors into
-rows of columns and solve those rows in order; one-column tiles solve by lanes.
+rows of columns and solve those rows in order. One-column tiles and tiles
+whose real-component vectors exceed 64 bytes solve by lanes; the loop avoids
+quadratic growth of generated row-solve code for wide custom tiles.
 Right solves advance by columns, with independent vectors of rows. Backward
 substitution uses panels with negative strides. Transposed left TRSM reads
 single row elements except for one-column tiles, which use TRSV's
 block-transpose path.
+
+The unpacked driver specializes on `RegisterTile{W,R,NR,KU}`. It omits GEMM's
+row-load parameter KB, which TRSM does not use, so algorithms differing only
+in KB share the driver body. Public algorithm values and defaults retain their
+parameters; small checked entries can still specialize on their concrete types.
 
 Packed TRSM solves blocks of `kc` unknowns and updates the unsolved region with
 packed operands. A copy with `rows` rows has leading dimension
@@ -1043,6 +1117,9 @@ These proposals are outside the current public API.
    including stride, alignment, scalar, and transpose variants. Repeat on another
    AArch64 CPU and under concurrent callers. Accept a profile only with held-out
    shapes, numerical checks, and a bounded worst-case slowdown.
+   For ComplexF32 row blocks, compare caller-weighted transposed-A product cases
+   with the current full-tile score; a single smaller tile does not reliably
+   predict the preferred setting.
 2. **Improve packing selection.** Both-transposed GEMM has shapes poorly modeled
    by one set of lower bounds. Compare a small explicit shape rule with the
    current threshold, using held-out timings and finite large-size cutoffs.

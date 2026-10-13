@@ -1,0 +1,48 @@
+first	Float32	neon	NN	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	2.65597775	2.655864334	123649408
+warm	Float32	16	7.100000000000001e-7	0
+warm	Float32	31	2.99917e-6	0
+warm	Float32	64	1.314458e-5	0
+warm	Float32	65	1.907792e-5	0
+warm	Float32	128	8.871875e-5	0
+first	Float32	neon	TT	InnerBLAS.Unpacked{16, 1, 6, 1, 4}	4.420124917	4.419992167	491696416
+warm	Float32	16	3.0375e-7	0
+warm	Float32	31	2.15375e-6	0
+warm	Float32	64	1.039125e-5	0
+warm	Float32	65	1.405541e-5	0
+warm	Float32	128	7.590125e-5	0
+first	Float32	avx512	NN	InnerBLAS.Unpacked{16, 4, 6, 2, 16}	5.681366125	5.681244541	459775920
+warm	Float32	16	3.45e-7	0
+warm	Float32	31	2.67542e-6	0
+warm	Float32	64	2.035958e-5	0
+warm	Float32	65	2.531292e-5	0
+warm	Float32	128	0.00016472834	0
+first	Float32	avx512	TT	InnerBLAS.Unpacked{16, 4, 6, 2, 16}	20.518089125	20.517982625	2766082608
+warm	Float32	16	3.1e-7	0
+warm	Float32	31	2.4075e-6	0
+warm	Float32	64	1.825666e-5	0
+warm	Float32	65	2.366333e-5	0
+warm	Float32	128	0.00015317959	0
+first	Float64	neon	NN	InnerBLAS.Unpacked{8, 1, 6, 1, 1}	0.845188875	0.845129875	118769280
+warm	Float64	16	3.4458000000000003e-7	0
+warm	Float64	31	2.37041e-6	0
+warm	Float64	64	1.471708e-5	0
+warm	Float64	65	1.866833e-5	0
+warm	Float64	128	0.00012607709	0
+first	Float64	neon	TT	InnerBLAS.Unpacked{8, 1, 6, 1, 1}	2.652489541	2.652367708	493310528
+warm	Float64	16	5.3208e-7	0
+warm	Float64	31	3.3154199999999998e-6	0
+warm	Float64	64	1.900208e-5	0
+warm	Float64	65	2.201542e-5	0
+warm	Float64	128	0.00014802790999999998	0
+first	Float64	avx512	NN	InnerBLAS.Unpacked{8, 4, 6, 2, 8}	4.299397042	4.2992005	454955024
+warm	Float64	16	7.100000000000001e-7	0
+warm	Float64	31	4.92416e-6	0
+warm	Float64	64	4.146875e-5	0
+warm	Float64	65	4.543708e-5	0
+warm	Float64	128	0.00031928708	0
+first	Float64	avx512	TT	InnerBLAS.Unpacked{8, 4, 6, 2, 8}	16.341317666	16.340749291	2665006272
+warm	Float64	16	6.545799999999999e-7	0
+warm	Float64	31	4.95917e-6	0
+warm	Float64	64	4.010584e-5	0
+warm	Float64	65	4.1476250000000005e-5	0
+warm	Float64	128	0.00031686166	0
