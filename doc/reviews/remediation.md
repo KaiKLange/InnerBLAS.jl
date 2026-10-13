@@ -172,7 +172,7 @@ performance claim.
 | [TEST1-33](2026-10-12_tests_1.md) | TestUtils.fma_dot_written uses Base.fma, which double-rounds for Float16 | Scalar fusion uses the package arithmetic; 27,267 Float16 reference checks and affected arithmetic-order tests pass |
 | [TEST1-34](2026-10-12_tests_1.md) | gamma_bound rounds to nearest, so the tolerance is not a strict upper bound | Gamma rounds upward with explicit depth and precision limits; exact-rational comparisons pass |
 | [TEST2-1](2026-10-12_tests_2.md) | Code-generation assertions in the correctness suite depend on the runner's CPU and the LLVM version | Open |
-| [TEST2-2](2026-10-12_tests_2.md) | Two tolerances are not derived bounds, and the random streams are not pinned | Open |
+| [TEST2-2](2026-10-12_tests_2.md) | Two tolerances are not derived bounds, and the random streams are not pinned | Partial; largest-parameter reductions use derived bounds and higher-precision references, with stable real-component inputs and exact-cancellation cases (80 checks). Concurrent first profile calls run in a fresh process (10 child assertions). ROTG tolerance derivations and suite-wide stable random inputs remain open |
 | [THEORY-1](2026-10-12_theory.md) | gemm.tex and introduction.tex say block sizes are tuned per machine; the code fixes kc, mc and nc everywhere | Implemented; relevant local checks passed |
 | [THEORY-2](2026-10-12_theory.md) | The workspace-offset, guard, exceptional-value and concurrency checks described in testing.tex are missing for several public kernels | Open |
 | [THEORY-3](2026-10-12_theory.md) | "Results stay within the error bounds" without hardware FMA is false: emulated fma errs by up to η in the subnormal range | LLVM FMA implemented; M1 and generic-x86 arithmetic CI checks pass |

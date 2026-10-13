@@ -799,26 +799,44 @@ end
 @testitem "Vectorized: the largest parameters compile and allocate nothing" setup = [
     TestUtils,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    # The bounds of W, U and U W: the accumulator tuples of the reductions
-    # must stay short enough for Base to unroll their operations, which
-    # failed from U = 21 on.
-    rng = Xoshiro(41)
-    calls(x, y, alg) = (() -> IB.dotc(x, y, alg), () -> IB.dotu(x, y, alg),
-                        () -> IB.asum(x, alg), () -> IB.iamax(x, alg),
-                        () -> IB.nrm2(x, alg))
-    refs(x, y) = (IB.dotc(x, y, IB.Reference()), IB.dotu(x, y, IB.Reference()),
-                  IB.asum(x, IB.Reference()), IB.iamax(x, IB.Reference()),
-                  IB.nrm2(x, IB.Reference()))
+    assert_fp_environment()
+    rng = StableRNG(41)
+    # Construct complex samples from stable real streams; Random's complex
+    # normal sampler is not part of StableRNGs' reproducibility guarantee.
+    draw(::Type{T}, n) where {T<:Real} = randn(rng, T, n)
+    draw(::Type{Complex{R}}, n) where {R} =
+        complex.(randn(rng, R, n), randn(rng, R, n)) ./ sqrt(R(2))
+    # The largest accepted widths and accumulator tuples must compile without
+    # heap allocation. Cancellation cases require absolute product bounds.
     for T in (Float64, ComplexF64), alg in (IB.Vectorized{4,IB.MAX_UNROLL}(),
                                             IB.Vectorized{IB.MAX_VECTOR_LANES,4}())
-        x = randn(rng, T, 3 * IB.MAX_ITERATION_LANES + 5)
-        y = randn(rng, T, length(x))
-        for (f, r) in zip(calls(x, y, alg), refs(x, y))
-            v = f()
-            @test v isa Integer ? v == r : isapprox(v, r; rtol=1e-12)
-            @test (@allocated f()) == 0
+        n = 3 * IB.MAX_ITERATION_LANES + 5
+        a, b = draw(T, n ÷ 2), draw(T, n ÷ 2)
+        cases = ((draw(T, n), draw(T, n)),
+                 (vcat(a, a, zero(T)), vcat(b, -b, zero(T))))
+        for (x, y) in cases
+            xr, yr = to_reference(x), to_reference(y)
+            for f in (IB.dotc, IB.dotu, IB.asum, IB.iamax, IB.nrm2)
+                dot = f === IB.dotc || f === IB.dotu
+                args = dot ? (x, y) : (x,)
+                reference_args = dot ? (xr, yr) : (xr,)
+                call() = f(args..., alg)
+                computed = call()
+                exact = f(reference_args..., IB.Reference())
+                if f === IB.iamax
+                    @test computed == exact
+                else
+                    scale = dot ? abs_dot(x, y) : exact
+                    factor = dot ? complex_factor(T, 1, 0) : 1
+                    depth = IB.rounding_depth(f, alg, T, length(x))
+                    weight = IB.underflow_weight(f, alg, T, length(x))
+                    bound = product_bound(scale, depth, factor, weight, T)
+                    @test error_ratio(computed, exact, bound) <= 1
+                end
+                @test (@allocated call()) == 0
+            end
         end
     end
 end

@@ -1,0 +1,23 @@
+using Test, InnerBLAS
+const IB = InnerBLAS
+
+@testset "Tuned: fresh-process first calls" begin
+    @test IB.TUNED_PROFILES.f64().profile === nothing
+    # Concurrent first calls wait for one measurement and get the same profile.
+    profiles = fetch.([Threads.@spawn IB.tuned_profile(Float64) for _ in 1:4])
+    same_profile(p, q) = typeof(p) === typeof(q) &&
+                         all(name -> getfield(p, name) === getfield(q, name),
+                             fieldnames(typeof(p)))
+    @test all(p -> same_profile(p, profiles[1]), profiles)
+    @test same_profile(IB.tuned_profile(Float64), profiles[1])
+    p = profiles[1]
+    @test p.register_file === :measured
+    @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
+    @test p.bysize isa IB.BySize
+    @test p.trsm isa IB.Sided &&
+          (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
+    # Other element types: the reference kernel.
+    @test IB.tuned_profile(BigFloat).bysize === IB.Reference()
+    @test IB.tuned_algorithm(zeros(Float32, 1), zeros(Float64, 1)) === IB.Reference()
+    @test IB.tuned_algorithm(zeros(1), zeros(1)) === p.bysize
+end

@@ -3,24 +3,10 @@
 # for every level 3 kernel that accepts it.
 
 @testitem "Tuned: the profile is measured once per process" begin
-    const IB = InnerBLAS
-    # Concurrent first calls wait for one measurement and get the same profile.
-    profiles = fetch.([Threads.@spawn IB.tuned_profile(Float64) for _ in 1:4])
-    same_profile(p, q) = typeof(p) === typeof(q) &&
-                         all(name -> getfield(p, name) === getfield(q, name),
-                             fieldnames(typeof(p)))
-    @test all(p -> same_profile(p, profiles[1]), profiles)
-    @test same_profile(IB.tuned_profile(Float64), profiles[1])
-    p = profiles[1]
-    @test p.register_file === :measured
-    @test p.packed isa IB.Packed && p.packed.kc == IB.PROFILE_KC
-    @test p.bysize isa IB.BySize
-    @test p.trsm isa IB.Sided &&
-          (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
-    # Other element types: the reference kernel.
-    @test IB.tuned_profile(BigFloat).bysize === IB.Reference()
-    @test IB.tuned_algorithm(zeros(Float32, 1), zeros(Float64, 1)) === IB.Reference()
-    @test IB.tuned_algorithm(zeros(1), zeros(1)) === p.bysize
+    # A fresh process guarantees that no earlier item initialized the profile.
+    script = joinpath(@__DIR__, "support", "tuned_first_call.jl")
+    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $script`
+    @test success(pipeline(cmd; stdout=stdout, stderr=stderr))
 end
 
 @testitem "Tuned: the bits of the default call" setup = [TestUtils] begin
