@@ -18,7 +18,8 @@ governor, Julia 1.13.0, one process at a time.
   most 4.5%. `analyze.py` (from the
   [2026-10-05 record](../libraries_skylake-avx512_20261005/REPORT.md))
   gives GEMM and SYRK against the faster library, the faster pass of each
-  backend; `level2_summary.py` gives GEMV and GER against each library.
+  backend; `level2_summary.py` gives GEMV and GER against each library and
+  against the faster one in each case (`faster`).
 - `level1_compare.jl` (`level1_*.txt`): the minimum time of one call over a
   0.3-s Chairmarks sample for seven kernels, four types and five lengths,
   StableRNG inputs; `level1_summary.py`.
@@ -26,7 +27,7 @@ governor, Julia 1.13.0, one process at a time.
   scripts of the [TRSM](../trsm_packed_skylake-avx512_20261005/README.md) and
   [TRSV/TRMV](../trsv_trmv_skylake-avx512_20261006/README.md) records,
   Float64 and ComplexF64; `trsm_summary.py` (with a workspace) and
-  `trsv_summary.py`.
+  `trsv_summary.py`, each also against the faster library in each case.
 
 From the root of a clone at `bc20ad9`:
 
@@ -80,36 +81,48 @@ L1, L2 and L3, and in memory:
 | scal! | ComplexF32 | 0.57 / 0.67 | 0.48 / 0.92 | 0.98 / 1.00 | 0.98 / 1.01 | 0.93 / 0.95 |
 | copy! | ComplexF32 | 0.70 / 0.39 | 0.38 / 0.76 | 0.65 / 0.98 | 0.99 / 0.99 | 0.73 / 0.69 |
 
-Most cases are at or below one, and in L3 and memory no ratio exceeds 1.03.
-Above 1.1, all against MKL in
-L1 or L2: the complex `dot` (1.17 to 1.36), whose MKL summation order
-differs from the stated order of InnerBLAS
+Against the faster library in each case, the ratio is 0.31 to 1.36, and 125
+of the 140 cases are at most 1.05; in L3 and memory no ratio exceeds 1.03.
+Above 1.1: the complex `dot` in L1 and L2 against MKL (1.17 to 1.36), whose
+summation order differs from the stated order of InnerBLAS
 ([complex dot record](../zdot_tuning_skylake-avx512_20261001/REPORT.md)),
-`iamax` in L2 (1.13 to 1.36), and ComplexF64 `axpy!`, `scal!` and `copy!`
-and Float64 `asum` (1.11 to 1.13).
+`iamax` in L2 against MKL (1.13 to 1.36), ComplexF64 `axpy!`, `scal!` and
+`copy!` and Float64 `asum` in L1 or L2 against MKL (1.11 to 1.13), and
+`nrm2` and ComplexF32 `iamax` at 16 or 32 elements against OpenBLAS (1.12
+to 1.17).
 
 ## GEMV and GER
 
 | kernel | class | library | cases | geometric mean | minimum | maximum |
 |---|---|---|---:|---:|---:|---:|
+| gemv! | latency | faster | 264 | 0.57 | 0.25 | 1.50 |
 | gemv! | latency | mkl | 264 | 0.57 | 0.23 | 1.50 |
 | gemv! | latency | openblas | 264 | 0.44 | 0.25 | 0.80 |
+| gemv! | L1 | faster | 126 | 0.88 | 0.50 | 2.08 |
 | gemv! | L1 | mkl | 126 | 0.88 | 0.50 | 2.08 |
 | gemv! | L1 | openblas | 126 | 0.60 | 0.35 | 0.87 |
+| gemv! | L2 | faster | 60 | 0.93 | 0.58 | 1.82 |
 | gemv! | L2 | mkl | 60 | 0.93 | 0.58 | 1.82 |
 | gemv! | L2 | openblas | 60 | 0.60 | 0.40 | 1.10 |
+| gemv! | L3 | faster | 48 | 0.99 | 0.66 | 1.33 |
 | gemv! | L3 | mkl | 48 | 0.98 | 0.66 | 1.33 |
 | gemv! | L3 | openblas | 48 | 0.96 | 0.66 | 1.33 |
+| gemv! | memory | faster | 30 | 1.01 | 0.86 | 1.16 |
 | gemv! | memory | mkl | 30 | 0.99 | 0.85 | 1.16 |
 | gemv! | memory | openblas | 30 | 0.98 | 0.84 | 1.14 |
+| ger! | latency | faster | 35 | 0.57 | 0.31 | 0.82 |
 | ger! | latency | mkl | 35 | 0.55 | 0.25 | 0.82 |
 | ger! | latency | openblas | 35 | 0.37 | 0.27 | 0.55 |
+| ger! | L1 | faster | 30 | 0.82 | 0.70 | 0.91 |
 | ger! | L1 | mkl | 30 | 0.82 | 0.70 | 0.91 |
 | ger! | L1 | openblas | 30 | 0.48 | 0.35 | 0.91 |
+| ger! | L2 | faster | 10 | 0.99 | 0.86 | 1.09 |
 | ger! | L2 | mkl | 10 | 0.92 | 0.57 | 1.02 |
 | ger! | L2 | openblas | 10 | 0.90 | 0.55 | 1.09 |
+| ger! | L3 | faster | 8 | 0.99 | 0.95 | 1.02 |
 | ger! | L3 | mkl | 8 | 0.99 | 0.95 | 1.02 |
 | ger! | L3 | openblas | 8 | 0.92 | 0.77 | 1.00 |
+| ger! | memory | faster | 5 | 1.00 | 0.93 | 1.04 |
 | ger! | memory | mkl | 5 | 1.00 | 0.93 | 1.04 |
 | ger! | memory | openblas | 5 | 0.87 | 0.77 | 1.01 |
 
@@ -146,28 +159,40 @@ follows the register budget of the defaults; profile tiles are inputs
 
 | type | side | shape | library | cases | geometric mean | minimum | maximum |
 |---|---|---|---|---:|---:|---:|---:|
+| ComplexF64 | L | panels | faster | 12 | 2.52 | 2.23 | 2.82 |
 | ComplexF64 | L | panels | mkl | 12 | 2.52 | 2.23 | 2.82 |
 | ComplexF64 | L | panels | openblas | 12 | 1.57 | 0.90 | 2.15 |
+| ComplexF64 | L | squares ≤ 128 | faster | 15 | 2.01 | 1.07 | 2.91 |
 | ComplexF64 | L | squares ≤ 128 | mkl | 15 | 2.02 | 1.10 | 2.91 |
 | ComplexF64 | L | squares ≤ 128 | openblas | 15 | 0.91 | 0.77 | 1.10 |
+| ComplexF64 | L | squares ≥ 256 | faster | 9 | 2.72 | 2.51 | 3.24 |
 | ComplexF64 | L | squares ≥ 256 | mkl | 9 | 2.75 | 2.58 | 3.24 |
 | ComplexF64 | L | squares ≥ 256 | openblas | 9 | 1.79 | 1.47 | 2.00 |
+| ComplexF64 | R | panels | faster | 12 | 2.52 | 2.08 | 2.87 |
 | ComplexF64 | R | panels | mkl | 12 | 2.52 | 2.08 | 2.87 |
 | ComplexF64 | R | panels | openblas | 12 | 1.46 | 0.89 | 1.96 |
+| ComplexF64 | R | squares ≤ 128 | faster | 15 | 1.69 | 0.61 | 2.85 |
 | ComplexF64 | R | squares ≤ 128 | mkl | 15 | 1.69 | 0.58 | 2.85 |
 | ComplexF64 | R | squares ≤ 128 | openblas | 15 | 0.73 | 0.58 | 1.11 |
+| ComplexF64 | R | squares ≥ 256 | faster | 9 | 2.98 | 2.38 | 3.86 |
 | ComplexF64 | R | squares ≥ 256 | mkl | 9 | 3.03 | 2.44 | 3.92 |
 | ComplexF64 | R | squares ≥ 256 | openblas | 9 | 1.94 | 1.37 | 2.30 |
+| Float64 | L | panels | faster | 12 | 2.02 | 1.72 | 2.49 |
 | Float64 | L | panels | mkl | 12 | 2.03 | 1.72 | 2.50 |
 | Float64 | L | panels | openblas | 12 | 0.60 | 0.25 | 1.20 |
+| Float64 | L | squares ≤ 128 | faster | 15 | 1.48 | 0.74 | 2.37 |
 | Float64 | L | squares ≤ 128 | mkl | 15 | 1.49 | 0.74 | 2.37 |
 | Float64 | L | squares ≤ 128 | openblas | 15 | 0.38 | 0.22 | 0.77 |
+| Float64 | L | squares ≥ 256 | faster | 12 | 1.88 | 1.75 | 1.99 |
 | Float64 | L | squares ≥ 256 | mkl | 12 | 1.89 | 1.75 | 2.00 |
 | Float64 | L | squares ≥ 256 | openblas | 12 | 0.70 | 0.34 | 1.23 |
+| Float64 | R | panels | faster | 8 | 1.94 | 1.66 | 2.24 |
 | Float64 | R | panels | mkl | 8 | 1.94 | 1.68 | 2.25 |
 | Float64 | R | panels | openblas | 8 | 0.71 | 0.46 | 1.16 |
+| Float64 | R | squares ≤ 128 | faster | 10 | 1.05 | 0.63 | 1.88 |
 | Float64 | R | squares ≤ 128 | mkl | 10 | 1.02 | 0.58 | 1.91 |
 | Float64 | R | squares ≤ 128 | openblas | 10 | 0.46 | 0.39 | 0.68 |
+| Float64 | R | squares ≥ 256 | faster | 8 | 1.98 | 1.51 | 2.47 |
 | Float64 | R | squares ≥ 256 | mkl | 8 | 2.02 | 1.54 | 2.47 |
 | Float64 | R | squares ≥ 256 | openblas | 8 | 0.85 | 0.41 | 1.48 |
 
@@ -181,36 +206,52 @@ as for GEMM.
 
 | kernel | type | form | orders | library | cases | geometric mean | minimum | maximum |
 |---|---|---|---|---|---:|---:|---:|---:|
+| trmv! | ComplexF64 | N | 1024–4096 | faster | 4 | 0.97 | 0.95 | 0.99 |
 | trmv! | ComplexF64 | N | 1024–4096 | mkl | 4 | 0.98 | 0.97 | 0.99 |
 | trmv! | ComplexF64 | N | 1024–4096 | openblas | 4 | 0.91 | 0.84 | 1.00 |
+| trmv! | ComplexF64 | N | 16–256 | faster | 6 | 0.93 | 0.81 | 1.16 |
 | trmv! | ComplexF64 | N | 16–256 | mkl | 6 | 0.99 | 0.82 | 1.17 |
 | trmv! | ComplexF64 | N | 16–256 | openblas | 6 | 0.61 | 0.50 | 0.75 |
+| trmv! | ComplexF64 | T/C | 1024–4096 | faster | 8 | 0.97 | 0.94 | 1.01 |
 | trmv! | ComplexF64 | T/C | 1024–4096 | mkl | 8 | 0.99 | 0.95 | 1.01 |
 | trmv! | ComplexF64 | T/C | 1024–4096 | openblas | 8 | 0.91 | 0.85 | 1.00 |
+| trmv! | ComplexF64 | T/C | 16–256 | faster | 12 | 1.15 | 0.84 | 1.35 |
 | trmv! | ComplexF64 | T/C | 16–256 | mkl | 12 | 1.19 | 1.00 | 1.35 |
 | trmv! | ComplexF64 | T/C | 16–256 | openblas | 12 | 0.77 | 0.70 | 0.92 |
+| trmv! | Float64 | N | 1024–4096 | faster | 4 | 0.98 | 0.97 | 0.99 |
 | trmv! | Float64 | N | 1024–4096 | mkl | 4 | 0.99 | 0.99 | 1.00 |
 | trmv! | Float64 | N | 1024–4096 | openblas | 4 | 0.95 | 0.93 | 0.98 |
+| trmv! | Float64 | N | 16–256 | faster | 6 | 0.88 | 0.59 | 1.28 |
 | trmv! | Float64 | N | 16–256 | mkl | 6 | 0.90 | 0.60 | 1.33 |
 | trmv! | Float64 | N | 16–256 | openblas | 6 | 0.51 | 0.44 | 0.72 |
+| trmv! | Float64 | T/C | 1024–4096 | faster | 4 | 0.98 | 0.95 | 1.01 |
 | trmv! | Float64 | T/C | 1024–4096 | mkl | 4 | 0.99 | 0.97 | 1.01 |
 | trmv! | Float64 | T/C | 1024–4096 | openblas | 4 | 0.95 | 0.91 | 1.01 |
+| trmv! | Float64 | T/C | 16–256 | faster | 6 | 1.25 | 0.94 | 1.90 |
 | trmv! | Float64 | T/C | 16–256 | mkl | 6 | 1.27 | 0.95 | 1.90 |
 | trmv! | Float64 | T/C | 16–256 | openblas | 6 | 0.77 | 0.65 | 1.10 |
+| trsv! | ComplexF64 | N | 1024–4096 | faster | 4 | 0.96 | 0.94 | 0.98 |
 | trsv! | ComplexF64 | N | 1024–4096 | mkl | 4 | 0.96 | 0.95 | 0.98 |
 | trsv! | ComplexF64 | N | 1024–4096 | openblas | 4 | 0.89 | 0.83 | 0.95 |
+| trsv! | ComplexF64 | N | 16–256 | faster | 6 | 0.73 | 0.58 | 0.94 |
 | trsv! | ComplexF64 | N | 16–256 | mkl | 6 | 0.74 | 0.58 | 0.94 |
 | trsv! | ComplexF64 | N | 16–256 | openblas | 6 | 0.60 | 0.55 | 0.73 |
+| trsv! | ComplexF64 | T/C | 1024–4096 | faster | 8 | 1.20 | 1.03 | 1.39 |
 | trsv! | ComplexF64 | T/C | 1024–4096 | mkl | 8 | 1.20 | 1.01 | 1.39 |
 | trsv! | ComplexF64 | T/C | 1024–4096 | openblas | 8 | 1.19 | 1.03 | 1.29 |
+| trsv! | ComplexF64 | T/C | 16–256 | faster | 12 | 1.00 | 0.81 | 1.32 |
 | trsv! | ComplexF64 | T/C | 16–256 | mkl | 12 | 1.00 | 0.79 | 1.32 |
 | trsv! | ComplexF64 | T/C | 16–256 | openblas | 12 | 0.96 | 0.81 | 1.18 |
+| trsv! | Float64 | N | 1024–4096 | faster | 4 | 0.98 | 0.97 | 0.99 |
 | trsv! | Float64 | N | 1024–4096 | mkl | 4 | 0.98 | 0.97 | 0.98 |
 | trsv! | Float64 | N | 1024–4096 | openblas | 4 | 0.95 | 0.92 | 0.99 |
+| trsv! | Float64 | N | 16–256 | faster | 6 | 0.63 | 0.56 | 0.91 |
 | trsv! | Float64 | N | 16–256 | mkl | 6 | 0.55 | 0.40 | 0.91 |
 | trsv! | Float64 | N | 16–256 | openblas | 6 | 0.62 | 0.57 | 0.77 |
+| trsv! | Float64 | T/C | 1024–4096 | faster | 4 | 1.03 | 0.99 | 1.07 |
 | trsv! | Float64 | T/C | 1024–4096 | mkl | 4 | 1.04 | 1.00 | 1.08 |
 | trsv! | Float64 | T/C | 1024–4096 | openblas | 4 | 1.01 | 0.97 | 1.04 |
+| trsv! | Float64 | T/C | 16–256 | faster | 6 | 1.06 | 0.74 | 1.46 |
 | trsv! | Float64 | T/C | 16–256 | mkl | 6 | 1.01 | 0.75 | 1.47 |
 | trsv! | Float64 | T/C | 16–256 | openblas | 6 | 0.84 | 0.55 | 1.21 |
 
