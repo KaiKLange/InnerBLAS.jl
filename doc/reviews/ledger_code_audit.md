@@ -12,7 +12,9 @@ that an arithmetic limitation has been removed.
   `syrk_tests.jl`, including candidate tiles and reduction-block crossings.
   Seven rank-k ReTestItems items pass 918,377 assertions with forced bounds
   and four threads. The main GEMV file also uses stable component draws;
-  its 14-item selection passes 620,869 assertions. Separate GEMV view tests
+  its 14-item selection passes 620,869 assertions. GER passes 77,501 assertions
+  across seven items after the same migration. [File fingerprints and runner
+  scope](stable_input_validation.md) identify these checks. Separate GEMV view tests
   and other matrix/auxiliary streams are still open.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.

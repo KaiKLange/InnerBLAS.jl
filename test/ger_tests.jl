@@ -17,10 +17,10 @@ ger_scalars(::Type{T}) where {T} =
 end
 
 @testitem "ger!: accuracy" setup = [TestUtils, GerCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(80)
+    rng = StableRNG(80)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in ger_algorithms(T)
         W, U = alg isa IB.Vectorized ? typeof(alg).parameters : (1, 3)
@@ -29,9 +29,9 @@ end
                   collect(zip(random_sizes(rng, 3, 4, 200), random_sizes(rng, 3, 4, 60)))]
         for (m, n) in shapes, α in ger_scalars(T), (f, conj) in ((IB.ger!, false),
                                                               (IB.gerc!, true))
-            x = randn(rng, T, m)
-            y = randn(rng, T, n)
-            A0 = randn(rng, T, m, n)
+            x = test_randn(rng, T, m)
+            y = test_randn(rng, T, n)
+            A0 = test_randn(rng, T, m, n)
             A = f(α, x, y, copy(A0), alg)
             exact = f(to_reference(α), to_reference(x), to_reference(y), to_reference(A0))
             S = abs(to_reference(α)) .* abs.(to_reference(x)) .*
@@ -54,15 +54,15 @@ end
 end
 
 @testitem "ger!: evaluation, layouts and quick paths" setup = [TestUtils, GerCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(81)
+    rng = StableRNG(81)
     for T in (Float32, Float64, ComplexF32, ComplexF64), α in ger_scalars(T)
         m, n = 7, 5
-        x = randn(rng, T, m)
-        y = randn(rng, T, n)
-        A0 = randn(rng, T, m, n)
+        x = test_randn(rng, T, m)
+        y = test_randn(rng, T, n)
+        A0 = test_randn(rng, T, m, n)
         for (f, conj) in ((IB.ger!, false), (IB.gerc!, true))
             A = f(α, x, y, copy(A0), IB.Reference())
             # The documented evaluation of one element, written out.
@@ -82,8 +82,8 @@ end
             end
         end
         # A long column takes the aligned head and the remainder vectors.
-        xl = randn(rng, T, 1000)
-        P = randn(rng, T, 1001, 3)
+        xl = test_randn(rng, T, 1000)
+        P = test_randn(rng, T, 1001, 3)
         Av = view(P, 2:1001, :)
         expected = IB.ger!(α, xl, y[1:3], collect(Av), IB.Reference())
         @test bits_equal(collect(IB.ger!(α, xl, y[1:3], Av)), expected)
@@ -98,15 +98,15 @@ end
         @test IB.ger!(one(T), nan_filled(T, 3), T[], zeros(T, 3, 0)) == zeros(T, 3, 0)
     end
     # For real data gerc! is ger!.
-    x, y, A = randn(rng, 4), randn(rng, 3), randn(rng, 4, 3)
+    x, y, A = test_randn(rng, Float64, 4), test_randn(rng, Float64, 3), test_randn(rng, Float64, 4, 3)
     @test bits_equal(IB.gerc!(1.5, x, y, copy(A)), IB.ger!(1.5, x, y, copy(A)))
 end
 
 @testitem "ger!: groups of columns" setup = [TestUtils, GerCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(84)
+    rng = StableRNG(84)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         G = IB.ger_group(T)
         for alg in ger_parameter_algorithms(T)
@@ -115,9 +115,9 @@ end
             # columns up to three groups and the remainders after them.
             for m in 0:(3U * W + 1), n in 0:(3G + 1), α in ger_scalars(T),
                 f in (IB.ger!, IB.gerc!)
-                x = randn(rng, T, m)
-                y = randn(rng, T, n)
-                A0 = randn(rng, T, m, n)
+                x = test_randn(rng, T, m)
+                y = test_randn(rng, T, n)
+                A0 = test_randn(rng, T, m, n)
                 @test bits_equal(f(α, x, y, copy(A0), alg), f(α, x, y, copy(A0), IB.Reference()))
             end
         end
@@ -132,11 +132,11 @@ end
         alg = ger_algorithms(T)[2]
         k = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
         m = k + 3
-        x = randn(rng, T, m)
-        y = randn(rng, T, 2G + 1)
+        x = test_randn(rng, T, m)
+        y = test_randn(rng, T, 2G + 1)
         α = ger_scalars(T)[2]
         for stride in (2k, k + 128 ÷ sizeof(T), k + 5)
-            P = randn(rng, T, stride, 2G + 1)
+            P = test_randn(rng, T, stride, 2G + 1)
             Av = view(P, 2:(m + 1), :)
             @test GC.@preserve(P, IB.align_head(alg, IB.UnitStride(),
                                                 IB.Contiguous(view(Av, :, 1)), m)) > 0
@@ -147,20 +147,25 @@ end
 end
 
 @testitem "ger!: errors and mixed element types" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(82)
-    A = randn(rng, 3, 2)
-    @test_throws DimensionMismatch IB.ger!(1.0, randn(2), randn(2), A)
-    @test_throws DimensionMismatch IB.ger!(1.0, randn(3), randn(3), A)
-    @test_throws ArgumentError IB.ger!(1.0im, randn(3), randn(2), A)
-    @test_throws ArgumentError IB.ger!(1.0, randn(ComplexF64, 3), randn(2), A)
-    @test_throws ArgumentError IB.ger!(1.0, randn(3), randn(2), A, IB.Streaming{8,2}(0))
-    @test_throws ArgumentError IB.ger!(1.0, randn(Float32, 3), randn(2), A,
+    rng = StableRNG(82)
+    A = test_randn(rng, Float64, 3, 2)
+    @test_throws DimensionMismatch IB.ger!(1.0, test_randn(rng, Float64, 2),
+                                                  test_randn(rng, Float64, 2), A)
+    @test_throws DimensionMismatch IB.ger!(1.0, test_randn(rng, Float64, 3),
+                                                  test_randn(rng, Float64, 3), A)
+    @test_throws ArgumentError IB.ger!(1.0im, test_randn(rng, Float64, 3),
+                                              test_randn(rng, Float64, 2), A)
+    @test_throws ArgumentError IB.ger!(1.0, test_randn(rng, ComplexF64, 3),
+                                              test_randn(rng, Float64, 2), A)
+    @test_throws ArgumentError IB.ger!(1.0, test_randn(rng, Float64, 3),
+                                              test_randn(rng, Float64, 2), A, IB.Streaming{8,2}(0))
+    @test_throws ArgumentError IB.ger!(1.0, test_randn(rng, Float32, 3), test_randn(rng, Float64, 2), A,
                                        IB.Vectorized{8,2}())
     # Mixed types compute in the promotion and store into A.
-    x = randn(rng, Float32, 3)
-    y = randn(rng, ComplexF64, 2)
+    x = test_randn(rng, Float32, 3)
+    y = test_randn(rng, ComplexF64, 2)
     C = zeros(ComplexF64, 3, 2)
     IB.ger!(2, x, y, C)
     @test C ≈ 2 .* Float64.(x) * transpose(y)
@@ -173,7 +178,7 @@ end
 end
 
 @testitem "ger!: allocation and concurrent calls" setup = [TestUtils, GerCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -193,10 +198,10 @@ end
         @test isempty(allocations(IB.ger!, R, S, V, Ms))
         @test isempty(allocations(IB.ger!, Int, V, V, M, IB.Reference))
     end
-    rng = Xoshiro(83)
-    x = randn(rng, ComplexF64, 40)
-    y = randn(rng, ComplexF64, 30)
-    A0 = randn(rng, ComplexF64, 40, 30)
+    rng = StableRNG(83)
+    x = test_randn(rng, ComplexF64, 40)
+    y = test_randn(rng, ComplexF64, 30)
+    A0 = test_randn(rng, ComplexF64, 40, 30)
     # The update is in place: each call starts from A0 again.
     call(out) = IB.gerc!(0.5 - 1im, x, y, copyto!(out, A0))
     @test concurrent_results_match(call, () -> copy(A0), (x, y))
@@ -223,16 +228,16 @@ end
 end
 
 @testitem "ger!: explicit parameters and layouts through three tiles" setup = [TestUtils, GerCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(85)
+    rng = StableRNG(85)
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in ger_parameter_algorithms(T)
         W, U = typeof(alg).parameters
         sizes = unique([0:(3U * W + 1); IB.ALIGN_HEAD_BYTES ÷ sizeof(T) + W + 1])
         for m in sizes, alpha in ger_scalars(T), f in (IB.ger!, IB.gerc!)
             n = 2IB.ger_group(T) + 1
-            x, y, A = randn(rng, T, m), randn(rng, T, n), randn(rng, T, m, n)
+            x, y, A = test_randn(rng, T, m), test_randn(rng, T, n), test_randn(rng, T, m, n)
             expected = f(alpha, x, y, copy(A), IB.Reference())
             matrices = matrix_variants(A)
             # Rotate matrix layouts across the vector layout pairs so each
