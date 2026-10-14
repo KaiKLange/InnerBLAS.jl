@@ -39,7 +39,7 @@
 # Whether `BySize` takes its packed algorithm for `B` of m × n with columns
 # `bytes` apart, `aligned` when they all start at a multiple of 64 bytes, and
 # op(A) of the flags `left` and `transposed`, in a call with a workspace: for
-# an order of A above kc, which the unpacked tiles read from beyond L2 (up to
+# an order of A above kc with reuse across left column panels (up to
 # 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145, 1.9 times
 # packed), and for `B` that reaches the `TrsmThreshold` of `alg` for the flag
 # of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride that every
@@ -49,10 +49,15 @@
     (m == 0 || n == 0) && return false
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
-    return k > alg.packed.kc || packs(t.size, m, n, k) ||
+    return trsm_large_order(alg.packed, left, m, n) || packs(t.size, m, n, k) ||
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
            (!aligned && packs(t.unaligned, m, n, k))
 end
+# A single left column panel does not reuse packed A. Explicit thresholds
+# remain alternatives, including for a caller that wants such a solve packed.
+@inline trsm_large_order(alg::Packed{W,R,NR}, left::Bool, m::Integer,
+                        n::Integer) where {W,R,NR} =
+    (left ? m : n) > alg.kc && (!left || n > NR)
 # Whether k times the largest power of two that divides `bytes` is at least
 # `span`.
 @inline function spans(k::Integer, bytes::Integer, span::Int)
@@ -251,35 +256,22 @@ function copy_block!(dst::Ptr{T}, ld::Int, src::Ptr{T}, ls::Int, rows::Int,
     return nothing
 end
 
-# The micro-panels of a packed block of `mb` rows and `nb` columns with `kb`
-# steps, onto the tile of B at `c`: tiles of NR columns, and for the columns
-# of a partial micro-panel of the broadcast operand, tiles of one column; the
-# rows of a partial micro-panel of the vector operand are stored by masks.
+# The micro-panels of a packed block: one exact-width tile per column group,
+# with the original NR-element packed stride even in the final group. Partial
+# row panels retain masked stores.
 @inline function trsm_update_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kb::Int, α,
                                     a::Ptr{T}, b::Ptr{T}, c::ColumnPanel{T}, mb::Int,
                                     nb::Int) where {W,R,NR,KU,T}
     MR = R * W
-    jr = 1
-    while jr <= nb
-        bp = b + (jr - 1) * kb * sizeof(T)
-        nr = min(NR, nb - jr + 1)
+    column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
+        bp = StridedPanel{T}(b + (jr - 1) * kb * sizeof(T), NR, 1)
         ir = 1
         while ir <= mb
             ap = packed_panel(a + (ir - 1) * kb * sizeof(T), MR)
             rows = min(MR, mb - ir + 1)
-            if nr == NR
-                trsm_tile_update!(RegisterTile{W,R,NR,KU}(), kb, α, ap,
-                                  StridedPanel{T}(bp, NR, 1), panel_at(c, ir, jr), rows)
-            else
-                for j in 1:nr
-                    trsm_tile_update!(RegisterTile{W,R,1,KU}(), kb, α, ap,
-                                      StridedPanel{T}(bp + (j - 1) * sizeof(T), NR, 1),
-                                      panel_at(c, ir, jr + j - 1), rows)
-                end
-            end
+            trsm_tile_update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows)
             ir += MR
         end
-        jr += NR
     end
     return nothing
 end

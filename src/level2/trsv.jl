@@ -150,6 +150,10 @@ defined per algorithm.
 function trsv_kernel! end
 @doc (@doc trsv_kernel!) function trmv_kernel! end
 
+# TRSV is an explicit exception to the nominal register-budget heuristic:
+# reducing column grouping regresses the measured M1 N solves. Narrower
+# transposed tiles remain an explicit tuning option, not a portable default.
+# See doc/measurements/trsv_widths_apple-m1_20261013/README.md.
 default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =
     is_blas_type(T) ? Vectorized{default_width(T),T <: Complex ? 2 : 4}() : Reference()

@@ -13,9 +13,9 @@
 # column down for the lower triangle, and up to its last column for the upper
 # one. In the macro-kernel, a pair of micro-panels whose tile lies in the
 # triangle runs the traversal of the unpacked `gemm!`, a pair whose tile lies
-# outside it is skipped, and a pair whose tile crosses the diagonal runs, for
-# each vector of the micro-panel of `op(A)`, a tile of one vector that stores
-# only the elements of the triangle (`gemm_tile_lanes!`). Those tiles read
+# outside it is skipped. Diagonal crossings use two-vector complex tiles when
+# both vectors contain rows; other crossings use one-vector pieces and skip
+# pieces wholly outside the triangle. Triangle masks restrict stores. Tiles read
 # whole micro-panels, also the rows and columns after the last ones of a
 # partial micro-panel, which the workspace holds (`gemm_workspace_size`),
 # packing fills with zeros, and the masks of the store leave out of `C`.
@@ -59,21 +59,17 @@ function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, f
     while jc <= n
         nb = min(alg.nc, n - jc + 1)
         # The rows of the triangle in columns jc, ..., jc + nb - 1.
-        first, last = lower ? (jc, n) : (1, jc + nb - 1)
-        pc = 1
-        while pc <= k
-            kb = min(alg.kc, k - pc + 1)
-            βp = pc == 1 ? β : tile_scalar(T, one(real(T)))
+        row_first, row_last = lower ? (jc, n) : (1, jc + nb - 1)
+        for (pc, kb, βp) in ProductBlocks(k, alg.kc, β, tile_scalar(T, one(real(T))))
             pack_b!(Val(NR), fb, A, b, pc, jc, kb, nb)
-            ic = first
-            while ic <= last
-                mb = min(alg.mc, last - ic + 1)
+            ic = row_first
+            while ic <= row_last
+                mb = min(alg.mc, row_last - ic + 1)
                 pack_a!(Val(MR), fa, A, a, ic, pc, mb, kb)
                 rank_k_macro!(Val(W), Val(R), Val(NR), Val(KU), lower, kb, α, a, b, βp, c,
                               ic, jc, mb, nb)
                 ic += mb
             end
-            pc += kb
         end
         jc += nb
     end
@@ -113,21 +109,30 @@ end
     return nothing
 end
 
-# A tile of rows i0, ..., i1 and columns j0, ..., j1 across the diagonal: one
-# tile of one vector per vector of the micro-panel of op(A), each storing the
-# elements of the triangle in its rows.
+# Two-vector complex crossings reuse broadcast loads. Short panels and wider
+# real tiles use one-vector pieces: the M1 sweep finds extra padded work and
+# register pressure costly for a whole R-vector tile. Packed rows are padded,
+# so input loads need no mask; triangle masks still restrict output access.
 @inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                         lower::Bool, form, kb::Int, α, ap, bp, β,
                                         c::ColumnPanel, i0::Int, i1::Int, j0::Int,
                                         j1::Int) where {W,R,NR,KU}
-    lo = i0
-    while lo <= i1
-        hi = min(lo + W - 1, i1)
-        lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, lo, hi, lo)
-        gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, kb, α,
-                         panel_at(ap, lo - i0 + 1, 1), bp, β, panel_at(c, lo, j0), lanes,
-                         whole_rows(ap, W))
-        lo = hi + 1
+    if R == 2 && ap isa SplitPanel && i1 - i0 + 1 > W
+        lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, i0, i1, i0)
+        gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, kb, α, ap, bp, β,
+                         panel_at(c, i0, j0), lanes, nothing)
+    else
+        lo = i0
+        while lo <= i1
+            hi = min(lo + W - 1, i1)
+            if lower ? hi >= j0 : lo <= j1
+                lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, lo, hi, lo)
+                gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, kb, α,
+                                 panel_at(ap, lo - i0 + 1, 1), bp, β, panel_at(c, lo, j0),
+                                 lanes, nothing)
+            end
+            lo = hi + 1
+        end
     end
     return nothing
 end

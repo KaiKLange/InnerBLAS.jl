@@ -6,15 +6,7 @@
 # converted scalars, so that large cases do not hold arrays of BigFloat.
 # Standard library and InnerBLAS only.
 
-"""
-    reference_type(T)
-
-`Float64` for `Float32` data, `BigFloat` for `Float64` data, and the complex
-type of the corresponding real type for complex data.
-"""
-reference_type(::Type{Float32}) = Float64
-reference_type(::Type{Float64}) = BigFloat
-reference_type(::Type{Complex{T}}) where {T} = Complex{reference_type(T)}
+include(joinpath(@__DIR__, "..", "dev", "check_helpers.jl"))
 
 """
     CheckResult
@@ -59,8 +51,6 @@ function bounds(::Type{T}, D::Integer, K, μ::Real, λ::Real) where {T}
             S -> K * γp * S + (1 + γp) / 2 * R(μ) * η)
 end
 
-complex_factor(::Type{T}, α, β) where {T} =
-    T <: Real ? 1 : (α isa Real && β isa Real ? sqrt(real(reference_type(T))(2)) : 2)
 
 ratio(err, bound) = !isfinite(err) ? Inf : iszero(err) ? 0.0 : isnan(bound) ? NaN : iszero(bound) ? Inf :
                     Float64(err / bound)

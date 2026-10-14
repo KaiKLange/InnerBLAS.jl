@@ -25,11 +25,10 @@
 # (`rank_k_columns!`, `small_tiles`).
 #
 # For `op(A) = A`, the tiles read the rows of `op(A)` as vectors from the
-# columns of `A` and the second factor from the rows of `A`: the form of
-# `gemm!`'s `A*transpose(B)`. For `op(A)` transposed, they read the rows of
-# `op(A)`, rows of `A`, as `gemm_tile_accumulate` does, in blocks of steps
-# transposed in registers where they pay: the form of `transpose(A)*B`. A complex `herk!`
-# conjugates the second factor or the first by the form of the products.
+# columns of `A` and the second factor from the rows of `A`, as in `A*transpose(B)`.
+# For transposed `op(A)`, each vector spans columns of stored `A` at one inner
+# step. Row-block loads read contiguous inner steps from those columns and
+# transpose them in registers. Complex HERK conjugates the appropriate factor.
 #
 # The triangle selects only the rows of each group of columns, so the driver
 # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
@@ -75,10 +74,7 @@ end
             form = tile_product(T, fa, fb, Val(false))
             αt = tile_scalar(T, α)
             βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
-            pc = 1
-            while pc <= k
-                kb = min(kc, k - pc + 1)
-                βt = pc == 1 ? βfirst : βlater
+            for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
                 # The steps pc, ..., pc + kb - 1: the columns of the vector
                 # operand and the rows of the broadcast operand from pc on.
                 a = fa isa NoTrans ? panel_at(q, 1, pc) :
@@ -96,7 +92,6 @@ end
                     rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c,
                                     n)
                 end
-                pc += kb
             end
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
@@ -195,13 +190,13 @@ end
 @inline function rank_k_small_group!(::Val{W}, ::Val{w}, ::Val{KU}, lower::Bool, form,
                                      k::Int, α, a, b, β, c, n::Int, g::Int) where {W,w,KU}
     jl = g + w - 1
-    lo, last = lower ? (g, n) : (1, jl)
-    while lo <= last
-        hi = min(lo + W - 1, last)
+    lo, row_last = lower ? (g, n) : (1, jl)
+    while lo <= row_last
+        hi = min(lo + W - 1, row_last)
         t = max(min(lo, n - W + 1), 1)
         lanes = triangle_lanes(Val(w), lower, g, g, jl, lo, hi, t)
         gemm_tile_lanes!(RegisterTile{W,1,w,KU}(), form, k, α, panel_at(a, t, 1),
-                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, min(W, n - t + 1))
+                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, n >= W ? nothing : min(W, n - t + 1))
         lo = hi + 1
     end
     return nothing
@@ -228,7 +223,7 @@ end
 # The elements of the triangle in rows and columns jf, ..., jl, by the tiles
 # of columns g, ..., g + NR - 1, g <= jf: the rows in pieces of at most W,
 # each by a tile that starts at the piece or, near the last row, at row
-# n - W + 1, so that its W rows are rows of C.
+# n - W + 1. All W input rows exist, so only the output triangle needs masks.
 @inline function rank_k_diagonal_block!(::Val{W}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
                                         k::Int, α, a, b, β, c, n::Int, g::Int, jf::Int,
                                         jl::Int) where {W,NR,KU}
@@ -238,7 +233,7 @@ end
         t = min(lo, n - W + 1)
         lanes = triangle_lanes(Val(NR), lower, g, jf, jl, lo, hi, t)
         gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
-                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, whole_rows(a, W))
+                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, nothing)
         lo = hi + 1
     end
     return nothing
@@ -252,9 +247,9 @@ end
                                 hi::Int, t::Int) where {NR}
     return ntuple(Val(NR)) do q
         col = g + q - 1
-        first = col < jf || col > jl ? hi + 1 : lower ? max(lo, col) : lo
-        last = lower ? hi : min(hi, col)
-        return (first - t + 1, last - t + 1)
+        row_first = col < jf || col > jl ? hi + 1 : lower ? max(lo, col) : lo
+        row_last = lower ? hi : min(hi, col)
+        return (row_first - t + 1, row_last - t + 1)
     end
 end
 
@@ -274,13 +269,10 @@ end
 function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                                   α::Number, A::AbstractMatrix, β::Number,
                                   C::AbstractMatrix, n::Int, k::Int)
-    pc = 1
-    while pc <= k
-        kb = min(kc, k - pc + 1)
+    for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
         Ab = fa isa NoTrans ? kernel_view(A, :, pc:(pc + kb - 1)) : kernel_view(A, pc:(pc + kb - 1), :)
-        rank_k_kernel!(Reference(), lay, herm, uplo, fa, α, Ab, pc == 1 ? β : one(real(β)),
+        rank_k_kernel!(Reference(), lay, herm, uplo, fa, α, Ab, βp,
                        C, n, kb)
-        pc += kb
     end
     return nothing
 end

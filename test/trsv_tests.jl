@@ -7,37 +7,13 @@
 @testsetup module TriangularCases
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
-export triangular_operands, triangular_algorithms, op_dense, residual_ratio, trmv_dots
-# A triangular A of order n and a vector x, with NaN in the other triangle and,
-# for a unit diagonal, on the diagonal, which the kernels must not read; the
-# off-diagonal elements are divided by n and the diagonal ones are at least 1
-# in modulus, so that op(A) is well conditioned.
+export triangular_operands, triangular_algorithms, op_dense, trmv_dots
+include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function triangular_operands(rng, ::Type{T}, uplo, diag, n) where {T}
-    A = fill(T(NaN), n, n)
-    for j in 1:n, i in 1:n
-        if i == j
-            diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * rand(rng, (-1, 1)) +
-                                      (T <: Complex ? im * randn(rng, real(T)) : 0))
-        elseif (uplo == 'U') == (i < j)
-            A[i, j] = randn(rng, T) / max(n, 1)
-        end
-    end
+    A = triangular_matrix(rng, T, uplo, diag, n)
     return A, randn(rng, T, n)
 end
-# op(A) as a dense matrix in the precision of `to`, zeros in the other
-# triangle and ones on a unit diagonal.
-function op_dense(to, A, uplo, trans, diag)
-    n = size(A, 1)
-    M = [(uplo == 'U') == (i <= j) || i == j ? to(A[i, j]) : zero(to(A[1, 1])) for i in 1:n,
-         j in 1:n]
-    diag == 'U' && foreach(i -> (M[i, i] = one(eltype(M))), 1:n)
-    return trans == 'N' ? M : trans == 'T' ? transpose(M) : adjoint(M)
-end
-# The largest ratio of a residual computed in the reference precision to its
-# bound.
-residual_ratio(res, bound) =
-    maximum((iszero(r) ? 0.0 : iszero(b) ? Inf : Float64(abs(r) / b) for (r, b) in zip(res, bound));
-            init=0.0)
+op_dense(to, A, uplo, trans, diag) = op_triangle(to, A, uplo, trans, diag)
 # trmv! with op(A) transposed as Vectorized{W} documents it: for each element,
 # the inner product of the off-diagonal part of its row of op(A) with x in W
 # lanes from the first column of the part, the lanes summed by halves, the

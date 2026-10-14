@@ -24,14 +24,19 @@ The AVX2 tile evidence is in
 packed-tile evidence is in `doc/measurements/gemm_packed_skylake-avx512_20261004`
 and `doc/measurements/gemm_complex_packed_skylake-avx512_20261004`.
 These records use a Xeon W-2145 with the stated compiled target.
-The NEON entries lack a reproducible tile-selection sweep in this repository;
-they are candidates, with no claim of optimality across shapes or precisions.
+NEON complex tile comparisons are in
+`doc/measurements/tuning_calibration_apple-m1_20261014`. The 32-byte 2x4
+complex tile uses 512 bytes of accumulators alone, exceeding the nominal
+budget before inputs. Register accounting is a heuristic; measured complete
+products determine preference. These tables do not establish optimality
+across shapes or CPUs. NEON uses 1x6 for complex GEMM; independent
+confirmation shapes favor it over 2x4 in both precisions.
 """
 const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
                           complex=((32, 1, 6, 1), (32, 1, 4, 1))),
                     avx512=(real=((64, 4, 6, 2), (64, 3, 8, 1), (64, 2, 12, 1)),
                             complex=((64, 2, 6, 1), (64, 1, 12, 1), (64, 1, 8, 1))),
-                    neon=(real=((64, 1, 6, 1),), complex=((32, 2, 4, 1),)))
+                    neon=(real=((64, 1, 6, 1),), complex=((32, 1, 6, 1),)))
 
 """
     GEMM_ROW_BLOCK_BYTES
@@ -70,9 +75,11 @@ the profiles ([`GemmProfile`](@ref)), for each register file of
 [`GEMM_TILES`](@ref), as its entries `(vector bytes, R, NR, KU)`. The solve
 of a tile on the left runs one chain through the rows of each vector, with
 one chain per 32 bytes of the columns of a row, so it favors one vector of
-rows and many columns, where the update and the solve of the right side
-favor the tiles of `GEMM_TILES`; the packed algorithm of the profile, which
-runs the large problems, keeps its tile.
+rows and many columns. Profiles use their GEMM tile for packed updates. Right-side solves
+also use that tile except that named NEON complex profiles retain 2x4. The portable default instead uses a separate 2x3 right
+tile, supported by the AVX-512 comparison. The M1 comparison in
+`doc/measurements/tuning_calibration_apple-m1_20261014` favors the NEON real
+profile's 1x6 tile over 2x3; this does not establish the AVX2 preference.
 
 `:avx2` and `:neon` use the portable left tile; `:avx512` uses 16 columns
 for real types and 8 for complex types. These are explicit profile settings,
@@ -103,8 +110,9 @@ stride and alignment comparisons are in
 `doc/measurements/trsm_right_skylake-avx512_20261008`. AVX2 and NEON use the
 portable entries; their TRSM thresholds are not independently tuned.
 The size, stride-span, and alignment conditions are alternatives, as defined
-by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` packs whenever
-workspace is supplied, regardless of these thresholds.
+by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` also packs right-side solves
+and left-side solves wider than one packed column panel. Narrow left-side
+solves still require a matching threshold.
 """
 const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     never = TrsmThreshold(TRSM_NO_PACKING), by_size = TrsmThreshold,
@@ -200,6 +208,8 @@ The measurements supporting the current entries are:
 - `doc/measurements/default_row_blocks_skylake-avx512_20261011`: default
   Float64 `a_rows` and `rank_k_transposed` with 32-byte blocks.
 - `doc/measurements/bysize_thresholds_apple-m1_20261011`: NEON entries.
+- `doc/measurements/rank_update_apple-m1_20261014`: NEON Float32 transposed
+  rank-k cutoff, including held-out shapes and deeper reductions.
 
 Finite work cutoffs retain packing beyond the measured shape range. A single
 set of lower bounds can still select a slower path for individual shapes,
@@ -235,7 +245,7 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
                          rank_k_transposed=t(96, 0, 6, 0))),
      neon=(Float32=(a_columns=t(0, 0, 0, 192^3), a_rows=t(128, 32, 0, 0),
                      both=t(0, 48, 0, 8^3), rank_k=t(0, 0, 0, 384^3),
-                     rank_k_transposed=t(128, 0, 0, 160^3)),
+                     rank_k_transposed=t(64, 0, 0, 96^3)),
            Float64=(a_columns=t(0, 160, 0, 128^3), a_rows=t(32, 24, 2, 0),
                      both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 384^3),
                      rank_k_transposed=t(128, 0, 12, 0)),
@@ -296,7 +306,7 @@ const PROFILE_NC = 2048
 
 """
     GemmProfile(register_file, unpacked, packed, left, gemm_thresholds,
-                trsm_thresholds)
+                trsm_thresholds; right=unpacked)
 
 Parameters of `gemm!` for one element type, which the caller passes to
 `gemm!`: `unpacked`, an algorithm without workspace; `packed`, an algorithm
@@ -306,7 +316,7 @@ an entry of [`GEMM_THRESHOLDS`](@ref), which packs the large products of the
 calls with a workspace. `trsm` is the algorithm of `trsm!` of the profile, a
 [`Sided`](@ref): on the left the `BySize` of the unpacked algorithm `left`,
 with a tile of [`TRSM_LEFT_TILES`](@ref), and of `packed`, and on the right
-`bysize`, with the thresholds of `trsm!` `trsm_thresholds`, an entry of
+the `BySize` of `right` and `packed`, with the thresholds `trsm_thresholds`, an entry of
 [`TRSM_THRESHOLDS`](@ref).
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
 `:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
@@ -323,12 +333,13 @@ struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm,M<:Algorithm}
 end
 function GemmProfile(register_file::Symbol, unpacked::Unpacked, packed::Packed,
                      left::Unpacked, gemm_thresholds::NamedTuple,
-                     trsm_thresholds::NamedTuple)
+                     trsm_thresholds::NamedTuple; right::Unpacked=unpacked)
     bysize = default_bysize(unpacked, packed, gemm_thresholds)
     left_bysize = default_bysize(left, packed, gemm_thresholds)
+    right_bysize = default_bysize(right, packed, gemm_thresholds)
     return GemmProfile(register_file, unpacked, packed, bysize,
                        Sided(with_trsm(left_bysize, trsm_thresholds.left),
-                             with_trsm(bysize, trsm_thresholds.right)))
+                             with_trsm(right_bysize, trsm_thresholds.right)))
 end
 GemmProfile(register_file::Symbol, ::Reference, ::Reference) =
     GemmProfile(register_file, Reference(), Reference(), Reference(), Reference())
@@ -355,11 +366,15 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
     is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
-    return GemmProfile(register_file,
-                       profile_algorithms(T, tile, row_block_bytes(T, register_file))...,
+    unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, register_file))
+    # The M1 right-solve comparison favors retaining 2x4 for ComplexF64.
+    # Keep both complex right profiles stable while tuning packed GEMM separately.
+    right = register_file === :neon && T <: Complex ?
+        first(profile_algorithms(T, (32, 2, 4, 1), row_block_bytes(T, register_file))) : unpacked
+    return GemmProfile(register_file, unpacked, packed,
                        trsm_left_unpacked(T, register_file),
                        type_entry(GEMM_THRESHOLDS[register_file], T),
-                       type_entry(TRSM_THRESHOLDS[register_file], T))
+                       type_entry(TRSM_THRESHOLDS[register_file], T); right)
 end
 
 # The unpacked algorithm of the left side of `trsm!` for a register file.
@@ -413,7 +428,8 @@ row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
     type_entry(GEMM_ROW_BLOCK_BYTES[register_file], T)
 
 """
-    measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7)
+    measure_gemm_profile(T; register_files=keys(GEMM_TILES), rounds=7,
+                         threshold_file=nothing, row_shapes=nothing)
         -> (profile, seconds)
 
 Time every tile of [`GEMM_TILES`](@ref) for the given register files on this
@@ -433,6 +449,18 @@ A single remaining block candidate needs no row-panel timing. ComplexF32 keeps
 distinct settings because its edge tiles can use block loads even when its full
 tile cannot; full-tile timing alone does not rank those edge costs.
 
+With `row_shapes = [(m, n, k, weight), ...]`, row-block selection instead times
+complete unpacked `transpose(A) * B` products of the supplied positive dimensions,
+with alpha one and beta zero. Positive finite weights describe relative call
+frequencies; the score is the weighted sum of the least seconds per call.
+Weights are converted to Float64 and scaled by their maximum; extremely small
+relative weights can round to zero. This option changes only row-block selection,
+not the packed-tile score returned in `seconds`, the thresholds, or portable
+defaults. Record the shapes, weights and returned profile with results. The
+matrices are dense, deterministic, and reused between calls; this measures a
+warm workload, not streaming data or other scalar/transpose/layout patterns.
+Supplying many or large shapes increases setup memory and compilation cost.
+
 `threshold_file` selects the packing-threshold family independently of the
 measured tile. Its default is `:neon` on AArch64 and the winning tile's first
 register file elsewhere. All requested tile candidates remain eligible.
@@ -444,13 +472,15 @@ itself takes a few milliseconds per tile. For an element type other than the
 four BLAS types, the profile of `Reference` is returned without timing.
 """
 function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
-                              rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing) where {T}
+                              rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing,
+                              row_shapes=nothing) where {T}
     register_files = Tuple(register_files)
     isempty(register_files) && throw(ArgumentError("measure_gemm_profile: register_files must not be empty"))
     all(k -> k isa Symbol && k in keys(GEMM_TILES), register_files) ||
         throw(ArgumentError("measure_gemm_profile: register_files must name known register files"))
     threshold_file === nothing || gemm_tiles(threshold_file)
     rounds >= 1 || throw(ArgumentError("measure_gemm_profile: rounds must be positive"))
+    shapes = validate_row_shapes(row_shapes)
     is_blas_type(T) || return (GemmProfile(:measured, Reference(), Reference()),
                               Pair{Algorithm,Float64}[])
     tiles = unique([t for k in register_files
@@ -466,7 +496,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     # with the tile on a panel of rows.
     steps = profile_row_steps(T, tile, register_files)
     kb = length(steps) == 1 ? only(steps) :
-         steps[argmin(fastest_cases([TileCase(T, tile, s) for s in steps], rounds))]
+         steps[argmin(row_block_scores(T, tile, steps, shapes, rounds))]
     profile = GemmProfile(:measured, profile_algorithms(T, tile, kb * sizeof(T))...,
                           trsm_left_unpacked(T, file),
                           type_entry(GEMM_THRESHOLDS[file], T),
@@ -474,6 +504,73 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)
+end
+
+# Shapes describe call frequencies, so their score uses seconds per complete
+# product rather than seconds per multiply-add. Scaling all weights is neutral.
+function validate_row_shapes(shapes)
+    shapes === nothing && return nothing
+    result = Tuple{Int,Int,Int,Float64}[]
+    for shape in shapes
+        shape isa Tuple && length(shape) == 4 ||
+            throw(ArgumentError("row_shapes entries must be (m, n, k, weight) tuples"))
+        m, n, k, weight = shape
+        all(d -> d isa Integer && !(d isa Bool) && 0 < d <= typemax(Int), (m, n, k)) ||
+            throw(ArgumentError("row_shapes dimensions must be positive integers fitting Int"))
+        weight isa Real && isfinite(weight) && weight > 0 ||
+            throw(ArgumentError("row_shapes weights must be positive and finite"))
+        w = Float64(weight)
+        isfinite(w) && w > 0 ||
+            throw(ArgumentError("row_shapes weights must fit positive finite Float64 values"))
+        push!(result, (Int(m), Int(n), Int(k), w))
+    end
+    isempty(result) && throw(ArgumentError("row_shapes must not be empty"))
+    scale = maximum(last, result)
+    return [(m, n, k, w / scale) for (m, n, k, w) in result]
+end
+
+row_block_scores(::Type{T}, tile, steps, ::Nothing, rounds) where {T} =
+    fastest_cases([TileCase(T, tile, s) for s in steps], rounds)
+
+function row_block_scores(::Type{T}, tile, steps, shapes, rounds) where {T}
+    cases = [RowProductCase(T, first(profile_algorithms(T, tile, s * sizeof(T))), m, n, k)
+             for s in steps for (m, n, k, _) in shapes]
+    return weighted_row_scores(fastest_cases(cases, rounds), last.(shapes))
+end
+
+function weighted_row_scores(times, weights)
+    count = length(weights)
+    return [sum(times[offset + j] * weights[j] for j in 1:count)
+            for offset in 0:count:(length(times) - count)]
+end
+
+mutable struct RowProductCase{T,A<:Unpacked}
+    algorithm::A
+    a::Matrix{T}
+    b::Matrix{T}
+    c::Matrix{T}
+    reps::Int
+end
+
+function RowProductCase(::Type{T}, algorithm::Unpacked, m::Int, n::Int, k::Int) where {T}
+    a = [T(0.5 + 0.5 * mod(7i + j, 97) / 97) for i in 1:k, j in 1:m]
+    b = [T(0.5 + 0.5 * mod(5i + j, 89) / 89) for i in 1:k, j in 1:n]
+    case = RowProductCase(algorithm, a, b, zeros(T, m, n), 1)
+    run_row_product(case)
+    once = run_row_product(case)
+    case.reps = clamp(ceil(Int, TIMING_SECONDS / max(once, 1e-9)), 1, 10^6)
+    return case
+end
+
+tile_seconds(case::RowProductCase) = run_row_product(case)
+
+@noinline function run_row_product(case::RowProductCase{T}) where {T}
+    start = time_ns()
+    for _ in 1:case.reps
+        gemm!('T', 'N', one(real(T)), case.a, case.b, zero(real(T)), case.c,
+              case.algorithm)
+    end
+    return (time_ns() - start) * 1e-9 / case.reps
 end
 
 # The least time of each case over `rounds` rounds, in which the cases take

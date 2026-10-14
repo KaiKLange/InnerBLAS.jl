@@ -328,3 +328,50 @@ end
         end
     end
 end
+
+@testitem "syrk!, herk!: reduction blocks and crossing tiles" setup = [TestUtils, RankKCases] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(941)
+    packed = IB.Packed{4,2,5,2}(11, 9, 13)
+    threshold = IB.PackThreshold(0, 0, 0, 0)
+    bysize = IB.BySize(IB.Unpacked{4,2,5,2}(), packed, threshold, threshold, threshold)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        uplo in ('L', 'U'), trans in ('N', herm && T <: Complex ? 'C' : 'T'),
+        n in (0, 1, 7, 17, 33), k in (0, 1, 8, 9, 10, 18, 19), stepped in (false, true)
+        dims = trans == 'N' ? (n, k) : (k, n)
+        storage = randn(rng, T, stepped ? (2dims[1], 2dims[2]) : dims)
+        A = stepped ? view(storage, 1:2:2dims[1], 1:2:2dims[2]) : storage
+        C0 = randn(rng, T, n, n)
+        alpha = T <: Complex && !herm ? T(0.7, -0.2) : real(T)(0.7)
+        beta = isodd(k) ? zero(real(T)) : T <: Complex && !herm ? T(-0.3, 0.2) : real(T)(-0.3)
+        iszero(beta) && fill!(C0, T(NaN))
+        expected = copy(C0)
+        if k == 0
+            rank_k!(herm, uplo, trans, alpha, A, beta, expected, IB.Reference())
+        else
+            # Independent block oracle: do not use the driver's schedule helper.
+            for start in 1:9:k
+                stop = min(start + 8, k)
+                block = trans == 'N' ? view(A, :, start:stop) : view(A, start:stop, :)
+                rank_k!(herm, uplo, trans, alpha, block, start == 1 ? beta : one(real(T)),
+                        expected, IB.Reference())
+            end
+        end
+        for (alg, workspace) in ((packed, true), (bysize, true), (bysize, false))
+            owner = fill(T(NaN), stepped ? (2n, 2n) : (n, n))
+            C = stepped ? view(owner, 1:2:2n, 1:2:2n) : owner
+            copyto!(C, C0)
+            if workspace
+                ws = fill(0xa5, IB.syrk_workspace_size(T, n, k, alg))
+                rank_k!(herm, uplo, trans, alpha, A, beta, C, ws, alg)
+            else
+                rank_k!(herm, uplo, trans, alpha, A, beta, C, alg)
+            end
+            @test bits_equal(C, expected)
+        end
+    end
+    blocks = IB.ProductBlocks(typemax(Int), 9, 0.25, 1.0)
+    @test iterate(blocks, typemax(Int) - 2) == ((typemax(Int) - 1, 2, 1.0), typemax(Int))
+    @test iterate(blocks, typemax(Int)) === nothing
+end

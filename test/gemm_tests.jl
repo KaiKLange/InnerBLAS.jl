@@ -10,8 +10,7 @@
 
 @testsetup module GemmCases
 using InnerBLAS, LinearAlgebra
-export op_matrix, gemm_scalars, gemm_algorithms, tile_rows, tile_columns
-op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+export gemm_scalars, gemm_algorithms, tile_rows, tile_columns
 # Pairs (α, β) with β in {0, 1, other}, and complex scalars for complex T.
 function gemm_scalars(::Type{T}) where {T}
     R = real(T)
@@ -33,10 +32,10 @@ tile_columns(::InnerBLAS.Algorithm) = 1
 end
 
 @testitem "gemm!: accuracy" setup = [TestUtils, GemmCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(100)
+    rng = StableRNG(100)
     worst = WorstRatios()
     # Every number of rows up to three times the tile's and every number of
     # columns up to three times the tile's, with the other dimensions fixed,
@@ -51,9 +50,9 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in gemm_algorithms(T)
         for (m, n, k) in shapes(alg), ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
             α, β = rand(rng, gemm_scalars(T))
-            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
-            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
-            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+            B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
             C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg)
             # Every algorithm gives the bits of the reference kernel.
             alg isa IB.Reference ||
@@ -81,10 +80,10 @@ end
 end
 
 @testitem "gemm!: tiles and edges" setup = [TestUtils, GemmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(101)
+    rng = StableRNG(101)
     # Tiles with several vectors, R not a power of two, unrolls and narrow
     # vectors, on every number of rows up to three tiles, on 0 to NR + 1
     # columns, which include the tiles of n < NR columns, and on 3NR + 1, for
@@ -101,9 +100,9 @@ end
 
             k = rand(rng, 1:20)
             α, β = rand(rng, gemm_scalars(T))
-            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
-            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
-            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+            B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
             expected = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg), expected)
         end
@@ -111,10 +110,10 @@ end
 end
 
 @testitem "gemm!: the store of transpose(C) into the rows of C" setup = [TestUtils, GemmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(103)
+    rng = StableRNG(103)
     # With both operands transposed, the tile of transpose(C) is stored into
     # the rows of C, transposed in registers in blocks of P = min(W,
     # nextpow2(NR)) lanes, or one element at a time for narrow rows and for
@@ -133,8 +132,8 @@ end
                   ((R(0.7), zero(R)), (R(1.3), R(-0.4)))
         for m in 0:(NR + 3), n in (0:(2MR + 1)..., 3MR + 5), (α, β) in scalars
             k = rand(rng, 1:6)
-            A, B = randn(rng, T, k, m), randn(rng, T, n, k)
-            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            A, B = test_randn(rng, T, k, m), test_randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
             expected = IB.gemm!(t, t, α, A, B, β, copy(C0), IB.Reference())
             Cp = fill(T(7), m + 3, n)
             Cp[1:m, :] = C0
@@ -146,10 +145,10 @@ end
 end
 
 @testitem "gemm!, syrk!: blocks of steps from the rows of A" setup = [TestUtils, GemmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(104)
+    rng = StableRNG(104)
     # With op(A) transposed, a tile reads the rows of op(A) from a row panel in
     # blocks of KB steps, transposed in registers, and the steps after them one
     # element at a time; fewer than KB steps, KB = 1, and complex tiles of
@@ -175,15 +174,15 @@ end
             n in (1, NR, NR + 2)
 
             k < 1 && continue
-            A, B = randn(rng, T, k, m), randn(rng, T, k, n)
-            C0 = randn(rng, T, m, n)
+            A, B = test_randn(rng, T, k, m), test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, m, n)
             expected = IB.gemm!(t, 'N', α, A, B, β, copy(C0), IB.Reference())
             @test bits_equal(IB.gemm!(t, 'N', α, A, B, β, copy(C0), alg), expected)
         end
         f = T <: Complex ? IB.herk! : IB.syrk!
         for k in unique((KB + 1, W, 2W + 3)), n in 0:(MR + NR + 2), uplo in ('U', 'L')
-            A = randn(rng, T, k, n)
-            C0 = randn(rng, T, n, n)
+            A = test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
             expected = f(uplo, t, R(0.7), A, R(1.1), copy(C0), IB.Reference())
             @test bits_equal(f(uplo, t, R(0.7), A, R(1.1), copy(C0), alg), expected)
         end
@@ -191,17 +190,17 @@ end
 end
 
 @testitem "gemm!: evaluation, layouts and wrapper form" setup = [TestUtils, GemmCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(102)
+    rng = StableRNG(102)
     for T in (Float32, Float64, ComplexF32, ComplexF64), ta in ('N', 'T', 'C'),
         tb in ('N', 'T', 'C'), alg in gemm_algorithms(T)
         α, β = rand(rng, gemm_scalars(T))
         m, n, k = 11, 9, 5
-        A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
-        B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
-        C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+        A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+        B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+        C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
         C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg)
         opA, opB = op_matrix(ta, A), op_matrix(tb, B)
         # The documented evaluation of one element, written out.
@@ -224,7 +223,7 @@ end
         end
     end
     # For real matrices, 'C' and adjoint are the same operation as 'T'.
-    A, B = randn(rng, 4, 6), randn(rng, 5, 4)
+    A, B = test_randn(rng, Float64, 4, 6), test_randn(rng, Float64, 5, 4)
     Ct = IB.gemm!('T', 'T', 1.5, A, B, 0.0, zeros(6, 5))
     @test bits_equal(IB.gemm!('C', 'C', 1.5, A, B, 0.0, zeros(6, 5)), Ct)
     @test bits_equal(IB.gemm!(1.5, A', B', 0.0, zeros(6, 5)), Ct)
@@ -255,17 +254,17 @@ end
         @test size(IB.gemm!('N', 'N', 1, A, nan_filled(T, 4, 0), 1, zeros(T, 3, 0), alg)) ==
               (3, 0)
     end
-    A, B, C = randn(3, 4), randn(4, 2), zeros(3, 2)
+    A, B, C = ones(3, 4), ones(4, 2), zeros(3, 2)
     @test_throws DimensionMismatch IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(3, 3))
     @test_throws DimensionMismatch IB.gemm!('T', 'N', 1.0, A, B, 0.0, C)
     @test_throws DimensionMismatch IB.gemm!('N', 'T', 1.0, A, B, 0.0, C)
     @test_throws ArgumentError IB.gemm!('X', 'N', 1.0, A, B, 0.0, C)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1.0im, A, B, 0.0, C)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 1.0im, C)
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, randn(ComplexF64, 3, 4), B, 0.0, C)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, ones(ComplexF64, 3, 4), B, 0.0, C)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(Int, 3, 2))
-    @test_throws ArgumentError IB.gemm!(1.0, transpose(adjoint(randn(ComplexF64, 4, 3))),
-                                        randn(ComplexF64, 4, 2), 0.0,
+    @test_throws ArgumentError IB.gemm!(1.0, transpose(adjoint(ones(ComplexF64, 4, 3))),
+                                        ones(ComplexF64, 4, 2), 0.0,
                                         zeros(ComplexF64, 3, 2))
     # Unsupported algorithms raise an error before the quick paths.
     for alg in (IB.Vectorized{8,2}(), IB.Streaming{8,2}(0))
@@ -280,16 +279,16 @@ end
     end
     @test IB.Unpacked{8,1,6,1}() === IB.Unpacked{8,1,6,1,8}()
     # Other kernels do not accept the algorithm of gemm!.
-    @test_throws ArgumentError IB.gemv!('N', 1.0, A, randn(4), 0.0, zeros(3),
+    @test_throws ArgumentError IB.gemv!('N', 1.0, A, ones(4), 0.0, zeros(3),
                                         IB.Unpacked{8,1,6,1}())
 end
 
 @testitem "gemm!: mixed element types" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(103)
-    A = randn(rng, Float32, 5, 4)
-    B = randn(rng, ComplexF64, 4, 3)
+    rng = StableRNG(103)
+    A = test_randn(rng, Float32, 5, 4)
+    B = test_randn(rng, ComplexF64, 4, 3)
     C = zeros(ComplexF64, 5, 3)
     IB.gemm!('N', 'N', 2, A, B, 0, C)
     @test C ≈ 2 .* (Float64.(A) * B)
@@ -309,7 +308,7 @@ end
 end
 
 @testitem "gemm!: allocation and concurrent calls" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -323,9 +322,9 @@ end
         @test isempty(allocations(IB.gemm!, T, Transpose{T,M}, M, T, M))
         @test isempty(allocations(IB.gemm!, R, M, Adjoint{T,M}, R, M))
     end
-    rng = Xoshiro(104)
-    A = randn(rng, 40, 30)
-    B = randn(rng, 25, 30)
+    rng = StableRNG(104)
+    A = test_randn(rng, Float64, 40, 30)
+    B = test_randn(rng, Float64, 25, 30)
     call(out) = IB.gemm!('N', 'T', 0.5, A, B, 0.0, out)
     @test concurrent_results_match(call, () -> fill(NaN, 40, 25), (A, B))
 end

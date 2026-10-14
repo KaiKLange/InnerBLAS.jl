@@ -177,6 +177,17 @@ result, its own arithmetic applies.
 @inline widen_to(::Type{R}, a::Real) where {R<:Real} = convert(R, a)
 @inline widen_to(::Type{R}, a::Complex) where {R<:Real} = convert(Complex{R}, a)
 
+# Replace one accumulator without changing the tuple's element type. Explicit
+# positions keep long register tuples free of closure-inference limits.
+@generated function tuple_replace(t::NTuple{N,T}, v::T, i::Int) where {N,T}
+    values = [:(ifelse(i == $j, v, t[$j])) for j in 1:N]
+    return quote
+        $(Expr(:meta, :inline))
+        @boundscheck 1 <= i <= $N || throw(BoundsError(t, i))
+        return ($(values...),)
+    end
+end
+
 # Fixed-size accumulator tuples must not take Base.map's allocating path for
 # long tuples. Generate one expression per position for every accepted tile.
 @generated function tuple_map(f, tuples::Vararg{Tuple,N}) where {N}

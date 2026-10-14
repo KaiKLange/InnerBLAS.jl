@@ -8,34 +8,11 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, trsm_ws!, SMALL_PACKED,
-       ALIASED_BYSIZE, written_divide,
-       residual_ratio
-# A triangular A of order k for B of size m × n, with the other triangle, and
-# for a unit diagonal the diagonal, filled with NaN, which the kernel must not
-# read. The off-diagonal elements are divided by k and the diagonal ones are
-# at least 1 in modulus, so that op(A) is diagonally dominant and well
-# conditioned.
+       ALIASED_BYSIZE, written_divide
+include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function trsm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
-    k = side == 'L' ? m : n
-    A = fill(T(NaN), k, k)
-    for j in 1:k, i in 1:k
-        if i == j
-            diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * rand(rng, (-1, 1)) +
-                                      (T <: Complex ? im * randn(rng, real(T)) : 0))
-        elseif (uplo == 'U') == (i < j)
-            A[i, j] = randn(rng, T) / max(k, 1)
-        end
-    end
+    A = triangular_matrix(rng, T, uplo, diag, side == 'L' ? m : n)
     return A, randn(rng, T, m, n)
-end
-# op(A) as a dense matrix in the precision of `to`, with zeros in the other
-# triangle and ones on a unit diagonal.
-function op_triangle(to, A, uplo, trans, diag)
-    k = size(A, 1)
-    M = [(uplo == 'U') == (i <= j) || i == j ? to(A[i, j]) : zero(to(A[1, 1])) for i in 1:k,
-         j in 1:k]
-    diag == 'U' && foreach(i -> (M[i, i] = one(eltype(M))), 1:k)
-    return trans == 'N' ? M : trans == 'T' ? transpose(M) : adjoint(M)
 end
 function trsm_scalars(::Type{T}) where {T}
     R = real(T)
@@ -85,15 +62,7 @@ function written_divide(t::Complex, a::Complex)
     end
 end
 written_divide(t, a::Real) = t isa Complex ? complex(real(t) / a, imag(t) / a) : t / a
-# The largest ratio of a residual computed in the reference precision to its
-# bound.
-function residual_ratio(res, bound)
-    worst = 0.0
-    for (r, b) in zip(res, bound)
-        worst = max(worst, iszero(r) ? 0.0 : iszero(b) ? Inf : Float64(abs(r) / b))
-    end
-    return worst
-end
+
 end
 
 @testitem "trsm!: the reference order" setup = [TestUtils, TrsmCases] begin
@@ -409,9 +378,18 @@ end
     @test !IB.trsm_packs(t, false, true, 10^6, 256, 0, true)
     @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
     @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
-    # An order above kc packs whatever the thresholds; below, op(A) transposed
-    # on the left packs by its threshold only.
-    @test IB.trsm_packs(t, true, true, 257, 1, 8, true)
+    # Large orders pack automatically on the right and for more than one
+    # left column panel. Explicit thresholds can also select narrow solves.
+    @test !IB.trsm_packs(t, true, true, 257, 1, 8, true)
+    @test !IB.trsm_packs(t, true, true, 257, 6, 8, true)
+    @test IB.trsm_packs(t, true, true, 257, 7, 8, true)
+    forced = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(z), IB.TrsmThreshold(z))
+    @test IB.trsm_packs(forced, true, true, 257, 1, 8, true)
+    disabled = IB.TrsmThreshold(IB.TRSM_NO_PACKING)
+    narrow = IB.BySize(U, P, z, z, z, disabled, disabled)
+    for k in (257, 600), n in 1:6
+        @test IB.trsm_workspace_size(Float64, 'L', k, n, narrow) == 0
+    end
     @test IB.trsm_packs(t, false, false, 1, 257, 8, true)
     @test !IB.trsm_packs(t, true, true, 256, 10^6, 8, true)
     # The workspace covers both flags of op(A) and every stride of B.
@@ -530,4 +508,53 @@ end
     @test IB.underflow_weight(IB.trsm!, IB.Reference(), ComplexF64, 0.5, 7) >= sqrt(2) * 14
     @test_throws ArgumentError IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, -1)
     @test_throws ArgumentError IB.underflow_weight(IB.trsm!, IB.Reference(), Float64, 1.0im, 3)
+end
+
+@testitem "trsm!: packed remainder groups preserve panel strides" setup = [TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(932)
+    alg = IB.Packed{4,1,6,1}(9, 5, 13)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), side in ('L', 'R'),
+        uplo in ('L', 'U'), flag in ('N', 'T', 'C'), diag in ('N', 'U'),
+        k in (16, 17), other in 0:19
+        m, n = side == 'L' ? (k, other) : (other, k)
+        A, B = trsm_operands(rng, T, side, uplo, diag, m, n)
+        alpha = T <: Complex ? T(0.6, -0.2) : T(0.7)
+        expected = IB.trsm!(side, uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+        bytes = IB.trsm_workspace_size(T, side, m, n, alg)
+        owner = fill(0xa5, bytes + 16)
+        ws = view(owner, 9:(bytes + 8))
+        IB.trsm!(side, uplo, flag, diag, alpha, A, B, ws, alg)
+        @test bits_equal(B, expected)
+        @test all(==(0xa5), view(owner, 1:8)) &&
+              all(==(0xa5), view(owner, (bytes + 9):(bytes + 16)))
+    end
+end
+
+@testitem "trsm!: narrow left solves use empty workspace" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), flag in ('N', 'T', 'C')
+        A = zeros(T, 257, 257)
+        for i in 1:257; A[i,i] = T(2); end
+        B = fill(T(0.5), 257, 4)
+        alg = IB.default_algorithm(IB.trsm!, A, B)
+        @test IB.trsm_workspace_size(T, 'L', 257, 4, alg) == 0
+        expected = IB.trsm!('L', 'L', flag, 'N', one(real(T)), A, copy(B), IB.Reference())
+        @test bits_equal(IB.trsm!('L', 'L', flag, 'N', one(real(T)), A, B, UInt8[], alg), expected)
+    end
+end
+
+@testitem "trsm!: right remainder groups follow substitution order" setup = [TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(936)
+    alg = IB.Unpacked{4,2,6,1}()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('L', 'U'),
+        flag in ('N', 'T', 'C'), diag in ('N', 'U'), m in 0:25, n in 0:19
+        A, B = trsm_operands(rng, T, 'R', uplo, diag, m, n)
+        alpha = T <: Complex ? T(0.6, -0.2) : T(0.7)
+        expected = IB.trsm!('R', uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+        @test bits_equal(IB.trsm!('R', uplo, flag, diag, alpha, A, B, alg), expected)
+    end
 end

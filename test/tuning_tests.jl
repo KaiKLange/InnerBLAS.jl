@@ -25,7 +25,7 @@
         @test p.bysize === IB.BySize(p.unpacked, p.packed, g.a_columns, g.a_rows, g.both, w, w,
                                      g.rank_k, g.rank_k_transposed)
         # trsm!: the left tile of the register file with the packed algorithm
-        # of the profile on the left, and the profile's BySize on the right.
+        # of the profile on both sides, with the named NEON complex right tile.
         lb, lR, lNR, lKU = (T <: Complex ? IB.TRSM_LEFT_TILES[file].complex :
                             IB.TRSM_LEFT_TILES[file].real)
         lW = lb ÷ sizeof(real(T))
@@ -36,7 +36,9 @@
         th = IB.type_entry(IB.TRSM_THRESHOLDS[file], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
-        @test (p.trsm.right.unpacked, p.trsm.right.packed) === (p.unpacked, p.packed)
+        expected_right = file === :neon && T <: Complex ?
+            first(IB.profile_algorithms(T, (32, 2, 4, 1), IB.row_block_bytes(T, file))) : p.unpacked
+        @test (p.trsm.right.unpacked, p.trsm.right.packed) === (expected_right, p.packed)
         @test (p.trsm.left.a_columns, p.trsm.left.a_rows, p.trsm.left.both) ==
               (g.a_columns, g.a_rows, g.both)
         # mc is a whole number of micro-panels.
@@ -177,4 +179,60 @@ end
     @test p.unpacked === IB.Reference() && isempty(seconds)
     @test_throws ArgumentError IB.measure_gemm_profile(Float64; rounds=0)
     @test_throws ArgumentError IB.measure_gemm_profile(Float64; register_files=(:sse2,))
+end
+
+@testitem "gemm profiles: weighted row products" setup=[TestUtils] begin
+    const IB = InnerBLAS
+    shapes = [(3, 2, 5, 2.0), (16, 6, 64, 1.0)]
+    @test IB.validate_row_shapes(shapes) == [(3, 2, 5, 1.0), (16, 6, 64, 0.5)]
+    @test IB.validate_row_shapes(nothing) === nothing
+    # The two candidates trade places when the call frequencies are reversed.
+    @test argmin(IB.weighted_row_scores([1., 4., 3., 2.], [2., 1.])) == 1
+    @test argmin(IB.weighted_row_scores([1., 4., 3., 2.], [1., 2.])) == 2
+    for bad in ([], [(1, 2, 3)], [(0, 2, 3, 1)], [(1.5, 2, 3, 1)],
+                [(true, 2, 3, 1)], [(big(typemax(Int)) + 1, 2, 3, 1)],
+                [(1, 2, 3, 0)], [(1, 2, 3, -1)], [(1, 2, 3, Inf)],
+                [(1, 2, 3, NaN)], [(1, 2, 3, 1im)], [(1, 2, 3, big"1e999")])
+        @test_throws ArgumentError IB.measure_gemm_profile(BigFloat; row_shapes=bad)
+    end
+    for T in (Float64, ComplexF32), kb in (1, 2, 8)
+        alg = IB.Unpacked{8,1,6,1,kb}()
+        case = IB.RowProductCase(T, alg, 3, 2, 5)
+        reference = similar(case.c)
+        IB.gemm!('T', 'N', one(real(T)), case.a, case.b, zero(real(T)), reference,
+                 IB.Reference())
+        @test bits_equal(case.c, reference)
+        @test isfinite(IB.tile_seconds(case)) && IB.tile_seconds(case) > 0
+        @test @allocated(IB.run_row_product(case)) == 0
+    end
+    profile, seconds = IB.measure_gemm_profile(ComplexF32;
+        register_files=(:avx2,), rounds=1, row_shapes=shapes)
+    tile = IB.GEMM_TILES[:avx2].complex[argmin(last.(seconds))]
+    steps = IB.profile_row_steps(ComplexF32, tile, (:avx2,))
+    @test any(s -> profile.unpacked === first(IB.profile_algorithms(ComplexF32, tile,
+                                                                  s * sizeof(ComplexF32))), steps)
+    @test all(s -> isfinite(s) && s > 0, last.(seconds))
+end
+
+@testitem "gemm profiles: NEON complex triangular solves" setup=[TestUtils] begin
+    using Random
+    const IB = InnerBLAS
+    rng = Xoshiro(955)
+    for T in (ComplexF32, ComplexF64), side in ('L', 'R'), uplo in ('L', 'U'),
+        flag in ('N', 'T', 'C'), n in (9, 65)
+        A = randn(rng, T, n, n)
+        for i in 1:n
+            A[i, i] = T(2n + 2)
+        end
+        B0 = randn(rng, T, side == 'L' ? (n, 7) : (7, n))
+        expected = IB.trsm!(side, uplo, flag, 'N', 0.75, A, copy(B0), IB.Reference())
+        p = IB.gemm_profile(T, :neon)
+        for alg in (p.trsm, p.packed)
+            ws = zeros(UInt8, IB.trsm_workspace_size(T, side, size(B0)..., alg))
+            B = copy(B0)
+            IB.trsm!(side, uplo, flag, 'N', 0.75, A, B, ws, alg)
+            @test bits_equal(B, expected)
+        end
+        @test bits_equal(IB.trsm!(side, uplo, flag, 'N', 0.75, A, copy(B0), p.trsm), expected)
+    end
 end

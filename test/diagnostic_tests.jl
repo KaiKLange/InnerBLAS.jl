@@ -37,3 +37,37 @@
     @test occursin("Packed needs a workspace", message(() -> IB.gemm!('N', 'N', 1, A, A, 0, C,
                                                                                       IB.Packed{4,1,2,1}(4, 4, 4))))
 end
+
+@testitem "TRSM workspace diagnostics preserve caller dimensions" begin
+    const IB = InnerBLAS
+    function error_text(call)
+        err = try
+            call()
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        text = sprint(showerror, err)
+        @test occursin("trsm_workspace_size:", text)
+        @test !occursin("gemm_workspace_size", text)
+        @test !occursin(r"\bk\s*=", text)
+        return text
+    end
+    huge = IB.Packed{1,1,1,1}(typemax(Int), typemax(Int), typemax(Int))
+    for side in ('L', 'R'), alg in (huge, IB.Sided(huge, huge))
+        text = error_text(() -> IB.trsm_workspace_size(Float64, side,
+                                                     typemax(Int), typemax(Int), alg))
+        @test occursin("fit Int", text)
+        for (m, n) in ((-1, 2), (3, -4))
+            text = error_text(() -> IB.trsm_workspace_size(Float64, side, m, n, alg))
+            @test occursin("side=$side, m=$m, n=$n", text)
+        end
+    end
+    # The product buffers fit; the diagonal copy alone makes the total too large.
+    n = one(Int) << (4sizeof(Int))
+    alg = IB.Packed{1,1,1,1}(1, n, 1)
+    @test IB.gemm_workspace_size(Float64, n, 1, n, alg) > 0
+    text = error_text(() -> IB.trsm_workspace_size(Float64, 'L', n, 1, alg))
+    @test occursin("side=L, m=$n, n=1", text)
+end

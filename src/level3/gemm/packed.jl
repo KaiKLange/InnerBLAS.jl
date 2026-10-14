@@ -90,11 +90,7 @@ function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α,
     jc = 1
     while jc <= n
         nb = min(alg.nc, n - jc + 1)
-        pc = 1
-        while pc <= k
-            kb = min(alg.kc, k - pc + 1)
-            # β applies to the first block only; a real 1*C is exact.
-            βp = pc == 1 ? β : tile_scalar(T, one(real(T)))
+        for (pc, kb, βp) in ProductBlocks(k, alg.kc, β, tile_scalar(T, one(real(T))))
             pack_b!(Val(NR), fb, B, b, pc, jc, kb, nb)
             ic = 1
             while ic <= m
@@ -104,7 +100,6 @@ function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α,
                             mb, nb)
                 ic += mb
             end
-            pc += kb
         end
         jc += nb
     end
@@ -542,15 +537,9 @@ end
 function gemm_blocks_reference!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
                                 A::AbstractMatrix, B::AbstractMatrix, β::Number,
                                 C::AbstractMatrix, m::Int, n::Int, k::Int)
-    kb = min(kc, k)
-    gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, 1, kb, true),
-                 k_block(fb, B, 1, kb, false), β, C, m, n, kb)
-    pc = 1 + kb
-    while pc <= k
-        kb = min(kc, k - pc + 1)
+    for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
         gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, pc, kb, true),
-                     k_block(fb, B, pc, kb, false), one(real(β)), C, m, n, kb)
-        pc += kb
+                     k_block(fb, B, pc, kb, false), βp, C, m, n, kb)
     end
     return nothing
 end

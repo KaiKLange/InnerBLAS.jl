@@ -163,11 +163,7 @@ check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...)
         rows = triangle_rows(uplo, j, n)
         scale_output!(loop, kernel_view(C, rows, j), β, length(rows))
     end
-    if herm && eltype(C) <: Complex
-        @inbounds for i in 1:n
-            C[i, i] = complex(real(C[i, i]), zero(real(eltype(C))))
-        end
-    end
+    herm && eltype(C) <: Complex && real_diagonal!(C, n)
     return nothing
 end
 

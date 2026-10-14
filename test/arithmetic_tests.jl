@@ -82,3 +82,24 @@ end
         end
     end
 end
+
+@testitem "arithmetic: accumulator tuple replacement" begin
+    using SIMD
+    const IB = InnerBLAS
+    function check_replacement(::Val{N}, ::Type{T}) where {N,T}
+        t = ntuple(i -> T(i), Val(N))
+        v = T(-1)
+        output = Ref(t)
+        for i in 1:N
+            result = @inferred IB.tuple_replace(t, v, i)
+            @test all(j -> result[j] === (j == i ? v : t[j]), 1:N)
+            @test (@allocated output[] = IB.tuple_replace(t, v, i)) == 0
+            @test output[] === result
+        end
+        @test_throws BoundsError IB.tuple_replace(t, v, 0)
+        @test_throws BoundsError IB.tuple_replace(t, v, N + 1)
+    end
+    for N in (1, 4, 32, 33, 64), T in (Float64, Vec{4,Float32}, Vec{8,Int64})
+        check_replacement(Val(N), T)
+    end
+end

@@ -56,6 +56,24 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
 # product with C is exact, as the packed driver adds them (`BySize`). With
 # kc >= k, one block: the bits of the reference kernel. Other layouts run the
 # loops of the reference kernel on the same blocks.
+# Shared reduction schedule for GEMM and rank-k drivers. Public entry checks
+# ensure k >= 0 and kc > 0 for a nonempty reduction. State counts completed
+# steps, so the final iteration cannot overflow at k == typemax(Int).
+struct ProductBlocks{B,L}
+    k::Int
+    kc::Int
+    beta_first::B
+    beta_later::L
+end
+Base.IteratorSize(::Type{<:ProductBlocks}) = Base.SizeUnknown()
+Base.IteratorEltype(::Type{<:ProductBlocks}) = Base.EltypeUnknown()
+@inline function Base.iterate(blocks::ProductBlocks, completed::Int=0)
+    completed >= blocks.k && return nothing
+    count = min(blocks.kc, blocks.k - completed)
+    beta = completed == 0 ? blocks.beta_first : blocks.beta_later
+    return ((completed + 1, count, beta), completed + count)
+end
+
 @noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout,
                                          fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                          A::AbstractMatrix{T}, B::AbstractMatrix,
@@ -72,10 +90,7 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
             αt = tile_scalar(T, α)
             βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
-            pc = 1
-            while pc <= k
-                kb = min(kc, k - pc + 1)
-                βt = pc == 1 ? βfirst : βlater
+            for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
                 # Steps pc, ..., pc + kb - 1: the columns of the vector
                 # operand and the rows of the broadcast operand from pc on.
                 if fa isa NoTrans
@@ -97,7 +112,6 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
                                    panel_at(b, 1, pc), panel_at(a, pc, 1), βt,
                                    transposed(c), n, m)
                 end
-                pc += kb
             end
         end
     else

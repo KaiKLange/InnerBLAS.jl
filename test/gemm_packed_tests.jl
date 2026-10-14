@@ -9,23 +9,7 @@
 @testsetup module PackedCases
 using InnerBLAS
 const IB = InnerBLAS
-export blocked_reference, packed_algorithms, op_dims
-
-# `Reference` applied to the blocks of kc steps one after the other: the first
-# block with β, the later ones with a real 1.
-function blocked_reference(ta, tb, α, A, B, β, C, kc)
-    k = ta == 'N' ? size(A, 2) : size(A, 1)
-    k == 0 && return IB.gemm!(ta, tb, α, A, B, β, C, IB.Reference())
-    pc = 1
-    while pc <= k
-        kb = min(kc, k - pc + 1)
-        Ab = ta == 'N' ? A[:, pc:(pc + kb - 1)] : A[pc:(pc + kb - 1), :]
-        Bb = tb == 'N' ? B[pc:(pc + kb - 1), :] : B[:, pc:(pc + kb - 1)]
-        IB.gemm!(ta, tb, α, Ab, Bb, pc == 1 ? β : one(real(β)), C, IB.Reference())
-        pc += kb
-    end
-    return C
-end
+export packed_algorithms, op_dims
 
 # Block sizes that leave partial micro-panels and several blocks in each
 # dimension, a single step per block, and blocks larger than the matrices.

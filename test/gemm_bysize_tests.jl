@@ -6,23 +6,10 @@
 
 @testitem "gemm!: BySize gives the same bits with and without a workspace" setup = [
     TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(130)
-    # The reference kernel on blocks of kc steps.
-    function blocked(ta, tb, α, A, B, β, C, kc)
-        k = ta == 'N' ? size(A, 2) : size(A, 1)
-        pc = 1
-        while pc <= k
-            kb = min(kc, k - pc + 1)
-            Ab = ta == 'N' ? A[:, pc:(pc + kb - 1)] : A[pc:(pc + kb - 1), :]
-            Bb = tb == 'N' ? B[pc:(pc + kb - 1), :] : B[:, pc:(pc + kb - 1)]
-            IB.gemm!(ta, tb, α, Ab, Bb, pc == 1 ? β : one(real(β)), C, IB.Reference())
-            pc += kb
-        end
-        return C
-    end
+    rng = StableRNG(130)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
         default = IB.default_algorithm(IB.gemm!, T[;;], T[;;], T[;;])
@@ -38,10 +25,10 @@
             tb in ('N', 'T', 'C')
 
             α, β = rand(rng, ((R(0.7), zero(R)), (T(0.3), one(R)), (R(-1.2), T(0.4))))
-            A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
-            B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
-            C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
-            expected = blocked(ta, tb, α, A, B, β, copy(C0), alg.packed.kc)
+            A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+            B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+            expected = blocked_reference(ta, tb, α, A, B, β, copy(C0), alg.packed.kc)
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), alg), expected)
             ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
             @test bits_equal(IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg), expected)
@@ -57,6 +44,8 @@
 end
 
 @testitem "gemm!: BySize chooses the packed driver by shape" setup = [TestUtils] begin
+    using StableRNGs
+    rng = StableRNG(131)
     const IB = InnerBLAS
     alg = IB.BySize(IB.Unpacked{8,1,6,1}(), IB.Packed{8,1,6,1}(192, 256, 2048),
                     IB.PackThreshold(64, 16, 16, 64^3), IB.PackThreshold(16, 4, 8, 0),
@@ -92,6 +81,18 @@ end
     @test !IB.packs(neon64, IB.Trans(), IB.NoTrans(), 12, 8, 96)
     @test !IB.packs(neon32, IB.Trans(), IB.NoTrans(), 6, 12, 24)
     @test IB.packs(neonc32, IB.NoTrans(), IB.NoTrans(), 1024, 1024, 1024)
+    @test !IB.rank_k_packs(neon32, IB.Trans(), 63, 4096)
+    @test !IB.rank_k_packs(neon32, IB.Trans(), 64, 215)
+    @test IB.rank_k_packs(neon32, IB.Trans(), 64, 216)
+    @test IB.rank_k_packs(neon32, IB.Trans(), 96, 96)
+    @test IB.syrk_workspace_size(Float32, 63, 4096, neon32) == 0
+    A = randn(rng, Float32, 96, 96)
+    initial = fill(Float32(NaN), 96, 96)
+    expected = IB.syrk!('U', 'T', 1f0, A, 0f0, copy(initial), IB.Reference())
+    workspace = zeros(UInt8, IB.syrk_workspace_size(Float32, 96, 96, neon32))
+    @test !isempty(workspace)
+    @test bits_equal(IB.syrk!('U', 'T', 1f0, A, 0f0, copy(initial), workspace, neon32), expected)
+    @test bits_equal(IB.syrk!('U', 'T', 1f0, A, 0f0, copy(initial), neon32), expected)
     @test IB.rank_k_packs(neon32, IB.NoTrans(), 1024, 1024)
     @test IB.rank_k_packs(neonc32, IB.NoTrans(), 1024, 1024)
     # The workspace covers the products that pack with some pair of flags.
@@ -105,7 +106,8 @@ end
     @test IB.gemm_workspace_size(BigFloat, 100, 100, 100) == 0
     # A short workspace raises an error for a product that packs, before
     # anything is written; no workspace runs the unpacked driver.
-    A, B, C0 = randn(80, 70), randn(70, 90), randn(80, 90)
+    A, B, C0 = test_randn(rng, Float64, 80, 70), test_randn(rng, Float64, 70, 90),
+                test_randn(rng, Float64, 80, 90)
     bytes = IB.gemm_workspace_size(Float64, 80, 90, 70)
     @test bytes > 0
     Cw = copy(C0)
@@ -125,7 +127,7 @@ end
         @test_throws ArgumentError IB.PackThreshold(t...)
     end
     one = IB.PackThreshold(1, 1, 1, 1)
-    @test_throws ArgumentError IB.dot(randn(3), randn(3), IB.BySize(U, P, one, one, one))
+    @test_throws ArgumentError IB.dot(zeros(3), zeros(3), IB.BySize(U, P, one, one, one))
     alg = IB.BySize(U, P, one, one, one)
     for (m, n, k) in ((3, 2, 0), (3, 2, 5), (3, 2, 25))
         @test IB.rounding_depth(IB.gemm!, alg, ComplexF64, m, n, k) ==

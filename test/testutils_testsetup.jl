@@ -23,7 +23,30 @@ export nan_value, nan_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, allocations, concurrent_results_match
-export fma_dot_written
+export fma_dot_written, op_matrix, blocked_reference, residual_ratio
+
+op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+
+# `Reference` applied to the blocks of kc steps one after the other: the first
+# block with β, the later ones with a real 1.
+function blocked_reference(ta, tb, α, A, B, β, C, kc)
+    k = ta == 'N' ? size(A, 2) : size(A, 1)
+    k == 0 && return InnerBLAS.gemm!(ta, tb, α, A, B, β, C, InnerBLAS.Reference())
+    pc = 1
+    while pc <= k
+        kb = min(kc, k - pc + 1)
+        Ab = ta == 'N' ? A[:, pc:(pc + kb - 1)] : A[pc:(pc + kb - 1), :]
+        Bb = tb == 'N' ? B[pc:(pc + kb - 1), :] : B[:, pc:(pc + kb - 1)]
+        InnerBLAS.gemm!(ta, tb, α, Ab, Bb, pc == 1 ? β : one(real(β)), C, InnerBLAS.Reference())
+        pc += kb
+    end
+    return C
+end
+
+# Maximum componentwise residual-to-bound ratio, including exact-zero bounds.
+residual_ratio(res, bound) =
+    maximum((iszero(r) ? 0.0 : iszero(b) ? Inf : Float64(abs(r) / b)
+             for (r, b) in zip(res, bound)); init=0.0)
 
 """
     test_randn(rng, T, dims...)
@@ -82,19 +105,7 @@ unit_roundoff(::Type{T}) where {T} = eps(real(T)) / 2
 """
 smallest_subnormal(::Type{T}) where {T} = nextfloat(zero(real(T)))
 
-"""
-    reference_type(T) -> Type
-
-The type in which exact results and bounds for data of type `T` are computed:
-`Float64` for `Float16` and `Float32`, `BigFloat` for `Float64`, and the complex
-type of the corresponding real type for complex `T`. Its error is negligible
-beside the bounds being tested, and its exponent range does not overflow for the
-products of the tests.
-"""
-reference_type(::Type{Float16}) = Float64
-reference_type(::Type{Float32}) = Float64
-reference_type(::Type{Float64}) = BigFloat
-reference_type(::Type{Complex{T}}) where {T} = Complex{reference_type(T)}
+include(joinpath(@__DIR__, "..", "dev", "check_helpers.jl"))
 
 """
     to_reference(A) -> Array
@@ -123,18 +134,6 @@ function gamma_bound(D::Integer, ::Type{T}) where {T}
     # Under these precision and depth limits, Du and 1-Du are exact. One
     # upward step bounds the quotient rounded to nearest.
     return nextfloat(Du / (1 - Du))
-end
-
-"""
-    complex_factor(T, α, β) -> real(reference_type(T))
-
-The factor `K` of the error bound: 1 for a real `T`, `√2` for a complex `T`
-with real `α` and `β`, and 2 otherwise (theory, complex product bound).
-"""
-function complex_factor(::Type{T}, α::Number, β::Number) where {T}
-    R = real(reference_type(T))
-    T <: Real && return one(R)
-    return isreal(α) && isreal(β) ? sqrt(R(2)) : R(2)
 end
 
 """

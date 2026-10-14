@@ -27,6 +27,25 @@
         check_workspace_call((out, ws) -> IB.gemm!('N', 'N', 0.5, A, B, -0.25,
                                                   out, ws, packed),
                              C, IB.gemm_workspace_size(T, m, n, k, packed))
+        # Force BySize through packing without requiring large matrices.
+        # Its workspace query and flag-dependent dispatch are public paths
+        # separate from calling Packed directly.
+        threshold = IB.PackThreshold(0, 0, 0, 0)
+        bysize = IB.BySize(IB.Unpacked{4,1,3,1}(), packed,
+                          threshold, threshold, threshold)
+        bytes = IB.gemm_workspace_size(T, m, n, k, bysize)
+        @test bytes == IB.gemm_workspace_size(T, m, n, k, packed) > 0
+        for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+            a = ta == 'N' ? A : copy(transpose(A))
+            b = tb == 'N' ? B : copy(transpose(B))
+            flag(t) = t == 'N' ? IB.NoTrans() : t == 'T' ? IB.Trans() : IB.ConjTrans()
+            @test IB.packs(bysize, flag(ta), flag(tb), m, n, k)
+            for beta in (0.0, -0.25)
+                initial = iszero(beta) ? nan_filled(T, m, n) : C
+                check_workspace_call((out, ws) -> IB.gemm!(ta, tb, 0.5, a, b, beta,
+                                                           out, ws, bysize), initial, bytes)
+            end
+        end
         C = randn(rng, T, m, m)
         for f in (IB.syrk!, IB.herk!)
             check_workspace_call((out, ws) -> f('L', 'N', 0.5, A, -0.25,

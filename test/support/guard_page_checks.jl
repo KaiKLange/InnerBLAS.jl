@@ -59,6 +59,14 @@ end
                 IB.gemv!(trans, 0.5, A, x, 0.0, y)
                 IB.gemv!(trans, 0.5, reference, x, 0.0, expected)
                 @test isequal(y, expected)
+                for step in (2, -2)
+                    xo, yo = fill(T(0.5), 2cols + 2), zeros(T, 2rows + 2)
+                    xi = cols == 0 ? (1:2:0) : step == 2 ? (2:2:2cols) : (2cols:-2:2)
+                    yi = rows == 0 ? (1:2:0) : step == 2 ? (2:2:2rows) : (2rows:-2:2)
+                    xv, yv = view(xo, xi), view(yo, yi)
+                    IB.gemv!(trans, 0.5, A, xv, 0.0, yv)
+                    @test isequal(yv, expected)
+                end
             end
             for f in (IB.ger!, IB.geru!, IB.gerc!)
                 x, y = fill(T(0.5), m), fill(T(0.25), n)
@@ -122,6 +130,43 @@ end
         large = IB.REALIGN_BYTES ÷ sizeof(T)
         for n in (large - 1, large, large + 1, large + 7), edge in (:start, :end)
             with_guarded_vector(check_vector, T, n; edge)
+        end
+    end
+end
+
+@testset "guard pages: rank-update triangles" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        n in (0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33), edge in (:start, :end),
+        trans in ('N', T <: Complex ? 'C' : 'T')
+        k = 9
+        dims = trans == 'N' ? (n, k) : (k, n)
+        with_guarded_vector(T, n * k; edge) do storage
+            A = unsafe_wrap(Matrix{T}, pointer(storage), dims; own=false)
+            for i in eachindex(A)
+                A[i] = T((i % 7 - 3) / 8)
+            end
+            with_guarded_vector(T, n * n; edge) do output
+                C = unsafe_wrap(Matrix{T}, pointer(output), (n, n); own=false)
+                for uplo in ('L', 'U'), alg in
+                    (IB.Unpacked{4,2,5,2}(), IB.Packed{4,2,5,2}(11, 5, 13),
+                     IB.Packed{4,4,6,2}(19, 5, 13))
+                    fill!(C, T(NaN))
+                    expected = fill(T(NaN), n, n)
+                    # The reference follows the explicit kc=5 blocks for Packed.
+                    step = alg isa IB.Packed ? 5 : k
+                    for start in 1:step:k
+                        stop = min(start + step - 1, k)
+                        block = trans == 'N' ? view(A, :, start:stop) : view(A, start:stop, :)
+                        IB.herk!(uplo, trans, 0.5, block, start == 1 ? 0.0 : 1.0,
+                                 expected, IB.Reference())
+                    end
+                    bytes = IB.syrk_workspace_size(T, n, k, alg)
+                    with_guarded_vector(UInt8, bytes; edge) do ws
+                        IB.herk!(uplo, trans, 0.5, A, 0.0, C, ws, alg)
+                        @test isequal(C, expected)
+                    end
+                end
+            end
         end
     end
 end

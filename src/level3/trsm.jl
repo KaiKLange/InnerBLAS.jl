@@ -103,8 +103,9 @@ elements. For [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
 layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
 its algorithm for `side`; 0 for other algorithms. `alg` defaults to the
-default algorithm for arrays of element type `T`. Negative dimensions or an
-invalid side raise an `ArgumentError`.
+default algorithm for arrays of element type `T`. Negative dimensions, an
+invalid side, or a required byte count that does not fit `Int` raise an
+`ArgumentError`.
 """
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_trsm(T)) where {T}

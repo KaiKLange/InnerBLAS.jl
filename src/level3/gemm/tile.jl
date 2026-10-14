@@ -432,7 +432,7 @@ end
 @inline function vector_step(::Val{NR}, ::Val{r}, ::TileProduct, accs::Tuple, v::Vec{W,T}, b,
                              p::Int) where {NR,r,W,T<:Real}
     V = Vec{W,T}
-    return ntuple(@inline(j -> Base.setindex(accs[j], fma(v, V(b[p, j]), accs[j][r]), r)),
+    return ntuple(@inline(j -> tuple_replace(accs[j], fma(v, V(b[p, j]), accs[j][r]), r)),
                   Val(NR))
 end
 @inline function vector_step(::Val{NR}, ::Val{r}, form::TileProduct, accs::Tuple,
@@ -444,8 +444,8 @@ end
                               tile_fma(form, res[j][r], ims[j][r], vr, vi, V(real(u)),
                                        V(imag(u)))
                           end), Val(NR))
-    return (ntuple(@inline(j -> Base.setindex(res[j], cols[j][1], r)), Val(NR)),
-            ntuple(@inline(j -> Base.setindex(ims[j], cols[j][2], r)), Val(NR)))
+    return (ntuple(@inline(j -> tuple_replace(res[j], cols[j][1], r)), Val(NR)),
+            ntuple(@inline(j -> tuple_replace(ims[j], cols[j][2], r)), Val(NR)))
 end
 
 # The accumulators: `NR` columns of `R` vectors, and for a complex type one

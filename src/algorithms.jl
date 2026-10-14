@@ -251,7 +251,7 @@ end
     TrsmThreshold(size)
 
 The shapes of `B` for which the [`BySize`](@ref) algorithm of `trsm!` runs its
-packed algorithm for one flag of `op(A)`, with an order of `A` up to `kc`:
+packed algorithm for one flag of `op(A)`:
 `B` at least as large as the [`PackThreshold`](@ref) `size`; `B` at least
 as large as `aliased` for which the order of `A` times the largest power of
 two that divides the stride of its columns in bytes is at least `span`; and
