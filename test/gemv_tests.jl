@@ -1,4 +1,5 @@
-# Tests of `gemv!` with the Reference and the default Vectorized algorithm:
+# Tests of `gemv!` with the Reference and the default Vectorized algorithm and
+# explicit Vectorized and Streaming parameters:
 # accuracy in higher precision for every transpose flag and both scalar
 # forms, comparison with LinearAlgebra.BLAS, β == 0 with a NaN-filled output,
 # large sizes, exceptional values, layouts, the wrapper form,

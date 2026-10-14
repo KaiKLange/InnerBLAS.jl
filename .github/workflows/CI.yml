@@ -1,6 +1,8 @@
 name: CI
 # Pushes and pull requests run the correctness and allocation suite on Linux.
 # Native-code quality checks are opt-in locally (test_args=["--codegen"]).
+# A generic-x86 job checks scalar fusion, package-image reuse and Aqua with
+# automatic bounds checks on every trigger.
 # The minimum Julia version, one thread, and the harness smoke run are covered
 # weekly and on a manual trigger. Documentation-only changes skip CI.
 on:

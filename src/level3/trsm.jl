@@ -53,8 +53,9 @@ default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
 two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
-[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`
-and for a `B` that reaches its [`TrsmThreshold`](@ref) for the flag of
+[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
+on the left only for `B` with more than `NR` columns, and for a `B` that
+reaches its [`TrsmThreshold`](@ref) for the flag of
 `op(A)`, by its size, by the stride of its columns or by their alignment,
 and its [`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other
 arrays. A short workspace raises an `ArgumentError` before `B` is written.
@@ -65,8 +66,10 @@ time in the order of the substitution. `Unpacked{W,R,NR,KU}` solves tiles of
 `R W` rows and `NR` columns of `B`, each of which subtracts the terms of the
 unknowns solved before it with the register tile of `gemm!` and then solves
 its own unknowns; with `op(A)` transposed on the left, a tile reads the rows
-of `A` one element at a time, except that one-column tiles use the
-block-transpose path of `trsv!`. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
+of `A` one element at a time, except that a one-column tile over a whole block
+of rows reads `W` steps of `W` rows as vectors and transposes them in
+registers, as `trsv!` does; its remaining steps and a partial last block read
+one element at a time. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of

@@ -73,8 +73,9 @@ The design fixes the operation sequence within the required environment.
     same on every machine, with the vector width fixed in bytes, so a default
     call has the same operation sequence everywhere. Parameters tuned to a
     machine are an input of the kernels, never a default: a caller obtains
-    them from a table, a sweep or a planner and passes them, and passing the
-    same parameters on another machine repeats the result.
+    them from a table keyed by a register file or from a measurement on the
+    host and passes them, and passing the same parameters on another machine
+    repeats the result.
   \item Reductions do not peel for alignment. Elementwise kernels may process
     a head to align stores because each element has the same arithmetic
     independently of its grouping. Streamed \code{copy!} and \code{fill!}
@@ -101,10 +102,10 @@ These rules constrain how a kernel is written, but do not by themselves
 determine its speed. The main tradeoffs are below; measurements and generated
 code establish their cost on each target.
 \begin{itemize}
-  \item \emph{Fixed accumulator count and unroll width.} Calibration selects
-    these values for the target machine (\cref{ch:measurement}); the caller
-    then supplies them as parameters. Retuning is allowed, but a changed
-    reduction order can change the result.
+  \item \emph{Fixed accumulator count and unroll width.} The defaults fix these
+    values on every machine. A caller may pass other values chosen by
+    measurement (\cref{ch:measurement}), but a changed reduction order can
+    change the result.
   \item \emph{Explicit reduction trees.} A balanced tree has depth
     $\ceil{\log_2 W}$, compared with $W-1$ for a serial sum of $W$ lanes.
     Explicit shuffles and additions preserve this tree without permitting

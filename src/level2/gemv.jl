@@ -36,16 +36,19 @@ bits of the reference kernel for every element, and `transpose(A)` or
 `adjoint(A)` in the dot form with groups of `U` columns, which gives for each
 element the inner product of its column with `x` as `dotu` for transpose
 and `dotc` for adjoint compute it with
-`Vectorized{W,1}`, followed by the store of the reference kernel. For unit-stride `A`, `x` and `y`, a matrix of at least 1 MiB
-and 32 columns uses the column form when `β == 0` or a workspace is
-supplied. The column form visits each matrix column once and retains its
-accumulators in `y` for `β == 0`, or in `ws` otherwise. It gives the same
-bits as the register-blocked form. Other layouts load elements individually
-into the same lanes.
+`Vectorized{W,1}`, followed by the store of the reference kernel. For
+unit-stride `A`, `x` and `y`, a matrix of at least 1 MiB and 32 columns uses
+the column form when `β == 0` or a workspace is supplied. The column form
+visits each matrix column once and retains its accumulators in `y` for
+`β == 0`, or in `ws` otherwise. It gives the same bits as the
+register-blocked form. A unit-stride `A` is loaded by vectors whatever the
+strides of `x` and `y` (ComplexF64 in two-component pieces when the vector
+loop gathers); other matrix layouts load elements individually into the same
+lanes.
 
 [`Streaming{W,U}`](@ref Streaming)`(min_bytes)` uses the same column form
-from `min_bytes`, without a minimum column count; its stride and workspace
-conditions are unchanged. A supplied workspace is a one-based, unit-stride
+from `min_bytes`, without a minimum column count; it requires unit-stride `A`
+and `y`, accepts any stride of `x`, and has the same workspace condition. A supplied workspace is a one-based, unit-stride
 byte vector of at least [`gemv_workspace_size`](@ref) bytes. It must be
 exclusive to the call and must not alias `A`, `x` or `y`. An invalid workspace
 raises an `ArgumentError` before output is written.

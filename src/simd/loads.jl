@@ -158,7 +158,8 @@ end
 
 The components of the `0 <= m <= w` elements `x[i], ..., x[i + m - 1]` in the
 first lanes of a vector of [`raw_type`](@ref), and zeros in the other lanes:
-the tail of a reduction as one more vector. Unit-stride arrays are read by a
+a partial vector, such as the tail of a reduction or the partial row block of
+`y` in `gemv!`. Unit-stride arrays are read by a
 masked vector load, which reads no memory in the masked lanes; other arrays
 one element at a time.
 """

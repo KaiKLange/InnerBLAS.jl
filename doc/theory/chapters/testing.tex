@@ -69,7 +69,8 @@ error bounds instead.
 
 \paragraph{Large problems.} As $D\urd$ grows, $\gamma_D$ grows faster than the
 actual errors (\cref{sec:probabilistic}), and for $D\urd\ge1$ it is undefined.
-Package tests assert $D\urd\le 1/10$. The benchmark harness also accepts
+Package tests choose sizes with $D\urd\le 1/10$, and the dot, nrm2 and
+GEMV accuracy tests assert it; the test bound rejects $D\urd\ge1$. The benchmark harness also accepts
 larger cases: a case with $D\urd > 1/10$ is flagged as loose,
 because the bound then detects only gross errors, and a case with $D\urd\ge1$
 as inconclusive, because the stated bound is undefined. The probabilistic bound of

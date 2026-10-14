@@ -34,7 +34,7 @@ is the number of vectors per main-loop iteration and, for a reduction, the
 number of independent vector accumulators. Matrix-vector and triangular
 kernels use `U` for their documented column groups. Unit-stride arrays whose components are aligned are read
 with vector loads (`layout`); the real `dot` reads a misaligned one of
-`REALIGN_BYTES` and more from aligned vectors and shuffles (`Realigned`). A
+64 KiB and more from aligned vectors and shuffles (`Realigned`). A
 reduction reads other strided and generic arrays
 with loads of one element at a time into the same vectors; an elementwise
 kernel, whose elements do not depend on each other, processes them one element
@@ -113,17 +113,18 @@ reads it from memory. The non-temporal stores start at the first element
 whose address is a multiple of the vector size, `W` elements (`stream_head`).
 The elements before it, the last fewer than `W` elements, and an output whose
 elements cannot reach such an address are stored as by `Vectorized`. The
-x86 kernel ends with a store fence, so that other threads that synchronize
-with the caller see the output as after ordinary stores. LLVM may use ordinary
-cached stores on other targets, including NEON; cache bypass and traffic
-savings are target-dependent.
+kernel ends with a fence (`sfence` on x86, a sequentially consistent fence
+elsewhere), so that other threads that synchronize with the caller see the
+output as after ordinary stores. On AArch64 LLVM can emit STNP, a hint whose
+cache behavior depends on the core; cache bypass and traffic savings are
+target-dependent.
 
-For `gemv!` with `op(A) = A`, unit-stride `A`, `x` and `y`, and either
-`β == 0` or a workspace, the column form streams the matrix columns for
-matrices of at least `min_bytes`, whatever their number of columns. It keeps
-accumulators in `y` or the workspace and uses ordinary stores. `Vectorized`
-requires at least 1 MiB and 32 columns; `Streaming{W,U}(0)` removes these
-size thresholds. Other kernels raise an `ArgumentError` for
+For `gemv!` with `op(A) = A`, unit-stride `A` and `y` (`x` may have any
+stride), and either `β == 0` or a workspace, the column form streams the
+matrix columns for matrices of at least `min_bytes`, whatever their number of
+columns. It keeps accumulators in `y` or the workspace and uses ordinary
+stores. `Vectorized` also requires a unit-stride `x`, at least 1 MiB and 32
+columns; `Streaming{W,U}(0)` removes these size thresholds. Other kernels raise an `ArgumentError` for
 this algorithm.
 """
 struct Streaming{W,U} <: Algorithm
@@ -268,7 +269,9 @@ of the cache sets that shrinks as `p` grows, and the columns of an order of
 `A` of `k` overflow it once `k 2^p` approaches the size of the cache. A
 column that does not start at a multiple of 64 bytes splits vectors of 64
 bytes across two cache lines. The packed algorithm solves its blocks on a
-copy whose columns are not a power of two apart (`trsm_diagonal_ld`).
+copy whose leading dimension adds 8 to 15 elements to the rows
+(`trsm_diagonal_ld`); this breaks power-of-two strides for row counts that are
+powers of two of at least 16, but not for every row count.
 """
 struct TrsmThreshold
     size::PackThreshold
@@ -325,11 +328,12 @@ them, they are `a_columns` and `a_rows`, the thresholds of the forms of
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
-`packed.kc` and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
+`packed.kc`, on side 'L' only for `B` with more than `NR` columns of `packed`,
+and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
 `op(A) = A` or `trsm_transposed` for `op(A)` transposed; every other call
 runs `unpacked`. All give the bits of `Reference`. Without them, both are
-`TrsmThreshold(TRSM_PACK_THRESHOLD)`, more than `256^3` multiply-adds
-whatever the stride of `B`.
+`TrsmThreshold(PackThreshold(0, 0, 0, 256^3 + 1))`, more than `256^3`
+multiply-adds whatever the stride of `B`.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -456,7 +460,9 @@ The number of lanes of a vector of half the default size, 32 bytes: the
 default width of a kernel whose operands and scalar broadcasts of one vector
 exceed the register budget with 64-byte vectors. The budget is 384 bytes,
 three quarters of the 512 bytes of vector registers of both 128-bit NEON and
-AVX2. Complex `axpby!`, `rot!`, `nrm2`, `asum` and `ger!` use this width.
+AVX2. Complex `axpby!`, `rot!`, `nrm2`, `asum` and `ger!` use this width, and
+so do the complex default tiles of `gemm!`, `syrk!`, `herk!` and `trsm!`,
+whose vectors hold 32 bytes of real and of imaginary parts.
 The budget is a design heuristic with measured exceptions, described in the
 implementation plan, section 3.3. Like `default_width`, this value is the same
 on every target.

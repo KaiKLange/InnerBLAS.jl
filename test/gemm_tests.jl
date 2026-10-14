@@ -5,8 +5,7 @@
 # algorithm, β == 0 with a NaN-filled output, edge tiles of every size, other
 # tiles, the store of transpose(C) into the rows of C, blocks of steps from
 # the rows of A, layouts and the wrapper form, quick paths and errors, mixed
-# element
-# types, allocation, concurrent calls and the depth functions.
+# element types, allocation, concurrent calls and the depth functions.
 
 @testsetup module GemmCases
 using InnerBLAS, LinearAlgebra

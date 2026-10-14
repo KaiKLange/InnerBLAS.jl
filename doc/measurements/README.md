@@ -52,7 +52,7 @@ competing for the same machine.
 | GEMM compiler call boundaries | [M1 accumulator/store probes](gemm_boundaries_apple-m1_20261014/README.md) | Smaller retained payloads come with paired warm regressions; inline boundaries retained |
 | Retained compiler data | [M1 inventory and lane-loop candidates](compiler_data_apple-m1_20261014/README.md) | Compressed inferred payloads are distinct from native file bytes; timing regressions leave current TRSM solve selection in place |
 | TRSM compilation and image sections | [M1 inline comparison](trsm_inline_budget_apple-m1_20261014/README.md) | First-call allocation, native file bytes and object sections are separate quantities |
-| GEMM register tiles | [real AVX2](gemm_tile_skylake-avx512_20261004/REPORT.md), [complex AVX2](gemm_complex_tile_skylake-avx512_20261004/REPORT.md), [real AVX-512](gemm_packed_skylake-avx512_20261004/REPORT.md), [complex AVX-512](gemm_complex_packed_skylake-avx512_20261004/REPORT.md) | Xeon W-2145 with explicit targets; NEON tile selection has no reproducible sweep |
+| GEMM register tiles | [real AVX2](gemm_tile_skylake-avx512_20261004/REPORT.md), [complex AVX2](gemm_complex_tile_skylake-avx512_20261004/REPORT.md), [real AVX-512](gemm_packed_skylake-avx512_20261004/REPORT.md), [complex AVX-512](gemm_complex_packed_skylake-avx512_20261004/REPORT.md) | Xeon W-2145 with explicit targets; NEON complex tiles: [M1 calibration](tuning_calibration_apple-m1_20261014/README.md); the NEON real GEMM tile has no reproducible selection sweep |
 | GEMM row-load blocks | [x86 and code inspection](gemm_row_blocks_20261010/README.md), [M1 every-KB timings](gemm_row_blocks_m1_20261010/REPORT.md) | Block size depends on precision and tile; two principal shapes do not establish a universal optimum |
 | Portable Float64 blocks | [32-byte blocks](default_row_blocks_skylake-avx512_20261011/README.md) | Separate GEMM and transposed rank-k thresholds |
 | NEON packing | [M1 threshold sweep](bysize_thresholds_apple-m1_20261011/README.md) | GEMM and rank-k, one caller; broader layouts, scalars, CPUs, and callers remain useful |
@@ -81,8 +81,9 @@ the package's public API.
 
 Paths in stored records are relative to the repository root. `<JULIA_DEPOT>`
 denotes the local Julia depot in diagnostic logs; it is not a required user
-account or installation path. Host names and battery percentages are omitted;
-power-source and low-power-mode information remain relevant to timing.
+account or installation path. Host names are omitted. Some M1 power logs
+record the battery level with the power source; power-source and low-power-mode
+information remain relevant to timing.
 The NEON threshold analysis scripts also require Python 3.
 
 - [M1 profile tiles and load calibration](tuning_calibration_apple-m1_20261014/README.md): complex GEMM selection, independent right-TRSM tiles and unsigned load-chain sweeps.

@@ -12,7 +12,8 @@
 # substitution, the last one with fewer rows by masks. A tile reads the
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
-# `transpose(A)*B` in the unpacked `gemm!`.
+# `transpose(A)*B` in the unpacked `gemm!`, except that one-column tiles over
+# whole row blocks transpose `W × W` blocks in registers.
 # Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
 # the order of the substitution, then an exact-width remainder group for
 # selected tiles. Float32 three-column and wider complex tiles retain

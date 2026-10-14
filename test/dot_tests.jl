@@ -1,7 +1,7 @@
-# Tests of `dotc`, `dotu` and `dot` with the Reference algorithm: accuracy in
-# higher precision with the kernel's depth and underflow weight, comparison
-# with LinearAlgebra.BLAS, large sizes, exceptional values, layouts,
-# reproducibility, allocation and concurrent calls.
+# Tests of `dotc`, `dotu` and `dot` with the Reference and the default
+# algorithm: accuracy in higher precision with the kernel's depth and
+# underflow weight, comparison with LinearAlgebra.BLAS, large sizes,
+# exceptional values, layouts, reproducibility, allocation and concurrent calls.
 
 @testitem "dot: accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs

@@ -61,10 +61,10 @@ end
 
 The address of `op(A)` transposed, read by rows: element `(i, p)` is at
 `p + ((i - 1) ld + (p - 1) step) sizeof(T)` with `step` 1 or -1, so that the
-steps of a row are contiguous, increasing or decreasing. A tile reads `W`
-steps of `W` rows as `W` vectors along the steps and transposes them in
-registers (`transposed_rows`), where the rows of `A` would take one load per
-element.
+steps of a row are contiguous, increasing or decreasing. A one-column tile
+over whole blocks of rows reads `W` steps of `W` rows as `W` vectors along the
+steps and transposes them in registers (`transposed_rows`); other tiles,
+partial blocks and leftover steps read one element at a time.
 """
 struct TransposedPanel{T}
     p::Ptr{T}
@@ -81,7 +81,8 @@ const ElementPanel{T} = Union{StridedPanel{T},TransposedPanel{T}}
 
 # The panels of the vector operand: a `ColumnPanel`, possibly with a negative
 # column stride, read by vectors, a `TransposedPanel`, read by transposed
-# blocks, or a `StridedPanel` read one element at a time.
+# blocks in one-column tiles over whole row blocks and one element at a time
+# otherwise, or a `StridedPanel` read one element at a time.
 const TrsmPanel{T} = Union{ColumnPanel{T},ElementPanel{T}}
 
 """

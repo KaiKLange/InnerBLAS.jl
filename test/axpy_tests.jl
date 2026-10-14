@@ -1,5 +1,4 @@
-# Tests of `axpy!`: the Reference algorithm and, in the accuracy and large-size
-# items, the default algorithm.
+# Tests of `axpy!` with the Reference and the default algorithm.
 
 @testitem "axpy!: accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs

@@ -320,8 +320,10 @@ complex elements.
 
 The nominal register budget is 384 bytes, three quarters of the AVX2 or NEON
 register file. This is a heuristic with explicit exceptions: ComplexF64 dot
-uses 512 bytes, complex GEMV uses two accumulator groups, and complex AXPY
-exceeds the budget if its broadcasts are counted at full logical width.
+uses 512 bytes; complex GEMV and TRSV use two accumulator groups, and TRSV's
+transposed register block also exceeds the budget; the ComplexF64 IAMAX
+search loop has an estimated 448-byte live set; and complex AXPY and SCAL
+exceed the budget if their broadcasts are counted at full logical width.
 GEMM's budget counts accumulators rather than all live operands. Its real
 default has six logical accumulator chains. On a core with eight chains
 needed to hide FMA latency, six do not saturate the arithmetic pipelines;

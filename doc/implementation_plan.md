@@ -4,8 +4,8 @@ This guide describes the current API, its numerical contracts, the measurement
 harness, and proposed extensions. Section 3 describes implemented kernels;
 section 4 identifies functionality that is not implemented. Performance targets
 are acceptance criteria, not claims that every kernel meets them.
-The [remediation ledger](reviews/remediation.md) tracks implementation and
-validation still required by the per-area review.
+The [remediation ledger](reviews/remediation.md) records the disposition of
+each finding of the 2026-10-12 review and the work that remains open.
 
 The package implements the operations listed below, with optimized paths for
 four BLAS types and generic reference paths. Accepted numerical limits include
@@ -129,7 +129,8 @@ so repeated calls preserve their magnitudes. Copy and fill calibration use
 ordinary stores; non-temporal kernel stores can therefore exceed that model's
 bandwidth by avoiding write allocation.
 
-The default drift limit is 5%. The drift check compares FMA throughput for
+The default drift limit is 5%, a fixed convention: no record measures the
+distribution of calibration drift between quiet runs. The drift check compares FMA throughput for
 every recorded caller count and bandwidth at the last cache level and in
 memory. A missing or nonfinite comparison also marks the run as disturbed.
 Earlier cache levels are excluded; L2 is included when it is the last level.
@@ -155,8 +156,30 @@ work. The first snapshot follows any allocation of calibration buffers.
 Unavailable or invalid readings are `unknown`. Record headers include
 `machine_identity`: reported CPU models, visible logical CPUs, physical cores,
 Linux SMT control and OS release. CPU counts do not establish affinity or a
-container's CPU quota. No hostname is collected. Older records may lack these
-fields. Record core placement, clock controls, page settings and competing
+container's CPU quota. No hostname is collected. A record without these fields
+does not identify the machine; treat its missing values as `unknown`.
+
+On Linux x86, a measurement for a performance claim fixes the clocks and the
+page size, each until the next reboot (the commands need root):
+
+- the frequency governor `performance`, with
+  `cpupower frequency-set -g performance`;
+- turbo off, with `echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo`
+  (or `0` to `cpufreq/boost`), so that the core clock is the base clock under
+  every load;
+- the uncore clock, which runs the L3 cache and the on-chip network, fixed at
+  its maximum by writing `max_freq_khz` to `min_freq_khz` under
+  `/sys/devices/system/cpu/intel_uncore_frequency/`; on a Xeon W-2145, a
+  varying uncore clock raised the L2 `copy` bandwidth by 20% within a second
+  of steady load;
+- transparent huge pages `always`, with
+  `echo always > /sys/kernel/mm/transparent_hugepage/enabled`, so that buffers
+  of 2 MiB and more do not depend on the physical placement of 4 KiB pages,
+  which changed the L2 bandwidth by up to 16%;
+- each caller pinned to one core, for example with `taskset -c 2`.
+
+`machine_settings` records the resulting turbo, uncore and huge-page state.
+Record core placement, clock controls, page settings and competing
 activity separately where these observations do not describe it. On heterogeneous
 machines, calibration can detect a throughput change but cannot prove which
 core executed each call. Do not infer a machine's constants from its name.
@@ -242,7 +265,8 @@ about another revision or machine.
 Package-image partitioning can affect generated code and instruction placement.
 Use a consistent `JULIA_IMAGE_THREADS` setting for comparisons and verify the
 recorded count of the loaded image. A value of one is the standard comparison
-setting. The report rejects comparisons with incompatible partition counts.
+setting; `bench/run.jl` warns when the loaded image has another count. The
+report rejects comparisons with incompatible partition counts.
 
 ### 1.6 Code inspection
 
@@ -262,7 +286,7 @@ Record the Julia/LLVM versions and target alongside results. Loop parsing and
 spill thresholds are inspection heuristics; a failure calls for inspecting
 the listing, not a conclusion about numerical correctness. The AArch64 norm
 thresholds use M1 measurements and are not validated on every NEON CPU.
-These checks are opt-in locally; automatic CI runs the correctness suite.
+CI does not run these checks; run them on the target of interest.
 Arithmetic-order IR checks remain in that suite because reassociation affects
 the kernel contract.
 
@@ -281,6 +305,10 @@ documentation-only changes skip it. Weekly and manual runs cover the minimum Jul
 with one and four threads and the current release with one thread. Each
 configuration uses the same complementary groups, so every default test item runs once.
 Native-code quality items are excluded and run explicitly as described in section 1.6.
+Every run also starts a one-thread job on a generic x86 target with
+`--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
+`Aqua` items, which cover scalar fusion without hardware FMA, package-image
+reuse and the package checks without forced bounds checks.
 
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
@@ -353,8 +381,8 @@ The suite source files are the executable definitions of the grids:
   transpose/conjugation variants and several beta values; GER on squares and
   tall matrices, including GERC for complex types. TRSV and TRMV measurements use separate scripts.
 - `gemm`: squares from 1 to 64 and multiples of 32 through 2048; rectangular
-  products with long dimension 256, 1024, or 4096 and short dimensions from
-  1 through 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
+  products with long dimension 256, 1024, or 4096 and short dimensions 1, 2,
+  4, ..., 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
   small-inner-dimension updates use `β = 1`. Squares of order 7, 96 and 384
   also cover `β = 0` and nonreal alpha/beta for complex types. InnerBLAS
   receives workspace.
@@ -378,8 +406,8 @@ extensions. Test grids additionally cover all remainders and degenerate sizes.
 `bench/report.jl` groups compatible records by comparison, operation, element
 type, and caller count. It prints time or throughput by performance class,
 roofline fractions, calibration, accuracy flags, and geometric-mean time ratios.
-Failed checks, allocations, and unjustified or undefined bounds exclude pairs
-from performance summaries. The report counts exclusions and flags pass drift.
+Failed checks, allocations, unjustified or undefined bounds, disturbed records
+and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
 Do not average ratios across incompatible sources, machines, or input seeds.
 
 ## 3. Kernel design and test requirements
@@ -495,13 +523,12 @@ operations. Dimension and scalar validation still applies to these queries.
 
 #### Reproducible test inputs
 
-Core vector tests (`dot`, `nrm2`, `asum`, `iamax`, `axpy!`, `scal!`,
-`axpby!`, `copy!`, `swap!`, `fill!` and rotations), the main GEMM tests and the BySize
-GEMM tests use explicit StableRNGs seeds. `TestUtils.test_randn` builds complex
-arrays from alternating real component draws in column-major order, normalized by `sqrt(real(T)(2))`. This avoids
-relying on Julia's complex sampler. Error tests whose result does not depend
-on element values use fixed inputs. Remaining matrix and auxiliary tests
-should use the same convention; the review ledger tracks their coverage.
+Randomized regression inputs use explicit StableRNGs seeds and draw only
+through samplers that StableRNGs keeps stable: real normal and uniform values,
+integer ranges and index draws, never Julia's complex samplers or samples from
+a tuple. `TestUtils.test_randn` builds complex arrays from alternating real
+component draws in column-major order, normalized by `sqrt(real(T)(2))`.
+Error tests whose result does not depend on element values use fixed inputs.
 
 #### Floating-point environment
 
@@ -634,7 +661,10 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   0 to `align - 1` within a larger allocation, gives bitwise identical results; a
   buffer one byte shorter raises the error and leaves the output unchanged; and
   the bytes before and after the workspace are filled with a guard pattern that
-  must be unchanged after the call.
+  must be unchanged after the call. `test/workspace_tests.jl` applies this to
+  `Packed` and forced-packed `BySize` GEMM, `Packed` SYRK, HERK and TRSM on both
+  sides, and `Streaming` GEMV; the default GEMV column form, rank-k `BySize`
+  and `Sided` TRSM reach the same drivers without this protocol.
 
 #### Concurrent callers
 
@@ -710,8 +740,8 @@ unknown payload representations have separate counts. This diagnostic excludes
 method source, object headers, referenced constants/types, other compiler
 caches, native code and unreachable instances; it is not an image-size breakdown.
 This is not a native-code census or an attribution of external scalar-only
-instances. The count includes image-loaded instances and is not comparable to
-older counts restricted to globally bound functions. Workload
+instances. The count includes image-loaded instances; compare counts only between
+records with the same `scope` value. Workload
 `default8_matrix64_v2` keeps the original order-eight default cases and adds
 order-64 geru!, triangular-vector, GEMV column-form workspace, and level-3
 cases. Each of GEMM, SYRK, HERK and TRSM has separate default, explicit `:neon`
@@ -807,6 +837,20 @@ vector widths and accumulator counts. They compare strided, offset, reversed
 and generic layouts with dense calls of the same algorithm, including all
 BLAS types and transpose flags.
 
+Source layout: `src/InnerBLAS.jl` holds the module contract and includes the
+rest. `algorithms.jl` defines the algorithm types and their parameter limits,
+`defaults.jl` the reference defaults, `tuning.jl` the tile and threshold tables
+and profiles, and `tuned.jl` the measured profile and `Tuned()`. `checks.jl`,
+`flags.jl`, `layout.jl`, `slices.jl` and `workspace.jl` validate arguments,
+convert flags, classify strides, slice operands without copying indices, and
+check workspaces; `arithmetic.jl` holds the fixed-evaluation scalar operations
+and `depth.jl` the rounding depths and underflow weights. `simd.jl` and
+`src/simd/` hold the vector primitives. `src/reference/` holds the reference
+kernel of every operation, and `src/level1/`, `src/level2/` and `src/level3/`
+the entry points (`<kernel>.jl`) and optimized kernels (`*_vectorized.jl` and
+the `gemv/`, `gemm/`, `syrk/` and `trsm/` drivers). `precompile.jl` holds the
+package workload.
+
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. Matrix
 operation wrappers, blocked GEMM references and residual ratios share those
@@ -815,10 +859,14 @@ scalar factor to both the tests and benchmark checks; a scalar with zero
 imaginary part uses the real-scalar factor regardless of its storage type. For
 development, the PrecompileTools preference `precompile_workload = false`
 can disable the package workload; restore it before checking image reuse or
-first-call performance. Julia 1.13 is the minimum supported compiler version.
+first-call performance. Julia 1.13 is the minimum supported compiler version:
+with Julia 1.12 (LLVM 18), AVX2 code for znver2 and znver3 spilled in the
+complex `gemv!` loop, which Julia 1.13 compiles without spills for haswell and
+znver2 to znver4.
 
-CI also checks scalar fused arithmetic and image reuse on generic x86
-with automatic bounds checks, covering the software-FMA path. Dependency
+CI also checks scalar fused arithmetic, image reuse and the Aqua checks on
+generic x86 with automatic bounds checks, covering the software-FMA path
+(section 1.8). Dependency
 automation uses the repository token; its new commits do not trigger other
 workflows automatically. CI retains at most two compiled-image variants per
 package and saves its dependency cache only after successful jobs.
@@ -827,7 +875,9 @@ For conditional complex loads, select each real component against its scalar
 constant before constructing the complex value. Selecting between a loaded
 complex value and a composite constant can introduce address selections in
 partitioned package images. Inspect the emitted code for the actual image
-partition count when changing these paths.
+partition count when changing these paths. The `β == 0` starts of the complex
+GEMM row and element stores (`src/level3/gemm/tile.jl`) still choose between
+a composite constant and a scaled load; inspect their code when they change.
 
 ### 3.3 Vector primitives
 
@@ -1188,16 +1238,17 @@ Measurement coverage is limited:
 - NEON and AVX2 TRSM thresholds use the portable table and need independent
   validation. The M1 comparison in
   `doc/measurements/tuning_calibration_apple-m1_20261014/` supports the real
-  right-solve 1x6 tile and the complex GEMM 1x6 tile. Named NEON complex profiles
-  retain the 2x4 unpacked right solve because ComplexF64 regresses with 1x6.
+  right-solve 1x6 tile and the complex GEMM 1x6 tile. Complex profiles with NEON
+  thresholds, named or measured, use the 2x4 unpacked right solve because
+  ComplexF64 regresses with 1x6.
   These dense, warm measurements do not establish optimality for other layouts,
   CPUs or workloads.
 
 ### 3.11 `syrk` and `herk`
 
 These kernels update one triangle of C with a symmetric or Hermitian rank-k
-product. They leave the other triangle untouched. Complex SYRK accepts N/T;
-complex HERK accepts N/C and real scalars. Real types accept N/T/C for both.
+product. They leave the other triangle untouched. For complex A, SYRK accepts
+N/T and HERK N/C; for real A, both accept N/T/C. HERK takes real scalars.
 HERK uses only the real part of an existing diagonal and writes zero imaginary
 parts, including its scaling quick path.
 
@@ -1207,7 +1258,7 @@ driver visits groups of columns, using full GEMM tiles away from the diagonal
 and restricted stores across it. Small triangles use smaller column groups or
 one-column tiles according to panel layout. The packed driver skips tiles
 outside the triangle and uses padded panels for partial tiles. Crossing tiles
-use two-vector complex groups when both vectors contain rows; other crossings
+use two-vector complex groups when the micro-panel has rows in both vectors; other crossings
 use one-vector pieces and skip pieces wholly outside the triangle. Grouping
 every wide tile adds padded work and register pressure in the M1 comparison.
 Packed crossings and complete unpacked diagonal rows use plain input loads;
@@ -1266,8 +1317,9 @@ remainder groups are used except for Float32 NR=3 and complex NR>3, where
 [M1 measurements](measurements/trsm_right_remainders_apple-m1_20261014/README.md)
 support retaining single-column tails. Backward
 substitution uses panels with negative strides. Transposed left TRSM reads
-single row elements except for one-column tiles, which use TRSV's
-block-transpose path.
+single row elements, except that a one-column tile over a whole block of rows
+uses TRSV's block transpose; its remaining steps and a partial last block read
+single elements.
 
 The unpacked driver specializes on `RegisterTile{W,R,NR,KU}`. It omits GEMM's
 row-load parameter KB, which TRSM does not use, so algorithms differing only
@@ -1289,7 +1341,8 @@ the reference loops.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
-uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right. With workspace,
+uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
+complex profiles with NEON thresholds use 2x4 on the right. With workspace,
 BySize packs above order `kc` on the right and for left solves wider than
 one packed column panel, or when the appropriate `TrsmThreshold` matches.
 Narrow left solves need a matching threshold; the
@@ -1408,8 +1461,8 @@ The [evidence retention policy](measurements/RETENTION.md) defines the records
 needed to reproduce a comparison and the manifest required when bulk results
 move to a separate archive. `dev/archive_budget.py` measures committed blobs
 and a streamed gzip archive without extracting or changing files. Its numbers
-are not installed-package size. Bulk evidence remains tracked; archive migration
-and actual release-distribution validation are open under DOC-12.
+are not installed-package size. Bulk evidence remains tracked; archive migration and validation of the
+release distribution size remain open.
 
 ## References
 

@@ -11,10 +11,11 @@ smallest subnormal number, provided `D*u < 1` for the unit roundoff `u` of the
 result type; the absolute term covers subnormal results, for which no relative
 bound holds (`nrm2([η, η]) == η`). With `Float16` the condition holds only up
 to 1767 real components (883 complex elements). Beyond 2^11 equal terms,
-the sum of squares also stops growing. Under that condition the result is finite whenever the
-norm is at most `floatmax`: a computed norm above `floatmax` by no more than
-the bound is returned as `floatmax`. A NaN entry gives NaN; otherwise an
-infinite entry gives `Inf`.
+the sum of squares also stops growing. Under that condition the result is
+finite whenever the norm is at most `floatmax`: a computed norm above
+`floatmax` by no more than the bound, which depends on the algorithm through
+`D`, is returned as `floatmax`; a library without this rule can return `Inf`.
+A NaN entry gives NaN; otherwise an infinite entry gives `Inf`.
 
 Returns zero for an empty vector without reading it. Raises an `ArgumentError`
 for arrays with offset axes, non-concrete element types, or a norm result type

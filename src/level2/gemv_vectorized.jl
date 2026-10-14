@@ -45,9 +45,9 @@
 # each with one vector accumulator, so that each loaded vector of `x` serves
 # `U` columns; the elements after the last full vector are added serially
 # into a scalar from zero, and the result is the vector sum plus the scalar.
-# Each `y[j]` is therefore the inner product `dot(A[:, j], x, Vectorized{W,1}())`
-# of the column, conjugated for `'C'`, as the dot kernel computes it, then
-# stored as above. The columns after the last group are taken one at a time.
+# Each `y[j]` is therefore the inner product of the column with `x` as
+# `dotu(A[:, j], x, Vectorized{W,1}())` computes it for `'T'` and `dotc` for
+# `'C'`, then stored as above. The columns after the last group are taken one at a time.
 #
 # Rounding depth: `'N'` has the depth of the reference kernel, `k + 1` for a
 # real and `2k + 2` for a complex type with `k` columns of `op(A)`; `'T'` has

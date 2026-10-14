@@ -39,7 +39,8 @@ reads the rows of `A` in the blocks of `:default` in
 The default packs the large products of a call with a workspace `ws`, a
 `Vector{UInt8}` or a range view of one with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
-requires before anything is written. Selection uses the element-type and
+requires before anything is written. The workspace must be exclusive to the
+call and must not alias `A`, `B` or `C`. Selection uses the element-type and
 operand-form entries of [`GEMM_THRESHOLDS`](@ref).
 Without a workspace it computes unpacked, with the
 same bits: the bits of the reference kernel applied to blocks of 256 steps of

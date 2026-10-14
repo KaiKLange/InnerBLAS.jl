@@ -73,7 +73,8 @@ end
 
 Run the loop of an elementwise kernel, `loop!(alg, layout, args..., n, h)`, with
 the head `h` of its output `out` (`align_head`) if `head` is `Val(true)` and
-`h = 0` if it is `Val(false)`. Callers use `takes_head` to select the head
+`h = 0` if it is `Val(false)`. An output of `max_bytes` bytes or more takes no
+head (`align_head`). Callers use `takes_head` to select the head
 path and otherwise invoke their loop directly. Inlining the head path
 into short calls that use no head costs about 1 ns; selection adds a
 comparison of the output size.
