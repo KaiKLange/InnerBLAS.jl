@@ -24,10 +24,10 @@ op_dims(trans, m, n) = trans == 'N' ? (m, n) : (n, m)
 end
 
 @testitem "gemm!: Packed equals the reference by blocks" setup = [TestUtils, PackedCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(110)
+    rng = StableRNG(110)
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in packed_algorithms(T),
         (m, n, k) in ((1, 1, 1), (7, 6, 5), (13, 11, 7), (30, 25, 40), (8, 0, 3), (5, 4, 0)),
         ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
@@ -36,9 +36,9 @@ end
         T <: Complex && push!(scalars, (T(0.3 - 1.1im), zero(T)), (R(0.8), T(-0.5 + 0.9im)),
                               (T(-1.2 + 0.4im), R(0.6)))
         α, β = rand(rng, scalars)
-        A = randn(rng, T, op_dims(ta, m, k)...)
-        B = randn(rng, T, op_dims(tb, k, n)...)
-        C0 = iszero(β) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+        A = test_randn(rng, T, op_dims(ta, m, k)...)
+        B = test_randn(rng, T, op_dims(tb, k, n)...)
+        C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
         ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
         C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
         @test bits_equal(C, blocked_reference(ta, tb, α, A, B, β, copy(C0), alg.kc))
@@ -50,9 +50,9 @@ end
 
 @testitem "gemm!: Packed vector packing equals packing by elements" setup = [
     TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(114)
+    rng = StableRNG(114)
     # A unit-stride matrix is packed by vectors and transposes of blocks of
     # pack_lanes steps, the same values as a generic matrix, packed one
     # element at a time, for every remainder of the steps, of the rows and of
@@ -63,7 +63,7 @@ end
     # space that `gemm_workspace_size` provides.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         PW = IB.pack_lanes(real(T))
-        P = randn(rng, T, 3PW + 60, 3PW + 60)
+        P = test_randn(rng, T, 3PW + 60, 3PW + 60)
         for (MR, NR) in ((PW, 6), (2PW, 4), (12, 5), (3, 2)),
             X in (P, view(P, 2:(3PW + 58), 3:(3PW + 59)))
             G = GenericMatrix(collect(X))
@@ -105,18 +105,18 @@ end
 
 @testitem "gemm!: Packed accuracy, layouts and wrapper form" setup = [TestUtils,
                                                                        PackedCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(111)
+    rng = StableRNG(111)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32), ta in ('N', 'T'), tb in ('N', 'C')
         alg = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}(17, 13, 23)
         m, n, k = 37, 29, 61
         α, β = real(T)(0.7), real(T)(-0.4)
-        A = randn(rng, T, op_dims(ta, m, k)...)
-        B = randn(rng, T, op_dims(tb, k, n)...)
-        C0 = randn(rng, T, m, n)
+        A = test_randn(rng, T, op_dims(ta, m, k)...)
+        B = test_randn(rng, T, op_dims(tb, k, n)...)
+        C0 = test_randn(rng, T, m, n)
         ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
         C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
         exact = IB.gemm!(ta, tb, to_reference(α), to_reference(A), to_reference(B),
@@ -146,9 +146,9 @@ end
 end
 
 @testitem "gemm!: Packed workspace" setup = [TestUtils, PackedCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(112)
+    rng = StableRNG(112)
     alg = IB.Packed{8,2,6,1}(20, 10, 14)
     # The packed blocks: min(mc, m) rows rounded up to 16 by min(kc, k)
     # steps, and min(kc, k) steps by min(nc, n) columns rounded up to 6, with
@@ -165,7 +165,7 @@ end
     @test_throws ArgumentError IB.gemm_workspace_size(Float64, typemax(Int), typemax(Int),
                                                       typemax(Int), big)
     m, n, k = 23, 19, 25
-    A, B, C0 = randn(rng, m, k), randn(rng, k, n), randn(rng, m, n)
+    A, B, C0 = test_randn(rng, Float64, m, k), test_randn(rng, Float64, k, n), test_randn(rng, Float64, m, n)
     expected = blocked_reference('N', 'N', 0.5, A, B, -1.5, copy(C0), alg.kc)
     bytes = IB.gemm_workspace_size(Float64, m, n, k, alg)
     # Any contents and any address of the workspace give the same bits, and
@@ -199,14 +199,14 @@ end
 
 @testitem "gemm!: Packed parameters, depth, allocation and concurrent calls" setup = [
     TestUtils, PackedCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     for (mc, kc, nc) in ((0, 1, 1), (1, 0, 1), (1, 1, 0), (-1, 1, 1))
         @test_throws ArgumentError IB.Packed{8,1,6,1}(mc, kc, nc)
     end
     @test_throws ArgumentError IB.Packed{3,1,6,1}(8, 8, 8)
-    @test_throws ArgumentError IB.dot(randn(3), randn(3), IB.Packed{8,1,6,1}(8, 8, 8))
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, randn(Float32, 2, 2), randn(2, 2),
+    @test_throws ArgumentError IB.dot(ones(3), ones(3), IB.Packed{8,1,6,1}(8, 8, 8))
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, ones(Float32, 2, 2), ones(2, 2),
                                         0.0, zeros(2, 2), zeros(UInt8, 10^4),
                                         IB.Packed{8,1,6,1}(8, 8, 8))
     # Depth: the first block's products and one store per block.
@@ -230,8 +230,8 @@ end
         Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, Ms, Ws, P))
     end
-    rng = Xoshiro(113)
-    A, B = randn(rng, 40, 30), randn(rng, 25, 30)
+    rng = StableRNG(113)
+    A, B = test_randn(rng, Float64, 40, 30), test_randn(rng, Float64, 25, 30)
     alg = IB.Packed{8,1,6,1}(16, 8, 12)
     bytes = IB.gemm_workspace_size(Float64, 40, 25, 30, alg)
     # Each task owns its output and its workspace.

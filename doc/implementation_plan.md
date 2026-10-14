@@ -407,7 +407,7 @@ calls with the same inputs and parameters. The rules below state the accuracy
 check of each kind of operation, the degenerate cases, the workspace, and
 concurrent calls.
 
-Randomized regression cases use explicit local seeds. The main GEMM, BySize
+Randomized regression cases use explicit local seeds. The main, packed and BySize
 GEMM, main and view GEMV, GER, rank-k and main triangular suites use
 `StableRNG` and explicit component samplers; complex normal inputs
 are built from alternating real-component draws. This fixes input generation

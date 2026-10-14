@@ -15,6 +15,7 @@ bounds checks.
 | `gemv_view_tests.jl` | `^gemv!: (unit-stride views\|all layouts through)` | 2 | 427,072 |
 | `trsm_tests.jl`, `trsv_tests.jl`, triangular fixture | `^trsm!:` and `^trsv!, trmv!:` | 17 | 574,635 |
 | Shared fixture consumer | `^Tuned: all BLAS types and level 3 flags` | 1 | 344 |
+| `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
@@ -41,3 +42,4 @@ these runs:
 - `trsm_tests.jl`: `31dc8c02f011518440c2558ef64d69e180702fd903f7f1e8da7633f7168940c2`
 - `trsv_tests.jl`: `bc6c52e27979623b534dd8b1e84aefd7cb11afbdd85072096126832c21aa8030`
 - `support/triangular_fixtures.jl`: `a5ac5b24a513630b601c6559ceb5406aa2df31e14a5e76681acc3d20ad269837`
+- `gemm_packed_tests.jl`: `d6b0262390ed5960424fffcd4580cf87b91daf45a3a6c0ff3b210bcdc1494ae8`
