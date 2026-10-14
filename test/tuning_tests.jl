@@ -105,17 +105,17 @@ end
 end
 
 @testitem "gemm profiles: every profile gives the same bits" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(120)
+    rng = StableRNG(120)
     # An inner dimension of two blocks of PROFILE_KC steps, sizes that leave
     # partial tiles, and a pair of flags with transposition and conjugation.
     m, n, k = 37, 29, IB.PROFILE_KC + 45
     for T in (Float32, Float64, ComplexF32, ComplexF64), (ta, tb) in (('N', 'N'), ('C', 'T'))
-        A = ta == 'N' ? randn(rng, T, m, k) : randn(rng, T, k, m)
-        B = tb == 'N' ? randn(rng, T, k, n) : randn(rng, T, n, k)
-        C0 = randn(rng, T, m, n)
+        A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+        B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+        C0 = test_randn(rng, T, m, n)
         α, β = T(0.7), real(T)(-0.4)
         reference = IB.gemm!(ta, tb, α, A, B, β, copy(C0), IB.Reference())
         # The reference kernel on blocks of PROFILE_KC steps.
@@ -215,16 +215,16 @@ end
 end
 
 @testitem "gemm profiles: NEON complex triangular solves" setup=[TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(955)
+    rng = StableRNG(955)
     for T in (ComplexF32, ComplexF64), side in ('L', 'R'), uplo in ('L', 'U'),
         flag in ('N', 'T', 'C'), n in (9, 65)
-        A = randn(rng, T, n, n)
+        A = test_randn(rng, T, n, n)
         for i in 1:n
             A[i, i] = T(2n + 2)
         end
-        B0 = randn(rng, T, side == 'L' ? (n, 7) : (7, n))
+        B0 = test_randn(rng, T, (side == 'L' ? (n, 7) : (7, n))...)
         expected = IB.trsm!(side, uplo, flag, 'N', 0.75, A, copy(B0), IB.Reference())
         p = IB.gemm_profile(T, :neon)
         for alg in (p.trsm, p.packed)

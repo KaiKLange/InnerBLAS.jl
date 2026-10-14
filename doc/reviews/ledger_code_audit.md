@@ -11,7 +11,7 @@ that an arithmetic limitation has been removed.
 - TEST2-2 records stable component streams in the main matrix suites and
   matrix stride, workspace and concurrency tests. [Validation scope, counts
   and file fingerprints](stable_input_validation.md) identify the completed
-  checks. Profile-edge, randomized Tuned, scalar, Float16 arithmetic and SIMD inputs are pinned
+  checks. Profile-edge, randomized Tuned, scalar, Float16 arithmetic, SIMD and tuning inputs are pinned
   and validated.
   Other auxiliary streams remain open; a passing consumer test alone does not
   mean its own input stream has been migrated.
