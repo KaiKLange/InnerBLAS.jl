@@ -69,12 +69,13 @@ end
 # caller would give every call a GC frame.
 @noinline function realigned_dot(::Val{W}, ::Val{U}, flag, x::AbstractVector{T},
                                  y::AbstractVector{T}, n::Int) where {W,U,T<:Real}
-    O = lane_offset(x, W * sizeof(T))
+    bytes = realign_unit(Val(W), T)
+    O = lane_offset(x, bytes)
     GC.@preserve x y begin
         return offset_dispatch(@inline(o -> vdot(Val(W), Val(U), UnitStride(), flag,
                                                  Realigned{T,offset_value(o)}(x),
                                                  Realigned{T,offset_value(o)}(y), n)),
-                               O, Val(W))
+                               O, Val(bytes ÷ sizeof(T)))
     end
 end
 
@@ -134,7 +135,7 @@ end
 # specialize on the realigned path.
 @inline function takes_realigned(lay::Layout, ::Val{W}, x, y, n::Int) where {W}
     lay isa UnitStride && x isa AbstractVector && y isa AbstractVector || return false
-    bytes = W * sizeof(eltype(x))
+    bytes = realign_unit(Val(W), eltype(x))
     return realigns(x, n, bytes) && lane_offset(x, bytes) == lane_offset(y, bytes)
 end
 

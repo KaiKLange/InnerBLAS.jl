@@ -5,7 +5,8 @@
     Realigned{T,O}(x)
 
 The starting address of a unit-stride vector `x` of real elements, whose
-first element lies `O` elements past a multiple of the vector size, for the real `dot` on misaligned operands of
+first element lies `O` elements past a multiple of the realignment unit
+(`realign_unit`), for the real `dot` on misaligned operands of
 `REALIGN_BYTES` and more. A vector of `W` elements at `x[i]` is loaded from
 the two aligned vectors that hold its elements and formed by one shuffle
 (`realign`), which gives the lanes of the unaligned load, so the results do
@@ -43,10 +44,22 @@ the speed.
 const REALIGN_BYTES = 65536
 
 """
+    realign_unit(Val(W), T) -> Int
+
+The bytes to which the real `dot` with vectors of `W` elements of `T`
+realigns its loads: the vector size, or 64 bytes, the size of a cache line
+on current targets, if smaller. A vector that starts at a multiple of 64 bytes
+crosses no cache line it does not fill, so wider vectors realign only by
+the offset from a multiple of 64 bytes, and each width compiles at most
+`64 ÷ sizeof(T) - 1` realigned loops.
+"""
+realign_unit(::Val{W}, ::Type{T}) where {W,T} = min(W * sizeof(T), 64)
+
+"""
     lane_offset(x, bytes) -> Int
 
 The number of real components of `x` from the last multiple of `bytes`, the
-size of a vector of the kernel, to `x[1]`: 0 for an aligned operand.
+realignment unit of the kernel, to `x[1]`: 0 for an aligned operand.
 """
 @inline function lane_offset(x::AbstractVector{T}, bytes::Int) where {T}
     return Int(UInt(pointer(x, 1)) & UInt(bytes - 1)) ÷ sizeof(real(T))
@@ -57,7 +70,7 @@ end
 
 Whether the real `dot` loads the unit-stride operand `x` of `n` elements
 realigned: `n` elements holding at least `REALIGN_BYTES`, and `x[1]` not at
-a multiple of `bytes`, the kernel's vector size.
+a multiple of `bytes`, the realignment unit of the kernel.
 """
 @inline function realigns(x::AbstractVector{T}, n::Int, bytes::Int) where {T<:Real}
     return n * sizeof(T) >= REALIGN_BYTES && lane_offset(x, bytes) != 0
@@ -92,9 +105,10 @@ its realigned main loop.
 """
     aligned_block(V, x::Realigned, i) -> V
 
-The aligned vector of `N` real components that holds the first component
-of `x[i]`, for `i > 1` one past a multiple of the vector's elements. The
-address is vector-aligned, but the load declares only element alignment to LLVM.
+The vector of `N` real components that starts at the multiple of the
+realignment unit before the first component of `x[i]`, for `i > 1` one past a
+multiple of the vector's elements. The load declares only element alignment
+to LLVM.
 """
 @inline function aligned_block(::Type{V}, x::Realigned{T,O},
                                i::Int) where {N,R,V<:Vec{N,R},T,O}
@@ -139,7 +153,8 @@ end
     offset_dispatch(f, O, Val(N))
 
 Call `f(Val(O))` for the lane offset `O` in `1:(N - 1)`, where `N` is the
-number of elements of a vector. The loop of `f` is compiled for each offset.
+number of elements of the realignment unit. The loop of `f` is compiled for
+each offset.
 """
 @inline offset_value(::Val{k}) where {k} = k
 @generated function offset_dispatch(f::F, O::Int, ::Val{N}) where {F,N}

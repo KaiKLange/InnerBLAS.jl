@@ -467,6 +467,21 @@ end
         S = typeof(view(zeros(T, 4), 2:3))
         @test isempty(allocations(IB.dotc, S, S))
     end
+    # Vectors wider than 64 bytes realign by the offset from a multiple of
+    # 64 bytes: an operand 64 bytes past a multiple of their size takes the
+    # plain loads, and one 8 bytes past it the realigned ones.
+    @test IB.realign_unit(Val(32), Float64) == 64
+    @test IB.realign_unit(Val(4), Float64) == 32
+    @test IB.realign_unit(Val(16), Float32) == 64
+    n = IB.REALIGN_BYTES ÷ sizeof(Float64)
+    p = zeros(Float64, n + 64)
+    GC.@preserve p begin
+        base = mod(-Int(UInt(pointer(p)) ÷ sizeof(Float64)), 32)
+        for (lanes, realigned) in ((8, false), (1, true), (9, true))
+            x = view(p, (base + lanes + 1):(base + lanes + n))
+            @test IB.takes_realigned(IB.UnitStride(), Val(32), x, x, n) == realigned
+        end
+    end
 end
 
 @testitem "Vectorized: depth, defaults and errors" setup = [TestUtils] begin
