@@ -11,12 +11,13 @@ bounds checks.
 | --- | --- | ---: | ---: |
 | `syrk_tests.jl` | `^syrk!, herk!:` | 7 | 918,377 |
 | `gemv_tests.jl` | `^gemv!:` | 14 | 620,869 |
+| `gemv_view_tests.jl` | `^gemv!: (unit-stride views\|all layouts through)` | 2 | 427,072 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
-The rank-k selection also includes exceptional-product tests. The GEMV selection
-includes separate view tests whose streams have not yet been migrated. Passing
-a selected item does not imply its inputs have been pinned. The remaining
-matrix and auxiliary suites stay open under TEST2-2.
+The rank-k selection also includes exceptional-product tests. The main GEMV
+selection includes the separate view tests; their migration has its own two-item
+validation row. These assertion totals overlap and must not be added as unique
+coverage. Remaining matrix and auxiliary suites stay open under TEST2-2.
 
 Run each selection separately from the repository root:
 
@@ -32,3 +33,5 @@ these runs:
 - `syrk_tests.jl`: `c5aa8ba2c13f0d6f60b7a6d98abc61d195e600f25ac1a3ef36ae3d3ce4899363`
 - `gemv_tests.jl`: `c2853b032f28ae1efd8879c297a33b6dd13727f43851c49a33ee56eb9fc0c6df`
 - `ger_tests.jl`: `a9c200a1a360615d62204e717e6dd0d40cdfbb72b9cc48e08ca648f2001e2c83`
+
+- `gemv_view_tests.jl`: `97dc090e7993a3a067c217f3f37d764e82bdbfc6b8c4da80f64b8f4b8fdd90b1`

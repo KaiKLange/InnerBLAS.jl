@@ -1,17 +1,17 @@
 @testitem "gemv!: unit-stride views and reversed matrix columns" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(69)
+    rng = StableRNG(69)
     function check_case(rng, ::Type{T}, m, n, reversed, trans, alg::Alg) where {T,Alg}
         parent_A = fill(T(NaN), m + 2, n + 2)
         columns = reversed ? ((n + 1):-1:2) : (2:1:(n + 1))
         A = view(parent_A, 2:(m + 1), columns)
-        A .= randn(rng, T, m, n)
+        A .= test_randn(rng, T, m, n)
         rows, cols = trans == 'N' ? (m, n) : (n, m)
-        parent_x = randn(rng, T, cols + 2)
+        parent_x = test_randn(rng, T, cols + 2)
         x = view(parent_x, 2:(cols + 1))
-        initial = randn(rng, T, rows)
+        initial = test_randn(rng, T, rows)
         ws = fill(0xff, IB.gemv_workspace_size(T, rows, cols, alg))
         for beta in (0.0, -0.25), workspace in (false, true)
             parent_y = fill(T(NaN), rows + 2)
@@ -52,20 +52,20 @@
 end
 
 @testitem "gemv!: all layouts through three explicit groups" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(163)
+        rng = StableRNG(163)
         W, U = typeof(alg).parameters
         shapes = unique(vcat([(m, 5) for m in 0:(3U * W + 1)],
                              [(5, n) for n in 0:(3U * W + 1)]))
         alpha = T <: Complex ? T(0.5 + 0.25im) : T(0.75)
         for (m, n) in shapes, trans in ('N', 'T', 'C'), beta in (zero(real(T)), real(T)(-0.5))
-            A = randn(rng, T, m, n)
+            A = test_randn(rng, T, m, n)
             rows, cols = trans == 'N' ? (m, n) : (n, m)
-            x = randn(rng, T, cols)
-            initial = iszero(beta) ? nan_filled(T, rows) : randn(rng, T, rows)
+            x = test_randn(rng, T, cols)
+            initial = iszero(beta) ? nan_filled(T, rows) : test_randn(rng, T, rows)
             expected = IB.gemv!(trans, alpha, A, x, beta, copy(initial), alg)
             matrices = matrix_variants(A)
             # Reverse storage and indexing together to retain the same values.
