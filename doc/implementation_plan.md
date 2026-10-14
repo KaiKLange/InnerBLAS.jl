@@ -1056,8 +1056,9 @@ mixed gains and regressions. A [repeated M1 comparison](measurements/gemm_scalar
 adds unchanged NN controls and bounds-checked conjugation, edge and lane-range
 validation. Both complex types have TT median ratios near 1.01, and some
 controls are disturbed. First-call allocation changes are small and establish
-no startup gain. Retain vector indexing; adoption requires stable controls
-and repeatable whole-product benefits. The column-closure tradeoff remains
+no startup gain. The [Xeon repetition](measurements/gemm_scalar_store_skylake-avx512_20261014/README.md)
+gives TT median ratios of 1.003 and 0.999 within the spread of its controls.
+Vector indexing is kept on both targets. The column-closure tradeoff is
 unmeasured.
 
 The portable tile is one vector by six columns: 64-byte vectors for real types
