@@ -1100,8 +1100,12 @@ The four-parameter constructor sets `KB = W`.
   views, scalar cases, bitwise Reference equality and warm allocations.
   Some Float32 timing controls drift 3–7%, limiting precise ratios. Candidate
   compilation allocations are about 1–4% higher; elapsed compilation is
-  noisy and package-image costs are unmeasured. Intended-profile and x86
-  validation and the default NN/NT gap remain open; no candidate is adopted.
+  noisy and package-image costs are unmeasured. On a
+  [Xeon W-2145](measurements/gemm_nn_nt_skylake-avx512_20261014/README.md)
+  the two-row NN products take 0.83–0.98 of the NT time, and neither
+  candidate is faster (1.01–1.05 and 0.99–1.26), so no candidate is adopted.
+  There the default tile's NN cost is larger, 1.10–1.38 from order 17 to 96;
+  column-pointer forms leave it unchanged, and its cause is not isolated.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped

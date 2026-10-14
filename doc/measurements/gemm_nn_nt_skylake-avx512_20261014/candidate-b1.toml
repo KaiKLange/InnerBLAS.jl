@@ -1,0 +1,105 @@
+bounds_mode = "0"
+cpu = "skylake-avx512"
+julia = "1.13.0"
+phase = "time"
+threads = 1
+variant = "baseline"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [2.94, 2.95, 2.31]
+time_utc = "2026-10-14T15:58:16.093"
+
+[load_before]
+average_1_5_15_minutes = [2.9, 2.94, 2.29]
+time_utc = "2026-10-14T15:57:49.136"
+
+[[rows]]
+KU = 1
+first_bytes = 14563920
+first_compile_seconds = 0.72632572
+first_recompile_seconds = 0.0
+first_seconds = 0.726350322
+n = 64
+nn_seconds = [3.5436250000000003e-6, 3.54625e-6, 3.5443750000000003e-6, 3.5451250000000002e-6, 3.543125e-6, 3.5408750000000002e-6]
+nt_seconds = [3.73375e-6, 3.639125e-6, 3.6446250000000003e-6, 3.6396250000000003e-6, 3.639875e-6, 3.6388750000000004e-6]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 2.3469e-5
+n = 96
+nn_seconds = [1.2754e-5, 1.2748e-5, 1.2763000000000001e-5, 1.2767000000000002e-5, 1.2746000000000001e-5, 1.2751e-5]
+nt_seconds = [1.2810000000000001e-5, 1.28205e-5, 1.282475e-5, 1.2810000000000001e-5, 1.2798e-5, 1.28075e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 252231608
+first_compile_seconds = 1.408577495
+first_recompile_seconds = 0.0
+first_seconds = 1.408615943
+n = 64
+nn_seconds = [3.554125e-6, 3.5536250000000002e-6, 3.5528750000000003e-6, 3.556125e-6, 3.5599375000000005e-6, 3.552625e-6]
+nt_seconds = [3.8388571428571435e-6, 3.841428571428571e-6, 3.835857142857143e-6, 3.855142857142858e-6, 3.937142857142857e-6, 3.830428571428572e-6]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 1.7237e-5
+n = 96
+nn_seconds = [1.2667000000000001e-5, 1.2765e-5, 1.2775e-5, 1.27525e-5, 1.3075000000000001e-5, 1.2772e-5]
+nt_seconds = [1.30555e-5, 1.3101e-5, 1.31475e-5, 1.3080500000000001e-5, 1.346025e-5, 1.3132e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 405643664
+first_compile_seconds = 2.334500292
+first_recompile_seconds = 0.0
+first_seconds = 2.334572964
+n = 64
+nn_seconds = [7.984e-6, 8.188333333333334e-6, 7.988333333333334e-6, 7.968e-6, 7.950666666666667e-6, 7.592333333333334e-6]
+nt_seconds = [8.61e-6, 8.618666666666668e-6, 8.611000000000001e-6, 8.580000000000001e-6, 8.813e-6, 8.572333333333334e-6]
+type = "Float64"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 3.6043e-5
+n = 96
+nn_seconds = [2.5515000000000002e-5, 2.561e-5, 2.5678e-5, 2.5551000000000003e-5, 2.5603000000000002e-5, 2.5452000000000003e-5]
+nt_seconds = [2.6774e-5, 2.6779500000000003e-5, 2.6879e-5, 2.6747000000000003e-5, 2.6773500000000004e-5, 2.7522000000000002e-5]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 186252600
+first_compile_seconds = 1.294751322
+first_recompile_seconds = 0.0
+first_seconds = 1.294790477
+n = 64
+nn_seconds = [8.277333333333335e-6, 8.256333333333334e-6, 8.275e-6, 8.236666666666667e-6, 8.231666666666666e-6, 8.234333333333333e-6]
+nt_seconds = [8.7095e-6, 8.669666666666668e-6, 8.676000000000001e-6, 8.665666666666667e-6, 8.643333333333334e-6, 8.638333333333333e-6]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 3.6954e-5
+n = 96
+nn_seconds = [2.4345e-5, 2.3752000000000002e-5, 2.5321e-5, 2.3852e-5, 2.5388e-5, 2.5356000000000003e-5]
+nt_seconds = [2.4914000000000002e-5, 2.4876e-5, 2.6431e-5, 2.4900000000000002e-5, 2.6401e-5, 2.6393000000000003e-5]
+type = "Float64"
+
+[source_sha256]
+"src/arithmetic.jl" = "d70bdc3e4190a520f5b7bd31c7ede25d0abdc64722775882e951a7641641a576"
+"src/level3/gemm/tile.jl" = "f56922be5e6d5462fd62d8bb90455c791dfc0592d0af3f69c510cae25f5a9eb5"
+"src/level3/gemm/unpacked.jl" = "71e7595aacae571b9eff472e0c0013dcfe63af2120d0fdd5f612a2c8dab0e446"

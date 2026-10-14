@@ -1,0 +1,105 @@
+bounds_mode = "0"
+cpu = "skylake-avx512"
+julia = "1.13.0"
+phase = "time"
+threads = 1
+variant = "rowfirst"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [2.67, 2.89, 2.31]
+time_utc = "2026-10-14T15:58:46.565"
+
+[load_before]
+average_1_5_15_minutes = [3.02, 2.97, 2.32]
+time_utc = "2026-10-14T15:58:19.626"
+
+[[rows]]
+KU = 1
+first_bytes = 14688560
+first_compile_seconds = 0.717382418
+first_recompile_seconds = 0.0
+first_seconds = 0.717406808
+n = 64
+nn_seconds = [3.69575e-6, 3.6916250000000004e-6, 3.6965714285714288e-6, 3.69325e-6, 3.6913750000000003e-6, 3.6942500000000002e-6]
+nt_seconds = [3.634125e-6, 3.634125e-6, 3.6244375000000005e-6, 3.633125e-6, 3.6211250000000004e-6, 3.621375e-6]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 2.2459e-5
+n = 96
+nn_seconds = [1.30585e-5, 1.30515e-5, 1.29595e-5, 1.2599e-5, 1.30525e-5, 1.3026e-5]
+nt_seconds = [1.2717500000000001e-5, 1.27025e-5, 1.2708000000000001e-5, 1.2704e-5, 1.2721e-5, 1.2718000000000001e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 256617624
+first_compile_seconds = 1.403147435
+first_recompile_seconds = 0.0
+first_seconds = 1.403177436
+n = 64
+nn_seconds = [3.68725e-6, 3.7782857142857143e-6, 3.6861428571428573e-6, 3.684125e-6, 3.6825000000000003e-6, 3.672e-6]
+nt_seconds = [3.7764285714285715e-6, 3.7791428571428575e-6, 3.7687142857142856e-6, 3.7728571428571432e-6, 3.767714285714286e-6, 3.7717142857142862e-6]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 1.9478e-5
+n = 96
+nn_seconds = [1.27695e-5, 1.2852500000000001e-5, 1.2875000000000001e-5, 1.3193e-5, 1.285e-5, 1.2848000000000001e-5]
+nt_seconds = [1.27525e-5, 1.2774e-5, 1.2768e-5, 1.2766000000000001e-5, 1.2765e-5, 1.2777000000000002e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 418532512
+first_compile_seconds = 2.36979896
+first_recompile_seconds = 0.0
+first_seconds = 2.369872997
+n = 64
+nn_seconds = [8.071333333333334e-6, 8.103666666666667e-6, 8.081666666666667e-6, 8.039333333333335e-6, 8.039666666666667e-6, 8.039666666666667e-6]
+nt_seconds = [1.0385000000000001e-5, 1.0387e-5, 1.0385000000000001e-5, 1.0386500000000001e-5, 1.0383500000000001e-5, 1.0383e-5]
+type = "Float64"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 3.8121e-5
+n = 96
+nn_seconds = [2.6527000000000002e-5, 2.6669e-5, 2.7341e-5, 2.6530000000000002e-5, 2.6523e-5, 2.6527000000000002e-5]
+nt_seconds = [3.2866e-5, 3.28515e-5, 3.2846000000000004e-5, 3.2834000000000004e-5, 3.2838e-5, 3.2836e-5]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 190647280
+first_compile_seconds = 1.319586199
+first_recompile_seconds = 0.0
+first_seconds = 1.319624474
+n = 64
+nn_seconds = [8.447666666666667e-6, 8.414333333333333e-6, 8.414666666666668e-6, 8.413666666666667e-6, 8.415666666666666e-6, 8.476666666666668e-6]
+nt_seconds = [9.212000000000001e-6, 9.148666666666668e-6, 9.152000000000001e-6, 9.146e-6, 9.132000000000002e-6, 9.159e-6]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 3.4218e-5
+n = 96
+nn_seconds = [2.5984e-5, 2.5891e-5, 2.58995e-5, 2.5962000000000003e-5, 2.5987e-5, 2.6078e-5]
+nt_seconds = [2.8084e-5, 2.7982e-5, 2.7966000000000003e-5, 2.7972000000000003e-5, 2.8062000000000003e-5, 2.8063000000000002e-5]
+type = "Float64"
+
+[source_sha256]
+"src/arithmetic.jl" = "d70bdc3e4190a520f5b7bd31c7ede25d0abdc64722775882e951a7641641a576"
+"src/level3/gemm/tile.jl" = "f56922be5e6d5462fd62d8bb90455c791dfc0592d0af3f69c510cae25f5a9eb5"
+"src/level3/gemm/unpacked.jl" = "71e7595aacae571b9eff472e0c0013dcfe63af2120d0fdd5f612a2c8dab0e446"

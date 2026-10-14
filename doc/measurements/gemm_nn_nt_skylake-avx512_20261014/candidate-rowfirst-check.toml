@@ -1,0 +1,26 @@
+bounds_mode = "1"
+cases = 48840
+cpu = "skylake-avx512"
+julia = "1.13.0"
+phase = "validate"
+scope = "NN real two-row tiles, padded B/C, row/column edges, depth tails, alpha/beta, NaN overwrite, output sentinels, warm allocations"
+threads = 1
+variant = "rowfirst"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [2.84, 2.93, 2.27]
+time_utc = "2026-10-14T15:57:20.966"
+
+[load_before]
+average_1_5_15_minutes = [2.99, 2.96, 2.27]
+time_utc = "2026-10-14T15:57:00.448"
+
+[source_sha256]
+"src/arithmetic.jl" = "d70bdc3e4190a520f5b7bd31c7ede25d0abdc64722775882e951a7641641a576"
+"src/level3/gemm/tile.jl" = "f56922be5e6d5462fd62d8bb90455c791dfc0592d0af3f69c510cae25f5a9eb5"
+"src/level3/gemm/unpacked.jl" = "71e7595aacae571b9eff472e0c0013dcfe63af2120d0fdd5f612a2c8dab0e446"
