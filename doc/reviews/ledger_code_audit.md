@@ -194,3 +194,9 @@ achieved rates, not verified hardware peaks.
 
 The final actual ReTestItems run passes all 36 harness/profile items and
 3,125 assertions on the final tree with forced bounds and four Julia threads.
+
+Generated inline GEMM column stores retain arithmetic and store order. The
+[M1 report](../measurements/gemm_column_codegen_apple-m1_20261014/README.md)
+separates source-loaded compiler allocation and retained payloads from package
+image sizes, and records paired timing and bounds-checked consumer validation.
+GEMM-5 remains open for further profile compilation costs.

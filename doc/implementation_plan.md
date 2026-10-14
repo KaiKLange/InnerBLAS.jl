@@ -686,8 +686,8 @@ ambiguous. Section sizes can include zero-fill memory and omit file metadata;
 they are not file-byte totals or a direct census of inferred Julia IR.
 Keep type specialization where it
 improves the hot loop, and use run-time flags where specialization only duplicates
-code. The transposed GEMM output store emits fixed block indices in generated
-code to limit inference through nested tuple closures. It keeps the same
+code. The transposed GEMM output store and real-scalar column stores emit fixed
+indices in generated code to limit inference through nested tuple closures. It keeps the same
 arithmetic, row masks and scalar edge stores. First-call probes must separate
 compilation of a profile-selecting caller from compilation of the chosen kernel;
 use a top-level call or an explicit inference boundary. Fresh-process tests check reuse of default calls for all four types,
@@ -1327,8 +1327,12 @@ compiler data but retain unit-diagonal timing regressions, so the current
 selection remains. Reducing that data cost without slowing kernels remains an
 optimization target. [M1 GEMM call-boundary probes](measurements/gemm_boundaries_apple-m1_20261014/README.md)
 reduce retained compressed payloads but slow selected paired products, so GEMM
-also retains its inline boundaries. Narrower reductions in specialization or
-helper representation remain candidates; their benefit is not established.
+also retains its inline boundaries. [Generated inline column stores](measurements/gemm_column_codegen_apple-m1_20261014/README.md)
+reduce first-call allocated bytes by 11.2%, retained compressed payloads by 8.1%
+and native package-image bytes by 2.2% in the M1 workload. Paired runtime medians
+by type are within 0.2% of baseline; individual ratios span 0.979–1.021 on the
+unpinned host. Further profile first-call and image costs remain optimization
+targets; these measurements do not establish cross-target timing equivalence.
 
 ## 4. Proposed extensions and priorities
 
