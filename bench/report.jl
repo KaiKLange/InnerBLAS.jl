@@ -78,7 +78,7 @@ function group_records(records)
                     "comparison $key: the records differ in $field: $(join(values, ", "))")
         end
         settings = unique(Dict(k => v for (k, v) in get(r, "settings", Dict())
-                               if k != "threads") for r in rs)
+                               if k ∉ ("threads", "interactive_threads")) for r in rs)
         length(settings) == 1 || error("comparison $key: compiler settings differ")
         seen = Set{Tuple{String,Int,Int}}()
         for r in rs
@@ -181,14 +181,16 @@ end
     time_ratios(cases, other) -> (; ratios, excluded)
 
 The ratios of the InnerBLAS time to the time of backend `other` in the first
-pass, by the class of the other backend's case, over the cases of one table.
-A pair enters only if both results passed a certified accuracy check without
-allocating and both times are finite and positive; `excluded` counts the
-other pairs by reason: `"failed"` for a failed check or an allocating call on
+pass, by the holding level of the other backend's case, with latency cases
+separate, over the cases of one table. A pair enters only if neither record is
+disturbed, both results passed a certified accuracy check without allocating,
+both use the same timing protocol and both times are finite and positive;
+`excluded` counts the other pairs by reason: `"disturbed"` for a result from a
+record marked disturbed, `"failed"` for a failed check or an allocating call on
 either side, `"uncertified"` for a check without a justified, defined bound
-(`inconclusive` or `diagnostic`), which passes but cannot fail, and
-`"unresolved"` for a time below the timer resolution or undefined, and
-`"protocol"` for different timing policies or working sets.
+(`inconclusive` or `diagnostic`), which passes but cannot fail, `"protocol"`
+for different timing policies or working sets, and `"unresolved"` for a time
+below the timer resolution or undefined.
 """
 function time_ratios(cases, other::AbstractString)
     ratios = Dict{String,Vector{Float64}}()
@@ -231,9 +233,11 @@ protocol_key(row) = (get(row, "protocol_version", 0), get(row, "policy", ""),
 
 geomean(v) = exp(sum(log, v) / length(v))
 
-const EXCLUSION_REASONS = Dict("failed" => "a failed check or an allocating call",
+const EXCLUSION_REASONS = Dict("disturbed" => "a disturbed record",
+                               "failed" => "a failed check or an allocating call",
                                "uncertified" => "an accuracy check without a defined, " *
                                                 "justified bound",
+                               "protocol" => "different timing protocols",
                                "unresolved" => "a time below the timer resolution")
 
 # A result whose accuracy check passed and whose timed call allocated nothing.

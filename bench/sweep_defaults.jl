@@ -28,8 +28,8 @@
 # with the arrays at offsets 0 and 1 element from a 64-byte boundary. copy! and
 # fill! take `Streaming{W,U}` with the default threshold, so that the sweep
 # changes their loop and not their stores. The process should run on one
-# core of a quiet machine, as for bench/run.jl (plan, section 1.2), for
-# example under `taskset -c 2` on Linux.
+# pinned core, for example under `taskset -c 2` on Linux, under the
+# conditions of plan section 1.2.
 
 include("harness.jl")
 using Chairmarks
@@ -92,7 +92,7 @@ end
 # a 64-byte boundary: Julia allocates arrays of 4096 bytes and more at such
 # boundaries, and the parent is at least that long.
 function placed_vector(rng, ::Type{T}, n::Int, offset::Int) where {T}
-    parent = randn(rng, T, max(n + offset, cld(4096, sizeof(T))))
+    parent = stable_randn(rng, T, max(n + offset, cld(4096, sizeof(T))))
     UInt(pointer(parent)) % 64 == 0 ||
         error("the parent array is not at a 64-byte boundary")
     return view(parent, (offset + 1):(offset + n))
@@ -109,7 +109,7 @@ function sweep_sizes(kernel::String, ::Type{T}, quick::Bool) where {T}
 end
 
 function run_sweep(opts)
-    measurement_source_state()
+    source_at_start = measurement_source_state()
     check_measurement_settings()
     kernels = opts["kernels"]
     eltypes = [SWEEP_ELTYPES[e] for e in opts["eltypes"]]
@@ -173,9 +173,10 @@ function run_sweep(opts)
                            backend_config="Vectorized{W,U} candidates", callers=1,
                            t_min=before["t_min"], input_seed=0,
                            order_seed=opts["order-seed"], calibration_before=before,
-                           calibration_after=after,
+                           calibration_after=after, source_state=source_at_start,
                            extra=Dict{String,Any}("calibration_drift" => drift,
                                                   "disturbed" => drift > 0.05,
+                                                  "input_scheme" => "real-components-v1",
                                                   "quick" => quick,
                                                   "seconds_budget" => opts["seconds"],
                                                   "image_target" => image_target()))

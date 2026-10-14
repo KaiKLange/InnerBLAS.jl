@@ -5,6 +5,8 @@
 # caller and with several, the load latency per level, and the time of an empty call, which
 # sets the latency threshold `t_min`. The result
 # is a dictionary that a record stores and `Machine` (bench/model.jl) reads.
+# Rates use decimal units: GB/s is 1e9 bytes and GF/s 1e9 flops per second;
+# sizes are bytes, written in KiB and MiB in prose.
 
 using InnerBLAS
 using LinearAlgebra
@@ -178,6 +180,8 @@ end
 
 Sum a buffer held in L1 with eight independent vector accumulators, `reps`
 times. The measured rate includes floating-point addition and loop overhead.
+This is the floating-point comparison for the integer load calibration;
+`calibrate` does not use it.
 """
 function load_sum(::Type{Vec{W,T}}, x::Vector{T}, reps::Int) where {W,T}
     z = zero(Vec{W,T})

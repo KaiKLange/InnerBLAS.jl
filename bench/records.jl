@@ -12,8 +12,9 @@ const GENERATED_DIRS = ("doc/measurements",)
     check_measurement_settings()
 
 Raise an error if the process runs with settings under which timings are not
-valid: bounds checking forced on, which disables `@inbounds` (as in CI,
-and under `--check-bounds=yes`), or
+valid: coverage or allocation instrumentation, disabled inlining or
+compilation, optimization below `-O2`, bounds checking forced on, which
+disables `@inbounds` (as in CI and under `--check-bounds=yes`), or
 flush-to-zero or a rounding mode other than round-to-nearest on the calling
 thread or on any thread of the default pool.
 """
@@ -85,7 +86,9 @@ file_hash(path::AbstractString) = isfile(path) ? bytes2hex(open(sha256, path)) :
 """
     julia_settings() -> Dict
 
-The Julia command-line options that change code generation or threading.
+The Julia command-line options that change code generation or threading, and
+whether a startup file ran, which can load packages that change the methods
+the measurement calls.
 """
 function julia_settings()
     opts = Base.JLOptions()
@@ -93,6 +96,8 @@ function julia_settings()
     cpu_target = opts.cpu_target == C_NULL ? "native" : unsafe_string(opts.cpu_target)
     return Dict("check_bounds" => check_bounds, "opt_level" => Int(opts.opt_level),
                 "cpu_target" => cpu_target, "threads" => Threads.nthreads(),
+                "interactive_threads" => Threads.nthreads(:interactive),
+                "startup_file" => opts.startupfile != 2,
                 "julia_cpu_target" => get(ENV, "JULIA_CPU_TARGET", ""),
                 "coverage" => Int(opts.code_coverage), "allocation_tracking" => Int(opts.malloc_log),
                 "inlining" => Int(opts.can_inline), "compile" => Int(opts.compile_enabled))

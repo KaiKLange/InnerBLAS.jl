@@ -488,7 +488,8 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         flops = (iszero(c.beta) ? (cx ? scaling(c.alpha) : 1) :
                  cx ? scaling(c.alpha) + scaling(c.beta) + 2 : 3) * n
         return (; flops, bytes, modeled_bytes=bytes * waste,
-                footprint=2span(n), kind=iszero(c.beta) ? "copy" : "update", terms=3n)
+                footprint=2span(n), kind=iszero(c.beta) ? "copy" : "update",
+                terms=(iszero(c.beta) ? 1 : 3) * n)
     elseif k isa ScalKernel
         bytes = 2n * s
         flops = cx ? (c.alpha isa Complex ? 6 : 2) * n : n

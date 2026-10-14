@@ -191,8 +191,9 @@ each
 from `intel_pstate/no_turbo` or `cpufreq/boost`; `uncore_khz`, the lower and
 upper limit of the clock of the L3 cache and the on-chip network of each die
 from `intel_uncore_frequency`, such as `"2400000-2400000"`; and
-`transparent_hugepage`, the selected mode. A quiet measurement on x86 fixes
-all three (implementation plan, section 1.2).
+`transparent_hugepage`, the selected mode. Plan section 1.2 lists the
+conditions for a performance claim; these settings record the state of the
+machine under which a measurement ran.
 """
 function machine_settings()
     function setting(path)

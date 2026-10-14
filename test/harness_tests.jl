@@ -33,7 +33,7 @@ function bl_dot(b::FailingBackend, conjugate::Bool, x, y)
     return InnerBLAS.dotc(x, y)
 end
 
-# A calibration dictionary with round numbers: one cache level of 1 MB shared
+# A calibration dictionary with round numbers: one cache level of 1 MiB shared
 # by two callers, and memory.
 function synthetic_calibration()
     fma = Dict{String,Any}("peak_gflops_per_caller" => Dict("1" => 10.0, "2" => 10.0))
@@ -44,8 +44,8 @@ function synthetic_calibration()
         "levels" => [Dict{String,Any}("name" => "L2", "bytes" => 2^20, "shared_by" => 2)],
         "level_bandwidth" => Dict("1" => Dict("L2" => bw(100.0), "memory" => bw(10.0)),
                                   "2" => Dict("L2" => bw(50.0), "memory" => bw(5.0))),
-        # A sweep of the sum for one caller only: 100 GB/s up to 512 KB, then
-        # 10 GB/s from 8 MB.
+        # A sweep of the sum for one caller only: 100 GB/s up to 512 KiB, then
+        # 10 GB/s from 8 MiB.
         "bandwidth" => Dict("1" => Dict("sum" => [[4096, 100.0], [2^19, 100.0],
                                                   [2^23, 10.0]])),
         "t_min" => 50e-9)
@@ -102,7 +102,7 @@ end
     @test Harness.holding_level(m, 2^20, 1) == "L2"
     @test Harness.holding_level(m, 2^20, 2) == "memory"
     @test Harness.holding_level(m, 2^19, 4) == "L2"
-    # A read of 1 MB from L2 at 100 GB/s with 2 Mflop at 10 GF/s: 10.5 µs vs 200 µs.
+    # A read of 1 MiB from L2 at 100 GB/s with 2 Mflop at 10 GF/s: 10.5 µs vs 200 µs.
     r = Harness.roofline(m; flops=2e6, bytes=2^20, footprint=2^20, realtype="Float64",
                          kind="sum", callers=1)
     @test r.level == "L2" && r.t_roof ≈ 2e6 / 1e10
@@ -113,7 +113,7 @@ end
     @test Harness.performance_class(r.t_roof, r.intensity, r.ridge, m.t_min) == "bandwidth"
     @test Harness.performance_class(1e-8, 1.0, 0.5, m.t_min) == "latency"
     # The sweep gives the bandwidth at the working-set size, interpolated in
-    # the logarithm of the size: 2 MB lies halfway between 512 KB and 8 MB.
+    # the logarithm of the size: 2 MiB lies halfway between 512 KiB and 8 MiB.
     @test Harness.bandwidth_at(m, 1, "sum", 2^18) == 1e11
     @test Harness.bandwidth_at(m, 1, "sum", 2^21) ≈ 55e9
     @test Harness.bandwidth_at(m, 1, "sum", 2^30) == 1e10
@@ -206,6 +206,9 @@ end
     @test flops(Harness.AxpbyKernel(), ComplexF64; alpha=2.0im, beta=0.5im) == 140
     ab = Harness.Case(Harness.AxpbyKernel(), Float64, 0, 4; alpha=0.5, beta=0.0)
     @test !Harness.reads_output(ab) && Harness.counts(ab).bytes == 2 * 4 * 8
+    # With β = 0 the operation is y = αx: one product and one term per element.
+    @test Harness.counts(ab).flops == 4 && Harness.counts(ab).terms == 4
+    @test flops(Harness.AxpbyKernel(), ComplexF64; alpha=2.0im, beta=0.0) == 60
     g = Harness.Case(Harness.GemvKernel('T'), Float64, 3, 7; alpha=0.7, beta=0.0)
     ops = Harness.make_operands(g, rng)
     @test size(ops.A) == (7, 3) && length(ops.x) == 7 && length(ops.y) == 3
@@ -540,6 +543,19 @@ end
     @test Report.excluded_note(Dict("failed" => 2, "unresolved" => 1)) ==
           " Excluded pairs: 2 with a failed check or an allocating call, 1 with a time " *
           "below the timer resolution."
+    # A disturbed record or a different timing protocol excludes the pair,
+    # and the note names every reason that `time_ratios` can return.
+    disturbed = rec(; backend="openblas", seconds=[1e-6])
+    disturbed["disturbed"] = true
+    r = Report.ratios([rec(; seconds=[2e-6]), disturbed])
+    @test isempty(r.ratios) && r.excluded == Dict("disturbed" => 1)
+    @test Report.excluded_note(r.excluded) == " Excluded pairs: 1 with a disturbed record."
+    other_policy = rec(; backend="openblas", seconds=[1e-6])
+    other_policy["rows"][1]["policy"] = "rounds"
+    r = Report.ratios([rec(; seconds=[2e-6]), other_policy])
+    @test isempty(r.ratios) && r.excluded == Dict("protocol" => 1)
+    @test Report.excluded_note(r.excluded) ==
+          " Excluded pairs: 1 with different timing protocols."
     # A run outside a comparison forms its own group.
     solo = [rec(; run_id="x"), rec(; run_id="y", backend="openblas")]
     @test first.(Report.group_records(solo)) == ["x", "y"]
@@ -610,7 +626,7 @@ end
     end
     @test i == 1 && allunique(visited) && all(v -> (v - 1) % 16 == 0, visited)
     @test Harness.chase(next, 16) == 1
-    # Per-level summaries of a synthetic sweep: L1 of 1 KB, L2 of 8 KB.
+    # Per-level summaries of a synthetic sweep: L1 of 1 KiB, L2 of 8 KiB.
     levels = [Dict{String,Any}("name" => "L1", "bytes" => 1024, "shared_by" => 1),
               Dict{String,Any}("name" => "L2", "bytes" => 8192, "shared_by" => 2)]
     points = [[256.0, 1.0], [512.0, 1.2], [2048.0, 5.0], [4096.0, 6.0], [65536.0, 90.0]]
@@ -785,6 +801,8 @@ end
 @testitem "harness: loaded code identity" setup = [Harness] begin
     @test Harness.image_target() isa String
     @test haskey(Harness.julia_settings(), "julia_cpu_target")
+    @test Harness.julia_settings()["startup_file"] isa Bool
+    @test Harness.julia_settings()["interactive_threads"] == Threads.nthreads(:interactive)
     config = Harness.backend_config(Harness.OpenBLASBackend())
     @test occursin("core=", config)
     @test occursin("config=", config)

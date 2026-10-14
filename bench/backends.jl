@@ -120,7 +120,7 @@ end
 Set the backend to one thread and confirm that the setting took effect. For a
 library: MKL.jl is loaded for MKL, `BLAS.get_config()` names the library,
 `BLAS.get_num_threads()` is 1, and a 1024 × 1024 Float64 product runs at most
-1.5 times the calibrated single-caller peak `peak_flops` (plan, section 2.2).
+1.5 times the calibrated single-caller peak `peak_flops`.
 Exceeding that limit can indicate extra threads or an underestimated
 calibration. This rate check is a diagnostic; a low rate alone does not prove
 that the library uses one thread.

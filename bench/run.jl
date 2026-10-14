@@ -166,6 +166,9 @@ function main(args)
     callers <= Threads.nthreads() ||
         error("$callers callers need at least $callers Julia threads; " *
               "start Julia with -t $callers")
+    image_threads() == 1 ||
+        @warn "The package image has $(image_threads()) partitions (0: unknown); " *
+              "comparisons use images built with JULIA_IMAGE_THREADS=1 (plan, section 1.5)"
     file = joinpath(@__DIR__, "suites", "$suite.jl")
     isfile(file) || error("unknown suite $suite; see bench/suites/")
     include(file)

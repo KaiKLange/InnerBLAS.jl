@@ -196,11 +196,15 @@ end
 function main(args)
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
+    # The children load the tree as it is now; a later edit marks the record
+    # disturbed rather than attributing their code to the edited tree.
+    source_at_start = git_state()
     repeats = opts["repeats"]
     image_threads = opts["image-threads"]
     calls = budget_calls(opts)
     eltypes = opts["eltypes"]
     observed_image_threads = 0
+    observed_image_target = "unknown"
     rows = Dict{String,Any}[]
     mktempdir() do depot
         precompile = parse(Float64, run_fresh(
@@ -210,9 +214,10 @@ function main(args)
         push!(rows, Dict{String,Any}("quantity" => "precompile", "seconds" => precompile))
         println("precompile: $(round(precompile; digits=2)) s")
         # Read the loaded image in a child; the parent never loads InnerBLAS.
-        observed_image_threads = parse(Int, run_fresh(
+        threads_line, observed_image_target = split(run_fresh(
             "using InnerBLAS; include($(repr(joinpath(@__DIR__, "common.jl")))); " *
-            "print(image_threads())", depot))
+            "print(image_threads(), '\\n', image_target())", depot), '\n'; limit=2)
+        observed_image_threads = parse(Int, threads_line)
         observed_image_threads == image_threads ||
             @warn "Image partition count is unknown or differs from the request" requested=image_threads observed=observed_image_threads
         for (ext, bytes) in image_bytes(depot)
@@ -251,11 +256,26 @@ function main(args)
         push!(rows, merge(Dict{String,Any}("quantity" => "specializations"), counts))
         println("method specializations retained after the calls: ", counts["count"])
     end
+    source = Dict{String,Any}()
+    try
+        source_at_end = git_state()
+        source["source_changed"] = source_at_end != source_at_start
+        source["source_end_commit"] = source_at_end.commit
+        source["source_end_diff_hash"] = source_at_end.diff_hash
+        source["disturbed"] = source["source_changed"]
+    catch err
+        err isa InterruptException && rethrow()
+        source["source_check_error"] = join(split(sprint(showerror, err)), " ")
+        source["disturbed"] = true
+    end
     header = record_header(; suite="budget", backend="innerblas",
                            backend_version=string(pkgversion_innerblas()),
                            backend_config="",
                            callers=1, t_min=0.0, input_seed=0, order_seed=0,
-                           extra=Dict{String,Any}("power_mode" => power_mode(),
+                           source_state=source_at_start,
+                           extra=Dict{String,Any}(source...,
+                                                  "image_target" => String(observed_image_target),
+                                                  "power_mode" => power_mode(),
                                                   "machine_settings" => machine_settings(),
                                                   "repeats" => repeats,
                                                   "image_threads_requested" => image_threads,
