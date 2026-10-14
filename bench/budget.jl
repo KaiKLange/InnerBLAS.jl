@@ -130,6 +130,69 @@ function image_bytes(depot::AbstractString)
     return sizes
 end
 
+# Section sizes reported by the native object tool. They can include zero-fill
+# memory and omit file metadata; they are not a decomposition of file bytes or
+# a measurement of retained Julia IR.
+function parse_image_sections(output::AbstractString, format::Symbol)
+    format in (:mach_o, :sysv) || throw(ArgumentError("unknown image section format"))
+    sections = Dict{String,Any}[]
+    segment = ""
+    for line in split(output, '\n')
+        if format === :mach_o
+            m = match(r"^Segment (\S+):", line)
+            if m !== nothing
+                segment = m[1]
+                continue
+            end
+            m = match(r"^\s+Section (\S+):\s+(\d+)", line)
+            (m === nothing || isempty(segment)) && continue
+            name = segment * "/" * m[1]
+        else
+            m = match(r"^\s*(\S+)\s+(\d+)\s+(\d+)\s*$", line)
+            m === nothing && continue
+            name = String(m[1])
+        end
+        bytes = tryparse(Int, m[2])
+        bytes === nothing && return Dict{String,Any}[]
+        push!(sections, Dict("section" => name, "bytes" => bytes))
+    end
+    # Repeated names may represent multiple architectures in one tool output.
+    length(unique(s["section"] for s in sections)) == length(sections) || empty!(sections)
+    return sections
+end
+
+function image_sections(depot::AbstractString; find_tool=Sys.which,
+                        read_output=cmd -> read(pipeline(cmd; stderr=devnull), String),
+                        format::Symbol=Sys.isapple() ? :mach_o : :sysv)
+    dir = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", "InnerBLAS")
+    tool = find_tool("size")
+    records = Dict{String,Any}[]
+    for file in sort(readdir(dir; join=true))
+        isfile(file) && splitext(file)[2] in (".so", ".dylib", ".dll") || continue
+        record = Dict{String,Any}("native_file" => basename(file), "status" => "unknown",
+            "format" => string(format), "scope" => "object_tool_section_sizes_v1")
+        if tool === nothing
+            record["reason"] = "size tool unavailable"
+        else
+            try
+                output = read_output(`$tool $(format === :mach_o ? "-m" : "-A") $file`)
+                sections = parse_image_sections(output, format)
+                if isempty(sections)
+                    record["reason"] = "unrecognized or ambiguous section output"
+                else
+                    record["status"] = "observed"
+                    record["sections"] = sections
+                end
+            catch err
+                err isa InterruptException && rethrow()
+                record["reason"] = "size tool failed"
+            end
+        end
+        push!(records, record)
+    end
+    return records
+end
+
 function main(args)
     check_measurement_settings()
     opts = parse_args(args, String[], DEFAULTS)
@@ -156,6 +219,9 @@ function main(args)
             push!(rows, Dict{String,Any}("quantity" => "image", "file_type" => ext,
                                          "bytes" => bytes))
             println("image $ext: $bytes bytes")
+        end
+        for composition in image_sections(depot)
+            push!(rows, merge(Dict{String,Any}("quantity" => "image_sections"), composition))
         end
         loads = [parse(Float64, run_fresh(
                      "using LinearAlgebra; t = @elapsed (@eval using InnerBLAS); print(t)",

@@ -72,3 +72,29 @@ end
     @test counts["count"] == counts["defined_in_package"] + counts["external_with_package_signature"]
     @test 0 <= counts["with_code_instance"] <= counts["count"]
 end
+
+@testitem "harness: package image section metadata" setup = [BudgetHarness] begin
+    const B = BudgetHarness
+    macho = "Segment __TEXT: 128\n\tSection __text: 96\nSegment __DATA: 64\n\tSection __bss: 32 (zerofill)\n"
+    sysv = "section size addr\n.text 96 4096\n.bss 32 8192\nTotal 128\n"
+    @test B.parse_image_sections(macho, :mach_o) ==
+          [Dict("section"=>"__TEXT/__text", "bytes"=>96), Dict("section"=>"__DATA/__bss", "bytes"=>32)]
+    @test B.parse_image_sections(sysv, :sysv) ==
+          [Dict("section"=>".text", "bytes"=>96), Dict("section"=>".bss", "bytes"=>32)]
+    @test isempty(B.parse_image_sections(macho * macho, :mach_o))
+    @test isempty(B.parse_image_sections("unrecognized", :sysv))
+    @test_throws ArgumentError B.parse_image_sections(sysv, :other)
+    mktempdir() do depot
+        dir = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", "InnerBLAS")
+        mkpath(joinpath(dir, "ignored.dSYM"))
+        write(joinpath(dir, "image.dylib"), "fixture")
+        write(joinpath(dir, "image.ji"), "fixture")
+        observed = only(B.image_sections(depot; find_tool=_ -> "size", read_output=_ -> macho, format=:mach_o))
+        @test observed["status"] == "observed"
+        @test length(observed["sections"]) == 2
+        unknown = only(B.image_sections(depot; find_tool=_ -> nothing))
+        @test unknown["status"] == "unknown" && !haskey(unknown, "sections")
+        failed = only(B.image_sections(depot; find_tool=_ -> "size", read_output=_ -> error("failure")))
+        @test failed["status"] == "unknown" && failed["reason"] == "size tool failed"
+    end
+end

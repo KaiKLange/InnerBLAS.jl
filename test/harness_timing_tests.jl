@@ -51,6 +51,14 @@ end
         @test row["policy"] == "rounds" && row["samples"] == 6
         @test row["check_passed"] && !row["allocated"] && row["checked_results"] >= 3
     end
+    for callers in unique((1, min(2, Threads.nthreads())))
+        c = H.Case(H.ComposedKernel(8), Float64, 64, 4)
+        row = H.run_case(H.InnerBLASBackend(), c, 1, machine, opts, callers, 64)
+        @test row["policy"] == "composed-rounds" && row["samples"] == 3
+        @test row["check_passed"] && !row["allocated"]
+        @test occursin("one-caller", row["allocation_scope"])
+        callers > 1 && @test row["speedup"] > 0
+    end
     err = CompositeException([ErrorException("first failure"), ErrorException("second failure")])
     row = H.error_row(first(cases), 7, err)
     @test row["input_index"] == 7 && row["check_flag"] == "error"

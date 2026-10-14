@@ -25,6 +25,9 @@ end
 struct FailingBackend <: Backend
     thread::Int
 end
+bl_gemv!(::FailingBackend, args...) = bl_gemv!(InnerBLASBackend(), args...)
+bl_axpy!(::FailingBackend, args...) = bl_axpy!(InnerBLASBackend(), args...)
+bl_nrm2(::FailingBackend, args...) = bl_nrm2(InnerBLASBackend(), args...)
 function bl_dot(b::FailingBackend, conjugate::Bool, x, y)
     Threads.threadid() == b.thread && error("worker failed")
     return InnerBLAS.dotc(x, y)
@@ -624,6 +627,23 @@ end
     @test sc["peak_gflops"] > 0 && sc["chains_needed"] in (1, 2)
     ld = Harness.load_calibration(Float64, 2, sc["peak_gflops"])
     @test ld["vector_loads_per_second"] > 0 && ld["loads_per_fma"] > 0
+    @test ld["method"] == "integer_sum_chain_sweep"
+    @test ld["rate_scope"] == "achieved_source_vector_loads"
+    @test ld["peak_verified"] === false
+    @test ld["buffer_bytes"] == 8192 && ld["chains"] in (4, 8, 16)
+    @test ld["vector_loads_per_second"] == maximum(r["vector_loads_per_second"] for r in ld["sweep"])
+    for T in (Float32, Float64), W in (1, 2, 4, 8, 16), K in (4, 8, 16)
+        U = T === Float32 ? UInt32 : UInt64
+        x = T.(1:1024) ./ T(1024)
+        expected = foldl(+, reinterpret(U, x); init=zero(U)) * U(3)
+        @test Harness.integer_load_sum(Vec{W,T}, x, 3, Val(K)) === expected
+    end
+    for counts in ((), (0,), (-1,), (3,), (4096,))
+        @test_throws ArgumentError Harness.load_calibration(Float64, 2, 1; chains=counts)
+    end
+    @test_throws ArgumentError Harness.load_calibration(Float64, 3, 1)
+    @test_throws ArgumentError Harness.load_calibration(Float64, 2, NaN)
+    @test_throws ArgumentError Harness.load_calibration(Int64, 2, 1)
     lat = Harness.latency_sweep([4096, 8192], 64; min_seconds=1e-4)
     @test length(lat) == 2 && all(p -> p[2] > 0, lat)
     # Without `quick` the sweep for a last level of 11 MiB ends at its bound,
@@ -908,4 +928,94 @@ end
         @test H.TOML.parse(sprint(io -> H.TOML.print(io, settings))) == settings
     end
     @test haskey(H.machine_settings(), "energy_performance_preference")
+end
+
+@testitem "harness: load snapshots and machine identity" setup = [Harness] begin
+    const H = Harness
+    snapshot = H.load_snapshot(; supported=true, read_load=() -> [0, 1, 2])
+    @test snapshot["average_1_5_15_minutes"] == [0.0, 1.0, 2.0]
+    @test H.DateTime(snapshot["time_utc"]) isa H.DateTime
+    for read_load in (() -> error("unavailable"), () -> [NaN, 0, 0],
+                      () -> [Inf, 0, 0], () -> [-1, 0, 0], () -> [0, 0])
+        @test H.load_snapshot(; supported=true, read_load)["average_1_5_15_minutes"] == "unknown"
+    end
+    @test H.load_snapshot(; supported=false, read_load=() -> error("must not read"))[
+        "average_1_5_15_minutes"] == "unknown"
+    @test_throws InterruptException H.observed_setting(() -> throw(InterruptException()))
+    mktempdir() do root
+        @test H.linux_physical_cores(root) == "unknown"
+        write(joinpath(root, "online"), "0-3")
+        for (cpu, package, core) in ((0, 0, 0), (1, 0, 0), (2, 1, 0), (3, 1, 0))
+            dir = joinpath(root, "cpu$cpu", "topology")
+            mkpath(dir)
+            write(joinpath(dir, "physical_package_id"), string(package))
+            write(joinpath(dir, "core_id"), string(core))
+        end
+        @test H.linux_physical_cores(root) == 2
+        write(joinpath(root, "cpu0", "topology", "core_id"), "-1")
+        @test H.linux_physical_cores(root) == "unknown"
+        rm(joinpath(root, "cpu0", "topology", "core_id"))
+        @test H.linux_physical_cores(root) == "unknown"
+    end
+    identity = H.machine_identity()
+    @test Set(keys(identity)) == Set(["cpu_models", "logical_cpus", "physical_cores",
+                                     "smt_control", "os_release"])
+    @test identity["logical_cpus"] == "unknown" || identity["logical_cpus"] > 0
+    header = H.record_header(; suite="test", backend="innerblas", backend_version="test",
+                             backend_config="", callers=1, t_min=0.0, input_seed=0, order_seed=0)
+    @test haskey(header, "machine_identity")
+    @test Set(keys(header["machine_identity"])) == Set(keys(identity))
+    record = Dict("machine_identity" => identity, "load_before" => snapshot,
+                  "load_after" => H.load_snapshot())
+    @test H.TOML.parse(sprint(io -> H.TOML.print(io, record))) == record
+end
+
+@testitem "harness: shared reference types and scalar factors" setup = [Harness, TestUtils] begin
+    for T in (Float16, Float32, Float64, ComplexF32, ComplexF64)
+        @test Harness.reference_type(T) === reference_type(T)
+        for alpha in (0.5, 0.5 + 0.0im, 0.5 + 0.25im), beta in (0.0, 1.0 + 0.0im, 0.25im)
+            @test Harness.complex_factor(T, alpha, beta) == complex_factor(T, alpha, beta)
+        end
+    end
+    @test Harness.complex_factor(ComplexF64, 0.5 + 0.0im, 0.0im) == sqrt(big(2.0))
+    @test residual_ratio([0.0, 1.0], [0.0, 2.0]) == 0.5
+    @test residual_ratio([1.0], [0.0]) == Inf
+    @test residual_ratio(Float64[], Float64[]) == 0.0
+    # An empty reduction still applies beta once in the blocked reference.
+    C = fill(2.0, 2, 3)
+    @test blocked_reference('N', 'N', 1.0, zeros(2, 0), zeros(0, 3), -0.5, C, 4) == fill(-1.0, 2, 3)
+end
+
+@testitem "harness: persistent composed rounds" setup = [Harness] begin
+    using StableRNGs
+    H = Harness
+    b = H.InnerBLASBackend()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (8, 64),
+        callers in unique((1, min(2, Threads.nthreads()), min(4, Threads.nthreads())))
+        c = H.Case(H.ComposedKernel(8), T, n, 3)
+        ops = H.make_operands(c, StableRNG(97); callers)
+        one = H.make_operands(c, StableRNG(97); callers=1)
+        expected = H.call!(b, c, one)
+        r = H.time_composed_rounds(b, c, ops; rounds=3)
+        @test isequal(r.result, expected) && isequal(ops.y, one.y)
+        @test isequal(ops.V, one.V) && isequal(ops.x, one.x)
+        @test r.samples == 3 && 0 <= r.seconds_min <= r.seconds_median
+        @test_throws ArgumentError H.time_composed_rounds(b, c, ops; rounds=0)
+    end
+    if Threads.nthreads() >= 2
+        c = H.Case(H.ComposedKernel(8), Float64, 64, 3)
+        ops = H.make_operands(c, StableRNG(98); callers=2)
+        ids = zeros(Int, 2)
+        Threads.@threads :static for w in 1:2
+            ids[w] = Threads.threadid()
+        end
+        err = try
+            H.time_composed_rounds(H.FailingBackend(ids[2]), c, ops; rounds=2)
+            nothing
+        catch error
+            error
+        end
+        @test err isa ErrorException && occursin("worker failed", sprint(showerror, err))
+        @test H.time_composed_rounds(b, c, ops; rounds=2).samples == 2
+    end
 end

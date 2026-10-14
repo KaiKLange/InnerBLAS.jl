@@ -177,7 +177,7 @@ end
     load_sum(Vec{W,T}, x, reps) -> Float64
 
 Sum a buffer held in L1 with eight independent vector accumulators, `reps`
-times: a loop whose rate is set by the vector loads it issues.
+times. The measured rate includes floating-point addition and loop overhead.
 """
 function load_sum(::Type{Vec{W,T}}, x::Vector{T}, reps::Int) where {W,T}
     z = zero(Vec{W,T})
@@ -201,27 +201,74 @@ function load_sum(::Type{Vec{W,T}}, x::Vector{T}, reps::Int) where {W,T}
     return Float64(sum(((s1 + s2) + (s3 + s4)) + ((s5 + s6) + (s7 + s8))))
 end
 
-"""
-    load_calibration(T, W, fma_peak_gflops) -> Dict
+# Unsigned accumulation preserves every loaded bit without floating-point latency.
+# The calibration caller supplies complete groups; there is no partial tail.
+@generated function integer_load_sum(::Type{Vec{W,T}}, x::Vector{T}, reps::Int,
+                                    ::Val{K}) where {W,T,K}
+    U = T === Float32 ? UInt32 : UInt64
+    V = Vec{W,U}
+    sums = [Symbol(:s, j) for j in 1:K]
+    init = [:($(sums[j]) = zero($V)) for j in 1:K]
+    body = [:($(sums[j]) += vload($V, p + $((j - 1) * W * sizeof(T))))
+            for j in 1:K]
+    result = reduce((a, b) -> :($a + $b), sums)
+    return quote
+        $(init...)
+        GC.@preserve x for _ in 1:reps
+            i = 1
+            while i + $K * $W - 1 <= length(x)
+                p = Ptr{$U}(pointer(x, i))
+                $(body...)
+                i += $K * $W
+            end
+        end
+        return sum($result)
+    end
+end
 
-The rate of vector loads of `Vec{W,T}` from a buffer of 8 KiB, held in L1 on
-every target, and its ratio to the rate of vector FMAs at the FMA peak. The
-ratio is `N_ld / P` of the machine model, independent of the clock: a kernel
-that needs `l` loads per FMA reaches at most `min(1, ratio / l)` of the FMA
-peak (plan, section 1.2). The loop adds each loaded vector to an accumulator,
-so on a core whose additions are slower than its loads the ratio is a lower
-bound.
 """
-function load_calibration(::Type{T}, W::Integer, fma_peak_gflops::Real) where {T}
-    x = rand(T, 8192 ÷ sizeof(T))
-    loads_per_rep = 8 * (length(x) ÷ (8W))
+    load_calibration(T, W, fma_peak_gflops; chains=(4, 8, 16)) -> Dict
+
+Measure source-vector loads of `Vec{W,T}` from an 8 KiB buffer using independent
+unsigned sums of the loaded bits. Sweep `chains` and record the fastest observed
+rate and its ratio to the measured vector FMA rate. Each count must divide the
+buffer into complete vector groups. `T` is Float32 or Float64.
+
+Integer addition, register pressure and loop overhead can limit the rate; a
+source vector can require multiple hardware loads. `peak_verified = false`
+identifies an achieved rate. Substituting this ratio for `N_ld / P` does not
+establish an upper bound on a kernel's attainable fraction of FMA throughput.
+"""
+function load_calibration(::Type{T}, W::Integer, fma_peak_gflops::Real;
+                          chains=(4, 8, 16)) where {T}
+    T in (Float32, Float64) || throw(ArgumentError("load calibration requires Float32 or Float64"))
+    isfinite(fma_peak_gflops) && fma_peak_gflops > 0 ||
+        throw(ArgumentError("FMA rate must be finite and positive"))
+    counts = unique(collect(chains))
+    n = 8192 ÷ sizeof(T)
+    0 < W <= n && ispow2(W) || throw(ArgumentError("load width must be a power of two within the buffer"))
+    !isempty(counts) && all(K -> K isa Integer && 0 < K <= n ÷ W && n % (K * W) == 0, counts) ||
+        throw(ArgumentError("load chain counts must form complete groups in the buffer"))
+    x = rand(T, n)
+    loads_per_rep = n ÷ W
     reps = max(1, 2^22 ÷ loads_per_rep)
-    load_sum(Vec{W,T}, x, 1)
-    t = best_seconds(() -> load_sum(Vec{W,T}, x, reps), 5)
-    rate = loads_per_rep * reps / t
+    sweep = Dict{String,Any}[]
+    for K in counts
+        count = Val(Int(K))
+        integer_load_sum(Vec{W,T}, x, 1, count)
+        seconds = best_seconds(() -> integer_load_sum(Vec{W,T}, x, reps, count), 5)
+        push!(sweep, Dict("chains" => Int(K), "seconds" => seconds,
+                         "vector_loads_per_second" => loads_per_rep * reps / seconds))
+    end
+    selected = sweep[argmax([row["vector_loads_per_second"] for row in sweep])]
+    rate = selected["vector_loads_per_second"]
     fma_rate = 1e9 * fma_peak_gflops / (2W)
     return Dict{String,Any}("width" => W, "vector_loads_per_second" => rate,
-                            "loads_per_fma" => rate / fma_rate)
+                            "loads_per_fma" => rate / fma_rate,
+                            "method" => "integer_sum_chain_sweep",
+                            "rate_scope" => "achieved_source_vector_loads",
+                            "peak_verified" => false, "sweep" => sweep,
+                            "buffer_bytes" => sizeof(x), "chains" => selected["chains"])
 end
 
 """
@@ -664,6 +711,7 @@ differed by up to 16% in the L2 bandwidth.
 function calibrate(; callers=[1], quick::Bool=false,
                    buffers::CalibrationBuffers=
                        calibration_buffers(; callers=maximum(callers), quick))
+    load_before = load_snapshot()
     levels = cache_levels()
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
@@ -697,7 +745,9 @@ function calibrate(; callers=[1], quick::Bool=false,
     line = cache_line_bytes()
     latency = latency_sweep(sizes, line; min_seconds)
     t_empty = empty_call_seconds()
-    return Dict{String,Any}("fma" => fma, "split_complex" => split_complex,
+    load_after = load_snapshot()
+    return Dict{String,Any}("load_before" => load_before, "load_after" => load_after,
+                            "fma" => fma, "split_complex" => split_complex,
                             "loads" => loads, "latency" => latency,
                             "level_latency_ns" => level_values(latency, levels, 1),
                             "bandwidth" => bandwidth,

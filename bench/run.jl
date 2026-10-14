@@ -16,11 +16,13 @@
 #   --lambda=6.0                   parameter of the probabilistic diagnostic
 #   --drift=0.05                   calibration drift that marks a run disturbed
 #
-# With one caller, each case is timed with Chairmarks. With c > 1 callers, each
+# With one caller, independent cases are timed with Chairmarks. With c > 1 callers, each
 # of c Julia threads runs the case on its own operands in synchronized rounds,
 # and the case is also timed in rounds with one caller, for the throughput per
 # caller relative to one caller; the composed workload instead divides its
-# chunks among the callers. The process exits with status 1 if a check fails, a
+# chunks among persistent callers, with barriers and fixed-order reductions
+# inside each timed round. Composed allocation checks use a one-caller call.
+# The process exits with status 1 if a check fails, a
 # timed call allocates or the measurement of a case raises an error; the record
 # is written in any case, and the row of a case that raised an error holds the
 # error text in place of its measurements.
@@ -67,18 +69,26 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     composed = c.kernel isa ComposedKernel
     worker_results = Any[]
     ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)
-    if callers == 1 || composed
-        timing = time_case(b, c, ops; seconds=opts["seconds"], quick)
-        merge!(row, timing_fields(timing))
-        if composed && callers > 1
+    if composed
+        rounds = quick ? 3 : opts["rounds"]
+        timing = time_composed_rounds(b, c, ops; rounds)
+        merge!(row, Dict{String,Any}(
+            "seconds_min" => timing.seconds_min, "seconds_median" => timing.seconds_median,
+            "samples" => timing.samples, "policy" => "composed-rounds", "evals" => 1,
+            "batch" => 1, "ring_copies" => 0, "cache" => "warm",
+            "allocated" => timing.allocated,
+            "allocation_scope" => "one-caller workload, excluding worker orchestration"))
+        if callers > 1
             ops1 = make_operands(c, input_rng(seed, index); callers=1)
-            single = time_case(b, c, ops1; seconds=opts["seconds"], quick)
+            single = time_composed_rounds(b, c, ops1; rounds)
             row["seconds_min_one_caller"] = single.seconds_min
             row["speedup"] = single.seconds_min / timing.seconds_min
-            row["allocated"] = single.allocated || allocated_bytes(b, c, ops1) > 0
-        else
-            row["allocated"] = timing.allocated || allocated_bytes(b, c, ops) > 0
         end
+    elseif callers == 1
+        timing = time_case(b, c, ops; seconds=opts["seconds"], quick)
+        merge!(row, timing_fields(timing))
+        row["allocated"] = timing.allocated || allocated_bytes(b, c, ops) > 0
+
     else
         rounds = quick ? 3 : opts["rounds"]
         make = () -> make_operands(c, input_rng(seed, index))
@@ -96,9 +106,9 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
         row["allocated"] = single.allocated || many.allocated
         worker_results = [single.results; many.results]
     end
-    # The accuracy check, on restored operands, of this call and of every
-    # concurrent caller's call on operands with the same values.
-    result = snapshot(call!(b, c, restore!(c, ops)))
+    # Check the composed workers' final outputs directly. Independent cases
+    # also make a restored call and check every caller's saved result.
+    result = composed ? timing.result : snapshot(call!(b, c, restore!(c, ops)))
     results = [Any[result]; worker_results]
     merge!(row, check_fields(check_results(b, c, ops, results; λ=opts["lambda"])))
     # The model. The composed workload divides its work among the callers. The

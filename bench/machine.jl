@@ -224,3 +224,72 @@ function machine_settings()
                             "transparent_hugepage" =>
                                 m === nothing ? "unknown" : m.captures[1]))
 end
+
+# Missing host metadata must not prevent a measurement record from being saved.
+function observed_setting(read_value)
+    try
+        value = read_value()
+        return value === nothing || value == "" ? "unknown" : value
+    catch err
+        err isa InterruptException && rethrow()
+        return "unknown"
+    end
+end
+
+"""
+    load_snapshot() -> Dict
+
+UTC time and system-wide load averages over 1, 5 and 15 minutes. These include
+this process and, on Linux, uninterruptible tasks; they do not isolate competing
+CPU work. Unsupported or invalid readings are `"unknown"`, never zero by default.
+"""
+function load_snapshot(; supported::Bool=Sys.isunix(), read_load=Sys.loadavg)
+    averages = supported ? observed_setting() do
+        values = read_load()
+        length(values) == 3 && all(x -> isfinite(x) && x >= 0, values) || return nothing
+        Float64.(collect(values))
+    end : "unknown"
+    return Dict{String,Any}("time_utc" => string(now(UTC)),
+                            "average_1_5_15_minutes" => averages)
+end
+
+# Count only complete topology descriptions of the online CPUs. Unlike the
+# cache-sharing estimate, missing topology must not imply separate cores.
+function linux_physical_cores(root::AbstractString="/sys/devices/system/cpu")
+    return observed_setting() do
+        cpus = cpu_list(strip(read(joinpath(root, "online"), String)))
+        isempty(cpus) && return nothing
+        keys = map(cpus) do cpu
+            dir = joinpath(root, "cpu$cpu", "topology")
+            package = parse(Int, strip(read(joinpath(dir, "physical_package_id"), String)))
+            core = parse(Int, strip(read(joinpath(dir, "core_id"), String)))
+            package >= 0 && core >= 0 || error("unknown topology")
+            (package, core)
+        end
+        length(unique(keys))
+    end
+end
+
+"""
+    machine_identity() -> Dict
+
+Reported CPU models, logical CPUs, physical cores, Linux SMT control, and OS
+release. Counts describe the host's visible CPUs, not thread placement or a
+container's CPU quota. Unknown values are explicit; no hostname is collected.
+"""
+function machine_identity()
+    info = observed_setting(Sys.cpu_info)
+    models = info isa AbstractVector ? unique([String(c.model) for c in info]) : String[]
+    filter!(!isempty, models)
+    cores = Sys.isapple() ? observed_setting(() -> sysctl_int("hw.physicalcpu")) :
+            Sys.islinux() ? linux_physical_cores() : "unknown"
+    smt = Sys.islinux() ? observed_setting(() ->
+        strip(read("/sys/devices/system/cpu/smt/control", String))) : "unknown"
+    release = Sys.isunix() ? observed_setting(() ->
+        strip(read(pipeline(`uname -r`; stderr=devnull), String))) : "unknown"
+    return Dict{String,Any}("cpu_models" => isempty(models) ? "unknown" : models,
+                            "logical_cpus" => info isa AbstractVector && !isempty(info) ?
+                                              length(info) : "unknown",
+                            "physical_cores" => cores,
+                            "smt_control" => smt, "os_release" => release)
+end

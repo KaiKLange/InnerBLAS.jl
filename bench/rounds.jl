@@ -132,3 +132,60 @@ function run_round(b::Backend, c::Case, copies, nb::Integer)
     end
     return nothing
 end
+
+"""
+    time_composed_rounds(backend, case, ops; rounds=30)
+
+Time the shared composed workload with workers started once, outside the timed
+rounds. Each round includes the phase barriers and fixed-order reductions.
+Worker 1 measures the whole operation; partial outputs belong to disjoint
+chunks. One untimed round warms every worker. Failures release all barriers.
+The allocation flag measures a one-caller call, excluding worker orchestration.
+"""
+function time_composed_rounds(b::Backend, c::Case{ComposedKernel,T}, ops;
+                              rounds::Integer=30) where {T}
+    callers = ops.callers
+    1 <= callers <= Threads.nthreads() ||
+        throw(ArgumentError("composed callers must be in 1:Threads.nthreads()"))
+    rounds >= 1 || throw(ArgumentError("rounds must be at least 1"))
+    times = zeros(rounds)
+    # Measure before the rounds so the returned operands retain the workers'
+    # final outputs for the correctness check.
+    allocated = allocated_bytes(b, c, merge(ops, (; callers=1))) > 0
+    result = Ref((s=zero(T), r=zero(real(T))))
+    bar = SpinBarrier(callers)
+    failure = Ref{Any}(nothing)
+    failure_lock = ReentrantLock()
+    nchunks = size(ops.H, 2)
+    Threads.@threads :static for w in 1:callers
+        try
+            lo = div((w - 1) * nchunks, callers) + 1
+            hi = div(w * nchunks, callers)
+            for round in 0:rounds
+                wait_barrier(bar)
+                start = time_ns()
+                wait_barrier(bar)
+                for r in lo:hi
+                    composed_partial!(b, c, ops, r)
+                end
+                wait_barrier(bar)
+                w == 1 && composed_combine!(b, ops)
+                wait_barrier(bar)
+                for r in lo:hi
+                    composed_update!(b, c, ops, r)
+                end
+                wait_barrier(bar)
+                if w == 1
+                    result[] = composed_result(b, ops)
+                    round > 0 && (times[round] = (time_ns() - start) / 1e9)
+                end
+                wait_barrier(bar)
+            end
+        catch err
+            fail_barrier!(bar, failure, failure_lock, err)
+        end
+    end
+    failure[] === nothing || throw(failure[])
+    return (; seconds_min=minimum(times), seconds_median=median(times), samples=rounds,
+            result=result[], allocated)
+end

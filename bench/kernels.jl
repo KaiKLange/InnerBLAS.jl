@@ -376,6 +376,39 @@ call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{ComposedKernel}, ops) = composed!(b, c, ops)
 
+function composed_partial!(b::Backend, c::Case{ComposedKernel,T}, ops, r) where {T}
+    L = c.kernel.chunk
+    rows = ((r - 1) * L + 1):(r * L)
+    trans = T <: Complex ? 'C' : 'T'
+    bl_gemv!(b, trans, one(real(T)), view(ops.V, rows, :), view(ops.x, rows),
+             zero(real(T)), view(ops.H, :, r))
+    return nothing
+end
+function composed_combine!(b::Backend, ops)
+    T = eltype(ops.h)
+    fill!(ops.h, zero(T))
+    for r in axes(ops.H, 2)
+        bl_axpy!(b, one(real(T)), view(ops.H, :, r), ops.h)
+    end
+    return nothing
+end
+function composed_update!(b::Backend, c::Case{ComposedKernel,T}, ops, r) where {T}
+    L = c.kernel.chunk
+    rows = ((r - 1) * L + 1):(r * L)
+    yr = view(ops.y, rows)
+    copyto!(yr, view(ops.x, rows))
+    bl_gemv!(b, 'N', -one(real(T)), view(ops.V, rows, :), ops.h, one(real(T)), yr)
+    ops.d[r] = bl_dot(b, true, yr, yr)
+    ops.cn[r] = bl_nrm2(b, yr)
+    return nothing
+end
+function composed_result(b::Backend, ops)
+    s = zero(eltype(ops.d))
+    for r in eachindex(ops.d)
+        s += ops.d[r]
+    end
+    return (; s, r=bl_nrm2(b, ops.cn))
+end
 """
     composed!(backend, case, ops) -> (; s, r)
 
@@ -389,32 +422,12 @@ The reduction/update sequence of section 2.4, with the chunks divided among
    norm `cn[r] = nrm2(y[r])`;
 3. `s` is the sum of the partials in chunk order, and `r = nrm2(cn)`.
 """
-function composed!(b::Backend, c::Case{ComposedKernel,T}, ops) where {T}
-    L = c.kernel.chunk
+function composed!(b::Backend, c::Case{ComposedKernel}, ops)
     nchunks = size(ops.H, 2)
-    trans = T <: Complex ? 'C' : 'T'
-    on_chunks(ops.callers, nchunks) do r
-        rows = ((r - 1) * L + 1):(r * L)
-        bl_gemv!(b, trans, one(real(T)), view(ops.V, rows, :), view(ops.x, rows),
-                 zero(real(T)), view(ops.H, :, r))
-    end
-    fill!(ops.h, zero(T))
-    for r in 1:nchunks
-        bl_axpy!(b, one(real(T)), view(ops.H, :, r), ops.h)
-    end
-    on_chunks(ops.callers, nchunks) do r
-        rows = ((r - 1) * L + 1):(r * L)
-        yr = view(ops.y, rows)
-        copyto!(yr, view(ops.x, rows))
-        bl_gemv!(b, 'N', -one(real(T)), view(ops.V, rows, :), ops.h, one(real(T)), yr)
-        ops.d[r] = bl_dot(b, true, yr, yr)
-        ops.cn[r] = bl_nrm2(b, yr)
-    end
-    s = zero(T)
-    for r in 1:nchunks
-        s += ops.d[r]
-    end
-    return (; s, r=bl_nrm2(b, ops.cn))
+    on_chunks(r -> composed_partial!(b, c, ops, r), ops.callers, nchunks)
+    composed_combine!(b, ops)
+    on_chunks(r -> composed_update!(b, c, ops, r), ops.callers, nchunks)
+    return composed_result(b, ops)
 end
 
 # Run f(r) for the chunks r = 1:nchunks, divided in contiguous blocks among
