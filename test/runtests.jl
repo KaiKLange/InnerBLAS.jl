@@ -30,6 +30,11 @@ assert_fp_environment()
 codegen = "--codegen" in ARGS
 patterns = filter(!=("--codegen"), ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
-ReTestItems.runtests(InnerBLAS; nworkers=0, name=name_filter) do item
+# The items run serially in this process. Its duration and peak resident
+# memory, printed for the CI logs, include compiling the test code and the
+# kernel specializations that the package image does not hold.
+seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers=0, name=name_filter) do item
     return (:codegen in item.tags) == codegen
 end
+println("Test run: ", round(seconds / 60; digits=1), " min; peak resident memory: ",
+        Sys.maxrss() ÷ 2^20, " MiB")

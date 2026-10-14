@@ -3,8 +3,9 @@ name: CI
 # Native-code quality checks are opt-in locally (test_args=["--codegen"]).
 # A generic-x86 job checks scalar fusion, package-image reuse and Aqua with
 # automatic bounds checks on every trigger.
-# The minimum Julia version, one thread, and the harness smoke run are covered
-# weekly and on a manual trigger. Documentation-only changes skip CI.
+# The minimum Julia version, one thread, the allocation checks with automatic
+# bounds checks and the harness smoke run are covered weekly and on a manual
+# trigger. Documentation-only changes skip CI.
 on:
   push:
     branches:
@@ -137,6 +138,29 @@ jobs:
         run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
+  allocation-auto-bounds:
+    name: Allocation checks with automatic bounds - ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The package image that users load is built with automatic bounds
+    # checks; the other jobs force them on. The items whose names mention
+    # allocation run here against that image.
+    env:
+      JULIA_NUM_THREADS: 4
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
+      - name: Test allocation with automatic bounds checks
+        run: >-
+          julia --startup-file=no --check-bounds=auto --project=.
+          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["allocat"], julia_args=["--check-bounds=auto"])'
   portable-arithmetic:
     name: Generic x86 arithmetic and automatic bounds
     runs-on: ubuntu-latest

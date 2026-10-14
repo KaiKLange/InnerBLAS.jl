@@ -308,7 +308,12 @@ Native-code quality items are excluded and run explicitly as described in sectio
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
 `Aqua` items, which cover scalar fusion without hardware FMA, package-image
-reuse and the package checks without forced bounds checks.
+reuse and the package checks without forced bounds checks. A weekly and
+manual job runs the items whose names mention allocation with
+`--check-bounds=auto` and four threads, against the package image that users
+load. The test runner prints the duration and the peak resident memory of the
+test process, which includes compiling the test code and kernel
+specializations outside the package image.
 
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone

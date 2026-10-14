@@ -30,9 +30,10 @@ Finished work may be committed and pushed directly to `main`. Before a commit,
 run the test items relevant to the change locally, on the exact tree to be
 committed; CI runs the correctness and allocation suite on Linux on every push
 that changes more than documentation (`doc/`, Markdown files and the license).
-Weekly Linux jobs cover the minimum Julia version, one thread and the harness
-smoke run. Fix a failing CI run before further changes. Keep separate changes in separate
-commits, and do not commit when a check fails.
+Weekly Linux jobs cover the minimum Julia version, one thread, allocation
+checks with automatic bounds checks and the harness smoke run. Fix a failing
+CI run before further changes. Keep separate changes in separate commits, and
+do not commit when a check fails.
 
 ## Design requirements
 
