@@ -37,9 +37,9 @@ end
 # The panels of a tile of `mr × nr` with inner dimension `kc`, each inside a
 # larger matrix, so that the leading dimensions exceed the panel sizes: `A`
 # by columns, `B` by columns or, with `rowB`, by rows, and `C`.
-function tile_panels(rng, ::Type{T}, mr, nr, kc; rowB::Bool) where {T}
-    PA = randn(rng, T, mr + 3, kc + 1)
-    PB = rowB ? randn(rng, T, nr + 2, kc + 1) : randn(rng, T, kc + 2, nr + 1)
+function tile_panels(rng, ::Type{T}, mr, nr, kc; rowB::Bool, normal) where {T}
+    PA = normal(rng, T, mr + 3, kc + 1)
+    PB = rowB ? normal(rng, T, nr + 2, kc + 1) : normal(rng, T, kc + 2, nr + 1)
     A = view(PA, 2:(mr + 1), 1:kc)
     B = rowB ? transpose(view(PB, 1:nr, 1:kc)) : view(PB, 1:kc, 1:nr)
     return A, B
@@ -80,10 +80,10 @@ end
 end
 
 @testitem "gemm tile: equals the reference bit for bit" setup = [TestUtils, TileCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(90)
+    rng = StableRNG(90)
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (t, (bytes, R, NR)) in enumerate(TILE_PARAMETERS), KU in (1, 2, 3)
 
@@ -97,8 +97,8 @@ end
         for form in forms, kc in [collect(0:(3KU + 1)); rand(rng, 4:300, 2)],
             rowB in (false, true), (α, β) in tile_scalars(T)
 
-            A, B = tile_panels(rng, T, mr, NR, kc; rowB)
-            PC = iszero(β) ? nan_filled(T, mr + 1, NR + 2) : randn(rng, T, mr + 1, NR + 2)
+            A, B = tile_panels(rng, T, mr, NR, kc; rowB, normal=test_randn)
+            PC = iszero(β) ? nan_filled(T, mr + 1, NR + 2) : test_randn(rng, T, mr + 1, NR + 2)
             C = view(PC, 2:(mr + 1), 2:(NR + 1))
             expected = tile_expected(form, α, A, B, β, C)
             outside = copy(PC)
@@ -112,10 +112,10 @@ end
 end
 
 @testitem "gemm tile: accuracy" setup = [TestUtils, TileCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(91)
+    rng = StableRNG(91)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (bytes, R, NR) in TILE_PARAMETERS[1:4]
@@ -124,8 +124,8 @@ end
         mr = R * W
         tile = IB.RegisterTile{W,R,NR,2}()
         for kc in (1, 7, 64, 513), (α, β) in unique(tile_scalars(T)[[1, 3, end]])
-            A, B = tile_panels(rng, T, mr, NR, kc; rowB=false)
-            C0 = iszero(β) ? nan_filled(T, mr, NR) : randn(rng, T, mr, NR)
+            A, B = tile_panels(rng, T, mr, NR, kc; rowB=false, normal=test_randn)
+            C0 = iszero(β) ? nan_filled(T, mr, NR) : test_randn(rng, T, mr, NR)
             C = run_tile!(tile, α, A, B, β, copy(C0))
             C0r = iszero(β) ? zeros(reference_type(T), mr, NR) : to_reference(C0)
             exact = IB.gemm_tile_reference!(to_reference(α), to_reference(collect(A)),
@@ -179,10 +179,10 @@ end
 end
 
 @testitem "gemm tile: the edge tile covers only its rows" setup = [TestUtils, TileCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(92)
+    rng = StableRNG(92)
     # A tile of one vector with `rows < W` rows, A by columns, B by columns and
     # by rows, C by columns and by rows: the bits of the reference tile for
     # those rows, NaN in A after them does not reach C, and nothing after
@@ -193,10 +193,10 @@ end
         for rows in 1:(W - 1), kc in (0, 1, 7), rowB in (false, true), rowC in (false, true),
             (α, β) in tile_scalars(T)[[1, end]]
 
-            A, B = tile_panels(rng, T, W, NR, kc; rowB)
+            A, B = tile_panels(rng, T, W, NR, kc; rowB, normal=test_randn)
             parent(A)[(rows + 2):end, :] .= T(NaN)
             # C as the rows of a matrix, or as the columns of its transpose.
-            PC = randn(rng, T, rowC ? (NR + 2, W + 2) : (W + 2, NR + 2))
+            PC = test_randn(rng, T, (rowC ? (NR + 2, W + 2) : (W + 2, NR + 2))...)
             iszero(β) && (rowC ? (PC[2:(NR + 1), 2:(rows + 1)] .= T(NaN)) :
                           (PC[2:(rows + 1), 2:(NR + 1)] .= T(NaN)))
             C = rowC ? transpose(view(PC, 2:(NR + 1), 2:(W + 1))) :
@@ -227,7 +227,7 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(921)
-    draw(::Type{T}, m, n) where {T<:Real} = randn(rng, T, m, n)
+    draw(::Type{T}, m, n) where {T<:Real} = test_randn(rng, T, m, n)
     draw(::Type{Complex{T}}, m, n) where {T} =
         complex.(draw(T, m, n), draw(T, m, n))
 

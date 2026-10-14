@@ -15,6 +15,7 @@ bounds checks.
 | `gemv_view_tests.jl` | `^gemv!: (unit-stride views\|all layouts through)` | 2 | 427,072 |
 | `trsm_tests.jl`, `trsv_tests.jl`, triangular fixture | `^trsm!:` and `^trsv!, trmv!:` | 17 | 574,635 |
 | Shared fixture consumer | `^Tuned: all BLAS types and level 3 flags` | 1 | 344 |
+| `gemm_tile_tests.jl` | `^gemm tile:` | 5 | 37,812 |
 | `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
@@ -43,3 +44,4 @@ these runs:
 - `trsv_tests.jl`: `bc6c52e27979623b534dd8b1e84aefd7cb11afbdd85072096126832c21aa8030`
 - `support/triangular_fixtures.jl`: `a5ac5b24a513630b601c6559ceb5406aa2df31e14a5e76681acc3d20ad269837`
 - `gemm_packed_tests.jl`: `d6b0262390ed5960424fffcd4580cf87b91daf45a3a6c0ff3b210bcdc1494ae8`
+- `gemm_tile_tests.jl`: `d41c3939a1c31ab2896812f58f45f06180f38722542b5d9ae4e124556b7a080a`

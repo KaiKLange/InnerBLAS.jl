@@ -18,7 +18,8 @@ that an arithmetic limitation has been removed.
   and pass 427,072 assertions. Main TRSM/TRSV/TRMV and their shared fixture
   use stable component streams; 17 triangular items pass 574,635 assertions,
   and the dependent Tuned item passes 344. Packed GEMM uses stable inputs
-  and passes 111,473 assertions across five items. Other matrix/auxiliary streams remain open.
+  and passes 111,473 assertions across five items. GEMM tiles pass 37,812
+  assertions across five items with stable panel inputs. Other matrix/auxiliary streams remain open.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.
   `dev/archive_budget.py` streams Git data without extracting or modifying it.
