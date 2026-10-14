@@ -15,6 +15,7 @@ bounds checks.
 | `gemv_view_tests.jl` | `^gemv!: (unit-stride views\|all layouts through)` | 2 | 427,072 |
 | `trsm_tests.jl`, `trsv_tests.jl`, triangular fixture | `^trsm!:` and `^trsv!, trmv!:` | 17 | 574,635 |
 | Shared fixture consumer | `^Tuned: all BLAS types and level 3 flags` | 1 | 344 |
+| Matrix stride, workspace and concurrency files | `^matrix kernels:` and `^workspace: axes, alignment, exact size and guards` | 3 | 17,968 |
 | `gemm_tile_tests.jl` | `^gemm tile:` | 5 | 37,812 |
 | `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
@@ -45,3 +46,6 @@ these runs:
 - `support/triangular_fixtures.jl`: `a5ac5b24a513630b601c6559ceb5406aa2df31e14a5e76681acc3d20ad269837`
 - `gemm_packed_tests.jl`: `d6b0262390ed5960424fffcd4580cf87b91daf45a3a6c0ff3b210bcdc1494ae8`
 - `gemm_tile_tests.jl`: `d41c3939a1c31ab2896812f58f45f06180f38722542b5d9ae4e124556b7a080a`
+- `matrix_stride_tests.jl`: `a6a5f9c8446b0fc97d032655abfc7828fb511b5594a1a97d28779b7e78f04463`
+- `workspace_tests.jl`: `97f785589ef424159bbe449c91d65d957bca65b30adcf83ff629e1c1d3856772`
+- `concurrency_tests.jl`: `7d551531f0abe7c2e1d31948ecb47a8d3936563588e08990bf18e1ca0b970025`

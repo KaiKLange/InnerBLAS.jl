@@ -1,7 +1,7 @@
 @testitem "workspace: axes, alignment, exact size and guards" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(903)
+    rng = StableRNG(903)
     function check_workspace_call(call, initial, bytes)
         expected = call(copy(initial), zeros(UInt8, bytes))
         for offset in 0:63
@@ -23,7 +23,7 @@
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         m, n, k = 7, 5, 9
         packed = IB.Packed{4,1,3,1}(8, 4, 6)
-        A, B, C = randn(rng, T, m, k), randn(rng, T, k, n), randn(rng, T, m, n)
+        A, B, C = test_randn(rng, T, m, k), test_randn(rng, T, k, n), test_randn(rng, T, m, n)
         check_workspace_call((out, ws) -> IB.gemm!('N', 'N', 0.5, A, B, -0.25,
                                                   out, ws, packed),
                              C, IB.gemm_workspace_size(T, m, n, k, packed))
@@ -46,7 +46,7 @@
                                                            out, ws, bysize), initial, bytes)
             end
         end
-        C = randn(rng, T, m, m)
+        C = test_randn(rng, T, m, m)
         for f in (IB.syrk!, IB.herk!)
             check_workspace_call((out, ws) -> f('L', 'N', 0.5, A, -0.25,
                                                out, ws, packed),
@@ -54,17 +54,17 @@
         end
         for side in ('L', 'R')
             order = side == 'L' ? m : n
-            triangle = randn(rng, T, order, order) ./ order
+            triangle = test_randn(rng, T, order, order) ./ order
             for i in 1:order
                 triangle[i, i] = T(2)
             end
-            initial = randn(rng, T, m, n)
+            initial = test_randn(rng, T, m, n)
             check_workspace_call((out, ws) -> IB.trsm!(side, 'L', 'N', 'N', 0.5,
                                                        triangle, out, ws, packed),
                                  initial, IB.trsm_workspace_size(T, side, m, n, packed))
         end
         stream = IB.Streaming{4,2}(0)
-        x, y = randn(rng, T, k), randn(rng, T, m)
+        x, y = test_randn(rng, T, k), test_randn(rng, T, m)
         check_workspace_call((out, ws) -> IB.gemv!('N', 0.5, A, x, -0.25, out, ws, stream),
                              y, IB.gemv_workspace_size(T, m, k, stream))
     end
