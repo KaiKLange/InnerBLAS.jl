@@ -78,9 +78,11 @@ one chain per 32 bytes of the columns of a row, so it favors one vector of
 rows and many columns. Profiles use their GEMM tile for packed updates.
 Right-side solves also use that tile, except that complex profiles with NEON
 thresholds, named or measured, use 2x4. The portable default instead uses a
-separate 2x3 right tile, supported by the AVX-512 comparison. The M1 comparison in
-`doc/measurements/tuning_calibration_apple-m1_20261014` favors the NEON real
-profile's 1x6 tile over 2x3; this does not establish the AVX2 preference.
+separate 2x3 right tile, faster for most shapes with AVX-512 code. For real
+right solves, the 1x6 tile of the `:avx2` and `:neon` profiles is faster than
+2x3 with AVX2 code on a Xeon W-2145
+(`doc/measurements/trsm_right_tile_skylake-avx512_20261014`) and on an Apple
+M1 (`doc/measurements/tuning_calibration_apple-m1_20261014`).
 
 `:avx2` and `:neon` use the portable left tile; `:avx512` uses 16 columns
 for real types and 8 for complex types. These are explicit profile settings,
