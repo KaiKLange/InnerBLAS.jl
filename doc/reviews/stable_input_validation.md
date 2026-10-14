@@ -25,13 +25,14 @@ bounds checks.
 | `tuning_tests.jl` | `^gemm profiles: (every profile gives the same bits\|NEON complex triangular solves)$` | 2 | 240 |
 | `vectorized_tests.jl`, realigned-dot subprocess | `^Vectorized:`, `^Streaming:`, `realigned.*guard` | 14 | 113,124 |
 | Review regression, layout, entry and wrapper inputs | Auxiliary selection below | 5 | 56 |
+| Harness operand fixtures and timing policy | Harness selection below | 10 | 2,093 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
 selection includes the separate view tests; their migration has its own two-item
 validation row. These assertion totals overlap and must not be added as unique
 coverage. TRSM/GEMM profile edges and the randomized Tuned consumers have their own
-stable-input validation row. Remaining matrix and auxiliary suites stay open under TEST2-2.
+stable-input validation row. The source audit covers the remaining auxiliary streams.
 
 Run each selection separately from the repository root:
 
@@ -118,3 +119,18 @@ regression uses stable component draws.
 - `layout_tests.jl`: `094832900ac8040e266f3864127d016dd5f1055cc0725e7a26746ab07e517453`
 - `entry_tests.jl`: `82e02b6afc25b9788f816e6b26e0f3825755fded7fd80459488e8adfa4f0a7a2`
 - `flags_tests.jl`: `48de4e1ad5f11348eea45dcb8fdb028f02c9feffbcc2a8efadad686d8daa7913`
+
+Harness selection (one regular expression):
+
+```text
+^harness: (cases and counts|concurrent timing checks every worker|backends and accuracy checks|GER batches own their outputs|exact rank-k invariants and failed calibration|case-derived timing protocol|empty library GEMV and stable complex draws|probability terms count checked outputs|suite conjugation and product scalars|timing policies and summaries)$
+```
+
+- `harness_tests.jl`: `2d89797498cd9bdfa974f5a01fc8795b3022e487a3f8cb7d218a71042e63e2bf`
+- `harness_timing_tests.jl`: `62aa0962bfa4cb902c3f331c640473143611e1e079707c2b8342757429d26126`
+
+The test-source audit finds no Xoshiro, MersenneTwister, global seeding, default
+RNG or RandomDevice uses. Random calls receive an explicit RNG, and test RNG
+assignments use StableRNG. Complex normal fixtures use explicit real components;
+the harness retains its planar component order. These checks pin fixture
+generation, not the results of external libraries across versions or targets.

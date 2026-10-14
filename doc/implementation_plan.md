@@ -415,9 +415,9 @@ independently of Julia's complex sampler. Matrix stride, workspace and
 concurrency tests, profile-edge sweeps and randomized Tuned checks use the
 same convention. Scalar, Float16 arithmetic, SIMD, vectorized and tuning tests also use stable seeds,
 with explicit real components for complex samples. Review regression inputs are
-pinned, and structural layout, wrapper and argument-error fixtures are deterministic. Suites still
-using other streams are tracked under TEST2-2; a local seed alone is not a
-cross-version stability claim.
+pinned, and structural layout, wrapper and argument-error fixtures are deterministic. Harness fixtures also use StableRNG and explicit real components.
+A local seed alone is not a cross-version stability claim; the RNG and component
+sampling convention are part of the fixture.
 
 #### Products and reductions
 

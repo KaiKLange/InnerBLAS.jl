@@ -149,8 +149,8 @@ end
 end
 
 @testitem "harness: cases and counts" setup = [Harness] begin
-    using .Harness, Random
-    rng = Xoshiro(70)
+    using .Harness, Random, StableRNGs
+    rng = StableRNG(70)
     c = Harness.Case(Harness.DotKernel(true), ComplexF64, 0, 5; stride=2, offset=1)
     ops = Harness.make_operands(c, rng)
     @test length(ops.x) == 5 && stride(ops.x, 1) == 2 && parentindices(ops.x)[1][1] == 2
@@ -259,9 +259,9 @@ end
 end
 
 @testitem "harness: concurrent timing checks every worker" setup = [Harness] begin
-    using .Harness, Random
+    using .Harness, Random, StableRNGs
     c = Harness.Case(Harness.DotKernel(true), Float64, 0, 8)
-    make = () -> Harness.make_operands(c, Xoshiro(17))
+    make = () -> Harness.make_operands(c, StableRNG(17))
     @test_throws ArgumentError Harness.time_rounds(Harness.InnerBLASBackend(), c, make, 0)
     @test_throws ArgumentError Harness.time_rounds(Harness.InnerBLASBackend(), c, make, 1;
                                                   rounds=0)
@@ -287,9 +287,9 @@ end
 end
 
 @testitem "harness: backends and accuracy checks" setup = [Harness] begin
-    using .Harness, Random, LinearAlgebra
+    using .Harness, Random, StableRNGs, LinearAlgebra
     BLAS.set_num_threads(1)
-    rng = Xoshiro(71)
+    rng = StableRNG(71)
     cases = Harness.Case[]
     # Float32 has a Float64 and ComplexF64 a BigFloat reference.
     for T in (Float32, ComplexF64)
@@ -370,8 +370,8 @@ end
     # The composed workload with two callers gives the same bits as with one.
     if Threads.nthreads() >= 2
         c = Harness.Case(Harness.ComposedKernel(8), Float64, 64, 4)
-        one = Harness.make_operands(c, Xoshiro(72); callers=1)
-        two = Harness.make_operands(c, Xoshiro(72); callers=2)
+        one = Harness.make_operands(c, StableRNG(72); callers=1)
+        two = Harness.make_operands(c, StableRNG(72); callers=2)
         r1 = Harness.call!(b, c, one)
         r2 = Harness.call!(b, c, two)
         @test r1 == r2 && one.y == two.y
@@ -671,9 +671,9 @@ end
 end
 
 @testitem "harness: GER batches own their outputs" setup = [Harness] begin
-    using Random
+    using Random, StableRNGs
     c = Harness.Case(Harness.GerKernel(false), Float64, 7, 5)
-    ops = Harness.make_operands(c, Xoshiro(905))
+    ops = Harness.make_operands(c, StableRNG(905))
     batch = [Harness.with_output_copy(c, ops) for _ in 1:3]
     @test all(copy -> copy.x === ops.x && copy.y === ops.y, batch)
     @test Harness.output_bytes(c, ops) == 7 * 5 * sizeof(Float64)
@@ -699,8 +699,8 @@ end
 end
 
 @testitem "harness: exact rank-k invariants and failed calibration" setup = [Harness] begin
-    using Random
-    rng = Xoshiro(919)
+    using Random, StableRNGs
+    rng = StableRNG(919)
     backend = Harness.InnerBLASBackend()
     for herm in (false, true), uplo in ('U', 'L')
         c = Harness.Case(Harness.SyrkKernel(herm, uplo, 'N', 3), ComplexF64, 4, 4)
@@ -732,10 +732,10 @@ end
 end
 
 @testitem "harness: case-derived timing protocol" setup = [Harness] begin
-    using Random
+    using Random, StableRNGs
     for n in (0, 4, 100, 4096), k in (Harness.AxpyKernel(), Harness.GerKernel(false))
         c = Harness.Case(k, Float64, min(n, 7), n)
-        ops = Harness.make_operands(c, Xoshiro(920))
+        ops = Harness.make_operands(c, StableRNG(920))
         batch = Harness.protocol_batch(c, ops)
         @test batch == Harness.protocol_batch(c, ops; seconds_per_round=1.0)
         bytes = Harness.counts(c).footprint
@@ -760,7 +760,7 @@ end
 end
 
 @testitem "harness: empty library GEMV and stable complex draws" setup = [Harness] begin
-    using Random
+    using Random, StableRNGs
     b = Harness.OpenBLASBackend()
     for trans in ('N', 'T'), beta in (0.0, 0.5, 1.0)
         A = trans == 'N' ? zeros(3, 0) : zeros(0, 3)
@@ -769,8 +769,8 @@ end
         @test y == fill(beta, 3)
     end
     seed = 921
-    z = Harness.stable_randn(Xoshiro(seed), ComplexF64, 3)
-    rng = Xoshiro(seed)
+    z = Harness.stable_randn(StableRNG(seed), ComplexF64, 3)
+    rng = StableRNG(seed)
     expected = complex.(randn(rng, 3), randn(rng, 3)) ./ sqrt(2.0)
     @test z == expected
 end
@@ -792,7 +792,7 @@ end
 end
 
 @testitem "harness: probability terms count checked outputs" setup = [Harness] begin
-    using Random
+    using Random, StableRNGs
     H = Harness
     cases = ((H.Case(H.GerKernel(false), Float32, 3, 5; alpha=0.7), 30),
              (H.Case(H.GemmKernel('N', 'N', 2), Float32, 100, 90;
@@ -801,7 +801,7 @@ end
                      alpha=0.7, beta=0.5), 24 * 25 ÷ 2 * 3))
     b = H.InnerBLASBackend()
     for (c, terms) in cases
-        ops = H.make_operands(c, Xoshiro(519))
+        ops = H.make_operands(c, StableRNG(519))
         result = H.call!(b, c, H.restore!(c, ops))
         r = H.check(b, c, ops, result)
         @test r.passed
@@ -838,10 +838,10 @@ end
 end
 
 @testitem "harness: suite conjugation and product scalars" setup = [Harness] begin
-    using Random, LinearAlgebra
+    using Random, StableRNGs, LinearAlgebra
     const H = Harness
     BLAS.set_num_threads(1)
-    rng = Xoshiro(819)
+    rng = StableRNG(819)
     for name in ("level2", "gemm", "syrk")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel)

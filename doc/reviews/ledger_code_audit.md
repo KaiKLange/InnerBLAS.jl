@@ -13,8 +13,7 @@ that an arithmetic limitation has been removed.
   and file fingerprints](stable_input_validation.md) identify the completed
   checks. Profile-edge, randomized Tuned, scalar, Float16 arithmetic, SIMD, vectorized and tuning inputs are pinned
   and validated.
-  Review inputs are pinned and structural fixtures deterministic. Harness streams
-  and the final input audit remain open; a passing consumer test alone does not
+  Review inputs are pinned and structural fixtures deterministic. Harness streams are pinned and the input audit is complete; a passing consumer test alone does not
   mean its own input stream has been migrated.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.
@@ -101,7 +100,7 @@ that an arithmetic limitation has been removed.
   generator. All 111,898 assertions in their 12 test bodies pass with bounds
   checks and four Julia threads. The local runner evaluates unchanged bodies
   in separate modules; it does not validate ReTestItems orchestration.
-  TEST2-2 remains open for other matrix and auxiliary input streams.
+  TEST2-2 is closed; the validation report records the remaining suites and input audit.
 - Smith division in `src/arithmetic.jl` has no general extreme-range
   rescaling. CORE-17 is an accepted numerical limitation, not a fixed
   overflow algorithm.

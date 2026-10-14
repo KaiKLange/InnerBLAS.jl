@@ -3,7 +3,7 @@ include(joinpath(@__DIR__, "..", "bench", "run.jl"))
 end
 
 @testitem "harness: timing policies and summaries" setup = [TimingHarness] begin
-    using Random
+    using Random, StableRNGs
     const H = TimingHarness
     if H.HARNESS_SOURCE_STATE === nothing
         @test_throws ErrorException H.measurement_source_state()
@@ -20,7 +20,7 @@ end
              (H.Case(H.AxpyKernel(), Float64, 0, 4), "batch"),
              (H.Case(H.AxpyKernel(), Float64, 0, 4096), "restore"))
     for (c, policy) in cases
-        ops = H.make_operands(c, Xoshiro(923))
+        ops = H.make_operands(c, StableRNG(923))
         timing = H.time_case(H.InnerBLASBackend(), c, ops; quick=true)
         @test timing.policy == policy && timing.samples == 1 && timing.evals == 1
         @test isfinite(timing.seconds_min) && timing.seconds_min >= 0
