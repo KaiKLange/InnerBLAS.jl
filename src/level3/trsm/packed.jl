@@ -36,28 +36,52 @@
 # block packed as the broadcast operand and, in blocks of `mc` rows, the
 # columns of `X` as the vector operand.
 
-# Whether `BySize` takes its packed algorithm for `B` of m × n with columns
-# `bytes` apart, `aligned` when they all start at a multiple of 64 bytes, and
-# op(A) of the flags `left` and `transposed`, in a call with a workspace: for
-# an order of A above kc with reuse across left column panels (up to
-# 9.6 times MKL's time at 2048 in Float64 on a Xeon W-2145, 1.9 times
-# packed), and for `B` that reaches the `TrsmThreshold` of `alg` for the flag
-# of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride that every
-# power of two divides.
-@inline function trsm_packs(alg::BySize, left::Bool, transposed::Bool, m::Integer,
-                            n::Integer, bytes::Integer, aligned::Bool)
+# Whether `BySize` takes its packed algorithm for `B` of m × n elements of
+# `T` with columns `bytes` apart, `aligned` when they all start at a multiple
+# of 64 bytes, and op(A) of the flags `left` and `transposed`, in a call with a
+# workspace: for an order of A above kc with reuse of the packed blocks
+# (`trsm_large_order`), and for `B` that reaches the `TrsmThreshold` of `alg`
+# for the flag of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride
+# that every power of two divides.
+@inline function trsm_packs(alg::BySize, ::Type{T}, left::Bool, transposed::Bool,
+                            m::Integer, n::Integer, bytes::Integer,
+                            aligned::Bool) where {T}
     (m == 0 || n == 0) && return false
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
-    return trsm_large_order(alg.packed, left, m, n) || packs(t.size, m, n, k) ||
+    return trsm_large_order(alg.packed, T, left, m, n) || packs(t.size, m, n, k) ||
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
            (!aligned && packs(t.unaligned, m, n, k))
 end
-# A single left column panel does not reuse packed A. Explicit thresholds
-# remain alternatives, including for a caller that wants such a solve packed.
-@inline trsm_large_order(alg::Packed{W,R,NR}, left::Bool, m::Integer,
-                        n::Integer) where {W,R,NR} =
-    (left ? m : n) > alg.kc && (!left || n > NR)
+# An order of A above kc packs on the left for more than one column panel of
+# B, which reuses the packed A (up to 9.6 times MKL's time at 2048 in Float64
+# on a Xeon W-2145 unpacked, 1.9 times packed). On the right it packs for B of
+# at least 32 rows and `TRSM_RIGHT_ORDER_ELEMENTS`: on the Xeon, packed right
+# solves of B with fewer rows or elements took up to 2.1 times the unpacked
+# time, and with this rule a dense B runs within 1.18 times the faster of the
+# two in every measured case
+# (doc/measurements/trsm_right_packing_skylake-avx512_20261014). Explicit
+# thresholds remain alternatives, including for a caller that wants such a
+# solve packed, and B whose column stride is a large power of two packs by
+# the stride thresholds of `TRSM_THRESHOLDS`.
+@inline function trsm_large_order(alg::Packed{W,R,NR}, ::Type{T}, left::Bool, m::Integer,
+                                  n::Integer) where {W,R,NR,T}
+    left && return m > alg.kc && n > NR
+    return n > alg.kc && m >= 32 && m >= cld(TRSM_RIGHT_ORDER_ELEMENTS(T), n)
+end
+
+"""
+    TRSM_RIGHT_ORDER_ELEMENTS(T) -> Int
+
+The number of elements of `B` from which the [`BySize`](@ref) algorithm of
+`trsm!` packs a right solve with an order of `A` above `kc`, with at least
+32 rows: 1 MiB of a real type, and 16384 elements, 128 KiB of `ComplexF32`
+and 256 KiB of `ComplexF64`, of a complex type, whose solves take more
+operations per element. It changes the speed only.
+"""
+TRSM_RIGHT_ORDER_ELEMENTS(::Type{T}) where {T} = max(1, 2^20 ÷ sizeof(T))
+TRSM_RIGHT_ORDER_ELEMENTS(::Type{<:Complex}) = 16384
+
 # Whether k times the largest power of two that divides `bytes` is at least
 # `span`.
 @inline function spans(k::Integer, bytes::Integer, span::Int)
@@ -66,9 +90,10 @@ end
 end
 # Whether it does with some flag of op(A) and some layout of B: the calls that
 # need a workspace.
-@inline function trsm_packs_some(alg::BySize, left::Bool, m::Integer, n::Integer)
-    return trsm_packs(alg, left, false, m, n, 0, false) ||
-           trsm_packs(alg, left, true, m, n, 0, false)
+@inline function trsm_packs_some(alg::BySize, ::Type{T}, left::Bool, m::Integer,
+                                 n::Integer) where {T}
+    return trsm_packs(alg, T, left, false, m, n, 0, false) ||
+           trsm_packs(alg, T, left, true, m, n, 0, false)
 end
 
 # The bytes between the columns of `B` for the layout `lay` of the call, and
@@ -84,7 +109,7 @@ end
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
     if ws !== nothing &&
-       trsm_packs(alg, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
+       trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
                   columns_aligned(lay, B))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else

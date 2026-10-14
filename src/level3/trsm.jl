@@ -54,7 +54,9 @@ two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-on the left only for `B` with more than `NR` columns, and for a `B` that
+on the left only for `B` with more than `NR` columns and on the right only for
+`B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and
+for a `B` that
 reaches its [`TrsmThreshold`](@ref) for the flag of
 `op(A)`, by its size, by the stride of its columns or by their alignment,
 and its [`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other
@@ -117,7 +119,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     alg isa Sided &&
         return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
     alg isa BySize &&
-        return trsm_packs_some(alg, side_flag(side), m, n) ?
+        return trsm_packs_some(alg, T, side_flag(side), m, n) ?
                trsm_workspace_size(T, side, m, n, alg.packed) : 0
     alg isa Packed || return 0
     total = Int128(product_workspace_size(:trsm_workspace_size, T, m, n, k, alg)) +

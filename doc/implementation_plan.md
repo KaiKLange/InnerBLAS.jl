@@ -1349,11 +1349,15 @@ The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. With workspace,
-BySize packs above order `kc` on the right and for left solves wider than
-one packed column panel, or when the appropriate `TrsmThreshold` matches.
-Narrow left solves need a matching threshold; the
+BySize packs above order `kc` for left solves wider than one packed column
+panel and for right solves of `B` with at least 32 rows and 1 MiB of a real
+type or 16384 elements of a complex type, or when the appropriate
+`TrsmThreshold` matches. Narrower solves need a matching threshold; the
 [M1 shape sweep](measurements/trsm_narrow_packing_apple-m1_20261014/README.md)
-records the reason for this exception.
+records the reason on the left, and the
+[Xeon right-side sweep](measurements/trsm_right_packing_skylake-avx512_20261014/README.md)
+on the right, where a power-of-two column stride still packs by the stride
+threshold.
 The threshold combines size, a stride-based cache-span estimate, and a condition
 for columns not aligned to 64 bytes. This constant is a selection heuristic,
 not a machine query. Without workspace the driver is unpacked.

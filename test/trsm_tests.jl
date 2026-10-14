@@ -361,37 +361,47 @@ end
                   IB.TrsmThreshold(IB.TRSM_NO_PACKING))
     for left in (true, false)
         # By size only for a stride of 8 * 1001 bytes.
-        @test IB.trsm_packs(t, left, false, 192, 256, 8 * 1001, true)
+        @test IB.trsm_packs(t, Float64, left, false, 192, 256, 8 * 1001, true)
         for (m, n) in ((191, 256), (192, 255), (64, 255), (255, 64))
-            @test IB.trsm_packs(t, left, false, m, n, 8 * 1001, true) ==
+            @test IB.trsm_packs(t, Float64, left, false, m, n, 8 * 1001, true) ==
                   (m >= 192 && n >= 256 && (left ? m : n) >= 192)
         end
         # By stride from an order of 2^18 / 4096 = 64 for 4096 bytes, an odd
         # multiple of it, its negative and 0, of 128 for 2048 bytes, and of 64,
         # the order of aliased, for 2^16 bytes.
         for bytes in (4096, 3 * 4096, -4096, 0, 2048, 2^16), order in (63, 64, 127, 128)
-            @test IB.trsm_packs(t, left, false, order, order, bytes, true) ==
+            @test IB.trsm_packs(t, Float64, left, false, order, order, bytes, true) ==
                   (order >= (bytes == 2048 ? 128 : 64))
         end
     end
-    @test !IB.trsm_packs(t, true, true, 256, 10^6, 0, true)
-    @test !IB.trsm_packs(t, false, true, 10^6, 256, 0, true)
+    @test !IB.trsm_packs(t, Float64, true, true, 256, 10^6, 0, true)
+    @test !IB.trsm_packs(t, Float64, false, true, 10^6, 256, 0, true)
     @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
     @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
-    # Large orders pack automatically on the right and for more than one
-    # left column panel. Explicit thresholds can also select narrow solves.
-    @test !IB.trsm_packs(t, true, true, 257, 1, 8, true)
-    @test !IB.trsm_packs(t, true, true, 257, 6, 8, true)
-    @test IB.trsm_packs(t, true, true, 257, 7, 8, true)
+    # Large orders pack automatically for more than one left column panel,
+    # and on the right for B of at least 32 rows and 1 MiB of a real type or
+    # 16384 elements of a complex type. Explicit thresholds can also select
+    # narrow solves.
+    @test !IB.trsm_packs(t, Float64, true, true, 257, 1, 8, true)
+    @test !IB.trsm_packs(t, Float64, true, true, 257, 6, 8, true)
+    @test IB.trsm_packs(t, Float64, true, true, 257, 7, 8, true)
     forced = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(z), IB.TrsmThreshold(z))
-    @test IB.trsm_packs(forced, true, true, 257, 1, 8, true)
+    @test IB.trsm_packs(forced, Float64, true, true, 257, 1, 8, true)
     disabled = IB.TrsmThreshold(IB.TRSM_NO_PACKING)
     narrow = IB.BySize(U, P, z, z, z, disabled, disabled)
     for k in (257, 600), n in 1:6
         @test IB.trsm_workspace_size(Float64, 'L', k, n, narrow) == 0
     end
-    @test IB.trsm_packs(t, false, false, 1, 257, 8, true)
-    @test !IB.trsm_packs(t, true, true, 256, 10^6, 8, true)
+    @test !IB.trsm_packs(t, Float64, false, false, 1, 257, 8, true)
+    for (T, m, n) in ((Float64, 32, 4096), (Float32, 64, 4096), (Float32, 32, 8192),
+                      (ComplexF64, 32, 512), (ComplexF32, 32, 512))
+        @test IB.TRSM_RIGHT_ORDER_ELEMENTS(T) == m * n
+        @test IB.trsm_packs(t, T, false, true, m, n, 8, true)
+        @test !IB.trsm_packs(t, T, false, true, m, n - 1, 8, true)
+        @test !IB.trsm_packs(t, T, false, true, m - 1, n, 8, true)
+    end
+    @test !IB.trsm_packs(t, ComplexF64, false, true, 31, 2^20, 8, true)
+    @test !IB.trsm_packs(t, Float64, true, true, 256, 10^6, 8, true)
     # The workspace covers both flags of op(A) and every stride of B.
     @test IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, t) ==
           IB.trsm_workspace_size(ComplexF64, 'L', 192, 256, P)
@@ -407,9 +417,9 @@ end
                   IB.TrsmThreshold(IB.TRSM_NO_PACKING, typemax(Int), IB.TRSM_NO_PACKING,
                                    IB.PackThreshold(64, 32, 0, 0)))
     for left in (true, false), (m, n) in ((64, 32), (63, 32), (64, 31))
-        @test IB.trsm_packs(u, left, true, m, n, 8 * 1001, false) == (m >= 64 && n >= 32)
-        @test !IB.trsm_packs(u, left, true, m, n, 8 * 1001, true)
-        @test !IB.trsm_packs(u, left, false, m, n, 8 * 1001, false)
+        @test IB.trsm_packs(u, Float64, left, true, m, n, 8 * 1001, false) == (m >= 64 && n >= 32)
+        @test !IB.trsm_packs(u, Float64, left, true, m, n, 8 * 1001, true)
+        @test !IB.trsm_packs(u, Float64, left, false, m, n, 8 * 1001, false)
     end
     @test IB.trsm_workspace_size(Float64, 'R', 64, 32, u) ==
           IB.trsm_workspace_size(Float64, 'R', 64, 32, P)

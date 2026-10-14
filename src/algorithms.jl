@@ -328,10 +328,12 @@ them, they are `a_columns` and `a_rows`, the thresholds of the forms of
 
 `trsm!` accepts it as well. A call with a workspace of
 [`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
-`packed.kc`, on side 'L' only for `B` with more than `NR` columns of `packed`,
-and for `B` that reaches the [`TrsmThreshold`](@ref) `trsm` for
-`op(A) = A` or `trsm_transposed` for `op(A)` transposed; every other call
-runs `unpacked`. All give the bits of `Reference`. Without them, both are
+`packed.kc`, on side 'L' only for `B` with more than `NR` columns of `packed`
+and on side 'R' only for `B` of at least 32 rows and
+[`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and for `B` that reaches the
+[`TrsmThreshold`](@ref) `trsm` for `op(A) = A` or `trsm_transposed` for
+`op(A)` transposed; every other call runs `unpacked`. All give the bits of
+`Reference`. Without them, both are
 `TrsmThreshold(PackThreshold(0, 0, 0, 256^3 + 1))`, more than `256^3`
 multiply-adds whatever the stride of `B`.
 """
