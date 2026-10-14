@@ -8,7 +8,8 @@ The lanes `1, 3, ...` and `2, 4, ...` of `v`: the real and imaginary parts of
 `N ÷ 2` interleaved complex numbers.
 """
 @generated function deinterleave(v::Vec{N,R}) where {N,R}
-    return :((shufflevector(v, Val($(Tuple(0:2:(N - 1))))),
+    return :($(Expr(:meta, :inline));
+             (shufflevector(v, Val($(Tuple(0:2:(N - 1))))),
               shufflevector(v, Val($(Tuple(1:2:(N - 1)))))))
 end
 
@@ -19,7 +20,7 @@ The lanes `re[1], im[1], re[2], im[2], ...`: the inverse of `deinterleave`.
 """
 @generated function interleave(re::Vec{W,R}, im::Vec{W,R}) where {W,R}
     order = Tuple(vcat([[k, W + k] for k in 0:(W - 1)]...))
-    return :(shufflevector(re, im, Val($order)))
+    return :($(Expr(:meta, :inline)); shufflevector(re, im, Val($order)))
 end
 
 """
@@ -52,7 +53,7 @@ interleaved complex vector. `N` is even.
 """
 @generated function swap_components(v::Vec{N,R}) where {N,R}
     order = ntuple(j -> (j - 1) ⊻ 1, N)
-    return :(shufflevector(v, Val($order)))
+    return :($(Expr(:meta, :inline)); shufflevector(v, Val($order)))
 end
 
 # Multiplying swapped components by (-αi, αi, ...) forms the imaginary

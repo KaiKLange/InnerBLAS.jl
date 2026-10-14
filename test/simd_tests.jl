@@ -253,6 +253,21 @@ end
     end
 end
 
+@testitem "SIMD: generated shuffles carry an inline hint" begin
+    using SIMD: Vec
+    const IB = InnerBLAS
+    # The shuffles are generated, so the hint is in each generated body; the
+    # loops depend on them being inlined into the vector code.
+    for R in (Float32, Float64), N in (2, 4, 8, 16)
+        V = Vec{N,R}
+        for (f, types) in ((IB.deinterleave, (V,)), (IB.interleave, (V, V)),
+                           (IB.swap_components, (V,)), (IB.split_halves, (V,)),
+                           (IB.concat2, (V, V)))
+            @test only(code_lowered(f, types)).inlining == 1
+        end
+    end
+end
+
 @testitem "SIMD: tails of halving width" begin
     const IB = InnerBLAS
     width(::Val{w}) where {w} = w

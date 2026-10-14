@@ -8,7 +8,8 @@ The lanes `1:W÷2` and `W÷2+1:W` of `v` as two vectors, by shuffles.
 """
 @generated function split_halves(v::Vec{W,T}) where {W,T}
     h = W ÷ 2
-    return :((shufflevector(v, Val($(Tuple(0:(h - 1))))),
+    return :($(Expr(:meta, :inline));
+             (shufflevector(v, Val($(Tuple(0:(h - 1))))),
               shufflevector(v, Val($(Tuple(h:(W - 1)))))))
 end
 
