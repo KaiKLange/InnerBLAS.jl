@@ -250,3 +250,44 @@ end
         end
     end
 end
+
+@testitem "ger!: independent matrix and vector layouts" setup = [TestUtils, GerCases] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(86)
+    function stepped(v, step)
+        step == 1 && return copy(v)
+        owner = fill(eltype(v)(123), 2length(v) + 2)
+        indices = isempty(v) ? (1:2:0) : step == 2 ? (2:2:(2length(v))) : ((2length(v)):-2:2)
+        out = view(owner, indices)
+        copyto!(out, v)
+        return out
+    end
+    # A unit-stride matrix with strided or reversed x and y keeps the bits
+    # of the reference kernel through the groups, the single columns, the
+    # aligned heads and every remainder.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        G = IB.ger_group(T)
+        k = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
+        for alg in ger_parameter_algorithms(T)
+            W, U = typeof(alg).parameters
+            rows = unique([0:(3U * W + 1); k + W + 1])
+            for m in rows, n in (1, 2G + 1), f in (IB.ger!, IB.gerc!)
+                α = ger_scalars(T)[2]
+                x0, y0 = test_randn(rng, T, m), test_randn(rng, T, n)
+                A0 = test_randn(rng, T, m, n)
+                expected = f(α, x0, y0, copy(A0), IB.Reference())
+                # A column stride that is a multiple of 64 bytes takes the
+                # groups; one that is not takes one column per pass.
+                for ld in (m, m + 64 ÷ sizeof(T) + 1), sx in (1, 2, -2), sy in (1, 2, -2)
+                    P = zeros(T, ld + 1, n)
+                    A = view(P, 2:(m + 1), :)
+                    copyto!(A, A0)
+                    f(α, stepped(x0, sx), stepped(y0, sy), A, alg)
+                    @test bits_equal(collect(A), expected)
+                end
+            end
+        end
+    end
+end

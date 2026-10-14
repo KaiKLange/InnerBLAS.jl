@@ -26,7 +26,8 @@ that cannot hold values of `T` (`check_result_type`): a real `A` for a
 complex `T`, or an integer or rational `A` for floating-point data. `alg`
 defaults to [`default_algorithm(ger!, x, y, A)`](@ref default_algorithm);
 with [`Vectorized`](@ref) every layout gives the bits of the reference
-kernel.
+kernel. With operands of one element type, a unit-stride `A` is loaded and
+stored by vectors whatever the strides of `x` and `y`.
 """
 function ger!(α::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
               alg::Algorithm=default_algorithm(ger!, x, y, A))

@@ -990,7 +990,13 @@ The masked pass is retained as a code-size tradeoff. A future replacement
 needs whole-product gains, bounded specialization cost and full validation.
 
 GER reads vector operands and updates columns; `geru!` leaves the
-second complex operand unconjugated and `gerc!` conjugates it.
+second complex operand unconjugated and `gerc!` conjugates it. Like GEMV, it
+loads and stores the matrix by its own layout and loads `x` by its own, so a
+contiguous matrix keeps vector access and column groups with a strided or
+reversed `x` or `y`. The
+[Xeon layout comparison](measurements/ger_split_layouts_skylake-avx512_20261014/README.md)
+records 4.8 to 18 times shorter calls with a strided `x` and unchanged
+contiguous calls.
 
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
