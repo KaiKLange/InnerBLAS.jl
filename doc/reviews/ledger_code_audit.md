@@ -8,20 +8,11 @@ that an arithmetic limitation has been removed.
 
 ## Code and evidence boundaries
 
-- TEST2-2 includes stable real-component normal inputs throughout
-  `syrk_tests.jl`, including candidate tiles and reduction-block crossings.
-  Seven rank-k ReTestItems items pass 918,377 assertions with forced bounds
-  and four threads. The main GEMV file also uses stable component draws;
-  its 14-item selection passes 620,869 assertions. GER passes 77,501 assertions
-  across seven items after the same migration. [File fingerprints and runner
-  scope](stable_input_validation.md) identify these checks. The two GEMV view items also use stable inputs
-  and pass 427,072 assertions. Main TRSM/TRSV/TRMV and their shared fixture
-  use stable component streams; 17 triangular items pass 574,635 assertions,
-  and the dependent Tuned item passes 344. Packed GEMM uses stable inputs
-  and passes 111,473 assertions across five items. GEMM tiles pass 37,812
-  assertions across five items with stable panel inputs. Matrix stride, workspace
-  and concurrency inputs are pinned, with 17,968 assertions across three items.
-  Other matrix/auxiliary streams remain open.
+- TEST2-2 records stable component streams in the main matrix suites and
+  matrix stride, workspace and concurrency tests. [Validation scope, counts
+  and file fingerprints](stable_input_validation.md) identify the completed
+  checks. Profile and other auxiliary streams remain open; a passing consumer
+  test alone does not mean its own input stream has been migrated.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.
   `dev/archive_budget.py` streams Git data without extracting or modifying it.

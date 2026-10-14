@@ -49,3 +49,21 @@ these runs:
 - `matrix_stride_tests.jl`: `a6a5f9c8446b0fc97d032655abfc7828fb511b5594a1a97d28779b7e78f04463`
 - `workspace_tests.jl`: `97f785589ef424159bbe449c91d65d957bca65b30adcf83ff629e1c1d3856772`
 - `concurrency_tests.jl`: `7d551531f0abe7c2e1d31948ecb47a8d3936563588e08990bf18e1ca0b970025`
+
+## Additional recorded validation
+
+These records retain the validation scope reported for the other completed
+stream and tolerance work. They are not additional unique coverage and should
+not be summed with the table above.
+
+| Scope | Recorded checks | Execution limits |
+| --- | ---: | --- |
+| Core vector and rotation streams | 518,762 across 64 selected items | Bounds-checked local checks, including a guard-page subprocess; this record does not identify every item's runner mode |
+| Main and BySize GEMM streams | 111,898 across 12 items | Unchanged test bodies in isolated modules with forced bounds and four threads; not a ReTestItems runner validation |
+| AXPBY streams | 7,755 across four items | Bounds-checked local checks; runner mode is not specified in this record |
+| First-profile checks | 10 child assertions | Fresh subprocess |
+
+Largest-parameter reduction and finite ROTG tolerances use derived bounds.
+Library ROTG comparisons check each implementation against higher precision
+under the stated evaluation assumptions. The theory build is separately
+validated; it does not certify unexecuted numerical tests.
