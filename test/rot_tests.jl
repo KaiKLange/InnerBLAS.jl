@@ -490,7 +490,7 @@ end
         # Components of magnitude between the scale and twice it, of random
         # sign, so that no input is subnormal.
         draw(scale) = T <: Complex ? complex(part(scale), part(scale)) : part(scale)
-        part(scale) = rand(rng, (-1, 1)) * scale * (1 + rand(rng, R))
+        part(scale) = (-1, 1)[rand(rng, 1:2)] * scale * (1 + rand(rng, R))
         for _ in 1:50, sa in scales, sb in scales
             a = draw(sa)
             b = draw(sb)
@@ -516,8 +516,8 @@ end
         # for a = b = η.
         η = nextfloat(zero(R))
         for _ in 1:200
-            a = rand(rng, (-1, 1)) * η * rand(rng, 1:2^20)
-            b = rand(rng, (-1, 1)) * η * rand(rng, 0:2^20)
+            a = (-1, 1)[rand(rng, 1:2)] * η * rand(rng, 1:2^20)
+            b = (-1, 1)[rand(rng, 1:2)] * η * rand(rng, 0:2^20)
             c, s, r = IB.rotg(a, b)
             @test abs(big(c)^2 + big(s)^2 - 1) <= real_rotg_bounds(a, b).identity
         end
@@ -591,7 +591,7 @@ end
         # ways, near the limits of the range, and subnormal ones.
         scales = R[1, 2.0^-20, 2.0^20, floatmax(R) / 8, floatmin(R) * 8, rtmin / 4,
                    4 * rtmin, sqrt(floatmax(R)), eps(R) / 8, nextfloat(zero(R)) * 2^10]
-        part(scale) = rand(rng, (-1, 1)) * scale * (1 + rand(rng, R))
+        part(scale) = (-1, 1)[rand(rng, 1:2)] * scale * (1 + rand(rng, R))
         draw(scale) = T <: Complex ? complex(part(scale), part(scale)) : part(scale)
         for _ in 1:20, sa in [scales; zero(R)], sb in scales
             a = iszero(sa) ? zero(T) : draw(sa)
@@ -736,7 +736,7 @@ end
         # Dyadic mantissas and stable integer draws keep the exponent sweep
         # independent of Random's real and complex floating-point samplers.
         lo, hi = exponent(nextfloat(zero(R))) + 1, exponent(floatmax(R)) - 3
-        part() = rand(rng, (-1, 1)) * ldexp(R(rand(rng, 512:1023)) / R(1024), rand(rng, lo:hi))
+        part() = (-1, 1)[rand(rng, 1:2)] * ldexp(R(rand(rng, 512:1023)) / R(1024), rand(rng, lo:hi))
         for _ in 1:1000
             check(complex(part(), part()), complex(part(), part()))
         end

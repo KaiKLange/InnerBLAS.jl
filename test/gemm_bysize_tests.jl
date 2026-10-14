@@ -24,7 +24,7 @@
         for alg in (default, small, neon), (m, n, k) in shapes, ta in ('N', 'T', 'C'),
             tb in ('N', 'T', 'C')
 
-            α, β = rand(rng, ((R(0.7), zero(R)), (T(0.3), one(R)), (R(-1.2), T(0.4))))
+            α, β = ((R(0.7), zero(R)), (T(0.3), one(R)), (R(-1.2), T(0.4)))[rand(rng, 1:3)]
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
             B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
             C0 = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)

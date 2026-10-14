@@ -67,7 +67,9 @@ end
         end
         # The input variants need not store a triangular matrix: the flags
         # choose which entries belong to the solve, and every diagonal is nonzero.
-        A = rand(rng, T, n, n) .+ T(2)
+        R = real(T)
+        A = (T <: Complex ? complex.(rand(rng, R, n, n), rand(rng, R, n, n)) :
+             rand(rng, R, n, n)) .+ T(2)
         for Av in read_variants(A), uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
             x = test_randn(rng, T, n)
             for f in (IB.trsv!, IB.trmv!)

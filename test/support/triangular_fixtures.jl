@@ -13,7 +13,7 @@ function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
     A = fill(T(NaN), n, n)
     for j in 1:n, i in 1:n
         if i == j
-            diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * rand(rng, (-1, 1)) +
+            diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * (-1, 1)[rand(rng, 1:2)] +
                                       (T <: Complex ? im * randn(rng, real(T)) : 0))
         elseif (uplo == 'U') == (i < j)
             A[i, j] = triangular_normal(rng, T) / max(n, 1)
