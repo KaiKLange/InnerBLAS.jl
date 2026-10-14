@@ -45,12 +45,12 @@ function primitive_dotc(::Val{W}, x::Vector{Complex{R}}, y::Vector{Complex{R}}) 
 end
 end
 
-@testitem "SIMD: loads, stores and gathers" setup = [SIMDCases] begin
-    using Random, SIMD
+@testitem "SIMD: loads, stores and gathers" setup = [SIMDCases, TestUtils] begin
+    using Random, StableRNGs, SIMD
     const IB = InnerBLAS
-    rng = Xoshiro(80)
+    rng = StableRNG(80)
     for (T, widths) in WIDTHS, W in widths
-        x = randn(rng, T, 3W + 1)
+        x = test_randn(rng, T, 3W + 1)
         @test Tuple(IB.load_vec(Vec{W,T}, x, 2)) == Tuple(x[2:(W + 1)])
         # An offset view does not start on an aligned address.
         v = view(x, 2:length(x))
@@ -65,9 +65,9 @@ end
 end
 
 @testitem "SIMD: strided vectors with unaligned components" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(82)
+    rng = StableRNG(82)
     # A reinterpretation of bytes from an odd offset is strided, but its
     # components are not aligned. It takes the generic layout, which reads and
     # writes it through its indexing, at unit stride and at stride 2, and
@@ -76,7 +76,7 @@ end
         function unaligned(n)
             bytes = zeros(UInt8, s * n * sizeof(T) + 1)
             v = view(reinterpret(T, view(bytes, 2:length(bytes))), 1:s:(s * n))
-            copyto!(v, randn(rng, T, n))
+            copyto!(v, test_randn(rng, T, n))
             return v
         end
         x = unaligned(n)
@@ -113,16 +113,16 @@ end
     @test IB.layout(A) === IB.GenericLayout()
 end
 
-@testitem "SIMD: strided addresses" setup = [SIMDCases] begin
-    using Random, SIMD, InteractiveUtils
+@testitem "SIMD: strided addresses" setup = [SIMDCases, TestUtils] begin
+    using Random, StableRNGs, SIMD, InteractiveUtils
     using AllocCheck: check_allocs
     const IB = InnerBLAS
-    rng = Xoshiro(81)
+    rng = StableRNG(81)
     # Strides 2, 3 and -1: element i of the address is element i of the view,
     # and the lanes of a vector equal those loaded through the view.
     for T in (Float32, Float64, ComplexF32, ComplexF64), r in (1:2:40, 2:3:40, 20:-1:1)
         R = real(T)
-        p = randn(rng, T, 40)
+        p = test_randn(rng, T, 40)
         v = view(p, r)
         a = IB.Strided(v)
         @test IB.address(IB.NonUnitStride(), v) === a
@@ -142,7 +142,7 @@ end
         end
         @test v[4] == T(7)
     end
-    x = randn(rng, 9)
+    x = test_randn(rng, Float64, 9)
     @test IB.address(IB.UnitStride(), x) isa IB.Contiguous{Float64}
     @test IB.address(IB.GenericLayout(), x) === x
     # Elementwise kernels at a non-unit stride take one element per step.
@@ -154,14 +154,14 @@ end
                                Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
 end
 
-@testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases] begin
-    using Random, SIMD
+@testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases, TestUtils] begin
+    using Random, StableRNGs, SIMD
     const IB = InnerBLAS
-    rng = Xoshiro(81)
+    rng = StableRNG(81)
     for (T, widths) in WIDTHS, W in widths, _ in 1:200
         # Magnitudes that differ widely, so that the order of the additions
         # changes the result.
-        lanes = randn(rng, T, W) .* T(2) .^ rand(rng, -30:30, W)
+        lanes = test_randn(rng, T, W) .* T(2) .^ rand(rng, -30:30, W)
         v = Vec{W,T}(Tuple(lanes))
         @test IB.hsum(v) === tree_reference(lanes)
     end
@@ -181,7 +181,7 @@ end
     end
     @test IB.tree_sum((1.0, 1e-16, -1.0)) === (1.0 + 1e-16) + -1.0
     for n in 1:9, _ in 1:20
-        vals = randn(rng, n) .* 2.0 .^ rand(rng, -40:40, n)
+        vals = test_randn(rng, Float64, n) .* 2.0 .^ rand(rng, -40:40, n)
         @test IB.tree_sum(Tuple(vals)) === split_tree(vals)
         vs = Tuple(Vec{2,Float64}((v, -v / 3)) for v in vals)
         @test Tuple(IB.tree_sum(vs)) == Tuple(split_tree(collect(vs)))
@@ -189,11 +189,11 @@ end
 end
 
 @testitem "SIMD: split complex data" setup = [TestUtils, SIMDCases] begin
-    using Random, SIMD
+    using Random, StableRNGs, SIMD
     const IB = InnerBLAS
-    rng = Xoshiro(82)
+    rng = StableRNG(82)
     for (R, widths) in WIDTHS, W in widths
-        x = randn(rng, Complex{R}, 2W + 1)
+        x = test_randn(rng, Complex{R}, 2W + 1)
         re, im = IB.load_split(Vec{W,R}, x, 2)
         @test Tuple(re) == Tuple(real.(x[2:(W + 1)])) &&
               Tuple(im) == Tuple(imag.(x[2:(W + 1)]))
@@ -208,9 +208,9 @@ end
         # Each lane of the split multiply-add has the bits of the reference
         # kernel's update, conjugated and not.
         for conj_a in (false, true), _ in 1:50
-            a = randn(rng, Complex{R}, W)
-            b = randn(rng, Complex{R}, W)
-            s0 = randn(rng, Complex{R}, W)
+            a = test_randn(rng, Complex{R}, W)
+            b = test_randn(rng, Complex{R}, W)
+            s0 = test_randn(rng, Complex{R}, W)
             sr, si = IB.split_fma(Val(conj_a), Vec{W,R}(Tuple(real.(s0))),
                                   Vec{W,R}(Tuple(imag.(s0))), Vec{W,R}(Tuple(real.(a))),
                                   Vec{W,R}(Tuple(imag.(a))), Vec{W,R}(Tuple(real.(b))),
@@ -222,10 +222,10 @@ end
 end
 
 @testitem "SIMD: interleaved complex arithmetic" setup = [SIMDCases, TestUtils] begin
-    using Random, SIMD
+    using Random, StableRNGs, SIMD
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(83)
+    rng = StableRNG(83)
     for (R, widths) in WIDTHS, W in widths
         C = Complex{R}
         special = C[complex(R(-0.0), R(0.0)), complex(R(0.0), R(-0.0)),
@@ -235,8 +235,8 @@ end
         scalars = (R(0.7), C(0.3, -1.1), C(0.7, 0.0), C(0.7, -0.0),
                    C(-0.0, 0.0))
         for offset in 0:length(special)
-            x = randn(rng, C, W)
-            y = randn(rng, C, W)
+            x = test_randn(rng, C, W)
+            y = test_randn(rng, C, W)
             if offset > 0
                 x .= [special[mod1(i + offset, length(special))] for i in 1:W]
                 y .= reverse(x)
@@ -268,8 +268,8 @@ end
     end
 end
 
-@testitem "SIMD: elementwise loops and raw components" begin
-    using Random
+@testitem "SIMD: elementwise loops and raw components" setup = [TestUtils] begin
+    using Random, StableRNGs
     const IB = InnerBLAS
     width(::Val{w}) where {w} = w
     # foreach_vector passes every index to exactly one call, in order, with
@@ -285,9 +285,9 @@ end
     # rget reads the components of w elements unchanged, in storage order, for
     # every layout, and rput! stores them to a unit-stride array; raw_fill
     # repeats one element.
-    rng = Xoshiro(55)
+    rng = StableRNG(55)
     for T in (Float32, ComplexF64), w in (1, 2, 4)
-        x = randn(rng, T, 9)
+        x = test_randn(rng, T, 9)
         x[3] = T <: Complex ? complex(-0.0, NaN) : T(NaN)
         V = IB.raw_type(Val(w), T)
         @test V === (T <: Complex ? IB.Vec{2w,real(T)} : IB.Vec{w,T})
@@ -306,21 +306,21 @@ end
     end
 end
 
-@testitem "SIMD: primitive loop accuracy and allocation" setup = [SIMDCases] begin
-    using Random, SIMD
+@testitem "SIMD: primitive loop accuracy and allocation" setup = [SIMDCases, TestUtils] begin
+    using Random, StableRNGs, SIMD
     using AllocCheck: check_allocs
     const IB = InnerBLAS
-    rng = Xoshiro(83)
+    rng = StableRNG(83)
     # Within 2n u of the sum of absolute products, a loose bound of a sum
     # of 10W products in any order.
     close_to(s, exact, terms) = abs(s - exact) <= length(terms) * eps(real(typeof(s))) *
                                                   sum(abs, terms)
     for (T, W) in ((Float64, 2), (Float64, 4), (Float64, 8), (Float32, 16))
-        x = randn(rng, T, 10W)
-        y = randn(rng, T, 10W)
+        x = test_randn(rng, T, 10W)
+        y = test_randn(rng, T, 10W)
         @test close_to(primitive_dot(Val(W), x, y), sum(big.(x) .* y), x .* y)
-        cx = randn(rng, Complex{T}, 10W)
-        cy = randn(rng, Complex{T}, 10W)
+        cx = test_randn(rng, Complex{T}, 10W)
+        cy = test_randn(rng, Complex{T}, 10W)
         @test close_to(primitive_dotc(Val(W), cx, cy), sum(conj.(big.(cx)) .* cy),
                        conj.(cx) .* cy)
         # Allocation is checked at the widest vector of each type.

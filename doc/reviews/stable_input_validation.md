@@ -20,6 +20,7 @@ bounds checks.
 | `gemm_tile_tests.jl` | `^gemm tile:` | 5 | 37,812 |
 | `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
 | Scalar conversion, scalar errors, single-rounding FMA and Float16 ROTG | `^entry points compute with converted scalars$`, `^unsupported scalar and output types$`, `^the fma of the kernels rounds once$`, `^rotg: Float16 scaled rotations$` | 4 | 1,461 |
+| `simd_tests.jl` and matching SIMD checks | `^SIMD:` | 12 | 4,159 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
@@ -85,3 +86,5 @@ Scalar and Float16 validation fingerprints:
 
 - `scalars_tests.jl`: `668e9b142d86b0c41dff5a725c9396171dfc2a760aad33ccf18ebc15c64a2b25`
 - `arithmetic_tests.jl`: `fa8d73b3a1d7cef56122c9f22e8ad1c02c82fde46a185eda9a560662ae9dc59c`
+
+- `simd_tests.jl`: `aed97a4a2401158330f05aa6949321a7c61ace886f39903ae01c81e1ac1df5ce`
