@@ -170,3 +170,163 @@ end
         end
     end
 end
+
+# Call `f` with a copy of `values` whose storage ends at an inaccessible page
+# (`edge = :end`) or starts after one (`:start`). With `padded = Val(true)`,
+# the matrix is a view of the rows of a matrix with one more row, placed so
+# that its last element (`:end`) or its first (`:start`) lies at the edge, and
+# its columns are one element further apart than its rows. `padded` is a type,
+# so that a call compiles `f` for one matrix type only.
+function with_guarded_matrix(f, values::Matrix{T}; edge::Symbol,
+                             padded::Val{P}=Val(false)) where {T,P}
+    m, n = size(values)
+    rows = P ? m + 1 : m
+    return with_guarded_vector(T, rows * n; edge) do storage
+        M = unsafe_wrap(Matrix{T}, pointer(storage), (rows, n); own=false)
+        A = P ? view(M, (edge === :end ? 2 : 1):(edge === :end ? rows : m), :) : M
+        copyto!(A, values)
+        return f(A)
+    end
+end
+
+# Exact values that differ between neighboring elements.
+guard_values(::Type{T}, dims...) where {T} =
+    T[(i % 7 - 3) / 8 + (T <: Complex ? im * (i % 5 - 2) / 16 : 0)
+      for i in reshape(1:prod(dims), dims)]
+
+# The rows of the default register tile, its columns and the vector width.
+function tile_shape(alg::IB.BySize)
+    W, R, NR = typeof(alg.unpacked).parameters[1:3]
+    return W * R, NR, W
+end
+# The packed algorithm of `alg` with blocks smaller than the sizes below, so
+# that they take several blocks with partial micro-panels.
+function small_blocks(alg::IB.BySize)
+    rows, NR = tile_shape(alg)
+    return typeof(alg.packed)(rows + 2, 5, NR + 1)
+end
+# `alg` with these blocks and every threshold zero, so that each product with
+# a workspace takes the packed algorithm. It has the type of the default, the
+# type of the calls of the package image.
+function packing(alg::IB.BySize)
+    t = IB.PackThreshold(0, 0, 0, 0)
+    return IB.BySize(alg.unpacked, small_blocks(alg), t, t, t, alg.trsm,
+                     alg.trsm_transposed, t, t)
+end
+
+# A, B and C at the guard pages for every pair of flags, with sizes that leave
+# partial register tiles, vectors and blocks of the inner dimension: the
+# default with and without a workspace, the default forced to pack, and its
+# packed algorithm called directly.
+@testset "guard pages: gemm! operands" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0),
+                                       zeros(T, 0, 0))
+        forced = packing(default)
+        rows, NR, W = tile_shape(default)
+        # 'C' is 'T' for a real type.
+        flags = T <: Real ? ('N', 'T') : ('N', 'T', 'C')
+        for (m, n, k) in ((rows + 3, NR + 1, W + 3), (rows - 1, 2NR + 1, 3),
+                          (2rows + 1, NR - 1, 2W + 1), (1, 1, 1)),
+            ta in flags, tb in flags, edge in (:start, :end)
+            A0 = guard_values(T, (ta == 'N' ? (m, k) : (k, m))...)
+            B0 = guard_values(T, (tb == 'N' ? (k, n) : (n, k))...)
+            C0 = guard_values(T, m, n)
+            # Scalars of the real type, the calls of the package image.
+            α = real(T)(0.5)
+            for β in real(T).((0, -0.25)), alg in (default, forced, forced.packed)
+                ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+                expected = IB.gemm!(ta, tb, α, A0, B0, β, copy(C0), ws, alg)
+                with_guarded_matrix(A0; edge) do A
+                    with_guarded_matrix(B0; edge) do B
+                        with_guarded_matrix(C0; edge) do C
+                            IB.gemm!(ta, tb, α, A, B, β, C, ws, alg)
+                            @test isequal(C, expected)
+                        end
+                    end
+                end
+                alg === default || continue
+                with_guarded_matrix(A0; edge) do A
+                    with_guarded_matrix(B0; edge) do B
+                        with_guarded_matrix(C0; edge) do C
+                            IB.gemm!(ta, tb, α, A, B, β, C, alg)
+                            @test isequal(C, expected)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# A triangular matrix with the diagonal 2 and NaN in the other triangle, which
+# is not read.
+function guard_triangle(::Type{T}, uplo, n) where {T}
+    A = guard_values(T, n, n) ./ max(n, 1)
+    for j in 1:n, i in 1:n
+        i == j && (A[i, i] = T(2))
+        (uplo == 'U') == (i > j) && (A[i, j] = T(NaN))
+    end
+    return A
+end
+
+# A and B at the guard pages on both sides for every triangle, flag and
+# diagonal: the default Sided with and without a workspace, and the packed
+# algorithms of both sides, with blocks smaller than the order of A.
+@testset "guard pages: trsm! operands" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
+        rows, NR = tile_shape(default.left)
+        # The packed algorithms of both sides as a Sided, the form of the
+        # package image.
+        packed = IB.Sided(small_blocks(default.left), small_blocks(default.right))
+        α = real(T)(0.5)
+        for side in ('L', 'R'), (m, n) in ((rows + 3, NR + 1), (3, 2NR + 1)),
+            uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+            edge in (:start, :end)
+            A0 = guard_triangle(T, uplo, side == 'L' ? m : n)
+            B0 = guard_values(T, m, n)
+            for alg in (default, packed)
+                ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg))
+                expected = IB.trsm!(side, uplo, trans, diag, α, A0, copy(B0), ws, alg)
+                with_guarded_matrix(A0; edge) do A
+                    with_guarded_matrix(B0; edge) do B
+                        IB.trsm!(side, uplo, trans, diag, α, A, B, ws, alg)
+                        @test isequal(B, expected)
+                    end
+                end
+                alg === packed && continue
+                with_guarded_matrix(A0; edge) do A
+                    with_guarded_matrix(B0; edge) do B
+                        IB.trsm!(side, uplo, trans, diag, α, A, B, alg)
+                        @test isequal(B, expected)
+                    end
+                end
+            end
+        end
+    end
+end
+
+# A, also as a view with longer columns, and x at the guard pages for every
+# triangle, flag and diagonal, sizes around the vector width and the unroll
+# width of the default, and strides of x of 1, -1 and 2.
+@testset "guard pages: trsv! and trmv! operands" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        alg = IB.default_algorithm(IB.trsv!, zeros(T, 0, 0), zeros(T, 0))
+        W, U = typeof(alg).parameters
+        for f in (IB.trsv!, IB.trmv!), n in (0, 1, 3, W - 1, W + 1, W * U + 1, 2W * U + 3),
+            uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+            edge in (:start, :end), padded in (Val(false), Val(true)), step in (1, -1, 2)
+            A0 = guard_triangle(T, uplo, n)
+            x0 = guard_values(T, n)
+            expected = f(uplo, trans, diag, A0, copy(x0))
+            with_guarded_matrix(A0; edge, padded) do A
+                with_guarded_vector(T, n; step, edge) do x
+                    copyto!(x, x0)
+                    f(uplo, trans, diag, A, x)
+                    @test isequal(collect(x), expected)
+                end
+            end
+        end
+    end
+end

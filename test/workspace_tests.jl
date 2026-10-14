@@ -2,8 +2,16 @@
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(903)
+    # A workspace of exactly `bytes` bytes at every offset 0:63 gives the bits
+    # of a zero-filled one and leaves the guard bytes around it unchanged. A
+    # view with offset axes, a strided view and a buffer one byte short raise
+    # an ArgumentError before the output or the storage is written. The
+    # zero-filled workspace holds data after the call, which shows that the
+    # call took the path that needs it.
     function check_workspace_call(call, initial, bytes)
-        expected = call(copy(initial), zeros(UInt8, bytes))
+        zero_ws = zeros(UInt8, bytes)
+        expected = call(copy(initial), zero_ws)
+        @test any(!iszero, zero_ws)
         for offset in 0:63
             guard = GuardedBuffer(bytes; offset)
             result = call(copy(initial), workspace_view(guard))
@@ -19,7 +27,21 @@
             @test bits_equal(output, initial)
             @test all(==(0xa5), storage)
         end
+        return expected
     end
+    flag(t) = t == 'N' ? IB.NoTrans() : t == 'T' ? IB.Trans() : IB.ConjTrans()
+    # The default algorithm of a kernel with every threshold zero, so that a
+    # call with a workspace packs, and blocks smaller than the sizes below, so
+    # that the products and solves take several blocks with partial
+    # micro-panels. The tiles stay those of the default.
+    zero_threshold = IB.PackThreshold(0, 0, 0, 0)
+    function forced(alg::IB.BySize)
+        W, R, NR = typeof(alg.packed).parameters[1:3]
+        packed = typeof(alg.packed)(W * R + 2, 5, NR + 1)
+        t, s = zero_threshold, IB.TrsmThreshold(zero_threshold)
+        return IB.BySize(alg.unpacked, packed, t, t, t, s, s, t, t)
+    end
+    forced(alg::IB.Sided) = IB.Sided(forced(alg.left), forced(alg.right))
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         m, n, k = 7, 5, 9
         packed = IB.Packed{4,1,3,1}(8, 4, 6)
@@ -30,15 +52,13 @@
         # Force BySize through packing without requiring large matrices.
         # Its workspace query and flag-dependent dispatch are public paths
         # separate from calling Packed directly.
-        threshold = IB.PackThreshold(0, 0, 0, 0)
         bysize = IB.BySize(IB.Unpacked{4,1,3,1}(), packed,
-                          threshold, threshold, threshold)
+                           zero_threshold, zero_threshold, zero_threshold)
         bytes = IB.gemm_workspace_size(T, m, n, k, bysize)
         @test bytes == IB.gemm_workspace_size(T, m, n, k, packed) > 0
         for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
             a = ta == 'N' ? A : copy(transpose(A))
             b = tb == 'N' ? B : copy(transpose(B))
-            flag(t) = t == 'N' ? IB.NoTrans() : t == 'T' ? IB.Trans() : IB.ConjTrans()
             @test IB.packs(bysize, flag(ta), flag(tb), m, n, k)
             for beta in (0.0, -0.25)
                 initial = iszero(beta) ? nan_filled(T, m, n) : C
@@ -46,26 +66,115 @@
                                                            out, ws, bysize), initial, bytes)
             end
         end
-        C = test_randn(rng, T, m, m)
-        for f in (IB.syrk!, IB.herk!)
-            check_workspace_call((out, ws) -> f('L', 'N', 0.5, A, -0.25,
-                                               out, ws, packed),
-                                 C, IB.syrk_workspace_size(T, m, k, packed))
+        # syrk! and herk! with Packed and with their default BySize forced to
+        # pack, for every triangle and flag; the rows of the default tile
+        # leave partial row ranges in both blocks of rows.
+        rank_k_default = forced(IB.default_algorithm(IB.syrk!, A, C))
+        W, R = typeof(rank_k_default.packed).parameters[1:2]
+        nr, kr = 2W * R + 3, 11
+        for f in (IB.syrk!, IB.herk!), alg in (packed, rank_k_default), uplo in ('L', 'U'),
+            trans in ('N', T <: Complex && f === IB.herk! ? 'C' : 'T'),
+            beta in (0.0, -0.25)
+            a = trans == 'N' ? test_randn(rng, T, nr, kr) : test_randn(rng, T, kr, nr)
+            initial = iszero(beta) ? nan_filled(T, nr, nr) : test_randn(rng, T, nr, nr)
+            bytes = IB.syrk_workspace_size(T, nr, kr, alg)
+            @test bytes > 0
+            check_workspace_call((out, ws) -> f(uplo, trans, 0.5, a, beta, out, ws, alg),
+                                 initial, bytes)
         end
-        for side in ('L', 'R')
-            order = side == 'L' ? m : n
+        # trsm! with Packed and with its default Sided forced to pack, on both
+        # sides for every flag.
+        sided = forced(IB.default_algorithm(IB.trsm!, A, C))
+        mt, nt = 2W * R + 3, 7
+        for side in ('L', 'R'), alg in (packed, sided), uplo in ('L', 'U'),
+            trans in ('N', 'T', 'C'), diag in ('N', 'U')
+            order = side == 'L' ? mt : nt
             triangle = test_randn(rng, T, order, order) ./ order
             for i in 1:order
                 triangle[i, i] = T(2)
             end
-            initial = test_randn(rng, T, m, n)
-            check_workspace_call((out, ws) -> IB.trsm!(side, 'L', 'N', 'N', 0.5,
-                                                       triangle, out, ws, packed),
-                                 initial, IB.trsm_workspace_size(T, side, m, n, packed))
+            initial = test_randn(rng, T, mt, nt)
+            bytes = IB.trsm_workspace_size(T, side, mt, nt, alg)
+            @test bytes > 0
+            check_workspace_call((out, ws) -> IB.trsm!(side, uplo, trans, diag, 0.5,
+                                                       triangle, out, ws, alg),
+                                 initial, bytes)
         end
         stream = IB.Streaming{4,2}(0)
         x, y = test_randn(rng, T, k), test_randn(rng, T, m)
         check_workspace_call((out, ws) -> IB.gemv!('N', 0.5, A, x, -0.25, out, ws, stream),
                              y, IB.gemv_workspace_size(T, m, k, stream))
+        # The default gemv! takes its column form, whose accumulators are the
+        # workspace, for 'N', β != 0 and a matrix of at least
+        # GEMV_COLUMNS_BYTES with at least GEMV_COLUMNS_MIN columns.
+        ng = IB.GEMV_COLUMNS_MIN
+        mg = cld(IB.GEMV_COLUMNS_BYTES, ng * sizeof(T)) + 3
+        Ag, xg = test_randn(rng, T, mg, ng), test_randn(rng, T, ng)
+        yg = test_randn(rng, T, mg)
+        check_workspace_call((out, ws) -> IB.gemv!('N', 0.5, Ag, xg, -0.25, out, ws),
+                             yg, IB.gemv_workspace_size(T, mg, ng))
+    end
+end
+
+@testitem "workspace: alpha == 0 reads neither operand" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    # With α == 0, gemm! stores β*C and syrk! and herk! store β*C on the
+    # triangle, with a real diagonal for herk!, without reading A or B;
+    # trsm! sets B to zero without reading A or B. NaN and Inf in the
+    # operands that are not read do not reach the output. The workspace is
+    # still checked. β = -0.5 scales exactly.
+    zero_threshold = IB.PackThreshold(0, 0, 0, 0)
+    function forced(alg::IB.BySize)
+        t, s = zero_threshold, IB.TrsmThreshold(zero_threshold)
+        return IB.BySize(alg.unpacked, alg.packed, t, t, t, s, s, t, t)
+    end
+    forced(alg::IB.Sided) = IB.Sided(forced(alg.left), forced(alg.right))
+    function check_quick(call, initial, expected, bytes)
+        for offset in (0, 1, 63)
+            guard = GuardedBuffer(bytes; offset)
+            @test bits_equal(call(copy(initial), workspace_view(guard)), expected)
+            @test guards_intact(guard)
+        end
+        output = copy(initial)
+        @test_throws ArgumentError call(output, zeros(UInt8, bytes - 1))
+        @test bits_equal(output, initial)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        m, n, k = 7, 5, 9
+        packed = IB.Packed{4,1,3,1}(8, 4, 6)
+        A, B = nan_filled(T, m, k), fill(T(Inf), k, n)
+        A[2:2:end] .= T(-Inf)
+        C0 = T[(i - 2j) / 4 + (T <: Complex ? im * i / 8 : 0) for i in 1:m, j in 1:n]
+        bysize = IB.BySize(IB.Unpacked{4,1,3,1}(), packed,
+                           zero_threshold, zero_threshold, zero_threshold)
+        for alg in (packed, bysize, forced(IB.default_algorithm(IB.gemm!, A, B, C0))),
+            beta in (0.0, 1.0, -0.5)
+            initial = iszero(beta) ? nan_filled(T, m, n) : C0
+            expected = iszero(beta) ? zeros(T, m, n) : real(T)(beta) .* C0
+            check_quick((out, ws) -> IB.gemm!('N', 'N', 0.0, A, B, beta, out, ws, alg),
+                        initial, expected, IB.gemm_workspace_size(T, m, n, k, alg))
+        end
+        Cs = T[(i - 2j) / 4 + (T <: Complex ? im * j / 8 : 0) for i in 1:m, j in 1:m]
+        for f in (IB.syrk!, IB.herk!), uplo in ('L', 'U'),
+            alg in (packed, forced(IB.default_algorithm(IB.syrk!, A, Cs))),
+            beta in (0.0, 1.0, -0.5)
+            initial = iszero(beta) ? nan_filled(T, m, m) : Cs
+            expected = copy(initial)
+            for j in 1:m, i in 1:m
+                (uplo == 'L') == (i >= j) || i == j || continue
+                expected[i, j] = iszero(beta) ? zero(T) : real(T)(beta) * Cs[i, j]
+                f === IB.herk! && i == j && (expected[i, i] = real(expected[i, i]))
+            end
+            check_quick((out, ws) -> f(uplo, 'N', 0.0, A, beta, out, ws, alg), initial,
+                        expected, IB.syrk_workspace_size(T, m, k, alg))
+        end
+        for side in ('L', 'R'),
+            alg in (packed, forced(IB.default_algorithm(IB.trsm!, A, C0)))
+            triangle = nan_filled(T, side == 'L' ? m : n, side == 'L' ? m : n)
+            check_quick((out, ws) -> IB.trsm!(side, 'L', 'N', 'N', 0.0, triangle, out, ws,
+                                              alg),
+                        nan_filled(T, m, n), zeros(T, m, n),
+                        IB.trsm_workspace_size(T, side, m, n, alg))
+        end
     end
 end

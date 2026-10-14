@@ -662,9 +662,13 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   buffer one byte shorter raises the error and leaves the output unchanged; and
   the bytes before and after the workspace are filled with a guard pattern that
   must be unchanged after the call. `test/workspace_tests.jl` applies this to
-  `Packed` and forced-packed `BySize` GEMM, `Packed` SYRK, HERK and TRSM on both
-  sides, and `Streaming` GEMV; the default GEMV column form, rank-k `BySize`
-  and `Sided` TRSM reach the same drivers without this protocol.
+  `Packed` and forced-packed `BySize` GEMM, `Packed` SYRK and HERK and their
+  default `BySize` forced to pack, `Packed` TRSM and its default `Sided`
+  forced to pack on both sides, `Streaming` GEMV and the default GEMV column
+  form. A zero-filled workspace holds data after each of these calls, which
+  shows that the call took the path that uses it. With `alpha == 0` and
+  NaN- and Inf-filled operands, the same algorithms check the workspace and
+  return `beta*C`, or zero for TRSM.
 
 #### Concurrent callers
 
@@ -778,10 +782,15 @@ The source map follows these contracts: `algorithms.jl`, `defaults.jl` and
 inaccessible pages before and after the accessible storage. The subprocess in
 `test/read_safety_tests.jl` places each tested operand or workspace against
 either boundary, so a pointer overread or overwrite fails the test without
-corrupting the test runner. It covers default level 1 kernels, GEMV and GER
-matrix operands, and GEMV, GEMM, rank-k and TRSM workspaces. It does not detect
-reads of interleaved elements inside a strided operand's parent storage;
-broader algorithm and matrix-layout coverage remains planned. The separate
+corrupting the test runner. It covers default level 1 kernels; GEMV and GER
+matrix operands; HERK operands and outputs; GEMM operands for every pair of
+flags with the default, the default forced to pack and its `Packed`
+algorithm; TRSM operands on both sides for every flag with the default
+`Sided` and the `Packed` algorithms of both sides; TRSV and TRMV operands for
+every flag, with strided vectors and matrices with longer columns; and GEMV,
+GEMM, rank-k and TRSM workspaces. It does not detect reads of interleaved
+elements inside a strided operand's parent storage. Other algorithms, such as
+explicit tiles and profiles, are not placed at the boundaries. The separate
 realigned-dot subprocess covers default and non-default widths and accumulator
 counts, all lane offsets, threshold and tail lengths, and protected storage
 boundaries. Aligned copies use the same explicit algorithm as the operands.

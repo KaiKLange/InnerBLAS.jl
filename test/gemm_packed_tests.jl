@@ -110,7 +110,10 @@ end
     assert_fp_environment()
     rng = StableRNG(111)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32), ta in ('N', 'T'), tb in ('N', 'C')
+    for T in (Float32, Float64, ComplexF32, ComplexF64), ta in ('N', 'T', 'C'),
+        tb in ('N', 'T', 'C')
+        # 'C' is 'T' for a real type.
+        T <: Real && 'C' in (ta, tb) && continue
         alg = IB.Packed{64 ÷ sizeof(real(T)),1,6,1}(17, 13, 23)
         m, n, k = 37, 29, 61
         α, β = real(T)(0.7), real(T)(-0.4)
@@ -121,8 +124,7 @@ end
         C = IB.gemm!(ta, tb, α, A, B, β, copy(C0), ws, alg)
         exact = IB.gemm!(ta, tb, to_reference(α), to_reference(A), to_reference(B),
                          to_reference(β), to_reference(C0))
-        opA = ta == 'N' ? A : transpose(A)
-        opB = tb == 'N' ? B : adjoint(B)
+        opA, opB = op_matrix(ta, A), op_matrix(tb, B)
         S = abs(to_reference(α)) .* (abs.(to_reference(collect(opA))) *
                                      abs.(to_reference(collect(opB)))) .+
             abs(to_reference(β)) .* abs.(to_reference(C0))
@@ -192,9 +194,10 @@ end
                      IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), U))
     @test bits_equal(IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), UInt8[], IB.Reference()),
                      IB.gemm!('N', 'N', 0.5, A, B, -1.5, copy(C0), IB.Reference()))
-    # The quick paths check the workspace and leave it unused.
-    @test IB.gemm!('N', 'N', 0.0, A, B, 2.0, copy(C0), zeros(UInt8, bytes), alg) == 2 .* C0
-    @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, A, B, 2.0, copy(C0), UInt8[], alg)
+    # The quick paths check the workspace and do not read A and B.
+    An, Bn = nan_filled(Float64, m, k), fill(Inf, k, n)
+    @test IB.gemm!('N', 'N', 0.0, An, Bn, 2.0, copy(C0), zeros(UInt8, bytes), alg) == 2 .* C0
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, An, Bn, 2.0, copy(C0), UInt8[], alg)
 end
 
 @testitem "gemm!: Packed parameters, depth, allocation and concurrent calls" setup = [
