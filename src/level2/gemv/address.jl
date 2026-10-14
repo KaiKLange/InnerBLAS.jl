@@ -79,6 +79,29 @@ end
     return (re, im)
 end
 
+# GEMV keeps the matrix load layout independent of its vector operands.
+# Real matrix loads remain contiguous when x or y is strided.
+struct GemvMatrix{L<:Layout,A}
+    layout::L
+    data::A
+end
+Base.eltype(::Type{GemvMatrix{L,A}}) where {L,A} = eltype(A)
+@inline Base.getindex(A::GemvMatrix, i::Int, j::Int) = @inbounds A.data[i, j]
+@inline aget(::Layout, ::Type{V}, A::GemvMatrix, i::Int, j::Int) where {V<:Vec} =
+    aget(A.layout, V, A.data, i, j)
+@inline function asget(lay::Layout, ::Type{Vec{w,R}}, A::GemvMatrix,
+                       i::Int, j::Int) where {w,R}
+    # Two-component loads avoid the measured ComplexF64 regression when the
+    # vector loop gathers. This choice changes loads, not arithmetic order.
+    loadlay = R === Float64 && A.layout isa UnitStride && !(lay isa UnitStride) ?
+        NonUnitStride() : A.layout
+    return asget(loadlay, Vec{w,R}, A.data, i, j)
+end
+@inline aget_partial(w::Val, A::GemvMatrix, i::Int, j::Int, rows::Int) =
+    aget_partial(w, A.data, i, j, rows)
+@inline asget_partial(w::Val, A::GemvMatrix, i::Int, j::Int, rows::Int) =
+    asget_partial(w, A.data, i, j, rows)
+
 # Store the lanes of `v`, or of the parts `re` and `im`, to `y[i], ...`: a
 # vector store for unit stride, one element at a time otherwise.
 @inline yput!(::UnitStride, y, i::Int, v::Vec) = store_vec!(y, i, v)

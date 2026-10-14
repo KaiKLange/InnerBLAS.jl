@@ -6,9 +6,7 @@
 
 @testsetup module GemvCases
 using InnerBLAS, LinearAlgebra
-export op_matrix, test_scalars, algorithms
-# `op(A)` as a LinearAlgebra wrapper, for a BLAS character.
-op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+export test_scalars, algorithms
 # Pairs (α, β) with β in {0, 1, other}, and a complex α and β for complex T.
 function test_scalars(::Type{T}) where {T}
     R = real(T)
@@ -483,5 +481,53 @@ end
         y = IB.gemv!(trans, 2.0, A, x, 0.0, fill(complex(NaN, NaN), 4))
         @test isequal(y, ComplexF64.(r))
         @test !any(v -> signbit(imag(v)), y)
+    end
+end
+
+@testitem "gemv!: independent matrix and vector layouts" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(929)
+    function stepped(v, step)
+        step == 1 && return copy(v)
+        owner = fill(eltype(v)(123), 2length(v) + 2)
+        indices = isempty(v) ? (1:2:0) : step == 2 ? (2:2:(2length(v))) : ((2length(v)):-2:2)
+        out = view(owner, indices)
+        copyto!(out, v)
+        return out
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), T[], T[])
+        W, U = typeof(default).parameters
+        for rows in 0:(3W * U + 1), flag in ('N', 'T', 'C')
+            A = test_randn(rng, T, rows, 5)
+            nx, ny = flag == 'N' ? (5, rows) : (rows, 5)
+            x0 = test_randn(rng, T, nx)
+            for beta in (zero(T), T(0.3)), alg in (default, IB.Streaming{W,U}(0))
+                alpha = T <: Real ? T(-0.7) : T(-0.7 + 0.2im)
+                y0 = iszero(beta) ? nan_filled(T, ny) : test_randn(rng, T, ny)
+                expected = IB.gemv!(flag, alpha, A, x0, beta, copy(y0), default)
+                ws = zeros(UInt8, IB.gemv_workspace_size(T, ny, nx, alg))
+                for sx in (1, 2, -2), sy in (1, 2, -2)
+                    x, y = stepped(x0, sx), stepped(y0, sy)
+                    IB.gemv!(flag, alpha, A, x, beta, y, ws, alg)
+                    @test bits_equal(y, expected)
+                    if sy != 1
+                        @test all(==(T(123)), parent(y)[1:2:end])
+                        @test parent(y)[end] == T(123)
+                    end
+                end
+            end
+        end
+        # A generic x with contiguous A/y can use N column streaming.
+        A, x = test_randn(rng, T, W + 3, 7), test_randn(rng, T, 7)
+        alg = IB.Streaming{W,U}(0)
+        expected = IB.gemv!('N', one(T), A, x, zero(T), zeros(T, W + 3), default)
+        @test bits_equal(IB.gemv!('N', one(T), A, GenericVector(x), zero(T),
+                                 zeros(T, W + 3), alg), expected)
+        V = typeof(view(zeros(T, 20), 2:2:20))
+        @test isempty(allocations(IB.gemv!, Char, T, Matrix{T}, V, T, V, typeof(default)))
+        @test isempty(allocations(IB.gemv!, Char, T, Matrix{T}, V, T, Vector{T},
+                                  Vector{UInt8}, typeof(alg)))
     end
 end

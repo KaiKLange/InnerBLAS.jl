@@ -77,7 +77,7 @@ default_algorithm(::typeof(gemv!), A::AbstractMatrix{T}, x::AbstractVector{T},
 default_gemv(::Type{T}) where {T} =
     is_blas_type(T) ? Vectorized{default_width(T),T <: Complex ? 2 : 4}() : Reference()
 
-# The loops, in src/level2/gemv/, are inlined into `gemv_kernel!`, where the
+# The loops, in src/level2/gemv/, are inlined into `gemv_layout_kernel!`, where the
 # addresses are made, so that they are values in registers: a
 # `ColumnAddress` argument is passed by reference, and the compiler reloads
 # its fields after each store. Not inlined: the addresses are preserved
@@ -86,12 +86,23 @@ default_gemv(::Type{T}) where {T} =
 # Both methods share a source template, with the column-form condition
 # inserted into each body. Separate methods keep the portable thresholds
 # constant and the Streaming threshold in its algorithm argument.
+@inline function gemv_kernel!(alg::Union{Vectorized,Streaming}, lay::Layout, flag::OpFlag,
+                              α::Number, A::AbstractMatrix, x::AbstractVector, β::Number,
+                              y::AbstractVector, m::Int, n::Int,
+                              ws::Union{Workspace,Nothing}=nothing)
+    alay = layout(A)
+    looplay = flag isa NoTrans ? _combine(alay, layout(y)) : lay
+    gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws)
+    return nothing
+end
+
 for (signature, columns_condition) in (
-    (:(::Vectorized{W,U}), :(lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
+    (:(::Vectorized{W,U}), :(vlay isa UnitStride && lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
                             m * n * sizeof(T) >= GEMV_COLUMNS_BYTES)),
     (:(alg::Streaming{W,U}), :(lay isa UnitStride && m * n * sizeof(T) >= alg.min_bytes)),
 )
-    @eval @noinline function gemv_kernel!($signature, lay::Layout, flag::OpFlag, α::Number,
+    @eval @noinline function gemv_layout_kernel!($signature, alay::Layout, vlay::Layout,
+                                    lay::Layout, flag::OpFlag, α::Number,
                                     A::AbstractMatrix{T}, x::AbstractVector, β::Number,
                                     y::AbstractVector, m::Int, n::Int,
                                     ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
@@ -99,23 +110,24 @@ for (signature, columns_condition) in (
         check_vectorized_length(:gemv!, m)
         check_vectorized_length(:gemv!, n)
         GC.@preserve A x y ws begin
-            a = matrix_address(lay, A)
+            a = GemvMatrix(alay, matrix_address(alay, A))
+            xa, ya = address(vlay, x), address(vlay, y)
             if flag isa NoTrans
                 columns = $columns_condition
                 if columns && iszero(β)
-                    gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), address(lay, y),
+                    gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, ya,
                                     m, n)
                 elseif columns && ws !== nothing
                     acc = workspace_address(T, ws)
-                    gemv_n_columns!(Val(W), Val(U), lay, α, a, address(lay, x), acc, m, n, β,
-                                    address(lay, y))
+                    gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, acc, m, n, β,
+                                    ya)
                 else
-                    gemv_n!(Val(W), Val(U), lay, α, a, address(lay, x), β, address(lay, y), m,
+                    gemv_n!(Val(W), Val(U), lay, α, a, xa, β, ya, m,
                             n)
                 end
             else
                 # The stored matrix has n rows, the length of x, and m columns.
-                gemv_t!(Val(W), Val(U), lay, flag, α, a, address(lay, x), β, address(lay, y),
+                gemv_t!(Val(W), Val(U), lay, flag, α, a, xa, β, ya,
                         n, m)
             end
         end
