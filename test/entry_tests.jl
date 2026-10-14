@@ -5,21 +5,21 @@
 @testitem "argument checks" begin
     using LinearAlgebra
     const IB = InnerBLAS
-    x = randn(3)
-    @test_throws DimensionMismatch IB.dotc(x, randn(4))
-    @test_throws DimensionMismatch IB.dotu(x, randn(4))
-    @test_throws DimensionMismatch IB.dot(x, randn(4))
-    @test_throws DimensionMismatch IB.axpy!(1.0, x, randn(4))
-    A = randn(3, 2)
-    @test_throws DimensionMismatch IB.gemv!('N', 1.0, A, randn(3), 0.0, randn(3))
-    @test_throws DimensionMismatch IB.gemv!('T', 1.0, A, randn(2), 0.0, randn(2))
-    @test_throws DimensionMismatch IB.gemv!(1.0, transpose(A), randn(2), 0.0, randn(2))
-    @test_throws ArgumentError IB.gemv!('X', 1.0, A, randn(2), 0.0, randn(3))
-    Z = randn(ComplexF64, 3, 3)
-    @test_throws ArgumentError IB.gemv!(1.0, transpose(Z'), randn(ComplexF64, 3), 0.0,
-                                        randn(ComplexF64, 3))
+    x = ones(3)
+    @test_throws DimensionMismatch IB.dotc(x, ones(4))
+    @test_throws DimensionMismatch IB.dotu(x, ones(4))
+    @test_throws DimensionMismatch IB.dot(x, ones(4))
+    @test_throws DimensionMismatch IB.axpy!(1.0, x, ones(4))
+    A = ones(3, 2)
+    @test_throws DimensionMismatch IB.gemv!('N', 1.0, A, ones(3), 0.0, ones(3))
+    @test_throws DimensionMismatch IB.gemv!('T', 1.0, A, ones(2), 0.0, ones(2))
+    @test_throws DimensionMismatch IB.gemv!(1.0, transpose(A), ones(2), 0.0, ones(2))
+    @test_throws ArgumentError IB.gemv!('X', 1.0, A, ones(2), 0.0, ones(3))
+    Z = ones(ComplexF64, 3, 3)
+    @test_throws ArgumentError IB.gemv!(1.0, transpose(Z'), ones(ComplexF64, 3), 0.0,
+                                        ones(ComplexF64, 3))
     # Offset axes: a view indexed by an IdentityUnitRange keeps the axes 2:3.
-    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    v = view(ones(4), Base.IdentityUnitRange(2:3))
     @test Base.has_offset_axes(v)
     @test_throws ArgumentError IB.dotc(v, v)
     @test_throws ArgumentError IB.nrm2(v)

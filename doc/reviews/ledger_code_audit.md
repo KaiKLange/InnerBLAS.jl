@@ -13,7 +13,8 @@ that an arithmetic limitation has been removed.
   and file fingerprints](stable_input_validation.md) identify the completed
   checks. Profile-edge, randomized Tuned, scalar, Float16 arithmetic, SIMD, vectorized and tuning inputs are pinned
   and validated.
-  Other auxiliary streams remain open; a passing consumer test alone does not
+  Review inputs are pinned and structural fixtures deterministic. Harness streams
+  and the final input audit remain open; a passing consumer test alone does not
   mean its own input stream has been migrated.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.

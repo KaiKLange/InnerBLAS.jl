@@ -25,8 +25,8 @@ end
 @testitem "LinearAlgebra wrappers" begin
     using LinearAlgebra
     const IB = InnerBLAS
-    A = randn(3, 2)
-    Z = randn(ComplexF64, 3, 2)
+    A = ones(3, 2)
+    Z = ones(ComplexF64, 3, 2)
     @test IB.unwrap_op(A) === (IB.NoTrans(), A)
     @test IB.unwrap_op(transpose(A)) === (IB.Trans(), A)
     @test IB.unwrap_op(A') === (IB.Trans(), A)
@@ -41,7 +41,7 @@ end
     @test IB.unwrap_op(W)[1] === IB.NoTrans()
     @test IB.unwrap_op(W)[2] == A
     # A wrapped vector has no stored matrix behind it.
-    x = randn(3)
+    x = ones(3)
     @test IB.unwrap_op(transpose(x)) === (IB.NoTrans(), transpose(x))
 end
 

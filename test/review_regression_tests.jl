@@ -83,11 +83,11 @@ end
 end
 
 @testitem "review regressions: long register tuples and indexed slices" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(909)
+    rng = StableRNG(909)
     function check_tile(rng, ::Type{T}, alg::Alg, m, n) where {T,Alg}
-        A, B, C = randn(rng, T, m, 3), randn(rng, T, 3, n), zeros(T, m, n)
+        A, B, C = test_randn(rng, T, m, 3), test_randn(rng, T, 3, n), zeros(T, m, n)
         expected = IB.gemm!(1.0, A, B, 0.0, similar(C), IB.Reference())
         run = () -> IB.gemm!(1.0, A, B, 0.0, C, alg)
         run()
@@ -98,10 +98,10 @@ end
                             (ComplexF64, IB.Unpacked{2,1,32,1}(), 4, 32))
         Base.invokelatest(check_tile, rng, T, alg, m, n)
     end
-    parent = randn(rng, 12, 12)
+    parent = test_randn(rng, Float64, 12, 12)
     A = view(parent, [2, 4, 6, 8], [1, 3, 5, 7])
-    x, y = randn(rng, 4), randn(rng, 4)
-    B = randn(rng, 4, 4)
+    x, y = test_randn(rng, Float64, 4), test_randn(rng, Float64, 4)
+    B = test_randn(rng, Float64, 4, 4)
     function indexed_allocations(A, x, y, B)
         IB.ger!(0.5, x, y, A)
         IB.gemm!(0.0, B, B, 0.5, A)

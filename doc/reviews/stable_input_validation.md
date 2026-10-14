@@ -24,6 +24,7 @@ bounds checks.
 | `simd_tests.jl` and matching SIMD checks | `^SIMD:` | 12 | 4,159 |
 | `tuning_tests.jl` | `^gemm profiles: (every profile gives the same bits\|NEON complex triangular solves)$` | 2 | 240 |
 | `vectorized_tests.jl`, realigned-dot subprocess | `^Vectorized:`, `^Streaming:`, `realigned.*guard` | 14 | 113,124 |
+| Review regression, layout, entry and wrapper inputs | Auxiliary selection below | 5 | 56 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
@@ -98,3 +99,22 @@ Vectorized validation fingerprints (the parent assertion total counts subprocess
 
 - `vectorized_tests.jl`: `e9ec8269fd2072e0bfb827884579639fa16e57f8f46eb01b47886aa759afb8f7`
 - `support/realigned_dot_checks.jl`: `5fe997f6898bd740adddc6112858c11d8200683a4717d414957815fe7f953bc0`
+
+Auxiliary selection (separate test arguments):
+
+```text
+^review regressions: long register tuples and indexed slices$
+^layout of one array$
+^common layout$
+^argument checks$
+^LinearAlgebra wrappers$
+```
+
+Layout, wrapper and argument-error fixtures use deterministic arrays; their
+checks depend on shape and type rather than sampled values. The review
+regression uses stable component draws.
+
+- `review_regression_tests.jl`: `a126a7d4826016ce4130077e89b7e0507b729c24c1cd69ecddcc96862051bf2b`
+- `layout_tests.jl`: `094832900ac8040e266f3864127d016dd5f1055cc0725e7a26746ab07e517453`
+- `entry_tests.jl`: `82e02b6afc25b9788f816e6b26e0f3825755fded7fd80459488e8adfa4f0a7a2`
+- `flags_tests.jl`: `48de4e1ad5f11348eea45dcb8fdb028f02c9feffbcc2a8efadad686d8daa7913`
