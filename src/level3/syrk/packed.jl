@@ -109,8 +109,8 @@ end
     return nothing
 end
 
-# Two-vector complex crossings reuse broadcast loads. Short panels and wider
-# real tiles use one-vector pieces: the M1 sweep finds extra padded work and
+# Two-vector complex crossings reuse broadcast loads. Real tiles, complex tiles
+# with R != 2 and micro-panels of at most W rows use one-vector pieces: the M1 sweep finds extra padded work and
 # register pressure costly for a whole R-vector tile. Packed rows are padded,
 # so input loads need no mask; triangle masks still restrict output access.
 @inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},

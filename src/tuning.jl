@@ -75,9 +75,10 @@ the profiles ([`GemmProfile`](@ref)), for each register file of
 [`GEMM_TILES`](@ref), as its entries `(vector bytes, R, NR, KU)`. The solve
 of a tile on the left runs one chain through the rows of each vector, with
 one chain per 32 bytes of the columns of a row, so it favors one vector of
-rows and many columns. Profiles use their GEMM tile for packed updates. Right-side solves
-also use that tile except that named NEON complex profiles retain 2x4. The portable default instead uses a separate 2x3 right
-tile, supported by the AVX-512 comparison. The M1 comparison in
+rows and many columns. Profiles use their GEMM tile for packed updates.
+Right-side solves also use that tile, except that complex profiles with NEON
+thresholds, named or measured, use 2x4. The portable default instead uses a
+separate 2x3 right tile, supported by the AVX-512 comparison. The M1 comparison in
 `doc/measurements/tuning_calibration_apple-m1_20261014` favors the NEON real
 profile's 1x6 tile over 2x3; this does not establish the AVX2 preference.
 
@@ -366,16 +367,22 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
     entry = gemm_tiles(register_file)
     is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
-    unpacked, packed = profile_algorithms(T, tile, row_block_bytes(T, register_file))
-    # The M1 right-solve comparison favors retaining 2x4 for ComplexF64.
-    # Keep both complex right profiles stable while tuning packed GEMM separately.
-    right = register_file === :neon && T <: Complex ?
-        first(profile_algorithms(T, (32, 2, 4, 1), row_block_bytes(T, register_file))) : unpacked
+    row_bytes = row_block_bytes(T, register_file)
+    unpacked, packed = profile_algorithms(T, tile, row_bytes)
     return GemmProfile(register_file, unpacked, packed,
                        trsm_left_unpacked(T, register_file),
                        type_entry(GEMM_THRESHOLDS[register_file], T),
-                       type_entry(TRSM_THRESHOLDS[register_file], T); right)
+                       type_entry(TRSM_THRESHOLDS[register_file], T);
+                       right=trsm_right_unpacked(T, register_file, unpacked, row_bytes))
 end
+
+# The unpacked algorithm of the right side of `trsm!` for a profile with the
+# thresholds of `file`: the GEMM tile `unpacked`, except 2x4 for complex types
+# with NEON thresholds, which the M1 right-solve comparison favors for
+# ComplexF64 over the 1x6 GEMM tile.
+trsm_right_unpacked(::Type{T}, file::Symbol, unpacked::Unpacked, row_bytes) where {T} =
+    file === :neon && T <: Complex ? first(profile_algorithms(T, (32, 2, 4, 1), row_bytes)) :
+    unpacked
 
 # The unpacked algorithm of the left side of `trsm!` for a register file.
 function trsm_left_unpacked(::Type{T}, register_file::Symbol) where {T}
@@ -474,6 +481,10 @@ four BLAS types, the profile of `Reference` is returned without timing.
 function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                               rounds::Integer=7, threshold_file::Union{Nothing,Symbol}=nothing,
                               row_shapes=nothing) where {T}
+    # The first listed file that holds the winning tile supplies the default
+    # thresholds, so the collection must have an order.
+    register_files isa Union{Tuple,AbstractVector} ||
+        throw(ArgumentError("measure_gemm_profile: register_files must be a tuple or vector of names"))
     register_files = Tuple(register_files)
     isempty(register_files) && throw(ArgumentError("measure_gemm_profile: register_files must not be empty"))
     all(k -> k isa Symbol && k in keys(GEMM_TILES), register_files) ||
@@ -497,10 +508,11 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     steps = profile_row_steps(T, tile, register_files)
     kb = length(steps) == 1 ? only(steps) :
          steps[argmin(row_block_scores(T, tile, steps, shapes, rounds))]
-    profile = GemmProfile(:measured, profile_algorithms(T, tile, kb * sizeof(T))...,
-                          trsm_left_unpacked(T, file),
+    unpacked, packed = profile_algorithms(T, tile, kb * sizeof(T))
+    profile = GemmProfile(:measured, unpacked, packed, trsm_left_unpacked(T, file),
                           type_entry(GEMM_THRESHOLDS[file], T),
-                          type_entry(TRSM_THRESHOLDS[file], T))
+                          type_entry(TRSM_THRESHOLDS[file], T);
+                          right=trsm_right_unpacked(T, file, unpacked, kb * sizeof(T)))
     seconds = Pair{Algorithm,Float64}[profile_algorithms(T, t)[1] => s
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)

@@ -2,7 +2,7 @@ using Test, InnerBLAS
 const IB = InnerBLAS
 
 @testset "Tuned: fresh-process first calls" begin
-    @test IB.TUNED_PROFILES.f64().profile === nothing
+    @test (@atomic IB.TUNED_PROFILES.f64().profile) === nothing
     # Concurrent first calls wait for one measurement and get the same profile.
     profiles = fetch.([Threads.@spawn IB.tuned_profile(Float64) for _ in 1:4])
     same_profile(p, q) = typeof(p) === typeof(q) &&

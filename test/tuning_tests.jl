@@ -171,7 +171,18 @@ end
         th = IB.type_entry(IB.TRSM_THRESHOLDS[family], T)
         @test (p.trsm.left.trsm, p.trsm.left.trsm_transposed) === th.left
         @test (p.trsm.right.trsm, p.trsm.right.trsm_transposed) === th.right
+        # Complex profiles with NEON thresholds solve right sides with 2x4.
+        right = p.trsm.right.unpacked
+        @test (typeof(right).parameters[2:3]...,) ==
+              (family === :neon && T <: Complex ? (2, 4) : (R, NR))
     end
+    # Named and measured profiles share the right-side rule.
+    p, _ = IB.measure_gemm_profile(ComplexF64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:neon)
+    @test p.trsm.right.unpacked === IB.gemm_profile(ComplexF64, :neon).trsm.right.unpacked
+    p, _ = IB.measure_gemm_profile(Float64; register_files=(:neon,), rounds=1,
+                                   threshold_file=:neon)
+    @test p.trsm.right.unpacked === p.unpacked
     # A single candidate is the choice.
     p, seconds = IB.measure_gemm_profile(ComplexF32; register_files=(:neon,), rounds=1)
     @test p.unpacked === IB.gemm_profile(ComplexF32, :neon).unpacked
@@ -179,6 +190,10 @@ end
     @test p.unpacked === IB.Reference() && isempty(seconds)
     @test_throws ArgumentError IB.measure_gemm_profile(Float64; rounds=0)
     @test_throws ArgumentError IB.measure_gemm_profile(Float64; register_files=(:sse2,))
+    # The threshold family follows the order of the register files.
+    for files in (:avx2, Set([:avx2, :neon]))
+        @test_throws ArgumentError IB.measure_gemm_profile(Float64; register_files=files)
+    end
 end
 
 @testitem "gemm profiles: weighted row products" setup=[TestUtils] begin

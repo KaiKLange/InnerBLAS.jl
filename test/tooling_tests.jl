@@ -82,19 +82,23 @@ end
         "\tvaddpd %ymm4, %ymm8, %ymm4",
         "\tvmovntps %zmm0, -128(%rsi,%r8,8)",
         "\tvmovntdq %zmm2, 64(%r8)",
+        "\tvfmadd231pd -8(%r10,%r14,8){1to8}, %zmm8, %zmm7",
+        "\tvbroadcastsd 8(%rax), %zmm1",
+        "\tvmovddup (%rax), %xmm0",
     ]
     counts = summarize(x86, eachindex(x86))
-    @test counts.vector_load == 3
+    @test counts.vector_load == 6
     @test counts.vector_store == 2
     @test counts.stream_store == 2
-    @test counts.vector_fma == 1
+    @test counts.vector_fma == 2
     @test counts.stack == 1
 
     arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]",
-           "\tstnp q0, q1, [x1, #32]"]
+           "\tstnp q0, q1, [x1, #32]", "\tldur q1, [x0, #-16]",
+           "\tld1r { v0.2d }, [x8]", "\tstur q0, [x1, #-16]"]
     counts = summarize(arm, eachindex(arm))
-    @test counts.vector_load == 1
-    @test counts.vector_store == 1
+    @test counts.vector_load == 3
+    @test counts.vector_store == 2
     @test counts.stream_store == 1
     @test counts.stack == 1
 

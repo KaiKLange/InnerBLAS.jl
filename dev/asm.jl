@@ -165,7 +165,8 @@ const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
 # Apple toolchain, `fmla.2d v0, v1, v2`. On x86-64 a vector load is a move or
 # broadcast from memory, or the memory source operand that an arithmetic
 # instruction takes in place of a register, such as
-# `vandpd -32(%rdx,%rcx,8), %ymm6, %ymm8`; a store is a move of a vector
+# `vandpd -32(%rdx,%rcx,8), %ymm6, %ymm8`, also with an AVX-512 embedded
+# broadcast such as `{1to8}`; a store is a move of a vector
 # register to memory, including the integer forms `vmovdqu64` that AVX-512
 # uses for copies. Non-temporal stores (`vmovntps`, `vmovntdq`; `stnp` on
 # AArch64) are counted apart from the other stores.
@@ -177,7 +178,7 @@ const PATTERNS = (
                       raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh]|ddup)\s+-?\w*\(|" *
                       raw"\bvbroadcasts[sd]\s+-?\w*\(|" *
                       raw"\bv[a-z0-9]*p[sdh]\s+-?\w*" *
-                      raw"\(%r[a-z0-9]+(,%r[a-z0-9]+(,[1248])?)?\),"),
+                      raw"\(%r[a-z0-9]+(,%r[a-z0-9]+(,[1248])?)?\)(\{1to\d+\})?,"),
     vector_store=Regex(raw"\b(st[rp]|stur)\s+q\d|\bst[1-4](\.\w+)?\s+(\{|v\d)|" *
                        raw"\bvmov(dq[ua](8|16|32|64)?|[ua]p[sdh])" *
                        raw"\s+%[xyz]mm\d+,\s*-?\w*\("),

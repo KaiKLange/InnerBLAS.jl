@@ -28,6 +28,15 @@
     @test_throws MethodError IB.default_algorithm(IB.gemm!, zeros(2, 2), zeros(2, 2))
     @test_throws ArgumentError IB.underflow_weight(IB.herk!, IB.Reference(), ComplexF64,
                                                  1im, 3, 2)
+    # The rank-k bounds report their own dimensions (n, k), not those of gemm!.
+    for f in (IB.syrk!, IB.herk!)
+        err = try
+            IB.rounding_depth(f, IB.Reference(), Float64, -1, 3)
+        catch e
+            e
+        end
+        @test err isa ArgumentError && occursin("got (-1, 3)", err.msg)
+    end
     @test IB.packs(IB.PackThreshold(1, 1, 1, typemax(Int)), typemax(Int),
                    typemax(Int), typemax(Int))
     for side in ('L', 'R')
@@ -48,7 +57,7 @@ end
         IB.gemm_profile(Float64, :neon)
     end
     @test_throws InterruptException IB.cached_profile!(measure, slot)
-    @test slot.profile === nothing
+    @test (@atomic slot.profile) === nothing
     profiles = fetch.([Threads.@spawn IB.cached_profile!(measure, slot) for _ in 1:4])
     @test calls[] == 2
     @test slot.bysize === profiles[1].bysize

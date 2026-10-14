@@ -51,11 +51,6 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
              m::Int, n::Int, k::Int) =
     gemm_unpacked_blocks!(alg, k, lay, fa, fb, α, A, B, β, C, m, n, k)
 
-# The unpacked driver on blocks of kc steps of the inner dimension, one after
-# the other: the first block with β, the later ones with a real 1, whose
-# product with C is exact, as the packed driver adds them (`BySize`). With
-# kc >= k, one block: the bits of the reference kernel. Other layouts run the
-# loops of the reference kernel on the same blocks.
 # Shared reduction schedule for GEMM and rank-k drivers. Public entry checks
 # ensure k >= 0 and kc > 0 for a nonempty reduction. State counts completed
 # steps, so the final iteration cannot overflow at k == typemax(Int).
@@ -74,6 +69,11 @@ Base.IteratorEltype(::Type{<:ProductBlocks}) = Base.EltypeUnknown()
     return ((completed + 1, count, beta), completed + count)
 end
 
+# The unpacked driver on blocks of kc steps of the inner dimension, one after
+# the other: the first block with β, the later ones with a real 1, whose
+# product with C is exact, as the packed driver adds them (`BySize`). With
+# kc >= k, one block: the bits of the reference kernel. Other layouts run the
+# loops of the reference kernel on the same blocks.
 @noinline function gemm_unpacked_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout,
                                          fa::OpFlag, fb::OpFlag, α::DriverScalar,
                                          A::AbstractMatrix{T}, B::AbstractMatrix,
@@ -277,11 +277,6 @@ end
     end
     return nothing
 end
-
-# Rank-k tiles share a masked compiled method for column panels; row panels
-# use the unmasked form. The caller supplies the number of readable rows.
-@inline whole_rows(::Union{ColumnPanel,SplitPanel}, W::Int) = W
-@inline whole_rows(::RowPanel, W::Int) = nothing
 
 # The lanes 1, ..., last of the columns jf, ..., jl of a tile of the columns
 # g, ..., g + NR - 1, and none of the others.

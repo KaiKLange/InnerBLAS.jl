@@ -37,9 +37,11 @@ unpacked driver. [`Unpacked`](@ref) takes the whole of `k`, with the
 bits of the reference kernel, and [`Packed`](@ref) requires a workspace.
 
 The drivers are those of `gemm!` restricted to the triangle: the tiles of
-`gemm!` compute the blocks of rows outside the diagonal, and tiles of one
-vector that store only the elements of the triangle compute the diagonal
-blocks; the packed driver skips the micro-tiles outside the triangle.
+`gemm!` compute the blocks of rows outside the diagonal, and tiles that store
+only the elements of the triangle compute the diagonal blocks: tiles of one
+vector, or in the packed driver a two-vector complex tile when the micro-panel
+has rows in both vectors; the packed driver skips the micro-tiles outside the
+triangle.
 
 Raises a `DimensionMismatch` if `C` is not square or `op(A)` does not have
 its rows, and an `ArgumentError` for an invalid flag, for arrays with offset
@@ -181,9 +183,11 @@ function rank_k_kernel! end
 default_algorithm(::Union{typeof(syrk!),typeof(herk!)}, A::AbstractMatrix{T},
                   C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 
-rounding_depth(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T},
-               n::Integer, k::Integer) where {T<:Number} =
-    rounding_depth(gemm!, rank_k_depth_algorithm(alg), T, n, n, k)
+function rounding_depth(::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm, ::Type{T},
+                        n::Integer, k::Integer) where {T<:Number}
+    check_dims(n, k)
+    return rounding_depth(gemm!, rank_k_depth_algorithm(alg), T, n, n, k)
+end
 function underflow_weight(f::Union{typeof(syrk!),typeof(herk!)}, alg::Algorithm,
                           ::Type{T}, α::Number, n::Integer, k::Integer) where {T<:Number}
     check_dims(n, k)

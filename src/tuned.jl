@@ -23,8 +23,8 @@ of the default call: every profile changes the speed only.
 
 The first call in a process measures the profile; each kernel can also compile
 on its first call with the selected algorithm. Later calls reuse the profile.
-GEMM flags are parsed before dynamic dispatch, so the selected kernel compiles
-for the requested operation pair. Profile measurement has its own compilation
+Flags are parsed before dynamic dispatch, so the selected kernel compiles only
+for the requested flags. Profile measurement has its own compilation
 cost. An explicit algorithm with run-time character flags can instead compile
 all four real or nine complex pairs at once; matrix wrappers defer unused pairs.
 The resolved algorithms are boxed once and reused. Dynamic dispatch can still
@@ -54,31 +54,37 @@ package measures nothing: a program that does not use the profile pays
 nothing for it. A program that wants the measurement and the compilation of
 the kernels for its tile done before timing obtains the profile at startup,
 then calls each required kernel and flag combination with that profile.
-A failed or interrupted measurement can be retried by the next call. For an element type other than the four BLAS types,
-the profile of [`Reference`](@ref).
+A failed or interrupted measurement can be retried by the next call. For an
+element type other than the four BLAS types, the profile of
+[`Reference`](@ref).
 """
 tuned_profile(::Type{T}) where {T} = GemmProfile(:measured, Reference(), Reference())
 # OncePerProcess resets the slot for each process; a failed measurement leaves
-# the slot empty, so the next caller can retry. The lock belongs only to setup.
+# the slot empty, so the next caller can retry. Only calls that find the slot
+# empty take the lock: the release store of `profile` publishes `bysize` and
+# `trsm`, which a call that reads a stored profile with acquire then sees.
 mutable struct ProfileSlot
-    lock::ReentrantLock
-    profile::Union{Nothing,GemmProfile}
+    const lock::ReentrantLock
+    @atomic profile::Union{Nothing,GemmProfile}
     bysize::Any
     trsm::Any
 end
 ProfileSlot() = ProfileSlot(ReentrantLock(), nothing, nothing, nothing)
 function cached_profile!(measure, slot::ProfileSlot)
+    profile = @atomic :acquire slot.profile
+    profile === nothing || return profile::GemmProfile
     lock(slot.lock)
     try
-        if slot.profile === nothing
+        profile = @atomic :acquire slot.profile
+        if profile === nothing
             profile = measure()::GemmProfile
             # Store the large isbits algorithms in boxes once, at setup. Field
             # extraction from an abstract GemmProfile would box on every call.
             slot.bysize = profile.bysize
             slot.trsm = profile.trsm
-            slot.profile = profile
+            @atomic :release slot.profile = profile
         end
-        return slot.profile::GemmProfile
+        return profile::GemmProfile
     finally
         unlock(slot.lock)
     end
