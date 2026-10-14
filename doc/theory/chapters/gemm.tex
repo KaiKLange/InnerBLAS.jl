@@ -449,14 +449,50 @@ On the Xeon W-2145, Float64 measurements with $\kc = 256$ put $\mc$ from
 
 For a caller-built \code{Packed} algorithm, cache capacity provides starting
 values for measurement. The broadcast micro-panel of $\tilde B$ has
-$\kc\nr$ elements, and a vector micro-panel of $\tilde A$ has $\kc\mr$.
-Their reuse competes for L1 space. The larger $\mc\kc$ packed $A$ block
-competes for the caller's share of L2, while $\kc\nc$ limits the size of the
-packed $B$ workspace. These capacities are model inputs, not requirements
-satisfied by every supplied tile: a tile can exceed an L1 capacity heuristic
-and still run well through L2. Low et al.\ \cite{low2016} derive a more
-detailed model. Changing $\mc$ or $\nc$ preserves each element's arithmetic;
-changing $\kc$ requires recording the new arithmetic parameter.
+$\kc\nr$ elements and stays in L1 while the loop over $i_r$ reuses it; a
+vector micro-panel of $\tilde A$ has $\kc\mr$ elements and passes through L1
+once per $j_r$. The larger $\mc\kc$ packed $A$ block competes for the caller's
+share of L2, while $\kc\nc$ limits the size of the packed $B$ workspace.
+Low et al.\ \cite{low2016} count L1 in ways: with $E$ ways of $S_w$ bytes and
+elements of $s$ bytes, the micro-panel of $\tilde B$ occupies
+$C_B = \ceil{\kc\nr s/S_w}$ ways and that of $\tilde A$
+$C_A = \ceil{\kc\mr s/S_w}$, and both stay in L1 when
+$C_A + C_B \le E - 1$, leaving one way for the tile of $C$.
+\Cref{tab:l1-ways} applies this to the supplied tiles at $\kc = 256$. The
+condition holds for the portable tiles except \code{ComplexF64} on an 8-way
+32 KiB L1, and fails for the AVX-512 profile tiles on both x86 caches: their
+64 KiB micro-panel of $\tilde A$ streams from L2, and the micro-panel of
+$\tilde B$ still fits in L1. The AVX-512 tiles were selected by measured
+complete products on a Xeon W-2145, whose L1 has 32 KiB in 8 ways. The model
+gives starting values, not requirements: a smaller $\kc$ that satisfies it
+changes the bits of every product with $k > \kc$. Changing $\mc$ or $\nc$
+preserves each element's arithmetic; changing $\kc$ requires recording the
+new arithmetic parameter.
+
+\begin{table}[t]
+  \centering
+  \caption{L1 ways of the micro-panels of the supplied tiles at $\kc = 256$:
+  the portable tiles, which the AVX2 and NEON profiles share, and the
+  AVX-512 profile tiles. $C_A + C_B$ is given for ways of 4 KiB (32 KiB in 8
+  ways or 48 KiB in 12) and of 16 KiB (128 KiB in 8 ways); the condition is
+  $C_A + C_B \le 7$, 11 and 7.}
+  \label{tab:l1-ways}
+  \begin{tabular}{lllrrr}
+    \toprule
+    Tiles & Type & $\mr\times\nr$ & $\tilde A$, $\tilde B$ (KiB) &
+      4 KiB ways & 16 KiB ways \\
+    \midrule
+    Portable & \code{Float32} & $16\times6$ & 16, 6 & 6 & 2 \\
+     & \code{Float64} & $8\times6$ & 16, 12 & 7 & 2 \\
+     & \code{ComplexF32} & $8\times6$ & 16, 12 & 7 & 2 \\
+     & \code{ComplexF64} & $4\times6$ & 16, 24 & 10 & 3 \\
+    AVX-512 & \code{Float32} & $64\times6$ & 64, 6 & 18 & 5 \\
+     & \code{Float64} & $32\times6$ & 64, 12 & 19 & 5 \\
+     & \code{ComplexF32} & $32\times6$ & 64, 12 & 19 & 5 \\
+     & \code{ComplexF64} & $16\times6$ & 64, 24 & 22 & 6 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \paragraph{The factor $\beta$.} The first $p_c$ block computes
 $C\leftarrow\beta C + \alpha\op(A)_{:,1:\kc}\op(B)_{1:\kc,:}$, and each later
