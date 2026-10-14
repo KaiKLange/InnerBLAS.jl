@@ -30,16 +30,16 @@ end
 @testitem "Vectorized: axpy! equals the reference bit for bit" setup = [
     TestUtils, VectorizedCases,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(90)
+    rng = StableRNG(90)
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in params(((IB.axpy!, 2),), T)
         alg = IB.Vectorized{W,U}()
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], α in scalars
-            x = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             expected = IB.axpy!(α, x, copy(y0), IB.Reference())
             @test bits_equal(IB.axpy!(α, x, copy(y0), alg), expected)
             n == 0 && continue
@@ -55,16 +55,16 @@ end
 
 @testitem "Vectorized: copy!, swap!, fill!, scal!, axpby! equal the reference \
            bit for bit" setup = [TestUtils, VectorizedCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(92)
+    rng = StableRNG(92)
     kernels = ((IB.copy!, 2), (IB.swap!, 2), (IB.fill!, 1), (IB.scal!, 1), (IB.axpby!, 2))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(kernels, T)
         alg = IB.Vectorized{W,U}()
         scalars = T <: Complex ? (real(T)(0.7), T(0.3 - 1.1im)) : (T(0.7),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
-            x = randn(rng, T, n)
-            y = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y = test_randn(rng, T, n)
             # A NaN is moved exactly by copy!, swap! and fill!; the arithmetic
             # kernels give a NaN of unspecified sign and payload.
             n >= 2 && (x[2] = nan_value(T); y[1] = -zero(T))
@@ -102,9 +102,9 @@ end
     TestUtils,
     VectorizedCases,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(93)
+    rng = StableRNG(93)
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for (W, U) in params(((IB.copy!, 2), (IB.fill!, 1)), T)
             # min_bytes = 0 streams every unit-stride output that can be
@@ -113,7 +113,7 @@ end
             alg = IB.Streaming{W,U}(0)
             a = T <: Complex ? T(1.5, -2) : T(1.5)
             for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)]
-                x = randn(rng, T, n)
+                x = test_randn(rng, T, n)
                 n >= 2 && (x[2] = nan_value(T); x[1] = -zero(T))
                 for ((_, xv), (_, yv)) in zip(vector_variants(x),
                                               reverse(vector_variants(x)))
@@ -142,7 +142,7 @@ end
     z = reinterpret(ComplexF64, view(buf, 2:length(buf)))
     @test IB.layout(z) === IB.UnitStride()
     @test IB.stream_head(IB.Streaming{8,2}(0), z, 40, 1) == 40
-    x = randn(rng, ComplexF64, 40)
+    x = test_randn(rng, ComplexF64, 40)
     @test bits_equal(collect(IB.copy!(z, x, IB.Streaming{8,2}(0))), x)
     # The threshold counts the bytes of all arrays of the call.
     v = zeros(1024)
@@ -171,18 +171,18 @@ end
 end
 
 @testitem "Vectorized: dot accuracy and layouts" setup = [TestUtils, VectorizedCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(91)
+    rng = StableRNG(91)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in params(((IB.dotc, 2),), T)
         alg = IB.Vectorized{W,U}()
         sizes = [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 2000)]
         for n in unique(sizes)
-            x = randn(rng, T, n)
-            y = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y = test_randn(rng, T, n)
             S = abs_dot(x, y)
             for f in (IB.dotc, IB.dotu)
                 computed = f(x, y, alg)
@@ -215,9 +215,9 @@ end
     # into the first ceil(n/2) and the last floor(n/2), the lanes by halves
     # added lane by lane; the tail is summed serially from zero. Every
     # kernel must give the model's bits for every size up to 3 U W.
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(96)
+    rng = StableRNG(96)
     tree(v) = length(v) == 1 ? v[1] :
               tree(v[1:cld(length(v), 2)]) .+ tree(v[(cld(length(v), 2) + 1):end])
     halves(v) = length(v) == 1 ? v[1] :
@@ -307,8 +307,8 @@ end
             alg = IB.Vectorized{W,U}()
             for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 1000)]
                 n == 0 && continue
-                x = randn(rng, T, n)
-                y = randn(rng, T, n)
+                x = test_randn(rng, T, n)
+                y = test_randn(rng, T, n)
                 @test bits_equal(IB.dotc(x, y, alg), dot_model(x, y, W, U, true))
                 @test bits_equal(IB.dotu(x, y, alg), dot_model(x, y, W, U, false))
                 @test bits_equal(IB.asum(x, alg), asum_model(x, W, U))
@@ -321,10 +321,10 @@ end
 @testitem "Vectorized: asum accuracy and iamax equal to the reference" setup = [
     TestUtils, VectorizedCases,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(93)
+    rng = StableRNG(93)
     worst = WorstRatios()
     kernels = ((IB.asum, 1), (IB.iamax, 1))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (W, U) in params(kernels, T)
@@ -332,7 +332,7 @@ end
         # iamax takes iterations of U W elements and a last vector that ends at
         # n and can overlap elements already compared.
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 100 * U * W)]
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             s = IB.asum(x, alg)
             exact = IB.asum(to_reference(x))
             D = IB.rounding_depth(IB.asum, alg, T, n)
@@ -360,16 +360,16 @@ end
 @testitem "Vectorized: rot! equals the reference bit for bit" setup = [
     TestUtils, VectorizedCases,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(94)
+    rng = StableRNG(94)
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in params(((IB.rot!, 2),), T)
         alg = IB.Vectorized{W,U}()
         sines = T <: Complex ? (real(T)(0.8), T(0.48 - 0.64im)) : (T(0.8),)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 2, 100, 500)], s in sines
-            x0 = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x0 = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             ex, ey = IB.rot!(copy(x0), copy(y0), real(T)(0.6), s, IB.Reference())
             x, y = IB.rot!(copy(x0), copy(y0), real(T)(0.6), s, alg)
             @test bits_equal(x, ex) && bits_equal(y, ey)
@@ -385,17 +385,17 @@ end
 @testitem "Vectorized: nrm2 accuracy, magnitudes and layouts" setup = [
     TestUtils, VectorizedCases,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(95)
+    rng = StableRNG(95)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in params(((IB.nrm2, 1),), T)
         alg = IB.Vectorized{W,U}()
         R = real(T)
         for n in [collect(sizes_upto(U, W)); random_sizes(rng, 3, 100, 3000)]
-            x = randn(rng, T, n)
+            x = test_randn(rng, T, n)
             # Some vectors hold components of every magnitude class, which take
             # the lane-wise path: large, small, subnormal and medium.
             if n >= 8 && isodd(n)
@@ -433,10 +433,10 @@ end
 @testitem "Vectorized: realigned loads of misaligned operands give the same bits" setup = [
     TestUtils,
 ] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(70)
+    rng = StableRNG(70)
     # The real dot loads misaligned unit-stride operands of REALIGN_BYTES
     # and more from aligned vectors and shuffles: the lanes, and so the
     # bits, are those of the unaligned loads. Every lane offset, lengths on
@@ -450,8 +450,8 @@ end
         base = IB.REALIGN_BYTES ÷ sizeof(T)
         lengths = [base - 1; base; [base + k for k in 1:(2U * W + 1)]; 3base + 7]
         for o in 1:(W - 1), n in lengths
-            px = randn(rng, T, n + W)
-            py = randn(rng, T, n + W)
+            px = test_randn(rng, T, n + W)
+            py = test_randn(rng, T, n + W)
             x = view(px, (1 + o):(n + o))
             y = view(py, (1 + o):(n + o))
             xc, yc = collect(x), collect(y)
@@ -611,16 +611,16 @@ end
 
 @testitem "Vectorized: elementwise kernels with an aligned head equal the \
            reference" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(97)
+    rng = StableRNG(97)
     # From ALIGN_HEAD_BYTES of output on, a unit-stride output whose first
     # element is inside a cache line takes a head that aligns the stores of
     # the vectors after it. Views at every element offset into a parent
     # aligned to 64 bytes, at lengths around the threshold, must give the
     # reference kernels' bits.
     function placed(T, n, off)
-        p = randn(rng, T, n + off + 64)
+        p = test_randn(rng, T, n + off + 64)
         q = off + 1 - Int(mod(UInt(pointer(p)) ÷ sizeof(T), 64 ÷ sizeof(T)))
         q = q < 1 ? q + 64 ÷ sizeof(T) : q
         return view(p, q:(q + n - 1))

@@ -1,4 +1,4 @@
-using Test, Random, InnerBLAS
+using Test, Random, StableRNGs, InnerBLAS
 include("guard_pages.jl")
 using .GuardPages
 const IB = InnerBLAS
@@ -10,7 +10,7 @@ function aligned_vector(::Type{T}, n, W) where {T}
 end
 
 function check_algorithm(::Type{T}, alg::IB.Vectorized{W,U}) where {T,W,U}
-    rng = Xoshiro(162)
+    rng = StableRNG(162)
     base = IB.REALIGN_BYTES ÷ sizeof(T)
     lengths = [collect((base - 1):(base + 2U * W + W + 1)); 3base + 7]
     for n in lengths

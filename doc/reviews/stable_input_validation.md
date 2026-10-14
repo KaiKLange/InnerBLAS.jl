@@ -2,8 +2,9 @@
 
 The migrated files use explicit `StableRNG` seeds and component-based normal
 samples through `TestUtils.test_randn` or the shared triangular fixture.
-Complex normal samples use alternating real-component draws rather than Julia's
-complex sampler. Shapes, algorithm parameters and numerical tolerances are
+Complex normal samples use explicit real-component draws rather than Julia's
+complex sampler; the largest-parameter vector tests retain their stable planar
+component order. Shapes, algorithm parameters and numerical tolerances are
 unchanged. Each selected item runs through ReTestItems with Julia 1.13.0 on
 Apple M1, four Julia threads, one BLAS thread, normal compilation and forced
 bounds checks.
@@ -22,6 +23,7 @@ bounds checks.
 | Scalar conversion, scalar errors, single-rounding FMA and Float16 ROTG | `^entry points compute with converted scalars$`, `^unsupported scalar and output types$`, `^the fma of the kernels rounds once$`, `^rotg: Float16 scaled rotations$` | 4 | 1,461 |
 | `simd_tests.jl` and matching SIMD checks | `^SIMD:` | 12 | 4,159 |
 | `tuning_tests.jl` | `^gemm profiles: (every profile gives the same bits\|NEON complex triangular solves)$` | 2 | 240 |
+| `vectorized_tests.jl`, realigned-dot subprocess | `^Vectorized:`, `^Streaming:`, `realigned.*guard` | 14 | 113,124 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
@@ -91,3 +93,8 @@ Scalar and Float16 validation fingerprints:
 - `simd_tests.jl`: `aed97a4a2401158330f05aa6949321a7c61ace886f39903ae01c81e1ac1df5ce`
 
 - `tuning_tests.jl`: `98ba38d16cc7cd21cc7851b4d462bf385c9b6ae7efa5bf603eb83ecc204f1576`
+
+Vectorized validation fingerprints (the parent assertion total counts subprocess success, not child assertions):
+
+- `vectorized_tests.jl`: `e9ec8269fd2072e0bfb827884579639fa16e57f8f46eb01b47886aa759afb8f7`
+- `support/realigned_dot_checks.jl`: `5fe997f6898bd740adddc6112858c11d8200683a4717d414957815fe7f953bc0`
