@@ -71,6 +71,18 @@ end
     @test counts["external_with_package_signature"] > 0
     @test counts["count"] == counts["defined_in_package"] + counts["external_with_package_signature"]
     @test 0 <= counts["with_code_instance"] <= counts["count"]
+    @test B.budget_ir_payload("αabc") == ("compressed", 5)
+    @test B.budget_ir_payload(UInt8[0, 1, 255]) == ("compressed", 3)
+    @test B.budget_ir_payload(nothing) == ("absent", 0)
+    @test B.budget_ir_payload(Ref(1)) == ("unknown", 0)
+    @test B.budget_ir_payload(first(code_lowered(identity, (Int,)))) == ("uncompressed", 0)
+    ir = B.budget_inferred_code(F)
+    @test ir["code_instances"] == sum(values(ir["payload_states"]))
+    @test ir["code_instances"] == sum(r["code_instances"] for r in ir["method_groups"])
+    @test 0 <= ir["unique_compressed_payloads"] <= ir["payload_states"]["compressed"]
+    @test 0 <= ir["unique_compressed_bytes"] <= sum(r["compressed_reference_bytes"] for r in ir["method_groups"])
+    @test ir["scope"] == "retained_code_instance_inferred_payloads_v1"
+    @test ir["julia_version"] == string(VERSION)
 end
 
 @testitem "harness: package image section metadata" setup = [BudgetHarness] begin

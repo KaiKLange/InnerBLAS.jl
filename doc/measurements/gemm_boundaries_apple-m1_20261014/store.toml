@@ -1,0 +1,2727 @@
+baseline_tile_sha256 = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+bounds_check = 0
+cpu = "apple-m1"
+julia = "1.13.0"
+patch_sha256 = "b12ac41e0d49a4d41e363aaf4f40aea3ac3af5b3114d930a8889232f4c3b4b00"
+script_sha256 = "c2377f145c22ceca6da25553973d19dc819c8f0371eec5122c4bdce7aaeac666"
+
+[[first_calls]]
+bytes = 8010144
+compile_seconds = 0.585751958
+form = "NN"
+profile = "neon"
+seconds = 0.5858005
+type = "Float32"
+[[first_calls]]
+bytes = 4596720
+compile_seconds = 0.243127042
+form = "NT"
+profile = "neon"
+seconds = 0.243155542
+type = "Float32"
+[[first_calls]]
+bytes = 13032000
+compile_seconds = 0.530098709
+form = "TN"
+profile = "neon"
+seconds = 0.530123958
+type = "Float32"
+[[first_calls]]
+bytes = 13505792
+compile_seconds = 0.665468541
+form = "TT"
+profile = "neon"
+seconds = 0.665497541
+type = "Float32"
+[[first_calls]]
+bytes = 354915760
+compile_seconds = 3.1337985
+form = "NN"
+profile = "avx512"
+seconds = 3.133849667
+type = "Float32"
+[[first_calls]]
+bytes = 165164144
+compile_seconds = 1.616294125
+form = "NT"
+profile = "avx512"
+seconds = 1.616351
+type = "Float32"
+[[first_calls]]
+bytes = 1035294864
+compile_seconds = 5.97437775
+form = "TN"
+profile = "avx512"
+seconds = 5.97445525
+type = "Float32"
+[[first_calls]]
+bytes = 982308800
+compile_seconds = 6.753306541
+form = "TT"
+profile = "avx512"
+seconds = 6.753724542
+type = "Float32"
+[[first_calls]]
+bytes = 94958560
+compile_seconds = 0.790465417
+form = "NN"
+profile = "neon"
+seconds = 0.790538042
+type = "Float64"
+[[first_calls]]
+bytes = 5632128
+compile_seconds = 0.207634625
+form = "NT"
+profile = "neon"
+seconds = 0.207663917
+type = "Float64"
+[[first_calls]]
+bytes = 80794768
+compile_seconds = 0.365128958
+form = "TN"
+profile = "neon"
+seconds = 0.365170458
+type = "Float64"
+[[first_calls]]
+bytes = 12841152
+compile_seconds = 0.598123167
+form = "TT"
+profile = "neon"
+seconds = 0.5981655
+type = "Float64"
+[[first_calls]]
+bytes = 354592064
+compile_seconds = 2.754984333
+form = "NN"
+profile = "avx512"
+seconds = 2.755056667
+type = "Float64"
+[[first_calls]]
+bytes = 165398240
+compile_seconds = 1.526024792
+form = "NT"
+profile = "avx512"
+seconds = 1.527070083
+type = "Float64"
+[[first_calls]]
+bytes = 609658768
+compile_seconds = 3.227028166
+form = "TN"
+profile = "avx512"
+seconds = 3.227093333
+type = "Float64"
+[[first_calls]]
+bytes = 890664896
+compile_seconds = 5.921412875
+form = "TT"
+profile = "avx512"
+seconds = 5.921507209
+type = "Float64"
+[[first_calls]]
+bytes = 168819104
+compile_seconds = 1.711153458
+form = "NN"
+profile = "neon"
+seconds = 1.711369208
+type = "ComplexF32"
+[[first_calls]]
+bytes = 49287824
+compile_seconds = 0.347576459
+form = "NT"
+profile = "neon"
+seconds = 0.347618042
+type = "ComplexF32"
+[[first_calls]]
+bytes = 296811744
+compile_seconds = 1.533582
+form = "TN"
+profile = "neon"
+seconds = 1.533683334
+type = "ComplexF32"
+[[first_calls]]
+bytes = 80793104
+compile_seconds = 1.775098125
+form = "TT"
+profile = "neon"
+seconds = 1.775221875
+type = "ComplexF32"
+[[first_calls]]
+bytes = 321056384
+compile_seconds = 4.755170833
+form = "NN"
+profile = "avx512"
+seconds = 4.755310208
+type = "ComplexF32"
+[[first_calls]]
+bytes = 110973376
+compile_seconds = 1.387996167
+form = "NT"
+profile = "avx512"
+seconds = 1.388143208
+type = "ComplexF32"
+[[first_calls]]
+bytes = 88147888
+compile_seconds = 0.876432916
+form = "TN"
+profile = "avx512"
+seconds = 0.876553042
+type = "ComplexF32"
+[[first_calls]]
+bytes = 634213712
+compile_seconds = 6.065230917
+form = "TT"
+profile = "avx512"
+seconds = 6.06542325
+type = "ComplexF32"
+[[first_calls]]
+bytes = 160004400
+compile_seconds = 1.475323833
+form = "NN"
+profile = "neon"
+seconds = 1.47547725
+type = "ComplexF64"
+[[first_calls]]
+bytes = 49348528
+compile_seconds = 0.328085667
+form = "NT"
+profile = "neon"
+seconds = 0.328118792
+type = "ComplexF64"
+[[first_calls]]
+bytes = 92892160
+compile_seconds = 0.588316625
+form = "TN"
+profile = "neon"
+seconds = 0.588366042
+type = "ComplexF64"
+[[first_calls]]
+bytes = 80798960
+compile_seconds = 1.548029667
+form = "TT"
+profile = "neon"
+seconds = 1.54812
+type = "ComplexF64"
+[[first_calls]]
+bytes = 317133392
+compile_seconds = 3.459041666
+form = "NN"
+profile = "avx512"
+seconds = 3.459161125
+type = "ComplexF64"
+[[first_calls]]
+bytes = 110983344
+compile_seconds = 1.303336459
+form = "NT"
+profile = "avx512"
+seconds = 1.303414917
+type = "ComplexF64"
+[[first_calls]]
+bytes = 79784752
+compile_seconds = 0.61983675
+form = "TN"
+profile = "avx512"
+seconds = 0.619906084
+type = "ComplexF64"
+[[first_calls]]
+bytes = 534928624
+compile_seconds = 5.538040875
+form = "TT"
+profile = "avx512"
+seconds = 5.538153791
+type = "ComplexF64"
+
+[inferred_code]
+code_instances = 21538
+julia_version = "1.13.0"
+limits = "Excludes method source, object headers, references, compiler caches, native code and unreachable instances. Method-group bytes count references and may share payloads; they are not additive unique bytes or an image-size decomposition."
+scope = "retained_code_instance_inferred_payloads_v1"
+unique_compressed_bytes = 37284097
+unique_compressed_payloads = 12064
+
+    [[inferred_code.method_groups]]
+    code_instances = 2780
+    compressed_reference_bytes = 5962615
+    name = "Base.ntuple"
+    [[inferred_code.method_groups]]
+    code_instances = 767
+    compressed_reference_bytes = 5009441
+    name = "Main.Measured.InnerBLAS.gemm_tile_accumulate"
+    [[inferred_code.method_groups]]
+    code_instances = 221
+    compressed_reference_bytes = 3401935
+    name = "Main.Measured.InnerBLAS.row_store!"
+    [[inferred_code.method_groups]]
+    code_instances = 767
+    compressed_reference_bytes = 3313527
+    name = "Main.Measured.InnerBLAS.step_accumulate"
+    [[inferred_code.method_groups]]
+    code_instances = 90
+    compressed_reference_bytes = 2260316
+    name = "Main.Measured.InnerBLAS.transposed_blocks!"
+    [[inferred_code.method_groups]]
+    code_instances = 117
+    compressed_reference_bytes = 2201815
+    name = "Main.Measured.InnerBLAS.transposed_store!"
+    [[inferred_code.method_groups]]
+    code_instances = 440
+    compressed_reference_bytes = 2139627
+    name = "Main.Measured.InnerBLAS.column_store!"
+    [[inferred_code.method_groups]]
+    code_instances = 763
+    compressed_reference_bytes = 1662167
+    name = "Main.Measured.InnerBLAS.gemm_tile_step"
+    [[inferred_code.method_groups]]
+    code_instances = 146
+    compressed_reference_bytes = 1543019
+    name = "Main.Measured.InnerBLAS.gemm_unpacked!"
+    [[inferred_code.method_groups]]
+    code_instances = 242
+    compressed_reference_bytes = 1485967
+    name = "Main.Measured.InnerBLAS.gemm_narrow!"
+    [[inferred_code.method_groups]]
+    code_instances = 78
+    compressed_reference_bytes = 1229590
+    name = "Main.Measured.InnerBLAS.gemm_tile_block"
+    [[inferred_code.method_groups]]
+    code_instances = 118
+    compressed_reference_bytes = 1051442
+    name = "Main.Measured.InnerBLAS.block_steps"
+    [[inferred_code.method_groups]]
+    code_instances = 507
+    compressed_reference_bytes = 860488
+    name = "Main.Measured.InnerBLAS.#gemm_tile_store!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 398
+    compressed_reference_bytes = 638022
+    name = "Main.Measured.InnerBLAS.gemm_row_edge!"
+    [[inferred_code.method_groups]]
+    code_instances = 106
+    compressed_reference_bytes = 434925
+    name = "Main.Measured.InnerBLAS.element_rows!"
+    [[inferred_code.method_groups]]
+    code_instances = 200
+    compressed_reference_bytes = 395362
+    name = "Main.Measured.InnerBLAS.#column_store!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 242
+    compressed_reference_bytes = 370328
+    name = "Main.Measured.InnerBLAS.gemm_narrow_edge!"
+    [[inferred_code.method_groups]]
+    code_instances = 155
+    compressed_reference_bytes = 261198
+    name = "Main.Measured.InnerBLAS.#column_store!##4"
+    [[inferred_code.method_groups]]
+    code_instances = 155
+    compressed_reference_bytes = 215194
+    name = "Main.Measured.InnerBLAS.#column_store!##6"
+    [[inferred_code.method_groups]]
+    code_instances = 412
+    compressed_reference_bytes = 212292
+    name = "Main.Measured.InnerBLAS.gemm_row_vectors!"
+    [[inferred_code.method_groups]]
+    code_instances = 200
+    compressed_reference_bytes = 203474
+    name = "Main.Measured.InnerBLAS.#column_store!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 98
+    compressed_reference_bytes = 188646
+    name = "Main.Measured.InnerBLAS.gemm_row_last!"
+    [[inferred_code.method_groups]]
+    code_instances = 33
+    compressed_reference_bytes = 183639
+    name = "Main.Measured.InnerBLAS.transposed_rows!"
+    [[inferred_code.method_groups]]
+    code_instances = 74
+    compressed_reference_bytes = 171562
+    name = "Main.Measured.InnerBLAS.gemm_rows_last!"
+    [[inferred_code.method_groups]]
+    code_instances = 160
+    compressed_reference_bytes = 167304
+    name = "Main.Measured.InnerBLAS.#gemm_tile_step##6"
+    [[inferred_code.method_groups]]
+    code_instances = 149
+    compressed_reference_bytes = 159929
+    name = "Main.Measured.InnerBLAS.store_rows!"
+    [[inferred_code.method_groups]]
+    code_instances = 104
+    compressed_reference_bytes = 156443
+    name = "Main.Measured.InnerBLAS.vector_step"
+    [[inferred_code.method_groups]]
+    code_instances = 106
+    compressed_reference_bytes = 98494
+    name = "Main.Measured.InnerBLAS.#element_rows!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 74
+    compressed_reference_bytes = 97552
+    name = "Main.Measured.InnerBLAS.gemm_rows!"
+    [[inferred_code.method_groups]]
+    code_instances = 77
+    compressed_reference_bytes = 76779
+    name = "Main.Measured.InnerBLAS.store_block!"
+    [[inferred_code.method_groups]]
+    code_instances = 112
+    compressed_reference_bytes = 72728
+    name = "Main.Measured.InnerBLAS.gemm_row_narrow!"
+    [[inferred_code.method_groups]]
+    code_instances = 121
+    compressed_reference_bytes = 68402
+    name = "Main.Measured.InnerBLAS.#gemm_tile_step##2"
+    [[inferred_code.method_groups]]
+    code_instances = 153
+    compressed_reference_bytes = 64857
+    name = "Main.Measured.InnerBLAS.tuple_map"
+    [[inferred_code.method_groups]]
+    code_instances = 50
+    compressed_reference_bytes = 63893
+    name = "Main.Measured.InnerBLAS.aligned_loop"
+    [[inferred_code.method_groups]]
+    code_instances = 141
+    compressed_reference_bytes = 52812
+    name = "Base.iterate"
+    [[inferred_code.method_groups]]
+    code_instances = 94
+    compressed_reference_bytes = 51122
+    name = "Main.Measured.InnerBLAS.#vector_step##0"
+    [[inferred_code.method_groups]]
+    code_instances = 135
+    compressed_reference_bytes = 45954
+    name = "Main.Measured.InnerBLAS.tile_zeros"
+    [[inferred_code.method_groups]]
+    code_instances = 56
+    compressed_reference_bytes = 44083
+    name = "Main.Measured.InnerBLAS.panel_column"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 40456
+    name = "Main.Measured.InnerBLAS.gemm_macro!"
+    [[inferred_code.method_groups]]
+    code_instances = 47
+    compressed_reference_bytes = 38117
+    name = "Base._iterator_upper_bound"
+    [[inferred_code.method_groups]]
+    code_instances = 45
+    compressed_reference_bytes = 37854
+    name = "Main.Measured.InnerBLAS.#gemm_tile_step##0"
+    [[inferred_code.method_groups]]
+    code_instances = 102
+    compressed_reference_bytes = 36696
+    name = "Main.Measured.InnerBLAS.gemm!"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 35952
+    name = "Main.Measured.InnerBLAS.foreach_vector"
+    [[inferred_code.method_groups]]
+    code_instances = 102
+    compressed_reference_bytes = 35088
+    name = "Main.Measured.InnerBLAS.gemm_checked!"
+    [[inferred_code.method_groups]]
+    code_instances = 34
+    compressed_reference_bytes = 33754
+    name = "Main.Measured.InnerBLAS.scal_kernel_body!"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 28817
+    name = "Main.Measured.InnerBLAS.row_block"
+    [[inferred_code.method_groups]]
+    code_instances = 34
+    compressed_reference_bytes = 28001
+    name = "Main.Measured.InnerBLAS.fill_kernel_body!"
+    [[inferred_code.method_groups]]
+    code_instances = 77
+    compressed_reference_bytes = 27954
+    name = "Base.collect_to_with_first!"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 23950
+    name = "Main.Measured.InnerBLAS.transpose_columns!"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 23178
+    name = "Main.Measured.InnerBLAS.transpose_block!"
+    [[inferred_code.method_groups]]
+    code_instances = 16
+    compressed_reference_bytes = 22084
+    name = "Base.Iterators.iterate"
+    [[inferred_code.method_groups]]
+    code_instances = 45
+    compressed_reference_bytes = 21439
+    name = "Main.Measured.InnerBLAS.gemm_tile_column"
+    [[inferred_code.method_groups]]
+    code_instances = 67
+    compressed_reference_bytes = 21224
+    name = "Base.collect_to!"
+    [[inferred_code.method_groups]]
+    code_instances = 19
+    compressed_reference_bytes = 20793
+    name = "Main.Measured.InnerBLAS.transpose_square"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 19650
+    name = "Main.Measured.InnerBLAS.scale_loop!"
+    [[inferred_code.method_groups]]
+    code_instances = 56
+    compressed_reference_bytes = 19572
+    name = "Main.Measured.InnerBLAS.foreach_tail"
+    [[inferred_code.method_groups]]
+    code_instances = 42
+    compressed_reference_bytes = 19397
+    name = "Main.Measured.InnerBLAS.panel_parts"
+    [[inferred_code.method_groups]]
+    code_instances = 234
+    compressed_reference_bytes = 18672
+    name = "Main.Measured.InnerBLAS.TileColumn"
+    [[inferred_code.method_groups]]
+    code_instances = 30
+    compressed_reference_bytes = 17289
+    name = "Main.Measured.InnerBLAS.#gemm_tile_step##4"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 16136
+    name = "Main.Measured.InnerBLAS.fill_loop!"
+    [[inferred_code.method_groups]]
+    code_instances = 434
+    compressed_reference_bytes = 15224
+    name = "Core.Typeof"
+    [[inferred_code.method_groups]]
+    code_instances = 429
+    compressed_reference_bytes = 15221
+    name = "Core._typeof_captured_variable"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 14936
+    name = "Main.Measured.InnerBLAS.transposed_parts"
+    [[inferred_code.method_groups]]
+    code_instances = 271
+    compressed_reference_bytes = 14352
+    name = "Base.getproperty"
+    [[inferred_code.method_groups]]
+    code_instances = 40
+    compressed_reference_bytes = 13766
+    name = "Base._all_tuple"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 11986
+    name = "Main.Measured.InnerBLAS.transpose_parts!"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 11790
+    name = "Main.Measured.InnerBLAS.transpose_parts_block!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 11352
+    name = "Main.Measured.InnerBLAS.#266"
+    [[inferred_code.method_groups]]
+    code_instances = 148
+    compressed_reference_bytes = 10828
+    name = "Base.Generator"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 10672
+    name = "Main.Measured.InnerBLAS.k_block"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 10445
+    name = "Main.Measured.InnerBLAS.#gemm_tile_column##2"
+    [[inferred_code.method_groups]]
+    code_instances = 116
+    compressed_reference_bytes = 9782
+    name = "Base.indexed_iterate"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 8807
+    name = "Main.Measured.InnerBLAS.tile_fma"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 8703
+    name = "Main.Measured.InnerBLAS.packs"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 7680
+    name = "Main.Measured.InnerBLAS.#vector_step##2"
+    [[inferred_code.method_groups]]
+    code_instances = 25
+    compressed_reference_bytes = 7568
+    name = "Main.Measured.InnerBLAS.check_gemm_dims"
+    [[inferred_code.method_groups]]
+    code_instances = 30
+    compressed_reference_bytes = 7458
+    name = "Main.Measured.InnerBLAS.#scale_loop!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 7102
+    name = "Main.Measured.InnerBLAS.kernel_view"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 6700
+    name = "Main.Measured.InnerBLAS.pack_a_split!"
+    [[inferred_code.method_groups]]
+    code_instances = 16
+    compressed_reference_bytes = 6661
+    name = "Main.Measured.InnerBLAS.sget"
+    [[inferred_code.method_groups]]
+    code_instances = 50
+    compressed_reference_bytes = 6620
+    name = "Chairmarks.benchmark"
+    [[inferred_code.method_groups]]
+    code_instances = 797
+    compressed_reference_bytes = 6528
+    name = "Main.Measured.InnerBLAS.gemm_kernel!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 6444
+    name = "Main.Measured.InnerBLAS.pack_a_scalar!"
+    [[inferred_code.method_groups]]
+    code_instances = 24
+    compressed_reference_bytes = 6344
+    name = "Main.Measured.InnerBLAS.#transposed_store!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 24
+    compressed_reference_bytes = 6183
+    name = "Main.Measured.InnerBLAS.split_axpy"
+    [[inferred_code.method_groups]]
+    code_instances = 63
+    compressed_reference_bytes = 5969
+    name = "Base.axes"
+    [[inferred_code.method_groups]]
+    code_instances = 87
+    compressed_reference_bytes = 5732
+    name = "Base._similar_shape"
+    [[inferred_code.method_groups]]
+    code_instances = 42
+    compressed_reference_bytes = 5636
+    name = "Main.Measured.InnerBLAS.scal_kernel!"
+    [[inferred_code.method_groups]]
+    code_instances = 37
+    compressed_reference_bytes = 5634
+    name = "Main.Measured.InnerBLAS.scale_step!"
+    [[inferred_code.method_groups]]
+    code_instances = 29
+    compressed_reference_bytes = 5538
+    name = "Base.all"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 5315
+    name = "Main.Measured.InnerBLAS.#transposed_rows!##6"
+    [[inferred_code.method_groups]]
+    code_instances = 27
+    compressed_reference_bytes = 5120
+    name = "Main.Measured.InnerBLAS.GemmProfile"
+    [[inferred_code.method_groups]]
+    code_instances = 16
+    compressed_reference_bytes = 5070
+    name = "Main.Measured.InnerBLAS.ysput!"
+    [[inferred_code.method_groups]]
+    code_instances = 24
+    compressed_reference_bytes = 5067
+    name = "Main.Measured.InnerBLAS.split_scale"
+    [[inferred_code.method_groups]]
+    code_instances = 30
+    compressed_reference_bytes = 5034
+    name = "Main.Measured.InnerBLAS.#fill_loop!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 4779
+    name = "Main.Measured.InnerBLAS.iterate"
+    [[inferred_code.method_groups]]
+    code_instances = 35
+    compressed_reference_bytes = 4488
+    name = "Main.Measured.InnerBLAS.check_gemm_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 35
+    compressed_reference_bytes = 4403
+    name = "Main.Measured.InnerBLAS.pointer"
+    [[inferred_code.method_groups]]
+    code_instances = 142
+    compressed_reference_bytes = 4399
+    name = "Main.Measured.InnerBLAS.reference_blocks!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 4212
+    name = "Main.Measured.InnerBLAS.gather_split"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 4184
+    name = "Main.Measured.InnerBLAS.fill_step!"
+    [[inferred_code.method_groups]]
+    code_instances = 19
+    compressed_reference_bytes = 4162
+    name = "Main.Measured.InnerBLAS.concat_tree"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 4144
+    name = "Main.Measured.InnerBLAS.packed_buffers"
+    [[inferred_code.method_groups]]
+    code_instances = 64
+    compressed_reference_bytes = 4034
+    name = "Base.getindex"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 4024
+    name = "Main.Measured.InnerBLAS.vget"
+    [[inferred_code.method_groups]]
+    code_instances = 23
+    compressed_reference_bytes = 3980
+    name = "Main.Measured.InnerBLAS.panel_at"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 3920
+    name = "Main.Measured.InnerBLAS.gather_raw"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 3784
+    name = "Main.Measured.InnerBLAS.#GemmProfile#252"
+    [[inferred_code.method_groups]]
+    code_instances = 32
+    compressed_reference_bytes = 3712
+    name = "Main.#main##2"
+    [[inferred_code.method_groups]]
+    code_instances = 7
+    compressed_reference_bytes = 3536
+    name = "Main.Measured.InnerBLAS.Packed"
+    [[inferred_code.method_groups]]
+    code_instances = 27
+    compressed_reference_bytes = 3480
+    name = "Base._all"
+    [[inferred_code.method_groups]]
+    code_instances = 42
+    compressed_reference_bytes = 3460
+    name = "Main.Measured.InnerBLAS.fill_kernel!"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 3394
+    name = "Main.Measured.InnerBLAS.element_store!"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 3269
+    name = "Main.Measured.InnerBLAS.signed_fma"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 3245
+    name = "Main.Measured.InnerBLAS.tuple_replace"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 3216
+    name = "Main.Measured.InnerBLAS.pad_b!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 3212
+    name = "Main.Measured.InnerBLAS.pad_a!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 3095
+    name = "Main.Measured.InnerBLAS.check_tile_parameters"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 2946
+    name = "Main.Measured.InnerBLAS.store_masked!"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 2821
+    name = "Main.Measured.InnerBLAS.yput!"
+    [[inferred_code.method_groups]]
+    code_instances = 16
+    compressed_reference_bytes = 2789
+    name = "Main.Measured.InnerBLAS.rput!"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 2747
+    name = "Main.Measured.InnerBLAS.rget"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 2685
+    name = "Main.Measured.InnerBLAS.with_trsm"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 2646
+    name = "Main.Measured.InnerBLAS.#transposed_store!##4"
+    [[inferred_code.method_groups]]
+    code_instances = 19
+    compressed_reference_bytes = 2624
+    name = "Main.Measured.InnerBLAS.check_vectorized"
+    [[inferred_code.method_groups]]
+    code_instances = 21
+    compressed_reference_bytes = 2618
+    name = "Main.Measured.InnerBLAS.getindex"
+    [[inferred_code.method_groups]]
+    code_instances = 24
+    compressed_reference_bytes = 2496
+    name = "Main.Measured.InnerBLAS.#transposed_store!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 23
+    compressed_reference_bytes = 2492
+    name = "Main.Measured.InnerBLAS.takes_head"
+    [[inferred_code.method_groups]]
+    code_instances = 91
+    compressed_reference_bytes = 2483
+    name = "Main.Measured.InnerBLAS.RegisterTile"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 2440
+    name = "Main.Measured.InnerBLAS.#transposed_store!##6"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 2322
+    name = "Main.Measured.InnerBLAS.align_head"
+    [[inferred_code.method_groups]]
+    code_instances = 64
+    compressed_reference_bytes = 2299
+    name = "Base.collect"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 2298
+    name = "Main.Measured.InnerBLAS.#transposed_rows!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 2250
+    name = "Main.Measured.InnerBLAS.load_split"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 2226
+    name = "Main.Measured.InnerBLAS.packed_lengths"
+    [[inferred_code.method_groups]]
+    code_instances = 21
+    compressed_reference_bytes = 2208
+    name = "Main.Measured.InnerBLAS.default_bysize"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 2204
+    name = "Base.BottomRF"
+    [[inferred_code.method_groups]]
+    code_instances = 25
+    compressed_reference_bytes = 2149
+    name = "Main.Measured.InnerBLAS.RowPanel"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 2139
+    name = "Base._totuple"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 2134
+    name = "Main.Measured.InnerBLAS.gather_vec"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 2085
+    name = "Base.Tuple"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 2070
+    name = "Base.print_to_string"
+    [[inferred_code.method_groups]]
+    code_instances = 16
+    compressed_reference_bytes = 2040
+    name = "Main.Measured.InnerBLAS.default_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 2022
+    name = "Base.#foreach##0"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 2016
+    name = "Main.Measured.InnerBLAS.store_split!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 1914
+    name = "Main.Measured.InnerBLAS.#262"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1890
+    name = "Main.Measured.InnerBLAS.#vector_step##4"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1890
+    name = "Main.Measured.InnerBLAS.#vector_step##6"
+    [[inferred_code.method_groups]]
+    code_instances = 21
+    compressed_reference_bytes = 1872
+    name = "Main.Measured.InnerBLAS.transposed"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 1851
+    name = "Main.Measured.InnerBLAS.#tile_zeros##0"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 1801
+    name = "Main.Measured.InnerBLAS.load_vec"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 1779
+    name = "Main.Measured.InnerBLAS.store_vec!"
+    [[inferred_code.method_groups]]
+    code_instances = 31
+    compressed_reference_bytes = 1722
+    name = "Main.Measured.InnerBLAS.driver_scalar"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 1710
+    name = "Base._xfadjoint"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1692
+    name = "Base.string"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 1660
+    name = "Base.setproperty!"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 1639
+    name = "Main.Measured.InnerBLAS.raw_fill"
+    [[inferred_code.method_groups]]
+    code_instances = 15
+    compressed_reference_bytes = 1583
+    name = "Main.Measured.InnerBLAS.fma"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 1502
+    name = "Main.Measured.InnerBLAS.BySize"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 1480
+    name = "Main.Measured.InnerBLAS.#check_vectorized##0"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 1462
+    name = "Main.Measured.InnerBLAS.vector_rows"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 1449
+    name = "Main.Measured.InnerBLAS.deinterleave"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 1351
+    name = "Main.Measured.InnerBLAS.by_stride"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 1348
+    name = "Main.Measured.InnerBLAS.tile_column"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1340
+    name = "Chairmarks.#benchmark#6"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1330
+    name = "Chairmarks.#benchmark#5"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 1314
+    name = "Main.Measured.InnerBLAS.#gemm_tile_column##0"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1310
+    name = "Chairmarks.#benchmark#4"
+    [[inferred_code.method_groups]]
+    code_instances = 7
+    compressed_reference_bytes = 1283
+    name = "Base.map"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 1252
+    name = "Base.setindex!"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 1245
+    name = "Main.Measured.InnerBLAS.#panel_column##0"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 1190
+    name = "Main.Measured.InnerBLAS.column_lanes"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 1104
+    name = "Main.Measured.InnerBLAS.default_gemm"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 1064
+    name = "Main.Measured.InnerBLAS.#check_arrays##0"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 1062
+    name = "Main.Measured.InnerBLAS.interleave"
+    [[inferred_code.method_groups]]
+    code_instances = 21
+    compressed_reference_bytes = 1044
+    name = "Main.Measured.InnerBLAS.scale_output!"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 1040
+    name = "Main.Measured.InnerBLAS.#concat_tree##2"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 1033
+    name = "Main.Measured.InnerBLAS.fma_axpy"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 988
+    name = "Main.Measured.InnerBLAS.#transpose_block!##4"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 980
+    name = "Main.Measured.InnerBLAS.Contiguous"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 964
+    name = "Main.Measured.InnerBLAS.#transpose_block!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 932
+    name = "Main.Measured.InnerBLAS.#transposed_rows!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 932
+    name = "Main.Measured.InnerBLAS.#transposed_rows!##4"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 930
+    name = "Core.NamedTuple"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 912
+    name = "Main.Measured.InnerBLAS.address"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 908
+    name = "Main.Measured.InnerBLAS.#transpose_parts_block!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 904
+    name = "Main.Measured.InnerBLAS.setindex!"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 870
+    name = "Chairmarks.#benchmark#7"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 860
+    name = "Main.Measured.InnerBLAS.#check_arrays##2"
+    [[inferred_code.method_groups]]
+    code_instances = 7
+    compressed_reference_bytes = 812
+    name = "Main.Measured.InnerBLAS.concat2"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 812
+    name = "Main.Measured.InnerBLAS.tuned_cached_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 808
+    name = "Main.Measured.InnerBLAS.#profile_row_steps##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 800
+    name = "Main.Measured.InnerBLAS.#14"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 788
+    name = "Main.Measured.InnerBLAS.scale"
+    [[inferred_code.method_groups]]
+    code_instances = 7
+    compressed_reference_bytes = 764
+    name = "Main.Measured.InnerBLAS.#throw_vectorized_type##0"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 750
+    name = "Main.Measured.InnerBLAS.#concat_tree##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 740
+    name = "Main.Measured.InnerBLAS.profile_row_steps"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 731
+    name = "Main.Measured.InnerBLAS.fma_dot"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 730
+    name = "Main.Measured.InnerBLAS.#transpose_block!##8"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 728
+    name = "Main.Measured.InnerBLAS.Sided"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 712
+    name = "Main.Measured.InnerBLAS.stored_columns"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 702
+    name = "Base.first"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 700
+    name = "Base._collect"
+    [[inferred_code.method_groups]]
+    code_instances = 29
+    compressed_reference_bytes = 693
+    name = "Base.afoldl"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 693
+    name = "Main.Measured.InnerBLAS.row_block_steps"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 692
+    name = "Main.Measured.InnerBLAS.#tuned_algorithm##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 674
+    name = "Main.Measured.InnerBLAS.#TileCase##2"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 674
+    name = "Main.Measured.InnerBLAS.ProductBlocks"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 673
+    name = "Main.Measured.InnerBLAS.#tile_zeros##2"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 673
+    name = "Main.Measured.InnerBLAS.widen_to"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 664
+    name = "Chairmarks._benchmark_2"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 648
+    name = "Main.Measured.InnerBLAS.op_size"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 634
+    name = "Main.Measured.InnerBLAS.lane_range"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 630
+    name = "Base.show"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 630
+    name = "Base.show_default"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 628
+    name = "Base.promote_typejoin"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 624
+    name = "Main.Measured.InnerBLAS.vector_lanes"
+    [[inferred_code.method_groups]]
+    code_instances = 25
+    compressed_reference_bytes = 618
+    name = "Main.Measured.InnerBLAS.raw_type"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 611
+    name = "Base.mapfoldl"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 608
+    name = "Main.Measured.InnerBLAS.PackThreshold"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 607
+    name = "Base.#mapreduce#275"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 606
+    name = "Base.#sum#278"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 604
+    name = "Main.Measured.InnerBLAS.copy_row!"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 602
+    name = "Main.Measured.InnerBLAS.up"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 596
+    name = "Base.#ntuple##0"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 593
+    name = "Base.mapreduce"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 592
+    name = "Base.sum"
+    [[inferred_code.method_groups]]
+    code_instances = 37
+    compressed_reference_bytes = 582
+    name = "Base._foldl_impl"
+    [[inferred_code.method_groups]]
+    code_instances = 25
+    compressed_reference_bytes = 582
+    name = "Base.convert"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 578
+    name = "Base.#mapfoldl#271"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 577
+    name = "Base.#count#295"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 577
+    name = "Base.mapfoldl_impl"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 576
+    name = "Base._simple_count"
+    [[inferred_code.method_groups]]
+    code_instances = 28
+    compressed_reference_bytes = 576
+    name = "Base.foldl_impl"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 576
+    name = "Main.Measured.InnerBLAS.type_entry"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 574
+    name = "Base.count"
+    [[inferred_code.method_groups]]
+    code_instances = 30
+    compressed_reference_bytes = 560
+    name = "Main.Measured.InnerBLAS.tile_product"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 548
+    name = "Main.Measured.InnerBLAS.last_row"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 522
+    name = "Base._similar_for"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 515
+    name = "Base.checkbounds"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 496
+    name = "Main.allocated"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 495
+    name = "Main.Measured.InnerBLAS.op_conj"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 493
+    name = "Main.Measured.InnerBLAS.tile_scalar"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 474
+    name = "Main.Measured.InnerBLAS.lane_mask"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 460
+    name = "Base.inferencebarrier"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 458
+    name = "Base.OncePerProcess"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 452
+    name = "Main.Measured.InnerBLAS.aligned_offset"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 440
+    name = "Main.Measured.InnerBLAS.trsm_left_unpacked"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 436
+    name = "Main.Measured.InnerBLAS.unwrap_op"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 408
+    name = "Base.Iterators.Flatten"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 401
+    name = "Base.#sprint#429"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 362
+    name = "Main.Measured.InnerBLAS.#45"
+    [[inferred_code.method_groups]]
+    code_instances = 25
+    compressed_reference_bytes = 345
+    name = "Main.Measured.InnerBLAS.tile_eltype"
+    [[inferred_code.method_groups]]
+    code_instances = 7
+    compressed_reference_bytes = 336
+    name = "Base.similar"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 332
+    name = "Main.Measured.InnerBLAS.check_one_based"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 316
+    name = "Base.eltype"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 315
+    name = "Main.Measured.InnerBLAS.#TileCase##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 310
+    name = "Base.nonnothingtype_checked"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 310
+    name = "Main.Measured.InnerBLAS.#gather_raw##0"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 310
+    name = "Main.Measured.InnerBLAS.#panel_parts##0"
+    [[inferred_code.method_groups]]
+    code_instances = 23
+    compressed_reference_bytes = 308
+    name = "Main.Measured.InnerBLAS.first_address"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 301
+    name = "Main.Measured.InnerBLAS.is_blas_type"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 300
+    name = "Main.Measured.InnerBLAS.TrsmThreshold"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 295
+    name = "Base._array_for"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 295
+    name = "Core.Array"
+    [[inferred_code.method_groups]]
+    code_instances = 14
+    compressed_reference_bytes = 288
+    name = "Main.Measured.InnerBLAS.ColumnPanel"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 288
+    name = "Main.Measured.InnerBLAS.Strided"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 286
+    name = "Main.Measured.InnerBLAS.ScalarParts"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 284
+    name = "Base.#_ntuple##0"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 280
+    name = "Base._promote_typesubtract"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 272
+    name = "Main.Measured.InnerBLAS.conj_parts"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 270
+    name = "Main.Measured.InnerBLAS.#gather_vec##4"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 252
+    name = "Main.Measured.InnerBLAS.row_block_bytes"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 242
+    name = "Main.Measured.InnerBLAS.store_parts!"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 239
+    name = "Base._join_preserve_annotations"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 238
+    name = "Main.Measured.InnerBLAS.effective_row_block_steps"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 237
+    name = "Main.Measured.InnerBLAS.#16"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 229
+    name = "Base._setindex!"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 229
+    name = "Main.Measured.InnerBLAS.#column_lanes##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 228
+    name = "Main.Measured.InnerBLAS.measure_gemm_profile"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 224
+    name = "Main.Measured.InnerBLAS.packed_panel"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 218
+    name = "Base.LinearIndices"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 216
+    name = "Base.sprint"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 211
+    name = "Base.nonnothingtype"
+    [[inferred_code.method_groups]]
+    code_instances = 15
+    compressed_reference_bytes = 208
+    name = "Main.Measured.InnerBLAS.profile_algorithms"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 204
+    name = "Main.Measured.InnerBLAS.#244"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 204
+    name = "Main.Measured.InnerBLAS.#248"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 204
+    name = "Main.Measured.InnerBLAS.MatrixSlice"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 198
+    name = "Main.Measured.InnerBLAS.convert_scalar"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 192
+    name = "Base.Iterators.Filter"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 192
+    name = "Base.Iterators.rest"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 190
+    name = "Base.join"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 190
+    name = "Base.size"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 178
+    name = "Main.Measured.InnerBLAS.ProfileSlot"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 176
+    name = "Main.Measured.InnerBLAS.lane"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 168
+    name = "Main.Measured.InnerBLAS.TileProduct"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 156
+    name = "Main.Measured.InnerBLAS.row_bounds"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 154
+    name = "Main.Measured.InnerBLAS.check_workspace"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 144
+    name = "Base.ComposedFunction"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 144
+    name = "Main.Measured.InnerBLAS.SplitPanel"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 141
+    name = "Main.Measured.InnerBLAS.#224"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 134
+    name = "Main.Measured.InnerBLAS.#row_block_scores##0"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 132
+    name = "Main.Measured.InnerBLAS.#transpose_block!##2"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 131
+    name = "Base._array_for_inner"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 120
+    name = "Base._xfadjoint_unwrap"
+    [[inferred_code.method_groups]]
+    code_instances = 29
+    compressed_reference_bytes = 116
+    name = "Base.length"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 110
+    name = "Base.MappingRF"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 110
+    name = "Main.Measured.InnerBLAS.gemm_tiles"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 109
+    name = "Base.unwrap_unionall"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 106
+    name = "Main.Measured.InnerBLAS.#241"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 105
+    name = "Base.unwrap_composed"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 102
+    name = "Main.Measured.InnerBLAS.#264"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 102
+    name = "Main.Measured.InnerBLAS.TileCase"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 100
+    name = "Main.Measured.InnerBLAS.ColumnSlice"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 96
+    name = "Base.∘"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 94
+    name = "Core.GenericMemory"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 94
+    name = "Main.Measured.InnerBLAS.column_rows"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 88
+    name = "Core.memoryref"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 88
+    name = "Main.Measured.InnerBLAS.#transpose_parts_block!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 86
+    name = "Main.Measured.InnerBLAS.check_vectorized_length"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 84
+    name = "Base.Fix"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 84
+    name = "Main.Measured.InnerBLAS.#tuned_cached_algorithm##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 84
+    name = "Main.Measured.InnerBLAS.#tuned_cached_algorithm##2"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 84
+    name = "Main.Measured.InnerBLAS.#tuned_cached_algorithm##4"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 84
+    name = "Main.Measured.InnerBLAS.#tuned_cached_algorithm##6"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 81
+    name = "Base.eachindex"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 80
+    name = "Base.axes1"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 80
+    name = "Main.Measured.InnerBLAS.#2"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 72
+    name = "Base.Pair"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 72
+    name = "Main.Measured.InnerBLAS.#measured_threshold_file#279"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 71
+    name = "Main.Measured.InnerBLAS.#stored_columns##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 68
+    name = "Base.#_bool##0"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 64
+    name = "Base.identity"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 63
+    name = "Base.tail"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 56
+    name = "Main.Measured.InnerBLAS.#260"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 51
+    name = "Main.Measured.InnerBLAS.#throw_register_file##0"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 46
+    name = "Main.Measured.InnerBLAS.both"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 46
+    name = "Main.Measured.InnerBLAS.complex_right"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 46
+    name = "Main.Measured.InnerBLAS.tuned_complex"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 44
+    name = "Main.Measured.InnerBLAS.#transpose_block!##6"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 41
+    name = "Main.Measured.InnerBLAS.eltype"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 33
+    name = "Base.argtail"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 33
+    name = "Core.convert"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 33
+    name = "Main.Measured.InnerBLAS.block_row"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 33
+    name = "Main.Measured.InnerBLAS.element_loop"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 33
+    name = "Main.Measured.InnerBLAS.slice_cols"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 33
+    name = "Main.Measured.InnerBLAS.slice_rows"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 32
+    name = "Base.maybeconstructor"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 32
+    name = "Main.Measured.InnerBLAS.loop_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base.#_#55"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base.#_#58"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base.#all#771"
+    [[inferred_code.method_groups]]
+    code_instances = 26
+    compressed_reference_bytes = 0
+    name = "Base.#foldl#272"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 0
+    name = "Base.IteratorEltype"
+    [[inferred_code.method_groups]]
+    code_instances = 12
+    compressed_reference_bytes = 0
+    name = "Base.IteratorSize"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 0
+    name = "Base.Iterators.IteratorEltype"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 0
+    name = "Base.Iterators.IteratorSize"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 0
+    name = "Base.Iterators._flatten_iteratorsize"
+    [[inferred_code.method_groups]]
+    code_instances = 6
+    compressed_reference_bytes = 0
+    name = "Base.Iterators._flatteneltype"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base._bool"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 0
+    name = "Base._ntuple"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base._stable_typeof"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 0
+    name = "Base._str_sizehint"
+    [[inferred_code.method_groups]]
+    code_instances = 38
+    compressed_reference_bytes = 0
+    name = "Base.allocated"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Base.call_composed"
+    [[inferred_code.method_groups]]
+    code_instances = 26
+    compressed_reference_bytes = 0
+    name = "Base.foldl"
+    [[inferred_code.method_groups]]
+    code_instances = 26
+    compressed_reference_bytes = 0
+    name = "Base.foreach"
+    [[inferred_code.method_groups]]
+    code_instances = 64
+    compressed_reference_bytes = 0
+    name = "Base.grow_to!"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base.init_perprocesss"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 0
+    name = "Base.isempty"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 0
+    name = "Base.keys"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 0
+    name = "Base.nameof"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Base.ndims"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 0
+    name = "Base.print"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Base.promote_typejoin_union"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 0
+    name = "Base.setindex_widen_up_to"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 0
+    name = "Base.sizeof"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Base.throw_boundserror"
+    [[inferred_code.method_groups]]
+    code_instances = 38
+    compressed_reference_bytes = 0
+    name = "Chairmarks.#_benchmark_2##0"
+    [[inferred_code.method_groups]]
+    code_instances = 10
+    compressed_reference_bytes = 0
+    name = "Chairmarks._benchmark_1"
+    [[inferred_code.method_groups]]
+    code_instances = 38
+    compressed_reference_bytes = 0
+    name = "Chairmarks._benchmark_3"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Core.BoundsError"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Core.Pair"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "LinearAlgebra._all"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#146#147"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#149"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#151#152"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#154"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#156#157"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#164"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#166"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#168"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#171"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#173"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#175"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#18"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#199#200"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#202"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#206#207"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#209"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#221#222"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#234#235"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#246"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#250"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#32#33"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#4#5"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#40#41"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#42#43"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#7"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#9#10"
+    [[inferred_code.method_groups]]
+    code_instances = 507
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#gemm_tile_store!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#measure_gemm_profile#255"
+    [[inferred_code.method_groups]]
+    code_instances = 108
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#reference_blocks!##0"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.#transposed_parts##0"
+    [[inferred_code.method_groups]]
+    code_instances = 0
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.@nounroll"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.GenericLayout"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.NoTrans"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.NonUnitStride"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.Reference"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.Trans"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.UnitStride"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.Unpacked"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.Vectorized"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS._combine"
+    [[inferred_code.method_groups]]
+    code_instances = 9
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.accumulator_type"
+    [[inferred_code.method_groups]]
+    code_instances = 23
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.aligned_by_type"
+    [[inferred_code.method_groups]]
+    code_instances = 15
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.beta_zero_term"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.cached_profile!"
+    [[inferred_code.method_groups]]
+    code_instances = 13
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.check_arrays"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.check_output_type"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.check_result_type"
+    [[inferred_code.method_groups]]
+    code_instances = 22
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.components_aligned"
+    [[inferred_code.method_groups]]
+    code_instances = 17
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.compute_type"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.fastest_cases"
+    [[inferred_code.method_groups]]
+    code_instances = 135
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_blocks_reference!"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_packed!"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_profile"
+    [[inferred_code.method_groups]]
+    code_instances = 537
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_tile!"
+    [[inferred_code.method_groups]]
+    code_instances = 360
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_tile_edge!"
+    [[inferred_code.method_groups]]
+    code_instances = 162
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_tile_lanes!"
+    [[inferred_code.method_groups]]
+    code_instances = 1708
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_tile_store!"
+    [[inferred_code.method_groups]]
+    code_instances = 53
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_unpacked_blocks!"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.gemm_workspace_size"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.join"
+    [[inferred_code.method_groups]]
+    code_instances = 30
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.layout"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.measured_threshold_file"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_a!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_a_split_vectors!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_a_vectors!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_b!"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_b_scalar!"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_b_vectors!"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.pack_lanes"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.packs_some"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.product_type"
+    [[inferred_code.method_groups]]
+    code_instances = 8
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.product_workspace_size"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.raw_imaginary"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.raw_scale"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.real_right"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.row_block_scores"
+    [[inferred_code.method_groups]]
+    code_instances = 5
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.run_tile"
+    [[inferred_code.method_groups]]
+    code_instances = 18
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.scale_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 20
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.scale_columns!"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.size"
+    [[inferred_code.method_groups]]
+    code_instances = 0
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.swap_components"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_abstract_eltype"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 2
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_block_sizes"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_gemm_dims"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_gemm_workspace_dims"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_no_workspace"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_nonnumeric_eltype"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_offset_axes"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_product_workspace_overflow"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_register_file"
+    [[inferred_code.method_groups]]
+    code_instances = 3
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_result_type"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_row_block"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_tile_parameters"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_vectorized_length"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_vectorized_parameters"
+    [[inferred_code.method_groups]]
+    code_instances = 11
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_vectorized_type"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_workspace_axes"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_workspace_size"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.throw_workspace_stride"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.tile_seconds"
+    [[inferred_code.method_groups]]
+    code_instances = 19
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.transposed_lanes"
+    [[inferred_code.method_groups]]
+    code_instances = 4
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.tuned_algorithm"
+    [[inferred_code.method_groups]]
+    code_instances = 1
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.validate_row_shapes"
+    [[inferred_code.method_groups]]
+    code_instances = 27
+    compressed_reference_bytes = 0
+    name = "Main.Measured.InnerBLAS.with_kinds"
+    [[inferred_code.method_groups]]
+    code_instances = 38
+    compressed_reference_bytes = 0
+    name = "Main.product!"
+
+    [inferred_code.payload_states]
+    absent = 7910
+    compressed = 13628
+    uncompressed = 0
+    unknown = 0
+
+[load_after]
+average_1_5_15_minutes = [4.9208984375, 3.40625, 2.8408203125]
+time_utc = "2026-10-14T04:14:47.687"
+
+[load_before]
+average_1_5_15_minutes = [3.70703125, 2.91455078125, 2.63623046875]
+time_utc = "2026-10-14T04:13:30.730"
+
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "NN"
+n = 17
+output_sha256 = "a74f147e21b847be0cee0c8a4eb0e7ab85348bd187d43ee01f267377583228bb"
+profile = "neon"
+seconds = [6.375e-7, 6.32275e-7, 6.378205128205129e-7, 6.371951219512196e-7, 6.351463414634146e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "NN"
+n = 65
+output_sha256 = "03d366073a9463d2dc60cd281284ffa7f7c043205185b82ffa346ee5e27c5c41"
+profile = "neon"
+seconds = [1.0833000000000001e-5, 1.08125e-5, 1.0896e-5, 1.0833000000000001e-5, 1.0854000000000001e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "NT"
+n = 17
+output_sha256 = "1d5f94be56fb6d2e1b4979b642bd500531ac78ea3cdcbddcba83b8df8e95a81c"
+profile = "neon"
+seconds = [6.422682926829268e-7, 6.437500000000001e-7, 6.4165e-7, 6.412439024390245e-7, 6.381578947368421e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "NT"
+n = 65
+output_sha256 = "3487cf0bdfcb0adbc23976701469640bd6ab8a4c8d47dd76f932fece43f71570"
+profile = "neon"
+seconds = [9.604e-6, 9.604e-6, 9.604e-6, 9.583000000000001e-6, 9.5835e-6]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "TN"
+n = 17
+output_sha256 = "56971efe4633e57a77498cee6642b3a7fd384d8f50d79a4ef6bbac981dafb5e6"
+profile = "neon"
+seconds = [4.759615384615385e-7, 4.75e-7, 4.6503225806451613e-7, 4.6667272727272727e-7, 4.711538461538462e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "TN"
+n = 65
+output_sha256 = "da4a8dc4aa88cb5611a96a90f2b15f2cfe2f3fbd06c9161d047e427e75d7e498"
+profile = "neon"
+seconds = [1.1729e-5, 1.1708e-5, 1.1729e-5, 1.1729e-5, 1.1729e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "TT"
+n = 17
+output_sha256 = "64aa4bd802b514056f8d552d65392b6e96112fc9f952357472c7fe6befa16666"
+profile = "neon"
+seconds = [5.130588235294118e-7, 5.130588235294118e-7, 5.125000000000001e-7, 5.130588235294118e-7, 5.127551020408164e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 1, 6, 1, 4}()"
+form = "TT"
+n = 65
+output_sha256 = "ed61d5e88b598a77ae938c474e0ee74f57185994a79d012a1f26d79173f2ad06"
+profile = "neon"
+seconds = [1.1062500000000001e-5, 1.1062500000000001e-5, 1.1083e-5, 1.1062500000000001e-5, 1.1062500000000001e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "NN"
+n = 17
+output_sha256 = "94e6d1ec75061cb7ac9e73a6248a66f3d260d12aef8826caeb1d9acf58bcea3f"
+profile = "avx512"
+seconds = [6.656153846153846e-7, 6.645384615384616e-7, 6.542702702702704e-7, 6.513157894736842e-7, 6.508918918918919e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "NN"
+n = 65
+output_sha256 = "52a1ac43cdd8c30d971856b92da8c13f327488a1fd8af015f06f435e36dd7e81"
+profile = "avx512"
+seconds = [1.8875e-5, 1.8833e-5, 1.8833e-5, 1.8833e-5, 1.8791e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "NT"
+n = 17
+output_sha256 = "c731cb803894feb766fd9e69bed311e34ae70f28081ee8231b7c80fd316d3bf3"
+profile = "avx512"
+seconds = [6.210238095238096e-7, 6.210238095238096e-7, 6.210476190476191e-7, 6.210238095238096e-7, 6.207179487179488e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "NT"
+n = 65
+output_sha256 = "a0a75d3344dc4c76f0faa5b79be9a9a83658604254980dd91207502e33675685"
+profile = "avx512"
+seconds = [1.9333000000000003e-5, 1.9375e-5, 1.9333000000000003e-5, 1.9375e-5, 1.9375e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "TN"
+n = 17
+output_sha256 = "ca8cc4505dcd2c02aea20130c31266047909f762654a0fca258d4c53d492e43f"
+profile = "avx512"
+seconds = [4.6651785714285717e-7, 4.6726785714285717e-7, 4.65909090909091e-7, 4.6651785714285717e-7, 4.6726785714285717e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "TN"
+n = 65
+output_sha256 = "d969b59bfc237f5238bff1b55051bee41d7f432d8b89ca3e1659ae924124b054"
+profile = "avx512"
+seconds = [2.25e-5, 2.25e-5, 2.25e-5, 2.2458e-5, 2.2458e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "TT"
+n = 17
+output_sha256 = "0cc9a790bad673ddfcc6a516db3a84876d205cfed7c891b93bd9b4cbf19af1c6"
+profile = "avx512"
+seconds = [6.687948717948718e-7, 6.687948717948718e-7, 6.677435897435898e-7, 6.687948717948718e-7, 6.687948717948718e-7]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 4, 6, 2, 16}()"
+form = "TT"
+n = 65
+output_sha256 = "af886c468b3b20e3ae01eee05feabbc3b18d2b4cd56c1fcdb5e480d3a0c673cb"
+profile = "avx512"
+seconds = [1.9334e-5, 1.9333000000000003e-5, 1.9334e-5, 1.9292e-5, 1.9333000000000003e-5]
+type = "Float32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "NN"
+n = 17
+output_sha256 = "7e05b58ca9ec5d0dcc98bb8cfab54618609e139c4f0254dfbc9d2ae36750046f"
+profile = "neon"
+seconds = [6.765263157894737e-7, 6.773333333333334e-7, 6.944444444444445e-7, 7.000000000000001e-7, 6.793888888888889e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "NN"
+n = 65
+output_sha256 = "969742a072a33edf34fc28bc7ea3c42109ead91290aba0f47bbbe3cec1fd2ab1"
+profile = "neon"
+seconds = [1.7583e-5, 1.7583e-5, 1.7583e-5, 1.7583e-5, 1.7625e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "NT"
+n = 17
+output_sha256 = "bedfec80933e88260b237510c12bd1989d592a648df4df7e0573804cb22ac980"
+profile = "neon"
+seconds = [6.260243902439025e-7, 6.422682926829268e-7, 6.189024390243903e-7, 6.229756097560975e-7, 6.432926829268292e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "NT"
+n = 65
+output_sha256 = "cb36fbe0495616956cae2cd557c852144bf71719a3f75743df9d712e216a18db"
+profile = "neon"
+seconds = [1.5583e-5, 1.5708e-5, 1.5541000000000002e-5, 1.5459000000000002e-5, 1.5541000000000002e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "TN"
+n = 17
+output_sha256 = "e1b8cd6eff77449c7b006145cd28169816d0d84b963df03169ca313124d387b6"
+profile = "neon"
+seconds = [6.022727272727272e-7, 6.046511627906977e-7, 6.056829268292683e-7, 6.071428571428572e-7, 6.143488372093024e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "TN"
+n = 65
+output_sha256 = "32270f84adcdbb7d0361a3a878103ae91b7072cac9bb36d4e08ce7b46b6075e3"
+profile = "neon"
+seconds = [1.8458000000000002e-5, 1.8458000000000002e-5, 1.8458000000000002e-5, 1.8458000000000002e-5, 1.8459e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "TT"
+n = 17
+output_sha256 = "7a5901040879852f3e2c0a30ad5ea5b1e6a3ac356e3e3d12192ce963669ddb2b"
+profile = "neon"
+seconds = [6.180714285714286e-7, 6.177e-7, 6.18047619047619e-7, 6.200476190476191e-7, 6.189024390243903e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 1}()"
+form = "TT"
+n = 65
+output_sha256 = "a395a58c01dfb29b894456092f8309bd5c6f25c687c264fc94336c8094a593ed"
+profile = "neon"
+seconds = [1.7875e-5, 1.7875e-5, 1.8125e-5, 1.7875e-5, 1.7875e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "NN"
+n = 17
+output_sha256 = "8b038487faa3537604ccd3a2c41c36c5372b26e256b57635b4210ee2216a858b"
+profile = "avx512"
+seconds = [8.865172413793103e-7, 8.864827586206897e-7, 8.853928571428571e-7, 8.839285714285715e-7, 8.847000000000001e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "NN"
+n = 65
+output_sha256 = "01a9abe1f61c6d52ff36b08b32667e220e59f511278f8cc251dd0191aba7a4de"
+profile = "avx512"
+seconds = [3.3583e-5, 3.3542000000000005e-5, 3.3542000000000005e-5, 3.3542000000000005e-5, 3.35e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "NT"
+n = 17
+output_sha256 = "56a6469f849edb83d4b6976ec835517981d8a827624f8910c6673be446a6e5fb"
+profile = "avx512"
+seconds = [8.949130434782609e-7, 8.794642857142858e-7, 8.766153846153847e-7, 8.763666666666668e-7, 8.791666666666667e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "NT"
+n = 65
+output_sha256 = "7d301ae7873a0765161462e3e6405df67c318c20deaf0790f7267a5489583cae"
+profile = "avx512"
+seconds = [3.4292e-5, 3.4292e-5, 3.4333000000000005e-5, 3.4292e-5, 3.4333000000000005e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "TN"
+n = 17
+output_sha256 = "7bb3b17c29dd7dd67a43502185776ddd70924957a83a3f5bbd9842a88ca19110"
+profile = "avx512"
+seconds = [7.891212121212122e-7, 7.866060606060606e-7, 7.853333333333333e-7, 7.866060606060606e-7, 7.878787878787879e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "TN"
+n = 65
+output_sha256 = "b60f8b8b36d7349bca25cae9d950971c0cdba3fc073a8e49dba8acfd525e128a"
+profile = "avx512"
+seconds = [3.6625e-5, 3.65e-5, 3.6583000000000005e-5, 3.6917e-5, 3.65e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "TT"
+n = 17
+output_sha256 = "8f4dc77b8e8319da8aa5ae6d972a1e5d241cbbea29663c0f4ab2dcbdd0b3024d"
+profile = "avx512"
+seconds = [9.434285714285715e-7, 9.413333333333334e-7, 9.434285714285715e-7, 9.434285714285715e-7, 9.434285714285715e-7]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 4, 6, 2, 8}()"
+form = "TT"
+n = 65
+output_sha256 = "751404d0903dc9f443084bdaefc1601970f2cb230e3dd4565c2895f7cecbd1c6"
+profile = "avx512"
+seconds = [3.3625000000000004e-5, 3.3625000000000004e-5, 3.3583e-5, 3.3625000000000004e-5, 3.3625000000000004e-5]
+type = "Float64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "NN"
+n = 17
+output_sha256 = "08175ad73f4de253fd9dcf03177b4292776684ff4d8b6dbc67bc94b57f530613"
+profile = "neon"
+seconds = [1.3750000000000002e-6, 1.3684210526315791e-6, 1.384823529411765e-6, 1.3865555555555556e-6, 1.3819444444444445e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "NN"
+n = 65
+output_sha256 = "01ccad3b1d3ca7bb544a0c7880698f2f6c512b47b79b7f73c00d26b77bb5b3f8"
+profile = "neon"
+seconds = [3.4916e-5, 3.4708e-5, 3.4625e-5, 3.4583000000000004e-5, 3.4625e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "NT"
+n = 17
+output_sha256 = "6784b85b13e20d8084138134ec7a54b137f6f7df26e47950a182ec7456c04420"
+profile = "neon"
+seconds = [1.3508947368421054e-6, 1.3202105263157897e-6, 1.320157894736842e-6, 1.33125e-6, 1.3092105263157895e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "NT"
+n = 65
+output_sha256 = "8251f9870ed92d456dfdd8e1760b5eef87a77978ddabcac5fca6eb973735df9f"
+profile = "neon"
+seconds = [3.2667000000000004e-5, 3.2584000000000005e-5, 3.2583e-5, 3.2625e-5, 3.2666e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "TN"
+n = 17
+output_sha256 = "89277aec1bb6da6245b16edac86c307f16ea391930baddefa1adfaa818aee259"
+profile = "neon"
+seconds = [1.2208e-6, 1.2083000000000001e-6, 1.2182380952380953e-6, 1.2222380952380952e-6, 1.2915714285714287e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "TN"
+n = 65
+output_sha256 = "bc7b61cfb6d05e48b19a4bdbdcaac49891fde3f821ec4802ef2ea7d02ee7db42"
+profile = "neon"
+seconds = [3.8e-5, 3.7583e-5, 3.7416e-5, 3.6125000000000004e-5, 3.5375e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "TT"
+n = 17
+output_sha256 = "0316568f4eb38a5c707a69b86079408b3c4718824a952bc59235233a0e5b4135"
+profile = "neon"
+seconds = [1.3289473684210526e-6, 1.3229e-6, 1.3530526315789475e-6, 1.355263157894737e-6, 1.320157894736842e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+form = "TT"
+n = 65
+output_sha256 = "0ea27ec2b1a796b7796a743704fc36b9166abc1c9272523d2148fcaec4fcfd1d"
+profile = "neon"
+seconds = [3.5041000000000006e-5, 3.5083e-5, 3.5083e-5, 3.5041000000000006e-5, 3.5000000000000004e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "NN"
+n = 17
+output_sha256 = "7c844fd552ebe0e8d738cb44faae4768ef77563d78cc977201c7cad2f47a4042"
+profile = "avx512"
+seconds = [1.9743846153846155e-6, 1.9903846153846155e-6, 2.0312500000000002e-6, 1.9825833333333336e-6, 2.0243333333333332e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "NN"
+n = 65
+output_sha256 = "7b5c7b35a8c94a565ba923064f93302b56f5ee60b57f8d1cb631b2b5439b46b0"
+profile = "avx512"
+seconds = [4.7125e-5, 4.725e-5, 4.725e-5, 4.725e-5, 4.7166e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "NT"
+n = 17
+output_sha256 = "23e94a6b1db9aed774c3eb58c9587e6722d120f715a4bf1f7acf91b23cf1b615"
+profile = "avx512"
+seconds = [1.9618333333333334e-6, 1.968e-6, 1.9711538461538465e-6, 1.984375e-6, 1.967923076923077e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "NT"
+n = 65
+output_sha256 = "254ae5f0d9a3eb0366b1bf8025424e77e366022259b88f8be5253498ebd387d3"
+profile = "avx512"
+seconds = [4.35e-5, 4.3541e-5, 4.3584e-5, 4.3958e-5, 4.3625e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "TN"
+n = 17
+output_sha256 = "38a8b416fc9747c2fb18a21f728aab6d09e46020316b18d3aee75a6a138d850f"
+profile = "avx512"
+seconds = [1.3634444444444446e-6, 1.3657222222222223e-6, 1.3684210526315791e-6, 1.361842105263158e-6, 1.361842105263158e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "TN"
+n = 65
+output_sha256 = "6be1a7a26644a08e636f274c04b1d4942fbc88edd0e2060a95407f770a81b5fb"
+profile = "avx512"
+seconds = [4.0625000000000005e-5, 4.0666e-5, 4.0625000000000005e-5, 4.0625000000000005e-5, 4.0625000000000005e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "TT"
+n = 17
+output_sha256 = "eb0406173d8bc6f758d995ce6710ec31548b983674d613ac54d9e87a89bbd3ae"
+profile = "avx512"
+seconds = [1.9583333333333334e-6, 1.9486923076923078e-6, 1.932692307692308e-6, 2.016e-6, 2.025e-6]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{16, 2, 6, 1, 8}()"
+form = "TT"
+n = 65
+output_sha256 = "a005f2e24e5be018a0cd4faedc6f8cdde8f9b9ac65af1eb035824a3d7f263c80"
+profile = "avx512"
+seconds = [4.8625e-5, 4.9417000000000005e-5, 4.775e-5, 4.6666000000000003e-5, 4.5791e-5]
+type = "ComplexF32"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "NN"
+n = 17
+output_sha256 = "bf64a83e17798c413933174aae821d69b033d8b31ceed20547ad71d1b91f577b"
+profile = "neon"
+seconds = [1.910230769230769e-6, 1.9134615384615385e-6, 1.9166153846153846e-6, 1.9103076923076925e-6, 1.8685384615384617e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "NN"
+n = 65
+output_sha256 = "a745cad127602d0df9fc8a3d10c467be19a31ee8fccfdfe77dad3755ac300016"
+profile = "neon"
+seconds = [6.25e-5, 6.25e-5, 6.2542e-5, 6.254100000000001e-5, 6.254100000000001e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "NT"
+n = 17
+output_sha256 = "3de9492080cac03ba7e346b9f239f573bf07b42c034ca87c119a342a48e1bba9"
+profile = "neon"
+seconds = [1.7857142857142859e-6, 1.7857142857142859e-6, 1.7976428571428573e-6, 1.7827142857142857e-6, 1.7827142857142857e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "NT"
+n = 65
+output_sha256 = "743b308f67fcf81a1bf0c31a4af25b8237a7ad8c4275a20bd31b75c62d4b6496"
+profile = "neon"
+seconds = [5.9000000000000004e-5, 5.9125e-5, 5.9083e-5, 5.9084000000000006e-5, 5.9000000000000004e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "TN"
+n = 17
+output_sha256 = "315da7e662e477e8d554d84302d91c6445bc8721ebb126d21004c14107e2abe2"
+profile = "neon"
+seconds = [1.7767857142857143e-6, 1.7767857142857143e-6, 1.7738571428571432e-6, 1.7797857142857145e-6, 1.763666666666667e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "TN"
+n = 65
+output_sha256 = "fe860afc25ae737d7bb6b78b8897d9691ffac1f56e1d4bcb6bbe0a5e8d284a18"
+profile = "neon"
+seconds = [6.2166e-5, 6.450000000000001e-5, 6.1958e-5, 6.15e-5, 6.0666000000000005e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "TT"
+n = 17
+output_sha256 = "40b74af8fbc216e9fd64b3e113a8b515116199db3e418746b39b968ca5bb545e"
+profile = "neon"
+seconds = [1.7946428571428573e-6, 1.7797142857142857e-6, 1.7797857142857145e-6, 1.7827142857142857e-6, 1.7767857142857143e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+form = "TT"
+n = 65
+output_sha256 = "3998571f92cfa02c6d7812b2b65037c4b81e5728cc1e34b21ae9c449cf83459c"
+profile = "neon"
+seconds = [6.241700000000001e-5, 6.3416e-5, 6.2292e-5, 6.2292e-5, 6.2208e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "NN"
+n = 17
+output_sha256 = "5e36ca358841659abf32afcb6cf5fd7689633b993cbfe2b78f2d3752dceb79d9"
+profile = "avx512"
+seconds = [2.6111111111111113e-6, 2.6333e-6, 2.6110000000000005e-6, 2.61975e-6, 2.5875000000000002e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "NN"
+n = 65
+output_sha256 = "b7ac190a3fbdfb9213ff63fe44cf2ae6dc4ee4d1be57801fc49a1281935a9ca7"
+profile = "avx512"
+seconds = [7.8708e-5, 7.854200000000001e-5, 7.8458e-5, 7.8584e-5, 7.8541e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "NT"
+n = 17
+output_sha256 = "8f73c17b830219a77dc20c2e9e8623bf990a5dfd2fab439124f1c2a8b6cf8468"
+profile = "avx512"
+seconds = [2.525e-6, 2.5458000000000003e-6, 2.5333000000000004e-6, 2.5334e-6, 2.5333000000000004e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "NT"
+n = 65
+output_sha256 = "1ce730dd54946607e53c667d28675de13c8d314e3a46056dec2329f6ea1509cb"
+profile = "avx512"
+seconds = [7.741700000000001e-5, 7.75e-5, 7.7583e-5, 7.754100000000001e-5, 7.754100000000001e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "TN"
+n = 17
+output_sha256 = "4193f991d0d4124320ea5279fbc2d71e3e63da30fc3de303cc29955bd26e620b"
+profile = "avx512"
+seconds = [1.980769230769231e-6, 1.9840000000000004e-6, 1.9583076923076927e-6, 1.9583846153846156e-6, 1.9486923076923078e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "TN"
+n = 65
+output_sha256 = "9c51b41e56fb5535cdf7a7cb3bd31848125bfb429ca2d828f0c5a7667a08e311"
+profile = "avx512"
+seconds = [7.4666e-5, 7.475e-5, 7.466700000000001e-5, 7.475e-5, 7.4917e-5]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "TT"
+n = 17
+output_sha256 = "e198099d10dd93224d220e773597ff73401bffb291a9c87fe52c5dc962f79881"
+profile = "avx512"
+seconds = [2.280272727272727e-6, 2.280272727272727e-6, 2.268909090909091e-6, 2.2537272727272726e-6, 2.2424545454545457e-6]
+type = "ComplexF64"
+[[rows]]
+algorithm = "Main.Measured.InnerBLAS.Unpacked{8, 2, 6, 1, 4}()"
+form = "TT"
+n = 65
+output_sha256 = "f41547499366a3c86dc1cb7be308da29808f9a5d6935d5165be5c305eba13afd"
+profile = "avx512"
+seconds = [7.775e-5, 7.7792e-5, 7.7792e-5, 7.766600000000001e-5, 7.775e-5]
+type = "ComplexF64"

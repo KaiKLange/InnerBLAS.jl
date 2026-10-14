@@ -15,8 +15,13 @@ that an arithmetic limitation has been removed.
   NR>3. The M1 diagonal-copy experiment is absent from production.
 - TRSM generated row solves remain inline. Both tested non-inline boundaries
   increase native image size despite lower first-call allocation. Budget records
-  expose object sections with unknown-value handling; they do not attribute
-  inferred IR. TRSM-12 retains an open compiler-data reduction opportunity.
+  expose object sections with unknown-value handling. The separate retained
+  CodeInstance inventory attributes compressed inferred payloads by method name,
+  with identity-deduplicated totals and explicit exclusions. M1 lane-loop
+  candidates retain warm regressions and are absent from production. TRSM-12
+  retains an open compiler-data reduction opportunity. GEMM-5 also records
+  separate accumulator/store noinline candidates: scoped payload reductions
+  come with paired warm regressions, so neither patch is in production.
 - `measure_gemm_profile(...; row_shapes)` ranks eligible KB settings with
   weighted complete transposed-A products. It preserves packed-tile scoring,
   threshold selection and defaults. ComplexF64 equivalent candidates are still

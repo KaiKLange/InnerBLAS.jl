@@ -246,7 +246,7 @@ function main(args)
                          for (_, call, setup) in calls], "; ")
         code = "using InnerBLAS, LinearAlgebra, Random, TOML; Random.seed!(0); $workload; " *
                "include($(repr(joinpath(@__DIR__, "budget_specializations.jl")))); " *
-               "TOML.print(stdout, budget_specialization_counts(InnerBLAS))"
+               "TOML.print(stdout, merge(budget_specialization_counts(InnerBLAS), Dict(\"inferred_code\" => budget_inferred_code(InnerBLAS))))"
         counts = TOML.parse(run_fresh(code, depot))
         push!(rows, merge(Dict{String,Any}("quantity" => "specializations"), counts))
         println("method specializations retained after the calls: ", counts["count"])

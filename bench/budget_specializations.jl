@@ -58,3 +58,53 @@ function budget_specialization_counts(owner::Module)
         "with_code_instance" => cached,
         "scope" => "global_method_table_package_methods_and_signatures_v1")
 end
+
+# Compressed inferred-code payloads are only one part of retained compiler data.
+# Do not recursively size CodeInfo: its references reach shared compiler graphs.
+function budget_ir_payload(@nospecialize(ir))
+    ir isa String && return ("compressed", ncodeunits(ir))
+    ir isa Vector{UInt8} && return ("compressed", sizeof(ir))
+    ir === nothing && return ("absent", 0)
+    ir isa Core.CodeInfo && return ("uncompressed", 0)
+    return ("unknown", 0)
+end
+
+function budget_inferred_code(owner::Module)
+    instances = budget_specializations(owner)
+    seen = Base.IdSet{Core.CodeInstance}()
+    payloads = Base.IdSet{Any}()
+    groups = Dict{String,Dict{String,Any}}()
+    states = Dict(k => 0 for k in ("compressed", "absent", "uncompressed", "unknown"))
+    bytes = 0
+    for mi in instances
+        name = string(mi.def.module, ".", mi.def.name)
+        row = get!(groups, name) do
+            Dict{String,Any}("name" => name, "code_instances" => 0,
+                            "compressed_reference_bytes" => 0)
+        end
+        isdefined(mi, :cache) || continue
+        ci = mi.cache
+        while ci isa Core.CodeInstance && !(ci in seen)
+            push!(seen, ci)
+            row["code_instances"] += 1
+            ir = isdefined(ci, :inferred) ? ci.inferred : nothing
+            kind, size = isdefined(ci, :inferred) ? budget_ir_payload(ir) : ("unknown", 0)
+            states[kind] += 1
+            if kind == "compressed"
+                row["compressed_reference_bytes"] += size
+                if !(ir in payloads)
+                    push!(payloads, ir)
+                    bytes += size
+                end
+            end
+            isdefined(ci, :next) || break
+            ci = ci.next
+        end
+    end
+    rows = sort!(collect(values(groups)); by=r -> (-r["compressed_reference_bytes"], r["name"]))
+    return Dict{String,Any}("scope" => "retained_code_instance_inferred_payloads_v1",
+        "julia_version" => string(VERSION), "code_instances" => length(seen),
+        "payload_states" => states, "unique_compressed_payloads" => length(payloads),
+        "unique_compressed_bytes" => bytes, "method_groups" => rows,
+        "limits" => "Excludes method source, object headers, references, compiler caches, native code and unreachable instances. Method-group bytes count references and may share payloads; they are not additive unique bytes or an image-size decomposition.")
+end

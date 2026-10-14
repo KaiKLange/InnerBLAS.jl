@@ -1,0 +1,20 @@
+--- a/src/level3/gemm/tile.jl
++++ b/src/level3/gemm/tile.jl
+@@ -312,7 +312,7 @@
+ 
+ # The accumulators of the tile after `kc` steps: `KU` steps per iteration,
+ # then the remaining steps one at a time.
+-@inline gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
++@noinline gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+                              kc::Int, a, b, rows::Union{Nothing,Int}) where {W,R,NR,KU} =
+     step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
+ @inline function step_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+@@ -341,7 +341,7 @@
+ # Scalar row loads handle fewer than H steps and complex tiles with R > 1,
+ # vectors of complex elements wider than 64 bytes, or elements of at least 16 bytes.
+ # These fallbacks limit transpose temporaries and register pressure.
+-@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
++@noinline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                       form::TileProduct, kc::Int, a::RowPanel{T,KB}, b,
+                                       rows::Union{Nothing,Int}) where {W,R,NR,KU,T,KB}
+     H = min(KB, W)

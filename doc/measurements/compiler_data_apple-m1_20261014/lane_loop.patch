@@ -1,0 +1,22 @@
+diff --git a/src/level3/trsm/tile.jl b/src/level3/trsm/tile.jl
+index 8f5324a..f87dff8 100644
+--- a/src/level3/trsm/tile.jl
++++ b/src/level3/trsm/tile.jl
+@@ -120,7 +120,7 @@ end
+                                      form::TileProduct, unit::Bool, d::TrsmPanel{T},
+                                      c::ColumnPanel{T}, accs::Tuple,
+                                      rows::Int) where {W,R,NR,T<:Real}
+-    (NR == 1 || W * sizeof(T) > 64) && return quote
++    true && return quote
+         $(Expr(:meta, :inline))
+         trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
+     end
+@@ -202,7 +202,7 @@ end
+                                      form::TileProduct{CV,CU,SWAP}, unit::Bool,
+                                      d::TrsmPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
+                                      accs::Tuple, rows::Int) where {W,R,NR,CV,CU,SWAP,F}
+-    (NR == 1 || W * sizeof(F) > 64) && return quote
++    true && return quote
+         $(Expr(:meta, :inline))
+         trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
+     end

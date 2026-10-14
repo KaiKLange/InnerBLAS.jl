@@ -690,6 +690,13 @@ means the count could not be read. Image-byte totals include regular compiled
 files and exclude debug-symbol bundle directories. Its versioned specialization scope includes
 package-defined methods, constructors and closures, plus external methods whose
 retained signatures contain package-owned types, deduplicated by instance.
+The nested `inferred_code` inventory follows retained CodeInstance cache chains
+and reports compressed inferred-code payload bytes, deduplicated by Julia
+object identity. Method-name groups count payload references, which can share
+objects and therefore are not additive unique bytes. Absent, uncompressed and
+unknown payload representations have separate counts. This diagnostic excludes
+method source, object headers, referenced constants/types, other compiler
+caches, native code and unreachable instances; it is not an image-size breakdown.
 This is not a native-code census or an attribution of external scalar-only
 instances. The count includes image-loaded instances and is not comparable to
 older counts restricted to globally bound functions. Workload
@@ -1301,7 +1308,15 @@ The generated TRSM row solves remain inline. The
 finds lower first-call allocation with non-inline boundaries but larger native
 images and some warm regressions. Object-tool sections distinguish executable
 and data sizes; they do not identify which compiler records are retained.
-Reducing that data cost without slowing kernels remains an optimization target.
+The [retained-payload inventory](measurements/compiler_data_apple-m1_20261014/README.md)
+attributes compressed inferred-code references separately. The largest sampled
+group is `trsm_solve_left!` at 7.4 MB. ComplexF32 lane-loop candidates reduce
+compiler data but retain unit-diagonal timing regressions, so the current
+selection remains. Reducing that data cost without slowing kernels remains an
+optimization target. [M1 GEMM call-boundary probes](measurements/gemm_boundaries_apple-m1_20261014/README.md)
+reduce retained compressed payloads but slow selected paired products, so GEMM
+also retains its inline boundaries. Narrower reductions in specialization or
+helper representation remain candidates; their benefit is not established.
 
 ## 4. Proposed extensions and priorities
 
