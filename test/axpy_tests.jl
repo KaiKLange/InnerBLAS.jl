@@ -150,3 +150,24 @@ end
     @test IB.underflow_weight(IB.axpy!, alg, ComplexF32, 3.0, 5) >= sqrt(big(2))
     @test IB.underflow_weight(IB.axpy!, alg, ComplexF32, 3.0im, 5) >= 2 * sqrt(big(2))
 end
+
+@testitem "elementwise bounds: empty operations and scalar validation" begin
+    const IB = InnerBLAS
+    for alg in (IB.Reference(), IB.Vectorized{4,2}()), T in (Float32, Float64, ComplexF32, ComplexF64)
+        for f in (IB.axpy!, IB.scal!)
+            @test IB.underflow_weight(f, alg, T, one(real(T)), 0) == 0
+            @test IB.underflow_weight(f, alg, T, one(T), 0) == 0
+            @test IB.underflow_weight(f, alg, T, one(T), 1) > 0
+            @test_throws ArgumentError IB.underflow_weight(f, alg, T, one(T), -1)
+        end
+        @test IB.underflow_weight(IB.axpby!, alg, T, one(T), one(T), 0) == 0
+        @test IB.underflow_weight(IB.axpby!, alg, T, one(T), one(T), 1) > 0
+        @test_throws ArgumentError IB.underflow_weight(IB.axpby!, alg, T, one(T), one(T), -1)
+        if T <: Real
+            @test_throws ArgumentError IB.underflow_weight(IB.axpy!, alg, T, 1im, 0)
+            @test_throws ArgumentError IB.underflow_weight(IB.scal!, alg, T, 1im, 0)
+            @test_throws ArgumentError IB.underflow_weight(IB.axpby!, alg, T, 1im, 1, 0)
+            @test_throws ArgumentError IB.underflow_weight(IB.axpby!, alg, T, 1, 1im, 0)
+        end
+    end
+end

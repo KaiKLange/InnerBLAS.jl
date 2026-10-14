@@ -13,15 +13,15 @@ export scalar_pairs
 end
 
 @testitem "axpby!: accuracy" setup = [TestUtils, AxpbyScalars] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(80)
+    rng = StableRNG(80)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         for n in [collect(0:20); random_sizes(rng, 3, 21, 300)], (α, β) in scalar_pairs(T)
-            x = randn(rng, T, n)
-            y0 = randn(rng, T, n)
+            x = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, n)
             αr, βr = to_reference(α), to_reference(β)
             exact = IB.axpby!(αr, to_reference(x), βr, to_reference(y0))
             S = abs(αr) .* abs.(to_reference(x)) .+ abs(βr) .* abs.(to_reference(y0))
@@ -45,12 +45,12 @@ end
 end
 
 @testitem "axpby!: evaluation and layouts" setup = [TestUtils, AxpbyScalars] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(81)
+    rng = StableRNG(81)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (α, β) in scalar_pairs(T)
-        x = randn(rng, T, 37)
-        y0 = randn(rng, T, 37)
+        x = test_randn(rng, T, 37)
+        y0 = test_randn(rng, T, 37)
         y = IB.axpby!(α, x, β, copy(y0), IB.Reference())
         @test bits_equal(y, IB.fma_axpy.(α, x, IB.scale.(β, y0)))
         # β == 0 gives the scaled copy of scal!.
@@ -76,9 +76,9 @@ end
 
 @testitem "axpby!: quick paths and exceptional values" setup = [TestUtils,
                                                                 AxpbyScalars] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(82)
+    rng = StableRNG(82)
     for T in (Float32, ComplexF64), alg in (IB.Reference(), IB.Vectorized{4,2}())
         y0 = T[1, -2, 3]
         # α == 0: x is not read, and y = β*y.
@@ -98,8 +98,8 @@ end
         @test IB.axpby!(one(T), T[], one(T), T[], alg) == T[]
         # Inf and NaN entries propagate as in the reference kernel in higher
         # precision and as in the plain expression.
-        x0 = randn(rng, T, 7)
-        yb = randn(rng, T, 7)
+        x0 = test_randn(rng, T, 7)
+        yb = test_randn(rng, T, 7)
         for x in [[x0]; exceptional_copies(x0)], y in [[yb]; exceptional_copies(yb)],
             (α, β) in scalar_pairs(T)
             computed = IB.axpby!(α, x, β, copy(y), alg)
@@ -112,16 +112,16 @@ end
 end
 
 @testitem "axpby!: errors, allocation and concurrent calls" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    x = randn(4)
-    @test_throws DimensionMismatch IB.axpby!(1.0, x, 1.0, randn(3))
-    @test_throws ArgumentError IB.axpby!(1.0im, x, 1.0, randn(4))
-    @test_throws ArgumentError IB.axpby!(1.0, x, 1.0im, randn(4))
-    @test_throws ArgumentError IB.axpby!(1.0, complex.(x), 1.0, randn(4))
-    v = view(randn(4), Base.IdentityUnitRange(2:3))
+    x = ones(4)
+    @test_throws DimensionMismatch IB.axpby!(1.0, x, 1.0, ones(3))
+    @test_throws ArgumentError IB.axpby!(1.0im, x, 1.0, ones(4))
+    @test_throws ArgumentError IB.axpby!(1.0, x, 1.0im, ones(4))
+    @test_throws ArgumentError IB.axpby!(1.0, complex.(x), 1.0, ones(4))
+    v = view(ones(4), Base.IdentityUnitRange(2:3))
     @test_throws ArgumentError IB.axpby!(1.0, v, 1.0, v)
-    @test_throws ArgumentError IB.axpby!(1.0, Float32.(x), 2.0, randn(4),
+    @test_throws ArgumentError IB.axpby!(1.0, Float32.(x), 2.0, ones(4),
                                          IB.Vectorized{2,1}())
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         V = Vector{T}
@@ -131,8 +131,8 @@ end
         @test isempty(allocations(IB.axpby!, T, V, real(T), S))
         @test isempty(allocations(IB.axpby!, Int, V, Int, V, IB.Reference))
     end
-    x = randn(Xoshiro(83), 300)
-    y0 = randn(Xoshiro(84), 300)
+    x = test_randn(StableRNG(83), Float64, 300)
+    y0 = test_randn(StableRNG(84), Float64, 300)
     call(out) = (copyto!(out, y0); IB.axpby!(0.25, x, -1.5, out))
     @test concurrent_results_match(call, () -> zeros(300), (x, y0))
     alg = IB.Vectorized{8,2}()

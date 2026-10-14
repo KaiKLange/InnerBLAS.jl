@@ -12,8 +12,14 @@
 # for the sign and payload of NaN results (`Vectorized`), and the depth and
 # underflow weight are those of the reference kernel.
 
-# The default: two vectors of 64 bytes per iteration. The kernel is limited by
-# loads and stores, so a longer unroll only lengthens the tail.
+# The default has two vector steps per iteration, with 64 bytes per real
+# component stream: 64-byte real vectors or 128-byte interleaved complex vectors.
+# For complex alpha, x, y and two full logical broadcasts total 512 bytes;
+# counting the swapped x adds another 128 bytes. These are logical-value
+# counts, not simultaneous hardware-register requirements: broadcasts can
+# occupy one hardware register and temporaries can reuse dead values. The
+# 384-byte budget is a heuristic; narrowing this default requires timings.
+# The unroll is intended for a loop limited by loads and stores.
 default_algorithm(::typeof(axpy!), x::AbstractVector{T},
                   y::AbstractVector{T}) where {T<:BlasFloat} =
     is_blas_type(T) ? Vectorized{default_width(T),2}() : Reference()

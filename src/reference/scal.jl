@@ -8,6 +8,8 @@
 # n >= 1, the largest over the scalars. Each product and `fma` can underflow
 # once, with no scalar applied later: `μ = 1` for a real type, and `√2 · 2` for
 # a complex type with a complex `α` or `√2 · 1` with a real `α`.
+#
+# Empty operations have zero rounding depth and underflow weight.
 
 function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, n::Int)
     @inbounds for i in 1:n
@@ -27,6 +29,7 @@ function underflow_weight(::typeof(scal!), ::Reference, ::Type{T}, α::Number,
                           n::Integer) where {T<:Number}
     check_dims(n)
     αT = convert_scalar(:scal!, :α, T, α)
+    n == 0 && return 0
     T <: Complex || return 1
     return mul_up(SQRT2_UP, αT isa Real ? 1.0 : 2.0)
 end

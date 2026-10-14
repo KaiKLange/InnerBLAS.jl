@@ -11,9 +11,14 @@
 # for the sign and payload of NaN results of `scal!` (`Vectorized`), and the
 # depth and underflow weight of `scal!` are those of its reference kernel.
 #
-# The defaults: two vectors of 64 bytes per iteration, as for `axpy!`. The
-# kernels are limited by loads and stores, so a longer unroll only lengthens
-# the tail. `copy!` and `fill!`, which write their output without reading it,
+# The defaults have two vector steps per iteration: 64-byte real vectors or
+# 128-byte interleaved complex vectors, as for `axpy!`. Complex scaling with
+# complex alpha has 128 bytes of input and two 128-byte logical broadcasts,
+# totaling 384 bytes before the swapped input (another 128 bytes). Broadcast
+# lowering and reuse of temporary registers determine the actual live set;
+# this count does not establish spilling or justify a narrower default.
+# The unroll is intended for loops limited by loads and stores.
+# `copy!` and `fill!`, which write their output without reading it,
 # default to `Streaming` with the same loop, and use non-temporal stores when
 # all their arrays are unit-stride and hold at least `DEFAULT_STREAMING_BYTES`
 # together; the stores change no result.

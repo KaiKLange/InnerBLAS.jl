@@ -126,7 +126,7 @@ function vdot(::Val{W}, ::Val{U}, lay::UnitStride, flag, x::Realigned{T,O},
 end
 # The update of accumulator u by one vector of x and of y, for `realigned_fold`.
 @inline dot_fold(accs::Tuple{V,Vararg{V}}, ::Val{u}, xv::V, yv::V) where {V<:Vec,u} =
-    Base.setindex(accs, fma(xv, yv, accs[u]), u)
+    tuple_replace(accs, fma(xv, yv, accs[u]), u)
 
 # Misaligned unit-stride real operands of REALIGN_BYTES and more with the
 # same lane offset are loaded realigned. The test is here and not in

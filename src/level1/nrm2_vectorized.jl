@@ -250,7 +250,7 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
         if i <= n
             v = abs(rget_partial(lay, Val(W), x, i, n - i + 1))
             sm, m1, bg = nrm2_update((sm, ms[1], bg), v, consts)
-            ms = Base.setindex(ms, m1, 1)
+            ms = tuple_replace(ms, m1, 1)
         end
     end
     amed = hsum(tree_sum(ms))
@@ -366,7 +366,7 @@ end
     steps = Expr(:block)
     for u in 1:U
         push!(steps.args, :(v = abs(rget(lay, Val(W), x, i + $(u - 1) * W))))
-        push!(steps.args, :(ms = Base.setindex(ms, fma(v, v, ms[$u]), $u)))
+        push!(steps.args, :(ms = tuple_replace(ms, fma(v, v, ms[$u]), $u)))
         push!(steps.args, :(hi = select(>, hi, v)))
         push!(steps.args, :(lo = low_update(nonzero, lo, (v,), tsml)))
     end
@@ -402,8 +402,11 @@ end
 # and `t_sml` are recorded as integers of the width of a lane, all bits set,
 # the form of the comparison's result; a vector of `Bool` would be packed to
 # bytes in every iteration.
+nrm2_lane_int(::Type{Float32}) = Int32
+nrm2_lane_int(::Type{Float64}) = Int64
+
 @inline low_start(::Val{false}, ::Type{V}) where {V<:Vec} = V(Inf)
-@inline low_start(::Val{true}, ::Type{Vec{N,R}}) where {N,R} = zero(Vec{N,Base.inttype(R)})
+@inline low_start(::Val{true}, ::Type{Vec{N,R}}) where {N,R} = zero(Vec{N,nrm2_lane_int(R)})
 @inline low_update(::Val{false}, lo::V, vs::Tuple, tsml::V) where {V<:Vec} =
     select(<, lo, tree_select(<, vs))
 @inline function low_update(::Val{true}, lo::Vec{N,I}, vs::Tuple, tsml::Vec) where {N,I}
@@ -421,7 +424,7 @@ end
 # of `t_sml`: one addition and one comparison, where the two comparisons with
 # zero and with `t_sml` would take three instructions.
 @inline function nonzero_key(v::Vec{N,R}) where {N,R}
-    I = Base.inttype(R)
+    I = nrm2_lane_int(R)
     return reinterpret(Vec{N,I}, v) + Vec{N,I}(typemax(I))
 end
 
@@ -476,14 +479,14 @@ end
     over = sm > hl
     if any(over)
         m1 = fma(SIMD.vifelse(over, sm, z) * ssml_inv, ssml_inv, ms[1])
-        ms = Base.setindex(ms, m1, 1)
+        ms = tuple_replace(ms, m1, 1)
         sm = SIMD.vifelse(over, z, sm)
     end
     for u in 1:length(ms)
         over = ms[u] > hl
         if any(over)
             bg = fma(SIMD.vifelse(over, ms[u], z) * sbig, sbig, bg)
-            ms = Base.setindex(ms, SIMD.vifelse(over, z, ms[u]), u)
+            ms = tuple_replace(ms, SIMD.vifelse(over, z, ms[u]), u)
         end
     end
     return (sm, ms, bg)

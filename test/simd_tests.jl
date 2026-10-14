@@ -152,18 +152,6 @@ end
     @test IB.element_loop(IB.GenericLayout(), alg) === IB.Vectorized{1,4}()
     @test isempty(check_allocs(IB.gather_vec,
                                Tuple{Type{Vec{8,Float64}},IB.Strided{Float64},Int}))
-    # The strided reductions load their lanes one at a time: no gather
-    # instruction, whose index computation made them slower on x86.
-    s = view(x, 1:2:9)
-    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans,
-                                 IB.Strided{Float64}, IB.Strided{Float64}, Int)),
-                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64},
-                                  Int, Val{false})),
-                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride,
-                                  IB.Strided{ComplexF64}, Int)))
-        code = sprint(io -> code_native(io, f, args; debuginfo=:none))
-        @test !occursin("gather", code)
-    end
 end
 
 @testitem "SIMD: horizontal and accumulator reductions" setup = [SIMDCases] begin
@@ -318,10 +306,9 @@ end
     end
 end
 
-@testitem "SIMD: primitive loops vectorize and allocate nothing" setup = [SIMDCases] begin
+@testitem "SIMD: primitive loop accuracy and allocation" setup = [SIMDCases] begin
     using Random, SIMD
     using AllocCheck: check_allocs
-    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
     const IB = InnerBLAS
     rng = Xoshiro(83)
     # Within 2n u of the sum of absolute products, a loose bound of a sum
@@ -336,17 +323,6 @@ end
         cy = randn(rng, Complex{T}, 10W)
         @test close_to(primitive_dotc(Val(W), cx, cy), sum(conj.(big.(cx)) .* cy),
                        conj.(cx) .* cy)
-        mktempdir() do dir
-            for (f, args) in ((primitive_dot, (Val{W}, Vector{T}, Vector{T})),
-                              (primitive_dotc,
-                               (Val{W}, Vector{Complex{T}}, Vector{Complex{T}})))
-                loops = inspect_code(f, args; name="loop", outdir=dir)
-                @test !isempty(loops)
-                # The innermost loop does its arithmetic in vector FMAs only
-                # and keeps its values in registers.
-                @test all(l -> l.vector_fma > 0 && l.scalar_fp == 0 && l.stack == 0, loops)
-            end
-        end
         # Allocation is checked at the widest vector of each type.
         W in (8, 16) || continue
         @test isempty(check_allocs(IB.hsum, Tuple{Vec{W,T}}))

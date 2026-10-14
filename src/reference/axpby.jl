@@ -14,6 +14,8 @@
 # with no scalar applied later: `μ = 2` for a real type, and for a complex
 # type `√2` times the roundings per component, `(1 or 2) + (1 or 2)` for a
 # real or complex `β` and `α`.
+#
+# Empty operations have zero rounding depth and underflow weight.
 
 function axpby_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, β::Number,
                        y::AbstractVector, n::Int)
@@ -43,6 +45,7 @@ function underflow_weight(::typeof(axpby!), ::Reference, ::Type{T}, α::Number, 
     check_dims(n)
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
+    n == 0 && return 0
     T <: Complex || return 2
     roundings = (αT isa Real ? 1.0 : 2.0) + (βT isa Real ? 1.0 : 2.0)
     return mul_up(SQRT2_UP, roundings)

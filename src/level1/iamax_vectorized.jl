@@ -219,8 +219,8 @@ end
         m1, t1, sums = iamax_step(Val(W), m1, t1, sums, lay, x, j, lo)
         i = j + W
     end
-    ms = Base.setindex(ms, m1, 1)
-    ts = Base.setindex(ts, t1, 1)
+    ms = tuple_replace(ms, m1, 1)
+    ts = tuple_replace(ts, t1, 1)
     M = hmax(tree_max(ms))
     return (M, first_index(Val(W), ms, ts, M, lo), any(sums != sums))
 end
