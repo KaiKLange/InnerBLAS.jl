@@ -707,6 +707,57 @@ end
     end
 end
 
+@testitem "rotg: complex components above the upper scale" setup = [TestUtils, RotgChecks] begin
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for R in (Float16, Float32, Float64)
+        # Components above safmax = 1/safmin take the upper clamp of the
+        # scale u; these pairs keep r finite.
+        _, safmax, _ = IB.rotg_constants(R)
+        t = R(1.5) * safmax
+        z = zero(Complex{R})
+        pairs = ((z, complex(t, -t / 2)), (z, complex(zero(R), -t)),
+                 (complex(t, t / 4), complex(-t / 8, t / 2)),
+                 (complex(one(R), one(R)), complex(t)), (complex(t), complex(one(R))),
+                 (complex(-t / 2, t), complex(t / 4, zero(R))))
+        for (a, b) in pairs
+            @test max(abs(real(a)), abs(imag(a)), abs(real(b)), abs(imag(b))) > safmax
+            bounds = complex_rotg_bounds(a, b)
+            @test bounds !== nothing
+            bounds === nothing && continue
+            c, s, r = IB.rotg(a, b)
+            @test isfinite(r)
+            for (value, expected, bound) in zip((c, s, r), bounds.exact, bounds.outputs)
+                @test error_ratio(value, expected, bound) <= 1
+            end
+            A, B, C, S, N = big(a), big(b), big(c), big(s), big(r)
+            @test abs(C^2 + abs2(S) - 1) <= bounds.identity
+            @test max(abs(C * A + S * B - N), abs(-conj(S) * A + C * B)) <= bounds.residual
+        end
+        # Finite inputs whose norm overflows: c and s are finite and form a
+        # rotation, and each component of r is infinite with the sign of the
+        # corresponding component of f, or of |g| when f is zero.
+        M = floatmax(R)
+        for (a, b) in ((complex(M, M), complex(M, M)), (complex(M, -M), complex(-M, M / 2)),
+                       (complex(-M), complex(zero(R), M)), (z, complex(M, M)))
+            c, s, r = IB.rotg(a, b)
+            @test isfinite(c) && isfinite(s)
+            C, S = Float64(c), ComplexF64(s)
+            @test abs(C^2 + abs2(S) - 1) <= 4eps(R)
+            if iszero(a)
+                @test c == 0 && r === complex(R(Inf))
+                @test abs(S - ComplexF64(conj(big(b)) / abs(big(b)))) <= 4eps(R)
+            else
+                for (rp, ap) in ((real(r), real(a)), (imag(r), imag(a)))
+                    @test iszero(ap) ? iszero(rp) : rp === copysign(R(Inf), ap)
+                end
+                # -conj(s) a + c b = 0, relative to the larger input.
+                @test abs(C * big(b) - conj(S) * big(a)) <= 8eps(R) * big(M)
+            end
+        end
+    end
+end
+
 @testitem "rotg: separate-scale and small-ratio bounds" setup = [TestUtils, RotgChecks] begin
     using Random, StableRNGs
     const IB = InnerBLAS
