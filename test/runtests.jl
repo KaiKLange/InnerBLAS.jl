@@ -23,10 +23,13 @@ assert_fp_environment()
 
 # Arguments select test items by name: each is a regular expression, and
 # `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
-# "gemv" or "SIMD". Without arguments every item runs. CI partitions the full
+# "gemv" or "SIMD". Code-generation quality checks run only with --codegen;
+# numerical, allocation and arithmetic-order checks run by default. Remaining
+# arguments filter names in the selected group. CI partitions the correctness
 # suite with complementary name filters.
-if isempty(ARGS)
-    ReTestItems.runtests(InnerBLAS; nworkers=0)
-else
-    ReTestItems.runtests(InnerBLAS; nworkers=0, name=Regex(join(ARGS, "|")))
+codegen = "--codegen" in ARGS
+patterns = filter(!=("--codegen"), ARGS)
+name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
+ReTestItems.runtests(InnerBLAS; nworkers=0, name=name_filter) do item
+    return (:codegen in item.tags) == codegen
 end

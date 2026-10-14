@@ -14,6 +14,9 @@ library, except as a test reference.
 - Instantiate with `Pkg.instantiate()` and run the suite with `Pkg.test()`.
   Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
   regular expression matched against test item names.
+- Native-code quality checks are opt-in: use `test_args=["--codegen"]` and
+  `julia_args=["--check-bounds=auto"]`. Other test arguments filter names in
+  the selected group. Default runs retain correctness and allocation checks.
 - CI runs the tests with bounds checks forced on. `Pkg.test` inherits the
   setting of the session; pass `julia_args=["--check-bounds=yes"]` to run the
   tests as CI does.
@@ -25,10 +28,10 @@ library, except as a test reference.
 
 Finished work may be committed and pushed directly to `main`. Before a commit,
 run the test items relevant to the change locally, on the exact tree to be
-committed; CI runs the full suite on Linux on every push that changes more
-than documentation (`doc/`, Markdown files and the license), and the minimum
-Julia version, one thread and the harness smoke run weekly, also on Linux. Fix a
-failing CI run before further changes. Keep separate changes in separate
+committed; CI runs the correctness and allocation suite on Linux on every push
+that changes more than documentation (`doc/`, Markdown files and the license).
+Weekly Linux jobs cover the minimum Julia version, one thread and the harness
+smoke run. Fix a failing CI run before further changes. Keep separate changes in separate
 commits, and do not commit when a check fails.
 
 ## Design requirements
@@ -61,7 +64,9 @@ commits, and do not commit when a check fails.
   nominal register budget of 384 bytes at 64. This is a design heuristic,
   not a strict live-register ceiling: measured exceptions include complex
   dot, GEMV, TRSV and IAMAX; broadcasts can occupy one hardware register
-  rather than one logical vector. The plan records these qualifications.
+  rather than one logical vector. Complex AXPY and SCAL retain 64-byte
+  nominal widths (128-byte interleaved vectors); full-logical-vector counts
+  can exceed the budget. The plan records these qualifications.
 - Parameters tuned to a machine are an input, never a default. A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a

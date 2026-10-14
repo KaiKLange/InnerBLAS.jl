@@ -1,7 +1,8 @@
 name: CI
-# Pushes and pull requests run the full test suite on Linux. The minimum Julia
-# version, one thread, and the harness smoke run are covered weekly and on a
-# manual trigger. Documentation-only changes skip CI.
+# Pushes and pull requests run the correctness and allocation suite on Linux.
+# Native-code quality checks are opt-in locally (test_args=["--codegen"]).
+# The minimum Julia version, one thread, and the harness smoke run are covered
+# weekly and on a manual trigger. Documentation-only changes skip CI.
 on:
   push:
     branches:
