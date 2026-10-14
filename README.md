@@ -132,8 +132,25 @@ p = InnerBLAS.tuned_profile(Float64)  # measure once; reuse p.bysize in a functi
 InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
 ```
 
-The current performance limits include generic matrix layouts, narrow right-hand
-sides in packed triangular solves, and masked edge loads on NEON. The
+## Performance status
+
+On an Intel Xeon W-2145 at one thread, the default algorithms take the
+following fraction of the time of the faster of OpenBLAS 0.3.30 and MKL 2025.2
+([library comparison](doc/measurements/libraries_skylake-avx512_20261014/README.md),
+Float64 unless stated; geometric means over the stated groups):
+
+| Kernels | Ratio | Limit kept |
+|---|---|---|
+| Level 1 | 0.3–1.0 for most kernels and sizes; up to 1.36 against MKL for complex `dot` and `iamax` in L1/L2 | Complex `dot` keeps its stated summation order |
+| `gemv!`, `ger!` | 0.55–0.57 for short calls, 0.82–0.93 in L1 and L2, 0.98–1.00 from L3 on | — |
+| `trsv!`, `trmv!` | 0.62–0.99 untransposed; transposed cases up to 1.47 and 1.90 at orders ≤ 256 | Transposed TRSV keeps the order of `trsm!` |
+| `gemm!` | 1.24 for squares ≤ 64, 1.47–1.48 from 96; up to 10.2 for a long inner dimension | Portable register tile; one fused chain per element of C |
+| `syrk!` | 0.70 for squares ≤ 64, 1.42–1.47 from 96 | Portable register tile |
+| `trsm!` | 1.0–2.0 for Float64 (0.38–0.85 of OpenBLAS), 1.7–3.0 for ComplexF64 | Portable register tile in the packed updates |
+
+The large-product ratios follow the register budget of the portable defaults;
+profile tiles (`Tuned`, `gemm_profile`) are explicit inputs. Generic matrix
+layouts and masked edge loads on NEON are further performance limits. The
 [implementation guide](doc/implementation_plan.md) identifies the measurements
 needed before changing these paths. Numerical conventions include the first
 NaN key for `iamax`, algorithm-dependent saturation bounds for `nrm2`, and

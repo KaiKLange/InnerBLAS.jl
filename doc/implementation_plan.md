@@ -11,9 +11,15 @@ The package implements the operations listed below, with optimized paths for
 four BLAS types and generic reference paths. Accepted numerical limits include
 algorithm-dependent norm saturation bounds, first-NaN IAMAX selection, and
 storage rounding in mixed-precision triangular solves. Complex triangular
-division can overflow internally for extreme divisors. Current performance
-work targets generic matrix layouts, narrow packed solves, NEON edge masks,
-and compilation cost; changing these paths requires measurements and bitwise
+division can overflow internally for extreme divisors. The README's
+performance status gives the measured ratios to OpenBLAS and MKL of the
+defaults on an x86 host and the gaps kept as limits: level 1 and level 2
+kernels are mostly at or below the libraries' time, while GEMM and SYRK
+take 1.4 to 1.5 times and TRSM 1.0 to 3.0 times the time of the faster
+library for large products, the cost of the portable register tile
+([library comparison](measurements/libraries_skylake-avx512_20261014/README.md)).
+Current performance work targets generic matrix layouts, NEON edge masks and
+compilation cost; changing these paths requires measurements and bitwise
 checks. Cholesky, LU, QR and the other extensions in section 4 are proposals.
 
 ## Conventions and scope
