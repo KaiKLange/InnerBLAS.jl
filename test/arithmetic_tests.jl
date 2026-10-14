@@ -60,8 +60,8 @@ end
 end
 
 @testitem "rotg: Float16 scaled rotations" begin
-    using Random
-    rng = Xoshiro(917)
+    using Random, StableRNGs
+    rng = StableRNG(917)
     eta = nextfloat(Float16(0))
     pairs = [(ComplexF16(0, eta), ComplexF16(127eta, 255eta))]
     for exponent in -24:15, j in 1:12

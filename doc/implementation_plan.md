@@ -413,7 +413,8 @@ GEMM, main and view GEMV, GER, rank-k and main triangular suites use
 are built from alternating real-component draws. This fixes input generation
 independently of Julia's complex sampler. Matrix stride, workspace and
 concurrency tests, profile-edge sweeps and randomized Tuned checks use the
-same convention. Matrix and auxiliary suites still
+same convention. Scalar and Float16 arithmetic tests also use stable seeds,
+with explicit real components for complex samples. Matrix and auxiliary suites still
 using other streams are tracked under TEST2-2; a local seed alone is not a
 cross-version stability claim.
 

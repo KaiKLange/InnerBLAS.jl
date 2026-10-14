@@ -22,12 +22,12 @@
 end
 
 @testitem "entry points compute with converted scalars" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(20)
-    x = randn(rng, Float32, 9)
-    y0 = randn(rng, Float32, 9)
-    A = randn(rng, Float32, 9, 9)
+    rng = StableRNG(20)
+    x = test_randn(rng, Float32, 9)
+    y0 = test_randn(rng, Float32, 9)
+    A = test_randn(rng, Float32, 9, 9)
     y = copy(y0)
     z = copy(y0)
     IB.axpy!(0.1, x, y)
@@ -41,8 +41,8 @@ end
     # A real scalar for complex data stays real. `2 + 0im` is converted to a
     # complex scalar with a zero imaginary part, whose products with the zero
     # part are exact for finite data, so it gives the same values here.
-    xc = randn(rng, ComplexF64, 9)
-    yc0 = randn(rng, ComplexF64, 9)
+    xc = test_randn(rng, ComplexF64, 9)
+    yc0 = test_randn(rng, ComplexF64, 9)
     y = copy(yc0)
     z = copy(yc0)
     w = copy(yc0)
@@ -62,10 +62,12 @@ end
 end
 
 @testitem "unsupported scalar and output types" setup = [TestUtils] begin
+    using StableRNGs
     const IB = InnerBLAS
-    x = randn(4)
-    y = randn(4)
-    A = randn(4, 4)
+    rng = StableRNG(21)
+    x = test_randn(rng, Float64, 4)
+    y = test_randn(rng, Float64, 4)
+    A = test_randn(rng, Float64, 4, 4)
     @test_throws ArgumentError IB.axpy!(1.0im, x, y)
     @test_throws ArgumentError IB.gemv!('N', 1.0im, A, x, 0.0, y)
     @test_throws ArgumentError IB.gemv!('N', 1.0, A, x, 2.0im, y)
@@ -207,7 +209,7 @@ end
 end
 
 @testitem "the fma of the kernels rounds once" begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     # The correctly rounded Float16 value of the exact sum s, ties to even,
     # and Inf from the overflow threshold floatmax + ulp/2 = 65520.
@@ -223,7 +225,7 @@ end
         end
         return true
     end
-    rng = Xoshiro(77)
+    rng = StableRNG(77)
     finite16() = (v = reinterpret(Float16, rand(rng, UInt16)); isfinite(v) ? v : finite16())
     setprecision(BigFloat, 256) do
         ok = true

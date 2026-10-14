@@ -19,6 +19,7 @@ bounds checks.
 | `profile_edges_tests.jl`, changed `Tuned` items | Profile selection below | 5 | 398,985 |
 | `gemm_tile_tests.jl` | `^gemm tile:` | 5 | 37,812 |
 | `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
+| Scalar conversion, scalar errors, single-rounding FMA and Float16 ROTG | `^entry points compute with converted scalars$`, `^unsupported scalar and output types$`, `^the fma of the kernels rounds once$`, `^rotg: Float16 scaled rotations$` | 4 | 1,461 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
 
 The rank-k selection also includes exceptional-product tests. The main GEMV
@@ -79,3 +80,8 @@ Profile selection (three regular expressions passed as separate test arguments):
 
 - `profile_edges_tests.jl`: `c251e4f6d7eb0754015a3985aefbd62382e1011d0e04e4574b5c360a11fd6665`
 - `tuned_tests.jl`: `71011c9d5a194c08daaca493944e2a3497e83b4636691152f6f474d97e1b4b53`
+
+Scalar and Float16 validation fingerprints:
+
+- `scalars_tests.jl`: `668e9b142d86b0c41dff5a725c9396171dfc2a760aad33ccf18ebc15c64a2b25`
+- `arithmetic_tests.jl`: `fa8d73b3a1d7cef56122c9f22e8ad1c02c82fde46a185eda9a560662ae9dc59c`
