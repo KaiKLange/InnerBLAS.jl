@@ -407,6 +407,13 @@ calls with the same inputs and parameters. The rules below state the accuracy
 check of each kind of operation, the degenerate cases, the workspace, and
 concurrent calls.
 
+Randomized regression cases use explicit local seeds. The main GEMM, BySize
+GEMM and rank-k suites use `StableRNG` and `test_randn`; complex normal inputs
+are built from alternating real-component draws. This fixes input generation
+independently of Julia's complex sampler. Matrix and auxiliary suites still
+using other streams are tracked under TEST2-2; a local seed alone is not a
+cross-version stability claim.
+
 #### Products and reductions
 
 For a product with inner dimension `k`, the elementwise check is

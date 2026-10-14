@@ -31,11 +31,11 @@ rank_k_algorithms(::Type{T}) where {T} =
 end
 
 @testitem "syrk!, herk!: the bits of gemm! on the triangle" setup = [TestUtils, RankKCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(140)
+        rng = StableRNG(140)
         tile = alg isa IB.BySize ? alg.unpacked : alg
         W, R, NR = tile isa IB.Reference ? (1, 1, 1) : typeof(tile).parameters[1:3]
         packed = alg isa IB.BySize ? alg.packed : alg isa IB.Packed ? alg : nothing
@@ -49,8 +49,8 @@ end
             letters = T <: Real ? ('N', 'T', 'C') : herm ? ('N', 'C') : ('N', 'T')
             for (n, k) in shapes, uplo in ('U', 'L'), trans in letters
                 α, β = rand(rng, rank_k_scalars(T, herm))
-                A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
-                C0 = randn(rng, T, n, n)
+                A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+                C0 = test_randn(rng, T, n, n)
                 iszero(β) && (C0 .= T(NaN))
                 # The workspace holds garbage where the packed micro-panels end.
                 ws = fill(0xff, IB.syrk_workspace_size(T, n, k, alg))
@@ -85,10 +85,10 @@ end
 end
 
 @testitem "syrk!, herk!: accuracy" setup = [TestUtils, RankKCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(141)
+    rng = StableRNG(141)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
         alg in rank_k_algorithms(T)
@@ -100,8 +100,8 @@ end
             uplo in ('U', 'L'), trans in letters
 
             α, β = rand(rng, rank_k_scalars(T, herm))
-            A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
-            C0 = randn(rng, T, n, n)
+            A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
             herm && T <: Complex && foreach(i -> (C0[i, i] = real(C0[i, i])), 1:n)
             Cin = iszero(β) ? fill(T(NaN), n, n) : copy(C0)
             ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
@@ -138,18 +138,18 @@ end
 end
 
 @testitem "syrk!, herk!: layouts, quick paths and errors" setup = [TestUtils, RankKCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(142)
+    rng = StableRNG(142)
     # Every layout of A and C gives the bits of the unit-stride call.
     for T in (Float64, ComplexF32), herm in (false, true), trans in ('N', herm ? 'C' : 'T'),
         uplo in ('U', 'L')
 
         n, k = 11, 6
         α, β = rand(rng, rank_k_scalars(T, herm))
-        A = trans == 'N' ? randn(rng, T, n, k) : randn(rng, T, k, n)
-        C0 = randn(rng, T, n, n)
+        A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+        C0 = test_randn(rng, T, n, n)
         C = rank_k!(herm, uplo, trans, α, A, β, copy(C0))
         As = matrix_variants(A)
         packed = IB.Packed{4,2,5,2}(12, 9, 10)
@@ -177,20 +177,20 @@ end
           C[1, 2] == C0[1, 2]
     @test size(IB.syrk!('U', 'T', 1.0, zeros(0, 0), 0.0, zeros(0, 0))) == (0, 0)
     # Errors.
-    A, C = randn(3, 4), zeros(3, 3)
+    A, C = test_randn(rng, Float64, 3, 4), zeros(3, 3)
     @test_throws DimensionMismatch IB.syrk!('U', 'N', 1.0, A, 0.0, zeros(3, 4))
     @test_throws DimensionMismatch IB.syrk!('U', 'T', 1.0, A, 0.0, C)
     @test_throws ArgumentError IB.syrk!('X', 'N', 1.0, A, 0.0, C)
     @test_throws ArgumentError IB.syrk!('U', 'X', 1.0, A, 0.0, C)
-    @test_throws ArgumentError IB.syrk!('U', 'C', 1.0, randn(ComplexF64, 3, 4), 0.0,
+    @test_throws ArgumentError IB.syrk!('U', 'C', 1.0, test_randn(rng, ComplexF64, 3, 4), 0.0,
                                         zeros(ComplexF64, 3, 3))
-    @test_throws ArgumentError IB.herk!('U', 'T', 1.0, randn(ComplexF64, 3, 4), 0.0,
+    @test_throws ArgumentError IB.herk!('U', 'T', 1.0, test_randn(rng, ComplexF64, 3, 4), 0.0,
                                         zeros(ComplexF64, 3, 3))
-    @test_throws ArgumentError IB.herk!('U', 'N', 1.0im, randn(ComplexF64, 3, 4), 0.0,
+    @test_throws ArgumentError IB.herk!('U', 'N', 1.0im, test_randn(rng, ComplexF64, 3, 4), 0.0,
                                         zeros(ComplexF64, 3, 3))
-    @test_throws ArgumentError IB.herk!('U', 'N', 1.0, randn(ComplexF64, 3, 4), 1.0im,
+    @test_throws ArgumentError IB.herk!('U', 'N', 1.0, test_randn(rng, ComplexF64, 3, 4), 1.0im,
                                         zeros(ComplexF64, 3, 3))
-    @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, randn(ComplexF64, 3, 4), 0.0, C)
+    @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, test_randn(rng, ComplexF64, 3, 4), 0.0, C)
     @test_throws ArgumentError IB.syrk!('U', 'N', 1.0, A, 0.0, C, IB.Vectorized{8,2}())
     # Packed requires a workspace; a short one raises an error before C is
     # written.
@@ -199,7 +199,7 @@ end
     bytes = IB.syrk_workspace_size(Float64, 3, 4, packed)
     @test bytes == IB.gemm_workspace_size(Float64, 3, 3, 4, packed) > 0
     Cw = fill(2.0, 3, 3)
-    @test_throws ArgumentError IB.herk!('L', 'T', 1.0, randn(4, 3), 0.0, Cw,
+    @test_throws ArgumentError IB.herk!('L', 'T', 1.0, test_randn(rng, Float64, 4, 3), 0.0, Cw,
                                         zeros(UInt8, bytes - 1), packed)
     @test Cw == fill(2.0, 3, 3)
     @test IB.syrk_workspace_size(Float64, 100, 100) ==
@@ -226,7 +226,7 @@ end
     end
     @test_throws ArgumentError IB.syrk_workspace_size(Float64, -1, 3)
     # For a real type, 'C' is 'T', and herk! is syrk!.
-    A = randn(rng, 5, 3)
+    A = test_randn(rng, Float64, 5, 3)
     Ct = IB.syrk!('L', 'T', 0.5, A, 0.0, zeros(3, 3))
     @test bits_equal(IB.syrk!('L', 'C', 0.5, A, 0.0, zeros(3, 3)), Ct)
     @test bits_equal(IB.herk!('L', 'T', 0.5, A, 0.0, zeros(3, 3)), Ct)
@@ -260,7 +260,7 @@ end
 end
 
 @testitem "syrk!, herk!: every tuning candidate tile and row block" setup = [TestUtils, RankKCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
 
@@ -277,7 +277,7 @@ end
     end
 
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(158)
+        rng = StableRNG(158)
         W, R, NR, KU = typeof(alg).parameters[1:4]
         packed = alg isa IB.Packed
         KB = packed ? W : typeof(alg).parameters[5]
@@ -296,8 +296,8 @@ end
             alpha = S <: Complex ? S(0.5 + 0.25im) : S(0.75)
             for (n, k) in shapes, uplo in ('L', 'U'), trans in letters,
                 beta in (zero(S), S <: Complex ? S(-0.5 + 0.25im) : S(-0.5))
-                A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
-                C0 = iszero(beta) ? nan_filled(T, n, n) : randn(rng, T, n, n)
+                A = test_randn(rng, T, (trans == 'N' ? (n, k) : (k, n))...)
+                C0 = iszero(beta) ? nan_filled(T, n, n) : test_randn(rng, T, n, n)
                 expected = packed ? blocked_rank_k_reference(herm, uplo, trans, alpha,
                                                                A, beta, copy(C0), alg.kc) :
                            rank_k!(herm, uplo, trans, alpha, A, beta, copy(C0), IB.Reference())
@@ -330,9 +330,9 @@ end
 end
 
 @testitem "syrk!, herk!: reduction blocks and crossing tiles" setup = [TestUtils, RankKCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(941)
+    rng = StableRNG(941)
     packed = IB.Packed{4,2,5,2}(11, 9, 13)
     threshold = IB.PackThreshold(0, 0, 0, 0)
     bysize = IB.BySize(IB.Unpacked{4,2,5,2}(), packed, threshold, threshold, threshold)
@@ -340,9 +340,9 @@ end
         uplo in ('L', 'U'), trans in ('N', herm && T <: Complex ? 'C' : 'T'),
         n in (0, 1, 7, 17, 33), k in (0, 1, 8, 9, 10, 18, 19), stepped in (false, true)
         dims = trans == 'N' ? (n, k) : (k, n)
-        storage = randn(rng, T, stepped ? (2dims[1], 2dims[2]) : dims)
+        storage = test_randn(rng, T, (stepped ? (2dims[1], 2dims[2]) : dims)...)
         A = stepped ? view(storage, 1:2:2dims[1], 1:2:2dims[2]) : storage
-        C0 = randn(rng, T, n, n)
+        C0 = test_randn(rng, T, n, n)
         alpha = T <: Complex && !herm ? T(0.7, -0.2) : real(T)(0.7)
         beta = isodd(k) ? zero(real(T)) : T <: Complex && !herm ? T(-0.3, 0.2) : real(T)(-0.3)
         iszero(beta) && fill!(C0, T(NaN))
