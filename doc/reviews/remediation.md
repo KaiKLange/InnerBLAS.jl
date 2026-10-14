@@ -25,8 +25,8 @@ measurements apply to their recorded source, machine and target; a result on
 Apple M1 says nothing about x86 timing. A documented numerical limit is not a
 numerical fix.
 
-Dispositions: 168 fixed, 5 implemented, 43 documented, 15 accepted, 5 partial, 0 open. Partial and open findings:
-DOC-8, DOC-12, GEMM-5, GEMM-7, TRSM-12.
+Dispositions: 169 fixed, 5 implemented, 43 documented, 15 accepted, 4 partial, 0 open. Partial and open findings:
+DOC-12, GEMM-5, GEMM-7, TRSM-12.
 
 | Finding | Description | Status |
 |---|---|---|
@@ -54,7 +54,7 @@ DOC-8, DOC-12, GEMM-5, GEMM-7, TRSM-12.
 | [DOC-5](2026-10-12_docs.md) | CLAUDE.md and plan rule 3 promise identical bits on every machine but omit the hardware-FMA assumption | Fixed: Float32/Float64 scalar `fma` uses the LLVM fused operation with a correctly rounded fallback without hardware FMA, so the bit guarantee needs no FMA assumption (src/arithmetic.jl, `DEFAULT_VECTOR_BYTES` docstring); the generic-x86 CI job checks it. |
 | [DOC-6](2026-10-12_docs.md) | The plan and the theory describe a test method that the tests do not follow | Fixed: plan 3.1 takes Float64 references from the default algorithm and BigFloat references from the reference kernel; plan 1.3 and testing.tex assign the loose and inconclusive flags to the harness, and testing.tex presents the projection check as proposed. |
 | [DOC-7](2026-10-12_docs.md) | The plan calls the existing rank-k (syrk) harness suite future work | Fixed: plan sections 1.1, 1.8 and 2.4 describe the `syrk` suite and its grid; sections 2.4 and 4 item 4 leave only triangular suites as future work. |
-| [DOC-8](2026-10-12_docs.md) | No document states package status, known performance gaps, or limits accepted as closed | Partial: the plan introduction and the README state the implemented scope, accepted numerical limits and the areas of remaining performance work. Neither gives measured ratios against OpenBLAS or MKL, record references, or which gaps are closed as limits. |
+| [DOC-8](2026-10-12_docs.md) | No document states package status, known performance gaps, or limits accepted as closed | Fixed: the README section "Performance status" gives, for each kernel family, the ratio of the default algorithms' time to the faster of OpenBLAS and MKL on a Xeon W-2145 at one thread, from the [library comparison](../measurements/libraries_skylake-avx512_20261014/README.md) at `bc20ad9`, and the gaps kept as limits: the portable register tile for large GEMM, SYRK and TRSM products, the single fused chain per element of C for long inner dimensions, and the stated summation orders of complex `dot` and transposed TRSV. The plan introduction cites it. Other targets have no current library comparison. |
 | [DOC-9](2026-10-12_docs.md) | No current file links the evidence for the ger! groups or the trsv!/trmv! defaults | Documented: the [measurement index](../measurements/README.md) lists GER column groups (Xeon group sweep) and TRSV and TRMV tiles (Xeon tile sweep, M1 TRSV widths) with their scope and remaining target coverage. |
 | [DOC-10](2026-10-12_docs.md) | README says each kernel docstring lists its accepted algorithms; level 1 docstrings do not, and copy!/fill! do not mention streaming | Fixed: the README states which algorithms each kernel family accepts, and the copy! and fill! docstrings state that their default `Streaming` algorithm writes unit-stride outputs of 16 MiB and more with non-temporal stores. |
 | [DOC-11](2026-10-12_docs.md) | Stale section references, a wrong CI comment and incomplete docstrings in the benchmark harness | Fixed: the weekly harness job runs all five suites, as its comment says; the bench headers cite current plan sections, `--widths` is defined as bytes per W-element group, and the `reads_output`, `LibraryBackend` and `depth_weight` docstrings include ger!/gerc!, gemm! and syrk!/herk!. |
