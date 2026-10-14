@@ -1,0 +1,35 @@
+{
+  "old_n_k_work": [
+    128,
+    0,
+    4096000
+  ],
+  "candidate_n_k_work": [
+    64,
+    0,
+    884736
+  ],
+  "scores": {
+    "train": {
+      "cases": 80,
+      "geomean_relative_to_old": 0.9538848249626677,
+      "worst_relative_to_old": 1.0506298295523089
+    },
+    "validate": {
+      "cases": 80,
+      "geomean_relative_to_old": 0.9653442722297543,
+      "worst_relative_to_old": 1.0667892890120036
+    },
+    "holdout": {
+      "cases": 104,
+      "geomean_relative_to_old": 0.9592114441018326,
+      "worst_relative_to_old": 1.0677965120318689
+    },
+    "confirm": {
+      "cases": 101,
+      "geomean_relative_to_old": 0.9521195153087538,
+      "worst_relative_to_old": 1.0720524797391142
+    }
+  },
+  "accept": true
+}

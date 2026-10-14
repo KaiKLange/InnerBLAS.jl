@@ -1,0 +1,444 @@
+cpu = "apple-m1"
+julia = "1.13.0"
+tile_sha256 = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+
+[load_after]
+average_1_5_15_minutes = [3.328125, 3.37548828125, 3.47021484375]
+time_utc = "2026-10-13T19:06:28.632"
+
+[load_before]
+average_1_5_15_minutes = [3.35693359375, 3.3818359375, 3.47314453125]
+time_utc = "2026-10-13T19:06:24.730"
+
+[[rows]]
+beta = "0.0"
+candidate_median = 5.824817518248176e-9
+candidate_minimum = 5.603406326034064e-9
+original_median = 5.4130579613590945e-9
+original_minimum = 5.29291583388852e-9
+rows = 1
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 5.1020782396088025e-9
+candidate_minimum = 5.076609616951915e-9
+original_median = 5.425606292331221e-9
+original_minimum = 5.389337994319424e-9
+rows = 1
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.0"
+candidate_median = 7.054467400053663e-9
+candidate_minimum = 7.009659243359271e-9
+original_median = 7.052983825989961e-9
+original_minimum = 6.855270496374791e-9
+rows = 4
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 6.951765946230891e-9
+candidate_minimum = 6.677121771217713e-9
+original_median = 7.009360791655523e-9
+original_minimum = 6.975929392885799e-9
+rows = 4
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.0"
+candidate_median = 8.573391420911529e-9
+candidate_minimum = 8.196380697050939e-9
+original_median = 8.816591056383669e-9
+original_minimum = 8.37103046014258e-9
+rows = 7
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 8.346182917611489e-9
+candidate_minimum = 8.219954648526076e-9
+original_median = 8.84e-9
+original_minimum = 8.69312e-9
+rows = 7
+type = "Float32"
+width = 8
+[[rows]]
+beta = "0.0"
+candidate_median = 5.728359530661944e-9
+candidate_minimum = 5.608368386096968e-9
+original_median = 5.412146098984223e-9
+original_minimum = 5.3939917873352064e-9
+rows = 1
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.5"
+candidate_median = 5.090556801957985e-9
+candidate_minimum = 5.073424434019988e-9
+original_median = 5.729475100942127e-9
+original_minimum = 5.70121130551817e-9
+rows = 1
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.0"
+candidate_median = 8.320433436532508e-9
+candidate_minimum = 8.049535603715171e-9
+original_median = 9.621341898643826e-9
+original_minimum = 9.397930049964311e-9
+rows = 8
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.5"
+candidate_median = 9.224461906388794e-9
+candidate_minimum = 9.024940211820977e-9
+original_median = 1.006108515989939e-8
+original_minimum = 9.851598993891485e-9
+rows = 8
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.0"
+candidate_median = 9.266256252404773e-9
+candidate_minimum = 9.05771450557907e-9
+original_median = 1.7898477157360407e-8
+original_minimum = 1.7e-8
+rows = 15
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.5"
+candidate_median = 1.375687843921961e-8
+candidate_minimum = 1.2818909454727366e-8
+original_median = 2.0468658892128283e-8
+original_minimum = 1.9314868804664722e-8
+rows = 15
+type = "Float32"
+width = 16
+[[rows]]
+beta = "0.0"
+candidate_median = 5.723056240197177e-9
+candidate_minimum = 5.601613264620211e-9
+original_median = 5.413075467731764e-9
+original_minimum = 5.299138112255623e-9
+rows = 1
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.5"
+candidate_median = 5.095978441127695e-9
+candidate_minimum = 4.975124378109453e-9
+original_median = 5.418166238217652e-9
+original_minimum = 5.284061696658098e-9
+rows = 1
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.0"
+candidate_median = 6.07132768361582e-9
+candidate_minimum = 6.022363465160076e-9
+original_median = 5.725406137184116e-9
+original_minimum = 5.7064530685920585e-9
+rows = 2
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.5"
+candidate_median = 6.395171224439517e-9
+candidate_minimum = 5.9539295392953934e-9
+original_median = 7.0794165316045385e-9
+original_minimum = 6.764451647757969e-9
+rows = 2
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.0"
+candidate_median = 6.381934216985764e-9
+candidate_minimum = 6.238831615120275e-9
+original_median = 6.688684353004873e-9
+original_minimum = 6.654845695722794e-9
+rows = 3
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.5"
+candidate_median = 1.0035114503816795e-8
+candidate_minimum = 8.778625954198474e-9
+original_median = 7.3478877232775734e-9
+original_minimum = 6.686419053019564e-9
+rows = 3
+type = "Float64"
+width = 4
+[[rows]]
+beta = "0.0"
+candidate_median = 5.731625084288605e-9
+candidate_minimum = 5.703528882895033e-9
+original_median = 5.413313356164384e-9
+original_minimum = 5.386558219178083e-9
+rows = 1
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 5.094358562537643e-9
+candidate_minimum = 4.985545071270829e-9
+original_median = 5.726905829596413e-9
+original_minimum = 5.605381165919283e-9
+rows = 1
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.0"
+candidate_median = 7.032301480484523e-9
+candidate_minimum = 6.86406460296097e-9
+original_median = 7.323537565844193e-9
+original_minimum = 7.289159966731356e-9
+rows = 4
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 7.159758440845457e-9
+candidate_minimum = 6.976667581663465e-9
+original_median = 7.3263888888888894e-9
+original_minimum = 7.291666666666667e-9
+rows = 4
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.0"
+candidate_median = 8.121906507791019e-9
+candidate_minimum = 8.070882981973725e-9
+original_median = 9.295862068965519e-9
+original_minimum = 8.90793103448276e-9
+rows = 7
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.5"
+candidate_median = 8.649822980366914e-9
+candidate_minimum = 8.596073382684263e-9
+original_median = 9.579171094580234e-9
+original_minimum = 9.22458377612469e-9
+rows = 7
+type = "Float64"
+width = 8
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 5.726450474299581e-9
+candidate_minimum = 5.606882859033753e-9
+original_median = 6.0460959548447795e-9
+original_minimum = 5.90898400752587e-9
+rows = 1
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 8.648700673724736e-9
+candidate_minimum = 8.608598010907925e-9
+original_median = 8.614790996784566e-9
+original_minimum = 8.427009646302252e-9
+rows = 1
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 7.322858731924361e-9
+candidate_minimum = 7.160734149054505e-9
+original_median = 8.601060304837641e-9
+original_minimum = 8.407886017229954e-9
+rows = 4
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 1.5645306351883083e-8
+candidate_minimum = 1.4591905564924115e-8
+original_median = 1.3868055555555556e-8
+original_minimum = 1.2958829365079365e-8
+rows = 4
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 8.718549422336329e-9
+candidate_minimum = 8.437419768934532e-9
+original_median = 1.7879256965944276e-8
+original_minimum = 1.0887306501547988e-8
+rows = 7
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 1.0899918633034989e-8
+candidate_minimum = 1.0611472742066722e-8
+original_median = 3.063385063045587e-8
+original_minimum = 1.171968962172648e-8
+rows = 7
+type = "ComplexF32"
+width = 8
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 6.361779722830052e-9
+candidate_minimum = 6.220034038414783e-9
+original_median = 6.386186034786993e-9
+original_minimum = 6.22838416939753e-9
+rows = 1
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 8.469701827508818e-9
+candidate_minimum = 8.42930426418724e-9
+original_median = 8.50557011795544e-9
+original_minimum = 8.450851900393185e-9
+rows = 1
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 9.534270650263621e-9
+candidate_minimum = 9.329349736379614e-9
+original_median = 1.8416666666666666e-8
+original_minimum = 1.7944000000000002e-8
+rows = 8
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 1.240591770688858e-8
+candidate_minimum = 1.2367082755432272e-8
+original_median = 2.524797114517584e-8
+original_minimum = 2.246708746618575e-8
+rows = 8
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+candidate_median = 1.2719450800915333e-8
+candidate_minimum = 1.2452173913043479e-8
+original_median = 5.103806228373703e-8
+original_minimum = 4.498269896193772e-8
+rows = 15
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+candidate_median = 1.845634161886552e-8
+candidate_minimum = 1.805799872530274e-8
+original_median = 4.6468847352024926e-8
+original_minimum = 4.517133956386293e-8
+rows = 15
+type = "ComplexF32"
+width = 16
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 5.815952326380931e-9
+candidate_minimum = 5.6057758423103375e-9
+original_median = 6.044656685596284e-9
+original_minimum = 5.926174496644296e-9
+rows = 1
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 8.625200900032145e-9
+candidate_minimum = 8.437801350048216e-9
+original_median = 8.631612290148876e-9
+original_minimum = 8.433639531200507e-9
+rows = 1
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 6.371583353853731e-9
+candidate_minimum = 6.340802757941394e-9
+original_median = 7.007791509940892e-9
+original_minimum = 6.974207415368082e-9
+rows = 2
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 1.0428846895487853e-8
+candidate_minimum = 1.0026995757809487e-8
+original_median = 1.1418739635157546e-8
+original_minimum = 1.1021144278606967e-8
+rows = 2
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 6.690140845070423e-9
+candidate_minimum = 6.658130601792574e-9
+original_median = 7.647907647907648e-9
+original_minimum = 7.467532467532469e-9
+rows = 3
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 1.516822945394374e-8
+candidate_minimum = 1.3283507997793714e-8
+original_median = 1.798111935266352e-8
+original_minimum = 1.7223196223870534e-8
+rows = 3
+type = "ComplexF64"
+width = 4
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 6.368407578084998e-9
+candidate_minimum = 6.229646697388633e-9
+original_median = 6.3661016949152545e-9
+original_minimum = 6.295399515738499e-9
+rows = 1
+type = "ComplexF64"
+width = 8
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 8.670792907326865e-9
+candidate_minimum = 8.41987286717966e-9
+original_median = 8.898869143780291e-9
+original_minimum = 8.494668820678514e-9
+rows = 1
+type = "ComplexF64"
+width = 8
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 7.953850764159425e-9
+candidate_minimum = 7.92867845370093e-9
+original_median = 1.0782151208106001e-8
+original_minimum = 1.0668355416991427e-8
+rows = 4
+type = "ComplexF64"
+width = 8
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 1.8346598202824137e-8
+candidate_minimum = 1.6581514762516046e-8
+original_median = 2.1496965098634296e-8
+original_minimum = 1.849393019726859e-8
+rows = 4
+type = "ComplexF64"
+width = 8
+[[rows]]
+beta = "0.0 + 0.0im"
+candidate_median = 9.24505794137696e-9
+candidate_minimum = 9.188139059304705e-9
+original_median = 2.078805535324108e-8
+original_minimum = 1.9998543335761107e-8
+rows = 7
+type = "ComplexF64"
+width = 8
+[[rows]]
+beta = "0.5 + 0.0im"
+candidate_median = 1.1466076696165194e-8
+candidate_minimum = 1.1430678466076698e-8
+original_median = 2.423246329526917e-8
+original_minimum = 2.3178629690048943e-8
+rows = 7
+type = "ComplexF64"
+width = 8

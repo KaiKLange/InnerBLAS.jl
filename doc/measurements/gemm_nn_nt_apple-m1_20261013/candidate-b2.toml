@@ -1,0 +1,105 @@
+bounds_mode = "0"
+cpu = "apple-m1"
+julia = "1.13.0"
+phase = "time"
+threads = 1
+variant = "baseline"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [3.00732421875, 3.6162109375, 3.6513671875]
+time_utc = "2026-10-13T21:52:56.790"
+
+[load_before]
+average_1_5_15_minutes = [3.23974609375, 3.70703125, 3.68505859375]
+time_utc = "2026-10-13T21:52:28.941"
+
+[[rows]]
+KU = 1
+first_bytes = 14175392
+first_compile_seconds = 1.31384925
+first_recompile_seconds = 0.0
+first_seconds = 1.313911041
+n = 64
+nn_seconds = [1.4771000000000001e-5, 1.4771000000000001e-5, 1.4771000000000001e-5, 1.47915e-5, 1.4834e-5, 1.7292e-5]
+nt_seconds = [1.5208e-5, 1.5208e-5, 1.5208e-5, 1.5208e-5, 1.5250000000000001e-5, 1.5541000000000002e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 8.175e-5
+n = 96
+nn_seconds = [5.6250000000000005e-5, 4.9541000000000006e-5, 4.9541000000000006e-5, 4.9666e-5, 4.9709e-5, 4.9708000000000006e-5]
+nt_seconds = [5.1208e-5, 5.0625000000000004e-5, 5.0583e-5, 5.0709000000000005e-5, 5.0667e-5, 5.0709000000000005e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 252764672
+first_compile_seconds = 2.600514
+first_recompile_seconds = 0.0
+first_seconds = 2.60063025
+n = 64
+nn_seconds = [1.6917e-5, 1.6917e-5, 1.6917e-5, 1.6917e-5, 1.6917e-5, 1.6917e-5]
+nt_seconds = [1.1646e-5, 1.1625000000000001e-5, 1.1625000000000001e-5, 1.1625000000000001e-5, 1.1625000000000001e-5, 1.1625000000000001e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 5.9625e-5
+n = 96
+nn_seconds = [5.3958e-5, 5.3958e-5, 5.3958e-5, 5.3958e-5, 5.3958e-5, 5.3958e-5]
+nt_seconds = [3.7333e-5, 3.7250000000000004e-5, 3.7250000000000004e-5, 3.7250000000000004e-5, 3.7333e-5, 3.7250000000000004e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 463091584
+first_compile_seconds = 2.745135125
+first_recompile_seconds = 0.0
+first_seconds = 2.745378875
+n = 64
+nn_seconds = [2.9667000000000002e-5, 2.9708e-5, 2.9792000000000002e-5, 2.975e-5, 2.9792000000000002e-5, 2.9667000000000002e-5]
+nt_seconds = [3.0375000000000003e-5, 3.0375000000000003e-5, 3.0416e-5, 3.0416e-5, 3.0375000000000003e-5, 3.0375000000000003e-5]
+type = "Float64"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 0.000122375
+n = 96
+nn_seconds = [9.929200000000001e-5, 9.9333e-5, 9.929200000000001e-5, 9.9333e-5, 9.933400000000001e-5, 9.9333e-5]
+nt_seconds = [0.00010075000000000001, 0.00010075000000000001, 0.00010070800000000001, 0.00010070800000000001, 0.00010075000000000001, 0.00010075000000000001]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 186175968
+first_compile_seconds = 1.507000875
+first_recompile_seconds = 0.0
+first_seconds = 1.507101667
+n = 64
+nn_seconds = [3.5041000000000006e-5, 3.5084000000000005e-5, 3.5041000000000006e-5, 3.5083e-5, 3.5041000000000006e-5, 3.5041000000000006e-5]
+nt_seconds = [2.3333000000000002e-5, 2.3292e-5, 2.3292e-5, 2.3334e-5, 2.3291e-5, 2.3292e-5]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 0.000117125
+n = 96
+nn_seconds = [0.00011225, 0.00011233300000000001, 0.000113208, 0.00011225, 0.00011225, 0.00011233300000000001]
+nt_seconds = [7.466700000000001e-5, 7.4708e-5, 7.466700000000001e-5, 7.466700000000001e-5, 7.466700000000001e-5, 7.475e-5]
+type = "Float64"
+
+[source_sha256]
+"src/arithmetic.jl" = "8f434e0d36b76f67ffd1420694833ab78f62f1ecba572063d9cb96cc633edd34"
+"src/level3/gemm/tile.jl" = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+"src/level3/gemm/unpacked.jl" = "c53b7667190f29ab432a50658dd2d5de5eea442db2a0f86a33252f7ca9b91e8f"

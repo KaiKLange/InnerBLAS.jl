@@ -1,0 +1,46 @@
+configuration_verified = false
+file_bytes = 117043840
+format = "mach_o"
+ji_bytes = 610042
+julia = "1.13.0"
+native_file = "fNaLr_bvZj2.dylib"
+scope = "object_tool_section_sizes_v1"
+status = "observed"
+tile_sha256 = "b0740a4af9e3c1f97820542ebedca2dc3e62912e2c507781a860f8a2c751ecd7"
+
+[[sections]]
+bytes = 5062032
+section = "__TEXT/__text"
+[[sections]]
+bytes = 588
+section = "__TEXT/__stubs"
+[[sections]]
+bytes = 624
+section = "__TEXT/__literals"
+[[sections]]
+bytes = 36444
+section = "__TEXT/__const"
+[[sections]]
+bytes = 339
+section = "__TEXT/__cstring"
+[[sections]]
+bytes = 24940
+section = "__TEXT/__unwind_info"
+[[sections]]
+bytes = 808
+section = "__TEXT/__eh_frame"
+[[sections]]
+bytes = 456
+section = "__DATA_CONST/__got"
+[[sections]]
+bytes = 8
+section = "__DATA_CONST/__const"
+[[sections]]
+bytes = 110414956
+section = "__DATA/__data"
+[[sections]]
+bytes = 10352
+section = "__DATA/__bss"
+[[sections]]
+bytes = 1040
+section = "__DATA/__common"

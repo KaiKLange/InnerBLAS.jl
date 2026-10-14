@@ -23,8 +23,13 @@ frequency; the cycle units in this model therefore require an independently
 measured frequency before they can be compared with a record.
 
 The harness also measures the split complex multiply-add sequence and vector
-loads per FMA slot from L1. These distinguish arithmetic throughput from load
-supply when predicting a kernel's useful accumulator count.
+loads per FMA slot from an 8 KiB buffer. The load probe sweeps 4, 8 and 16
+independent unsigned sums of the loaded bits and records the fastest rate.
+Its achieved rate includes addition and loop overhead and may be limited by
+register pressure. A source vector may
+split into several hardware loads. The record does not certify peak load
+throughput: substituting this measured ratio for $N_{\mathrm{ld}}/P$ does not
+establish an upper bound on a kernel's attainable FMA rate.
 
 \begin{figure}[h]
   \centering

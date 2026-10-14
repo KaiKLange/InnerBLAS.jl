@@ -1,0 +1,4 @@
+scope = "rebuilt one-partition bounds-checked package cache; debug bundles excluded"
+ji_bytes = 609213
+native_bytes = 116167856
+packed_sha256 = "90a534a831efa43249045966317675f4deb6b64810b41c70b4205212449384a1"

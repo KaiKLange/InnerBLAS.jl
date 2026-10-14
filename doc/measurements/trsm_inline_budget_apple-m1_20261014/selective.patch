@@ -1,0 +1,11 @@
+--- a/src/level3/trsm/tile.jl
++++ b/src/level3/trsm/tile.jl
+@@ -277,7 +277,7 @@
+     unpack = [:($(f(q, s)) = accs[$k][$q][$s]) for (k, f) in ((1, re), (2, im))
+               for q in 1:NR for s in 1:R]
+     return quote
+-        $(Expr(:meta, :inline))
++        $(Expr(:meta, F === Float32 ? :noinline : :inline))
+         V = Vec{$W,$F}
+         $(unpack...)
+         if fwd

@@ -1,0 +1,105 @@
+bounds_mode = "0"
+cpu = "apple-m1"
+julia = "1.13.0"
+phase = "time"
+threads = 1
+variant = "rowfirst"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [3.56640625, 3.91748046875, 3.748046875]
+time_utc = "2026-10-13T21:50:40.926"
+
+[load_before]
+average_1_5_15_minutes = [3.630859375, 3.97802734375, 3.76318359375]
+time_utc = "2026-10-13T21:50:10.405"
+
+[[rows]]
+KU = 1
+first_bytes = 14301872
+first_compile_seconds = 1.356935875
+first_recompile_seconds = 0.0
+first_seconds = 1.35699375
+n = 64
+nn_seconds = [9.771e-6, 9.694333333333335e-6, 9.694666666666667e-6, 9.694333333333335e-6, 9.680666666666667e-6, 9.680666666666667e-6]
+nt_seconds = [1.5250000000000001e-5, 1.5166e-5, 1.5209000000000001e-5, 1.5209000000000001e-5, 1.5167e-5, 1.5166e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 3.7166e-5
+n = 96
+nn_seconds = [3.0958000000000004e-5, 3.0958000000000004e-5, 3.0959e-5, 3.0958000000000004e-5, 3.0958000000000004e-5, 3.0959e-5]
+nt_seconds = [5.0292000000000006e-5, 5.0333e-5, 5.0333e-5, 5.0333e-5, 5.0709000000000005e-5, 5.0416e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 257152960
+first_compile_seconds = 2.133386583
+first_recompile_seconds = 0.0
+first_seconds = 2.133506584
+n = 64
+nn_seconds = [1.5167e-5, 1.5167e-5, 1.5167e-5, 1.5167e-5, 1.5250000000000001e-5, 1.5167e-5]
+nt_seconds = [1.16455e-5, 1.1667e-5, 1.1646e-5, 1.16455e-5, 1.1708500000000001e-5, 1.1625000000000001e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 6.6042e-5
+n = 96
+nn_seconds = [5.025e-5, 5.025e-5, 5.03125e-5, 5.0209e-5, 5.0375000000000005e-5, 5.0208000000000004e-5]
+nt_seconds = [3.7292e-5, 3.7375e-5, 3.7333e-5, 3.7333e-5, 3.7292e-5, 3.7416e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 475958880
+first_compile_seconds = 3.264128
+first_recompile_seconds = 0.0
+first_seconds = 3.264299583
+n = 64
+nn_seconds = [1.9334e-5, 1.9334e-5, 1.9333000000000003e-5, 1.9375e-5, 1.9333000000000003e-5, 1.9333000000000003e-5]
+nt_seconds = [3.0417e-5, 3.0417e-5, 3.0417e-5, 3.0416e-5, 3.0417e-5, 3.0417e-5]
+type = "Float64"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 6.8958e-5
+n = 96
+nn_seconds = [6.1417e-5, 6.15e-5, 6.145800000000001e-5, 6.1417e-5, 6.145800000000001e-5, 6.1417e-5]
+nt_seconds = [0.00010087500000000001, 0.000100833, 0.00010075000000000001, 0.00010087500000000001, 0.000100791, 0.000100792]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 190578512
+first_compile_seconds = 1.955513792
+first_recompile_seconds = 0.0
+first_seconds = 1.955646834
+n = 64
+nn_seconds = [2.9958000000000004e-5, 2.9875e-5, 2.9875e-5, 2.9916000000000003e-5, 2.9959000000000002e-5, 2.9875e-5]
+nt_seconds = [2.3250000000000003e-5, 2.3250000000000003e-5, 2.3291e-5, 2.3333000000000002e-5, 2.3333500000000003e-5, 2.3291e-5]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 0.000107875
+n = 96
+nn_seconds = [9.9584e-5, 9.9584e-5, 9.9584e-5, 0.000100458, 0.000100646, 9.9833e-5]
+nt_seconds = [7.475e-5, 7.4708e-5, 7.475e-5, 7.500000000000001e-5, 7.475e-5, 7.475e-5]
+type = "Float64"
+
+[source_sha256]
+"src/arithmetic.jl" = "8f434e0d36b76f67ffd1420694833ab78f62f1ecba572063d9cb96cc633edd34"
+"src/level3/gemm/tile.jl" = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+"src/level3/gemm/unpacked.jl" = "c53b7667190f29ab432a50658dd2d5de5eea442db2a0f86a33252f7ca9b91e8f"

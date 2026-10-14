@@ -1,0 +1,40 @@
+--- a/src/level3/syrk/packed.jl
++++ b/src/level3/syrk/packed.jl
+@@ -123,7 +123,7 @@
+     if R == 2 && ap isa SplitPanel && i1 - i0 + 1 > W
+         lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, i0, i1, i0)
+         gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, kb, α, ap, bp, β,
+-                         panel_at(c, i0, j0), lanes, whole_rows(ap, R * W))
++                         panel_at(c, i0, j0), lanes, nothing)
+     else
+         lo = i0
+         while lo <= i1
+@@ -132,7 +132,7 @@
+                 lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, lo, hi, lo)
+                 gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, kb, α,
+                                  panel_at(ap, lo - i0 + 1, 1), bp, β, panel_at(c, lo, j0),
+-                                 lanes, whole_rows(ap, W))
++                                 lanes, nothing)
+             end
+             lo = hi + 1
+         end
+--- a/src/level3/syrk/unpacked.jl
++++ b/src/level3/syrk/unpacked.jl
+@@ -201,7 +201,7 @@
+         t = max(min(lo, n - W + 1), 1)
+         lanes = triangle_lanes(Val(w), lower, g, g, jl, lo, hi, t)
+         gemm_tile_lanes!(RegisterTile{W,1,w,KU}(), form, k, α, panel_at(a, t, 1),
+-                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, min(W, n - t + 1))
++                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, n >= W ? nothing : min(W, n - t + 1))
+         lo = hi + 1
+     end
+     return nothing
+@@ -238,7 +238,7 @@
+         t = min(lo, n - W + 1)
+         lanes = triangle_lanes(Val(NR), lower, g, jf, jl, lo, hi, t)
+         gemm_tile_lanes!(RegisterTile{W,1,NR,KU}(), form, k, α, panel_at(a, t, 1),
+-                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, whole_rows(a, W))
++                         panel_at(b, 1, g), β, panel_at(c, t, g), lanes, nothing)
+         lo = hi + 1
+     end
+     return nothing

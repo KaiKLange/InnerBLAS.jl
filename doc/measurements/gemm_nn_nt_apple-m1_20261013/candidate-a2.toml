@@ -1,0 +1,105 @@
+bounds_mode = "0"
+cpu = "apple-m1"
+julia = "1.13.0"
+phase = "time"
+threads = 1
+variant = "advancing"
+
+[experiment_sha256]
+"broadcasts.jl" = "e328544996d473ad8def973f5578fcfeb7f4d772787b605af33fbbff5098fd6d"
+"candidates.jl" = "db5e7f00453a1059a20a2db28d68c31b3e56bc256d1d3497ffd62e9943c0d570"
+"pointers.jl" = "0c7dcaa1f95962cbd257ecf7608f82c64f4aea57e9b51a3feec0bacae42cdc04"
+
+[load_after]
+average_1_5_15_minutes = [3.384765625, 3.80810546875, 3.72021484375]
+time_utc = "2026-10-13T21:51:50.821"
+
+[load_before]
+average_1_5_15_minutes = [4.10888671875, 3.98046875, 3.77685546875]
+time_utc = "2026-10-13T21:51:19.352"
+
+[[rows]]
+KU = 1
+first_bytes = 14458928
+first_compile_seconds = 1.8391945
+first_recompile_seconds = 0.0
+first_seconds = 1.839363125
+n = 64
+nn_seconds = [1.6083000000000002e-5, 1.6083000000000002e-5, 1.6083000000000002e-5, 1.6084e-5, 1.6083000000000002e-5, 1.6083000000000002e-5]
+nt_seconds = [1.5125000000000002e-5, 1.5208e-5, 1.5166e-5, 1.5166e-5, 1.5125000000000002e-5, 1.5125000000000002e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 6.0958e-5
+n = 96
+nn_seconds = [5.2709000000000006e-5, 5.9833e-5, 5.9041000000000006e-5, 5.9125e-5, 5.9167000000000005e-5, 5.2792000000000005e-5]
+nt_seconds = [5.0375000000000005e-5, 5.7083e-5, 5.7125000000000006e-5, 5.6958000000000006e-5, 5.6958000000000006e-5, 5.0333e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 260128032
+first_compile_seconds = 2.23096225
+first_recompile_seconds = 0.0
+first_seconds = 2.231073417
+n = 64
+nn_seconds = [1.1750000000000001e-5, 1.17705e-5, 1.1792e-5, 1.1750000000000001e-5, 1.1750000000000001e-5, 1.1750000000000001e-5]
+nt_seconds = [1.16455e-5, 1.16455e-5, 1.16455e-5, 1.1646e-5, 1.1646e-5, 1.1625000000000001e-5]
+type = "Float32"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 5.55e-5
+n = 96
+nn_seconds = [3.7708000000000006e-5, 3.7708000000000006e-5, 3.7708000000000006e-5, 4.2667e-5, 3.7791000000000005e-5, 3.7667000000000004e-5]
+nt_seconds = [3.7250000000000004e-5, 3.7250000000000004e-5, 3.7333e-5, 3.7333e-5, 3.7250000000000004e-5, 3.7250000000000004e-5]
+type = "Float32"
+[[rows]]
+KU = 1
+first_bytes = 472779232
+first_compile_seconds = 4.013865208
+first_recompile_seconds = 0.0
+first_seconds = 4.014064709
+n = 64
+nn_seconds = [3.0708000000000005e-5, 3.0459e-5, 3.0542e-5, 3.0459e-5, 3.0500000000000003e-5, 3.0500000000000003e-5]
+nt_seconds = [3.0375000000000003e-5, 3.0375000000000003e-5, 3.0416e-5, 3.0375000000000003e-5, 3.0375000000000003e-5, 3.0375000000000003e-5]
+type = "Float64"
+[[rows]]
+KU = 1
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 0.000106125
+n = 96
+nn_seconds = [0.00010137500000000001, 0.00010187500000000001, 0.00010137500000000001, 0.00010137500000000001, 0.00010137500000000001, 0.00010170800000000001]
+nt_seconds = [0.00010075000000000001, 0.00010075000000000001, 0.000101291, 0.00010075000000000001, 0.00010075000000000001, 0.00010075000000000001]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 193614512
+first_compile_seconds = 1.649771
+first_recompile_seconds = 0.0
+first_seconds = 1.649844541
+n = 64
+nn_seconds = [2.3083000000000002e-5, 2.3209e-5, 2.3083000000000002e-5, 2.3166e-5, 2.3208000000000002e-5, 2.3125000000000003e-5]
+nt_seconds = [2.3292e-5, 2.3334e-5, 2.3375000000000002e-5, 2.3500000000000002e-5, 2.3334e-5, 2.3375000000000002e-5]
+type = "Float64"
+[[rows]]
+KU = 2
+first_bytes = 0
+first_compile_seconds = 0.0
+first_recompile_seconds = 0.0
+first_seconds = 0.00024125
+n = 96
+nn_seconds = [7.433400000000001e-5, 7.4417e-5, 7.433300000000001e-5, 7.4375e-5, 7.4375e-5, 7.433300000000001e-5]
+nt_seconds = [7.4709e-5, 7.475e-5, 7.4708e-5, 7.4709e-5, 7.4709e-5, 7.4708e-5]
+type = "Float64"
+
+[source_sha256]
+"src/arithmetic.jl" = "8f434e0d36b76f67ffd1420694833ab78f62f1ecba572063d9cb96cc633edd34"
+"src/level3/gemm/tile.jl" = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+"src/level3/gemm/unpacked.jl" = "c53b7667190f29ab432a50658dd2d5de5eea442db2a0f86a33252f7ca9b91e8f"

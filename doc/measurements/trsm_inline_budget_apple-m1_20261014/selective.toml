@@ -1,0 +1,1310 @@
+cpu = "apple-m1"
+julia = "1.13.0"
+script_sha256 = "02c6bd7b5c990cbce06b6ccadc7f62e6da717ee8b6553f409a0c48dd929ebd4a"
+source_sha256 = "cc0d0dfa192c7789f8db1b1a4ace4bb295f44ae9463c7955286519fddb51c5eb"
+threads = 1
+
+[load_after]
+average_1_5_15_minutes = [3.873046875, 3.3642578125, 3.2666015625]
+time_utc = "2026-10-14T01:23:15.454"
+
+[load_before]
+average_1_5_15_minutes = [2.392578125, 3.08984375, 3.1728515625]
+time_utc = "2026-10-14T01:22:34.215"
+
+[[rows]]
+flag = "N"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 415988016
+    seconds = 4.001453083
+    [[rows.first_calls]]
+    bytes = 367419248
+    seconds = 3.821876667
+
+    [rows.seconds]
+    packed = [2.1828358208955226e-7, 2.094965034965035e-7, 2.157e-7, 2.1124475524475527e-7, 2.1165217391304348e-7, 2.1423880597014926e-7]
+    unpacked = [6.981707317073172e-8, 6.988916256157636e-8, 6.991525423728814e-8, 6.987951807228915e-8, 7.011177884615385e-8, 7.138554216867471e-8]
+[[rows]]
+flag = "T"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 0.000469125
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.2792e-5
+
+    [rows.seconds]
+    packed = [2.527983193277311e-7, 2.7783333333333337e-7, 2.6444897959183676e-7, 2.5855357142857144e-7, 2.5615652173913044e-7, 2.612897196261682e-7]
+    unpacked = [8.333333333333334e-8, 8.428205128205129e-8, 8.421084337349399e-8, 8.304794520547945e-8, 8.274576271186441e-8, 8.356901408450704e-8]
+[[rows]]
+flag = "N"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.4334e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.167e-6
+
+    [rows.seconds]
+    packed = [3.231534090909091e-7, 3.2670454545454546e-7, 3.2349438202247195e-7, 3.144880952380953e-7, 3.2911235955056183e-7, 3.042150537634409e-7]
+    unpacked = [1.7540119760479044e-7, 1.8056666666666666e-7, 1.8258823529411766e-7, 1.7649689440993788e-7, 1.77710843373494e-7, 1.7323030303030304e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.625e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.925e-5
+
+    [rows.seconds]
+    packed = [2.920792079207921e-7, 3.0e-7, 2.9817708333333335e-7, 3.174603174603175e-7, 3.089468085106383e-7, 3.019677419354839e-7]
+    unpacked = [1.5532460732984294e-7, 1.4627659574468087e-7, 1.5233333333333333e-7, 1.5343229166666667e-7, 1.4650000000000002e-7, 1.5371502590673576e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.208e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.58e-7
+
+    [rows.seconds]
+    packed = [4.603174603174603e-7, 4.751451612903226e-7, 4.958333333333334e-7, 4.791666666666667e-7, 4.877049180327869e-7, 4.57671875e-7]
+    unpacked = [3.2812500000000003e-7, 3.398111111111111e-7, 3.409090909090909e-7, 3.2854022988505746e-7, 3.323793103448276e-7, 3.217555555555556e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.292e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.167e-6
+
+    [rows.seconds]
+    packed = [4.148714285714286e-7, 4.223484848484849e-7, 4.064014084507043e-7, 4.0714285714285715e-7, 4.154929577464789e-7, 4.107887323943662e-7]
+    unpacked = [2.7712264150943397e-7, 2.7712264150943397e-7, 2.751603773584906e-7, 2.783155339805826e-7, 2.752403846153846e-7, 2.7535377358490565e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.958e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.75e-7
+
+    [rows.seconds]
+    packed = [5.841836734693878e-7, 5.7875e-7, 5.8e-7, 5.773877551020409e-7, 5.8666e-7, 6.117021276595745e-7]
+    unpacked = [2.4646610169491525e-7, 2.4611016949152544e-7, 2.461512605042017e-7, 2.457627118644068e-7, 2.5953389830508475e-7, 2.6022727272727276e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.0e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.625e-6
+
+    [rows.seconds]
+    packed = [6.420454545454546e-7, 6.444444444444444e-7, 6.358695652173914e-7, 1.1926666666666666e-6, 6.573333333333334e-7, 6.21468085106383e-7]
+    unpacked = [3.072916666666667e-7, 3.0454639175257733e-7, 3.1447368421052634e-7, 3.515625e-7, 2.993265306122449e-7, 2.9416000000000003e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.334e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.542e-6
+
+    [rows.seconds]
+    packed = [9.683793103448276e-7, 9.653e-7, 9.666666666666666e-7, 9.611000000000002e-7, 9.638666666666668e-7, 9.666666666666666e-7]
+    unpacked = [6.295217391304349e-7, 6.414883720930233e-7, 6.324222222222223e-7, 6.322391304347827e-7, 6.322391304347827e-7, 6.358695652173914e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.792e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.333e-6
+
+    [rows.seconds]
+    packed = [8.24764705882353e-7, 8.25e-7, 8.273714285714287e-7, 8.285714285714285e-7, 8.214285714285714e-7, 8.173823529411766e-7]
+    unpacked = [4.971206896551724e-7, 4.971864406779661e-7, 4.971206896551724e-7, 4.971206896551724e-7, 4.971694915254238e-7, 4.971206896551724e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.917e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.333e-6
+
+    [rows.seconds]
+    packed = [1.5671111111111112e-6, 1.571777777777778e-6, 1.5671666666666666e-6, 1.5648333333333334e-6, 1.5694444444444446e-6, 1.5694444444444446e-6]
+    unpacked = [1.2445652173913045e-6, 1.237304347826087e-6, 1.2481739130434783e-6, 1.2391304347826087e-6, 1.2367272727272729e-6, 1.2354782608695653e-6]
+[[rows]]
+flag = "T"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.083e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.625e-6
+
+    [rows.seconds]
+    packed = [1.2771739130434784e-6, 1.2670454545454547e-6, 1.2681304347826087e-6, 1.2727272727272728e-6, 1.2644782608695653e-6, 1.2644782608695653e-6]
+    unpacked = [9.956896551724139e-7, 1.0086206896551725e-6, 9.870689655172413e-7, 9.899310344827586e-7, 9.942413793103448e-7, 9.870689655172413e-7]
+[[rows]]
+flag = "N"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.917e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.708e-6
+
+    [rows.seconds]
+    packed = [3.0647777777777783e-6, 3.0694444444444446e-6, 3.0741111111111113e-6, 3.0463333333333334e-6, 3.078666666666667e-6, 3.064888888888889e-6]
+    unpacked = [9.101562500000001e-7, 9.114375e-7, 9.114375e-7, 9.099354838709678e-7, 9.1278125e-7, 9.153225806451614e-7]
+[[rows]]
+flag = "T"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.416e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.042e-6
+
+    [rows.seconds]
+    packed = [3.152777777777778e-6, 3.106444444444445e-6, 3.152777777777778e-6, 3.129666666666667e-6, 3.1666666666666667e-6, 3.125e-6]
+    unpacked = [1.1961666666666667e-6, 1.2135416666666669e-6, 1.1875e-6, 1.1875e-6, 1.2844347826086958e-6, 1.2310909090909092e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0708e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.417e-6
+
+    [rows.seconds]
+    packed = [4.465166666666667e-6, 4.472166666666667e-6, 4.423666666666667e-6, 4.472166666666667e-6, 4.5e-6, 4.4375e-6]
+    unpacked = [2.2881666666666666e-6, 2.2881666666666666e-6, 2.2950833333333336e-6, 2.2985833333333336e-6, 2.3854166666666668e-6, 2.2986666666666667e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.375e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0125e-5
+
+    [rows.seconds]
+    packed = [3.928571428571429e-6, 3.946428571428571e-6, 3.946428571428571e-6, 3.952285714285714e-6, 3.958428571428572e-6, 3.940571428571429e-6]
+    unpacked = [2.125e-6, 2.125e-6, 2.1282307692307694e-6, 2.121846153846154e-6, 2.1281538461538465e-6, 2.1281538461538465e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.1584e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.291e-6
+
+    [rows.seconds]
+    packed = [6.69775e-6, 6.7082500000000005e-6, 6.677000000000001e-6, 6.67725e-6, 6.69775e-6, 6.8645e-6]
+    unpacked = [4.569333333333334e-6, 4.569333333333334e-6, 4.569333333333334e-6, 4.5625e-6, 4.6945000000000005e-6, 4.805500000000001e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{16, 1, 6, 1}(384, 256, 2048)"
+type = "Float32"
+unpacked = "InnerBLAS.Unpacked{16, 1, 6, 1, 16}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0625e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.083e-6
+
+    [rows.seconds]
+    packed = [5.716800000000001e-6, 6.041600000000001e-6, 6.0625e-6, 5.791600000000001e-6, 5.950100000000001e-6, 6.0625e-6]
+    unpacked = [4.250000000000001e-6, 4.347166666666667e-6, 4.284666666666667e-6, 4.409666666666667e-6, 4.493e-6, 4.472166666666667e-6]
+[[rows]]
+flag = "N"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 386609872
+    seconds = 2.558616875
+    [[rows.first_calls]]
+    bytes = 234226688
+    seconds = 1.310862875
+
+    [rows.seconds]
+    packed = [1.14e-7, 1.1414007782101167e-7, 1.1405490196078432e-7, 1.1732156862745099e-7, 1.150398406374502e-7, 1.135607843137255e-7]
+    unpacked = [6.596355353075172e-8, 6.567957746478874e-8, 6.57425629290618e-8, 6.614219114219115e-8, 6.680045871559634e-8, 6.562817551963049e-8]
+[[rows]]
+flag = "T"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.5542e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.3e-5
+
+    [rows.seconds]
+    packed = [1.2050622406639004e-7, 1.2023305084745764e-7, 1.2054320987654322e-7, 1.2053909465020577e-7, 1.203512396694215e-7, 1.2050622406639004e-7]
+    unpacked = [1.040915750915751e-7, 1.0220652173913043e-7, 1.0416776315789473e-7, 9.87433962264151e-8, 9.922680412371134e-8, 1.0918045112781955e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.15e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.25e-7
+
+    [rows.seconds]
+    packed = [9.262101910828027e-8, 9.288853503184714e-8, 9.287741935483871e-8, 9.29807073954984e-8, 9.26826923076923e-8, 9.312913907284769e-8]
+    unpacked = [5.3789980732177266e-8, 5.3825278810408927e-8, 5.384250474383302e-8, 5.3847299813780265e-8, 5.3816822429906544e-8, 5.472147001934236e-8]
+[[rows]]
+flag = "T"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.292e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.1291e-5
+
+    [rows.seconds]
+    packed = [1.0057241379310346e-7, 1.0051546391752578e-7, 1.0031164383561645e-7, 1.0057241379310346e-7, 1.0051546391752578e-7, 1.0008591065292098e-7]
+    unpacked = [8.051076923076924e-8, 8.039837398373985e-8, 8.492647058823529e-8, 7.664473684210527e-8, 8.972392638036811e-8, 8.062229102167183e-8]
+[[rows]]
+flag = "N"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.625e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.16e-7
+
+    [rows.seconds]
+    packed = [1.2304273504273505e-7, 1.230675105485232e-7, 1.2307563025210085e-7, 1.2324050632911393e-7, 1.2320258620689656e-7, 1.2324789915966388e-7]
+    unpacked = [8.592011834319527e-8, 8.579881656804734e-8, 8.591445427728615e-8, 8.592878338278932e-8, 8.591445427728615e-8, 8.591445427728615e-8]
+[[rows]]
+flag = "T"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.125e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.084e-6
+
+    [rows.seconds]
+    packed = [1.3160180995475114e-7, 1.311659192825112e-7, 1.3138288288288288e-7, 1.3122171945701358e-7, 1.311936936936937e-7, 1.311659192825112e-7]
+    unpacked = [1.0740740740740741e-7, 1.05e-7, 1.0636363636363637e-7, 1.1404382470119523e-7, 1.0824275362318841e-7, 1.0762730627306274e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.375e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.041e-6
+
+    [rows.seconds]
+    packed = [5.250000000000001e-7, 5.227272727272728e-7, 5.234909090909091e-7, 5.234909090909091e-7, 5.238035714285715e-7, 5.243584905660378e-7]
+    unpacked = [2.9791000000000005e-7, 2.9756565656565655e-7, 2.9804081632653065e-7, 2.971414141414142e-7, 2.976122448979592e-7, 2.9810309278350515e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.583e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.709e-6
+
+    [rows.seconds]
+    packed = [5.503207547169812e-7, 5.511132075471698e-7, 5.456037735849057e-7, 5.455849056603774e-7, 5.439814814814815e-7, 5.439814814814815e-7]
+    unpacked = [3.206966292134832e-7, 3.2005494505494507e-7, 3.218085106382979e-7, 3.154835164835165e-7, 3.1137634408602154e-7, 3.231555555555556e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.5e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0e-6
+
+    [rows.seconds]
+    packed = [5.050344827586208e-7, 5.059464285714286e-7, 5.050172413793104e-7, 5.057413793103449e-7, 5.165344827586207e-7, 5.052142857142857e-7]
+    unpacked = [2.8052475247524753e-7, 2.8045192307692307e-7, 2.804423076923077e-7, 2.804423076923077e-7, 2.8559223300970875e-7, 2.8074757281553397e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.25e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.917e-6
+
+    [rows.seconds]
+    packed = [5.223214285714286e-7, 5.352500000000001e-7, 5.272727272727273e-7, 5.455185185185186e-7, 5.352596153846154e-7, 5.295454545454546e-7]
+    unpacked = [3.1574444444444445e-7, 3.3970588235294117e-7, 3.226888888888889e-7, 3.241758241758242e-7, 3.3522727272727273e-7, 3.231555555555556e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.084e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.584e-6
+
+    [rows.seconds]
+    packed = [7.609736842105264e-7, 7.587631578947369e-7, 7.576842105263159e-7, 7.627222222222222e-7, 7.697368421052633e-7, 7.620789473684211e-7]
+    unpacked = [5.378727272727273e-7, 5.37037037037037e-7, 5.371272727272728e-7, 5.333272727272727e-7, 5.377962962962963e-7, 5.378148148148148e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.958e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.583e-6
+
+    [rows.seconds]
+    packed = [7.826486486486487e-7, 7.893333333333333e-7, 7.860270270270271e-7, 8.006756756756757e-7, 7.860540540540541e-7, 7.835833333333333e-7]
+    unpacked = [6.119791666666668e-7, 6.128333333333334e-7, 6.123260869565218e-7, 6.119791666666668e-7, 6.046170212765958e-7, 6.041666666666667e-7]
+[[rows]]
+flag = "N"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.958e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.958e-6
+
+    [rows.seconds]
+    packed = [3.2361111111111117e-6, 3.2222222222222222e-6, 3.2731111111111115e-6, 3.2343750000000003e-6, 3.2593333333333333e-6, 3.276e-6]
+    unpacked = [1.1979166666666667e-6, 1.1979166666666667e-6, 1.1962083333333334e-6, 1.1962083333333334e-6, 1.1979166666666667e-6, 1.1979166666666667e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.291e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.416e-6
+
+    [rows.seconds]
+    packed = [3.2916666666666668e-6, 3.2731111111111115e-6, 3.268555555555556e-6, 3.240777777777778e-6, 3.268555555555556e-6, 3.2592222222222225e-6]
+    unpacked = [1.375e-6, 1.3770500000000002e-6, 1.3730476190476192e-6, 1.3730000000000002e-6, 1.3670952380952382e-6, 1.380952380952381e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.541e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.583e-6
+
+    [rows.seconds]
+    packed = [3.756e-6, 3.7441428571428574e-6, 3.756e-6, 3.779714285714286e-6, 3.779714285714286e-6, 3.755857142857143e-6]
+    unpacked = [1.6961176470588236e-6, 1.698529411764706e-6, 1.6979375000000002e-6, 1.698529411764706e-6, 1.6961176470588236e-6, 1.6961176470588236e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.583e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.958e-6
+
+    [rows.seconds]
+    packed = [3.755857142857143e-6, 3.928571428571429e-6, 3.946428571428571e-6, 3.773857142857143e-6, 3.7381428571428574e-6, 3.8095714285714288e-6]
+    unpacked = [1.9472e-6, 1.9500000000000004e-6, 1.949357142857143e-6, 1.9472e-6, 2.0000000000000003e-6, 1.9642857142857144e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.959e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.542e-6
+
+    [rows.seconds]
+    packed = [5.4584e-6, 5.483400000000001e-6, 5.4582e-6, 5.4584e-6, 5.475e-6, 5.45e-6]
+    unpacked = [3.3750000000000003e-6, 3.369875e-6, 3.380125e-6, 3.380125e-6, 3.3697500000000002e-6, 3.3750000000000003e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "Float64"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.834e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.75e-6
+
+    [rows.seconds]
+    packed = [5.408400000000001e-6, 5.7334e-6, 5.7000000000000005e-6, 5.45e-6, 5.508200000000001e-6, 5.4416000000000006e-6]
+    unpacked = [3.8690000000000006e-6, 4.041714285714286e-6, 3.839285714285715e-6, 3.8334285714285716e-6, 3.845285714285715e-6, 3.845142857142857e-6]
+[[rows]]
+flag = "N"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 549491168
+    seconds = 4.633971541
+    [[rows.first_calls]]
+    bytes = 424189200
+    seconds = 4.319241834
+
+    [rows.seconds]
+    packed = [2.0760176991150443e-7, 2.0690458015267176e-7, 2.0694666666666666e-7, 2.0775862068965518e-7, 2.0719178082191783e-7, 1.990431654676259e-7]
+    unpacked = [9.934875444839858e-8, 9.934693877551021e-8, 9.940273037542663e-8, 9.943389830508475e-8, 9.934693877551021e-8, 9.92949152542373e-8]
+[[rows]]
+flag = "T"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.7791e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.2708e-5
+
+    [rows.seconds]
+    packed = [2.73873786407767e-7, 2.8176237623762376e-7, 2.78495283018868e-7, 2.71622641509434e-7, 2.708333333333333e-7, 2.781531531531532e-7]
+    unpacked = [1.1333955223880598e-7, 1.0823754789272032e-7, 1.0599270072992701e-7, 1.0621454545454545e-7, 1.0601851851851853e-7, 1.0614233576642337e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.05e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.375e-6
+
+    [rows.seconds]
+    packed = [3.612848101265823e-7, 3.562073170731707e-7, 3.607804878048781e-7, 3.6301369863013697e-7, 3.5822077922077925e-7, 3.6406250000000006e-7]
+    unpacked = [2.781714285714286e-7, 2.798137254901961e-7, 2.9248039215686275e-7, 2.8459000000000004e-7, 2.769904761904762e-7, 2.865566037735849e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.25e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.6167e-5
+
+    [rows.seconds]
+    packed = [4.4730882352941176e-7, 4.434029850746269e-7, 4.3624242424242427e-7, 4.3624242424242427e-7, 4.4743076923076927e-7, 4.356617647058824e-7]
+    unpacked = [2.482222222222222e-7, 2.485847457627119e-7, 2.4823728813559326e-7, 2.4823728813559326e-7, 2.4823728813559326e-7, 2.485932203389831e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.792e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.958e-6
+
+    [rows.seconds]
+    packed = [6.188085106382979e-7, 6.196808510638298e-7, 6.203777777777778e-7, 6.223404255319149e-7, 6.276595744680852e-7, 6.376739130434783e-7]
+    unpacked = [5.408888888888889e-7, 5.377962962962963e-7, 5.385740740740741e-7, 5.385740740740741e-7, 5.408867924528302e-7, 5.40909090909091e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.083e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.458e-6
+
+    [rows.seconds]
+    packed = [7.022439024390244e-7, 6.981707317073172e-7, 7.00404761904762e-7, 7.013809523809524e-7, 7.017317073170731e-7, 7.265e-7]
+    unpacked = [4.854166666666667e-7, 4.875000000000001e-7, 4.854166666666667e-7, 4.854166666666667e-7, 4.854166666666667e-7, 4.9375e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.917e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.25e-6
+
+    [rows.seconds]
+    packed = [8.951612903225806e-7, 8.802187500000001e-7, 8.838484848484849e-7, 8.825757575757577e-7, 8.952121212121213e-7, 9.3575e-7]
+    unpacked = [4.3532835820895524e-7, 4.3414516129032264e-7, 4.344262295081967e-7, 4.334626865671642e-7, 4.6153846153846156e-7, 4.6028125e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.959e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.6583e-5
+
+    [rows.seconds]
+    packed = [9.504310344827588e-7, 9.68396551724138e-7, 9.502580645161291e-7, 9.002424242424242e-7, 8.926969696969697e-7, 8.984375e-7]
+    unpacked = [5.084897959183673e-7, 5.073157894736842e-7, 5.092592592592593e-7, 4.808688524590164e-7, 4.808688524590164e-7, 4.894067796610169e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.4041e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.125e-6
+
+    [rows.seconds]
+    packed = [1.7682500000000002e-6, 1.8541875000000002e-6, 1.8437500000000001e-6, 1.9375e-6, 1.8916666666666668e-6, 1.8361333333333335e-6]
+    unpacked = [1.3200909090909091e-6, 1.3162727272727273e-6, 1.419642857142857e-6, 1.4125e-6, 1.3571428571428572e-6, 1.3371363636363637e-6]
+[[rows]]
+flag = "T"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.208e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.917e-6
+
+    [rows.seconds]
+    packed = [1.8750000000000003e-6, 1.9194666666666666e-6, 1.9315714285714287e-6, 1.903846153846154e-6, 1.8125e-6, 1.776e-6]
+    unpacked = [1.2822272727272727e-6, 1.287909090909091e-6, 1.287909090909091e-6, 1.3260869565217393e-6, 1.2608695652173913e-6, 1.2613636363636365e-6]
+[[rows]]
+flag = "N"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.583e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.083e-6
+
+    [rows.seconds]
+    packed = [3.2222222222222222e-6, 3.0694444444444446e-6, 3.0741111111111113e-6, 3.0647777777777783e-6, 3.0694444444444446e-6, 3.0694444444444446e-6]
+    unpacked = [2.5985454545454546e-6, 2.6590909090909095e-6, 2.5984545454545454e-6, 2.590909090909091e-6, 2.606e-6, 2.6022727272727276e-6]
+[[rows]]
+flag = "T"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.5e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.25e-6
+
+    [rows.seconds]
+    packed = [3.0416666666666666e-6, 3.027777777777778e-6, 3.032444444444445e-6, 3.018555555555556e-6, 3.032444444444445e-6, 3.0231111111111113e-6]
+    unpacked = [2.522727272727273e-6, 2.522727272727273e-6, 2.522727272727273e-6, 2.5190000000000004e-6, 2.522727272727273e-6, 2.5190000000000004e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.25e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.125e-6
+
+    [rows.seconds]
+    packed = [6.03125e-6, 6.052000000000001e-6, 6.020750000000001e-6, 6.05225e-6, 6.04175e-6, 6.093750000000001e-6]
+    unpacked = [2.1473846153846154e-6, 2.1473846153846154e-6, 2.1474615384615383e-6, 2.1474615384615383e-6, 2.182692307692308e-6, 2.182692307692308e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.833e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.0e-6
+
+    [rows.seconds]
+    packed = [5.4918000000000005e-6, 5.4916e-6, 5.5334e-6, 5.475e-6, 5.483400000000001e-6, 5.475e-6]
+    unpacked = [2.4236666666666668e-6, 2.4236666666666668e-6, 2.4772727272727275e-6, 2.454545454545455e-6, 2.4235833333333337e-6, 2.4235833333333337e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.6667e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 7.625e-6
+
+    [rows.seconds]
+    packed = [1.01875e-5, 1.01665e-5, 1.01665e-5, 1.01665e-5, 1.01665e-5, 1.01875e-5]
+    unpacked = [6.104e-6, 6.093750000000001e-6, 6.104e-6, 6.10425e-6, 6.177e-6, 6.104e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.3375e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0625e-5
+
+    [rows.seconds]
+    packed = [9.375000000000001e-6, 9.361333333333333e-6, 9.361e-6, 9.361e-6, 9.361e-6, 9.361333333333333e-6]
+    unpacked = [6.291500000000001e-6, 6.29175e-6, 6.29175e-6, 6.291500000000001e-6, 6.28125e-6, 6.29175e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.2708e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.4042e-5
+
+    [rows.seconds]
+    packed = [1.65e-5, 1.6458e-5, 1.65e-5, 1.6459e-5, 1.6459e-5, 1.6417000000000002e-5]
+    unpacked = [1.2229000000000001e-5, 1.2229000000000001e-5, 1.2229000000000001e-5, 1.22085e-5, 1.2187500000000001e-5, 1.2187500000000001e-5]
+[[rows]]
+flag = "T"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{8, 1, 6, 1}(192, 256, 2048)"
+type = "ComplexF32"
+unpacked = "InnerBLAS.Unpacked{8, 1, 6, 1, 8}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.0709e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.775e-5
+
+    [rows.seconds]
+    packed = [1.5458e-5, 1.5458e-5, 1.5417e-5, 1.5458e-5, 1.5417e-5, 1.5417e-5]
+    unpacked = [1.2604e-5, 1.2604e-5, 1.25625e-5, 1.25625e-5, 1.25835e-5, 1.2583000000000001e-5]
+[[rows]]
+flag = "N"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 452414032
+    seconds = 3.099972417
+    [[rows.first_calls]]
+    bytes = 348859776
+    seconds = 2.365774291
+
+    [rows.seconds]
+    packed = [1.6117582417582417e-7, 1.8505882352941177e-7, 1.7164285714285717e-7, 1.6094505494505496e-7, 1.6094505494505496e-7, 1.6113812154696135e-7]
+    unpacked = [1.1138392857142859e-7, 1.1692885375494072e-7, 1.079003984063745e-7, 1.0453736654804271e-7, 1.0447407407407408e-7, 1.0424014336917563e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.8958e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.6875e-5
+
+    [rows.seconds]
+    packed = [1.634078212290503e-7, 1.592857142857143e-7, 1.5952000000000001e-7, 1.5941847826086957e-7, 1.598360655737705e-7, 1.5941847826086957e-7]
+    unpacked = [1.1914457831325302e-7, 1.214717741935484e-7, 1.1211832061068703e-7, 1.1434351145038169e-7, 1.133e-7, 1.1201923076923078e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.75e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.125e-6
+
+    [rows.seconds]
+    packed = [3.1839130434782614e-7, 3.203777777777778e-7, 3.129565217391305e-7, 3.1722727272727275e-7, 3.232637362637363e-7, 3.1990000000000005e-7]
+    unpacked = [2.80940594059406e-7, 2.6941747572815535e-7, 2.8066037735849057e-7, 2.7430555555555556e-7, 2.7141203703703704e-7, 2.776448598130841e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.375e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.4625e-5
+
+    [rows.seconds]
+    packed = [3.267808988764045e-7, 3.536860465116279e-7, 3.367209302325582e-7, 3.268555555555556e-7, 3.2246739130434785e-7, 3.2528409090909095e-7]
+    unpacked = [2.9253125e-7, 2.9908910891089114e-7, 2.937777777777778e-7, 2.933168316831683e-7, 2.937227722772277e-7, 2.803398058252427e-7]
+[[rows]]
+flag = "N"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.75e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.125e-6
+
+    [rows.seconds]
+    packed = [5.53673076923077e-7, 5.511132075471698e-7, 5.636792452830189e-7, 5.503207547169812e-7, 5.528846153846155e-7, 5.65245283018868e-7]
+    unpacked = [5.107758620689656e-7, 5.068181818181819e-7, 5.200892857142857e-7, 5.208214285714286e-7, 5.146140350877194e-7, 5.208392857142857e-7]
+[[rows]]
+flag = "T"
+k = 8
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.334e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.959e-6
+
+    [rows.seconds]
+    packed = [5.678235294117647e-7, 5.721153846153847e-7, 5.766600000000001e-7, 5.75e-7, 5.725e-7, 5.725e-7]
+    unpacked = [5.416603773584906e-7, 5.316296296296296e-7, 5.401636363636364e-7, 5.35377358490566e-7, 5.300925925925927e-7, 5.393818181818181e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.375e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 9.17e-7
+
+    [rows.seconds]
+    packed = [9.462258064516129e-7, 9.462258064516129e-7, 9.462258064516129e-7, 9.458333333333334e-7, 9.462258064516129e-7, 9.468275862068966e-7]
+    unpacked = [5.495283018867925e-7, 5.479622641509434e-7, 5.471698113207548e-7, 5.487547169811321e-7, 5.504807692307692e-7, 5.762641509433963e-7]
+[[rows]]
+flag = "T"
+k = 32
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.125e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.708e-6
+
+    [rows.seconds]
+    packed = [8.984375e-7, 8.984375e-7, 8.984375e-7, 8.9975e-7, 8.984375e-7, 9.010312500000001e-7]
+    unpacked = [5.464807692307692e-7, 5.456037735849057e-7, 5.448653846153846e-7, 5.526792452830189e-7, 5.462962962962963e-7, 5.592884615384615e-7]
+[[rows]]
+flag = "N"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.083e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.5e-6
+
+    [rows.seconds]
+    packed = [2.1547857142857145e-6, 2.056571428571429e-6, 2.048076923076923e-6, 2.0535714285714286e-6, 2.0565e-6, 2.0506428571428574e-6]
+    unpacked = [1.6666470588235296e-6, 1.6544117647058824e-6, 1.6642352941176472e-6, 1.6544117647058824e-6, 1.6593529411764707e-6, 1.6666470588235296e-6]
+[[rows]]
+flag = "T"
+k = 32
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.333e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.083e-6
+
+    [rows.seconds]
+    packed = [2.041642857142857e-6, 2.1282307692307694e-6, 2.0386428571428574e-6, 2.0312500000000002e-6, 2.0327857142857147e-6, 2.0327142857142856e-6]
+    unpacked = [1.5497500000000003e-6, 1.5208333333333333e-6, 1.5087894736842107e-6, 1.5087894736842107e-6, 1.5044210526315792e-6, 1.5e-6]
+[[rows]]
+flag = "N"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.791e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.958e-6
+
+    [rows.seconds]
+    packed = [3.682375e-6, 3.6927500000000003e-6, 3.690428571428572e-6, 3.6905714285714287e-6, 3.6927500000000003e-6, 3.690428571428572e-6]
+    unpacked = [3.296875e-6, 3.296875e-6, 3.291625e-6, 3.302125e-6, 3.2865000000000002e-6, 3.291625e-6]
+[[rows]]
+flag = "T"
+k = 32
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 6.375e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 5.333e-6
+
+    [rows.seconds]
+    packed = [3.696428571428572e-6, 3.7022857142857145e-6, 3.696428571428572e-6, 3.696428571428572e-6, 3.696428571428572e-6, 3.7142857142857146e-6]
+    unpacked = [2.9630000000000003e-6, 2.9675555555555558e-6, 2.9722222222222225e-6, 2.9722222222222225e-6, 2.962888888888889e-6, 2.976888888888889e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.0083e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 3.833e-6
+
+    [rows.seconds]
+    packed = [7.073000000000001e-6, 7.08325e-6, 7.08325e-6, 7.073000000000001e-6, 7.08325e-6, 7.0835e-6]
+    unpacked = [3.2638888888888892e-6, 3.2638888888888892e-6, 3.265625e-6, 3.2638888888888892e-6, 3.2638888888888892e-6, 3.2638888888888892e-6]
+[[rows]]
+flag = "T"
+k = 96
+n = 1
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 8.834e-6
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 4.875e-6
+
+    [rows.seconds]
+    packed = [6.7395000000000004e-6, 6.7395000000000004e-6, 6.7395000000000004e-6, 6.7395000000000004e-6, 6.750000000000001e-6, 6.729250000000001e-6]
+    unpacked = [3.4635000000000004e-6, 3.4635000000000004e-6, 3.474e-6, 3.4636250000000002e-6, 3.458375e-6, 3.458375e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.7875e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.1125e-5
+
+    [rows.seconds]
+    packed = [1.44375e-5, 1.44375e-5, 1.44375e-5, 1.4542e-5, 1.44375e-5, 1.44375e-5]
+    unpacked = [1.0375000000000001e-5, 1.0375000000000001e-5, 1.0375000000000001e-5, 1.0521000000000001e-5, 1.0375000000000001e-5, 1.0375000000000001e-5]
+[[rows]]
+flag = "T"
+k = 96
+n = 6
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.6791e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.1333e-5
+
+    [rows.seconds]
+    packed = [1.4146000000000001e-5, 1.4125000000000001e-5, 1.41045e-5, 1.4104e-5, 1.4125000000000001e-5, 1.4104e-5]
+    unpacked = [8.694666666666668e-6, 8.666666666666668e-6, 8.694333333333334e-6, 8.694333333333334e-6, 8.708333333333334e-6, 8.666666666666668e-6]
+[[rows]]
+flag = "N"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.7917e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.2042e-5
+
+    [rows.seconds]
+    packed = [2.4875e-5, 2.4875e-5, 2.4875e-5, 2.4875e-5, 2.4875e-5, 2.4875e-5]
+    unpacked = [2.0792e-5, 2.0792e-5, 2.0791e-5, 2.0792e-5, 2.0792e-5, 2.0792e-5]
+[[rows]]
+flag = "T"
+k = 96
+n = 12
+packed = "InnerBLAS.Packed{4, 1, 6, 1}(96, 256, 2048)"
+type = "ComplexF64"
+unpacked = "InnerBLAS.Unpacked{4, 1, 6, 1, 4}()"
+
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 2.6916e-5
+    [[rows.first_calls]]
+    bytes = 0
+    seconds = 1.9916e-5
+
+    [rows.seconds]
+    packed = [2.4708e-5, 2.4708e-5, 2.4708e-5, 2.4708e-5, 2.4708e-5, 2.4708e-5]
+    unpacked = [1.7416e-5, 1.7417e-5, 1.7417e-5, 1.7417e-5, 1.7416e-5, 1.7417e-5]

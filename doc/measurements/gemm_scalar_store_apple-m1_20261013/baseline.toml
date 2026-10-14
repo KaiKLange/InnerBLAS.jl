@@ -1,0 +1,204 @@
+cpu = "apple-m1"
+julia = "1.13.0"
+tile_sha256 = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+
+[load_after]
+average_1_5_15_minutes = [2.89404296875, 3.7158203125, 3.6123046875]
+time_utc = "2026-10-13T19:02:54.776"
+
+[load_before]
+average_1_5_15_minutes = [2.74609375, 3.73583984375, 3.6181640625]
+time_utc = "2026-10-13T19:02:37.415"
+
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 8
+m = 9
+median_seconds = 2.0559854014598543e-7
+minimum_seconds = 2.0316058394160587e-7
+n = 7
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 8
+m = 9
+median_seconds = 2.2073664122137407e-7
+minimum_seconds = 2.188320610687023e-7
+n = 7
+type = "ComplexF32"
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 16
+m = 9
+median_seconds = 3.0859375000000004e-7
+minimum_seconds = 3.072916666666667e-7
+n = 7
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 16
+m = 9
+median_seconds = 3.231444444444445e-7
+minimum_seconds = 3.217555555555556e-7
+n = 7
+type = "ComplexF32"
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 8
+m = 19
+median_seconds = 9.192812500000001e-7
+minimum_seconds = 9.049375000000001e-7
+n = 17
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 8
+m = 19
+median_seconds = 9.930333333333335e-7
+minimum_seconds = 9.680666666666667e-7
+n = 17
+type = "ComplexF32"
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 16
+m = 19
+median_seconds = 1.43125e-6
+minimum_seconds = 1.4125e-6
+n = 17
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 16
+m = 19
+median_seconds = 1.4792000000000002e-6
+minimum_seconds = 1.4458000000000002e-6
+n = 17
+type = "ComplexF32"
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 8
+m = 33
+median_seconds = 1.9972e-6
+minimum_seconds = 1.9805333333333333e-6
+n = 31
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 8
+m = 33
+median_seconds = 2.246769230769231e-6
+minimum_seconds = 2.234e-6
+n = 31
+type = "ComplexF32"
+[[rows]]
+beta = "0.0f0 + 0.0f0im"
+k = 16
+m = 33
+median_seconds = 3.189777777777778e-6
+minimum_seconds = 3.1666666666666667e-6
+n = 31
+type = "ComplexF32"
+[[rows]]
+beta = "0.5f0 + 0.0f0im"
+k = 16
+m = 33
+median_seconds = 3.4426250000000003e-6
+minimum_seconds = 3.4270000000000004e-6
+n = 31
+type = "ComplexF32"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 8
+m = 9
+median_seconds = 2.3774789915966388e-7
+minimum_seconds = 2.3319327731092437e-7
+n = 7
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 8
+m = 9
+median_seconds = 2.630593220338983e-7
+minimum_seconds = 2.496440677966102e-7
+n = 7
+type = "ComplexF64"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 16
+m = 9
+median_seconds = 4.0460526315789477e-7
+minimum_seconds = 3.8213157894736845e-7
+n = 7
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 16
+m = 9
+median_seconds = 4.2825000000000004e-7
+minimum_seconds = 4.1897222222222223e-7
+n = 7
+type = "ComplexF64"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 8
+m = 19
+median_seconds = 1.2956190476190478e-6
+minimum_seconds = 1.255952380952381e-6
+n = 17
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 8
+m = 19
+median_seconds = 1.3444666666666668e-6
+minimum_seconds = 1.2555333333333333e-6
+n = 17
+type = "ComplexF64"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 16
+m = 19
+median_seconds = 2.0064615384615387e-6
+minimum_seconds = 1.9743076923076926e-6
+n = 17
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 16
+m = 19
+median_seconds = 2.057692307692308e-6
+minimum_seconds = 2.0288461538461537e-6
+n = 17
+type = "ComplexF64"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 8
+m = 33
+median_seconds = 2.8667e-6
+minimum_seconds = 2.8458e-6
+n = 31
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 8
+m = 33
+median_seconds = 3.0972222222222226e-6
+minimum_seconds = 3.032333333333333e-6
+n = 31
+type = "ComplexF64"
+[[rows]]
+beta = "0.0 + 0.0im"
+k = 16
+m = 33
+median_seconds = 5.150000000000001e-6
+minimum_seconds = 4.8416e-6
+n = 31
+type = "ComplexF64"
+[[rows]]
+beta = "0.5 + 0.0im"
+k = 16
+m = 33
+median_seconds = 5.361333333333333e-6
+minimum_seconds = 5.264e-6
+n = 31
+type = "ComplexF64"

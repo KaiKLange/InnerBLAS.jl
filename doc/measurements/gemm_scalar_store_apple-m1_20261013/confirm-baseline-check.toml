@@ -1,0 +1,24 @@
+bounds_mode = "1"
+cases = 2432
+cpu = "apple-m1"
+julia = "1.13.0"
+phase = "validate"
+store_cases = 596
+threads = 1
+variant = "baseline"
+
+[experiment_sha256]
+"confirm.jl" = "91b2c1bedd81a011c4bc6a53b7510f87538a921c5e9ea4517f66974b13091264"
+
+[load_after]
+average_1_5_15_minutes = [3.99169921875, 2.9521484375, 3.07763671875]
+time_utc = "2026-10-13T22:05:49.336"
+
+[load_before]
+average_1_5_15_minutes = [2.54833984375, 2.5751953125, 2.9580078125]
+time_utc = "2026-10-13T22:05:07.160"
+
+[source_sha256]
+"src/arithmetic.jl" = "8f434e0d36b76f67ffd1420694833ab78f62f1ecba572063d9cb96cc633edd34"
+"src/level3/gemm/tile.jl" = "c85a6d7e27cef20290e87e6f38d33a57fa639e44fe080bcbf324ccd93c2589bd"
+"src/level3/gemm/unpacked.jl" = "c53b7667190f29ab432a50658dd2d5de5eea442db2a0f86a33252f7ca9b91e8f"

@@ -1,0 +1,52 @@
+configuration_verified = false
+file_bytes = 117714432
+format = "mach_o"
+ji_bytes = 614347
+julia = "1.13.0"
+native_file = "fNaLr_bvZj2.dylib"
+scope = "object_tool_section_sizes_v1"
+status = "observed"
+
+[driver_sources]
+"src/level3/gemm/packed.jl" = "4ce60954a4efe3419d8bc0bba99d7ec1c1181c6531890de30ad54d592fe27420"
+"src/level3/gemm/unpacked.jl" = "fc42fdee317346e991ec99735002972a8052f720ff7e61cf31c33eecc046aba6"
+"src/level3/syrk.jl" = "6c37272c65a41b0957473bfeb8f9d57e8572340c0a9aa92526ec21531790e3ca"
+"src/level3/syrk/packed.jl" = "88b23eda1580e9ef9e7c663129d769d4ce0b7d27858560dc77dbbb3ded72d5e1"
+"src/level3/syrk/unpacked.jl" = "e4f53e81cf6936711f5f814634d89b44792b878b74aaeddc729869c8f4918e8c"
+
+[[sections]]
+bytes = 5287516
+section = "__TEXT/__text"
+[[sections]]
+bytes = 588
+section = "__TEXT/__stubs"
+[[sections]]
+bytes = 624
+section = "__TEXT/__literals"
+[[sections]]
+bytes = 36924
+section = "__TEXT/__const"
+[[sections]]
+bytes = 339
+section = "__TEXT/__cstring"
+[[sections]]
+bytes = 24940
+section = "__TEXT/__unwind_info"
+[[sections]]
+bytes = 808
+section = "__TEXT/__eh_frame"
+[[sections]]
+bytes = 456
+section = "__DATA_CONST/__got"
+[[sections]]
+bytes = 8
+section = "__DATA_CONST/__const"
+[[sections]]
+bytes = 110853084
+section = "__DATA/__data"
+[[sections]]
+bytes = 10352
+section = "__DATA/__bss"
+[[sections]]
+bytes = 1040
+section = "__DATA/__common"

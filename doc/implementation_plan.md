@@ -115,6 +115,14 @@ Calibration runs before and after a suite on reused buffers. It measures:
 - dependent pointer-chase latency over working-set sizes;
 - empty-call latency, which sets the latency-bound classification threshold.
 
+Load calibration records an achieved source-vector rate from unsigned sums
+over 8 KiB. It sweeps 4, 8 and 16 independent chains, retains every candidate
+rate and selects the fastest. Its `method`, `chains`, `buffer_bytes`,
+`rate_scope` and `peak_verified = false` fields identify that scope. Arithmetic,
+register pressure and loop overhead can constrain the result; wide vectors
+can split into multiple hardware loads. The measured loads/FMA ratio is not
+a verified upper bound on kernel throughput.
+
 The bandwidth sweep uses integer accumulation for its read pattern to avoid
 measuring a floating-point dependency chain. The scale pattern negates values
 so repeated calls preserve their magnitudes. Copy and fill calibration use
@@ -140,8 +148,16 @@ The limits use the [CPUFreq policy fields](https://docs.kernel.org/admin-guide/p
 CPU 0 does not describe every policy on a heterogeneous system; absence of a
 warning does not establish absence of thermal or power throttling. Budget
 records also include these machine settings.
-Record core placement, clock controls, page settings and competing load
-separately where the harness cannot observe them. On heterogeneous
+Each calibration records `load_before` and `load_after`: UTC timestamps and
+system-wide load averages over 1, 5 and 15 minutes. These include the harness
+itself and, on Linux, uninterruptible tasks; they do not isolate competing CPU
+work. The first snapshot follows any allocation of calibration buffers.
+Unavailable or invalid readings are `unknown`. Record headers include
+`machine_identity`: reported CPU models, visible logical CPUs, physical cores,
+Linux SMT control and OS release. CPU counts do not establish affinity or a
+container's CPU quota. No hostname is collected. Older records may lack these
+fields. Record core placement, clock controls, page settings and competing
+activity separately where these observations do not describe it. On heterogeneous
 machines, calibration can detect a throughput change but cannot prove which
 core executed each call. Do not infer a machine's constants from its name.
 
@@ -236,6 +252,20 @@ instructions in inner loops. The summary is heuristic; inspect the complete
 listing to distinguish spills from deliberate memory access. Check the actual
 compiled target, which may be narrower than the host's instruction set.
 
+Native-code quality checks carry the `:codegen` tag and run separately from
+the default correctness and allocation suite. Run them explicitly with
+`Pkg.test(test_args=["--codegen"], julia_args=["--check-bounds=auto"])`.
+Additional test arguments filter names within that group. For a named target,
+also pass `--cpu-target=apple-m1` (AArch64) or `--cpu-target=haswell` (x86-64)
+in `julia_args`, using a machine that supports the target's instructions.
+Record the Julia/LLVM versions and target alongside results. Loop parsing and
+spill thresholds are inspection heuristics; a failure calls for inspecting
+the listing, not a conclusion about numerical correctness. The AArch64 norm
+thresholds use M1 measurements and are not validated on every NEON CPU.
+These checks are opt-in locally; automatic CI runs the correctness suite.
+Arithmetic-order IR checks remain in that suite because reassociation affects
+the kernel contract.
+
 ### 1.7 Profilers
 
 Sampling can separate packing, tile computation, and edge handling. Hardware
@@ -245,11 +275,12 @@ instrumentation outside kernels so it does not change the measured hot loop.
 ### 1.8 Continuous integration
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
-run the full suite on Linux with the current Julia release and four threads,
-split between product tests and the remaining tests on independent runners;
+run the correctness and allocation suite on Linux with the current Julia release
+and four threads, split between product tests and the remaining tests on independent runners;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
-configuration uses the same complementary groups, so every test item runs once.
+configuration uses the same complementary groups, so every default test item runs once.
+Native-code quality items are excluded and run explicitly as described in section 1.6.
 
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
@@ -273,8 +304,15 @@ headline is the minimum of these round maxima, while the minimum over all
 individual calls remains a separate latency statistic. A one-caller
 round uses the same protocol for a fair scaling comparison.
 
-Composed cases divide row chunks across callers and combine partial results
-in fixed chunk order. Callers may share read-only inputs. Restrict comparisons
+Composed cases divide row chunks across persistent callers and combine partial
+results in fixed chunk order. Workers start once outside the timed rounds;
+phase barriers and the reductions are inside them. `--rounds` controls the
+sample count (three with `--quick`), including the one-caller comparison.
+Records use `policy = "composed-rounds"`, so they are not pooled with timings
+that include task creation per call. The allocation flag checks the one-caller
+workload and excludes worker orchestration; `allocation_scope` records this
+limit. Accuracy checks inspect the workers' final outputs directly. Callers
+may share read-only inputs. Restrict comparisons
 to caller counts supported by the intended core class and record scheduling
 controls and calibration.
 
@@ -440,15 +478,18 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
 - A level 1 reduction uses the same analysis: `dot` is one inner product, and
   `asum` is a sum of nonnegative terms (`2n` real terms for complex input).
 
+The underflow weights of `axpy!`, `axpby!` and `scal!` are zero for empty
+operations. Dimension and scalar validation still applies to these queries.
+
 #### Reproducible test inputs
 
 Core vector tests (`dot`, `nrm2`, `asum`, `iamax`, `axpy!`, `scal!`,
-`copy!`, `swap!`, `fill!` and rotations) use explicit StableRNGs seeds.
-`TestUtils.test_randn` builds complex arrays from alternating real component
-draws in column-major order, normalized by `sqrt(real(T)(2))`. This avoids
+`axpby!`, `copy!`, `swap!`, `fill!` and rotations), the main GEMM tests and the BySize
+GEMM tests use explicit StableRNGs seeds. `TestUtils.test_randn` builds complex
+arrays from alternating real component draws in column-major order, normalized by `sqrt(real(T)(2))`. This avoids
 relying on Julia's complex sampler. Error tests whose result does not depend
-on element values use fixed inputs. Matrix and auxiliary tests should use
-the same convention; the review ledger tracks their remaining coverage.
+on element values use fixed inputs. Remaining matrix and auxiliary tests
+should use the same convention; the review ledger tracks their coverage.
 
 #### Floating-point environment
 
@@ -620,11 +661,18 @@ SIMD parameters obey `MAX_VECTOR_LANES`, `MAX_UNROLL`, and
 `MAX_ITERATION_LANES`; register tiles have their own bounds. These limits keep
 specialization and generated tuples manageable. A parameter can change speed
 without changing arithmetic; sections 3.6–3.12 identify these invariants.
+Accumulator tuple maps and replacements expand fixed positions, including
+tuples longer than 32 entries, to keep their result types inferred and avoid
+allocations. Replacements preserve the element type and validate the index.
 
 `src/precompile.jl` covers common default calls for the four BLAS element types
 on vectors and matrices. Explicit profiles and other argument types can compile
 on first use. `bench/budget.jl` measures package-image size, compilation, loading,
-and first-call costs in fresh processes. Keep type specialization where it
+and first-call costs in fresh processes. Native section records use the
+platform size tool, with explicit unknown status if it is unavailable or
+ambiguous. Section sizes can include zero-fill memory and omit file metadata;
+they are not file-byte totals or a direct census of inferred Julia IR.
+Keep type specialization where it
 improves the hot loop, and use run-time flags where specialization only duplicates
 code. The transposed GEMM output store emits fixed block indices in generated
 code to limit inference through nested tuple closures. It keeps the same
@@ -720,13 +768,32 @@ Allocation checks cover all four BLAS types, reversed vectors and GER views,
 and the product and triangular-solve algorithms selected by each register-file
 profile. `geru!` has its own public-entry check.
 
+Direct GEMM tile checks compare full, edge and lane-masked calls with the
+reference tile, including column, row-block and split-complex input panels,
+both broadcast and output layouts, multiple row vectors, and `KU` in `1:8`.
+Lane ranges include empty columns and ranges starting after the first row.
+NaN padding and comparisons of the entire output owner check inactive lanes
+and surrounding storage. Stable random inputs cover every inner size through
+three unroll groups, row-block boundaries and a larger size.
+
+Workspace tests apply the exact-size and guard protocol to packed GEMM,
+rank-k updates, both TRSM sides and the GEMV column form for all four BLAS
+types. GEMM `BySize` uses explicit thresholds that select packing at small
+test sizes; every transpose pair runs with zero and nonzero beta at all 64
+byte offsets. Invalid workspace axes, strides and lengths must leave the
+output and workspace storage unchanged.
+
 Level-2 layout sweeps cover full groups and their remainders with explicit
 vector widths and accumulator counts. They compare strided, offset, reversed
 and generic layouts with dense calls of the same algorithm, including all
 BLAS types and transpose flags.
 
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
-layout fixtures and allocation helpers to the ReTestItems test files. For
+layout fixtures and allocation helpers to the ReTestItems test files. Matrix
+operation wrappers, blocked GEMM references and residual ratios share those
+definitions. `dev/check_helpers.jl` supplies the reference precision and complex
+scalar factor to both the tests and benchmark checks; a scalar with zero
+imaginary part uses the real-scalar factor regardless of its storage type. For
 development, the PrecompileTools preference `precompile_workload = false`
 can disable the package workload; restore it before checking image reuse or
 first-call performance. Julia 1.13 is the minimum supported compiler version.
@@ -762,10 +829,13 @@ AVX2 or NEON register file for loop overhead and temporaries. This is a
 selection heuristic, not a measured live-register ceiling. ComplexF64 dot
 uses a recorded 512-byte exception. Complex GEMV and TRSV use two groups
 beyond the nominal budget; TRSV's transposed register block also exceeds it.
-ComplexF64 IAMAX's search loop has an estimated 448-byte live set. Complex AXPY also exceeds 384 bytes if both
-scalar broadcasts are counted as full logical vectors. Its current width is
-64 bytes; whether broadcasts should count at hardware width or the default
-should use 32-byte vectors remains a measured design decision. GEMM counts
+ComplexF64 IAMAX's search loop has an estimated 448-byte live set. Complex AXPY uses 128-byte interleaved data vectors at its 64-byte nominal
+width. With complex alpha, x, y and two full logical broadcasts total
+512 bytes, or 640 including the swapped x. Complex SCAL uses 384 bytes for
+its input and two such broadcasts, or 512 including the swapped input.
+These counts do not imply simultaneous live registers: broadcasts can occupy
+one hardware register, and temporaries can reuse dead values. Both defaults
+retain a 64-byte nominal width; narrowing either requires performance evidence. GEMM counts
 its 384 bytes of accumulators separately from operand and broadcast registers.
 
 Loads into reduction lanes preserve their grouping across supported layouts.
@@ -831,12 +901,38 @@ count. `gemv_workspace_size` states the buffer requirement.
 
 Transposed GEMV computes dot products along stored columns, with explicit lane
 reduction. Width affects association; the algorithm's documentation states the
-tail order. GER reads vector operands and updates columns; `geru!` leaves the
+tail order. Transposed and column-streaming GEMV process leftover columns
+one at a time. The
+[M1 grouping experiment](measurements/gemv_column_remainders_apple-m1_20261013/README.md)
+finds gains in many explicit-parameter cases, but some regressions and shifted
+full-group controls prevent general adoption. Forced-bounds coverage, short
+calls, compiler/image costs and cross-target timings remain necessary.
+GEMV carries the matrix load layout separately from vector addressing, so
+strided vectors retain contiguous real matrix loads. The
+[M1 layout comparison](measurements/gemv_split_layouts_apple-m1_20261013/README.md)
+records gains for real types and the retained ComplexF64 two-component loads
+when the vector loop gathers. Automatic column streaming requires all three
+operands to have unit stride; explicit Streaming permits strided x with
+contiguous A and y. Parameters and arithmetic order are unchanged.
+The [M1 row-tail comparison](measurements/gemv_masked_tails_apple-m1_20261013/README.md)
+finds that unmasked binary pieces improve isolated real tail timings, while
+run-time remainder dispatch emits 1.3–3.0 times as many instruction lines.
+The masked pass is retained as a code-size tradeoff. A future replacement
+needs whole-product gains, bounded specialization cost and full validation.
+
+GER reads vector operands and updates columns; `geru!` leaves the
 second complex operand unconjugated and `gerc!` conjugates it.
 
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
 the transposed path loads contiguous blocks and transposes them in registers.
+An [M1 width/unroll sweep](measurements/trsv_widths_apple-m1_20261013/README.md)
+and a quieter confirmation suggest narrower complex transposed tiles may
+help. One-column N solves regress in both samples. Defaults
+remain a documented exception to the nominal register budget. A future
+narrower transposed tile requires independent confirmation, current code
+inspection, full validation and cross-target evidence; the budget alone
+does not justify a default change.
 TRMV preserves input values while overwriting its vector. Its untransposed SIMD
 path matches the reference; its transposed path reduces the off-diagonal inner
 product in lanes and adds the diagonal term. The transposed vectorized path
@@ -878,6 +974,16 @@ Full row tiles in a partial GEMM column group load without a row mask; column
 ranges still restrict stores. Actual row edges retain masked loads. The
 [M1 comparison](measurements/gemm_full_tile_masks_apple-m1_20261012/README.md)
 records complete-product timings and the package-image size tradeoff.
+The scalar-store fallback retains vector indexing. A
+[tuple-indexing experiment](measurements/gemm_scalar_store_apple-m1_20261013/README.md)
+reduces some complex store microbenchmarks, but complete TT products show
+mixed gains and regressions. A [repeated M1 comparison](measurements/gemm_scalar_store_apple-m1_20261013/CONFIRMATION.md)
+adds unchanged NN controls and bounds-checked conjugation, edge and lane-range
+validation. Both complex types have TT median ratios near 1.01, and some
+controls are disturbed. First-call allocation changes are small and establish
+no startup gain. Retain vector indexing; adoption requires stable controls
+and repeatable whole-product benefits. The column-closure tradeoff remains
+unmeasured.
 
 The portable tile is one vector by six columns: 64-byte vectors for real types
 and 32-byte component vectors for complex types. Profile tiles are explicit
@@ -894,6 +1000,32 @@ dimension before storing and gives the reference result for every tile.
 The four-parameter constructor sets `KB = W`.
 
 - With `op(A) = A`, vector loads read columns of A. B may be stored or transposed.
+  [Paired M1 measurements](measurements/gemm_nn_nt_apple-m1_20261013/README.md)
+  of identical logical products show a roughly 8–15% NN cost over NT for the
+  default Float64 tile at the sampled orders. The difference depends on tile
+  shape and persists with one-element leading-dimension padding. These timings
+  exclude transposition and do not isolate address generation from load layout;
+  GEMM-7 tracks that investigation. An
+  [advancing-column-pointer experiment](measurements/gemm_nn_nt_apple-m1_20261013/POINTERS.md)
+  gives no consistent default-tile gain. An
+  [independent shape/unroll comparison](measurements/gemm_nn_nt_apple-m1_20261013/FACTORIAL.md)
+  finds a gain only for R=2, NR=3, KU=2 in its M1 grid; other combinations
+  regress or stay near parity. Longer full-product timings confirm that narrow
+  opportunity with NT controls within 0.7%. Native operand forms and spilling
+  also change, so it does not establish a general address-arithmetic benefit.
+  A [broadcast scheduling comparison](measurements/gemm_nn_nt_apple-m1_20261013/BROADCASTS.md)
+  retains indexed pointers. Preloading B does not help; row-first scheduling
+  reduces stack traffic in two-row tiles. Full-product NN ratios are
+  0.618–0.655 at KU=1 and 0.853–0.927 at KU=2, with unchanged NT controls
+  within 0.3%. The default one-row tile stays near parity in the tile probe.
+  A [direct candidate comparison](measurements/gemm_nn_nt_apple-m1_20261013/CANDIDATES.md)
+  favors row-first at KU=1 and advancing pointers at KU=2. Its 146,520
+  bounds-checked process/case combinations cover row/column edges, padded
+  views, scalar cases, bitwise Reference equality and warm allocations.
+  Some Float32 timing controls drift 3–7%, limiting precise ratios. Candidate
+  compilation allocations are about 1–4% higher; elapsed compilation is
+  noisy and package-image costs are unmeasured. Intended-profile and x86
+  validation and the default NN/NT gap remain open; no candidate is adopted.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped
@@ -978,13 +1110,26 @@ settings from the requested register files and the portable default. It does
 not sweep every possible KB, tune cache blocks, or measure packing thresholds.
 Equivalent ComplexF64 settings collapse to one candidate, which needs no
 row-panel timing. Full-tile timing does not distinguish the cost of ComplexF32
-edge loads when the full tile uses scalar loads; an edge-aware measurement
-remains needed for those candidates.
+edge loads when the full tile uses scalar loads. The optional `row_shapes`
+argument supplies `(m, n, k, weight)` tuples: positive dimensions and relative
+call frequencies for complete unpacked `transpose(A) * B` products. Row-block
+selection minimizes their weighted least seconds per call. Weights are finite
+positive Float64 values, normalized by their maximum; tiny relative weights can
+round to zero. Shapes affect only KB, not packed-tile selection or thresholds.
+The inputs are deterministic dense matrices reused between calls, with alpha
+one and beta zero. They do not model cold data, other scalar values, conjugation
+or non-unit strides. Caller records must retain shapes, weights and the profile;
+the returned `seconds` vector still reports only packed-tile timings.
 The [M1 ComplexF32 edge sweep](measurements/complexf32_edges_apple-m1_20261013/README.md)
 confirms that one smaller TileCase is not a reliable replacement: its preferred
-KB can lose on actual transposed-A products. A replacement score should use
-explicitly weighted product shapes and account for short depths and narrow
-outputs, with held-out validation and a setup-compilation budget.
+KB can lose on actual transposed-A products. Caller-weighted shapes can include
+short depths and narrow outputs. A profile still needs held-out performance
+validation for its intended workload, with a setup-compilation budget; supplying
+many or large shapes increases setup memory and compilation cost. The
+[M1 example](measurements/gemm_weighted_rows_apple-m1_20261014/README.md) selects
+the same KB as full-tile timing; its weighted first-use call takes 8.54 seconds
+and allocates 1.77 GB, with some code already warm. This is an optional setup
+cost, not a per-kernel cost or a universal tuning improvement.
 Thresholds and the left TRSM tile use the caller's `threshold_file` when
 specified. Otherwise they use `:neon` on AArch64 and the first requested
 register file containing the winning tile on other architectures. This setup
@@ -1018,10 +1163,16 @@ Measurement coverage is limited:
 - NEON GEMM and rank-k thresholds use 6400 GEMM and 3200 rank-k shape comparisons
   plus repeated timings and large-size probes in
   `doc/measurements/bysize_thresholds_apple-m1_20261011/`. This evidence covers
-  one caller and the recorded layouts/scalars. It does not tune TRSM thresholds.
+  one caller and the recorded layouts/scalars. The NEON Float32 transposed
+  rank-k cutoff also uses 365 calibration and confirmation cases in
+  `doc/measurements/rank_update_apple-m1_20261014/`. These do not tune TRSM thresholds.
 - NEON and AVX2 TRSM thresholds use the portable table and need independent
-  validation. NEON tile candidates lack a complete reproducible selection
-  sweep; benchmark them before treating the table as optimal.
+  validation. The M1 comparison in
+  `doc/measurements/tuning_calibration_apple-m1_20261014/` supports the real
+  right-solve 1x6 tile and the complex GEMM 1x6 tile. Named NEON complex profiles
+  retain the 2x4 unpacked right solve because ComplexF64 regresses with 1x6.
+  These dense, warm measurements do not establish optimality for other layouts,
+  CPUs or workloads.
 
 ### 3.11 `syrk` and `herk`
 
@@ -1036,7 +1187,27 @@ operand flags and algorithm, except for HERK's real diagonal rule. The unpacked
 driver visits groups of columns, using full GEMM tiles away from the diagonal
 and restricted stores across it. Small triangles use smaller column groups or
 one-column tiles according to panel layout. The packed driver skips tiles
-outside the triangle and uses padded panels for partial tiles.
+outside the triangle and uses padded panels for partial tiles. Crossing tiles
+use two-vector complex groups when both vectors contain rows; other crossings
+use one-vector pieces and skip pieces wholly outside the triangle. Grouping
+every wide tile adds padded work and register pressure in the M1 comparison.
+Packed crossings and complete unpacked diagonal rows use plain input loads;
+genuinely partial rows retain masks or row-panel edge handling. Output masks
+always restrict stores to the requested triangle.
+
+GEMM and rank-k share the `ProductBlocks` reduction schedule: identical block
+extents, beta for the first block, and real one for later blocks. This includes
+the generic reference fallback. HERK's quick scaling and product paths share
+real-diagonal handling. The [M1 rank-update evidence](measurements/rank_update_apple-m1_20261014/README.md)
+records rejected and retained tile choices, complete products, shared-schedule
+GEMM controls, and timing disturbances. Named-profile thresholds remain inputs;
+the diagonal study does not establish threshold optima across machines.
+A separate Float32 transposed calibration sets NEON's rank-k threshold to
+`PackThreshold(64, 0, 0, 96^3)`. The row floor limits extrapolation to tiny
+triangles with long reductions. A fresh 101-shape confirmation sample improves
+geometric-mean time by 4.8%, with a worst observed slowdown of 7.2%; this is a
+sampled limit, not a guarantee. Portable and other profile thresholds remain
+unchanged.
 
 `BySize` uses `rank_k` and `rank_k_transposed` thresholds. Without workspace it
 still applies the same inner blocks as the packed algorithm. The workspace
@@ -1071,7 +1242,10 @@ Unpacked tiles load accumulators from B. Left solves transpose vectors into
 rows of columns and solve those rows in order. One-column tiles and tiles
 whose real-component vectors exceed 64 bytes solve by lanes; the loop avoids
 quadratic growth of generated row-solve code for wide custom tiles.
-Right solves advance by columns, with independent vectors of rows. Backward
+Right solves advance by columns, with independent vectors of rows. Exact-width
+remainder groups are used except for Float32 NR=3 and complex NR>3, where
+[M1 measurements](measurements/trsm_right_remainders_apple-m1_20261014/README.md)
+support retaining single-column tails. Backward
 substitution uses panels with negative strides. Transposed left TRSM reads
 single row elements except for one-column tiles, which use TRSV's
 block-transpose path.
@@ -1082,22 +1256,35 @@ in KB share the driver body. Public algorithm values and defaults retain their
 parameters; small checked entries can still specialize on their concrete types.
 
 Packed TRSM solves blocks of `kc` unknowns and updates the unsolved region with
-packed operands. A copy with `rows` rows has leading dimension
+packed operands. Partial column panels use one exact-width update tile while
+retaining the full packed panel stride; row edges use masked stores. The
+[M1 comparison](measurements/trsm_packed_remainders_apple-m1_20261014/README.md)
+records the speed and image-size tradeoff. A copy with `rows` rows has leading dimension
 `8*cld(rows, 8) + 8`: padding breaks power-of-two strides for power-of-two
 row counts of at least 16, but not for every row count. The left side copies
-the triangle, the right side copies a block of B. Alpha is applied on each element's first read. Other output layouts take
+the triangle, the right side copies a block of B and reads its diagonal
+triangle directly from A. An [M1 copy experiment](measurements/trsm_right_stride_apple-m1_20261014/README.md)
+does not justify an additional transposed diagonal copy or A-stride rule.
+Alpha is applied on each element's first read. Other output layouts take
 the reference loops.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right. With workspace,
-BySize packs above order `kc`, or when the appropriate `TrsmThreshold` matches.
+BySize packs above order `kc` on the right and for left solves wider than
+one packed column panel, or when the appropriate `TrsmThreshold` matches.
+Narrow left solves need a matching threshold; the
+[M1 shape sweep](measurements/trsm_narrow_packing_apple-m1_20261014/README.md)
+records the reason for this exception.
 The threshold combines size, a stride-based cache-span estimate, and a condition
 for columns not aligned to 64 bytes. This constant is a selection heuristic,
 not a machine query. Without workspace the driver is unpacked.
 
 `trsm_workspace_size(T, side, m, n, alg)` covers the selected side and every
-layout that could need packing. A short buffer errors before output changes.
+layout that could need packing. Negative dimensions, an invalid side or a
+required byte count above `typemax(Int)` raise `ArgumentError`. Workspace
+errors name the TRSM query; dimension errors report the caller's side, m and n.
+A short buffer errors before output changes.
 Tests check bitwise agreement with Reference across algorithms and flags,
 higher-precision residuals, and BLAS solutions on well-conditioned matrices.
 For the stated arithmetic, real and complex residual depths are `k + 1` and
@@ -1109,17 +1296,24 @@ underflow or overflow; it is not a bound for every BLAS implementation.
 Tests first check each library residual directly, then carry both residual
 bounds through `abs(inv(op(A)))` to compare solutions.
 
+The generated TRSM row solves remain inline. The
+[M1 compilation comparison](measurements/trsm_inline_budget_apple-m1_20261014/README.md)
+finds lower first-call allocation with non-inline boundaries but larger native
+images and some warm regressions. Object-tool sections distinguish executable
+and data sizes; they do not identify which compiler records are retained.
+Reducing that data cost without slowing kernels remains an optimization target.
+
 ## 4. Proposed extensions and priorities
 
 These proposals are outside the current public API.
 
-1. **Strengthen profile evidence.** Run reproducible NEON tile and TRSM sweeps,
+1. **Strengthen profile evidence.** Extend reproducible NEON tile and TRSM sweeps to more layouts and scalars,
    including stride, alignment, scalar, and transpose variants. Repeat on another
    AArch64 CPU and under concurrent callers. Accept a profile only with held-out
    shapes, numerical checks, and a bounded worst-case slowdown.
-   For ComplexF32 row blocks, compare caller-weighted transposed-A product cases
-   with the current full-tile score; a single smaller tile does not reliably
-   predict the preferred setting.
+   Validate caller-weighted ComplexF32 row-block choices on held-out product
+   shapes and other targets; the default full-tile score cannot infer a caller's
+   workload, and a single smaller tile does not reliably predict its preference.
 2. **Improve packing selection.** Both-transposed GEMM has shapes poorly modeled
    by one set of lower bounds. Compare a small explicit shape rule with the
    current threshold, using held-out timings and finite large-size cutoffs.
