@@ -24,10 +24,10 @@ algorithms(::Type{T}) where {T} =
 end
 
 @testitem "gemv!: accuracy" setup = [TestUtils, GemvCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(60)
+    rng = StableRNG(60)
     worst = WorstRatios()
     # Every size up to three times the unroll width in each dimension would
     # be too many pairs: each dimension takes every size up to that bound
@@ -40,9 +40,9 @@ end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in algorithms(T)
         for (m, n) in shapes(alg), trans in ('N', 'T', 'C'), (α, β) in test_scalars(T)
-            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
-            x = randn(rng, T, n)
-            y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+            A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+            x = test_randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, m) : test_randn(rng, T, m)
             y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             yref = iszero(β) ? zeros(reference_type(T), m) : to_reference(y0)
             exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
@@ -67,18 +67,18 @@ end
 end
 
 @testitem "gemv!: large sizes" setup = [TestUtils, GemvCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(65)
+    rng = StableRNG(65)
     worst = WorstRatios()
     for (T, m, n) in ((Float32, 40, 50_000), (ComplexF32, 20, 20_000), (Float64, 20, 5_000),
                       (ComplexF64, 10, 2_000))
         for trans in ('N', 'C'), alg in algorithms(T)
             α, β = last(test_scalars(T))
-            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
-            x = randn(rng, T, n)
-            y0 = randn(rng, T, m)
+            A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+            x = test_randn(rng, T, n)
+            y0 = test_randn(rng, T, m)
             D = IB.rounding_depth(IB.gemv!, alg, T, m, n)
             @test D * unit_roundoff(T) <= 1 / 10
             y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
@@ -95,10 +95,10 @@ end
 end
 
 @testitem "gemv!: exceptional values" setup = [TestUtils, GemvCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(66)
+    rng = StableRNG(66)
     # Compared with the reference kernel in higher precision and with the plain
     # expression α*(op(A)*x) + β*y, summed term by term, which forms the same
     # real products. With β == 0 the output holds NaN and is not read.
@@ -111,9 +111,9 @@ end
                to_reference(α) .* s .+ to_reference(β) .* to_reference(y)
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
-        A0 = trans == 'N' ? randn(rng, T, 4, 3) : randn(rng, T, 3, 4)
-        x0 = randn(rng, T, 3)
-        y0 = randn(rng, T, 4)
+        A0 = trans == 'N' ? test_randn(rng, T, 4, 3) : test_randn(rng, T, 3, 4)
+        x0 = test_randn(rng, T, 3)
+        y0 = test_randn(rng, T, 4)
         excA = exceptional_copies(A0)
         excx = exceptional_copies(x0)
         cases = [[(A0, x0, y0)]; [(A, x0, y0) for A in excA]; [(A0, x, y0) for x in excx];
@@ -132,18 +132,18 @@ end
 end
 
 @testitem "gemv!: subnormal products" setup = [TestUtils, GemvCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(61)
+    rng = StableRNG(61)
     # Products and y0 of about s² lie in the subnormal range: 2^-140 for
     # Float32 and 2^-1064 for Float64.
     for (T, s) in ((Float32, 2.0f0^-70), (Float64, 2.0^-532), (ComplexF32, 2.0f0^-70),
                    (ComplexF64, 2.0^-532))
         for trans in ('N', 'C'), (α, β) in test_scalars(T), alg in algorithms(T)
-            A = s .* randn(rng, T, 6, 6)
-            x = s .* randn(rng, T, 6)
-            y0 = s^2 .* randn(rng, T, 6)
+            A = s .* test_randn(rng, T, 6, 6)
+            x = s .* test_randn(rng, T, 6)
+            y0 = s^2 .* test_randn(rng, T, 6)
             y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             exact = IB.gemv!(trans, to_reference(α), to_reference(A), to_reference(x),
                              to_reference(β), to_reference(y0))
@@ -158,16 +158,16 @@ end
 end
 
 @testitem "gemv!: evaluation, layouts and wrapper form" setup = [TestUtils, GemvCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(62)
+    rng = StableRNG(62)
     for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C')
         for (α, β) in test_scalars(T), alg in algorithms(T)
             m, n = 7, 5
-            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
-            x = randn(rng, T, n)
-            y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+            A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+            x = test_randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, m) : test_randn(rng, T, m)
             y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
             opA = op_matrix(trans, A)
             if alg isa IB.Reference
@@ -196,8 +196,8 @@ end
         end
     end
     # For a real matrix, 'C' and adjoint are the same operation as 'T'.
-    A = randn(rng, 4, 6)
-    x = randn(rng, 4)
+    A = test_randn(rng, Float64, 4, 6)
+    x = test_randn(rng, Float64, 4)
     yt = IB.gemv!('T', 1.5, A, x, 0.0, zeros(6))
     @test bits_equal(IB.gemv!('C', 1.5, A, x, 0.0, zeros(6)), yt)
     @test bits_equal(IB.gemv!(1.5, A', x, 0.0, zeros(6)), yt)
@@ -210,10 +210,10 @@ end
 @testitem "gemv!: Vectorized follows its documented order" setup = [
     TestUtils, GemvCases,
 ] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(67)
+    rng = StableRNG(67)
     # 'N' gives the reference kernel's bits for every size, and 'T' and 'C'
     # give for each y[j] the Vectorized{W,1} dot of column j and x, then the
     # store of the reference kernel; the sizes cover the blocks of U
@@ -232,9 +232,9 @@ end
         sizes = unique([0:(3U * W + 1); 100])
         for (m, n) in [[(m, 5) for m in sizes]; [(6, n) for n in sizes]; [(37, 37)]]
             for trans in ('N', 'T', 'C')
-                A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
-                x = randn(rng, T, n)
-                y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+                A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+                x = test_randn(rng, T, n)
+                y0 = iszero(β) ? nan_filled(T, m) : test_randn(rng, T, m)
                 y = IB.gemv!(trans, α, A, x, β, copy(y0), alg)
                 if trans == 'N'
                     expected = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Reference())
@@ -264,9 +264,9 @@ end
         for (m, n) in ((1, 1), (3, 5), (W + 1, 2), (2U * W + 3, 7), (37, 40)),
             trans in ('N', 'T')
 
-            A = trans == 'N' ? randn(rng, T, m, n) : randn(rng, T, n, m)
-            x = randn(rng, T, n)
-            y0 = iszero(β) ? nan_filled(T, m) : randn(rng, T, m)
+            A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+            x = test_randn(rng, T, n)
+            y0 = iszero(β) ? nan_filled(T, m) : test_randn(rng, T, m)
             expected = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Vectorized{W,U}())
             ws = Vector{UInt8}(undef, IB.gemv_workspace_size(T, m, n, stream))
             @test IB.gemv_workspace_size(T, m, n, stream) == m * sizeof(T) + 63
@@ -290,8 +290,8 @@ end
         W, U = typeof(algorithms(T)[2]).parameters
         n = IB.GEMV_COLUMNS_MIN + 3U + 2
         m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + W + 3
-        A = randn(rng, T, m, n)
-        x = randn(rng, T, n)
+        A = test_randn(rng, T, m, n)
+        x = test_randn(rng, T, n)
         expected = IB.gemv!('N', T(0.7), A, x, zero(real(T)), nan_filled(T, m),
                             IB.Reference())
         @test bits_equal(IB.gemv!('N', T(0.7), A, x, zero(real(T)), nan_filled(T, m)),
@@ -309,19 +309,19 @@ end
 end
 
 @testitem "gemv!: workspace" setup = [TestUtils, GemvCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(68)
+    rng = StableRNG(68)
     # With a workspace, a large matrix with β != 0 takes the column form,
     # whose accumulators are the workspace, with the bits of the reference
     # kernel; the workspace may be a range view, and any address works.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         n = 70
         m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + 11
-        A = randn(rng, T, m, n)
-        x = randn(rng, T, n)
-        y0 = randn(rng, T, m)
+        A = test_randn(rng, T, m, n)
+        x = test_randn(rng, T, n)
+        y0 = test_randn(rng, T, m)
         α, β = T(0.3 - 1.1im * (T <: Complex)), T(-0.4)
         expected = IB.gemv!('N', α, A, x, β, copy(y0), IB.Reference())
         alg = algorithms(T)[2]
@@ -358,9 +358,9 @@ end
     # The column form with separate accumulators at small sizes, directly.
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (7, 3), (17, 5), (64, 9))
         W, U = typeof(algorithms(T)[2]).parameters
-        A = randn(rng, T, m, n)
-        x = randn(rng, T, n)
-        y0 = randn(rng, T, m)
+        A = test_randn(rng, T, m, n)
+        x = test_randn(rng, T, n)
+        y0 = test_randn(rng, T, m)
         β = T(-0.4)
         acc = zeros(T, m)
         y = copy(y0)
@@ -379,17 +379,17 @@ end
 end
 
 @testitem "gemv!: mixed element types" setup = [TestUtils] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
-    rng = Xoshiro(63)
-    A = randn(rng, Float32, 5, 4)
-    x = randn(rng, ComplexF64, 4)
+    rng = StableRNG(63)
+    A = test_randn(rng, Float32, 5, 4)
+    x = test_randn(rng, ComplexF64, 4)
     y = zeros(ComplexF64, 5)
     IB.gemv!('N', 2, A, x, 0, y)
     @test y ≈ 2 .* (Float64.(A) * x)
     # A real matrix and vector with a complex output and a complex β.
-    y0 = randn(rng, ComplexF64, 5)
-    y = IB.gemv!('N', 1.0, randn(rng, 5, 4), randn(rng, 4), 0.5im, copy(y0))
+    y0 = test_randn(rng, ComplexF64, 5)
+    y = IB.gemv!('N', 1.0, test_randn(rng, Float64, 5, 4), test_randn(rng, Float64, 4), 0.5im, copy(y0))
     @test y isa Vector{ComplexF64}
     # The accumulator has the precision of the output: in Float32, 1e8 + 1
     # rounds to 1e8 and the sum would be 0.
@@ -420,7 +420,7 @@ end
 end
 
 @testitem "gemv!: allocation and concurrent calls" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -435,9 +435,9 @@ end
         @test isempty(allocations(IB.gemv!, T, Transpose{T,M}, V, T, V))
         @test isempty(allocations(IB.gemv!, R, Adjoint{T,M}, W, R, V))
     end
-    rng = Xoshiro(64)
-    A = randn(rng, ComplexF64, 40, 30)
-    x = randn(rng, ComplexF64, 40)
+    rng = StableRNG(64)
+    A = test_randn(rng, ComplexF64, 40, 30)
+    x = test_randn(rng, ComplexF64, 40)
     call(out) = IB.gemv!('C', 0.5 - 1im, A, x, 0.0, out)
     @test concurrent_results_match(call, () -> fill(complex(NaN, NaN), 30), (A, x))
 end

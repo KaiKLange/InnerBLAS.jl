@@ -11,7 +11,9 @@ that an arithmetic limitation has been removed.
 - TEST2-2 includes stable real-component normal inputs throughout
   `syrk_tests.jl`, including candidate tiles and reduction-block crossings.
   Seven rank-k ReTestItems items pass 918,377 assertions with forced bounds
-  and four threads. Remaining matrix and auxiliary streams are still open.
+  and four threads. The main GEMV file also uses stable component draws;
+  its 14-item selection passes 620,869 assertions. Separate GEMV view tests
+  and other matrix/auxiliary streams are still open.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.
   `dev/archive_budget.py` streams Git data without extracting or modifying it.
