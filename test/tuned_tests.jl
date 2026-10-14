@@ -10,14 +10,14 @@
 end
 
 @testitem "Tuned: the bits of the default call" setup = [TestUtils] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(160)
+    rng = StableRNG(160)
     for T in (Float64, ComplexF32)
         tuned = IB.Tuned()
         m, n, k = 70, 45, 300
-        A, B, C0 = randn(rng, T, m, k), randn(rng, T, k, n), randn(rng, T, m, n)
+        A, B, C0 = test_randn(rng, T, m, k), test_randn(rng, T, k, n), test_randn(rng, T, m, n)
         α, β = real(T)(0.7), real(T)(-1.2)
         ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, tuned))
         @test length(ws) == IB.gemm_workspace_size(T, m, n, k,
@@ -30,7 +30,7 @@ end
         @test bits_equal(IB.gemm!(α, transpose(B), transpose(A), β,
                                   copy(transpose(C0)), ws, tuned), Dt)
         # syrk! and herk!.
-        S0 = randn(rng, T, m, m)
+        S0 = test_randn(rng, T, m, m)
         wsk = zeros(UInt8, IB.syrk_workspace_size(T, m, k, tuned))
         @test bits_equal(IB.syrk!('L', 'N', α, A, β, copy(S0), wsk, tuned),
                          IB.syrk!('L', 'N', α, A, β, copy(S0)))
@@ -41,9 +41,9 @@ end
         @test bits_equal(IB.herk!('L', 'N', α, A, β, copy(S0), tuned),
                          IB.herk!('L', 'N', α, A, β, copy(S0)))
         # trsm!, with a workspace that takes the packed driver.
-        L = Matrix(LowerTriangular(randn(rng, T, 300, 300) ./ 300))
+        L = Matrix(LowerTriangular(test_randn(rng, T, 300, 300) ./ 300))
         foreach(i -> (L[i, i] = 1 + rand(rng)), 1:300)
-        X0 = randn(rng, T, 300, 40)
+        X0 = test_randn(rng, T, 300, 40)
         wst = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 300, 40, tuned))
         @test length(wst) > 0
         X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0))
@@ -52,12 +52,12 @@ end
         @test length(wst) == IB.trsm_workspace_size(T, 'L', 300, 40,
                                                     IB.tuned_profile(T).trsm)
         # The right side, and small problems, which take the unpacked tiles.
-        Y0 = randn(rng, T, 40, 300)
+        Y0 = test_randn(rng, T, 40, 300)
         wsr = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 40, 300, tuned))
         Y = IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0))
         @test bits_equal(IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0), wsr, tuned), Y)
         for s in (1, 7, 17, 33)
-            Ls, Bs = L[1:s, 1:s], randn(rng, T, s, 9)
+            Ls, Bs = L[1:s, 1:s], test_randn(rng, T, s, 9)
             @test bits_equal(IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs), tuned),
                              IB.trsm!('L', 'L', 'T', 'U', α, Ls, copy(Bs)))
         end
@@ -68,30 +68,30 @@ end
                                   IB.Sided(IB.Reference(), tuned)), Y)
     end
     # Mixed element types take the reference kernel, as by default.
-    A, B = randn(rng, Float32, 5, 4), randn(rng, 4, 3)
+    A, B = test_randn(rng, Float32, 5, 4), test_randn(rng, Float64, 4, 3)
     @test bits_equal(IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(5, 3), IB.Tuned()),
                      IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(5, 3)))
     # Other kernels reject it.
-    x = randn(rng, 8)
+    x = test_randn(rng, Float64, 8)
     @test_throws ArgumentError IB.dot(x, x, IB.Tuned())
-    @test_throws ArgumentError IB.gemv!('N', 1.0, randn(rng, 8, 8), x, 0.0, zeros(8),
+    @test_throws ArgumentError IB.gemv!('N', 1.0, test_randn(rng, Float64, 8, 8), x, 0.0, zeros(8),
                                         IB.Tuned())
 end
 
 @testitem "Tuned: all BLAS types and level 3 flags" setup = [TestUtils, TrsmCases, PackedCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     function check_type(::Type{T}) where {T}
-        rng = Xoshiro(161)
+        rng = StableRNG(161)
         tuned = IB.Tuned()
         alpha, beta = real(T)(0.75), real(T)(-0.5)
         m, n, k = 17, 13, IB.PROFILE_KC + 1
         ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, tuned))
         for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
-            A = randn(rng, T, op_dims(ta, m, k)...)
-            B = randn(rng, T, op_dims(tb, k, n)...)
-            C = randn(rng, T, m, n)
+            A = test_randn(rng, T, op_dims(ta, m, k)...)
+            B = test_randn(rng, T, op_dims(tb, k, n)...)
+            C = test_randn(rng, T, m, n)
             expected = IB.gemm!(ta, tb, alpha, A, B, beta, copy(C))
             @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), tuned), expected)
             @test bits_equal(IB.gemm!(ta, tb, alpha, A, B, beta, copy(C), ws, tuned), expected)
@@ -100,8 +100,8 @@ end
         for f in (IB.syrk!, IB.herk!)
             letters = T <: Real ? ('N', 'T', 'C') : f === IB.herk! ? ('N', 'C') : ('N', 'T')
             for uplo in ('L', 'U'), trans in letters
-                A = randn(rng, T, trans == 'N' ? (n, k) : (k, n))
-                C = randn(rng, T, n, n)
+                A = test_randn(rng, T, (trans == 'N' ? (n, k) : (k, n))...)
+                C = test_randn(rng, T, n, n)
                 expected = f(uplo, trans, alpha, A, beta, copy(C))
                 @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), tuned), expected)
                 @test bits_equal(f(uplo, trans, alpha, A, beta, copy(C), wsk, tuned), expected)

@@ -1,9 +1,9 @@
 @testitem "trsm!: default and shipped profile tile edges" setup = [TestUtils, TrsmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(156)
+        rng = StableRNG(156)
         for side in ('L', 'R')
             selected = side == 'L' ? alg.left : alg.right
             W, R, NR = typeof(selected.unpacked).parameters[1:3]
@@ -44,12 +44,12 @@
 end
 
 @testitem "gemm!: every tuning candidate tile and row block" setup = [TestUtils, PackedCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
 
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(157)
+        rng = StableRNG(157)
         W, R, NR, KU = typeof(alg).parameters[1:4]
         packed = alg isa IB.Packed
         KB = packed ? W : typeof(alg).parameters[5]
@@ -73,9 +73,9 @@ end
         alpha = T <: Complex ? T(0.5 + 0.25im) : T(0.75)
         for (m, n, k) in shapes, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'),
             beta in (zero(T), T <: Complex ? T(-0.5 + 0.25im) : T(-0.5))
-            A = randn(rng, T, op_dims(ta, m, k)...)
-            B = randn(rng, T, op_dims(tb, k, n)...)
-            C0 = iszero(beta) ? nan_filled(T, m, n) : randn(rng, T, m, n)
+            A = test_randn(rng, T, op_dims(ta, m, k)...)
+            B = test_randn(rng, T, op_dims(tb, k, n)...)
+            C0 = iszero(beta) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
             expected = packed ? blocked_reference(ta, tb, alpha, A, B, beta, copy(C0), alg.kc) :
                        IB.gemm!(ta, tb, alpha, A, B, beta, copy(C0), IB.Reference())
             actual = packed ? IB.gemm!(ta, tb, alpha, A, B, beta, copy(C0), ws, alg) :
@@ -107,12 +107,12 @@ end
 end
 
 @testitem "trsm!: every tuning candidate tile and row block" setup = [TestUtils, TrsmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
 
     function check_algorithm(::Type{T}, alg::Alg) where {T,Alg}
-        rng = Xoshiro(159)
+        rng = StableRNG(159)
         W, R, NR = typeof(alg).parameters[1:3]
         rows = W * R
         packed = alg isa IB.Packed

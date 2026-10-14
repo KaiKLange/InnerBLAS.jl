@@ -16,6 +16,7 @@ bounds checks.
 | `trsm_tests.jl`, `trsv_tests.jl`, triangular fixture | `^trsm!:` and `^trsv!, trmv!:` | 17 | 574,635 |
 | Shared fixture consumer | `^Tuned: all BLAS types and level 3 flags` | 1 | 344 |
 | Matrix stride, workspace and concurrency files | `^matrix kernels:` and `^workspace: axes, alignment, exact size and guards` | 3 | 17,968 |
+| `profile_edges_tests.jl`, changed `Tuned` items | Profile selection below | 5 | 398,985 |
 | `gemm_tile_tests.jl` | `^gemm tile:` | 5 | 37,812 |
 | `gemm_packed_tests.jl` | `^gemm!: Packed` | 5 | 111,473 |
 | `ger_tests.jl` | `^ger!:` | 7 | 77,501 |
@@ -23,8 +24,8 @@ bounds checks.
 The rank-k selection also includes exceptional-product tests. The main GEMV
 selection includes the separate view tests; their migration has its own two-item
 validation row. These assertion totals overlap and must not be added as unique
-coverage. TRSM profile-edge and Tuned consumers are validated, but their own
-RNG streams have not yet been migrated. Remaining matrix and auxiliary suites stay open under TEST2-2.
+coverage. TRSM/GEMM profile edges and the randomized Tuned consumers have their own
+stable-input validation row. Remaining matrix and auxiliary suites stay open under TEST2-2.
 
 Run each selection separately from the repository root:
 
@@ -67,3 +68,14 @@ Largest-parameter reduction and finite ROTG tolerances use derived bounds.
 Library ROTG comparisons check each implementation against higher precision
 under the stated evaluation assumptions. The theory build is separately
 validated; it does not certify unexecuted numerical tests.
+
+Profile selection (three regular expressions passed as separate test arguments):
+
+```text
+^trsm!: (default and shipped profile tile edges|every tuning candidate tile and row block)
+^gemm!: every tuning candidate tile and row block
+^Tuned: (the bits of the default call|all BLAS types and level 3 flags)
+```
+
+- `profile_edges_tests.jl`: `c251e4f6d7eb0754015a3985aefbd62382e1011d0e04e4574b5c360a11fd6665`
+- `tuned_tests.jl`: `71011c9d5a194c08daaca493944e2a3497e83b4636691152f6f474d97e1b4b53`
