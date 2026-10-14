@@ -15,7 +15,9 @@ that an arithmetic limitation has been removed.
   its 14-item selection passes 620,869 assertions. GER passes 77,501 assertions
   across seven items after the same migration. [File fingerprints and runner
   scope](stable_input_validation.md) identify these checks. The two GEMV view items also use stable inputs
-  and pass 427,072 assertions. Other matrix/auxiliary streams remain open.
+  and pass 427,072 assertions. Main TRSM/TRSV/TRMV and their shared fixture
+  use stable component streams; 17 triangular items pass 574,635 assertions,
+  and the dependent Tuned item passes 344. Other matrix/auxiliary streams remain open.
 
 - DOC-12 has a committed-tree inventory and evidence-retention policy.
   `dev/archive_budget.py` streams Git data without extracting or modifying it.

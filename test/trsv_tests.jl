@@ -11,7 +11,7 @@ export triangular_operands, triangular_algorithms, op_dense, trmv_dots
 include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function triangular_operands(rng, ::Type{T}, uplo, diag, n) where {T}
     A = triangular_matrix(rng, T, uplo, diag, n)
-    return A, randn(rng, T, n)
+    return A, [triangular_normal(rng, T) for _ in 1:n]
 end
 op_dense(to, A, uplo, trans, diag) = op_triangle(to, A, uplo, trans, diag)
 # trmv! with op(A) transposed as Vectorized{W} documents it: for each element,
@@ -47,10 +47,10 @@ triangular_algorithms(::Type{T}) where {T} =
 end
 
 @testitem "trsv!, trmv!: the reference orders" setup = [TestUtils, TriangularCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(170)
+    rng = StableRNG(170)
     # trmv! by columns, as the reference BLAS: each column adds its products to
     # the elements away from the diagonal, after the diagonal term of each
     # element, from the diagonal outward.
@@ -79,10 +79,10 @@ end
 end
 
 @testitem "trsv!, trmv!: the bits of the reference kernels" setup = [TestUtils, TriangularCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(171)
+    rng = StableRNG(171)
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in triangular_algorithms(T),
         uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N')
 
@@ -126,10 +126,10 @@ end
 end
 
 @testitem "trsv!, trmv!: accuracy" setup = [TestUtils, TriangularCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(172)
+    rng = StableRNG(172)
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
         trans in ('N', 'T', 'C'), diag in ('U', 'N'), n in (1, 2, 7, 33, 100)
@@ -171,10 +171,10 @@ end
 end
 
 @testitem "trsv!, trmv!: layouts, quick paths and errors" setup = [TestUtils, TriangularCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(173)
+    rng = StableRNG(173)
     # Every layout of A and x gives the bits of the unit-stride call.
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
         W, U = typeof(IB.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0))).parameters
@@ -226,14 +226,14 @@ end
     end
     @test IB.trmv!('U', 'C', 'N', Complex{Int8}[1-128im;;], ComplexF64[1]) == [1 + 128im]
     # Errors.
-    A, x = randn(3, 3), zeros(3)
+    A, x = test_randn(rng, Float64, 3, 3), zeros(3)
     for f in (IB.trsv!, IB.trmv!)
         @test_throws DimensionMismatch f('L', 'N', 'N', A, zeros(2))
-        @test_throws DimensionMismatch f('L', 'N', 'N', randn(3, 2), x)
+        @test_throws DimensionMismatch f('L', 'N', 'N', test_randn(rng, Float64, 3, 2), x)
         @test_throws ArgumentError f('X', 'N', 'N', A, x)
         @test_throws ArgumentError f('L', 'X', 'N', A, x)
         @test_throws ArgumentError f('L', 'N', 'X', A, x)
-        @test_throws ArgumentError f('L', 'N', 'N', randn(ComplexF64, 3, 3), x)
+        @test_throws ArgumentError f('L', 'N', 'N', test_randn(rng, ComplexF64, 3, 3), x)
         @test_throws ArgumentError f('L', 'N', 'N', Real[1.0;;], zeros(1))
         @test_throws ArgumentError f('L', 'N', 'N', A, Float32.(x), IB.Vectorized{8,4}())
         @test_throws ArgumentError f('L', 'N', 'N', A, x, IB.Unpacked{8,1,6,1}())

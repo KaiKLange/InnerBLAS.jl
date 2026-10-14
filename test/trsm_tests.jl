@@ -12,7 +12,7 @@ export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, trsm_ws!, SMAL
 include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function trsm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
     A = triangular_matrix(rng, T, uplo, diag, side == 'L' ? m : n)
-    return A, randn(rng, T, m, n)
+    return A, [triangular_normal(rng, T) for _ in 1:m, _ in 1:n]
 end
 function trsm_scalars(::Type{T}) where {T}
     R = real(T)
@@ -66,10 +66,10 @@ written_divide(t, a::Real) = t isa Complex ? complex(real(t) / a, imag(t) / a) :
 end
 
 @testitem "trsm!: the reference order" setup = [TestUtils, TrsmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(150)
+    rng = StableRNG(150)
     # The column form: each solved unknown is subtracted from every later
     # element of its column (side 'L') or row (side 'R') with fma_dot_written.
     function column_form(side, uplo, trans, diag, α, A, B)
@@ -117,10 +117,10 @@ end
 end
 
 @testitem "trsm!: the bits of the reference kernel for every algorithm" setup = [TestUtils, TrsmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(153)
+    rng = StableRNG(153)
     # Every order of the triangle up to three blocks of the default tile and of
     # the small tiles, with other dimensions around the groups of columns and
     # the blocks of rows; on the left, every number of columns up to one group
@@ -191,10 +191,10 @@ end
 end
 
 @testitem "trsm!: accuracy" setup = [TestUtils, TrsmCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(151)
+    rng = StableRNG(151)
     worst = WorstRatios()
     # The other algorithms give the bits of the reference kernel (above).
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in trsm_algorithms(T)[[1, end]]
@@ -241,10 +241,10 @@ end
 end
 
 @testitem "trsm!: layouts, quick paths and errors" setup = [TestUtils, TrsmCases] begin
-    using LinearAlgebra, Random
+    using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(152)
+    rng = StableRNG(152)
     # Every layout of A and B gives the bits of the unit-stride call.
     for T in (Float64, ComplexF32), side in ('L', 'R'), uplo in ('U', 'L'),
         trans in ('N', 'C')
@@ -292,16 +292,16 @@ end
     Z = [1.0 NaN; 2.0 0.0]
     @test isinf(IB.trsm!('L', 'L', 'N', 'N', 1.0, Z, [1.0; 1.0;;])[2])
     # Errors.
-    A, B = randn(3, 3), zeros(3, 2)
-    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(2, 2), B)
+    A, B = test_randn(rng, Float64, 3, 3), zeros(3, 2)
+    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, test_randn(rng, Float64, 2, 2), B)
     @test_throws DimensionMismatch IB.trsm!('R', 'U', 'N', 'N', 1.0, A, B)
-    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(3, 2), B)
+    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1.0, test_randn(rng, Float64, 3, 2), B)
     @test_throws ArgumentError IB.trsm!('X', 'U', 'N', 'N', 1.0, A, B)
     @test_throws ArgumentError IB.trsm!('L', 'X', 'N', 'N', 1.0, A, B)
     @test_throws ArgumentError IB.trsm!('L', 'U', 'X', 'N', 1.0, A, B)
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'X', 1.0, A, B)
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0im, A, B)
-    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, randn(ComplexF64, 3, 3), B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, test_randn(rng, ComplexF64, 3, 3), B)
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, [1 0; 0 1], [1 2; 3 4])
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, Real[1.0;;], zeros(1, 1))
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, B, IB.Vectorized{8,2}())
@@ -432,13 +432,13 @@ end
     # also inside a Sided algorithm of a side.
     bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)
-    @test IB.trsm!('R', 'U', 'N', 'N', 1.0, randn(2, 2) + 4I, copy(B), bad) isa Matrix
+    @test IB.trsm!('R', 'U', 'N', 'N', 1.0, test_randn(rng, Float64, 2, 2) + 4I, copy(B), bad) isa Matrix
     @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B),
                                         IB.Sided(bad, IB.Reference()))
     # A Sided algorithm of a side runs its algorithm for that side, with its
     # workspace.
-    U = Matrix(UpperTriangular(randn(rng, 300, 300) ./ 300)) + I
-    Bl, Br = randn(rng, 300, 40), randn(rng, 40, 300)
+    U = Matrix(UpperTriangular(test_randn(rng, Float64, 300, 300) ./ 300)) + I
+    Bl, Br = test_randn(rng, Float64, 300, 40), test_randn(rng, Float64, 40, 300)
     d = IB.default_algorithm(IB.trsm!, U, Bl)
     for nested in (IB.Sided(d, IB.Reference()), IB.Sided(IB.Reference(), d),
                    IB.Sided(IB.Sided(d, d), IB.Sided(d, d)))
@@ -456,10 +456,10 @@ end
 end
 
 @testitem "trsm!: row-block parameters share solve arithmetic" setup = [TestUtils, TrsmCases] begin
-    using Random
+    using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
-    rng = Xoshiro(913)
+    rng = StableRNG(913)
     for T in (Float32, Float64, ComplexF32, ComplexF64), side in ('L', 'R'),
         uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
         (m, n) in ((0, 0), (5, 7), (25, 11))

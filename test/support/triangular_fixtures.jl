@@ -2,6 +2,13 @@
 # setup module imports Random and LinearAlgebra.
 # Off-diagonal entries are scaled by the order to keep typical conditioning
 # moderate. Unused triangles and unit diagonals contain NaNs.
+# Scalar normal samples use explicit real components so an explicit StableRNG
+# also fixes complex inputs independently of Julia's complex sampler.
+triangular_normal(rng, ::Type{T}) where {T<:Real} = randn(rng, T)
+function triangular_normal(rng, ::Type{Complex{R}}) where {R}
+    return complex(randn(rng, R), randn(rng, R)) / sqrt(R(2))
+end
+
 function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
     A = fill(T(NaN), n, n)
     for j in 1:n, i in 1:n
@@ -9,7 +16,7 @@ function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
             diag == 'N' && (A[i, i] = (1 + rand(rng, real(T))) * rand(rng, (-1, 1)) +
                                       (T <: Complex ? im * randn(rng, real(T)) : 0))
         elseif (uplo == 'U') == (i < j)
-            A[i, j] = randn(rng, T) / max(n, 1)
+            A[i, j] = triangular_normal(rng, T) / max(n, 1)
         end
     end
     return A
