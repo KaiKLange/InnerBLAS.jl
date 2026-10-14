@@ -6,6 +6,9 @@ parameters, inputs, and environment. It is not a specification of the current
 branch. The [implementation guide](../implementation_plan.md) describes current
 behavior and proposed work; kernel docstrings define call contracts.
 
+See the [retention and release-size policy](RETENTION.md) before adding bulk evidence
+or preparing a release.
+
 ## Reading a comparison
 
 Use matched cases with the same dimensions, scalars, layout, arithmetic

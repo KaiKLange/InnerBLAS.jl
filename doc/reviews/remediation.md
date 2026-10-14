@@ -66,7 +66,7 @@ performance claim.
 | [DOC-9](2026-10-12_docs.md) | No current file links the evidence for the ger! groups or the trsv!/trmv! defaults | Corrected; theory build passed |
 | [DOC-10](2026-10-12_docs.md) | README says each kernel docstring lists its accepted algorithms; level 1 docstrings do not, and copy!/fill! do not mention streaming | Corrected; theory build passed |
 | [DOC-11](2026-10-12_docs.md) | Stale section references, a wrong CI comment and incomplete docstrings in the benchmark harness | Harness suite coverage, section references, width units and accuracy docstrings corrected |
-| [DOC-12](2026-10-12_docs.md) | Measurement archives dominate tracked package contents; registration packaging needs a size policy | Open |
+| [DOC-12](2026-10-12_docs.md) | Measurement archives dominate tracked package contents; registration packaging needs a size policy | Partial: [retention and release policy](../measurements/RETENTION.md) and a reproducible committed-tree inventory are implemented. At `6141737`, measurement blobs occupy 154.7 MB of 157.0 MB total; a local gzip archive is 24.7 MB. Bulk evidence migration, a verified retrieval manifest and actual distribution-size validation remain open. No evidence is removed. |
 | [DOC-13](2026-10-12_docs.md) | Repository map, test utilities, precompile preference and Tuned usage | Repository map, precompile preference and Tuned example documented |
 | [DOC-14](2026-10-12_docs.md) | Reproducing the NEON threshold records requires python3, which no document lists | Implemented; relevant local checks passed |
 | [GEMM-1](2026-10-12_gemm.md) | Legal register tiles with 32 or more elements in one tuple allocate in gemm!, syrk! and trsm! | Implemented; relevant local checks passed |

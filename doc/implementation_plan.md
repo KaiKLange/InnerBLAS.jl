@@ -1386,6 +1386,15 @@ implementations. Keep mathematical derivations independent of machine-specific
 timing anecdotes. Retain source fingerprints in measurement evidence so results
 remain reproducible without turning current documentation into a change log.
 
+### Measurement retention
+
+The [evidence retention policy](measurements/RETENTION.md) defines the records
+needed to reproduce a comparison and the manifest required when bulk results
+move to a separate archive. `dev/archive_budget.py` measures committed blobs
+and a streamed gzip archive without extracting or changing files. Its numbers
+are not installed-package size. Bulk evidence remains tracked; archive migration
+and actual release-distribution validation are open under DOC-12.
+
 ## References
 
 - E. Anderson, Algorithm 978: Safe scaling in the Level 1 BLAS, ACM Trans. Math.

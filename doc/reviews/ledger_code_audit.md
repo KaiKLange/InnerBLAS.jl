@@ -8,6 +8,11 @@ that an arithmetic limitation has been removed.
 
 ## Code and evidence boundaries
 
+- DOC-12 has a committed-tree inventory and evidence-retention policy.
+  `dev/archive_budget.py` streams Git data without extracting or modifying it.
+  Independent blob and gzip counts agree at the recorded commit. Raw archives
+  remain tracked; no distribution-size reduction or completed migration is claimed.
+
 - TRSM packed updates use exact-width remainder groups with the original
   broadcast-panel stride. Large order alone does not force left packing for
   at most NR RHS columns; explicit thresholds remain independent alternatives.
