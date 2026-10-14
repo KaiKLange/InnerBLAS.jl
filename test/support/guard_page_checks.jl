@@ -265,7 +265,7 @@ function guard_triangle(::Type{T}, uplo, n) where {T}
     A = guard_values(T, n, n) ./ max(n, 1)
     for j in 1:n, i in 1:n
         i == j && (A[i, i] = T(2))
-        (uplo == 'U') == (i > j) && (A[i, j] = T(NaN))
+        i != j && (uplo == 'U') == (i > j) && (A[i, j] = T(NaN))
     end
     return A
 end
@@ -289,6 +289,9 @@ end
             for alg in (default, packed)
                 ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg))
                 expected = IB.trsm!(side, uplo, trans, diag, α, A0, copy(B0), ws, alg)
+                # The stored triangle is finite, so a finite result shows that
+                # the NaN of the other triangle was not read.
+                @test all(isfinite, expected)
                 with_guarded_matrix(A0; edge) do A
                     with_guarded_matrix(B0; edge) do B
                         IB.trsm!(side, uplo, trans, diag, α, A, B, ws, alg)
@@ -320,6 +323,7 @@ end
             A0 = guard_triangle(T, uplo, n)
             x0 = guard_values(T, n)
             expected = f(uplo, trans, diag, A0, copy(x0))
+            @test all(isfinite, expected)
             with_guarded_matrix(A0; edge, padded) do A
                 with_guarded_vector(T, n; step, edge) do x
                     copyto!(x, x0)
