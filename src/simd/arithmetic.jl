@@ -125,6 +125,83 @@ end
     return (fma(αr, xr, fma(-αi, xi, yr)), fma(αr, xi, fma(αi, xr, yi)))
 end
 
+"""
+    finish(α, β, acc, load)
+
+The output finish of the products and updates: `fma_axpy(α, acc, scale(β, y))`
+with `-0.0` in place of `β*y` when `β == 0`, so that `y` is not read
+(implementation plan, section 3.2). `acc` is a vector of real elements, a
+pair of vectors of real and imaginary parts, or one element, and the result
+has its form. `load` is a loader of the piece of `y` that the result
+replaces, which `finish` calls only for a nonzero `β`: a [`LayoutLoad`](@ref),
+a [`MaskedLoad`](@ref), a [`PointerLoad`](@ref) or an [`ElementLoad`](@ref).
+The decision on `β` precedes every load, and the constant of a zero `β` is
+selected per real component, never against a loaded composite value.
+"""
+@inline function finish(α::Real, β::Real, acc::V, load) where {V<:Vec}
+    t = iszero(β) ? V(-zero(eltype(V))) : V(β) * load_vector(load, V)
+    return fma(V(α), acc, t)
+end
+@inline function finish(α::Number, β::Number, (sr, si)::Tuple{V,V}, load) where {V<:Vec}
+    if iszero(β)
+        tr = ti = V(-zero(eltype(V)))
+    else
+        tr, ti = split_scale(β, load_parts(load, V)...)
+    end
+    return split_axpy(α, sr, si, tr, ti)
+end
+@inline function finish(α::Number, β::Number, s::Real, load)
+    t = iszero(β) ? -zero(s) : scale(β, load_element(load))
+    return fma_axpy(α, s, t)
+end
+@inline function finish(α::Number, β::Number, s::Complex, load)
+    R = real(typeof(s))
+    if iszero(β)
+        tr = ti = -zero(R)
+    else
+        tr, ti = reim(scale(β, load_element(load)))
+    end
+    return fma_axpy(α, s, complex(tr, ti))
+end
+
+"""
+    LayoutLoad(layout, y, i)
+    MaskedLoad(p, mask)
+    PointerLoad(p)
+    ElementLoad(y, k)
+
+The loaders of the piece of an output that [`finish`](@ref) replaces, called
+only for a nonzero `β`: the elements `y[i], ...` by their layout (`vget`,
+`sget`), the lanes of `mask` at the pointer `p` by a masked vector load (for
+parts, `p` and `mask` address the real components), the vector or the
+element at `p`, and the element `y[k]`. A loader is an immutable value, so
+that a generated store creates no closure.
+"""
+struct LayoutLoad{L<:Layout,Y}
+    layout::L
+    y::Y
+    i::Int
+end
+@inline load_vector(l::LayoutLoad, ::Type{V}) where {V<:Vec} = vget(l.layout, V, l.y, l.i)
+@inline load_parts(l::LayoutLoad, ::Type{V}) where {V<:Vec} = sget(l.layout, V, l.y, l.i)
+struct MaskedLoad{P<:Ptr,M<:Vec}
+    p::P
+    mask::M
+end
+@inline load_vector(l::MaskedLoad, ::Type{V}) where {V<:Vec} = vload(V, l.p, l.mask)
+@inline load_parts(l::MaskedLoad, ::Type{Vec{W,R}}) where {W,R} =
+    deinterleave(vload(Vec{2W,R}, l.p, l.mask))
+struct PointerLoad{P<:Ptr}
+    p::P
+end
+@inline load_vector(l::PointerLoad, ::Type{V}) where {V<:Vec} = vload(V, l.p)
+@inline load_element(l::PointerLoad) = unsafe_load(l.p)
+struct ElementLoad{Y}
+    y::Y
+    k::Int
+end
+@inline load_element(l::ElementLoad) = l.y[l.k]
+
 # The conjugate of a diagonal element of the vector operand when the form
 # conjugates it, and of the broadcast operand when it conjugates that one.
 @inline vector_conj(::TileProduct{CV}, a) where {CV} = CV ? conj(a) : a

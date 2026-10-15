@@ -424,39 +424,29 @@ end
                     si::Vec) where {W} = store_block!(lay, Val(W), α, β, y, i, sr, si)
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Real, β::Real, y, i::Int,
                              rows::Int, acc::Vec{W,T}) where {W,T}
-    V = Vec{W,T}
     mask = lane_mask(Val(W), rows)
     q = pointer(y, i)
-    t = iszero(β) ? V(-zero(T)) : V(β) * vload(V, q, mask)
-    vstore(fma(V(α), acc, t), q, mask)
+    vstore(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int, rows::Int,
                              acc::Vec{W,T}) where {W,T}
     for l in 1:rows
-        t = iszero(β) ? -zero(T) : β * y[i + l - 1]
-        y[i + l - 1] = fma(α, acc[l], t)
+        y[i + l - 1] = finish(α, β, acc[l], ElementLoad(y, i + l - 1))
     end
     return nothing
 end
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Number, β::Number, y, i::Int,
                              rows::Int, sr::Vec{W,R}, si::Vec{W,R}) where {W,R}
-    V = Vec{W,R}
     mask = lane_mask(Val(2W), 2rows)
     q = Ptr{R}(pointer(y, i))
-    if iszero(β)
-        tr = ti = V(-zero(R))
-    else
-        tr, ti = split_scale(β, deinterleave(vload(Vec{2W,R}, q, mask))...)
-    end
-    vstore(interleave(split_axpy(α, sr, si, tr, ti)...), q, mask)
+    vstore(interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...), q, mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Number, β::Number, y, i::Int,
                              rows::Int, sr::Vec{W,R}, si::Vec{W,R}) where {W,R}
     for l in 1:rows
-        t = iszero(β) ? complex(-zero(R), -zero(R)) : scale(β, y[i + l - 1])
-        y[i + l - 1] = fma_axpy(α, complex(sr[l], si[l]), t)
+        y[i + l - 1] = finish(α, β, complex(sr[l], si[l]), ElementLoad(y, i + l - 1))
     end
     return nothing
 end
@@ -465,32 +455,23 @@ end
 # (`gemm_tile_lanes!`).
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Real, β::Real, y, i::Int,
                              (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
-    V = Vec{W,T}
     mask = lane_range(Val(W), first, last)
     q = pointer(y, i)
-    t = iszero(β) ? V(-zero(T)) : V(β) * vload(V, q, mask)
-    vstore(fma(V(α), acc, t), q, mask)
+    vstore(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Number, β::Number, y, i::Int,
                              (first, last)::Tuple{Int,Int}, sr::Vec{W,R},
                              si::Vec{W,R}) where {W,R}
-    V = Vec{W,R}
     mask = lane_range(Val(2W), 2first - 1, 2last)
     q = Ptr{R}(pointer(y, i))
-    if iszero(β)
-        tr = ti = V(-zero(R))
-    else
-        tr, ti = split_scale(β, deinterleave(vload(Vec{2W,R}, q, mask))...)
-    end
-    vstore(interleave(split_axpy(α, sr, si, tr, ti)...), q, mask)
+    vstore(interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...), q, mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int,
                              (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
     for l in first:last
-        t = iszero(β) ? -zero(T) : β * y[i + l - 1]
-        y[i + l - 1] = fma(α, acc[l], t)
+        y[i + l - 1] = finish(α, β, acc[l], ElementLoad(y, i + l - 1))
     end
     return nothing
 end
@@ -498,8 +479,7 @@ end
                              (first, last)::Tuple{Int,Int}, sr::Vec{W,R},
                              si::Vec{W,R}) where {W,R}
     for l in first:last
-        t = iszero(β) ? complex(-zero(R), -zero(R)) : scale(β, y[i + l - 1])
-        y[i + l - 1] = fma_axpy(α, complex(sr[l], si[l]), t)
+        y[i + l - 1] = finish(α, β, complex(sr[l], si[l]), ElementLoad(y, i + l - 1))
     end
     return nothing
 end
@@ -624,14 +604,12 @@ end
     return nothing
 end
 @inline function element_store!(α::T, β::T, p::Ptr{T}, v::Vec, l::Int) where {T<:Real}
-    t = iszero(β) ? -zero(T) : β * unsafe_load(p)
-    unsafe_store!(p, fma(α, v[l], t))
+    unsafe_store!(p, finish(α, β, v[l], PointerLoad(p)))
     return nothing
 end
 @inline function element_store!(α::F, β::F, p::Ptr{Complex{F}}, (sr, si)::Tuple,
                                 l::Int) where {F}
-    t = iszero(β) ? complex(-zero(F), -zero(F)) : scale(β, unsafe_load(p))
-    unsafe_store!(p, fma_axpy(α, complex(sr[l], si[l]), t))
+    unsafe_store!(p, finish(α, β, complex(sr[l], si[l]), PointerLoad(p)))
     return nothing
 end
 
@@ -679,9 +657,7 @@ end
 # elements at `p`.
 @inline function store_masked!(α::T, β::T, p::Ptr{T}, mask::Vec{P,Bool},
                                acc::Vec{P,T}) where {P,T<:Real}
-    V = Vec{P,T}
-    t = iszero(β) ? V(-zero(T)) : V(β) * vload(V, p, mask)
-    vstore(fma(V(α), acc, t), p, mask)
+    vstore(finish(α, β, acc, MaskedLoad(p, mask)), p, mask)
     return nothing
 end
 @inline store_masked!(α::F, β::F, p::Ptr{Complex{F}}, mask::Vec{N,Bool},

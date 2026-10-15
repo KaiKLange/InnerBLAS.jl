@@ -38,8 +38,7 @@ end
         end
         for c in 1:C
             s = sums[c] + tails[c]
-            t = iszero(β) ? -zero(T) : scale(β, y[j + c - 1])
-            y[j + c - 1] = fma_axpy(α, s, t)
+            y[j + c - 1] = finish(α, β, s, ElementLoad(y, j + c - 1))
         end
     end
     return nothing
@@ -74,8 +73,7 @@ end
         end
         for c in 1:C
             s = sums[c] + tails[c]
-            t = iszero(β) ? -zero(T) : scale(β, y[j + c - 1])
-            y[j + c - 1] = fma_axpy(α, s, t)
+            y[j + c - 1] = finish(α, β, s, ElementLoad(y, j + c - 1))
         end
     end
     return nothing

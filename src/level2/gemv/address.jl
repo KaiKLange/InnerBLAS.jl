@@ -24,23 +24,15 @@ end
 @inline asget_partial(w::Val, A::GemvMatrix, i::Int, j::Int, rows::Int) =
     asget_partial(w, A.data, i, j, rows)
 
-# The store of a block: `fma_axpy(α, acc, scale(β, y))` lane by lane, with
-# `-0.0` in place of `β*y` when `β == 0`, so that `y` is not read.
+# The store of a block: the output finish (`finish`) of the elements
+# `y[i], ...` by their layout, lane by lane.
 @inline function store_block!(lay::Layout, ::Val{w}, α::Real, β::Real, y, i::Int,
                               acc::Vec{w,T}) where {w,T}
-    V = Vec{w,T}
-    t = iszero(β) ? V(-zero(T)) : V(β) * vget(lay, V, y, i)
-    yput!(lay, y, i, fma(V(α), acc, t))
+    yput!(lay, y, i, finish(α, β, acc, LayoutLoad(lay, y, i)))
     return nothing
 end
 @inline function store_block!(lay::Layout, ::Val{w}, α::Number, β::Number, y, i::Int,
                               sr::Vec{w,R}, si::Vec{w,R}) where {w,R}
-    V = Vec{w,R}
-    if iszero(β)
-        tr = ti = V(-zero(R))
-    else
-        tr, ti = split_scale(β, sget(lay, V, y, i)...)
-    end
-    ysput!(lay, y, i, split_axpy(α, sr, si, tr, ti)...)
+    ysput!(lay, y, i, finish(α, β, (sr, si), LayoutLoad(lay, y, i))...)
     return nothing
 end

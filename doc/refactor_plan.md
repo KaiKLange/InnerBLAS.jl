@@ -572,7 +572,11 @@ commit (invariant 5), and C4 runs the A7 count.
   tests with NaN outputs, the guard-page tests, the allocation tests, the
   codegen items of the tile and GEMV stores, the A2 image procedure for the
   complex `β == 0` store starts, and paired timings of the GEMM tile with
-  `kc = 16` and the four scalar kinds.
+  `kc = 16` and the four scalar kinds. Done: `finish` with `LayoutLoad`,
+  `MaskedLoad`, `PointerLoad` and `ElementLoad` in `src/simd/arithmetic.jl`;
+  identical hashes, identical tile listings, no address selection in the
+  image, tile timings within noise, image +0.54%
+  ([record](measurements/gemm_finish_skylake-avx512_20261016/README.md)).
 - **C5. Micro-panel descriptors and one buffer list.** Singleton descriptors
   of the A and B micro-panel layouts give the bytes of a micro-panel of `kb`
   steps, the component count and offset (`MR` for split A), the element counts

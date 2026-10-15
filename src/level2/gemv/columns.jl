@@ -63,10 +63,7 @@ end
 @inline function gemv_store_step!(lay::Layout, ::Val{w}, α::Number, acc::VecLike{T},
                                   β::Number, y, i::Int) where {w,T}
     if w == 1
-        @inbounds begin
-            t = iszero(β) ? -zero(T) : scale(β, y[i])
-            y[i] = fma_axpy(α, acc[i], t)
-        end
+        @inbounds y[i] = finish(α, β, acc[i], ElementLoad(y, i))
     elseif T <: Real
         store_block!(lay, Val(w), α, β, y, i, vget(lay, Vec{w,T}, acc, i))
     else

@@ -76,10 +76,9 @@ end
     for r in 1:R
         store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, accs[r])
     end
-    previous = iszero(β) ? V(-zero(T)) : V(β) * rget_partial(UnitStride(), Val(W), y, k,
-                                                              tail)
     mask = Vec{W,Int}(ntuple(identity, Val(W))) <= tail
-    vstore(fma(V(α), last, previous), pointer(y, k), mask)
+    q = pointer(y, k)
+    vstore(finish(α, β, last, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function gemv_n_partial!(::Val{W}, ::Val{R}, α::Number, A,
@@ -101,14 +100,9 @@ end
     for r in 1:R
         store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, res[r], ims[r])
     end
-    if iszero(β)
-        tr = ti = V(-zero(Rt))
-    else
-        yr, yi = deinterleave(rget_partial(UnitStride(), Val(W), y, k, tail))
-        tr, ti = split_scale(β, yr, yi)
-    end
     mask = Vec{2W,Int}(ntuple(identity, Val(2W))) <= 2tail
-    vstore(interleave(split_axpy(α, lr, li, tr, ti)...), Ptr{Rt}(pointer(y, k)), mask)
+    q = Ptr{Rt}(pointer(y, k))
+    vstore(interleave(finish(α, β, (lr, li), MaskedLoad(q, mask))...), q, mask)
     return nothing
 end
 @inline gemv_n_vectors!(::Val{W}, ::Val{0}, ::Layout, α, A, x, β, y, i::Int, m::Int,
