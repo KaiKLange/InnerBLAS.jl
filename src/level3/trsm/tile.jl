@@ -290,11 +290,6 @@ end
     end
 end
 
-# The vectors of parts (tr, ti) divided by the complex `a` as `divide` divides
-# each element: the branch of Smith's algorithm, the ratio and the
-# denominator are those of the scalar `a`, the rest is done by lanes.
-@inline left_divide(tr::V, ti::V, a::Complex) where {V<:Vec} =
-    first(divide_parts(V, (tr,), (ti,), a))
 # One-column tiles solve by lanes: a row would hold just one element. Wide
 # custom tiles use this loop to keep generated code from growing quadratically
 # with the lane count. The arithmetic order is the same as the row solve.
@@ -707,11 +702,6 @@ end
     return fwd ? (max(1, g - i + 1), last) : (1, min(last, g - i - 1))
 end
 
-# The conjugate of a diagonal element of the vector operand when the form
-# conjugates it, and of the broadcast operand when it conjugates that one.
-@inline vector_conj(::TileProduct{CV}, a) where {CV} = CV ? conj(a) : a
-@inline broadcast_conj(::TileProduct{CV,CU}, a) where {CV,CU} = CU ? conj(a) : a
-
 # t divided by the diagonal element, or t itself for a unit diagonal.
 @inline trsm_divide(unit::Bool, t, a) = unit ? t : divide(t, a)
 
@@ -771,23 +761,6 @@ end
                               (tuple_map(first, parts), tuple_map(last, parts))
                           end), Val(NR))
     return (tuple_map(first, cols), tuple_map(last, cols))
-end
-
-# The R vectors of parts (tr, ti) divided by the complex `a` as `divide`
-# divides each element: the branch of Smith's algorithm and the ratio and
-# denominator are those of the scalar `a`, and the rest is done by lanes.
-@inline function divide_parts(::Type{V}, trs::Tuple, tis::Tuple, a::Complex) where {V<:Vec}
-    ar, ai = reim(a)
-    s = abs(ar) >= abs(ai)
-    c, d = s ? (ar, ai) : (ai, ar)
-    r = d / c
-    e = V(fma(d, r, c))
-    rv = V(r)
-    return tuple_map(trs, tis) do tr, ti
-        p, q = s ? (tr, ti) : (ti, tr)
-        v = fma(-p, rv, q) / e
-        return (fma(q, rv, p) / e, s ? v : -v)
-    end
 end
 
 # Store a vector of the tile, or its first `rows < W` elements by a mask.

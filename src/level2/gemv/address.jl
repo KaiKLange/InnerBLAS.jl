@@ -139,17 +139,3 @@ end
     ysput!(lay, y, i, split_axpy(α, sr, si, tr, ti)...)
     return nothing
 end
-
-# `scale(β, y)` and `fma_axpy(α, x, y)` on vectors of real and imaginary
-# parts, lane by lane, in the orders of the scalar functions.
-@inline split_scale(β::Real, yr::V, yi::V) where {V<:Vec} = (V(β) * yr, V(β) * yi)
-@inline function split_scale(β::Complex, yr::V, yi::V) where {V<:Vec}
-    βr, βi = V(real(β)), V(imag(β))
-    return (fma(-βi, yi, βr * yr), fma(βi, yr, βr * yi))
-end
-@inline split_axpy(α::Real, xr::V, xi::V, yr::V, yi::V) where {V<:Vec} =
-    (fma(V(α), xr, yr), fma(V(α), xi, yi))
-@inline function split_axpy(α::Complex, xr::V, xi::V, yr::V, yi::V) where {V<:Vec}
-    αr, αi = V(real(α)), V(imag(α))
-    return (fma(αr, xr, fma(-αi, xi, yr)), fma(αr, xi, fma(αi, xr, yi)))
-end

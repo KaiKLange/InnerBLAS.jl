@@ -878,7 +878,8 @@ and profiles, and `tuned.jl` the measured profile and `Tuned()`. `checks.jl`,
 convert flags, classify strides, slice operands without copying indices, and
 check workspaces; `arithmetic.jl` holds the fixed-evaluation scalar operations
 and `depth.jl` the rounding depths and underflow weights. `simd.jl` and
-`src/simd/` hold the vector primitives. `src/reference/` holds the reference
+`src/simd/` hold the vector primitives, the lane shuffles and the vector forms
+of the scalar orders. `src/reference/` holds the reference
 kernel of every operation, and `src/level1/`, `src/level2/` and `src/level3/`
 the entry points (`<kernel>.jl`) and optimized kernels (`*_vectorized.jl` and
 the `gemv/`, `gemm/`, `syrk/` and `trsm/` drivers). `precompile.jl` holds the

@@ -506,7 +506,7 @@ Each step moves definitions without a change of name, signature, body,
 - **B2. Vector arithmetic** to `src/simd/arithmetic.jl`, as listed in
   section 3. Update the `divide` docstring, which names the file of
   `divide_parts`, and the source map in section 3.2 of the implementation
-  plan.
+  plan. Done: identical listings and hashes.
 - **B3. Matrix addresses and panel loaders** to `src/simd/matrices.jl`. In a
   separate documentation commit, state in the `ColumnPanel` docstring that
   TRSM uses negative column strides. Update the header of

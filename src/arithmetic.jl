@@ -119,7 +119,7 @@ division takes another algorithm, which can change between Julia versions.
 Without underflow or overflow, each component of the result differs from that
 of the exact quotient `x` by at most `γ(4)|x|`: the three roundings after `r`
 give `γ(3)` relative to the component, and the rounding of `r` moves it by at
-most `u|x|`. `divide_parts` (src/level3/trsm/tile.jl) is the vector form
+most `u|x|`. `divide_parts` (src/simd/arithmetic.jl) is the vector form
 that the `trsm!` tiles use; the two must change together to keep the bits of
 `Reference`.
 """

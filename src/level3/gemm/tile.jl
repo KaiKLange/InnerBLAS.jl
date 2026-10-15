@@ -153,21 +153,6 @@ end
                         "R = $R, NR = $NR, KU = $KU"))
 
 """
-    TileProduct{CV,CU,SWAP}()
-
-The form of the products of a complex register tile. `CV` conjugates the
-vector operand, the panel `a` whose columns the tile loads as vectors, and
-`CU` the broadcast operand, the panel `b` whose elements it broadcasts. With
-`SWAP` the broadcast operand is the first factor of the reference kernel's
-products and the vector operand the second, as when a driver computes
-`transpose(C) = B*A`: the imaginary part of a product adds its two real
-products in the order of the factors (`fma_dot`), so the order changes the
-bits. Each form is a separate compiled tile. A real tile ignores the form: a
-real product is the same in either order, and conjugation does not change it.
-"""
-struct TileProduct{CV,CU,SWAP} end
-
-"""
     ScalarParts(R, a)
 
 `α` or `β` of a complex tile: the parts of `a` in the real type `R` and
@@ -494,26 +479,6 @@ end
                 ims, as)
     return (tuple_map(first, parts), tuple_map(last, parts))
 end
-
-# `s + x*y` for the vector operand `v` and the broadcast operand `u`, with
-# `x = v` and `y = u`, or the converse with `SWAP`, each conjugated as the form
-# states: the operations of `fma_dot(s, x, y)`. A conjugation negates the
-# imaginary part of its operand, and so the products that contain it; the
-# negation is exact, so the products are those of the reference kernel,
-# which conjugates before the product.
-@inline function tile_fma(::TileProduct{CV,CU,SWAP}, sr::V, si::V, vr::V, vi::V, ur::V,
-                          ui::V) where {CV,CU,SWAP,V<:Vec}
-    sr = signed_fma(Val(CV == CU), vi, ui, fma(vr, ur, sr))
-    if SWAP
-        si = signed_fma(Val(CU), vr, ui, signed_fma(Val(CV), vi, ur, si))
-    else
-        si = signed_fma(Val(CV), vi, ur, signed_fma(Val(CU), vr, ui, si))
-    end
-    return (sr, si)
-end
-# `fma(-x, y, s)` with `Val(true)` and `fma(x, y, s)` otherwise.
-@inline signed_fma(::Val{N}, x::V, y::V, s::V) where {N,V<:Vec} =
-    N ? fma(-x, y, s) : fma(x, y, s)
 
 # `W` elements of column `p` of `A` from row `i` on: one vector load from a
 # column, one load per element from a row panel, at the stride of its rows.
