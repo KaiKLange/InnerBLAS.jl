@@ -555,3 +555,40 @@ end
         @test bits_equal(IB.trsm!('R', uplo, flag, diag, alpha, A, B, alg), expected)
     end
 end
+
+@testitem "trsm!: Packed workspace" setup = [TestUtils, TrsmCases] begin
+    const IB = InnerBLAS
+    alg = IB.Packed{8,2,6,1}(20, 10, 14)
+    # The blocks of gemm! for an m × n product with the order of A as inner
+    # dimension: min(mc, m) rows rounded up to 16 by kb = min(kc, k) steps and
+    # kb steps by min(nc, n) columns rounded up to 6, with 63 bytes of slack
+    # each; then the copy of the diagonal blocks, kb columns with a leading
+    # dimension of 8*cld(rows, 8) + 8 elements for rows = kb on the left and
+    # rows = min(mc, m) on the right, with 63 bytes of slack.
+    @test IB.trsm_workspace_size(Float64, 'L', 50, 40, alg) ==
+          (32 * 10 + 10 * 18) * 8 + 126 + (16 + 8) * 10 * 8 + 63
+    @test IB.trsm_workspace_size(Float64, 'R', 50, 40, alg) ==
+          (32 * 10 + 10 * 18) * 8 + 126 + (24 + 8) * 10 * 8 + 63
+    @test IB.trsm_workspace_size(Float32, 'R', 50, 40, alg) ==
+          (32 * 10 + 10 * 18) * 4 + 126 + (24 + 8) * 10 * 4 + 63
+    @test IB.trsm_workspace_size(Float64, 'L', 5, 4, alg) ==
+          (16 * 5 + 5 * 6) * 8 + 126 + (8 + 8) * 5 * 8 + 63
+    @test IB.trsm_workspace_size(Float64, 'R', 5, 4, alg) ==
+          (16 * 4 + 4 * 6) * 8 + 126 + (8 + 8) * 4 * 8 + 63
+    @test IB.trsm_workspace_size(Float32, 'L', 0, 0, alg) == 126 + 63
+    @test IB.trsm_workspace_size(Float64, 'L', 50, 40, alg) ==
+          IB.gemm_workspace_size(Float64, 50, 40, 50, alg) + 240 * 8 + 63
+    @test IB.trsm_workspace_size(Float64, 'R', 50, 40, alg) ==
+          IB.gemm_workspace_size(Float64, 50, 40, 40, alg) + 320 * 8 + 63
+    # Other algorithms need none, and Sided takes the algorithm of the side.
+    @test IB.trsm_workspace_size(Float64, 'L', 50, 40, IB.Reference()) == 0
+    @test IB.trsm_workspace_size(Float64, 'R', 50, 40, IB.Unpacked{8,2,6,1}()) == 0
+    sided = IB.Sided(alg, IB.Reference())
+    @test IB.trsm_workspace_size(Float64, 'L', 50, 40, sided) ==
+          IB.trsm_workspace_size(Float64, 'L', 50, 40, alg)
+    @test IB.trsm_workspace_size(Float64, 'R', 50, 40, sided) == 0
+    for (side, m, n) in (('L', -1, 1), ('R', 1, -1), ('L', 1, -1))
+        @test_throws ArgumentError IB.trsm_workspace_size(Float64, side, m, n, alg)
+    end
+    @test_throws ArgumentError IB.trsm_workspace_size(Float64, 'X', 1, 1, alg)
+end

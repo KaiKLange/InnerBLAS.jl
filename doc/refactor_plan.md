@@ -474,6 +474,7 @@ These steps change tests and tools only.
   workspace` does for `gemm_workspace_size`. The `typemax` overflow tests of
   the three size functions exist (`matrix diagnostics name the public caller
   and algorithm`, `TRSM workspace diagnostics preserve caller dimensions`).
+  Done: `trsm!: Packed workspace`.
 - **A6. Close the codegen gaps.** Extend `Codegen: default kernels vectorize`
   to Float32 and ComplexF32. Add codegen items for the TRSM tiles, TRSV and
   TRMV, the rank-k crossing tile, the GEMM edge and lane tiles, row panels
