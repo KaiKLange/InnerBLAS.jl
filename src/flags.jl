@@ -192,3 +192,25 @@ end
 # Whether op(A) is lower triangular, for A upper triangular or not.
 @inline op_lower(upper::Bool, ::NoTrans) = !upper
 @inline op_lower(upper::Bool, ::Union{Trans,ConjTrans}) = upper
+
+"""
+    TrsmFlags(left, forward, unit)
+
+The side, the direction and the diagonal of a call of `trsm!`: `left` for
+`op(A)` on the left (`is_left`); `forward` for a substitution from the first
+row (side 'L') or column (side 'R'), which is that of a lower triangular
+`op(A)` on the left and an upper triangular one on the right; and `unit` for
+a unit diagonal. Run-time flags share compiled drivers across triangles and
+diagonal kinds. The side can also be `Val(true)` or `Val(false)`, as passed
+by a [`Sided`](@ref) algorithm, so each side's algorithm compiles only its
+own driver.
+"""
+struct TrsmFlags{S<:Union{Bool,Val{true},Val{false}}}
+    left::S
+    forward::Bool
+    unit::Bool
+end
+
+# Whether the flags are those of side 'L', a constant for a side of type `Val`.
+@inline is_left(flags::TrsmFlags{Bool}) = flags.left
+@inline is_left(::TrsmFlags{Val{L}}) where {L} = L

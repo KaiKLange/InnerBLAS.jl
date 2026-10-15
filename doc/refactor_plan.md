@@ -521,6 +521,7 @@ Each step moves definitions without a change of name, signature, body,
   the GEMM, rank-k and TRSM drivers share. Done: identical listings and
   hashes.
 - **B6. Structure flags.** `TrsmFlags` and `is_left` to `src/flags.jl`.
+  Done: identical listings and hashes.
 
 Acceptance for each step: the normalized A2 listings for the four BLAS
 types are identical, including the internal functions that hold the moved
