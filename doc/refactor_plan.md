@@ -554,11 +554,16 @@ commit (invariant 5), and C4 runs the A7 count.
   `StridedPanel(b, NR, 1)`, whose column stride is a run-time value. Reading
   TRSM's packed `B` through `RowPanel` is a separate change that needs paired
   timings. Evidence: identical listings of `trsm!`, `trsv!`, `trmv!`, `gemv!`
-  and `ger!`, and `Test.detect_ambiguities(InnerBLAS)` empty.
+  and `ger!`, and `Test.detect_ambiguities(InnerBLAS)` empty. Done:
+  `StridedPanel` is a constant alias of `ColumnAddress`; the listings differ
+  only in the signature comment that names the type, and the hashes are
+  identical.
 - **C3. Real scalar forms in level 1** (optional). Replace the real methods
   of `axpby_step!`, the real branch of `rot_step!` and the real `scale_step!`
   by `raw_axpy` and `raw_scale`, which perform the same operations. Compare
-  the native code of the real-scalar loops.
+  the native code of the real-scalar loops. Done: the loops of `axpby!` and
+  `rot!` have the same instructions with two register names exchanged, and
+  the hashes are identical.
 - **C4. One output finish.** Add immutable loader types for layout, masked
   and pointer loads, and finish functions that call the loader only for a
   nonzero `β`, with a scalar form that selects each real component. Use them
