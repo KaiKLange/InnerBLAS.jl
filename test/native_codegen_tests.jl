@@ -79,7 +79,7 @@ end
         return ok
     end
     mktempdir() do dir
-        for T in (Float64, ComplexF64)
+        for T in (Float32, Float64, ComplexF32, ComplexF64)
             flag = T <: Complex ? IB.ConjTrans : IB.Trans
             W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1),
                                                zeros(T, 1))).parameters
@@ -234,6 +234,58 @@ end
                     @test main_loop_ok(loops, :vector_fma, "axpby", dir)
                 end
             end
+        end
+    end
+end
+
+@testitem "Codegen: tiles, packers and triangular kernels" tags = [:codegen] begin
+    include(joinpath(@__DIR__, "..", "dev", "asm.jl"))
+    const IB = InnerBLAS
+    # The main loop of each case of `tile_cases`: vector FMAs (vector stores
+    # for a packer), no scalar arithmetic, and at most the stack accesses
+    # that the listings of the host's architecture show. The x86-64
+    # allowances are the `stack` column of
+    # doc/measurements/codegen_gaps_skylake-avx512_20261015/skylake-avx512.txt
+    # (AVX-512 code): the transposed left tile of trsm! and the one-vector
+    # transposed tile of trsv! keep register transposes on the stack, the
+    # ComplexF32 packers of split parts and of B by rows spill their
+    # shuffles, and the ComplexF32 tile with A by rows keeps 2. Other
+    # architectures have no recorded listing yet: their items check the
+    # instructions and print the counts for a record.
+    allowances = Dict((:x86_64, Float32, "trsm_tile_transposed") => 3,
+                      (:x86_64, Float32, "trsv_tile_T") => 13,
+                      (:x86_64, Float32, "trsv_tile_C") => 13,
+                      (:x86_64, Float64, "trsm_tile_transposed") => 3,
+                      (:x86_64, Float64, "trsv_tile_T") => 4,
+                      (:x86_64, Float64, "trsv_tile_C") => 4,
+                      (:x86_64, ComplexF32, "gemm_tile_rows") => 2,
+                      (:x86_64, ComplexF32, "trsv_tile_T") => 125,
+                      (:x86_64, ComplexF32, "trsv_tile_C") => 125,
+                      (:x86_64, ComplexF32, "pack_b_vectors_N") => 36,
+                      (:x86_64, ComplexF32, "pack_a_split_vectors_T") => 46,
+                      (:x86_64, ComplexF32, "pack_a_split_vectors_C") => 16,
+                      (:x86_64, ComplexF64, "trsv_tile_T") => 5,
+                      (:x86_64, ComplexF64, "trsv_tile_C") => 5)
+    recorded = Sys.ARCH === :x86_64
+    mktempdir() do dir
+        for T in (Float32, Float64, ComplexF32, ComplexF64),
+            (name, f, args, key) in tile_cases(T)
+
+            loops = inspect_code(f, args; name, outdir=dir)
+            @test !isempty(loops)
+            isempty(loops) && continue
+            main = argmax(l -> getproperty(l, key), loops)
+            stack = get(allowances, (Sys.ARCH, T, name), 0)
+            ok = getproperty(main, key) > 0 && main.scalar_fp == 0 &&
+                 (!recorded || main.stack <= stack)
+            if !ok || !recorded
+                println("$name $T on $(Sys.CPU_NAME): $main")
+            end
+            if !ok
+                listing = split(read(joinpath(dir, "$name.s"), String), '\n')
+                println(join(listing[main.lines], '\n'))
+            end
+            @test ok
         end
     end
 end

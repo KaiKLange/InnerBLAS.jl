@@ -244,6 +244,89 @@ function internal_code(name::AbstractString, ::Type{T}) where {T}
     error("unknown internal listing $name")
 end
 
+"""
+    tile_cases(T) -> Vector{Tuple{String,Function,Tuple,Symbol}}
+
+The tiles, packers and triangular kernels of the codegen checks for element
+type `T`, each with the function that holds its loops, its argument types and
+the kind of instruction that its main loop is selected by: `:vector_fma` for
+arithmetic and `:vector_store` for the packers. The tiles are those of the
+default algorithms: the edge and lane tiles of `gemm!` with `B` by rows and
+by columns and, for a complex type, with `A` packed in split parts; `A` read
+by rows in blocks of the default's `KB` steps; `C` stored by rows; the left
+and right tiles of `trsm!`, with `transpose(A)` on the left as a
+`TransposedPanel`; the one-vector transposed tile of `trsv!`; the column
+forms of `trsv!` and `trmv!` and the transposed `trmv!`; and the vector
+loops of the packers for each flag.
+"""
+function tile_cases(::Type{T}) where {T}
+    IB = InnerBLAS
+    A = zeros(T, 1, 1)
+    x = zeros(T, 1)
+    S = T <: Real ? T : IB.ScalarParts{real(T)}
+    gemm = typeof(IB.default_algorithm(IB.gemm!, A, A, A))
+    W, R, NR, KU, KB = gemm.parameters[1].parameters
+    MR = R * W
+    tile = IB.RegisterTile{W,R,NR,KU}
+    plain = IB.TileProduct{false,false,false}
+    P = IB.ColumnPanel{T}
+    B = IB.RowPanel{T,1}
+    lanes = NTuple{NR,Tuple{Int,Int}}
+    cases = Tuple{String,Function,Tuple,Symbol}[]
+    add(name, f, args, key=:vector_fma) = push!(cases, (name, f, args, key))
+    add("gemm_tile_edge", IB.gemm_tile_edge!, (tile, plain, Int, S, P, B, S, P, Int))
+    add("gemm_tile_edge_columns", IB.gemm_tile_edge!, (tile, plain, Int, S, P, P, S, P, Int))
+    add("gemm_tile_lanes", IB.gemm_tile_lanes!, (tile, plain, Int, S, P, B, S, P, lanes, Nothing))
+    add("gemm_tile_lanes_columns", IB.gemm_tile_lanes!,
+        (tile, plain, Int, S, P, P, S, P, lanes, Nothing))
+    add("gemm_tile_lanes_rows", IB.gemm_tile_lanes!, (tile, plain, Int, S, P, B, S, P, lanes, Int))
+    if T <: Complex
+        split = IB.SplitPanel{real(T)}
+        add("gemm_tile_edge_split", IB.gemm_tile_edge!, (tile, plain, Int, S, split, B, S, P, Int))
+    end
+    add("gemm_tile_rows", IB.gemm_tile!, (tile, plain, Int, S, IB.RowPanel{T,KB}, P, S, P))
+    add("gemm_tile_transposed", IB.gemm_tile!, (tile, plain, Int, S, P, P, S, B))
+    trsm = typeof(IB.default_algorithm(IB.trsm!, A, A))
+    Wl, Rl, NRl, KUl = trsm.parameters[1].parameters[1].parameters[1:4]
+    Wr, Rr, NRr, KUr = trsm.parameters[2].parameters[1].parameters[1:4]
+    left = IB.RegisterTile{Wl,Rl,NRl,KUl}
+    add("trsm_tile_left", IB.trsm_tile_left!,
+        (left, plain, Bool, Bool, Int, S, P, IB.StridedPanel{T}, P, P, Int))
+    transposed = typeof(IB.tile_product(T, IB.Trans(), IB.NoTrans(), Val(false)))
+    add("trsm_tile_transposed", IB.trsm_tile_left!,
+        (left, transposed, Bool, Bool, Int, S, IB.TransposedPanel{T}, IB.StridedPanel{T},
+         IB.TransposedPanel{T}, P, Int))
+    add("trsm_tile_right", IB.trsm_tile_right!,
+        (IB.RegisterTile{Wr,Rr,NRr,KUr}, plain, Bool, Int, S, P, IB.StridedPanel{T},
+         IB.StridedPanel{T}, P, Int))
+    Wv = IB.default_width(T)
+    for (flag, fn) in ((IB.Trans, "T"), (IB.ConjTrans, "C"))
+        form = typeof(IB.tile_product(T, flag(), IB.NoTrans(), Val(false)))
+        add("trsv_tile_" * fn, IB.trsm_tile_left!,
+            (IB.RegisterTile{Wv,IB.TRANSPOSED_VECTORS,1,1}, form, Bool, Bool, Int, S,
+             IB.TransposedPanel{T}, IB.StridedPanel{T}, IB.TransposedPanel{T}, P, Int))
+    end
+    alg = typeof(IB.default_algorithm(IB.trsv!, A, x))
+    add("trsv_N", IB.trsv_kernel!,
+        (alg, IB.UnitStride, IB.TrsmFlags{Val{true}}, IB.NoTrans, Matrix{T}, Vector{T}, Int))
+    for (flag, fn) in ((IB.NoTrans, "N"), (IB.Trans, "T"), (IB.ConjTrans, "C"))
+        add("trmv_" * fn, IB.trmv_kernel!,
+            (alg, IB.UnitStride, Bool, Bool, flag, Matrix{T}, Vector{T}, Int))
+    end
+    for (flag, fn) in ((IB.NoTrans, "N"), (IB.Trans, "T"), (IB.ConjTrans, "C"))
+        if T <: Real
+            add("pack_a_vectors_" * fn, IB.pack_a_vectors!,
+                (Val{MR}, flag, Matrix{T}, Ptr{T}, Int, Int, Int, Int), :vector_store)
+        else
+            add("pack_a_split_vectors_" * fn, IB.pack_a_split_vectors!,
+                (Val{MR}, flag, Matrix{T}, Ptr{real(T)}, Int, Int, Int, Int), :vector_store)
+        end
+        add("pack_b_vectors_" * fn, IB.pack_b_vectors!,
+            (Val{NR}, flag, Matrix{T}, Ptr{T}, Int, Int, Int, Int), :vector_store)
+    end
+    return cases
+end
+
 # Internal kernels that the command line also inspects: `gemm_tile`, the
 # register tile of the matrix product (`kernel_code`), and the listings of
 # `internal_code`.

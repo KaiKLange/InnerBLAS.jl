@@ -480,7 +480,11 @@ These steps change tests and tools only.
   TRMV, the rank-k crossing tile, the GEMM edge and lane tiles, row panels
   with `KB > 1` and the packers, with stack allowances from `dev/asm.jl`
   listings of each new item on an x86 host and the M1, recorded under
-  `doc/measurements/` and named beside each allowance.
+  `doc/measurements/` and named beside each allowance. Done on x86:
+  `Codegen: tiles, packers and triangular kernels` over `tile_cases` of
+  `dev/asm.jl`, with the allowances of the
+  [record](measurements/codegen_gaps_skylake-avx512_20261015/README.md); the
+  M1 listing is pending, and the item prints the counts there.
 - **A7. Count specializations.** Add a fresh-process test that uses
   `bench/budget_specializations.jl` to count, after a fixed workload, the
   specializations of the drivers that SYRK-5 concerns (`gemm_unpacked_blocks!`,

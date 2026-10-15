@@ -157,6 +157,14 @@ end
         @test hasmethod(f, Tuple{argtypes...})
         @test all(isconcretetype, argtypes)
     end
+    # The tiles, packers and triangular kernels of the codegen checks.
+    for T in (Float32, ComplexF64), (name, f, argtypes, key) in tile_cases(T)
+        @test hasmethod(f, Tuple{argtypes...})
+        @test all(isconcretetype, argtypes)
+        @test key in (:vector_fma, :vector_store)
+        @test startswith(name, r"pack_") == (key === :vector_store)
+    end
+    @test length(tile_cases(ComplexF64)) == length(tile_cases(Float64)) + 1
     # copy! and fill! of every length below the streaming threshold run the
     # Vectorized loop, which kernel_code returns.
     @test kernel_code("copy!", Float64)[2][1] <: InnerBLAS.Vectorized
