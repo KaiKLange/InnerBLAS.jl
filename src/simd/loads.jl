@@ -150,8 +150,6 @@ end
     return concat2(concat_tree(ntuple(k -> vs[k], Val(h))),
                    concat_tree(ntuple(k -> vs[h + k], Val(length(vs) - h))))
 end
-@generated concat2(a::Vec{M,R}, b::Vec{M,R}) where {M,R} =
-    :($(Expr(:meta, :inline)); shufflevector(a, b, Val($(Tuple(0:(2M - 1))))))
 
 """
     rget_partial(layout, Val(w), x, i, m) -> Vec

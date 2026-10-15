@@ -2,18 +2,6 @@
 # of one vector, and the trees over accumulators.
 
 """
-    split_halves(v::Vec{W,T}) -> (lo, hi)
-
-The lanes `1:W÷2` and `W÷2+1:W` of `v` as two vectors, by shuffles.
-"""
-@generated function split_halves(v::Vec{W,T}) where {W,T}
-    h = W ÷ 2
-    return :($(Expr(:meta, :inline));
-             (shufflevector(v, Val($(Tuple(0:(h - 1))))),
-              shufflevector(v, Val($(Tuple(h:(W - 1)))))))
-end
-
-"""
     hsum(v::Vec{W,T}) -> T
 
 The sum of the lanes of `v` by a fixed balanced tree of depth `log₂ W`: the

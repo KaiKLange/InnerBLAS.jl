@@ -7,6 +7,7 @@
 # only: a reduction with a reassociation flag, such as SIMD.jl's `sum`, has no
 # fixed order, and none is used.
 
+include("simd/shuffles.jl")
 include("simd/addresses.jl")
 include("simd/realigned.jl")
 include("simd/loads.jl")

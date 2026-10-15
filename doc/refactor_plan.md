@@ -502,7 +502,7 @@ Each step moves definitions without a change of name, signature, body,
 
 - **B1. Shuffles** to `src/simd/shuffles.jl`, including `transpose_square`
   from `level3/gemm/packed.jl`. `simd_tests.jl` checks the inline hint of
-  five of them by name.
+  five of them by name. Done: identical listings and hashes.
 - **B2. Vector arithmetic** to `src/simd/arithmetic.jl`, as listed in
   section 3. Update the `divide` docstring, which names the file of
   `divide_parts`, and the source map in section 3.2 of the implementation
