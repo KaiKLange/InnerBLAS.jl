@@ -1424,7 +1424,9 @@ targets; these measurements do not establish cross-target timing equivalence.
 
 ## 4. Proposed extensions and priorities
 
-These proposals are outside the current public API.
+These proposals are outside the current public API. The
+[refactoring plan](refactor_plan.md) orders the reorganization of access,
+arithmetic and structure code that new element types and items 6 and 7 need.
 
 1. **Strengthen profile evidence.** Extend reproducible NEON tile and TRSM sweeps to more layouts and scalars,
    including stride, alignment, scalar, and transpose variants. Repeat on another
