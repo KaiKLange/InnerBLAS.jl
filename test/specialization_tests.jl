@@ -1,0 +1,109 @@
+# The specializations of the product drivers and tiles, counted in a fresh
+# process after a fixed workload: the scalars reach the drivers in one
+# canonical form per element type, so that one compiled driver and one
+# compiled tile serve the four pairs of real and complex α and β. A lost
+# `driver_scalar` or `ScalarParts` canonicalization multiplies the
+# specializations and fails this item.
+
+@testitem "specializations: product drivers and tiles take canonical scalars" begin
+    # The child runs every flag of gemm!, syrk!, herk! and trsm! with both
+    # scalar kinds, with and without packing, for the four BLAS element
+    # types, then lists the specializations of the drivers and tiles with
+    # the types of their scalar arguments.
+    script = """
+    using InnerBLAS
+    const IB = InnerBLAS
+    include(joinpath($(repr(@__DIR__)), "..", "bench", "budget_specializations.jl"))
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        A = ones(T, 9, 9); C = ones(T, 9, 9); P = ones(T, 64, 64); Q = ones(T, 64, 64)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, 64, 64, 64))
+        wsr = zeros(UInt8, IB.syrk_workspace_size(T, 64, 64))
+        sided = IB.default_algorithm(IB.trsm!, P, Q)
+        packs = IB.Sided(sided.left.packed, sided.right.packed)
+        wst = zeros(UInt8, max(IB.trsm_workspace_size(T, 'L', 64, 64, packs),
+                               IB.trsm_workspace_size(T, 'R', 64, 64, packs)))
+        scalars = T <: Complex ? (one(real(T)), T(1, 1)) : (one(T),)
+        for α in scalars, β in scalars
+            for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+                IB.gemm!(ta, tb, α, A, A, β, C)
+                IB.gemm!(ta, tb, α, P, P, β, Q, ws)
+            end
+            for uplo in ('U', 'L'), trans in ('N', 'T')
+                IB.syrk!(uplo, trans, α, A, β, C)
+                IB.syrk!(uplo, trans, α, P, β, Q, wsr)
+            end
+            if α isa Real && β isa Real
+                for uplo in ('U', 'L'), trans in ('N', 'C')
+                    IB.herk!(uplo, trans, α, A, β, C)
+                    IB.herk!(uplo, trans, α, P, β, Q, wsr)
+                end
+            end
+            for side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+                diag in ('U', 'N')
+
+                IB.trsm!(side, uplo, trans, diag, α, A, C)
+                IB.trsm!(side, uplo, trans, diag, α, P, Q, wst, packs)
+            end
+        end
+    end
+    names = (:gemm_unpacked_blocks!, :gemm_kernel!, :rank_k_blocks!, :rank_k_packed!,
+             :gemm_tile!, :gemm_tile_edge!, :gemm_tile_lanes!, :gemm_tile_store!)
+    for mi in budget_specializations(InnerBLAS)
+        mi.def isa Method && mi.def.name in names || continue
+        params = mi.specTypes.parameters
+        # Only the Packed method of gemm_kernel!, which the drivers reach
+        # with canonical scalars; the other methods take the entry scalars.
+        mi.def.name === :gemm_kernel! && !(params[2] <: IB.Packed) && continue
+        scalars = [string(p) for p in params[2:end]
+                   if p <: Union{AbstractFloat,Complex,IB.ScalarParts}]
+        println(mi.def.name, '\\t', join(scalars, ','))
+    end
+    """
+    opts = Base.JLOptions()
+    if opts.code_coverage != 0
+        @info "skipped: code coverage changes the specializations"
+        @test_skip false
+    else
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())
+               -e $script`
+        lines = filter(!isempty, split(read(cmd, String), '\n'))
+        @test !isempty(lines)
+        counts = Dict{String,Int}()
+        bad = String[]
+        for line in lines
+            name, scalars = split(line, '\t')
+            counts[name] = get(counts, name, 0) + 1
+            types = split(scalars, ',')
+            # The real type of each scalar argument, and its form.
+            reals = unique(replace.(types, r"^InnerBLAS\.ScalarParts\{(.*)\}$" => s"\1",
+                                    "ComplexF32" => "Float32", "ComplexF64" => "Float64"))
+            forms = [startswith(t, "InnerBLAS.ScalarParts") ? :parts :
+                     startswith(t, "Complex") ? :complex : :real for t in types]
+            canonical = if name == "gemm_tile_store!"
+                # The store splits the kinds: its scalars are the parts or
+                # the real or complex scalar of one real type.
+                length(reals) == 1
+            else
+                # The drivers and the other tiles take two scalars of one
+                # form: the real type for a real element type, or its parts.
+                length(types) == 2 && length(reals) == 1 && allequal(forms) &&
+                forms[1] in (:real, :parts)
+            end
+            canonical || push!(bad, line)
+        end
+        @test isempty(bad)
+        isempty(bad) || println("specializations with other scalars:\n", join(bad, '\n'))
+        # Upper bounds on the counts after the workload on Julia 1.13 (the
+        # measured counts): a lost canonicalization multiplies them.
+        bounds = Dict("gemm_unpacked_blocks!" => 26, "gemm_kernel!" => 26,
+                      "rank_k_blocks!" => 12, "rank_k_packed!" => 12, "gemm_tile!" => 202,
+                      "gemm_tile_edge!" => 132, "gemm_tile_lanes!" => 176,
+                      "gemm_tile_store!" => 580)
+        for (name, bound) in bounds
+            @test haskey(counts, name)
+            @test get(counts, name, 0) <= bound
+        end
+        println("specializations after the workload: ",
+                join(("$k $(counts[k])" for k in sort!(collect(keys(counts)))), ", "))
+    end
+end

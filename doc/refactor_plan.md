@@ -491,7 +491,9 @@ These steps change tests and tools only.
   the `Packed` method of `gemm_kernel!`, `rank_k_blocks!` and the packed
   rank-k driver) and of `gemm_tile!`, `gemm_tile_edge!`, `gemm_tile_lanes!` and
   `gemm_tile_store!`, so that a lost `driver_scalar` or `ScalarParts`
-  canonicalization fails a test.
+  canonicalization fails a test. Done: `specializations: product drivers and
+  tiles take canonical scalars` (`test/specialization_tests.jl`) checks the
+  scalar types of every specialization and bounds their counts.
 
 ### B. Pure moves
 
