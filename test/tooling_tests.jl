@@ -174,4 +174,55 @@ end
             @test !occursin(".intel_syntax", assembly)
         end
     end
+
+    # The normalizer removes the session's serial numbers and addresses and
+    # keeps the block labels and the SSA names.
+    listing = """
+    \t.globl\tjulia_vdot_3972                 # -- Begin function julia_vdot_3972
+    julia_vdot_3972:                        # @julia_vdot_3972
+    \tmovabsq\t\$j_realigned_dot_3977, %rax
+    \tmovabsq\t\$"j_#gemm_tile_store!##0_3662", %r14
+    \t.size\t"julia_gemm_tile!_3612", .Lfunc_end0-"julia_gemm_tile!_3612"
+    \t.type\t".L+Core.Float64#3974",@object  # @"+Core.Float64#3974"
+    \t.quad\t".L+Core.Float64#3974.jit"
+    .set ".L+Core.Float64#3974.jit", 125766764167008
+    define void @"julia_gemm_tile!_3463"(i64 signext %"kc::Int64")
+      %"b::ColumnPanel.unbox104" = load ptr, ptr %"b::ColumnPanel", align 8
+      %"new::#gemm_tile_store!##0#gemm_tile_store!##1142" = call @"j_#gemm_tile_store!##0_3515"
+    .LBB0_21:
+    \tjne\t.LBB0_21
+    """
+    expected = """
+    \t.globl\tjulia_vdot                 # -- Begin function julia_vdot
+    julia_vdot:                        # @julia_vdot
+    \tmovabsq\t\$j_realigned_dot, %rax
+    \tmovabsq\t\$"j_#gemm_tile_store!##", %r14
+    \t.size\t"julia_gemm_tile!", .Lfunc_end0-"julia_gemm_tile!"
+    \t.type\t".L+Core.Float64",@object  # @"+Core.Float64"
+    \t.quad\t".L+Core.Float64.jit"
+    .set ".L+Core.Float64.jit", <address>
+    define void @"julia_gemm_tile!"(i64 signext %"kc::Int64")
+      %"b::ColumnPanel.unbox104" = load ptr, ptr %"b::ColumnPanel", align 8
+      %"new::#gemm_tile_store!###gemm_tile_store!##" = call @"j_#gemm_tile_store!##"
+    .LBB0_21:
+    \tjne\t.LBB0_21
+    """
+    @test normalize_listing(listing) == expected
+    @test normalize_listing(expected) == expected
+
+    # The command line takes an output directory and the normalizer, and the
+    # streaming variant of copy! is a second listing.
+    mktempdir() do outdir
+        loops = redirect_stdout(devnull) do
+            main(["--outdir=$outdir", "--normalize", "copy!", "Float32"])
+        end
+        @test !isempty(loops)
+        @test isfile(joinpath(outdir, "copy!_Float32.s"))
+        @test isfile(joinpath(outdir, "copy!_Float32_streaming.ll"))
+        assembly = read(joinpath(outdir, "copy!_Float32.s"), String)
+        @test !occursin(r"julia_copy_kernel!_\d", assembly)
+        @test occursin("julia_copy_kernel!", assembly)
+        @test_throws ErrorException main(["--width=3", "copy!", "Float32"])
+        @test_throws ErrorException main(["copy!"])
+    end
 end

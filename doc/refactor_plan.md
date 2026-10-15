@@ -439,7 +439,12 @@ These steps change tests and tools only.
   Add a procedure, recorded in a measurement README, that builds the package
   image with a stated `JULIA_IMAGE_THREADS` (1 and the CI value),
   disassembles the complex store methods of `gemm_tile!` from the image and
-  searches each `β == 0` start for a select between two addresses.
+  searches each `β == 0` start for a select between two addresses. Done:
+  `dev/asm.jl` takes `--outdir`, `--normalize` and `all`, lists the internal
+  functions above, and two sessions give identical normalized listings of
+  every kernel; the image procedure and its x86 baseline (no address
+  selection at 1, 2 or 8 partitions) are in the
+  [record](measurements/gemm_store_image_skylake-avx512_20261015/README.md).
 - **A3. Hash the outputs.** Add a script under `dev/` that runs a fixed
   `StableRNG` grid of every public kernel, algorithm, flag, layout and scalar
   kind, with Inf and NaN inputs, and writes a hash of the output bits, with

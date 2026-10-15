@@ -281,6 +281,14 @@ and summarizes vector arithmetic, loads, stores, stack accesses, and scalar
 instructions in inner loops. The summary is heuristic; inspect the complete
 listing to distinguish spills from deliberate memory access. Check the actual
 compiled target, which may be narrower than the host's instruction set.
+`all` for the kernel or the element type lists every public kernel, the
+internal functions of `INTERNAL_KERNELS` (drivers, packers, tile forms) or
+every BLAS element type. `--outdir=DIR` selects the directory, and
+`--normalize` removes the serial numbers and addresses that differ between
+sessions, so that `diff -r` of two directories compares the code of two
+checkouts. The script inspects the running session, not the package image;
+`doc/measurements/gemm_store_image_skylake-avx512_20261015/image_stores.jl`
+disassembles the complex tile stores from the loaded image.
 
 Native-code quality checks carry the `:codegen` tag and run separately from
 the default correctness and allocation suite. Run them explicitly with

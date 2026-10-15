@@ -5,8 +5,15 @@
 # Stack accesses may indicate spills; scalar arithmetic may indicate missed
 # vectorization. Inspect the listing to interpret these heuristic counts.
 #
-# Usage: julia --project=. dev/asm.jl <kernel> <eltype>
+# Usage: julia --project=. dev/asm.jl [--outdir=DIR] [--normalize] <kernel> <eltype>
 # Example: julia --project=. dev/asm.jl dotc Float64
+#
+# `<kernel>` is a public kernel, an internal listing of `INTERNAL_KERNELS` or
+# `all`, and `<eltype>` is one of the four BLAS element types or `all`.
+# `--outdir` selects the directory of the listings, and `--normalize` removes
+# the names and addresses that differ between sessions (`normalize_listing`),
+# so that the listings of two checkouts written to two directories compare
+# with `diff -r`.
 
 using InnerBLAS
 using InteractiveUtils
@@ -48,6 +55,7 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         tile = IB.RegisterTile{64 ÷ sizeof(T),1,6,1}
         return (IB.gemm_tile!, tile_types(tile, T, IB.RowPanel{T,1}))
     end
+    kernel in INTERNAL_KERNELS && return internal_code(kernel, T)
     f = getfield(IB, Symbol(kernel))
     alg(args...) = typeof(IB.default_algorithm(f, args...))
     params(A) = (Val{A.parameters[1]}, Val{A.parameters[2]})
@@ -154,8 +162,95 @@ const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fil
                  "gemm!", "gemv!", "ger!", "gerc!", "geru!", "herk!", "iamax", "nrm2",
                  "rot!", "scal!", "swap!", "syrk!", "trmv!", "trsm!", "trsv!")
 
-# Internal kernels that the command line also inspects.
-const INTERNAL_KERNELS = ("gemm_tile",)
+"""
+    internal_code(name, T) -> (f, argtypes)
+
+The internal functions that hold code which the refactoring plan moves
+(group B), for element type `T`, named in `INTERNAL_KERNELS`:
+
+- `gemm_unpacked_blocks`: the unpacked blocks driver of the default `BySize`.
+- `gemm_packed`, `rank_k_packed`, `trsm_packed`: the `Packed` methods of
+  `gemm_kernel!`, `rank_k_kernel!` (symmetric, lower) and `trsm_kernel!` (left
+  side, as a `Val`) with the packed algorithm of each default.
+- `pack_a_N`, `pack_a_T`, `pack_a_C`, `pack_b_N`, `pack_b_T`, `pack_b_C`: the
+  packers for each flag, with the micro-panel sizes of the default packed
+  `gemm!`.
+- `gemm_tile_rows`: the default tile with `A` read by rows in blocks of the
+  default's `KB` steps (`RowPanel{T,KB}`).
+- `gemm_tile_transposed`: the default tile with `C` stored by rows
+  (`RowPanel{T,1}`).
+- `trsm_tile_transposed`: the left tile of the default `trsm!` with
+  `transpose(A)` read as a `TransposedPanel`.
+- `gemv_T`, `gemv_C`: `gemv_layout_kernel!` with `transpose(A)` and `A'`.
+"""
+function internal_code(name::AbstractString, ::Type{T}) where {T}
+    IB = InnerBLAS
+    V = Vector{T}
+    M = Matrix{T}
+    lay = IB.UnitStride
+    S = T <: Real ? T : IB.ScalarParts{real(T)}
+    A = zeros(T, 1, 1)
+    x = zeros(T, 1)
+    gemm = typeof(IB.default_algorithm(IB.gemm!, A, A, A))
+    unpacked, packed = gemm.parameters
+    W, R, NR, KU, KB = unpacked.parameters
+    MR = R * W
+    tile = IB.RegisterTile{W,R,NR,KU}
+    plain = IB.TileProduct{false,false,false}
+    P = IB.ColumnPanel{T}
+    name == "gemm_unpacked_blocks" &&
+        return (IB.gemm_unpacked_blocks!,
+                (unpacked, Int, lay, IB.NoTrans, IB.NoTrans, S, M, M, S, M, Int, Int, Int))
+    name == "gemm_packed" &&
+        return (IB.gemm_kernel!,
+                (packed, lay, IB.NoTrans, IB.NoTrans, S, M, M, S, M, Int, Int, Int,
+                 Vector{UInt8}))
+    if name == "rank_k_packed"
+        rank_k = typeof(IB.default_algorithm(IB.syrk!, A, A)).parameters[2]
+        return (IB.rank_k_kernel!,
+                (rank_k, lay, Val{false}, IB.Lower, IB.NoTrans, S, M, S, M, Int, Int,
+                 Vector{UInt8}))
+    end
+    trsm = typeof(IB.default_algorithm(IB.trsm!, A, A)).parameters[1]
+    if name == "trsm_packed"
+        return (IB.trsm_kernel!,
+                (trsm.parameters[2], lay, IB.TrsmFlags{Val{true}}, IB.NoTrans, T, M, M, Int,
+                 Int, Vector{UInt8}))
+    end
+    flags = Dict("N" => IB.NoTrans, "T" => IB.Trans, "C" => IB.ConjTrans)
+    m = match(r"^pack_([ab])_([NTC])$", name)
+    if m !== nothing
+        f = m.captures[1] == "a" ? IB.pack_a! : IB.pack_b!
+        rows = m.captures[1] == "a" ? MR : NR
+        return (f, (Val{rows}, flags[m.captures[2]], M, Ptr{T}, Int, Int, Int, Int))
+    end
+    name == "gemm_tile_rows" &&
+        return (IB.gemm_tile!, (tile, plain, Int, S, IB.RowPanel{T,KB}, P, S, P))
+    name == "gemm_tile_transposed" &&
+        return (IB.gemm_tile!, (tile, plain, Int, S, P, P, S, IB.RowPanel{T,1}))
+    if name == "trsm_tile_transposed"
+        W, R, NR, KU, KB = trsm.parameters[1].parameters
+        form = typeof(IB.tile_product(T, IB.Trans(), IB.NoTrans(), Val(false)))
+        return (IB.trsm_tile_left!,
+                (IB.RegisterTile{W,R,NR,KU}, form, Bool, Bool, Int, S, IB.TransposedPanel{T},
+                 IB.StridedPanel{T}, IB.TransposedPanel{T}, P, Int))
+    end
+    m = match(r"^gemv_([TC])$", name)
+    if m !== nothing
+        alg = typeof(IB.default_algorithm(IB.gemv!, A, x, x))
+        return (IB.gemv_layout_kernel!,
+                (alg, lay, lay, lay, flags[m.captures[1]], T, M, V, T, V, Int, Int, Nothing))
+    end
+    error("unknown internal listing $name")
+end
+
+# Internal kernels that the command line also inspects: `gemm_tile`, the
+# register tile of the matrix product (`kernel_code`), and the listings of
+# `internal_code`.
+const INTERNAL_KERNELS = ("gemm_tile", "gemm_unpacked_blocks", "gemm_packed", "rank_k_packed",
+                          "trsm_packed", "pack_a_N", "pack_a_T", "pack_a_C", "pack_b_N",
+                          "pack_b_T", "pack_b_C", "gemm_tile_rows", "gemm_tile_transposed",
+                          "trsm_tile_transposed", "gemv_T", "gemv_C")
 
 const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
                      "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
@@ -264,16 +359,40 @@ function summarize(lines::Vector{<:AbstractString}, range)
 end
 
 """
-    inspect_code(f, argtypes; name, outdir) -> Vector
+    normalize_listing(text) -> String
 
-Write the LLVM IR and native code of `f` for `argtypes` to `outdir` and return
-the summary of each innermost loop.
+`text`, an LLVM IR or assembly listing, without the parts that differ between
+sessions of the same code: the serial number that ends a `julia_`, `jfptr_` or
+`j_` symbol, the serial number of a global such as `+Core.Float64#3974` (and
+its `.jit` alias), the numbers after `##` in the names of closures, which hold
+both a closure index and a session counter, and the address that a `.set`
+directive assigns. Block labels, constant-pool labels and the SSA names of the
+IR are numbered by the code itself and stay. Two listings of the same code
+from two sessions or two checkouts normalize to the same text.
+"""
+function normalize_listing(text::AbstractString)
+    out = replace(text, r"\b((?:julia|jfptr|j)_[^\s\"]*?)_\d+(?=[\"\s,:()]|$)"m => s"\1")
+    out = replace(out, r"(?<=[^#])#\d+(?=\"|\.jit)" => "")
+    out = replace(out, r"##\d+" => "##")
+    return replace(out, r"^(\s*\.set\s+.*,\s*)\d+\s*$"m => s"\1<address>")
+end
+
+"""
+    inspect_code(f, argtypes; name, outdir, normalize=false) -> Vector
+
+Write the LLVM IR and native code of `f` for `argtypes` to `outdir`, through
+`normalize_listing` when `normalize` is set, and return the summary of each
+innermost loop.
 """
 function inspect_code(f, argtypes::Tuple; name::AbstractString,
-                      outdir::AbstractString=joinpath(@__DIR__, "asm"))
+                      outdir::AbstractString=joinpath(@__DIR__, "asm"),
+                      normalize::Bool=false)
     mkpath(outdir)
     llvm = sprint(io -> code_llvm(io, f, argtypes; debuginfo=:none))
     native = sprint(io -> code_native(io, f, argtypes; debuginfo=:none, syntax=:att))
+    if normalize
+        llvm, native = normalize_listing(llvm), normalize_listing(native)
+    end
     write(joinpath(outdir, "$name.ll"), llvm)
     write(joinpath(outdir, "$name.s"), native)
     lines = split(native, '\n')
@@ -281,20 +400,41 @@ function inspect_code(f, argtypes::Tuple; name::AbstractString,
 end
 
 function main(args)
-    length(args) == 2 || error("usage: julia --project=. dev/asm.jl <kernel> <eltype>")
-    kernel, tname = args
+    usage = "usage: julia --project=. dev/asm.jl [--outdir=DIR] [--normalize] <kernel> <eltype>"
+    outdir = joinpath(@__DIR__, "asm")
+    normalize = false
+    positional = String[]
+    for arg in args
+        if startswith(arg, "--outdir=")
+            outdir = arg[(length("--outdir=") + 1):end]
+        elseif arg == "--normalize"
+            normalize = true
+        elseif startswith(arg, "--")
+            error("unknown option $arg\n$usage")
+        else
+            push!(positional, arg)
+        end
+    end
+    length(positional) == 2 || error(usage)
+    kernel, tname = positional
     known = (KERNELS..., INTERNAL_KERNELS...)
-    kernel in known || error("unknown kernel $kernel; known: $(join(known, ", "))")
-    haskey(ELTYPES, tname) ||
-        error("unknown element type $tname; known: " *
+    kernel == "all" || kernel in known ||
+        error("unknown kernel $kernel; known: all, $(join(known, ", "))")
+    tname == "all" || haskey(ELTYPES, tname) ||
+        error("unknown element type $tname; known: all, " *
               "$(join(sort!(collect(keys(ELTYPES))), ", "))")
-    T = ELTYPES[tname]
-    codes = [("$(kernel)_$(tname)", kernel_code(kernel, T))]
-    streamed = streaming_code(kernel, T)
-    streamed === nothing || push!(codes, ("$(kernel)_$(tname)_streaming", streamed))
+    kernels = kernel == "all" ? known : (kernel,)
+    tnames = tname == "all" ? Tuple(sort!(collect(keys(ELTYPES)))) : (tname,)
+    codes = []
+    for kernel in kernels, tname in tnames
+        T = ELTYPES[tname]
+        push!(codes, ("$(kernel)_$(tname)", kernel_code(kernel, T)))
+        streamed = streaming_code(kernel, T)
+        streamed === nothing || push!(codes, ("$(kernel)_$(tname)_streaming", streamed))
+    end
     loops = []
     for (name, (f, argtypes)) in codes
-        found = inspect_code(f, argtypes; name)
+        found = inspect_code(f, argtypes; name, outdir, normalize)
         println("$(nameof(f))($(join(argtypes, ", "))): $(length(found)) innermost loop(s)")
         for l in found
             println("  lines $(l.lines): $(l.instructions) instructions, ",
