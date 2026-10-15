@@ -49,8 +49,10 @@ end
 
 The address of a matrix with unit-stride columns: element `(i, j)` is at
 `p + ((i - 1) + (j - 1) cs) sizeof(T)`. The panels of `A` and the tile of `C`
-of the matrix product have this layout, and so has `B` stored by columns. The
-caller keeps the array alive with `GC.@preserve` while the address is used.
+of the matrix product have this layout, and so has `B` stored by columns.
+`trsm!` reads the panel of `op(A)` of a backward substitution with a negative
+column stride, from its last column. The caller keeps the array alive with
+`GC.@preserve` while the address is used.
 """
 struct ColumnPanel{T}
     p::Ptr{T}
