@@ -8,7 +8,7 @@ separation of the kernels into storage access, register representation,
 arithmetic and traversal against the current source. It then orders the steps
 so that every existing algorithm keeps its bits, and it lists the decisions
 that new element types and structured kernels need before their code is
-written. No step is implemented.
+written. A step that is done says so in its entry.
 
 The implementation plan remains the statement of the current contracts. The
 [2026-10-12 proposals](reviews/2026-10-12_improvements.md) give candidate
@@ -421,7 +421,10 @@ These steps change tests and tools only.
 - **A1. Repair the codegen baseline.** Pass the `xlay` argument in the GER
   helpers of `test/native_codegen_tests.jl`. Run
   `Pkg.test(test_args=["--codegen"], julia_args=["--check-bounds=auto"])` on
-  an x86 host and on the M1, and record which items pass.
+  an x86 host and on the M1, and record which items pass. Done on x86: all
+  four items pass
+  ([record](measurements/codegen_baseline_skylake-avx512_20261015/README.md));
+  the M1 run is pending.
 - **A2. Compare listings of two trees.** Add an `--outdir` option to
   `dev/asm.jl` and a normalizer that removes the numeric suffixes of `julia_`
   function names, labels and globals, so that the listings of two checkouts
