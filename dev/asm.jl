@@ -448,16 +448,19 @@ end
 sessions of the same code: the serial number that ends a `julia_`, `jfptr_` or
 `j_` symbol, the serial number of a global such as `+Core.Float64#3974` (and
 its `.jit` alias), the numbers after `##` in the names of closures, which hold
-both a closure index and a session counter, and the address that a `.set`
-directive assigns. Block labels, constant-pool labels and the SSA names of the
-IR are numbered by the code itself and stay. Two listings of the same code
-from two sessions or two checkouts normalize to the same text.
+both a closure index and a session counter, the address that a `.set`
+directive assigns, and the spaces that align a comment to a column, which
+depend on the length of the name before it. Block labels, constant-pool
+labels and the SSA names of the IR are numbered by the code itself and stay.
+Two listings of the same code from two sessions or two checkouts normalize
+to the same text.
 """
 function normalize_listing(text::AbstractString)
     out = replace(text, r"\b((?:julia|jfptr|j)_[^\s\"]*?)_\d+(?=[\"\s,:()]|$)"m => s"\1")
     out = replace(out, r"(?<=[^#])#\d+(?=\"|\.jit)" => "")
     out = replace(out, r"##\d+" => "##")
-    return replace(out, r"^(\s*\.set\s+.*,\s*)\d+\s*$"m => s"\1<address>")
+    out = replace(out, r"^(\s*\.set\s+.*,\s*)\d+\s*$"m => s"\1<address>")
+    return replace(out, r"(?<=\S)[ \t]{2,}(?=#)" => " ")
 end
 
 """

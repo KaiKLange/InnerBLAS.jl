@@ -201,12 +201,12 @@ end
     \tjne\t.LBB0_21
     """
     expected = """
-    \t.globl\tjulia_vdot                 # -- Begin function julia_vdot
-    julia_vdot:                        # @julia_vdot
+    \t.globl\tjulia_vdot # -- Begin function julia_vdot
+    julia_vdot: # @julia_vdot
     \tmovabsq\t\$j_realigned_dot, %rax
     \tmovabsq\t\$"j_#gemm_tile_store!##", %r14
     \t.size\t"julia_gemm_tile!", .Lfunc_end0-"julia_gemm_tile!"
-    \t.type\t".L+Core.Float64",@object  # @"+Core.Float64"
+    \t.type\t".L+Core.Float64",@object # @"+Core.Float64"
     \t.quad\t".L+Core.Float64.jit"
     .set ".L+Core.Float64.jit", <address>
     define void @"julia_gemm_tile!"(i64 signext %"kc::Int64")
