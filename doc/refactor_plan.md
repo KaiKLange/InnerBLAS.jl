@@ -514,7 +514,7 @@ Each step moves definitions without a change of name, signature, body,
 - **B4. Scalar kinds and block schedules.** `ScalarParts` and its helpers to
   `src/level3/scalars.jl`; `ProductBlocks` and the block references to
   `src/level3/blocks.jl`, with the header of section 2.5, at the include
-  positions of section 3.
+  positions of section 3. Done: identical listings and hashes.
 - **B5. Packing** to `src/level3/packing.jl`, at its include position. With
   B4, update the source layout in section 3.2 of the implementation plan:
   `src/level3/` also holds the scalar kinds, block schedules and packers that

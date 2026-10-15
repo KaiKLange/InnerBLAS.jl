@@ -51,24 +51,6 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
              m::Int, n::Int, k::Int) =
     gemm_unpacked_blocks!(alg, k, lay, fa, fb, α, A, B, β, C, m, n, k)
 
-# Shared reduction schedule for GEMM and rank-k drivers. Public entry checks
-# ensure k >= 0 and kc > 0 for a nonempty reduction. State counts completed
-# steps, so the final iteration cannot overflow at k == typemax(Int).
-struct ProductBlocks{B,L}
-    k::Int
-    kc::Int
-    beta_first::B
-    beta_later::L
-end
-Base.IteratorSize(::Type{<:ProductBlocks}) = Base.SizeUnknown()
-Base.IteratorEltype(::Type{<:ProductBlocks}) = Base.EltypeUnknown()
-@inline function Base.iterate(blocks::ProductBlocks, completed::Int=0)
-    completed >= blocks.k && return nothing
-    count = min(blocks.kc, blocks.k - completed)
-    beta = completed == 0 ? blocks.beta_first : blocks.beta_later
-    return ((completed + 1, count, beta), completed + count)
-end
-
 # The unpacked driver on blocks of kc steps of the inner dimension, one after
 # the other: the first block with β, the later ones with a real 1, whose
 # product with C is exact, as the packed driver adds them (`BySize`). With
@@ -119,49 +101,6 @@ end
     end
     return nothing
 end
-
-# The loops of the reference kernel on blocks of kc steps, or on the whole
-# inner dimension for kc >= k, with the scalars of the compute type: for
-# `ScalarParts`, those of their kinds.
-@inline function reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
-                                   A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                   C::AbstractMatrix, m::Int, n::Int, k::Int)
-    if kc >= k
-        gemm_kernel!(Reference(), lay, fa, fb, α, A, B, β, C, m, n, k)
-    else
-        gemm_blocks_reference!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
-    end
-    return nothing
-end
-@inline reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::ScalarParts,
-                          A::AbstractMatrix, B::AbstractMatrix, β::ScalarParts,
-                          C::AbstractMatrix, m::Int, n::Int, k::Int) =
-    with_kinds((a, b) -> reference_blocks!(kc, lay, fa, fb, a, A, B, b, C, m, n, k), α, β)
-
-# `f(α, β)` with the scalars of the kinds of `α` and `β`.
-@inline function with_kinds(f, α::ScalarParts, β::ScalarParts)
-    a = complex(α.re, α.im)
-    b = complex(β.re, β.im)
-    if α.complex
-        β.complex ? f(a, b) : f(a, β.re)
-    else
-        β.complex ? f(α.re, b) : f(α.re, β.re)
-    end
-end
-
-# The scalars of the tile: of the real type itself, and the parts of either
-# kind for a complex type (`ScalarParts`).
-@inline tile_scalar(::Type{T}, a::T) where {T<:Real} = a
-@inline tile_scalar(::Type{Complex{F}}, a::Number) where {F} = ScalarParts(F, a)
-@inline tile_scalar(::Type{Complex{F}}, a::ScalarParts{F}) where {F} = a
-
-# The scalars that `gemm!` passes to the drivers of a tiled algorithm: for a
-# complex type their parts, so that the drivers compile once for the four
-# pairs of real and complex `α` and `β`, as the tiles do; the scalars
-# themselves otherwise.
-@inline driver_scalar(::Union{Unpacked,Packed,BySize}, ::Type{T},
-                       a::Number) where {T<:Complex} = ScalarParts(real(T), a)
-@inline driver_scalar(::Algorithm, ::Type, a::Number) = a
 
 # The form of the tile's products for the flag of the vector operand, the
 # flag of the broadcast operand, and whether the broadcast operand is the

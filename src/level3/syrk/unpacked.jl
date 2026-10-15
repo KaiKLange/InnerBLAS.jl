@@ -262,24 +262,3 @@ function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
     end
     return nothing
 end
-
-
-# The loops of the reference kernel on blocks of kc steps: the first with β,
-# the later ones with a real 1.
-function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
-                                  α::Number, A::AbstractMatrix, β::Number,
-                                  C::AbstractMatrix, n::Int, k::Int)
-    for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
-        Ab = fa isa NoTrans ? kernel_view(A, :, pc:(pc + kb - 1)) : kernel_view(A, pc:(pc + kb - 1), :)
-        rank_k_kernel!(Reference(), lay, herm, uplo, fa, α, Ab, βp,
-                       C, n, kb)
-    end
-    return nothing
-end
-
-# Preserve real versus complex scalar arithmetic on the generic layout path.
-@inline rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo,
-                                  fa::OpFlag, α::ScalarParts, A::AbstractMatrix,
-                                  β::ScalarParts, C::AbstractMatrix, n::Int, k::Int) =
-    with_kinds((a, b) -> rank_k_blocks_reference!(kc, lay, herm, uplo, fa, a, A, b,
-                                                 C, n, k), α, β)

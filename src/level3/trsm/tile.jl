@@ -402,11 +402,6 @@ end
     return (load ? unsafe_load(q) : zero(F), load ? unsafe_load(q + sizeof(F)) : zero(F))
 end
 
-# Whether α multiplies nothing: a real 1, or a complex 1 + 0im, as `isone`
-# decides in the reference kernel.
-@inline alpha_one(α::Real) = isone(α)
-@inline alpha_one(α::ScalarParts) = isone(α.re) && iszero(α.im)
-
 # The accumulators at the start: α times the elements of the tile, with
 # zeros in the rows that do not exist.
 @inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::T, c::ColumnPanel{T},

@@ -496,25 +496,6 @@ end
             transpose_square(Val(PW), map(last, cols)))
 end
 
-# The loops of the reference kernel on blocks of kc steps: the first block
-# with β, the later ones with a real 1, whose product with C is exact.
-function gemm_blocks_reference!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
-                                A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                C::AbstractMatrix, m::Int, n::Int, k::Int)
-    for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
-        gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, pc, kb, true),
-                     k_block(fb, B, pc, kb, false), βp, C, m, n, kb)
-    end
-    return nothing
-end
-
-# The steps pc, ..., pc + kb - 1 of the inner dimension of the stored matrix:
-# columns of op(A) and rows of op(B).
-@inline function k_block(flag::OpFlag, M::AbstractMatrix, pc::Int, kb::Int, isA::Bool)
-    along_columns = (flag isa NoTrans) == isA
-    return along_columns ? kernel_view(M, :, pc:(pc + kb - 1)) : kernel_view(M, pc:(pc + kb - 1), :)
-end
-
 # The depth of the blocks: the inner product of the first block and one
 # store per block, `min(kc, k) + ceil(k / kc)` for a real type and twice that
 # for a complex one (theory, chapter on matrix multiplication). Underflow:

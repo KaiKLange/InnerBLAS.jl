@@ -87,29 +87,6 @@ end
                         "R = $R, NR = $NR, KU = $KU"))
 
 """
-    ScalarParts(R, a)
-
-`α` or `β` of a complex tile: the parts of `a` in the real type `R` and
-whether `a` is complex. A real scalar multiplies each part once, and a complex
-one takes the operations of a complex product (`fma_axpy`, `scale`), so the
-kind changes the results. With the kind as a value, one compiled tile serves
-the four pairs of real and complex `α` and `β`: it chooses the store of the
-kinds once per tile (`gemm_tile_store!`). A branch per stored vector instead
-doubled the time of a tile with `kc = 16` on a Xeon W-2145.
-"""
-struct ScalarParts{R<:AbstractFloat}
-    re::R
-    im::R
-    complex::Bool
-end
-ScalarParts(::Type{R}, a::Real) where {R} = ScalarParts{R}(R(a), zero(R), false)
-ScalarParts(::Type{R}, a::Complex) where {R} = ScalarParts{R}(R(real(a)), R(imag(a)), true)
-
-# α and β in the GEMM and rank-k drivers: of the compute type, or for a complex
-# type with a tiled algorithm their parts (`driver_scalar`).
-const DriverScalar = Union{Number,ScalarParts}
-
-"""
     gemm_tile!(tile::RegisterTile{W,R,NR}, form::TileProduct, kc, α, a, b, β, c)
 
 Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
