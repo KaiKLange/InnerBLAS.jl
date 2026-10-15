@@ -466,7 +466,9 @@ These steps change tests and tools only.
   zeros, Inf, NaN and subnormals for `split_scale`, `split_axpy`,
   `split_fma`, the eight `TileProduct` forms of `tile_fma`, and
   `divide_parts` (both branches of Smith's algorithm and `|ar| == |ai|`). The
-  Float16 forms of the models call `InnerBLAS.fma`.
+  Float16 forms of the models call `InnerBLAS.fma`. Done: the models are in
+  `TestUtils`, every expected value of the tests uses them, and
+  `test/vector_arithmetic_tests.jl` holds the lane tests.
 - **A5. Pin the workspace formula of TRSM.** Test exact `trsm_workspace_size`
   values for both sides, including the diagonal copy, as `gemm!: Packed
   workspace` does for `gemm_workspace_size`. The `typemax` overflow tests of

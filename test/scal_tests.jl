@@ -39,12 +39,7 @@ end
         for α in scalars, n in (1, 11, 40)
             x0 = test_randn(rng, T, n)
             x = IB.scal!(α, copy(x0), IB.Reference())
-            @test bits_equal(x, IB.scale.(α, x0))
-            if α isa Complex
-                αr, αi = reim(α)
-                xr, xi = reim(x0[1])
-                @test bits_equal(x[1], complex(fma(-αi, xi, αr * xr), fma(αi, xr, αr * xi)))
-            end
+            @test bits_equal(x, scale_written.(α, x0))
             for alg in (IB.Reference(), IB.default_algorithm(IB.scal!, x0)),
                 (_, xv) in vector_variants(x0)
                 IB.scal!(α, xv, alg)

@@ -207,8 +207,8 @@ end
         for p in 1:k
             s = fma_dot_written(s, opA[3, p], opB[p, 2])
         end
-        t = iszero(β) ? -zero(T) : IB.scale(β, C0[3, 2])
-        @test bits_equal(C[3, 2], IB.fma_axpy(α, s, T(t)))
+        t = iszero(β) ? -zero(T) : scale_written(β, C0[3, 2])
+        @test bits_equal(C[3, 2], fma_axpy_written(α, s, T(t)))
         # The wrapper form gives the same bits.
         @test bits_equal(IB.gemm!(α, opA, opB, β, copy(C0), alg), C)
         # So does every layout of A, B and C, each paired with a different

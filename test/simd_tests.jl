@@ -246,8 +246,8 @@ end
             for α in scalars
                 scaled = collect(reinterpret(C, collect(Tuple(IB.raw_scale(α, xv)))))
                 updated = collect(reinterpret(C, collect(Tuple(IB.raw_axpy(α, xv, yv)))))
-                @test bits_equal(scaled, IB.scale.(α, x); nan_bits=false)
-                @test bits_equal(updated, IB.fma_axpy.(α, x, y); nan_bits=false)
+                @test bits_equal(scaled, scale_written.(α, x); nan_bits=false)
+                @test bits_equal(updated, fma_axpy_written.(α, x, y); nan_bits=false)
             end
         end
     end

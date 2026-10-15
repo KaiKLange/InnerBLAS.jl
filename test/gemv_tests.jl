@@ -177,8 +177,8 @@ end
                 for j in 1:n
                     s = fma_dot_written(s, opA[3, j], x[j])
                 end
-                t = iszero(β) ? -zero(T) : IB.scale(β, y0[3])
-                @test bits_equal(y[3], IB.fma_axpy(α, s, T(t)))
+                t = iszero(β) ? -zero(T) : scale_written(β, y0[3])
+                @test bits_equal(y[3], fma_axpy_written(α, s, T(t)))
             end
             # The wrapper form gives the same bits.
             @test bits_equal(IB.gemv!(α, opA, x, β, copy(y0), alg), y)
@@ -246,8 +246,8 @@ end
                         col = view(A, :, j)
                         s = trans == 'C' ? IB.dotc(col, x, IB.Vectorized{W,1}()) :
                             IB.dotu(col, x, IB.Vectorized{W,1}())
-                        t = iszero(β) ? -zero(T) : IB.scale(β, y0[j])
-                        expected[j] = IB.fma_axpy(α, s, T(t))
+                        t = iszero(β) ? -zero(T) : scale_written(β, y0[j])
+                        expected[j] = fma_axpy_written(α, s, T(t))
                     end
                     @test bits_equal(y, expected)
                 end

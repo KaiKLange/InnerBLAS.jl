@@ -23,7 +23,8 @@ export nan_value, nan_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, allocations, concurrent_results_match
-export fma_dot_written, op_matrix, blocked_reference, residual_ratio
+export fma_dot_written, fma_axpy_written, scale_written, written_divide
+export op_matrix, blocked_reference, residual_ratio
 
 op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
 
@@ -85,6 +86,70 @@ fma_dot_written(s::Complex, a::Real, b::Complex) =
     complex(InnerBLAS.fma(a, real(b), real(s)), InnerBLAS.fma(a, imag(b), imag(s)))
 fma_dot_written(s::Complex, a::Complex, b::Real) =
     complex(InnerBLAS.fma(real(a), b, real(s)), InnerBLAS.fma(imag(a), b, imag(s)))
+fma_dot_written(s::Complex, a::Real, b::Real) = complex(InnerBLAS.fma(a, b, real(s)), imag(s))
+
+"""
+    fma_axpy_written(α, x, y)
+
+`α*x + y` as the kernels document it, written out independently of
+`InnerBLAS.fma_axpy`: for complex `α` and `x` the product with the imaginary
+part of `α` is added first, `yr = fma(αr, xr, fma(-αi, xi, yr))` and
+`yi = fma(αr, xi, fma(αi, xr, yi))`; a real `α` or `x` gives one `fma` per
+component of `y`. Scalar fusion uses `InnerBLAS.fma`.
+"""
+fma_axpy_written(α::Real, x::Real, y::Real) = InnerBLAS.fma(α, x, y)
+function fma_axpy_written(α::Complex, x::Complex, y::Complex)
+    αr, αi = reim(α)
+    xr, xi = reim(x)
+    yr, yi = reim(y)
+    return complex(InnerBLAS.fma(αr, xr, InnerBLAS.fma(-αi, xi, yr)),
+                   InnerBLAS.fma(αr, xi, InnerBLAS.fma(αi, xr, yi)))
+end
+fma_axpy_written(α::Real, x::Complex, y::Complex) =
+    complex(InnerBLAS.fma(α, real(x), real(y)), InnerBLAS.fma(α, imag(x), imag(y)))
+fma_axpy_written(α::Complex, x::Real, y::Complex) =
+    complex(InnerBLAS.fma(real(α), x, real(y)), InnerBLAS.fma(imag(α), x, imag(y)))
+fma_axpy_written(α::Real, x::Real, y::Complex) = complex(InnerBLAS.fma(α, x, real(y)), imag(y))
+
+"""
+    scale_written(β, y)
+
+`β*y` as the kernels document it, written out independently of
+`InnerBLAS.scale`: for complex `β` and `y`, `tr = fma(-βi, yi, βr*yr)` and
+`ti = fma(βi, yr, βr*yi)`; a real factor multiplies each component of the
+other once. Scalar fusion uses `InnerBLAS.fma`.
+"""
+scale_written(β::Real, y::Real) = β * y
+scale_written(β::Real, y::Complex) = complex(β * real(y), β * imag(y))
+scale_written(β::Complex, y::Real) = complex(real(β) * y, imag(β) * y)
+function scale_written(β::Complex, y::Complex)
+    βr, βi = reim(β)
+    yr, yi = reim(y)
+    return complex(InnerBLAS.fma(-βi, yi, βr * yr), InnerBLAS.fma(βi, yr, βr * yi))
+end
+
+"""
+    written_divide(t, a)
+
+`t / a` as `InnerBLAS.divide` documents it, written out independently: a real
+divisor divides each component once, and a complex divisor takes Smith's
+algorithm, with the branch of `|ar| >= |ai|` and the other one written
+separately. Scalar fusion uses `InnerBLAS.fma`.
+"""
+function written_divide(t::Complex, a::Complex)
+    fma = InnerBLAS.fma
+    if abs(real(a)) >= abs(imag(a))
+        r = imag(a) / real(a)
+        e = fma(imag(a), r, real(a))
+        return complex(fma(imag(t), r, real(t)) / e, fma(-real(t), r, imag(t)) / e)
+    else
+        r = real(a) / imag(a)
+        e = fma(real(a), r, imag(a))
+        return complex(fma(real(t), r, imag(t)) / e, -(fma(-imag(t), r, real(t)) / e))
+    end
+end
+written_divide(t::Complex, a::Real) = complex(real(t) / a, imag(t) / a)
+written_divide(t::Real, a::Real) = t / a
 
 include(joinpath(@__DIR__, "support", "fp_environment.jl"))
 using .FPEnvironment: assert_fp_environment

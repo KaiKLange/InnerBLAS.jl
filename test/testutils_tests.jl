@@ -64,6 +64,18 @@ end
                       complex(expected, expected))
         @test isequal(fma_dot_written(complex(c, c), complex(a, a), b),
                       complex(expected, expected))
+        @test isequal(fma_axpy_written(a, b, c), expected)
+        @test isequal(fma_axpy_written(a, complex(b, b), complex(c, c)),
+                      complex(expected, expected))
+        @test isequal(fma_axpy_written(complex(a, a), b, complex(c, c)),
+                      complex(expected, expected))
+        # A complex scale fuses the second product into the rounded first one
+        # with the same `fma`; with zero imaginary parts the real part is the
+        # rounded product and the imaginary part the signed zero of the sum.
+        @test isequal(scale_written(a, b), a * b)
+        @test isequal(scale_written(complex(a, zero(a)), complex(b, zero(b))),
+                      complex(a * b, InnerBLAS.fma(zero(a), b, a * zero(b))))
+        iszero(a) || @test isequal(written_divide(complex(c, b), a), complex(c / a, b / a))
     end
 end
 

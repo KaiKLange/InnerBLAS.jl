@@ -67,7 +67,7 @@ end
             A = f(α, x, y, copy(A0), IB.Reference())
             # The documented evaluation of one element, written out.
             t = conj ? Base.conj(y[2]) : y[2]
-            @test bits_equal(A[3, 2], IB.fma_axpy(α, IB.scale(t, x[3]), A0[3, 2]))
+            @test bits_equal(A[3, 2], fma_axpy_written(α, scale_written(t, x[3]), A0[3, 2]))
             # Vectorized gives the same bits, for every layout, as does geru!.
             @test bits_equal(f(α, x, y, copy(A0)), A)
             @test bits_equal(IB.geru!(α, x, y, copy(A0)), IB.ger!(α, x, y, copy(A0)))

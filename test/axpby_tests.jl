@@ -52,7 +52,7 @@ end
         x = test_randn(rng, T, 37)
         y0 = test_randn(rng, T, 37)
         y = IB.axpby!(α, x, β, copy(y0), IB.Reference())
-        @test bits_equal(y, IB.fma_axpy.(α, x, IB.scale.(β, y0)))
+        @test bits_equal(y, fma_axpy_written.(α, x, scale_written.(β, y0)))
         # β == 0 gives the scaled copy of scal!.
         @test bits_equal(IB.axpby!(α, x, zero(β), nan_filled(T, 37), IB.Reference()),
                          IB.scal!(α, copy(x), IB.Reference()))

@@ -92,14 +92,7 @@ end
             x = test_randn(rng, T, 11)
             y0 = test_randn(rng, T, 11)
             y = IB.axpy!(α, x, copy(y0))
-            @test bits_equal(y, IB.fma_axpy.(α, x, y0))
-            if T <: Complex && α isa Complex
-                αr, αi = reim(α)
-                xr, xi = reim(x[3])
-                yr, yi = reim(y0[3])
-                @test bits_equal(y[3], complex(fma(αr, xr, fma(-αi, xi, yr)),
-                                               fma(αr, xi, fma(αi, xr, yi))))
-            end
+            @test bits_equal(y, fma_axpy_written.(α, x, y0))
             # Each output owns its storage; compare every pair of layouts
             # with a dense call of the same explicit algorithm.
             for alg in (IB.Reference(), IB.default_algorithm(IB.axpy!, x, y0)),

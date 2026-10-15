@@ -8,7 +8,7 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export trsm_operands, op_triangle, trsm_scalars, trsm_algorithms, trsm_ws!, SMALL_PACKED,
-       ALIASED_BYSIZE, written_divide
+       ALIASED_BYSIZE
 include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function trsm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
     A = triangular_matrix(rng, T, uplo, diag, side == 'L' ? m : n)
@@ -49,19 +49,6 @@ trsm_algorithms(::Type{T}) where {T} =
 trsm_ws!(side, uplo, trans, diag, α, A, B, alg) =
     IB.trsm!(side, uplo, trans, diag, α, A, B,
              fill(0xff, IB.trsm_workspace_size(eltype(B), side, size(B)..., alg)), alg)
-# Smith's division as `divide` documents it.
-function written_divide(t::Complex, a::Complex)
-    if abs(real(a)) >= abs(imag(a))
-        r = imag(a) / real(a)
-        e = fma(imag(a), r, real(a))
-        return complex(fma(imag(t), r, real(t)) / e, fma(-real(t), r, imag(t)) / e)
-    else
-        r = real(a) / imag(a)
-        e = fma(real(a), r, imag(a))
-        return complex(fma(real(t), r, imag(t)) / e, -(fma(-imag(t), r, real(t)) / e))
-    end
-end
-written_divide(t, a::Real) = t isa Complex ? complex(real(t) / a, imag(t) / a) : t / a
 
 end
 
@@ -73,7 +60,7 @@ end
     # The column form: each solved unknown is subtracted from every later
     # element of its column (side 'L') or row (side 'R') with fma_dot_written.
     function column_form(side, uplo, trans, diag, α, A, B)
-        X = isone(α) ? copy(B) : (α isa Real ? α .* B : [IB.scale(α, b) for b in B])
+        X = isone(α) ? copy(B) : [scale_written(α, b) for b in B]
         M = op_triangle(identity, A, uplo, trans, diag)
         m, n = size(B)
         k = size(M, 1)
