@@ -14,6 +14,7 @@ The implementation plan remains the statement of the current contracts. The
 [2026-10-12 proposals](reviews/2026-10-12_improvements.md) give candidate
 contracts for new kernels (I1 to I11), mixed precision by exact conversion
 (J5) and a kernel contract table (B17); this plan cites them by label.
+Labels such as GEMM-5 refer to the [remediation ledger](reviews/remediation.md).
 
 ## 1. Concerns and invariants
 
@@ -33,23 +34,29 @@ Every step keeps these invariants:
 
 1. Every existing algorithm gives the same bits for every input, except the
    sign and payload of NaN results. A change of bits is a new explicit
-   algorithm or parameter with a reference, a depth bound and tests, as
-   section 4, item 7 of the implementation plan requires.
+   algorithm or parameter that states its association, depth bound and
+   reproducibility limits, as section 4, item 7 of the implementation plan
+   requires, with a reference implementation and tests, as CLAUDE.md
+   requires.
 2. Defaults do not change. `default_algorithm` and `Tuned()` never return a
-   new policy algorithm.
-3. The `β == 0` decision precedes every load of the output. A complex
-   constant is selected per real component, not as a composite constant
-   against a loaded value (implementation plan, section 3.2).
+   widening algorithm (step D4) or another new algorithm that changes bits.
+3. The `β == 0` decision precedes every load of the output. New and shared
+   store code selects a complex constant per real component, not a composite
+   constant against a loaded value (implementation plan, section 3.2). The
+   complex scalar stores of the GEMM tile (`store_rows!`, `element_store!`)
+   and of `gemv/dot.jl` and `gemv/columns.jl` still select a composite
+   constant; a move keeps them, and step C4 replaces them.
 4. No type parameter is added to `Unpacked`, `Packed`, `BySize`, `Sided` or
    `RegisterTile`, and structure stays a run-time value below the entry
    points. Tests compare these types with `===`, and further type parameters
    multiply the specializations of the largest compiled groups
    (`trsm_solve_left!`, `gemm_tile_accumulate`, `gemm_tile_store!`).
 5. The package image and first-call compilation do not grow without a
-   measured gain. Generated GEMM column stores were adopted with paired warm
+   measured gain. Precedents: generated GEMM column stores give paired warm
    medians of 1.000 to 1.002 and a 2.2% smaller native image
    ([record](measurements/gemm_column_codegen_apple-m1_20261014/README.md));
-   non-inline TRSM row solves were rejected for a 41% larger image
+   non-inline TRSM row solves give a 41% larger image and warm slowdowns of
+   up to 1.26, so the row solves stay inline
    ([record](measurements/trsm_inline_budget_apple-m1_20261014/README.md)).
 6. Internal names that `test/`, `dev/` or `bench/` use keep their names and
    signatures, or change in the same commit as every user. About 160
@@ -90,8 +97,10 @@ Every step keeps these invariants:
   keeps contiguous real matrix loads. Elsewhere per-operand access is partial.
   GEMV builds the `x` and `y` addresses from the combined layout, so in the
   `'T'` form a strided `y` gathers a contiguous `x`. GER splits the operands
-  only when the combined layout is `NonUnitStride`. Packed GEMM, SYRK and TRSM
-  classify `A`, `B` and views of them inside a gate on `C`. Unpacked GEMM,
+  only when the combined layout is `NonUnitStride`. Packed GEMM and SYRK
+  classify `A`, `B` and views of them inside a gate on `C`. Packed TRSM gates
+  on the combined layout of `A` and `B` and classifies the views that it
+  packs. Unpacked GEMM,
   Unpacked TRSM, TRSV, TRMV and level 1 use the combined layout.
 - The combined layout also selects the traversal: scalar steps in
   `element_loop`, the masked rest pass and the column form of GEMV, streaming
@@ -112,14 +121,17 @@ Every step keeps these invariants:
   `rput!` for vectors, `aget` and `asget` for GEMV columns, and
   `panel_column` and `panel_parts` for tile panels. Partial loads differ by
   operand. Column and split panels use masked loads, row panels repeat the last
-  valid row, TRSM element panels fill zeros without reading, and level-1 tails
-  halve the width because NEON has no masked loads. A shared `active`
+  valid row, TRSM element panels fill zeros without reading, elementwise
+  level-1 tails halve the width because NEON has no masked loads, and the
+  nrm2 tail and the partial GEMV row block use masked loads (`rget_partial`). A shared `active`
   argument must allow each of these forms.
-- Two complex representations are used on purpose. Level-1 updates, GER and
-  GEMM row stores with real scalars use interleaved components (`raw_axpy`,
-  `raw_scale`). Dot, GEMV, the GEMM tile, TRSM and TRSV use split parts. The
-  level-1 split forms were replaced by interleaved ones after a paired M1
-  measurement with speedups of 1.12 to 1.97 and identical bits
+- Two complex representations are used on purpose. Level-1 updates and GER
+  use interleaved components (`raw_axpy`, `raw_scale`), and so do the GEMM row
+  stores with real scalars (`store_masked!` on interleaved pieces). Dot,
+  GEMV, the GEMM tile, TRSM and TRSV use split parts. Level 1 uses the
+  interleaved forms because a paired M1 measurement gave them speedups over
+  split forms of 1.12 to 1.97 at 4096 elements and about 1.08 to 1.25 at
+  65536 elements, with identical bits
   ([record](measurements/level1_m1_20260930/IMPLEMENTATION.md)).
 - Split values are untyped tuples of vectors, and only the called function
   gives their algebra. A dual number with one tangent has the same shape and
@@ -132,7 +144,13 @@ Every step keeps these invariants:
   tile adds evidence only for the broadcast operand (a scalar `b[p, j]` split
   into two broadcasts), the interleaved store of `C` and a named accumulator
   type. Its tiles also hold the largest compiled payloads (remediation GEMM-5
-  and TRSM-12). It is therefore not an early step of this plan.
+  and TRSM-12). The plan therefore has no packet refactor of the complex tile;
+  a named packet type enters with the first second algebra (step D9).
+- A uniform `load_packet`, `store_packet!` and `product_update` interface is
+  not adopted as one API. The partial loads differ per operand, and a shared
+  form would have to carry each of them. Step C4 introduces loader types where
+  a duplication exists, the output finish, so that its arithmetic sees
+  register values; the loads of other operands keep their current functions.
 
 ### 2.4 Arithmetic
 
@@ -157,7 +175,8 @@ Every step keeps these invariants:
   five files. A shared form must take a loader that runs only for a nonzero
   `β`, must not create closures in generated store code, and must keep the
   choice of scalar kinds once per tile (`ScalarParts`); a choice per vector
-  doubled the tile time at `kc = 16`.
+  took 460 ns against 206 ns at `kc = 16`
+  ([record](measurements/gemm_complex_tile_skylake-avx512_20261004/REPORT.md)).
 - `product_type`, `accumulator_type` and `widen_to` are used only by the
   reference kernels and the `dot` result type. They already implement a
   widening rule: with Float32 operands and a Float16 output, `Reference`
@@ -206,7 +225,7 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   that lowering. Float16 `+`, `-`, `*` and `/` give the same bits natively and
   through Float32 (24 ≥ 2·11 + 2); `fma` does not. The lane constants of the
   vectorized nrm2 do not exist for Float16 at the default widths:
-  `nrm2_lane_threshold` raises from 8 lanes and `nrm2_lane_block` from 2.
+  `nrm2_lane_threshold` raises from 5 lanes and `nrm2_lane_block` from 2.
   Reference tests cover Float16 for `fma`, `dot`, `axpy!`, `axpby!`, `nrm2`
   and `rotg` only.
 - Integers. Products and updates run `Reference` in the promoted type with
@@ -222,7 +241,9 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   updates accept them. For a real type, `fma_dot`, `fma_axpy`, `scale` and
   `divide` reduce to the type's own `fma`, `*` and `/`, so the rounding of the
   tangents is set by the dual type, not by this source. A dual `α` with primal
-  arrays raises a conversion error before any write, not an `ArgumentError`.
+  arrays reaches `convert(real(T), α)` in `convert_scalar` before any write;
+  whether that raises, and which error, depends on the dual type (section 5),
+  and this source raises no `ArgumentError` for it.
   `accumulator_type` gives tangent accumulators that stay zero when only the
   output is dual.
 - Quick paths test `iszero` and `isone` on the converted scalars at the entry
@@ -235,19 +256,23 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   only, a `Complex{Dual}` scalar loses its imaginary tangent without an error.
   This repository does not check whether ForwardDiff's `iszero` examines the
   partials, and the kernels should not depend on it.
-- The guards of solves, norms, `rotg` and rounding stores
-  (`check_result_type`) have the same body, `real(X) <: AbstractFloat`. They
-  need separate names, so that support for dual solves does not also admit
-  dual norms, whose constants require `R <: AbstractFloat`.
+- The guards of solves and `rotg` test `real(T) <: AbstractFloat`, the guard
+  of nrm2 tests its result type, `R <: AbstractFloat`, and
+  `check_result_type` admits a rounding store when `real(T)` and `real(S)`
+  are both `AbstractFloat`. All four reject dual numbers for the same reason.
+  They need separate names, so that support for dual solves does not also
+  admit dual norms, whose constants require `R <: AbstractFloat`.
 
 ### 2.7 Structure and the proposed structured kernels
 
 - Structure is separate from storage. Public entry points take BLAS
-  characters; `op_flag` and `uplo_flag` return singleton types; TRSM, TRSV,
-  TRMV and the rank-k drivers turn the triangle and the unit diagonal into
-  run-time Bools, so that one compiled driver serves both triangles and both
-  diagonal kinds. Type-level descriptors such as `Lower()` and
-  `UnitDiagonal()` below the entry points would reverse that choice.
+  characters; `op_flag` and `uplo_flag` return singleton types. `Upper()` and
+  `Lower()` reach `rank_k_kernel!`, `scale_triangle!` and the reference
+  kernels, while the tiled rank-k drivers, TRSM, TRSV and TRMV take the
+  triangle and the unit diagonal as run-time Bools, so that one compiled
+  driver serves both triangles and both diagonal kinds. Type-level
+  descriptors such as `Lower()` and `UnitDiagonal()` in the tiled drivers
+  would reverse that choice.
 - A unit diagonal is synthesized in registers or skipped; it is never read or
   written, and the NaN fixtures of `test/support/triangular_fixtures.jl` check
   this. The `L` and `U` of an LU factorization in one array are the flag pairs
@@ -275,14 +300,15 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   `copy_triangle!` is the one structured packer: it writes only the stored
   triangle and relies on the tiles not reading the rest. Zeros or ones
   synthesized inside the reduction dimension change results:
-  `fma(0, x, -0.0)` gives `+0.0`, `0 * Inf` gives NaN, and a synthesized
+  `fma(0, x, -0.0)` gives `+0.0` for `x > 0`, where the sum without the term
+  stays `-0.0`, `0 * Inf` gives NaN, and a synthesized
   `1 + 0i` adds a `-0 * xi` term. A packer may synthesize such entries only
   where the reference performs the same terms.
 - Blocked Cholesky and LU composed from `herk!`, `trsm!` and `gemm!` on views
   need no new descriptor. A trailing update by `herk!` or `gemm!` sums a block
   and then subtracts it, so the block size `nb` changes the association; the
-  theory and section 3.12 of the implementation plan reject that form for TRSV
-  and TRSM. In LU the bits select the pivots, so `nb` can change the pivot
+  theory and sections 3.5 and 3.12 of the implementation plan reject that form
+  for TRSV and TRSM. In LU the bits select the pivots, so `nb` can change the pivot
   sequence. Blocked QR needs `trmm!` (I4), and LU needs a row interchange over
   column blocks (LAPACK `laswp`); neither exists, and `swap!` takes vectors.
 - "Packed" already names the public algorithm that copies operands into
@@ -297,19 +323,27 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   `fma_axpy`, `scale` and the `β` rule with the optimized kernels, so a change
   to these helpers moves the reference and the kernels together. Written
   test-side models exist for `fma_dot` (`fma_dot_written`), scalar Smith
-  division (`written_divide`) and the complex scaling of `scale_output!`;
-  `fma_axpy` has none.
+  division (`written_divide`) and the complex scaling of `scale_output!`.
+  `axpy!: evaluation and layouts` and `scal!: evaluation and layouts` write
+  the complex orders of `fma_axpy` and `scale` for one element only; the other
+  expected values call `IB.fma_axpy` and `IB.scale`.
 - Native-code checks are opt-in (`--codegen`), and CI does not run them. They
-  cover the main loops of the level-1 and level-2 defaults and one GEMM tile
-  for Float64 and ComplexF64. TRSM tiles, TRSV and TRMV, the rank-k crossing
-  tiles, edge and lane tiles, row panels with `KB > 1`, the packers and all
-  Float32 and ComplexF32 kernel loops have no automated check. The GER helpers
-  of `Codegen: default kernels vectorize` call `ger_group_rows!` and
-  `ger_column!` without the `xlay` argument that these functions take now, so
-  that item fails until the helpers are repaired.
-- `bench/budget.jl` records image size, compilation time and first calls, but
-  no threshold is defined, and no test counts specializations (remediation
-  SYRK-5). `bench/cli.jl` accepts only the four BLAS element types, and the
+  cover the main loops of the level-1 defaults, GEMV, GER and one GEMM tile
+  for Float64 and ComplexF64, and the realigned real `dot` loop for Float64
+  and Float32. TRSM tiles, TRSV and TRMV, the rank-k crossing tiles, edge and
+  lane tiles, row panels with `KB > 1`, the packers and the other Float32 and
+  ComplexF32 kernel loops have no automated check. The GER helpers of
+  `Codegen: default kernels vectorize` call `ger_group_rows!` and
+  `ger_column!` without their `xlay` argument, so that item fails (step A1).
+- `dev/asm.jl` compiles each listed method in the running session with
+  `code_llvm` and `code_native`; it does not read the package image. No tool
+  in the repository inspects the native code of a partitioned package image,
+  which section 3.2 of the implementation plan asks for when the complex
+  `β == 0` stores change.
+- `bench/budget.jl` records image size, compilation time, first calls and
+  retained specializations (`bench/budget_specializations.jl`), but no
+  threshold is defined, and no test counts the specializations of a kernel
+  (remediation SYRK-5). `bench/cli.jl` accepts only the four BLAS element types, and the
   `dev/asm.jl` patterns recognize floating-point FMAs only.
 - `precompiled kernels run without compiling` detects a default call whose
   specialization is missing from the package image; AllocCheck detects
@@ -318,6 +352,28 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
 - CI runs a push on its head commit only, and a newer push cancels a running
   push run. Evidence for each commit of a series therefore needs one push per
   commit, or local runs on each tree.
+
+### 2.9 Disposition of the proposal
+
+| Proposal | Position | Reason | Steps |
+| --- | --- | --- | --- |
+| Element-type-independent access descriptor | Modified: `layout` keeps its gate; `storage_layout` comes with its first consumer | 2.1 | D6, decision 1 |
+| Per-operand access | Kept where drivers compute it; extended only for a measured case | 2.2 | C8 |
+| Uniform packet interface | Not adopted as one API; loader types for the output finish; a typed packet with the second algebra | 2.3 | C4, D9 |
+| Separate representations per kernel | Adopted | 2.3 | none |
+| Arithmetic policy (storage, compute, accumulation, output) | Adopted as an explicit wrapper algorithm, first for `Reference` | 2.4, 2.5 | D4, D5, decision 2 |
+| Store timing in the contract | Adopted; stated per family | 2.5 | D5, decision 4 |
+| Move panels, shuffles, `split_scale`, `split_axpy`, packing | Adopted with a wider scope (block schedules, scalar kinds, `transpose_square`) | 2.3, 2.4 | B1 to B5, C5 |
+| Distinct `fma_dot` and `fma_axpy` orders; `β == 0` before loads | Adopted; the duplicate statement of `fma_dot` is merged | 2.4 | C1, C4 |
+| Support per kernel family | Adopted as named predicates | 2.6 | C6, C7 |
+| Complex GEMM as first proof | Not adopted: the tile already loads all three panel kinds into one register pair | 2.3 | none |
+| Register budget by accumulator components | Adopted for new representations; public widths unchanged | 2.4 | D7, D9, decision 3 |
+| Structure separate from storage | Present in the code as run-time flags | 2.7 | none |
+| Structured descriptors and packer | Deferred to a second consumer, as structs of run-time fields | 2.7 | E7 |
+| SYMV/HEMV two-sided traversal | Adopted after its order is decided | 2.7 | E3, decision 9 |
+| First consumers SYMV/HEMV and Cholesky | Modified: `syr!` and `her!` first | 4.E | E2 to E4 |
+| New element types in factorizations | Stated per factorization | 2.6, 2.7 | E0, decision 12 |
+| Name for BLAS packed storage; banded storage | Adopted; both wait for a caller | 2.7 | E7 |
 
 ## 3. Target organization
 
@@ -333,16 +389,24 @@ unless a step says otherwise.
 | `src/simd/arithmetic.jl` (new) | Vector forms of the scalar orders: `TileProduct`, `tile_fma`, `signed_fma`, `split_fma`, `raw_axpy`, `raw_scale`, `raw_imaginary`, `scale_broadcasts`, `split_scale`, `split_axpy`, `vector_conj`, `broadcast_conj`, `left_divide`, `divide_parts`; later the shared output finish (step C4) |
 | `src/arithmetic.jl` | Scalar orders and type rules; later `exact_zero`, `exact_one`, `exact_real` (step C7) |
 | `src/checks.jl` | Entry checks and the support predicates of each kernel family (step C6) |
-| `src/flags.jl` | Flags and structure: `TrsmFlags`, `is_left`, `triangle_rows` for a Bool; later `real_diagonal!` (step E2) |
+| `src/flags.jl` | Flags and structure: `TrsmFlags`, `is_left`; later `triangle_rows` for a Bool and `real_diagonal!` (step E2) |
 | `src/level3/scalars.jl` (new) | `ScalarParts`, `DriverScalar`, `tile_scalar`, `driver_scalar`, `with_kinds`, `alpha_one` |
-| `src/level3/blocks.jl` (new) | `ProductBlocks`, `reference_blocks!`, `gemm_blocks_reference!`, `k_block`, with a header that states the accumulator lifetime of section 2.5 |
+| `src/level3/blocks.jl` (new) | `ProductBlocks`, `reference_blocks!`, `gemm_blocks_reference!`, `rank_k_blocks_reference!`, `k_block`, with a header that states the accumulator lifetime of section 2.5 |
 | `src/level3/packing.jl` (new) | Packers and pads, `packed_panel`, `packed_buffers`; later the micro-panel descriptors and the workspace buffer list (step C5) |
 
-`GemvMatrix` and its load rule stay in `level2/gemv/address.jl`. Refinements
-that serve one kernel stay with it: `Realigned` and `StrideTwo` with `dot`,
-`TransposedPanel`, `ElementPanel` and `TrsmPanel` with TRSM. A type must be
-defined before the first method signature that names it; calls inside
-function bodies impose no include order.
+`GemvMatrix`, `store_block!` (until step C4) and the GEMV load rule stay in
+`level2/gemv/address.jl`. Refinements that serve one kernel stay where they
+are: `Realigned` in `simd/realigned.jl` and `StrideTwo` in
+`simd/addresses.jl`, which `VecLike` and `gather_vec` name in signatures;
+`TransposedPanel`, `ElementPanel` and `TrsmPanel` in `level3/trsm/tile.jl`.
+`src/simd/complex.jl` is empty after steps B1 and B2 and is deleted.
+
+A type must be defined before the first method signature that names it;
+calls inside function bodies impose no include order. The new files in
+`src/simd/` may take any place in `src/simd.jl`. `level3/scalars.jl` and then
+`level3/blocks.jl` precede `level3/gemm/tile.jl`, whose tile methods name
+`ScalarParts`. `level3/packing.jl` follows `workspace.jl` and precedes
+`level3/gemm/packed.jl`.
 
 ## 4. Steps
 
@@ -361,35 +425,56 @@ These steps change tests and tools only.
 - **A2. Compare listings of two trees.** Add an `--outdir` option to
   `dev/asm.jl` and a normalizer that removes the numeric suffixes of `julia_`
   function names, labels and globals, so that the listings of two checkouts
-  can be compared with `diff`. Extend the fixture of
+  can be compared with `diff`. Besides the kernels of the entry points, list a
+  fixed set of internal functions that hold the code of group B:
+  `gemm_unpacked_blocks!`, the `Packed` methods of `gemm_kernel!`,
+  `rank_k_kernel!` and `trsm_kernel!`, `pack_a!` and `pack_b!` for each flag,
+  `gemm_tile!` with a `RowPanel{T,4}` vector operand and with a `RowPanel`
+  output, `trsm_tile_left!` with a `TransposedPanel` operand, and
+  `gemv_layout_kernel!` with `Trans` and `ConjTrans`. Extend the fixture of
   `assembly instruction counts` to the new option.
+  Add a procedure, recorded in a measurement README, that builds the package
+  image with a stated `JULIA_IMAGE_THREADS` (1 and the CI value),
+  disassembles the complex store methods of `gemm_tile!` from the image and
+  searches each `β == 0` start for a select between two addresses.
 - **A3. Hash the outputs.** Add a script under `dev/` that runs a fixed
   `StableRNG` grid of every public kernel, algorithm, flag, layout and scalar
-  kind, with Inf and NaN inputs, and writes a hash of the output bits. A pure
-  move compares the hashes of the two trees. The probe of the
+  kind, with Inf and NaN inputs, and writes a hash of the output bits, with
+  every NaN mapped to one value, since invariant 1 leaves NaN bits open. It
+  runs with `--project=bench`, whose environment has StableRNGs and loads
+  InnerBLAS from the checkout. A pure move compares the hashes of the two
+  trees. The probe of the
   [GEMM column-store record](measurements/gemm_column_codegen_apple-m1_20261014/README.md)
   is the pattern.
 - **A4. Write independent arithmetic models.** Add `fma_axpy_written` and
   `scale_written` to `test/testutils_testsetup.jl` from the docstring
   formulas, as `fma_dot_written` is written, and move `written_divide` from
   the TRSM test setup to TestUtils. Use these models for the expected values
-  that call `IB.fma_axpy` and `IB.scale` now. Add lane tests with signed
+  that call `IB.fma_axpy` and `IB.scale`, and in place of the one-element
+  written checks of `axpy_tests.jl` and `scal_tests.jl`. Add lane tests with
+  signed
   zeros, Inf, NaN and subnormals for `split_scale`, `split_axpy`,
   `split_fma`, the eight `TileProduct` forms of `tile_fma`, and
   `divide_parts` (both branches of Smith's algorithm and `|ar| == |ai|`). The
   Float16 forms of the models call `InnerBLAS.fma`.
-- **A5. Pin the workspace formulas.** Test exact `trsm_workspace_size` values
-  for both sides, and add `typemax` overflow tests for `syrk_workspace_size`
-  and `trsm_workspace_size`, as `gemm_workspace_size` has.
+- **A5. Pin the workspace formula of TRSM.** Test exact `trsm_workspace_size`
+  values for both sides, including the diagonal copy, as `gemm!: Packed
+  workspace` does for `gemm_workspace_size`. The `typemax` overflow tests of
+  the three size functions exist (`matrix diagnostics name the public caller
+  and algorithm`, `TRSM workspace diagnostics preserve caller dimensions`).
 - **A6. Close the codegen gaps.** Extend `Codegen: default kernels vectorize`
   to Float32 and ComplexF32. Add codegen items for the TRSM tiles, TRSV and
   TRMV, the rank-k crossing tile, the GEMM edge and lane tiles, row panels
-  with `KB > 1` and the packers, with stack allowances measured in A1 and the
-  record named beside each allowance.
-- **A7. Count specializations.** Add a fresh-process test that counts the
-  specializations of `gemm_tile!`, `gemm_tile_edge!`, `gemm_tile_lanes!` and
-  `gemm_tile_store!` after a fixed workload (SYRK-5), so that a lost
-  canonicalization such as `ScalarParts` fails a test.
+  with `KB > 1` and the packers, with stack allowances from `dev/asm.jl`
+  listings of each new item on an x86 host and the M1, recorded under
+  `doc/measurements/` and named beside each allowance.
+- **A7. Count specializations.** Add a fresh-process test that uses
+  `bench/budget_specializations.jl` to count, after a fixed workload, the
+  specializations of the drivers that SYRK-5 concerns (`gemm_unpacked_blocks!`,
+  the `Packed` method of `gemm_kernel!`, `rank_k_blocks!` and the packed
+  rank-k driver) and of `gemm_tile!`, `gemm_tile_edge!`, `gemm_tile_lanes!` and
+  `gemm_tile_store!`, so that a lost `driver_scalar` or `ScalarParts`
+  canonicalization fails a test.
 
 ### B. Pure moves
 
@@ -405,37 +490,48 @@ Each step moves definitions without a change of name, signature, body,
   plan.
 - **B3. Matrix addresses and panel loaders** to `src/simd/matrices.jl`. In a
   separate documentation commit, state in the `ColumnPanel` docstring that
-  TRSM uses negative column strides.
+  TRSM uses negative column strides. Update the header of
+  `level2/gemv/address.jl`.
 - **B4. Scalar kinds and block schedules.** `ScalarParts` and its helpers to
   `src/level3/scalars.jl`; `ProductBlocks` and the block references to
-  `src/level3/blocks.jl`, with the header of section 2.5.
-- **B5. Packing** to `src/level3/packing.jl`.
-- **B6. Structure flags.** `TrsmFlags` and `is_left` to `src/flags.jl`, and a
-  method `triangle_rows(lower::Bool, j, n)` beside the `UpLo` methods.
+  `src/level3/blocks.jl`, with the header of section 2.5, at the include
+  positions of section 3.
+- **B5. Packing** to `src/level3/packing.jl`, at its include position. With
+  B4, update the source layout in section 3.2 of the implementation plan:
+  `src/level3/` also holds the scalar kinds, block schedules and packers that
+  the GEMM, rank-k and TRSM drivers share.
+- **B6. Structure flags.** `TrsmFlags` and `is_left` to `src/flags.jl`.
 
-Acceptance for each step: the normalized listings of every `dev/asm.jl`
-kernel for the four BLAS types are identical (A2); the output hashes are
-identical (A3); and the test items of the moved code, `assembly instruction
-counts`, `precompiled kernels run without compiling`, the GC-frame items and
-Aqua pass locally with `--check-bounds=yes` on the exact tree. If a listing
-differs, which a move can cause through package-image partitioning, the
-products group and the codegen group run as well. A move with identical
+Acceptance for each step: the normalized A2 listings for the four BLAS
+types are identical, including the internal functions that hold the moved
+code; the A3 hashes are identical; and the test items of the moved code,
+`assembly instruction counts`, `precompiled kernels run without compiling`,
+the GC-frame items and Aqua pass locally with `--check-bounds=yes` on the
+exact tree. A listing that differs means that the step changed more than
+locations; the cause is found before the commit. A move with identical
 listings needs no timing or budget record.
 
 ### C. Deduplication with the same bits
 
-These steps change code but not the operations of any element.
+These steps change code but not the operations of any element. Each gives
+identical A3 hashes and identical A2 listings of the functions it does not
+change; the products group runs with `--check-bounds=yes` and the codegen
+group with `test_args=["--codegen"]` and `julia_args=["--check-bounds=auto"]`.
+C4, C5 and C7 add a `bench/budget.jl` record of the step and of its parent
+commit (invariant 5), and C4 runs the A7 count.
 
 - **C1. One statement of the `fma_dot` order.** Define `split_fma(Val(C),
   ...)` as `tile_fma(TileProduct{C,false,false}(), ...)`, and add
   `exchanged(::TileProduct)` for the row form of TRSM. Evidence: the A4 lane
-  tests and the listings of `vdot` and the GEMV row blocks for ComplexF64.
+  tests and identical ComplexF32 and ComplexF64 listings of `dot`, `dotc`,
+  `gemv!` (all flags), `trsv!`, `trmv!` and `trsm!`.
 - **C2. One matrix address type.** Merge `ColumnAddress` and `StridedPanel`,
   keeping one name as a constant alias of the other, since tests and
   `dev/asm.jl` use both. `RowPanel` stays separate from TRSM's
   `StridedPanel(b, NR, 1)`, whose column stride is a run-time value. Reading
   TRSM's packed `B` through `RowPanel` is a separate change that needs paired
-  timings.
+  timings. Evidence: identical listings of `trsm!`, `trsv!`, `trmv!`, `gemv!`
+  and `ger!`, and `Test.detect_ambiguities(InnerBLAS)` empty.
 - **C3. Real scalar forms in level 1** (optional). Replace the real methods
   of `axpby_step!`, the real branch of `rot_step!` and the real `scale_step!`
   by `raw_axpy` and `raw_scale`, which perform the same operations. Compare
@@ -446,9 +542,9 @@ These steps change code but not the operations of any element.
   at the store sites of section 2.4. Keep `ScalarParts` resolved once per
   tile, and create no closures in generated code. Evidence: the `β == 0`
   tests with NaN outputs, the guard-page tests, the allocation tests, the
-  codegen items of the tile and GEMV stores, inspection of the complex
-  `β == 0` starts at the image partition count, and paired timings of the
-  GEMM tile with `kc = 16` and the four scalar kinds.
+  codegen items of the tile and GEMV stores, the A2 image procedure for the
+  complex `β == 0` store starts, and paired timings of the GEMM tile with
+  `kc = 16` and the four scalar kinds.
 - **C5. Micro-panel descriptors and one buffer list.** Singleton descriptors
   of the A and B micro-panel layouts give the bytes of a micro-panel of `kb`
   steps, the component count and offset (`MR` for split A), the element counts
@@ -457,8 +553,10 @@ These steps change code but not the operations of any element.
   addressing; each driver keeps its traversal. Workspace sizes and offsets
   come from one buffer list per kernel, in bytes: the A and B blocks of GEMM
   and SYRK, and the diagonal copy of TRSM. Keep the documented formulas, the
-  order of the overflow checks (each Int128 element count is compared with
-  `typemax(Int)` before it is multiplied by the element size), and the
+  order of the overflow checks (`product_workspace_size` compares each Int128
+  element count of the A and B blocks with `typemax(Int)` before it
+  multiplies by the element size; `trsm_workspace_size` multiplies the Int128
+  count of the diagonal copy and compares the total), and the
   selection of each kernel (`packs_some`, `rank_k_packs_some`,
   `trsm_packs_some`). Build the tuning tile cases with `P == 0` from the
   descriptors. Evidence: the exact workspace tests and A5, guard pages,
@@ -477,7 +575,8 @@ These steps change code but not the operations of any element.
   Add a type-level `drops_components(S, R)`, `false` by default, with which
   `convert_scalar` raises an `ArgumentError` before any write for a scalar
   whose conversion would drop components. For Base types the generated code is
-  unchanged.
+  unchanged. Evidence: the GC-frame items, the scalar conversion items and
+  identical listings of the entry points of section 2.6.
 - **C8. Per-operand access** (optional, for a measured case). Generalize
   `GemvMatrix` into an operand wrapper that carries its own layout, and use it
   in GEMV and GER only where the drivers already compute per-operand layouts.
@@ -495,8 +594,9 @@ These steps change code but not the operations of any element.
   the storage roundings of the output type, and `reference_type` for integers
   (Int128 or BigInt). `--eltypes=Float16` in `bench/cli.jl`; integer
   multiply-add and half-precision conversion patterns in `dev/asm.jl`. State
-  in section 3.1 of the implementation plan the substitute for the comparison
-  with BLAS: Float16 against BLAS on Float32 or Float64 copies with a bound
+  in CLAUDE.md 'Tests' and in section 3.1 of the implementation plan the
+  substitute for the comparison with BLAS for element types that BLAS does
+  not support: Float16 against BLAS on Float32 or Float64 copies with a bound
   for two precisions; integers exactly against Int128 or BigInt; dual numbers
   by value against BLAS and by tangent against BLAS of `dA*B + A*dB`.
 - **D2. Float16 coverage of `Reference`.** Float16 and ComplexF16 tests of
@@ -507,12 +607,13 @@ These steps change code but not the operations of any element.
 - **D3. Dual semantics with a local test type.** A `TestDual <: Real` defined
   in a test item, with `==`, `iszero` and `isone` that read the value only, as
   Base's fallbacks do, and `exact_zero` and `exact_one` methods that read
-  every field. Test that tangents propagate for `α` and `β` equal to `(0, 1)`
+  every field, and `drops_components(TestDual, R)` that is true for a real
+  compute type `R` other than `TestDual`. Test that tangents propagate for `α` and `β` equal to `(0, 1)`
   and `(1, 1)` in `axpy!`, `axpby!`, `scal!`, `gemv!`, `ger!`, `gemm!`,
   `syrk!` and `herk!`; that an exactly zero `β` does not read a NaN output;
   that the values equal the Float64 `Reference` results bit for bit; and that
   a dual scalar with primal arrays, and `trsv!`, `trsm!`, `nrm2` and `rotg`,
-  raise an `ArgumentError` before any write. Needs C6 and C7.
+  raise an `ArgumentError` before any write. Needs D1, C6 and C7.
 - **D4. Explicit widening for `Reference`.** A wrapper algorithm, for example
   `Widened{F}(inner)`, that `default_algorithm` never returns.
   `compute_type(alg, arrays...)` and the reference kernels take the widened
@@ -528,12 +629,14 @@ These steps change code but not the operations of any element.
   to the storage type, as the stated rule requires; packed TRSM and blocked
   GEMM and SYRK either round to the storage type at each block, as a stated
   consequence of `kc`, or keep the sums in a compute-type workspace that the
-  workspace size counts (section 5).
+  workspace size counts (section 5). Needs D4, and C5 for a compute-type
+  workspace.
 - **D6. Compute type through the vectorized bodies.** Family by family,
   replace the register type derived from storage by a real compute type passed
   from the entry point, equal to `real(T)` for every current call. Pointer
   loads and stores get conversion methods that are selected only when the
-  compute type differs from the storage type. Add `storage_layout(A)`: the
+  compute type differs from the storage type. Needs B3 and C4. Add
+  `storage_layout(A)`: the
   `UnitStride` or `NonUnitStride` of a strided array whose element type is in
   a closed set (`Base.IEEEFloat`, `Base.BitInteger` and their complex types)
   and whose first element is aligned to its component size, and
@@ -547,12 +650,20 @@ These steps change code but not the operations of any element.
   named `arithmetic: ...` so that the generic-x86 CI job runs them, and they
   run on the M1 as well. GEMM converts during packing; its packed element type
   then differs from `T`, which the byte-based buffer list of C5 allows.
-  Needs D4 to D6.
+  CLAUDE.md 'Design requirements' and section 3.3 of the implementation plan
+  state that the width of a widening algorithm counts the bytes of the
+  compute type. Needs C5, D1 and D4 to D6.
 - **D8. Integers.** Products and updates stay on `Reference`. An integer SIMD
   path is an option for products only, with a measurement; `iamax` and
   `nrm2` stay on `Reference`, and solves stay rejected. `Rational{Int}`
   either stays accepted with a stated exception (an `OverflowError` can follow
-  partial writes) or is rejected by a support predicate.
+  partial writes) or is rejected by a support predicate (C6). Integer policies
+  other than wrapping in the promoted type are not part of this plan: the
+  widening algorithm of D4 takes only `F <: AbstractFloat`, and
+  `check_result_type` rejects a narrower integer output, whose conversion
+  could fail only after the sum is known. Checked and saturating arithmetic
+  would be new algorithms with their own references; saturating sums also make
+  the accumulation order a stated parameter. Needs D1.
 - **D9. Dual numbers through a package extension.** ForwardDiff in
   `[weakdeps]` and `[extensions]` and in the test targets, with compat entries
   that Aqua checks. The extension defines `exact_zero` and `exact_one` from
@@ -561,16 +672,35 @@ These steps change code but not the operations of any element.
   `rotg` stay rejected. A dual vector packet needs three things first: a typed
   packet for split values (section 2.3), an order of the partial updates
   fixed in this source if tangent bits must be the same on every machine, and
-  a separation in `accumulator_type` of precision from components. Needs D3.
+  a separation in `accumulator_type` of precision from components. A dual
+  packet carries the tag and the partial count as type parameters and never
+  converts between tags; a nested dual is a packet whose value and partials
+  are packets of the inner dual type, with the order of decision 6 at each
+  level; `drops_components` and `exact_zero` recurse through the value and
+  the partials. The register budget of a dual path counts `1 + N` vectors per
+  accumulator for `N` partials, and the path states its width and accumulator
+  count as parameters. Tests use two tags and one nested level. Needs D3.
 
 ### E. Structured kernels
 
 Each kernel meets the entry conditions of section 4, item 6 of the
 implementation plan: a reference, explicit arithmetic and workspace
 contracts, residual or backward-error tests and a representative workload.
+A step that adds a public kernel adds it, in the same commit, to `KERNELS`
+and `kernel_code` of `dev/asm.jl`, which `assembly instruction counts`
+compares with the public names, and gives it a docstring, which Aqua checks.
+
+`syr!` and `her!` come first, before the SYMV, HEMV and Cholesky consumers of
+the proposal: they reuse `ger_column!` with offset addresses, their contract
+is the bits of `ger!` on the triangle, and they need no load masks.
 
 - **E0. Contracts first.** Fill the contract table of B17 for each new kernel
-  and settle the decisions of section 5 before its code.
+  and settle the decisions of section 5 before its code. Each factorization
+  states its element types through a support predicate (C6). Integer types
+  are rejected. Float16 factorizations follow decision 4 for every
+  intermediate store of a panel. Dual numbers branch on the value part (pivot
+  by the key of the value, positivity and reflector sign of the value), a
+  stated rule that tests check with tangents that would branch otherwise.
 - **E1. Fixtures.** Add `symmetric_matrix` beside `triangular_matrix`: NaN in
   the unused triangle and complex diagonals with a nonzero imaginary part.
 - **E2. `syr!` and `her!`, then `syr2!` and `her2!`.** The reference applies
@@ -580,12 +710,16 @@ contracts, residual or backward-error tests and a representative workload.
   vectorized path calls `ger_column!` with addresses offset to the first row
   of the triangle; column groups follow with a measurement (in the upper
   triangle with GER's offsets, in the lower triangle with the scalar in-group
-  triangle of TRMV). `real_diagonal!` moves to `flags.jl` when `her!` uses it.
-  Needs B6 and E1.
+  triangle of TRMV). `real_diagonal!` moves to `flags.jl`, beside a new method
+  `triangle_rows(lower::Bool, j, n)`, when `her!` uses them. Needs B6 and E1.
 - **E3. `symv!` and `hemv!`.** The reference is the GEMV reference with a
   symmetric getindex: a real diagonal for HEMV, conjugation after widening.
   The `Symmetric` and `Hermitian` wrappers with `Reference` are an
-  independent oracle. Crossing blocks use load masks. `y` holds the
+  independent oracle. The vectorized path traverses the stored triangle once:
+  each off-diagonal block feeds the update of its rows by columns (the axpy
+  half) and a dot into the rows of its columns (the dot half) from the same
+  loaded vectors; only blocks that cross the diagonal use load masks and the
+  diagonal rule. Decision 9 fixes the order of the dot half. `y` holds the
   accumulators when `β == 0`; otherwise a `symv_workspace_size` buffer does,
   as for the GEMV column form. A narrow width is expected; the codegen items
   check spills, and timings compare with `gemv!` on a dense copy. Needs B1
@@ -608,8 +742,11 @@ contracts, residual or backward-error tests and a representative workload.
 - **E7. Structured packing.** A shared structured packer, as a struct of
   run-time fields, follows only when a second consumer of the
   `copy_triangle!` pattern exists, such as `symm!` and `hemm!` (I6) or the
-  triangular block of a blocked QR update. BLAS packed storage follows a
-  concrete caller, under a name without "Packed".
+  triangular block of a blocked QR update. Needs B5 and C5. Banded storage
+  and BLAS packed triangular storage follow a concrete caller, each with its
+  own storage mapping and traversal, and the packed format under a name
+  without "Packed"; they reuse the vector arithmetic of section 3, not the
+  panel loaders.
 
 ## 5. Decisions
 
@@ -625,7 +762,10 @@ the choice that the evidence of section 2 favors.
    Recommended: wrapper.
 3. **Float16 default width (D7).** Counting storage bytes gives 32 lanes and
    128-byte Float32 vectors; counting compute bytes gives 16 lanes within the
-   register budget. Recommended: compute bytes, stated as a parameter.
+   register budget. Recommended: compute bytes, stated as a parameter. In
+   general a register budget counts accumulator vectors: components (2 for
+   split complex, `1 + N` for a dual with `N` partials) times accumulators
+   times the compute width in bytes.
 4. **Narrow outputs of blocked products (D5).** `cld(k, kc)` storage
    roundings keep the workspace formulas; a compute-type scratch gives one
    rounding but makes `gemm_workspace_size` depend on `m` in the current loop
@@ -640,7 +780,8 @@ the choice that the evidence of section 2 favors.
 7. **Dual solves.** Smith's division branches on the value part. Enabling
    them is a separate decision through `solve_supported`.
 8. **Checked integer types.** Document the partial-write exception of
-   `Rational{Int}`, or reject it.
+   `Rational{Int}`, or reject it. Integer accumulation wider than the
+   promoted type, with a narrower output, needs its own stated conversion.
 9. **Order of SYMV and HEMV (E3).** The bits of `gemv!('N')`, testable
    against a dense copy, or a lane-grouped dot whose bits depend on `W`.
    Recommended: the bits of `gemv!('N')`, as I3 proposes, if the register
@@ -650,13 +791,15 @@ the choice that the evidence of section 2 favors.
     implementation plan requires of TRSM.
 11. **`her!` with `α == 0`.** GER's rule (no read, no write, as the
     reference BLAS `zher`) or HERK's rule (the diagonal is written).
-12. **Codegen in CI.** Whether the `--codegen` items run on a pinned target,
+12. **Element types of factorizations (E0).** Which of Float16, dual numbers
+    and rationals each factorization accepts, and with which branch rule.
+13. **Codegen in CI.** Whether the `--codegen` items run on a pinned target,
     such as `--cpu-target=haswell`, given that their allowances depend on the
     host and the LLVM version.
-13. **Compile budget.** Whether section 5 of the implementation plan states
+14. **Compile budget.** Whether section 5 of the implementation plan states
     a threshold, from the precedents of invariant 5, before step C4 or any
     group D step that touches tiles.
-14. **The order of `fma_axpy`.** Record its reason, or state it as a fixed
+15. **The order of `fma_axpy`.** Record its reason, or state it as a fixed
     convention.
 
 Facts that this repository does not establish, and that a step must check
@@ -668,11 +811,15 @@ before it depends on them:
   `==`, `isreal`, `fma`, `*`, `/` and `convert(Float64, ::Dual)`, and whether
   its partials use `muladd`, which would make tangent bits depend on the
   machine.
+- ForwardDiff's promotion and conversion between dual types of different
+  tags, and of nested duals.
 - Whether unordered atomic loads work for element sizes that are not a power
   of two.
-- The conditions under which the local Julia 1.13.0 ReTestItems runner
-  stalled during inference (records of 2026-10-12 and 2026-10-13; later
-  records ran ReTestItems items on 1.13.0).
+- The conditions under which the Julia 1.13.0 ReTestItems runner stalls
+  during inference on the M1 host of the
+  [2026-10-12](measurements/compile_alloc_apple-m1_20261012/README.md) and
+  [2026-10-13](measurements/gemm_compile_apple-m1_20261013/README.md) records;
+  the records of 2026-10-14 ran ReTestItems items on 1.13.0.
 
 ## 6. Related work
 
