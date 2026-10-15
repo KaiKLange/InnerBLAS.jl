@@ -882,8 +882,10 @@ and `depth.jl` the rounding depths and underflow weights. `simd.jl` and
 of the scalar orders. `src/reference/` holds the reference
 kernel of every operation, and `src/level1/`, `src/level2/` and `src/level3/`
 the entry points (`<kernel>.jl`) and optimized kernels (`*_vectorized.jl` and
-the `gemv/`, `gemm/`, `syrk/` and `trsm/` drivers). `precompile.jl` holds the
-package workload.
+the `gemv/`, `gemm/`, `syrk/` and `trsm/` drivers); `src/level3/` also holds
+the scalar kinds (`scalars.jl`), block schedules (`blocks.jl`) and packers
+(`packing.jl`) that the GEMM, rank-k and TRSM drivers share. `precompile.jl`
+holds the package workload.
 
 `test/testutils_testsetup.jl` supplies reference calculations, tolerances,
 layout fixtures and allocation helpers to the ReTestItems test files. Matrix

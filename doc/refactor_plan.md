@@ -518,7 +518,8 @@ Each step moves definitions without a change of name, signature, body,
 - **B5. Packing** to `src/level3/packing.jl`, at its include position. With
   B4, update the source layout in section 3.2 of the implementation plan:
   `src/level3/` also holds the scalar kinds, block schedules and packers that
-  the GEMM, rank-k and TRSM drivers share.
+  the GEMM, rank-k and TRSM drivers share. Done: identical listings and
+  hashes.
 - **B6. Structure flags.** `TrsmFlags` and `is_left` to `src/flags.jl`.
 
 Acceptance for each step: the normalized A2 listings for the four BLAS
