@@ -45,18 +45,9 @@ end
     return nothing
 end
 
-@inline function axpby_step!(lay::Layout, ::Val{w}, α::Real, x, β::Real, y,
-                             i::Int) where {w}
-    if w == 1
-        @inbounds y[i] = fma_axpy(α, x[i], scale(β, y[i]))
-    else
-        xv = rget(lay, Val(w), x, i)
-        yv = rget(lay, Val(w), y, i)
-        V = typeof(xv)
-        rput!(lay, y, i, fma(V(α), xv, V(β) * yv))
-    end
-    return nothing
-end
+# One vector, or one element for w = 1: the operations of `fma_axpy` and
+# `scale` on the components (`raw_axpy`, `raw_scale`), for scalars of either
+# kind.
 @inline function axpby_step!(lay::Layout, ::Val{w}, α::Number, x, β::Number, y,
                              i::Int) where {w}
     if w == 1

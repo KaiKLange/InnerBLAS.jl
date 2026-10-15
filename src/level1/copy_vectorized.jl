@@ -231,17 +231,8 @@ end
 end
 
 # A real α multiplies every real component; a complex α combines adjacent
-# components in the order of `scale`.
-@inline function scale_step!(lay::Layout, ::Val{w}, α::Real, x, y, i::Int) where {w}
-    if w == 1
-        @inbounds y[i] = scale(α, x[i])
-    else
-        v = rget(lay, Val(w), x, i)
-        rput!(lay, y, i, typeof(v)(α) * v)
-    end
-    return nothing
-end
-@inline function scale_step!(lay::Layout, ::Val{w}, α::Complex, x, y, i::Int) where {w}
+# components in the order of `scale` (`raw_scale`).
+@inline function scale_step!(lay::Layout, ::Val{w}, α::Number, x, y, i::Int) where {w}
     if w == 1
         @inbounds y[i] = scale(α, x[i])
     else

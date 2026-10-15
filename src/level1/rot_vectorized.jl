@@ -51,9 +51,8 @@ end
     else
         xv = rget(lay, Val(w), x, i)
         yv = rget(lay, Val(w), y, i)
-        V = typeof(xv)
-        rput!(lay, x, i, fma(V(s), yv, V(c) * xv))
-        rput!(lay, y, i, fma(V(-s), xv, V(c) * yv))
+        rput!(lay, x, i, raw_axpy(s, yv, raw_scale(c, xv)))
+        rput!(lay, y, i, raw_axpy(-s, xv, raw_scale(c, yv)))
     end
     return nothing
 end
