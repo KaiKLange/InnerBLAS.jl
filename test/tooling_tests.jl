@@ -226,3 +226,41 @@ end
         @test_throws ErrorException main(["copy!"])
     end
 end
+
+@testitem "output hashes" begin
+    using SHA
+    include(joinpath(@__DIR__, "..", "dev", "hash_outputs.jl"))
+    # Every NaN hashes as one value; other bits, including the sign of zero,
+    # are kept.
+    hash_of(x) = (ctx = SHA256_CTX(); feed!(ctx, x); bytes2hex(digest!(ctx)))
+    nan1 = reinterpret(Float64, 0x7ff8000000000001)
+    nan2 = reinterpret(Float64, 0xfff8000000000002)
+    @test hash_of([nan1, 1.0]) == hash_of([nan2, 1.0])
+    @test hash_of([ComplexF32(nan1, 0)]) == hash_of([ComplexF32(nan2, 0)])
+    @test hash_of([0.0]) != hash_of([-0.0])
+    @test hash_of([1.0f0]) != hash_of([1.0])
+    @test hash_of((1, 2.0)) == hash_of((1, 2.0))
+    @test hash_of(3) == hash_of([3])
+    # A case that raises is recorded with its exception.
+    @test startswith(case_hash((x,) -> error("no"), (1,)), "error:ErrorException:no")
+    # A selection of cases runs, and two runs give the same lines.
+    mktempdir() do dir
+        patterns = ["^rotg_", "^dot_Float64_default_finite_contiguous_n7\$",
+                    "^gemm!_ComplexF32_packed_TC_ac_b0_finite_contiguous_m5_"]
+        first = joinpath(dir, "first.tsv")
+        second = joinpath(dir, "second.tsv")
+        redirect_stderr(devnull) do
+            main([first, patterns...])
+            main([second, patterns...])
+        end
+        lines = readlines(first)
+        @test lines == readlines(second)
+        @test length(lines) == 16 + 1 + 1 + 1
+        @test all(l -> occursin(r"^\S+\t[0-9a-f]{64}$", l), lines[1:(end - 1)])
+        @test !any(l -> occursin("error:", l), lines)
+        @test startswith(lines[end], "all\t")
+        @test endswith(lines[end], "\t18 cases")
+        # The hash of the outputs changes with the output.
+        @test hash_of(run_rotg(1.0, 2.0)) != hash_of(run_rotg(2.0, 1.0))
+    end
+end

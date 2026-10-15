@@ -289,6 +289,11 @@ sessions, so that `diff -r` of two directories compares the code of two
 checkouts. The script inspects the running session, not the package image;
 `doc/measurements/gemm_store_image_skylake-avx512_20261015/image_stores.jl`
 disassembles the complex tile stores from the loaded image.
+`julia --project=bench dev/hash_outputs.jl out.tsv` hashes the output bits of
+every public kernel over a fixed grid of element types, algorithms, flags,
+layouts, scalar kinds, sizes and exceptional inputs, with every NaN mapped to
+one value; `diff` of the outputs of two checkouts names each case whose bits
+differ.
 
 Native-code quality checks carry the `:codegen` tag and run separately from
 the default correctness and allocation suite. Run them explicitly with

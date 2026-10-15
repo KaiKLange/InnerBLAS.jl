@@ -453,7 +453,9 @@ These steps change tests and tools only.
   InnerBLAS from the checkout. A pure move compares the hashes of the two
   trees. The probe of the
   [GEMM column-store record](measurements/gemm_column_codegen_apple-m1_20261014/README.md)
-  is the pattern.
+  is the pattern. Done: `dev/hash_outputs.jl` hashes 95,322 cases in about
+  seven minutes on one core, and two processes give identical lines; patterns
+  select subsets, which can run in parallel.
 - **A4. Write independent arithmetic models.** Add `fma_axpy_written` and
   `scale_written` to `test/testutils_testsetup.jl` from the docstring
   formulas, as `fma_dot_written` is written, and move `written_divide` from

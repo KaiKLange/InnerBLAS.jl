@@ -1,0 +1,541 @@
+# Hash the output bits of every public kernel over a fixed grid of element
+# types, algorithms, flags, layouts, scalar kinds and sizes, with Inf and NaN
+# inputs, so that two checkouts can be compared bit for bit: a pure move of
+# code (refactoring plan, group B) gives identical hashes, and a changed hash
+# names the case whose bits changed. Every NaN is mapped to one bit pattern
+# before hashing, because the sign and payload of an arithmetic NaN are not
+# part of the contract.
+#
+# Usage, from the repository root:
+#
+#     julia --project=bench dev/hash_outputs.jl [out.tsv] [pattern...]
+#
+# The bench environment has StableRNGs and loads InnerBLAS from the checkout.
+# Each line of the output is a case name and the SHA-256 of its outputs; a
+# case whose call raises is recorded with the type and the first line of the
+# exception. The last line is the hash of all lines and the number of cases.
+# Patterns are regular expressions that select the cases by name. Compare
+# two checkouts with `diff` of their outputs. A case name states the kernel,
+# element type, algorithm, flags, scalar kinds, input kind, layouts and sizes,
+# in that order. The inputs are the same on every machine; the selection of
+# the tuned profile is not, so `Tuned()` is not a case. The time of each
+# kernel goes to standard error.
+#
+# Each case is a runner function with its arguments, not a closure, so that
+# the cases of one kernel share the specializations of their argument types.
+# The run is dominated by the compilation of those specializations, about
+# seven minutes for the whole grid on one core; processes with disjoint
+# patterns, such as `'^gemv'` and `'^trsm'`, run on several cores, and the
+# lines of their outputs compare case by case.
+
+using InnerBLAS
+using LinearAlgebra
+using SHA
+using StableRNGs
+
+const IB = InnerBLAS
+const SEED = 20261015
+
+# Generic layouts: arrays that are not strided.
+struct GenericVector{T} <: AbstractVector{T}
+    data::Vector{T}
+end
+Base.size(v::GenericVector) = size(v.data)
+Base.getindex(v::GenericVector, i::Int) = v.data[i]
+Base.setindex!(v::GenericVector, x, i::Int) = (v.data[i] = x; v)
+struct GenericMatrix{T} <: AbstractMatrix{T}
+    data::Matrix{T}
+end
+Base.size(A::GenericMatrix) = size(A.data)
+Base.getindex(A::GenericMatrix, i::Int, j::Int) = A.data[i, j]
+Base.setindex!(A::GenericMatrix, x, i::Int, j::Int) = (A.data[i, j] = x; A)
+
+# Random values from one stream: for a complex type, independent normal
+# parts.
+function draw(rng, ::Type{T}, dims...) where {T}
+    T <: Real && return randn(rng, T, dims...)
+    R = real(T)
+    return T.(randn(rng, R, dims...), randn(rng, R, dims...))
+end
+
+# A copy of a vector or matrix in the named layout.
+function layout_copy(name::AbstractString, x::AbstractVector{T}) where {T}
+    n = length(x)
+    name == "contiguous" && return collect(x)
+    name == "generic" && return GenericVector(collect(x))
+    if name == "stride2"
+        s = zeros(T, 2n + 1); v = view(s, 1:2:(2n - 1))
+    elseif name == "offset1"
+        s = zeros(T, n + 1); v = view(s, 2:(n + 1))
+    elseif name == "reversed"
+        s = zeros(T, n); v = view(s, n:-1:1)
+    else
+        error("unknown vector layout $name")
+    end
+    copyto!(v, x)
+    return v
+end
+function layout_copy(name::AbstractString, A::AbstractMatrix{T}) where {T}
+    m, n = size(A)
+    name == "contiguous" && return collect(A)
+    name == "generic" && return GenericMatrix(collect(A))
+    if name == "submatrix"
+        P = zeros(T, m + 3, n + 2); V = view(P, 2:(m + 1), 2:(n + 1))
+    elseif name == "rowstride2"
+        P = zeros(T, 2m + 1, n); V = view(P, 1:2:(2m - 1), :)
+    else
+        error("unknown matrix layout $name")
+    end
+    copyto!(V, A)
+    return V
+end
+const VECTOR_LAYOUTS = ("contiguous", "stride2", "offset1", "reversed", "generic")
+const MATRIX_LAYOUTS = ("contiguous", "submatrix", "rowstride2", "generic")
+
+# Exceptional variants of an operand: Inf at the first entry and -Inf at the
+# middle one, or NaN at the last; for a complex type the second value goes
+# into the imaginary part.
+function exceptional(A::AbstractArray{T}, kind::AbstractString) where {T}
+    B = copy(A)
+    (isempty(B) || kind == "finite") && return B
+    n = length(B)
+    R = real(T)
+    if kind == "inf"
+        B[1] = T(R(Inf))
+        mid = cld(n, 2)
+        B[mid] = T <: Complex ? T(real(B[mid]), R(-Inf)) : T(R(-Inf))
+    elseif kind == "nan"
+        B[n] = T(R(NaN))
+        n > 1 && T <: Complex && (B[1] = T(real(B[1]), R(NaN)))
+    else
+        error("unknown input kind $kind")
+    end
+    return B
+end
+const INPUT_KINDS = ("finite", "inf", "nan")
+
+# The scalars of each kind for element type `T`: zero, one, another real
+# value, and for a complex type a complex value.
+function scalars(::Type{T}) where {T}
+    R = real(T)
+    s = Any[zero(R), one(R), R(0.75)]
+    T <: Complex && push!(s, T(0.5, -0.25))
+    return s
+end
+scalar_name(a::Real) = iszero(a) ? "0" : isone(a) ? "1" : "r"
+scalar_name(a::Complex) = "c"
+# The pairs (α, β) of a product or update: every pair of kinds on the
+# default algorithm with contiguous finite operands, and otherwise the kind
+# that the type adds last with β of each kind.
+function scalar_pairs(::Type{T}, default_only::Bool) where {T}
+    s = scalars(T)
+    default_only || return [(α, β) for α in s for β in s]
+    return [(s[end], β) for β in s]
+end
+
+# The output of a product or update: NaN-filled when `β == 0`, which the
+# kernel must not read, and a copy of `y` otherwise.
+output(β, y::AbstractArray{T}) where {T} = iszero(β) ? fill(T(real(T)(NaN)), size(y)) : copy(y)
+
+# Hashing. Every NaN maps to the quiet NaN of its type with a positive sign.
+canonical(a::Real) = isnan(a) ? typeof(a)(NaN) : a
+canonical(a::Complex) = typeof(a)(canonical(real(a)), canonical(imag(a)))
+canonical(a::Integer) = a
+function feed!(ctx, x::AbstractArray{T}) where {T<:Number}
+    v = collect(T, x)
+    map!(canonical, v, v)
+    update!(ctx, reinterpret(UInt8, vec(v)))
+    return nothing
+end
+feed!(ctx, x::Number) = feed!(ctx, [x])
+feed!(ctx, x::Tuple) = foreach(v -> feed!(ctx, v), x)
+
+# Run the case and return the hash of its outputs, or the exception.
+function case_hash(f, args)
+    ctx = SHA256_CTX()
+    try
+        feed!(ctx, f(args...))
+    catch e
+        message = first(split(sprint(showerror, e), '\n'))
+        return "error:" * string(nameof(typeof(e))) * ":" * first(message, 120)
+    end
+    return bytes2hex(digest!(ctx))
+end
+
+# Runners. Each copies its operands into the named layouts, calls the kernel
+# and returns the values to hash.
+run_reduce(f, lay, x, alg) = f(layout_copy(lay, x), alg)
+run_dot(f, lay, x, y, alg) = f(layout_copy(lay, x), layout_copy(lay, y), alg)
+run_copy(lay, x, y, alg) = (v = layout_copy(lay, y); IB.copy!(v, layout_copy(lay, x), alg); v)
+function run_swap(lay, x, y, alg)
+    u, v = layout_copy(lay, x), layout_copy(lay, y)
+    IB.swap!(u, v, alg)
+    return (u, v)
+end
+function run_rot(lay, x, y, c, s, alg)
+    u, v = layout_copy(lay, x), layout_copy(lay, y)
+    IB.rot!(u, v, c, s, alg)
+    return (u, v)
+end
+run_fill(lay, x, α, alg) = (v = layout_copy(lay, x); IB.fill!(v, α, alg); v)
+run_scal(lay, x, α, alg) = (v = layout_copy(lay, x); IB.scal!(α, v, alg); v)
+run_axpy(lay, x, y, α, alg) = (v = layout_copy(lay, y); IB.axpy!(α, layout_copy(lay, x), v, alg); v)
+function run_axpby(lay, x, y, α, β, alg)
+    v = layout_copy(lay, output(β, y))
+    IB.axpby!(α, layout_copy(lay, x), β, v, alg)
+    return v
+end
+run_rotg(a, b) = IB.rotg(a, b)
+function run_gemv(trans, lay, vlay, α, A, x, β, y, alg)
+    v = layout_copy(vlay, output(β, y))
+    IB.gemv!(trans, α, layout_copy(lay, A), layout_copy(vlay, x), β, v, alg)
+    return v
+end
+function run_gemv_columns(α, A, x, β, y)
+    T = eltype(A)
+    ws = zeros(UInt8, IB.gemv_workspace_size(T, size(A)...))
+    v = output(β, y)
+    IB.gemv!('N', α, A, x, β, v, ws)
+    return v
+end
+wrapped(trans, A) = trans == 'N' ? A : trans == 'T' ? transpose(A) : adjoint(A)
+function run_gemv_wrapper(trans, α, A, x, β, y)
+    v = output(β, y)
+    IB.gemv!(α, wrapped(trans, A), x, β, v)
+    return v
+end
+function run_ger(f, lay, vlay, α, x, y, A, alg)
+    M = layout_copy(lay, A)
+    f(α, layout_copy(vlay, x), layout_copy(vlay, y), M, alg)
+    return M
+end
+function run_triangular(f, uplo, trans, diag, lay, vlay, A, x, alg)
+    v = layout_copy(vlay, x)
+    f(uplo, trans, diag, layout_copy(lay, A), v, alg)
+    return v
+end
+function run_gemm(ta, tb, lay, α, A, B, β, C, alg)
+    T = eltype(C)
+    m, n = size(C)
+    k = ta == 'N' ? size(A, 2) : size(A, 1)
+    ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+    M = layout_copy(lay, output(β, C))
+    IB.gemm!(ta, tb, α, layout_copy(lay, A), layout_copy(lay, B), β, M, ws, alg)
+    return M
+end
+function run_gemm_wrapper(ta, tb, α, A, B, β, C)
+    M = output(β, C)
+    IB.gemm!(α, wrapped(ta, A), wrapped(tb, B), β, M)
+    return M
+end
+function run_rank_k(f, uplo, trans, lay, α, A, β, C, alg)
+    T = eltype(C)
+    n = size(C, 1)
+    k = trans == 'N' ? size(A, 2) : size(A, 1)
+    ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+    M = layout_copy(lay, output(β, C))
+    f(uplo, trans, α, layout_copy(lay, A), β, M, ws, alg)
+    return M
+end
+function run_trsm(side, uplo, trans, diag, lay, α, A, B, alg)
+    T = eltype(B)
+    m, n = size(B)
+    ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg))
+    M = layout_copy(lay, B)
+    IB.trsm!(side, uplo, trans, diag, α, layout_copy(lay, A), M, ws, alg)
+    return M
+end
+
+# The algorithms of each level for element type `T`, with names.
+function vector_algorithms(f, args...)
+    default = IB.default_algorithm(f, args...)
+    algs = Any["reference" => IB.Reference(), "default" => default]
+    if default isa IB.Vectorized
+        W, U = typeof(default).parameters
+        push!(algs, "vectorized_w$(W)_u1" => IB.Vectorized{W,1}())
+        W > 1 && push!(algs, "vectorized_w$(W ÷ 2)_u$(U)" => IB.Vectorized{W ÷ 2,U}())
+    elseif default isa IB.Streaming
+        W, U = typeof(default).parameters
+        push!(algs, "vectorized_w$(W)_u$(U)" => IB.Vectorized{W,U}())
+        push!(algs, "streaming_min64" => IB.Streaming{W,U}(64))
+    end
+    return algs
+end
+function gemm_algorithms(::Type{T}) where {T}
+    default = IB.default_algorithm(IB.gemm!, zeros(T, 1, 1), zeros(T, 1, 1), zeros(T, 1, 1))
+    algs = Any["reference" => IB.Reference(), "default" => default]
+    if default isa IB.BySize
+        push!(algs, "unpacked" => default.unpacked, "packed" => default.packed)
+        neon = IB.gemm_profile(T, :neon)
+        push!(algs, "neon_unpacked" => neon.unpacked, "neon_packed" => neon.packed)
+    end
+    return algs
+end
+function rank_k_algorithms(f, ::Type{T}) where {T}
+    default = IB.default_algorithm(f, zeros(T, 1, 1), zeros(T, 1, 1))
+    algs = Any["reference" => IB.Reference(), "default" => default]
+    default isa IB.BySize && push!(algs, "packed" => default.packed,
+                                  "neon" => IB.gemm_profile(T, :neon).unpacked)
+    return algs
+end
+function trsm_algorithms(::Type{T}) where {T}
+    default = IB.default_algorithm(IB.trsm!, zeros(T, 1, 1), zeros(T, 1, 1))
+    algs = Any["reference" => IB.Reference(), "default" => default]
+    default isa IB.Sided &&
+        push!(algs, "packed" => IB.Sided(default.left.packed, default.right.packed),
+              "unpacked" => IB.Sided(default.left.unpacked, default.right.unpacked))
+    return algs
+end
+
+const TYPES = (Float32, Float64, ComplexF32, ComplexF64)
+const LENGTHS = (0, 1, 7, 33, 100, 257)
+const PRODUCT_SIZES = ((1, 1, 1), (5, 3, 4), (33, 17, 20), (70, 66, 67))
+const TRIANGLE_SIZES = (1, 5, 33, 70)
+
+const cases = Tuple{String,Function,Tuple}[]
+add!(name, f, args...) = push!(cases, (name, f, args))
+alpha_name(a) = "a$(scalar_name(a))"
+pair_name(α, β) = "a$(scalar_name(α))_b$(scalar_name(β))"
+
+function level1_cases!()
+    for T in TYPES, n in LENGTHS
+        rng = StableRNG(SEED)
+        tn = string(T)
+        x0, y0 = draw(rng, T, n), draw(rng, T, n)
+        c, s = real(T)(0.6), T <: Complex ? T(0.8, 0.1) : T(0.8)
+        for kind in INPUT_KINDS, lay in VECTOR_LAYOUTS
+            # Every algorithm with finite contiguous operands; the default
+            # otherwise.
+            default_only = !(kind == "finite" && lay == "contiguous")
+            x = exceptional(x0, kind)
+            y = y0
+            tail = "$(kind)_$(lay)_n$(n)"
+            for (f, name) in ((IB.dot, "dot"), (IB.dotc, "dotc"), (IB.dotu, "dotu")),
+                (an, alg) in vector_algorithms(IB.dotc, x, y)
+
+                default_only && an != "default" && continue
+                add!("$(name)_$(tn)_$(an)_$(tail)", run_dot, f, lay, x, y, alg)
+            end
+            for (f, name) in ((IB.nrm2, "nrm2"), (IB.asum, "asum"), (IB.iamax, "iamax")),
+                (an, alg) in vector_algorithms(f, x)
+
+                default_only && an != "default" && continue
+                add!("$(name)_$(tn)_$(an)_$(tail)", run_reduce, f, lay, x, alg)
+            end
+            for (an, alg) in vector_algorithms(IB.copy!, y, x)
+                default_only && an != "default" && continue
+                add!("copy!_$(tn)_$(an)_$(tail)", run_copy, lay, x, y, alg)
+            end
+            for (an, alg) in vector_algorithms(IB.swap!, x, y)
+                default_only && an != "default" && continue
+                add!("swap!_$(tn)_$(an)_$(tail)", run_swap, lay, x, y, alg)
+            end
+            for (an, alg) in vector_algorithms(IB.rot!, x, y)
+                default_only && an != "default" && continue
+                add!("rot!_$(tn)_$(an)_$(tail)", run_rot, lay, x, y, c, s, alg)
+            end
+            for α in scalars(T)
+                for (an, alg) in vector_algorithms(IB.fill!, x)
+                    default_only && an != "default" && continue
+                    add!("fill!_$(tn)_$(an)_$(alpha_name(α))_$(tail)", run_fill, lay, x, α, alg)
+                end
+                for (an, alg) in vector_algorithms(IB.scal!, x)
+                    default_only && an != "default" && continue
+                    add!("scal!_$(tn)_$(an)_$(alpha_name(α))_$(tail)", run_scal, lay, x, α, alg)
+                end
+                for (an, alg) in vector_algorithms(IB.axpy!, x, y)
+                    default_only && an != "default" && continue
+                    add!("axpy!_$(tn)_$(an)_$(alpha_name(α))_$(tail)", run_axpy, lay, x, y, α,
+                         alg)
+                end
+            end
+            for (α, β) in scalar_pairs(T, default_only),
+                (an, alg) in vector_algorithms(IB.axpby!, x, y)
+
+                default_only && an != "default" && continue
+                add!("axpby!_$(tn)_$(an)_$(pair_name(α, β))_$(tail)", run_axpby, lay, x, y, α,
+                     β, alg)
+            end
+        end
+        n == 1 && for (a, b) in ((x0[1], y0[1]), (zero(T), y0[1]), (x0[1], zero(T)),
+                                 (zero(T), zero(T)))
+            add!("rotg_$(tn)_$(iszero(a) ? 0 : 1)$(iszero(b) ? 0 : 1)", run_rotg, a, b)
+        end
+    end
+end
+
+function level2_cases!()
+    for T in TYPES, (m, n, _) in PRODUCT_SIZES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0 = draw(rng, T, m, n)
+        x0, y0 = draw(rng, T, n), draw(rng, T, m)
+        for kind in INPUT_KINDS, lay in MATRIX_LAYOUTS, vlay in VECTOR_LAYOUTS
+            default_only = !(kind == "finite" && lay == "contiguous" && vlay == "contiguous")
+            A = exceptional(A0, kind)
+            tail = "$(kind)_$(lay)_$(vlay)_m$(m)_n$(n)"
+            for (α, β) in scalar_pairs(T, default_only), trans in ('N', 'T', 'C')
+                x, y = trans == 'N' ? (x0, y0) : (y0, x0)
+                for (an, alg) in vector_algorithms(IB.gemv!, A, x, y)
+                    default_only && an != "default" && continue
+                    add!("gemv!_$(tn)_$(an)_$(trans)_$(pair_name(α, β))_$(tail)", run_gemv,
+                         trans, lay, vlay, α, A, x, β, y, alg)
+                end
+                default_only && continue
+                add!("gemv!_$(tn)_default_$(trans)_wrapper_$(pair_name(α, β))_$(tail)",
+                     run_gemv_wrapper, trans, α, A, x, β, y)
+            end
+            for α in scalars(T), (f, name) in ((IB.ger!, "ger!"), (IB.geru!, "geru!"),
+                                                (IB.gerc!, "gerc!"))
+                for (an, alg) in vector_algorithms(f, y0, x0, A)
+                    default_only && an != "default" && continue
+                    add!("$(name)_$(tn)_$(an)_$(alpha_name(α))_$(tail)", run_ger, f, lay, vlay,
+                         α, y0, x0, A, alg)
+                end
+            end
+        end
+    end
+    # The column form of gemv!('N'): a matrix of at least GEMV_COLUMNS_BYTES
+    # with a workspace.
+    for T in TYPES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        m = 512
+        n = (1 << 20) ÷ (m * sizeof(T)) + 8
+        A, x, y = draw(rng, T, m, n), draw(rng, T, n), draw(rng, T, m)
+        for (α, β) in scalar_pairs(T, false)
+            add!("gemv!_$(tn)_default_N_columns_$(pair_name(α, β))_finite_contiguous_m$(m)_n$(n)",
+                 run_gemv_columns, α, A, x, β, y)
+        end
+    end
+    # Triangular solves and products.
+    for T in TYPES, n in TRIANGLE_SIZES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0 = draw(rng, T, n, n) + n * I
+        x0 = draw(rng, T, n)
+        for kind in INPUT_KINDS, lay in MATRIX_LAYOUTS, vlay in VECTOR_LAYOUTS
+            default_only = !(kind == "finite" && lay == "contiguous" && vlay == "contiguous")
+            A = exceptional(A0, kind)
+            tail = "$(kind)_$(lay)_$(vlay)_n$(n)"
+            for (f, name) in ((IB.trsv!, "trsv!"), (IB.trmv!, "trmv!")),
+                uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
+                (an, alg) in vector_algorithms(f, A, x0)
+
+                default_only && an != "default" && continue
+                add!("$(name)_$(tn)_$(an)_$(uplo)$(trans)$(diag)_$(tail)", run_triangular, f,
+                     uplo, trans, diag, lay, vlay, A, x0, alg)
+            end
+        end
+    end
+end
+
+function level3_cases!()
+    for T in TYPES, (m, n, k) in PRODUCT_SIZES
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0, At0 = draw(rng, T, m, k), draw(rng, T, k, m)
+        B0, Bt0 = draw(rng, T, k, n), draw(rng, T, n, k)
+        C0 = draw(rng, T, m, n)
+        for kind in INPUT_KINDS, lay in MATRIX_LAYOUTS
+            default_only = !(kind == "finite" && lay == "contiguous")
+            tail = "$(kind)_$(lay)_m$(m)_n$(n)_k$(k)"
+            A, At = exceptional(A0, kind), exceptional(At0, kind)
+            for (α, β) in scalar_pairs(T, default_only), ta in ('N', 'T', 'C'),
+                tb in ('N', 'T', 'C')
+
+                a = ta == 'N' ? A : At
+                b = tb == 'N' ? B0 : Bt0
+                for (an, alg) in gemm_algorithms(T)
+                    default_only && an != "default" && continue
+                    add!("gemm!_$(tn)_$(an)_$(ta)$(tb)_$(pair_name(α, β))_$(tail)", run_gemm, ta,
+                         tb, lay, α, a, b, β, C0, alg)
+                end
+                default_only && continue
+                add!("gemm!_$(tn)_default_$(ta)$(tb)_wrapper_$(pair_name(α, β))_$(tail)",
+                     run_gemm_wrapper, ta, tb, α, a, b, β, C0)
+            end
+        end
+    end
+    # Rank-k updates: C is n × n, A is n × k or k × n. syrk! takes 'N' and
+    # 'T', herk! 'N' and 'C' with real scalars.
+    for T in TYPES, (n, k) in ((1, 1), (5, 4), (33, 20), (70, 67))
+        rng = StableRNG(SEED)
+        tn = string(T)
+        A0, At0 = draw(rng, T, n, k), draw(rng, T, k, n)
+        C0 = draw(rng, T, n, n)
+        for kind in INPUT_KINDS, lay in MATRIX_LAYOUTS
+            default_only = !(kind == "finite" && lay == "contiguous")
+            tail = "$(kind)_$(lay)_n$(n)_k$(k)"
+            A, At = exceptional(A0, kind), exceptional(At0, kind)
+            for (α, β) in scalar_pairs(T, default_only), uplo in ('U', 'L'),
+                (f, name, flags) in ((IB.syrk!, "syrk!", ('N', 'T')),
+                                     (IB.herk!, "herk!", ('N', 'C'))),
+                trans in flags
+
+                f === IB.herk! && !(α isa Real && β isa Real) && continue
+                a = trans == 'N' ? A : At
+                for (an, alg) in rank_k_algorithms(f, T)
+                    default_only && an != "default" && continue
+                    add!("$(name)_$(tn)_$(an)_$(uplo)$(trans)_$(pair_name(α, β))_$(tail)",
+                         run_rank_k, f, uplo, trans, lay, α, a, β, C0, alg)
+                end
+            end
+        end
+    end
+    # Triangular solves with a matrix right-hand side.
+    for T in TYPES, (m, n) in ((1, 1), (5, 3), (33, 17), (70, 66))
+        rng = StableRNG(SEED)
+        tn = string(T)
+        AL0 = draw(rng, T, m, m) + m * I
+        AR0 = draw(rng, T, n, n) + n * I
+        B0 = draw(rng, T, m, n)
+        for kind in INPUT_KINDS, lay in MATRIX_LAYOUTS
+            default_only = !(kind == "finite" && lay == "contiguous")
+            tail = "$(kind)_$(lay)_m$(m)_n$(n)"
+            AL, AR = exceptional(AL0, kind), exceptional(AR0, kind)
+            for α in (default_only ? scalars(T)[end:end] : scalars(T)), side in ('L', 'R'),
+                uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
+                (an, alg) in trsm_algorithms(T)
+
+                default_only && an != "default" && continue
+                add!("trsm!_$(tn)_$(an)_$(side)$(uplo)$(trans)$(diag)_$(alpha_name(α))_$(tail)",
+                     run_trsm, side, uplo, trans, diag, lay, α, side == 'L' ? AL : AR, B0, alg)
+            end
+        end
+    end
+end
+
+function main(args)
+    out = isempty(args) ? stdout : open(args[1], "w")
+    patterns = [Regex(a) for a in args[2:end]]
+    empty!(cases)
+    level1_cases!()
+    level2_cases!()
+    level3_cases!()
+    allunique(first.(cases)) || error("duplicate case names")
+    all = SHA256_CTX()
+    count = 0
+    seconds = Dict{String,Float64}()
+    counts = Dict{String,Int}()
+    for (name, f, fargs) in cases
+        isempty(patterns) || any(p -> occursin(p, name), patterns) || continue
+        t = time()
+        line = name * '\t' * case_hash(f, fargs)
+        kernel = first(split(name, '_'))
+        seconds[kernel] = get(seconds, kernel, 0.0) + (time() - t)
+        counts[kernel] = get(counts, kernel, 0) + 1
+        update!(all, codeunits(line * '\n'))
+        println(out, line)
+        count += 1
+    end
+    println(out, "all\t", bytes2hex(digest!(all)), "\t", count, " cases")
+    out === stdout || close(out)
+    for kernel in sort!(collect(keys(seconds)); by=k -> -seconds[k])
+        println(stderr, rpad(kernel, 8), lpad(counts[kernel], 8), " cases",
+                lpad(round(seconds[kernel]; digits=1), 8), " s")
+    end
+    return nothing
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)
