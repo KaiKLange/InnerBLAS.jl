@@ -38,25 +38,6 @@
 # gets the operations of the scalar `divide`.
 
 """
-    StridedPanel{T}(p, rs, cs)
-
-The address of a matrix whose rows and columns are `rs` and `cs` elements
-apart, either of which may be negative: element `(i, j)` is at
-`p + ((i - 1) rs + (j - 1) cs) sizeof(T)`. `trsm!` reads a panel of
-`op(A)` or of `X` in the order of the substitution with it, from the last row or
-column when the substitution runs backward. The caller keeps the array alive
-with `GC.@preserve` while the address is used.
-"""
-struct StridedPanel{T}
-    p::Ptr{T}
-    rs::Int
-    cs::Int
-end
-@inline Base.pointer(a::StridedPanel{T}, i::Integer, j::Integer) where {T} =
-    a.p + ((i - 1) * a.rs + (j - 1) * a.cs) * sizeof(T)
-@inline Base.getindex(a::StridedPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
-
-"""
     TransposedPanel{T}(p, ld, step)
 
 The address of `op(A)` transposed, read by rows: element `(i, p)` is at

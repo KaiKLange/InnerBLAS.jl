@@ -510,7 +510,7 @@ Each step moves definitions without a change of name, signature, body,
 - **B3. Matrix addresses and panel loaders** to `src/simd/matrices.jl`. In a
   separate documentation commit, state in the `ColumnPanel` docstring that
   TRSM uses negative column strides. Update the header of
-  `level2/gemv/address.jl`.
+  `level2/gemv/address.jl`. Done: identical listings and hashes.
 - **B4. Scalar kinds and block schedules.** `ScalarParts` and its helpers to
   `src/level3/scalars.jl`; `ProductBlocks` and the block references to
   `src/level3/blocks.jl`, with the header of section 2.5, at the include

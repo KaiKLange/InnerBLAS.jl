@@ -1,0 +1,265 @@
+# Matrix addresses and the loads and stores of their pieces: the strided
+# address of a matrix operand, the panels of the register tiles, the loads of
+# a piece of a column as one vector or as vectors of real and imaginary
+# parts, and the stores of a block of an output vector. An address holds a
+# pointer and strides in elements; the caller keeps the array alive with
+# `GC.@preserve` while the address is used.
+
+"""
+    ColumnAddress(A)
+
+The first element's address and the strides in elements of a strided matrix:
+element `(i, j)` is at `p + ((i - 1) rs + (j - 1) cs)`. The caller keeps `A`
+alive with `GC.@preserve` while the address is used.
+"""
+struct ColumnAddress{T}
+    p::Ptr{T}
+    rs::Int
+    cs::Int
+end
+ColumnAddress(A::AbstractMatrix{T}) where {T} =
+    ColumnAddress{T}(first_address(A), stride(A, 1), stride(A, 2))
+Base.eltype(::Type{ColumnAddress{T}}) where {T} = T
+@inline Base.pointer(a::ColumnAddress{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) * a.rs + (j - 1) * a.cs) * sizeof(T)
+@inline Base.getindex(a::ColumnAddress, i::Integer, j::Integer) =
+    unsafe_load(pointer(a, i, j))
+
+"""
+    StridedPanel{T}(p, rs, cs)
+
+The address of a matrix whose rows and columns are `rs` and `cs` elements
+apart, either of which may be negative: element `(i, j)` is at
+`p + ((i - 1) rs + (j - 1) cs) sizeof(T)`. `trsm!` reads a panel of
+`op(A)` or of `X` in the order of the substitution with it, from the last row or
+column when the substitution runs backward. The caller keeps the array alive
+with `GC.@preserve` while the address is used.
+"""
+struct StridedPanel{T}
+    p::Ptr{T}
+    rs::Int
+    cs::Int
+end
+@inline Base.pointer(a::StridedPanel{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) * a.rs + (j - 1) * a.cs) * sizeof(T)
+@inline Base.getindex(a::StridedPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
+
+"""
+    ColumnPanel{T}(p, cs)
+
+The address of a matrix with unit-stride columns: element `(i, j)` is at
+`p + ((i - 1) + (j - 1) cs) sizeof(T)`. The panels of `A` and the tile of `C`
+of the matrix product have this layout, and so has `B` stored by columns. The
+caller keeps the array alive with `GC.@preserve` while the address is used.
+"""
+struct ColumnPanel{T}
+    p::Ptr{T}
+    cs::Int
+end
+@inline Base.pointer(a::ColumnPanel{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) + (j - 1) * a.cs) * sizeof(T)
+@inline Base.getindex(a::ColumnPanel, i::Integer, j::Integer) =
+    unsafe_load(pointer(a, i, j))
+
+"""
+    RowPanel{T,KB}(p, rs)
+    RowPanel{T}(p, rs)
+
+The address of a matrix with unit-stride rows: element `(i, j)` is at
+`p + ((i - 1) rs + (j - 1)) sizeof(T)`. A packed panel of `B`, whose rows of
+`NR` elements follow each other, has this layout with `rs = NR`, and so has
+`B` given as the transpose of a matrix stored by columns. The caller keeps the
+array alive with `GC.@preserve` while the address is used.
+
+As the vector operand of a tile, the panel is read in blocks of `KB` steps of
+its rows, or of `W` for a tile of `W < KB` lanes (`gemm_tile_accumulate`);
+`RowPanel{T}` reads one element per lane and step, `KB = 1`. Scalar lane
+loads also handle fewer than `min(KB, W)` inner steps, complex tiles with
+`R > 1`, complex row vectors wider than 64 bytes, and `ComplexF64`.
+"""
+struct RowPanel{T,KB}
+    p::Ptr{T}
+    rs::Int
+end
+@inline RowPanel{T}(p::Ptr{T}, rs::Int) where {T} = RowPanel{T,1}(p, rs)
+@inline Base.pointer(a::RowPanel{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) * a.rs + (j - 1)) * sizeof(T)
+@inline Base.getindex(a::RowPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
+
+const Panel{T} = Union{ColumnPanel{T},RowPanel{T}}
+
+"""
+    SplitPanel{F}(p, mr)
+
+The address of a packed micro-panel of complex elements with separate parts:
+step `j` holds the real parts of its `mr` rows and then their imaginary
+parts, so the real part of element `(i, j)` is at
+`p + ((i - 1) + 2 (j - 1) mr) sizeof(F)` and its imaginary part `mr`
+elements after it. The complex tile loads the parts of a column as two
+vectors, without shuffles. The caller keeps the buffer alive with
+`GC.@preserve` while the address is used.
+"""
+struct SplitPanel{F}
+    p::Ptr{F}
+    mr::Int
+end
+@inline Base.pointer(a::SplitPanel{F}, i::Integer, j::Integer) where {F} =
+    a.p + ((i - 1) + 2 * (j - 1) * a.mr) * sizeof(F)
+
+# The element type of the operand of a panel.
+tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T}}}) where {T} = T
+tile_eltype(::Type{SplitPanel{F}}) where {F} = Complex{F}
+
+"""
+    matrix_address(layout, A)
+
+The matrix operand of a vectorized loop: `ColumnAddress(A)` for a strided
+layout and `A` itself for the generic layout, as `address` for vectors.
+"""
+@inline matrix_address(::Union{UnitStride,NonUnitStride}, A::AbstractMatrix) =
+    ColumnAddress(A)
+@inline matrix_address(::GenericLayout, A::AbstractMatrix) = A
+
+# The elements `A[i, j], ..., A[i + w - 1, j]` of column `j` as one vector
+# (`aget`), and as vectors of real and imaginary parts (`asget`): a vector
+# load for unit stride, loads of one element at a time otherwise, which give
+# the same lanes.
+@inline function aget(::UnitStride, ::Type{V}, A::ColumnAddress, i::Int,
+                      j::Int) where {V<:Vec}
+    return vload(V, pointer(A, i, j))
+end
+@inline function aget_partial(::Val{w}, A::ColumnAddress{T}, i::Int, j::Int,
+                              m::Int) where {w,T<:Real}
+    V = Vec{w,T}
+    mask = Vec{w,Int}(ntuple(identity, Val(w))) <= m
+    return vload(V, pointer(A, i, j), mask)
+end
+@inline function aget(::NonUnitStride, ::Type{Vec{w,T}}, A::ColumnAddress{T}, i::Int,
+                      j::Int) where {w,T}
+    q = pointer(A, i, j)
+    step = A.rs * sizeof(T)
+    return Vec{w,T}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(w)))
+end
+@inline function aget(::GenericLayout, ::Type{Vec{w,T}}, A::AbstractMatrix, i::Int,
+                      j::Int) where {w,T}
+    return Vec{w,T}(ntuple(k -> @inbounds(T(A[i + k - 1, j])), Val(w)))
+end
+@inline function asget(::UnitStride, ::Type{Vec{w,R}}, A::ColumnAddress, i::Int,
+                       j::Int) where {w,R}
+    return deinterleave(vload(Vec{2w,R}, Ptr{R}(pointer(A, i, j))))
+end
+@inline function asget_partial(::Val{w}, A::ColumnAddress{Complex{R}}, i::Int,
+                               j::Int, m::Int) where {w,R}
+    V = Vec{2w,R}
+    mask = Vec{2w,Int}(ntuple(identity, Val(2w))) <= 2m
+    return deinterleave(vload(V, Ptr{R}(pointer(A, i, j)), mask))
+end
+@inline function asget(::NonUnitStride, ::Type{Vec{w,R}}, A::ColumnAddress{Complex{R}},
+                       i::Int, j::Int) where {w,R}
+    q = Ptr{R}(pointer(A, i, j))
+    step = A.rs * sizeof(Complex{R})
+    parts = ntuple(k -> vload(Vec{2,R}, q + (k - 1) * step), Val(w))
+    return deinterleave(concat_tree(parts))
+end
+@inline function asget(::GenericLayout, ::Type{Vec{w,R}}, A::AbstractMatrix, i::Int,
+                       j::Int) where {w,R}
+    re = Vec{w,R}(ntuple(k -> @inbounds(R(real(A[i + k - 1, j]))), Val(w)))
+    im = Vec{w,R}(ntuple(k -> @inbounds(R(imag(A[i + k - 1, j]))), Val(w)))
+    return (re, im)
+end
+
+# Store the lanes of `v`, or of the parts `re` and `im`, to `y[i], ...`: a
+# vector store for unit stride, one element at a time otherwise.
+@inline yput!(::UnitStride, y, i::Int, v::Vec) = store_vec!(y, i, v)
+@inline function yput!(::Layout, y, i::Int, v::Vec{w}) where {w}
+    @inbounds for l in 1:w
+        y[i + l - 1] = v[l]
+    end
+    return nothing
+end
+@inline ysput!(::UnitStride, y, i::Int, re::Vec, im::Vec) = store_split!(y, i, re, im)
+@inline function ysput!(::Layout, y, i::Int, re::Vec{w}, im::Vec{w}) where {w}
+    @inbounds for l in 1:w
+        y[i + l - 1] = complex(re[l], im[l])
+    end
+    return nothing
+end
+
+# The transpose of a matrix stored by columns, as a panel with unit-stride
+# rows, read in blocks of `KB` steps as the vector operand of a tile.
+@inline transposed(p::ColumnPanel{T}, ::Val{KB}=Val(1)) where {T,KB} =
+    RowPanel{T,KB}(p.p, p.cs)
+
+# The panel whose first element is element (i, j) of `p`.
+@inline panel_at(p::ColumnPanel{T}, i::Int, j::Int) where {T} =
+    ColumnPanel{T}(pointer(p, i, j), p.cs)
+@inline panel_at(p::RowPanel{T,KB}, i::Int, j::Int) where {T,KB} =
+    RowPanel{T,KB}(pointer(p, i, j), p.rs)
+@inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
+    SplitPanel{F}(pointer(p, i, j), p.mr)
+
+# `W` elements of column `p` of `A` from row `i` on: one vector load from a
+# column, one load per element from a row panel, at the stride of its rows.
+# With `rows`, the first `rows` elements of a column and zeros, by a masked
+# load, and from a row panel the first `rows` elements and then element
+# `rows` again, so that no row after them is read. `gemm!` takes the rows
+# after the tiles of whole vectors of a row panel by tiles of halving width
+# (`gemm_rows!`); `syrk!` reads a triangle of fewer rows than `W` with
+# `rows`.
+@inline panel_column(::Type{V}, a::Panel, i::Int, p::Int, ::Nothing) where {V<:Vec} =
+    panel_column(V, a, i, p)
+@inline panel_column(::Type{Vec{W,T}}, a::ColumnPanel{T}, i::Int, p::Int,
+                     rows::Int) where {W,T} =
+    vload(Vec{W,T}, pointer(a, i, p), lane_mask(Val(W), rows))
+@inline lane_mask(::Val{W}, rows::Int) where {W} =
+    Vec{W,Int}(ntuple(identity, Val(W))) <= rows
+@inline panel_column(::Type{V}, a::ColumnPanel, i::Int, p::Int) where {V<:Vec} =
+    vload(V, pointer(a, i, p))
+@inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int) where {W,T} =
+    Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + l - 1, p))), Val(W)))
+@inline panel_column(::Type{Vec{W,T}}, a::RowPanel{T}, i::Int, p::Int,
+                     rows::Int) where {W,T} =
+    Vec{W,T}(ntuple(@inline(l -> unsafe_load(pointer(a, i + min(l, rows) - 1, p))), Val(W)))
+
+# The real and imaginary parts of `W` complex elements of column `p` of `A`
+# from row `i` on: from a column, one vector load of their interleaved parts;
+# from a row panel, one load of the two parts of each element, at the stride
+# of its rows (`gather_raw`); from a split panel, one vector load of each
+# part.
+@inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int,
+                    p::Int) where {W,F} =
+    deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p))))
+@inline function panel_parts(::Type{Vec{W,F}}, a::RowPanel{Complex{F}}, i::Int,
+                             p::Int) where {W,F}
+    q = Ptr{F}(pointer(a, i, p))
+    step = a.rs * sizeof(Complex{F})
+    return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
+                                                               q + (l - 1) * step)),
+                                           Val(W))))
+end
+@inline function panel_parts(::Type{Vec{W,F}}, a::SplitPanel{F}, i::Int, p::Int) where {W,F}
+    q = pointer(a, i, p)
+    return (vload(Vec{W,F}, q), vload(Vec{W,F}, q + a.mr * sizeof(F)))
+end
+@inline panel_parts(::Type{V}, a, i::Int, p::Int, ::Nothing) where {V<:Vec} =
+    panel_parts(V, a, i, p)
+@inline function panel_parts(::Type{Vec{W,F}}, a::RowPanel{Complex{F}}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    q = Ptr{F}(pointer(a, i, p))
+    step = a.rs * sizeof(Complex{F})
+    return deinterleave(concat_tree(ntuple(@inline(l -> vload(Vec{2,F},
+                                                               q + (min(l, rows) - 1) *
+                                                                   step)), Val(W))))
+end
+@inline panel_parts(::Type{Vec{W,F}}, a::ColumnPanel{Complex{F}}, i::Int, p::Int,
+                    rows::Int) where {W,F} =
+    deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), lane_mask(Val(2W), 2rows)))
+@inline function panel_parts(::Type{Vec{W,F}}, a::SplitPanel{F}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    q = pointer(a, i, p)
+    mask = lane_mask(Val(W), rows)
+    return (vload(Vec{W,F}, q, mask), vload(Vec{W,F}, q + a.mr * sizeof(F), mask))
+end
+
+@inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
+@inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)

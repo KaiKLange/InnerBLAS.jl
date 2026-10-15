@@ -344,19 +344,6 @@ end
                              m, i, j)
 end
 
-# The transpose of a matrix stored by columns, as a panel with unit-stride
-# rows, read in blocks of `KB` steps as the vector operand of a tile.
-@inline transposed(p::ColumnPanel{T}, ::Val{KB}=Val(1)) where {T,KB} =
-    RowPanel{T,KB}(p.p, p.cs)
-
-# The panel whose first element is element (i, j) of `p`.
-@inline panel_at(p::ColumnPanel{T}, i::Int, j::Int) where {T} =
-    ColumnPanel{T}(pointer(p, i, j), p.cs)
-@inline panel_at(p::RowPanel{T,KB}, i::Int, j::Int) where {T,KB} =
-    RowPanel{T,KB}(pointer(p, i, j), p.rs)
-@inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
-    SplitPanel{F}(pointer(p, i, j), p.mr)
-
 rounding_depth(f::typeof(gemm!), ::Unpacked, ::Type{T}, m::Integer, n::Integer,
                k::Integer) where {T<:Number} = rounding_depth(f, Reference(), T, m, n, k)
 underflow_weight(f::typeof(gemm!), ::Unpacked, ::Type{T}, α::Number, m::Integer,
