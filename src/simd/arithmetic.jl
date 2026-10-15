@@ -15,16 +15,11 @@ order, so each lane gives the bits of the reference kernel's update:
     sr = fma(∓ai, bi, fma(ar, br, sr))
     si = fma(±ai, br, fma(ar, bi, si))
 
-with the upper signs for `a` and the lower ones for `conj(a)`.
+with the upper signs for `a` and the lower ones for `conj(a)`: the form
+`TileProduct{conj,false,false}` of `tile_fma`, which states the order once.
 """
-@inline function split_fma(::Val{false}, sr::V, si::V, ar::V, ai::V, br::V,
-                           bi::V) where {V<:Vec}
-    return (fma(-ai, bi, fma(ar, br, sr)), fma(ai, br, fma(ar, bi, si)))
-end
-@inline function split_fma(::Val{true}, sr::V, si::V, ar::V, ai::V, br::V,
-                           bi::V) where {V<:Vec}
-    return (fma(ai, bi, fma(ar, br, sr)), fma(-ai, br, fma(ar, bi, si)))
-end
+@inline split_fma(::Val{C}, sr::V, si::V, ar::V, ai::V, br::V, bi::V) where {C,V<:Vec} =
+    tile_fma(TileProduct{C,false,false}(), sr, si, ar, ai, br, bi)
 
 # Multiplying swapped components by (-αi, αi, ...) forms the imaginary
 # contribution to a complex product, including the signs of zero components.
@@ -110,6 +105,11 @@ end
 # `fma(-x, y, s)` with `Val(true)` and `fma(x, y, s)` otherwise.
 @inline signed_fma(::Val{N}, x::V, y::V, s::V) where {N,V<:Vec} =
     N ? fma(-x, y, s) : fma(x, y, s)
+# The form with the roles of the operands exchanged: the broadcast operand
+# becomes the vector operand and the converse, with their conjugations, and
+# the order of the factors is kept, so that each element receives the
+# operations of the original form (the row solves of `trsm!`).
+@inline exchanged(::TileProduct{CV,CU,SWAP}) where {CV,CU,SWAP} = TileProduct{CU,CV,!SWAP}()
 
 # `scale(β, y)` and `fma_axpy(α, x, y)` on vectors of real and imaginary
 # parts, lane by lane, in the orders of the scalar functions.

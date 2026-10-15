@@ -73,13 +73,17 @@ end
             end
             # The vector operand `a` and the broadcast operand `b`, conjugated
             # as the form states; with SWAP the broadcast operand is the first
-            # factor.
+            # factor. The exchanged form gives the same operations with the
+            # operands exchanged.
             for CV in (false, true), CU in (false, true), SWAP in (false, true)
                 form = IB.TileProduct{CV,CU,SWAP}()
                 tr, ti = IB.tile_fma(form, sr, si, ar, ai, br, bi)
                 v = CV ? conj.(a) : a
                 u = CU ? conj.(b) : b
                 expected = SWAP ? fma_dot_written.(s, u, v) : fma_dot_written.(s, v, u)
+                @test bits_equal(lanes(tr, ti), expected; nan_bits=false)
+                @test IB.exchanged(form) === IB.TileProduct{CU,CV,!SWAP}()
+                tr, ti = IB.tile_fma(IB.exchanged(form), sr, si, br, bi, ar, ai)
                 @test bits_equal(lanes(tr, ti), expected; nan_bits=false)
             end
         end

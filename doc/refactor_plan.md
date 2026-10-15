@@ -545,7 +545,9 @@ commit (invariant 5), and C4 runs the A7 count.
   ...)` as `tile_fma(TileProduct{C,false,false}(), ...)`, and add
   `exchanged(::TileProduct)` for the row form of TRSM. Evidence: the A4 lane
   tests and identical ComplexF32 and ComplexF64 listings of `dot`, `dotc`,
-  `gemv!` (all flags), `trsv!`, `trmv!` and `trsm!`.
+  `gemv!` (all flags), `trsv!`, `trmv!` and `trsm!`. Done: identical native
+  listings and hashes; the IR of the split products places one negation
+  differently.
 - **C2. One matrix address type.** Merge `ColumnAddress` and `StridedPanel`,
   keeping one name as a constant alias of the other, since tests and
   `dev/asm.jl` use both. `RowPanel` stays separate from TRSM's

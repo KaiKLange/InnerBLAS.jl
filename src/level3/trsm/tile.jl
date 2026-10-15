@@ -194,7 +194,7 @@ end
     im(q, s) = Symbol(:i_, q, :_, s)
     xre(l, h) = Symbol(:xr_, l, :_, h)
     xim(l, h) = Symbol(:xi_, l, :_, h)
-    rows_form = :(TileProduct{$CU,$CV,$(!SWAP)}())
+    rows_form = :(exchanged(form))
     function solve(fwd)
         code = Expr[]
         blocks = fwd ? collect(1:R) : collect(R:-1:1)
