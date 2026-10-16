@@ -92,7 +92,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
         scale_output!(alg, y, βT, m)
         return y
     end
-    gemv_kernel!(alg, layout(A, x, y), flag, αT, A, x, βT, y, m, n, ws)
+    gemv_kernel!(alg, kernel_layout(alg, A, x, y), flag, αT, A, x, βT, y, m, n, ws)
     return y
 end
 

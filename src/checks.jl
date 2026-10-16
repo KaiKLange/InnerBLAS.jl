@@ -55,14 +55,31 @@ end
 Raise an `ArgumentError` unless a kernel with optimized implementations can
 run `alg` on `arrays`: `Reference` and `Widened{F}(Reference())` always,
 `Vectorized` for arrays of one element type among the BLAS types
-(`check_vectorized`), and no other algorithm. An entry point calls it before its quick paths, so that an
+(`check_vectorized`), `Widened{F}(Vectorized{W,U}())` and the same over
+`Streaming` for the kernels of `WIDENED_VECTORIZED_KERNELS` on arrays of one
+element type among the BLAS types and `Float16` and `ComplexF16`, computed
+in a BLAS type (`check_vectorized` with the compute type), and no other
+algorithm. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
 check_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
+function check_algorithm(kernel::Symbol, alg::WidenedVectorized, arrays::AbstractArray...)
+    kernel in WIDENED_VECTORIZED_KERNELS || throw_algorithm(kernel, alg)
+    return check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
+end
 check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
+
+"""
+    WIDENED_VECTORIZED_KERNELS
+
+The kernels whose vectorized bodies run under `Widened{F}(Vectorized{W,U}())`:
+those that take the compute type through their body and store each result
+once, `dot`, `dotc`, `dotu` and `gemv!`.
+"""
+const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!)
 
 @noinline throw_algorithm(kernel::Symbol, alg::Algorithm) =
     throw(ArgumentError("$kernel does not support the algorithm $(nameof(typeof(alg)))"))
@@ -245,7 +262,7 @@ uninitialized values in `y` do not propagate; with `β == 1`, `y` is not
 written. `β` is the converted scalar of the entry point.
 """
 function scale_output!(alg::Algorithm, y::AbstractVector, β::Number, n::Int)
-    loop = loop_algorithm(alg)
+    loop = quick_algorithm(alg)
     if exact_zero(β)
         fill_kernel!(loop, layout(y), zero(eltype(y)), y, n)
     elseif !exact_one(β)
@@ -274,10 +291,14 @@ end
 
 """
     check_vectorized(kernel::Symbol, arrays...)
+    check_vectorized(kernel::Symbol, S, arrays...)
 
 Raise an `ArgumentError` unless all arrays have the same element type among
 the four BLAS types, as `Vectorized` requires. A union of these types, such as
-`Union{Float32,Float64}`, is not one of them.
+`Union{Float32,Float64}`, is not one of them. With the compute type `S` of a
+widening algorithm, the element type may also be `Float16` or `ComplexF16`,
+or a BLAS type narrower than `S`, with the same real or complex structure as
+`S`, which is a BLAS type: the loads convert the elements to `S`.
 """
 function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
     T = eltype(first(arrays))
@@ -285,11 +306,25 @@ function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
         return nothing
     return throw_vectorized_type(kernel, arrays...)
 end
+function check_vectorized(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) where {S}
+    T = eltype(first(arrays))
+    (T <: Union{Float16,ComplexF16,BlasFloat} && isconcretetype(T) && S <: BlasFloat &&
+     isconcretetype(S) && (T <: Complex) == (S <: Complex) &&
+     all(a -> eltype(a) === T, arrays)) && return nothing
+    return throw_vectorized_type(kernel, S, arrays...)
+end
 
 @noinline function throw_vectorized_type(kernel::Symbol, arrays::AbstractArray...)
     throw(ArgumentError("$kernel: this algorithm needs arrays of one element type among " *
                         "Float32, Float64, ComplexF32 and ComplexF64, got " *
                         join(map(a -> string(eltype(a)), arrays), ", ")))
+end
+@noinline function throw_vectorized_type(kernel::Symbol, S::Type, arrays::AbstractArray...)
+    throw(ArgumentError("$kernel: this widened algorithm needs arrays of one element type " *
+                        "among Float16, Float32, Float64 and their complex types, computed " *
+                        "in a BLAS type of the same structure, got " *
+                        join(map(a -> string(eltype(a)), arrays), ", ") *
+                        " computed in $S"))
 end
 
 @noinline throw_norm_type(kernel::Symbol, T::Type) =

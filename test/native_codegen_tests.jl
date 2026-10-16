@@ -164,7 +164,7 @@ end
                                      (typeof(alg_gemv), IB.UnitStride, IB.UnitStride,
                                       IB.UnitStride, flag, typeof(α),
                                       Matrix{T}, Vector{T}, typeof(α), Vector{T}, Int, Int,
-                                      Nothing); name="gemv", outdir=dir)
+                                      Nothing, Type{T}); name="gemv", outdir=dir)
                 # The complex 'T' form with two columns per group keeps up to
                 # 6 stack accesses with AVX2 code (m1_open_items_20261002).
                 stack = T <: Complex && flag === IB.Trans ? 6 : 0

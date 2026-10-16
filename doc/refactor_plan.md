@@ -784,7 +784,21 @@ commit (invariant 5), and C4 runs the A7 count.
   then differs from `T`, which the byte-based buffer list of C5 allows.
   CLAUDE.md 'Design requirements' and section 3.3 of the implementation plan
   state that the width of a widening algorithm counts the bytes of the
-  compute type. Needs C5, D1 and D4 to D6.
+  compute type. Needs C5, D1 and D4 to D6. Done for `dot` and `gemv!`:
+  `Widened{F}(Vectorized{W,U}())` and the same over `Streaming` run the
+  vectorized bodies in `promote_type(F, T)` on Float16, ComplexF16 and BLAS
+  storage (`check_algorithm`, `check_vectorized` with the compute type,
+  `WIDENED_VECTORIZED_KERNELS`); the entry points take the storage layout
+  of the arrays (`kernel_layout`), and the quick paths scale the output
+  with the widened reference (`quick_algorithm`). The width of the policy
+  is `default_width(F)`, stated in CLAUDE.md and section 3.3. The tests
+  check the bits of the vectorized algorithm on Float32 copies in every
+  layout, the bounds with the storage rounding, the checks and the
+  allocation-free calls (`test/half_vectorized_tests.jl`). The listings of
+  the BLAS types are identical to the parent except the signature comment
+  of `gemv_layout_kernel!`, whose compute type is now an argument; the
+  hashes are identical. GEMM and the other kernels keep the reference
+  under `Widened`.
 - **D8. Integers.** Products and updates stay on `Reference`. An integer SIMD
   path is an option for products only, with a measurement; `iamax` and
   `nrm2` stay on `Reference`, and solves stay rejected. `Rational{Int}`

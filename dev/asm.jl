@@ -90,7 +90,8 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     if kernel == "gemv!"
         A = zeros(T, 1, 1)
         return (IB.gemv_layout_kernel!,
-                (alg(A, x, x), lay, lay, lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int, Nothing))
+                (alg(A, x, x), lay, lay, lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int,
+                 Nothing, Type{T}))
     end
     # gemm!: the register tile of the default algorithm with B by columns,
     # which holds the loop.
@@ -242,7 +243,8 @@ function internal_code(name::AbstractString, ::Type{T}) where {T}
     if m !== nothing
         alg = typeof(IB.default_algorithm(IB.gemv!, A, x, x))
         return (IB.gemv_layout_kernel!,
-                (alg, lay, lay, lay, flags[m.captures[1]], T, M, V, T, V, Int, Int, Nothing))
+                (alg, lay, lay, lay, flags[m.captures[1]], T, M, V, T, V, Int, Int, Nothing,
+                 Type{T}))
     end
     error("unknown internal listing $name")
 end

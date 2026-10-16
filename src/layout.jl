@@ -97,6 +97,35 @@ end
 storage_layout(A::AbstractArray) = GenericLayout()
 
 """
+    storage_layout(A, B) -> Layout
+    storage_layout(A, B, C) -> Layout
+
+The common storage layout of two or three arrays, by the rules of
+[`layout`](@ref)`(A, B[, C])`: arrays with different element types take the
+generic layout.
+"""
+function storage_layout(A::AbstractArray, B::AbstractArray)
+    eltype(A) === eltype(B) || return GenericLayout()
+    return _combine(storage_layout(A), storage_layout(B))
+end
+function storage_layout(A::AbstractArray, B::AbstractArray, C::AbstractArray)
+    eltype(A) === eltype(B) === eltype(C) || return GenericLayout()
+    return _combine(_combine(storage_layout(A), storage_layout(B)), storage_layout(C))
+end
+
+"""
+    kernel_layout(alg, arrays...) -> Layout
+
+The layout that an entry point passes to the kernel of `alg`: [`layout`](@ref)
+of the arrays for every algorithm except a widening algorithm over a
+vectorized one, `Widened{F}(Vectorized{W,U}())` or over `Streaming`, whose
+body computes in `F` and reads the storage of the arrays by
+[`storage_layout`](@ref).
+"""
+@inline kernel_layout(::Algorithm, arrays::AbstractArray...) = layout(arrays...)
+@inline kernel_layout(::WidenedVectorized, arrays::AbstractArray...) = storage_layout(arrays...)
+
+"""
     components_aligned(A::StridedArray) -> Bool
 
 Whether the first element of `A` lies at an address that is a multiple of the

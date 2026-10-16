@@ -733,11 +733,18 @@ to `real(T)` and complex scalars to `T`. A complex scalar with nonzero imaginary
 part for real data is rejected. A complex result cannot be stored in a real
 output. Mixed array types use the generic path and convert at the output store.
 Copy and fill convert directly to the destination type. The explicit algorithm
-`Widened{F}(Reference())` is the one exception: it computes in
+`Widened{F}(inner)` is the one exception: it computes in
 `promote_type(F, T)`, which keeps a complex `T` complex, converts the scalars
 to that type, returns it from a reduction, and rounds each stored result once
 into the output; `storage_roundings` counts that rounding beside
-`rounding_depth`. No default algorithm widens.
+`rounding_depth`. The inner algorithm is `Reference` for every kernel, and
+`Vectorized` or `Streaming` for `dot`, `dotc`, `dotu` and `gemv!`, whose
+vectorized bodies take the compute type: the loads convert Float16 and
+ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
+it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
+entry point then reads the storage of the arrays by `storage_layout`, which
+classifies strided storage independently of its arithmetic. No default
+algorithm widens.
 
 Layout selection checks strides once and dispatches on a tag. `UnitStride`
 requires matching BLAS element types, unit first stride, and component
@@ -946,9 +953,14 @@ Reassociating floating-point reductions are not used.
 The portable vector width is `DEFAULT_VECTOR_BYTES = 64`; `narrow_width`
 uses 32 bytes where register pressure requires it. Width counts use the real
 component size. Complex interleaved loads can therefore hold twice as many
-real components as the algorithm's element count. Defaults and accumulator
-counts are defined beside the kernel implementations, not inferred from the
-host. Caller-supplied widths remain subject to constructor limits.
+real components as the algorithm's element count. A widening algorithm
+counts the bytes of the compute type: `Widened{F}(Vectorized{W,U}())` holds
+`W` lanes of `real(F)` per vector, so its width at 64 bytes is
+`default_width(F)`, 16 for `Float32`, and the default parameters of the
+policy are those of the default algorithm of the compute type. Defaults and
+accumulator counts are defined beside the kernel implementations, not
+inferred from the host. Caller-supplied widths remain subject to
+constructor limits.
 
 The register model budgets 384 bytes, leaving one quarter of the 512-byte
 AVX2 or NEON register file for loop overhead and temporaries. This is a

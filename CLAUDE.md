@@ -91,9 +91,12 @@ do not commit when a check fails.
   stays real, and a complex scalar to `T`. The kernel computes with the
   converted value. A complex scalar with a nonzero imaginary part for a real
   `T`, or a complex `T` with a real output, raises an `ArgumentError`. The
-  one exception is the explicit algorithm `Widened{F}(Reference())`, which
+  one exception is the explicit algorithm `Widened{F}(inner)`, which
   computes in `promote_type(F, T)` and rounds each result once into the
-  output; no default algorithm widens.
+  output: over `Reference()` for every kernel, and over `Vectorized{W,U}()`
+  for `dot` and `gemv!`, whose width `W` counts lanes of the compute type,
+  so that the width of the policy is `default_width(F)`. No default
+  algorithm widens.
 - Arguments that alias each other are unsupported unless a kernel's docstring
   states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are

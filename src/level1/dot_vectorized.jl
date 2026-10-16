@@ -52,14 +52,26 @@ function default_algorithm(::DotKernel, x::AbstractVector{T},
 end
 
 # The compute type of the body, `S`, is the type of the result that the
-# algorithm gives: the element type of the operands for every default call.
-# The vectors hold its real type; the loads convert the lanes to it (`lanes`)
+# algorithm gives: the element type of the operands for every default call,
+# and `promote_type(F, T)` for `Widened{F}(Vectorized{W,U}())`, whose
+# layout is the storage layout of the operands (`kernel_layout`). The
+# vectors hold its real type; the loads convert the lanes to it (`lanes`)
 # and the tails each element (`widen_to`).
 function dot_kernel(alg::Vectorized{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
-                    x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
+                    x::AbstractVector, y::AbstractVector, n::Int) where {W,U}
     check_vectorized(:dot, x, y)
-    check_vectorized_length(:dot, n)
+    return dot_vectorized(Val(W), Val(U), lay, flag, dot_result_type(alg, x, y), x, y, n)
+end
+function dot_kernel(alg::Widened{F,Vectorized{W,U}}, lay::Layout, flag::Union{Trans,ConjTrans},
+                    x::AbstractVector, y::AbstractVector, n::Int) where {F,W,U}
     S = dot_result_type(alg, x, y)
+    check_vectorized(:dot, S, x, y)
+    return dot_vectorized(Val(W), Val(U), lay, flag, S, x, y, n)
+end
+@inline function dot_vectorized(::Val{W}, ::Val{U}, lay::Layout, flag::Union{Trans,ConjTrans},
+                                ::Type{S}, x::AbstractVector{T}, y::AbstractVector,
+                                n::Int) where {W,U,S,T}
+    check_vectorized_length(:dot, n)
     if lay isa NonUnitStride
         X = Strided(x)
         Y = Strided(y)

@@ -66,6 +66,7 @@ An optional final argument selects an explicit algorithm:
 | --- | --- |
 | `Reference()` | Plain loops with a stated arithmetic order |
 | `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output |
+| `Widened{F}(Vectorized{W,U}())` | For `dot` and `gemv!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16 or BLAS storage, with `W` lanes of the compute type and one rounding into the output |
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |

@@ -86,8 +86,9 @@ default_gemv(::Type{T}) where {T} =
 # Both methods share a source template, with the column-form condition
 # inserted into each body. Separate methods keep the portable thresholds
 # constant and the Streaming threshold in its algorithm argument. The
-# compute element type `S` of the loops is the type that the algorithm gives
-# (`compute_type`), the element type for every default call: the loads
+# compute element type `S` of the loops, the last argument, is the type
+# that the algorithm gives (`compute_type`), the element type for every
+# default call and `promote_type(F, T)` under `Widened{F}`: the loads
 # convert the lanes of `A`, `x` and `y` to it and the stores back, the
 # scalar tails convert each element (`widen_to`), and the workspace holds
 # accumulators of `S`.
@@ -97,7 +98,20 @@ default_gemv(::Type{T}) where {T} =
                               ws::Union{Workspace,Nothing}=nothing)
     alay = layout(A)
     looplay = flag isa NoTrans ? _combine(alay, layout(y)) : lay
-    gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws)
+    gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
+                        compute_type(alg, A, x, y))
+    return nothing
+end
+# The widened algorithm: the loops of the inner algorithm in the compute
+# type, on the storage layouts of the arrays.
+@inline function gemv_kernel!(alg::WidenedVectorized, lay::Layout, flag::OpFlag, α::Number,
+                              A::AbstractMatrix, x::AbstractVector, β::Number,
+                              y::AbstractVector, m::Int, n::Int,
+                              ws::Union{Workspace,Nothing}=nothing)
+    alay = storage_layout(A)
+    looplay = flag isa NoTrans ? _combine(alay, storage_layout(y)) : lay
+    gemv_layout_kernel!(alg.inner, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
+                        compute_type(alg, A, x, y))
     return nothing
 end
 
@@ -110,14 +124,14 @@ for (signature, columns_condition) in (
                                     lay::Layout, flag::OpFlag, α::Number,
                                     A::AbstractMatrix{T}, x::AbstractVector, β::Number,
                                     y::AbstractVector, m::Int, n::Int,
-                                    ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
-        check_vectorized(:gemv!, A, x, y)
+                                    ws::Union{Workspace,Nothing},
+                                    ::Type{S}) where {W,U,T,S}
+        check_vectorized(:gemv!, S, A, x, y)
         check_vectorized_length(:gemv!, m)
         check_vectorized_length(:gemv!, n)
         GC.@preserve A x y ws begin
             a = GemvMatrix(alay, matrix_address(alay, A))
             xa, ya = address(vlay, x), address(vlay, y)
-            S = compute_type(alg, A, x, y)
             if flag isa NoTrans
                 columns = $columns_condition
                 # The accumulators are y itself only when y holds the compute

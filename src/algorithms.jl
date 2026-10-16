@@ -41,9 +41,19 @@ type of the output, which `check_result_type` allows between floating-point
 types. A reduction returns the compute type. `rounding_depth` and
 `underflow_weight` are those of `inner` in the compute type, and
 `storage_roundings` counts the rounding of the store. `inner` is
-[`Reference`](@ref); other algorithms raise an `ArgumentError` at the entry
-point. `default_algorithm` never returns a `Widened` algorithm, so a default
-call computes in `T` on every machine (CLAUDE.md, 'Design requirements').
+[`Reference`](@ref) for every kernel, and [`Vectorized`](@ref) or
+[`Streaming`](@ref) for `dot`, `dotc`, `dotu` and `gemv!`, whose vectorized
+bodies compute in the compute type: the loads convert Float16 and
+ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
+it, and the store rounds once; no arithmetic runs on `Vec{N,Float16}`. The
+width `W` of the inner algorithm counts lanes of the compute type, so the
+width of the policy at `DEFAULT_VECTOR_BYTES` is `default_width(F)`, 16 for
+`Float32`, and its default parameters are those of the default algorithm of
+the compute type, `Widened{Float32}(default_algorithm(dot, x32, y32))` for
+`Float32` vectors `x32` and `y32`. Other algorithms raise an
+`ArgumentError` at the entry point. `default_algorithm` never returns a
+`Widened` algorithm, so a default call computes in `T` on every machine
+(CLAUDE.md, 'Design requirements').
 """
 struct Widened{F<:AbstractFloat,A<:Algorithm} <: Algorithm
     inner::A
@@ -427,6 +437,22 @@ so that it costs nothing in an entry point.
 """
 @inline loop_algorithm(::Streaming{W,U}) where {W,U} = Vectorized{W,U}()
 @inline loop_algorithm(alg::Algorithm) = alg
+
+"""
+    quick_algorithm(alg) -> Algorithm
+
+The algorithm of the quick paths of an entry point, which scale or fill the
+output without the kernel: `loop_algorithm(alg)`, and for a widening
+algorithm over a vectorized one the widened reference, whose elementwise
+scaling computes in the compute type and rounds once, as the kernel does.
+"""
+@inline quick_algorithm(alg::Algorithm) = loop_algorithm(alg)
+@inline quick_algorithm(::Widened{F,<:Union{Vectorized,Streaming}}) where {F} =
+    Widened{F}(Reference())
+
+# The widening algorithm over a vectorized one, whose kernels take the
+# storage layout of the arrays (`kernel_layout`).
+const WidenedVectorized = Widened{<:AbstractFloat,<:Union{Vectorized,Streaming}}
 
 """
     DEFAULT_STREAMING_BYTES = 16 * 2^20
