@@ -771,7 +771,9 @@ commit (invariant 5), and C4 runs the A7 count.
   tiles solve in the register type and store each unknown unrounded for
   the later ones, as the column forms do; a widened solve is not part of
   this step. Identical listings and the outputs of `gemm!`, `syrk!`,
-  `herk!` and `trsm!` on a seeded grid.
+  `herk!` and `trsm!` on a seeded grid. The evidence of the whole step and
+  its compilation record: image 0.10% smaller, first calls equal
+  ([record](measurements/compute_type_skylake-avx512_20261016/README.md)).
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and
