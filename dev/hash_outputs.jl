@@ -468,12 +468,10 @@ function level3_cases!()
             default_only = !(kind == "finite" && lay == "contiguous")
             tail = "$(kind)_$(lay)_n$(n)_k$(k)"
             A, At = exceptional(A0, kind), exceptional(At0, kind)
-            for (α, β) in scalar_pairs(T, default_only), uplo in ('U', 'L'),
-                (f, name, flags) in ((IB.syrk!, "syrk!", ('N', 'T')),
-                                     (IB.herk!, "herk!", ('N', 'C'))),
-                trans in flags
+            for (f, name, flags, S) in ((IB.syrk!, "syrk!", ('N', 'T'), T),
+                                        (IB.herk!, "herk!", ('N', 'C'), real(T))),
+                (α, β) in scalar_pairs(S, default_only), uplo in ('U', 'L'), trans in flags
 
-                f === IB.herk! && !(α isa Real && β isa Real) && continue
                 a = trans == 'N' ? A : At
                 for (an, alg) in rank_k_algorithms(f, T)
                     default_only && an != "default" && continue
@@ -506,6 +504,28 @@ function level3_cases!()
     end
 end
 
+# Every kernel with array arguments has, for every element type, cases of
+# every input kind, each with the layouts of its finite cases, so that a
+# filter on the scalars cannot drop a kind or a layout of one kernel and
+# type. The layout is the field after the input kind in the case name; rotg
+# takes scalars only.
+function check_coverage()
+    layouts = Dict{Tuple{String,String},Set{String}}()
+    for (name, _, _) in cases
+        startswith(name, "rotg_") && continue
+        m = match(r"^([^_]+_[^_]+)_.*_(finite|inf|nan)_([a-z0-9]+)_", name)
+        m === nothing && error("no input kind and layout in the case name $name")
+        push!(get!(layouts, (m[1], m[2]), Set{String}()), m[3])
+    end
+    for kernel in unique(first.(keys(layouts))), kind in INPUT_KINDS
+        finite = get(layouts, (kernel, "finite"), Set{String}())
+        length(finite) >= 2 || error("$kernel has finite cases of one layout only")
+        get(layouts, (kernel, kind), Set{String}()) == finite ||
+            error("the $kind cases of $kernel do not have the layouts of its finite cases")
+    end
+    return nothing
+end
+
 function main(args)
     out = isempty(args) ? stdout : open(args[1], "w")
     patterns = [Regex(a) for a in args[2:end]]
@@ -514,6 +534,7 @@ function main(args)
     level2_cases!()
     level3_cases!()
     allunique(first.(cases)) || error("duplicate case names")
+    check_coverage()
     all = SHA256_CTX()
     count = 0
     seconds = Dict{String,Float64}()

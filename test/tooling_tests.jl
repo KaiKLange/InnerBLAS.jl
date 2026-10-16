@@ -271,4 +271,12 @@ end
         # The hash of the outputs changes with the output.
         @test hash_of(run_rotg(1.0, 2.0)) != hash_of(run_rotg(2.0, 1.0))
     end
+    # The coverage check rejects a grid in which one kernel and element type
+    # lacks an input kind or a layout.
+    empty!(cases)
+    level3_cases!()
+    @test check_coverage() === nothing
+    filter!(c -> !(startswith(c[1], "herk!_ComplexF32_") && occursin("_nan_", c[1])), cases)
+    @test_throws ErrorException check_coverage()
+    empty!(cases)
 end
