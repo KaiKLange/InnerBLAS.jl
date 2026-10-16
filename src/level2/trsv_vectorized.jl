@@ -30,16 +30,24 @@
 # its elements before it stores them, so every element reads `x` as it was,
 # from the first group for an upper and from the last for a lower triangular
 # `op(A)`.
+#
+# The compute element type `S` of the column and dot forms is the type that
+# the algorithm gives (`compute_type`), the element type for every default
+# call: the loads convert the lanes to it and the stores back, each element
+# read one at a time is converted (`widen_to`), and a solved unknown is
+# rounded to the element type of `x` before the later unknowns use it, as
+# the reference kernel reads it back from `x`.
 
-function trsv_kernel!(::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::OpFlag,
+function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::OpFlag,
                       A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:trsv!, A, x)
     check_vectorized_length(:trsv!, n)
     if T <: BlasFloat && lay isa UnitStride
+        S = compute_type(alg, A, x)
         GC.@preserve A x begin
             if fa isa NoTrans
-                trsv_columns!(Val(W), Val(U), flags.forward, flags.unit, matrix_address(lay, A),
-                              address(lay, x), n)
+                trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
+                              matrix_address(lay, A), address(lay, x), n)
             else
                 # Blocks of one vector: see `TRANSPOSED_VECTORS`.
                 trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), flags.forward,
@@ -54,21 +62,23 @@ function trsv_kernel!(::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::OpFl
     return nothing
 end
 
-function trmv_kernel!(::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool, fa::OpFlag,
-                      A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,U,T}
+function trmv_kernel!(alg::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool,
+                      fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector,
+                      n::Int) where {W,U,T}
     check_vectorized(:trmv!, A, x)
     check_vectorized_length(:trmv!, n)
+    S = compute_type(alg, A, x)
     if fa isa NoTrans
         if lay isa UnitStride
-            GC.@preserve A x trmv_columns!(Val(W), Val(U), lower, unit, matrix_address(lay, A),
-                                           address(lay, x), n)
+            GC.@preserve A x trmv_columns!(Val(W), Val(U), S, lower, unit,
+                                           matrix_address(lay, A), address(lay, x), n)
         else
             trmv_kernel!(Reference(), lay, lower, unit, fa, A, x, n)
         end
     else
         # Every layout: the inner products load other layouts one element at a
         # time into the same vectors, as gemv! does.
-        GC.@preserve A x trmv_dots!(Val(W), Val(U), lay, lower, unit, fa,
+        GC.@preserve A x trmv_dots!(Val(W), Val(U), lay, S, lower, unit, fa,
                                     matrix_address(lay, A), address(lay, x), n)
     end
     return nothing
@@ -87,15 +97,15 @@ const TRANSPOSED_VECTORS = 1
 
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
 # the substitution, then single columns.
-@inline function trsv_columns!(::Val{W}, ::Val{C}, forward::Bool, unit::Bool,
-                               a::ColumnAddress{T}, x, n::Int) where {W,C,T}
+@inline function trsv_columns!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool, unit::Bool,
+                               a::ColumnAddress{T}, x, n::Int) where {W,C,S,T}
     s = 1
     while s + C - 1 <= n
-        trsv_columns_group!(Val(W), Val(C), forward, unit, a, x, n, s)
+        trsv_columns_group!(Val(W), Val(C), S, forward, unit, a, x, n, s)
         s += C
     end
     while s <= n
-        trsv_columns_group!(Val(W), Val(1), forward, unit, a, x, n, s)
+        trsv_columns_group!(Val(W), Val(1), S, forward, unit, a, x, n, s)
         s += 1
     end
     return nothing
@@ -105,19 +115,23 @@ end
 # substitution: its elements solved one after the other, each with the terms
 # of the elements of the group before it, then its columns subtracted from the
 # elements after it, by vectors.
-@inline function trsv_columns_group!(::Val{W}, ::Val{C}, forward::Bool, unit::Bool,
-                                     a::ColumnAddress{T}, x, n::Int, s::Int) where {W,C,T}
+@inline function trsv_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool,
+                                     unit::Bool, a::ColumnAddress{T}, x, n::Int,
+                                     s::Int) where {W,C,S,T}
+    F = real(S)
     cols = ntuple(@inline(q -> forward ? s + q - 1 : n - s - q + 2), Val(C))
+    # Each unknown is rounded to the element type of x where it is stored,
+    # and the later unknowns and the update use the rounded value.
     solved = ntuple(Val(C)) do q
         @inline
         c = cols[q]
-        t = @inbounds x[c]
+        t = widen_to(F, @inbounds x[c])
         for r in 1:(q - 1)
-            t = fma_dot(t, -a[c, cols[r]], @inbounds(x[cols[r]]))
+            t = fma_dot(t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
         end
-        v = unit ? t : divide(t, a[c, c])
+        v = unit ? t : divide(t, widen_to(F, a[c, c]))
         @inbounds x[c] = v
-        return v
+        return widen_to(F, convert(eltype(x), v))
     end
     # The elements after the group: those below it, or above it backward. The
     # products of the negated elements of the group are those of the
@@ -129,15 +143,15 @@ end
 
 # The column form of trmv! for op(A) = A: groups of C columns, increasing for
 # an upper and decreasing for a lower triangle, then single columns.
-@inline function trmv_columns!(::Val{W}, ::Val{C}, lower::Bool, unit::Bool,
-                               a::ColumnAddress{T}, x, n::Int) where {W,C,T}
+@inline function trmv_columns!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                               a::ColumnAddress{T}, x, n::Int) where {W,C,S,T}
     s = 1
     while s + C - 1 <= n
-        trmv_columns_group!(Val(W), Val(C), lower, unit, a, x, n, s)
+        trmv_columns_group!(Val(W), Val(C), S, lower, unit, a, x, n, s)
         s += C
     end
     while s <= n
-        trmv_columns_group!(Val(W), Val(1), lower, unit, a, x, n, s)
+        trmv_columns_group!(Val(W), Val(1), S, lower, unit, a, x, n, s)
         s += 1
     end
     return nothing
@@ -147,19 +161,19 @@ end
 # diagonal outward, to the elements before it (upper) or after it (lower),
 # which have their terms from the diagonal up to it; then the elements of the
 # group from the values of x they read, from zero.
-@inline function trmv_columns_group!(::Val{W}, ::Val{C}, lower::Bool, unit::Bool,
-                                     a::ColumnAddress{T}, x, n::Int, s::Int) where {W,C,T}
+@inline function trmv_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                                     a::ColumnAddress{T}, x, n::Int, s::Int) where {W,C,S,T}
+    F = real(S)
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
-    xs = ntuple(@inline(q -> @inbounds(x[cols[q]])), Val(C))
+    xs = ntuple(@inline(q -> widen_to(F, @inbounds(x[cols[q]]))), Val(C))
     first, last = lower ? (cols[1] + 1, n) : (1, cols[1] - 1)
     columns_update!(Val(W), a, xs, cols, x, first, last)
-    R = real(T)
     ys = ntuple(Val(C)) do q
         @inline
         c = cols[q]
-        t = fma_dot(zero(T), unit ? one(R) : a[c, c], xs[q])
+        t = fma_dot(zero(S), unit ? one(F) : widen_to(F, a[c, c]), xs[q])
         for r in (q + 1):C
-            t = fma_dot(t, a[c, cols[r]], xs[r])
+            t = fma_dot(t, widen_to(F, a[c, cols[r]]), xs[r])
         end
         return t
     end
@@ -171,11 +185,12 @@ end
 
 # Rows first, ..., last of x plus the columns cols of A times xs, each element
 # by the columns in their order, by vectors of W elements, then the elements
-# left one at a time.
-@inline function columns_update!(::Val{W}, a::ColumnAddress{T}, xs::NTuple{C,T},
+# left one at a time. The elements of `xs` have the compute type, which sets
+# the vectors.
+@inline function columns_update!(::Val{W}, a::ColumnAddress, xs::NTuple{C,S},
                                  cols::NTuple{C,Int}, x, first::Int,
-                                 last::Int) where {W,C,T<:Real}
-    V = Vec{W,T}
+                                 last::Int) where {W,C,S<:Real}
+    V = Vec{W,S}
     lay = UnitStride()
     bs = map(V, xs)
     i = first
@@ -184,19 +199,19 @@ end
         i += W
     end
     @inbounds while i <= last
-        t = x[i]
+        t = widen_to(S, x[i])
         for q in 1:C
-            t = fma_dot(t, a[i, cols[q]], xs[q])
+            t = fma_dot(t, widen_to(S, a[i, cols[q]]), xs[q])
         end
         x[i] = t
         i += 1
     end
     return nothing
 end
-@inline function columns_update!(::Val{W}, a::ColumnAddress{Complex{R}},
-                                 xs::NTuple{C,Complex{R}}, cols::NTuple{C,Int}, x,
-                                 first::Int, last::Int) where {W,C,R}
-    V = Vec{W,R}
+@inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
+                                 xs::NTuple{C,Complex{F}}, cols::NTuple{C,Int}, x,
+                                 first::Int, last::Int) where {W,C,F}
+    V = Vec{W,F}
     lay = UnitStride()
     brs = map(z -> V(real(z)), xs)
     bis = map(z -> V(imag(z)), xs)
@@ -206,9 +221,9 @@ end
         i += W
     end
     @inbounds while i <= last
-        t = x[i]
+        t = widen_to(F, x[i])
         for q in 1:C
-            t = fma_dot(t, a[i, cols[q]], xs[q])
+            t = fma_dot(t, widen_to(F, a[i, cols[q]]), xs[q])
         end
         x[i] = t
         i += 1
@@ -244,15 +259,15 @@ end
 
 # The transposed forms of trmv!: groups of C elements, from the first for an
 # upper and from the last for a lower triangular op(A), then single elements.
-@inline function trmv_dots!(::Val{W}, ::Val{C}, lay::Layout, lower::Bool, unit::Bool,
-                            fa::OpFlag, a, x, n::Int) where {W,C}
+@inline function trmv_dots!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, lower::Bool,
+                            unit::Bool, fa::OpFlag, a, x, n::Int) where {W,C,S}
     s = 1
     while s + C - 1 <= n
-        trmv_dot_group!(Val(W), Val(C), lay, lower, unit, fa, a, x, n, s)
+        trmv_dot_group!(Val(W), Val(C), lay, S, lower, unit, fa, a, x, n, s)
         s += C
     end
     while s <= n
-        trmv_dot_group!(Val(W), Val(1), lay, lower, unit, fa, a, x, n, s)
+        trmv_dot_group!(Val(W), Val(1), lay, S, lower, unit, fa, a, x, n, s)
         s += 1
     end
     return nothing
@@ -261,22 +276,23 @@ end
 # The elements at positions s, ..., s + C - 1, computed from the values of x
 # they read, then stored. Element c reads rows c + 1, ..., n of column c of A
 # for an upper and rows 1, ..., c - 1 for a lower triangular op(A).
-@inline function trmv_dot_group!(::Val{W}, ::Val{C}, lay::Layout, lower::Bool, unit::Bool,
-                                 fa::OpFlag, a, x, n::Int, s::Int) where {W,C}
+@inline function trmv_dot_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, lower::Bool,
+                                 unit::Bool, fa::OpFlag, a, x, n::Int, s::Int) where {W,C,S}
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
     firsts = map(c -> lower ? 1 : c + 1, cols)
     lengths = map(c -> lower ? c - 1 : n - c, cols)
-    sums = trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths)
+    sums = trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S)
     return trmv_dot_store!(fa, unit, a, x, cols, sums)
 end
+# The sums have the compute type, which sets the type of the elements.
 @inline function trmv_dot_store!(fa::OpFlag, unit::Bool, a, x, cols::Tuple, sums::Tuple)
     C = length(cols)
-    R = real(eltype(a))
+    F = real(eltype(sums))
     ys = ntuple(Val(C)) do q
         @inline
         c = cols[q]
-        d = unit ? one(R) : op_conj(fa, a[c, c])
-        return fma_dot(sums[q], d, @inbounds(x[c]))
+        d = unit ? one(F) : op_conj(fa, widen_to(F, a[c, c]))
+        return fma_dot(sums[q], d, widen_to(F, @inbounds(x[c])))
     end
     for q in 1:C
         @inbounds x[cols[q]] = ys[q]
@@ -289,12 +305,8 @@ end
 # lanes from the first row of each part, the vectors that all parts hold in
 # one loop with one accumulator each, then the rest of each part's vectors,
 # the lanes summed by `hsum`, and the elements after the last full vector of
-# each part added one at a time from zero to that sum.
-@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
-                               firsts::Tuple, lengths::Tuple) where {W}
-    T = eltype(a)
-    return trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, T)
-end
+# each part added one at a time from zero to that sum. The last argument is
+# the compute type.
 @inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
                                firsts::Tuple, lengths::Tuple, ::Type{T}) where {W,T<:Real}
     V = Vec{W,T}
@@ -326,7 +338,7 @@ end
         end
         t = zero(T)
         @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
-            t = fma(a[i, c], x[i], t)
+            t = fma(widen_to(T, a[i, c]), widen_to(T, x[i]), t)
         end
         return hsum(acc) + t
     end
@@ -377,7 +389,7 @@ end
         end
         t = zero(T)
         @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
-            t = fma_dot(t, op_conj(fa, a[i, c]), x[i])
+            t = fma_dot(t, op_conj(fa, widen_to(F, a[i, c])), widen_to(F, x[i]))
         end
         return complex(hsum(sr), hsum(si)) + t
     end

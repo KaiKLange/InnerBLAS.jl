@@ -921,3 +921,40 @@ end
         end
     end
 end
+
+@testitem "Vectorized: the triangular column and dot forms take the compute type" setup = [
+    TestUtils, TriangularCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(96)
+    # The column forms of trsv! and trmv! and the dot form of trmv! take the
+    # compute element type of the kernel body, the element type for every
+    # public call, and give the bits of the public call. The column forms
+    # store the partial sums of the later elements into x between the groups
+    # of columns, so a storage type narrower than the compute type would
+    # round those sums where the reference rounds once per unknown; the
+    # widened algorithm therefore keeps the reference kernels.
+    U = IB.UnitStride()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 5, 13), uplo in ('U', 'L'),
+        diag in ('U', 'N')
+        A, x = triangular_operands(rng, T, uplo, diag, n)
+        W, V = 4, IB.Vectorized{4,2}()
+        forward, lower, unit = uplo == 'L', uplo == 'L', diag == 'U'
+        x1 = copy(x)
+        GC.@preserve A x1 IB.trsv_columns!(Val(W), Val(2), T, forward, unit, IB.ColumnAddress(A),
+                                           IB.Contiguous(x1), n)
+        @test bits_equal(x1, IB.trsv!(uplo, 'N', diag, A, copy(x), V))
+        x1 = copy(x)
+        GC.@preserve A x1 IB.trmv_columns!(Val(W), Val(2), T, lower, unit, IB.ColumnAddress(A),
+                                           IB.Contiguous(x1), n)
+        @test bits_equal(x1, IB.trmv!(uplo, 'N', diag, A, copy(x), V))
+        # The dot forms take the triangle of op(A), the other one of A.
+        for (flag, c) in ((IB.Trans(), 'T'), (IB.ConjTrans(), 'C'))
+            x1 = copy(x)
+            GC.@preserve A x1 IB.trmv_dots!(Val(W), Val(2), U, T, !lower, unit, flag,
+                                            IB.ColumnAddress(A), IB.Contiguous(x1), n)
+            @test bits_equal(x1, IB.trmv!(uplo, c, diag, A, copy(x), V))
+        end
+    end
+end

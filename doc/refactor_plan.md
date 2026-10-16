@@ -748,7 +748,16 @@ commit (invariant 5), and C4 runs the A7 count.
   by the vector type with converted lanes, the loaders of `finish` and its
   scalar form converting, the workspace of the column form in the compute
   type, and the compute type through the row blocks, the column form and
-  the transposed form. Identical listings.
+  the transposed form. Identical listings. Done for the column and dot
+  forms of `trsv!` and `trmv!`: the compute type through the groups, each
+  element read one at a time converted, a solved unknown rounded to the
+  type of `x` before the later unknowns use it. The column forms store the
+  partial sums of the later elements into `x` between the groups of
+  columns, so a storage type narrower than the compute type would round
+  them where the reference rounds once per unknown: a widened vectorized
+  solve needs a compute-type workspace for them first, and the widened
+  algorithm keeps the reference kernels. The transposed `trsv!` runs the
+  tiles of `trsm!`. Identical listings.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and
