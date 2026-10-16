@@ -115,6 +115,11 @@ do not commit when a check fails.
   handling.
 - Cover non-unit strides, views, and every transpose and conjugation variant.
 - Check `beta == 0` with a NaN-filled output.
+- For an element type that BLAS does not support, the comparison with BLAS
+  is replaced: Float16 against BLAS on Float32 or Float64 copies, with a
+  bound for the two precisions (`storage_bound`); integers exactly against
+  Int128 or BigInt; dual numbers by value against BLAS and by tangent against
+  BLAS of `dA*B + A*dB`. The reference kernel comparison stays.
 
 ## Design documents
 

@@ -347,7 +347,12 @@ const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
 # broadcast such as `{1to8}`; a store is a move of a vector
 # register to memory, including the integer forms `vmovdqu64` that AVX-512
 # uses for copies. Non-temporal stores (`vmovntps`, `vmovntdq`; `stnp` on
-# AArch64) are counted apart from the other stores.
+# AArch64) are counted apart from the other stores. An integer multiply-add is
+# a vector integer multiply, multiply-accumulate or dot instruction (`mla`,
+# `mls`, `smlal`, `sdot`; `vpmulld`, `vpmaddwd`, `vpdpwssd`), and a
+# half-precision conversion converts between Float16 and a wider format
+# (`fcvtl`, `fcvtn`, scalar `fcvt` with an `h` register; `vcvtph2ps`,
+# `vcvtps2ph`).
 const PATTERNS = (
     vector_fma=r"\bfml[as](\.\d+[sdh])?\s+v\d+|\bvf(n)?m(add|sub)\w*p[sdh]\b",
     scalar_fp=Regex(raw"\bf(add|sub|mul|div|madd|msub|nmadd|nmsub|sqrt)\s+[sdh]\d|" *
@@ -362,6 +367,12 @@ const PATTERNS = (
                        raw"\s+%[xyz]mm\d+,\s*-?\w*\("),
     stream_store=r"\bstnp\s+q\d|\bvmovnt(dq|p[sd])\s+%[xyz]mm\d+,\s*-?\w*\(",
     stack=r"\[sp\b|\[x29\b|\(%rsp\)|\(%rbp\)",
+    integer_fma=Regex(raw"\b([su]?ml[as]l?2?|[su]dot|mul)(\.\d+[bhsd])?\s+v\d|" *
+                      raw"\bvp(mul(l[dq]|lw|hw|hrsw)|madd(wd|ubsw)|dp(wssds?|busds?))\b"),
+    half_convert=Regex(raw"\bfcvtl2?(\.\d+s\s+v\d|\s+v\d+\.\d+s,\s*v\d+\.\d+h\b)|" *
+                       raw"\bfcvtn2?(\.\d+h\s+v\d|\s+v\d+\.\d+h,\s*v\d+\.\d+s\b)|" *
+                       raw"\bfcvt\s+(h\d+,\s*[sd]\d+|[sd]\d+,\s*h\d+)\b|" *
+                       raw"\bvcvt(ph2ps|ps2ph)\w*\b"),
 )
 
 is_instruction(line) = occursin(r"^\s+[a-z]", line) && !occursin(r"^\s*[.;#]", line)
@@ -527,7 +538,9 @@ function main(args)
                     "$(l.vector_fma) vector FMA, $(l.vector_load) vector loads, ",
                     "$(l.vector_store) vector stores, ",
                     "$(l.stream_store) non-temporal stores, ",
-                    "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point")
+                    "$(l.stack) stack accesses, $(l.scalar_fp) scalar floating-point, ",
+                    "$(l.integer_fma) integer multiply-add, ",
+                    "$(l.half_convert) half-precision conversions")
         end
         append!(loops, found)
     end

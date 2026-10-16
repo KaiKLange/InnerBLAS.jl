@@ -92,6 +92,29 @@ end
     @test counts.stream_store == 2
     @test counts.vector_fma == 2
     @test counts.stack == 1
+    @test counts.integer_fma == 0
+    @test counts.half_convert == 0
+
+    # Integer multiply-adds and half-precision conversions: a conversion
+    # between single and double precision is not one.
+    x86_int = ["\tvpmulld (%rdi), %zmm1, %zmm2", "\tvpmaddwd %zmm0, %zmm1, %zmm2",
+               "\tvpdpwssd %zmm0, %zmm1, %zmm2", "\tvpaddd %zmm0, %zmm1, %zmm2",
+               "\tvcvtph2ps (%rdi), %zmm0", "\tvcvtps2ph \$4, %zmm0, (%rsi)",
+               "\tvcvtps2pd %ymm0, %zmm1"]
+    counts = summarize(x86_int, eachindex(x86_int))
+    @test counts.integer_fma == 3
+    @test counts.half_convert == 2
+    @test counts.vector_fma == 0
+    arm_int = ["\tmla v0.4s, v1.4s, v2.4s", "\tfmla v0.4s, v1.4s, v2.4s",
+               "\tsmlal2 v0.4s, v1.8h, v2.8h", "\tsdot v0.4s, v1.16b, v2.16b",
+               "\tmul v0.4s, v1.4s, v2.4s", "\tfmul v0.4s, v1.4s, v2.4s", "\tmla.4s v0, v1, v2",
+               "\tfcvtl v0.4s, v1.4h", "\tfcvtl2 v0.4s, v1.8h", "\tfcvtn v0.4h, v1.4s",
+               "\tfcvtl v0.2d, v1.2s", "\tfcvtl.4s v0, v1", "\tfcvtn.2s v0, v1",
+               "\tfcvt h0, s1", "\tfcvt d0, s1"]
+    counts = summarize(arm_int, eachindex(arm_int))
+    @test counts.integer_fma == 5
+    @test counts.half_convert == 5
+    @test counts.vector_fma == 1
 
     arm = ["\tldr q0, [x0]", "\tstr q0, [x1]", "\tldr d0, [sp, #8]",
            "\tstnp q0, q1, [x1, #32]", "\tldur q1, [x0, #-16]",

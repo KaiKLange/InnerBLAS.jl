@@ -72,8 +72,8 @@ function validate_options(opts)
     if haskey(opts, "eltypes")
         types = opts["eltypes"]
         !isempty(types) && allunique(types) || error("--eltypes must be nonempty and unique")
-        all(t -> t in ("Float32", "Float64", "ComplexF32", "ComplexF64"), types) ||
-            error("--eltypes must name BLAS element types")
+        all(t -> t in ("Float16", "Float32", "Float64", "ComplexF16", "ComplexF32", "ComplexF64"),
+            types) || error("--eltypes must name BLAS element types or Float16 and ComplexF16")
     end
     return nothing
 end

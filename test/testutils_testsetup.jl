@@ -15,14 +15,15 @@ using AllocCheck: check_allocs
 export assert_fp_environment
 export unit_roundoff, smallest_subnormal, reference_type, to_reference
 export gamma_bound, complex_factor, product_bound, library_depth, library_solve_depth, library_bound
+export storage_bound
 export error_ratio, abs_dot, abs_matvec
 export WorstRatios, record!, report
 export sizes_upto, random_sizes, test_randn
 export GenericVector, GenericMatrix, vector_variants, matrix_variants
-export nan_value, nan_filled
+export nan_value, nan_filled, poison_value, poison_filled
 export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
-export bits_equal, allocations, concurrent_results_match
+export bits_equal, components, allocations, concurrent_results_match
 export fma_dot_written, fma_axpy_written, scale_written, written_divide
 export op_matrix, blocked_reference, residual_ratio
 
@@ -255,6 +256,29 @@ function library_bound(S, D::Integer, k::Integer, ::Type{T}) where {T}
 end
 
 """
+    storage_bound(S, D, K, μ, C, T; roundings = 1) -> Array or Number
+
+The elementwise bound for a result computed in `C` to depth `D` and rounded
+`roundings` times to the storage type `T`, in the reference precision of the
+wider of the two: `K γ_C(D) S` for the arithmetic, as `product_bound`, then
+`γ_T(r) (1 + K γ_C(D)) S` for `r` storage roundings of the computed value,
+whose magnitude is at most `(1 + K γ_C(D)) S`; the underflow terms are
+`(1 + γ_C(D))/2 μ η_C` for the arithmetic and `(1 + γ_T(r)) r η_T / 2` for
+the storage roundings, each of which moves a subnormal value by at most
+`η_T / 2`. With `C == T` and no storage rounding the bound is
+`product_bound`.
+"""
+function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::Integer=1) where {C,T}
+    roundings >= 0 || throw(ArgumentError("the number of storage roundings must be nonnegative"))
+    R = promote_type(real(reference_type(C)), real(reference_type(T)))
+    γc = R(gamma_bound(D, C))
+    γt = R(gamma_bound(roundings, T))
+    arithmetic = K * γc .* S .+ (1 + γc) / 2 * R(μ) * R(smallest_subnormal(C))
+    storage = γt * (1 + K * γc) .* S .+ (1 + γt) * R(roundings) * R(smallest_subnormal(T)) / 2
+    return arithmetic .+ storage
+end
+
+"""
     error_ratio(computed, exact, bound) -> Float64
 
 Return the largest ratio `|computed - exact| / bound`, evaluated in the
@@ -429,6 +453,28 @@ an input that a quick path must not read.
 nan_filled(::Type{T}, dims::Integer...) where {T} = fill(nan_value(T), dims...)
 
 """
+    poison_value(T)
+
+The value of type `T` with which an output that a kernel must not read is
+filled: `nan_value(T)` for a floating-point or complex type, `typemin(T)`
+for an integer type and `typemin(T) // 1` for a `Rational{T}`, values that
+no test input produces and that a read would carry into the result. A number
+type with further components, such as a dual number, adds a method whose
+value and every partial are NaN.
+"""
+poison_value(::Type{T}) where {T<:AbstractFloat} = nan_value(T)
+poison_value(::Type{Complex{T}}) where {T} = Complex{T}(poison_value(T), poison_value(T))
+poison_value(::Type{T}) where {T<:Integer} = typemin(T)
+poison_value(::Type{Rational{T}}) where {T} = typemin(T) // one(T)
+
+"""
+    poison_filled(T, dims...) -> Array
+
+An array filled with `poison_value(T)`.
+"""
+poison_filled(::Type{T}, dims::Integer...) where {T} = fill(poison_value(T), dims...)
+
+"""
     EXCEPTIONAL_VALUES
 
 `(Inf, -Inf, NaN)`, the values that the exceptional-value tests place in the
@@ -539,32 +585,50 @@ end
 _bits(x::Float64) = reinterpret(UInt64, x)
 _bits(x::Float32) = reinterpret(UInt32, x)
 _bits(x::Float16) = reinterpret(UInt16, x)
-_bits(x::Complex) = (_bits(real(x)), _bits(imag(x)))
 _bits(x) = x
+
+"""
+    components(a) -> Tuple
+
+The primitive components of the number `a` in a fixed order: `a` itself for a
+primitive type or a type without a bit pattern such as `BigFloat`; the real
+and imaginary parts of a complex number; the numerator and denominator of a
+rational; and for another number type, the components of its fields in
+field order, with a tuple or array field flattened element by element, so
+that a dual number gives its value followed by its partials.
+"""
+components(a::Number) =
+    isprimitivetype(typeof(a)) || !isstructtype(typeof(a)) || fieldcount(typeof(a)) == 0 ?
+    (a,) : _flatten(ntuple(i -> getfield(a, i), fieldcount(typeof(a))))
+components(a::Complex) = (components(real(a))..., components(imag(a))...)
+components(a::Rational) = (a.num, a.den)
+components(a::BigFloat) = (a,)
+components(a::BigInt) = (a,)
+components(a::Union{Tuple,AbstractArray}) = _flatten(a)
+_flatten(xs) = isempty(xs) ? () : (components(first(xs))..., _flatten(Base.tail(Tuple(xs)))...)
 
 """
     bits_equal(a, b; nan_bits = true) -> Bool
 
 Whether `a` and `b` are bitwise identical: numbers, or arrays of the same size
-compared element by element. `0.0` and `-0.0` differ; NaNs are equal only with
-the same sign and payload. With `nan_bits = false`, a NaN equals any NaN: the
-sign and payload of a NaN result of arithmetic depend on the instructions the
-compiler selects, for example on whether a negation is applied to the NaN
-operand, and are not part of the results that kernels guarantee. Types
-without a bit pattern compare with `isequal`.
+compared element by element. Numbers of the same type compare component by
+component (`components`), so `0.0` and `-0.0` differ, and NaNs are equal only
+with the same sign and payload. With `nan_bits = false`, a NaN component
+equals any NaN: the sign and payload of a NaN result of arithmetic depend on
+the instructions the compiler selects, for example on whether a negation is
+applied to the NaN operand, and are not part of the results that kernels
+guarantee. Components without a bit pattern compare with `isequal`.
 """
 function bits_equal(a::Number, b::Number; nan_bits::Bool=true)
     typeof(a) === typeof(b) || return false
-    nan_bits && return isequal(_bits(a), _bits(b))
-    return all(_part_equal(p, q) for (p, q) in zip(_parts(a), _parts(b)))
+    return all(_part_equal(p, q, nan_bits) for (p, q) in zip(components(a), components(b)))
 end
 function bits_equal(a::AbstractArray, b::AbstractArray; nan_bits::Bool=true)
     size(a) == size(b) || return false
     return all(bits_equal(x, y; nan_bits) for (x, y) in zip(a, b))
 end
-_parts(a::Complex) = reim(a)
-_parts(a::Number) = (a,)
-_part_equal(p, q) = (isnan(p) && isnan(q)) || isequal(_bits(p), _bits(q))
+_part_equal(p, q, nan_bits) =
+    (!nan_bits && p isa AbstractFloat && isnan(p) && isnan(q)) || isequal(_bits(p), _bits(q))
 
 # Allocations.
 

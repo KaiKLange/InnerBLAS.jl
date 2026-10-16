@@ -459,6 +459,22 @@ calls with the same inputs and parameters. The rules below state the accuracy
 check of each kind of operation, the degenerate cases, the workspace, and
 concurrent calls.
 
+For an element type that `LinearAlgebra.BLAS` does not support, the test
+against the library takes a substitute. Float16 and ComplexF16 compare with
+the library on Float32 or Float64 copies of the operands, with the bound
+`storage_bound` of the test utilities, which composes `γ(D)` of the compute
+type with the storage roundings of the output type. Integer types compare
+exactly with a reference in `Int128` for integers of at most 32 bits and in
+`BigInt` for wider ones (`reference_type`). Dual numbers compare by value with
+the library on the values and by tangent with the library's result for
+`dA*B + A*dB`, in the same bound as the values. The output that a kernel must
+not read is filled with `poison_value(T)`: NaN in every component of a
+floating-point type, and in the value and every partial of a dual number, and
+`typemin` of an integer type. `bits_equal` compares numbers component by
+component (`components`), so the sign of a zero and the bits of a NaN count
+in every component, including the partials of a dual number. The comparison
+with the reference kernel is the same for every element type.
+
 Use explicit local seeds for randomized regression cases. The main, tile, packed and BySize
 GEMM, main and view GEMV, GER, rank-k and main triangular suites use
 `StableRNG` and explicit component samplers; complex normal inputs

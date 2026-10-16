@@ -188,9 +188,72 @@ end
     @test !bits_equal(1.0, 1.0f0)
     @test bits_equal(NaN, NaN)
     @test !bits_equal(NaN, reinterpret(Float64, reinterpret(UInt64, NaN) | 1))
+    @test bits_equal(NaN, -NaN; nan_bits=false)
     @test bits_equal([1.0 + 2im, -0.0im], [1.0 + 2im, -0.0im])
     @test !bits_equal([1.0 + 2im, -0.0im], [1.0 + 2im, 0.0im])
     @test !bits_equal([1.0, 2.0], [1.0, 2.0, 3.0])
+    @test bits_equal(1 // 2, 1 // 2) && !bits_equal(1 // 2, 2 // 4 + 1 // 4)
+    @test bits_equal(big"1.5", big"1.5") && !bits_equal(big"1.5", big"1.25")
+    # A number type with fields compares component by component: the value,
+    # then the partials of the tuple field, in order.
+    struct TwoPartials <: Real
+        value::Float64
+        partials::NTuple{2,Float64}
+    end
+    a = TwoPartials(1.0, (2.0, -0.0))
+    @test components(a) === (1.0, 2.0, -0.0)
+    @test components(ComplexF32(1, 2)) === (1.0f0, 2.0f0)
+    @test components(3 // 4) === (3, 4)
+    @test components(Complex{TwoPartials}(a, a)) === (1.0, 2.0, -0.0, 1.0, 2.0, -0.0)
+    @test bits_equal(a, TwoPartials(1.0, (2.0, -0.0)))
+    @test !bits_equal(a, TwoPartials(1.0, (2.0, 0.0)))
+    @test !bits_equal(a, TwoPartials(-1.0, (2.0, -0.0)))
+    n = TwoPartials(NaN, (NaN, 1.0))
+    @test bits_equal(n, n) && !bits_equal(n, TwoPartials(-NaN, (NaN, 1.0)))
+    @test bits_equal(n, TwoPartials(-NaN, (NaN, 1.0)); nan_bits=false)
+    @test !bits_equal(n, TwoPartials(NaN, (NaN, 2.0)); nan_bits=false)
+    @test bits_equal([a, n], [a, n])
+end
+
+@testitem "poison values and integer reference types" setup = [TestUtils] begin
+    @test isnan(poison_value(Float16)) && poison_value(Float16) isa Float16
+    @test poison_value(ComplexF32) === ComplexF32(NaN, NaN)
+    @test poison_value(Int32) === typemin(Int32)
+    @test poison_value(UInt8) === UInt8(0)
+    @test poison_value(Rational{Int16}) === typemin(Int16) // Int16(1)
+    @test poison_value(Complex{Int64}) === Complex(typemin(Int64), typemin(Int64))
+    @test bits_equal(poison_filled(Float32, 2, 3), nan_filled(Float32, 2, 3))
+    @test bits_equal(poison_filled(Float32, 2, 3), fill(NaN32, 2, 3))
+    @test poison_filled(Int16, 4) == fill(typemin(Int16), 4)
+    @test reference_type(Int8) === reference_type(UInt32) === Int128
+    @test reference_type(Int64) === reference_type(UInt128) === BigInt
+    @test reference_type(Rational{Int32}) === Rational{Int128}
+    @test reference_type(Complex{Int64}) === Complex{BigInt}
+    @test to_reference(Int32[1, -2]) == Int128[1, -2]
+    @test to_reference(typemax(Int64)) isa BigInt
+end
+
+@testitem "storage bound" setup = [TestUtils] begin
+    # With the storage type equal to the compute type and no storage
+    # rounding, the bound is the product bound.
+    for T in (Float32, Float64, ComplexF32)
+        @test storage_bound(2.5, 7, 2, 3, T, T; roundings=0) ==
+              product_bound(2.5, 7, 2, 3, T)
+    end
+    # A storage rounding adds at least u_T S and at least η_T / 2.
+    for (C, T) in ((Float32, Float16), (Float64, Float32), (Float64, Float16))
+        base = storage_bound(1.0, 4, 1, 0, C, T; roundings=0)
+        one_rounding = storage_bound(1.0, 4, 1, 0, C, T)
+        two_roundings = storage_bound(1.0, 4, 1, 0, C, T; roundings=2)
+        @test one_rounding - base >= unit_roundoff(T) + smallest_subnormal(T) / 2
+        @test two_roundings - one_rounding >= unit_roundoff(T) + smallest_subnormal(T) / 2
+        @test base < one_rounding < two_roundings
+        @test one_rounding isa real(promote_type(reference_type(C), reference_type(T)))
+    end
+    @test storage_bound([1.0, 2.0], 4, 1, 0, Float32, Float16) ==
+          [storage_bound(1.0, 4, 1, 0, Float32, Float16),
+           storage_bound(2.0, 4, 1, 0, Float32, Float16)]
+    @test_throws ArgumentError storage_bound(1.0, 4, 1, 0, Float32, Float16; roundings=-1)
 end
 
 @testitem "allocation check" setup = [TestUtils] begin

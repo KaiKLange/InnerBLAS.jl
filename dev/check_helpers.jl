@@ -5,14 +5,20 @@
     reference_type(T) -> Type
 
 The type in which exact results and bounds for data of type `T` are computed:
-`Float64` for `Float16` and `Float32`, `BigFloat` for `Float64`, and the complex
-type of the corresponding real type for complex `T`. Its error is negligible
-beside the bounds being tested, and its exponent range does not overflow for the
-products of the tests.
+`Float64` for `Float16` and `Float32`, `BigFloat` for `Float64`, `Int128` for
+an integer of at most 32 bits, `BigInt` for a wider integer, the rational of
+the integer's reference type for a rational, and the complex type of the
+corresponding real type for complex `T`. Its error is negligible beside the
+bounds being tested, and its exponent range does not overflow for the
+products of the tests; an integer reference is exact, and `Int128` holds a
+sum of `2^62` products of 32-bit integers.
 """
 reference_type(::Type{Float16}) = Float64
 reference_type(::Type{Float32}) = Float64
 reference_type(::Type{Float64}) = BigFloat
+reference_type(::Type{T}) where {T<:Union{Int8,Int16,Int32,UInt8,UInt16,UInt32}} = Int128
+reference_type(::Type{T}) where {T<:Union{Int64,Int128,UInt64,UInt128}} = BigInt
+reference_type(::Type{Rational{T}}) where {T} = Rational{reference_type(T)}
 reference_type(::Type{Complex{T}}) where {T} = Complex{reference_type(T)}
 
 """

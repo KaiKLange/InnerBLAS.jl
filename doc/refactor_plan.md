@@ -642,7 +642,14 @@ commit (invariant 5), and C4 runs the A7 count.
   substitute for the comparison with BLAS for element types that BLAS does
   not support: Float16 against BLAS on Float32 or Float64 copies with a bound
   for two precisions; integers exactly against Int128 or BigInt; dual numbers
-  by value against BLAS and by tangent against BLAS of `dA*B + A*dB`.
+  by value against BLAS and by tangent against BLAS of `dA*B + A*dB`. Done:
+  `poison_value`, `poison_filled`, `components` (used by `bits_equal`),
+  `storage_bound` and the integer and rational `reference_type` in the test
+  utilities, with their items in `test/testutils_tests.jl`; `Float16` and
+  `ComplexF16` in `--eltypes` of `bench/run.jl` and `bench/cli.jl`, timed
+  against the Float32 peak, with an error recorded for a library backend;
+  `integer_fma` and `half_convert` patterns in `dev/asm.jl`; CLAUDE.md
+  'Tests' and section 3.1 of the implementation plan state the substitutes.
 - **D2. Float16 coverage of `Reference`.** Float16 and ComplexF16 tests of
   every kernel: sizes 0 to 3UW, layouts, flags, `β == 0` with a NaN output,
   one overflow-threshold case per FMA-based kernel to show that

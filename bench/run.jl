@@ -36,8 +36,9 @@ const DEFAULTS = Dict{String,Any}(
     "input-seed" => 1, "order-seed" => 2, "compare-id" => "", "pass" => 1, "position" => 1,
     "out" => MEASUREMENT_DIR, "lambda" => 6.0, "drift" => 0.05)
 
-const ELTYPES = Dict("Float32" => Float32, "Float64" => Float64,
-                     "ComplexF32" => ComplexF32, "ComplexF64" => ComplexF64)
+const ELTYPES = Dict("Float16" => Float16, "Float32" => Float32, "Float64" => Float64,
+                     "ComplexF16" => ComplexF16, "ComplexF32" => ComplexF32,
+                     "ComplexF64" => ComplexF64)
 
 function parse_eltype(name::AbstractString)
     haskey(ELTYPES, name) || error("unknown element type $name; known: " *
@@ -53,6 +54,10 @@ input_rng(seed::Integer, index::Integer) =
 function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers::Integer,
                   line::Integer)
     T = eltype_of(c)
+    # LinearAlgebra.BLAS has no Float16 kernels; the error is recorded for the
+    # case, as every error of a backend call is.
+    b isa LibraryBackend && real(T) === Float16 &&
+        error("$(backend_name(b)) has no $T kernels; run Float16 cases on the innerblas backend")
     seed = opts["input-seed"]
     quick = opts["quick"]
     row = case_fields(c)
@@ -119,9 +124,11 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     share = composed ? callers : 1
     copies = reads_output(c) && row["policy"] in ("batch", "rounds") ? row["batch"] : 1
     timed_footprint = k.footprint / share + (copies - 1) * output_bytes(c, ops)
+    # Float16 arithmetic runs in Float32 or Float64 (plan, section 3.3), so a
+    # Float16 case takes the Float32 peak.
+    realtype = real(T) === Float16 ? "Float32" : string(real(T))
     rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,
-                  footprint=timed_footprint, realtype=string(real(T)), kind=k.kind,
-                  callers)
+                  footprint=timed_footprint, realtype, kind=k.kind, callers)
     t = row_seconds(row)
     class = performance_class(rf.t_roof, rf.intensity, rf.ridge, m.t_min)
     # A time of zero is below the timer's resolution, as a single evaluation of
