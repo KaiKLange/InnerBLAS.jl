@@ -1019,11 +1019,15 @@ The [M1 remainder comparison](measurements/gemv_whole_remainders_apple-m1_202610
 records the shape-dependent gain and small regressions.
 The column-streaming path visits
 groups of columns over output accumulators when the matrix reaches
-`GEMV_COLUMNS_BYTES = 1 MiB` and `GEMV_COLUMNS_MIN = 32` columns. With beta zero,
-`y` supplies the accumulators; otherwise that path needs caller workspace.
-Without workspace, the register-blocked path remains available with the same
-bits. `Streaming` supplies an explicit size threshold independent of column
-count. `gemv_workspace_size` states the buffer requirement.
+`GEMV_COLUMNS_BYTES = 1 MiB` and `GEMV_COLUMNS_MIN = 32` columns. With beta zero
+and an output of the compute type, `y` supplies the accumulators; otherwise
+that path needs caller workspace. The accumulators never live in an output
+narrower than the compute type: a widening call keeps them in the
+workspace, which holds `m` elements of the compute type, and stores each
+result once. Without workspace, the register-blocked path remains available
+with the same bits. `Streaming` supplies an explicit size threshold
+independent of column count. `gemv_workspace_size` states the buffer
+requirement in the compute type.
 
 Transposed GEMV computes dot products along stored columns, with explicit lane
 reduction. Width affects association; the algorithm's documentation states the
@@ -1201,7 +1205,11 @@ same inner blocks.
 
 `gemm_workspace_size(T, m, n, k, alg)` includes the packed A and B blocks,
 rounded up to tile dimensions, plus 63 bytes of alignment slack for each.
-The alignment is always 64 bytes, not the host cache-line size. Dimensions and
+The alignment is always 64 bytes, not the host cache-line size. The packed
+blocks hold the compute representation, so the byte counts of every
+workspace query are those of the compute type: a query with the storage type
+and a widening algorithm (`Widened{F}(inner)`) counts the bytes of
+`promote_type(F, T)` with `inner`. Dimensions and
 sizes must fit the checked representation. A supplied buffer is validated before
 output writes, including quick paths. `Packed` requires a workspace; `Unpacked`
 and `Reference` accept but do not use one.
@@ -1216,8 +1224,12 @@ them. Workspace address and unused extra bytes do not affect results.
 The packed driver visits blocks of `nc` output columns, `kc` inner steps,
 and `mc` output rows, then register tiles. B is packed once per column/inner
 block; A once per row/inner/column block. The first inner block applies beta;
-later blocks use beta one. Alpha is applied to each block sum. Therefore `kc`
-changes the bits, while `mc`, `nc`, and tile shape do not.
+later blocks use beta one. Alpha is applied to each block sum, and the sum
+is stored into `C` after each block. Therefore `kc` changes the bits, while
+`mc`, `nc`, and tile shape do not. Under a widening algorithm each of these
+stores rounds to the element type of `C`, so a result takes one storage
+rounding per block of `kc` steps (`storage_roundings`), beside the rounding
+depth of the compute type.
 
 `BySize` is the default for matching BLAS types. With workspace it packs when
 the threshold for the operand form is met; otherwise it applies the unpacked
@@ -1348,7 +1360,9 @@ sampled limit, not a guarantee. Portable and other profile thresholds remain
 unchanged.
 
 `BySize` uses `rank_k` and `rank_k_transposed` thresholds. Without workspace it
-still applies the same inner blocks as the packed algorithm. The workspace
+still applies the same inner blocks as the packed algorithm, with the same
+store of each block sum, scaled by alpha, into `C`, and under a widening
+algorithm the same one storage rounding per block. The workspace
 query is `syrk_workspace_size(T, n, k, alg)` for both operations: for Packed it
 has GEMM's buffer size; for BySize it uses rank-k thresholds, which can differ
 from GEMM thresholds. Tests compare selected entries bitwise with corresponding
@@ -1368,9 +1382,15 @@ this sequence, so tile and cache-block sizes preserve the reference bits.
 An update that first sums a block and then subtracts it would violate this rule.
 
 TRSV and TRSM store each solved unknown in the output element type before
-later unknowns read it. If the output is narrower than the promoted compute
-type, those stores add rounding that a compute-type-only error bound does not
-cover. Use an output of the compute type when that bound is required.
+later unknowns read it, with every algorithm: a widening algorithm rounds
+each unknown to the storage type at its store and reads the rounded value
+for the later unknowns, and the packed driver also stores each element of
+`B` after each block of `kc` solved unknowns has been subtracted, so an
+element takes one storage rounding per block (`storage_roundings`). If the
+output is narrower than the promoted compute type, those stores add rounding
+that a compute-type-only error bound does not cover, and their propagation
+through later unknowns is not counted. Use an output of the compute type
+when that bound is required.
 Smith complex division has no general rescaling for extreme divisors: its
 denominator can overflow although the quotient is representable, and infinite
 components can produce NaN. Its stated error bounds exclude intermediate

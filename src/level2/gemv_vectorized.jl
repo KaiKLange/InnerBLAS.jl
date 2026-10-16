@@ -97,7 +97,7 @@ default_gemv(::Type{T}) where {T} =
 end
 
 for (signature, columns_condition) in (
-    (:(::Vectorized{W,U}), :(vlay isa UnitStride && lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
+    (:(alg::Vectorized{W,U}), :(vlay isa UnitStride && lay isa UnitStride && n >= GEMV_COLUMNS_MIN &&
                             m * n * sizeof(T) >= GEMV_COLUMNS_BYTES)),
     (:(alg::Streaming{W,U}), :(lay isa UnitStride && m * n * sizeof(T) >= alg.min_bytes)),
 )
@@ -114,7 +114,9 @@ for (signature, columns_condition) in (
             xa, ya = address(vlay, x), address(vlay, y)
             if flag isa NoTrans
                 columns = $columns_condition
-                if columns && exact_zero(β)
+                # The accumulators are y itself only when y holds the compute
+                # type; a widened call keeps them in the workspace.
+                if columns && exact_zero(β) && widened(alg, T) === T
                     gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, ya,
                                     m, n)
                 elseif columns && ws !== nothing

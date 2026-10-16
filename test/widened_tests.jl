@@ -186,6 +186,40 @@ end
                (Float16.(randn(2, 2)), Float16.(randn(2, 2)), Float16.(randn(2, 2)))
         @test !(IB.default_algorithm(f, args...) isa IB.Widened)
     end
+    # The accumulators and the packed blocks of a widened call live in the
+    # compute type: the workspace of the storage type with the widened
+    # algorithm is that of the compute type with the inner one, and a store
+    # into the output follows each block of kc steps of a blocked driver
+    # (refactoring plan, step D5).
+    P = IB.Packed{8,1,6,1}(16, 10, 12)
+    S = IB.BySize(IB.Unpacked{8,1,6,1}(), P, IB.PackThreshold(1, 1, 1, 0),
+                  IB.PackThreshold(1, 1, 1, 0), IB.PackThreshold(1, 1, 1, 0))
+    V = IB.Vectorized{8,2}()
+    for (m, n, k) in ((1, 1, 1), (5, 4, 3), (40, 30, 25)), inner in (P, S)
+        WP = IB.Widened{Float32}(inner)
+        @test IB.gemm_workspace_size(Float16, m, n, k, WP) ==
+              IB.gemm_workspace_size(Float32, m, n, k, inner) > 0
+        @test IB.gemm_workspace_size(Float32, m, n, k, WP) ==
+              IB.gemm_workspace_size(Float32, m, n, k, inner)
+        @test IB.gemm_workspace_size(Float64, m, n, k, WP) ==
+              IB.gemm_workspace_size(Float64, m, n, k, inner)
+        @test IB.syrk_workspace_size(Float16, n, k, WP) ==
+              IB.syrk_workspace_size(Float32, n, k, inner)
+        for side in ('L', 'R')
+            @test IB.trsm_workspace_size(Float16, side, m, n, WP) ==
+                  IB.trsm_workspace_size(Float32, side, m, n, inner)
+            @test IB.storage_roundings(IB.trsm!, WP, side, m, n) ==
+                  max(1, cld(side == 'L' ? m : n, P.kc))
+        end
+        @test IB.storage_roundings(IB.gemm!, WP, m, n, k) == max(1, cld(k, P.kc))
+        @test IB.storage_roundings(IB.syrk!, WP, n, k) == max(1, cld(k, P.kc))
+        @test IB.storage_roundings(IB.herk!, WP, n, k) == max(1, cld(k, P.kc))
+    end
+    @test IB.gemv_workspace_size(Float16, 70, 40, IB.Widened{Float32}(V)) ==
+          IB.gemv_workspace_size(Float32, 70, 40, V) == 70 * 4 + 63
+    @test IB.storage_roundings(IB.gemm!, IB.Widened{Float32}(IB.Unpacked{8,1,6,1}()), 5, 4, 300) == 1
+    @test IB.storage_roundings(IB.gemm!, W32, 5, 4, 300) == 1
+    @test IB.storage_roundings(IB.trsm!, W32, 'L', 300, 4) == 1
     # The widened call allocates nothing.
     @test isempty(allocations(IB.axpy!, Float16, Vector{Float16}, Vector{Float16}, typeof(W32)))
     @test isempty(allocations(IB.gemm!, Char, Char, Float16, Matrix{Float16}, Matrix{Float16},

@@ -705,7 +705,19 @@ commit (invariant 5), and C4 runs the A7 count.
   to the storage type, as the stated rule requires; packed TRSM and blocked
   GEMM and SYRK round to the storage type after each `kc` block, with `α`
   applied to each block sum, as decision 4 states, and the packed buffers
-  count their bytes in the compute representation. Needs D4 and C5.
+  count their bytes in the compute representation. Needs D4 and C5. Done:
+  the column form of `gemv!` takes `y` as its accumulators only when
+  `widened(alg, T) === T`; the workspace queries of `gemv!`, `gemm!`,
+  `syrk!` and `trsm!` with `Widened` count the bytes of the compute type
+  with the inner algorithm; `storage_roundings` counts one store per block
+  of `kc` steps for `Packed` and `BySize` and one for `Reference` and
+  `Unpacked`, with the side of `trsm!`; sections 3.5, 3.8, 3.9, 3.11 and
+  3.12 of the implementation plan state the lifetime of each family. The
+  test item of the widened algorithm checks the queries and the counts.
+  The listings of the four BLAS types are identical to the parent commit,
+  except that the added condition shifts the statement numbers of the
+  block labels of `gemv!`, with the same instructions; the output hashes
+  are identical.
 - **D6. Compute type through the vectorized bodies.** Family by family,
   replace the register type derived from storage by a real compute type passed
   from the entry point, equal to `real(T)` for every current call. Pointer

@@ -4,14 +4,20 @@
 # dispatch on `ReferenceAlgorithm` (src/reference/) and take their compute type
 # from the algorithm (`compute_type`, `widened`).
 
+# The workspace of a widened call holds the packed blocks and the accumulators
+# in the compute type, so a query with the storage type counts the bytes of
+# `widened(alg, T)`; the entry points pass the compute type, for which the
+# widening is the identity.
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                    alg::Widened) where {T} = gemm_workspace_size(T, m, n, k, alg.inner)
+                    alg::Widened) where {T} =
+    gemm_workspace_size(widened(alg, T), m, n, k, alg.inner)
 syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
-    syrk_workspace_size(T, n, k, alg.inner)
+    syrk_workspace_size(widened(alg, T), n, k, alg.inner)
 trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                    alg::Widened) where {T} = trsm_workspace_size(T, side, m, n, alg.inner)
+                    alg::Widened) where {T} =
+    trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
 gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Widened) where {T} =
-    gemv_workspace_size(T, m, n, alg.inner)
+    gemv_workspace_size(widened(alg, T), m, n, alg.inner)
 
 # The kernels whose depth or weight is a method of the inner algorithm. The
 # depth and the weight of syrk! and herk!, and the weight of asum, are
@@ -32,15 +38,34 @@ end
 
 The number of roundings of a result of `kernel` computed with `alg` on the
 way from the compute type to the element type of the output: 0 for an
-algorithm that computes in the element type, and for `Widened` 1 for a
-kernel that stores into an array, and 0 for a reduction, which returns the
-compute type. The tests compose it with `rounding_depth` in the bound
-`storage_bound` of the test utilities. A triangular solve reuses each stored
-unknown; the count covers the store of each unknown, not the propagation of
-its rounding through later unknowns.
+algorithm that computes in the element type, and for `Widened` the number of
+stores of a result into the output, 0 for a reduction, which returns the
+compute type, and for a kernel that stores into an array the number of
+blocks of steps that end with a store (`storage_blocks`): 1 for the
+reference kernels, and for the blocked drivers of `gemm!`, `syrk!`, `herk!`
+and `trsm!` one per block of `kc` steps, `max(1, cld(k, kc))`, where every
+block sum is scaled by `α` and stored before the next block adds to it. The
+tests compose it with `rounding_depth` in the bound `storage_bound` of the
+test utilities. The dimensions are those of `rounding_depth`, with the side
+of `trsm!` before them. A triangular solve reuses each stored unknown; the
+count covers the store of each unknown, not the propagation of its rounding
+through later unknowns.
 """
-storage_roundings(::Any, ::Algorithm, dims::Integer...) = 0
+storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
-                          typeof(gemv!),GerKernel,typeof(gemm!),typeof(syrk!),typeof(herk!),
-                          typeof(trsv!),typeof(trmv!),typeof(trsm!)},
+                          typeof(gemv!),GerKernel,typeof(trsv!),typeof(trmv!)},
                   ::Widened, dims::Integer...) = 1
+storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Integer) =
+    storage_blocks(alg.inner, k)
+storage_roundings(::Union{typeof(syrk!),typeof(herk!)}, alg::Widened, n::Integer,
+                  k::Integer) = storage_blocks(alg.inner, k)
+storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
+                  n::Integer) = storage_blocks(alg.inner, side_flag(side) ? m : n)
+
+# The number of blocks of steps of `k` that end with a store of the result:
+# one for the reference and unpacked drivers, which store once, and
+# `cld(k, kc)` for the packed driver and `BySize`, whose unpacked branch
+# runs the same blocks of `packed.kc` steps.
+storage_blocks(::Union{Reference,Unpacked}, k::Integer) = 1
+storage_blocks(alg::Packed, k::Integer) = max(1, cld(Int(k), alg.kc))
+storage_blocks(alg::BySize, k::Integer) = storage_blocks(alg.packed, k)
