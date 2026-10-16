@@ -800,3 +800,57 @@ end
         end
     end
 end
+
+@testitem "Vectorized: the ger steps compute in the type they are given" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(94)
+    # The steps of ger! take their compute element type from the kernel body,
+    # the element type of every public call; on Float16 storage with a
+    # Float32 compute type a step gives the Float32 update rounded once.
+    U = IB.UnitStride()
+    for T in (Float16, ComplexF16), w in (1, 2, 4)
+        C = T <: Complex ? ComplexF32 : Float32
+        m = 2w + 3
+        x = test_randn(rng, T, m)
+        y = test_randn(rng, T, 3)
+        A = test_randn(rng, T, m, 3)
+        α = C(0.75)
+        xw, Aw = C.(x), C.(A)
+        ts = ntuple(g -> IB.ger_scalar(C, Val(true), y[g]), 3)
+        @test ts === ntuple(g -> conj(C(y[g])), 3)
+        idx = 2:(w + 1)
+        # One column, then a group of three columns at index 2.
+        A1 = copy(A)
+        GC.@preserve x A1 begin
+            col = IB.Contiguous{T}(pointer(A1, 1))
+            IB.ger_step!(U, U, Val(w), C, α, ts[1], IB.Contiguous(x), col, 2)
+        end
+        @test bits_equal(A1[idx, 1], T.(IB.fma_axpy.(α, IB.scale.(ts[1], xw[idx]), Aw[idx, 1])))
+        @test bits_equal(A1[:, 2:3], A[:, 2:3]) && bits_equal(A1[setdiff(1:m, idx), 1],
+                                                          A[setdiff(1:m, idx), 1])
+        A1 = copy(A)
+        GC.@preserve x A1 begin
+            cols = ntuple(g -> IB.Contiguous{T}(pointer(A1, 1 + (g - 1) * m)), 3)
+            IB.ger_group_step!(U, Val(w), C, α, ts, IB.Contiguous(x), cols, 2)
+        end
+        for g in 1:3
+            @test bits_equal(A1[idx, g],
+                             T.(IB.fma_axpy.(α, IB.scale.(ts[g], xw[idx]), Aw[idx, g])))
+        end
+        if w > 1
+            A1 = copy(A)
+            bs = map(t -> IB.scale_broadcasts(IB.raw_type(Val(w), C), t), ts)
+            GC.@preserve x A1 begin
+                cols = ntuple(g -> IB.Contiguous{T}(pointer(A1, 1 + (g - 1) * m)), 3)
+                IB.ger_group_vector!(U, Val(w), C, α, bs, IB.Contiguous(x), cols, 2)
+            end
+            for g in 1:3
+                @test bits_equal(A1[idx, g],
+                                 T.(IB.fma_axpy.(α, IB.scale.(ts[g], xw[idx]), Aw[idx, g])))
+            end
+        end
+    end
+end

@@ -36,6 +36,12 @@
 # real and 32 bytes for a complex type, whose scalar broadcasts, the parts
 # of `t` and of `α`, leave room for the operands at the narrower width, as
 # for `axpby!`.
+#
+# The compute element type `C` of the body is the type that the algorithm
+# gives (`compute_type`), the element type for every default call: the
+# elements of `y` are converted to it where they are read, the loads convert
+# the lanes to it and the stores back (`rget`, `rput!`, `lanes`), and the
+# scalar steps convert each element (`widen_to`).
 
 default_algorithm(::GerKernel, x::AbstractVector{T}, y::AbstractVector{T},
                   A::AbstractMatrix{T}) where {T<:BlasFloat} =
@@ -70,16 +76,24 @@ ger_layouts(::NonUnitStride, x::AbstractVector, A::AbstractMatrix) = (layout(A),
     check_vectorized_length(:ger!, m)
     check_vectorized_length(:ger!, n)
     shape = element_loop(alay, alg)
+    C = compute_type(alg, x, y, A)
     GC.@preserve x y A begin
         xa = address(xlay, x)
         a = matrix_address(alay, A)
-        start = ger_groups!(shape, alay, xlay, conj_y, α, xa, y, a, m, n)
+        start = ger_groups!(shape, alay, xlay, C, conj_y, α, xa, y, a, m, n)
         @inbounds for j in start:n
-            t = conj_y === Val(true) ? conj(y[j]) : y[j]
-            ger_column!(shape, alay, xlay, α, t, xa, column_address(alay, a, j, m), m)
+            t = ger_scalar(C, conj_y, y[j])
+            ger_column!(shape, alay, xlay, C, α, t, xa, column_address(alay, a, j, m), m)
         end
     end
     return nothing
+end
+
+# An element of y as the scalar of its column: converted to the compute
+# type, then conjugated for `gerc!`.
+@inline function ger_scalar(::Type{C}, conj_y::Val, t::Number) where {C}
+    tc = widen_to(real(C), t)
+    return conj_y === Val(true) ? conj(tc) : tc
 end
 
 """
@@ -99,62 +113,62 @@ ger_group(::Type{<:Complex}) = 2
 # of a group share the head of the first. The remaining columns also go
 # through groups so the short-column step selection can stay outside the loop.
 
-@inline ger_groups!(::Vectorized, ::Layout, ::Layout, conj_y::Val, α, x, y, a, m::Int,
-                    n::Int) = 1
-@inline function ger_groups!(alg::Vectorized, ::UnitStride, xlay::Layout, conj_y::Val,
-                             α::Number, x, y::AbstractVector, a::ColumnAddress{T}, m::Int,
-                             n::Int) where {T}
+@inline ger_groups!(::Vectorized, ::Layout, ::Layout, ::Type, conj_y::Val, α, x, y, a,
+                    m::Int, n::Int) = 1
+@inline function ger_groups!(alg::Vectorized, ::UnitStride, xlay::Layout, ::Type{C},
+                             conj_y::Val, α::Number, x, y::AbstractVector,
+                             a::ColumnAddress{T}, m::Int, n::Int) where {C,T}
     (a.cs * sizeof(T)) % 64 == 0 || m * sizeof(T) < ALIGN_HEAD_BYTES || return 1
-    return ger_group_sizes!(alg, Val(ger_group(T)), xlay, conj_y, α, x, y, a, m, 1, n)
+    return ger_group_sizes!(alg, Val(ger_group(T)), xlay, C, conj_y, α, x, y, a, m, 1, n)
 end
-@inline ger_group_sizes!(::Vectorized, ::Val{0}, xlay::Layout, conj_y::Val, α::Number, x,
-                         y::AbstractVector, a::ColumnAddress, m::Int, j::Int, n::Int) = j
-@inline function ger_group_sizes!(alg::Vectorized, ::Val{G}, xlay::Layout, conj_y::Val,
-                                  α::Number, x, y::AbstractVector, a::ColumnAddress,
-                                  m::Int, j::Int, n::Int) where {G}
+@inline ger_group_sizes!(::Vectorized, ::Val{0}, xlay::Layout, ::Type, conj_y::Val,
+                         α::Number, x, y::AbstractVector, a::ColumnAddress, m::Int, j::Int,
+                         n::Int) = j
+@inline function ger_group_sizes!(alg::Vectorized, ::Val{G}, xlay::Layout, ::Type{C},
+                                  conj_y::Val, α::Number, x, y::AbstractVector,
+                                  a::ColumnAddress, m::Int, j::Int, n::Int) where {G,C}
     while j + G - 1 <= n
-        ger_group!(alg, Val(G), xlay, conj_y, α, x, y, a, j, m)
+        ger_group!(alg, Val(G), xlay, C, conj_y, α, x, y, a, j, m)
         j += G
     end
-    return ger_group_sizes!(alg, Val(G ÷ 2), xlay, conj_y, α, x, y, a, m, j, n)
+    return ger_group_sizes!(alg, Val(G ÷ 2), xlay, C, conj_y, α, x, y, a, m, j, n)
 end
 
 # Columns j, ..., j + G - 1. The elements of `y` and the column addresses
 # are formed here, where they are assigned once (see `ger_column!`).
 # Columns shorter than a vector take the narrower steps only.
-@inline function ger_group!(alg::Vectorized{W}, ::Val{G}, xlay::Layout, conj_y::Val,
-                            α::Number, x, y::AbstractVector, a::ColumnAddress{T}, j::Int,
-                            m::Int) where {W,G,T}
-    ts = ntuple(g -> (t = @inbounds(y[j + g - 1]); conj_y === Val(true) ? conj(t) : t),
-                Val(G))
+@inline function ger_group!(alg::Vectorized{W}, ::Val{G}, xlay::Layout, ::Type{C},
+                            conj_y::Val, α::Number, x, y::AbstractVector,
+                            a::ColumnAddress{T}, j::Int, m::Int) where {W,G,C,T}
+    ts = ntuple(g -> ger_scalar(C, conj_y, @inbounds(y[j + g - 1])), Val(G))
     cols = ntuple(g -> Contiguous{T}(pointer(a, 1, j + g - 1)), Val(G))
     if m < W
-        foreach_tail(@inline((v, i) -> ger_group_step!(xlay, v, α, ts, x, cols, i)), Val(W),
-                     1, m)
+        foreach_tail(@inline((v, i) -> ger_group_step!(xlay, v, C, α, ts, x, cols, i)),
+                     Val(W), 1, m)
     else
-        ger_group_rows!(alg, xlay, α, ts, x, cols, m)
+        ger_group_rows!(alg, xlay, C, α, ts, x, cols, m)
     end
     return nothing
 end
 
 # The m >= W rows of the columns `cols`, with the elements `ts` of `y`: the
 # head, the vectors, and the tail.
-@inline function ger_group_rows!(alg::Vectorized{W,U}, xlay::Layout, α::Number,
-                                 ts::Tuple{T,Vararg{T}}, x,
-                                 cols::Tuple{Vararg{Contiguous{T}}}, m::Int) where {W,U,T}
-    narrow = @inline((v, i) -> ger_group_step!(xlay, v, α, ts, x, cols, i))
-    bs = map(t -> scale_broadcasts(raw_type(Val(W), T), t), ts)
+@inline function ger_group_rows!(alg::Vectorized{W,U}, xlay::Layout, ::Type{C}, α::Number,
+                                 ts::Tuple{S,Vararg{S}}, x,
+                                 cols::Tuple{Vararg{Contiguous{T}}}, m::Int) where {W,U,C,S,T}
+    narrow = @inline((v, i) -> ger_group_step!(xlay, v, C, α, ts, x, cols, i))
+    bs = map(t -> scale_broadcasts(raw_type(Val(W), C), t), ts)
     h = align_head(alg, UnitStride(), cols[1], m)
     h > 0 && foreach_tail(narrow, Val(W), 1, h)
     i = h + 1
     while i + U * W - 1 <= m
         for u in 0:(U - 1)
-            ger_group_vector!(xlay, Val(W), α, bs, x, cols, i + u * W)
+            ger_group_vector!(xlay, Val(W), C, α, bs, x, cols, i + u * W)
         end
         i += U * W
     end
     while i + W - 1 <= m
-        ger_group_vector!(xlay, Val(W), α, bs, x, cols, i)
+        ger_group_vector!(xlay, Val(W), C, α, bs, x, cols, i)
         i += W
     end
     foreach_tail(narrow, Val(W), i, m)
@@ -163,10 +177,10 @@ end
 
 # A vector of W rows of every column of the group: x once, the columns loaded
 # before any is stored.
-@inline function ger_group_vector!(xlay::Layout, ::Val{W}, α::Number, bs::Tuple, x,
-                                   cols::Tuple, i::Int) where {W}
-    xv = rget(xlay, Val(W), x, i)
-    avs = map(col -> rget(UnitStride(), Val(W), col, i), cols)
+@inline function ger_group_vector!(xlay::Layout, ::Val{W}, ::Type{C}, α::Number, bs::Tuple,
+                                   x, cols::Tuple, i::Int) where {W,C}
+    xv = rget(xlay, Val(W), C, x, i)
+    avs = map(col -> rget(UnitStride(), Val(W), C, col, i), cols)
     for g in 1:length(cols)
         rput!(UnitStride(), cols[g], i, raw_axpy(α, raw_scale(bs[g], xv), avs[g]))
     end
@@ -175,17 +189,18 @@ end
 
 # The head and the tail: narrower vectors, or one element for w = 1, in the
 # order of `ger_group_vector!`.
-@inline function ger_group_step!(xlay::Layout, ::Val{w}, α::Number, ts::Tuple, x,
-                                 cols::Tuple, i::Int) where {w}
+@inline function ger_group_step!(xlay::Layout, ::Val{w}, ::Type{C}, α::Number, ts::Tuple,
+                                 x, cols::Tuple, i::Int) where {w,C}
     if w == 1
-        xi = x[i]
-        as = map(col -> col[i], cols)
+        F = real(C)
+        xi = widen_to(F, x[i])
+        as = map(col -> widen_to(F, col[i]), cols)
         for g in 1:length(cols)
             cols[g][i] = fma_axpy(α, scale(ts[g], xi), as[g])
         end
     else
-        xv = rget(xlay, Val(w), x, i)
-        avs = map(col -> rget(UnitStride(), Val(w), col, i), cols)
+        xv = rget(xlay, Val(w), C, x, i)
+        avs = map(col -> rget(UnitStride(), Val(w), C, col, i), cols)
         for g in 1:length(cols)
             rput!(UnitStride(), cols[g], i, raw_axpy(α, raw_scale(ts[g], xv), avs[g]))
         end
@@ -196,10 +211,11 @@ end
 # One column. The loop's closure captures `t` and `col` here, where each is
 # assigned once: captured in the loop over columns, where they are
 # reassigned, they would be boxed.
-@inline function ger_column!(shape::Vectorized, lay::Layout, xlay::Layout, α::Number,
-                             t::Number, x, col, m::Int)
+@inline function ger_column!(shape::Vectorized, lay::Layout, xlay::Layout, ::Type{C},
+                             α::Number, t::Number, x, col, m::Int) where {C}
     h = align_head(shape, lay, col, m)
-    foreach_vector(@inline((v, i) -> ger_step!(lay, xlay, v, α, t, x, col, i)), shape, m, h)
+    foreach_vector(@inline((v, i) -> ger_step!(lay, xlay, v, C, α, t, x, col, i)), shape, m,
+                   h)
     return nothing
 end
 
@@ -212,13 +228,14 @@ end
     kernel_view(A, 1:m, j)
 
 # One vector of w elements at row i of the column, or one element for w = 1.
-@inline function ger_step!(lay::Layout, xlay::Layout, ::Val{w}, α::Number, t::Number, x,
-                           col, i::Int) where {w}
+@inline function ger_step!(lay::Layout, xlay::Layout, ::Val{w}, ::Type{C}, α::Number,
+                           t::Number, x, col, i::Int) where {w,C}
     if w == 1
-        @inbounds col[i] = fma_axpy(α, scale(t, x[i]), col[i])
+        F = real(C)
+        @inbounds col[i] = fma_axpy(α, scale(t, widen_to(F, x[i])), widen_to(F, col[i]))
     else
-        xv = rget(xlay, Val(w), x, i)
-        av = rget(lay, Val(w), col, i)
+        xv = rget(xlay, Val(w), C, x, i)
+        av = rget(lay, Val(w), C, col, i)
         rput!(lay, col, i, raw_axpy(α, raw_scale(t, xv), av))
     end
     return nothing

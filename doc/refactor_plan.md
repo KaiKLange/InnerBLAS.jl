@@ -741,7 +741,9 @@ commit (invariant 5), and C4 runs the A7 count.
   type, `rput!`, `rput_streamed!` and `element_store!` converting to the
   storage type, the compute type through the loops and steps, the scalar
   steps converting each element; `fill!` stores its converted scalar and
-  takes no compute type. Identical listings and hashes.
+  takes no compute type. Identical listings and hashes. Done for `ger!`:
+  the elements of `y` converted where they are read (`ger_scalar`), the
+  compute type through the groups, columns and steps. Identical listings.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

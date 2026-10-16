@@ -48,7 +48,7 @@ end
         GC.@preserve x A begin
             a = IB.ColumnAddress(A)
             cols = ntuple(@inline(g -> IB.Contiguous{T}(pointer(a, 1, g))), Val(G))
-            IB.ger_group_rows!(alg, IB.UnitStride(), α, ts, IB.Contiguous(x), cols,
+            IB.ger_group_rows!(alg, IB.UnitStride(), T, α, ts, IB.Contiguous(x), cols,
                                size(A, 1))
         end
         return nothing
@@ -56,7 +56,7 @@ end
     # One column of ger! per pass, the form of long columns whose offsets
     # differ, on the addresses of its arrays.
     function ger_column(alg, α, t::T, x::Vector{T}, A::Matrix{T}) where {T}
-        GC.@preserve x A IB.ger_column!(alg, IB.UnitStride(), IB.UnitStride(), α, t,
+        GC.@preserve x A IB.ger_column!(alg, IB.UnitStride(), IB.UnitStride(), T, α, t,
                                         IB.Contiguous(x), IB.Contiguous(A), size(A, 1))
         return nothing
     end
