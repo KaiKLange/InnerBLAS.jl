@@ -162,7 +162,7 @@ end
         chunk = chunks * step
         for n in [step:(4 * chunk + 2 * step); random_sizes(rng, 3, 10 * chunk, 30 * chunk)]
             x = test_randn(rng, T, n)
-            call(x) = loop(Val(W), Val(U), IB.UnitStride(), x, n, chunk)
+            call(x) = loop(Val(W), Val(U), IB.UnitStride(), eltype(x), x, n, chunk)
             @test call(x) == IB.iamax(x, IB.Reference())
             # Ties at the last element of a chunk and the first of the next, in
             # either order of size, and inside the last vector.
@@ -196,9 +196,10 @@ end
         n = length(xv)
         lay = IB.layout(xv)
         chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
+        T = eltype(xv)
         lay isa IB.NonUnitStride ||
-            return IB.viamax_search(Val(W), Val(U), lay, xv, n, chunk)
-        return GC.@preserve xv IB.viamax_search(Val(W), Val(U), lay, IB.Strided(xv), n,
+            return IB.viamax_search(Val(W), Val(U), lay, T, xv, n, chunk)
+        return GC.@preserve xv IB.viamax_search(Val(W), Val(U), lay, T, IB.Strided(xv), n,
                                                 chunk)
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -259,8 +260,9 @@ end
         n = length(xv)
         lay = IB.layout(xv)
         chunk = IB.iamax_chunk(Val(W), Val(U), real(eltype(xv)))
-        lay isa IB.NonUnitStride || return IB.viamax(Val(W), Val(U), lay, xv, n, chunk)
-        return GC.@preserve xv IB.viamax(Val(W), Val(U), lay, IB.Strided(xv), n, chunk)
+        T = eltype(xv)
+        lay isa IB.NonUnitStride || return IB.viamax(Val(W), Val(U), lay, T, xv, n, chunk)
+        return GC.@preserve xv IB.viamax(Val(W), Val(U), lay, T, IB.Strided(xv), n, chunk)
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (W, U) in ((32, 1), (16, 1), (8, 1), (8, 2), (4, 4))

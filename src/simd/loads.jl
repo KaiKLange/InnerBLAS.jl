@@ -158,6 +158,12 @@ end
 @inline rget(::Layout, ::Val{w}, ::Type{C}, x, i::Integer) where {w,C} =
     lanes(raw_type(Val(w), C), gather_raw(Val(w), x, i))
 @inline rget(lay::Layout, ::Val{w}, x, i::Integer) where {w} = rget(lay, Val(w), eltype(x), x, i)
+# By the vector type `V` of the accumulators, `raw_type(Val(w), C)`, whose
+# lane count fixes `w` for the element type of `x`.
+@inline rget(lay::Layout, ::Type{Vec{N,F}}, x, i::Integer) where {N,F} =
+    lanes(Vec{N,F}, rget(lay, Val(N ÷ raw_components(eltype(x))), x, i))
+@inline raw_components(::Type{<:Real}) = 1
+@inline raw_components(::Type{<:Complex}) = 2
 @inline gather_raw(::Val{w}, x::VecLike{T}, i::Integer) where {w,T<:Real} =
     gather_vec(Vec{w,T}, x, i)
 @inline gather_raw(::Val{w}, x::VecLike{Complex{R}}, i::Integer) where {w,R} =
@@ -204,6 +210,9 @@ end
     part(j) = (e = (j + 1) >> 1; a = @inbounds(x[i + e - 1]); isodd(j) ? real(a) : imag(a))
     return Vec{2w,R}(ntuple(j -> (j + 1) >> 1 <= m ? part(j) : zero(R), Val(2w)))
 end
+# By the vector type of the accumulators, as `rget`.
+@inline rget_partial(lay::Layout, ::Type{Vec{N,F}}, x, i::Int, m::Int) where {N,F} =
+    lanes(Vec{N,F}, rget_partial(lay, Val(N ÷ raw_components(eltype(x))), x, i, m))
 
 """
     rput!(UnitStride(), x, i, v::Vec)

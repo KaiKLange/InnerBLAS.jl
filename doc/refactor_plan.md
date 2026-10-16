@@ -757,7 +757,12 @@ commit (invariant 5), and C4 runs the A7 count.
   them where the reference rounds once per unknown: a widened vectorized
   solve needs a compute-type workspace for them first, and the widened
   algorithm keeps the reference kernels. The transposed `trsv!` runs the
-  tiles of `trsm!`. Identical listings.
+  tiles of `trsm!`. Identical listings. Done for `asum`, `iamax` and
+  `nrm2`: the raw loads by the vector type of the accumulators (`rget`,
+  `rget_partial`), the keys of `iamax` in the real part of the compute type
+  (decision 5), the constants of `nrm2` in it, the compute type through the
+  loops. Identical listings and the values of the three reductions on a
+  seeded grid of sizes, layouts and parameters.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

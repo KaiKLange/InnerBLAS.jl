@@ -87,19 +87,24 @@
 # loop of groups keeps its values in registers. For a complex type the vectors
 # hold `2W` lanes, so the default width is 32 bytes (`narrow_width`), for
 # 64-byte vectors of components.
+#
+# The compute element type `S` of the body is the type that the algorithm
+# gives (`compute_type`), the element type for every default call: the
+# constants and the vectors have its real type, and the loads convert the
+# lanes to it (`rget`, `rget_partial` by the vector type).
 
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
     is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
-@inline nrm2_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+@inline nrm2_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                     n::Int) where {W,U,T} =
-    nrm2_simd_kernel(Val(false), Val(W), Val(U), lay, x, n)
-@inline nrm2_kernel(::Nrm2Sequential{W,U}, lay::Layout, x::AbstractVector{T},
+    nrm2_simd_kernel(Val(false), Val(W), Val(U), lay, compute_type(alg, x), x, n)
+@inline nrm2_kernel(alg::Nrm2Sequential{W,U}, lay::Layout, x::AbstractVector{T},
                     n::Int) where {W,U,T} =
-    nrm2_simd_kernel(Val(true), Val(W), Val(U), lay, x, n)
+    nrm2_simd_kernel(Val(true), Val(W), Val(U), lay, compute_type(alg, x), x, n)
 
-function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout,
-                          x::AbstractVector{T}, n::Int) where {W,U,T}
+function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S},
+                          x::AbstractVector{T}, n::Int) where {W,U,S,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
     # Dispatch short vectors before vnrm2 so its main loop does not carry the
@@ -107,12 +112,12 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout,
     short = n < W && !(T <: Real && n == 1)
     if lay isa NonUnitStride
         GC.@preserve x begin
-            short && return @inbounds nrm2_short(Val(W), Val(U), lay, Strided(x), n)
-            return vnrm2(Val(W), Val(U), lay, Strided(x), n, serial)
+            short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Strided(x), n)
+            return vnrm2(Val(W), Val(U), lay, S, Strided(x), n, serial)
         end
     end
-    short && return @inbounds nrm2_short(Val(W), Val(U), lay, x, n)
-    return vnrm2(Val(W), Val(U), lay, x, n, serial)
+    short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, x, n)
+    return vnrm2(Val(W), Val(U), lay, S, x, n, serial)
 end
 
 """
@@ -172,12 +177,12 @@ end
     return (i - one(I)) + B * step
 end
 
-function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
-               ::Val{S}=Val(false)) where {W,U,T,S}
+function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
+               ::Val{SQ}=Val(false)) where {W,U,S,T,SQ}
     # One real element: its absolute value, exact.
-    T <: Real && n == 1 && return @inbounds abs(x[1])
-    R = real(T)
-    V = raw_type(Val(W), T)
+    T <: Real && n == 1 && return @inbounds abs(widen_to(S, x[1]))
+    R = real(S)
+    V = raw_type(Val(W), S)
     L = length(V)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
     hl = nrm2_lane_threshold(R, U * L)
@@ -205,11 +210,11 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
                 ms0 = ms
                 i0 = i
                 if zeros
-                    ms, hi, small, i = nrm2_group(Val(S), Val(true), Val(W), ms, lay, x,
+                    ms, hi, small, i = nrm2_group(Val(SQ), Val(true), Val(W), ms, lay, x,
                                                   i, stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(small == zero(small))
                 else
-                    ms, hi, lo, i = nrm2_group(Val(S), Val(false), Val(W), ms, lay, x,
+                    ms, hi, lo, i = nrm2_group(Val(SQ), Val(false), Val(W), ms, lay, x,
                                                i, stop, V(tsml))
                     medium = all(hi <= V(tbig)) && all(lo >= V(tsml))
                     if all(hi <= V(tbig)) && !medium
@@ -248,7 +253,7 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
         sm, ms, bg, _ = nrm2_fold(Val(W), sm, ms, bg, lay, x, i, n, consts)
         i += W * ((n - i + 1) ÷ W)
         if i <= n
-            v = abs(rget_partial(lay, Val(W), x, i, n - i + 1))
+            v = abs(rget_partial(lay, V, x, i, n - i + 1))
             sm, m1, bg = nrm2_update((sm, ms[1], bg), v, consts)
             ms = tuple_replace(ms, m1, 1)
         end
@@ -256,7 +261,7 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
     amed = hsum(tree_sum(ms))
     # Without a small or large component only the medium sum is needed.
     (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
-    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), T, n)
+    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n)
     return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
 end
 
@@ -265,22 +270,23 @@ end
 # or W/2 elements if they fit. `hsum` adds the halves of a vector first and
 # the other accumulators hold zeros, so the result is the same bit for bit;
 # at most three levels are dropped to bound the number of compiled widths.
-@inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, x, n::Int) where {W,U}
-    W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, x, n)
-    W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, x, n)
-    W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, x, n)
-    return nrm2_partial(Val(W), Val(W), Val(U), lay, x, n)
+@inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x,
+                            n::Int) where {W,U,S}
+    W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, S, x, n)
+    W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, S, x, n)
+    W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, S, x, n)
+    return nrm2_partial(Val(W), Val(W), Val(U), lay, S, x, n)
 end
-@inline function nrm2_partial(::Val{Wn}, ::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T},
-                              n::Int) where {Wn,W,U,T}
-    V = raw_type(Val(Wn), T)
-    tsml, tbig, ssml, sbig = nrm2_constants(real(T))
+@inline function nrm2_partial(::Val{Wn}, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S},
+                              x::VecLike{T}, n::Int) where {Wn,W,U,S,T}
+    V = raw_type(Val(Wn), S)
+    tsml, tbig, ssml, sbig = nrm2_constants(real(S))
     consts = (V(tsml), V(tbig), V(ssml), V(sbig))
-    v = n == Wn ? abs(rget(lay, Val(Wn), x, 1)) : abs(rget_partial(lay, Val(Wn), x, 1, n))
+    v = n == Wn ? abs(rget(lay, V, x, 1)) : abs(rget_partial(lay, V, x, 1, n))
     sm, m, bg = nrm2_update((zero(V), zero(V), zero(V)), v, consts)
     amed = hsum(m)
     (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
-    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), T, n)
+    depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n)
     return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
 end
 
@@ -314,7 +320,7 @@ function nrm2_has_small(::Val{W}, lay::Layout, x, lo::Int, hi::Int,
     z = zero(V)
     i = lo
     @inbounds while i + W - 1 <= hi
-        v = abs(rget(lay, Val(W), x, i))
+        v = abs(rget(lay, V, x, i))
         any((v < tsml) & (v != z)) && return true
         i += W
     end
@@ -365,7 +371,7 @@ end
                                            tsml::V) where {W,U,V<:Vec}
     steps = Expr(:block)
     for u in 1:U
-        push!(steps.args, :(v = abs(rget(lay, Val(W), x, i + $(u - 1) * W))))
+        push!(steps.args, :(v = abs(rget(lay, V, x, i + $(u - 1) * W))))
         push!(steps.args, :(ms = tuple_replace(ms, fma(v, v, ms[$u]), $u)))
         push!(steps.args, :(hi = select(>, hi, v)))
         push!(steps.args, :(lo = low_update(nonzero, lo, (v,), tsml)))
@@ -391,7 +397,7 @@ end
 @inline function nrm2_medium(nonzero::Val, ::Val{W}, ms::Tuple, hi::V, lo::Vec, lay::Layout,
                              x, i::Int, tsml::V) where {W,V<:Vec}
     U = length(ms)
-    vs = ntuple(@inline(u -> abs(rget(lay, Val(W), x, i + (u - 1) * W))), Val(U))
+    vs = ntuple(@inline(u -> abs(rget(lay, V, x, i + (u - 1) * W))), Val(U))
     new = ntuple(@inline(u -> fma(vs[u], vs[u], ms[u])), Val(U))
     # The vectors are combined first, so that the running values take one
     # operation per iteration.
@@ -441,7 +447,7 @@ end
 @inline function nrm2_step(::Val{W}, acc::NTuple{3,V}, lay::Layout, x, j::Int, n::Int,
                            consts::NTuple{4,V}) where {W,V<:Vec}
     j + W - 1 <= n || return (acc, true)
-    return nrm2_classify(acc, abs(rget(lay, Val(W), x, j)), consts)
+    return nrm2_classify(acc, abs(rget(lay, V, x, j)), consts)
 end
 
 # Add the squares of the absolute components `v` to the accumulators of their

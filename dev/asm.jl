@@ -69,12 +69,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.vdot, (params(alg(x, x))..., lay, flag, Type{T}, V, V, Int))
     kernel == "dotu" &&
         return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, Type{T}, V, V, Int))
-    kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, V, Int))
+    kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, Type{T}, V, Int))
     # iamax runs `viamax_search` from `iamax_search_length` on, and `viamax`
     # with U = 1 below it.
-    kernel == "iamax" && return (IB.viamax_search, (params(alg(x))..., lay, V, Int, Int))
+    kernel == "iamax" &&
+        return (IB.viamax_search, (params(alg(x))..., lay, Type{T}, V, Int, Int))
     # The schedule argument selects the method that holds the loops.
-    kernel == "nrm2" && return (IB.vnrm2, (params(alg(x))..., lay, V, Int, Val{false}))
+    kernel == "nrm2" &&
+        return (IB.vnrm2, (params(alg(x))..., lay, Type{T}, V, Int, Val{false}))
     kernel == "axpy!" && return (IB.axpy_kernel!, (alg(x, x), lay, T, V, V, Int))
     kernel == "axpby!" && return (IB.axpby_kernel!, (alg(x, x), lay, T, V, T, V, Int))
     kernel == "scal!" && return (IB.scal_kernel!, (alg(x), lay, T, V, Int))

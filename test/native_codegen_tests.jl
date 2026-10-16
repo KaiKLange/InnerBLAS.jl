@@ -104,8 +104,8 @@ end
                 W, U = typeof(IB.default_algorithm(f, zeros(T, 1))).parameters
                 U = u1 ? 1 : U
                 name = string(nameof(g))
-                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Vector{T}, Int,
-                                         extra...); name, outdir=dir)
+                loops = inspect_code(g, (Val{W}, Val{U}, IB.UnitStride, Type{T}, Vector{T},
+                                         Int, extra...); name, outdir=dir)
                 @test main_loop_ok(loops, :vector_load, name, dir)
             end
             # The main loop of nrm2 is the loop of groups of medium lanes. The
@@ -298,9 +298,9 @@ end
     # instruction, whose index computation made them slower on x86.
     for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans, Type{Float64},
                                  IB.Strided{Float64}, IB.Strided{Float64}, Int)),
-                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64},
-                                  Int, Val{false})),
-                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride,
+                      (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, Type{Float64},
+                                  IB.Strided{Float64}, Int, Val{false})),
+                      (IB.vasum, (Val{8}, Val{1}, IB.NonUnitStride, Type{ComplexF64},
                                   IB.Strided{ComplexF64}, Int)))
         code = sprint(io -> code_native(io, f, args; debuginfo=:none))
         @test !occursin("gather", code)

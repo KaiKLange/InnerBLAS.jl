@@ -958,3 +958,46 @@ end
         end
     end
 end
+
+@testitem "Vectorized: the reductions compute in the type they are given" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(97)
+    # The bodies of asum, iamax and nrm2 take their compute element type from
+    # the kernel entry, the element type of every public call; on Float16
+    # storage with a Float32 compute type they give the bits of the body on
+    # converted copies, and the index of the first largest key in Float32.
+    U, N = IB.UnitStride(), IB.NonUnitStride()
+    for n in (1, 3, 8, 17, 33, 100, 600), T in (Float16, ComplexF16)
+        C = T <: Complex ? ComplexF32 : Float32
+        x = test_randn(rng, T, n)
+        x[rand(rng, 1:n)] *= T(1e3)
+        xw = C.(x)
+        xs, m = view(x, 1:2:n), cld(n, 2)
+        for (W, A) in ((4, 1), (8, 3))
+            a = GC.@preserve x IB.vasum(Val(W), Val(A), U, C, IB.Contiguous(x), n)
+            @test a isa Float32 && bits_equal(a, IB.vasum(Val(W), Val(A), U, C, xw, n))
+            a = GC.@preserve x IB.vasum(Val(W), Val(A), N, C, IB.Strided(xs), m)
+            @test bits_equal(a, IB.vasum(Val(W), Val(A), N, C, C.(xs), m))
+            chunk = IB.iamax_chunk(Val(W), Val(A), Float32)
+            for loop in (IB.viamax, IB.viamax_search)
+                n >= W || continue
+                k = GC.@preserve x loop(Val(W), Val(A), U, C, IB.Contiguous(x), n, chunk)
+                @test k == loop(Val(W), Val(A), U, C, xw, n, chunk) == IB.iamax(xw)
+                m >= W || continue
+                k = GC.@preserve x loop(Val(W), Val(A), N, C, IB.Strided(xs), m, chunk)
+                @test k == IB.iamax(C.(xs))
+            end
+            # The loops of nrm2 after the dispatch of short vectors.
+            nrm2_loop(lay, v, k) = k < W && !(T <: Real && k == 1) ?
+                IB.nrm2_short(Val(W), Val(A), lay, C, v, k) :
+                IB.vnrm2(Val(W), Val(A), lay, C, v, k)
+            r = GC.@preserve x nrm2_loop(U, IB.Contiguous(x), n)
+            @test r isa Float32 && bits_equal(r, nrm2_loop(U, xw, n))
+            r = GC.@preserve x nrm2_loop(N, IB.Strided(xs), m)
+            @test bits_equal(r, nrm2_loop(N, C.(xs), m))
+        end
+    end
+end

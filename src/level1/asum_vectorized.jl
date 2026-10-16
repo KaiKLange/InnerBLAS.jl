@@ -23,30 +23,38 @@
 # vectors hold the components of the elements, so a complex type takes
 # 32-byte vectors (`narrow_width`), which hold 64 bytes of components, and the
 # same three accumulators. The narrower width leaves room for independent sums.
+#
+# The compute element type `S` of the body is the type that the algorithm
+# gives (`compute_type`), the element type for every default call: the
+# vectors hold its real type, the loads convert the lanes to it (`rget`) and
+# the tail converts each element (`widen_to`).
 
 default_algorithm(::typeof(asum), x::AbstractVector{T}) where {T<:BlasFloat} =
     is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),3}() : Reference()
 
-function asum_kernel(::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
+function asum_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
                      n::Int) where {W,U,T}
     check_vectorized(:asum, x)
     check_vectorized_length(:asum, n)
+    S = compute_type(alg, x)
     lay isa NonUnitStride &&
-        return GC.@preserve x vasum(Val(W), Val(U), lay, Strided(x), n)
-    return vasum(Val(W), Val(U), lay, x, n)
+        return GC.@preserve x vasum(Val(W), Val(U), lay, S, Strided(x), n)
+    return vasum(Val(W), Val(U), lay, S, x, n)
 end
 
 # ASUM uses unaligned loads for misaligned operands. Reconstructing aligned
 # vectors needs extra shuffles and does not provide a consistent gain across
 # the measured x86 and AArch64 targets.
-function vasum(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int) where {W,U,T}
-    V = raw_type(Val(W), T)
-    return vasum_from(Val(W), Val(U), lay, x, n, ntuple(_ -> zero(V), Val(U)), 1)
+function vasum(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T},
+               n::Int) where {W,U,S,T}
+    V = raw_type(Val(W), S)
+    return vasum_from(Val(W), Val(U), lay, S, x, n, ntuple(_ -> zero(V), Val(U)), 1)
 end
 # The loop from index i with the accumulators accs, inlined into the
 # methods above, so that each holds its loops.
-@inline function vasum_from(::Val{W}, ::Val{U}, lay::Layout, x::VecLike{T}, n::Int,
-                            accs::Tuple, i::Int) where {W,U,T}
+@inline function vasum_from(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
+                            accs::Tuple, i::Int) where {W,U,S,T}
+    F = real(S)
     @inbounds begin
         while i + U * W - 1 <= n
             accs = asum_block(Val(W), accs, lay, x, i, typemax(Int))
@@ -57,9 +65,9 @@ end
         accs = asum_block(Val(W), accs, lay, x, i, n)
         i += W * ((n - i + 1) ÷ W)
         s = hsum(tree_sum(accs))
-        t = zero(real(T))
+        t = zero(F)
         while i <= n
-            t = asum_add(t, x[i])
+            t = asum_add(t, widen_to(F, x[i]))
             i += 1
         end
     end
@@ -69,14 +77,15 @@ end
 # Add the absolute components of the vectors at i, i + W, ... to accumulators
 # 1, 2, ..., each vector only if all its elements are within 1:n. The main
 # loop passes n = typemax(Int), for which the compiler removes the tests.
+# The vectors are loaded with the type of the accumulators.
 @inline function asum_block(::Val{W}, accs::Tuple{V,Vararg{V}}, lay::Layout, x, i::Int,
                             n::Int) where {W,V<:Vec}
     return ntuple(@inline(u -> asum_step(Val(W), accs[u], lay, x, i + (u - 1) * W, n)),
                   Val(length(accs)))
 end
-@inline function asum_step(::Val{W}, acc::Vec, lay::Layout, x, j::Int, n::Int) where {W}
+@inline function asum_step(::Val{W}, acc::V, lay::Layout, x, j::Int, n::Int) where {W,V<:Vec}
     j + W - 1 <= n || return acc
-    return acc + abs(rget(lay, Val(W), x, j))
+    return acc + abs(rget(lay, V, x, j))
 end
 
 function rounding_depth(::typeof(asum), ::Vectorized{W,U}, ::Type{T},
