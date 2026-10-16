@@ -762,7 +762,16 @@ commit (invariant 5), and C4 runs the A7 count.
   `rget_partial`), the keys of `iamax` in the real part of the compute type
   (decision 5), the constants of `nrm2` in it, the compute type through the
   loops. Identical listings and the values of the three reductions on a
-  seeded grid of sizes, layouts and parameters.
+  seeded grid of sizes, layouts and parameters. Done for the level-3
+  tiles: the register type of a tile is the element type of its panels,
+  which is the compute type, since a packed micro-panel holds the compute
+  representation and the unpacked drivers read the arrays; the stores into
+  `C` of `gemm!` and of the `trsm!` tiles convert the lanes to its element
+  type, and the loaders of `finish` convert the loaded lanes. The TRSM
+  tiles solve in the register type and store each unknown unrounded for
+  the later ones, as the column forms do; a widened solve is not part of
+  this step. Identical listings and the outputs of `gemm!`, `syrk!`,
+  `herk!` and `trsm!` on a seeded grid.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

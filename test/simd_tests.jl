@@ -437,3 +437,62 @@ end
         @test Tuple(lanes) == ntuple(k -> data[start + (forward ? 2 : -2) * (k - 1)], W)
     end
 end
+
+@testitem "SIMD: the tile stores convert to the storage type" setup = [SIMDCases, TestUtils] begin
+    using Random, StableRNGs, SIMD
+    const IB = InnerBLAS
+    rng = StableRNG(83)
+    # The stores of the register tiles into C take the register type of the
+    # accumulators and round once into the element type of C: the masked
+    # column stores of `gemm!`, its element and masked row stores, and the
+    # stores of the `trsm!` tiles.
+    U = IB.UnitStride()
+    for (T, F) in ((Float16, Float32), (Float32, Float32), (Float32, Float64)), W in (4, 8)
+        α, β = F(0.75), F(-0.5)
+        acc = Vec{W,F}(ntuple(k -> F(k) / 3, Val(W)))
+        y = test_randn(rng, T, W + 1)
+        yw = F.(y)
+        expected = collect(T.(IB.fma_axpy.(α, Tuple(acc), IB.scale.(β, yw[2:(W + 1)]))))
+        for rows in (1, W - 1, W)
+            y1 = copy(y)
+            GC.@preserve y1 IB.store_rows!(U, Val(W), α, β, IB.Contiguous(y1), 2, rows, acc)
+            @test bits_equal(y1[2:(rows + 1)], expected[1:rows]) &&
+                  bits_equal(y1[(rows + 2):end], y[(rows + 2):end]) && y1[1] == y[1]
+            y1 = copy(y)
+            GC.@preserve y1 IB.store_rows!(U, Val(W), α, β, IB.Contiguous(y1), 2, (2, rows),
+                                           acc)
+            @test bits_equal(y1[3:(rows + 1)], expected[2:rows]) && y1[2] == y[2]
+            y1 = copy(y)
+            GC.@preserve y1 begin
+                p = pointer(y1, 2)
+                IB.store_masked!(α, β, p, IB.lane_mask(Val(W), rows), acc)
+            end
+            @test bits_equal(y1[2:(rows + 1)], expected[1:rows])
+            # The element store takes lane `rows` of the accumulator at the
+            # element the pointer addresses.
+            y1 = copy(y)
+            GC.@preserve y1 IB.element_store!(α, β, pointer(y1, 2), acc, rows)
+            @test bits_equal(y1[2], T(IB.fma_axpy(α, acc[rows], IB.scale(β, yw[2]))))
+            y1 = copy(y)
+            GC.@preserve y1 IB.trsm_store!(Vec{W,F}, IB.ColumnPanel{T}(pointer(y1, 2), W), 1, 1,
+                                           acc, rows)
+            @test bits_equal(y1[2:(rows + 1)], collect(T.(Tuple(acc))[1:rows]))
+        end
+        # Complex: the parts of the accumulators, interleaved into C.
+        C = Complex{T}
+        c = test_randn(rng, C, W + 1)
+        cw = Complex{F}.(c)
+        sr, si = acc, -acc
+        exp_c = collect(C.(IB.fma_axpy.(α, complex.(Tuple(sr), Tuple(si)),
+                                        IB.scale.(β, cw[2:(W + 1)]))))
+        for rows in (1, W - 1, W)
+            c1 = copy(c)
+            GC.@preserve c1 IB.store_rows!(U, Val(W), α, β, IB.Contiguous(c1), 2, rows, sr, si)
+            @test bits_equal(c1[2:(rows + 1)], exp_c[1:rows]) && c1[1] == c[1]
+            c1 = copy(c)
+            GC.@preserve c1 IB.trsm_store!(Vec{W,F}, IB.ColumnPanel{C}(pointer(c1, 2), W), 1, 1,
+                                           (sr, si), rows)
+            @test bits_equal(c1[2:(rows + 1)], collect(C.(complex.(Tuple(sr), Tuple(si)))[1:rows]))
+        end
+    end
+end

@@ -739,17 +739,19 @@ end
     return (tuple_map(first, cols), tuple_map(last, cols))
 end
 
-# Store a vector of the tile, or its first `rows < W` elements by a mask.
-@inline function trsm_store!(::Type{Vec{W,T}}, c::ColumnPanel{T}, i::Int, q::Int, x::Vec,
-                             rows::Int) where {W,T}
-    rows >= W ? vstore(x, pointer(c, i, q)) :
-    vstore(x, pointer(c, i, q), lane_mask(Val(W), rows))
+# Store a vector of the tile, or its first `rows < W` elements by a mask,
+# converted to the element type of `c` when the register type differs.
+@inline function trsm_store!(::Type{Vec{W,F}}, c::ColumnPanel{T}, i::Int, q::Int, x::Vec,
+                             rows::Int) where {W,F,T<:Real}
+    v = lanes(Vec{W,T}, x)
+    rows >= W ? vstore(v, pointer(c, i, q)) :
+    vstore(v, pointer(c, i, q), lane_mask(Val(W), rows))
     return nothing
 end
-@inline function trsm_store!(::Type{Vec{W,F}}, c::ColumnPanel{Complex{F}}, i::Int, q::Int,
-                             (xr, xi)::Tuple, rows::Int) where {W,F}
-    v = interleave(xr, xi)
-    p = Ptr{F}(pointer(c, i, q))
+@inline function trsm_store!(::Type{Vec{W,F}}, c::ColumnPanel{Complex{R}}, i::Int, q::Int,
+                             (xr, xi)::Tuple, rows::Int) where {W,F,R}
+    v = lanes(Vec{2W,R}, interleave(xr, xi))
+    p = Ptr{R}(pointer(c, i, q))
     rows >= W ? vstore(v, p) : vstore(v, p, lane_mask(Val(2W), 2rows))
     return nothing
 end

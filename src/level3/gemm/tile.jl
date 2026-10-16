@@ -44,6 +44,13 @@
 # reaches 0.75 to 0.82 of the FMA peak with AVX2 code and 0.3 to 0.4 with
 # AVX-512 code, and tiles of 64-byte vectors of parts with 16 to 24
 # accumulators reach 0.76 to 0.82 with AVX-512 code.
+#
+# The register type of the tile is the element type of its panels, which is
+# the compute type: a packed micro-panel holds the compute representation
+# (`packed_block_bytes`), and the unpacked drivers read their operands in
+# the element type of the arrays. The stores into `C` convert the lanes to
+# its element type when that differs from the register type (`lanes`), and
+# the loaders of `finish` convert the loaded lanes to the register type.
 
 """
     RegisterTile{W,R,NR,KU}()
@@ -426,7 +433,7 @@ end
                              rows::Int, acc::Vec{W,T}) where {W,T}
     mask = lane_mask(Val(W), rows)
     q = pointer(y, i)
-    vstore(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
+    vstore(lanes(Vec{W,eltype(q)}, finish(α, β, acc, MaskedLoad(q, mask))), q, mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int, rows::Int,
@@ -439,8 +446,10 @@ end
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Number, β::Number, y, i::Int,
                              rows::Int, sr::Vec{W,R}, si::Vec{W,R}) where {W,R}
     mask = lane_mask(Val(2W), 2rows)
-    q = Ptr{R}(pointer(y, i))
-    vstore(interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...), q, mask)
+    Rs = real(eltype(y))
+    q = Ptr{Rs}(pointer(y, i))
+    vstore(lanes(Vec{2W,Rs}, interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...)), q,
+           mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Number, β::Number, y, i::Int,
@@ -457,15 +466,17 @@ end
                              (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
     mask = lane_range(Val(W), first, last)
     q = pointer(y, i)
-    vstore(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
+    vstore(lanes(Vec{W,eltype(q)}, finish(α, β, acc, MaskedLoad(q, mask))), q, mask)
     return nothing
 end
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Number, β::Number, y, i::Int,
                              (first, last)::Tuple{Int,Int}, sr::Vec{W,R},
                              si::Vec{W,R}) where {W,R}
     mask = lane_range(Val(2W), 2first - 1, 2last)
-    q = Ptr{R}(pointer(y, i))
-    vstore(interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...), q, mask)
+    Rs = real(eltype(y))
+    q = Ptr{Rs}(pointer(y, i))
+    vstore(lanes(Vec{2W,Rs}, interleave(finish(α, β, (sr, si), MaskedLoad(q, mask))...)), q,
+           mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int,
@@ -603,12 +614,11 @@ end
     end
     return nothing
 end
-@inline function element_store!(α::T, β::T, p::Ptr{T}, v::Vec, l::Int) where {T<:Real}
+@inline function element_store!(α::Real, β::Real, p::Ptr{<:Real}, v::Vec, l::Int)
     unsafe_store!(p, finish(α, β, v[l], PointerLoad(p)))
     return nothing
 end
-@inline function element_store!(α::F, β::F, p::Ptr{Complex{F}}, (sr, si)::Tuple,
-                                l::Int) where {F}
+@inline function element_store!(α::Real, β::Real, p::Ptr{<:Complex}, (sr, si)::Tuple, l::Int)
     unsafe_store!(p, finish(α, β, complex(sr[l], si[l]), PointerLoad(p)))
     return nothing
 end
@@ -655,13 +665,13 @@ end
 
 # The operations of `store_rows!` on the lanes of `mask`, which are contiguous
 # elements at `p`.
-@inline function store_masked!(α::T, β::T, p::Ptr{T}, mask::Vec{P,Bool},
-                               acc::Vec{P,T}) where {P,T<:Real}
-    vstore(finish(α, β, acc, MaskedLoad(p, mask)), p, mask)
+@inline function store_masked!(α::Real, β::Real, p::Ptr{T}, mask::Vec{P,Bool},
+                               acc::Vec{P}) where {P,T<:Real}
+    vstore(lanes(Vec{P,T}, finish(α, β, acc, MaskedLoad(p, mask))), p, mask)
     return nothing
 end
-@inline store_masked!(α::F, β::F, p::Ptr{Complex{F}}, mask::Vec{N,Bool},
-                       v::Vec{N,F}) where {N,F} = store_masked!(α, β, Ptr{F}(p), mask, v)
+@inline store_masked!(α::Real, β::Real, p::Ptr{Complex{R}}, mask::Vec{N,Bool},
+                      v::Vec{N}) where {N,R} = store_masked!(α, β, Ptr{R}(p), mask, v)
 
 # The complex store, with the store of the kind of `α` and of `β` chosen once
 # for the tile, and then by column as the real one (`store_block!`). Each of
