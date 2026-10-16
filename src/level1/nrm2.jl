@@ -32,8 +32,8 @@ function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     else
         check_algorithm(:nrm2, alg, x)
     end
+    norm_supported(eltype(x)) || throw_norm_type(:nrm2, eltype(x))
     R = nrm2_result_type(x)
-    norm_supported(R) || throw_norm_type(:nrm2, R)
     n = vector_length(x)
     n == 0 && return zero(R)
     return nrm2_kernel(alg, layout(x), x, n)

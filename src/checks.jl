@@ -149,21 +149,25 @@ end
 
 """
     solve_supported(T) -> Bool
-    norm_supported(R) -> Bool
+    norm_supported(T) -> Bool
     rotg_supported(T) -> Bool
     rounding_store(T, S) -> Bool
 
 The support of each kernel family by element type, one predicate per family,
 so that a new element type enables one family at a time: the triangular
 solves `trsv!` and `trsm!` need floating-point components of the compute type
-`T` (`throw_solve_type` otherwise); `nrm2` needs an `AbstractFloat` result type
-`R`, whose constants it scales by; `rotg` needs floating-point components of
-its type; and a store of results of type `T` into an output of element type
-`S` that does not contain `T` is allowed when both have floating-point
-components, between which the store only rounds (`check_result_type`).
+`T` (`throw_solve_type` otherwise); `nrm2` needs floating-point, integer or
+rational components of its element type `T`, whose square root is an
+`AbstractFloat` result type that the kernel scales by its constants (the
+test precedes the result type, whose square root a type without
+floating-point components need not define); `rotg` needs floating-point
+components of its type; and a store of results of type `T` into an output
+of element type `S` that does not contain `T` is allowed when both have
+floating-point components, between which the store only rounds
+(`check_result_type`).
 """
 solve_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
-norm_supported(::Type{R}) where {R} = R <: AbstractFloat
+norm_supported(::Type{T}) where {T} = real(T) <: Union{AbstractFloat,Integer,Rational}
 rotg_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
 rounding_store(::Type{T}, ::Type{S}) where {T,S} =
     real(T) <: AbstractFloat && real(S) <: AbstractFloat
@@ -275,4 +279,5 @@ end
 end
 
 @noinline throw_norm_type(kernel::Symbol, T::Type) =
-    throw(ArgumentError("$kernel: the result must have AbstractFloat components, got $T"))
+    throw(ArgumentError("$kernel: the elements must have floating-point, integer or " *
+                        "rational components, got $T"))
