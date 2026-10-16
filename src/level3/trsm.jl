@@ -142,19 +142,27 @@ trsm_checked!(side::Val{false}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
               A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
               alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.right)
 
-function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
-                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
-                       ws::Union{Workspace,Nothing}, alg::Algorithm)
-    left = side isa Bool ? side : side === Val(true)
+# The checks of the entry point before the workspace, as `gemm_entry`, with
+# the support of the solve by the compute type (`solve_supported`).
+function trsm_entry(left::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                    alg::Union{Algorithm,Nothing})
     check_arrays(:trsm!, A, B)
     m, n = size(B)
     k = left ? m : n
     size(A) == (k, k) || throw_trsm_dims(left, size(A), size(B))
-    check_trsm_algorithm(alg, A, B)
+    alg === nothing || check_trsm_algorithm(alg, A, B)
     T = compute_type(A, B)
-    real(T) <: AbstractFloat || throw_trsm_type(T)
+    solve_supported(T) || throw_solve_type(:trsm!, T)
     check_result_type(:trsm!, T, B, :B)
     αT = convert_scalar(:trsm!, :α, T, α)
+    return (m, n, T, αT)
+end
+
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm)
+    left = side isa Bool ? side : side === Val(true)
+    m, n, T, αT = trsm_entry(left, α, A, B, alg)
     alg isa Packed && ws === nothing && throw_trsm_workspace(alg)
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
@@ -176,9 +184,6 @@ end
                             "$(sb[1]) × $(sb[2]); A must be square with the " *
                             (left ? "rows" : "columns") * " of B"))
 
-@noinline throw_trsm_type(::Type{T}) where {T} =
-    throw(ArgumentError("trsm!: the compute type $T does not have floating-point " *
-                        "components"))
 
 # The algorithms of `trsm!`.
 check_trsm_algorithm(::Reference, arrays::AbstractArray...) = nothing

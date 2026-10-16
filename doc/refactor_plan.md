@@ -602,7 +602,10 @@ commit (invariant 5), and C4 runs the A7 count.
   bodies, one `throw_solve_type` for `trsv!` and `trsm!` (which give the same
   message), and shared helpers for the entry checks that the `Tuned`
   overloads repeat. Error types and messages stay the same; the GC-frame tests
-  check that the predicates are resolved at compile time.
+  check that the predicates are resolved at compile time. Done: the
+  predicates and `throw_solve_type` in `checks.jl`, `gemm_entry`,
+  `rank_k_entry` and `trsm_entry` beside their kernels; identical listings
+  and hashes.
 - **C7. Exact zero and one tests.** Add `exact_zero`, `exact_one` and
   `exact_real`, documented as "every component is exactly zero (one)", and use
   them at every quick path of section 2.6, at the entry points and in the

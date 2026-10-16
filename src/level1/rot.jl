@@ -109,7 +109,7 @@ NaN in at least one result. Unlike `drotg`,
         throw(ArgumentError("rotg: only the Reference algorithm is supported"))
     P = promote_type(typeof(a), typeof(b))
     T = rotg_float_type(P)
-    real(T) <: AbstractFloat || throw_norm_type(:rotg, T)
+    rotg_supported(T) || throw_norm_type(:rotg, T)
     return rotg_kernel(alg, convert(T, a), convert(T, b))
 end
 

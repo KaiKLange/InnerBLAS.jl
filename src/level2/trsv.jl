@@ -117,7 +117,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
     check_algorithm(kernel, alg, A, x)
     T = compute_type(A, x)
-    f === trsv! && !(real(T) <: AbstractFloat) && throw_triangular_type(kernel, T)
+    f === trsv! && !solve_supported(T) && throw_solve_type(kernel, T)
     check_result_type(kernel, T, x, :x)
     n == 0 && return x
     lower = op_lower(upper, fa)
@@ -133,10 +133,6 @@ end
 @noinline throw_triangular_dims(kernel::Symbol, sa, n) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), x has length $n; " *
                             "A must be square with the length of x"))
-
-@noinline throw_triangular_type(kernel::Symbol, ::Type{T}) where {T} =
-    throw(ArgumentError("$kernel: the compute type $T does not have floating-point " *
-                        "components"))
 
 """
     trsv_kernel!(alg, layout, flags::TrsmFlags, fa, A, x, n)

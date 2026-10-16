@@ -90,16 +90,27 @@ function gemm!(α::Number, opA::AbstractMatrix, opB::AbstractMatrix, β::Number,
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, alg)
 end
 
-function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
-                       B::AbstractMatrix, β::Number, C::AbstractMatrix,
-                       ws::Union{Workspace,Nothing}, alg::Algorithm)
+# The checks of the entry point before the workspace: the arrays, the
+# dimensions, the algorithm when it is known, the compute type, the result
+# type and the scalars, which it returns converted. The `Tuned` overload
+# (`src/tuned.jl`) runs them before it resolves the algorithm.
+function gemm_entry(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
+                    B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                    alg::Union{Algorithm,Nothing})
     check_arrays(:gemm!, A, B, C)
     m, n, k = check_gemm_dims(fa, fb, A, B, C)
-    check_gemm_algorithm(alg, A, B, C)
+    alg === nothing || check_gemm_algorithm(alg, A, B, C)
     T = compute_type(A, B, C)
     check_result_type(:gemm!, T, C, :C)
     αT = convert_scalar(:gemm!, :α, T, α)
     βT = convert_scalar(:gemm!, :β, T, β)
+    return (m, n, k, T, αT, βT)
+end
+
+function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
+                       B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Algorithm)
+    m, n, k, T, αT, βT = gemm_entry(fa, fb, α, A, B, β, C, alg)
     alg isa Packed && ws === nothing && throw_no_workspace(alg)
     ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
     (m == 0 || n == 0) && return C

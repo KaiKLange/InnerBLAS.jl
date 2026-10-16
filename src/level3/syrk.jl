@@ -116,19 +116,26 @@ end
 second_flag(::Val{herm}, ::NoTrans) where {herm} = herm ? ConjTrans() : Trans()
 second_flag(::Val{herm}, ::Union{Trans,ConjTrans}) where {herm} = NoTrans()
 
-function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
-                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
-                 ws::Union{Workspace,Nothing}, alg::Algorithm)
+# The checks of the entry point before the workspace, as `gemm_entry`; herk!
+# takes real scalars.
+function rank_k_entry(kernel::Symbol, herm::Val, fa::OpFlag, α::Number, A::AbstractMatrix,
+                      β::Number, C::AbstractMatrix, alg::Union{Algorithm,Nothing})
     check_arrays(kernel, A, C)
     n, k = op_size(fa, A)
     size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
-    check_rank_k_algorithm(kernel, alg, A, C)
+    alg === nothing || check_rank_k_algorithm(kernel, alg, A, C)
     T = compute_type(A, C)
     check_result_type(kernel, T, C, :C)
-    # herk! takes real scalars.
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
     βT = convert_scalar(kernel, :β, S, β)
+    return (n, k, T, αT, βT)
+end
+
+function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+                 A::AbstractMatrix, β::Number, C::AbstractMatrix,
+                 ws::Union{Workspace,Nothing}, alg::Algorithm)
+    n, k, T, αT, βT = rank_k_entry(kernel, herm, fa, α, A, β, C, alg)
     alg isa Packed && ws === nothing && throw_rank_k_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
     n == 0 && return C

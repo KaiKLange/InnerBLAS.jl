@@ -33,7 +33,7 @@ function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
         check_algorithm(:nrm2, alg, x)
     end
     R = nrm2_result_type(x)
-    R <: AbstractFloat || throw_norm_type(:nrm2, R)
+    norm_supported(R) || throw_norm_type(:nrm2, R)
     n = vector_length(x)
     n == 0 && return zero(R)
     return nrm2_kernel(alg, layout(x), x, n)

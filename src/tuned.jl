@@ -121,26 +121,14 @@ tuned_algorithm(::Type{T}) where {T} = is_blas_type(T) ? tuned_cached_algorithm(
 function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
                        B::AbstractMatrix, β::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, ::Tuned)
-    check_arrays(:gemm!, A, B, C)
-    check_gemm_dims(fa, fb, A, B, C)
-    T = compute_type(A, B, C)
-    check_result_type(:gemm!, T, C, :C)
-    convert_scalar(:gemm!, :α, T, α)
-    convert_scalar(:gemm!, :β, T, β)
+    gemm_entry(fa, fb, α, A, B, β, C, nothing)
     ws === nothing || check_workspace(:gemm!, ws, 0)
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
 end
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
                  A::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, ::Tuned)
-    check_arrays(kernel, A, C)
-    n, k = op_size(fa, A)
-    size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
-    T = compute_type(A, C)
-    check_result_type(kernel, T, C, :C)
-    S = herm === Val(true) ? real(T) : T
-    convert_scalar(kernel, :α, S, α)
-    convert_scalar(kernel, :β, S, β)
+    rank_k_entry(kernel, herm, fa, α, A, β, C, nothing)
     ws === nothing || check_workspace(kernel, ws, 0)
     return rank_k!(kernel, herm, uplo, fa, α, A, β, C, ws, tuned_algorithm(A, C))
 end
@@ -157,14 +145,7 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, ::Tuned)
     left = side isa Bool ? side : side === Val(true)
-    check_arrays(:trsm!, A, B)
-    m, n = size(B)
-    k = left ? m : n
-    size(A) == (k, k) || throw_trsm_dims(left, size(A), size(B))
-    T = compute_type(A, B)
-    real(T) <: AbstractFloat || throw_trsm_type(T)
-    check_result_type(:trsm!, T, B, :B)
-    convert_scalar(:trsm!, :α, T, α)
+    trsm_entry(left, α, A, B, nothing)
     ws === nothing || check_workspace(:trsm!, ws, 0)
     return trsm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_trsm(A, B))
 end

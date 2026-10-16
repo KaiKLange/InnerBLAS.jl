@@ -143,6 +143,31 @@ end
     throw(ArgumentError("$kernel: $name = $a cannot be converted to the required real scalar type $T"))
 
 """
+    solve_supported(T) -> Bool
+    norm_supported(R) -> Bool
+    rotg_supported(T) -> Bool
+    rounding_store(T, S) -> Bool
+
+The support of each kernel family by element type, one predicate per family,
+so that a new element type enables one family at a time: the triangular
+solves `trsv!` and `trsm!` need floating-point components of the compute type
+`T` (`throw_solve_type` otherwise); `nrm2` needs an `AbstractFloat` result type
+`R`, whose constants it scales by; `rotg` needs floating-point components of
+its type; and a store of results of type `T` into an output of element type
+`S` that does not contain `T` is allowed when both have floating-point
+components, between which the store only rounds (`check_result_type`).
+"""
+solve_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
+norm_supported(::Type{R}) where {R} = R <: AbstractFloat
+rotg_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
+rounding_store(::Type{T}, ::Type{S}) where {T,S} =
+    real(T) <: AbstractFloat && real(S) <: AbstractFloat
+
+@noinline throw_solve_type(kernel::Symbol, ::Type{T}) where {T} =
+    throw(ArgumentError("$kernel: the compute type $T does not have floating-point " *
+                        "components"))
+
+"""
     check_output_type(kernel::Symbol, T::Type, y::AbstractArray, name::Symbol = :y)
 
 Raise an `ArgumentError` if the compute type `T` is complex and the output `y`,
@@ -175,7 +200,7 @@ function check_result_type(kernel::Symbol, ::Type{T}, y::AbstractArray,
     check_output_type(kernel, T, y, name)
     S = eltype(y)
     real(T) === Bool && throw_result_type(kernel, T <: Complex ? Complex{Int} : Int, S, name)
-    (promote_type(T, S) === S || (real(T) <: AbstractFloat && real(S) <: AbstractFloat)) ||
+    (promote_type(T, S) === S || rounding_store(T, S)) ||
         throw_result_type(kernel, T, S, name)
     return nothing
 end
