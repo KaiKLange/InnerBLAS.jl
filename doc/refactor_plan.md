@@ -744,6 +744,11 @@ commit (invariant 5), and C4 runs the A7 count.
   takes no compute type. Identical listings and hashes. Done for `ger!`:
   the elements of `y` converted where they are read (`ger_scalar`), the
   compute type through the groups, columns and steps. Identical listings.
+  Done for `gemv!`: the matrix loads `aget`, `asget` and the partial loads
+  by the vector type with converted lanes, the loaders of `finish` and its
+  scalar form converting, the workspace of the column form in the compute
+  type, and the compute type through the row blocks, the column form and
+  the transposed form. Identical listings.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

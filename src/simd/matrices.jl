@@ -113,10 +113,12 @@ layout and `A` itself for the generic layout, as `address` for vectors.
 # The elements `A[i, j], ..., A[i + w - 1, j]` of column `j` as one vector
 # (`aget`), and as vectors of real and imaginary parts (`asget`): a vector
 # load for unit stride, loads of one element at a time otherwise, which give
-# the same lanes.
-@inline function aget(::UnitStride, ::Type{V}, A::ColumnAddress, i::Int,
-                      j::Int) where {V<:Vec}
-    return vload(V, pointer(A, i, j))
+# the same lanes. The vector type is that of the compute type of the kernel;
+# the lanes are converted to it when it differs from the element type of the
+# matrix (`lanes`). The partial loads with a vector type convert likewise.
+@inline function aget(::UnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{T}, i::Int,
+                      j::Int) where {w,F,T}
+    return lanes(Vec{w,F}, vload(Vec{w,T}, pointer(A, i, j)))
 end
 @inline function aget_partial(::Val{w}, A::ColumnAddress{T}, i::Int, j::Int,
                               m::Int) where {w,T<:Real}
@@ -124,19 +126,21 @@ end
     mask = Vec{w,Int}(ntuple(identity, Val(w))) <= m
     return vload(V, pointer(A, i, j), mask)
 end
-@inline function aget(::NonUnitStride, ::Type{Vec{w,T}}, A::ColumnAddress{T}, i::Int,
-                      j::Int) where {w,T}
+@inline aget_partial(::Type{Vec{w,F}}, A, i::Int, j::Int, m::Int) where {w,F} =
+    lanes(Vec{w,F}, aget_partial(Val(w), A, i, j, m))
+@inline function aget(::NonUnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{T}, i::Int,
+                      j::Int) where {w,F,T}
     q = pointer(A, i, j)
     step = A.rs * sizeof(T)
-    return Vec{w,T}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(w)))
+    return Vec{w,F}(ntuple(k -> F(unsafe_load(q + (k - 1) * step, :unordered)), Val(w)))
 end
 @inline function aget(::GenericLayout, ::Type{Vec{w,T}}, A::AbstractMatrix, i::Int,
                       j::Int) where {w,T}
     return Vec{w,T}(ntuple(k -> @inbounds(T(A[i + k - 1, j])), Val(w)))
 end
-@inline function asget(::UnitStride, ::Type{Vec{w,R}}, A::ColumnAddress, i::Int,
-                       j::Int) where {w,R}
-    return deinterleave(vload(Vec{2w,R}, Ptr{R}(pointer(A, i, j))))
+@inline function asget(::UnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{Complex{R}}, i::Int,
+                       j::Int) where {w,F,R}
+    return deinterleave(lanes(Vec{2w,F}, vload(Vec{2w,R}, Ptr{R}(pointer(A, i, j)))))
 end
 @inline function asget_partial(::Val{w}, A::ColumnAddress{Complex{R}}, i::Int,
                                j::Int, m::Int) where {w,R}
@@ -144,12 +148,16 @@ end
     mask = Vec{2w,Int}(ntuple(identity, Val(2w))) <= 2m
     return deinterleave(vload(V, Ptr{R}(pointer(A, i, j)), mask))
 end
-@inline function asget(::NonUnitStride, ::Type{Vec{w,R}}, A::ColumnAddress{Complex{R}},
-                       i::Int, j::Int) where {w,R}
+@inline function asget_partial(::Type{Vec{w,F}}, A, i::Int, j::Int, m::Int) where {w,F}
+    re, im = asget_partial(Val(w), A, i, j, m)
+    return (lanes(Vec{w,F}, re), lanes(Vec{w,F}, im))
+end
+@inline function asget(::NonUnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{Complex{R}},
+                       i::Int, j::Int) where {w,F,R}
     q = Ptr{R}(pointer(A, i, j))
     step = A.rs * sizeof(Complex{R})
     parts = ntuple(k -> vload(Vec{2,R}, q + (k - 1) * step), Val(w))
-    return deinterleave(concat_tree(parts))
+    return deinterleave(lanes(Vec{2w,F}, concat_tree(parts)))
 end
 @inline function asget(::GenericLayout, ::Type{Vec{w,R}}, A::AbstractMatrix, i::Int,
                        j::Int) where {w,R}

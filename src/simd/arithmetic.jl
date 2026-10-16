@@ -151,7 +151,7 @@ end
     return split_axpy(α, sr, si, tr, ti)
 end
 @inline function finish(α::Number, β::Number, s::Real, load)
-    t = exact_zero(β) ? -zero(s) : scale(β, load_element(load))
+    t = exact_zero(β) ? -zero(s) : scale(β, widen_to(typeof(s), load_element(load)))
     return fma_axpy(α, s, t)
 end
 @inline function finish(α::Number, β::Number, s::Complex, load)
@@ -159,7 +159,7 @@ end
     if exact_zero(β)
         tr = ti = -zero(R)
     else
-        tr, ti = reim(scale(β, load_element(load)))
+        tr, ti = reim(scale(β, widen_to(R, load_element(load))))
     end
     return fma_axpy(α, s, complex(tr, ti))
 end
@@ -175,7 +175,9 @@ only for a nonzero `β`: the elements `y[i], ...` by their layout (`vget`,
 `sget`), the lanes of `mask` at the pointer `p` by a masked vector load (for
 parts, `p` and `mask` address the real components), the vector or the
 element at `p`, and the element `y[k]`. A loader is an immutable value, so
-that a generated store creates no closure.
+that a generated store creates no closure. A vector loader converts the
+lanes to the vector type it is asked for (`lanes`), and `finish` converts
+an element to the type of its result (`widen_to`).
 """
 struct LayoutLoad{L<:Layout,Y}
     layout::L
@@ -188,13 +190,15 @@ struct MaskedLoad{P<:Ptr,M<:Vec}
     p::P
     mask::M
 end
-@inline load_vector(l::MaskedLoad, ::Type{V}) where {V<:Vec} = vload(V, l.p, l.mask)
+@inline load_vector(l::MaskedLoad, ::Type{Vec{N,F}}) where {N,F} =
+    lanes(Vec{N,F}, vload(Vec{N,eltype(l.p)}, l.p, l.mask))
 @inline load_parts(l::MaskedLoad, ::Type{Vec{W,R}}) where {W,R} =
-    deinterleave(vload(Vec{2W,R}, l.p, l.mask))
+    deinterleave(lanes(Vec{2W,R}, vload(Vec{2W,eltype(l.p)}, l.p, l.mask)))
 struct PointerLoad{P<:Ptr}
     p::P
 end
-@inline load_vector(l::PointerLoad, ::Type{V}) where {V<:Vec} = vload(V, l.p)
+@inline load_vector(l::PointerLoad, ::Type{Vec{N,F}}) where {N,F} =
+    lanes(Vec{N,F}, vload(Vec{N,eltype(l.p)}, l.p))
 @inline load_element(l::PointerLoad) = unsafe_load(l.p)
 struct ElementLoad{Y}
     y::Y

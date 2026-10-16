@@ -38,8 +38,9 @@ end
     function column_form(::Val{W}, ::Val{U}, α, A::Matrix, x::Vector, y::Vector) where {W,U}
         lay = IB.UnitStride()
         m, n = size(A)
-        GC.@preserve A x y IB.gemv_n_columns!(Val(W), Val(U), lay, α, IB.ColumnAddress(A),
-                                              IB.Contiguous(x), IB.Contiguous(y), m, n)
+        GC.@preserve A x y IB.gemv_n_columns!(Val(W), Val(U), lay, eltype(A), α,
+                                              IB.ColumnAddress(A), IB.Contiguous(x),
+                                              IB.Contiguous(y), m, n)
         return nothing
     end
     # The rows of a group of columns of ger! on the addresses of its arrays.

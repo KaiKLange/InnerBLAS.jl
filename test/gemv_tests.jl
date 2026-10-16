@@ -300,9 +300,10 @@ end
         for mc in (1, W - 1, 2W + 1, 5W + 3), nc in (1, U - 1, 2U + 1)
             Ac, xc = A[1:mc, 1:nc], x[1:nc]
             y = nan_filled(T, mc)
-            GC.@preserve Ac xc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T(0.7),
-                                                    IB.ColumnAddress(Ac), IB.Contiguous(xc),
-                                                    IB.Contiguous(y), mc, nc)
+            GC.@preserve Ac xc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T,
+                                                    T(0.7), IB.ColumnAddress(Ac),
+                                                    IB.Contiguous(xc), IB.Contiguous(y), mc,
+                                                    nc)
             @test bits_equal(y, IB.gemv!('N', T(0.7), Ac, xc, zero(real(T)),
                                          nan_filled(T, mc), IB.Reference()))
         end
@@ -365,7 +366,7 @@ end
         β = T(-0.4)
         acc = zeros(T, m)
         y = copy(y0)
-        GC.@preserve A x acc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T(0.3),
+        GC.@preserve A x acc y IB.gemv_n_columns!(Val(W), Val(U), IB.UnitStride(), T, T(0.3),
                                                   IB.ColumnAddress(A), IB.Contiguous(x),
                                                   IB.Contiguous(acc), m, n, β,
                                                   IB.Contiguous(y))

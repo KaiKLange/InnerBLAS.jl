@@ -85,7 +85,12 @@ default_gemv(::Type{T}) where {T} =
 # call a GC frame.
 # Both methods share a source template, with the column-form condition
 # inserted into each body. Separate methods keep the portable thresholds
-# constant and the Streaming threshold in its algorithm argument.
+# constant and the Streaming threshold in its algorithm argument. The
+# compute element type `S` of the loops is the type that the algorithm gives
+# (`compute_type`), the element type for every default call: the loads
+# convert the lanes of `A`, `x` and `y` to it and the stores back, the
+# scalar tails convert each element (`widen_to`), and the workspace holds
+# accumulators of `S`.
 @inline function gemv_kernel!(alg::Union{Vectorized,Streaming}, lay::Layout, flag::OpFlag,
                               α::Number, A::AbstractMatrix, x::AbstractVector, β::Number,
                               y::AbstractVector, m::Int, n::Int,
@@ -112,24 +117,25 @@ for (signature, columns_condition) in (
         GC.@preserve A x y ws begin
             a = GemvMatrix(alay, matrix_address(alay, A))
             xa, ya = address(vlay, x), address(vlay, y)
+            S = compute_type(alg, A, x, y)
             if flag isa NoTrans
                 columns = $columns_condition
                 # The accumulators are y itself only when y holds the compute
                 # type; a widened call keeps them in the workspace.
-                if columns && exact_zero(β) && widened(alg, T) === T
-                    gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, ya,
+                if columns && exact_zero(β) && S === T
+                    gemv_n_columns!(Val(W), Val(U), lay, S, α, a, xa, ya,
                                     m, n)
                 elseif columns && ws !== nothing
-                    acc = workspace_address(T, ws)
-                    gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, acc, m, n, β,
+                    acc = workspace_address(S, ws)
+                    gemv_n_columns!(Val(W), Val(U), lay, S, α, a, xa, acc, m, n, β,
                                     ya)
                 else
-                    gemv_n!(Val(W), Val(U), lay, α, a, xa, β, ya, m,
+                    gemv_n!(Val(W), Val(U), lay, S, α, a, xa, β, ya, m,
                             n)
                 end
             else
                 # The stored matrix has n rows, the length of x, and m columns.
-                gemv_t!(Val(W), Val(U), lay, flag, α, a, xa, β, ya,
+                gemv_t!(Val(W), Val(U), lay, S, flag, α, a, xa, β, ya,
                         n, m)
             end
         end

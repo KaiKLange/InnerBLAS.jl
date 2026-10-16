@@ -854,3 +854,70 @@ end
         end
     end
 end
+
+@testitem "Vectorized: the gemv loops compute in the type they are given" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(95)
+    # The loops of gemv! take their compute element type from the kernel
+    # body, the element type of every public call; on Float16 storage with
+    # a Float32 compute type they give the Float32 reference result rounded
+    # once into y, for the row blocks, the partial block, the column form
+    # with its workspace and the transposed form.
+    U = IB.UnitStride()
+    R = IB.Reference()
+    for T in (Float16, ComplexF16), (m, n) in ((9, 5), (21, 9), (35, 40))
+        C = T <: Complex ? ComplexF32 : Float32
+        A = test_randn(rng, T, m, n)
+        x, y = test_randn(rng, T, n), test_randn(rng, T, m)
+        α, β = C(0.75), C(-0.5)
+        Aw, xw, yw = C.(A), C.(x), C.(y)
+        a = GC.@preserve A IB.GemvMatrix(U, IB.ColumnAddress(A))
+        for βs in (β, zero(C))
+            ref = T.(IB.gemv!('N', α, Aw, xw, βs, copy(yw), R))
+            y1 = copy(y)
+            GC.@preserve A x y1 IB.gemv_n!(Val(4), Val(2), U, C, α, a, IB.Contiguous(x), βs,
+                                           IB.Contiguous(y1), m, n)
+            @test bits_equal(y1, ref)
+            if m > 8
+                y1 = copy(y)
+                vectors, tail = divrem(m, 4)
+                GC.@preserve A x y1 IB.gemv_n_rest!(Val(4), Val(min(vectors, 3)), C, α, a,
+                                                    IB.Contiguous(x), βs, IB.Contiguous(y1), 1,
+                                                    n, min(vectors, 3), 0)
+                @test bits_equal(y1[1:(4 * min(vectors, 3))], ref[1:(4 * min(vectors, 3))])
+                if tail > 0
+                    y1 = copy(y)
+                    GC.@preserve A x y1 IB.gemv_n_partial!(Val(4), Val(1), C, α, a,
+                                                           IB.Contiguous(x), βs,
+                                                           IB.Contiguous(y1), 1, n, tail)
+                    @test bits_equal(y1[1:(4 + tail)], ref[1:(4 + tail)])
+                end
+            end
+            y1 = copy(y)
+            acc = zeros(C, m)
+            GC.@preserve A x y1 acc begin
+                IB.gemv_n_columns!(Val(4), Val(2), U, C, α, a, IB.Contiguous(x),
+                                   IB.Contiguous(acc), m, n, βs, IB.Contiguous(y1))
+            end
+            @test bits_equal(y1, ref)
+            # The transposed forms, whose lane order is their own: the loops
+            # on Float32 copies, rounded once. The stored matrix has m rows,
+            # the length of x, and n columns.
+            xt, yt = test_randn(rng, T, m), test_randn(rng, T, n)
+            xtw, ytw = C.(xt), C.(yt)
+            aw = GC.@preserve Aw IB.GemvMatrix(U, IB.ColumnAddress(Aw))
+            for flag in (IB.Trans(), IB.ConjTrans())
+                y1, y2 = copy(yt), copy(ytw)
+                GC.@preserve A xt y1 IB.gemv_t!(Val(4), Val(2), U, C, flag, α, a,
+                                                IB.Contiguous(xt), βs, IB.Contiguous(y1), m, n)
+                GC.@preserve Aw xtw y2 IB.gemv_t!(Val(4), Val(2), U, C, flag, α, aw,
+                                                  IB.Contiguous(xtw), βs, IB.Contiguous(y2),
+                                                  m, n)
+                @test bits_equal(y1, T.(y2))
+            end
+        end
+    end
+end

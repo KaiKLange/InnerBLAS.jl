@@ -3,15 +3,15 @@
 # The 'T' and 'C' forms: groups of U columns of the stored matrix, then
 # single columns. The stored matrix has m rows, the length of x, and n
 # columns, the length of y.
-@inline function gemv_t!(::Val{W}, ::Val{U}, lay::Layout, flag::OpFlag, α::Number, A, x,
-                         β::Number, y, m::Int, n::Int) where {W,U}
+@inline function gemv_t!(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, flag::OpFlag,
+                         α::Number, A, x, β::Number, y, m::Int, n::Int) where {W,U,S}
     j = 1
     while j + U - 1 <= n
-        gemv_t_group!(Val(W), Val(U), lay, flag, α, A, x, β, y, m, j)
+        gemv_t_group!(Val(W), Val(U), lay, S, flag, α, A, x, β, y, m, j)
         j += U
     end
     while j <= n
-        gemv_t_group!(Val(W), Val(1), lay, flag, α, A, x, β, y, m, j)
+        gemv_t_group!(Val(W), Val(1), lay, S, flag, α, A, x, β, y, m, j)
         j += 1
     end
     return nothing
@@ -19,10 +19,10 @@ end
 
 # Columns j, ..., j + C - 1: the inner product of each with x by one vector
 # accumulator and a scalar tail, as `vdot` with U = 1, then the store.
-@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, flag::OpFlag, α::Real, A,
-                               x::VecLike{<:Real}, β::Real, y, m::Int, j::Int) where {W,C}
-    T = eltype(A)
-    V = Vec{W,T}
+@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag,
+                               α::Real, A, x::VecLike{<:Real}, β::Real, y, m::Int,
+                               j::Int) where {W,C,S}
+    V = Vec{W,S}
     accs = ntuple(_ -> zero(V), Val(C))
     i = 1
     @inbounds begin
@@ -31,9 +31,9 @@ end
             i += W
         end
         sums = map(hsum, accs)
-        tails = ntuple(_ -> zero(T), Val(C))
+        tails = ntuple(_ -> zero(S), Val(C))
         while i <= m
-            tails = gemv_t_tail(tails, A, x[i], i, j)
+            tails = gemv_t_tail(tails, A, widen_to(S, x[i]), i, j)
             i += 1
         end
         for c in 1:C
@@ -48,13 +48,14 @@ end
     return ntuple(@inline(c -> fma(aget(lay, V, A, i, j + c - 1), xv, accs[c])), Val(C))
 end
 @inline function gemv_t_tail(tails::NTuple{C,T}, A, xi::T, i::Int, j::Int) where {C,T}
-    return ntuple(@inline(c -> fma(@inbounds(A[i, j + c - 1]), xi, tails[c])), Val(C))
+    return ntuple(@inline(c -> fma(widen_to(T, @inbounds(A[i, j + c - 1])), xi, tails[c])),
+                  Val(C))
 end
-@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, flag::OpFlag, α::Number, A,
-                               x::VecLike{<:Complex}, β::Number, y, m::Int,
-                               j::Int) where {W,C}
-    T = eltype(A)
-    V = Vec{W,real(T)}
+@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag,
+                               α::Number, A, x::VecLike{<:Complex}, β::Number, y, m::Int,
+                               j::Int) where {W,C,S}
+    F = real(S)
+    V = Vec{W,F}
     conj_a = Val(flag isa ConjTrans)
     res = ntuple(_ -> zero(V), Val(C))
     ims = ntuple(_ -> zero(V), Val(C))
@@ -66,9 +67,9 @@ end
             i += W
         end
         sums = complex_sums(res, ims)
-        tails = ntuple(_ -> zero(T), Val(C))
+        tails = ntuple(_ -> zero(S), Val(C))
         while i <= m
-            tails = gemv_t_tail(flag, tails, A, x[i], i, j)
+            tails = gemv_t_tail(flag, tails, A, widen_to(F, x[i]), i, j)
             i += 1
         end
         for c in 1:C
@@ -93,6 +94,8 @@ end
 end
 @inline function gemv_t_tail(flag::OpFlag, tails::NTuple{C,T}, A, xi::T, i::Int,
                              j::Int) where {C,T}
-    return ntuple(@inline(c -> fma_dot(tails[c], op_conj(flag, @inbounds(A[i, j + c - 1])),
+    F = real(T)
+    return ntuple(@inline(c -> fma_dot(tails[c],
+                                       op_conj(flag, widen_to(F, @inbounds(A[i, j + c - 1]))),
                                        xi)), Val(C))
 end
