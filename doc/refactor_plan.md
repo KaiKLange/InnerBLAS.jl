@@ -670,7 +670,13 @@ commit (invariant 5), and C4 runs the A7 count.
   raise an `ArgumentError` before any write. The item states the contract
   of decision 6: the tangent order of the scalar arithmetic, and the dual
   execution's own reproducibility rather than equality with a value-only
-  call. Needs D1, C6, C7 and decision 6.
+  call. Needs D1, C6, C7 and decision 6. Done: `test/dual_tests.jl` with
+  the `DualType` setup (`TestDual`) and the items `dual: tangents propagate
+  through the reference kernels` (tangents against the exact derivative in
+  BigFloat with depth `2D + 2`; values bit for bit, or as numbers where a
+  zero-valued scalar makes the sign of a zero differ) and `dual: rejections
+  before any write`; `norm_supported` decides on the element type before
+  the result type is formed, so `nrm2` of a dual raises an `ArgumentError`.
 - **D4. Explicit widening for `Reference`.** A wrapper algorithm, for example
   `Widened{F}(inner)`, that `default_algorithm` never returns.
   `compute_type(alg, arrays...)` and the reference kernels take the widened
