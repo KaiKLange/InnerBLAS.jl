@@ -42,6 +42,11 @@ end
     @test complex_factor(ComplexF64, 2.0, 0.5) == sqrt(big(2))
     @test complex_factor(ComplexF64, 2.0 + 1im, 0.5) == 2
     @test library_depth(Float64, 10) == 12
+    @test mixed_library_bound(2.0, 5, 10, Float32, Float32) == library_bound(2.0, 5, 10, Float32)
+    @test mixed_library_bound(2.0, 5, 10, Float16, Float32) ==
+          2 * (gamma_bound(5, Float16) + gamma_bound(12, Float32))
+    @test mixed_library_bound(2.0, 5, 10, ComplexF16, ComplexF32) ==
+          4 * (gamma_bound(5, ComplexF16) + gamma_bound(23, ComplexF32))
     @test library_depth(ComplexF32, 10) == 23
     # With D u <= 1/2 the underflow term is at most μ η.
     b = product_bound(0.0, 4, 1, 3, Float64)

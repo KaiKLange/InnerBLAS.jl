@@ -654,7 +654,10 @@ commit (invariant 5), and C4 runs the A7 count.
   every kernel: sizes 0 to 3UW, layouts, flags, `β == 0` with a NaN output,
   one overflow-threshold case per FMA-based kernel to show that
   `InnerBLAS.fma` runs on every path, and inner dimensions with `D u` well
-  below 1 (`k` up to about 200). Tests only.
+  below 1 (`k` up to about 200). Tests only. Done: `test/float16_tests.jl`, items
+  `Float16: reference level 1`, `level 2`, `level 3` and `the fused rounding
+  on every reference path`; the library comparison takes Float32 copies with
+  `mixed_library_bound`.
 - **D3. Dual semantics with a local test type.** A `TestDual <: Real` defined
   in a test item, with `==`, `iszero` and `isone` that read the value only, as
   Base's fallbacks do, and `exact_zero` and `exact_one` methods that read

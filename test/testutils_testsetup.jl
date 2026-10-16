@@ -15,7 +15,7 @@ using AllocCheck: check_allocs
 export assert_fp_environment
 export unit_roundoff, smallest_subnormal, reference_type, to_reference
 export gamma_bound, complex_factor, product_bound, library_depth, library_solve_depth, library_bound
-export storage_bound
+export storage_bound, mixed_library_bound
 export error_ratio, abs_dot, abs_matvec
 export WorstRatios, record!, report
 export sizes_upto, random_sizes, test_randn
@@ -276,6 +276,20 @@ function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::In
     arithmetic = K * γc .* S .+ (1 + γc) / 2 * R(μ) * R(smallest_subnormal(C))
     storage = γt * (1 + K * γc) .* S .+ (1 + γt) * R(roundings) * R(smallest_subnormal(T)) / 2
     return arithmetic .+ storage
+end
+
+"""
+    mixed_library_bound(S, D, k, T, L) -> Array or Number
+
+The tolerance `K (γ_T(D) + γ_L(D')) S` for comparing a result of type `T`
+and depth `D` with a `LinearAlgebra.BLAS` result of type `L` and assumed
+depth `D' = library_depth(L, k)`, computed on exact copies of the operands;
+`K` is that of `library_bound`. With `L == T` the bound is `library_bound`.
+"""
+function mixed_library_bound(S, D::Integer, k::Integer, ::Type{T}, ::Type{L}) where {T,L}
+    R = real(reference_type(T))
+    K = T <: Complex ? R(2) : one(R)
+    return K * (gamma_bound(D, T) + gamma_bound(library_depth(L, k), L)) .* S
 end
 
 """
