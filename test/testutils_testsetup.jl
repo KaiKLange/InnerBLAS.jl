@@ -134,7 +134,9 @@ end
 `t / a` as `InnerBLAS.divide` documents it, written out independently: a real
 divisor divides each component once, and a complex divisor takes Smith's
 algorithm, with the branch of `|ar| >= |ai|` and the other one written
-separately. Scalar fusion uses `InnerBLAS.fma`.
+separately. Scalar fusion uses `InnerBLAS.fma`, and no result of an `fma` is
+negated, which keeps the sign of an exact zero the same in every evaluation
+context (see `InnerBLAS.divide`).
 """
 function written_divide(t::Complex, a::Complex)
     fma = InnerBLAS.fma
@@ -145,7 +147,7 @@ function written_divide(t::Complex, a::Complex)
     else
         r = real(a) / imag(a)
         e = fma(real(a), r, imag(a))
-        return complex(fma(real(t), r, imag(t)) / e, -(fma(-imag(t), r, real(t)) / e))
+        return complex(fma(real(t), r, imag(t)) / e, fma(imag(t), r, -real(t)) / e)
     end
 end
 written_divide(t::Complex, a::Real) = complex(real(t) / a, imag(t) / a)

@@ -112,9 +112,13 @@ once. A complex divisor takes Smith's algorithm with explicit `fma`: with
     r = d / c
     e = fma(d, r, c)
     xr = fma(q, r, p) / e
-    v = fma(-p, r, q) / e
+    xi = fma(-p, r, q) / e    (first case)
+    xi = fma(p, r, -q) / e    (second case)
 
-and the imaginary part is `v`, or `-v` in the second case. Base's complex
+The second case negates the operands of the `fma` rather than its result:
+`-fma(x, y, z)` and `fma(-x, y, -z)` differ in the sign of an exact zero, and
+the AArch64 backend of LLVM selects a fused negated multiply-add for a negated
+`fma` result, which changes that sign (llvm/llvm-project#188554). Base's complex
 division takes another algorithm, which can change between Julia versions.
 Without underflow or overflow, each component of the result differs from that
 of the exact quotient `x` by at most `γ(4)|x|`: the three roundings after `r`
@@ -133,8 +137,7 @@ that the `trsm!` tiles use; the two must change together to keep the bits of
     p, q = s ? (tr, ti) : (ti, tr)
     r = d / c
     e = fma(d, r, c)
-    v = fma(-p, r, q) / e
-    return complex(fma(q, r, p) / e, s ? v : -v)
+    return complex(fma(q, r, p) / e, fma(s ? -p : p, r, s ? q : -q) / e)
 end
 
 """

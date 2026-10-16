@@ -216,6 +216,8 @@ end
 # The R vectors of parts (tr, ti) divided by the complex `a` as `divide`
 # divides each element: the branch of Smith's algorithm and the ratio and
 # denominator are those of the scalar `a`, and the rest is done by lanes.
+# As in `divide`, the second case negates the operands of the `fma`, not
+# its result.
 @inline function divide_parts(::Type{V}, trs::Tuple, tis::Tuple, a::Complex) where {V<:Vec}
     ar, ai = reim(a)
     s = abs(ar) >= abs(ai)
@@ -225,7 +227,6 @@ end
     rv = V(r)
     return tuple_map(trs, tis) do tr, ti
         p, q = s ? (tr, ti) : (ti, tr)
-        v = fma(-p, rv, q) / e
-        return (fma(q, rv, p) / e, s ? v : -v)
+        return (fma(q, rv, p) / e, fma(s ? -p : p, rv, s ? q : -q) / e)
     end
 end
