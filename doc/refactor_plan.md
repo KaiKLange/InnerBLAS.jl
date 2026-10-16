@@ -736,7 +736,12 @@ commit (invariant 5), and C4 runs the A7 count.
   loads and stores of `src/simd/loads.jl`; `vdot` with the compute type
   after the flag, the realigned path for the element type only. The dot
   listings differ from the parent in the signature comment only; identical
-  hashes.
+  hashes. Done for the elementwise level-1 kernels (`axpy!`, `axpby!`,
+  `scal!`, `rot!`, `copy!`, `swap!`): `rget` with the compute element
+  type, `rput!`, `rput_streamed!` and `element_store!` converting to the
+  storage type, the compute type through the loops and steps, the scalar
+  steps converting each element; `fill!` stores its converted scalar and
+  takes no compute type. Identical listings and hashes.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

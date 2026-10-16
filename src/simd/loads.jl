@@ -107,8 +107,8 @@ end
 # and the store of such a vector.
 @inline element_load(x::Strided{Complex{R}}, i::Integer) where {R} =
     vload(Vec{2,R}, Ptr{R}(pointer(x, i)))
-@inline function element_store!(x::Strided{Complex{R}}, i::Integer, v::Vec{2,R}) where {R}
-    vstore(v, Ptr{R}(pointer(x, i)))
+@inline function element_store!(x::Strided{Complex{R}}, i::Integer, v::Vec{2}) where {R}
+    vstore(lanes(Vec{2,R}, v), Ptr{R}(pointer(x, i)))
     return nothing
 end
 
@@ -141,17 +141,23 @@ raw_type(::Val{w}, ::Type{T}) where {w,T<:Real} = Vec{w,T}
 raw_type(::Val{w}, ::Type{Complex{R}}) where {w,R} = Vec{2w,R}
 
 """
+    rget(layout, Val(w), C, x, i) -> Vec
     rget(layout, Val(w), x, i) -> Vec
 
 The components of `x[i], ..., x[i + w - 1]` as one vector of
-[`raw_type`](@ref): a vector load for unit stride, loads of one element at a
-time otherwise.
+[`raw_type`](@ref)`(Val(w), C)`, for the compute element type `C` of the
+kernel, which is the element type of `x` in the form without it: a vector
+load for unit stride, loads of one element at a time otherwise, with the
+lanes converted to the real type of `C` when it differs from that of `x`
+(`lanes`).
 """
-@inline function rget(::UnitStride, ::Val{w}, x, i::Integer) where {w}
+@inline function rget(::UnitStride, ::Val{w}, ::Type{C}, x, i::Integer) where {w,C}
     V = raw_type(Val(w), eltype(x))
-    return GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i)))
+    return lanes(raw_type(Val(w), C), GC.@preserve x vload(V, Ptr{eltype(V)}(pointer(x, i))))
 end
-@inline rget(::Layout, ::Val{w}, x, i::Integer) where {w} = gather_raw(Val(w), x, i)
+@inline rget(::Layout, ::Val{w}, ::Type{C}, x, i::Integer) where {w,C} =
+    lanes(raw_type(Val(w), C), gather_raw(Val(w), x, i))
+@inline rget(lay::Layout, ::Val{w}, x, i::Integer) where {w} = rget(lay, Val(w), eltype(x), x, i)
 @inline gather_raw(::Val{w}, x::VecLike{T}, i::Integer) where {w,T<:Real} =
     gather_vec(Vec{w,T}, x, i)
 @inline gather_raw(::Val{w}, x::VecLike{Complex{R}}, i::Integer) where {w,R} =
@@ -203,10 +209,12 @@ end
     rput!(UnitStride(), x, i, v::Vec)
 
 Store the components in `v`, in the order of [`raw_type`](@ref), to
-`x[i], ...` of a unit-stride array: the inverse of [`rget`](@ref).
+`x[i], ...` of a unit-stride array, converted to its real type when that is
+not the lane type of `v` (`lanes`): the inverse of [`rget`](@ref).
 """
-@inline function rput!(::UnitStride, x, i::Integer, v::Vec)
-    GC.@preserve x vstore(v, Ptr{eltype(v)}(pointer(x, i)))
+@inline function rput!(::UnitStride, x, i::Integer, v::Vec{N}) where {N}
+    R = real(eltype(x))
+    GC.@preserve x vstore(lanes(Vec{N,R}, v), Ptr{R}(pointer(x, i)))
     return nothing
 end
 

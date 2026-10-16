@@ -729,3 +729,74 @@ end
     @test IB.align_head(IB.Vectorized{8,2}(), IB.UnitStride(),
                         IB.Contiguous{Float64}(Ptr{Float64}(UInt(64 * 100 + 4))), 1000) == 0
 end
+
+@testitem "Vectorized: the elementwise steps compute in the type they are given" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    using Random, StableRNGs, SIMD
+    const IB = InnerBLAS
+    rng = StableRNG(93)
+    # The step of each elementwise kernel takes its compute element type from
+    # the kernel body, the element type of every public call; the loads and
+    # the scalar step convert a narrower storage type, and the store rounds
+    # once, so a step on Float16 storage with a Float32 compute type gives
+    # the Float32 result rounded to Float16.
+    U, N = IB.UnitStride(), IB.NonUnitStride()
+    for T in (Float16, ComplexF16), w in (1, 2, 4, 8)
+        C = T <: Complex ? ComplexF32 : Float32
+        n = 2w + 3
+        x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+        xw, yw = C.(x), C.(y)
+        α, β = C(0.75), C(-1.25)
+        c, s = 0.6f0, T <: Complex ? C(0.8, -0.3) : C(0.8)
+        # Unit stride at index 2, and a stride of 2 from index 1, one element
+        # at a time for the strided layout (`element_loop`).
+        for (lay, i, w2) in ((U, 2, w), (N, 1, 1))
+            idx = lay === U ? (i:(i + w2 - 1)) : (1:2:(2w2 - 1))
+            ax(v) = lay === U ? IB.Contiguous(v) : IB.Strided(view(v, 1:2:n))
+            y1 = copy(y)
+            GC.@preserve x y1 IB.axpy_step!(lay, Val(w2), C, α, ax(x), ax(y1), i)
+            @test bits_equal(y1[idx], T.(IB.fma_axpy.(α, xw[idx], yw[idx]))) &&
+                  bits_equal(y1[setdiff(1:n, idx)], y[setdiff(1:n, idx)])
+            y1 = copy(y)
+            GC.@preserve x y1 IB.axpby_step!(lay, Val(w2), C, α, ax(x), β, ax(y1), i)
+            @test bits_equal(y1[idx], T.(IB.fma_axpy.(α, xw[idx], IB.scale.(β, yw[idx]))))
+            y1 = copy(y)
+            GC.@preserve x y1 IB.scale_step!(lay, Val(w2), C, α, ax(x), ax(y1), i)
+            @test bits_equal(y1[idx], T.(IB.scale.(α, xw[idx])))
+            x1, y1 = copy(x), copy(y)
+            GC.@preserve x1 y1 IB.rot_step!(lay, Val(w2), C, c, s, ax(x1), ax(y1), i)
+            @test bits_equal(x1[idx], T.(IB.fma_axpy.(s, yw[idx], IB.scale.(c, xw[idx]))))
+            @test bits_equal(y1[idx], T.(IB.fma_axpy.(-conj(s), xw[idx], IB.scale.(c, yw[idx]))))
+            y1 = copy(y)
+            GC.@preserve x y1 IB.copy_step!(lay, Val(w2), C, ax(y1), ax(x), i)
+            @test bits_equal(y1[idx], x[idx])
+            x1, y1 = copy(x), copy(y)
+            GC.@preserve x1 y1 IB.swap_step!(lay, Val(w2), C, ax(x1), ax(y1), i)
+            @test bits_equal(x1[idx], y[idx]) && bits_equal(y1[idx], x[idx])
+        end
+    end
+    # The raw loads with a compute type and the converting stores.
+    for (T, C) in ((Float16, Float32), (ComplexF16, ComplexF32), (Int16, Float64)), w in (2, 4)
+        x = T <: Complex ? ComplexF16.(randn(rng, ComplexF64, 2w + 1)) :
+            T <: AbstractFloat ? test_randn(rng, T, 2w + 1) : rand(rng, T, 2w + 1)
+        xs = view(x, 1:2:(2w + 1))
+        v = IB.rget(U, Val(w), C, x, 2)
+        @test v isa IB.raw_type(Val(w), C)
+        @test Tuple(v) === Tuple(IB.rget(U, Val(w), C.(x), 2))
+        @test Tuple(IB.rget(N, Val(w), C, xs, 1)) === Tuple(IB.rget(U, Val(w), C.(xs), 1))
+        GC.@preserve x begin
+            @test Tuple(IB.rget(N, Val(w), C, IB.Strided(xs), 1)) ===
+                  Tuple(IB.rget(U, Val(w), C.(xs), 1))
+        end
+        # The store rounds to the element type of a floating-point array.
+        if T <: AbstractFloat
+            z = zeros(T, 2w + 1)
+            v2 = v * IB.raw_type(Val(w), C)(C <: Complex ? 1.001f0 : 1.001)
+            IB.rput!(U, z, 2, v2)
+            zw = zeros(C, 2w + 1)
+            IB.rput!(U, zw, 2, v2)
+            @test bits_equal(z, T.(zw))
+        end
+    end
+end

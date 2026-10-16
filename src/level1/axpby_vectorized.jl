@@ -34,27 +34,30 @@ axpby_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, β::N
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
+    # The compute element type of the body (`axpy_vectorized.jl`).
+    C = compute_type(alg, x, y)
     GC.@preserve x y aligned_loop(head, axpby_loop!, shape, lay, address(lay, y), n,
-                                  typemax(Int), α, address(lay, x), β, address(lay, y))
+                                  typemax(Int), C, α, address(lay, x), β, address(lay, y))
     return nothing
 end
 
-@inline function axpby_loop!(alg::Vectorized, lay::Layout, α::Number, x, β::Number, y,
-                             n::Int, h::Int=0)
-    foreach_vector(@inline((v, i) -> axpby_step!(lay, v, α, x, β, y, i)), alg, n, h)
+@inline function axpby_loop!(alg::Vectorized, lay::Layout, ::Type{C}, α::Number, x,
+                             β::Number, y, n::Int, h::Int=0) where {C}
+    foreach_vector(@inline((v, i) -> axpby_step!(lay, v, C, α, x, β, y, i)), alg, n, h)
     return nothing
 end
 
 # One vector, or one element for w = 1: the operations of `fma_axpy` and
 # `scale` on the components (`raw_axpy`, `raw_scale`), for scalars of either
 # kind.
-@inline function axpby_step!(lay::Layout, ::Val{w}, α::Number, x, β::Number, y,
-                             i::Int) where {w}
+@inline function axpby_step!(lay::Layout, ::Val{w}, ::Type{C}, α::Number, x, β::Number, y,
+                             i::Int) where {w,C}
     if w == 1
-        @inbounds y[i] = fma_axpy(α, x[i], scale(β, y[i]))
+        F = real(C)
+        @inbounds y[i] = fma_axpy(α, widen_to(F, x[i]), scale(β, widen_to(F, y[i])))
     else
-        xv = rget(lay, Val(w), x, i)
-        yv = rget(lay, Val(w), y, i)
+        xv = rget(lay, Val(w), C, x, i)
+        yv = rget(lay, Val(w), C, y, i)
         rput!(lay, y, i, raw_axpy(α, xv, raw_scale(β, yv)))
     end
     return nothing
@@ -75,11 +78,12 @@ scale_copy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector,
     check_vectorized(:axpby!, x, y)
     check_vectorized_length(:axpby!, n)
     shape = element_loop(lay, alg)
+    C = compute_type(alg, x, y)
     # Limit the alignment head to outputs below DEFAULT_STREAMING_BYTES
     # (16 MiB of y, twice the output size at which copy! streams). Large
     # misaligned outputs can be slower with a head. This path does not read y.
     GC.@preserve x y aligned_loop(head, scale_loop!, shape, lay, address(lay, y), n,
-                                  DEFAULT_STREAMING_BYTES, α, address(lay, x),
+                                  DEFAULT_STREAMING_BYTES, C, α, address(lay, x),
                                   address(lay, y))
     return nothing
 end

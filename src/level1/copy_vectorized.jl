@@ -22,6 +22,12 @@
 # default to `Streaming` with the same loop, and use non-temporal stores when
 # all their arrays are unit-stride and hold at least `DEFAULT_STREAMING_BYTES`
 # together; the stores change no result.
+#
+# The compute element type `C` of a body is the type that the algorithm gives
+# (`compute_type`), the element type for every default call; the loads
+# convert the lanes to it and the stores back (`rget`, `rput!`, `lanes`),
+# and the scalar step of `scal!` converts each element (`widen_to`). `fill!`
+# stores its converted scalar and takes no compute type.
 
 default_algorithm(::typeof(copy!), y::AbstractVector{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} =
@@ -52,21 +58,23 @@ copy_kernel!(alg::Vectorized, lay::Layout, y::AbstractVector, x::AbstractVector,
     check_vectorized(:copy!, y, x)
     check_vectorized_length(:copy!, n)
     shape = element_loop(lay, alg)
+    C = compute_type(alg, y, x)
     GC.@preserve y x aligned_loop(head, copy_loop!, shape, lay, address(lay, y), n,
-                                  typemax(Int), address(lay, y), address(lay, x))
+                                  typemax(Int), C, address(lay, y), address(lay, x))
     return nothing
 end
 
-@inline function copy_loop!(alg::Vectorized, lay::Layout, y, x, n::Int, h::Int=0)
-    foreach_vector(@inline((v, i) -> copy_step!(lay, v, y, x, i)), alg, n, h)
+@inline function copy_loop!(alg::Vectorized, lay::Layout, ::Type{C}, y, x, n::Int,
+                            h::Int=0) where {C}
+    foreach_vector(@inline((v, i) -> copy_step!(lay, v, C, y, x, i)), alg, n, h)
     return nothing
 end
 
-@inline function copy_step!(lay::Layout, ::Val{w}, y, x, i::Int) where {w}
+@inline function copy_step!(lay::Layout, ::Val{w}, ::Type{C}, y, x, i::Int) where {w,C}
     if w == 1
         @inbounds y[i] = x[i]
     else
-        rput!(lay, y, i, rget(lay, Val(w), x, i))
+        rput!(lay, y, i, rget(lay, Val(w), C, x, i))
     end
     return nothing
 end
@@ -84,15 +92,16 @@ function copy_kernel!(alg::Streaming, lay::UnitStride, y::AbstractVector,
     h < n || return @inline copy_kernel!(loop_algorithm(alg), lay, y, x, n)
     check_vectorized(:copy!, y, x)
     check_vectorized_length(:copy!, n)
-    GC.@preserve y x copy_streamed!(loop_algorithm(alg), lay, address(lay, y),
+    C = compute_type(alg, y, x)
+    GC.@preserve y x copy_streamed!(loop_algorithm(alg), lay, C, address(lay, y),
                                     address(lay, x), h, n)
     return nothing
 end
 
-@inline function copy_streamed!(alg::Vectorized{W}, lay::UnitStride, y, x, h::Int,
-                                n::Int) where {W}
-    foreach_streamed(@inline((v, i) -> copy_step!(lay, v, y, x, i)),
-                     @inline(i -> rput_streamed!(y, i, rget(lay, Val(W), x, i))), alg, h,
+@inline function copy_streamed!(alg::Vectorized{W}, lay::UnitStride, ::Type{C}, y, x, h::Int,
+                                n::Int) where {W,C}
+    foreach_streamed(@inline((v, i) -> copy_step!(lay, v, C, y, x, i)),
+                     @inline(i -> rput_streamed!(y, i, rget(lay, Val(W), C, x, i))), alg, h,
                      n)
     return nothing
 end
@@ -111,22 +120,24 @@ swap_kernel!(alg::Vectorized, lay::Layout, x::AbstractVector, y::AbstractVector,
     check_vectorized(:swap!, x, y)
     check_vectorized_length(:swap!, n)
     shape = element_loop(lay, alg)
+    C = compute_type(alg, x, y)
     GC.@preserve x y aligned_loop(head, swap_loop!, shape, lay, address(lay, x), n,
-                                  typemax(Int), address(lay, x), address(lay, y))
+                                  typemax(Int), C, address(lay, x), address(lay, y))
     return nothing
 end
 
-@inline function swap_loop!(alg::Vectorized, lay::Layout, x, y, n::Int, h::Int=0)
-    foreach_vector(@inline((v, i) -> swap_step!(lay, v, x, y, i)), alg, n, h)
+@inline function swap_loop!(alg::Vectorized, lay::Layout, ::Type{C}, x, y, n::Int,
+                            h::Int=0) where {C}
+    foreach_vector(@inline((v, i) -> swap_step!(lay, v, C, x, y, i)), alg, n, h)
     return nothing
 end
 
-@inline function swap_step!(lay::Layout, ::Val{w}, x, y, i::Int) where {w}
+@inline function swap_step!(lay::Layout, ::Val{w}, ::Type{C}, x, y, i::Int) where {w,C}
     if w == 1
         swap_element!(x, y, i)
     else
-        a = rget(lay, Val(w), x, i)
-        b = rget(lay, Val(w), y, i)
+        a = rget(lay, Val(w), C, x, i)
+        b = rget(lay, Val(w), C, y, i)
         rput!(lay, x, i, b)
         rput!(lay, y, i, a)
     end
@@ -214,29 +225,31 @@ scal_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, n::Int
                                    x::AbstractVector, n::Int, head::Val)
     check_vectorized(:scal!, x)
     check_vectorized_length(:scal!, n)
+    C = compute_type(alg, x)
     GC.@preserve x begin
         a = address(lay, x)
-        aligned_loop(head, scale_loop!, element_loop(lay, alg), lay, a, n, typemax(Int), α,
-                     a, a)
+        aligned_loop(head, scale_loop!, element_loop(lay, alg), lay, a, n, typemax(Int), C,
+                     α, a, a)
     end
     return nothing
 end
 
 # y = α x, element by element; `scal!` passes x as y. Each step loads its
 # elements of x before it stores to y, so the same array may be both.
-@inline function scale_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int,
-                             h::Int=0)
-    foreach_vector(@inline((v, i) -> scale_step!(lay, v, α, x, y, i)), alg, n, h)
+@inline function scale_loop!(alg::Vectorized, lay::Layout, ::Type{C}, α::Number, x, y,
+                             n::Int, h::Int=0) where {C}
+    foreach_vector(@inline((v, i) -> scale_step!(lay, v, C, α, x, y, i)), alg, n, h)
     return nothing
 end
 
 # A real α multiplies every real component; a complex α combines adjacent
 # components in the order of `scale` (`raw_scale`).
-@inline function scale_step!(lay::Layout, ::Val{w}, α::Number, x, y, i::Int) where {w}
+@inline function scale_step!(lay::Layout, ::Val{w}, ::Type{C}, α::Number, x, y,
+                             i::Int) where {w,C}
     if w == 1
-        @inbounds y[i] = scale(α, x[i])
+        @inbounds y[i] = scale(α, widen_to(real(C), x[i]))
     else
-        v = rget(lay, Val(w), x, i)
+        v = rget(lay, Val(w), C, x, i)
         rput!(lay, y, i, raw_scale(α, v))
     end
     return nothing

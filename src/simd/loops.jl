@@ -186,10 +186,11 @@ end
     rput_streamed!(x::Contiguous, i, v::Vec)
 
 Store `v` as [`rput!`](@ref) does, with a non-temporal store. The address of
-`x[i]` must be a multiple of the size of `v`.
+`x[i]` must be a multiple of the size of the stored vector.
 """
-@inline function rput_streamed!(x::Contiguous, i::Integer, v::Vec)
-    vstorent(v, Ptr{eltype(v)}(pointer(x, i)))
+@inline function rput_streamed!(x::Contiguous, i::Integer, v::Vec{N}) where {N}
+    R = real(eltype(x))
+    vstorent(lanes(Vec{N,R}, v), Ptr{R}(pointer(x, i)))
     return nothing
 end
 

@@ -11,6 +11,11 @@
 # bit for bit, as the reference kernel's for every `W`, `U` and layout, except
 # for the sign and payload of NaN results (`Vectorized`), and the depth and
 # underflow weight are those of the reference kernel.
+#
+# The compute element type `C` of the body is the type that the algorithm
+# gives (`compute_type`), the element type for every default call; the loads
+# convert the lanes to it and the stores back (`rget`, `rput!`, `lanes`), and
+# the scalar step converts each element (`widen_to`).
 
 # The default has two vector steps per iteration, with 64 bytes per real
 # component stream: 64-byte real vectors or 128-byte interleaved complex vectors.
@@ -43,42 +48,44 @@ axpy_kernel!(alg::Vectorized, lay::Layout, α::Number, x::AbstractVector, y::Abs
     # The loop stores to y: pass the addresses, so that they stay in
     # registers.
     shape = element_loop(lay, alg)
+    C = compute_type(alg, x, y)
     GC.@preserve x y aligned_loop(head, axpy_loop!, shape, lay, address(lay, y), n,
-                                  typemax(Int), α, address(lay, x), address(lay, y))
+                                  typemax(Int), C, α, address(lay, x), address(lay, y))
     return nothing
 end
 
 # Inlined into `axpy_kernel!`, where the `Contiguous` addresses are made, so
 # that they are values in registers rather than arguments in memory, which
 # the compiler would reload after each store.
-@inline function axpy_loop!(alg::Vectorized, lay::Layout, α::Number, x, y, n::Int,
-                            h::Int=0)
-    foreach_vector(@inline((v, i) -> axpy_step!(lay, v, α, x, y, i)), alg, n, h)
+@inline function axpy_loop!(alg::Vectorized, lay::Layout, ::Type{C}, α::Number, x, y, n::Int,
+                            h::Int=0) where {C}
+    foreach_vector(@inline((v, i) -> axpy_step!(lay, v, C, α, x, y, i)), alg, n, h)
     return nothing
 end
 
 # One vector of w elements at index i, or one element for w = 1.
-@inline function axpy_step!(lay::Layout, ::Val{w}, α::Number, x::VecLike{T}, y::VecLike{T},
-                            i::Int) where {w,T<:Real}
-    V = Vec{w,T}
+@inline function axpy_step!(lay::Layout, ::Val{w}, ::Type{C}, α::Number, x::VecLike{T},
+                            y::VecLike{T}, i::Int) where {w,C,T<:Real}
+    V = Vec{w,C}
     vput!(lay, y, i, fma(V(α), vget(lay, V, x, i), vget(lay, V, y, i)))
     return nothing
 end
-@inline function axpy_step!(lay::Layout, ::Val{w}, α::Number, x::VecLike{T}, y::VecLike{T},
-                            i::Int) where {w,T<:Complex}
-    xv = rget(lay, Val(w), x, i)
-    yv = rget(lay, Val(w), y, i)
+@inline function axpy_step!(lay::Layout, ::Val{w}, ::Type{C}, α::Number, x::VecLike{T},
+                            y::VecLike{T}, i::Int) where {w,C,T<:Complex}
+    xv = rget(lay, Val(w), C, x, i)
+    yv = rget(lay, Val(w), C, y, i)
     rput!(lay, y, i, raw_axpy(α, xv, yv))
     return nothing
 end
-@inline function axpy_step!(::Layout, ::Val{1}, α::Number, x::VecLike{T}, y::VecLike{T},
-                            i::Int) where {T<:Real}
-    @inbounds y[i] = fma_axpy(α, x[i], y[i])
+@inline function axpy_step!(::Layout, ::Val{1}, ::Type{C}, α::Number, x::VecLike{T},
+                            y::VecLike{T}, i::Int) where {C,T<:Real}
+    @inbounds y[i] = fma_axpy(α, widen_to(C, x[i]), widen_to(C, y[i]))
     return nothing
 end
-@inline function axpy_step!(::Layout, ::Val{1}, α::Number, x::VecLike{T}, y::VecLike{T},
-                            i::Int) where {T<:Complex}
-    @inbounds y[i] = fma_axpy(α, x[i], y[i])
+@inline function axpy_step!(::Layout, ::Val{1}, ::Type{C}, α::Number, x::VecLike{T},
+                            y::VecLike{T}, i::Int) where {C,T<:Complex}
+    F = real(C)
+    @inbounds y[i] = fma_axpy(α, widen_to(F, x[i]), widen_to(F, y[i]))
     return nothing
 end
 
