@@ -810,7 +810,13 @@ commit (invariant 5), and C4 runs the A7 count.
   `check_result_type` rejects a narrower integer output, whose conversion
   could fail only after the sum is known. Checked and saturating arithmetic
   would be new algorithms with their own references; saturating sums also make
-  the accumulation order a stated parameter. Needs D1.
+  the accumulation order a stated parameter. Needs D1. Done: section 3.2 of
+  the implementation plan states the integer and rational policy;
+  `test/integer_tests.jl` checks the products and updates of seven integer
+  types against the exact result wrapped to the type, the reference
+  defaults, `iamax`, `nrm2` and `rotg` on integers, the rejections of the
+  solves, of the widening algorithm, of narrower integer outputs and of the
+  vectorized algorithms, and the partial writes of a rational overflow.
 - **D9. Dual numbers through a package extension.** ForwardDiff in
   `[weakdeps]` and `[extensions]` and in the test targets, with compat entries
   that Aqua checks. The extension defines `exact_zero` and `exact_one` from

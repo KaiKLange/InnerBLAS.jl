@@ -746,6 +746,21 @@ entry point then reads the storage of the arrays by `storage_layout`, which
 classifies strided storage independently of its arithmetic. No default
 algorithm widens.
 
+Integer element types compute in the promoted machine integer type with its
+wrapping arithmetic: the products and updates run the reference kernels, and
+so do `asum` and `iamax`, whose keys are the absolute values of the promoted
+type, where `abs(typemin)` wraps to a negative key; `nrm2` returns the
+floating-point norm. The solves need floating-point components, the
+widening algorithm takes a floating-point `F`, and a narrower integer output
+is rejected at the entry, because its conversion could fail only after the
+sum is known. `Rational` types run the reference with their checked
+arithmetic: the errors of the entry checks precede every write, and an
+`OverflowError` raised by the arithmetic can leave a partial output. Checked
+and saturating integer arithmetic would be algorithms of their own, with
+their own references, since a saturating sum depends on its association.
+An integer SIMD path is an option for the products only, with a
+measurement; none exists.
+
 Layout selection checks strides once and dispatches on a tag. `UnitStride`
 requires matching BLAS element types, unit first stride, and component
 alignment. Other strided arrays use `NonUnitStride`; other arrays use
