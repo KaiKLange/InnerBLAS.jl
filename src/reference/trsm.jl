@@ -29,9 +29,10 @@
 # against `K γ(D) (|op(A)| |X| + |α B|) + (1 + γ(D))/2 μ η`, with complex data
 # whose divisions do not underflow.
 
-function trsm_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag, α::Number,
-                      A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int, ws=nothing)
-    T = compute_type(A, B)
+function trsm_kernel!(alg::ReferenceAlgorithm, ::Layout, flags::TrsmFlags, fa::OpFlag,
+                      α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int,
+                      ws=nothing)
+    T = compute_type(alg, A, B)
     R = real(T)
     forward, unit = flags.forward, flags.unit
     if is_left(flags)

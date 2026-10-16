@@ -54,8 +54,8 @@
 # `sqrt(a_sml) / s_sml`, either the result or the smaller root of the combined
 # case, whose error reaches the result with a factor at most one. So `μ = 1`.
 
-function nrm2_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
-    R = nrm2_result_type(x)
+function nrm2_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int)
+    R = nrm2_result_type(alg, x)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
     h = nrm2_move_threshold(R)
     ssml_inv = inv(ssml)

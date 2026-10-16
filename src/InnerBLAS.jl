@@ -116,6 +116,7 @@ include("level3/trsm/tile.jl")
 include("level3/trsm/unpacked.jl")
 include("level3/trsm/packed.jl")
 include("level2/trsv_vectorized.jl")
+include("widened.jl")
 include("tuned.jl")
 
 include("defaults.jl")

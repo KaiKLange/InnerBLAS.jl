@@ -100,7 +100,7 @@ function gemm_entry(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
     check_arrays(:gemm!, A, B, C)
     m, n, k = check_gemm_dims(fa, fb, A, B, C)
     alg === nothing || check_gemm_algorithm(alg, A, B, C)
-    T = compute_type(A, B, C)
+    T = alg === nothing ? compute_type(A, B, C) : compute_type(alg, A, B, C)
     check_result_type(:gemm!, T, C, :C)
     αT = convert_scalar(:gemm!, :α, T, α)
     βT = convert_scalar(:gemm!, :β, T, β)
@@ -202,7 +202,7 @@ end
 # The algorithms of `gemm!`: `Reference`; `Unpacked`, `Packed` and `BySize` for one
 # BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
-check_gemm_algorithm(::Reference, arrays::AbstractArray...) = nothing
+check_gemm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_gemm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
@@ -218,7 +218,7 @@ check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     end
     return nothing
 end
-scale_algorithm(alg::Reference) = alg
+scale_algorithm(alg::ReferenceAlgorithm) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
 
@@ -233,7 +233,7 @@ Methods are defined per algorithm; an algorithm without a workspace has a
 method without `ws`.
 """
 function gemm_kernel! end
-gemm_kernel!(alg::Union{Reference,Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag, α,
+gemm_kernel!(alg::Union{ReferenceAlgorithm,Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag, α,
              A::AbstractMatrix, B::AbstractMatrix, β, C::AbstractMatrix, m::Int,
              n::Int, k::Int, ws::Union{Workspace,Nothing}) =
     gemm_kernel!(alg, lay, fa, fb, α, A, B, β, C, m, n, k)

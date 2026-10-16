@@ -19,9 +19,9 @@
 # for a complex type; for `trmv!`, the inner product of `n` terms, `n` for a
 # real and `2n` for a complex type.
 
-function trsv_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag,
+function trsv_kernel!(alg::ReferenceAlgorithm, ::Layout, flags::TrsmFlags, fa::OpFlag,
                       A::AbstractMatrix, x::AbstractVector, n::Int)
-    T = compute_type(A, x)
+    T = compute_type(alg, A, x)
     R = real(T)
     forward = flags.forward
     @inbounds for s in 1:n
@@ -37,9 +37,9 @@ function trsv_kernel!(::Reference, ::Layout, flags::TrsmFlags, fa::OpFlag,
     return x
 end
 
-function trmv_kernel!(::Reference, ::Layout, lower::Bool, unit::Bool, fa::OpFlag,
+function trmv_kernel!(alg::ReferenceAlgorithm, ::Layout, lower::Bool, unit::Bool, fa::OpFlag,
                       A::AbstractMatrix, x::AbstractVector, n::Int)
-    S = accumulator_type(eltype(A), eltype(x), eltype(x))
+    S = widened(alg, accumulator_type(eltype(A), eltype(x), eltype(x)))
     R = real(S)
     @inbounds for s in 1:n
         i = lower ? n - s + 1 : s

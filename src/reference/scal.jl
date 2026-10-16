@@ -11,7 +11,7 @@
 #
 # Empty operations have zero rounding depth and underflow weight.
 
-function scal_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, n::Int)
+function scal_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector, n::Int)
     @inbounds for i in 1:n
         x[i] = scale(α, x[i])
     end

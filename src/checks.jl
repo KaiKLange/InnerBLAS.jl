@@ -53,12 +53,12 @@ end
     check_algorithm(kernel::Symbol, alg, arrays...)
 
 Raise an `ArgumentError` unless a kernel with optimized implementations can
-run `alg` on `arrays`: `Reference` always, `Vectorized` for arrays of one
-element type among the BLAS types (`check_vectorized`), and no other
-algorithm. An entry point calls it before its quick paths, so that an
+run `alg` on `arrays`: `Reference` and `Widened{F}(Reference())` always,
+`Vectorized` for arrays of one element type among the BLAS types
+(`check_vectorized`), and no other algorithm. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
-check_algorithm(kernel::Symbol, ::Reference, arrays::AbstractArray...) = nothing
+check_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
@@ -115,12 +115,26 @@ end
 
 """
     compute_type(arrays...) -> Type
+    compute_type(alg, arrays...) -> Type
 
-The element type `T` in which a kernel computes: the promotion of the element
-types of its array arguments. Scalars are converted to it by
-[`convert_scalar`](@ref).
+The type in which a kernel computes: the promotion of the element types of
+its arrays, and with an algorithm, that type widened by the algorithm
+(`widened`): `promote_type(F, T)` for `Widened{F}`, and `T` itself for every
+other algorithm. The entry points resolve it once and convert the scalars to
+it.
 """
 compute_type(arrays::AbstractArray...) = promote_type(map(eltype, arrays)...)
+compute_type(alg::Algorithm, arrays::AbstractArray...) = widened(alg, compute_type(arrays...))
+
+"""
+    widened(alg, T) -> Type
+
+The type `T` widened by the algorithm `alg`: `promote_type(F, T)` for
+`Widened{F}`, which keeps a complex `T` complex, and `T` for every other
+algorithm.
+"""
+widened(::Algorithm, ::Type{T}) where {T} = T
+widened(::Widened{F}, ::Type{T}) where {F,T} = promote_type(F, T)
 
 """
     convert_scalar(kernel::Symbol, name::Symbol, T::Type, a::Number)

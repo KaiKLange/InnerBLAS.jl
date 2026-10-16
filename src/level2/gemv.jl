@@ -82,7 +82,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
     check_arrays(:gemv!, A, x, y)
     m, n = check_gemv_dims(flag, A, x, y)
     check_algorithm(:gemv!, loop_algorithm(alg), A, x, y)
-    T = compute_type(A, x, y)
+    T = compute_type(alg, A, x, y)
     check_result_type(:gemv!, T, y)
     αT = convert_scalar(:gemv!, :α, T, α)
     βT = convert_scalar(:gemv!, :β, T, β)

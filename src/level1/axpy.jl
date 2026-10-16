@@ -22,7 +22,7 @@ function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
     check_arrays(:axpy!, x, y)
     n = check_lengths(:axpy!, x, y)
     check_algorithm(:axpy!, alg, x, y)
-    T = compute_type(x, y)
+    T = compute_type(alg, x, y)
     check_result_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)
     (n == 0 || exact_zero(αT)) && return y

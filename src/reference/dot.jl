@@ -15,9 +15,9 @@
 # complex type. Every `fma` can underflow once, with no scalar applied later:
 # `μ = n` for a real type, and `√2 · 2n` for a complex type.
 
-function dot_kernel(::Reference, ::Layout, flag::Union{Trans,ConjTrans},
+function dot_kernel(alg::ReferenceAlgorithm, ::Layout, flag::Union{Trans,ConjTrans},
                     x::AbstractVector, y::AbstractVector, n::Int)
-    s = zero(dot_result_type(x, y))
+    s = zero(dot_result_type(alg, x, y))
     R = real(typeof(s))
     @inbounds for i in 1:n
         s = fma_dot(s, op_conj(flag, widen_to(R, x[i])), widen_to(R, y[i]))

@@ -33,13 +33,14 @@ function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
         check_algorithm(:nrm2, alg, x)
     end
     norm_supported(eltype(x)) || throw_norm_type(:nrm2, eltype(x))
-    R = nrm2_result_type(x)
+    R = nrm2_result_type(alg, x)
     n = vector_length(x)
     n == 0 && return zero(R)
     return nrm2_kernel(alg, layout(x), x, n)
 end
 
 nrm2_result_type(x::AbstractVector) = typeof(sqrt(abs2(zero(eltype(x)))))
+nrm2_result_type(alg::Algorithm, x::AbstractVector) = widened(alg, nrm2_result_type(x))
 
 """
     nrm2_kernel(alg, layout, x, n)

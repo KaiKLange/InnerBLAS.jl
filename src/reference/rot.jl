@@ -28,7 +28,7 @@
 # divided by `r` as in `drotg`, whose `r` can be subnormal: `drotg(η, η)`
 # gives `c = s = 1`.
 
-function rot_kernel!(::Reference, ::Layout, c::Real, s::Number, x::AbstractVector,
+function rot_kernel!(::ReferenceAlgorithm, ::Layout, c::Real, s::Number, x::AbstractVector,
                      y::AbstractVector, n::Int)
     t = -conj(s)
     @inbounds for i in 1:n

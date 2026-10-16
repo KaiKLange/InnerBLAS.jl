@@ -15,10 +15,10 @@
 # `k` columns, for every element: `D = k + 1` for a real and `2k + 2` for a
 # complex type when `k >= 1`, and `μ = |α| k + 2` for a real type.
 
-function gemm_kernel!(::Reference, ::Layout, fa::OpFlag, fb::OpFlag, α::Number,
+function gemm_kernel!(alg::ReferenceAlgorithm, ::Layout, fa::OpFlag, fb::OpFlag, α::Number,
                       A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                       m::Int, n::Int, k::Int)
-    S = accumulator_type(eltype(A), eltype(B), eltype(C))
+    S = widened(alg, accumulator_type(eltype(A), eltype(B), eltype(C)))
     R = real(S)
     negzero = beta_zero_term(α, S, typeof(scale(β, zero(eltype(C)))))
     @inbounds for j in 1:n, i in 1:m

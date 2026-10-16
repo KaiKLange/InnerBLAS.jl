@@ -90,7 +90,10 @@ do not commit when a check fails.
   arguments. Scalars are converted at entry: a real scalar to `real(T)`, so it
   stays real, and a complex scalar to `T`. The kernel computes with the
   converted value. A complex scalar with a nonzero imaginary part for a real
-  `T`, or a complex `T` with a real output, raises an `ArgumentError`.
+  `T`, or a complex `T` with a real output, raises an `ArgumentError`. The
+  one exception is the explicit algorithm `Widened{F}(Reference())`, which
+  computes in `promote_type(F, T)` and rounds each result once into the
+  output; no default algorithm widens.
 - Arguments that alias each other are unsupported unless a kernel's docstring
   states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are

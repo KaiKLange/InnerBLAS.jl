@@ -28,9 +28,10 @@
 # component has 2k accumulation roundings, multiplied by `|αr|` or `|αi|`, and
 # at most four store roundings: `μ = √2 (2k (|αr| + |αi|) + 4)`.
 
-function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::AbstractMatrix,
-                      x::AbstractVector, β::Number, y::AbstractVector, m::Int, n::Int)
-    S = accumulator_type(eltype(A), eltype(x), eltype(y))
+function gemv_kernel!(alg::ReferenceAlgorithm, ::Layout, flag::OpFlag, α::Number,
+                      A::AbstractMatrix, x::AbstractVector, β::Number, y::AbstractVector,
+                      m::Int, n::Int)
+    S = widened(alg, accumulator_type(eltype(A), eltype(x), eltype(y)))
     R = real(S)
     negzero = beta_zero_term(α, S, typeof(scale(β, zero(eltype(y)))))
     @inbounds for i in 1:m

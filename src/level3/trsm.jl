@@ -151,7 +151,7 @@ function trsm_entry(left::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix
     k = left ? m : n
     size(A) == (k, k) || throw_trsm_dims(left, size(A), size(B))
     alg === nothing || check_trsm_algorithm(alg, A, B)
-    T = compute_type(A, B)
+    T = alg === nothing ? compute_type(A, B) : compute_type(alg, A, B)
     solve_supported(T) || throw_solve_type(:trsm!, T)
     check_result_type(:trsm!, T, B, :B)
     αT = convert_scalar(:trsm!, :α, T, α)
@@ -186,7 +186,7 @@ end
 
 
 # The algorithms of `trsm!`.
-check_trsm_algorithm(::Reference, arrays::AbstractArray...) = nothing
+check_trsm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_trsm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:trsm!, arrays...)
 check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =

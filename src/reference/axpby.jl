@@ -17,7 +17,7 @@
 #
 # Empty operations have zero rounding depth and underflow weight.
 
-function axpby_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, β::Number,
+function axpby_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector, β::Number,
                        y::AbstractVector, n::Int)
     @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], scale(β, y[i]))
@@ -25,7 +25,7 @@ function axpby_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector, β:
     return nothing
 end
 
-function scale_copy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
+function scale_copy_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector,
                             y::AbstractVector, n::Int)
     @inbounds for i in 1:n
         y[i] = scale(α, x[i])

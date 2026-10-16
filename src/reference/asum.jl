@@ -17,8 +17,8 @@
 @inline asum_add(s, a::Real) = s + abs(a)
 @inline asum_add(s, a::Complex) = (s + abs(real(a))) + abs(imag(a))
 
-function asum_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
-    s = zero(asum_result_type(x))
+function asum_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int)
+    s = zero(asum_result_type(alg, x))
     @inbounds for i in 1:n
         s = asum_add(s, x[i])
     end
@@ -37,12 +37,15 @@ function underflow_weight(::typeof(asum), ::Algorithm, ::Type{T},
     return 0
 end
 
-function iamax_kernel(::Reference, ::Layout, x::AbstractVector, n::Int)
-    best = iamax_key(@inbounds x[1])
+function iamax_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int)
+    # The keys in the real type of the compute type: those of the element
+    # type, or of the widened type under `Widened`.
+    R = real(compute_type(alg, x))
+    best = iamax_key(widen_to(R, @inbounds x[1]))
     isnan(best) && return 1
     k = 1
     @inbounds for i in 2:n
-        key = iamax_key(x[i])
+        key = iamax_key(widen_to(R, x[i]))
         isnan(key) && return i
         if key > best
             best = key

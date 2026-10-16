@@ -116,7 +116,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     n = vector_length(x)
     size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
     check_algorithm(kernel, alg, A, x)
-    T = compute_type(A, x)
+    T = compute_type(alg, A, x)
     f === trsv! && !solve_supported(T) && throw_solve_type(kernel, T)
     check_result_type(kernel, T, x, :x)
     n == 0 && return x

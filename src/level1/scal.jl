@@ -20,7 +20,9 @@ when `x` is real. `alg` defaults to
 function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(scal!, x))
     check_arrays(:scal!, x)
     check_algorithm(:scal!, alg, x)
-    αT = convert_scalar(:scal!, :α, compute_type(x), α)
+    T = compute_type(alg, x)
+    check_result_type(:scal!, T, x, :x)
+    αT = convert_scalar(:scal!, :α, T, α)
     n = vector_length(x)
     (n == 0 || exact_one(αT)) && return x
     if exact_zero(αT)

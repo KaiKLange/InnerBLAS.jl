@@ -38,7 +38,7 @@ function rot_checked!(x::AbstractVector, y::AbstractVector, c::Number, s::Number
     check_arrays(:rot!, x, y)
     n = check_lengths(:rot!, x, y)
     check_algorithm(:rot!, alg, x, y)
-    T = compute_type(x, y)
+    T = compute_type(alg, x, y)
     check_result_type(:rot!, T, x, :x)
     check_result_type(:rot!, T, y)
     cT = convert_cosine(:rot!, T, c)

@@ -27,6 +27,38 @@ results.
 struct Reference <: Algorithm end
 
 """
+    Widened{F}(inner) <: Algorithm
+
+The arithmetic of `inner` in a compute type of at least the precision of the
+floating-point type `F`: a kernel computes in `promote_type(F, T)` instead of
+`T`, the promotion of the element types of its arrays, so that Float16 arrays
+are computed in Float32 with `Widened{Float32}(Reference())` and ComplexF16
+arrays in ComplexF32, while Float64 arrays stay in Float64. The complex or
+other structure of `T` is kept. The entry point resolves the compute type
+once (`compute_type(alg, arrays...)`), converts the scalars to it, and the
+kernel stores each result into the output with one rounding to the element
+type of the output, which `check_result_type` allows between floating-point
+types. A reduction returns the compute type. `rounding_depth` and
+`underflow_weight` are those of `inner` in the compute type, and
+`storage_roundings` counts the rounding of the store. `inner` is
+[`Reference`](@ref); other algorithms raise an `ArgumentError` at the entry
+point. `default_algorithm` never returns a `Widened` algorithm, so a default
+call computes in `T` on every machine (CLAUDE.md, 'Design requirements').
+"""
+struct Widened{F<:AbstractFloat,A<:Algorithm} <: Algorithm
+    inner::A
+    function Widened{F}(inner::A) where {F<:AbstractFloat,A<:Algorithm}
+        isconcretetype(F) || throw(ArgumentError("Widened needs a concrete type, got $F"))
+        return new{F,A}(inner)
+    end
+end
+
+# The algorithms whose kernels are the reference loops: `Reference` itself
+# and its widened form. The reference kernels dispatch on this union and take
+# their compute type from the algorithm (`compute_type`, `widened`).
+const ReferenceAlgorithm = Union{Reference,Widened{<:AbstractFloat,Reference}}
+
+"""
     Vectorized{W,U}() <: Algorithm
 
 The SIMD kernels use vectors of `W` lanes, a power of two. In level 1, `U`

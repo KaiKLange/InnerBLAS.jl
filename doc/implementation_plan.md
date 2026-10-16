@@ -732,7 +732,12 @@ Arithmetic uses the promotion `T` of array element types. Real scalars convert
 to `real(T)` and complex scalars to `T`. A complex scalar with nonzero imaginary
 part for real data is rejected. A complex result cannot be stored in a real
 output. Mixed array types use the generic path and convert at the output store.
-Copy and fill convert directly to the destination type.
+Copy and fill convert directly to the destination type. The explicit algorithm
+`Widened{F}(Reference())` is the one exception: it computes in
+`promote_type(F, T)`, which keeps a complex `T` complex, converts the scalars
+to that type, returns it from a reduction, and rounds each stored result once
+into the output; `storage_roundings` counts that rounding beside
+`rounding_depth`. No default algorithm widens.
 
 Layout selection checks strides once and dispatches on a tag. `UnitStride`
 requires matching BLAS element types, unit first stride, and component

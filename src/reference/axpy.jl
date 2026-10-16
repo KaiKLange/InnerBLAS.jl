@@ -12,7 +12,7 @@
 #
 # Empty operations have zero rounding depth and underflow weight.
 
-function axpy_kernel!(::Reference, ::Layout, α::Number, x::AbstractVector,
+function axpy_kernel!(::ReferenceAlgorithm, ::Layout, α::Number, x::AbstractVector,
                       y::AbstractVector, n::Int)
     @inbounds for i in 1:n
         y[i] = fma_axpy(α, x[i], y[i])

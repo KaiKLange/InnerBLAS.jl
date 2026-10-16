@@ -124,7 +124,7 @@ function rank_k_entry(kernel::Symbol, herm::Val, fa::OpFlag, α::Number, A::Abst
     n, k = op_size(fa, A)
     size(C) == (n, n) || throw_rank_k_dims(kernel, (n, k), size(C))
     alg === nothing || check_rank_k_algorithm(kernel, alg, A, C)
-    T = compute_type(A, C)
+    T = alg === nothing ? compute_type(A, C) : compute_type(alg, A, C)
     check_result_type(kernel, T, C, :C)
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
@@ -157,7 +157,7 @@ end
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), C has size " *
                             "$(sc[1]) × $(sc[2]); C must be square with the rows of op(A)"))
 
-check_rank_k_algorithm(kernel::Symbol, ::Reference, arrays::AbstractArray...) = nothing
+check_rank_k_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                        arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =

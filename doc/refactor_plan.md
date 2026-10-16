@@ -690,7 +690,15 @@ commit (invariant 5), and C4 runs the A7 count.
   and the storage roundings explicitly. `rounding_depth` stays the depth in
   the compute type, and a count of storage roundings accompanies it.
   CLAUDE.md and section 3.2 of the implementation plan state this exception
-  to the promotion rule.
+  to the promotion rule. Done: `Widened{F}(inner)` in `src/algorithms.jl`,
+  `compute_type(alg, arrays...)` and `widened(alg, T)` in `src/checks.jl`,
+  the reference kernels dispatching on `ReferenceAlgorithm` and taking their
+  accumulator types from the algorithm, `src/widened.jl` with the workspace
+  sizes, depths, weights and `storage_roundings`; `test/widened_tests.jl`
+  checks the oracle on every kernel, the bound with the storage rounding,
+  the rejections and the allocation-free call. The normalized listings of
+  the four BLAS types and the output hashes of the grid are identical to
+  the parent commit.
 - **D5. Accumulator lifetime under the policy**, for each family before any
   optimized path: the GEMV column form accumulates in a compute-type
   workspace, never in a narrower `y`; TRSV and TRSM round each reused unknown

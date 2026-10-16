@@ -15,9 +15,9 @@
 # a real type and `√2 (2 (|αr| + |αi|) + 2)` for a complex type, as for the
 # store of `gemv!` with one product per element.
 
-function ger_kernel!(::Reference, ::Layout, conj_y::Val, α::Number, x::AbstractVector,
-                     y::AbstractVector, A::AbstractMatrix, m::Int, n::Int)
-    R = real(compute_type(x, y, A))
+function ger_kernel!(alg::ReferenceAlgorithm, ::Layout, conj_y::Val, α::Number,
+                     x::AbstractVector, y::AbstractVector, A::AbstractMatrix, m::Int, n::Int)
+    R = real(compute_type(alg, x, y, A))
     @inbounds for j in 1:n
         t = widen_to(R, y[j])
         conj_y === Val(true) && (t = conj(t))

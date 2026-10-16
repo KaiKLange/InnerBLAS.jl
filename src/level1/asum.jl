@@ -18,12 +18,13 @@ function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     check_arrays(:asum, x)
     check_algorithm(:asum, alg, x)
     n = vector_length(x)
-    n == 0 && return zero(asum_result_type(x))
+    n == 0 && return zero(asum_result_type(alg, x))
     return asum_kernel(alg, layout(x), x, n)
 end
 
 asum_result_type(x::AbstractVector) =
     typeof(abs(zero(real(eltype(x)))) + abs(zero(real(eltype(x)))))
+asum_result_type(alg::Algorithm, x::AbstractVector) = widened(alg, asum_result_type(x))
 
 """
     InnerBLAS.iamax(x[, alg]) -> Int
