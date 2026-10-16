@@ -148,7 +148,7 @@ function product_workspace_size(kernel::Symbol, ::Type{T}, m::Integer, n::Intege
     a, b = packed_lengths(alg, m, n, k)
     # Each length is at most 2^126, so the sum below is checked one by one.
     (a <= typemax(Int) && b <= typemax(Int)) || throw_product_workspace_overflow(kernel)
-    total = (a + b) * sizeof(T) + 2 * 63
+    total = sum(packed_block_bytes(T, alg, m, n, k)) + 2 * 63
     total <= typemax(Int) || throw_product_workspace_overflow(kernel)
     return Int(total)
 end
@@ -160,14 +160,14 @@ end
     throw(ArgumentError("gemm_workspace_size: m, n and k must be nonnegative and the " *
                         "size must fit Int; got m = $m, n = $n, k = $k"))
 
-# The numbers of elements of the packed blocks of op(A) and op(B), as Int128.
+# The numbers of elements of the packed blocks of op(A) and op(B), as Int128:
+# min(mc, m) rows rounded up to MR and min(nc, n) columns rounded up to NR, by
+# min(kc, k) steps (`block_elements`).
 function packed_lengths(alg::Packed{W,R,NR}, m::Integer, n::Integer,
                         k::Integer) where {W,R,NR}
-    MR = R * W
-    rows = cld(Int128(min(alg.mc, m)), MR) * MR
-    cols = cld(Int128(min(alg.nc, n)), NR) * NR
     depth = Int128(min(alg.kc, k))
-    return (rows * depth, depth * cols)
+    return (block_elements(AColumns(), Int128(min(alg.mc, m)), R * W, depth),
+            block_elements(BRows(), Int128(min(alg.nc, n)), NR, depth))
 end
 
 """

@@ -85,13 +85,13 @@ end
     form = TileProduct{false,false,false}()
     jr = 1
     while jr <= nb
-        bp = RowPanel{T}(b + (jr - 1) * kb * sizeof(T), NR)
+        bp = micro_panel(BRows(), b, jr, NR, kb)
         j0 = jc + jr - 1
         nr = min(NR, nb - jr + 1)
         j1 = j0 + nr - 1
         ir = 1
         while ir <= mb
-            ap = packed_panel(a + (ir - 1) * kb * sizeof(T), MR)
+            ap = micro_panel(a_layout(T), a, ir, MR, kb)
             i0 = ic + ir - 1
             mr = min(MR, mb - ir + 1)
             i1 = i0 + mr - 1

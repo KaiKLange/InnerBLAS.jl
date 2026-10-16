@@ -104,10 +104,10 @@ end
     MR = R * W
     jr = 1
     while jr <= nb
-        bp = RowPanel{T}(b + (jr - 1) * kb * sizeof(T), NR)
+        bp = micro_panel(BRows(), b, jr, NR, kb)
         ir = 1
         while ir <= mb
-            ap = packed_panel(a + (ir - 1) * kb * sizeof(T), MR)
+            ap = micro_panel(a_layout(T), a, ir, MR, kb)
             gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
                            TileProduct{false,false,false}(), kb, α, ap, bp, β,
                            panel_at(c, ic + ir - 1, jc + jr - 1), min(MR, mb - ir + 1),

@@ -593,7 +593,10 @@ commit (invariant 5), and C4 runs the A7 count.
   `trsm_packs_some`). Build the tuning tile cases with `P == 0` from the
   descriptors. Evidence: the exact workspace tests and A5, guard pages,
   `gemm!: Packed vector packing equals packing by elements`, and the SYRK and
-  TRSM bit tests.
+  TRSM bit tests. Done: `AColumns`, `ASplit`, `BRows`, `micro_panel`,
+  `packed_block_bytes` and `workspace_buffers` in `src/level3/packing.jl`;
+  identical hashes, identical kernel listings, the packed driver entries
+  reordered with the same instructions.
 - **C6. Support predicates per family.** Add `solve_supported`,
   `norm_supported`, `rotg_supported` and `rounding_store` with the current
   bodies, one `throw_solve_type` for `trsv!` and `trsm!` (which give the same

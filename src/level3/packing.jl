@@ -6,22 +6,84 @@
 # columns of a partial micro-panel, and the register transposes that the
 # vector packers use.
 
-# The addresses of the packed blocks of op(A) and op(B) in the workspace, each
-# at a 64-byte boundary (`gemm_workspace_size`).
+"""
+    AColumns(), ASplit(), BRows()
+
+The micro-panel layouts of the packed operands: `op(A)` by columns of `MR`
+rows of elements, `op(A)` by columns of `MR` rows of separate real and
+imaginary parts, which a complex type takes (`a_layout`), and `op(B)` by rows
+of `NR` columns. A micro-panel of `kb` steps holds `MR kb` or `NR kb`
+elements (`panel_elements`) in as many bytes of the element type
+(`panel_bytes`), as `components(layout)` components of real elements, `MR`
+apart for the separate parts; the micro-panels of a packed block of `mb` rows
+or `nb` columns follow each other, the last one padded to a whole one
+(`block_elements`), so the micro-panel that starts at row `ir` or column `jr`
+begins `(ir - 1) kb` elements into the block (`micro_panel_pointer`), and
+`micro_panel` is that micro-panel as the panel of the tiles.
+"""
+struct AColumns end
+struct ASplit end
+struct BRows end
+const PanelLayout = Union{AColumns,ASplit,BRows}
+a_layout(::Type{T}) where {T<:Real} = AColumns()
+a_layout(::Type{T}) where {T<:Complex} = ASplit()
+components(::Union{AColumns,BRows}) = 1
+components(::ASplit) = 2
+@inline panel_elements(::PanelLayout, R::Integer, kb::Integer) = R * kb
+@inline panel_bytes(l::PanelLayout, ::Type{T}, R::Integer, kb::Integer) where {T} =
+    panel_elements(l, R, kb) * sizeof(T)
+@inline block_elements(l::PanelLayout, count::Integer, R::Integer, kb::Integer) =
+    panel_elements(l, cld(count, R) * R, kb)
+@inline micro_panel_pointer(::PanelLayout, p::Ptr{T}, first::Int, kb::Int) where {T} =
+    p + (first - 1) * kb * sizeof(T)
+@inline micro_panel(l::AColumns, p::Ptr{T}, ir::Int, MR::Int, kb::Int) where {T} =
+    ColumnPanel{T}(micro_panel_pointer(l, p, ir, kb), MR)
+@inline micro_panel(l::ASplit, p::Ptr{Complex{F}}, ir::Int, MR::Int, kb::Int) where {F} =
+    SplitPanel{F}(Ptr{F}(micro_panel_pointer(l, p, ir, kb)), MR)
+@inline micro_panel(l::BRows, p::Ptr{T}, jr::Int, NR::Int, kb::Int) where {T} =
+    RowPanel{T}(micro_panel_pointer(l, p, jr, kb), NR)
+
+"""
+    packed_block_bytes(T, alg::Packed, m, n, k) -> (Int128, Int128)
+
+The bytes of the packed blocks of `op(A)` and `op(B)` for a product of `m × k`
+by `k × n` in the element type `T`: the elements of `packed_lengths` times
+the element size, as `Int128`. The buffers of a kernel's workspace are this
+list, and for `trsm!` the copy of the diagonal blocks after it, each at a
+64-byte boundary (`workspace_buffers`), so each buffer adds 63 bytes of slack
+to the workspace size.
+"""
+function packed_block_bytes(::Type{T}, alg::Packed, m::Integer, n::Integer,
+                            k::Integer) where {T}
+    la, lb = packed_lengths(alg, m, n, k)
+    return (la * sizeof(T), lb * sizeof(T))
+end
+
+"""
+    workspace_buffers(ws, bytes...) -> NTuple{N + 1,Ptr{UInt8}}
+
+The addresses of `N + 1` buffers in the workspace `ws`, the first `N` of
+`bytes` bytes, each at the next 64-byte boundary after the previous one; the
+size of the last buffer sets no address. The caller has checked that `ws`
+holds them (`check_workspace`).
+"""
+@inline function workspace_buffers(ws::Workspace, bytes::Vararg{Int,N}) where {N}
+    return aligned_buffers(pointer(ws, firstindex(ws)), bytes)
+end
+@inline function aligned_buffers(p::Ptr{UInt8}, bytes::Tuple)
+    q = p + aligned_offset(UInt(p), 64)
+    isempty(bytes) && return (q,)
+    return (q, aligned_buffers(q + bytes[1], Base.tail(bytes))...)
+end
+
+# The addresses of the packed blocks of op(A) and op(B) in the workspace
+# (`gemm_workspace_size`).
 @inline function packed_buffers(::Type{T}, alg::Packed, ws::Workspace, m::Int, n::Int,
                                 k::Int) where {T}
     la, _ = packed_lengths(alg, m, n, k)
-    p = pointer(ws, firstindex(ws))
-    a = p + aligned_offset(UInt(p), 64)
-    q = a + Int(la) * sizeof(T)
-    b = q + aligned_offset(UInt(q), 64)
+    a, b = workspace_buffers(ws, Int(la) * sizeof(T))
     return (Ptr{T}(a), Ptr{T}(b))
 end
-
-# The micro-panel of op(A) at `p`: stored by columns, and for a complex type
-# by columns of separate parts.
-@inline packed_panel(p::Ptr{T}, MR::Int) where {T<:Real} = ColumnPanel{T}(p, MR)
-@inline packed_panel(p::Ptr{Complex{F}}, MR::Int) where {F} = SplitPanel{F}(Ptr{F}(p), MR)
 
 # Pack rows ic, ..., ic + mb - 1 and steps pc, ..., pc + kb - 1 of op(A) into
 # micro-panels of MR rows stored by columns. A partial last micro-panel has the

@@ -128,10 +128,8 @@ end
     if T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B ws begin
             k = is_left(flags) ? m : n
-            a, b = packed_buffers(T, alg, ws, m, n, k)
-            _, lb = packed_lengths(alg, m, n, k)
-            q = b + Int(lb) * sizeof(T)
-            d = q + aligned_offset(UInt(q), 64)
+            la, lb = packed_lengths(alg, m, n, k)
+            a, b, d = map(Ptr{T}, workspace_buffers(ws, Int(la) * sizeof(T), Int(lb) * sizeof(T)))
             if is_left(flags)
                 trsm_packed_left!(alg, flags, fa, α, A, B, a, b, d, m, n)
             else
@@ -151,13 +149,15 @@ end
 
 # The number of elements of the copy of the diagonal blocks: the triangle of
 # op(A) of a block of kc rows for side 'L', a block of mc rows and kc columns
-# of B for side 'R'.
+# of B for side 'R'; and its bytes, the third buffer of the workspace.
 function trsm_diagonal_length(alg::Packed, left::Bool, m::Integer, n::Integer)
     k = left ? m : n
     kb = Int128(min(alg.kc, k))
     rows = left ? kb : Int128(min(alg.mc, m))
     return trsm_diagonal_ld(rows) * kb
 end
+trsm_diagonal_bytes(::Type{T}, alg::Packed, left::Bool, m::Integer, n::Integer) where {T} =
+    Int128(trsm_diagonal_length(alg, left, m, n)) * sizeof(T)
 
 # The first and last index of block t of `kc` among `count` indices, in the
 # order of the substitution, and the indices of the block in that order.
@@ -289,10 +289,10 @@ end
                                     nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
-        bp = StridedPanel{T}(b + (jr - 1) * kb * sizeof(T), NR, 1)
+        bp = StridedPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR, 1)
         ir = 1
         while ir <= mb
-            ap = packed_panel(a + (ir - 1) * kb * sizeof(T), MR)
+            ap = micro_panel(a_layout(T), a, ir, MR, kb)
             rows = min(MR, mb - ir + 1)
             trsm_tile_update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows)
             ir += MR

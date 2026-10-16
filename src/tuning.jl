@@ -617,7 +617,7 @@ function TileCase(::Type{T}, (bytes, R, NR, KU), P::Int=0) where {T}
     F = real(T)
     W = bytes ÷ sizeof(F)
     MR = R * W
-    parts = T <: Complex && P == 0 ? 2 : 1
+    parts = P == 0 ? components(a_layout(T)) : 1
     # Values in [0.5, 1), the same on every run.
     E = P == 0 ? F : T
     a = [E(0.5 + 0.5 * ((7i) % 97) / 97) for i in 1:(parts * MR * PROFILE_KC)]
@@ -643,8 +643,7 @@ tile_seconds(case::TileCase{T,RegisterTile{W,R,NR,KU}}) where {T,W,R,NR,KU} =
     α, β = tile_scalar(T, one(F)), tile_scalar(T, zero(F))
     GC.@preserve case begin
         a = P > 0 ? RowPanel{T,P}(pointer(case.a), PROFILE_KC) :
-            T <: Complex ? SplitPanel{F}(pointer(case.a), MR) :
-            ColumnPanel{T}(pointer(case.a), MR)
+            micro_panel(a_layout(T), Ptr{T}(pointer(case.a)), 1, MR, PROFILE_KC)
         b = RowPanel{T}(pointer(case.b), NR)
         c = ColumnPanel{T}(pointer(case.c), MR)
         t0 = time_ns()
