@@ -833,6 +833,14 @@ commit (invariant 5), and C4 runs the A7 count.
   the partials. The register budget of a dual path counts `1 + N` vectors per
   accumulator for `N` partials, and the path states its width and accumulator
   count as parameters. Tests use two tags and one nested level. Needs D3.
+  Done: `ext/InnerBLASForwardDiffExt.jl` with `exact_zero`, `exact_one` and
+  `drops_components` recursive through nested tags, `solve_supported` for
+  real duals and the rejection of `rotg`; ForwardDiff in `[weakdeps]`,
+  `[extensions]`, `[compat]` and the test target;
+  `test/forwarddiff_tests.jl` checks the values and partials of `dot`,
+  `axpy!`, `gemv!` and `gemm!` for two tags, one nested level, the real
+  solves against `A dX = dB - dA X`, and the rejections. The dual vector
+  packet is not part of this step.
 
 ### E. Structured kernels
 

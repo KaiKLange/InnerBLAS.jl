@@ -761,6 +761,21 @@ their own references, since a saturating sum depends on its association.
 An integer SIMD path is an option for the products only, with a
 measurement; none exists.
 
+Dual numbers run the reference kernels, which apply their documented
+operations to the dual type; the rounding of the partials is that of the
+scalar operations of the type, in the order of the reference kernels. A
+kernel tests a scalar with `exact_zero` and `exact_one`, which read every
+field of a dual, so that a scalar with a zero value and nonzero partials
+takes no quick path, and `drops_components` rejects a dual scalar whose
+partials the compute type cannot hold, before any write. The value bits of
+a dual call are not promised equal to a separate value-only call: a scalar
+with a zero value and nonzero partials computes `0 * y`, whose zero can be
+negative where the value-only call writes a positive zero. The package
+extension for ForwardDiff defines these three functions recursively for
+nested tags, the solves of real duals on the reference, and the rejection
+of `rotg`; `nrm2` and the complex dual solves stay rejected, and so do the
+vectorized algorithms.
+
 Layout selection checks strides once and dispatches on a tag. `UnitStride`
 requires matching BLAS element types, unit first stride, and component
 alignment. Other strided arrays use `NonUnitStride`; other arrays use
