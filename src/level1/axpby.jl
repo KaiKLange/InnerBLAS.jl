@@ -33,9 +33,9 @@ function axpby!(α::Number, x::AbstractVector, β::Number, y::AbstractVector,
     αT = convert_scalar(:axpby!, :α, T, α)
     βT = convert_scalar(:axpby!, :β, T, β)
     n == 0 && return y
-    if iszero(αT)
+    if exact_zero(αT)
         scale_output!(alg, y, βT, n)
-    elseif iszero(βT)
+    elseif exact_zero(βT)
         scale_copy_kernel!(alg, layout(x, y), αT, x, y, n)
     else
         axpby_kernel!(alg, layout(x, y), αT, x, βT, y, n)

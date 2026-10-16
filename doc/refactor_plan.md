@@ -614,7 +614,12 @@ commit (invariant 5), and C4 runs the A7 count.
   `convert_scalar` raises an `ArgumentError` before any write for a scalar
   whose conversion would drop components. For Base types the generated code is
   unchanged. Evidence: the GC-frame items, the scalar conversion items and
-  identical listings of the entry points of section 2.6.
+  identical listings of the entry points of section 2.6. Done: `exact_zero`,
+  `exact_one`, `exact_real` and `drops_components` in `arithmetic.jl`, used
+  at every quick path, in the reference kernels, in the output finish and in
+  the scalar conversions; identical listings and hashes;
+  `arithmetic: exact zero, one and real tests` checks a type whose
+  conversion drops a component.
 - **C8. Per-operand access** (optional, for a measured case). Generalize
   `GemvMatrix` into an operand wrapper that carries its own layout, and use it
   in GEMV and GER only where the drivers already compute per-operand layouts.

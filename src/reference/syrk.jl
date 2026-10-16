@@ -38,9 +38,9 @@ end
                               negzero) where {herm}
     if herm && diagonal && eltype(C) <: Complex
         R = real(eltype(C))
-        t = iszero(β) ? -zero(R) : β * real(C[i, i])
+        t = exact_zero(β) ? -zero(R) : β * real(C[i, i])
         return complex(fma(α, real(s), t), zero(R))
     end
-    t = iszero(β) ? negzero : scale(β, C[i, j])
+    t = exact_zero(β) ? negzero : scale(β, C[i, j])
     return fma_axpy(α, s, t)
 end

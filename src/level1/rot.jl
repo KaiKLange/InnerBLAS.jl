@@ -55,7 +55,7 @@ The cosine of a plane rotation converted to `real(T)`. Raises an
 `ArgumentError` for a `c` with a nonzero imaginary part.
 """
 function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
-    isreal(c) || throw_complex_cosine(kernel, c)
+    exact_real(c) || throw_complex_cosine(kernel, c)
     return convert(real(T), real(c))
 end
 

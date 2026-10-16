@@ -25,7 +25,7 @@ function axpy!(α::Number, x::AbstractVector, y::AbstractVector,
     T = compute_type(x, y)
     check_result_type(:axpy!, T, y)
     αT = convert_scalar(:axpy!, :α, T, α)
-    (n == 0 || iszero(αT)) && return y
+    (n == 0 || exact_zero(αT)) && return y
     axpy_kernel!(alg, layout(x, y), αT, x, y, n)
     return y
 end

@@ -134,10 +134,15 @@ imaginary part when `T` is real. A conversion that the type does not allow,
 such as `0.5` for integer data, raises the error of `convert`.
 """
 function convert_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a::Number) where {T}
+    drops_components(real(typeof(a)), real(T)) && throw_dropped_components(kernel, name, T, a)
     a isa Real && return convert(real(T), a)
-    T <: Real && !isreal(a) && throw_complex_scalar(kernel, name, T, a)
+    T <: Real && !exact_real(a) && throw_complex_scalar(kernel, name, T, a)
     return convert(T, a)
 end
+
+@noinline throw_dropped_components(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =
+    throw(ArgumentError("$kernel: $name = $a has components that the compute type $T " *
+                        "cannot hold"))
 
 @noinline throw_complex_scalar(kernel::Symbol, name::Symbol, ::Type{T}, a) where {T} =
     throw(ArgumentError("$kernel: $name = $a cannot be converted to the required real scalar type $T"))
@@ -223,9 +228,9 @@ written. `β` is the converted scalar of the entry point.
 """
 function scale_output!(alg::Algorithm, y::AbstractVector, β::Number, n::Int)
     loop = loop_algorithm(alg)
-    if iszero(β)
+    if exact_zero(β)
         fill_kernel!(loop, layout(y), zero(eltype(y)), y, n)
-    elseif !isone(β)
+    elseif !exact_one(β)
         scal_kernel!(loop, layout(y), β, y, n)
     end
     return nothing

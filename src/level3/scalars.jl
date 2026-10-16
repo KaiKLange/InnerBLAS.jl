@@ -53,5 +53,5 @@ end
 
 # Whether α multiplies nothing: a real 1, or a complex 1 + 0im, as `isone`
 # decides in the reference kernel.
-@inline alpha_one(α::Real) = isone(α)
-@inline alpha_one(α::ScalarParts) = isone(α.re) && iszero(α.im)
+@inline alpha_one(α::Real) = exact_one(α)
+@inline alpha_one(α::ScalarParts) = exact_one(α.re) && exact_zero(α.im)

@@ -62,7 +62,7 @@ end
 
 # The start of an element: α*b in the compute type, b itself for α == 1.
 @inline trsm_start(::Type{T}, α::Number, b) where {T} =
-    isone(α) ? convert(T, b) : scale(α, convert(T, b))
+    exact_one(α) ? convert(T, b) : scale(α, convert(T, b))
 
 default_algorithm(::typeof(trsm!), A::AbstractMatrix, B::AbstractMatrix) = Reference()
 

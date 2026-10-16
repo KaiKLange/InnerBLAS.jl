@@ -103,3 +103,39 @@ end
         check_replacement(Val(N), T)
     end
 end
+
+@testitem "arithmetic: exact zero, one and real tests" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    # For the types of Base the tests are iszero, isone and isreal, with
+    # signed zeros equal to zero.
+    for a in (0.0, -0.0, 0.0f0)
+        @test IB.exact_zero(a) && !IB.exact_one(a) && IB.exact_real(a)
+        @test IB.exact_zero(complex(a, -a)) && IB.exact_real(complex(a, -a))
+    end
+    @test IB.exact_one(1.0) && IB.exact_one(1.0f0) && !IB.exact_zero(1.0)
+    @test IB.exact_one(1.0 - 0.0im) && !IB.exact_one(1.0 + 1e-300im) && !IB.exact_one(-1.0 + 0im)
+    @test !IB.exact_zero(1e-300 + 0.0im) && !IB.exact_zero(0.0 + 1e-300im)
+    @test IB.exact_real(2.0 + 0.0im) && IB.exact_real(2.0 - 0.0im) && !IB.exact_real(2.0 + 1e-300im)
+    @test IB.exact_zero(0) && IB.exact_one(1) && IB.exact_one(1 // 1) && !IB.exact_zero(NaN)
+    @test !IB.drops_components(Float64, Float32) && !IB.drops_components(Int, Float64)
+    # A number type whose conversion to the compute type drops a component
+    # raises before any element is written.
+    struct Tagged <: Real
+        value::Float64
+        tag::Float64
+    end
+    Base.Float64(a::Tagged) = a.value
+    Base.convert(::Type{Float64}, a::Tagged) = a.value
+    Base.promote_rule(::Type{Tagged}, ::Type{Float64}) = Float64
+    IB.drops_components(::Type{Tagged}, ::Type{R}) where {R<:AbstractFloat} = true
+    x, y = [1.0, 2.0], [3.0, 4.0]
+    y0 = copy(y)
+    @test_throws ArgumentError IB.axpy!(Tagged(2.0, 1.0), x, y)
+    @test y == y0
+    C = [1.0 2.0; 3.0 4.0]
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, C, C, Tagged(0.0, 1.0), C)
+    @test_throws ArgumentError IB.scal!(Tagged(1.0, 0.0), x)
+    @test x == [1.0, 2.0]
+    @test occursin("components", sprint(showerror,
+                                        try IB.scal!(Tagged(1.0, 0.0), x) catch e; e end))
+end

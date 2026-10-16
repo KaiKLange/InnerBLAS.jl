@@ -114,7 +114,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
     alg isa Packed && ws === nothing && throw_no_workspace(alg)
     ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
     (m == 0 || n == 0) && return C
-    if k == 0 || iszero(αT)
+    if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)
         return C
     end

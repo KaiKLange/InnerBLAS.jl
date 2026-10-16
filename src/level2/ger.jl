@@ -56,7 +56,7 @@ function ger_checked!(kernel::Symbol, conj_y::Val, α::Number, x::AbstractVector
     T = compute_type(x, y, A)
     check_result_type(kernel, T, A, :A)
     αT = convert_scalar(kernel, :α, T, α)
-    (m == 0 || n == 0 || iszero(αT)) && return nothing
+    (m == 0 || n == 0 || exact_zero(αT)) && return nothing
     ger_kernel!(alg, layout(A, x, y), conj_y, αT, x, y, A, m, n)
     return nothing
 end

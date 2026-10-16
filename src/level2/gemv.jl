@@ -88,7 +88,7 @@ function gemv_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, x::AbstractV
     βT = convert_scalar(:gemv!, :β, T, β)
     ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
     m == 0 && return y
-    if n == 0 || iszero(αT)
+    if n == 0 || exact_zero(αT)
         scale_output!(alg, y, βT, m)
         return y
     end

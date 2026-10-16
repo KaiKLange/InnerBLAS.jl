@@ -141,7 +141,7 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
     n == 0 && return C
     # For a real type herk! is syrk!, and compiles to the same methods.
     h = T <: Real ? Val(false) : herm
-    if k == 0 || iszero(αT)
+    if k == 0 || exact_zero(αT)
         scale_triangle!(alg, h, uplo, C, βT, n)
         return C
     end

@@ -22,8 +22,8 @@ function scal!(α::Number, x::AbstractVector, alg::Algorithm=default_algorithm(s
     check_algorithm(:scal!, alg, x)
     αT = convert_scalar(:scal!, :α, compute_type(x), α)
     n = vector_length(x)
-    (n == 0 || isone(αT)) && return x
-    if iszero(αT)
+    (n == 0 || exact_one(αT)) && return x
+    if exact_zero(αT)
         fill_kernel!(alg, layout(x), zero(eltype(x)), x, n)
     else
         scal_kernel!(alg, layout(x), αT, x, n)

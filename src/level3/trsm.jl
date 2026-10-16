@@ -167,7 +167,7 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
-    if iszero(αT)
+    if exact_zero(αT)
         scale_columns!(alg, B, αT, m, n)
         return B
     end

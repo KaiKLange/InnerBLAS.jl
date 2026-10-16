@@ -28,7 +28,7 @@ function gemm_kernel!(::Reference, ::Layout, fa::OpFlag, fb::OpFlag, α::Number,
             b = widen_to(R, fb isa NoTrans ? B[p, j] : B[j, p])
             s = fma_dot(s, op_conj(fa, a), op_conj(fb, b))
         end
-        t = iszero(β) ? negzero : scale(β, C[i, j])
+        t = exact_zero(β) ? negzero : scale(β, C[i, j])
         C[i, j] = fma_axpy(α, s, t)
     end
     return C

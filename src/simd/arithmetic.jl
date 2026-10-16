@@ -139,11 +139,11 @@ The decision on `β` precedes every load, and the constant of a zero `β` is
 selected per real component, never against a loaded composite value.
 """
 @inline function finish(α::Real, β::Real, acc::V, load) where {V<:Vec}
-    t = iszero(β) ? V(-zero(eltype(V))) : V(β) * load_vector(load, V)
+    t = exact_zero(β) ? V(-zero(eltype(V))) : V(β) * load_vector(load, V)
     return fma(V(α), acc, t)
 end
 @inline function finish(α::Number, β::Number, (sr, si)::Tuple{V,V}, load) where {V<:Vec}
-    if iszero(β)
+    if exact_zero(β)
         tr = ti = V(-zero(eltype(V)))
     else
         tr, ti = split_scale(β, load_parts(load, V)...)
@@ -151,12 +151,12 @@ end
     return split_axpy(α, sr, si, tr, ti)
 end
 @inline function finish(α::Number, β::Number, s::Real, load)
-    t = iszero(β) ? -zero(s) : scale(β, load_element(load))
+    t = exact_zero(β) ? -zero(s) : scale(β, load_element(load))
     return fma_axpy(α, s, t)
 end
 @inline function finish(α::Number, β::Number, s::Complex, load)
     R = real(typeof(s))
-    if iszero(β)
+    if exact_zero(β)
         tr = ti = -zero(R)
     else
         tr, ti = reim(scale(β, load_element(load)))

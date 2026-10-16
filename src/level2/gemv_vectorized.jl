@@ -114,7 +114,7 @@ for (signature, columns_condition) in (
             xa, ya = address(vlay, x), address(vlay, y)
             if flag isa NoTrans
                 columns = $columns_condition
-                if columns && iszero(β)
+                if columns && exact_zero(β)
                     gemv_n_columns!(Val(W), Val(U), lay, α, a, xa, ya,
                                     m, n)
                 elseif columns && ws !== nothing

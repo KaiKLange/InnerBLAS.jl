@@ -39,7 +39,7 @@ function gemv_kernel!(::Reference, ::Layout, flag::OpFlag, α::Number, A::Abstra
             a = widen_to(R, flag isa NoTrans ? A[i, j] : A[j, i])
             s = fma_dot(s, op_conj(flag, a), widen_to(R, x[j]))
         end
-        t = iszero(β) ? negzero : scale(β, y[i])
+        t = exact_zero(β) ? negzero : scale(β, y[i])
         y[i] = fma_axpy(α, s, t)
     end
     return y

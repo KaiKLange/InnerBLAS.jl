@@ -138,6 +138,38 @@ that the `trsm!` tiles use; the two must change together to keep the bits of
 end
 
 """
+    exact_zero(a) -> Bool
+    exact_one(a) -> Bool
+    exact_real(a) -> Bool
+
+Whether every component of `a` is exactly zero, whether `a` is exactly one
+(a real part of one and every other component zero), and whether every
+component of `a` other than its real part is zero. The quick paths of the
+kernels, the reference kernels and the output finish decide on their scalars
+with these tests, not with `iszero`, `isone` and `isreal`, whose fallbacks
+can read a value only: a number type with further components, such as a dual
+number, defines them for all of its components, so that a scalar with a zero
+value and a nonzero component is not dropped. For the types of Base they are
+`iszero`, `isone` and `isreal`.
+"""
+exact_zero(a::Real) = iszero(a)
+exact_zero(a::Complex) = exact_zero(real(a)) & exact_zero(imag(a))
+exact_one(a::Real) = isone(a)
+exact_one(a::Complex) = exact_one(real(a)) & exact_zero(imag(a))
+exact_real(a::Real) = true
+exact_real(a::Complex) = exact_zero(imag(a))
+
+"""
+    drops_components(S, R) -> Bool
+
+Whether the conversion of a scalar of type `S` to the real compute type `R`
+drops components of the scalar, so that `convert_scalar` raises an
+`ArgumentError` before any element of an output is written. `false` for
+every pair of types unless a type defines otherwise: a dual number type
+defines it as `true` for a compute type other than itself.
+"""
+drops_components(::Type{S}, ::Type{R}) where {S,R} = false
+"""
     real_components(a) -> Tuple
 
 `(a,)` for a real `a` and `(real(a), imag(a))` for a complex `a`.
