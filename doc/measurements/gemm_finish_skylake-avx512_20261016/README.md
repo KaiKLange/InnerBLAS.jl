@@ -22,9 +22,10 @@ resolved once per tile, and the generated column stores create no closure.
   the main loops are unchanged.
 - The opt-in codegen group: 347 of 347 checks pass, with the allowances of
   the baseline records.
-- `image_stores.jl` of the 2026-10-15 record on the package image of this
-  tree, 8 partitions: 236 complex tile specializations, 72 conditional moves,
-  no address selection, as in the parent.
+- `image_stores.jl` of the 2026-10-15 record on the package images of
+  revision 14256b6, which holds this tree and steps C5 to C7, at 1, 2 and 8
+  partitions: 356 complex tile specializations, 1608 conditional moves, no
+  address selection, as in the parent.
 - Test items with bounds checks on the exact tree: the items of `gemm!`,
   `gemv!`, `syrk!`, `herk!`, `trsm!` and `ger!`, the `β == 0` items with NaN
   outputs, the guard-page, workspace and allocation items, the SIMD and lane

@@ -21,9 +21,13 @@ counts its conditional moves (`cmov`, or `csel` on AArch64) and the
 conditional moves that select a register defined by an address computation
 relative to the instruction pointer (`lea ...(%rip)`, or `adrp`) within the
 twelve preceding instructions. The second count is the number of address
-selections. The detector was checked on a synthetic listing with one x86-64
-and one AArch64 instance of the pattern, not on a reproduced failure; the
-AArch64 form has not run on an M1.
+selections. The output panel is the eighth argument of each tile method and
+is read at that position, because the edge and lane methods take further
+arguments after it; the script stops with an error when a tile method has no
+specialization for one of the complex element types in the image. The
+detector was checked on a synthetic listing with one x86-64 and one AArch64
+instance of the pattern, not on a reproduced failure; the AArch64 form has not
+run on an M1.
 
 For each partition count `N`, build the image in a clone with a private depot
 that falls back to the user's depot for packages, then run the script in that
@@ -49,14 +53,19 @@ Julia 1.13.0, `skylake-avx512`, at revision e361812 plus the A2 tooling.
 
 | Partitions | Specializations | `cmov` | Address selections |
 | ---: | ---: | ---: | ---: |
-| 1 | 236 | 72 | 0 |
-| 2 | 236 | 72 | 0 |
-| 8 | 236 | 72 | 0 |
+| 1 | 356 | 1608 | 0 |
+| 2 | 356 | 1608 | 0 |
+| 8 | 356 | 1608 | 0 |
 
-The specializations, their sizes in bytes and their `cmov` counts are the
-same in the one-, two- and eight-partition images. The conditional moves are the
-`min(rows, W)` computations of the edge tiles, not the stores. No `β == 0`
-start compiles to an address selection in these images, so the composite
-constants of the GEMM stores fold in every partition here. The form remains a
-risk by the rule of section 3.2, and step C4 replaces it; this record is the
-baseline for that step.
+The 356 specializations are 140 of `gemm_tile!`, 96 of `gemm_tile_edge!` and
+120 of `gemm_tile_lanes!`. The specializations, their sizes in bytes and their
+`cmov` counts are the same in the one-, two- and eight-partition images. The
+conditional moves are the `min(rows, W)` computations of the edge tiles (72)
+and the comparisons of the lane counts of the lane tiles (1536), not
+the stores. No `β == 0` start compiles to an address selection in these
+images, so the composite constants of the GEMM stores fold in every partition
+here. The form remains a risk by the rule of section 3.2, and step C4
+replaces it; this record is the baseline for that step. The images of
+revision 14256b6, after step C4, give the same three counts at one, two and
+eight partitions, with two lane specializations of other sizes between the
+one- and eight-partition images.

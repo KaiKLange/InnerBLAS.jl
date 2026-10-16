@@ -62,10 +62,14 @@ end
 function tile_specializations(base, syms)
     starts = first.(syms)
     found = Tuple{String,String,UInt,UInt}[]
+    families = Set{Tuple{Function,DataType}}()
     for f in (InnerBLAS.gemm_tile!, InnerBLAS.gemm_tile_edge!, InnerBLAS.gemm_tile_lanes!)
         for m in methods(f), mi in Base.specializations(m)
             sig = mi.specTypes
-            c = sig.parameters[end - (f === InnerBLAS.gemm_tile! ? 0 : 1)]
+            # The output panel C is the eighth argument of every tile method;
+            # the edge and lane methods take further arguments after it, so
+            # its position is counted from the front.
+            c = sig.parameters[9]
             c <: Union{InnerBLAS.ColumnPanel{<:Complex},InnerBLAS.RowPanel{<:Complex}} ||
                 continue
             ci = isdefined(mi, :cache) ? mi.cache : nothing
@@ -75,10 +79,16 @@ function tile_specializations(base, syms)
                 i = searchsortedlast(starts, a)
                 if p != 0 && i >= 1 && a == syms[i][1]
                     push!(found, (string(sig), syms[i][3], syms[i][1], syms[i][2]))
+                    push!(families, (f, first(c.parameters)))
                     break
                 end
                 ci = isdefined(ci, :next) ? ci.next : nothing
             end
+        end
+        # Each tile method has code for both complex element types in the
+        # image; a position error above would leave a method out silently.
+        for T in (ComplexF32, ComplexF64)
+            (f, T) in families || error("no specialization of $f with a $T output in the image")
         end
     end
     return unique(found)
