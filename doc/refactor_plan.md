@@ -370,7 +370,7 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
 | Register budget by accumulator components | Adopted for new representations; public widths unchanged | 2.4 | D7, D9, decision 3 |
 | Structure separate from storage | Present in the code as run-time flags | 2.7 | none |
 | Structured descriptors and packer | Deferred to a second consumer, as structs of run-time fields | 2.7 | E7 |
-| SYMV/HEMV two-sided traversal | Adopted after its order is decided | 2.7 | E3, decision 9 |
+| SYMV/HEMV two-sided traversal | Adopted with the order of decision 9 | 2.7 | E3, decision 9 |
 | First consumers SYMV/HEMV and Cholesky | Modified: `syr!` and `her!` first | 4.E | E2 to E4 |
 | New element types in factorizations | Stated per factorization | 2.6, 2.7 | E0, decision 12 |
 | Name for BLAS packed storage; banded storage | Adopted; both wait for a caller | 2.7 | E7 |
@@ -627,7 +627,8 @@ commit (invariant 5), and C4 runs the A7 count.
   `UnitStride` loop explicit (section 2.2). Candidates for a gain are a
   contiguous `x` with a strided `y` in GEMV `'T'` and a contiguous `A` with a
   generic `y` in GER. Each needs a measurement under the rules of the
-  implementation plan.
+  implementation plan; the step waits until the two public-call benchmarks
+  show a repeatable gain.
 
 ### D. New element types
 
@@ -656,24 +657,31 @@ commit (invariant 5), and C4 runs the A7 count.
   `syrk!` and `herk!`; that an exactly zero `β` does not read a NaN output;
   that the values equal the Float64 `Reference` results bit for bit; and that
   a dual scalar with primal arrays, and `trsv!`, `trsm!`, `nrm2` and `rotg`,
-  raise an `ArgumentError` before any write. Needs D1, C6 and C7.
+  raise an `ArgumentError` before any write. The item states the contract
+  of decision 6: the tangent order of the scalar arithmetic, and the dual
+  execution's own reproducibility rather than equality with a value-only
+  call. Needs D1, C6, C7 and decision 6.
 - **D4. Explicit widening for `Reference`.** A wrapper algorithm, for example
   `Widened{F}(inner)`, that `default_algorithm` never returns.
   `compute_type(alg, arrays...)` and the reference kernels take the widened
-  type; the plain method keeps the current rule. Oracle:
+  type; the plain method keeps the current rule. The entry point resolves
+  the policy once and passes it through dispatch, the workspace queries and
+  the output handling (decision 2). Oracle:
   `Widened{Float32}(Reference())` on Float16 arrays equals `Reference()` on
   Float32 copies of the read-only operands with the original output, bit for
-  bit. `rounding_depth` stays the depth in the compute type, and a count of
-  storage roundings accompanies it. CLAUDE.md and section 3.2 of the
-  implementation plan state this exception to the promotion rule.
+  bit, for the kernels whose output is not also an operand; `scal!`, `rot!`
+  and every intermediate store take an oracle that models the arithmetic
+  and the storage roundings explicitly. `rounding_depth` stays the depth in
+  the compute type, and a count of storage roundings accompanies it.
+  CLAUDE.md and section 3.2 of the implementation plan state this exception
+  to the promotion rule.
 - **D5. Accumulator lifetime under the policy**, for each family before any
   optimized path: the GEMV column form accumulates in a compute-type
   workspace, never in a narrower `y`; TRSV and TRSM round each reused unknown
   to the storage type, as the stated rule requires; packed TRSM and blocked
-  GEMM and SYRK either round to the storage type at each block, as a stated
-  consequence of `kc`, or keep the sums in a compute-type workspace that the
-  workspace size counts (section 5). Needs D4, and C5 for a compute-type
-  workspace.
+  GEMM and SYRK round to the storage type after each `kc` block, with `α`
+  applied to each block sum, as decision 4 states, and the packed buffers
+  count their bytes in the compute representation. Needs D4 and C5.
 - **D6. Compute type through the vectorized bodies.** Family by family,
   replace the register type derived from storage by a real compute type passed
   from the entry point, equal to `real(T)` for every current call. Pointer
@@ -699,8 +707,9 @@ commit (invariant 5), and C4 runs the A7 count.
 - **D8. Integers.** Products and updates stay on `Reference`. An integer SIMD
   path is an option for products only, with a measurement; `iamax` and
   `nrm2` stay on `Reference`, and solves stay rejected. `Rational{Int}`
-  either stays accepted with a stated exception (an `OverflowError` can follow
-  partial writes) or is rejected by a support predicate (C6). Integer policies
+  stays accepted on `Reference` under the rule of decision 8: entry errors
+  precede every write, and an `OverflowError` of the arithmetic can follow
+  partial writes. Integer policies
   other than wrapping in the promoted type are not part of this plan: the
   widening algorithm of D4 takes only `F <: AbstractFloat`, and
   `check_result_type` rejects a narrower integer output, whose conversion
@@ -713,8 +722,8 @@ commit (invariant 5), and C4 runs the A7 count.
   the value and all partials, recursively for nested tags, and
   `drops_components`. Solves need a `solve_supported` method; `nrm2` and
   `rotg` stay rejected. A dual vector packet needs three things first: a typed
-  packet for split values (section 2.3), an order of the partial updates
-  fixed in this source if tangent bits must be the same on every machine, and
+  packet for split values (section 2.3), the order of the partial updates
+  that decision 6 fixes in this source, reused from the scalar form, and
   a separation in `accumulator_type` of precision from components. A dual
   packet carries the tag and the partial count as type parameters and never
   converts between tags; a nested dual is a packet whose value and partials
@@ -738,9 +747,10 @@ the proposal: they reuse `ger_column!` with offset addresses, their contract
 is the bits of `ger!` on the triangle, and they need no load masks.
 
 - **E0. Contracts first.** Fill the contract table of B17 for each new kernel
-  and settle the decisions of section 5 before its code. Each factorization
-  states its element types through a support predicate (C6). Integer types
-  are rejected. Float16 factorizations follow decision 4 for every
+  and settle the decision of section 5 that names the kernel before its
+  code. Each factorization states its element types through a support
+  predicate (C6), staged as decision 12 says: the four BLAS types first.
+  Integer types are rejected. Float16 factorizations follow decision 4 for every
   intermediate store of a panel. Dual numbers branch on the value part (pivot
   by the key of the value, positivity and reflector sign of the value), a
   stated rule that tests check with tangents that would branch otherwise.
@@ -748,8 +758,10 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   the unused triangle and complex diagonals with a nonzero imaginary part.
 - **E2. `syr!` and `her!`, then `syr2!` and `her2!`.** The reference applies
   the GER element formula over `triangle_rows`. `her!` uses the diagonal rule
-  of HERK (the real part, imaginary part +0), because GER arithmetic leaves
-  the rounding error of `a*b` in the imaginary part of `conj(x_j) x_j`. The
+  of HERK (the real part, imaginary part +0) on its update path, because GER
+  arithmetic leaves the rounding error of `a*b` in the imaginary part of
+  `conj(x_j) x_j`; an exactly zero `α` returns after the entry checks without
+  a write (decision 11). The
   vectorized path calls `ger_column!` with addresses offset to the first row
   of the triangle; column groups follow with a measurement (in the upper
   triangle with GER's offsets, in the lower triangle with the scalar in-group
@@ -769,15 +781,16 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   and E1.
 - **E4. `potrf!`.** A reference with a stated order and a real diagonal; a
   status result for a nonpositive, zero or NaN pivot, tested before `sqrt`;
-  and a blocked algorithm with an explicit `nb`. Its trailing update is either
-  `herk!` with `nb <= kc` and a reference with the same blocks, or a
-  triangle-masked update term by term, whose bits do not depend on `nb`. The
-  contract states that disjoint views of one array do not alias. The
-  workspace size is the maximum of the composed queries. Needs E1.
+  and a blocked algorithm with an explicit `nb`. Its trailing update is
+  `herk!` with `nb <= kc` and a reference with the same blocks (decision
+  10); the record stores `nb` and the inner algorithms. The contract states
+  that disjoint views of one array do not alias. The workspace size is the
+  maximum of the composed queries. Needs E1.
 - **E5. Pivoted LU.** A row interchange over column blocks with a pivot
   vector contract; pivots by the first-maximum and first-NaN rules of
-  `iamax`; the association of the trailing update decides whether the pivots
-  depend on `nb`.
+  `iamax`; the trailing update composes `trsm!` and `gemm!` with a stated
+  `nb`, so the pivots can depend on `nb` and on the inner algorithms, which
+  the record stores (decision 10).
 - **E6. QR.** The unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and
   `gerc!`, and handles the implicit leading one of each reflector by a
   separate term in a stated order or by a copy in caller workspace, never by
@@ -793,76 +806,128 @@ is the bits of `ger!` on the triangle, and they need no load masks.
 
 ## 5. Decisions
 
-Each decision is an input of the steps that name it. A recommendation states
-the choice that the evidence of section 2 favors.
+Each decision is an input of the steps that name it. The decisions are
+settled as stated here; a step that finds its decision wrong in practice says
+so in its entry and stops. A decision blocks only the steps that name it:
+D1 and D2 need none of them, the dual contract (6) must stand before D3 and
+D9, decision 11 blocks HER, decision 9 blocks SYMV and HEMV, and decisions
+10 and 12 block the factorization that each names. Fixtures and the
+floating-point rank updates do not wait for the element types of later
+steps.
 
-1. **The gate of `layout`.** Keep it for the vector paths, and add
-   `storage_layout` only with a consumer (D6). Recommended: keep.
-2. **Form of the widening policy (D4).** A wrapper algorithm leaves every
-   existing algorithm type and its tests unchanged, but `check_algorithm`,
-   `loop_algorithm`, `scale_output!`, `BySize`, `Sided` and `Tuned` must
-   unwrap it. A type parameter on existing algorithms breaks invariant 4.
-   Recommended: wrapper.
-3. **Float16 default width (D7).** Counting storage bytes gives 32 lanes and
-   128-byte Float32 vectors; counting compute bytes gives 16 lanes within the
-   register budget. Recommended: compute bytes, stated as a parameter. In
-   general a register budget counts accumulator vectors: components (2 for
-   split complex, `1 + N` for a dual with `N` partials) times accumulators
-   times the compute width in bytes.
-4. **Narrow outputs of blocked products (D5).** `cld(k, kc)` storage
-   roundings keep the workspace formulas; a compute-type scratch gives one
-   rounding but makes `gemm_workspace_size` depend on `m` in the current loop
-   order. Recommended: storage roundings first, stated in the depth.
-5. **Result type of reductions under the policy.** The compute type, or the
-   storage type after one rounding. `iamax` with keys in the compute type can
-   return another index than with Float16 keys.
-6. **Rounding of tangents.** Either the contract covers the values only and
-   the tangents follow the dual type's arithmetic, or this source fixes the
-   order of the partial updates. Recommended: values only until a dual vector
-   path exists (D9).
-7. **Dual solves.** Smith's division branches on the value part. Enabling
-   them is a separate decision through `solve_supported`.
-8. **Checked integer types.** Document the partial-write exception of
-   `Rational{Int}`, or reject it. Integer accumulation wider than the
-   promoted type, with a narrower output, needs its own stated conversion.
-9. **Order of SYMV and HEMV (E3).** The bits of `gemv!('N')`, testable
-   against a dense copy, or a lane-grouped dot whose bits depend on `W`.
-   Recommended: the bits of `gemv!('N')`, as I3 proposes, if the register
-   transposes fit the register budget at a narrow width.
-10. **Trailing updates of factorizations (E4, E5).** `nb` as a stated
-    association parameter, or updates term by term, which section 3.12 of the
-    implementation plan requires of TRSM.
-11. **`her!` with `α == 0`.** GER's rule (no read, no write, as the
-    reference BLAS `zher`) or HERK's rule (the diagonal is written).
-12. **Element types of factorizations (E0).** Which of Float16, dual numbers
-    and rationals each factorization accepts, and with which branch rule.
-13. **Codegen in CI.** Whether the `--codegen` items run on a pinned target,
-    such as `--cpu-target=haswell`, given that their allowances depend on the
-    host and the LLVM version.
-14. **Compile budget.** Whether section 5 of the implementation plan states
-    a threshold, from the precedents of invariant 5, before step C4 or any
-    group D step that touches tiles.
-15. **The order of `fma_axpy`.** Record its reason, or state it as a fixed
-    convention.
+1. **The gate of `layout`.** Keep it for the vector paths. `storage_layout`
+   arrives with its first consumer (D6). Whether a type's storage is
+   eligible for a vector path and whether its arithmetic has an optimized
+   form stay two separate questions.
+2. **Form of the widening policy (D4).** A wrapper algorithm. The entry
+   point resolves the arithmetic policy once and carries it through
+   dispatch, the workspace queries and the output handling, so that no
+   intermediate layer unwraps the policy and loses it. A type parameter on
+   the existing algorithms would break invariant 4; it would not by itself
+   change any bits. Widening means computing in at least `F` while keeping
+   the complex or dual structure of the element type, not converting every
+   value to `F`. The test oracle models the arithmetic roundings and the
+   storage roundings explicitly. Widening the read-only operands alone does
+   not cover `scal!`, `rot!` or an intermediate store, whose outputs are
+   also operands.
+3. **Float16 default width (D7).** Count compute bytes: at 64 bytes, Float32
+   gives 16 lanes per real-component vector. The register estimate counts
+   components (2 for split complex, `1 + N` for a dual with `N` partials)
+   times accumulators times the compute width in bytes. The public width
+   defaults stay as they are; the widening algorithm states its own width.
+4. **Narrow outputs of blocked products (D5).** Round to the storage type
+   after each `kc` block, with `α` applied to each block sum, and state both.
+   This keeps the dimensional structure of the workspace; the byte counts of
+   the packed buffers use the compute representation. One final storage
+   rounding is a separate policy, stated when it is added.
+5. **Result type of reductions under the policy.** Value reductions return
+   the compute type: complex for the complex dot products, real for ASUM and
+   NRM2. IAMAX returns an index as before; the precision of its keys is a
+   separate choice: under an explicit widening policy the keys are computed
+   in the widened type, with the first-maximum and first-NaN rules kept. The
+   concern is the complex keys: widening a real Float16 value exactly does
+   not reorder absolute values, but `abs(re) + abs(im)` in Float32 removes a
+   Float16 overflow or a rounded tie and can select another index.
+6. **Rounding of tangents (D3, D9).** The scalar arithmetic of the tangents
+   has a fixed order in this source before any reproducible dual result is
+   promised; the SIMD form reuses that order later. Delegating the tangent
+   arithmetic to the dependency is possible only under a stated weaker
+   contract for tangent bits. The contract covers the dual execution itself:
+   the value bits of a dual call are not promised equal to a separate
+   value-only call, because a scalar with a zero value and a nonzero
+   tangent is not exactly zero, takes no quick return, and can change the
+   sign of a zero or an exceptional value.
+7. **Dual solves (D9).** Real dual `Reference` solves first, after the scalar
+   contract of decision 6 exists. Complex dual solves follow separately, with
+   Smith's branch chosen from the value parts, extracted recursively through
+   nested duals. The tests check the tangents through `A*dX = dB - dA*X`,
+   with the documented rounding of each stored unknown.
+8. **Checked integer types (D8).** `Rational{Int}` stays accepted on
+   `Reference`. The general rule, stated in the contracts: errors of the
+   entry checks precede every write; an exception raised by the arithmetic
+   can leave a partial output. Machine integers keep wrapping arithmetic in
+   the promoted type; a narrower integer output waits for an explicit
+   conversion policy. Checked and saturating arithmetic depend on the
+   association and would be algorithms of their own.
+9. **Order of SYMV and HEMV (E3).** The bits of `gemv!('N')` by default; the
+   register pressure decides the implementation or the fallback. A
+   lane-grouped reduction can be another explicit algorithm. Under a
+   widening policy a narrow `y` cannot hold the accumulators, even when
+   `β == 0`.
+10. **Trailing updates of factorizations (E4, E5, E6).** The block
+    association is explicit: a blocked factorization composes `gemm!`,
+    `herk!` and `trsm!` with a stated `nb`, and its reference reproduces the
+    blocks and the stores. Records store the inner algorithms as well as
+    `nb`, because the association can change the pivots of LU and the
+    failure of Cholesky near a boundary. The term-by-term requirement of
+    TRSM (implementation plan, section 3.12) does not bind every new
+    factorization.
+11. **`her!` with `α == 0` (E2).** An exactly zero `α` is a complete no-op
+    after the entry checks, with the diagonal bits untouched, as the
+    reference `zher` does. The active update path normalizes the diagonal.
+    A dual `α` with a zero value and nonzero tangents is not exactly zero.
+12. **Element types of factorizations (E0).** Decided per factorization,
+    with staged support: the four BLAS types first, with a generic
+    floating-point reference that serves higher-precision tests; Float16 and
+    dual numbers under explicit contracts; integers rejected. A rational LU
+    can be considered on its own; Cholesky and QR need values outside
+    rational storage.
+13. **Codegen in CI.** A separate pinned job, manual or scheduled while CI
+    cost matters, which pins the Julia and LLVM version, the target and the
+    flags together, with allowances baselined for that target; a CPU target
+    alone is not enough. The portable correctness checks stay separate.
+14. **Compile budget.** Section 5 of the implementation plan states a budget
+    before further tile work: image size, specialization counts and
+    first-call compilation, with the affected kernels counted separately.
+    Pure moves, new capabilities and correctness fixes are tracked apart. A
+    threshold starts an investigation and asks for a justification; it does
+    not block a correctness fix.
+15. **The order of `fma_axpy`.** The current order is a fixed convention. A
+    rationale is added where evidence exists. Its distinction from `fma_dot`
+    stays, and independent tests protect each.
 
-Facts that this repository does not establish, and that a step must check
-before it depends on them:
+Facts that this repository does not establish. Each is an acceptance
+criterion of the first step that depends on it, named in parentheses, and
+that step checks it before it depends on it:
 
 - How LLVM lowers a `Vec{N,Float16}` FMA and the Float16 conversions on x86
-  with and without F16C or AVX512-FP16, and on AArch64 with FP16.
+  with and without F16C or AVX512-FP16, and on AArch64 with FP16 (D7).
 - The semantics of the targeted ForwardDiff version for `iszero`, `isone`,
   `==`, `isreal`, `fma`, `*`, `/` and `convert(Float64, ::Dual)`, and whether
   its partials use `muladd`, which would make tangent bits depend on the
-  machine.
+  machine (D9).
 - ForwardDiff's promotion and conversion between dual types of different
-  tags, and of nested duals.
+  tags, and of nested duals (D9).
 - Whether unordered atomic loads work for element sizes that are not a power
-  of two.
+  of two (the first step that loads such an element atomically; none of the
+  steps above does).
 - The conditions under which the Julia 1.13.0 ReTestItems runner stalls
   during inference on the M1 host of the
   [2026-10-12](measurements/compile_alloc_apple-m1_20261012/README.md) and
   [2026-10-13](measurements/gemm_compile_apple-m1_20261013/README.md) records;
-  the records of 2026-10-14 ran ReTestItems items on 1.13.0.
+  the records of 2026-10-14 ran ReTestItems items on 1.13.0 (the pending M1
+  runs: the division lane test first, then the A1 and A6 baselines and the
+  A2 image evidence, before those steps count as validated on the M1).
 
 ## 6. Related work
 
@@ -876,6 +941,6 @@ record.
 
 In the implementation plan, item 5 of section 4 (reusable packed operands)
 uses the descriptors of C5, item 6 is group E, and item 7 (distinct arithmetic
-contracts) governs D4 to D9. The open questions of section 5 on element types
-and on layout-specific fast paths are answered by the evidence that groups C
-and D require.
+contracts) governs D4 to D9. The decisions of section 5 on element types
+and on layout-specific fast paths are settled; the evidence that groups C
+and D require checks them.
