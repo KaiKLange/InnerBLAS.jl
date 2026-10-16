@@ -187,8 +187,8 @@ end
 # by the columns in their order, by vectors of W elements, then the elements
 # left one at a time. The elements of `xs` have the compute type, which sets
 # the vectors.
-@inline function columns_update!(::Val{W}, a::ColumnAddress, xs::NTuple{C,S},
-                                 cols::NTuple{C,Int}, x, first::Int,
+@inline function columns_update!(::Val{W}, a::ColumnAddress{<:Real},
+                                 xs::Tuple{S,Vararg{S}}, cols::NTuple{C,Int}, x, first::Int,
                                  last::Int) where {W,C,S<:Real}
     V = Vec{W,S}
     lay = UnitStride()
@@ -209,8 +209,8 @@ end
     return nothing
 end
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
-                                 xs::NTuple{C,Complex{F}}, cols::NTuple{C,Int}, x,
-                                 first::Int, last::Int) where {W,C,F}
+                                 xs::Tuple{Complex{F},Vararg{Complex{F}}}, cols::NTuple{C,Int},
+                                 x, first::Int, last::Int) where {W,C,F}
     V = Vec{W,F}
     lay = UnitStride()
     brs = map(z -> V(real(z)), xs)

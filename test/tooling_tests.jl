@@ -166,10 +166,14 @@ end
                                          :tuned_profile)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
+    # A `Type{T}` argument, the compute type of a loop, is a singleton type
+    # with one instance, which `isconcretetype` does not count as concrete.
+    concrete(t) = isconcretetype(t) || (t isa DataType && t <: Type &&
+                                        isconcretetype(first(t.parameters)))
     for kernel in KERNELS, T in (Float32, ComplexF64)
         f, argtypes = kernel_code(kernel, T)
         @test hasmethod(f, Tuple{argtypes...})
-        @test all(isconcretetype, argtypes)
+        @test all(concrete, argtypes)
         streamed = streaming_code(kernel, T)
         @test (streamed === nothing) == !(kernel in ("copy!", "fill!"))
         streamed === nothing || @test hasmethod(streamed[1], Tuple{streamed[2]...})
@@ -178,12 +182,12 @@ end
     for kernel in INTERNAL_KERNELS, T in (Float32, ComplexF64)
         f, argtypes = kernel_code(kernel, T)
         @test hasmethod(f, Tuple{argtypes...})
-        @test all(isconcretetype, argtypes)
+        @test all(concrete, argtypes)
     end
     # The tiles, packers and triangular kernels of the codegen checks.
     for T in (Float32, ComplexF64), (name, f, argtypes, key) in tile_cases(T)
         @test hasmethod(f, Tuple{argtypes...})
-        @test all(isconcretetype, argtypes)
+        @test all(concrete, argtypes)
         @test key in (:vector_fma, :vector_store)
         @test startswith(name, r"pack_") == (key === :vector_store)
     end

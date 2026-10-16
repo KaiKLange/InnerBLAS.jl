@@ -155,7 +155,8 @@ end
 # head, the vectors, and the tail.
 @inline function ger_group_rows!(alg::Vectorized{W,U}, xlay::Layout, ::Type{C}, α::Number,
                                  ts::Tuple{S,Vararg{S}}, x,
-                                 cols::Tuple{Vararg{Contiguous{T}}}, m::Int) where {W,U,C,S,T}
+                                 cols::Tuple{Contiguous{T},Vararg{Contiguous{T}}},
+                                 m::Int) where {W,U,C,S,T}
     narrow = @inline((v, i) -> ger_group_step!(xlay, v, C, α, ts, x, cols, i))
     bs = map(t -> scale_broadcasts(raw_type(Val(W), C), t), ts)
     h = align_head(alg, UnitStride(), cols[1], m)
