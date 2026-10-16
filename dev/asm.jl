@@ -66,8 +66,9 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     x = zeros(T, 1)
     flag = T <: Complex ? IB.ConjTrans : IB.Trans
     kernel in ("dot", "dotc") &&
-        return (IB.vdot, (params(alg(x, x))..., lay, flag, V, V, Int))
-    kernel == "dotu" && return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, V, V, Int))
+        return (IB.vdot, (params(alg(x, x))..., lay, flag, Type{T}, V, V, Int))
+    kernel == "dotu" &&
+        return (IB.vdot, (params(alg(x, x))..., lay, IB.Trans, Type{T}, V, V, Int))
     kernel == "asum" && return (IB.vasum, (params(alg(x))..., lay, V, Int))
     # iamax runs `viamax_search` from `iamax_search_length` on, and `viamax`
     # with U = 1 below it.

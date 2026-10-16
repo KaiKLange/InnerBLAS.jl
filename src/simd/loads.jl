@@ -1,24 +1,41 @@
 # Vector loads, stores and gathers by layout, of elements and of their real
 # and imaginary parts, and the raw component vectors of elementwise kernels.
+# A load takes the vector type of the compute type of the path and a store
+# the array: the lanes are converted when the compute type differs from the
+# element type of the array (`lanes`), and are the loaded or stored lanes
+# themselves when it is the same, the case of every default call.
 
 """
-    load_vec(Vec{W,T}, x, i) -> Vec{W,T}
+    lanes(Vec{N,F}, v::Vec{N,T}) -> Vec{N,F}
+
+The lanes of `v` converted to `F`: `v` itself for `F === T`, and otherwise
+the conversion of each lane, exact from a narrower floating-point type or
+an integer of fewer bits than the significand, and rounded to nearest
+otherwise, as the scalar conversion rounds.
+"""
+@inline lanes(::Type{V}, v::V) where {V<:Vec} = v
+@inline lanes(::Type{Vec{N,F}}, v::Vec{N,T}) where {N,F,T} = convert(Vec{N,F}, v)
+
+"""
+    load_vec(Vec{W,F}, x, i) -> Vec{W,F}
 
 The `W` elements `x[i], ..., x[i + W - 1]` of a unit-stride array `x` as one
-vector, by an unaligned load from memory. The caller ensures that the elements
-exist.
+vector, by an unaligned load from memory, with the lanes converted to `F`
+when it is not the element type of `x` (`lanes`). The caller ensures that
+the elements exist.
 """
-@inline function load_vec(::Type{Vec{W,T}}, x, i::Integer) where {W,T}
-    return GC.@preserve x vload(Vec{W,T}, pointer(x, i))
+@inline function load_vec(::Type{Vec{W,F}}, x, i::Integer) where {W,F}
+    return GC.@preserve x lanes(Vec{W,F}, vload(Vec{W,eltype(x)}, pointer(x, i)))
 end
 
 """
-    store_vec!(x, i, v::Vec{W,T})
+    store_vec!(x, i, v::Vec{W,F})
 
-Store the lanes of `v` to `x[i], ..., x[i + W - 1]` of a unit-stride array.
+Store the lanes of `v` to `x[i], ..., x[i + W - 1]` of a unit-stride array,
+converted to its element type when that is not `F` (`lanes`).
 """
-@inline function store_vec!(x, i::Integer, v::Vec{W,T}) where {W,T}
-    GC.@preserve x vstore(v, pointer(x, i))
+@inline function store_vec!(x, i::Integer, v::Vec{W,F}) where {W,F}
+    GC.@preserve x vstore(lanes(Vec{W,eltype(x)}, v), pointer(x, i))
     return nothing
 end
 
@@ -35,39 +52,43 @@ end
 
 # Load only the operand elements. Unordered atomic loads prevent widening
 # across the interleaved elements, which may belong to another caller.
-@inline function gather_vec(::Type{Vec{W,T}}, x::StrideTwo{T,F}, i::Integer) where {W,T,F}
-    return Vec{W,T}(ntuple(k -> unsafe_load(pointer(x, i + k - 1), :unordered), Val(W)))
+@inline function gather_vec(::Type{Vec{W,F}}, x::StrideTwo, i::Integer) where {W,F}
+    return Vec{W,F}(ntuple(k -> F(unsafe_load(pointer(x, i + k - 1), :unordered)), Val(W)))
 end
 
 # Load each Strided lane with an unordered atomic load. These lower to
 # ordinary loads while preventing LLVM from combining them into a gather
 # with vector index arithmetic.
-@inline function gather_vec(::Type{Vec{W,T}}, x::Strided{T}, i::Integer) where {W,T}
+@inline function gather_vec(::Type{Vec{W,F}}, x::Strided{T}, i::Integer) where {W,F,T}
     q = pointer(x, i)
     step = x.s * sizeof(T)
-    return Vec{W,T}(ntuple(k -> unsafe_load(q + (k - 1) * step, :unordered), Val(W)))
+    return Vec{W,F}(ntuple(k -> F(unsafe_load(q + (k - 1) * step, :unordered)), Val(W)))
 end
 
 """
-    load_split(Vec{W,R}, x, i) -> (re, im)
+    load_split(Vec{W,F}, x, i) -> (re, im)
 
 The complex elements `x[i], ..., x[i + W - 1]` of a unit-stride array with
-element type `Complex{R}`, loaded as `2W` real lanes and separated into the
-vectors of their real and imaginary parts.
+element type `Complex{R}`, loaded as `2W` real lanes, converted to `F` when
+`R` is not `F` (`lanes`), and separated into the vectors of their real and
+imaginary parts.
 """
-@inline function load_split(::Type{Vec{W,R}}, x, i::Integer) where {W,R}
+@inline function load_split(::Type{Vec{W,F}}, x, i::Integer) where {W,F}
+    R = real(eltype(x))
     v = GC.@preserve x vload(Vec{2W,R}, Ptr{R}(pointer(x, i)))
-    return deinterleave(v)
+    return deinterleave(lanes(Vec{2W,F}, v))
 end
 
 """
-    store_split!(x, i, re::Vec{W,R}, im::Vec{W,R})
+    store_split!(x, i, re::Vec{W,F}, im::Vec{W,F})
 
 Store `W` complex numbers with the given parts to `x[i], ..., x[i + W - 1]` of
-a unit-stride array with element type `Complex{R}`.
+a unit-stride array with element type `Complex{R}`, converted to `R` when
+that is not `F` (`lanes`).
 """
-@inline function store_split!(x, i::Integer, re::Vec{W,R}, im::Vec{W,R}) where {W,R}
-    GC.@preserve x vstore(interleave(re, im), Ptr{R}(pointer(x, i)))
+@inline function store_split!(x, i::Integer, re::Vec{W,F}, im::Vec{W,F}) where {W,F}
+    R = real(eltype(x))
+    GC.@preserve x vstore(lanes(Vec{2W,R}, interleave(re, im)), Ptr{R}(pointer(x, i)))
     return nothing
 end
 
@@ -93,8 +114,8 @@ end
 
 # A `Strided` complex vector: its elements as vectors of their two components
 # (`gather_raw`), split as on unit-stride storage.
-@inline gather_split(::Type{Vec{W,R}}, x::Strided{Complex{R}}, i::Integer) where {W,R} =
-    deinterleave(gather_raw(Val(W), x, i))
+@inline gather_split(::Type{Vec{W,F}}, x::Strided{<:Complex}, i::Integer) where {W,F} =
+    deinterleave(lanes(Vec{2W,F}, gather_raw(Val(W), x, i)))
 
 # Vector access by layout: unit-stride arrays by vector loads and stores, other
 # arrays by loads of one element at a time, which give the same lanes. Only

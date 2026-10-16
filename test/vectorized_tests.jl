@@ -204,6 +204,51 @@ end
     report(worst, "Vectorized dot")
 end
 
+@testitem "Vectorized: the dot body computes in the type it is given" setup = [
+    TestUtils, VectorizedCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(92)
+    # The vectorized body takes its compute type from the kernel entry, the
+    # element type of every public call; the loads and the tails convert a
+    # narrower storage type, so the body on Float16 or integer storage with a
+    # wider compute type gives the bits of the body on converted copies.
+    U, N = IB.UnitStride(), IB.NonUnitStride()
+    for n in (1, 3, 8, 17, 33, 100), (T, F) in ((Float16, Float32), (Float16, Float64),
+                                                 (Int8, Float64), (ComplexF16, Float32))
+        R = real(T)
+        x = R <: AbstractFloat ? test_randn(rng, T, n) : rand(rng, T, n)
+        y = R <: AbstractFloat ? test_randn(rng, T, n) : rand(rng, T, n)
+        C = T <: Complex ? Complex{F} : F
+        flag = T <: Complex ? IB.ConjTrans() : IB.Trans()
+        xw, yw = C.(x), C.(y)
+        for (W, A) in ((4, 2), (8, 1), (16, 4))
+            r = GC.@preserve x y IB.vdot(Val(W), Val(A), U, flag, C, IB.Contiguous(x),
+                                         IB.Contiguous(y), n)
+            @test r isa C && bits_equal(r, IB.vdot(Val(W), Val(A), U, flag, C, xw, yw, n))
+            m = cld(n, 2)
+            xs, ys = view(x, 1:2:n), view(y, n:-2:1)
+            r = GC.@preserve x y IB.vdot(Val(W), Val(A), N, flag, C, IB.Strided(xs),
+                                         IB.Strided(ys), m)
+            @test bits_equal(r, IB.vdot(Val(W), Val(A), N, flag, C, C.(xs), C.(ys), m))
+            if T <: Real && m >= 2W
+                r = GC.@preserve x y IB.stride_two_dot(Val(W), Val(A), flag, C, IB.Strided(xs),
+                                                       IB.Strided(ys), m)
+                @test bits_equal(r, IB.vdot(Val(W), Val(A), N, flag, C, C.(xs), C.(ys), m))
+            end
+        end
+    end
+    # The element type is the compute type of every public call.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        x, y = test_randn(rng, T, 40), test_randn(rng, T, 40)
+        alg = IB.Vectorized{8,2}()
+        @test bits_equal(IB.dotc(x, y, alg),
+                         IB.vdot(Val(8), Val(2), U, T <: Complex ? IB.ConjTrans() : IB.Trans(),
+                                 T, x, y, 40))
+    end
+end
+
 @testitem "Vectorized: reductions follow their documented order" setup = [
     TestUtils, VectorizedCases,
 ] begin
@@ -479,7 +524,7 @@ end
         base = mod(-Int(UInt(pointer(p)) ÷ sizeof(Float64)), 32)
         for (lanes, realigned) in ((8, false), (1, true), (9, true))
             x = view(p, (base + lanes + 1):(base + lanes + n))
-            @test IB.takes_realigned(IB.UnitStride(), Val(32), x, x, n) == realigned
+            @test IB.takes_realigned(IB.UnitStride(), Val(32), Float64, x, x, n) == realigned
         end
     end
 end

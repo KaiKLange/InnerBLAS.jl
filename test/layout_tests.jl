@@ -36,3 +36,31 @@ end
     @test IB.layout(A, x, Float32.(y)) === IB.GenericLayout()
     @test IB.layout(A, x, big.(y)) === IB.GenericLayout()
 end
+
+@testitem "storage layout" begin
+    const IB = InnerBLAS
+    # The storage layout of a strided array with primitive components does not
+    # depend on the arithmetic of the element type; `layout` keeps its gate.
+    for T in (Float16, Float32, Float64, Int8, Int32, UInt64, ComplexF16, ComplexF64,
+              Complex{Int16})
+        x = zeros(T, 10)
+        @test IB.storage_layout(x) === IB.UnitStride()
+        @test IB.storage_layout(view(x, 2:9)) === IB.UnitStride()
+        @test IB.storage_layout(view(x, 1:2:9)) === IB.NonUnitStride()
+        @test IB.storage_layout(view(x, 10:-1:1)) === IB.NonUnitStride()
+        @test IB.storage_layout(zeros(T, 4, 3)) === IB.UnitStride()
+        @test IB.storage_layout(view(zeros(T, 5, 3), 1:2:5, :)) === IB.NonUnitStride()
+        @test IB.storage_layout(transpose(zeros(T, 4, 3))) === IB.GenericLayout()
+        @test IB.layout(x) === (T <: IB.BlasFloat ? IB.UnitStride() : IB.GenericLayout())
+    end
+    @test IB.storage_layout(zeros(BigFloat, 4)) === IB.GenericLayout()
+    @test IB.storage_layout(zeros(Rational{Int}, 4)) === IB.GenericLayout()
+    @test IB.storage_layout(zeros(Bool, 4)) === IB.GenericLayout()
+    @test IB.storage_layout(1:3) === IB.GenericLayout()
+    @test IB.storage_layout(Union{Float32,Float64}[1.0f0]) === IB.GenericLayout()
+    # Components at an odd byte offset are not aligned.
+    bytes = zeros(UInt8, 65)
+    odd = reinterpret(Float16, view(bytes, 2:65))
+    @test IB.storage_layout(odd) === IB.GenericLayout()
+    @test IB.storage_layout(reinterpret(Float16, view(bytes, 3:64))) === IB.UnitStride()
+end

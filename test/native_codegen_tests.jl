@@ -9,7 +9,7 @@
         Rx = IB.Realigned{T,1}
         mktempdir() do dir
             loops = inspect_code(IB.vdot,
-                                 (Val{W}, Val{U}, IB.UnitStride, IB.Trans, Rx, Rx, Int);
+                                 (Val{W}, Val{U}, IB.UnitStride, IB.Trans, Type{T}, Rx, Rx, Int);
                                  name="dot_realigned", outdir=dir)
             main = argmax(l -> l.vector_fma, loops)
             @test main.vector_fma > 0 && main.stack == 0 && main.scalar_fp == 0
@@ -84,8 +84,8 @@ end
             W, U = typeof(IB.default_algorithm(IB.dotc, zeros(T, 1),
                                                zeros(T, 1))).parameters
             # Every kernel takes the length as its last argument.
-            loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Vector{T},
-                                           Vector{T}, Int); name="dot", outdir=dir)
+            loops = inspect_code(IB.vdot, (Val{W}, Val{U}, IB.UnitStride, flag, Type{T},
+                                           Vector{T}, Vector{T}, Int); name="dot", outdir=dir)
             # The ComplexF64 default, two complex accumulators, keeps 2 stack
             # accesses with AVX2 code (zdot_tuning_skylake-avx512_20261001).
             @test main_loop_ok(loops, :vector_fma, "dot", dir;
@@ -295,7 +295,7 @@ end
     const IB = InnerBLAS
     # The strided reductions load their lanes one at a time: no gather
     # instruction, whose index computation made them slower on x86.
-    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans,
+    for (f, args) in ((IB.vdot, (Val{8}, Val{4}, IB.NonUnitStride, IB.Trans, Type{Float64},
                                  IB.Strided{Float64}, IB.Strided{Float64}, Int)),
                       (IB.vnrm2, (Val{8}, Val{1}, IB.NonUnitStride, IB.Strided{Float64},
                                   Int, Val{false})),

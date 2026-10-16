@@ -61,10 +61,40 @@ strides and address give; kernels return before they access it.
 """
 function layout(A::StridedArray{<:BlasFloat})
     is_blas_type(eltype(A)) || return GenericLayout()
+    return storage_layout(A)
+end
+layout(A::AbstractArray) = GenericLayout()
+
+"""
+    StorageType
+
+The element types whose storage a vectorized path can address: the IEEE
+floating-point types, the bit integer types and their complex types. Every
+component is a primitive of a fixed size, loaded and stored by its address
+and converted to the compute type of the path in registers. Which of these
+types a path computes on is decided by its algorithm, not by this set.
+"""
+const StorageType = Union{Base.IEEEFloat,Base.BitInteger,Complex{<:Base.IEEEFloat},
+                          Complex{<:Base.BitInteger}}
+
+"""
+    storage_layout(A::AbstractArray) -> Layout
+
+The layout of the storage of `A`, independent of the arithmetic of its
+element type: `UnitStride()` or `NonUnitStride()` for a strided array with
+a concrete element type in [`StorageType`](@ref) and aligned components
+([`components_aligned`](@ref)), and `GenericLayout()` otherwise. [`layout`](@ref)
+is this layout for the four BLAS types and `GenericLayout()` for every other
+type, and remains the gate of the vector paths; a path that computes in a
+type other than the element type selects its storage access with
+`storage_layout`.
+"""
+function storage_layout(A::StridedArray{T}) where {T<:StorageType}
+    isconcretetype(T) || return GenericLayout()
     components_aligned(A) || return GenericLayout()
     return stride(A, 1) == 1 ? UnitStride() : NonUnitStride()
 end
-layout(A::AbstractArray) = GenericLayout()
+storage_layout(A::AbstractArray) = GenericLayout()
 
 """
     components_aligned(A::StridedArray) -> Bool

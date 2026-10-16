@@ -729,6 +729,14 @@ commit (invariant 5), and C4 runs the A7 count.
   and whose first element is aligned to its component size, and
   `GenericLayout` otherwise; `layout` keeps its rules. Evidence: identical
   listings for the four BLAS types per family, and compilation records.
+  The compute element type `compute_type(alg, arrays...)` is what the
+  bodies take, which carries the complex structure; its real part is the
+  lane type. Done for `dot`: `storage_layout` and `StorageType` in
+  `src/layout.jl`, with `layout` composed of it; `lanes` and the converting
+  loads and stores of `src/simd/loads.jl`; `vdot` with the compute type
+  after the flag, the realigned path for the element type only. The dot
+  listings differ from the parent in the signature comment only; identical
+  hashes.
 - **D7. Float16 storage with Float32 computation**, first on `dot`, then on
   GEMV, where J5 expects half the memory traffic. Loads convert Float16
   exactly to Float32, vector lanes and scalar tails compute in Float32, and

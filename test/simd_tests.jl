@@ -64,6 +64,63 @@ end
     end
 end
 
+@testitem "SIMD: loads and stores convert the lanes to the compute type" setup = [
+    SIMDCases, TestUtils,
+] begin
+    using Random, StableRNGs, SIMD
+    const IB = InnerBLAS
+    rng = StableRNG(81)
+    # A load of a vector of another lane type than the array converts each
+    # lane as the scalar conversion does; a store converts back, with the
+    # rounding of the scalar conversion. With the same type the lanes are
+    # the loaded ones.
+    for (T, F) in ((Float16, Float32), (Float16, Float64), (Int8, Float32), (Int32, Float64),
+                   (Float32, Float64), (Float64, Float64)),
+        W in (2, 4, 8)
+        x = T <: AbstractFloat ? test_randn(rng, T, 3W + 1) : rand(rng, T, 3W + 1)
+        xs = view(x, 1:2:length(x))
+        @test IB.lanes(Vec{W,F}, IB.load_vec(Vec{W,T}, x, 1)) isa Vec{W,F}
+        @test Tuple(IB.load_vec(Vec{W,F}, x, 2)) === Tuple(F.(x[2:(W + 1)]))
+        @test Tuple(IB.gather_vec(Vec{W,F}, xs, 2)) === Tuple(F.(xs[2:(W + 1)]))
+        @test Tuple(IB.vget(IB.UnitStride(), Vec{W,F}, x, 1)) === Tuple(F.(x[1:W]))
+        GC.@preserve x begin
+            @test Tuple(IB.gather_vec(Vec{W,F}, IB.Strided(xs), 1)) === Tuple(F.(xs[1:W]))
+            @test Tuple(IB.vget(IB.UnitStride(), Vec{W,F}, IB.Contiguous(x), 2)) ===
+                  Tuple(F.(x[2:(W + 1)]))
+        end
+        T <: AbstractFloat && GC.@preserve x begin
+            @test Tuple(IB.gather_vec(Vec{W,F}, IB.StrideTwo{T,true}(pointer(x, 1)), 1)) ===
+                  Tuple(F.(x[1:2:(2W - 1)]))
+        end
+        # The store rounds to the element type of a floating-point array; no
+        # kernel stores into an integer array through a vector.
+        v = Vec{W,F}(ntuple(k -> F(x[k]) + F(1 // 3), Val(W)))
+        if T <: AbstractFloat
+            z = zeros(T, W + 1)
+            IB.store_vec!(z, 2, v)
+            @test Tuple(z[2:(W + 1)]) === T.(Tuple(v)) && iszero(z[1])
+        end
+        C = Complex{T}
+        c = C.(x[1:(2W + 1)], x[2:(2W + 2)])
+        cs = view(c, 1:2:length(c))
+        re, im = IB.load_split(Vec{W,F}, c, 2)
+        @test Tuple(re) === Tuple(F.(real.(c[2:(W + 1)]))) &&
+              Tuple(im) === Tuple(F.(imag.(c[2:(W + 1)])))
+        re, im = IB.gather_split(Vec{W,F}, cs, 1)
+        @test Tuple(re) === Tuple(F.(real.(cs[1:W]))) && Tuple(im) === Tuple(F.(imag.(cs[1:W])))
+        GC.@preserve c begin
+            re, im = IB.gather_split(Vec{W,F}, IB.Strided(cs), 1)
+            @test Tuple(re) === Tuple(F.(real.(cs[1:W]))) &&
+                  Tuple(im) === Tuple(F.(imag.(cs[1:W])))
+        end
+        if T <: AbstractFloat
+            w = zeros(C, W + 1)
+            IB.store_split!(w, 2, v, -v)
+            @test Tuple(w[2:(W + 1)]) === C.(T.(Tuple(v)), T.(Tuple(-v))) && iszero(w[1])
+        end
+    end
+end
+
 @testitem "SIMD: strided vectors with unaligned components" setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
