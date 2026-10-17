@@ -161,6 +161,7 @@ exact_one(a::Real) = isone(a)
 exact_one(a::Complex) = exact_one(real(a)) & exact_zero(imag(a))
 exact_real(a::Real) = true
 exact_real(a::Complex) = exact_zero(imag(a))
+exact_real(a::Number) = exact_zero(a - real(a))
 
 """
     drops_components(S, R) -> Bool

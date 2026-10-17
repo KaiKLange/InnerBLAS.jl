@@ -105,6 +105,18 @@ end
 end
 
 @testitem "arithmetic: exact zero, one and real tests" setup = [TestUtils] begin
+    # A number with a component beside its real part that is neither Real
+    # nor Complex takes the generic test: zero of the difference from its
+    # real part.
+    struct Pair2 <: Number
+        a::Float64
+        b::Float64
+    end
+    Base.real(p::Pair2) = p.a
+    Base.:-(p::Pair2, a::Float64) = Pair2(p.a - a, p.b)
+    InnerBLAS.exact_zero(p::Pair2) = iszero(p.a) & iszero(p.b)
+    @test InnerBLAS.exact_real(Pair2(1.0, 0.0))
+    @test !InnerBLAS.exact_real(Pair2(1.0, 2.0))
     const IB = InnerBLAS
     # For the types of Base the tests are iszero, isone and isreal, with
     # signed zeros equal to zero.
