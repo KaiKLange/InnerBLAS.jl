@@ -152,6 +152,19 @@ end
         c = Complex{T}[Complex(typemin(T), typemin(T)), 1 + 0im]
         @test IB.asum(c, IB.Widened{F}(IB.Reference())) === F(2abs(Int128(typemin(T))) + 1)
     end
+    # The half-subnormal boundary of a complex store: both components of a
+    # correctly rounded result move by half a subnormal, √2 times that in
+    # modulus, which the storage term of the bound allows.
+    let A = reshape(ComplexF16[complex(2.0^-12, 2.0^-12)], 1, 1), B = reshape(Float16[2.0^-13], 1, 1)
+        C = IB.gemm!('N', 'N', 1, A, B, 0, zeros(ComplexF16, 1, 1), W32)
+        exact = reshape([complex(big(2.0)^-25, big(2.0)^-25)], 1, 1)
+        S = abs.(to_reference(A)) * abs.(to_reference(B))
+        D = IB.rounding_depth(IB.gemm!, W32, ComplexF32, 1, 1, 1)
+        μ = IB.underflow_weight(IB.gemm!, W32, ComplexF32, 1, 1, 1, 1)
+        bound = storage_bound(S, D, complex_factor(ComplexF16, 1, 0), μ, ComplexF32, ComplexF16;
+                              roundings=1)
+        @test iszero(C[1]) && error_ratio(C, exact, bound) <= 1
+    end
     report(worst, "widened")
 end
 

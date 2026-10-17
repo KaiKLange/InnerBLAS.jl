@@ -263,9 +263,11 @@ The elementwise bound for a result computed in `C` to depth `D` and rounded
 wider of the two: `K γ_C(D) S` for the arithmetic, as `product_bound`, then
 `γ_T(r) (1 + K γ_C(D)) S` for `r` storage roundings of the computed value,
 whose magnitude is at most `(1 + K γ_C(D)) S`; the underflow terms are
-`(1 + γ_C(D))/2 μ η_C` for the arithmetic and `(1 + γ_T(r)) r η_T / 2` for
-the storage roundings, each of which moves a subnormal value by at most
-`η_T / 2`. With `C == T` and no storage rounding the bound is
+`(1 + γ_C(D))/2 μ η_C` for the arithmetic and `(1 + γ_T(r)) r √2 η_T / 2`
+for the storage roundings of a complex `T` and `(1 + γ_T(r)) r η_T / 2` for
+a real one, since each rounding moves a subnormal component by at most
+`η_T / 2` and the two components of a complex value by at most `√2 η_T / 2`
+in modulus. With `C == T` and no storage rounding the bound is
 `product_bound`.
 """
 function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::Integer=1) where {C,T}
@@ -274,7 +276,9 @@ function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::In
     γc = R(gamma_bound(D, C))
     γt = R(gamma_bound(roundings, T))
     arithmetic = K * γc .* S .+ (1 + γc) / 2 * R(μ) * R(smallest_subnormal(C))
-    storage = γt * (1 + K * γc) .* S .+ (1 + γt) * R(roundings) * R(smallest_subnormal(T)) / 2
+    modulus = T <: Complex ? sqrt(R(2)) : one(R)
+    storage = γt * (1 + K * γc) .* S .+
+              (1 + γt) * R(roundings) * modulus * R(smallest_subnormal(T)) / 2
     return arithmetic .+ storage
 end
 
