@@ -81,6 +81,8 @@
                 for uplo in ('U', 'L')
                     syr!(uplo, α, x, A)
                     α isa Real && her!(uplo, α, x, A)
+                    syr2!(uplo, α, x, y, A)
+                    her2!(uplo, α, x, y, A)
                 end
                 for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
                     gemm!(ta, tb, α, A, A, β, C)

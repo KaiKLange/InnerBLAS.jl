@@ -117,6 +117,14 @@ const CONTRACTS = Contract[
              (a, alg) -> alg === nothing ? IB.her!('L', 0.5, a.x, a.A) :
                          IB.her!('L', 0.5, a.x, a.A, alg),
              :A, a -> IB.default_algorithm(IB.her!, a.x, a.A), IB.Vectorized),
+    Contract(:syr2!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.syr2!('U', 0.5, a.x, a.y, a.A) :
+                         IB.syr2!('U', 0.5, a.x, a.y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.syr2!, a.x, a.y, a.A), IB.Vectorized),
+    Contract(:her2!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.her2!('L', 0.5, a.x, a.y, a.A) :
+                         IB.her2!('L', 0.5, a.x, a.y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.her2!, a.x, a.y, a.A), IB.Vectorized),
     Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
                          IB.trsv!('U', 'N', 'N', a.A, a.x, alg),
@@ -180,8 +188,6 @@ struct Planned
 end
 
 const PLANNED = Planned[
-    Planned(:syr2!, :ger, :none, (11,), "two rank-one updates in the order of the reference"),
-    Planned(:her2!, :ger, :none, (11,), "two rank-one updates with the HERK diagonal rule"),
     Planned(:symv!, :gemv, :none, (9,), "the bits of gemv!('N') on the symmetric matrix"),
     Planned(:hemv!, :gemv, :none, (9,),
             "the bits of gemv!('N') on the Hermitian matrix with a real diagonal"),

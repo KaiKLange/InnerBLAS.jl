@@ -439,6 +439,35 @@ function check_results(b::Backend, c::Case{SyrKernel,T}, ops, results::AbstractV
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, 2tri, length(results))
 end
 
+function check_results(b::Backend, c::Case{Syr2Kernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.A)
+    R = reference_type(T)
+    op = c.kernel.herm ? :her2! : :syr2!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 1), μ, λ)
+    α = R(c.alpha)
+    herm = c.kernel.herm && T <: Complex
+    worst = worst_prob = 0.0
+    lower = c.kernel.uplo == 'L'
+    for j in 1:c.n, i in (lower ? (j:c.n) : (1:j))
+        xi, yi = R(ops.x[i]), R(ops.y[i])
+        xj, yj = R(ops.x[j]), R(ops.y[j])
+        herm && ((xj, yj) = (conj(xj), conj(yj)))
+        a0 = R(ops.A0[i, j])
+        exact = α * xi * yj + (herm ? conj(α) : α) * yi * xj + a0
+        herm && i == j && (exact = real(exact))
+        S = abs(α) * (abs(xi) * abs(yj) + abs(yi) * abs(xj)) + abs(a0)
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    tri = c.n * (c.n + 1) ÷ 2
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, 4tri, length(results))
+end
+
 function check_results(b::Backend, c::Case{GerKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)

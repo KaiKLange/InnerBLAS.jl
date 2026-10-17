@@ -170,3 +170,111 @@ end
     @test IB.default_algorithm(IB.syr!, zeros(Float32, 2), zeros(Float32, 2, 2)) ===
           IB.default_algorithm(IB.ger!, zeros(Float32, 2), zeros(Float32, 2), zeros(Float32, 2, 2))
 end
+
+@testitem "syr2!, her2!: the bits of two rank-one updates on the triangle" setup = [
+    TestUtils, SyrCases, TriangularCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2205)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in syr_algorithms(T)
+        W = alg isa IB.Vectorized ? typeof(alg).parameters[1] : 4
+        for n in [0:(2W + 1); random_sizes(rng, 2, 40, 120)], uplo in ('U', 'L'),
+            f in (IB.syr2!, IB.her2!)
+            α = T <: Complex ? T(0.3 - 1.1im) : T(0.7)
+            x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+            A0 = symmetric_matrix(rng, T, uplo, n)
+            A = f(uplo, α, x, y, copy(A0), alg)
+            # Two rank-one updates of ger! (gerc! with the conjugated scalar
+            # for her2!) on a dense copy, one after the other.
+            dense = replace(A0, T(NaN) => zero(T))
+            G = f === IB.her2! ? IB.gerc!(conj(α), y, x, IB.gerc!(α, x, y, copy(dense), alg), alg) :
+                IB.ger!(α, y, x, IB.ger!(α, x, y, copy(dense), alg), alg)
+            for j in 1:n, i in 1:n
+                if !stored_in(uplo, i, j)
+                    @test isnan(A[i, j])
+                elseif i == j && f === IB.her2! && T <: Complex
+                    @test real(A[i, i]) === real(G[i, i]) && imag(A[i, i]) === zero(real(T)) &&
+                          !signbit(imag(A[i, i]))
+                else
+                    @test bits_equal(A[i, j], G[i, j])
+                end
+            end
+            @test bits_equal(f(uplo, α, x, y, copy(A0), alg), A)
+        end
+    end
+end
+
+@testitem "syr2!, her2!: accuracy, quick paths, layouts and errors" setup = [
+    TestUtils, SyrCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2206)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in syr_algorithms(T)
+        for n in [1:7; random_sizes(rng, 2, 20, 100)], uplo in ('U', 'L'), f in (IB.syr2!, IB.her2!)
+            α = T <: Complex ? T(0.3 - 1.1im) : T(0.7)
+            x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+            A0 = test_randn(rng, T, n, n)
+            A = f(uplo, α, x, y, copy(A0), alg)
+            xr, yr, αr = to_reference(x), to_reference(y), to_reference(α)
+            exact = f === IB.her2! ? αr .* xr .* transpose(conj.(yr)) .+ conj(αr) .* yr .* transpose(conj.(xr)) :
+                    αr .* (xr .* transpose(yr) .+ yr .* transpose(xr))
+            exact = exact .+ to_reference(A0)
+            f === IB.her2! && T <: Complex && foreach(i -> (exact[i, i] = real(exact[i, i])), 1:n)
+            S = abs(αr) .* (abs.(xr) .* transpose(abs.(yr)) .+ abs.(yr) .* transpose(abs.(xr))) .+
+                abs.(to_reference(A0))
+            D = IB.rounding_depth(f, alg, T, n)
+            μ = IB.underflow_weight(f, alg, T, α, n)
+            bound = product_bound(S, D, complex_factor(T, α, 1), μ, T)
+            stored = [stored_in(uplo, i, j) for i in 1:n, j in 1:n]
+            @test record!(worst, (T, f, alg), error_ratio(A[stored], exact[stored], bound[stored])) <= 1
+            # The BLAS has no rank-two wrapper: two of its rank-one updates
+            # stand in, each of depth 1 (ger! conjugates y for a complex type).
+            library = f === IB.her2! && T <: Complex ?
+                      BLAS.ger!(conj(T(α)), y, x, BLAS.ger!(T(α), x, y, copy(A0))) :
+                      T <: Complex ? BLAS.geru!(T(α), y, x, BLAS.geru!(T(α), x, y, copy(A0))) :
+                      BLAS.ger!(T(α), y, x, BLAS.ger!(T(α), x, y, copy(A0)))
+            f === IB.her2! && T <: Complex && foreach(i -> (library[i, i] = real(library[i, i])), 1:n)
+            ratio = error_ratio(A[stored], to_reference(library)[stored],
+                                library_bound(S, D, 2, T)[stored])
+            @test record!(worst, (T, f, alg, :BLAS), ratio) <= 1
+        end
+    end
+    report(worst, "syr2!, her2!")
+    for T in (Float64, ComplexF32), f in (IB.syr2!, IB.her2!), uplo in ('U', 'L')
+        α = T <: Complex ? T(0.3 - 1.1im) : T(0.7)
+        A = nan_filled(T, 3, 3)
+        @test f(uplo, zero(α), nan_filled(T, 3), nan_filled(T, 3), A) === A
+        @test all(isnan, A)
+        @test f(uplo, α, T[], T[], nan_filled(T, 0, 0)) == zeros(T, 0, 0)
+        n = 9
+        x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+        A0 = test_randn(rng, T, n, n)
+        expected = f(uplo, α, x, y, copy(A0), IB.Reference())
+        for (_, xv) in vector_variants(x), (_, yv) in vector_variants(y),
+            (_, Av) in matrix_variants(A0)
+            @test bits_equal(collect(f(uplo, α, xv, yv, Av)), expected)
+        end
+        A1 = copy(A0)
+        @test_throws DimensionMismatch f(uplo, α, x, y[1:(n - 1)], A1)
+        @test_throws DimensionMismatch f(uplo, α, x, y, randn(T, n, n + 1))
+        @test_throws ArgumentError f('X', α, x, y, A1)
+        @test bits_equal(A1, A0)
+        @test isempty(allocations(f, Char, T, Vector{T}, Vector{T}, Matrix{T}))
+        @test isempty(allocations(f, Char, T, Vector{T}, Vector{T}, Matrix{T}, IB.Reference))
+        call(out) = f('U', α, x, y, copyto!(out, A0))
+        @test concurrent_results_match(call, () -> copy(A0), (x, y))
+        for alg in syr_algorithms(T)
+            @test IB.rounding_depth(f, alg, T, n) == 2 * IB.rounding_depth(IB.ger!, alg, T, n, n)
+        end
+        @test IB.storage_roundings(f, IB.Widened{Float32}(IB.Reference()), n) == 1
+    end
+    @test IB.default_algorithm(IB.syr2!, zeros(Float32, 2), zeros(Float32, 2),
+                               zeros(Float32, 2, 2)) ===
+          IB.default_algorithm(IB.ger!, zeros(Float32, 2), zeros(Float32, 2), zeros(Float32, 2, 2))
+    @test IB.default_algorithm(IB.her2!, zeros(Float16, 2), zeros(Float16, 2),
+                               zeros(Float16, 2, 2)) === IB.Reference()
+end

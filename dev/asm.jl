@@ -149,6 +149,12 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.syr_layout_kernel!,
                 (alg(x, A), lay, lay, IB.Lower, herm, S, V, Matrix{T}, Int))
     end
+    if kernel in ("syr2!", "her2!")
+        A = zeros(T, 1, 1)
+        herm = Val{kernel == "her2!" && T <: Complex}
+        return (IB.syr2_layout_kernel!,
+                (alg(x, x, A), lay, lay, lay, IB.Lower, herm, T, V, V, Matrix{T}, Int))
+    end
     error("unknown kernel $kernel; known: $(join((KERNELS..., INTERNAL_KERNELS...), ", "))")
 end
 
@@ -172,8 +178,9 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "her!", "herk!", "iamax", "nrm2",
-                 "rot!", "scal!", "swap!", "syr!", "syrk!", "trmv!", "trsm!", "trsv!")
+                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "her!", "her2!", "herk!", "iamax",
+                 "nrm2", "rot!", "scal!", "swap!", "syr!", "syr2!", "syrk!", "trmv!", "trsm!",
+                 "trsv!")
 
 """
     internal_code(name, T) -> (f, argtypes)

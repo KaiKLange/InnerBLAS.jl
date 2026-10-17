@@ -51,6 +51,89 @@ end
 
 const SyrKernel = Union{typeof(syr!),typeof(her!)}
 
+"""
+    InnerBLAS.syr2!(uplo, α, x, y, A[, alg]) -> A
+    InnerBLAS.her2!(uplo, α, x, y, A[, alg]) -> A
+
+Overwrite the triangle `uplo` of `A` with the same triangle of
+`A + α*x*transpose(y) + α*y*transpose(x)`, the symmetric rank-two update of
+the BLAS `syr2`, or of `A + α*x*adjoint(y) + conj(α)*y*adjoint(x)`, the
+Hermitian rank-two update of `her2`. `A` is `n × n` for `x` and `y` of
+length `n`, and must not alias `x` or `y`; `uplo` selects the triangle as
+in [`syr!`](@ref), and the other triangle is not read or written. `her2!`
+for a real element type is `syr2!`.
+
+The kernel computes in `T`, the promotion of the element types of `x`, `y`
+and `A`, with `α` converted as in [`ger!`](@ref). Each element of the
+triangle receives the two rank-one updates one after the other, each by the
+element formula of `ger!`: `fma_axpy(α, scale(op(y[j]), x[i]), A[i, j])`,
+then `fma_axpy(α', scale(op(x[j]), y[i]), ·)` with `α' = α` for `syr2!` and
+`conj(α)` for `her2!`, where `op` conjugates for `her2!`; the diagonal of a
+complex `her2!` then takes the rule of [`herk!`](@ref), the real part with
+an imaginary part of positive zero. The bits are those of two calls of
+`ger!` (`gerc!`) on the elements of the triangle.
+
+The quick paths, errors and algorithms are those of [`syr!`](@ref), with a
+`DimensionMismatch` for lengths of `x` and `y` that differ.
+"""
+function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, alg::Algorithm=default_algorithm(syr2!, x, y, A))
+    syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, alg)
+    return A
+end
+function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, alg::Algorithm=default_algorithm(her2!, x, y, A))
+    syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, alg)
+    return A
+end
+
+@doc (@doc syr2!) her2!
+
+const Syr2Kernel = Union{typeof(syr2!),typeof(her2!)}
+
+function syr2_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,
+                       y::AbstractVector, A::AbstractMatrix, alg::Algorithm)
+    check_arrays(kernel, x, y, A)
+    n = check_syr2_dims(kernel, x, y, A)
+    check_algorithm(kernel, alg, x, y, A)
+    T = compute_type(alg, x, y, A)
+    check_result_type(kernel, T, A, :A)
+    αT = convert_scalar(kernel, :α, T, α)
+    (n == 0 || exact_zero(αT)) && return nothing
+    h = T <: Real ? Val(false) : herm
+    syr2_kernel!(alg, layout(x, y, A), uplo, h, αT, x, y, A, n)
+    return nothing
+end
+
+"""
+    check_syr2_dims(kernel, x, y, A) -> n
+
+Raise a `DimensionMismatch` unless `A` is `n × n` for `x` and `y` of length
+`n`, and return `n`.
+"""
+function check_syr2_dims(kernel::Symbol, x::AbstractVector, y::AbstractVector,
+                         A::AbstractMatrix)
+    n = vector_length(x)
+    ny = vector_length(y)
+    n == ny && size(A) == (n, n) && return n
+    throw_syr2_dims(kernel, size(A), n, ny)
+end
+
+@noinline throw_syr2_dims(kernel::Symbol, sa, n::Int, ny::Int) =
+    throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), x has length $n, " *
+                            "y has length $ny; A must be square with the common length"))
+
+"""
+    syr2_kernel!(alg, layout, uplo, herm, α, x, y, A, n)
+
+Overwrite the triangle `uplo` of nonempty `A` of size `n × n` with that of
+`A + α*x*op(y)ᵀ + α'*y*op(x)ᵀ` for nonzero `α` converted to the compute
+type, where `op` conjugates and `α' = conj(α)` if `herm` is `Val(true)`,
+in which case the diagonal is made real, and `α' = α` otherwise. Methods
+are defined per algorithm and layout. Returns `nothing`.
+"""
+function syr2_kernel! end
+
 # Check the arguments and run the selected kernel; the public entry point
 # returns `A`. For a real type her! is syr!.
 function syr_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,

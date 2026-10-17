@@ -47,7 +47,7 @@ The public operations are:
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
-| Matrix–vector operations | `gemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `trsv!`, `trmv!` | `Vectorized` |
+| Matrix–vector operations | `gemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 
@@ -1113,7 +1113,12 @@ bits included, as the reference `zher` does. The vectorized path calls the
 column update of `ger!` with the addresses offset to the first row of the
 triangle; the columns are taken one at a time, and groups of columns
 follow with a measurement. The depth and the underflow weight are those of
-`ger!` on an `n × n` matrix.
+`ger!` on an `n × n` matrix. SYR2 and HER2 apply the two rank-one updates of
+the rank-two product one after the other, each the column update of GER,
+so each element of the triangle receives the operations of two calls of
+`ger!`; the depth and the underflow weight are twice those of `ger!`. The
+BLAS of Julia wraps no rank-two level-2 update, so the tests compare with
+two of its rank-one updates.
 
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
@@ -1548,8 +1553,6 @@ The names follow the BLAS, and LAPACK where the BLAS has none.
 
 | Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
 | --- | --- | --- | --- |
-| `syr2!` | `A += α x yᵀ + α y xᵀ` on the stored triangle: the two rank-one updates of `syr!` one after the other, in the order of `ger!` | the types of `ger!`: every type its arithmetic accepts, the BLAS types vectorized | `α` as in `ger!`; an exactly zero `α` returns after the entry checks without a write (decision 11); no workspace |
-| `her2!` | `A += α x yᴴ + conj(α) y xᴴ` on the stored triangle; the diagonal takes the rule of `herk!`, the real part with a positive-zero imaginary part, on the update path | as `syr2!` | an exactly zero `α` is a complete no-op after the entry checks, with the diagonal bits untouched (decision 11) |
 | `symv!`, `hemv!` | `y = α A x + β y` for a symmetric or Hermitian `A` given by one triangle: the reference is the GEMV reference with a symmetric element access, a real diagonal for `hemv!`, and conjugation after the widening to the compute type; the bits of `gemv!('N')` on the dense matrix by default (decision 9) | the types of `gemv!` | `α` and `β` as in `gemv!`, with the quick paths of `gemv!`; `y` holds the accumulators of the vectorized path when `β == 0` and the output has the compute type, otherwise a `symv_workspace_size` buffer does, as the GEMV column form |
 | `potrf!` | the Cholesky factorization of one triangle with a stated order and a real diagonal; a status result for a nonpositive, zero or NaN pivot, tested before the square root; the blocked form composes `herk!` and `trsm!` over blocks of `nb` with `nb <= kc`, and its reference reproduces the blocks and the stores (decision 10) | `factorization_supported`: the four BLAS types first (decision 12); Float16 rounds every intermediate store of a panel (decision 4); dual numbers branch on the value part (positivity of the value); integers rejected | no scalars; the workspace is the maximum of the composed queries; the record of a call stores `nb` and the inner algorithms, because the association can change the failure near a boundary; disjoint views of one array do not alias |
 | `getrf!` | the pivoted LU factorization in place with a pivot vector; the pivot of each column is the first maximum by the rules of `iamax`, the first NaN included; the trailing update composes `trsm!` and `gemm!` over blocks of `nb`, so the pivots can depend on `nb` and on the inner algorithms, which the record stores (decision 10) | `factorization_supported`, with a dual pivoting by the key of the value | no scalars; a singular pivot reports its index in the status; the workspace is the maximum of the composed queries |

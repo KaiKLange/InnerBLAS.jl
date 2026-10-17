@@ -18,6 +18,9 @@
 default_algorithm(f::SyrKernel, x::AbstractVector{T}, A::AbstractMatrix{T}) where {T<:BlasFloat} =
     default_algorithm(ger!, x, x, A)
 
+default_algorithm(f::Syr2Kernel, x::AbstractVector{T}, y::AbstractVector{T},
+                  A::AbstractMatrix{T}) where {T<:BlasFloat} = default_algorithm(ger!, x, y, A)
+
 @inline function syr_kernel!(alg::Vectorized, lay::Layout, uplo::UpLo, herm::Val, α::Number,
                              x::AbstractVector, A::AbstractMatrix, n::Int)
     alay, xlay = ger_layouts(lay, x, A)
@@ -43,6 +46,47 @@ end
             first, rows = range.start, length(range)
             ger_column!(shape, alay, xlay, C, α, t, vector_from(xlay, xa, first),
                         triangle_column(alay, a, j, first, rows), rows)
+        end
+    end
+    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    return nothing
+end
+
+# The rank-two updates: each column of the triangle takes the column update
+# of ger! twice, first with the element of y and the rows of x, then with
+# the element of x and the rows of y, as the reference kernel does. The
+# vector operands are loaded by their own layouts when every array is
+# strided.
+@inline function syr2_kernel!(alg::Vectorized, lay::Layout, uplo::UpLo, herm::Val, α::Number,
+                              x::AbstractVector, y::AbstractVector, A::AbstractMatrix, n::Int)
+    alay, xlay = ger_layouts(lay, x, A)
+    ylay = lay isa NonUnitStride ? layout(y) : lay
+    syr2_layout_kernel!(alg, alay, xlay, ylay, uplo, herm, α, x, y, A, n)
+    return nothing
+end
+
+@noinline function syr2_layout_kernel!(alg::Vectorized, alay::Layout, xlay::Layout,
+                                       ylay::Layout, uplo::UpLo, herm::Val, α::Number,
+                                       x::AbstractVector{T}, y::AbstractVector,
+                                       A::AbstractMatrix, n::Int) where {T}
+    check_vectorized(:syr2!, x, y, A)
+    check_vectorized_length(:syr2!, n)
+    shape = element_loop(alay, alg)
+    C = compute_type(alg, x, y, A)
+    lower = uplo isa Lower
+    α2 = herm === Val(true) ? conj(α) : α
+    GC.@preserve x y A begin
+        xa = address(xlay, x)
+        ya = address(ylay, y)
+        a = matrix_address(alay, A)
+        @inbounds for j in 1:n
+            ty = ger_scalar(C, herm, y[j])
+            tx = ger_scalar(C, herm, x[j])
+            range = triangle_rows(lower, j, n)
+            first, rows = range.start, length(range)
+            col = triangle_column(alay, a, j, first, rows)
+            ger_column!(shape, alay, xlay, C, α, ty, vector_from(xlay, xa, first), col, rows)
+            ger_column!(shape, alay, ylay, C, α2, tx, vector_from(ylay, ya, first), col, rows)
         end
     end
     herm === Val(true) && T <: Complex && real_diagonal!(A, n)

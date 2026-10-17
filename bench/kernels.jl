@@ -54,6 +54,14 @@ struct SyrKernel <: BenchKernel
     uplo::Char
 end
 """
+Symmetric or Hermitian rank-two update `A += α x yᵀ + α y xᵀ` or
+`A += α x yᴴ + conj(α) y xᴴ` on the triangle `uplo` of a square `A`.
+"""
+struct Syr2Kernel <: BenchKernel
+    herm::Bool
+    uplo::Char
+end
+"""
 Matrix product `C = α op(A) op(B) + β C` with the BLAS characters `transA`
 and `transB` and the inner dimension `k`; the case's `m × n` is the size of
 `C`.
@@ -130,6 +138,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GemvKernel && return "gemv!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
+    k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
     k isa GemmKernel && return "gemm!"
     k isa SyrkKernel && return k.herm ? "herk!" : "syrk!"
     return "composed"
@@ -155,7 +164,7 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["trans"] = string(c.kernel.trans)
         d["k"] = c.kernel.k
     end
-    c.kernel isa SyrKernel && (d["uplo"] = string(c.kernel.uplo))
+    c.kernel isa Union{SyrKernel,Syr2Kernel} && (d["uplo"] = string(c.kernel.uplo))
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
     return d
 end
@@ -285,6 +294,11 @@ function make_operands(c::Case{SyrKernel,T}, rng::AbstractRNG;
     A = stable_randn(rng, T, c.n, c.n)
     return (; x=stable_randn(rng, T, c.n), A, A0=copy(A))
 end
+function make_operands(c::Case{Syr2Kernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    A = stable_randn(rng, T, c.n, c.n)
+    return (; x=stable_randn(rng, T, c.n), y=stable_randn(rng, T, c.n), A, A0=copy(A))
+end
 function make_operands(c::Case{ComposedKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     n, k, L = c.m, c.n, c.kernel.chunk
@@ -309,7 +323,7 @@ reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
 reads_output(::Case{GerKernel}) = true
-reads_output(::Case{SyrKernel}) = true
+reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
 
 """
@@ -324,7 +338,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Ge
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{<:Union{GerKernel,SyrKernel}}, ops)
+function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel}}, ops)
     restore_output!(ops.A, ops.A0)
     return ops
 end
@@ -357,7 +371,7 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
-with_output_copy(::Case{<:Union{GerKernel,SyrKernel}}, ops) =
+with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel}}, ops) =
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
@@ -394,6 +408,8 @@ call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
     bl_syr!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.x, ops.A)
+call!(b::Backend, c::Case{Syr2Kernel}, ops) =
+    bl_syr2!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{ComposedKernel}, ops) = composed!(b, c, ops)
 
 function composed_partial!(b::Backend, c::Case{ComposedKernel,T}, ops, r) where {T}
@@ -576,6 +592,13 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (2 * tri + n) * s
         return (; flops=(cx ? 8 : 2) * tri, bytes, modeled_bytes=bytes,
                 footprint=(n * n + n) * s, kind="scale", terms=2tri)
+    elseif k isa Syr2Kernel
+        # Two products and two fmas per element of the triangle, which is
+        # read and written once per update.
+        tri = n * (n + 1) ÷ 2
+        bytes = (4 * tri + 2n) * s
+        return (; flops=(cx ? 16 : 4) * tri, bytes, modeled_bytes=bytes,
+                footprint=(n * n + 2n) * s, kind="scale", terms=4tri)
     else
         # V is m × n. Useful bytes: V and x read once, y written once. The
         # traffic model reads V and x in both passes; chunk-local vectors are

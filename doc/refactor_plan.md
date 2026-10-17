@@ -900,7 +900,11 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   precompile workload, the contract table and the level-2 suite of the
   harness; `test/syr_tests.jl` checks the bits of `ger!` on the triangle
   with the fixture of E1, accuracy against BigFloat and the BLAS, the quick
-  paths, layouts, errors, allocation, concurrent calls and the depths.
+  paths, layouts, errors, allocation, concurrent calls and the depths. Done
+  for `syr2!` and `her2!`: the two rank-one updates one after the other,
+  each a column update of `ger!`, with twice the depth and weight of
+  `ger!`; the same wiring and tests, with two rank-one updates of the BLAS
+  as the library comparison, since Julia wraps no rank-two update.
 - **E3. `symv!` and `hemv!`.** The reference is the GEMV reference with a
   symmetric getindex: a real diagonal for HEMV, conjugation after widening.
   The `Symmetric` and `Hermitian` wrappers with `Reference` are an

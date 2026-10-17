@@ -33,3 +33,38 @@ rounding_depth(::SyrKernel, alg::Algorithm, ::Type{T}, n::Integer) where {T<:Num
     rounding_depth(ger!, alg, T, n, n)
 underflow_weight(::SyrKernel, alg::Algorithm, ::Type{T}, α::Number,
                  n::Integer) where {T<:Number} = underflow_weight(ger!, alg, T, α, n, n)
+
+# Reference kernel of `syr2!` and `her2!`: for j = 1, ..., n and the rows i
+# of column j in the triangle, the two rank-one updates one after the other,
+# each the element formula of `ger!`: first with `t = op(y[j])` and `x[i]`,
+# then with `t = op(x[j])` and `y[i]` and the scalar `α'`. Each element thus
+# receives the operations of two calls of `ger!` and their bits; the
+# diagonal of a complex `her2!` is then made real.
+#
+# Rounding depth: twice that of `ger!`, since the roundings of the first
+# update pass through the `fma` of the second, `D = 4` for a real type and
+# `D = 8` for a complex one; the underflow weight is twice that of `ger!`.
+function syr2_kernel!(alg::ReferenceAlgorithm, ::Layout, uplo::UpLo, herm::Val, α::Number,
+                      x::AbstractVector, y::AbstractVector, A::AbstractMatrix, n::Int)
+    R = real(compute_type(alg, x, y, A))
+    α2 = herm === Val(true) ? conj(α) : α
+    @inbounds for j in 1:n
+        ty = widen_to(R, y[j])
+        tx = widen_to(R, x[j])
+        if herm === Val(true)
+            ty, tx = conj(ty), conj(tx)
+        end
+        for i in triangle_rows(uplo, j, n)
+            a = fma_axpy(α, scale(ty, widen_to(R, x[i])), A[i, j])
+            A[i, j] = fma_axpy(α2, scale(tx, widen_to(R, y[i])), a)
+        end
+    end
+    herm === Val(true) && eltype(A) <: Complex && real_diagonal!(A, n)
+    return nothing
+end
+
+rounding_depth(::Syr2Kernel, alg::Algorithm, ::Type{T}, n::Integer) where {T<:Number} =
+    2 * rounding_depth(ger!, alg, T, n, n)
+underflow_weight(::Syr2Kernel, alg::Algorithm, ::Type{T}, α::Number,
+                 n::Integer) where {T<:Number} =
+    mul_up(2.0, up(underflow_weight(ger!, alg, T, α, n, n)))

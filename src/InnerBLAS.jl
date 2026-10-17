@@ -40,7 +40,7 @@ public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_widt
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
-public syr!, her!
+public syr!, her!, syr2!, her2!
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!

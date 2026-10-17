@@ -4,8 +4,8 @@
 # columns, used as stored and transposed; every transpose flag, and β in
 # {0, 1, other}; the rank-one update ger! on the square and tall
 # matrices, including conjugated GERC for complex types; and the symmetric
-# and Hermitian rank-one updates syr! and her! on the square matrices, both
-# triangles. The matrices are contiguous.
+# and Hermitian rank-one and rank-two updates syr!, her!, syr2! and her2! on
+# the square matrices, both triangles. The matrices are contiguous.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only the smallest sizes run, for smoke runs.
@@ -36,8 +36,10 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         end
         for n in square, uplo in ('U', 'L')
             push!(list, Case(SyrKernel(false, uplo), T, n, n; alpha=0.7))
+            push!(list, Case(Syr2Kernel(false, uplo), T, n, n; alpha=0.7))
             if T <: Complex
                 push!(list, Case(SyrKernel(true, uplo), T, n, n; alpha=0.7))
+                push!(list, Case(Syr2Kernel(true, uplo), T, n, n; alpha=0.7))
             end
         end
     end
