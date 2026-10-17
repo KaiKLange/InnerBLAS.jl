@@ -170,6 +170,20 @@ end
         @test bits_equal(f(side, 'U', α, A, Bm, one(T), copy(C)),
                          f(side, 'U', α, A, T.(Bm), one(T), copy(C), IB.Reference()))
     end
+    # A narrow complex integer A with a wider compute type: each element is
+    # converted before it is conjugated, so the imaginary minimum of Int8
+    # mirrors to +128, as the dense Hermitian matrix in ComplexF64 and hemv!
+    # give it.
+    for uplo in ('U', 'L'), side in ('L', 'R')
+        A8 = uplo == 'U' ? Complex{Int8}[3 1-128im; 0 -2] : Complex{Int8}[3 0; 1+127im -2]
+        M = ComplexF64.(A8)
+        uplo == 'U' ? (M[2, 1] = conj(M[1, 2])) : (M[1, 2] = conj(M[2, 1]))
+        Bm = ComplexF64[1 2; -1 0.5]
+        expected = side == 'L' ? M * Bm : Bm * M
+        @test IB.hemm!(side, uplo, 1, A8, Bm, 0, zeros(ComplexF64, 2, 2), IB.Reference()) == expected
+        @test IB.hemm!(side, uplo, 1, A8, Bm, 0, zeros(ComplexF64, 2, 2)) == expected
+        @test IB.hemv!(uplo, 1, A8, Bm[:, 1], 0, zeros(ComplexF64, 2)) == M * Bm[:, 1]
+    end
     # Integer components, as gemm! accepts them: exact against the dense
     # product, with the other triangle not read.
     A = [2 7 7; 1 3 7; -4 5 -2]

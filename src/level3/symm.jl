@@ -13,8 +13,10 @@ diagonal. `hemm!` for a real element type is `symm!`. `A` must not alias
 
 The product is [`gemm!`](@ref)`('N', 'N', α, M, B, β, C)` or
 `gemm!('N', 'N', α, B, M, β, C)` on the dense matrix `M` of the stored
-triangle, whose other triangle is the transpose, or the conjugate
-transpose with a real diagonal for `hemm!`, with the same algorithm, the
+triangle in the compute type, whose other triangle is the transpose, or
+the conjugate transpose with a real diagonal for `hemm!`, each element
+converted to the compute type before it is conjugated, with the same
+algorithm, the
 same workspace and the same bits: `M` is a view of `A` that mirrors the
 stored triangle in its element access, which the drivers of `gemm!` read
 by indexing when they pack it, and the reference kernel of `gemm!` reads
@@ -67,17 +69,21 @@ const SymmKernel = Union{typeof(symm!),typeof(hemm!)}
     SymmetricView{T,H}(A, upper) <: AbstractMatrix{T}
 
 The dense symmetric (`H == false`) or Hermitian (`H == true`) matrix of the
-stored triangle of `A`, `upper` or lower, as a read-only view: an element
-of the stored triangle is the element of `A`, an element of the other
-triangle the stored element at the transposed position, conjugated for a
+stored triangle of `A`, `upper` or lower, in the compute type `T`, as a
+read-only view: an element of the stored triangle is the element of `A`
+converted to `T`, an element of the other triangle the stored element at
+the transposed position converted to `T` and then conjugated for a
 Hermitian view, and the diagonal of a Hermitian view is the real part of
-the diagonal of `A`. The view has the generic layout, so the drivers of
-`gemm!` read it by indexing, and the other triangle of `A` is never read.
+the converted diagonal of `A`. The conversion precedes the conjugation, so
+that a component that the storage type cannot negate, such as the smallest
+value of a narrow signed integer, takes its value in `T`. The view has the
+generic layout, so the drivers of `gemm!` read it by indexing, and the
+other triangle of `A` is never read.
 """
-struct SymmetricView{T,H,M<:AbstractMatrix{T}} <: AbstractMatrix{T}
+struct SymmetricView{T,H,M<:AbstractMatrix} <: AbstractMatrix{T}
     data::M
     upper::Bool
-    SymmetricView{T,H}(A::M, upper::Bool) where {T,H,M<:AbstractMatrix{T}} = new{T,H,M}(A, upper)
+    SymmetricView{T,H}(A::M, upper::Bool) where {T,H,M<:AbstractMatrix} = new{T,H,M}(A, upper)
 end
 Base.size(S::SymmetricView) = size(S.data)
 Base.IndexStyle(::Type{<:SymmetricView}) = IndexCartesian()
@@ -85,7 +91,7 @@ Base.@propagate_inbounds function Base.getindex(S::SymmetricView{T,H}, i::Int,
                                                 j::Int) where {T,H}
     @boundscheck checkbounds(S, i, j)
     stored = S.upper ? i <= j : i >= j
-    a = @inbounds stored ? S.data[i, j] : S.data[j, i]
+    a = convert(T, @inbounds stored ? S.data[i, j] : S.data[j, i])
     H || return a
     i == j && return T(real(a))
     return stored ? a : conj(a)
@@ -116,7 +122,7 @@ pack_a!(::Val{MR}, ::NoTrans, S::SymmetricView{T}, a::Ptr{T}, ic::Int, pc::Int, 
 function pack_a_view!(::Val{MR}, S::SymmetricView{T}, a::Ptr{T}, ic::Int, pc::Int, mb::Int,
                       kb::Int) where {MR,T}
     A = S.data
-    vectors = T <: BlasFloat && layout(A) isa UnitStride
+    vectors = T <: BlasFloat && eltype(A) === T && layout(A) isa UnitStride
     ir = 0
     while ir + MR <= mb && vectors
         base = a + ir * kb * sizeof(T)
@@ -186,7 +192,7 @@ end
 function pack_b!(::Val{NR}, ::NoTrans, S::SymmetricView{T}, b::Ptr{T}, pc::Int, jc::Int,
                  kb::Int, nb::Int) where {NR,T}
     B = S.data
-    vectors = T <: BlasFloat && layout(B) isa UnitStride
+    vectors = T <: BlasFloat && eltype(B) === T && layout(B) isa UnitStride
     jr = 0
     while jr + NR <= nb && vectors
         base = b + jr * kb * sizeof(T)
@@ -239,9 +245,10 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     convert_scalar(kernel, :β, T, β)
     alg isa Packed && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, alg))
-    E = eltype(A)
-    h = E <: Real ? Val(false) : herm
-    M = SymmetricView{E,h === Val(true)}(A, uplo isa Upper)
+    # The view converts each element to the compute type before it
+    # conjugates it; a real A is symmetric for both kernels.
+    h = eltype(A) <: Real ? Val(false) : herm
+    M = SymmetricView{T,h === Val(true)}(A, uplo isa Upper)
     if left
         gemm_checked!(NoTrans(), NoTrans(), α, M, B, β, C, ws, alg)
     else
