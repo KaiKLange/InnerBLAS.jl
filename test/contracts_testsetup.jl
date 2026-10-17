@@ -1,0 +1,191 @@
+# The kernel contract table (refactoring plan, step E0): one entry per public
+# kernel with the builders of a small call, the output argument, the default
+# algorithm and its family for the BLAS types, and the workspace query. The
+# cross-cutting items of `contract_tests.jl` are generated from it, so that a
+# rule holds for every kernel, and a meta-test fails when a public kernel has
+# no entry. The planned structured kernels are listed with their contracts
+# and are not public yet.
+
+@testsetup module KernelContracts
+using InnerBLAS, LinearAlgebra
+export Contract, CONTRACTS, PLANNED, Planned, array_contracts, call_with, output_of
+
+"""
+    Contract(name, arrays, call, output, default, family, workspace, callws)
+
+The contract of one public kernel for the generated items: `arrays(T)` builds
+the arrays of a small call of element type `T` as a named tuple, `call(a,
+alg)` runs the kernel on those arrays with the algorithm `alg` or the default
+for `nothing`, `output` names the array the kernel writes (`nothing` for a
+reduction), `default(a)` gives the default algorithm, `family` the algorithm
+type of the default for the BLAS types, and `workspace(T, a)` the workspace
+query with `callws(a, ws)` the call that takes a workspace, or `nothing` for
+a kernel without one.
+"""
+struct Contract
+    name::Symbol
+    arrays::Function
+    call::Function
+    output::Union{Symbol,Nothing}
+    default::Function
+    family::Type
+    workspace::Union{Nothing,Function}
+    callws::Union{Nothing,Function}
+end
+Contract(name, arrays, call, output, default, family) =
+    Contract(name, arrays, call, output, default, family, nothing, nothing)
+
+const IB = InnerBLAS
+# The small operands: a well-conditioned triangle for the solves.
+vec4(::Type{T}) where {T} = T[1, -2, 3, 4]
+mat4(::Type{T}) where {T} = T[4 1 -1 2; 1 5 2 -1; -1 2 6 1; 2 -1 1 7]
+upper4(::Type{T}) where {T} = Matrix(UpperTriangular(mat4(T)))
+# The scalars are Float64 literals, which the entry converts to the compute
+# type.
+# The entries of the dot products, updates and reductions.
+vector_pair(::Type{T}) where {T} = (x=vec4(T), y=-vec4(T))
+
+const CONTRACTS = Contract[
+    Contract(:dot, vector_pair, (a, alg) -> alg === nothing ? IB.dot(a.x, a.y) : IB.dot(a.x, a.y, alg),
+             nothing, a -> IB.default_algorithm(IB.dotc, a.x, a.y), IB.Vectorized),
+    Contract(:dotc, vector_pair, (a, alg) -> alg === nothing ? IB.dotc(a.x, a.y) : IB.dotc(a.x, a.y, alg),
+             nothing, a -> IB.default_algorithm(IB.dotc, a.x, a.y), IB.Vectorized),
+    Contract(:dotu, vector_pair, (a, alg) -> alg === nothing ? IB.dotu(a.x, a.y) : IB.dotu(a.x, a.y, alg),
+             nothing, a -> IB.default_algorithm(IB.dotu, a.x, a.y), IB.Vectorized),
+    Contract(:axpy!, vector_pair,
+             (a, alg) -> alg === nothing ? IB.axpy!(0.5, a.x, a.y) :
+                         IB.axpy!(0.5, a.x, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.axpy!, a.x, a.y), IB.Vectorized),
+    Contract(:axpby!, vector_pair,
+             (a, alg) -> alg === nothing ? IB.axpby!(0.5, a.x, 0.25, a.y) :
+                         IB.axpby!(0.5, a.x, 0.25, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.axpby!, a.x, a.y), IB.Vectorized),
+    Contract(:scal!, T -> (x=vec4(T),),
+             (a, alg) -> alg === nothing ? IB.scal!(0.5, a.x) :
+                         IB.scal!(0.5, a.x, alg),
+             :x, a -> IB.default_algorithm(IB.scal!, a.x), IB.Vectorized),
+    Contract(:copy!, vector_pair,
+             (a, alg) -> alg === nothing ? IB.copy!(a.y, a.x) : IB.copy!(a.y, a.x, alg),
+             :y, a -> IB.default_algorithm(IB.copy!, a.y, a.x), IB.Streaming),
+    Contract(:swap!, vector_pair,
+             (a, alg) -> alg === nothing ? IB.swap!(a.x, a.y) : IB.swap!(a.x, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.swap!, a.x, a.y), IB.Vectorized),
+    Contract(:fill!, T -> (x=vec4(T),),
+             (a, alg) -> alg === nothing ? IB.fill!(a.x, 0.5) :
+                         IB.fill!(a.x, 0.5, alg),
+             :x, a -> IB.default_algorithm(IB.fill!, a.x), IB.Streaming),
+    Contract(:asum, T -> (x=vec4(T),),
+             (a, alg) -> alg === nothing ? IB.asum(a.x) : IB.asum(a.x, alg),
+             nothing, a -> IB.default_algorithm(IB.asum, a.x), IB.Vectorized),
+    Contract(:iamax, T -> (x=vec4(T),),
+             (a, alg) -> alg === nothing ? IB.iamax(a.x) : IB.iamax(a.x, alg),
+             nothing, a -> IB.default_algorithm(IB.iamax, a.x), IB.Vectorized),
+    Contract(:nrm2, T -> (x=vec4(T),),
+             (a, alg) -> alg === nothing ? IB.nrm2(a.x) : IB.nrm2(a.x, alg),
+             nothing, a -> IB.default_algorithm(IB.nrm2, a.x), IB.Vectorized),
+    Contract(:rot!, vector_pair,
+             (a, alg) -> alg === nothing ? IB.rot!(a.x, a.y, 0.5, 0.25) :
+                         IB.rot!(a.x, a.y, 0.5, 0.25, alg),
+             :x, a -> IB.default_algorithm(IB.rot!, a.x, a.y), IB.Vectorized),
+    Contract(:rotg, T -> (;),
+             (a, alg) -> alg === nothing ? IB.rotg(3.0, 4.0) : IB.rotg(3.0, 4.0, alg),
+             nothing, a -> IB.default_algorithm(IB.rotg, 3.0, 4.0), IB.Reference),
+    Contract(:gemv!, T -> (A=mat4(T), x=vec4(T), y=-vec4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemv!('N', 0.5, a.A, a.x, 0.25, a.y) :
+                         IB.gemv!('N', 0.5, a.A, a.x, 0.25, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.gemv!, a.A, a.x, a.y), IB.Vectorized,
+             (T, a) -> IB.gemv_workspace_size(T, 4, 4),
+             (a, ws) -> IB.gemv!('N', 0.5, a.A, a.x, 0.25, a.y, ws)),
+    Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.ger!(0.5, a.x, a.y, a.A) :
+                         IB.ger!(0.5, a.x, a.y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.ger!, a.x, a.y, a.A), IB.Vectorized),
+    Contract(:geru!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.geru!(0.5, a.x, a.y, a.A) :
+                         IB.geru!(0.5, a.x, a.y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.geru!, a.x, a.y, a.A), IB.Vectorized),
+    Contract(:gerc!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.gerc!(0.5, a.x, a.y, a.A) :
+                         IB.gerc!(0.5, a.x, a.y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.gerc!, a.x, a.y, a.A), IB.Vectorized),
+    Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
+             (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
+                         IB.trsv!('U', 'N', 'N', a.A, a.x, alg),
+             :x, a -> IB.default_algorithm(IB.trsv!, a.A, a.x), IB.Vectorized),
+    Contract(:trmv!, T -> (A=upper4(T), x=vec4(T)),
+             (a, alg) -> alg === nothing ? IB.trmv!('U', 'N', 'N', a.A, a.x) :
+                         IB.trmv!('U', 'N', 'N', a.A, a.x, alg),
+             :x, a -> IB.default_algorithm(IB.trmv!, a.A, a.x), IB.Vectorized),
+    Contract(:gemm!, T -> (A=mat4(T), B=-mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemm!('N', 'N', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.gemm!('N', 'N', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.gemm!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.gemm_workspace_size(T, 4, 4, 4),
+             (a, ws) -> IB.gemm!('N', 'N', 0.5, a.A, a.B, 0.25, a.C, ws)),
+    Contract(:syrk!, T -> (A=mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.syrk!('U', 'N', 0.5, a.A, 0.25, a.C) :
+                         IB.syrk!('U', 'N', 0.5, a.A, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.syrk!, a.A, a.C), IB.BySize,
+             (T, a) -> IB.syrk_workspace_size(T, 4, 4),
+             (a, ws) -> IB.syrk!('U', 'N', 0.5, a.A, 0.25, a.C, ws)),
+    Contract(:herk!, T -> (A=mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C) :
+                         IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.herk!, a.A, a.C), IB.BySize,
+             (T, a) -> IB.syrk_workspace_size(T, 4, 4),
+             (a, ws) -> IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C, ws)),
+    Contract(:trsm!, T -> (A=upper4(T), B=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.trsm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :
+                         IB.trsm!('L', 'U', 'N', 'N', 0.5, a.A, a.B, alg),
+             :B, a -> IB.default_algorithm(IB.trsm!, a.A, a.B), IB.Sided,
+             (T, a) -> IB.trsm_workspace_size(T, 'L', 4, 4),
+             (a, ws) -> IB.trsm!('L', 'U', 'N', 'N', 0.5, a.A, a.B, ws)),
+]
+
+# The contracts with array arguments.
+array_contracts() = filter(c -> c.name !== :rotg, CONTRACTS)
+# A call on the arrays `a` with one array replaced.
+call_with(c::Contract, a::NamedTuple, key::Symbol, value) =
+    c.call(merge(a, NamedTuple{(key,)}((value,))), nothing)
+output_of(c::Contract, a::NamedTuple) = c.output === nothing ? nothing : a[c.output]
+
+"""
+    Planned(name, family, predicate, decisions, contract)
+
+A structured kernel of group E of the refactoring plan that is not public
+yet: its name (following LAPACK where BLAS has none), the family it extends,
+the support predicate that states its element types, the decisions of
+section 5 that fix its arithmetic, and the contract in one sentence. The
+implementation plan, section 3.13, states each contract in full.
+"""
+struct Planned
+    name::Symbol
+    family::Symbol
+    predicate::Symbol
+    decisions::Tuple{Vararg{Int}}
+    contract::String
+end
+
+const PLANNED = Planned[
+    Planned(:syr!, :ger, :none, (11,),
+            "the bits of ger! on the stored triangle; α == 0 returns after the checks"),
+    Planned(:her!, :ger, :none, (11,),
+            "the bits of ger! on the stored triangle with the HERK diagonal rule; α == 0 is a no-op"),
+    Planned(:syr2!, :ger, :none, (11,), "two rank-one updates in the order of the reference"),
+    Planned(:her2!, :ger, :none, (11,), "two rank-one updates with the HERK diagonal rule"),
+    Planned(:symv!, :gemv, :none, (9,), "the bits of gemv!('N') on the symmetric matrix"),
+    Planned(:hemv!, :gemv, :none, (9,),
+            "the bits of gemv!('N') on the Hermitian matrix with a real diagonal"),
+    Planned(:potrf!, :factorization, :factorization_supported, (10, 12),
+            "a Cholesky factorization composed of herk! and trsm! with a stated nb and a status result"),
+    Planned(:getrf!, :factorization, :factorization_supported, (10, 12),
+            "a pivoted LU composed of trsm! and gemm! with a stated nb, pivots by the rules of iamax"),
+    Planned(:geqrf!, :factorization, :factorization_supported, (10, 12),
+            "a Householder QR from nrm2, scal!, gemv!('C') and gerc!, blocked with trmm!"),
+]
+end

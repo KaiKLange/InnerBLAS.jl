@@ -863,6 +863,17 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   intermediate store of a panel. Dual numbers branch on the value part (pivot
   by the key of the value, positivity and reflector sign of the value), a
   stated rule that tests check with tangents that would branch otherwise.
+  Done: the kernel contract table of B17 as `KernelContracts`
+  (`test/contracts_testsetup.jl`), one entry per public kernel with the
+  builders of a small call, the output, the default and its family, and
+  the workspace query, with the planned kernels listed; the generated
+  items of `test/contract_tests.jl` check the entries against the public
+  names and docstrings, the rejection of abstract and union element types
+  and of offset axes before any write, the family of the default
+  algorithm, the workspace contract and the support predicates;
+  `factorization_supported` in `src/checks.jl` with the staging of
+  decision 12; section 3.13 of the implementation plan states the
+  contracts of the six planned kernels.
 - **E1. Fixtures.** Add `symmetric_matrix` beside `triangular_matrix`: NaN in
   the unused triangle and complex diagonals with a nonzero imaginary part.
 - **E2. `syr!` and `her!`, then `syr2!` and `her2!`.** The reference applies
