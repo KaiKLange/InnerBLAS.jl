@@ -289,6 +289,12 @@ end
         @test_throws ArgumentError IB.getrf!(B, ipiv, IB.Vectorized{4,2}())
         @test_throws ArgumentError IB.getrf!(B, ipiv, default.update)
         @test_throws ArgumentError IB.getrf!(B, ipiv, IB.Widened{Float64}(IB.Reference()))
+        # The inner algorithms compute in the element type: a widened update
+        # or solve, also inside a Sided solve, is rejected before any write.
+        for alg in (IB.Blocked(8, IB.Widened{Float64}(IB.Reference()), IB.Reference()), IB.Blocked(8, IB.Reference(), IB.Widened{Float64}(IB.Reference())),
+                    IB.Blocked(8, IB.Reference(), IB.Sided(IB.Reference(), IB.Widened{Float64}(IB.Reference()))))
+            @test_throws ArgumentError IB.getrf!(B, ipiv, alg)
+        end
         @test_throws ArgumentError IB.getrf!(B, ipiv, IB.Blocked(default.update.packed.kc + 1,
                                                                  default.update, default.solve))
         @test_throws ArgumentError IB.getrf!(B, ipiv, IB.Blocked(8, IB.Vectorized{4,2}(),

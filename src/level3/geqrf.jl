@@ -101,6 +101,7 @@ end
 
 check_geqrf_algorithm(::Reference, A::AbstractMatrix) = nothing
 function check_geqrf_algorithm(alg::Unblocked, A::AbstractMatrix)
+    check_native(:geqrf!, alg)
     alg.norm isa Nrm2Sequential ? check_vectorized(:geqrf!, A) :
     check_algorithm(:nrm2, alg.norm, A)
     alg.product isa Widened && throw_algorithm(:geqrf!, alg.product)
@@ -109,6 +110,7 @@ function check_geqrf_algorithm(alg::Unblocked, A::AbstractMatrix)
     return nothing
 end
 function check_geqrf_algorithm(alg::Blocked, A::AbstractMatrix)
+    check_native(:geqrf!, alg)
     alg.panel isa Union{Reference,Unblocked} || throw_algorithm(:geqrf!, alg.panel)
     check_geqrf_algorithm(alg.panel, A)
     alg.update isa Tuned || check_gemm_algorithm(alg.update, A, A, A)

@@ -371,6 +371,14 @@ end
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, blocked.update,
                                                                  IB.Packed{8,1,6,1}(8, 8, 8)))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Widened{Float64}(IB.Reference()))
+        # The inner algorithms compute in the element type: a widened norm,
+        # product or update, in the panel or the blocks, is rejected.
+        R = IB.Reference()
+        for alg in (IB.Unblocked(IB.Widened{Float64}(IB.Reference()), R, R), IB.Unblocked(R, IB.Widened{Float64}(IB.Reference()), R), IB.Unblocked(R, R, IB.Widened{Float64}(IB.Reference())),
+                    IB.Blocked(8, IB.Widened{Float64}(IB.Reference()), R, R), IB.Blocked(8, R, IB.Widened{Float64}(IB.Reference()), R),
+                    IB.Blocked(8, R, R, IB.Unblocked(R, IB.Widened{Float64}(IB.Reference()), R)))
+            @test_throws ArgumentError IB.geqrf!(B, tau, alg)
+        end
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(IB.Packed{8,1,6,1}(8, 8, 8),
                                                                   panel.product, panel.update))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(panel.norm,

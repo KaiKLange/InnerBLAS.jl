@@ -94,6 +94,7 @@ end
 # compute outside the supported element types.
 check_potrf_algorithm(::Reference, A::AbstractMatrix) = nothing
 function check_potrf_algorithm(alg::Blocked, A::AbstractMatrix)
+    check_native(:potrf!, alg)
     check_rank_k_algorithm(:potrf!, alg.update, A, A)
     check_solve_algorithm(alg.solve, A)
     kc = block_kc(alg.update)
@@ -106,6 +107,26 @@ check_potrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:potr
 check_solve_algorithm(alg::Sided, A::AbstractMatrix) =
     (check_solve_algorithm(alg.left, A); check_solve_algorithm(alg.right, A))
 check_solve_algorithm(alg::Algorithm, A::AbstractMatrix) = check_trsm_algorithm(alg, A, A)
+
+# The inner algorithms of a factorization compute in its element type: the
+# contract of the blocked factorizations is the bits of the reference
+# kernels on the same blocks, in the element type, and a widening inner
+# algorithm would change the factors and the status. A mixed-precision
+# factorization would be a contract of its own.
+check_native(kernel::Symbol, alg::Widened) = throw_widened_inner(kernel, alg)
+check_native(kernel::Symbol, alg::Sided) =
+    (check_native(kernel, alg.left); check_native(kernel, alg.right))
+check_native(kernel::Symbol, alg::Blocked) =
+    (check_native(kernel, alg.update); check_native(kernel, alg.solve);
+     check_native(kernel, alg.panel))
+check_native(kernel::Symbol, alg::Unblocked) =
+    (check_native(kernel, alg.norm); check_native(kernel, alg.product);
+     check_native(kernel, alg.update))
+check_native(::Symbol, ::Algorithm) = nothing
+
+@noinline throw_widened_inner(kernel::Symbol, alg::Algorithm) =
+    throw(ArgumentError("$kernel: the inner algorithms of a factorization compute in its " *
+                        "element type; $(nameof(typeof(alg))) widens the arithmetic"))
 
 # The kc of a packed update, which a block width must not exceed so that
 # the blocked factorization keeps the bits of the reference blocks.
