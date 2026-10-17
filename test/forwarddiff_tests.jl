@@ -142,6 +142,39 @@ end
     @test bits_equal(yi, xi)
     @test_throws ArgumentError IB.axpy!(x[1], xi, yi)
     @test bits_equal(yi, xi)
+    # The fused arithmetic of Float16 components is the correctly rounded
+    # fma of the package, inside a dual as well: the triple of the
+    # arithmetic item, whose double rounding gives 30752.
+    let a = Float16(244), b = Float16(126), c = reinterpret(Float16, 0x9138)
+        z = zero(Float16)
+        da, db, dc = Dual{TagA}(a, z), Dual{TagA}(b, z), Dual{TagA}(c, z)
+        @test value(only(IB.axpy!(da, [db], [dc]))) === Float16(30736)
+        @test value(IB.fma(da, db, dc)) === Float16(30736)
+        @test value(IB.dot([da], [db])) === Float16(244 * 126)
+        # Mixed arguments promote first.
+        @test IB.fma(da, b, c) === IB.fma(da, db, dc)
+        # The partials: fma(a, ∂b, fma(∂a, b, ∂c)) of the components.
+        d1, d2, d3 = Dual{TagA}(1.5, 2.0), Dual{TagA}(2.5, 3.0), Dual{TagA}(0.5, 4.0)
+        @test partials(IB.fma(d1, d2, d3), 1) === fma(1.5, 3.0, fma(2.0, 2.5, 4.0))
+        nested = Dual{TagB}(d1, d2)
+        @test value(IB.fma(nested, nested, nested)) === IB.fma(d1, d1, d1)
+    end
+    # A scalar whose components are narrower than those of the arrays keeps
+    # its partials in the conversion; another partial count or tag loses
+    # them.
+    let a = Dual{TagA}(2.0f0, 1.0f0), x64 = [Dual{TagA}(3.0, 4.0)], y64 = [Dual{TagA}(5.0, 6.0)]
+        @test !IB.drops_components(typeof(a), Dual{TagA,Float64,1})
+        @test bits_equal(IB.axpy!(a, x64, copy(y64)),
+                         IB.axpy!(convert(Dual{TagA,Float64,1}, a), x64, copy(y64)))
+        @test IB.drops_components(Dual{TagA,Float64,2}, Dual{TagA,Float64,1})
+        @test IB.drops_components(Dual{TagB,Float64,1}, Dual{TagA,Float64,1})
+        y1 = copy(y64)
+        @test_throws ArgumentError IB.axpy!(Dual{TagA}(2.0, 1.0, 1.0), x64, y1)
+        @test bits_equal(y1, y64)
+        # Nested: the same tag over narrower components keeps the partials.
+        @test !IB.drops_components(Dual{TagB,Dual{TagA,Float32,1},1}, Dual{TagB,Dual{TagA,Float64,1},1})
+        @test IB.drops_components(Dual{TagB,Dual{TagA,Float64,1},1}, Dual{TagA,Float64,1})
+    end
     # A dual scalar with primal arrays is rejected before any write.
     v, w = randn(rng, 4), randn(rng, 4)
     w1 = copy(w)
