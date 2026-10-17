@@ -941,7 +941,25 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   `herk!` with `nb <= kc` and a reference with the same blocks (decision
   10); the record stores `nb` and the inner algorithms. The contract states
   that disjoint views of one array do not alias. The workspace size is the
-  maximum of the composed queries. Needs E1.
+  maximum of the composed queries. Needs E1. Done: `src/level3/potrf.jl`
+  (entry, checks, `potrf_workspace_size`), `src/reference/potrf.jl` (the
+  stated order, the scalar blocked form `potrf_reference!` and the shared
+  panel `potrf_panel!`) and `src/level3/potrf_blocked.jl` (the `Blocked`
+  kernel composing `trsm!` and `herk!` on views); `Blocked(nb, update,
+  solve)` in `src/algorithms.jl`, with `Tuned` inner algorithms resolved at
+  the entry; the default `Blocked(64, default herk!, default trsm!)`. The
+  status is the second element of the result, as in LAPACK.
+  `test/potrf_tests.jl` checks the stated order against an elementwise
+  oracle with groups of `nb`, the bits of the blocked reference for every
+  `nb` and inner algorithm, the pivot status and the state of the earlier
+  columns, the residual bound, LAPACK and `cholesky`, layouts, errors,
+  allocation, concurrent calls and the depths; the harness suite
+  `factorization` times `potrf!` against LAPACK with a residual check. A
+  quick run on a Xeon W-2145 puts this first version at 5.5 times the time
+  of OpenBLAS for Float64 at order 64, where the whole factorization is the
+  scalar panel of one block, and at 1.2 times at order 256; the panel's
+  scalar substitution and a smaller block width for small orders are the
+  open performance items, measured before a change.
 - **E5. Pivoted LU.** A row interchange over column blocks with a pivot
   vector contract; pivots by the first-maximum and first-NaN rules of
   `iamax`; the trailing update composes `trsm!` and `gemm!` with a stated

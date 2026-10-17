@@ -439,6 +439,50 @@ function check_results(b::Backend, c::Case{SyrKernel,T}, ops, results::AbstractV
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, 2tri, length(results))
 end
 
+# The residual of the factor against the input triangle, on the checked
+# lines: `A - L L^H` (lower) or `A - U^H U` (upper), with the bound of the
+# depth of the factorization on the products and the element. The other
+# triangle must be unchanged and the diagonal real.
+function check_results(b::Backend, c::Case{PotrfKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.A)
+    R = reference_type(T)
+    D, μ, justified = depth_weight(b, :potrf!, T, one(real(T)), c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
+    lower = c.kernel.uplo == 'L'
+    invariant = all(results) do result
+        all(CartesianIndices(result)) do index
+            i, j = Tuple(index)
+            if lower ? i < j : i > j
+                isequal(result[i, j], ops.A0[i, j])
+            else
+                i != j || (iszero(imag(result[i, j])) && real(result[i, j]) > 0)
+            end
+        end
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
+    lines = check_lines(c.n)
+    for result in results, j in lines, i in lines
+        (lower ? i >= j : i <= j) || continue
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:min(i, j)
+            l = lower ? R(result[i, p]) : conj(R(result[p, i]))
+            m = lower ? conj(R(result[j, p])) : R(result[p, j])
+            s += l * m
+            S += abs(l) * abs(m)
+        end
+        a = R(ops.A0[i, j])
+        i == j && (a = real(a))
+        err = abs(s - a)
+        S += abs(a)
+        worst = max_ratio(worst, ratio(err, bound(S)))
+        worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{SymvKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.y)

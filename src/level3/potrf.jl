@@ -1,0 +1,166 @@
+"""
+    InnerBLAS.potrf!(uplo, A[, ws][, alg]) -> (A, info)
+
+Overwrite the triangle `uplo` of the Hermitian positive definite `A` with
+its Cholesky factor, the `potrf` of LAPACK: `'L'` for the lower triangle,
+`A = L L^H` with `L` lower triangular, and `'U'` for the upper one,
+`A = U^H U`. The other triangle is not read or written, the diagonal is
+read as its real part and holds the real positive diagonal of the factor.
+`info` is 0 when the factorization completed, and otherwise the index of
+the first column whose pivot, the diagonal element after the subtraction
+of its terms, is not positive, a zero, negative or NaN value, tested before
+the square root; the triangle then holds intermediate values of the stated
+order. A real element type takes the symmetric factorization.
+
+The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
+Float32, Float64, ComplexF32 and ComplexF64. The factor is computed in `T`
+in the stated order. The reference algorithm takes the triangle column by
+column: for column `j`, the pivot is `d = fma(-1, real(s), real(A[j, j]))`
+with `s` the sum of the products `L[j, p] conj(L[j, p])` over `p < j`
+accumulated from zero with `fma_dot`, and `L[j, j] = sqrt(d)`; then each
+element below the diagonal starts at `A[i, j]`, subtracts the products
+`L[i, p] conj(L[j, p])` one at a time in increasing `p` with `fma_dot`, and
+divides by `conj(L[j, j])` with `divide`, the operations of the reference
+`trsm!`. The upper triangle takes the same operations with the roles of
+rows and columns exchanged: `s` sums `conj(U[p, j]) U[p, j]`, and
+`U[j, k]` subtracts `conj(U[p, j]) U[p, k]`.
+
+The blocked algorithm [`Blocked`](@ref)`(nb, update, solve)` factors the
+triangle by block columns of `nb` columns: the diagonal block in the order
+above, then the rows below it (`'L'`) or the columns to its right (`'U'`)
+by [`trsm!`](@ref) with the algorithm `solve`, and the trailing triangle by
+[`herk!`](@ref) with `α = -1`, `β = 1` and the algorithm `update`, which
+subtracts the sum of the block's `nb` products from each element as one
+term. The bits are those of the same blocks with reference inner kernels
+for every `update` and `solve` that `herk!` and `trsm!` accept, because
+`nb` does not exceed the `kc` of a packed `update`; the composition of
+the blocks and the inner algorithms are stated inputs, since the
+association changes the values and can change the failure of a pivot
+near zero. With `nb >= n` the blocked algorithm gives the bits of the
+reference. The composed kernels run on disjoint views of `A`, which do not
+alias.
+
+The workspace holds the buffers of the composed kernels,
+[`potrf_workspace_size`](@ref) bytes; an inner algorithm that needs one,
+such as [`Packed`](@ref), raises an `ArgumentError` without it. An empty
+`A` returns `(A, 0)`. Raises a `DimensionMismatch` if `A` is not square,
+and an `ArgumentError` for an invalid `uplo`, for an unsupported element
+type, for an algorithm other than [`Reference`](@ref) or `Blocked`, for an
+`nb` above the `kc` of a packed `update`, and for a workspace of fewer
+bytes than the query. `alg` defaults to [`default_algorithm(potrf!, A)`](@ref
+default_algorithm), a `Blocked` of [`DEFAULT_POTRF_NB`](@ref) columns with
+the default algorithms of `herk!` and `trsm!`.
+"""
+function potrf!(uplo::AbstractChar, A::AbstractMatrix,
+                alg::Algorithm=default_algorithm(potrf!, A))
+    return potrf_checked!(uplo_flag(uplo), A, nothing, alg)
+end
+function potrf!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(potrf!, A))
+    return potrf_checked!(uplo_flag(uplo), A, ws, alg)
+end
+
+"""
+    DEFAULT_POTRF_NB
+
+The block width of the default algorithm of `potrf!`, 64 columns on every
+machine: within the `kc` of every profile ([`PROFILE_KC`](@ref)), so that
+the default gives the bits of the reference blocks, and the width of the
+diagonal block that the panel factors with scalar loops.
+"""
+const DEFAULT_POTRF_NB = 64
+
+function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+                        alg::Algorithm)
+    check_arrays(:potrf!, A)
+    n = check_potrf_dims(A)
+    T = eltype(A)
+    factorization_supported(T) || throw_factorization_type(:potrf!, T)
+    alg = resolve_tuned(alg, T)   # `src/level3/potrf_blocked.jl`, after `Tuned`
+    check_potrf_algorithm(alg, A)
+    ws === nothing && needs_workspace(alg) && throw_potrf_workspace(alg)
+    ws === nothing || check_workspace(:potrf!, ws, potrf_workspace_size(T, n, alg))
+    n == 0 && return (A, 0)
+    return (A, potrf_kernel!(alg, uplo, A, n, ws))
+end
+
+function check_potrf_dims(A::AbstractMatrix)
+    m, n = size(A)
+    m == n && return n
+    throw(DimensionMismatch("potrf!: A has size $m × $n; A must be square"))
+end
+
+# The reference and the blocked algorithm only: a widened reference would
+# compute outside the supported element types.
+check_potrf_algorithm(::Reference, A::AbstractMatrix) = nothing
+function check_potrf_algorithm(alg::Blocked, A::AbstractMatrix)
+    check_rank_k_algorithm(:potrf!, alg.update, A, A)
+    check_solve_algorithm(alg.solve, A)
+    kc = block_kc(alg.update)
+    alg.nb <= kc || throw_blocked_kc(alg.nb, kc)
+    return nothing
+end
+check_potrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:potrf!, alg)
+
+# The algorithm of trsm!, each side of a Sided one.
+check_solve_algorithm(alg::Sided, A::AbstractMatrix) =
+    (check_solve_algorithm(alg.left, A); check_solve_algorithm(alg.right, A))
+check_solve_algorithm(alg::Algorithm, A::AbstractMatrix) = check_trsm_algorithm(alg, A, A)
+
+# The kc of a packed update, which a block width must not exceed so that
+# the blocked factorization keeps the bits of the reference blocks.
+block_kc(alg::Packed) = alg.kc
+block_kc(alg::BySize) = alg.packed.kc
+block_kc(::Algorithm) = typemax(Int)
+
+# Whether an inner algorithm runs only with a workspace.
+needs_workspace(::Packed) = true
+needs_workspace(alg::Sided) = needs_workspace(alg.left) || needs_workspace(alg.right)
+needs_workspace(alg::Blocked) = needs_workspace(alg.update) || needs_workspace(alg.solve)
+needs_workspace(::Algorithm) = false
+
+@noinline throw_blocked_kc(nb::Int, kc::Int) =
+    throw(ArgumentError("potrf!: the block width nb = $nb exceeds the kc = $kc of the packed " *
+                        "update; the blocks of the factorization must fit one reduction block"))
+@noinline throw_potrf_workspace(alg::Algorithm) =
+    throw(ArgumentError("potrf!: the inner algorithms of $(nameof(typeof(alg))) need a " *
+                        "workspace of potrf_workspace_size bytes"))
+
+"""
+    potrf_workspace_size(T, n[, alg]) -> Int
+
+The number of bytes of workspace that `potrf!` with the algorithm `alg` can
+use for `A` of order `n` and element type `T`: the maximum over the block
+columns of the [`Blocked`](@ref) algorithm of the queries of its composed
+kernels, [`trsm_workspace_size`](@ref) for either side and
+[`syrk_workspace_size`](@ref) for the trailing update, and 0 for the
+reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply.
+"""
+function potrf_workspace_size(::Type{T}, n::Integer,
+                              alg::Algorithm=default_potrf(T)) where {T}
+    n >= 0 || throw_workspace_dims(n, n)
+    alg isa Blocked || return 0
+    nb = alg.nb
+    bytes = 0
+    j0 = 1
+    while j0 <= n
+        j1 = min(j0 + nb - 1, n)
+        rest, cols = Int(n) - j1, j1 - j0 + 1
+        rest == 0 && break
+        bytes = max(bytes, trsm_workspace_size(T, 'R', rest, cols, alg.solve),
+                    trsm_workspace_size(T, 'L', cols, rest, alg.solve),
+                    syrk_workspace_size(T, rest, cols, alg.update))
+        j0 = j1 + 1
+    end
+    return bytes
+end
+
+"""
+    potrf_kernel!(alg, uplo, A, n, ws) -> info
+
+Factor the triangle `uplo` of the nonempty `A` of order `n` in place, and
+return 0 or the index of the first column whose pivot is not positive.
+Methods are defined per algorithm. The panel of the diagonal block,
+`potrf_panel!`, is shared by the reference and the blocked kernels.
+"""
+function potrf_kernel! end

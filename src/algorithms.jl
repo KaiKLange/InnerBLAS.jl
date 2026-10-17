@@ -424,6 +424,36 @@ struct Sided{L<:Algorithm,R<:Algorithm} <: Algorithm
     right::R
 end
 
+"""
+    Blocked(nb, update::Algorithm, solve::Algorithm) <: Algorithm
+
+The algorithm of the blocked factorizations: `potrf!` factors its triangle
+by block columns of `nb` columns, the diagonal block by scalar loops in the
+stated order, and composes [`herk!`](@ref) with the algorithm `update` for
+the trailing update and [`trsm!`](@ref) with the algorithm `solve` for the
+block's rows or columns beside the diagonal block. `nb` is a positive `Int`
+that does not exceed the `kc` of a packed `update`, so that each block's
+update is one reduction block of `herk!`, and the bits are those of the
+reference kernels on the same blocks for every accepted `update` and
+`solve` (refactoring plan, decision 10). The association of the terms is
+that of the blocks: a different `nb` gives different bits, and `nb >= n`
+the bits of [`Reference`](@ref). A record of a call stores `nb` and both
+inner algorithms. `Tuned()` as an inner algorithm resolves to the
+profile's algorithm at the entry.
+"""
+struct Blocked{U<:Algorithm,S<:Algorithm} <: Algorithm
+    nb::Int
+    update::U
+    solve::S
+    function Blocked(nb::Integer, update::Algorithm, solve::Algorithm)
+        1 <= nb <= typemax(Int) || throw_block_width(nb)
+        return new{typeof(update),typeof(solve)}(Int(nb), update, solve)
+    end
+end
+
+@noinline throw_block_width(nb) =
+    throw(ArgumentError("Blocked needs a positive Int block width, got nb = $nb"))
+
 @noinline throw_block_sizes(mc, kc, nc) =
     throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *
                         "kc = $kc, nc = $nc"))

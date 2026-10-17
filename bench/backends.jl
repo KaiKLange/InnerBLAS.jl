@@ -178,6 +178,11 @@ bl_syrk!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, β, C, ws) =
     InnerBLAS.syrk!(uplo, trans, α, A, β, C, ws)
 bl_ger!(::InnerBLASBackend, conj::Bool, α, x, y, A) =
     conj ? InnerBLAS.gerc!(α, x, y, A) : InnerBLAS.ger!(α, x, y, A)
+function bl_potrf!(::InnerBLASBackend, uplo, A, ws)
+    A, info = InnerBLAS.potrf!(uplo, A, ws)
+    info == 0 || error("potrf!: the pivot of column $info is not positive")
+    return A
+end
 bl_symv!(::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
     herm ? InnerBLAS.hemv!(uplo, α, A, x, β, y, ws) : InnerBLAS.symv!(uplo, α, A, x, β, y, ws)
 bl_syr!(::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
@@ -260,6 +265,11 @@ function bl_ger!(::LibraryBackend, conj::Bool, α, x, y, A::AbstractMatrix{T}) w
     return BLAS.ger!(T(α), x, y, A)
 end
 # The BLAS wraps her for the complex types; syr serves the real ones.
+function bl_potrf!(::LibraryBackend, uplo, A, ws)
+    A, info = LinearAlgebra.LAPACK.potrf!(uplo, A)
+    info == 0 || error("potrf: the pivot of column $info is not positive")
+    return A
+end
 function bl_symv!(::LibraryBackend, herm::Bool, uplo, α, A::AbstractMatrix{T}, x, β, y,
                   ws) where {T}
     herm && T <: Complex && return BLAS.hemv!(uplo, T(α), A, x, T(β), y)
@@ -303,6 +313,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:ger!, :gerc!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     op in (:syr!, :her!) && return InnerBLAS.default_algorithm(f, v, zeros(T, 0, 0))
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
+    op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op in (:syr2!, :her2!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end

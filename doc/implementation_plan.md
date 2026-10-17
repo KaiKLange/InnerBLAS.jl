@@ -50,6 +50,7 @@ The public operations are:
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
+| Factorizations | `potrf!` | `Blocked` composing the defaults of `herk!` and `trsm!` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
 `ComplexF64`. Other supported types and mixed element types use the generic
@@ -1567,9 +1568,36 @@ generated items of `test/contract_tests.jl` apply the cross-cutting rules of
 section 3.1 to every public kernel, which a new kernel joins by its entry.
 The names follow the BLAS, and LAPACK where the BLAS has none.
 
+POTRF, the Cholesky factorization of one triangle, is the first
+factorization (step E4). Its reference takes the triangle column by column
+in a stated order: the pivot of a column is the real part of its diagonal
+less the sum of the squared moduli of the factor's row, accumulated from
+zero with `fma_dot` and subtracted as one term, the store of the reference
+HERK; the pivot is tested before the square root, and a value that is not
+positive, zero, negative or NaN, returns the column's index as the status;
+the elements of the column below the diagonal take the operations of the
+reference TRSM, the start at the element, one `fma_dot` per term of the
+factor's rows in increasing order, and the division by the conjugate of
+the pivot. The upper triangle exchanges rows and columns. The `Blocked`
+algorithm factors the triangle by block columns of `nb` columns: the
+diagonal block by scalar loops in that order, the rows below it by `trsm!`
+and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which
+subtracts each block's `nb` products as one term, so the association is
+that of the blocks (decision 10); with `nb` within the `kc` of a packed
+update, every accepted inner algorithm gives the bits of the reference
+kernels on the same blocks, which the scalar `potrf_reference!` with the
+same `nb` reproduces, and `nb >= n` gives the bits of the reference. The
+element types are the four BLAS types (`factorization_supported`, decision
+12); Float16 and dual numbers wait for their contracts. The workspace is
+the maximum over the block columns of the queries of the composed kernels,
+and the composed kernels run on disjoint views of the matrix, which do not
+alias. The default is `Blocked` with `DEFAULT_POTRF_NB = 64` columns, within
+`PROFILE_KC`, and the defaults of `herk!` and `trsm!`. The depth is that of
+the reference TRSM of the order plus two for the square root, and one per
+group store of the blocked form beyond the first.
+
 | Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
 | --- | --- | --- | --- |
-| `potrf!` | the Cholesky factorization of one triangle with a stated order and a real diagonal; a status result for a nonpositive, zero or NaN pivot, tested before the square root; the blocked form composes `herk!` and `trsm!` over blocks of `nb` with `nb <= kc`, and its reference reproduces the blocks and the stores (decision 10) | `factorization_supported`: the four BLAS types first (decision 12); Float16 rounds every intermediate store of a panel (decision 4); dual numbers branch on the value part (positivity of the value); integers rejected | no scalars; the workspace is the maximum of the composed queries; the record of a call stores `nb` and the inner algorithms, because the association can change the failure near a boundary; disjoint views of one array do not alias |
 | `getrf!` | the pivoted LU factorization in place with a pivot vector; the pivot of each column is the first maximum by the rules of `iamax`, the first NaN included; the trailing update composes `trsm!` and `gemm!` over blocks of `nb`, so the pivots can depend on `nb` and on the inner algorithms, which the record stores (decision 10) | `factorization_supported`, with a dual pivoting by the key of the value | no scalars; a singular pivot reports its index in the status; the workspace is the maximum of the composed queries |
 | `geqrf!` | the Householder QR factorization: the unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and `gerc!`, with the implicit leading one of each reflector as a separate term in a stated order or a copy in caller workspace, never a write into the reflector storage; the blocked form follows `trmm!` | `factorization_supported`, with the reflector sign of a dual taken from the value | no scalars; the reflector scalars are an output vector; the workspace holds the copies the stated order needs |
 

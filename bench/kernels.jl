@@ -48,6 +48,13 @@ struct SymvKernel <: BenchKernel
     herm::Bool
     uplo::Char
 end
+"""
+Cholesky factorization of the triangle `uplo` of a positive definite matrix
+of order `n`; the case's `m` and `n` are both its order.
+"""
+struct PotrfKernel <: BenchKernel
+    uplo::Char
+end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -145,6 +152,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa RotKernel && return "rot!"
     k isa GemvKernel && return "gemv!"
     k isa SymvKernel && return k.herm ? "hemv!" : "symv!"
+    k isa PotrfKernel && return "potrf!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -173,7 +181,8 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["trans"] = string(c.kernel.trans)
         d["k"] = c.kernel.k
     end
-    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel} && (d["uplo"] = string(c.kernel.uplo))
+    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel} &&
+        (d["uplo"] = string(c.kernel.uplo))
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
     return d
 end
@@ -298,6 +307,17 @@ function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
     A = stable_randn(rng, T, c.m, c.n)
     return (; x=stable_randn(rng, T, c.m), y=stable_randn(rng, T, c.n), A, A0=copy(A))
 end
+function make_operands(c::Case{PotrfKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    # B B^H / n + I: Hermitian positive definite with eigenvalues in [1, 5].
+    B = stable_randn(rng, T, c.n, c.n)
+    A = B * B'
+    for j in 1:c.n, i in 1:c.n
+        A[i, j] = A[i, j] / c.n + (i == j ? one(T) : zero(T))
+    end
+    ws = Vector{UInt8}(undef, InnerBLAS.potrf_workspace_size(T, c.n))
+    return (; A, A0=copy(A), ws)
+end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -340,6 +360,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
+reads_output(::Case{PotrfKernel}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -356,7 +377,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Sy
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel}}, ops)
+function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, ops)
     restore_output!(ops.A, ops.A0)
     return ops
 end
@@ -389,7 +410,7 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
-with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel}}, ops) =
+with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, ops) =
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
@@ -424,6 +445,7 @@ function call!(b::Backend, c::Case{SyrkKernel}, ops)
 end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
+call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
 call!(b::Backend, c::Case{SymvKernel}, ops) =
     bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
@@ -605,6 +627,12 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (2 * m * n + m + n) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
                 footprint=(m * n + m + n) * s, kind="scale", terms=2m * n)
+    elseif k isa PotrfKernel
+        # The triangle is read and written; n^3 / 3 multiply-adds for a real
+        # type, four times as many real ones for a complex type.
+        tri = n * (n + 1) ÷ 2
+        return (; flops=(cx ? 8 : 2) * n^3 ÷ 6, bytes=2 * tri * s, modeled_bytes=2 * tri * s,
+                footprint=n * n * s, kind="sum", terms=n)
     elseif k isa SymvKernel
         # The triangle is read once; each of its elements feeds two products
         # (one per output it touches) and the diagonal one.

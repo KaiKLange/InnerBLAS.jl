@@ -18,7 +18,8 @@ end
 # parent: at stride 2 about twice its elements.
 output_bytes(ops) = hasproperty(ops, :y) ? storage_bytes(ops.y) : 0
 output_bytes(c::Case, ops) = output_bytes(ops)
-output_bytes(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel}}, ops) = storage_bytes(ops.A)
+output_bytes(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, ops) =
+    storage_bytes(ops.A)
 output_bytes(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     output_bytes(ops) + storage_bytes(ops.x)
 

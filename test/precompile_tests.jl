@@ -31,7 +31,9 @@
              "IB.trsm!('L', 'L', 'T', 'N', a, P, Q, wst)",
              "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)",
              "IB.trsv!('L', 'N', 'N', A, x)", "IB.trsv!('U', 'C', 'U', A, x)",
-             "IB.trmv!('U', 'N', 'N', A, x)", "IB.trmv!('L', 'T', 'U', A, x)"]
+             "IB.trmv!('U', 'N', 'N', A, x)", "IB.trmv!('L', 'T', 'U', A, x)",
+             "IB.potrf!('L', copy(S))", "IB.potrf!('U', copy(S), wsp)",
+             "IB.potrf!('L', copy(S), wsp)", "IB.potrf!('U', copy(S), IB.Reference())"]
     append!(calls, ["IB.scal!(z, x)", "IB.axpby!(a, x, z, y)",
                     "IB.axpby!(z, x, b, y)", "IB.gemv!('N', z, A, x, b, y)",
                     "IB.gemm!('N', 'N', z, A, A, b, C)",
@@ -66,6 +68,8 @@
               "P = ones($T, 64, 64); Q = ones($T, 64, 64)",
               "wsv = zeros(UInt8, IB.gemv_workspace_size($T, 8, 8))",
               "wsr = zeros(UInt8, IB.syrk_workspace_size($T, 64, 64))",
+              "S = ones($T, 96, 96); for i in 1:96; S[i, i] = 97; end",
+              "wsp = zeros(UInt8, IB.potrf_workspace_size($T, 96))",
               "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
               "d = IB.default_algorithm(IB.trsm!, P, Q)",
               "pk = IB.Sided(d.left.packed, d.right.packed)",

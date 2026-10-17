@@ -40,6 +40,26 @@ function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
     return A
 end
 
+# A Hermitian positive definite matrix given by one triangle (refactoring
+# plan, step E4): `B B^H / n + I` for a normal `B`, whose eigenvalues lie in
+# [1, 5] with high probability; the stored triangle holds the values, the
+# other triangle NaN, and for a complex type the diagonal carries a nonzero
+# imaginary part, which the factorization must not read.
+function spd_matrix(rng, ::Type{T}, uplo, n) where {T}
+    B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:n]
+    M = B * B'
+    A = fill(T(NaN), n, n)
+    for j in 1:n, i in 1:n
+        if i == j
+            A[i, i] = real(M[i, i]) / max(n, 1) + 1 +
+                      (T <: Complex ? im * (1 + rand(rng, real(T))) : 0)
+        elseif (uplo == 'U') == (i < j)
+            A[i, j] = M[i, j] / max(n, 1)
+        end
+    end
+    return A
+end
+
 # The dense symmetric or Hermitian matrix of the stored triangle of `A`, in
 # the precision of `to`: the other triangle is the transpose, or the
 # conjugate transpose with a real diagonal when `hermitian`.

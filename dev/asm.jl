@@ -114,6 +114,10 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # trsm! on the left with op(A) = A lower triangular: the tile of the left
     # side of the default, which subtracts the solved rows and then solves its
     # own.
+    # potrf!: the scalar panel of the diagonal block, which the reference
+    # and the blocked kernels share; the blocked kernel composes herk! and
+    # trsm!, listed under their names.
+    kernel == "potrf!" && return (IB.potrf_panel!, (IB.Lower, Matrix{T}, Int, Int))
     if kernel == "trsm!"
         A = zeros(T, 1, 1)
         W, R, NR, KU, KB = tile_params(alg(A, A).parameters[1].parameters[1])
@@ -188,8 +192,8 @@ end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemv!", "ger!", "gerc!", "geru!", "hemv!", "her!", "her2!", "herk!",
-                 "iamax", "nrm2", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!", "syrk!",
-                 "trmv!", "trsm!", "trsv!")
+                 "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
+                 "syrk!", "trmv!", "trsm!", "trsv!")
 
 """
     internal_code(name, T) -> (f, argtypes)

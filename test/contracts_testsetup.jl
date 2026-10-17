@@ -109,6 +109,12 @@ const CONTRACTS = Contract[
              :y, a -> IB.default_algorithm(IB.hemv!, a.A, a.x, a.y), IB.Vectorized,
              (T, a) -> IB.symv_workspace_size(T, 4),
              (a, ws) -> IB.hemv!('L', 0.5, a.A, a.x, 0.25, a.y, ws)),
+    # The small symmetric matrix is positive definite; the status of the
+    # factorization is dropped, the contract rules concern the matrix.
+    Contract(:potrf!, T -> (A=mat4(T),),
+             (a, alg) -> first(alg === nothing ? IB.potrf!('L', a.A) : IB.potrf!('L', a.A, alg)),
+             :A, a -> IB.default_algorithm(IB.potrf!, a.A), IB.Blocked,
+             (T, a) -> IB.potrf_workspace_size(T, 4), (a, ws) -> first(IB.potrf!('L', a.A, ws))),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.ger!(0.5, a.x, a.y, a.A) :
                          IB.ger!(0.5, a.x, a.y, a.A, alg),
@@ -200,8 +206,6 @@ struct Planned
 end
 
 const PLANNED = Planned[
-    Planned(:potrf!, :factorization, :factorization_supported, (10, 12),
-            "a Cholesky factorization composed of herk! and trsm! with a stated nb and a status result"),
     Planned(:getrf!, :factorization, :factorization_supported, (10, 12),
             "a pivoted LU composed of trsm! and gemm! with a stated nb, pivots by the rules of iamax"),
     Planned(:geqrf!, :factorization, :factorization_supported, (10, 12),

@@ -18,6 +18,7 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 - Matrix–vector operations: `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`,
   `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, and `trmv!`.
 - Matrix operations: `gemm!`, `syrk!`, `herk!`, and `trsm!`.
+- Factorizations: `potrf!`.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
 paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supported

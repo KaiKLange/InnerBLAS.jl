@@ -163,7 +163,8 @@ end
                                          :gemm_workspace_size, :gemm_profile,
                                          :measure_gemm_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,
-                                         :symv_workspace_size, :tuned_profile)),
+                                         :symv_workspace_size, :potrf_workspace_size,
+                                         :tuned_profile)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type

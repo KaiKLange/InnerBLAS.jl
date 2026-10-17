@@ -125,6 +125,19 @@
                     trsm!(side, uplo, trans, diag, α, P, Q, wst, packs)
                 end
             end
+            # The factorization of a positive definite matrix of order 96:
+            # one full block of the default and a partial one, which compile
+            # the composed kernels on views, with and without a workspace.
+            S = ones(T, 96, 96)
+            for i in 1:96
+                S[i, i] = 97
+            end
+            wsp = zeros(UInt8, potrf_workspace_size(T, 96))
+            for uplo in ('U', 'L')
+                potrf!(uplo, copy(S))
+                potrf!(uplo, copy(S), wsp)
+                potrf!(uplo, copy(S), Reference())
+            end
         end
     end
 end
