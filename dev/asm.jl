@@ -166,17 +166,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     end
     # The symmetric and Hermitian products: the loops of the columns of the
     # triangle, inlined into the method specialized on the layouts.
-    # symm! and hemm!: the scalar packer of A on the symmetric view, which
-    # the packed driver of gemm! reads by indexing; the tiles are those of
-    # gemm!. A real type packs into plain micro-panels, a complex one into
-    # split parts.
+    # symm! and hemm!: the structured packer of A on the symmetric view,
+    # the stored and the mirrored regions by vectors and the diagonal steps
+    # through the view; the tiles are those of gemm!.
     if kernel in ("symm!", "hemm!")
         herm = kernel == "hemm!" && T <: Complex
         S = IB.SymmetricView{T,herm,Matrix{T}}
-        T <: Real && return (IB.pack_a_scalar!, (Val{IB.default_width(T)}, IB.NoTrans, S, Ptr{T},
-                                                 Int, Int, Int, Int, Int))
-        return (IB.pack_a_split!, (Val{IB.narrow_width(T)}, IB.NoTrans, S, Ptr{real(T)}, Int,
-                                   Int, Int, Int, Int))
+        MR = T <: Real ? IB.default_width(T) : IB.narrow_width(T)
+        return (IB.pack_a!, (Val{MR}, IB.NoTrans, S, Ptr{T}, Int, Int, Int, Int))
     end
     if kernel in ("symv!", "hemv!")
         A = zeros(T, 1, 1)

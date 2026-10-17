@@ -1018,9 +1018,17 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   run-time fields, follows only when a second consumer of the
   `copy_triangle!` pattern exists, such as `symm!` and `hemm!` (I6) or the
   triangular block of a blocked QR update. Needs B5 and C5. `symm!` and
-  `hemm!` exist (implementation plan, section 3.11a) on a symmetric view
-  that the packed driver of `gemm!` packs by indexing; the mirrored
-  vector packer of this step is their open performance item. Banded storage
+  `hemm!` exist (implementation plan, section 3.11a) on a symmetric view,
+  `SymmetricView`, the struct of run-time fields of this step: the stored
+  matrix, the triangle and, as a type parameter, the Hermitian rule. Done:
+  the structured packers `pack_a!` and `pack_b!` on the view
+  (`src/level3/symm.jl`) pack the stored and the mirrored regions of each
+  micro-panel by the vector packers of `'N'` and `'T'` or `'C'`, and the
+  steps across the diagonal through the view's element access, so the
+  packed driver of `gemm!` reads the triangle by vectors; the bits are
+  those of the dense matrix, which the tests of `symm!` and `hemm!` check
+  for every algorithm and layout. Banded and BLAS packed storage still
+  wait for a caller. Banded storage
   and BLAS packed triangular storage follow a concrete caller, each with its
   own storage mapping and traversal, and the packed format under a name
   without "Packed"; they reuse the vector arithmetic of section 3, not the

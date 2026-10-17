@@ -91,6 +91,140 @@ Base.@propagate_inbounds function Base.getindex(S::SymmetricView{T,H}, i::Int,
     return stored ? a : conj(a)
 end
 
+# The structured packers of the view (refactoring plan, step E7): the
+# micro-panels of a block of the dense matrix from the stored triangle by
+# vectors. For a micro-panel of rows (A) or columns (B) in a range, the
+# steps of the block fall into three regions: the steps whose elements all
+# lie in the stored triangle, packed as the stored matrix with the packer
+# of `'N'`; the steps whose elements all lie in the other triangle, packed
+# from the transposed positions with the packer of `'T'`, or of `'C'` for a
+# Hermitian view, which conjugates; and the steps that cross the diagonal,
+# at most one fewer than the rows or columns of the micro-panel, packed one
+# element at a time through the view. A partial last micro-panel and a
+# stored matrix without unit-stride columns take the element-wise packer
+# of the view. Packing copies values, so the bits are those of the dense
+# matrix.
+mirror_flag(::SymmetricView{T,H}) where {T,H} = H ? ConjTrans() : Trans()
+hermitian_diagonal(::SymmetricView{T,H}) where {T,H} = H ? 1 : 0
+
+# One method per real and complex element type, as the packers of a matrix
+# are defined, so that the view's method is the more specific one.
+pack_a!(::Val{MR}, ::NoTrans, S::SymmetricView{T}, a::Ptr{T}, ic::Int, pc::Int, mb::Int,
+        kb::Int) where {MR,T<:Real} = pack_a_view!(Val(MR), S, a, ic, pc, mb, kb)
+pack_a!(::Val{MR}, ::NoTrans, S::SymmetricView{T}, a::Ptr{T}, ic::Int, pc::Int, mb::Int,
+        kb::Int) where {MR,T<:Complex} = pack_a_view!(Val(MR), S, a, ic, pc, mb, kb)
+function pack_a_view!(::Val{MR}, S::SymmetricView{T}, a::Ptr{T}, ic::Int, pc::Int, mb::Int,
+                      kb::Int) where {MR,T}
+    A = S.data
+    vectors = T <: BlasFloat && layout(A) isa UnitStride
+    ir = 0
+    while ir + MR <= mb && vectors
+        base = a + ir * kb * sizeof(T)
+        first, last = ic + ir, ic + ir + MR - 1
+        # The step ranges, as 0-based offsets from pc: stored, mixed and
+        # mirrored, in the order of the steps. The stored region of a
+        # Hermitian view stops before the diagonal element of the panel,
+        # whose real part the view takes.
+        d = hermitian_diagonal(S)
+        if S.upper
+            stored = (clamp(last - pc + d, 0, kb), kb)
+            mirrored = (0, clamp(first - pc, 0, kb))
+        else
+            stored = (0, clamp(first - pc + 1 - d, 0, kb))
+            mirrored = (clamp(last - pc + 1, 0, kb), kb)
+        end
+        pack_a_steps!(Val(MR), NoTrans(), A, base, first, pc, stored)
+        pack_a_steps!(Val(MR), mirror_flag(S), A, base, first, pc, mirrored)
+        lo = S.upper ? mirrored[2] : stored[2]
+        hi = S.upper ? stored[1] : mirrored[1]
+        lo < hi && pack_a_elements!(Val(MR), S, base, first, pc, MR, lo, hi - 1)
+        ir += MR
+    end
+    while ir < mb
+        mr = min(MR, mb - ir)
+        base = a + ir * kb * sizeof(T)
+        pack_a_elements!(Val(MR), S, base, ic + ir, pc, mr, 0, kb - 1)
+        pad_a_panel!(Val(MR), T, base, mr, kb)
+        ir += MR
+    end
+    return nothing
+end
+
+# The steps q0, ..., q1 - 1 (0-based) of one full micro-panel of MR rows
+# from `first` of op(A) with the flag, by vectors.
+@inline function pack_a_steps!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, base::Ptr{T},
+                               first::Int, pc::Int, (q0, q1)::Tuple{Int,Int}) where {MR,T}
+    q1 > q0 || return nothing
+    p = base + q0 * MR * sizeof(T)
+    if T <: Complex
+        pack_a_split_vectors!(Val(MR), fa, A, Ptr{real(T)}(p), first, pc + q0, MR, q1 - q0)
+    else
+        pack_a_vectors!(Val(MR), fa, A, p, first, pc + q0, MR, q1 - q0)
+    end
+    return nothing
+end
+@inline function pack_a_elements!(::Val{MR}, S::SymmetricView{T}, base::Ptr{T}, first::Int,
+                                  pc::Int, mr::Int, q0::Int, q1::Int) where {MR,T}
+    if T <: Complex
+        pack_a_split!(Val(MR), NoTrans(), S, Ptr{real(T)}(base), first, pc, mr, q0, q1)
+    else
+        pack_a_scalar!(Val(MR), NoTrans(), S, base, first, pc, mr, q0, q1)
+    end
+    return nothing
+end
+@inline function pad_a_panel!(::Val{MR}, ::Type{T}, base::Ptr{T}, mr::Int, kb::Int) where {MR,T}
+    if T <: Complex
+        p = Ptr{real(T)}(base)
+        pad_a!(Val(MR), p, 2MR, mr, kb)
+        pad_a!(Val(MR), p + MR * sizeof(real(T)), 2MR, mr, kb)
+    else
+        pad_a!(Val(MR), base, MR, mr, kb)
+    end
+    return nothing
+end
+
+function pack_b!(::Val{NR}, ::NoTrans, S::SymmetricView{T}, b::Ptr{T}, pc::Int, jc::Int,
+                 kb::Int, nb::Int) where {NR,T}
+    B = S.data
+    vectors = T <: BlasFloat && layout(B) isa UnitStride
+    jr = 0
+    while jr + NR <= nb && vectors
+        base = b + jr * kb * sizeof(T)
+        first, last = jc + jr, jc + jr + NR - 1
+        # op(B)[p, j] = M[p, j]: stored for p <= j (upper) or p >= j (lower),
+        # the diagonal element of a Hermitian view through the view.
+        d = hermitian_diagonal(S)
+        if S.upper
+            stored = (0, clamp(first - pc + 1 - d, 0, kb))
+            mirrored = (clamp(last - pc + 1, 0, kb), kb)
+        else
+            stored = (clamp(last - pc + d, 0, kb), kb)
+            mirrored = (0, clamp(first - pc, 0, kb))
+        end
+        pack_b_steps!(Val(NR), NoTrans(), B, base, pc, first, stored)
+        pack_b_steps!(Val(NR), mirror_flag(S), B, base, pc, first, mirrored)
+        lo = S.upper ? stored[2] : mirrored[2]
+        hi = S.upper ? mirrored[1] : stored[1]
+        lo < hi && pack_b_scalar!(Val(NR), NoTrans(), S, base, pc, first, NR, lo, hi - 1)
+        jr += NR
+    end
+    while jr < nb
+        nr = min(NR, nb - jr)
+        base = b + jr * kb * sizeof(T)
+        pack_b_scalar!(Val(NR), NoTrans(), S, base, pc, jc + jr, nr, 0, kb - 1)
+        pad_b!(Val(NR), base, nr, kb)
+        jr += NR
+    end
+    return nothing
+end
+
+@inline function pack_b_steps!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, base::Ptr{T},
+                               pc::Int, first::Int, (q0, q1)::Tuple{Int,Int}) where {NR,T}
+    q1 > q0 || return nothing
+    pack_b_vectors!(Val(NR), fb, B, base + q0 * NR * sizeof(T), pc + q0, first, q1 - q0, NR)
+    return nothing
+end
+
 function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Number,
                        A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Algorithm)

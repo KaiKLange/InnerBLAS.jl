@@ -1457,18 +1457,26 @@ access mirrors the other triangle, conjugated with a real diagonal for
 HEMM, so that the same algorithm with the same workspace gives the same
 bits as `gemm!('N', 'N')` on the dense copy, and the other triangle of `A`
 is never read. The view has the generic layout: the packed driver packs
-it by indexing, one element at a time, and the unpacked driver, which
-loads its operands by address, runs the reference loops on it, so a call
-without a workspace or below the packing thresholds of `BySize` takes the
-reference loops. The default is the `BySize` of GEMM, and
-`symm_workspace_size` is the query of GEMM for the product's shape. A
-quick run of the `symm` suite on a Xeon W-2145 puts the products at 1.3
-to 1.5 times the time of OpenBLAS for Float64 and 1.5 to 2.0 times for
-ComplexF64 at orders 64 and 256, and at 2 to 3 times at order 7, where
-the reference loops run. The packer that mirrors the stored triangle by
-vectors, and an unpacked loader of the triangle, are the open performance
-items; the view is the first consumer of the structured packer of the
-refactoring plan (E7).
+it with the structured packers of the view (refactoring plan, step E7),
+which split the steps of each micro-panel into the stored region, packed
+by vectors as the stored matrix, the mirrored region, packed by vectors
+from the transposed positions with the packer of `'T'`, or of `'C'` for a
+Hermitian view, and the steps that cross the diagonal, packed through the
+view's element access; a stored matrix without unit-stride columns and a
+partial last micro-panel are packed through the view. The unpacked
+driver, which loads its operands by address, runs the reference loops on
+the view, so a call without a workspace or below the packing thresholds
+of `BySize` takes the reference loops. The default is the `BySize` of
+GEMM, and `symm_workspace_size` is the query of GEMM for the product's
+shape. A quick run of the `symm` suite on a Xeon W-2145 with the packing
+by indexing put the products at 1.3 to 1.5 times the time of OpenBLAS for
+Float64 and 1.5 to 2.0 times for ComplexF64 at orders 64 and 256, and at
+2 to 3 times at order 7, where the reference loops run; with the
+structured packers, the Float64 products run at 0.8 to 1.1 times at order
+64 and 1.2 times at order 256, and the complex ones at 1.3 to 1.5 times
+at order 64 and 1.8 to 1.9 times at order 256, the ratio of the complex
+GEMM tile itself. An unpacked loader of the triangle, for the small
+orders that take the reference loops, is the open performance item.
 
 ### 3.12 `trsm`
 
