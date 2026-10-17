@@ -63,16 +63,9 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     row = case_fields(c)
     row["input_index"] = index
     row["protocol_version"] = 2
-    op = Dict("dot" => :dotc, "dotc" => :dotc, "dotu" => :dotu, "axpy!" => :axpy!,
-              "axpby!" => :axpby!, "scal!" => :scal!, "copy!" => :copy!, "swap!" => :swap!,
-              "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
-              "rot!" => :rot!, "gemv!" => :gemv!, "ger!" => :ger!, "gerc!" => :gerc!,
-              "gemm!" => :gemm!, "syrk!" => :syrk!, "herk!" => :herk!, "potrf!" => :potrf!,
-              "getrf!" => :getrf!, "geqrf!" => :geqrf!, "trmm!" => :trmm!, "symm!" => :symm!,
-              "hemm!" => :hemm!)
-    name = row["kernel"]
-    row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
-                       string(innerblas_algorithm(op[name], T)) : ""
+    op = algorithm_op(row["kernel"])
+    row["algorithm"] = b isa InnerBLASBackend && op !== nothing ?
+                       string(innerblas_algorithm(op, T)) : ""
     composed = c.kernel isa ComposedKernel
     worker_results = Any[]
     ops = make_operands(c, input_rng(seed, index); callers=composed ? callers : 1)

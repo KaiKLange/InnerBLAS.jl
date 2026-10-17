@@ -345,6 +345,21 @@ function bl_syr2!(::LibraryBackend, herm::Bool, uplo, α, x, y, A::AbstractMatri
 end
 
 """
+    algorithm_op(name) -> Union{Symbol,Nothing}
+
+The InnerBLAS function whose default algorithm a record row of the kernel
+`name` (`kernel_name` of a case) states: `:dotc` for `"dot"`, whose
+benchmark kernel is the conjugated dot product, the function of that name
+for every other kernel of the package, and `nothing` for a workload that is
+not one kernel, such as `"composed"`.
+"""
+function algorithm_op(name::AbstractString)
+    name == "dot" && return :dotc
+    op = Symbol(name)
+    return isdefined(InnerBLAS, op) && getfield(InnerBLAS, op) isa Function ? op : nothing
+end
+
+"""
     innerblas_algorithm(op::Symbol, T) -> InnerBLAS.Algorithm
 
 The algorithm that InnerBLAS's `op` uses by default for arrays of element

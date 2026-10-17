@@ -855,6 +855,32 @@ end
     end
 end
 
+@testitem "harness: every InnerBLAS case records its algorithm" setup = [Harness] begin
+    const H = Harness
+    # Every kernel of every suite names an InnerBLAS function, whose default
+    # algorithm the record states for each element type of the suites.
+    types = [Float32, Float64, ComplexF32, ComplexF64]
+    for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
+        suite = Module()
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :SymvKernel,
+                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
+                       :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
+                       :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
+                       :IamaxKernel, :Nrm2Kernel, :RotKernel)
+            isdefined(H, symbol) && Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
+        end
+        Base.include(suite, joinpath(H.BENCH, "suites", name * ".jl"))
+        make_cases = Base.invokelatest(getfield, suite, :cases)
+        for c in Base.invokelatest(make_cases; quick=true, eltypes=types)
+            op = H.algorithm_op(H.kernel_name(c))
+            @test op !== nothing
+            alg = H.innerblas_algorithm(op, H.eltype_of(c))
+            @test alg isa InnerBLAS.Algorithm && !isempty(string(alg))
+        end
+    end
+    @test H.algorithm_op("dot") === :dotc && H.algorithm_op("composed") === nothing
+end
+
 @testitem "harness: suite conjugation and product scalars" setup = [Harness] begin
     using Random, StableRNGs, LinearAlgebra
     const H = Harness
