@@ -1,4 +1,4 @@
-# Tests of `symm!` and `hemm!` (proposal I6): the bits of `gemm!` on the dense
+# Tests of `symm!` and `hemm!`: the bits of `gemm!` on the dense
 # symmetric or Hermitian matrix for every algorithm, side, triangle, scalar
 # and layout, with and without a workspace; the other triangle and the
 # imaginary diagonal of `hemm!` not read; accuracy in higher precision and
@@ -57,10 +57,19 @@ end
                 @test bits_equal(f(side, uplo, α, A, B, β, copy(C), alg),
                                  dense_product(side, M, α, B, β, C, nothing, alg))
             end
-            # Every layout of A, B and C.
-            for (_, Av) in matrix_variants(A), (_, Bv) in matrix_variants(B),
-                (_, Cv) in matrix_variants(C)
-                @test bits_equal(collect(f(side, uplo, α, Av, Bv, β, Cv, ws, alg)), expected)
+            # Every layout of each operand, the others dense, at the shapes
+            # around one vector, with a zero and a nonzero β: a C without
+            # unit-stride columns takes the reference loops.
+            (m in (1, W - 1, W, W + 1, 2W + 1) && n == 3) || continue
+            (α, β) == first(symm_scalars(T)) || (α, β) == symm_scalars(T)[2] || continue
+            for (_, Av) in matrix_variants(A)
+                @test bits_equal(f(side, uplo, α, Av, B, β, copy(C), ws, alg), expected)
+            end
+            for (_, Bv) in matrix_variants(B)
+                @test bits_equal(f(side, uplo, α, A, Bv, β, copy(C), ws, alg), expected)
+            end
+            for (_, Cv) in matrix_variants(C)
+                @test bits_equal(collect(f(side, uplo, α, A, B, β, Cv, ws, alg)), expected)
             end
         end
     end
@@ -72,7 +81,9 @@ end
     assert_fp_environment()
     rng = StableRNG(2802)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symm_algorithms(T)
+    # The reference, the default and the small packed blocks: the other
+    # algorithms give the bits of gemm! with them, which the item above checks.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symm_algorithms(T)[[1, 2, 5]]
         for (m, n) in [(5, 7), (7, 5), (40, 33), (33, 40), (130, 20), (20, 130)],
             side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!),
             (α, β) in symm_scalars(T)

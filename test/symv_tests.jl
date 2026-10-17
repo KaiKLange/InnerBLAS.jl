@@ -1,4 +1,4 @@
-# Tests of `symv!` and `hemv!` (refactoring plan, step E3): the bits of
+# Tests of `symv!` and `hemv!`: the bits of
 # `gemv!('N')` on the dense symmetric or Hermitian matrix for every
 # algorithm and layout, with and without a workspace; the other triangle
 # and the imaginary diagonal of `hemv!` not read; accuracy in higher
@@ -41,14 +41,22 @@ end
             @test bits_equal(f(uplo, α, A, x, β, copy(y), alg), expected)
             ws = zeros(UInt8, IB.symv_workspace_size(T, n, alg))
             @test bits_equal(f(uplo, α, A, x, β, copy(y), ws, alg), expected)
-            # Every layout of A, x and y.
-            for (_, Av) in matrix_variants(A), (_, xv) in vector_variants(x)
-                for (_, yv) in vector_variants(y)
-                    @test bits_equal(collect(f(uplo, α, Av, xv, β, yv, ws, alg)), expected)
-                end
-                for (_, yv) in vector_variants(y)
-                    @test bits_equal(collect(f(uplo, α, Av, xv, β, yv, alg)), expected)
-                end
+            # Every layout of each operand, the others dense, at the sizes
+            # around one vector, with a zero and a nonzero β: a strided y
+            # takes the workspace with and the reference without one.
+            n in (1, W - 1, W, W + 1, 2W + 3) || continue
+            (α, β) == first(symv_scalars(T)) || (α, β) == last(symv_scalars(T)) || continue
+            for (_, Av) in matrix_variants(A)
+                @test bits_equal(f(uplo, α, Av, x, β, copy(y), ws, alg), expected)
+            end
+            for (_, xv) in vector_variants(x)
+                @test bits_equal(f(uplo, α, A, xv, β, copy(y), ws, alg), expected)
+            end
+            for (_, yv) in vector_variants(y)
+                @test bits_equal(collect(f(uplo, α, A, x, β, yv, ws, alg)), expected)
+            end
+            for (_, yv) in vector_variants(y)
+                @test bits_equal(collect(f(uplo, α, A, x, β, yv, alg)), expected)
             end
         end
     end

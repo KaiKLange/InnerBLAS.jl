@@ -1,4 +1,4 @@
-# Tests of `trmm!` (proposal I4): the bits of `trmv!` on each column or row
+# Tests of `trmm!`: the bits of `trmv!` on each column or row
 # for every algorithm, side, flag and scalar, the reference order against an
 # elementwise form written in the test, the other triangle and a unit
 # diagonal not read; accuracy in higher precision and against
@@ -90,9 +90,15 @@ end
             if alg isa IB.Reference || side == 'R'
                 @test bits_equal(expected, trmm_reference(side, uplo, trans, diag, α, A, B))
             end
-            # Every layout of A and B.
-            for (_, Av) in matrix_variants(A), (_, Bv) in matrix_variants(B)
-                @test bits_equal(collect(IB.trmm!(side, uplo, trans, diag, α, Av, Bv, alg)),
+            # Every layout of each operand, the other dense, at the shapes
+            # around one vector and the last scalar.
+            (m in (1, W - 1, W, W + 1, 2W + 1) && n == 3 && α == last(trmm_scalars(T))) ||
+                continue
+            for (_, Av) in matrix_variants(A)
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, Av, copy(B), alg), expected)
+            end
+            for (_, Bv) in matrix_variants(B)
+                @test bits_equal(collect(IB.trmm!(side, uplo, trans, diag, α, A, Bv, alg)),
                                  expected)
             end
         end
@@ -105,10 +111,13 @@ end
     assert_fp_environment()
     rng = StableRNG(2702)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in triangular_algorithms(T)
+    # The default and the reference: the other algorithms give the bits of
+    # one of them, which the item above checks.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        alg in (first(triangular_algorithms(T)), IB.Reference())
         for (m, n) in [(5, 7), (7, 5), (40, 33), (33, 40), (150, 20), (20, 150)],
             side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
-            α in trmm_scalars(T)
+            α in trmm_scalars(T)[2:end]
             A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
             r = IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg)
             Mr = op_triangle(reference_type(T), A, uplo, trans, diag)

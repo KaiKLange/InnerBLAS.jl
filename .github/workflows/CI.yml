@@ -44,8 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         group:
-          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:))'}
+          - {name: products, filter: '^(gemm|syrk|herk|symm|trmm|potrf|getrf|geqrf|profile algorithms:)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|symm|trmm|potrf|getrf|geqrf|profile algorithms:))'}
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
@@ -84,8 +84,8 @@ jobs:
         version: ['1.13.0', '1']
         threads: [1, 4]
         group:
-          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:))'}
+          - {name: products, filter: '^(gemm|syrk|herk|symm|trmm|potrf|getrf|geqrf|profile algorithms:)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|symm|trmm|potrf|getrf|geqrf|profile algorithms:))'}
         exclude:
           - {version: '1', threads: 4}
     env:
