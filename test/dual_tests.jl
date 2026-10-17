@@ -190,7 +190,8 @@ end
     # compute type.
     for f in ((y) -> IB.axpy!(α, x, y), (y) -> IB.axpby!(α, x, 1.0, y),
               (y) -> IB.axpby!(1.0, x, α, y), (y) -> IB.scal!(α, y),
-              (y) -> IB.gemv!('N', α, A, x, 1.0, y), (y) -> IB.rot!(x, y, 1.0, α))
+              (y) -> IB.gemv!('N', α, A, x, 1.0, y), (y) -> IB.rot!(x, y, 1.0, α),
+              (y) -> IB.rot!(x, y, α, 1.0))
         y1 = copy(y)
         @test_throws ArgumentError f(y1)
         @test bits_equal(y1, y)

@@ -52,9 +52,11 @@ end
     convert_cosine(kernel::Symbol, T::Type, c::Number) -> real(T)
 
 The cosine of a plane rotation converted to `real(T)`. Raises an
-`ArgumentError` for a `c` with a nonzero imaginary part.
+`ArgumentError` for a `c` with a nonzero imaginary part, or with components
+that `real(T)` cannot hold (`drops_components`), before any write.
 """
 function convert_cosine(kernel::Symbol, ::Type{T}, c::Number) where {T}
+    drops_components(real(typeof(c)), real(T)) && throw_dropped_components(kernel, :c, T, c)
     exact_real(c) || throw_complex_cosine(kernel, c)
     return convert(real(T), real(c))
 end
