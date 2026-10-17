@@ -862,7 +862,8 @@ end
     rng = StableRNG(819)
     for name in ("level2", "gemm", "syrk")
         suite = Module()
-        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel)
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :SymvKernel,
+                       :SyrKernel, :Syr2Kernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
         end
         Base.include(suite, joinpath(H.BENCH, "suites", name * ".jl"))
