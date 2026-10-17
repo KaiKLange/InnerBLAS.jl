@@ -59,6 +59,17 @@ end
 struct GetrfKernel <: BenchKernel end
 """Householder QR factorization of an `m × n` matrix."""
 struct GeqrfKernel <: BenchKernel end
+"""
+Triangular matrix product `B = α op(A) B` (side 'L') or `α B op(A)` (side
+'R') with the triangle `uplo` of `A`, the flag `trans` and the diagonal
+`diag`; `B` is `m × n`.
+"""
+struct TrmmKernel <: BenchKernel
+    side::Char
+    uplo::Char
+    trans::Char
+    diag::Char
+end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -159,6 +170,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa PotrfKernel && return "potrf!"
     k isa GetrfKernel && return "getrf!"
     k isa GeqrfKernel && return "geqrf!"
+    k isa TrmmKernel && return "trmm!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -189,6 +201,12 @@ function case_fields(c::Case{K,T}) where {K,T}
     end
     c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel} &&
         (d["uplo"] = string(c.kernel.uplo))
+    if c.kernel isa TrmmKernel
+        d["side"] = string(c.kernel.side)
+        d["uplo"] = string(c.kernel.uplo)
+        d["trans"] = string(c.kernel.trans)
+        d["diag"] = string(c.kernel.diag)
+    end
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
     return d
 end
@@ -343,6 +361,13 @@ function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
     work = Vector{T}(undef, max(1, 64 * c.n))
     return (; A, A0=copy(A), tau, ws, work)
 end
+function make_operands(c::Case{TrmmKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.side == 'L' ? c.m : c.n
+    A = stable_randn(rng, T, k, k)
+    B = stable_randn(rng, T, c.m, c.n)
+    return (; A, B, B0=copy(B))
+end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -385,7 +410,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
-reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel}}) = true
+reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrmmKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -400,6 +425,10 @@ restore!(::Case, ops) = ops
 function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,SymvKernel,
                                  GemmKernel,SyrkKernel}}, ops)
     restore_output!(ops.y, ops.y0)
+    return ops
+end
+function restore!(::Case{TrmmKernel}, ops)
+    restore_output!(ops.B, ops.B0)
     return ops
 end
 function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel,
@@ -440,6 +469,7 @@ with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, op
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{GetrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
+with_output_copy(::Case{TrmmKernel}, ops) = merge(ops, (; B=layout_copy(ops.B)))
 with_output_copy(::Case{GeqrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), tau=copy(ops.tau), work=copy(ops.work)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
@@ -478,6 +508,10 @@ call!(b::Backend, c::Case{GerKernel}, ops) =
 call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
 call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops.ws)
 call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.ws, ops.work)
+function call!(b::Backend, c::Case{TrmmKernel}, ops)
+    k = c.kernel
+    return bl_trmm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B)
+end
 call!(b::Backend, c::Case{SymvKernel}, ops) =
     bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
@@ -673,6 +707,16 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         madds = m * n * kk - (m + n) * kk^2 ÷ 2 + kk^3 ÷ 3
         return (; flops=(cx ? 8 : 2) * madds, bytes=2 * m * n * s, modeled_bytes=2 * m * n * s,
                 footprint=m * n * s, kind="sum", terms=kk)
+    elseif k isa TrmmKernel
+        # The stored triangle of A is read once per column of B (side 'L')
+        # or row (side 'R'); each of its elements takes one multiply-add
+        # per vector.
+        order = k.side == 'L' ? m : n
+        vectors = k.side == 'L' ? n : m
+        tri = order * (order + 1) ÷ 2
+        bytes = (tri * vectors + 2 * m * n) * s
+        return (; flops=(cx ? 8 : 2) * tri * vectors, bytes, modeled_bytes=bytes,
+                footprint=(order * order + m * n) * s, kind="sum", terms=order)
     elseif k isa GeqrfKernel
         # The matrix is read and written; 2 (m n^2 - n^3 / 3) multiply-adds
         # for a real type with m >= n, four times as many real ones for a

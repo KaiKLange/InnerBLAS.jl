@@ -27,6 +27,8 @@
              "IB.gemm!(a, Ah, Ah, a, C)", "IB.gemm!('N', 'N', a, P, P, a, Q, ws)",
              "IB.gemm!('T', 'C', b, P, P, a, Q, ws)", "IB.gemm!('C', 'C', a, P, P, b, Q, ws)",
              "IB.trsm!('L', 'L', 'N', 'N', a, A, C)", "IB.trsm!('R', 'U', 'C', 'U', b, A, C)",
+             "IB.trmm!('L', 'L', 'N', 'N', a, A, C)", "IB.trmm!('R', 'U', 'C', 'U', b, A, C)",
+             "IB.trmm!('L', 'U', 'T', 'N', b, A, C)", "IB.trmm!('R', 'L', 'N', 'U', a, A, C)",
              "IB.trsm!('L', 'U', 'T', 'N', b, A, C)",
              "IB.trsm!('L', 'L', 'T', 'N', a, P, Q, wst)",
              "IB.trsm!('R', 'U', 'C', 'N', b, P, Q, wst, pk)",

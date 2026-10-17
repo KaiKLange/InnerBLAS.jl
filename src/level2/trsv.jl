@@ -151,5 +151,6 @@ function trsv_kernel! end
 # transposed tiles remain an explicit tuning option, not a portable default.
 # See doc/measurements/trsv_widths_apple-m1_20261013/README.md.
 default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
-                  x::AbstractVector{T}) where {T<:BlasFloat} =
+                  x::AbstractVector{T}) where {T<:BlasFloat} = default_triangular(T)
+default_triangular(::Type{T}) where {T} =
     is_blas_type(T) ? Vectorized{default_width(T),T <: Complex ? 2 : 4}() : Reference()

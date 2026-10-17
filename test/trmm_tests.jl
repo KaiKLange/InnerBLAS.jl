@@ -1,0 +1,216 @@
+# Tests of `trmm!` (proposal I4): the bits of `trmv!` on each column or row
+# for every algorithm, side, flag and scalar, the reference order against an
+# elementwise form written in the test, the other triangle and a unit
+# diagonal not read; accuracy in higher precision and against
+# LinearAlgebra.BLAS; the quick paths, layouts, errors, allocation,
+# concurrent calls and the depths.
+
+@testsetup module TrmmCases
+using InnerBLAS, LinearAlgebra, Random
+const IB = InnerBLAS
+export trmm_operands, trmm_expected, trmm_reference, trmm_scalars, op_triangle,
+       triangular_algorithms
+include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
+function trmm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
+    A = triangular_matrix(rng, T, uplo, diag, side == 'L' ? m : n)
+    return A, [triangular_normal(rng, T) for _ in 1:m, _ in 1:n]
+end
+# The product of trmv! with the algorithm on each column for the left
+# side, as the docstring states it, and the reference order of trmv! on
+# each row for the right side, with the transposed flag and the
+# conjugations for 'C', for every algorithm; then the scaling.
+function trmm_expected(side, uplo, trans, diag, α, A, B, alg)
+    R = copy(B)
+    m, n = size(B)
+    if side == 'L'
+        for j in 1:n
+            x = IB.trmv!(uplo, trans, diag, A, R[:, j], alg)
+            R[:, j] = IB.scale.(α, x)
+        end
+    else
+        flipped = trans == 'N' ? 'T' : 'N'
+        for i in 1:m
+            x = trans == 'C' ? conj.(R[i, :]) : R[i, :]
+            y = IB.trmv!(uplo, flipped, diag, A, x, IB.Reference())
+            trans == 'C' && (y = conj.(y))
+            R[i, :] = IB.scale.(α, y)
+        end
+    end
+    return R
+end
+# The reference order written out: each element the inner product of its
+# row of op(A) for the left side, or its column for the right side, with
+# the vector, from the diagonal outward, a real one on a unit diagonal,
+# then the scaling.
+function trmm_reference(side, uplo, trans, diag, α, A, B)
+    T = promote_type(eltype(A), eltype(B))
+    M = op_triangle(T, A, uplo, trans, diag)
+    m, n = size(B)
+    k = side == 'L' ? m : n
+    lower = (uplo == 'L') == (trans == 'N')
+    R = similar(B, T)
+    for j in 1:n, i in 1:m
+        s = zero(T)
+        # The index of the vector element on the diagonal and the direction
+        # of the traversal of the triangle in the vector's index.
+        d = side == 'L' ? i : j
+        outward = (side == 'L') == lower ? (d:-1:1) : (d:k)
+        for p in outward
+            a = p == d && diag == 'U' ? one(real(T)) :
+                side == 'L' ? M[i, p] : M[p, j]
+            b = side == 'L' ? B[p, j] : B[i, p]
+            s = IB.fma_dot(s, a, T(b))
+        end
+        R[i, j] = IB.scale(α, s)
+    end
+    return R
+end
+trmm_scalars(::Type{T}) where {T} =
+    T <: Complex ? (one(real(T)), real(T)(0.7), T(0.3, -1.1)) : (one(T), T(0.7), T(-2.5))
+triangular_algorithms(::Type{T}) where {T} =
+    (IB.default_algorithm(IB.trmv!, zeros(T, 0, 0), zeros(T, 0)), IB.Vectorized{4,2}(),
+     IB.Vectorized{2,3}(), IB.Reference())
+end
+
+@testitem "trmm!: the bits of trmv! on each column or row" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2701)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in triangular_algorithms(T)
+        W = alg isa IB.Reference ? 4 : typeof(alg).parameters[1]
+        shapes = [(k, 3) for k in 0:(3W + 1)]
+        append!(shapes, [(3, k) for k in 0:(3W + 1)])
+        append!(shapes, [(m, n) for (m, n) in zip(random_sizes(rng, 3, 20, 90),
+                                                  random_sizes(rng, 3, 20, 90))])
+        for (m, n) in shapes, side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+            diag in ('U', 'N'), α in trmm_scalars(T)
+            A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+            expected = trmm_expected(side, uplo, trans, diag, α, A, B, alg)
+            @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg), expected)
+            if alg isa IB.Reference || side == 'R'
+                @test bits_equal(expected, trmm_reference(side, uplo, trans, diag, α, A, B))
+            end
+            # Every layout of A and B.
+            for (_, Av) in matrix_variants(A), (_, Bv) in matrix_variants(B)
+                @test bits_equal(collect(IB.trmm!(side, uplo, trans, diag, α, Av, Bv, alg)),
+                                 expected)
+            end
+        end
+    end
+end
+
+@testitem "trmm!: accuracy" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2702)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in triangular_algorithms(T)
+        for (m, n) in [(5, 7), (7, 5), (40, 33), (33, 40), (150, 20), (20, 150)],
+            side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('U', 'N'),
+            α in trmm_scalars(T)
+            A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+            r = IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg)
+            Mr = op_triangle(reference_type(T), A, uplo, trans, diag)
+            Br = to_reference(B)
+            exact = to_reference(α) .* (side == 'L' ? Mr * Br : Br * Mr)
+            S = abs(to_reference(α)) .* (side == 'L' ? abs.(Mr) * abs.(Br) : abs.(Br) * abs.(Mr))
+            k = side == 'L' ? m : n
+            D = IB.rounding_depth(IB.trmm!, alg, T, k)
+            μ = IB.underflow_weight(IB.trmm!, alg, T, α, k)
+            bound = product_bound(S, D, complex_factor(T, α, 0), μ, T)
+            @test record!(worst, (T, alg), error_ratio(r, exact, bound)) <= 1
+            # The BLAS on the stored triangle with zeros elsewhere.
+            Az = replace(A, T(NaN) => zero(T))
+            library = BLAS.trmm!(side, uplo, trans, diag, T(α), Az, copy(B))
+            @test record!(worst, (T, alg, :BLAS),
+                          error_ratio(r, to_reference(library), library_bound(S, D, k, T))) <= 1
+        end
+    end
+    report(worst, "trmm!")
+end
+
+@testitem "trmm!: quick paths, mixed types and errors" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2703)
+    for T in (Float64, ComplexF32), side in ('L', 'R')
+        m, n = 6, 5
+        A, B = trmm_operands(rng, T, side, 'U', 'N', m, n)
+        α = T <: Complex ? T(0.3, -1.1) : T(0.7)
+        # An empty B returns B; α == 0 writes zeros without reading A or B.
+        E = zeros(T, 0, 3)
+        @test IB.trmm!(side, 'U', 'N', 'N', α, zeros(T, side == 'L' ? 0 : 3,
+                                                      side == 'L' ? 0 : 3), E) === E
+        Z = IB.trmm!(side, 'U', 'N', 'N', zero(T), nan_filled(T, size(A)...), nan_filled(T, m, n))
+        @test all(iszero, Z) && all(z -> !signbit(real(z)), Z)
+        # A unit diagonal and the other triangle are not read: the fixture
+        # holds NaN there, and the result is finite.
+        Au, Bu = trmm_operands(rng, T, side, 'L', 'U', m, n)
+        @test all(isfinite, IB.trmm!(side, 'L', 'T', 'U', α, Au, copy(Bu)))
+        # Errors before any write.
+        B1 = copy(B)
+        wrong = zeros(T, side == 'L' ? m : n, side == 'L' ? m + 1 : n + 1)
+        @test_throws DimensionMismatch IB.trmm!(side, 'U', 'N', 'N', α, wrong, B1)
+        @test_throws DimensionMismatch IB.trmm!(side, 'U', 'N', 'N', α, A[1:end-1, 1:end-1], B1)
+        @test_throws ArgumentError IB.trmm!('X', 'U', 'N', 'N', α, A, B1)
+        @test_throws ArgumentError IB.trmm!(side, 'X', 'N', 'N', α, A, B1)
+        @test_throws ArgumentError IB.trmm!(side, 'U', 'X', 'N', α, A, B1)
+        @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'X', α, A, B1)
+        @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', α, A, B1, IB.Packed{8,1,6,1}(8, 8, 8))
+        @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', α, A, B1,
+                                            IB.Widened{Float64}(IB.Vectorized{4,2}()))
+        @test bits_equal(B1, B)
+        T <: Real && @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', 1.0 + 1.0im, A, B1)
+        # Mixed element types take the reference in the promoted type, and
+        # the widened reference computes in the wider type.
+        Am = Float32.(real.(A))
+        @test IB.default_algorithm(IB.trmm!, Am, B) === IB.Reference()
+        @test bits_equal(IB.trmm!(side, 'U', 'N', 'N', α, Am, copy(B)),
+                         IB.trmm!(side, 'U', 'N', 'N', α, T.(Am), copy(B), IB.Reference()))
+        if T <: Real
+            h = Float16.(A)
+            hB = Float16.(B)
+            @test IB.trmm!(side, 'U', 'N', 'N', 0.5, h, copy(hB), IB.Widened{Float32}(IB.Reference())) ==
+                  Float16.(IB.trmm!(side, 'U', 'N', 'N', 0.5f0, Float32.(h), Float32.(hB),
+                                    IB.Reference()))
+        end
+    end
+    # Integer components, as trmv! accepts them: exact against BigInt.
+    A = [2 1 -1; 0 3 2; 0 0 -2]
+    B = [1 2; -3 4; 5 -6]
+    @test IB.trmm!('L', 'U', 'N', 'N', 2, A, copy(B)) == 2 * (A * B)
+    @test IB.trmm!('R', 'U', 'T', 'U', 1, A, Matrix(B')) ==
+          Matrix(B') * transpose(UnitUpperTriangular(A))
+end
+
+@testitem "trmm!: allocation, concurrent calls and depth" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2704)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        M = Matrix{T}
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, real(T), M, M))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Reference))
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, Ms))
+        m, n = 40, 30
+        A, B = trmm_operands(rng, T, 'R', 'L', 'N', m, n)
+        α = T <: Complex ? T(0.3, -1.1) : T(0.7)
+        call(out) = IB.trmm!('R', 'L', 'C', 'N', α, A, copyto!(out, B))
+        @test concurrent_results_match(call, () -> copy(B), (A, B))
+        # The depth: that of trmv! for the order plus the scaling.
+        for alg in triangular_algorithms(T), k in (0, 1, 5, 64, 200)
+            @test IB.rounding_depth(IB.trmm!, alg, T, k) ==
+                  (k == 0 ? 0 : IB.rounding_depth(IB.trmv!, alg, T, k) + 1)
+            @test IB.underflow_weight(IB.trmm!, alg, T, α, k) >=
+                  (k == 0 ? 0 : abs(α) * IB.underflow_weight(IB.trmv!, alg, T, k))
+        end
+        @test_throws ArgumentError IB.rounding_depth(IB.trmm!, IB.Reference(), T, -1)
+    end
+    @test IB.default_algorithm(IB.trmm!, zeros(Float64, 2, 2), zeros(Float64, 2, 2)) ===
+          IB.default_algorithm(IB.trmv!, zeros(Float64, 2, 2), zeros(Float64, 2))
+    @test IB.default_algorithm(IB.trmm!, zeros(Float16, 2, 2), zeros(Float16, 2, 2)) ===
+          IB.Reference()
+end

@@ -50,6 +50,7 @@ The public operations are:
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
+| Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
@@ -1556,6 +1557,28 @@ and native package-image bytes by 2.2% in the M1 workload. Paired runtime median
 by type are within 0.2% of baseline; individual ratios span 0.979–1.021 on the
 unpinned host. Further profile first-call and image costs remain optimization
 targets; these measurements do not establish cross-target timing equivalence.
+
+TRMM, the triangular matrix product `B = α op(A) B` or `α B op(A)`, is
+the product of TRMV on each column of `B` for the left side, with the
+bits of TRMV with the same algorithm: the reference order for `'N'` and
+the inner products in lanes for the transposed flags. The right side is
+the reference order of TRMV on each row with the transposed flag, and for
+the conjugate transpose the row conjugated before and after a product
+with `'N'`, which gives the operations of the direct product with `A^H`;
+the vectorized algorithms run it as a column form, each column of the
+product accumulating the columns of `B` with the elements of the column
+of `op(A)` from the diagonal outward, in place, with `axpy!` for a real
+type, so the right side gives the reference bits for every algorithm.
+Then the scaling by `α`. TRMM takes the algorithms of TRMV, needs no
+workspace, and reads only the stored triangle. A quick run of the
+triangular suite on a Xeon W-2145 puts the left side at 0.9 to 3.7 times
+the time of OpenBLAS at order 64 over the flags and the right side at 1.2
+to 3.4 times, and at order 256 the left side at 2.0 (ComplexF64) to 3.6
+(Float64) times and the right side at 3.4 to 4.1 times; the rows of the
+right side through the strided paths of TRMV, the form before the column
+form, ran 8 to 43 times slower. A tiled form over the stored triangle,
+with masked updates on the diagonal blocks, is the open performance item
+(proposal I4). This form serves the blocked QR update and `trtri`.
 
 ### 3.13 Structured kernels: contracts
 

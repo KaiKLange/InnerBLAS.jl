@@ -132,6 +132,12 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
                 (IB.RegisterTile{W,R,NR,KU}, IB.TileProduct{false,false,false}, Bool, Bool,
                  Int, S, P, IB.StridedPanel{T}, P, P, Int))
     end
+    # trmm!: the loop of the columns of B over the trmv! kernel, side 'L'.
+    if kernel == "trmm!"
+        A = zeros(T, 1, 1)
+        return (IB.trmm_left!, (alg(A, A), Bool, IB.NoTrans, Bool, T, Matrix{T}, Matrix{T},
+                                Int, Int))
+    end
     # trsv! and trmv! with op(A) = A: the column forms, inlined into the
     # kernel's method.
     if kernel == "trsv!"
@@ -197,7 +203,7 @@ end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemv!", "her!", "her2!",
-                 "herk!",
+                 "herk!", "trmm!",
                  "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!")
 

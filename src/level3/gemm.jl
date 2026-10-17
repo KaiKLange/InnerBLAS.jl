@@ -219,6 +219,7 @@ check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     return nothing
 end
 scale_algorithm(alg::ReferenceAlgorithm) = alg
+scale_algorithm(alg::Vectorized) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
 

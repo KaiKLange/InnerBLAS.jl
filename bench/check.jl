@@ -568,6 +568,50 @@ function check_results(b::Backend, c::Case{GeqrfKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The product on the checked lines against the exact products of the stored
+# triangle with the input, with the bound of the depth of trmm! on the
+# products and the element.
+function check_results(b::Backend, c::Case{TrmmKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.B)
+    R = reference_type(T)
+    k = c.kernel
+    left = k.side == 'L'
+    order = left ? c.m : c.n
+    D, μ, justified = depth_weight(b, :trmm!, T, c.alpha, order)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, 0), μ, λ)
+    fa = InnerBLAS.op_flag(k.trans, T)
+    upper = k.uplo == 'U'
+    # op(A)[i, j] of the stored triangle, zero elsewhere, one on a unit
+    # diagonal.
+    function opa(i, j)
+        r, s = fa isa InnerBLAS.NoTrans ? (i, j) : (j, i)
+        stored = r == s || (upper == (r < s))
+        stored || return zero(R)
+        r == s && k.diag == 'U' && return one(R)
+        return InnerBLAS.op_conj(fa, R(ops.A[r, s]))
+    end
+    α = R(c.alpha)
+    worst = worst_prob = 0.0
+    for result in results, j in check_lines(c.n), i in check_lines(c.m)
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:order
+            a = left ? opa(i, p) : opa(p, j)
+            iszero(a) && continue
+            b = R(left ? ops.B0[p, j] : ops.B0[i, p])
+            s += a * b
+            S += abs(a) * abs(b)
+        end
+        err = abs(R(result[i, j]) - α * s)
+        S *= abs(α)
+        worst = max_ratio(worst, ratio(err, bound(S)))
+        worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{SymvKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.y)

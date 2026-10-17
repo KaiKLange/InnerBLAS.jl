@@ -186,6 +186,11 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.herk!, a.A, a.C), IB.BySize,
              (T, a) -> IB.syrk_workspace_size(T, 4, 4),
              (a, ws) -> IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C, ws)),
+    Contract(:trmm!, T -> (A=upper4(T), B=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.trmm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :
+                         IB.trmm!('L', 'U', 'N', 'N', 0.5, a.A, a.B, alg),
+             :B, a -> IB.default_algorithm(IB.trmm!, a.A, a.B), IB.Vectorized),
     Contract(:trsm!, T -> (A=upper4(T), B=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.trsm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :

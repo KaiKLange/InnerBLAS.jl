@@ -309,8 +309,10 @@ covers `m × nc`, so `gemm_workspace_size` would depend on `m`. Bounding it by
   and then subtracts it, so the block size `nb` changes the association; the
   theory and sections 3.5 and 3.12 of the implementation plan reject that form
   for TRSV and TRSM. In LU the bits select the pivots, so `nb` can change the pivot
-  sequence. Blocked QR needs `trmm!` (I4), and LU needs a row interchange over
-  column blocks (LAPACK `laswp`); neither exists, and `swap!` takes vectors.
+  sequence. Blocked QR needs `trmm!` (I4), which now exists as the product
+  of `trmv!` on each column or row (implementation plan, section 3.12), and
+  LU needs a row interchange over column blocks (LAPACK `laswp`), which
+  `getrf!` does with a scalar loop over the row (E5).
 - "Packed" already names the public algorithm that copies operands into
   micro-panels, the reusable packed operands of section 4, item 5 (I7), and
   BLAS packed triangular storage in section 4, item 6. A storage type for the

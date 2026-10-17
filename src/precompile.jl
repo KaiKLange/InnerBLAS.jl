@@ -121,6 +121,7 @@
                     diag in ('U', 'N')
 
                     trsm!(side, uplo, trans, diag, α, A, C)
+                    trmm!(side, uplo, trans, diag, α, A, C)
                     trsm!(side, uplo, trans, diag, α, P, Q, wst)
                     trsm!(side, uplo, trans, diag, α, P, Q, wst, packs)
                 end

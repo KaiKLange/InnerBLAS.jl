@@ -43,7 +43,7 @@ public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, ge
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
-public trsm!, trsm_workspace_size, trsv!, trmv!
+public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
 public geqrf!, geqrf_workspace_size, vectorized_geqrf
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
@@ -75,6 +75,7 @@ include("level2/symv.jl")
 include("level3/gemm.jl")
 include("level3/syrk.jl")
 include("level3/trsm.jl")
+include("level3/trmm.jl")
 include("level3/potrf.jl")
 include("level3/getrf.jl")
 include("level3/geqrf.jl")
