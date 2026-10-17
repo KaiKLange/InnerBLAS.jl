@@ -100,8 +100,10 @@ end
                                        iszero(β) ? nan_filled(F, m) : wide(y), inner))
                 computed = IB.gemv!(trans, α, At, x, β, copy(y), alg)
                 @test bits_equal(computed, expected)
+                # The output variants are stored into directly: each call of
+                # `vector_variants` gives fresh storage.
                 for (_, xv) in vector_variants(x), (_, yv) in vector_variants(y)
-                    @test bits_equal(IB.gemv!(trans, α, At, xv, β, copy(yv), alg), expected)
+                    @test bits_equal(collect(IB.gemv!(trans, α, At, xv, β, yv, alg)), expected)
                 end
                 # The bound: the depth of the inner algorithm in the compute
                 # type and one storage rounding.
