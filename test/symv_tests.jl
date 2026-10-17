@@ -142,6 +142,28 @@ end
         @test IB.default_algorithm(f, A, xm, y) === IB.Reference()
         @test bits_equal(f(uplo, α, A, xm, one(T), copy(y)), f(uplo, α, A, T.(xm), one(T), copy(y), IB.Reference()))
     end
+    # The diagonal of hemv! is a complex number with a zero imaginary part,
+    # as the dense Hermitian matrix holds it, so exceptional values take the
+    # zero terms of the complex product: the bits of gemv! on the dense
+    # matrix, NaN included.
+    Ad = reshape([complex(1.0, NaN)], 1, 1)
+    xd = [complex(Inf, 1.0)]
+    Md = ComplexF64[complex(1.0, 0.0);;]
+    expected = IB.gemv!('N', 1, Md, xd, 0, zeros(ComplexF64, 1), IB.Reference())
+    @test isnan(imag(expected[1]))
+    for alg in symv_algorithms(ComplexF64)
+        @test bits_equal(IB.hemv!('U', 1, Ad, xd, 0, zeros(ComplexF64, 1), alg), expected;
+                         nan_bits=false)
+    end
+    # A signed zero: the zero product of the diagonal's imaginary part adds
+    # -0 to a positive-zero sum, as the dense product does.
+    Az = ComplexF64[2.0 1.0; 0.0 3.0]
+    xz = ComplexF64[complex(0.0, -1.0), 0.0]
+    Mz = ComplexF64[2.0 1.0; 1.0 3.0]
+    ez = IB.gemv!('N', 1, Mz, xz, 0, zeros(ComplexF64, 2), IB.Reference())
+    for alg in symv_algorithms(ComplexF64)
+        @test bits_equal(IB.hemv!('U', 1, Az, xz, 0, zeros(ComplexF64, 2), alg), ez)
+    end
     # The widened reference computes Float16 data in Float32.
     h = Float16.(randn(rng, 3, 3))
     hx = Float16.(randn(rng, 3))

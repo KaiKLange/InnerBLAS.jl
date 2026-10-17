@@ -1103,7 +1103,8 @@ SYMV and HEMV multiply a symmetric or Hermitian matrix given by one stored
 triangle with a vector: the reference is the GEMV reference with a
 symmetric element access, the other triangle read from the stored one,
 conjugated for HEMV after the conversion to the compute type, and the
-diagonal of HEMV its real part, so the bits are those of `gemv!('N')` on
+diagonal of HEMV its real part with a zero imaginary part, the complex
+number of the dense matrix, so the bits are those of `gemv!('N')` on
 the dense matrix for every algorithm and layout. The vectorized path takes the stored triangle column by
 column: the rows of a column beside the diagonal update their accumulators
 as the column form of GEMV does, and the column's own element sums the

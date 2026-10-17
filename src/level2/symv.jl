@@ -17,7 +17,9 @@ over the columns in increasing order from zero, as the reference `gemv!`
 with `'N'` computes it on the dense matrix, and is then stored as
 `fma_axpy(α, s, scale(β, y[i]))`; the elements of the other triangle are
 read from the stored one, conjugated for `hemv!` after the conversion to
-the compute type, and the diagonal of `hemv!` is its real part. The bits are
+the compute type, and the diagonal of `hemv!` is its real part with a zero
+imaginary part, the complex number that the dense matrix holds, so that its
+product takes the zero terms of a complex product. The bits are
 those of `gemv!('N')` on the dense symmetric or Hermitian matrix for every
 algorithm and layout.
 

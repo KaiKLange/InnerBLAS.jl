@@ -84,7 +84,7 @@ end
     @inbounds for j in 1:n
         xj = widen_to(R, x[j])
         d = widen_to(R, A[j, j])
-        herm === Val(true) && (d = real(d))
+        herm === Val(true) && (d = complex(real(d), zero(R)))
         if upper
             s = zero(S)
             for i in 1:(j - 1)
