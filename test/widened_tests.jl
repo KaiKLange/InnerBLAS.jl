@@ -241,6 +241,18 @@ end
     @test IB.storage_roundings(IB.gemm!, IB.Widened{Float32}(IB.Unpacked{8,1,6,1}()), 5, 4, 300) == 1
     @test IB.storage_roundings(IB.gemm!, W32, 5, 4, 300) == 1
     @test IB.storage_roundings(IB.trsm!, W32, 'L', 300, 4) == 1
+    # trmm! stores each result once, and symm! and hemm! count the stores of
+    # their gemm! driver; their depth and weight delegate to the inner
+    # algorithm.
+    @test IB.storage_roundings(IB.trmm!, W32, 5) == 1
+    for f in (IB.symm!, IB.hemm!)
+        @test IB.storage_roundings(f, W32, 5, 4, 300) == 1
+        @test IB.storage_roundings(f, IB.Widened{Float32}(P), 5, 4, 300) == cld(300, P.kc)
+    end
+    @test IB.rounding_depth(IB.trmm!, W32, Float32, 7) ==
+          IB.rounding_depth(IB.trmm!, IB.Reference(), Float32, 7)
+    @test IB.underflow_weight(IB.trmm!, W32, Float32, 1.5, 7) ==
+          IB.underflow_weight(IB.trmm!, IB.Reference(), Float32, 1.5, 7)
     # The widened call allocates nothing.
     @test isempty(allocations(IB.axpy!, Float16, Vector{Float16}, Vector{Float16}, typeof(W32)))
     @test isempty(allocations(IB.gemm!, Char, Char, Float16, Matrix{Float16}, Matrix{Float16},

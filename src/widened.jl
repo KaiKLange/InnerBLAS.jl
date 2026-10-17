@@ -29,7 +29,7 @@ symv_workspace_size(::Type{T}, n::Integer, alg::Widened) where {T} =
 # methods of every algorithm that call the gemm! methods or return 0, so they
 # take `Widened` without a delegate.
 for f in (dot, dotc, dotu, asum, nrm2, axpy!, axpby!, scal!, rot!, gemv!, ger!, geru!, gerc!,
-          gemm!, trsv!, trmv!, trsm!)
+          gemm!, trsv!, trmv!, trsm!, trmm!)
     @eval rounding_depth(f::typeof($f), alg::Widened, ::Type{T},
                          dims::Integer...) where {T<:Number} =
         rounding_depth(f, alg.inner, T, dims...)
@@ -47,8 +47,9 @@ algorithm that computes in the element type, and for `Widened` the number of
 stores of a result into the output, 0 for a reduction, which returns the
 compute type, and for a kernel that stores into an array the number of
 blocks of steps that end with a store (`storage_blocks`): 1 for the
-reference kernels, and for the blocked drivers of `gemm!`, `syrk!`, `herk!`
-and `trsm!` one per block of `kc` steps, `max(1, cld(k, kc))`, where every
+reference kernels and `trmm!`, and for the blocked drivers of `gemm!`,
+`symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!` one per block of `kc` steps,
+`max(1, cld(k, kc))`, where every
 block sum is scaled by `α` and stored before the next block adds to it. The
 tests compose it with `rounding_depth` in the bound `storage_bound` of the
 test utilities. The dimensions are those of `rounding_depth`, with the side
@@ -59,7 +60,7 @@ through later unknowns.
 storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
                           typeof(gemv!),SymvKernel,GerKernel,SyrKernel,Syr2Kernel,
-                          typeof(trsv!),typeof(trmv!)},
+                          typeof(trsv!),typeof(trmv!),typeof(trmm!)},
                   ::Widened, dims::Integer...) = 1
 storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Integer) =
     storage_blocks(alg.inner, k)

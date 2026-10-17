@@ -299,3 +299,5 @@ rounding_depth(::SymmKernel, alg::Algorithm, ::Type{T}, m::Integer, n::Integer,
                k::Integer) where {T<:Number} = rounding_depth(gemm!, alg, T, m, n, k)
 underflow_weight(::SymmKernel, alg::Algorithm, ::Type{T}, α::Number, m::Integer, n::Integer,
                  k::Integer) where {T<:Number} = underflow_weight(gemm!, alg, T, α, m, n, k)
+storage_roundings(::SymmKernel, alg::Widened, m::Integer, n::Integer, k::Integer) =
+    storage_roundings(gemm!, alg, m, n, k)
