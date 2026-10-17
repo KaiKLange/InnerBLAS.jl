@@ -16,12 +16,15 @@ column, alg)`: the bits of the reference order for `transA == 'N'`, the
 inner products from the diagonal outward, and for the transposed flags
 those of the algorithm's inner products in lanes, as `trmv!` states them.
 For `side == 'R'`, each element `B[i, j]` is the inner product of row `i`
-of `B` with column `j` of `op(A)` from the diagonal outward, accumulated
-from zero with `fma_dot` in the order of the reference `trmv!` on the row
-with the transposed flag, for every algorithm: the vectorized algorithms
-take the columns of `B` in the order that keeps the inputs of each
-column unread, so the product runs in place without a workspace. Each
-element is then scaled by `α` with `scale`. An explicit
+of `B` with column `j` of `op(A)` from the diagonal outward, the element of
+`op(A)` first, accumulated from zero with `fma_dot` in the order of the
+reference `trmv!` on the row with the transposed flag, for every
+algorithm: the vectorized algorithms take the columns of `B` in the order
+that keeps the inputs of each column unread, so the product runs in place
+without a workspace. For `'C'` the element of `op(A)` is conjugated after
+its conversion, in every algorithm. Each sum is then scaled by `α` with
+`scale` in `T` and stored once into `B`, so that `α` is not converted again
+and an output narrower than `T` takes one rounding. An explicit
 [`Reference`](@ref) gives the reference order for every side and flag.
 
 With `α == 0` after conversion, `B` is overwritten with zeros without
@@ -72,35 +75,18 @@ end
                             "$(sb[1]) × $(sb[2]); A must be square with the " *
                             (left ? "rows" : "columns") * " of B"))
 
-# The kernel of every algorithm: the product of trmv! on each column (side
-# 'L') or row (side 'R') of B, then the scaling by α with scal!, which
-# converts α to the compute type of a widened algorithm. The reference
-# algorithm runs the reference trmv!.
-@noinline function trmm_left!(alg::Algorithm, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+# Side 'L' with a vectorized algorithm: the vectorized trmv! on each column
+# of B, then the scaling by α with the kernel of scal!. The arrays have the
+# compute type, so the store of trmv! is exact and each element receives the
+# operations of the reference followed by the scaling. The reference
+# kernels of both sides are in src/reference/trmm.jl.
+@noinline function trmm_left!(alg::Vectorized, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
                               A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int)
     lower = op_lower(upper, fa)
     @inbounds for j in 1:n
         x = view(B, :, j)
         trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, m)
-        exact_one(α) || scal!(α, x, alg)
-    end
-    return nothing
-end
-# Side 'R' with a reference algorithm: the row times op(A) as op(A)^T
-# times the row, by the reference trmv! with the transposed flag, and for
-# the conjugate transpose the conjugated row with 'N', conjugated back,
-# which gives the operations of the direct product with A^H.
-@noinline function trmm_right!(alg::ReferenceAlgorithm, upper::Bool, fa::OpFlag, unit::Bool,
-                               α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
-                               n::Int)
-    fb = fa isa NoTrans ? Trans() : NoTrans()
-    lower = op_lower(upper, fb)
-    @inbounds for i in 1:m
-        x = view(B, i, :)
-        fa isa ConjTrans && conj_vector!(x, n)
-        trmv_kernel!(alg, layout(A, x), lower, unit, fb, A, x, n)
-        fa isa ConjTrans && conj_vector!(x, n)
-        exact_one(α) || scal!(α, x, alg)
+        exact_one(α) || scal_kernel!(alg, layout(x), α, x, m)
     end
     return nothing
 end
@@ -136,14 +122,7 @@ end
                 end
             end
         end
-        exact_one(α) || scal!(α, y, alg)
-    end
-    return nothing
-end
-
-@inline function conj_vector!(x::AbstractVector, n::Int)
-    @inbounds for i in 1:n
-        x[i] = conj(x[i])
+        exact_one(α) || scal_kernel!(alg, layout(y), α, y, m)
     end
     return nothing
 end

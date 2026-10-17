@@ -16,25 +16,15 @@ function trmm_operands(rng, ::Type{T}, side, uplo, diag, m, n) where {T}
     return A, [triangular_normal(rng, T) for _ in 1:m, _ in 1:n]
 end
 # The product of trmv! with the algorithm on each column for the left
-# side, as the docstring states it, and the reference order of trmv! on
-# each row for the right side, with the transposed flag and the
-# conjugations for 'C', for every algorithm; then the scaling.
+# side, as the docstring states it, then the scaling; the right side is
+# the reference order for every algorithm.
 function trmm_expected(side, uplo, trans, diag, α, A, B, alg)
+    side == 'R' && return trmm_reference(side, uplo, trans, diag, α, A, B)
     R = copy(B)
     m, n = size(B)
-    if side == 'L'
-        for j in 1:n
-            x = IB.trmv!(uplo, trans, diag, A, R[:, j], alg)
-            R[:, j] = IB.scale.(α, x)
-        end
-    else
-        flipped = trans == 'N' ? 'T' : 'N'
-        for i in 1:m
-            x = trans == 'C' ? conj.(R[i, :]) : R[i, :]
-            y = IB.trmv!(uplo, flipped, diag, A, x, IB.Reference())
-            trans == 'C' && (y = conj.(y))
-            R[i, :] = IB.scale.(α, y)
-        end
+    for j in 1:n
+        x = IB.trmv!(uplo, trans, diag, A, R[:, j], alg)
+        R[:, j] = IB.scale.(α, x)
     end
     return R
 end
@@ -184,6 +174,27 @@ end
                   Float16.(IB.trmm!(side, 'U', 'N', 'N', 0.5f0, Float32.(h), Float32.(hB),
                                     IB.Reference()))
         end
+    end
+    # A scalar beyond the range of the output type whose product fits: the
+    # scaling runs in the compute type, Float64 here, and the one store
+    # rounds the scaled sum, on both sides and for every flag.
+    A64 = reshape([1.0], 1, 1)
+    for side in ('L', 'R'), trans in ('N', 'T', 'C')
+        B32 = reshape(Float32[1e-10], 1, 1)
+        @test IB.trmm!(side, 'U', trans, 'N', 1e40, A64, B32) == reshape([Float32(1e40 * Float64(1.0f-10))], 1, 1)
+    end
+    A64 = [2.0 0.5; 0.0 3.0]
+    for side in ('L', 'R')
+        B32 = Float32[1e-10 2e-10; 3e-10 4e-10]
+        expected = Float32.(trmm_reference(side, 'U', 'N', 'N', 1e40, A64, Float64.(B32)))
+        @test bits_equal(IB.trmm!(side, 'U', 'N', 'N', 1e40, A64, copy(B32)), expected)
+    end
+    # The conjugate transpose on the right takes the direct products in
+    # every algorithm, with the same signed zeros.
+    for alg in triangular_algorithms(ComplexF64)
+        Ac = reshape(ComplexF64[1 + 0im], 1, 1)
+        r = only(IB.trmm!('R', 'U', 'C', 'N', 1, Ac, copy(Ac), alg))
+        @test bits_equal(r, complex(1.0, 0.0))
     end
     # Integer components, as trmv! accepts them: exact against BigInt.
     A = [2 1 -1; 0 3 2; 0 0 -2]
