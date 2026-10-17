@@ -134,10 +134,10 @@ The rules of [`gemv_workspace_size`](@ref) apply.
 """
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_geqrf(T)) where {T}
-    (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
+    (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     if alg isa Unblocked
         len = max(Int(n) - 1, 0)
-        len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
+        len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:geqrf_workspace_size, m, n)
         return len * sizeof(T) + 63
     end
     alg isa Blocked || return 0
@@ -146,11 +146,14 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     bytes = Int128(0)
     j0 = 1
     while j0 <= k
-        j1 = min(j0 + nb - 1, k)
+        j1 = j0 - 1 + min(nb, k - j0 + 1)
         kb = j1 - j0 + 1
         rows, right = Int(m) - j0 + 1, Int(n) - j1
-        total = Int128(aligned(geqrf_workspace_size(T, rows, kb, alg.panel))) +
-                aligned(kb * kb * sizeof(T)) + aligned(right * kb * sizeof(T)) + 63
+        # The sizes are counted in Int128, so that a product beyond the range
+        # of Int raises the error of the query instead of wrapping.
+        total = aligned128(Int128(geqrf_workspace_size(T, rows, kb, alg.panel))) +
+                aligned128(Int128(kb) * kb * sizeof(T)) +
+                aligned128(Int128(right) * kb * sizeof(T)) + 63
         if right > 0 && j1 < m
             total += max(gemm_workspace_size(T, right, kb, Int(m) - j1, alg.update),
                          gemm_workspace_size(T, Int(m) - j1, right, kb, alg.update))
@@ -158,9 +161,11 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
         bytes = max(bytes, total)
         j0 = j1 + 1
     end
-    bytes <= typemax(Int) || throw_workspace_dims(m, n)
+    bytes <= typemax(Int) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     return Int(bytes)
 end
+
+aligned128(bytes::Int128) = bytes + (64 - bytes % 64) % 64
 
 """
     geqrf_kernel!(alg, A, tau, m, n, ws)

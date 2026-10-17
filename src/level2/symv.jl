@@ -114,9 +114,9 @@ accumulators when `y` cannot, and 0 for the reference kernel. The rules of
 [`gemv_workspace_size`](@ref) apply.
 """
 function symv_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemv(T)) where {T}
-    n >= 0 || throw_workspace_dims(n, n)
+    n >= 0 || throw_workspace_dims(:symv_workspace_size, n, n)
     loop_algorithm(alg) isa Vectorized || return 0
-    n <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(n, n)
+    n <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:symv_workspace_size, n, n)
     return Int(n) * sizeof(T) + 63
 end
 

@@ -113,15 +113,17 @@ count exceeds `typemax(Int)`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
                              alg::Algorithm=default_gemv(T)) where {T}
-    (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
+    (m >= 0 && n >= 0) || throw_workspace_dims(:gemv_workspace_size, m, n)
     loop_algorithm(alg) isa Vectorized || return 0
-    m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
+    m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:gemv_workspace_size, m, n)
     return Int(m) * sizeof(T) + 63
 end
 
-@noinline throw_workspace_dims(m, n) =
-    throw(ArgumentError("gemv_workspace_size: m and n must be nonnegative and " *
-                        "m*sizeof(T) + 63 must fit Int; got m = $m, n = $n"))
+# The error of a workspace query whose dimensions are negative or whose size
+# in bytes does not fit Int.
+@noinline throw_workspace_dims(query::Symbol, m, n) =
+    throw(ArgumentError("$query: the dimensions must be nonnegative and the workspace " *
+                        "size in bytes must fit Int; got m = $m, n = $n"))
 
 """
     gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n[, ws])

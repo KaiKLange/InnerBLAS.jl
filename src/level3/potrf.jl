@@ -159,7 +159,7 @@ reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply.
 """
 function potrf_workspace_size(::Type{T}, n::Integer,
                               alg::Algorithm=default_potrf(T)) where {T}
-    n >= 0 || throw_workspace_dims(n, n)
+    n >= 0 || throw_workspace_dims(:potrf_workspace_size, n, n)
     alg isa Blocked || return 0
     nb = alg.nb
     bytes = 0

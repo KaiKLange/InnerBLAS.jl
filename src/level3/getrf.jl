@@ -111,7 +111,7 @@ the reference algorithm. The rules of `gemm_workspace_size` apply.
 """
 function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_getrf(T)) where {T}
-    (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
+    (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_workspace_size, m, n)
     alg isa Blocked || return 0
     nb = alg.nb
     k = min(Int(m), Int(n))

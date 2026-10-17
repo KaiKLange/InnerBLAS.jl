@@ -356,6 +356,17 @@ end
         @test IB.geqrf_workspace_size(T, 0, 0, blocked) == 0
         @test IB.geqrf_workspace_size(T, 3, 1) == 63 && IB.geqrf_workspace_size(T, 0, 0) == 63
         @test_throws ArgumentError IB.geqrf_workspace_size(T, -1, 2)
+        # Sizes beyond the range of Int raise the error of the query; the
+        # products of the blocked query do not wrap to a small size.
+        R = IB.Reference()
+        for (m, n, nb) in ((2^31, 2^31, 2^31), (1, 2^61, 1), (2^40, 2^40, typemax(Int)))
+            err = try
+                IB.geqrf_workspace_size(T, m, n, IB.Blocked(nb, R, R))
+            catch e
+                e
+            end
+            @test err isa ArgumentError && occursin("geqrf_workspace_size", err.msg)
+        end
         B = copy(A)
         @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bytes - 1))
         @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bbytes - 1), blocked)
