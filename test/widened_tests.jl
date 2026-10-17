@@ -143,6 +143,15 @@ end
         @test record!(worst, (:dot, T),
                       error_ratio(d, IB.dot(to_reference(x), to_reference(y)), bound)) <= 1
     end
+    # The absolute values of asum are taken in the compute type: the
+    # smallest integer does not wrap under the widening.
+    for T in (Int8, Int32), F in (Float32, Float64)
+        x = T[typemin(T), 1, -1]
+        @test IB.asum(x, IB.Widened{F}(IB.Reference())) === F(abs(Int128(typemin(T))) + 2)
+        @test IB.asum(x) === typemin(T) + T(2)
+        c = Complex{T}[Complex(typemin(T), typemin(T)), 1 + 0im]
+        @test IB.asum(c, IB.Widened{F}(IB.Reference())) === F(2abs(Int128(typemin(T))) + 1)
+    end
     report(worst, "widened")
 end
 

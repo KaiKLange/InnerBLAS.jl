@@ -2,8 +2,11 @@
 #
 # `asum` evaluation: one accumulator `s` of the result type, starting at zero,
 # updated for i = 1, ..., n by `s = s + |x[i]|` for a real type, and by
-# `s = (s + |re x[i]|) + |im x[i]|` for a complex type (`asum_add`). The
-# absolute values are exact.
+# `s = (s + |re x[i]|) + |im x[i]|` for a complex type (`asum_add`), with
+# each element converted to the result type before its absolute value
+# (`widen_to`), so that the absolute value of the smallest integer wraps
+# only when the result type is that integer type. The absolute values are
+# exact.
 #
 # Rounding depth: a term is rounded by its own addition and every later one,
 # so `D = n` for a real and `D = 2n` for a complex type. Additions in the
@@ -19,8 +22,9 @@
 
 function asum_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int)
     s = zero(asum_result_type(alg, x))
+    R = typeof(s)
     @inbounds for i in 1:n
-        s = asum_add(s, x[i])
+        s = asum_add(s, widen_to(R, x[i]))
     end
     return s
 end
