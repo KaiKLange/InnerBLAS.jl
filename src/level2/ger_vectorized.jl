@@ -44,7 +44,8 @@
 # scalar steps convert each element (`widen_to`).
 
 default_algorithm(::GerKernel, x::AbstractVector{T}, y::AbstractVector{T},
-                  A::AbstractMatrix{T}) where {T<:BlasFloat} =
+                  A::AbstractMatrix{T}) where {T<:BlasFloat} = default_ger(T)
+default_ger(::Type{T}) where {T} =
     is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 # The layouts select the method: `layout` of one strided array is known only

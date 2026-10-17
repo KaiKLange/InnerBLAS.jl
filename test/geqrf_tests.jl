@@ -1,0 +1,311 @@
+# Tests of `geqrf!` (refactoring plan, step E6): the stated order against an
+# elementwise oracle, the bits of the composition with reference inner
+# kernels, with and without a workspace and for every layout; the zero
+# tails; the columnwise residual bound with the exact product of the
+# computed reflectors, LAPACK and `qr`; the quick paths, errors, allocation,
+# concurrent calls and the depths.
+
+@testsetup module GeqrfCases
+using InnerBLAS, LinearAlgebra, Random
+const IB = InnerBLAS
+export qr_oracle!, qr_residuals, geqrf_ws
+
+# The oracle of the stated order, written as LAPACK's geqr2 applies it: the
+# reflector of larfg from the norm of the tail, then larf with the
+# products in a vector and the update element by element, with the
+# leading one of the reflector as a separate term.
+function qr_oracle!(A::AbstractMatrix{T}, tau::AbstractVector{T}) where {T}
+    m, n = size(A)
+    R = real(T)
+    for j in 1:min(m, n)
+        alpha = A[j, j]
+        xnorm = m > j ? IB.nrm2(A[(j + 1):m, j], IB.Reference()) : zero(R)
+        if iszero(xnorm) && iszero(imag(alpha))
+            tau[j] = zero(T)
+            continue
+        end
+        beta = -copysign(T <: Complex ? hypot(real(alpha), imag(alpha), xnorm) :
+                         hypot(alpha, xnorm), real(alpha))
+        t = T <: Complex ? T((beta - real(alpha)) / beta, -imag(alpha) / beta) :
+            (beta - alpha) / beta
+        s = IB.divide(one(T), alpha - beta)
+        for i in (j + 1):m
+            A[i, j] = IB.scale(s, A[i, j])
+        end
+        A[j, j] = T(beta)
+        tau[j] = t
+        v = A[(j + 1):m, j]
+        w = [conj(A[j, c]) for c in (j + 1):n]
+        for (q, c) in enumerate((j + 1):n)
+            if m > j
+                acc = zero(T)
+                for i in (j + 1):m
+                    acc = IB.fma_dot(acc, conj(A[i, c]), v[i - j])
+                end
+                w[q] = IB.fma_axpy(one(R), acc, w[q])
+            end
+        end
+        for (q, c) in enumerate((j + 1):n)
+            A[j, c] = IB.fma_axpy(-conj(t), conj(w[q]), A[j, c])
+            for i in (j + 1):m
+                A[i, c] = IB.fma_axpy(-conj(t), IB.scale(conj(w[q]), v[i - j]), A[i, c])
+            end
+        end
+    end
+    return nothing
+end
+
+# The columnwise residual of the factors: the 2-norm of each column of
+# `Q R - A`, with `Q R` the stored column of `R` taken through the computed
+# reflectors in the precision of `R`, and the 2-norm of the input column.
+function qr_residuals(::Type{R}, A, F, tau) where {R}
+    m, n = size(A)
+    k = min(m, n)
+    err = zeros(real(R), n)
+    scale = zeros(real(R), n)
+    for j in 1:n
+        x = zeros(R, m)
+        for p in 1:min(j, k)
+            x[p] = R(F[p, j])
+        end
+        for p in min(j, k):-1:1
+            t = R(tau[p])
+            iszero(t) && continue
+            s = x[p]
+            for i in (p + 1):m
+                s += conj(R(F[i, p])) * x[i]
+            end
+            s *= t
+            x[p] -= s
+            for i in (p + 1):m
+                x[i] -= R(F[i, p]) * s
+            end
+        end
+        a = [R(A[i, j]) for i in 1:m]
+        err[j] = sqrt(sum(abs2, x .- a))
+        scale[j] = sqrt(sum(abs2, a))
+    end
+    return err, scale
+end
+geqrf_ws(::Type{T}, m, n, alg) where {T} = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
+end
+
+@testitem "geqrf!: the stated order and the bits of the composition" setup = [
+    TestUtils, GeqrfCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2601)
+    shapes = [(n, n) for n in [0:9; random_sizes(rng, 2, 20, 70)]]
+    append!(shapes, [(0, 3), (3, 0), (1, 5), (5, 1), (7, 13), (13, 7), (40, 23), (23, 40)])
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+        A = test_randn(rng, T, m, n)
+        k = min(m, n)
+        expected, scalars = copy(A), zeros(T, k)
+        qr_oracle!(expected, scalars)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), IB.Reference())
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        # The composition with reference inner kernels, with and without a
+        # workspace, and the default without one.
+        composed = IB.Unblocked(IB.Reference(), IB.Reference(), IB.Reference())
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, composed), composed)
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), composed)
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k))
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        # The default with a workspace gives the bits of the reference, for
+        # every layout of A and tau.
+        default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
+        @test default isa IB.Unblocked
+        ws = geqrf_ws(T, m, n, default)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), ws)
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        for (_, tv) in vector_variants(zeros(T, k)), (_, Av) in matrix_variants(A)
+            r, tau = IB.geqrf!(Av, tv, ws)
+            @test bits_equal(collect(r), expected) && bits_equal(collect(tau), scalars)
+        end
+        # The workspace with an offset and as a view.
+        long = zeros(UInt8, length(ws) + 7)
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), view(long, 3:length(long)))
+        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        # The vectorized composition: its own bits, the same for every
+        # layout, and the reference without a workspace.
+        fast = IB.vectorized_geqrf(T)
+        @test fast.norm === IB.default_algorithm(IB.nrm2, zeros(T, k))
+        wsf = geqrf_ws(T, m, n, fast)
+        expected, scalars = IB.geqrf!(copy(A), zeros(T, k), wsf, fast)
+        for (_, Av) in matrix_variants(A)
+            r, tau = IB.geqrf!(Av, zeros(T, k), wsf, fast)
+            @test bits_equal(collect(r), expected) && bits_equal(tau, scalars)
+        end
+        r, tau = IB.geqrf!(copy(A), zeros(T, k), fast)
+        @test bits_equal(r, first(IB.geqrf!(copy(A), zeros(T, k), IB.Reference())))
+    end
+end
+
+@testitem "geqrf!: zero tails and real diagonals" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2602)
+    for T in (Float64, ComplexF32)
+        # A column whose tail is zero with a real diagonal gives tau = 0
+        # and leaves the column; a complex diagonal is made real by a
+        # reflector with a nonempty or an empty tail.
+        A = test_randn(rng, T, 5, 4)
+        A[3:5, 2] .= zero(T)
+        A[2, 2] = T(1.5)
+        # The second column after the first reflector has a nonzero tail in
+        # general; build the case on an identity-like first column instead.
+        B = test_randn(rng, T, 5, 4)
+        B[2:5, 1] .= zero(T)
+        B[1, 1] = T(2)
+        for alg in (IB.Reference(), IB.default_algorithm(IB.geqrf!, B, zeros(T, 4)))
+            r, tau = IB.geqrf!(copy(B), zeros(T, 4), geqrf_ws(T, 5, 4, alg), alg)
+            @test iszero(tau[1]) && r[1, :] == B[1, :] && r[1, 1] == T(2)
+        end
+        if T <: Complex
+            C = test_randn(rng, T, 5, 4)
+            C[2:5, 1] .= zero(T)
+            C[1, 1] = T(2, 1)
+            r, tau = IB.geqrf!(copy(C), zeros(T, 4))
+            @test !iszero(tau[1]) && iszero(imag(r[1, 1])) && real(r[1, 1]) == -abs(C[1, 1])
+            # An empty tail with a complex diagonal: the last column of a
+            # square matrix.
+            D = test_randn(rng, T, 3, 3)
+            r, tau = IB.geqrf!(copy(D), zeros(T, 3))
+            @test iszero(imag(r[3, 3]))
+        end
+    end
+end
+
+@testitem "geqrf!: accuracy" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2603)
+    worst = WorstRatios()
+    shapes = [(n, n) for n in [1:6; random_sizes(rng, 3, 20, 150)]]
+    append!(shapes, [(90, 40), (40, 90)])
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+        A = test_randn(rng, T, m, n)
+        k = min(m, n)
+        R = reference_type(T)
+        default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
+        for alg in (IB.Reference(), default, IB.vectorized_geqrf(T),
+                    IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()))
+            F, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
+            err, scale = qr_residuals(R, A, F, tau)
+            D = IB.rounding_depth(IB.geqrf!, alg, T, m, n)
+            μ = IB.underflow_weight(IB.geqrf!, alg, T, m, n)
+            bound = product_bound(scale, D, complex_factor(T, 1, 0), μ, T)
+            @test record!(worst, (T, alg), Float64(maximum(err ./ bound))) <= 1
+            # LAPACK computes the same reflectors up to rounding: the
+            # factors agree to a tolerance of the size and the precision,
+            # since the matrices are well conditioned.
+            L, ltau = LinearAlgebra.LAPACK.geqrf!(copy(A), zeros(T, k))
+            tolerance = 64 * m * eps(real(T)) * maximum(abs, F)
+            @test maximum(abs.(F .- L)) <= tolerance
+            @test maximum(abs.(tau .- ltau)) <= 64 * m * eps(real(T))
+            # The factorization of LinearAlgebra: its R from the same LAPACK.
+            Q = qr(A)
+            Rl = Matrix(Q.R)
+            @test maximum(abs.(triu(F)[1:k, :] .- Rl[1:k, :])) <= tolerance
+        end
+    end
+    report(worst, "geqrf!")
+end
+
+@testitem "geqrf!: quick paths, workspace and errors" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2604)
+    for T in (Float64, ComplexF32)
+        # An empty matrix returns itself; a 1 × 1 matrix takes a reflector
+        # only for a complex diagonal.
+        E, P = zeros(T, 0, 3), zeros(T, 0)
+        @test IB.geqrf!(E, P) === (E, P)
+        one_by_one = fill(T(4), 1, 1)
+        @test IB.geqrf!(one_by_one, zeros(T, 1)) == (one_by_one, [zero(T)]) && one_by_one[1] == 4
+        m, n = 30, 50
+        A = test_randn(rng, T, m, n)
+        tau = zeros(T, m)
+        default = IB.default_algorithm(IB.geqrf!, A, tau)
+        @test default.norm === IB.Reference() && default.product === IB.Reference()
+        @test default.update === IB.default_algorithm(IB.gerc!, tau, tau, A)
+        fast = IB.vectorized_geqrf(T)
+        @test fast.norm === IB.default_algorithm(IB.nrm2, A[:, 1])
+        @test fast.product === IB.default_algorithm(IB.gemv!, A, tau, tau)
+        @test fast.update === default.update && IB.vectorized_geqrf(Float16) === IB.Reference()
+        # The workspace: the query, a short one rejected before any write.
+        bytes = IB.geqrf_workspace_size(T, m, n)
+        @test bytes == (n - 1) * sizeof(T) + 63
+        @test IB.geqrf_workspace_size(T, m, n, IB.Reference()) == 0
+        @test IB.geqrf_workspace_size(T, 0, 0) == 63 && IB.geqrf_workspace_size(T, 3, 1) == 63
+        @test_throws ArgumentError IB.geqrf_workspace_size(T, -1, 2)
+        B = copy(A)
+        @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bytes - 1))
+        @test bits_equal(B, A)
+        # Errors before any write.
+        @test_throws DimensionMismatch IB.geqrf!(B, zeros(T, m - 1))
+        @test_throws DimensionMismatch IB.geqrf!(B, zeros(T, n))
+        @test_throws ArgumentError IB.geqrf!(B, zeros(Float32 === real(T) ? Float64 : Float32, m))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Vectorized{4,2}())
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, default.product, default.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Widened{Float64}(IB.Reference()))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(IB.Packed{8,1,6,1}(8, 8, 8),
+                                                                  default.product, default.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(default.norm,
+                                                                  IB.Widened{Float64}(IB.Reference()),
+                                                                  default.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(default.norm, default.product,
+                                                                  IB.Nrm2Sequential{4,2}()))
+        @test bits_equal(B, A)
+        for E in (Int, Float16, BigFloat)
+            W = Matrix{E}(E <: Integer ? [i == j ? 4 : 1 for i in 1:5, j in 1:5] :
+                          real.(A[1:5, 1:5]))
+            before = copy(W)
+            @test_throws ArgumentError IB.geqrf!(W, zeros(E, 5))
+            @test W == before
+        end
+    end
+end
+
+@testitem "geqrf!: allocation, concurrent calls and depth" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2605)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        M, V, Ws = Matrix{T}, Vector{T}, Vector{UInt8}
+        default = IB.default_algorithm(IB.geqrf!, zeros(T, 0, 0), zeros(T, 0))
+        @test isempty(allocations(IB.geqrf!, M, V))
+        @test isempty(allocations(IB.geqrf!, M, V, Ws))
+        @test isempty(allocations(IB.geqrf!, M, V, IB.Reference))
+        @test isempty(allocations(IB.geqrf!, M, V, Ws, typeof(default)))
+        @test isempty(allocations(IB.geqrf!, M, V, Ws, typeof(IB.vectorized_geqrf(T))))
+        @test isempty(allocations(IB.geqrf!, typeof(view(zeros(T, 4, 4), 1:2:3, :)), V, Ws))
+        m, n = 100, 80
+        A = test_randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.geqrf_workspace_size(T, m, n))
+        # Each task factors its own copy with its own scalars and workspace.
+        call(out) = first(IB.geqrf!(copyto!(out.A, A), out.tau, out.ws))
+        @test concurrent_results_match(call, () -> (; A=copy(A), tau=zeros(T, n), ws=copy(ws)),
+                                       (A,))
+        # The depth: the stated bound per reflector and column.
+        for (p, q) in ((0, 3), (3, 0), (1, 1), (5, 9), (9, 5), (64, 70))
+            k = min(p, q)
+            expected = k == 0 ? 0 : (T <: Complex ? 8 : 4) * k * (p + 4)
+            @test IB.rounding_depth(IB.geqrf!, IB.Reference(), T, p, q) == expected
+            @test IB.rounding_depth(IB.geqrf!, default, T, p, q) == expected
+            @test IB.rounding_depth(IB.geqrf!, IB.vectorized_geqrf(T), T, p, q) == expected
+            @test IB.underflow_weight(IB.geqrf!, default, T, p, q) == expected
+        end
+        @test_throws ArgumentError IB.rounding_depth(IB.geqrf!, IB.Reference(), T, -1, 2)
+    end
+    @test IB.default_algorithm(IB.geqrf!, zeros(Float16, 2, 2), zeros(Float16, 2)) ===
+          IB.Reference()
+    @test IB.default_algorithm(IB.geqrf!, zeros(BigFloat, 2, 2), zeros(BigFloat, 2)) ===
+          IB.Reference()
+    @test IB.default_algorithm(IB.geqrf!, zeros(Float64, 2, 2), zeros(Float32, 2)) ===
+          IB.Reference()
+end

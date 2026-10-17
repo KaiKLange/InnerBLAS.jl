@@ -57,6 +57,8 @@ struct PotrfKernel <: BenchKernel
 end
 """LU factorization with partial pivoting of an `m × n` matrix."""
 struct GetrfKernel <: BenchKernel end
+"""Householder QR factorization of an `m × n` matrix."""
+struct GeqrfKernel <: BenchKernel end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -156,6 +158,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa SymvKernel && return k.herm ? "hemv!" : "symv!"
     k isa PotrfKernel && return "potrf!"
     k isa GetrfKernel && return "getrf!"
+    k isa GeqrfKernel && return "geqrf!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -328,6 +331,18 @@ function make_operands(c::Case{GetrfKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.getrf_workspace_size(T, c.m, c.n))
     return (; A, A0=copy(A), ipiv, ws)
 end
+function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    A = stable_randn(rng, T, c.m, c.n)
+    tau = zeros(T, min(c.m, c.n))
+    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n,
+                                                             InnerBLAS.vectorized_geqrf(T)))
+    # The work array of the library's geqrf, 64 elements per column, which
+    # covers the blocked form of LAPACK; the Julia wrapper would allocate
+    # one on every call.
+    work = Vector{T}(undef, max(1, 64 * c.n))
+    return (; A, A0=copy(A), tau, ws, work)
+end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -370,7 +385,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
-reads_output(::Case{<:Union{PotrfKernel,GetrfKernel}}) = true
+reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -387,7 +402,8 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Sy
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel}}, ops)
+function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel,
+                                 GeqrfKernel}}, ops)
     restore_output!(ops.A, ops.A0)
     return ops
 end
@@ -424,6 +440,8 @@ with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, op
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{GetrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
+with_output_copy(::Case{GeqrfKernel}, ops) =
+    merge(ops, (; A=layout_copy(ops.A), tau=copy(ops.tau), work=copy(ops.work)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
 
@@ -459,6 +477,7 @@ call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
 call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops.ws)
+call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.ws, ops.work)
 call!(b::Backend, c::Case{SymvKernel}, ops) =
     bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
@@ -652,6 +671,14 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         # complex type.
         kk = min(m, n)
         madds = m * n * kk - (m + n) * kk^2 ÷ 2 + kk^3 ÷ 3
+        return (; flops=(cx ? 8 : 2) * madds, bytes=2 * m * n * s, modeled_bytes=2 * m * n * s,
+                footprint=m * n * s, kind="sum", terms=kk)
+    elseif k isa GeqrfKernel
+        # The matrix is read and written; 2 (m n^2 - n^3 / 3) multiply-adds
+        # for a real type with m >= n, four times as many real ones for a
+        # complex type.
+        kk = min(m, n)
+        madds = 2 * (m * n * kk - (m + n) * kk^2 ÷ 2 + kk^3 ÷ 3)
         return (; flops=(cx ? 8 : 2) * madds, bytes=2 * m * n * s, modeled_bytes=2 * m * n * s,
                 footprint=m * n * s, kind="sum", terms=kk)
     elseif k isa SymvKernel

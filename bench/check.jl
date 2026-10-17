@@ -524,6 +524,50 @@ function check_results(b::Backend, c::Case{GetrfKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The residual of the QR factors on the checked columns: the column of
+# `Q R`, the stored column of `R` taken through the reflectors in the
+# precision of the reference, against the input column, with the bound of
+# the depth on the norm of the input column.
+function check_results(b::Backend, c::Case{GeqrfKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes([r[1] for r in results], ops.A)
+    R = reference_type(T)
+    m, n = c.m, c.n
+    k = min(m, n)
+    D, μ, justified = depth_weight(b, :geqrf!, T, one(real(T)), m, n)
+    bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
+    worst = worst_prob = 0.0
+    for (F, tau) in results
+        length(tau) == k || (worst = worst_prob = Inf; continue)
+        for j in check_lines(n)
+            x = zeros(R, m)
+            for p in 1:min(j, k)
+                x[p] = R(F[p, j])
+            end
+            for p in min(j, k):-1:1
+                t = R(tau[p])
+                iszero(t) && continue
+                s = x[p]
+                for i in (p + 1):m
+                    s += conj(R(F[i, p])) * x[i]
+                end
+                s *= t
+                x[p] -= s
+                for i in (p + 1):m
+                    x[i] -= R(F[i, p]) * s
+                end
+            end
+            a = [R(ops.A0[i, j]) for i in 1:m]
+            err = sqrt(sum(abs2, x .- a))
+            S = sqrt(sum(abs2, a))
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{SymvKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.y)

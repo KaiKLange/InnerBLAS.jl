@@ -454,6 +454,28 @@ end
 @noinline throw_block_width(nb) =
     throw(ArgumentError("Blocked needs a positive Int block width, got nb = $nb"))
 
+"""
+    Unblocked(norm::Algorithm, product::Algorithm, update::Algorithm) <: Algorithm
+
+The algorithm of the unblocked Householder QR factorization `geqrf!`: one
+reflector per column, composed of [`nrm2`](@ref) with the algorithm `norm`
+for the norm of the column below the diagonal, [`scal!`](@ref) with the
+algorithm `update` for the scaling of the reflector, [`gemv!`](@ref) with
+`'C'` and the algorithm `product` for the products of the reflector with
+the columns to its right, and [`gerc!`](@ref) with the algorithm `update`
+for their update. The leading one of a reflector is a separate term of
+the stated order, never written into its storage. With reference inner
+algorithms the bits are those of [`Reference`](@ref); the vectorized
+algorithms of `nrm2` and `gemv!('C')` accumulate in lanes, so their bits
+differ, and the three inner algorithms are stated inputs. A blocked form
+waits for `trmm!`.
+"""
+struct Unblocked{N<:Algorithm,P<:Algorithm,U<:Algorithm} <: Algorithm
+    norm::N
+    product::P
+    update::U
+end
+
 @noinline throw_block_sizes(mc, kc, nc) =
     throw(ArgumentError("Packed needs positive Int block sizes, got mc = $mc, " *
                         "kc = $kc, nc = $nc"))

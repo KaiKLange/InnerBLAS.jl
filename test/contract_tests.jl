@@ -10,7 +10,7 @@
                :underflow_weight, :gemv_workspace_size, :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
                :symv_workspace_size, :potrf_workspace_size, :getrf_workspace_size,
-               :tuned_profile)
+               :geqrf_workspace_size, :vectorized_geqrf, :tuned_profile)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)

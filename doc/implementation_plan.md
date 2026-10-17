@@ -50,7 +50,7 @@ The public operations are:
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
-| Factorizations | `potrf!`, `getrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!` |
+| Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
 `ComplexF64`. Other supported types and mixed element types use the generic
@@ -1559,14 +1559,15 @@ targets; these measurements do not establish cross-target timing equivalence.
 
 ### 3.13 Structured kernels: contracts
 
-The kernels of group E of the [refactoring plan](refactor_plan.md) are
-stated here before their code (step E0), so that each lands with its
+The kernels of group E of the [refactoring plan](refactor_plan.md) were
+stated here before their code (step E0), so that each landed with its
 reference, its arithmetic and workspace contracts, its tests and its
 workload, as item 6 of section 4 requires. The kernel contract table of the
-tests (`test/contracts_testsetup.jl`) lists them as planned, and the
-generated items of `test/contract_tests.jl` apply the cross-cutting rules of
-section 3.1 to every public kernel, which a new kernel joins by its entry.
-The names follow the BLAS, and LAPACK where the BLAS has none.
+tests (`test/contracts_testsetup.jl`) lists every public kernel, and a
+planned kernel until its entry exists; the generated items of
+`test/contract_tests.jl` apply the cross-cutting rules of section 3.1 to
+every entry. The names follow the BLAS, and LAPACK where the BLAS has
+none.
 
 POTRF, the Cholesky factorization of one triangle, is the first
 factorization (step E4). Its reference takes the triangle column by column
@@ -1617,9 +1618,29 @@ min(m, n)` gives the bits of the reference. The element types, the
 workspace rule, the default block width and the depth are those of POTRF
 without the square root.
 
-| Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
-| --- | --- | --- | --- |
-| `geqrf!` | the Householder QR factorization: the unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and `gerc!`, with the implicit leading one of each reflector as a separate term in a stated order or a copy in caller workspace, never a write into the reflector storage; the blocked form follows `trmm!` | `factorization_supported`, with the reflector sign of a dual taken from the value | no scalars; the reflector scalars are an output vector; the workspace holds the copies the stated order needs |
+GEQRF, the Householder QR factorization (step E6), is unblocked: one
+reflector per column in a stated order, composed of `nrm2` for the norm
+of the column below the diagonal, the reflector of LAPACK's `larfg`
+without its rescaling of tiny columns, `scal!` for the scaling of the
+reflector, `gemv!('C')` for the products of the reflector with the columns
+to its right, with the leading one of the reflector as a separate term of
+the product, and `gerc!` for their update, with the leading row updated
+by a separate term; the leading one is never written into the reflector's
+storage. The `Unblocked(norm, product, update)` algorithm names the inner
+algorithms: with reference inner kernels the bits are those of the
+scalar reference, and the vectorized `nrm2` and `gemv!('C')` accumulate in
+lanes, so their bits differ. The default takes the reference `nrm2` and
+`gemv!` and the default `gerc!`, whose bits are those of its reference, so
+that a default call gives the bits of the reference with or without a
+workspace, as the cross-cutting rules require; `vectorized_geqrf(T)` is
+the vectorized composition, an explicit choice. The products of a
+reflector live in a workspace of `geqrf_workspace_size` bytes, without
+which the reference runs. The reflector scalars are an
+output vector of the element type. The depth is a stated bound of the
+residual of the computed factors, `4 k (m + 4)` roundings for a real type
+and twice that for a complex one, which the tests check columnwise with
+the exact product of the computed reflectors. The blocked form waits for
+`trmm!` (refactoring plan, I4).
 
 ## 4. Proposed extensions and priorities
 

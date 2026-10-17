@@ -143,6 +143,13 @@
             getrf!(copy(S), ipiv)
             getrf!(copy(S), ipiv, wsg)
             getrf!(copy(S), ipiv, Reference())
+            tauv = zeros(T, 96)
+            wsq = zeros(UInt8, geqrf_workspace_size(T, 96, 96))
+            geqrf!(copy(S), tauv)
+            geqrf!(copy(S), tauv, wsq)
+            geqrf!(copy(S), tauv, Reference())
+            wsf = zeros(UInt8, geqrf_workspace_size(T, 96, 96, vectorized_geqrf(T)))
+            geqrf!(copy(S), tauv, wsf, vectorized_geqrf(T))
         end
     end
 end

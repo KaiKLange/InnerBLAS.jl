@@ -35,7 +35,10 @@
              "IB.potrf!('L', copy(S))", "IB.potrf!('U', copy(S), wsp)",
              "IB.potrf!('L', copy(S), wsp)", "IB.potrf!('U', copy(S), IB.Reference())",
              "IB.getrf!(copy(S), ipiv)", "IB.getrf!(copy(S), ipiv, wsg)",
-             "IB.getrf!(copy(S), ipiv, IB.Reference())"]
+             "IB.getrf!(copy(S), ipiv, IB.Reference())",
+             "IB.geqrf!(copy(S), tauv)", "IB.geqrf!(copy(S), tauv, wsq)",
+             "IB.geqrf!(copy(S), tauv, IB.Reference())",
+             "IB.geqrf!(copy(S), tauv, wsq, fastq)"]
     append!(calls, ["IB.scal!(z, x)", "IB.axpby!(a, x, z, y)",
                     "IB.axpby!(z, x, b, y)", "IB.gemv!('N', z, A, x, b, y)",
                     "IB.gemm!('N', 'N', z, A, A, b, C)",
@@ -73,6 +76,8 @@
               "S = ones($T, 96, 96); for i in 1:96; S[i, i] = 97; end",
               "wsp = zeros(UInt8, IB.potrf_workspace_size($T, 96))",
               "ipiv = zeros(Int, 96); wsg = zeros(UInt8, IB.getrf_workspace_size($T, 96, 96))",
+              "tauv = zeros($T, 96); wsq = zeros(UInt8, IB.geqrf_workspace_size($T, 96, 96))",
+              "fastq = IB.vectorized_geqrf($T)",
               "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
               "d = IB.default_algorithm(IB.trsm!, P, Q)",
               "pk = IB.Sided(d.left.packed, d.right.packed)",

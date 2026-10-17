@@ -122,6 +122,13 @@ const CONTRACTS = Contract[
              :A, a -> IB.default_algorithm(IB.getrf!, a.A, a.ipiv), IB.Blocked,
              (T, a) -> IB.getrf_workspace_size(T, 4, 4),
              (a, ws) -> first(IB.getrf!(a.A, a.ipiv, ws))),
+    # The reflector scalars are an output vector of the element type.
+    Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
+             (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :
+                               IB.geqrf!(a.A, a.tau, alg)),
+             :A, a -> IB.default_algorithm(IB.geqrf!, a.A, a.tau), IB.Unblocked,
+             (T, a) -> IB.geqrf_workspace_size(T, 4, 4),
+             (a, ws) -> first(IB.geqrf!(a.A, a.tau, ws))),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.ger!(0.5, a.x, a.y, a.A) :
                          IB.ger!(0.5, a.x, a.y, a.A, alg),
@@ -212,8 +219,7 @@ struct Planned
     contract::String
 end
 
-const PLANNED = Planned[
-    Planned(:geqrf!, :factorization, :factorization_supported, (10, 12),
-            "a Householder QR from nrm2, scal!, gemv!('C') and gerc!, blocked with trmm!"),
-]
+# Every kernel of group E has landed; a planned kernel is listed here with
+# its family, predicate, decisions and contract until its entry exists.
+const PLANNED = Planned[]
 end

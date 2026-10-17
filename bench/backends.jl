@@ -188,6 +188,11 @@ function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
+# The vectorized composition, an explicit choice that the record states.
+function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work) where {T}
+    A, tau = InnerBLAS.geqrf!(A, tau, ws, InnerBLAS.vectorized_geqrf(T))
+    return (A, tau)
+end
 bl_symv!(::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
     herm ? InnerBLAS.hemv!(uplo, α, A, x, β, y, ws) : InnerBLAS.symv!(uplo, α, A, x, β, y, ws)
 bl_syr!(::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
@@ -280,6 +285,26 @@ function bl_getrf!(::LibraryBackend, A, ipiv, ws)
     info == 0 || error("getrf: the pivot of column $info is zero")
     return (A, ipiv)
 end
+# The library's geqrf on the caller's work array: the Julia wrapper queries
+# and allocates its work array on every call, which the harness would
+# count as an allocation of the kernel.
+for (fn, T) in ((:dgeqrf_, Float64), (:sgeqrf_, Float32), (:zgeqrf_, ComplexF64),
+                (:cgeqrf_, ComplexF32))
+    @eval function bl_geqrf!(::LibraryBackend, A::AbstractMatrix{$T}, tau::AbstractVector{$T},
+                             ws, work::Vector{$T})
+        m, n = size(A)
+        length(tau) >= min(m, n) || error("geqrf: tau is too short")
+        length(work) >= max(1, n) || error("geqrf: the work array is too short")
+        lda = max(1, stride(A, 2))
+        info = Ref{BLAS.BlasInt}(0)
+        ccall((BLAS.@blasfunc($fn), BLAS.libblastrampoline), Cvoid,
+              (Ref{BLAS.BlasInt}, Ref{BLAS.BlasInt}, Ptr{$T}, Ref{BLAS.BlasInt}, Ptr{$T},
+               Ptr{$T}, Ref{BLAS.BlasInt}, Ref{BLAS.BlasInt}),
+              m, n, A, lda, tau, work, length(work), info)
+        info[] == 0 || error("geqrf: LAPACK returned info = $(info[])")
+        return (A, tau)
+    end
+end
 function bl_symv!(::LibraryBackend, herm::Bool, uplo, α, A::AbstractMatrix{T}, x, β, y,
                   ws) where {T}
     herm && T <: Complex && return BLAS.hemv!(uplo, T(α), A, x, T(β), y)
@@ -325,6 +350,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :getrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0))
+    op === :geqrf! && return InnerBLAS.vectorized_geqrf(T)
     op in (:syr2!, :her2!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end
@@ -367,6 +393,14 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
         # A sum of m nonnegative terms in any order: each term passes through
         # at most m - 1 additions, which cannot underflow harmfully.
         return (complexT ? 2 * dims[1] : dims[1], 0.0, true)
+    end
+    if op === :geqrf!
+        # A Householder QR with the operations of the package's stated
+        # bound per reflector and column, blocked or not: an assumption
+        # about the library's algorithm, as for nrm2.
+        f = InnerBLAS.geqrf!
+        return (InnerBLAS.rounding_depth(f, InnerBLAS.Reference(), T, dims...),
+                Float64(InnerBLAS.underflow_weight(f, InnerBLAS.Reference(), T, dims...)), true)
     end
     k = op in (:axpy!, :axpby!, :scal!, :ger!, :gerc!, :syr!, :her!) ? 1 :
         op in (:rot!, :syr2!, :her2!) ? 2 : op in (:symv!, :hemv!) ? dims[1] :

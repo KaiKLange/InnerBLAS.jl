@@ -120,6 +120,9 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "potrf!" && return (IB.potrf_panel!, (IB.Lower, Matrix{T}, Int, Int))
     kernel == "getrf!" &&
         return (IB.getrf_panel!, (Matrix{T}, Vector{Int}, Int, Int, Int, Int, Int))
+    # geqrf!: the scalar reference, which the composed kernel reproduces;
+    # the composed kernels are listed under their names.
+    kernel == "geqrf!" && return (IB.geqrf_reference!, (Matrix{T}, Vector{T}, Int, Int))
     if kernel == "trsm!"
         A = zeros(T, 1, 1)
         W, R, NR, KU, KB = tile_params(alg(A, A).parameters[1].parameters[1])
@@ -193,7 +196,8 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "getrf!", "hemv!", "her!", "her2!", "herk!",
+                 "gemm!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemv!", "her!", "her2!",
+                 "herk!",
                  "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!")
 

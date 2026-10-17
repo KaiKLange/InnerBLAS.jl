@@ -94,6 +94,8 @@
 # lanes to it (`rget`, `rget_partial` by the vector type).
 
 default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
+    default_nrm2(T)
+default_nrm2(::Type{T}) where {T} =
     is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
 @inline nrm2_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},

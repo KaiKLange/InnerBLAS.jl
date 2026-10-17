@@ -986,6 +986,32 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   `gerc!`, and handles the implicit leading one of each reflector by a
   separate term in a stated order or by a copy in caller workspace, never by
   a write into the reflector storage. The blocked form follows `trmm!` (I4).
+  Done: `src/level3/geqrf.jl`, `src/reference/geqrf.jl` (the stated
+  order, with the shared reflector `householder` and the scalar
+  `geqrf_reference!`) and `src/level3/geqrf_unblocked.jl` (the
+  `Unblocked(norm, product, update)` kernel composing `nrm2`, `scal!`,
+  `gemv!('C')` and `gerc!` on views, the products of a reflector in the
+  workspace of `geqrf_workspace_size`); the leading one of a reflector is
+  a separate term of the product and of the update. With reference inner
+  algorithms the bits are those of the reference; the vectorized `nrm2`
+  and `gemv!('C')` give their own bits, so the inner algorithms are stated
+  inputs, and the default takes the reference ones with the default
+  `gerc!`, so that the workspace changes no bits (the cross-cutting rule
+  of the contract tests); `vectorized_geqrf(T)` is the vectorized
+  composition, which the harness backend passes and records. `test/geqrf_tests.jl` checks the stated order against an
+  elementwise oracle, the bits of the composition with reference inner
+  kernels, the columnwise residual bound with the exact product of the
+  computed reflectors, LAPACK and `qr`, the zero tails, layouts, errors,
+  allocation, concurrent calls and the depths; the harness suite
+  `factorization` times `geqrf!` against LAPACK with a columnwise residual
+  check; the library backend calls LAPACK's `geqrf` directly on a held
+  work array, since the Julia wrapper allocates one per call. A quick run
+  on a Xeon W-2145 puts the vectorized composition at 0.7 times the time
+  of OpenBLAS for Float64 at orders 64 and 96, where the unblocked form
+  avoids the overheads of the library's blocked one, and at 1.7 times at
+  order 256, where the blocked form's products win; the default, with
+  the reference `gemv!`, is slower. The blocked form waits for
+  `trmm!`.
 - **E7. Structured packing.** A shared structured packer, as a struct of
   run-time fields, follows only when a second consumer of the
   `copy_triangle!` pattern exists, such as `symm!` and `hemm!` (I6) or the

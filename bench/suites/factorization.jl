@@ -1,11 +1,13 @@
 # Suite of the factorizations: the Cholesky factorization potrf! on
 # Hermitian positive definite matrices B B^H / n + I, whose eigenvalues lie
 # in [1, 5], with the lower and the upper triangle, and the pivoted LU
-# factorization getrf! on normal matrices, of every order from 1 to 64 and
+# factorization getrf! and the Householder QR factorization geqrf! on
+# normal matrices, of every order from 1 to 64 and
 # multiples of 32 from 96 to 1024, then 1536 and 2048, for every element
 # type. Quick runs take the orders 1, 7, 64, 96 and 256. The matrices are
 # contiguous; the InnerBLAS backend passes the workspace of its default
-# algorithm.
+# algorithm, and for geqrf! the vectorized composition `vectorized_geqrf`
+# with its workspace.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only a few small and medium sizes run, for smoke runs.
@@ -18,6 +20,7 @@ function cases(; quick::Bool=false, eltypes=[Float64])
             push!(list, Case(PotrfKernel(uplo), T, n, n))
         end
         push!(list, Case(GetrfKernel(), T, n, n))
+        push!(list, Case(GeqrfKernel(), T, n, n))
     end
     return list
 end
