@@ -22,6 +22,36 @@ function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
     return A
 end
 
+# A symmetric or Hermitian matrix given by one triangle (refactoring plan,
+# step E1): the stored triangle holds the values, the other triangle NaN,
+# and for a complex type the diagonal has a nonzero imaginary part, which a
+# Hermitian kernel must not read, since its diagonal rule takes the real
+# part; a symmetric kernel reads it as it is.
+function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
+    A = fill(T(NaN), n, n)
+    for j in 1:n, i in 1:n
+        if i == j
+            A[i, i] = (1 + rand(rng, real(T))) * (-1, 1)[rand(rng, 1:2)] +
+                      (T <: Complex ? im * (1 + rand(rng, real(T))) : 0)
+        elseif (uplo == 'U') == (i < j)
+            A[i, j] = triangular_normal(rng, T) / max(n, 1)
+        end
+    end
+    return A
+end
+
+# The dense symmetric or Hermitian matrix of the stored triangle of `A`, in
+# the precision of `to`: the other triangle is the transpose, or the
+# conjugate transpose with a real diagonal when `hermitian`.
+function op_symmetric(to, A, uplo, hermitian::Bool)
+    k = size(A, 1)
+    stored(i, j) = i == j || (uplo == 'U') == (i < j)
+    M = [stored(i, j) ? to(A[i, j]) : (hermitian ? conj(to(A[j, i])) : to(A[j, i]))
+         for i in 1:k, j in 1:k]
+    hermitian && foreach(i -> (M[i, i] = real(M[i, i])), 1:k)
+    return M
+end
+
 # op(A) as a dense matrix in the precision of `to`, with zeros in the other
 # triangle and ones on a unit diagonal.
 function op_triangle(to, A, uplo, trans, diag)

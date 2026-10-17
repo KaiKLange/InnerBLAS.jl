@@ -876,6 +876,11 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   contracts of the six planned kernels.
 - **E1. Fixtures.** Add `symmetric_matrix` beside `triangular_matrix`: NaN in
   the unused triangle and complex diagonals with a nonzero imaginary part.
+  Done: `symmetric_matrix` and the dense form `op_symmetric` in
+  `test/support/triangular_fixtures.jl`, exported by `TriangularCases`;
+  `test/symmetric_fixture_tests.jl` checks the stored triangle, the NaN
+  triangle, the complex diagonal and the dense forms against the
+  `Symmetric` and `Hermitian` wrappers.
 - **E2. `syr!` and `her!`, then `syr2!` and `her2!`.** The reference applies
   the GER element formula over `triangle_rows`. `her!` uses the diagonal rule
   of HERK (the real part, imaginary part +0) on its update path, because GER

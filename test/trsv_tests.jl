@@ -8,6 +8,7 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export triangular_operands, triangular_algorithms, op_dense, trmv_dots
+export symmetric_matrix, op_symmetric
 include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
 function triangular_operands(rng, ::Type{T}, uplo, diag, n) where {T}
     A = triangular_matrix(rng, T, uplo, diag, n)
