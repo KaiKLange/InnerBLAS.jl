@@ -162,8 +162,7 @@
             wsf = zeros(UInt8, geqrf_workspace_size(T, 96, 96, vectorized_geqrf(T)))
             geqrf!(copy(S), tauv, wsf, vectorized_geqrf(T))
             # The blocks with the vectorized panel, the choice of the harness.
-            fast = Blocked(DEFAULT_QR_NB, default_algorithm(gemm!, P, P, P),
-                           default_algorithm(trmv!, P, x), vectorized_geqrf(T))
+            fast = blocked_geqrf(T)
             wsb = zeros(UInt8, geqrf_workspace_size(T, 96, 96, fast))
             geqrf!(copy(S), tauv, wsb, fast)
         end

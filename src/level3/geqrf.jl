@@ -52,12 +52,10 @@ The bits are those of this composition with the stated inner algorithms,
 which differ from the reference by the association of the blocks for
 more than `nb` columns; `nb` at least `n` gives the bits of the panel
 alone, and for `n > m` the columns beyond `m` take the application of the
-last block. Without a workspace the reference runs. The default is a
-`Blocked` of [`DEFAULT_QR_NB`](@ref) columns with the defaults
-of `gemm!` and `trmv!` and the panel of the reference `nrm2` and `gemv!`
-with the default `gerc!`, so that a default call on at most
-`DEFAULT_QR_NB` columns, or on at most that many rows, gives
-the bits of the reference with or without a workspace.
+last block. Without a workspace the reference runs, so its bits depend on
+the workspace, and it is an explicit choice: [`blocked_geqrf`](@ref)`(T)`
+gives the blocks of [`DEFAULT_QR_NB`](@ref) columns with the vectorized
+panel.
 
 An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
 not have `min(m, n)` elements, and an `ArgumentError` for an unsupported
@@ -65,7 +63,9 @@ element type, for a `tau` of another element type than `A`, for an
 algorithm other than [`Reference`](@ref), `Unblocked` or `Blocked`, for an
 inner algorithm that its kernel does not accept, and for a workspace of
 fewer bytes than the query. `alg` defaults to [`default_algorithm(geqrf!,
-A, tau)`](@ref default_algorithm), the `Blocked` above.
+A, tau)`](@ref default_algorithm), the `Unblocked` of the reference `nrm2`
+and `gemv!` and the default `gerc!`, whose bits are those of the reference
+with or without a workspace.
 """
 function geqrf!(A::AbstractMatrix, tau::AbstractVector,
                 alg::Algorithm=default_algorithm(geqrf!, A, tau))
@@ -171,11 +171,10 @@ function geqrf_kernel! end
 """
     DEFAULT_QR_NB
 
-The block width of the default algorithm of `geqrf!`, 16 columns on every
-machine: the triangular factor of a block costs the panel's work again, so
-narrow blocks keep that overhead small while the trailing products run as
-`gemm!`; a sweep of 8, 16, 24, 32 and 64 columns on a Xeon W-2145 put 16
-first at order 256 for Float64 and ComplexF64 (implementation plan,
-section 3.13).
+The block width of [`blocked_geqrf`](@ref), 16 columns on every machine:
+the triangular factor of a block costs the panel's work again, so narrow
+blocks keep that overhead small while the trailing products run as `gemm!`;
+in a sweep of 8 to 64 columns on a Xeon W-2145, 16 was the fastest at order
+256 for Float64 and ComplexF64.
 """
 const DEFAULT_QR_NB = 16

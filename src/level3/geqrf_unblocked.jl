@@ -45,19 +45,19 @@ end
     return view(reinterpret(T, bytes), 1:len)
 end
 
-# The default algorithm: the blocks of DEFAULT_QR_NB columns with
-# the defaults of gemm! and trmv! and the panel of the reference nrm2 and
-# gemv!, whose vectorized forms accumulate in lanes and would give a call
-# with a workspace other bits than one without within one block, and the
-# default gerc!, whose bits are those of its reference; the reference for
-# other element types. The vectorized composition `vectorized_geqrf(T)` is
-# an explicit choice of panel.
+# The default algorithm: the composition of the reference nrm2 and gemv!,
+# whose vectorized forms accumulate in lanes, and the default gerc!, whose
+# bits are those of its reference, so that a default call gives the bits of
+# the reference with or without a workspace, as for every kernel; the
+# reference for other element types. The blocked form needs a workspace for
+# its triangular factor and products and runs the reference without one, so
+# it is an explicit choice (`blocked_geqrf`), as is the vectorized panel
+# (`vectorized_geqrf`).
 default_algorithm(::typeof(geqrf!), A::AbstractMatrix{T},
                   ::AbstractVector{T}) where {T<:BlasFloat} = default_geqrf(T)
 function default_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
-    return Blocked(DEFAULT_QR_NB, default_gemm(T), default_triangular(T),
-                   Unblocked(Reference(), Reference(), default_ger(T)))
+    return Unblocked(Reference(), Reference(), default_ger(T))
 end
 
 """
@@ -72,4 +72,22 @@ without which the reference runs. The reference for other element types.
 function vectorized_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
     return Unblocked(default_nrm2(T), default_gemv(T), default_ger(T))
+end
+
+"""
+    blocked_geqrf(T) -> Blocked
+
+The [`Blocked`](@ref) algorithm of `geqrf!` for the BLAS element type `T`:
+blocks of [`DEFAULT_QR_NB`](@ref) columns, the default algorithms of `gemm!`
+and `trmv!` for the compact representation of each block and its
+application, and the panel of [`vectorized_geqrf`](@ref)`(T)`. Its bits are
+those of that composition, which differ from the reference and from the
+default; a call with it needs a workspace of `geqrf_workspace_size(T, m, n,
+blocked_geqrf(T))` bytes, without which the reference runs. The reference
+for other element types.
+"""
+function blocked_geqrf(::Type{T}) where {T}
+    is_blas_type(T) || return Reference()
+    return Blocked(DEFAULT_QR_NB, default_gemm(T), default_triangular(T),
+                   vectorized_geqrf(T))
 end

@@ -1,4 +1,4 @@
-# The kernel contract table (refactoring plan, step E0): one entry per public
+# The kernel contract table: one entry per public
 # kernel with the builders of a small call, the output argument, the default
 # algorithm and its family for the BLAS types, and the workspace query. The
 # cross-cutting items of `contract_tests.jl` are generated from it, so that a
@@ -126,7 +126,7 @@ const CONTRACTS = Contract[
     Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
              (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :
                                IB.geqrf!(a.A, a.tau, alg)),
-             :A, a -> IB.default_algorithm(IB.geqrf!, a.A, a.tau), IB.Blocked,
+             :A, a -> IB.default_algorithm(IB.geqrf!, a.A, a.tau), IB.Unblocked,
              (T, a) -> IB.geqrf_workspace_size(T, 4, 4),
              (a, ws) -> first(IB.geqrf!(a.A, a.tau, ws))),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
@@ -222,11 +222,11 @@ output_of(c::Contract, a::NamedTuple) = c.output === nothing ? nothing : a[c.out
 """
     Planned(name, family, predicate, decisions, contract)
 
-A structured kernel of group E of the refactoring plan that is not public
-yet: its name (following LAPACK where BLAS has none), the family it extends,
-the support predicate that states its element types, the decisions of
-section 5 that fix its arithmetic, and the contract in one sentence. The
-implementation plan, section 3.13, states each contract in full.
+A kernel that is planned but not public yet: its name (following LAPACK
+where BLAS has none), the family it extends, the support predicate that
+states its element types, the decisions that fix its arithmetic, and the
+contract in one sentence. The implementation plan, section 4, states each
+contract in full before the kernel is written.
 """
 struct Planned
     name::Symbol

@@ -188,12 +188,9 @@ function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
-# The blocks of the default with the vectorized panel, an explicit choice
-# that the record states.
-function harness_geqrf(::Type{T}) where {T}
-    d = InnerBLAS.default_algorithm(InnerBLAS.geqrf!, zeros(T, 0, 0), zeros(T, 0))
-    return InnerBLAS.Blocked(d.nb, d.update, d.solve, InnerBLAS.vectorized_geqrf(T))
-end
+# The blocked form with the vectorized panel, an explicit choice that the
+# record states.
+harness_geqrf(::Type{T}) where {T} = InnerBLAS.blocked_geqrf(T)
 function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work) where {T}
     A, tau = InnerBLAS.geqrf!(A, tau, ws, harness_geqrf(T))
     return (A, tau)
