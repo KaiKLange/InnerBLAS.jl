@@ -83,6 +83,12 @@
                     α isa Real && her!(uplo, α, x, A)
                     syr2!(uplo, α, x, y, A)
                     her2!(uplo, α, x, y, A)
+                    for β in scalars
+                        symv!(uplo, α, A, x, β, y)
+                        symv!(uplo, α, A, x, β, y, wsv)
+                        hemv!(uplo, α, A, x, β, y)
+                        hemv!(uplo, α, A, x, β, y, wsv)
+                    end
                 end
                 for β in scalars, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
                     gemm!(ta, tb, α, A, A, β, C)

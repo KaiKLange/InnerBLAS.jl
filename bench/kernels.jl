@@ -40,6 +40,14 @@ struct RotKernel <: BenchKernel end
 struct GemvKernel <: BenchKernel
     trans::Char
 end
+"""
+Symmetric or Hermitian matrix-vector product `y = α A x + β y` on the
+triangle `uplo` of a square `A`; the case's `m` and `n` are both its order.
+"""
+struct SymvKernel <: BenchKernel
+    herm::Bool
+    uplo::Char
+end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -136,6 +144,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa Nrm2Kernel && return "nrm2"
     k isa RotKernel && return "rot!"
     k isa GemvKernel && return "gemv!"
+    k isa SymvKernel && return k.herm ? "hemv!" : "symv!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -164,7 +173,7 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["trans"] = string(c.kernel.trans)
         d["k"] = c.kernel.k
     end
-    c.kernel isa Union{SyrKernel,Syr2Kernel} && (d["uplo"] = string(c.kernel.uplo))
+    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel} && (d["uplo"] = string(c.kernel.uplo))
     c.kernel isa ComposedKernel && (d["chunk"] = c.kernel.chunk)
     return d
 end
@@ -289,6 +298,15 @@ function make_operands(c::Case{GerKernel,T}, rng::AbstractRNG;
     A = stable_randn(rng, T, c.m, c.n)
     return (; x=stable_randn(rng, T, c.m), y=stable_randn(rng, T, c.n), A, A0=copy(A))
 end
+function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    A = stable_randn(rng, T, c.n, c.n)
+    x = stable_randn(rng, T, c.n)
+    y = stable_randn(rng, T, c.n)
+    alg = InnerBLAS.default_algorithm(InnerBLAS.symv!, A, x, y)
+    ws = Vector{UInt8}(undef, InnerBLAS.symv_workspace_size(T, c.n, alg))
+    return (; A, x, y, y0=copy(y), ws)
+end
 function make_operands(c::Case{SyrKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -321,7 +339,7 @@ reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = fal
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
-reads_output(c::Case{<:Union{GemvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
+reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -333,8 +351,8 @@ Restore the output of a kernel that reads it, and leave it in the caches
 (`restore_output!`).
 """
 restore!(::Case, ops) = ops
-function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,GemmKernel,
-                                 SyrkKernel}}, ops)
+function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,SymvKernel,
+                                 GemmKernel,SyrkKernel}}, ops)
     restore_output!(ops.y, ops.y0)
     return ops
 end
@@ -406,6 +424,8 @@ function call!(b::Backend, c::Case{SyrkKernel}, ops)
 end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
+call!(b::Backend, c::Case{SymvKernel}, ops) =
+    bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
     bl_syr!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.x, ops.A)
 call!(b::Backend, c::Case{Syr2Kernel}, ops) =
@@ -585,6 +605,13 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (2 * m * n + m + n) * s
         return (; flops=(cx ? 8 : 2) * m * n, bytes, modeled_bytes=bytes,
                 footprint=(m * n + m + n) * s, kind="scale", terms=2m * n)
+    elseif k isa SymvKernel
+        # The triangle is read once; each of its elements feeds two products
+        # (one per output it touches) and the diagonal one.
+        tri = n * (n + 1) ÷ 2
+        bytes = (tri + n + n + (iszero(c.beta) ? 0 : n)) * s
+        return (; flops=(cx ? 8 : 2) * n * n, bytes, modeled_bytes=bytes,
+                footprint=(n * n + 2n) * s, kind="sum", terms=n * (n + 1))
     elseif k isa SyrKernel
         # The triangle is read and written; each of its elements takes one
         # product and one fma.

@@ -439,6 +439,45 @@ function check_results(b::Backend, c::Case{SyrKernel,T}, ops, results::AbstractV
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, 2tri, length(results))
 end
 
+function check_results(b::Backend, c::Case{SymvKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    op = c.kernel.herm ? :hemv! : :symv!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.n)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    α, β = R(c.alpha), R(c.beta)
+    herm = c.kernel.herm && T <: Complex
+    upper = c.kernel.uplo == 'U'
+    worst = worst_prob = 0.0
+    for i in 1:c.n
+        s = zero(R)
+        S = zero(real(R))
+        for j in 1:c.n
+            stored = upper ? i <= j : i >= j
+            a = R(stored ? ops.A[i, j] : ops.A[j, i])
+            herm && (a = i == j ? real(a) : stored ? a : conj(a))
+            v = R(ops.x[j])
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = R(ops.y0[i])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{Syr2Kernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)

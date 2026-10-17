@@ -149,6 +149,15 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.syr_layout_kernel!,
                 (alg(x, A), lay, lay, IB.Lower, herm, S, V, Matrix{T}, Int))
     end
+    # The symmetric and Hermitian products: the loops of the columns of the
+    # triangle, inlined into the method specialized on the layouts.
+    if kernel in ("symv!", "hemv!")
+        A = zeros(T, 1, 1)
+        herm = Val{kernel == "hemv!" && T <: Complex}
+        return (IB.symv_layout_kernel!,
+                (alg(A, x, x), lay, lay, lay, IB.Upper, herm, T, Matrix{T}, V, T, V, Int,
+                 Nothing, Type{T}))
+    end
     if kernel in ("syr2!", "her2!")
         A = zeros(T, 1, 1)
         herm = Val{kernel == "her2!" && T <: Complex}
@@ -178,9 +187,9 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "her!", "her2!", "herk!", "iamax",
-                 "nrm2", "rot!", "scal!", "swap!", "syr!", "syr2!", "syrk!", "trmv!", "trsm!",
-                 "trsv!")
+                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "hemv!", "her!", "her2!", "herk!",
+                 "iamax", "nrm2", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!", "syrk!",
+                 "trmv!", "trsm!", "trsv!")
 
 """
     internal_code(name, T) -> (f, argtypes)

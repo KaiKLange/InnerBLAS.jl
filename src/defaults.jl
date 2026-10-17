@@ -13,6 +13,8 @@ default_algorithm(::GerKernel, ::AbstractVector, ::AbstractVector,
 default_algorithm(::SyrKernel, ::AbstractVector, ::AbstractMatrix) = Reference()
 default_algorithm(::Syr2Kernel, ::AbstractVector, ::AbstractVector, ::AbstractMatrix) =
     Reference()
+default_algorithm(::SymvKernel, ::AbstractMatrix, ::AbstractVector, ::AbstractVector) =
+    Reference()
 default_algorithm(::typeof(gemm!), ::AbstractMatrix, ::AbstractMatrix,
                   ::AbstractMatrix) = Reference()
 default_algorithm(::Union{typeof(syrk!),typeof(herk!),typeof(trsm!)}, ::AbstractMatrix,

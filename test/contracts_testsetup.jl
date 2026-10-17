@@ -97,6 +97,18 @@ const CONTRACTS = Contract[
              :y, a -> IB.default_algorithm(IB.gemv!, a.A, a.x, a.y), IB.Vectorized,
              (T, a) -> IB.gemv_workspace_size(T, 4, 4),
              (a, ws) -> IB.gemv!('N', 0.5, a.A, a.x, 0.25, a.y, ws)),
+    Contract(:symv!, T -> (A=mat4(T), x=vec4(T), y=-vec4(T)),
+             (a, alg) -> alg === nothing ? IB.symv!('U', 0.5, a.A, a.x, 0.25, a.y) :
+                         IB.symv!('U', 0.5, a.A, a.x, 0.25, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.symv!, a.A, a.x, a.y), IB.Vectorized,
+             (T, a) -> IB.symv_workspace_size(T, 4),
+             (a, ws) -> IB.symv!('U', 0.5, a.A, a.x, 0.25, a.y, ws)),
+    Contract(:hemv!, T -> (A=mat4(T), x=vec4(T), y=-vec4(T)),
+             (a, alg) -> alg === nothing ? IB.hemv!('L', 0.5, a.A, a.x, 0.25, a.y) :
+                         IB.hemv!('L', 0.5, a.A, a.x, 0.25, a.y, alg),
+             :y, a -> IB.default_algorithm(IB.hemv!, a.A, a.x, a.y), IB.Vectorized,
+             (T, a) -> IB.symv_workspace_size(T, 4),
+             (a, ws) -> IB.hemv!('L', 0.5, a.A, a.x, 0.25, a.y, ws)),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.ger!(0.5, a.x, a.y, a.A) :
                          IB.ger!(0.5, a.x, a.y, a.A, alg),
@@ -188,9 +200,6 @@ struct Planned
 end
 
 const PLANNED = Planned[
-    Planned(:symv!, :gemv, :none, (9,), "the bits of gemv!('N') on the symmetric matrix"),
-    Planned(:hemv!, :gemv, :none, (9,),
-            "the bits of gemv!('N') on the Hermitian matrix with a real diagonal"),
     Planned(:potrf!, :factorization, :factorization_supported, (10, 12),
             "a Cholesky factorization composed of herk! and trsm! with a stated nb and a status result"),
     Planned(:getrf!, :factorization, :factorization_supported, (10, 12),

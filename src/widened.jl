@@ -18,6 +18,8 @@ trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
     trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
 gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Widened) where {T} =
     gemv_workspace_size(widened(alg, T), m, n, alg.inner)
+symv_workspace_size(::Type{T}, n::Integer, alg::Widened) where {T} =
+    symv_workspace_size(widened(alg, T), n, alg.inner)
 
 # The kernels whose depth or weight is a method of the inner algorithm. The
 # depth and the weight of syrk! and herk!, and the weight of asum, are
@@ -53,8 +55,8 @@ through later unknowns.
 """
 storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
-                          typeof(gemv!),GerKernel,SyrKernel,Syr2Kernel,typeof(trsv!),
-                          typeof(trmv!)},
+                          typeof(gemv!),SymvKernel,GerKernel,SyrKernel,Syr2Kernel,
+                          typeof(trsv!),typeof(trmv!)},
                   ::Widened, dims::Integer...) = 1
 storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Integer) =
     storage_blocks(alg.inner, k)

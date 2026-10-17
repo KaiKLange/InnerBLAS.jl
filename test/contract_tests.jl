@@ -9,7 +9,7 @@
     queries = (:default_algorithm, :default_width, :narrow_width, :rounding_depth,
                :underflow_weight, :gemv_workspace_size, :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
-               :tuned_profile)
+               :symv_workspace_size, :tuned_profile)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)

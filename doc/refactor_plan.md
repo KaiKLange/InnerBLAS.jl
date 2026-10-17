@@ -916,7 +916,25 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   accumulators when `β == 0`; otherwise a `symv_workspace_size` buffer does,
   as for the GEMV column form. A narrow width is expected; the codegen items
   check spills, and timings compare with `gemv!` on a dense copy. Needs B1
-  and E1.
+  and E1. Done: `src/level2/symv.jl`, `src/reference/symv.jl` and
+  `src/level2/symv_vectorized.jl`, whose column loop updates the rows
+  beside the diagonal with the column form of `gemv!` and sums the
+  column's own element one term at a time, keeping the order of decision
+  9; the accumulators are `y` when `β == 0` and `y` holds the compute type
+  with unit stride, and otherwise a `symv_workspace_size` buffer, without
+  which the reference runs; the entries in `KERNELS` and `kernel_code`,
+  the precompile workload, the contract table and the level-2 suite;
+  `test/symv_tests.jl` checks the bits of `gemv!('N')` on the dense matrix
+  for every algorithm and layout with the fixture of E1, accuracy against
+  BigFloat, the BLAS and the wrappers, the workspace contract, the quick
+  paths, errors, allocation, concurrent calls and the depths. A quick run
+  of the level-2 suite on a Xeon W-2145 puts this first version at 3.9
+  times the time of OpenBLAS for `symv!` in Float64 at order 64 and 2.0
+  times for `ComplexF64`: the sequential sum of each column, which keeps
+  the order of decision 9, runs one element at a time. The timing
+  comparison with `gemv!` on a dense copy, the spill check and a faster
+  form of the sequential half follow with the measurement of the column
+  groups.
 - **E4. `potrf!`.** A reference with a stated order and a real diagonal; a
   status result for a nonpositive, zero or NaN pivot, tested before `sqrt`;
   and a blocked algorithm with an explicit `nb`. Its trailing update is

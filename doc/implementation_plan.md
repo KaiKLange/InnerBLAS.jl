@@ -47,7 +47,7 @@ The public operations are:
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
-| Matrix–vector operations | `gemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
+| Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 
@@ -1101,6 +1101,22 @@ reversed `x` or `y`. The
 records 4.8 to 18 times shorter calls with a strided `x` and unchanged
 contiguous calls.
 
+SYMV and HEMV multiply a symmetric or Hermitian matrix given by one stored
+triangle with a vector: the reference is the GEMV reference with a
+symmetric element access, the other triangle read from the stored one,
+conjugated for HEMV after the conversion to the compute type, and the
+diagonal of HEMV its real part, so the bits are those of `gemv!('N')` on
+the dense matrix (decision 9 of the refactoring plan) for every algorithm
+and layout. The vectorized path takes the stored triangle column by
+column: the rows of a column beside the diagonal update their accumulators
+as the column form of GEMV does, and the column's own element sums the
+products of the same rows one at a time, which keeps the order of the
+reference; a lane-grouped sum of that half would be another algorithm. The
+accumulators are `y` when `β == 0`, `y` has unit stride and holds the
+compute type, and otherwise a `symv_workspace_size` buffer, without which
+the call runs the reference loops with the same bits. The depth and the
+underflow weight are those of the reference GEMV with `n` columns.
+
 SYR and HER update one stored triangle of a square matrix with the rank-one
 product of a vector with its transpose, or its conjugate transpose with a
 real scalar: each column of the triangle is one column update of GER on
@@ -1553,7 +1569,6 @@ The names follow the BLAS, and LAPACK where the BLAS has none.
 
 | Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
 | --- | --- | --- | --- |
-| `symv!`, `hemv!` | `y = α A x + β y` for a symmetric or Hermitian `A` given by one triangle: the reference is the GEMV reference with a symmetric element access, a real diagonal for `hemv!`, and conjugation after the widening to the compute type; the bits of `gemv!('N')` on the dense matrix by default (decision 9) | the types of `gemv!` | `α` and `β` as in `gemv!`, with the quick paths of `gemv!`; `y` holds the accumulators of the vectorized path when `β == 0` and the output has the compute type, otherwise a `symv_workspace_size` buffer does, as the GEMV column form |
 | `potrf!` | the Cholesky factorization of one triangle with a stated order and a real diagonal; a status result for a nonpositive, zero or NaN pivot, tested before the square root; the blocked form composes `herk!` and `trsm!` over blocks of `nb` with `nb <= kc`, and its reference reproduces the blocks and the stores (decision 10) | `factorization_supported`: the four BLAS types first (decision 12); Float16 rounds every intermediate store of a panel (decision 4); dual numbers branch on the value part (positivity of the value); integers rejected | no scalars; the workspace is the maximum of the composed queries; the record of a call stores `nb` and the inner algorithms, because the association can change the failure near a boundary; disjoint views of one array do not alias |
 | `getrf!` | the pivoted LU factorization in place with a pivot vector; the pivot of each column is the first maximum by the rules of `iamax`, the first NaN included; the trailing update composes `trsm!` and `gemm!` over blocks of `nb`, so the pivots can depend on `nb` and on the inner algorithms, which the record stores (decision 10) | `factorization_supported`, with a dual pivoting by the key of the value | no scalars; a singular pivot reports its index in the status; the workspace is the maximum of the composed queries |
 | `geqrf!` | the Householder QR factorization: the unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and `gerc!`, with the implicit leading one of each reflector as a separate term in a stated order or a copy in caller workspace, never a write into the reflector storage; the blocked form follows `trmm!` | `factorization_supported`, with the reflector sign of a dual taken from the value | no scalars; the reflector scalars are an output vector; the workspace holds the copies the stated order needs |

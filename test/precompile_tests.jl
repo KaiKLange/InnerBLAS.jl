@@ -19,6 +19,8 @@
              "IB.syr!('U', a, x, A)", "IB.syr!('L', b, x, A)", "IB.her!('U', a, x, A)",
              "IB.syr2!('U', a, x, y, A)", "IB.syr2!('L', b, x, y, A)",
              "IB.her2!('U', a, x, y, A)", "IB.her2!('L', b, x, y, A)",
+             "IB.symv!('U', a, A, x, a, y)", "IB.symv!('L', b, A, x, b, y, wsv)",
+             "IB.hemv!('U', a, A, x, b, y)", "IB.hemv!('L', b, A, x, a, y, wsv)",
              "IB.gemm!('N', 'N', a, A, A, a, C)", "IB.gemm!('N', 'T', a, A, A, a, C)",
              "IB.gemm!('T', 'C', a, A, A, a, C)", "IB.gemm!('C', 'N', b, A, A, b, C)",
              "IB.gemm!(a, At, A, a, C)", "IB.gemm!(b, A, At, b, C)",
