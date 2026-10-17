@@ -892,6 +892,15 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   triangle with GER's offsets, in the lower triangle with the scalar in-group
   triangle of TRMV). `real_diagonal!` moves to `flags.jl`, beside a new method
   `triangle_rows(lower::Bool, j, n)`, when `her!` uses them. Needs B6 and E1.
+  Done for `syr!` and `her!`: `src/level2/syr.jl`, `src/reference/syr.jl`
+  and `src/level2/syr_vectorized.jl`, whose column loop calls
+  `ger_column!` with the addresses offset to the first row of the triangle;
+  `real_diagonal!` and `triangle_rows(lower::Bool, j, n)` in
+  `src/flags.jl`; the entries in `KERNELS` and `kernel_code`, the
+  precompile workload, the contract table and the level-2 suite of the
+  harness; `test/syr_tests.jl` checks the bits of `ger!` on the triangle
+  with the fixture of E1, accuracy against BigFloat and the BLAS, the quick
+  paths, layouts, errors, allocation, concurrent calls and the depths.
 - **E3. `symv!` and `hemv!`.** The reference is the GEMV reference with a
   symmetric getindex: a real diagonal for HEMV, conjugation after widening.
   The `Symmetric` and `Hermitian` wrappers with `Reference` are an

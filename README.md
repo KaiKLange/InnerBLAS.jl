@@ -15,7 +15,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 - Vector movement and updates: `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`,
   `axpby!`, `rot!`, and the scalar rotation constructor `rotg`.
 - Reductions: `dot`, `dotc`, `dotu`, `asum`, `iamax`, and `nrm2`.
-- Matrix–vector operations: `gemv!`, `ger!`, `geru!`, `gerc!`, `trsv!`, and `trmv!`.
+- Matrix–vector operations: `gemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`,
+  `trsv!`, and `trmv!`.
 - Matrix operations: `gemm!`, `syrk!`, `herk!`, and `trsm!`.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl

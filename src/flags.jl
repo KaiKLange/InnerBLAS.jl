@@ -151,9 +151,22 @@ end
 @noinline throw_uplo_flag(c::AbstractChar) =
     throw(ArgumentError("triangle flag must be 'U' or 'L', got $(repr(c))"))
 
-# The rows of column j of an n × n matrix in the triangle.
+# The rows of column j of an n × n matrix in the triangle, by the flag or by
+# a Boolean `lower`.
 @inline triangle_rows(::Upper, j::Int, n::Int) = 1:j
 @inline triangle_rows(::Lower, j::Int, n::Int) = j:n
+@inline triangle_rows(lower::Bool, j::Int, n::Int) = lower ? (j:n) : (1:j)
+
+# The real diagonal of a complex Hermitian update (`herk!`, `her!`): the
+# kernels compute the real part of a diagonal element with the operations
+# of the reference kernel and also an imaginary part, which is replaced by
+# zero.
+function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
+    @inbounds for i in 1:n
+        C[i, i] = complex(real(C[i, i]), zero(real(T)))
+    end
+    return nothing
+end
 
 """
     side_flag(c::AbstractChar) -> Bool

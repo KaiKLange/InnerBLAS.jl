@@ -140,6 +140,15 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.ger_kernel!,
                 (alg(x, x, A), lay, conj, T, V, V, Matrix{T}, Int, Int))
     end
+    # The symmetric and Hermitian rank-one updates: the loop over the columns
+    # of the triangle, which calls the column update of ger!.
+    if kernel in ("syr!", "her!")
+        A = zeros(T, 1, 1)
+        herm = Val{kernel == "her!" && T <: Complex}
+        S = kernel == "her!" ? real(T) : T
+        return (IB.syr_layout_kernel!,
+                (alg(x, A), lay, lay, IB.Lower, herm, S, V, Matrix{T}, Int))
+    end
     error("unknown kernel $kernel; known: $(join((KERNELS..., INTERNAL_KERNELS...), ", "))")
 end
 
@@ -163,8 +172,8 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "herk!", "iamax", "nrm2",
-                 "rot!", "scal!", "swap!", "syrk!", "trmv!", "trsm!", "trsv!")
+                 "gemm!", "gemv!", "ger!", "gerc!", "geru!", "her!", "herk!", "iamax", "nrm2",
+                 "rot!", "scal!", "swap!", "syr!", "syrk!", "trmv!", "trsm!", "trsv!")
 
 """
     internal_code(name, T) -> (f, argtypes)

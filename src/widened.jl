@@ -53,7 +53,7 @@ through later unknowns.
 """
 storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
-                          typeof(gemv!),GerKernel,typeof(trsv!),typeof(trmv!)},
+                          typeof(gemv!),GerKernel,SyrKernel,typeof(trsv!),typeof(trmv!)},
                   ::Widened, dims::Integer...) = 1
 storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Integer) =
     storage_blocks(alg.inner, k)

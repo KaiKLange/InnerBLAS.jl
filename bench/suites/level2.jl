@@ -2,9 +2,10 @@
 # matrices of every size from 1 to 64 and powers of two up to 4096, and on tall
 # matrices with m = 2^10, 2^14 and 2^18 rows and n in {1, 2, 4, 8, 16, 32}
 # columns, used as stored and transposed; every transpose flag, and β in
-# {0, 1, other}; and the rank-one update ger! on the square and tall
-# matrices, including conjugated GERC for complex types. The matrices are
-# contiguous.
+# {0, 1, other}; the rank-one update ger! on the square and tall
+# matrices, including conjugated GERC for complex types; and the symmetric
+# and Hermitian rank-one updates syr! and her! on the square matrices, both
+# triangles. The matrices are contiguous.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only the smallest sizes run, for smoke runs.
@@ -31,6 +32,12 @@ function cases(; quick::Bool=false, eltypes=[Float64])
             push!(list, Case(GerKernel(false), T, m, n; alpha=0.7))
             if T <: Complex
                 push!(list, Case(GerKernel(true), T, m, n; alpha=0.7))
+            end
+        end
+        for n in square, uplo in ('U', 'L')
+            push!(list, Case(SyrKernel(false, uplo), T, n, n; alpha=0.7))
+            if T <: Complex
+                push!(list, Case(SyrKernel(true, uplo), T, n, n; alpha=0.7))
             end
         end
     end

@@ -253,12 +253,3 @@ end
     end
 end
 
-# The real diagonal of a complex herk!: the tiles compute the real part of a
-# diagonal element with the operations of the reference kernel and also an
-# imaginary part, which is replaced by zero.
-function real_diagonal!(C::AbstractMatrix{T}, n::Int) where {T<:Complex}
-    @inbounds for i in 1:n
-        C[i, i] = complex(real(C[i, i]), zero(real(T)))
-    end
-    return nothing
-end

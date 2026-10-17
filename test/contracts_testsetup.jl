@@ -109,6 +109,14 @@ const CONTRACTS = Contract[
              (a, alg) -> alg === nothing ? IB.gerc!(0.5, a.x, a.y, a.A) :
                          IB.gerc!(0.5, a.x, a.y, a.A, alg),
              :A, a -> IB.default_algorithm(IB.gerc!, a.x, a.y, a.A), IB.Vectorized),
+    Contract(:syr!, T -> (x=vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.syr!('U', 0.5, a.x, a.A) :
+                         IB.syr!('U', 0.5, a.x, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.syr!, a.x, a.A), IB.Vectorized),
+    Contract(:her!, T -> (x=vec4(T), A=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.her!('L', 0.5, a.x, a.A) :
+                         IB.her!('L', 0.5, a.x, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.her!, a.x, a.A), IB.Vectorized),
     Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
                          IB.trsv!('U', 'N', 'N', a.A, a.x, alg),
@@ -172,10 +180,6 @@ struct Planned
 end
 
 const PLANNED = Planned[
-    Planned(:syr!, :ger, :none, (11,),
-            "the bits of ger! on the stored triangle; α == 0 returns after the checks"),
-    Planned(:her!, :ger, :none, (11,),
-            "the bits of ger! on the stored triangle with the HERK diagonal rule; α == 0 is a no-op"),
     Planned(:syr2!, :ger, :none, (11,), "two rank-one updates in the order of the reference"),
     Planned(:her2!, :ger, :none, (11,), "two rank-one updates with the HERK diagonal rule"),
     Planned(:symv!, :gemv, :none, (9,), "the bits of gemv!('N') on the symmetric matrix"),

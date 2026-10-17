@@ -47,7 +47,7 @@ The public operations are:
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
-| Matrix–vector operations | `gemv!`, `ger!`, `geru!`, `gerc!`, `trsv!`, `trmv!` | `Vectorized` |
+| Matrix–vector operations | `gemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 
@@ -1101,6 +1101,20 @@ reversed `x` or `y`. The
 records 4.8 to 18 times shorter calls with a strided `x` and unchanged
 contiguous calls.
 
+SYR and HER update one stored triangle of a square matrix with the rank-one
+product of a vector with its transpose, or its conjugate transpose with a
+real scalar: each column of the triangle is one column update of GER on
+the rows of the column in the triangle, so the bits are those of `ger!`
+(`gerc!` for `her!`) on those elements, for every algorithm and layout. The
+diagonal of a complex `her!` takes the rule of `herk!`, the real part with
+a positive-zero imaginary part, on the update path. An exactly zero `α`
+returns after the entry checks without a read or a write, the diagonal
+bits included, as the reference `zher` does. The vectorized path calls the
+column update of `ger!` with the addresses offset to the first row of the
+triangle; the columns are taken one at a time, and groups of columns
+follow with a measurement. The depth and the underflow weight are those of
+`ger!` on an `n × n` matrix.
+
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
 the transposed path loads contiguous blocks and transposes them in registers.
@@ -1534,8 +1548,8 @@ The names follow the BLAS, and LAPACK where the BLAS has none.
 
 | Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
 | --- | --- | --- | --- |
-| `syr!`, `syr2!` | `A += α x xᵀ` and `A += α x yᵀ + α y xᵀ` on the stored triangle: the GER element formula over the rows of each column of the triangle, in the order of `ger!`, so the bits are those of `ger!` on those elements; `syr2!` applies the two updates one after the other | the types of `ger!`: every type its arithmetic accepts, the BLAS types vectorized | `α` as in `ger!`; an exactly zero `α` returns after the entry checks without a write (decision 11); no workspace |
-| `her!`, `her2!` | `A += α x xᴴ` and `A += α x yᴴ + conj(α) y xᴴ` with a real `α` on the stored triangle; the diagonal takes the rule of `herk!`, the real part with a positive-zero imaginary part, on the update path, because the GER arithmetic leaves the rounding error of `conj(x_j) x_j` in the imaginary part | as `syr!` | an exactly zero `α` is a complete no-op after the entry checks, with the diagonal bits untouched, as the reference `zher` does; a dual `α` with a zero value and nonzero partials is not exactly zero (decision 11) |
+| `syr2!` | `A += α x yᵀ + α y xᵀ` on the stored triangle: the two rank-one updates of `syr!` one after the other, in the order of `ger!` | the types of `ger!`: every type its arithmetic accepts, the BLAS types vectorized | `α` as in `ger!`; an exactly zero `α` returns after the entry checks without a write (decision 11); no workspace |
+| `her2!` | `A += α x yᴴ + conj(α) y xᴴ` on the stored triangle; the diagonal takes the rule of `herk!`, the real part with a positive-zero imaginary part, on the update path | as `syr2!` | an exactly zero `α` is a complete no-op after the entry checks, with the diagonal bits untouched (decision 11) |
 | `symv!`, `hemv!` | `y = α A x + β y` for a symmetric or Hermitian `A` given by one triangle: the reference is the GEMV reference with a symmetric element access, a real diagonal for `hemv!`, and conjugation after the widening to the compute type; the bits of `gemv!('N')` on the dense matrix by default (decision 9) | the types of `gemv!` | `α` and `β` as in `gemv!`, with the quick paths of `gemv!`; `y` holds the accumulators of the vectorized path when `β == 0` and the output has the compute type, otherwise a `symv_workspace_size` buffer does, as the GEMV column form |
 | `potrf!` | the Cholesky factorization of one triangle with a stated order and a real diagonal; a status result for a nonpositive, zero or NaN pivot, tested before the square root; the blocked form composes `herk!` and `trsm!` over blocks of `nb` with `nb <= kc`, and its reference reproduces the blocks and the stores (decision 10) | `factorization_supported`: the four BLAS types first (decision 12); Float16 rounds every intermediate store of a panel (decision 4); dual numbers branch on the value part (positivity of the value); integers rejected | no scalars; the workspace is the maximum of the composed queries; the record of a call stores `nb` and the inner algorithms, because the association can change the failure near a boundary; disjoint views of one array do not alias |
 | `getrf!` | the pivoted LU factorization in place with a pivot vector; the pivot of each column is the first maximum by the rules of `iamax`, the first NaN included; the trailing update composes `trsm!` and `gemm!` over blocks of `nb`, so the pivots can depend on `nb` and on the inner algorithms, which the record stores (decision 10) | `factorization_supported`, with a dual pivoting by the key of the value | no scalars; a singular pivot reports its index in the status; the workspace is the maximum of the composed queries |

@@ -16,6 +16,7 @@
              "IB.gemv!(b, Ah, x, b, y)", "IB.rot!(x, y, a, a)", "IB.rot!(x, y, a, b)",
              "IB.rotg(b, b)", "IB.ger!(a, x, y, A)", "IB.ger!(b, x, y, A)",
              "IB.gerc!(a, x, y, A)", "IB.gerc!(b, x, y, A)",
+             "IB.syr!('U', a, x, A)", "IB.syr!('L', b, x, A)", "IB.her!('U', a, x, A)",
              "IB.gemm!('N', 'N', a, A, A, a, C)", "IB.gemm!('N', 'T', a, A, A, a, C)",
              "IB.gemm!('T', 'C', a, A, A, a, C)", "IB.gemm!('C', 'N', b, A, A, b, C)",
              "IB.gemm!(a, At, A, a, C)", "IB.gemm!(b, A, At, b, C)",

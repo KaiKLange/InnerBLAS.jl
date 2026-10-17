@@ -40,6 +40,7 @@ public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_widt
 public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
+public syr!, her!
 public gemm!, gemm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!
@@ -67,6 +68,7 @@ include("level1/asum.jl")
 include("level1/rot.jl")
 include("level2/gemv.jl")
 include("level2/ger.jl")
+include("level2/syr.jl")
 include("level3/gemm.jl")
 include("level3/syrk.jl")
 include("level3/trsm.jl")
@@ -82,6 +84,7 @@ include("reference/asum.jl")
 include("reference/rot.jl")
 include("reference/gemv.jl")
 include("reference/ger.jl")
+include("reference/syr.jl")
 include("reference/gemm_tile.jl")
 include("reference/gemm.jl")
 include("reference/syrk.jl")
@@ -102,6 +105,7 @@ include("level2/gemv/blocks.jl")
 include("level2/gemv/columns.jl")
 include("level2/gemv/dot.jl")
 include("level2/ger_vectorized.jl")
+include("level2/syr_vectorized.jl")
 include("level3/scalars.jl")
 include("level3/blocks.jl")
 include("level3/packing.jl")
