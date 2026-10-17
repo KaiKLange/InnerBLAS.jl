@@ -144,6 +144,16 @@
             getrf!(copy(S), ipiv)
             getrf!(copy(S), ipiv, wsg)
             getrf!(copy(S), ipiv, Reference())
+            # The symmetric and Hermitian products: the drivers of gemm! on
+            # the symmetric view, packed and unpacked, for both sides.
+            for side in ('L', 'R'), uplo in ('U', 'L')
+                for α in scalars
+                    symm!(side, uplo, α, A, C, α, C)
+                    symm!(side, uplo, α, P, Q, α, Q, ws)
+                end
+                hemm!(side, uplo, one(real(T)), A, C, one(real(T)), C)
+                hemm!(side, uplo, one(real(T)), P, Q, one(real(T)), Q, ws)
+            end
             tauv = zeros(T, 96)
             wsq = zeros(UInt8, geqrf_workspace_size(T, 96, 96))
             geqrf!(copy(S), tauv)

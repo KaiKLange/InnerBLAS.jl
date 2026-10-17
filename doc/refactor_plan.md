@@ -1017,7 +1017,10 @@ is the bits of `ger!` on the triangle, and they need no load masks.
 - **E7. Structured packing.** A shared structured packer, as a struct of
   run-time fields, follows only when a second consumer of the
   `copy_triangle!` pattern exists, such as `symm!` and `hemm!` (I6) or the
-  triangular block of a blocked QR update. Needs B5 and C5. Banded storage
+  triangular block of a blocked QR update. Needs B5 and C5. `symm!` and
+  `hemm!` exist (implementation plan, section 3.11a) on a symmetric view
+  that the packed driver of `gemm!` packs by indexing; the mirrored
+  vector packer of this step is their open performance item. Banded storage
   and BLAS packed triangular storage follow a concrete caller, each with its
   own storage mapping and traversal, and the packed format under a name
   without "Packed"; they reuse the vector arithmetic of section 3, not the

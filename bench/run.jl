@@ -68,7 +68,8 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
               "fill!" => :fill!, "asum" => :asum, "iamax" => :iamax, "nrm2" => :nrm2,
               "rot!" => :rot!, "gemv!" => :gemv!, "ger!" => :ger!, "gerc!" => :gerc!,
               "gemm!" => :gemm!, "syrk!" => :syrk!, "herk!" => :herk!, "potrf!" => :potrf!,
-              "getrf!" => :getrf!, "geqrf!" => :geqrf!, "trmm!" => :trmm!)
+              "getrf!" => :getrf!, "geqrf!" => :geqrf!, "trmm!" => :trmm!, "symm!" => :symm!,
+              "hemm!" => :hemm!)
     name = row["kernel"]
     row["algorithm"] = b isa InnerBLASBackend && haskey(op, name) ?
                        string(innerblas_algorithm(op[name], T)) : ""

@@ -48,7 +48,7 @@ The public operations are:
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
-| Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
+| Matrix products | `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
@@ -1446,6 +1446,29 @@ query is `syrk_workspace_size(T, n, k, alg)` for both operations: for Packed it
 has GEMM's buffer size; for BySize it uses rank-k thresholds, which can differ
 from GEMM thresholds. Tests compare selected entries bitwise with corresponding
 GEMM entries, check HERK diagonals separately, and protect the unused triangle.
+
+### 3.11a `symm` and `hemm`
+
+SYMM and HEMM multiply a symmetric or Hermitian matrix given by one stored
+triangle with a dense matrix on either side (proposal I6). The contract is
+the bits of GEMM on the dense matrix: the kernels call the drivers of GEMM
+on `SymmetricView`, a read-only view of the stored triangle whose element
+access mirrors the other triangle, conjugated with a real diagonal for
+HEMM, so that the same algorithm with the same workspace gives the same
+bits as `gemm!('N', 'N')` on the dense copy, and the other triangle of `A`
+is never read. The view has the generic layout: the packed driver packs
+it by indexing, one element at a time, and the unpacked driver, which
+loads its operands by address, runs the reference loops on it, so a call
+without a workspace or below the packing thresholds of `BySize` takes the
+reference loops. The default is the `BySize` of GEMM, and
+`symm_workspace_size` is the query of GEMM for the product's shape. A
+quick run of the `symm` suite on a Xeon W-2145 puts the products at 1.3
+to 1.5 times the time of OpenBLAS for Float64 and 1.5 to 2.0 times for
+ComplexF64 at orders 64 and 256, and at 2 to 3 times at order 7, where
+the reference loops run. The packer that mirrors the stored triangle by
+vectors, and an unpacked loader of the triangle, are the open performance
+items; the view is the first consumer of the structured packer of the
+refactoring plan (E7).
 
 ### 3.12 `trsm`
 

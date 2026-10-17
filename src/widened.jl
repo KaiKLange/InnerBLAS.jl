@@ -11,6 +11,9 @@
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                     alg::Widened) where {T} =
     gemm_workspace_size(widened(alg, T), m, n, k, alg.inner)
+symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                    alg::Widened) where {T} =
+    symm_workspace_size(widened(alg, T), side, m, n, alg.inner)
 syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
     syrk_workspace_size(widened(alg, T), n, k, alg.inner)
 trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,

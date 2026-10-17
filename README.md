@@ -17,7 +17,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 - Reductions: `dot`, `dotc`, `dotu`, `asum`, `iamax`, and `nrm2`.
 - Matrix–vector operations: `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`,
   `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, and `trmv!`.
-- Matrix operations: `gemm!`, `syrk!`, `herk!`, `trsm!`, and `trmm!`.
+- Matrix operations: `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!`, and
+  `trmm!`.
 - Factorizations: `potrf!`, `getrf!`, and `geqrf!`.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl

@@ -70,6 +70,15 @@ struct TrmmKernel <: BenchKernel
     trans::Char
     diag::Char
 end
+"""
+Symmetric or Hermitian matrix product `C = α A B + β C` (side 'L') or
+`α B A + β C` (side 'R') on the triangle `uplo` of `A`; `C` is `m × n`.
+"""
+struct SymmKernel <: BenchKernel
+    herm::Bool
+    side::Char
+    uplo::Char
+end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -171,6 +180,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GetrfKernel && return "getrf!"
     k isa GeqrfKernel && return "geqrf!"
     k isa TrmmKernel && return "trmm!"
+    k isa SymmKernel && return k.herm ? "hemm!" : "symm!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -201,6 +211,10 @@ function case_fields(c::Case{K,T}) where {K,T}
     end
     c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel} &&
         (d["uplo"] = string(c.kernel.uplo))
+    if c.kernel isa SymmKernel
+        d["side"] = string(c.kernel.side)
+        d["uplo"] = string(c.kernel.uplo)
+    end
     if c.kernel isa TrmmKernel
         d["side"] = string(c.kernel.side)
         d["uplo"] = string(c.kernel.uplo)
@@ -361,6 +375,15 @@ function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
     work = Vector{T}(undef, max(1, 64 * c.n))
     return (; A, A0=copy(A), tau, ws, work)
 end
+function make_operands(c::Case{SymmKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.side == 'L' ? c.m : c.n
+    A = stable_randn(rng, T, k, k)
+    B = stable_randn(rng, T, c.m, c.n)
+    y = stable_randn(rng, T, c.m, c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.symm_workspace_size(T, c.kernel.side, c.m, c.n))
+    return (; A, B, y, y0=copy(y), ws)
+end
 function make_operands(c::Case{TrmmKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     k = c.kernel.side == 'L' ? c.m : c.n
@@ -409,7 +432,8 @@ reads_output(::Case{<:Union{DotKernel,Nrm2Kernel,AsumKernel,IamaxKernel}}) = fal
 reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
-reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
+reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel,SymmKernel}}) =
+    !iszero(c.beta)
 reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrmmKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
@@ -423,7 +447,7 @@ Restore the output of a kernel that reads it, and leave it in the caches
 """
 restore!(::Case, ops) = ops
 function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,SymvKernel,
-                                 GemmKernel,SyrkKernel}}, ops)
+                                 GemmKernel,SyrkKernel,SymmKernel}}, ops)
     restore_output!(ops.y, ops.y0)
     return ops
 end
@@ -508,6 +532,10 @@ call!(b::Backend, c::Case{GerKernel}, ops) =
 call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
 call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops.ws)
 call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.ws, ops.work)
+function call!(b::Backend, c::Case{SymmKernel}, ops)
+    k = c.kernel
+    return bl_symm!(b, k.herm, k.side, k.uplo, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
+end
 function call!(b::Backend, c::Case{TrmmKernel}, ops)
     k = c.kernel
     return bl_trmm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B)
@@ -707,6 +735,14 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         madds = m * n * kk - (m + n) * kk^2 ÷ 2 + kk^3 ÷ 3
         return (; flops=(cx ? 8 : 2) * madds, bytes=2 * m * n * s, modeled_bytes=2 * m * n * s,
                 footprint=m * n * s, kind="sum", terms=kk)
+    elseif k isa SymmKernel
+        # The triangle of A, B and C read once, C written; m n k
+        # multiply-adds.
+        order = k.side == 'L' ? m : n
+        tri = order * (order + 1) ÷ 2
+        bytes = (tri + 2 * m * n + (iszero(c.beta) ? 0 : m * n)) * s
+        return (; flops=(cx ? 8 : 2) * m * n * order, bytes, modeled_bytes=bytes,
+                footprint=(order * order + 2 * m * n) * s, kind="sum", terms=order + 1)
     elseif k isa TrmmKernel
         # The stored triangle of A is read once per column of B (side 'L')
         # or row (side 'R'); each of its elements takes one multiply-add

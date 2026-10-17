@@ -98,8 +98,9 @@
         # drivers count the views of the factorization workloads beside
         # the matrices: the trailing updates of potrf! on the lower and the
         # upper triangle of the four types for the rank-k drivers, and
-        # those of getrf! for the product drivers.
-        bounds = Dict("gemm_unpacked_blocks!" => 52, "gemm_kernel!" => 52,
+        # those of getrf! for the product drivers, which also count the
+        # symmetric views of the symm! and hemm! workload on either side.
+        bounds = Dict("gemm_unpacked_blocks!" => 64, "gemm_kernel!" => 64,
                       "rank_k_blocks!" => 20, "rank_k_packed!" => 20, "gemm_tile!" => 202,
                       "gemm_tile_edge!" => 132, "gemm_tile_lanes!" => 176,
                       "gemm_tile_store!" => 580)

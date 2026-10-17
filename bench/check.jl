@@ -568,6 +568,56 @@ function check_results(b::Backend, c::Case{GeqrfKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The product on the checked lines against the exact products of the dense
+# symmetric or Hermitian matrix of the stored triangle with the input,
+# with the bound of the depth of gemm! on the products and the element.
+function check_results(b::Backend, c::Case{SymmKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    left = k.side == 'L'
+    order = left ? c.m : c.n
+    op = k.herm ? :hemm! : :symm!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.m, c.n, order)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    herm = k.herm && T <: Complex
+    upper = k.uplo == 'U'
+    function sym(i, j)
+        stored = i == j || (upper == (i < j))
+        a = R(stored ? ops.A[i, j] : ops.A[j, i])
+        herm || return a
+        i == j && return R(real(a))
+        return stored ? a : conj(a)
+    end
+    α, β = R(c.alpha), R(c.beta)
+    worst = worst_prob = 0.0
+    for j in check_lines(c.n), i in check_lines(c.m)
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:order
+            a = left ? sym(i, p) : R(ops.B[i, p])
+            v = left ? R(ops.B[p, j]) : sym(p, j)
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = R(ops.y0[i, j])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 # The product on the checked lines against the exact products of the stored
 # triangle with the input, with the bound of the depth of trmm! on the
 # products and the element.

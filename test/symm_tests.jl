@@ -1,0 +1,211 @@
+# Tests of `symm!` and `hemm!` (proposal I6): the bits of `gemm!` on the dense
+# symmetric or Hermitian matrix for every algorithm, side, triangle, scalar
+# and layout, with and without a workspace; the other triangle and the
+# imaginary diagonal of `hemm!` not read; accuracy in higher precision and
+# against LinearAlgebra.BLAS; the quick paths, the workspace contract,
+# mixed and integer types, errors, allocation, concurrent calls and the
+# depths.
+
+@testsetup module SymmCases
+using InnerBLAS, LinearAlgebra, Random
+const IB = InnerBLAS
+export symm_algorithms, symm_scalars, symmetric_matrix, op_symmetric, dense_product
+include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
+# The reference, the default of gemm! with its unpacked and packed drivers,
+# and a packed algorithm with small blocks, so that small products take
+# several blocks of each dimension.
+function symm_algorithms(::Type{T}) where {T}
+    d = IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
+    small = typeof(d.packed)(2 * IB.default_width(T), 5, 7)
+    return (IB.Reference(), d, d.unpacked, d.packed, small)
+end
+symm_scalars(::Type{T}) where {T} =
+    T <: Complex ? ((one(real(T)), zero(T)), (T(0.3, -1.1), T(-0.5, 0.25)), (real(T)(0.7), one(T))) :
+    ((one(T), zero(T)), (T(-2.5), T(-0.5)), (T(0.7), one(T)))
+# gemm! on the dense matrix with the same algorithm and workspace.
+function dense_product(side, M, α, B, β, C, ws, alg)
+    X, Y = side == 'L' ? (M, B) : (B, M)
+    return ws === nothing ? IB.gemm!('N', 'N', α, X, Y, β, copy(C), alg) :
+           IB.gemm!('N', 'N', α, X, Y, β, copy(C), ws, alg)
+end
+end
+
+@testitem "symm!, hemm!: the bits of gemm! on the dense matrix" setup = [
+    TestUtils, SymmCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2801)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symm_algorithms(T)
+        W = IB.default_width(T)
+        shapes = [(k, 3) for k in 0:(2W + 1)]
+        append!(shapes, [(3, k) for k in 0:(2W + 1)])
+        append!(shapes, [(m, n) for (m, n) in zip(random_sizes(rng, 3, 20, 80),
+                                                  random_sizes(rng, 3, 20, 80))])
+        for (m, n) in shapes, side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!),
+            (α, β) in symm_scalars(T)
+            herm = f === IB.hemm! && T <: Complex
+            k = side == 'L' ? m : n
+            A = symmetric_matrix(rng, T, uplo, k)
+            B = test_randn(rng, T, m, n)
+            C = iszero(β) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+            M = op_symmetric(T, A, uplo, herm)
+            ws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg))
+            expected = dense_product(side, M, α, B, β, C, ws, alg)
+            @test bits_equal(f(side, uplo, α, A, B, β, copy(C), ws, alg), expected)
+            if !(alg isa IB.Packed)
+                @test bits_equal(f(side, uplo, α, A, B, β, copy(C), alg),
+                                 dense_product(side, M, α, B, β, C, nothing, alg))
+            end
+            # Every layout of A, B and C.
+            for (_, Av) in matrix_variants(A), (_, Bv) in matrix_variants(B),
+                (_, Cv) in matrix_variants(C)
+                @test bits_equal(collect(f(side, uplo, α, Av, Bv, β, Cv, ws, alg)), expected)
+            end
+        end
+    end
+end
+
+@testitem "symm!, hemm!: accuracy" setup = [TestUtils, SymmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2802)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symm_algorithms(T)
+        for (m, n) in [(5, 7), (7, 5), (40, 33), (33, 40), (130, 20), (20, 130)],
+            side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!),
+            (α, β) in symm_scalars(T)
+            herm = f === IB.hemm! && T <: Complex
+            k = side == 'L' ? m : n
+            A = symmetric_matrix(rng, T, uplo, k)
+            B, C = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+            ws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg))
+            r = f(side, uplo, α, A, B, β, copy(C), ws, alg)
+            Mr = op_symmetric(reference_type(T), A, uplo, herm)
+            Br, Cr = to_reference(B), to_reference(C)
+            prod = side == 'L' ? Mr * Br : Br * Mr
+            aprod = side == 'L' ? abs.(Mr) * abs.(Br) : abs.(Br) * abs.(Mr)
+            exact = to_reference(α) .* prod .+ to_reference(β) .* Cr
+            S = abs(to_reference(α)) .* aprod .+ abs(to_reference(β)) .* abs.(Cr)
+            D = IB.rounding_depth(f, alg, T, m, n, k)
+            μ = IB.underflow_weight(f, alg, T, α, m, n, k)
+            bound = product_bound(S, D, complex_factor(T, α, β), μ, T)
+            @test record!(worst, (T, f, alg), error_ratio(r, exact, bound)) <= 1
+            # The BLAS on the stored triangle with zeros elsewhere and a real
+            # diagonal for hemm!.
+            Az = replace(A, T(NaN) => zero(T))
+            herm && foreach(i -> (Az[i, i] = real(Az[i, i])), 1:k)
+            library = herm ? BLAS.hemm!(side, uplo, T(α), Az, B, T(β), copy(C)) :
+                      BLAS.symm!(side, uplo, T(α), Az, B, T(β), copy(C))
+            @test record!(worst, (T, f, alg, :BLAS),
+                          error_ratio(r, to_reference(library), library_bound(S, D, k, T))) <= 1
+        end
+    end
+    report(worst, "symm!, hemm!")
+end
+
+@testitem "symm!, hemm!: quick paths, workspace, mixed types and errors" setup = [
+    TestUtils, SymmCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2803)
+    for T in (Float64, ComplexF32), f in (IB.symm!, IB.hemm!), side in ('L', 'R')
+        m, n = 6, 5
+        k = side == 'L' ? m : n
+        A = symmetric_matrix(rng, T, 'U', k)
+        B, C = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+        α = T <: Complex ? T(0.3, -1.1) : T(0.7)
+        # An empty C returns C; α == 0 scales C without reading A or B; β == 0
+        # overwrites a NaN C.
+        E = zeros(T, 0, 3)
+        @test f(side, 'U', α, zeros(T, side == 'L' ? 0 : 3, side == 'L' ? 0 : 3),
+                zeros(T, 0, 3), T(2), E) === E
+        @test f(side, 'U', zero(T), nan_filled(T, k, k), nan_filled(T, m, n), T(2), copy(C)) ==
+              2 .* C
+        @test all(isfinite, f(side, 'U', α, A, B, zero(T), nan_filled(T, m, n)))
+        # The workspace: the query is that of gemm!, a short one is rejected
+        # before any write, and the bits with one are those without.
+        default = IB.default_algorithm(f, A, B, C)
+        @test default isa IB.BySize && default === IB.default_algorithm(IB.gemm!, A, B, C)
+        bytes = IB.symm_workspace_size(T, side, m, n)
+        @test bytes == IB.gemm_workspace_size(T, m, n, k)
+        @test IB.symm_workspace_size(T, side, m, n, IB.Reference()) == 0
+        @test_throws ArgumentError IB.symm_workspace_size(T, 'X', m, n)
+        packed = default.packed
+        pbytes = IB.symm_workspace_size(T, side, m, n, packed)
+        C1 = copy(C)
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), C1, zeros(UInt8, pbytes - 1), packed)
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), C1, packed)
+        @test bits_equal(C1, C)
+        expected = f(side, 'U', α, A, B, T(-0.5), copy(C))
+        @test bits_equal(f(side, 'U', α, A, B, T(-0.5), copy(C), zeros(UInt8, bytes + 7)), expected)
+        # Errors before any write.
+        @test_throws DimensionMismatch f(side, 'U', α, A[1:(k - 1), 1:(k - 1)], B, one(T), C1)
+        @test_throws DimensionMismatch f(side, 'U', α, A, B[1:(m - 1), :], one(T), C1)
+        @test_throws DimensionMismatch f(side, 'U', α, A, B, one(T), C1[:, 1:(n - 1)])
+        @test_throws ArgumentError f('X', 'U', α, A, B, one(T), C1)
+        @test_throws ArgumentError f(side, 'X', α, A, B, one(T), C1)
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), C1, IB.Vectorized{4,2}())
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), C1,
+                                     IB.Widened{Float64}(IB.Vectorized{8,2}()))
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), rand(Int, m, n))
+        @test bits_equal(C1, C)
+        T <: Real && @test_throws ArgumentError f(side, 'U', 1.0 + 1.0im, A, B, one(T), C1)
+        # Mixed element types take the reference in the promoted type.
+        Bm = Float32.(real.(B))
+        @test IB.default_algorithm(f, A, Bm, C) === IB.Reference()
+        @test bits_equal(f(side, 'U', α, A, Bm, one(T), copy(C)),
+                         f(side, 'U', α, A, T.(Bm), one(T), copy(C), IB.Reference()))
+    end
+    # Integer components, as gemm! accepts them: exact against the dense
+    # product, with the other triangle not read.
+    A = [2 7 7; 1 3 7; -4 5 -2]
+    B = [1 2; -3 4; 5 -6]
+    M = [2 1 -4; 1 3 5; -4 5 -2]
+    @test IB.symm!('L', 'L', 2, A, B, 1, copy(B)) == 2 * (M * B) + B
+    @test IB.symm!('R', 'L', 1, A, Matrix(B'), 0, zeros(Int, 2, 3)) == B' * M
+    # The widened reference computes Float16 data in Float32.
+    rngh = StableRNG(2804)
+    h = Float16.(randn(rngh, 4, 4))
+    hb = Float16.(randn(rngh, 4, 3))
+    @test IB.symm!('L', 'U', 0.5, h, hb, 0.25, copy(hb), IB.Widened{Float32}(IB.Reference())) ==
+          Float16.(IB.symm!('L', 'U', 0.5f0, Float32.(h), Float32.(hb), 0.25f0, Float32.(hb),
+                            IB.Reference()))
+end
+
+@testitem "symm!, hemm!: allocation, concurrent calls and depth" setup = [
+    TestUtils, SymmCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2805)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.symm!, IB.hemm!)
+        M, Ws = Matrix{T}, Vector{UInt8}
+        @test isempty(allocations(f, Char, Char, T, M, M, T, M))
+        @test isempty(allocations(f, Char, Char, real(T), M, M, real(T), M, Ws))
+        @test isempty(allocations(f, Char, Char, T, M, M, T, M, IB.Reference))
+        default = IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
+        @test isempty(allocations(f, Char, Char, T, M, M, T, M, Ws, typeof(default.packed)))
+        Ms = typeof(view(zeros(T, 4, 4), 1:2:3, :))
+        @test isempty(allocations(f, Char, Char, T, Ms, M, T, M, Ws))
+        m, n = 70, 50
+        A = symmetric_matrix(rng, T, 'L', m)
+        B, C0 = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+        α = T <: Complex ? T(0.3, -1.1) : T(0.7)
+        ws = zeros(UInt8, IB.symm_workspace_size(T, 'L', m, n))
+        # Each task owns an output and a workspace.
+        call(out) = f('L', 'L', α, A, B, T(0.5), copyto!(out.C, C0), out.ws)
+        @test concurrent_results_match(call, () -> (; C=copy(C0), ws=copy(ws)), (A, B))
+        for alg in symm_algorithms(T)
+            @test IB.rounding_depth(f, alg, T, m, n, m) ==
+                  IB.rounding_depth(IB.gemm!, alg, T, m, n, m)
+            @test IB.underflow_weight(f, alg, T, α, m, n, m) ==
+                  IB.underflow_weight(IB.gemm!, alg, T, α, m, n, m)
+        end
+        @test IB.rounding_depth(f, IB.Reference(), T, 0, n, 0) == 0
+    end
+    @test IB.default_algorithm(IB.hemm!, zeros(Float16, 2, 2), zeros(Float16, 2, 2),
+                               zeros(Float16, 2, 2)) === IB.Reference()
+end

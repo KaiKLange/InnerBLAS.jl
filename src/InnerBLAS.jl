@@ -41,7 +41,7 @@ public default_algorithm
 public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
-public gemm!, gemm_workspace_size
+public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
@@ -137,6 +137,7 @@ include("tuned.jl")
 include("level3/potrf_blocked.jl")
 include("level3/getrf_blocked.jl")
 include("level3/geqrf_unblocked.jl")
+include("level3/symm.jl")
 
 include("defaults.jl")
 include("precompile.jl")

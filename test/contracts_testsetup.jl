@@ -186,6 +186,18 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.herk!, a.A, a.C), IB.BySize,
              (T, a) -> IB.syrk_workspace_size(T, 4, 4),
              (a, ws) -> IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C, ws)),
+    Contract(:symm!, T -> (A=mat4(T), B=mat4(T), C=-mat4(T)),
+             (a, alg) -> alg === nothing ? IB.symm!('L', 'U', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.symm!('L', 'U', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.symm!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.symm_workspace_size(T, 'L', 4, 4),
+             (a, ws) -> IB.symm!('L', 'U', 0.5, a.A, a.B, 0.25, a.C, ws)),
+    Contract(:hemm!, T -> (A=mat4(T), B=mat4(T), C=-mat4(T)),
+             (a, alg) -> alg === nothing ? IB.hemm!('R', 'L', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.hemm!('R', 'L', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.hemm!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.symm_workspace_size(T, 'R', 4, 4),
+             (a, ws) -> IB.hemm!('R', 'L', 0.5, a.A, a.B, 0.25, a.C, ws)),
     Contract(:trmm!, T -> (A=upper4(T), B=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.trmm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :
