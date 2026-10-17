@@ -41,9 +41,9 @@ type of the output, which `check_result_type` allows between floating-point
 types. A reduction returns the compute type. `rounding_depth` and
 `underflow_weight` are those of `inner` in the compute type, and
 `storage_roundings` counts the rounding of the store. `inner` is
-[`Reference`](@ref) for every kernel, and [`Vectorized`](@ref) or
-[`Streaming`](@ref) for `dot`, `dotc`, `dotu` and `gemv!`, whose vectorized
-bodies compute in the compute type: the loads convert Float16 and
+[`Reference`](@ref) for every kernel, [`Vectorized`](@ref) for `dot`,
+`dotc`, `dotu` and `gemv!`, and [`Streaming`](@ref) for `gemv!`, whose
+vectorized bodies compute in the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, and the store rounds once; no arithmetic runs on `Vec{N,Float16}`. The
 width `W` of the inner algorithm counts lanes of the compute type, so the

@@ -143,8 +143,14 @@ end
     const IB = InnerBLAS
     alg = widened_of(16, 4)
     h = Float16.(randn(8))
-    # Only the kernels whose bodies take the compute type and store once.
+    # Only the kernels whose bodies take the compute type and store once;
+    # the dot products have no streaming form, with or without elements.
     @test_throws ArgumentError IB.axpy!(Float16(1), h, copy(h), alg)
+    streaming = IB.Widened{Float32}(IB.Streaming{4,1}(0))
+    for f in (IB.dot, IB.dotc, IB.dotu)
+        @test_throws ArgumentError f(Float16[], Float16[], streaming)
+        @test_throws ArgumentError f(h, h, streaming)
+    end
     @test_throws ArgumentError IB.trsv!('L', 'N', 'N', Float16.(randn(3, 3) + 3I), h[1:3], alg)
     @test_throws ArgumentError IB.gemm!('N', 'N', Float16(1), Float16.(randn(2, 2)),
                                         Float16.(randn(2, 2)), Float16(0), Float16.(randn(2, 2)),

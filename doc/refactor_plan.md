@@ -785,9 +785,9 @@ commit (invariant 5), and C4 runs the A7 count.
   CLAUDE.md 'Design requirements' and section 3.3 of the implementation plan
   state that the width of a widening algorithm counts the bytes of the
   compute type. Needs C5, D1 and D4 to D6. Done for `dot` and `gemv!`:
-  `Widened{F}(Vectorized{W,U}())` and the same over `Streaming` run the
-  vectorized bodies in `promote_type(F, T)` on Float16, ComplexF16 and BLAS
-  storage (`check_algorithm`, `check_vectorized` with the compute type,
+  `Widened{F}(Vectorized{W,U}())`, and the same over `Streaming` for
+  `gemv!`, run the vectorized bodies in `promote_type(F, T)` on Float16,
+  ComplexF16 and BLAS storage (`check_algorithm`, `check_vectorized` with the compute type,
   `WIDENED_VECTORIZED_KERNELS`); the entry points take the storage layout
   of the arrays (`kernel_layout`), and the quick paths scale the output
   with the widened reference (`quick_algorithm`). The width of the policy

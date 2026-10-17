@@ -737,9 +737,9 @@ Copy and fill convert directly to the destination type. The explicit algorithm
 `promote_type(F, T)`, which keeps a complex `T` complex, converts the scalars
 to that type, returns it from a reduction, and rounds each stored result once
 into the output; `storage_roundings` counts that rounding beside
-`rounding_depth`. The inner algorithm is `Reference` for every kernel, and
-`Vectorized` or `Streaming` for `dot`, `dotc`, `dotu` and `gemv!`, whose
-vectorized bodies take the compute type: the loads convert Float16 and
+`rounding_depth`. The inner algorithm is `Reference` for every kernel,
+`Vectorized` for `dot`, `dotc`, `dotu` and `gemv!`, and `Streaming` for
+`gemv!`, whose vectorized bodies take the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
 entry point then reads the storage of the arrays by `storage_layout`, which
