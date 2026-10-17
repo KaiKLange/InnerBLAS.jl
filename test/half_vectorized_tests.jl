@@ -1,6 +1,6 @@
 # Float16 and ComplexF16 storage computed in Float32 by the vectorized bodies
 # under the widening algorithm `Widened{Float32}(Vectorized{W,U}())`
-# (refactoring plan, step D7): the loads convert the elements exactly, the
+#: the loads convert the elements exactly, the
 # lanes and the scalar tails compute in Float32, and the store rounds once.
 # The items are named `arithmetic: ...` so that the generic-x86 CI job runs
 # them.

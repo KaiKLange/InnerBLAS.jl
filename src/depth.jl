@@ -22,9 +22,12 @@ roundoff, `S` is the absolute-term scale, `K` accounts for complex arithmetic,
 The benchmark harness records the depth with every case. Each kernel defines
 its methods next to its implementation. A bound is defined only for element
 types supported by the selected algorithm. Dimensions are the vector length for
-level 1; `(m, n)` of `op(A)` for `gemv!` and of `A` for `ger!`; `(m, n, k)`
-for `gemm!`; `(n, k)` for `syrk!` and `herk!`; and the order of the triangular
-matrix for `trsv!`, `trmv!` and `trsm!`. For example
+level 1; `(m, n)` of `op(A)` for `gemv!` and of `A` for `ger!`; the order `n`
+for `symv!`, `hemv!`, `syr!`, `her!`, `syr2!`, `her2!` and `potrf!`;
+`(m, n, k)` for `gemm!`, and for `symm!` and `hemm!` with `k` the order of
+`A`; `(n, k)` for `syrk!` and `herk!`; `(m, n)` for `getrf!` and `geqrf!`; and
+the order of the triangular matrix for `trsv!`, `trmv!`, `trsm!` and `trmm!`.
+For example
 `rounding_depth(InnerBLAS.dotc, Reference(), Float64, n)`. A dimension
 that is negative or above `MAX_DEPTH_DIM` raises an `ArgumentError`.
 """
@@ -35,9 +38,10 @@ function rounding_depth end
 
 The weight `μ` of the underflow term of `kernel` computed with `alg` in the
 compute type `T`, for the scalars of the kernel in the order of its arguments
-(`α` of `axpy!`, `scal!`, `gemv!`, `ger!`/`geru!`/`gerc!`, `gemm!`,
-`syrk!`, `herk!` and `trsm!`; `α` and `β` of `axpby!`; `c` and `s` of
-`rot!`; none for reductions, `trsv!` and `trmv!`): the sum,
+(`α` of `axpy!`, `scal!`, `gemv!`, `symv!`/`hemv!`, `ger!`/`geru!`/`gerc!`,
+`syr!`/`her!`, `syr2!`/`her2!`, `gemm!`, `symm!`/`hemm!`, `syrk!`, `herk!`,
+`trsm!` and `trmm!`; `α` and `β` of `axpby!`; `c` and `s` of `rot!`; none
+for reductions, `trsv!`, `trmv!` and the factorizations): the sum,
 over the product, scaling, division and FMA roundings on a path to one output
 element, of the product of the absolute values of the scalars applied after
 that rounding (theory, proposition on underflow). Additions contribute

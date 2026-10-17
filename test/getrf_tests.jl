@@ -1,4 +1,4 @@
-# Tests of `getrf!` (refactoring plan, step E5): the stated order against an
+# Tests of `getrf!`: the stated order against an
 # elementwise oracle with groups of `nb` and its own pivot rule, the bits of
 # the blocked reference for every `nb` and every accepted inner algorithm on
 # square and rectangular shapes, with and without a workspace and for every

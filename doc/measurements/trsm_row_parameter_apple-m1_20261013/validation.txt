@@ -1,6 +1,0 @@
-RUN trsm!: row-block parameters share solve arithmetic
-Test Summary:                                      | Pass  Total   Time
-trsm!: row-block parameters share solve arithmetic | 3456   3456  27.3s
-RUN trsm!: allocation and depth
-Test Summary:               | Pass  Total     Time
-trsm!: allocation and depth |   31     31  2m04.2s

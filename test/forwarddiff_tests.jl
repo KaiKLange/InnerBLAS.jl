@@ -1,5 +1,5 @@
 # The dual numbers of ForwardDiff through the reference kernels, by the
-# package extension (refactoring plan, step D9): the values against the
+# package extension: the values against the
 # value-only call, the partials against the derivative computed with
 # LinearAlgebra from the values and the partials (`dA*B + A*dB`), two tags,
 # one nested level, the solves of real duals, and the rejections.

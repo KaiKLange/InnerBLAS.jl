@@ -130,11 +130,8 @@ do not commit when a check fails.
 ## Design documents
 
 - `doc/implementation_plan.md`: the current kernel contracts, the measurement
-  harness, comparisons with other BLAS libraries, matrix products, profiles, and proposed
-  extensions with their test and performance criteria.
-- `doc/refactor_plan.md`: the proposed reorganization of storage access,
-  representation, arithmetic and structure code for new element types and
-  structured kernels, with its invariants, steps and open decisions.
+  harness, comparisons with other BLAS libraries, matrix products, profiles,
+  factorizations, the open work, and the rules for changing a kernel.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
   rounding-error analysis and the test tolerances derived from it, the machine
   and roofline models, and the design of vector, matrix-vector and blocked

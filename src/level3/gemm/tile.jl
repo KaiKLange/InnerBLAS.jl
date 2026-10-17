@@ -19,10 +19,9 @@
 # the `R` vectors of the column of `A` and one broadcast; with 64-byte
 # vectors, a tile of `R NR = 6` holds 384 bytes of accumulators, the register
 # budget of the elementwise kernels, and is the largest tile of 64-byte
-# vectors without spills in the 16 registers of AVX2. On a Xeon W-2145
-# (`doc/measurements/gemm_tile_skylake-avx512_20261004`), it reaches about
-# 0.9 of the FMA peak with AVX2 code and about 0.65 with AVX-512 code, whose
-# tiles of 18 to 24 accumulators reach 0.88-0.94.
+# vectors without spills in the 16 registers of AVX2. With AVX-512 code it
+# leaves arithmetic throughput unused, which the tiles of 18 to 24
+# accumulators of the `:avx512` profile recover.
 #
 # Complex types: `W` counts complex elements, as for the other kernels
 # (`default_width`). Each vector accumulator of the real tile becomes two, of
@@ -39,11 +38,10 @@
 # `gemv!`, with `α` and `β` real or complex (`ScalarParts`). With 64-byte
 # vectors of parts, the tile of `R NR = 3` holds the 384 bytes of the budget,
 # and so does the tile of 32-byte vectors with `R NR = 6`, whose 16 registers
-# with AVX2 are those of the real budget tile. On a Xeon W-2145
-# (`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`), that tile
-# reaches 0.75 to 0.82 of the FMA peak with AVX2 code and 0.3 to 0.4 with
-# AVX-512 code, and tiles of 64-byte vectors of parts with 16 to 24
-# accumulators reach 0.76 to 0.82 with AVX-512 code.
+# with AVX2 are those of the real budget tile. With AVX-512 code that tile
+# leaves most of the arithmetic throughput unused; the tiles of 64-byte
+# vectors of parts with 16 to 24 accumulators of the `:avx512` profile
+# recover it.
 #
 # The register type of the tile is the element type of its panels, which is
 # the compute type: a packed micro-panel holds the compute representation

@@ -91,7 +91,7 @@ Base.@propagate_inbounds function Base.getindex(S::SymmetricView{T,H}, i::Int,
     return stored ? a : conj(a)
 end
 
-# The structured packers of the view (refactoring plan, step E7): the
+# The structured packers of the view: the
 # micro-panels of a block of the dense matrix from the stored triangle by
 # vectors. For a micro-panel of rows (A) or columns (B) in a range, the
 # steps of the block fall into three regions: the steps whose elements all

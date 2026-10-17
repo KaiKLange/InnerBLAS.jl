@@ -1,6 +1,0 @@
-RUN harness: budget workload selection
-Test Summary:                      | Pass  Total  Time
-harness: budget workload selection |    7      7  0.9s
-RUN harness: budget counts callable and external specializations
-Test Summary:                                                | Pass  Total  Time
-harness: budget counts callable and external specializations |   14     14  0.6s

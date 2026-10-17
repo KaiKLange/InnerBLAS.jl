@@ -1,6 +1,6 @@
-# The symmetric and Hermitian fixture of the structured kernels (refactoring
-# plan, step E1): one stored triangle, NaN in the other, and a complex
-# diagonal with a nonzero imaginary part.
+# The symmetric and Hermitian fixture of the structured kernels: one stored
+# triangle, NaN in the other, and a complex diagonal with a nonzero imaginary
+# part.
 
 @testitem "symmetric fixture: one triangle stored, the other NaN, the diagonal complex" setup = [
     TestUtils, TriangularCases,

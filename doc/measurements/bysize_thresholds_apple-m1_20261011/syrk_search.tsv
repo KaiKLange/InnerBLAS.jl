@@ -1,9 +1,0 @@
-group	before on validate	sample on validate	before on sample	validate on sample	threshold	before on both	after on both	decision
-herk ComplexF32 neon plain	1.092 / 28.73	1.0 / 1.08	1.082 / 1.72	1.0 / 1.06	PackThreshold(never, 0, 0, 0)	1.087 / 28.73	1.0 / 1.08	change
-herk ComplexF32 neon transposed	1.049 / 1.69	1.0 / 1.01	1.052 / 1.71	1.003 / 1.09	PackThreshold(256, 0, 0, 128^3)	1.05 / 1.71	1.0 / 1.02	change
-herk ComplexF64 neon plain	1.065 / 1.57	1.003 / 1.09	1.072 / 1.56	1.001 / 1.07	PackThreshold(256, 0, 192, 0)	1.069 / 1.57	1.001 / 1.07	change
-herk ComplexF64 neon transposed	1.056 / 1.93	1.001 / 1.13	1.065 / 2.01	1.001 / 1.06	PackThreshold(160, 0, 4, 0)	1.06 / 2.01	1.0 / 1.04	change
-syrk Float32 neon plain	1.008 / 1.18	1.002 / 1.09	1.011 / 1.27	1.003 / 1.1	PackThreshold(never, 0, 0, 0)	1.009 / 1.27	1.003 / 1.1	change
-syrk Float32 neon transposed	1.106 / 3.61	1.006 / 1.21	1.103 / 1.79	1.005 / 2.29	PackThreshold(128, 0, 0, 160^3)	1.105 / 3.61	1.002 / 1.1	change
-syrk Float64 neon plain	1.012 / 1.34	1.026 / 128.88	1.009 / 1.15	1.002 / 1.07	PackThreshold(512, 0, 24, 0)	1.011 / 1.34	1.002 / 1.1	keep
-syrk Float64 neon transposed	1.016 / 1.35	1.002 / 1.14	1.016 / 1.32	1.001 / 1.05	PackThreshold(128, 0, 12, 0)	1.016 / 1.35	1.001 / 1.05	change

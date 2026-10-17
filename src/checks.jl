@@ -207,14 +207,13 @@ rotg_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
 """
     factorization_supported(T) -> Bool
 
-The support of the factorizations (refactoring plan, group E) by the
-compute type `T`: the four BLAS types first, as decision 12 of the plan
-stages it, with a generic floating-point reference that serves the
-higher-precision tests. Float16 and dual numbers follow under explicit
-contracts, each intermediate store of a panel rounding as decision 4 states
-and a dual branching on its value part; integer and rational types are
-rejected, since a factorization needs values outside their storage. A
-factorization raises `throw_factorization_type` before any write.
+The support of the factorizations `potrf!`, `getrf!` and `geqrf!` by the
+compute type `T`: the four BLAS types. Float16 and dual numbers need contracts
+of their own first, with each intermediate store of a panel rounding to the
+storage type and a dual branching on its value part (implementation plan,
+section 4); integer and rational types are rejected, since a factorization
+needs values outside their storage. A factorization raises
+`throw_factorization_type` before any write.
 """
 factorization_supported(::Type{T}) where {T} = is_blas_type(T)
 

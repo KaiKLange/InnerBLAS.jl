@@ -1,5 +1,0 @@
-julia = "1.13.0"
-object_bytes = 121283808
-cpu = "apple-m1"
-image_targets = ["apple-m1"]
-ji_bytes = 602866

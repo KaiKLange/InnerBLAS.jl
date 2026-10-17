@@ -18,19 +18,14 @@ times all of them.
 - `:avx512`, 32 registers of 64 bytes (x86-64 with AVX-512);
 - `:neon`, 32 registers of 16 bytes (AArch64 with NEON, such as Apple M1).
 
-The AVX2 tile evidence is in
-`doc/measurements/gemm_tile_skylake-avx512_20261004` and
-`doc/measurements/gemm_complex_tile_skylake-avx512_20261004`; the AVX-512
-packed-tile evidence is in `doc/measurements/gemm_packed_skylake-avx512_20261004`
-and `doc/measurements/gemm_complex_packed_skylake-avx512_20261004`.
-These records use a Xeon W-2145 with the stated compiled target.
-NEON complex tile comparisons are in
-`doc/measurements/tuning_calibration_apple-m1_20261014`. The 32-byte 2x4
-complex tile uses 512 bytes of accumulators alone, exceeding the nominal
-budget before inputs. Register accounting is a heuristic; measured complete
-products determine preference. These tables do not establish optimality
-across shapes or CPUs. NEON uses 1x6 for complex GEMM; independent
-confirmation shapes favor it over 2x4 in both precisions.
+The x86 tiles were chosen by timing packed and complete products on a Xeon
+W-2145 with AVX2 and AVX-512 code, and the NEON tiles on an Apple M1; NEON
+uses 1x6 for complex GEMM, faster there than 2x4 in both precisions. The
+32-byte 2x4 complex tile uses 512 bytes of accumulators alone, exceeding the
+nominal budget before inputs. Register accounting is a heuristic; measured
+complete products determine preference. These tables do not establish
+optimality across shapes or CPUs; re-measure with `measure_gemm_profile` and
+the harness before changing them.
 """
 const GEMM_TILES = (avx2=(real=((64, 1, 6, 1), (32, 3, 4, 1), (32, 2, 6, 1)),
                           complex=((32, 1, 6, 1), (32, 1, 4, 1))),
@@ -56,9 +51,9 @@ Float64 row loads and 16-byte Float32 blocks. Complex scalar fallbacks apply
 regardless of the requested block when the tile does not support block loads.
 Profiles give ComplexF64 the default's block setting, clamped to their vector
 width, so equivalent settings share one algorithm type. ComplexF32 keeps its
-requested setting because narrower edge tiles can use block loads.
-See `doc/measurements/gemm_row_blocks_20261010` for the row-block sweep and
-`doc/measurements/gemm_row_blocks_m1_20261010` for M1 results.
+requested setting because narrower edge tiles can use block loads. The
+settings come from sweeps of every block size on a Xeon W-2145 and an Apple
+M1.
 """
 const GEMM_ROW_BLOCK_BYTES = (default=(Float64=32, Float32=64, ComplexF64=64,
                                        ComplexF32=64),
@@ -80,13 +75,11 @@ Right-side solves also use that tile, except that complex profiles with NEON
 thresholds, named or measured, use 2x4. The portable default instead uses a
 separate 2x3 right tile, faster for most shapes with AVX-512 code. For real
 right solves, the 1x6 tile of the `:avx2` and `:neon` profiles is faster than
-2x3 with AVX2 code on a Xeon W-2145
-(`doc/measurements/trsm_right_tile_skylake-avx512_20261014`) and on an Apple
-M1 (`doc/measurements/tuning_calibration_apple-m1_20261014`).
+2x3 with AVX2 code on a Xeon W-2145 and on an Apple M1.
 
 `:avx2` and `:neon` use the portable left tile; `:avx512` uses 16 columns
-for real types and 8 for complex types. These are explicit profile settings,
-not CPU detection. See `doc/measurements/trsm_left_skylake-avx512_20261008`.
+for real types and 8 for complex types, faster for left solves with AVX-512
+code. These are explicit profile settings, not CPU detection.
 """
 const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)),
                          avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1)),
@@ -104,14 +97,9 @@ transposed. They change the speed only. The work threshold of `256^3 + 1`
 requires more than `256^3` multiply-adds; a threshold of `typemax(Int)`
 disables that packing condition for practical problem sizes.
 
-The portable and AVX-512 entries use Xeon W-2145 measurements of shape,
-column stride, and alignment. The size-threshold evidence is in
-`doc/measurements/trsm_thresholds_skylake-avx512_20261007`; the left-tile,
-stride and alignment comparisons are in
-`doc/measurements/trsm_left_skylake-avx512_20261008`,
-`doc/measurements/trsm_stride_skylake-avx512_20261007`, and
-`doc/measurements/trsm_right_skylake-avx512_20261008`. AVX2 and NEON use the
-portable entries; their TRSM thresholds are not independently tuned.
+The portable and AVX-512 entries come from timings of shape, column stride
+and alignment on a Xeon W-2145. AVX2 and NEON use the portable entries;
+their TRSM thresholds are not independently tuned.
 The size, stride-span, and alignment conditions are alternatives, as defined
 by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` also packs right-side solves
 and left-side solves wider than one packed column panel. Narrow left-side
@@ -196,23 +184,12 @@ unpacked algorithm, including its scalar fallbacks. For `both`, threshold rows
 are columns of C and threshold columns are rows of C. Rank-k thresholds use
 n rows, n columns, and the inner dimension k.
 
-The portable and AVX-512 entries use Xeon W-2145 measurements; AVX2 shares the
-portable thresholds. NEON uses the M1 shape sweep with its profile row blocks.
-The measurements supporting the current entries are:
-
-- `doc/measurements/bysize_thresholds_skylake-avx512_20261008` and
-  `doc/measurements/bysize_thresholds_skylake-avx512_20261009`: broad x86
-  shape sweeps; the latter compares against the blocked unpacked fallback.
-- `doc/measurements/gemm_rows_transposed_skylake-avx512_20261009`: real
-  `a_rows` entries and transposed rank-k thresholds with row-block loads.
-- `doc/measurements/gemm_both_skylake-avx512_20261009`: default Float64 `both`.
-- `doc/measurements/gemm_register_file_20261010`: default ComplexF64
-  `rank_k_transposed` with scalar row loads.
-- `doc/measurements/default_row_blocks_skylake-avx512_20261011`: default
-  Float64 `a_rows` and `rank_k_transposed` with 32-byte blocks.
-- `doc/measurements/bysize_thresholds_apple-m1_20261011`: NEON entries.
-- `doc/measurements/rank_update_apple-m1_20261014`: NEON Float32 transposed
-  rank-k cutoff, including held-out shapes and deeper reductions.
+The portable and AVX-512 entries come from shape sweeps on a Xeon W-2145
+that compare the packed driver with the blocked unpacked one, with the row
+blocks of each profile; AVX2 shares the portable thresholds. The NEON entries
+come from a shape sweep on an Apple M1 with its profile row blocks, and the
+NEON Float32 transposed rank-k cutoff from held-out shapes with deeper
+reductions.
 
 Finite work cutoffs retain packing beyond the measured shape range. A single
 set of lower bounds can still select a slower path for individual shapes,
@@ -300,8 +277,9 @@ function default_trsm(::Type{T}) where {T}
                            th.right))
 end
 
-# The bytes of the packed block of op(A) that sets `mc`: on the Xeon W-2145,
-# with `kc = 256`, `mc` from 96 to 384 rows of Float64 ran within 3%.
+# The bytes of the packed block of op(A) that sets `mc`, a portable table
+# choice: with `kc = 256`, the speed of Float64 products varies little over
+# `mc` from 96 to 384 rows on a Xeon W-2145.
 const PACKED_A_BYTES = 384 * 1024
 
 # The columns of the packed block of op(B): the workspace grows with them.

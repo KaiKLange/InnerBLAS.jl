@@ -1,5 +1,5 @@
-# Float16 and ComplexF16 through the reference kernels (refactoring plan,
-# step D2). The default algorithm of every kernel is `Reference` for these
+# Float16 and ComplexF16 through the reference kernels. The default
+# algorithm of every kernel is `Reference` for these
 # types. The checks are those of the other element types: the error against
 # the exact result in Float64 with the kernel's depth and underflow weight,
 # the library on Float32 copies of the operands with a bound for the two
@@ -11,7 +11,7 @@ export TYPES, SIZES, wide, fused_triple
 
 const TYPES = (Float16, ComplexF16)
 # Every size up to 48, three times a vector of 16 Float32 lanes, the width
-# that a widening policy takes for Float16 (section 5, decision 3).
+# that a widening policy takes for Float16 (implementation plan, section 3.3).
 const SIZES = 0:48
 
 # The Float32 copy of an operand or scalar that the library takes.

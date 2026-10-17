@@ -1,5 +1,5 @@
-# The widened algorithm `Widened{F}(Reference())` (refactoring plan, step
-# D4): the kernels compute in `promote_type(F, T)` and store each result with
+# The widened algorithm `Widened{F}(Reference())`: the kernels compute in
+# `promote_type(F, T)` and store each result with
 # one rounding into the output. The oracle for a kernel whose output is not
 # also an operand is the reference kernel on Float32 copies of the read-only
 # operands with the original output, bit for bit; `scal!` and `rot!` take an
@@ -211,8 +211,7 @@ end
     # The accumulators and the packed blocks of a widened call live in the
     # compute type: the workspace of the storage type with the widened
     # algorithm is that of the compute type with the inner one, and a store
-    # into the output follows each block of kc steps of a blocked driver
-    # (refactoring plan, step D5).
+    # into the output follows each block of kc steps of a blocked driver.
     P = IB.Packed{8,1,6,1}(16, 10, 12)
     S = IB.BySize(IB.Unpacked{8,1,6,1}(), P, IB.PackThreshold(1, 1, 1, 0),
                   IB.PackThreshold(1, 1, 1, 0), IB.PackThreshold(1, 1, 1, 0))

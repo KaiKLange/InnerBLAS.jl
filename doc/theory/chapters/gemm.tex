@@ -444,8 +444,6 @@ The supplied profiles fix $\kc = 256$, because this boundary changes the
 association of each output. They choose $\mc$ from 384 KiB of packed $A$,
 rounded to a whole register tile, and use $\nc = 2048$. These are portable
 table choices, not values detected from the host or its caller count.
-On the Xeon W-2145, Float64 measurements with $\kc = 256$ put $\mc$ from
-96 to 384 rows within 3\% of one another.
 
 For a caller-built \code{Packed} algorithm, cache capacity provides starting
 values for measurement. The broadcast micro-panel of $\tilde B$ has

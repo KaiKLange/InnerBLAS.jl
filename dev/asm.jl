@@ -219,8 +219,8 @@ const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fil
 """
     internal_code(name, T) -> (f, argtypes)
 
-The internal functions that hold code which the refactoring plan moves
-(group B), for element type `T`, named in `INTERNAL_KERNELS`:
+The internal functions whose code the public kernels share, for element
+type `T`, named in `INTERNAL_KERNELS`:
 
 - `gemm_unpacked_blocks`: the unpacked blocks driver of the default `BySize`.
 - `gemm_packed`, `rank_k_packed`, `trsm_packed`: the `Packed` methods of

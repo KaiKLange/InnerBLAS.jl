@@ -1,8 +1,0 @@
-ComplexF64 NN: total 90.76 ms, packing of B 1.6 ms, of A 1.473 ms, share 0.034
-ComplexF64 CC: total 90.36 ms, packing of B 2.106 ms, of A 1.1 ms, share 0.035
-ComplexF64 tile 16 × 6, kc = 128: fraction of peak, interleaved 0.728, split 0.808
-ComplexF64 tile 16 × 6, kc = 256: fraction of peak, interleaved 0.775, split 0.867
-ComplexF32 NN: total 44.9 ms, packing of B 0.704 ms, of A 0.368 ms, share 0.024
-ComplexF32 CC: total 45.12 ms, packing of B 0.893 ms, of A 0.449 ms, share 0.03
-ComplexF32 tile 32 × 6, kc = 128: fraction of peak, interleaved 0.723, split 0.807
-ComplexF32 tile 32 × 6, kc = 256: fraction of peak, interleaved 0.777, split 0.868

@@ -34,15 +34,12 @@
 # the 512 bytes of vector registers of both 128-bit NEON and AVX2, leaving
 # room for temporaries. A real iteration holds 4 accumulators and 2 operands
 # of 64 bytes; a complex one with one accumulator 2 (real and imaginary
-# parts) and 4 operands. Two complex accumulators exceed the rule, and the
-# records of `doc/measurements/` (`zdot_tuning_skylake-avx512_20261001`,
-# `m1_open_items_20261002`) decide the exception: for `ComplexF64`,
-# `Vectorized{8,2}` takes 0.70 to 0.72 of the time of one accumulator in L1
-# and 0.83 to 0.90 in L2 on a Xeon W-2145 (AVX-512), 0.90 to 0.92 from 512
-# elements on an Apple M1, and with AVX2 code 1.02 to 1.06 at 32 to 100
-# elements and 0.90 to 0.92 for offset operands in L2, with 2 stack accesses
-# in its loop; for `ComplexF32` two accumulators lose 5 to 9% on the M1, so
-# it keeps one. On NEON the real default keeps 16 independent hardware
+# parts) and 4 operands. Two complex accumulators exceed the rule, and
+# timings decide the exception: for `ComplexF64`, `Vectorized{8,2}` is faster
+# than one accumulator in L1 and L2 on a Xeon W-2145 with AVX-512 code and on
+# an Apple M1, and close to it with AVX2 code, with 2 stack accesses in its
+# loop; for `ComplexF32` two accumulators are slower on the M1, so it keeps
+# one. On NEON the real default keeps 16 independent hardware
 # vector chains: two lanes for Float64 and four for Float32. The ComplexF32
 # default has four chains per part, each updated by two dependent fmas.
 function default_algorithm(::DotKernel, x::AbstractVector{T},

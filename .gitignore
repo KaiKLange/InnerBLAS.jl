@@ -16,5 +16,7 @@ LocalPreferences.toml
 # Output of dev/asm.jl.
 /dev/asm/
 
-# Python measurement helpers.
-__pycache__/
+# Records of the benchmark harness: the default output directory of
+# bench/run.jl and bench/sweep_defaults.jl. A record describes the source
+# revision it measured, so records are not kept with the source.
+/doc/measurements/

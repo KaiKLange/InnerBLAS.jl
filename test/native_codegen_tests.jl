@@ -67,9 +67,9 @@ end
     # prints the loop with the CPU name, so that the listing of a CI runner
     # can be read from its log.
     # `stack` is the number of stack accesses that the loop may have: the
-    # defaults that the records of `doc/measurements/` chose over the
-    # register budget keep a few with the 16 registers of AVX2 and the
-    # 128-bit registers of NEON, and the records show them faster still.
+    # defaults that timings chose over the register budget keep a few with
+    # the 16 registers of AVX2 and the 128-bit registers of NEON, and are
+    # faster still.
     function main_loop_ok(loops, key, name, dir; stack::Int=0)
         main = argmax(l -> getproperty(l, key), loops)
         ok = getproperty(main, key) > 0 && main.scalar_fp == 0 && main.stack <= stack
@@ -245,9 +245,8 @@ end
     # The main loop of each case of `tile_cases`: vector FMAs (vector stores
     # for a packer), no scalar arithmetic, and at most the stack accesses
     # that the listings of the host's architecture show. The x86-64
-    # allowances are the `stack` column of
-    # doc/measurements/codegen_gaps_skylake-avx512_20261015/skylake-avx512.txt
-    # (AVX-512 code): the transposed left tile of trsm! and the one-vector
+    # allowances are the stack accesses of the listings of AVX-512 code on a
+    # Xeon W-2145: the transposed left tile of trsm! and the one-vector
     # transposed tile of trsv! keep register transposes on the stack, the
     # ComplexF32 packers of split parts and of B by rows spill their
     # shuffles, and the ComplexF32 tile with A by rows keeps 2. Other

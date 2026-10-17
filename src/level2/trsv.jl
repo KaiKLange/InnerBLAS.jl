@@ -147,9 +147,9 @@ function trsv_kernel! end
 @doc (@doc trsv_kernel!) function trmv_kernel! end
 
 # TRSV is an explicit exception to the nominal register-budget heuristic:
-# reducing column grouping regresses the measured M1 N solves. Narrower
-# transposed tiles remain an explicit tuning option, not a portable default.
-# See doc/measurements/trsv_widths_apple-m1_20261013/README.md.
+# reducing column grouping slows the untransposed solves on an Apple M1.
+# Narrower transposed tiles remain an explicit tuning option, not a portable
+# default.
 default_algorithm(::Union{typeof(trsv!),typeof(trmv!)}, A::AbstractMatrix{T},
                   x::AbstractVector{T}) where {T<:BlasFloat} = default_triangular(T)
 default_triangular(::Type{T}) where {T} =

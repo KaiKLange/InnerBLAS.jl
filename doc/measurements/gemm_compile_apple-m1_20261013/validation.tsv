@@ -1,6 +1,0 @@
-item	passed	total	elapsed
-gemm!: the store of transpose(C) into the rows of C	35792	35792	7m29.3s
-gemm!: allocation and concurrent calls	21	21	55.4s
-precompiled kernels run without compiling	1	1	1.2s
-syrk!, herk!: the bits of gemm! on the triangle	39576	39576	1m11.6s
-syrk!, herk!: allocation and depth	31	31	32.9s

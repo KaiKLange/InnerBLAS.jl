@@ -23,8 +23,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
 paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supported
-and mixed element types use generic reference paths by default. Cholesky, LU,
-QR, and the remaining BLAS operations are proposed extensions.
+and mixed element types use generic reference paths by default. Banded and
+packed-storage BLAS operations are not implemented.
 
 Arithmetic uses the promotion of the array element types. Real scalars convert
 to its real component type and complex scalars to the compute type. A complex
@@ -58,8 +58,10 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
 Workspace queries give bytes, including alignment slack. Use the operation's
-own query: `gemv_workspace_size`, `gemm_workspace_size`, `syrk_workspace_size`
-(for SYRK and HERK), or `trsm_workspace_size`.
+own query: `gemv_workspace_size`, `symv_workspace_size` (for SYMV and HEMV),
+`gemm_workspace_size`, `symm_workspace_size` (for SYMM and HEMM),
+`syrk_workspace_size` (for SYRK and HERK), `trsm_workspace_size`,
+`potrf_workspace_size`, `getrf_workspace_size`, or `geqrf_workspace_size`.
 
 ## Algorithms and reproducibility
 
@@ -70,12 +72,6 @@ An optional final argument selects an explicit algorithm:
 | `Reference()` | Plain loops with a stated arithmetic order |
 | `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output |
 | `Widened{F}(Vectorized{W,U}())` | For `dot` and `gemv!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16 or BLAS storage, with `W` lanes of the compute type and one rounding into the output |
-
-The reference kernels accept the dual numbers of ForwardDiff through a
-package extension, which loads with `using ForwardDiff`: the products,
-updates and real solves propagate the partials in the documented order of
-the reference kernels, and a dual scalar whose partials the compute type
-cannot hold is rejected before any write.
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -83,6 +79,14 @@ cannot hold is rejected before any write.
 | `Packed{W,R,NR,KU}(mc,kc,nc)` | Matrix drivers using caller-owned packed buffers |
 | `BySize(...)` | Packed or unpacked matrix driver selected by explicit thresholds and workspace availability |
 | `Sided(left,right)` | Separate algorithms for the two sides of TRSM |
+| `Blocked(nb,update,solve[,panel])` | Factorization by blocks of `nb` columns with stated inner algorithms |
+| `Unblocked(norm,product,update)` | QR composed of NRM2, GEMV and GERC with stated algorithms |
+
+The reference kernels accept the dual numbers of ForwardDiff through a
+package extension, which loads with `using ForwardDiff`: the products,
+updates and real solves propagate the partials in the documented order of
+the reference kernels, and a dual scalar whose partials the compute type
+cannot hold is rejected before any write.
 
 The four-parameter `Unpacked` constructor uses `KB = W`. Tile dimensions are
 `R*W` rows by `NR` columns, and `KU` unrolls inner steps. Level 1 and level 2
@@ -145,30 +149,36 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, InnerBLAS.Tuned())
 
 ## Performance status
 
-On an Intel Xeon W-2145 at one thread, the default algorithms take the
-following fraction of the time of the faster of OpenBLAS 0.3.30 and MKL 2025.2
-([library comparison](doc/measurements/libraries_skylake-avx512_20261014/README.md),
-Float64 unless stated; the faster library is taken case by case, and a
-ratio is a geometric mean over the stated group or, where stated, a range
-of single cases):
+The level 1 and level 2 kernels are designed to run at the bandwidth or
+arithmetic limit of their access pattern, and the blocked level 3 kernels at
+a large fraction of the arithmetic peak of their register tile. The known
+limits of the defaults are structural:
 
-| Kernels | Ratio | Limit kept |
-|---|---|---|
-| Level 1 | single cases 0.31–1.05 in 125 of 140; up to 1.36 for complex `dot` in L1 and L2 and `iamax` in L2, and up to 1.17 for some calls of 16 or 32 elements | Complex `dot` keeps its stated summation order |
-| `gemv!`, `ger!` | 0.57 for short calls, 0.82–0.99 in L1 and L2, 0.99–1.01 from L3 on | — |
-| `trsv!`, `trmv!` | 0.63–0.98 untransposed; transposed cases up to 1.46 and 1.90 at orders ≤ 256 | Transposed TRSV keeps the order of `trsm!` |
-| `gemm!` | 1.24 for squares ≤ 64, 1.47–1.48 from 96; up to 10.2 for a long inner dimension | Portable register tile; one fused chain per element of C |
-| `syrk!` | 0.70 for squares ≤ 64, 1.42–1.47 from 96 | Portable register tile |
-| `trsm!` | 1.05–2.02 for Float64, 1.69–2.98 for ComplexF64 | Portable register tile in the packed updates |
+- The portable register tile of large `gemm!`, `syrk!` and `trsm!` products is
+  the same on every machine. The tiles of `gemm_profile` and `Tuned()` are
+  explicit inputs that fit a register file.
+- Products whose operands have generic layouts run the reference loops.
+- The masked edge loads cost more on NEON than on x86.
+- The panels of `potrf!` and `getrf!` are scalar loops, which dominate small
+  orders. The default `geqrf!` is the unblocked reference composition, whose
+  bits do not depend on the workspace; the explicit `vectorized_geqrf` and
+  `blocked_geqrf` are faster, the blocked form from order 96.
+- Complex `dot` and transposed `trsv!` keep their stated summation orders.
 
-The large-product ratios follow the register budget of the portable defaults;
-profile tiles (`Tuned`, `gemm_profile`) are explicit inputs. Generic matrix
-layouts and masked edge loads on NEON are further performance limits. The
-[implementation guide](doc/implementation_plan.md) identifies the measurements
-needed before changing these paths. Numerical conventions include the first
-NaN key for `iamax`, algorithm-dependent saturation bounds for `nrm2`, and
-storage rounding when a triangular solve writes a narrower output type.
-Complex triangular division is not fully scaled for extreme divisors.
+Measure the current source before stating a speed. The harness compares the
+defaults with OpenBLAS at one thread, and with MKL on x86 when `--backends`
+names it:
+
+```sh
+julia --startup-file=no --project=bench bench/compare.jl gemm --callers=1 --out=/tmp/records
+julia --startup-file=no --project=bench bench/report.jl /tmp/records
+```
+
+The [implementation guide](doc/implementation_plan.md) describes the suites,
+the calibration and the open performance work. Numerical conventions include
+the first NaN key for `iamax`, algorithm-dependent saturation bounds for
+`nrm2`, and storage rounding when a triangular solve writes a narrower output
+type. Complex triangular division is not fully scaled for extreme divisors.
 
 ## Tests and measurements
 
@@ -187,9 +197,9 @@ Benchmark scripts use `--project=bench` and document their options in their head
 ## Design documents
 
 - [Implementation and measurement guide](doc/implementation_plan.md): contracts,
-  current implementation, harness behavior, and proposed extensions.
+  current implementation, harness behavior, open work, and the rules for
+  changing a kernel.
 - [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
-- [Measurement evidence](doc/measurements/README.md): how to interpret recorded results.
 
 Build the theory with `cd doc/theory && latexmk`; the PDF is written to
 `doc/theory/build/theory.pdf`.

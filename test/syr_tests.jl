@@ -1,4 +1,4 @@
-# Tests of `syr!` and `her!` (refactoring plan, step E2): the bits of `ger!`
+# Tests of `syr!` and `her!`: the bits of `ger!`
 # on the stored triangle with the Hermitian diagonal rule, the other triangle
 # not read or written, accuracy in higher precision and against
 # LinearAlgebra.BLAS, the quick paths, layouts, errors, allocation and
@@ -94,7 +94,7 @@ end
     for T in (Float64, ComplexF32), f in (IB.syr!, IB.her!), uplo in ('U', 'L')
         α = syr_scalar(f, T)
         # α == 0 and an empty A read nothing and write nothing: a NaN-filled
-        # A keeps its bits, the diagonal of her! included (decision 11).
+        # A keeps its bits, the diagonal of her! included, as the reference zher does.
         A = nan_filled(T, 3, 3)
         @test f(uplo, zero(α), nan_filled(T, 3), A) === A
         @test all(isnan, A)

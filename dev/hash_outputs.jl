@@ -1,7 +1,7 @@
 # Hash the output bits of every public kernel over a fixed grid of element
 # types, algorithms, flags, layouts, scalar kinds and sizes, with Inf and NaN
-# inputs, so that two checkouts can be compared bit for bit: a pure move of
-# code (refactoring plan, group B) gives identical hashes, and a changed hash
+# inputs, so that two checkouts can be compared bit for bit: a change that
+# keeps the arithmetic gives identical hashes, and a changed hash
 # names the case whose bits changed. Every NaN is mapped to one bit pattern
 # before hashing, because the sign and payload of an arithmetic NaN are not
 # part of the contract.

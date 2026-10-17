@@ -1,4 +1,4 @@
-# Tests of `potrf!` (refactoring plan, step E4): the stated order against an
+# Tests of `potrf!`: the stated order against an
 # elementwise oracle with groups of `nb`, the bits of the blocked reference
 # for every `nb` and every accepted inner algorithm, with and without a
 # workspace and for every layout; the status of a pivot that is not

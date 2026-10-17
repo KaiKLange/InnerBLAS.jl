@@ -435,7 +435,7 @@ the algorithm `solve` for the block's rows or columns beside the diagonal
 block; `nb` does not exceed the `kc` of a packed `update`, so that each
 block's update is one reduction block, and the bits are those of the
 reference kernels on the same blocks for every accepted `update` and
-`solve` (refactoring plan, decision 10). `geqrf!` factors the panel with
+`solve` (implementation plan, section 3.13). `geqrf!` factors the panel with
 the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
 composes `gemv!`, `trmv!`, `trmm!` with the algorithm `solve` and `gemm!`
 with the algorithm `update` for the compact representation of the block's
@@ -535,9 +535,13 @@ state or on the machine. A kernel with an optimized implementation defaults to
 where its register budget requires it, when all its arrays have the same
 element type `T` among the four BLAS types; `copy!` and `fill!` default to
 [`Streaming`](@ref) with the same loop and the threshold documented for copy and fill.
-For one BLAS element type, `gemm!`, `syrk!` and `herk!` use the portable
-profile's [`BySize`](@ref), and `trsm!` uses its [`Sided`](@ref) algorithm.
-Other element types and mixed element types use [`Reference`](@ref).
+For one BLAS element type, `gemm!`, `symm!`, `hemm!`, `syrk!` and `herk!` use
+the portable profile's [`BySize`](@ref), and `trsm!` uses its [`Sided`](@ref)
+algorithm; `trmm!` uses the algorithm of `trmv!`; `potrf!` and `getrf!` use
+[`Blocked`](@ref) with the defaults of their composed kernels, and `geqrf!`
+uses [`Unblocked`](@ref) with the reference `nrm2` and `gemv!`. `rotg` uses
+`Reference`. Other element types and mixed element types use
+[`Reference`](@ref).
 Pass only the array arguments, or the two numbers for `rotg`; unsupported
 kernels and argument lists have no method.
 """

@@ -1,2 +1,0 @@
-NN: total 25.79 ms, packing of B 0.829 ms, of A 0.645 ms, share 0.057
-TT: total 26.17 ms, packing of B 1.513 ms, of A 1.165 ms, share 0.102

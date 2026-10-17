@@ -54,13 +54,12 @@
            (!aligned && packs(t.unaligned, m, n, k))
 end
 # An order of A above kc packs on the left for more than one column panel of
-# B, which reuses the packed A (up to 9.6 times MKL's time at 2048 in Float64
-# on a Xeon W-2145 unpacked, 1.9 times packed). On the right it packs for B of
+# B, which reuses the packed A; unpacked, large left solves run several times
+# slower. On the right it packs for B of
 # at least 32 rows and `TRSM_RIGHT_ORDER_ELEMENTS`: on the Xeon, packed right
-# solves of B with fewer rows or elements took up to 2.1 times the unpacked
-# time, and with this rule a dense B runs within 1.18 times the faster of the
-# two in every measured case
-# (doc/measurements/trsm_right_packing_skylake-avx512_20261014). Explicit
+# solves of B with fewer rows or elements were slower than unpacked ones,
+# and with this rule a dense B runs close to the faster of the two in every
+# measured shape. Explicit
 # thresholds remain alternatives, including for a caller that wants such a
 # solve packed, and B whose column stride is a large power of two packs by
 # the stride thresholds of `TRSM_THRESHOLDS`.

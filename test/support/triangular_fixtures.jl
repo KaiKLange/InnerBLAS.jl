@@ -22,9 +22,9 @@ function triangular_matrix(rng, ::Type{T}, uplo, diag, n) where {T}
     return A
 end
 
-# A symmetric or Hermitian matrix given by one triangle (refactoring plan,
-# step E1): the stored triangle holds the values, the other triangle NaN,
-# and for a complex type the diagonal has a nonzero imaginary part, which a
+# A symmetric or Hermitian matrix given by one triangle: the stored triangle
+# holds the values, the other triangle NaN, and for a complex type the
+# diagonal has a nonzero imaginary part, which a
 # Hermitian kernel must not read, since its diagonal rule takes the real
 # part; a symmetric kernel reads it as it is.
 function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
@@ -40,9 +40,9 @@ function symmetric_matrix(rng, ::Type{T}, uplo, n) where {T}
     return A
 end
 
-# A Hermitian positive definite matrix given by one triangle (refactoring
-# plan, step E4): `B B^H / n + I` for a normal `B`, whose eigenvalues lie in
-# [1, 5] with high probability; the stored triangle holds the values, the
+# A Hermitian positive definite matrix given by one triangle: `B B^H / n + I`
+# for a normal `B`, whose eigenvalues lie in [1, 5] with high probability; the
+# stored triangle holds the values, the
 # other triangle NaN, and for a complex type the diagonal carries a nonzero
 # imaginary part, which the factorization must not read.
 function spd_matrix(rng, ::Type{T}, uplo, n) where {T}

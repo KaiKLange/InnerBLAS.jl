@@ -16,8 +16,7 @@
 # `gemv!`), so the results are the bits of the reference kernel and of
 # `gemv!('N')` on the dense matrix for every `W`, `U` and layout, except for
 # the sign and payload of NaN results. The sequential sum of a column keeps
-# the order of decision 9 of the refactoring plan; a lane-grouped sum would
-# be another algorithm.
+# the order of the reference; a lane-grouped sum would be another algorithm.
 #
 # The accumulators are `y` itself when `β == 0`, `y` has unit stride and its
 # element type is the compute type; otherwise the workspace, and without

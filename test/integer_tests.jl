@@ -1,4 +1,4 @@
-# Integer and rational element types (refactoring plan, step D8): the
+# Integer and rational element types: the
 # products and updates run the reference kernels with the wrapping arithmetic
 # of the promoted type, exactly as an Int128 or BigInt computation wrapped
 # to that type; `asum` and `iamax` run the reference; `nrm2` returns the
