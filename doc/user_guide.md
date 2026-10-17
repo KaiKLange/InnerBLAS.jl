@@ -1,0 +1,461 @@
+# InnerBLAS user guide
+
+InnerBLAS provides dense linear-algebra kernels for code that runs its own
+threads. Each call runs on the calling thread, allocates nothing for the
+usual element types, keeps no global state, and gives the same bits for the
+same inputs on every machine. This guide explains how to call the kernels,
+how to supply workspace, how to choose an algorithm, and how to use the
+kernels from threaded code. The docstrings state the exact contract of each
+kernel; the [implementation guide](implementation_plan.md) describes the
+internals and the measurement harness.
+
+## Contents
+
+1. [Getting started](#getting-started)
+2. [Conventions](#conventions)
+3. [Vector kernels](#vector-kernels)
+4. [Matrix–vector kernels](#matrixvector-kernels)
+5. [Matrix kernels](#matrix-kernels)
+6. [Factorizations](#factorizations)
+7. [Workspace](#workspace)
+8. [Algorithms](#algorithms)
+9. [Profiles tuned to a machine](#profiles-tuned-to-a-machine)
+10. [Reproducibility](#reproducibility)
+11. [Element types](#element-types)
+12. [Threaded code](#threaded-code)
+13. [Accuracy queries](#accuracy-queries)
+14. [Errors](#errors)
+
+## Getting started
+
+InnerBLAS needs Julia 1.13 or later. Load it and call the kernels with the
+module prefix, since several names, such as `dot`, `copy!` and `fill!`, are
+also defined by Base or LinearAlgebra:
+
+```julia
+using InnerBLAS
+const IB = InnerBLAS
+
+x = [1.0, 2.0, 3.0]
+y = [4.0, 5.0, 6.0]
+IB.dot(x, y)                 # 32.0
+IB.axpy!(2.0, x, y)          # y == [6.0, 9.0, 12.0]
+
+A = [1.0 2.0; 3.0 4.0]
+v = [1.0, 1.0]
+w = zeros(2)
+IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
+```
+
+Kernels whose names end in `!` overwrite their output in place, as in the
+BLAS, and return it: one array for most of them, both vectors for `swap!`
+and `rot!`, and the matrix with a status for the factorizations. The other
+kernels return a value.
+
+## Conventions
+
+**Flags.** Matrix kernels take the characters of the BLAS:
+
+| Flag | Values | Meaning |
+| --- | --- | --- |
+| `trans` | `'N'`, `'T'`, `'C'` | the matrix as stored, its transpose, its conjugate transpose |
+| `uplo` | `'U'`, `'L'` | the stored triangle of a triangular, symmetric or Hermitian matrix |
+| `diag` | `'N'`, `'U'` | a stored diagonal, or an implicit unit diagonal that is not read |
+| `side` | `'L'`, `'R'` | the triangular or symmetric matrix multiplies from the left or the right |
+
+Lowercase letters are accepted. For real data `'C'` means the transpose.
+Dimensions refer to `op(A)`, the matrix after the flag is applied. The other
+triangle of a triangular, symmetric or Hermitian matrix is never read, and
+a Hermitian kernel reads only the real part of the diagonal.
+
+**Scalars.** Products take `α` and `β` and compute `α*op(A)*op(B) + β*C`.
+With `β == 0` the output is overwritten without being read, so it may hold
+NaN or uninitialized values. With `α == 0` the matrix and vector operands
+are not read.
+
+**Element types.** A kernel computes in `T`, the promotion of the element
+types of its array arguments. A real scalar converts to `real(T)` and stays
+real; a complex scalar converts to `T`. A complex scalar with a nonzero
+imaginary part is rejected for real data, and so is a complex result for a
+real output. Arrays need concrete element types and one-based axes.
+
+**Aliasing.** The inputs and the output must not share memory unless a
+docstring says so. Aliasing is not checked.
+
+**Layouts.** Kernels accept dense arrays, strided views, reversed views and
+other `AbstractArray`s. Contiguous columns take the fast paths; other
+layouts take slower paths with the same arithmetic.
+
+## Vector kernels
+
+| Kernel | Operation | Returns |
+| --- | --- | --- |
+| `copy!(y, x)` | `y = x` | `y` |
+| `swap!(x, y)` | exchange `x` and `y` | `(x, y)` |
+| `fill!(x, a)` | `x .= a` | `x` |
+| `scal!(α, x)` | `x = α*x` | `x` |
+| `axpy!(α, x, y)` | `y = α*x + y` | `y` |
+| `axpby!(α, x, β, y)` | `y = α*x + β*y` | `y` |
+| `rot!(x, y, c, s)` | apply the plane rotation `(c, s)` to the pairs `(x[i], y[i])` | `(x, y)` |
+| `rotg(a, b)` | construct the rotation that maps `(a, b)` to `(r, 0)` | `(c, s, r)` |
+| `dot(x, y)`, `dotc(x, y)` | `Σ conj(x[i]) y[i]` | a number |
+| `dotu(x, y)` | `Σ x[i] y[i]` | a number |
+| `asum(x)` | `Σ |real(x[i])| + |imag(x[i])|` | a real number |
+| `iamax(x)` | the index of the first largest `|real| + |imag|` | an `Int` |
+| `nrm2(x)` | the Euclidean norm, without overflow or harmful underflow | a real number |
+
+`copy!` takes the destination first. `scal!(0, x)` fills `x` with zeros
+without reading it, so NaN entries do not survive; `scal!(1, x)` neither
+reads nor writes `x`. `axpy!(0, x, y)` leaves `y` unchanged. `iamax` returns
+0 for an empty vector and the index of the first NaN key if there is one.
+
+```julia
+x = [3.0, -4.0]
+IB.nrm2(x)            # 5.0
+IB.iamax(x)           # 2
+c, s, r = IB.rotg(3.0, 4.0)
+IB.rot!([3.0], [4.0], c, s)   # ([5.0], [-2.2e-16]): (5, 0) up to rounding
+```
+
+## Matrix–vector kernels
+
+| Kernel | Operation |
+| --- | --- |
+| `gemv!(trans, α, A, x, β, y)` | `y = α*op(A)*x + β*y` |
+| `symv!(uplo, α, A, x, β, y)` | `y = α*A*x + β*y`, `A` symmetric |
+| `hemv!(uplo, α, A, x, β, y)` | `y = α*A*x + β*y`, `A` Hermitian |
+| `ger!(α, x, y, A)`, `geru!` | `A = A + α*x*transpose(y)` |
+| `gerc!(α, x, y, A)` | `A = A + α*x*adjoint(y)` |
+| `syr!(uplo, α, x, A)` | `A = A + α*x*transpose(x)` on the triangle `uplo` |
+| `her!(uplo, α, x, A)` | `A = A + α*x*adjoint(x)` on the triangle, real `α` |
+| `syr2!(uplo, α, x, y, A)` | `A = A + α*x*transpose(y) + α*y*transpose(x)` on the triangle |
+| `her2!(uplo, α, x, y, A)` | `A = A + α*x*adjoint(y) + conj(α)*y*adjoint(x)` on the triangle |
+| `trmv!(uplo, trans, diag, A, x)` | `x = op(A)*x`, `A` triangular |
+| `trsv!(uplo, trans, diag, A, x)` | solve `op(A)*z = x` and overwrite `x` with `z` |
+
+For complex data `ger!` does not conjugate `y`, unlike
+`LinearAlgebra.BLAS.ger!`, which does; use `gerc!` for the conjugated update.
+`gemv!` also accepts wrappers instead of a flag:
+`gemv!(α, transpose(A), x, β, y)` and `gemv!(α, adjoint(A), x, β, y)`.
+`gemv!`, `symv!` and `hemv!` accept an optional workspace before the
+algorithm (see [Workspace](#workspace)).
+
+```julia
+using LinearAlgebra: Symmetric
+
+S = [2.0 1.0; 0.0 3.0]       # the upper triangle holds the symmetric matrix
+x = [1.0, 1.0]
+y = zeros(2)
+IB.symv!('U', 1.0, S, x, 0.0, y)   # y == Symmetric(S) * x == [3.0, 4.0]
+
+L = [2.0 0.0; 1.0 4.0]
+b = [2.0, 9.0]
+IB.trsv!('L', 'N', 'N', L, b)       # b == [1.0, 2.0]
+```
+
+## Matrix kernels
+
+| Kernel | Operation |
+| --- | --- |
+| `gemm!(transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` |
+| `symm!(side, uplo, α, A, B, β, C)` | `C = α*A*B + β*C` (`side == 'L'`) or `α*B*A + β*C`, `A` symmetric |
+| `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
+| `syrk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*transpose(op(A)) + β*C` on the triangle `uplo` |
+| `herk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*adjoint(op(A)) + β*C` on the triangle, real `α` and `β` |
+| `trmm!(side, uplo, transA, diag, α, A, B)` | `B = α*op(A)*B` or `α*B*op(A)`, `A` triangular |
+| `trsm!(side, uplo, transA, diag, α, A, B)` | solve `op(A)*X = α*B` or `X*op(A) = α*B` and overwrite `B` with `X` |
+
+`gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`. For complex
+data `syrk!` accepts the flags `'N'` and `'T'` and `herk!` the flags `'N'`
+and `'C'`. `herk!` keeps the diagonal of `C` real. Every matrix kernel except
+`trmm!` accepts an optional workspace before the algorithm; with a workspace,
+large products copy their operands into packed blocks, which is faster.
+
+```julia
+A = rand(100, 80)
+B = rand(80, 60)
+C = zeros(100, 60)
+ws = zeros(UInt8, IB.gemm_workspace_size(Float64, 100, 60, 80))
+IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
+
+G = zeros(80, 80)
+IB.syrk!('U', 'T', 1.0, A, 0.0, G)     # upper triangle of transpose(A)*A
+```
+
+## Factorizations
+
+| Kernel | Factorization | Returns |
+| --- | --- | --- |
+| `potrf!(uplo, A)` | Cholesky: `A = L*L'` (`'L'`) or `U'*U` (`'U'`) on the triangle | `(A, info)` |
+| `getrf!(A, ipiv)` | LU with partial pivoting by rows: `P*A = L*U` | `(A, ipiv, info)` |
+| `geqrf!(A, tau)` | Householder QR: `A = Q*R` | `(A, tau)` |
+
+The factorizations follow the conventions of LAPACK's `potrf`, `getrf` and
+`geqrf`, so their results can be passed to code that expects LAPACK's
+layout:
+
+- `info` is 0 on success. For `potrf!` a positive `info` is the first column
+  whose pivot is not positive (zero, negative or NaN); the factorization stops
+  there. For `getrf!` it is the first column with an exactly zero pivot; the
+  factorization completes and `U` is singular.
+- `ipiv` is a `Vector{Int}` of length `min(m, n)`: row `j` was interchanged
+  with row `ipiv[j]`, in the order of the columns. The pivot of a column is
+  its first largest entry by `|real| + |imag|`, as `iamax` chooses it.
+- `geqrf!` stores `R` on and above the diagonal and the reflectors below it,
+  each with an implicit leading one, and their scalars in `tau`, a vector of
+  `min(m, n)` elements of the element type of `A`.
+
+The factorizations support `Float32`, `Float64`, `ComplexF32` and
+`ComplexF64`. They take an optional workspace before the algorithm, sized by
+`potrf_workspace_size(T, n)`, `getrf_workspace_size(T, m, n)` and
+`geqrf_workspace_size(T, m, n)`.
+
+```julia
+using LinearAlgebra: LowerTriangular
+
+M = [4.0 2.0; 2.0 3.0]
+F, info = IB.potrf!('L', copy(M))      # info == 0
+L = LowerTriangular(F)                  # L * L' ≈ M
+
+A = [1.0 2.0; 3.0 4.0]
+LU, ipiv, info = IB.getrf!(copy(A), zeros(Int, 2))   # ipiv == [2, 2]
+```
+
+The blocked factorizations take a block width and the algorithms of the
+kernels they compose: `Blocked(nb, update, solve)` for `potrf!` and
+`getrf!`. For `geqrf!` the default composes the reference `nrm2` and `gemv!`
+with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
+faster explicit choices with other bits, and need a workspace to run
+vectorized and blocked:
+
+```julia
+A = rand(300, 300)
+tau = zeros(300)
+alg = IB.blocked_geqrf(Float64)
+ws = zeros(UInt8, IB.geqrf_workspace_size(Float64, 300, 300, alg))
+IB.geqrf!(A, tau, ws, alg)
+```
+
+## Workspace
+
+A kernel never allocates scratch memory. Kernels that can use it take a
+workspace argument, a `Vector{UInt8}` or a contiguous view of one, and a
+companion function returns the number of bytes for given dimensions and
+algorithm:
+
+| Kernels | Query |
+| --- | --- |
+| `gemv!` | `gemv_workspace_size(T, m, n[, alg])` |
+| `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])` |
+| `gemm!` | `gemm_workspace_size(T, m, n, k[, alg])` |
+| `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])` |
+| `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |
+| `trsm!` | `trsm_workspace_size(T, side, m, n[, alg])` |
+| `potrf!` | `potrf_workspace_size(T, n[, alg])` |
+| `getrf!` | `getrf_workspace_size(T, m, n[, alg])` |
+| `geqrf!` | `geqrf_workspace_size(T, m, n[, alg])` |
+
+`T` is the compute type. The size includes the alignment slack, so a buffer
+of that length at any address works. A buffer that is too short raises an
+`ArgumentError` before the output changes; a longer buffer is accepted. The
+workspace is written during the call and must not be shared with another
+active call or alias an operand.
+
+With the default algorithms a workspace changes the speed only: a call with
+the queried workspace gives the same bits as the call without one. Some
+explicit algorithms need a workspace, such as `Packed` and the blocked
+`geqrf!`; the docstring of each states what happens without one.
+
+A buffer sized for the largest problem serves every smaller one:
+
+```julia
+nmax = 512
+ws = zeros(UInt8, IB.gemm_workspace_size(Float64, nmax, nmax, nmax))
+for n in (64, 128, 512)
+    P, Q, R = rand(n, n), rand(n, n), zeros(n, n)
+    IB.gemm!('N', 'N', 1.0, P, Q, 0.0, R, ws)
+end
+```
+
+## Algorithms
+
+Every kernel takes an optional algorithm as its last argument. Without one
+it uses `default_algorithm(kernel, args...)`, which depends only on the
+kernel and the element types, never on the machine:
+
+```julia
+x = rand(1000)
+IB.default_algorithm(IB.dotc, x, x)     # Vectorized{8, 4}()
+IB.dot(x, x, IB.Reference())            # the plain loops
+```
+
+| Algorithm | Used by | Meaning |
+| --- | --- | --- |
+| `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
+| `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
+| `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
+| `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
+| `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!` | register tiles of `R*W` rows and `NR` columns on the operands as stored |
+| `Packed{W,R,NR,KU}(mc, kc, nc)` | the same | the same tiles on operands copied into packed blocks; needs a workspace |
+| `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
+| `Sided(left, right)` | `trsm!` | separate algorithms for the two sides; the default of `trsm!` |
+| `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!` | factorization by blocks of `nb` columns with the stated inner algorithms |
+| `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
+| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized` | compute in at least the precision of `F` and round each result once into the output |
+| `Tuned()` | `gemm!`, `syrk!`, `herk!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
+
+An algorithm is a value: build it once and pass it to every call. Different
+algorithms can give different bits; the docstrings state which parameters
+change the order of the arithmetic. In particular `Vectorized{W,U}` with
+another `W` or `U` changes the bits of a reduction, `Packed` with another
+`kc` changes the bits of a product, and `Blocked` with another `nb` changes
+the bits of a factorization. Tile shapes and the other cache blocks change
+the speed only.
+
+`Widened` computes Float16 data in Float32, or Float32 data in Float64,
+without copies:
+
+```julia
+h = Float16.(rand(1000))
+IB.dot(h, h, IB.Widened{Float32}(IB.Reference()))   # a Float32 result
+```
+
+## Profiles tuned to a machine
+
+The defaults use one portable register tile on every machine, so that a
+default call gives the same bits everywhere. A profile supplies tiles and
+thresholds for a register file; it changes the speed and keeps the bits of
+the default, because all profiles share the inner block `kc = 256`:
+
+```julia
+p = IB.gemm_profile(Float64, :avx512)    # also :avx2 and :neon
+A, B, C = rand(256, 256), rand(256, 256), zeros(256, 256)
+ws = zeros(UInt8, IB.gemm_workspace_size(Float64, 256, 256, 256, p.bysize))
+IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, p.bysize)
+```
+
+The register-file names select tables; no kernel detects the machine.
+`measure_gemm_profile(T)` times the candidate tiles on the running machine
+and returns a profile and the timings. `tuned_profile(T)` measures once per
+process and element type and caches the result, and `Tuned()` uses that
+profile. `Tuned()` can allocate and dispatch dynamically at each call, so
+resolve the profile at setup and pass its algorithm in loops:
+
+```julia
+alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
+# ... later, inside the hot loop:
+# IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
+```
+
+## Reproducibility
+
+For the same inputs, the same algorithm and parameters, and the same
+floating-point environment, a kernel returns the same bits on every call
+and on every machine, including x86 and AArch64, with or without hardware
+fused multiply-add. The only exception is the sign and payload of a NaN that
+arithmetic produces. The default parameters are the same on every machine,
+so a default call gives the same bits everywhere.
+
+The floating-point environment means round-to-nearest and gradual
+underflow on every thread that calls a kernel. Julia uses this environment
+unless code calls `set_zero_subnormals(true)` or changes the rounding mode;
+the kernels neither check nor change it.
+
+Results differ from another BLAS library in the last bits, because the
+order of the operations differs. The order of each InnerBLAS kernel is
+stated in its docstring and in the reference loops of `src/reference/`.
+
+## Element types
+
+| Element types | Paths |
+| --- | --- |
+| `Float32`, `Float64`, `ComplexF32`, `ComplexF64` | vectorized and blocked paths, all kernels |
+| `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type |
+| machine integers and their complex types | reference paths with wrapping arithmetic; not the solves or the factorizations |
+| `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
+| ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension |
+| mixed element types | reference paths in the promoted type |
+
+A kernel allocates nothing for element types whose arithmetic does not
+allocate. `BigFloat` arithmetic allocates, so the reference paths for it
+allocate what its arithmetic allocates; its precision and rounding mode
+determine the results.
+
+The ForwardDiff extension propagates the partials of dual numbers in the
+order of the reference loops. A dual scalar whose partials the compute type
+cannot hold, such as a dual `α` with arrays of plain floats, is rejected
+before any write.
+
+## Threaded code
+
+Kernels never start tasks or threads; each call runs on its calling thread.
+Give each task its own output and its own workspace, and share the read-only
+inputs:
+
+```julia
+A = rand(500, 500)
+xs = [rand(500) for _ in 1:8]
+ys = [zeros(500) for _ in 1:8]
+Threads.@threads for i in 1:8
+    IB.gemv!('N', 1.0, A, xs[i], 0.0, ys[i])
+end
+```
+
+With workspaces, allocate one per task before the loop:
+
+```julia
+n = 256
+Bs = [rand(n, n) for _ in 1:4]
+Cs = [zeros(n, n) for _ in 1:4]
+A = rand(n, n)
+bytes = IB.gemm_workspace_size(Float64, n, n, n)
+wss = [zeros(UInt8, bytes) for _ in 1:4]
+Threads.@threads for i in 1:4
+    IB.gemm!('N', 'N', 1.0, A, Bs[i], 0.0, Cs[i], wss[i])
+end
+```
+
+Each result is bitwise identical to the same call made alone. Blocking a
+larger problem across tasks is up to the caller; for example, the rows of
+a product can be split into blocks, each computed by `gemm!` on views, and
+the bits of each element do not depend on the split.
+
+The package image precompiles the default calls for the four BLAS types on
+`Vector` and `Matrix` arguments. Other argument types and explicit
+algorithms compile at their first call; call them once at setup when
+first-call latency matters.
+
+## Accuracy queries
+
+Each kernel states a bound on its rounding error. Two functions give its
+parameters for a given algorithm, element type and dimensions:
+
+- `rounding_depth(kernel, alg, T, dims...)`: the depth `D`, the largest
+  number of roundings on a path from an exact term to an output element;
+- `underflow_weight(kernel, alg, T, scalars..., dims...)`: the weight `μ` of
+  the underflow term.
+
+For a product, the computed element `ĉ` satisfies
+`|ĉ - c| ≤ K γ(D) S + (1 + γ(D))/2 · μ η`, where `γ(D) = D u / (1 - D u)`,
+`u = eps(real(T))/2`, `η` is the smallest positive subnormal number,
+`S = |α| |op(A)| |op(B)| + |β| |C|`, and `K` is 1 for real data and `√2` or
+2 for complex data. The [theory](theory/theory.tex) derives these bounds.
+
+```julia
+IB.rounding_depth(IB.gemm!, IB.Reference(), Float64, 100, 100, 50)   # 51
+```
+
+## Errors
+
+The entry point of each kernel checks its arguments before it writes
+anything:
+
+- a `DimensionMismatch` for operands whose sizes do not fit;
+- an `ArgumentError` for an invalid flag, an abstract or union element type,
+  offset axes, a complex scalar for real data, an output that cannot hold
+  the result type, an algorithm the kernel does not accept, an element type
+  the kernel does not support, or a workspace that is too short.
+
+A failed check leaves every argument unchanged. Arithmetic that raises an
+error itself, such as the checked arithmetic of `Rational`, can leave a
+partial output.

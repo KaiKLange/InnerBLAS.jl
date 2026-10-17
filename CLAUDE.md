@@ -129,6 +129,9 @@ do not commit when a check fails.
 
 ## Design documents
 
+- `doc/user_guide.md`: the guide for users: conventions, the kernels by
+  family, workspace, algorithms, profiles, reproducibility, element types,
+  threaded use, accuracy queries and errors. Its examples must run.
 - `doc/implementation_plan.md`: the current kernel contracts, the measurement
   harness, comparisons with other BLAS libraries, matrix products, profiles,
   factorizations, the open work, and the rules for changing a kernel.
