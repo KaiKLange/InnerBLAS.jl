@@ -138,6 +138,11 @@
                 potrf!(uplo, copy(S), wsp)
                 potrf!(uplo, copy(S), Reference())
             end
+            ipiv = zeros(Int, 96)
+            wsg = zeros(UInt8, getrf_workspace_size(T, 96, 96))
+            getrf!(copy(S), ipiv)
+            getrf!(copy(S), ipiv, wsg)
+            getrf!(copy(S), ipiv, Reference())
         end
     end
 end

@@ -50,7 +50,7 @@ The public operations are:
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
-| Factorizations | `potrf!` | `Blocked` composing the defaults of `herk!` and `trsm!` |
+| Factorizations | `potrf!`, `getrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
 `ComplexF64`. Other supported types and mixed element types use the generic
@@ -1591,14 +1591,34 @@ element types are the four BLAS types (`factorization_supported`, decision
 12); Float16 and dual numbers wait for their contracts. The workspace is
 the maximum over the block columns of the queries of the composed kernels,
 and the composed kernels run on disjoint views of the matrix, which do not
-alias. The default is `Blocked` with `DEFAULT_POTRF_NB = 64` columns, within
+alias. The default is `Blocked` with `DEFAULT_FACTORIZATION_NB = 64` columns, within
 `PROFILE_KC`, and the defaults of `herk!` and `trsm!`. The depth is that of
 the reference TRSM of the order plus two for the square root, and one per
 group store of the blocked form beyond the first.
 
+GETRF, the LU factorization with partial pivoting by rows (step E5),
+takes the columns in increasing order: the elements of `U` above the
+diagonal and the candidates on and below it start at the element and
+subtract the products of the earlier columns one at a time with
+`fma_dot`, the operations of the reference TRSM with a unit diagonal; the
+pivot row is the first row with the largest key of `iamax`, the first NaN
+included; rows are interchanged over all columns, recorded in `ipiv` as
+LAPACK records them; and the elements below the pivot are divided by it
+with `divide`. A zero pivot sets the status to its column, the first one,
+and the factorization completes with that column unscaled, as LAPACK
+does. The `Blocked` algorithm shares its form with POTRF: the panel of
+each column block by scalar loops over all its rows, the rows of the block
+to the right by `trsm!` with the unit lower block, and the trailing matrix
+by `gemm!` with `α = -1` and `β = 1`, one term per block; the association
+of the blocks can change the pivots, so `nb` and the inner algorithms are
+stated inputs (decision 10), the scalar `getrf_reference!` with the same
+`nb` reproduces the bits of every accepted inner algorithm, and `nb >=
+min(m, n)` gives the bits of the reference. The element types, the
+workspace rule, the default block width and the depth are those of POTRF
+without the square root.
+
 | Kernel | Operation and arithmetic | Element types | Scalars, quick paths and workspace |
 | --- | --- | --- | --- |
-| `getrf!` | the pivoted LU factorization in place with a pivot vector; the pivot of each column is the first maximum by the rules of `iamax`, the first NaN included; the trailing update composes `trsm!` and `gemm!` over blocks of `nb`, so the pivots can depend on `nb` and on the inner algorithms, which the record stores (decision 10) | `factorization_supported`, with a dual pivoting by the key of the value | no scalars; a singular pivot reports its index in the status; the workspace is the maximum of the composed queries |
 | `geqrf!` | the Householder QR factorization: the unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and `gerc!`, with the implicit leading one of each reflector as a separate term in a stated order or a copy in caller workspace, never a write into the reflector storage; the blocked form follows `trmm!` | `factorization_supported`, with the reflector sign of a dual taken from the value | no scalars; the reflector scalars are an output vector; the workspace holds the copies the stated order needs |
 
 ## 4. Proposed extensions and priorities

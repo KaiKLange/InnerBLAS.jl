@@ -110,7 +110,7 @@ end
         end
         # The default algorithm and every layout.
         expected = copy(A)
-        cholesky_oracle!(expected, uplo, IB.DEFAULT_POTRF_NB)
+        cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB)
         @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
         ws = potrf_ws(T, n, IB.default_algorithm(IB.potrf!, A))
         for (_, Av) in matrix_variants(A)
@@ -240,7 +240,7 @@ end
         n = 70
         A = spd_matrix(rng, T, uplo, n)
         default = IB.default_algorithm(IB.potrf!, A)
-        @test default isa IB.Blocked && default.nb == IB.DEFAULT_POTRF_NB
+        @test default isa IB.Blocked && default.nb == IB.DEFAULT_FACTORIZATION_NB
         @test default.update === IB.default_algorithm(IB.herk!, A, A)
         @test default.solve === IB.default_algorithm(IB.trsm!, A, A)
         # The workspace: the query, the maximum of the composed queries
@@ -284,7 +284,7 @@ end
         end
         # The blocks of the tuned profile: its algorithms, resolved at the
         # entry, give the bits of the default blocks.
-        tuned = IB.Blocked(IB.DEFAULT_POTRF_NB, IB.Tuned(), IB.Tuned())
+        tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned())
         ws = zeros(UInt8, IB.potrf_workspace_size(T, n, IB.resolve_tuned(tuned, T)))
         @test bits_equal(first(IB.potrf!(uplo, copy(A), ws, tuned)), first(IB.potrf!(uplo, copy(A))))
     end

@@ -9,7 +9,8 @@
     queries = (:default_algorithm, :default_width, :narrow_width, :rounding_depth,
                :underflow_weight, :gemv_workspace_size, :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
-               :symv_workspace_size, :potrf_workspace_size, :tuned_profile)
+               :symv_workspace_size, :potrf_workspace_size, :getrf_workspace_size,
+               :tuned_profile)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)
@@ -35,8 +36,10 @@ end
         a = c.arrays(Float64)
         for key in keys(a)
             # One array of an abstract or union element type, with the
-            # others concrete: the entry rejects it before any write.
-            wide = Array{E}(a[key])
+            # others concrete: the entry rejects it before any write. An
+            # integer array, the pivots, takes its values as floats, which
+            # every element type here holds.
+            wide = Array{E}(float.(a[key]))
             before = c.output === nothing ? nothing : copy(a[c.output])
             @test_throws ArgumentError call_with(c, a, key, wide)
             c.output === nothing || @test bits_equal(a[c.output], before)
@@ -76,9 +79,12 @@ end
         for T in (Float16, BigFloat, Int)
             @test c.default(c.arrays(T)) === IB.Reference()
         end
+        # Mixed element types of the numeric arrays; an integer array,
+        # the pivots, is not one of them.
         a = c.arrays(Float64)
-        length(a) >= 2 || continue
-        k = first(keys(a))
+        numeric = [k for k in keys(a) if !(eltype(a[k]) <: Integer)]
+        length(numeric) >= 2 || continue
+        k = first(numeric)
         mixed = merge(a, NamedTuple{(k,)}((Float32.(a[k]),)))
         @test c.default(mixed) === IB.Reference()
     end

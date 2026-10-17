@@ -55,6 +55,8 @@ of order `n`; the case's `m` and `n` are both its order.
 struct PotrfKernel <: BenchKernel
     uplo::Char
 end
+"""LU factorization with partial pivoting of an `m × n` matrix."""
+struct GetrfKernel <: BenchKernel end
 """Rank-one update `A + α x yᵀ`, with `y` conjugated if `conj`."""
 struct GerKernel <: BenchKernel
     conj::Bool
@@ -153,6 +155,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GemvKernel && return "gemv!"
     k isa SymvKernel && return k.herm ? "hemv!" : "symv!"
     k isa PotrfKernel && return "potrf!"
+    k isa GetrfKernel && return "getrf!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
     k isa Syr2Kernel && return k.herm ? "her2!" : "syr2!"
@@ -318,6 +321,13 @@ function make_operands(c::Case{PotrfKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.potrf_workspace_size(T, c.n))
     return (; A, A0=copy(A), ws)
 end
+function make_operands(c::Case{GetrfKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    A = stable_randn(rng, T, c.m, c.n)
+    ipiv = zeros(Int, min(c.m, c.n))
+    ws = Vector{UInt8}(undef, InnerBLAS.getrf_workspace_size(T, c.m, c.n))
+    return (; A, A0=copy(A), ipiv, ws)
+end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -360,7 +370,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel}}) = !iszero(c.beta)
-reads_output(::Case{PotrfKernel}) = true
+reads_output(::Case{<:Union{PotrfKernel,GetrfKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -377,7 +387,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Sy
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, ops)
+function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel}}, ops)
     restore_output!(ops.A, ops.A0)
     return ops
 end
@@ -412,6 +422,8 @@ for the prepared batches of the timing.
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
 with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel}}, ops) =
     merge(ops, (; A=layout_copy(ops.A)))
+with_output_copy(::Case{GetrfKernel}, ops) =
+    merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     merge(ops, (; x=layout_copy(ops.x), y=layout_copy(ops.y)))
 
@@ -446,6 +458,7 @@ end
 call!(b::Backend, c::Case{GerKernel}, ops) =
     bl_ger!(b, c.kernel.conj, c.alpha, ops.x, ops.y, ops.A)
 call!(b::Backend, c::Case{PotrfKernel}, ops) = bl_potrf!(b, c.kernel.uplo, ops.A, ops.ws)
+call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops.ws)
 call!(b::Backend, c::Case{SymvKernel}, ops) =
     bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
 call!(b::Backend, c::Case{SyrKernel}, ops) =
@@ -633,6 +646,14 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         tri = n * (n + 1) ÷ 2
         return (; flops=(cx ? 8 : 2) * n^3 ÷ 6, bytes=2 * tri * s, modeled_bytes=2 * tri * s,
                 footprint=n * n * s, kind="sum", terms=n)
+    elseif k isa GetrfKernel
+        # The matrix is read and written; m n^2 - n^3 / 3 multiply-adds for
+        # a real type with m >= n, four times as many real ones for a
+        # complex type.
+        kk = min(m, n)
+        madds = m * n * kk - (m + n) * kk^2 ÷ 2 + kk^3 ÷ 3
+        return (; flops=(cx ? 8 : 2) * madds, bytes=2 * m * n * s, modeled_bytes=2 * m * n * s,
+                footprint=m * n * s, kind="sum", terms=kk)
     elseif k isa SymvKernel
         # The triangle is read once; each of its elements feeds two products
         # (one per output it touches) and the diagonal one.

@@ -58,11 +58,11 @@ resolve_tuned(alg::Blocked, ::Type{T}) where {T} =
             alg.solve isa Tuned ? tuned_trsm(T) : alg.solve)
 check_solve_algorithm(::Tuned, A::AbstractMatrix) = nothing
 
-# The default algorithm: the blocks of DEFAULT_POTRF_NB columns with the
+# The default algorithm: the blocks of DEFAULT_FACTORIZATION_NB columns with the
 # defaults of herk! and trsm!, and the reference for other element types.
 default_algorithm(::typeof(potrf!), A::AbstractMatrix{T}) where {T<:BlasFloat} =
     default_potrf(T)
 function default_potrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
-    return Blocked(DEFAULT_POTRF_NB, default_gemm(T), default_trsm(T))
+    return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
 end

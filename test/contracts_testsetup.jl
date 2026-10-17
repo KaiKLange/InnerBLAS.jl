@@ -115,6 +115,13 @@ const CONTRACTS = Contract[
              (a, alg) -> first(alg === nothing ? IB.potrf!('L', a.A) : IB.potrf!('L', a.A, alg)),
              :A, a -> IB.default_algorithm(IB.potrf!, a.A), IB.Blocked,
              (T, a) -> IB.potrf_workspace_size(T, 4), (a, ws) -> first(IB.potrf!('L', a.A, ws))),
+    # The pivot vector is an Int array argument; the status is dropped.
+    Contract(:getrf!, T -> (A=mat4(T), ipiv=zeros(Int, 4)),
+             (a, alg) -> first(alg === nothing ? IB.getrf!(a.A, a.ipiv) :
+                               IB.getrf!(a.A, a.ipiv, alg)),
+             :A, a -> IB.default_algorithm(IB.getrf!, a.A, a.ipiv), IB.Blocked,
+             (T, a) -> IB.getrf_workspace_size(T, 4, 4),
+             (a, ws) -> first(IB.getrf!(a.A, a.ipiv, ws))),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.ger!(0.5, a.x, a.y, a.A) :
                          IB.ger!(0.5, a.x, a.y, a.A, alg),
@@ -206,8 +213,6 @@ struct Planned
 end
 
 const PLANNED = Planned[
-    Planned(:getrf!, :factorization, :factorization_supported, (10, 12),
-            "a pivoted LU composed of trsm! and gemm! with a stated nb, pivots by the rules of iamax"),
     Planned(:geqrf!, :factorization, :factorization_supported, (10, 12),
             "a Householder QR from nrm2, scal!, gemv!('C') and gerc!, blocked with trmm!"),
 ]

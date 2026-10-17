@@ -183,6 +183,11 @@ function bl_potrf!(::InnerBLASBackend, uplo, A, ws)
     info == 0 || error("potrf!: the pivot of column $info is not positive")
     return A
 end
+function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
+    A, ipiv, info = InnerBLAS.getrf!(A, ipiv, ws)
+    info == 0 || error("getrf!: the pivot of column $info is zero")
+    return (A, ipiv)
+end
 bl_symv!(::InnerBLASBackend, herm::Bool, uplo, α, A, x, β, y, ws) =
     herm ? InnerBLAS.hemv!(uplo, α, A, x, β, y, ws) : InnerBLAS.symv!(uplo, α, A, x, β, y, ws)
 bl_syr!(::InnerBLASBackend, herm::Bool, uplo, α, x, A) =
@@ -270,6 +275,11 @@ function bl_potrf!(::LibraryBackend, uplo, A, ws)
     info == 0 || error("potrf: the pivot of column $info is not positive")
     return A
 end
+function bl_getrf!(::LibraryBackend, A, ipiv, ws)
+    A, ipiv, info = LinearAlgebra.LAPACK.getrf!(A, ipiv)
+    info == 0 || error("getrf: the pivot of column $info is zero")
+    return (A, ipiv)
+end
 function bl_symv!(::LibraryBackend, herm::Bool, uplo, α, A::AbstractMatrix{T}, x, β, y,
                   ws) where {T}
     herm && T <: Complex && return BLAS.hemv!(uplo, T(α), A, x, T(β), y)
@@ -314,6 +324,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:syr!, :her!) && return InnerBLAS.default_algorithm(f, v, zeros(T, 0, 0))
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
+    op === :getrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0))
     op in (:syr2!, :her2!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     return InnerBLAS.default_algorithm(f, v, v)
 end

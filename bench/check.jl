@@ -483,6 +483,47 @@ function check_results(b::Backend, c::Case{PotrfKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The residual of the LU factors against the permuted input on the checked
+# lines: `P A - L U`, with the rows of `P A` read through the interchanges
+# of the pivot vector, and the bound of the depth on the products and the
+# element. The pivots must be valid row indices.
+function check_results(b::Backend, c::Case{GetrfKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes([r[1] for r in results], ops.A)
+    R = reference_type(T)
+    m, n = c.m, c.n
+    k = min(m, n)
+    D, μ, justified = depth_weight(b, :getrf!, T, one(real(T)), m, n)
+    bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
+    worst = worst_prob = 0.0
+    rows, cols = check_lines(m), check_lines(n)
+    for (F, ipiv) in results
+        valid = length(ipiv) == k && all(j -> j <= ipiv[j] <= m, 1:k)
+        valid || (worst = worst_prob = Inf; continue)
+        perm = collect(1:m)
+        for j in 1:k
+            perm[j], perm[ipiv[j]] = perm[ipiv[j]], perm[j]
+        end
+        for j in cols, i in rows
+            s = zero(R)
+            S = zero(real(R))
+            for p in 1:min(i, j, k)
+                l = p == i ? one(R) : R(F[i, p])
+                u = R(F[p, j])
+                s += l * u
+                S += abs(l) * abs(u)
+            end
+            a = R(ops.A0[perm[i], j])
+            err = abs(s - a)
+            S += abs(a)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{SymvKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.y)

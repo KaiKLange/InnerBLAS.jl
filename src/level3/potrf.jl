@@ -48,7 +48,7 @@ and an `ArgumentError` for an invalid `uplo`, for an unsupported element
 type, for an algorithm other than [`Reference`](@ref) or `Blocked`, for an
 `nb` above the `kc` of a packed `update`, and for a workspace of fewer
 bytes than the query. `alg` defaults to [`default_algorithm(potrf!, A)`](@ref
-default_algorithm), a `Blocked` of [`DEFAULT_POTRF_NB`](@ref) columns with
+default_algorithm), a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with
 the default algorithms of `herk!` and `trsm!`.
 """
 function potrf!(uplo::AbstractChar, A::AbstractMatrix,
@@ -61,14 +61,14 @@ function potrf!(uplo::AbstractChar, A::AbstractMatrix, ws::Workspace,
 end
 
 """
-    DEFAULT_POTRF_NB
+    DEFAULT_FACTORIZATION_NB
 
-The block width of the default algorithm of `potrf!`, 64 columns on every
-machine: within the `kc` of every profile ([`PROFILE_KC`](@ref)), so that
-the default gives the bits of the reference blocks, and the width of the
-diagonal block that the panel factors with scalar loops.
+The block width of the default algorithms of the factorizations `potrf!`
+and `getrf!`, 64 columns on every machine: within the `kc` of every
+profile ([`PROFILE_KC`](@ref)), so that the default gives the bits of the
+reference blocks, and the width of the panel that the scalar loops factor.
 """
-const DEFAULT_POTRF_NB = 64
+const DEFAULT_FACTORIZATION_NB = 64
 
 function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                         alg::Algorithm)
@@ -78,7 +78,7 @@ function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     factorization_supported(T) || throw_factorization_type(:potrf!, T)
     alg = resolve_tuned(alg, T)   # `src/level3/potrf_blocked.jl`, after `Tuned`
     check_potrf_algorithm(alg, A)
-    ws === nothing && needs_workspace(alg) && throw_potrf_workspace(alg)
+    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potrf!, alg)
     ws === nothing || check_workspace(:potrf!, ws, potrf_workspace_size(T, n, alg))
     n == 0 && return (A, 0)
     return (A, potrf_kernel!(alg, uplo, A, n, ws))
@@ -97,7 +97,7 @@ function check_potrf_algorithm(alg::Blocked, A::AbstractMatrix)
     check_rank_k_algorithm(:potrf!, alg.update, A, A)
     check_solve_algorithm(alg.solve, A)
     kc = block_kc(alg.update)
-    alg.nb <= kc || throw_blocked_kc(alg.nb, kc)
+    alg.nb <= kc || throw_blocked_kc(:potrf!, alg.nb, kc)
     return nothing
 end
 check_potrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:potrf!, alg)
@@ -119,12 +119,12 @@ needs_workspace(alg::Sided) = needs_workspace(alg.left) || needs_workspace(alg.r
 needs_workspace(alg::Blocked) = needs_workspace(alg.update) || needs_workspace(alg.solve)
 needs_workspace(::Algorithm) = false
 
-@noinline throw_blocked_kc(nb::Int, kc::Int) =
-    throw(ArgumentError("potrf!: the block width nb = $nb exceeds the kc = $kc of the packed " *
+@noinline throw_blocked_kc(kernel::Symbol, nb::Int, kc::Int) =
+    throw(ArgumentError("$kernel: the block width nb = $nb exceeds the kc = $kc of the packed " *
                         "update; the blocks of the factorization must fit one reduction block"))
-@noinline throw_potrf_workspace(alg::Algorithm) =
-    throw(ArgumentError("potrf!: the inner algorithms of $(nameof(typeof(alg))) need a " *
-                        "workspace of potrf_workspace_size bytes"))
+@noinline throw_factorization_workspace(kernel::Symbol, alg::Algorithm) =
+    throw(ArgumentError("$kernel: the inner algorithms of $(nameof(typeof(alg))) need a " *
+                        "workspace of $(string(kernel)[1:(end - 1)])_workspace_size bytes"))
 
 """
     potrf_workspace_size(T, n[, alg]) -> Int

@@ -964,7 +964,24 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   vector contract; pivots by the first-maximum and first-NaN rules of
   `iamax`; the trailing update composes `trsm!` and `gemm!` with a stated
   `nb`, so the pivots can depend on `nb` and on the inner algorithms, which
-  the record stores (decision 10).
+  the record stores (decision 10). Done: `src/level3/getrf.jl`,
+  `src/reference/getrf.jl` (the stated order, the scalar blocked form
+  `getrf_reference!` and the panel `getrf_panel!` with `iamax` pivots and
+  interchanges over all columns) and `src/level3/getrf_blocked.jl` (the
+  `Blocked` kernel composing `trsm!` with a unit diagonal and `gemm!` on
+  views); the result `(A, ipiv, info)` as in LAPACK, with a zero pivot
+  reported and the factorization completed. `test/getrf_tests.jl` checks
+  the stated order against an elementwise oracle with groups of `nb` and
+  its own pivot rule, the bits of the blocked reference for every `nb` and
+  inner algorithm on square and rectangular shapes, the zero and NaN
+  pivots, the residual bound, LAPACK and `lu`, layouts, errors,
+  allocation, concurrent calls and the depths; the harness suite
+  `factorization` times `getrf!` against LAPACK with a residual check. A
+  quick run on a Xeon W-2145 puts this first version at 2.4 times the time
+  of OpenBLAS for Float64 at orders 64 and 256: the panel runs scalar
+  loops over all the rows of its block, column by column, so it costs
+  more than the Cholesky panel of the diagonal block; a vectorized panel
+  update is the open performance item, measured before a change.
 - **E6. QR.** The unblocked form uses `nrm2`, `scal!`, `gemv!('C')` and
   `gerc!`, and handles the implicit leading one of each reflector by a
   separate term in a stated order or by a copy in caller workspace, never by

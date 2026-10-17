@@ -95,10 +95,11 @@
         isempty(bad) || println("specializations with other scalars:\n", join(bad, '\n'))
         # Upper bounds on the counts after the workload on Julia 1.13 (the
         # measured counts): a lost canonicalization multiplies them. The
-        # rank-k drivers count the views of the potrf! workload, the
-        # trailing updates on the lower and the upper triangle of the four
-        # types, beside the matrices.
-        bounds = Dict("gemm_unpacked_blocks!" => 26, "gemm_kernel!" => 26,
+        # drivers count the views of the factorization workloads beside
+        # the matrices: the trailing updates of potrf! on the lower and the
+        # upper triangle of the four types for the rank-k drivers, and
+        # those of getrf! for the product drivers.
+        bounds = Dict("gemm_unpacked_blocks!" => 52, "gemm_kernel!" => 52,
                       "rank_k_blocks!" => 20, "rank_k_packed!" => 20, "gemm_tile!" => 202,
                       "gemm_tile_edge!" => 132, "gemm_tile_lanes!" => 176,
                       "gemm_tile_store!" => 580)
