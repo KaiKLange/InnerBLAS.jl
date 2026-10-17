@@ -425,29 +425,36 @@ struct Sided{L<:Algorithm,R<:Algorithm} <: Algorithm
 end
 
 """
-    Blocked(nb, update::Algorithm, solve::Algorithm) <: Algorithm
+    Blocked(nb, update::Algorithm, solve::Algorithm[, panel::Algorithm]) <: Algorithm
 
-The algorithm of the blocked factorizations: `potrf!` factors its triangle
-by block columns of `nb` columns, the diagonal block by scalar loops in the
-stated order, and composes [`herk!`](@ref) with the algorithm `update` for
-the trailing update and [`trsm!`](@ref) with the algorithm `solve` for the
-block's rows or columns beside the diagonal block. `nb` is a positive `Int`
-that does not exceed the `kc` of a packed `update`, so that each block's
-update is one reduction block of `herk!`, and the bits are those of the
+The algorithm of the blocked factorizations, by block columns of `nb`
+columns. `potrf!` and `getrf!` factor the panel of a block by scalar loops
+in their stated order and compose [`herk!`](@ref) or [`gemm!`](@ref) with
+the algorithm `update` for the trailing update and [`trsm!`](@ref) with
+the algorithm `solve` for the block's rows or columns beside the diagonal
+block; `nb` does not exceed the `kc` of a packed `update`, so that each
+block's update is one reduction block, and the bits are those of the
 reference kernels on the same blocks for every accepted `update` and
-`solve` (refactoring plan, decision 10). The association of the terms is
-that of the blocks: a different `nb` gives different bits, and `nb >= n`
-the bits of [`Reference`](@ref). A record of a call stores `nb` and both
-inner algorithms. `Tuned()` as an inner algorithm resolves to the
-profile's algorithm at the entry.
+`solve` (refactoring plan, decision 10). `geqrf!` factors the panel with
+the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
+composes `gemv!`, `trmv!`, `trmm!` with the algorithm `solve` and `gemm!`
+with the algorithm `update` for the compact representation of the block's
+reflectors and their application to the columns to the right; `potrf!`
+and `getrf!` ignore `panel`. `nb` is a positive `Int`. The association of
+the terms is that of the blocks: a different `nb` gives different bits,
+and `nb` at least the number of columns gives the bits of the panel
+alone, or of the reference for `potrf!` and `getrf!`. A record of a call stores `nb` and the inner algorithms. `Tuned()`
+as an inner algorithm resolves to the profile's algorithm at the entry.
 """
-struct Blocked{U<:Algorithm,S<:Algorithm} <: Algorithm
+struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm
     nb::Int
     update::U
     solve::S
-    function Blocked(nb::Integer, update::Algorithm, solve::Algorithm)
+    panel::P
+    function Blocked(nb::Integer, update::Algorithm, solve::Algorithm,
+                     panel::Algorithm=Reference())
         1 <= nb <= typemax(Int) || throw_block_width(nb)
-        return new{typeof(update),typeof(solve)}(Int(nb), update, solve)
+        return new{typeof(update),typeof(solve),typeof(panel)}(Int(nb), update, solve, panel)
     end
 end
 

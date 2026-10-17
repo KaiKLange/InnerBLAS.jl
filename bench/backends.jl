@@ -188,9 +188,14 @@ function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
-# The vectorized composition, an explicit choice that the record states.
+# The blocks of the default with the vectorized panel, an explicit choice
+# that the record states.
+function harness_geqrf(::Type{T}) where {T}
+    d = InnerBLAS.default_algorithm(InnerBLAS.geqrf!, zeros(T, 0, 0), zeros(T, 0))
+    return InnerBLAS.Blocked(d.nb, d.update, d.solve, InnerBLAS.vectorized_geqrf(T))
+end
 function bl_geqrf!(::InnerBLASBackend, A::AbstractMatrix{T}, tau, ws, work) where {T}
-    A, tau = InnerBLAS.geqrf!(A, tau, ws, InnerBLAS.vectorized_geqrf(T))
+    A, tau = InnerBLAS.geqrf!(A, tau, ws, harness_geqrf(T))
     return (A, tau)
 end
 bl_symm!(::InnerBLASBackend, herm::Bool, side, uplo, α, A, B, β, C, ws) =
@@ -362,7 +367,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :getrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0))
-    op === :geqrf! && return InnerBLAS.vectorized_geqrf(T)
+    op === :geqrf! && return harness_geqrf(T)
     op === :trmm! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0))
     op in (:symm!, :hemm!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
                                                                  zeros(T, 0, 0), zeros(T, 0, 0))

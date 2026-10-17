@@ -37,20 +37,35 @@ algorithm `norm`, `scal!` and `gerc!` with `update`, and `gemv!('C')` with
 reference loops, with the bits of the reference. With reference inner
 algorithms the bits are those of the reference; the vectorized `nrm2` and
 `gemv!('C')` accumulate in lanes, so their bits differ, and the inner
-algorithms are stated inputs. The default takes the reference `nrm2` and
-`gemv!` and the default `gerc!`, whose bits are those of its reference, so
-that a default call gives the bits of the reference with or without a
-workspace; [`vectorized_geqrf`](@ref)`(T)` is the vectorized composition.
-A blocked form waits for `trmm!`.
+algorithms are stated inputs. [`vectorized_geqrf`](@ref)`(T)` is the
+vectorized composition.
+
+[`Blocked`](@ref)`(nb, update, solve, panel)` factors the columns by blocks
+of `nb`: the panel of a block with the algorithm `panel`, an `Unblocked`
+or the reference; the triangular factor `T` of the block's reflectors,
+the `larft` of LAPACK, by `gemv!('C')` with the panel's `product` and
+`trmv!` with `solve`, with the leading one of each reflector as a
+separate term; and the application of the block to the columns to its
+right, the `larfb` of LAPACK, by `trmm!` with `solve` and `gemm!` with
+`update` on views of `A`, with `T` and the products `W` in the workspace.
+The bits are those of this composition with the stated inner algorithms,
+which differ from the reference by the association of the blocks for
+more than `nb` columns; `nb` at least `n` gives the bits of the panel
+alone, and for `n > m` the columns beyond `m` take the application of the
+last block. Without a workspace the reference runs. The default is a
+`Blocked` of [`DEFAULT_QR_NB`](@ref) columns with the defaults
+of `gemm!` and `trmv!` and the panel of the reference `nrm2` and `gemv!`
+with the default `gerc!`, so that a default call on at most
+`DEFAULT_QR_NB` columns, or on at most that many rows, gives
+the bits of the reference with or without a workspace.
 
 An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
 not have `min(m, n)` elements, and an `ArgumentError` for an unsupported
 element type, for a `tau` of another element type than `A`, for an
-algorithm other than [`Reference`](@ref) or `Unblocked`, for an inner
-algorithm that its kernel does not accept, and for a workspace of fewer
-bytes than the query. `alg` defaults to [`default_algorithm(geqrf!, A,
-tau)`](@ref default_algorithm), the `Unblocked` of the reference `nrm2` and
-`gemv!` and the default `gerc!`.
+algorithm other than [`Reference`](@ref), `Unblocked` or `Blocked`, for an
+inner algorithm that its kernel does not accept, and for a workspace of
+fewer bytes than the query. `alg` defaults to [`default_algorithm(geqrf!,
+A, tau)`](@ref default_algorithm), the `Blocked` above.
 """
 function geqrf!(A::AbstractMatrix, tau::AbstractVector,
                 alg::Algorithm=default_algorithm(geqrf!, A, tau))
@@ -93,6 +108,13 @@ function check_geqrf_algorithm(alg::Unblocked, A::AbstractMatrix)
     check_algorithm(:gerc!, alg.update, A)
     return nothing
 end
+function check_geqrf_algorithm(alg::Blocked, A::AbstractMatrix)
+    alg.panel isa Union{Reference,Unblocked} || throw_algorithm(:geqrf!, alg.panel)
+    check_geqrf_algorithm(alg.panel, A)
+    alg.update isa Tuned || check_gemm_algorithm(alg.update, A, A, A)
+    check_algorithm(:trmm!, alg.solve, A, A)
+    return nothing
+end
 check_geqrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:geqrf!, alg)
 
 """
@@ -102,16 +124,40 @@ The number of bytes of workspace that `geqrf!` with the algorithm `alg` can
 use for an `m × n` matrix of element type `T`: for [`Unblocked`](@ref), the
 products of a reflector with the columns to its right, `max(n - 1, 0)`
 elements of `T` at a 64-byte boundary, `max(n - 1, 0) * sizeof(T) + 63`
-bytes, and 0 for the reference algorithm. The rules of
-[`gemv_workspace_size`](@ref) apply.
+bytes; for [`Blocked`](@ref), the maximum over the blocks of the panel's
+workspace, the triangular factor of the block, the products of the block
+with the columns to its right, each at a 64-byte boundary, and the
+workspace of `gemm!` for the products; and 0 for the reference algorithm.
+The rules of [`gemv_workspace_size`](@ref) apply.
 """
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(m, n)
-    alg isa Unblocked || return 0
-    len = max(Int(n) - 1, 0)
-    len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
-    return len * sizeof(T) + 63
+    if alg isa Unblocked
+        len = max(Int(n) - 1, 0)
+        len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(m, n)
+        return len * sizeof(T) + 63
+    end
+    alg isa Blocked || return 0
+    nb = alg.nb
+    k = min(Int(m), Int(n))
+    bytes = Int128(0)
+    j0 = 1
+    while j0 <= k
+        j1 = min(j0 + nb - 1, k)
+        kb = j1 - j0 + 1
+        rows, right = Int(m) - j0 + 1, Int(n) - j1
+        total = Int128(aligned(geqrf_workspace_size(T, rows, kb, alg.panel))) +
+                aligned(kb * kb * sizeof(T)) + aligned(right * kb * sizeof(T)) + 63
+        if right > 0 && j1 < m
+            total += max(gemm_workspace_size(T, right, kb, Int(m) - j1, alg.update),
+                         gemm_workspace_size(T, Int(m) - j1, right, kb, alg.update))
+        end
+        bytes = max(bytes, total)
+        j0 = j1 + 1
+    end
+    bytes <= typemax(Int) || throw_workspace_dims(m, n)
+    return Int(bytes)
 end
 
 """
@@ -121,3 +167,15 @@ Factor the nonempty `m × n` matrix `A` in place with the reflector scalars
 in `tau`. Methods are defined per algorithm. Returns `nothing`.
 """
 function geqrf_kernel! end
+
+"""
+    DEFAULT_QR_NB
+
+The block width of the default algorithm of `geqrf!`, 16 columns on every
+machine: the triangular factor of a block costs the panel's work again, so
+narrow blocks keep that overhead small while the trailing products run as
+`gemm!`; a sweep of 8, 16, 24, 32 and 64 columns on a Xeon W-2145 put 16
+first at order 256 for Float64 and ComplexF64 (implementation plan,
+section 3.13).
+"""
+const DEFAULT_QR_NB = 16

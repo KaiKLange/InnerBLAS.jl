@@ -6,8 +6,8 @@
 # multiples of 32 from 96 to 1024, then 1536 and 2048, for every element
 # type. Quick runs take the orders 1, 7, 64, 96 and 256. The matrices are
 # contiguous; the InnerBLAS backend passes the workspace of its default
-# algorithm, and for geqrf! the vectorized composition `vectorized_geqrf`
-# with its workspace.
+# algorithm, and for geqrf! the blocks of the default with the vectorized
+# panel, with their workspace.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only a few small and medium sizes run, for smoke runs.

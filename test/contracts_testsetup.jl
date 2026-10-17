@@ -126,7 +126,7 @@ const CONTRACTS = Contract[
     Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
              (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :
                                IB.geqrf!(a.A, a.tau, alg)),
-             :A, a -> IB.default_algorithm(IB.geqrf!, a.A, a.tau), IB.Unblocked,
+             :A, a -> IB.default_algorithm(IB.geqrf!, a.A, a.tau), IB.Blocked,
              (T, a) -> IB.geqrf_workspace_size(T, 4, 4),
              (a, ws) -> first(IB.geqrf!(a.A, a.tau, ws))),
     Contract(:ger!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),

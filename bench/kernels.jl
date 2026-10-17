@@ -367,8 +367,7 @@ function make_operands(c::Case{GeqrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
     tau = zeros(T, min(c.m, c.n))
-    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n,
-                                                             InnerBLAS.vectorized_geqrf(T)))
+    ws = Vector{UInt8}(undef, InnerBLAS.geqrf_workspace_size(T, c.m, c.n, harness_geqrf(T)))
     # The work array of the library's geqrf, 64 elements per column, which
     # covers the blocked form of LAPACK; the Julia wrapper would allocate
     # one on every call.

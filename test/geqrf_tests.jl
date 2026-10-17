@@ -8,7 +8,7 @@
 @testsetup module GeqrfCases
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
-export qr_oracle!, qr_residuals, geqrf_ws
+export qr_oracle!, qr_residuals, geqrf_ws, qr_blocked_oracle!, blocked_algorithms
 
 # The oracle of the stated order, written as LAPACK's geqr2 applies it: the
 # reflector of larfg from the norm of the tail, then larf with the
@@ -88,6 +88,77 @@ function qr_residuals(::Type{R}, A, F, tau) where {R}
     return err, scale
 end
 geqrf_ws(::Type{T}, m, n, alg) where {T} = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
+
+# The composition of the blocked form written with the public kernels on
+# copies, as the docstring states it: the panel with the algorithm `panel`,
+# the triangular factor of the block by gemv!('C') and trmv!, and the
+# application by trmm! and gemm! with the algorithms `solve` and `update`.
+function qr_blocked_oracle!(A::AbstractMatrix{T}, tau, nb, update, solve, panel) where {T}
+    m, n = size(A)
+    k = min(m, n)
+    R = real(T)
+    conjugate = T <: Complex ? 'C' : 'T'
+    product = panel isa IB.Unblocked ? panel.product : IB.Reference()
+    j0 = 1
+    while j0 <= k
+        j1 = min(j0 + nb - 1, k)
+        kb = j1 - j0 + 1
+        P = A[j0:m, j0:j1]
+        ptau = zeros(T, kb)
+        IB.geqrf!(P, ptau, geqrf_ws(T, m - j0 + 1, kb, panel), panel)
+        A[j0:m, j0:j1] = P
+        tau[j0:j1] = ptau
+        if j1 < n
+            V = A[j0:m, j0:j1]
+            Tm = zeros(T, kb, kb)
+            for i in 1:kb
+                t = ptau[i]
+                iszero(t) && continue
+                Tm[i, i] = t
+                for q in 1:(i - 1)
+                    Tm[q, i] = IB.scale(-t, conj(V[i, q]))
+                end
+                i > 1 || continue
+                y = Tm[1:(i - 1), i]
+                if size(V, 1) > i
+                    IB.gemv!('C', -t, V[(i + 1):end, 1:(i - 1)], V[(i + 1):end, i], one(R), y,
+                             product)
+                end
+                IB.trmv!('U', 'N', 'N', Tm[1:(i - 1), 1:(i - 1)], y, solve)
+                Tm[1:(i - 1), i] = y
+            end
+            V1, V2 = V[1:kb, :], V[(kb + 1):end, :]
+            C1, C2 = A[j0:j1, (j1 + 1):n], A[(j1 + 1):m, (j1 + 1):n]
+            W = Matrix{T}(conj.(permutedims(C1)))
+            IB.trmm!('R', 'L', 'N', 'U', one(R), V1, W, solve)
+            if m > j1
+                ws1 = zeros(UInt8, IB.gemm_workspace_size(T, n - j1, kb, m - j1, update))
+                IB.gemm!(conjugate, 'N', one(R), C2, V2, one(R), W, ws1, update)
+                IB.trmm!('R', 'U', 'N', 'N', one(R), Tm, W, solve)
+                ws2 = zeros(UInt8, IB.gemm_workspace_size(T, m - j1, n - j1, kb, update))
+                IB.gemm!('N', conjugate, -one(R), V2, W, one(R), C2, ws2, update)
+                A[(j1 + 1):m, (j1 + 1):n] = C2
+            else
+                IB.trmm!('R', 'U', 'N', 'N', one(R), Tm, W, solve)
+            end
+            IB.trmm!('R', 'L', conjugate, 'U', one(R), V1, W, solve)
+            for j in 1:(n - j1), q in 1:kb
+                C1[q, j] = C1[q, j] - conj(W[j, q])
+            end
+            A[j0:j1, (j1 + 1):n] = C1
+        end
+        j0 = j1 + 1
+    end
+    return nothing
+end
+# The inner algorithms of the blocked form: reference kernels, the default,
+# the unpacked product with the vectorized panel, and the packed product.
+function blocked_algorithms(::Type{T}) where {T}
+    d = IB.default_algorithm(IB.geqrf!, zeros(T, 0, 0), zeros(T, 0))
+    return ((IB.Reference(), IB.Reference(), IB.Reference()), (d.update, d.solve, d.panel),
+            (d.update.unpacked, d.solve, IB.vectorized_geqrf(T)),
+            (d.update.packed, d.solve, d.panel))
+end
 end
 
 @testitem "geqrf!: the stated order and the bits of the composition" setup = [
@@ -114,21 +185,25 @@ end
         @test bits_equal(r, expected) && bits_equal(tau, scalars)
         r, tau = IB.geqrf!(copy(A), zeros(T, k))
         @test bits_equal(r, expected) && bits_equal(tau, scalars)
-        # The default with a workspace gives the bits of the reference, for
-        # every layout of A and tau.
+        # The default with a workspace: the blocks with the reference panel,
+        # the bits of the composition written with the public kernels, for
+        # every layout of A and tau and a workspace at any offset.
         default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
-        @test default isa IB.Unblocked
+        @test default isa IB.Blocked && default.panel isa IB.Unblocked
         ws = geqrf_ws(T, m, n, default)
+        bexp, bscal = copy(A), zeros(T, k)
+        qr_blocked_oracle!(bexp, bscal, default.nb, default.update, default.solve, default.panel)
         r, tau = IB.geqrf!(copy(A), zeros(T, k), ws)
-        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        @test bits_equal(r, bexp) && bits_equal(tau, bscal)
+        # Within one block, the bits of the reference.
+        n <= default.nb && n <= m && @test bits_equal(r, expected) && bits_equal(tau, scalars)
         for (_, tv) in vector_variants(zeros(T, k)), (_, Av) in matrix_variants(A)
             r, tau = IB.geqrf!(Av, tv, ws)
-            @test bits_equal(collect(r), expected) && bits_equal(collect(tau), scalars)
+            @test bits_equal(collect(r), bexp) && bits_equal(collect(tau), bscal)
         end
-        # The workspace with an offset and as a view.
         long = zeros(UInt8, length(ws) + 7)
         r, tau = IB.geqrf!(copy(A), zeros(T, k), view(long, 3:length(long)))
-        @test bits_equal(r, expected) && bits_equal(tau, scalars)
+        @test bits_equal(r, bexp) && bits_equal(tau, bscal)
         # The vectorized composition: its own bits, the same for every
         # layout, and the reference without a workspace.
         fast = IB.vectorized_geqrf(T)
@@ -141,6 +216,22 @@ end
         end
         r, tau = IB.geqrf!(copy(A), zeros(T, k), fast)
         @test bits_equal(r, first(IB.geqrf!(copy(A), zeros(T, k), IB.Reference())))
+        # The blocked form: the bits of the composition written with the
+        # public kernels for every block width and inner algorithm, and
+        # the bits of the panel alone when one block covers the columns.
+        for nb in unique((1, 3, 8, max(k, 1))), (update, solve, panel) in blocked_algorithms(T)
+            alg = IB.Blocked(nb, update, solve, panel)
+            expected, scalars = copy(A), zeros(T, k)
+            qr_blocked_oracle!(expected, scalars, nb, update, solve, panel)
+            r, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
+            @test bits_equal(r, expected) && bits_equal(tau, scalars)
+            # One block over all the columns is the panel alone; with more
+            # columns than rows the columns beyond the rows take the block.
+            if nb >= n && n <= m
+                p, ptau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, panel), panel)
+                @test bits_equal(r, p) && bits_equal(tau, ptau)
+            end
+        end
     end
 end
 
@@ -192,8 +283,11 @@ end
         k = min(m, n)
         R = reference_type(T)
         default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
-        for alg in (IB.Reference(), default, IB.vectorized_geqrf(T),
-                    IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()))
+        d = default
+        for alg in (IB.Reference(), d, IB.vectorized_geqrf(T),
+                    IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()),
+                    IB.Blocked(5, d.update.unpacked, d.solve, IB.vectorized_geqrf(T)),
+                    IB.Blocked(7, d.update.packed, d.solve, d.panel))
             F, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
             err, scale = qr_residuals(R, A, F, tau)
             D = IB.rounding_depth(IB.geqrf!, alg, T, m, n)
@@ -231,34 +325,47 @@ end
         A = test_randn(rng, T, m, n)
         tau = zeros(T, m)
         default = IB.default_algorithm(IB.geqrf!, A, tau)
-        @test default.norm === IB.Reference() && default.product === IB.Reference()
-        @test default.update === IB.default_algorithm(IB.gerc!, tau, tau, A)
+        @test default isa IB.Blocked && default.nb == IB.DEFAULT_QR_NB == 16
+        @test default.update === IB.default_algorithm(IB.gemm!, A, A, A)
+        @test default.solve === IB.default_algorithm(IB.trmv!, A, tau)
+        panel = default.panel
+        @test panel.norm === IB.Reference() && panel.product === IB.Reference()
+        @test panel.update === IB.default_algorithm(IB.gerc!, tau, tau, A)
         fast = IB.vectorized_geqrf(T)
         @test fast.norm === IB.default_algorithm(IB.nrm2, A[:, 1])
         @test fast.product === IB.default_algorithm(IB.gemv!, A, tau, tau)
-        @test fast.update === default.update && IB.vectorized_geqrf(Float16) === IB.Reference()
-        # The workspace: the query, a short one rejected before any write.
+        @test fast.update === panel.update && IB.vectorized_geqrf(Float16) === IB.Reference()
+        # The workspace: the queries, a short one rejected before any write.
+        @test IB.geqrf_workspace_size(T, m, n, fast) == (n - 1) * sizeof(T) + 63
         bytes = IB.geqrf_workspace_size(T, m, n)
-        @test bytes == (n - 1) * sizeof(T) + 63
+        nb = default.nb
+        @test bytes >= IB.geqrf_workspace_size(T, m, nb, panel) + nb * nb * sizeof(T) +
+                       (n - nb) * nb * sizeof(T)
         @test IB.geqrf_workspace_size(T, m, n, IB.Reference()) == 0
-        @test IB.geqrf_workspace_size(T, 0, 0) == 63 && IB.geqrf_workspace_size(T, 3, 1) == 63
+        @test IB.geqrf_workspace_size(T, 0, 0) == 0 && IB.geqrf_workspace_size(T, 3, 1, fast) == 63
+        @test IB.geqrf_workspace_size(T, 0, 0, fast) == 63
         @test_throws ArgumentError IB.geqrf_workspace_size(T, -1, 2)
         B = copy(A)
         @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bytes - 1))
+        @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, 10), fast)
         @test bits_equal(B, A)
         # Errors before any write.
         @test_throws DimensionMismatch IB.geqrf!(B, zeros(T, m - 1))
         @test_throws DimensionMismatch IB.geqrf!(B, zeros(T, n))
         @test_throws ArgumentError IB.geqrf!(B, zeros(Float32 === real(T) ? Float64 : Float32, m))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Vectorized{4,2}())
-        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, default.product, default.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, default.update, default.solve,
+                                                                 IB.Vectorized{4,2}()))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, IB.Vectorized{4,2}(), default.solve))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, default.update,
+                                                                 IB.Packed{8,1,6,1}(8, 8, 8)))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Widened{Float64}(IB.Reference()))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(IB.Packed{8,1,6,1}(8, 8, 8),
-                                                                  default.product, default.update))
-        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(default.norm,
+                                                                  panel.product, panel.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(panel.norm,
                                                                   IB.Widened{Float64}(IB.Reference()),
-                                                                  default.update))
-        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(default.norm, default.product,
+                                                                  panel.update))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(panel.norm, panel.product,
                                                                   IB.Nrm2Sequential{4,2}()))
         @test bits_equal(B, A)
         for E in (Int, Float16, BigFloat)
@@ -283,6 +390,8 @@ end
         @test isempty(allocations(IB.geqrf!, M, V, IB.Reference))
         @test isempty(allocations(IB.geqrf!, M, V, Ws, typeof(default)))
         @test isempty(allocations(IB.geqrf!, M, V, Ws, typeof(IB.vectorized_geqrf(T))))
+        fast = IB.Blocked(default.nb, default.update, default.solve, IB.vectorized_geqrf(T))
+        @test isempty(allocations(IB.geqrf!, M, V, Ws, typeof(fast)))
         @test isempty(allocations(IB.geqrf!, typeof(view(zeros(T, 4, 4), 1:2:3, :)), V, Ws))
         m, n = 100, 80
         A = test_randn(rng, T, m, n)

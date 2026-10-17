@@ -42,7 +42,7 @@
              "IB.getrf!(copy(S), ipiv, IB.Reference())",
              "IB.geqrf!(copy(S), tauv)", "IB.geqrf!(copy(S), tauv, wsq)",
              "IB.geqrf!(copy(S), tauv, IB.Reference())",
-             "IB.geqrf!(copy(S), tauv, wsq, fastq)"]
+             "IB.geqrf!(copy(S), tauv, wsq, fastq)", "IB.geqrf!(copy(S), tauv, wsb, fastb)"]
     append!(calls, ["IB.scal!(z, x)", "IB.axpby!(a, x, z, y)",
                     "IB.axpby!(z, x, b, y)", "IB.gemv!('N', z, A, x, b, y)",
                     "IB.gemm!('N', 'N', z, A, A, b, C)",
@@ -82,6 +82,8 @@
               "ipiv = zeros(Int, 96); wsg = zeros(UInt8, IB.getrf_workspace_size($T, 96, 96))",
               "tauv = zeros($T, 96); wsq = zeros(UInt8, IB.geqrf_workspace_size($T, 96, 96))",
               "fastq = IB.vectorized_geqrf($T)",
+              "fastb = IB.Blocked(IB.DEFAULT_QR_NB, IB.default_algorithm(IB.gemm!, P, P, P), IB.default_algorithm(IB.trmv!, P, x), fastq)",
+              "wsb = zeros(UInt8, IB.geqrf_workspace_size($T, 96, 96, fastb))",
               "ws = zeros(UInt8, IB.gemm_workspace_size($T, 64, 64, 64))",
               "d = IB.default_algorithm(IB.trsm!, P, Q)",
               "pk = IB.Sided(d.left.packed, d.right.packed)",

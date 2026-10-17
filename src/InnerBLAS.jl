@@ -45,7 +45,7 @@ public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public syrk!, herk!, syrk_workspace_size
 public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
-public geqrf!, geqrf_workspace_size, vectorized_geqrf
+public geqrf!, geqrf_workspace_size, vectorized_geqrf, DEFAULT_QR_NB
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
        PROFILE_KC, gemm_profile, measure_gemm_profile, Tuned, tuned_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
@@ -137,6 +137,7 @@ include("tuned.jl")
 include("level3/potrf_blocked.jl")
 include("level3/getrf_blocked.jl")
 include("level3/geqrf_unblocked.jl")
+include("level3/geqrf_blocked.jl")
 include("level3/symm.jl")
 
 include("defaults.jl")

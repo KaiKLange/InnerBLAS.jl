@@ -55,7 +55,7 @@ end
 resolve_tuned(alg::Algorithm, ::Type{T}) where {T} = alg
 resolve_tuned(alg::Blocked, ::Type{T}) where {T} =
     Blocked(alg.nb, alg.update isa Tuned ? tuned_algorithm(T) : alg.update,
-            alg.solve isa Tuned ? tuned_trsm(T) : alg.solve)
+            alg.solve isa Tuned ? tuned_trsm(T) : alg.solve, alg.panel)
 check_solve_algorithm(::Tuned, A::AbstractMatrix) = nothing
 
 # The default algorithm: the blocks of DEFAULT_FACTORIZATION_NB columns with the

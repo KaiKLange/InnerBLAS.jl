@@ -1000,7 +1000,14 @@ is the bits of `ger!` on the triangle, and they need no load masks.
   inputs, and the default takes the reference ones with the default
   `gerc!`, so that the workspace changes no bits (the cross-cutting rule
   of the contract tests); `vectorized_geqrf(T)` is the vectorized
-  composition, which the harness backend passes and records. `test/geqrf_tests.jl` checks the stated order against an
+  composition, which the harness backend passes and records. The blocked
+  form (`src/level3/geqrf_blocked.jl`, `Blocked(nb, update, solve,
+  panel)`) composes the panel, `gemv!` and `trmv!` for the triangular
+  factor of a block and `trmm!` and `gemm!` for its application, the
+  `larft` and `larfb` of LAPACK, on views and the workspace; it is the
+  default with the reference panel and `DEFAULT_QR_NB = 16` columns, from
+  a sweep recorded in the implementation plan, and the harness passes
+  the blocks with the vectorized panel. `test/geqrf_tests.jl` checks the stated order against an
   elementwise oracle, the bits of the composition with reference inner
   kernels, the columnwise residual bound with the exact product of the
   computed reflectors, LAPACK and `qr`, the zero tails, layouts, errors,

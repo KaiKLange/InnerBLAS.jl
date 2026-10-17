@@ -84,14 +84,14 @@ end
 
 default_algorithm(::typeof(geqrf!), ::AbstractMatrix, ::AbstractVector) = Reference()
 
-function rounding_depth(::typeof(geqrf!), ::Union{Reference,Unblocked}, ::Type{T}, m::Integer,
-                        n::Integer) where {T<:Number}
+function rounding_depth(::typeof(geqrf!), ::Union{Reference,Unblocked,Blocked}, ::Type{T},
+                        m::Integer, n::Integer) where {T<:Number}
     check_dims(m, n)
     k = min(Int(m), Int(n))
     k == 0 && return 0
     return (T <: Complex ? 8 : 4) * k * (Int(m) + 4)
 end
-function underflow_weight(f::typeof(geqrf!), alg::Union{Reference,Unblocked}, ::Type{T},
-                          m::Integer, n::Integer) where {T<:Number}
+function underflow_weight(f::typeof(geqrf!), alg::Union{Reference,Unblocked,Blocked},
+                          ::Type{T}, m::Integer, n::Integer) where {T<:Number}
     return rounding_depth(f, alg, T, m, n)
 end

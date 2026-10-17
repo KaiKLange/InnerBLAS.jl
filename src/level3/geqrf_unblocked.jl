@@ -45,16 +45,19 @@ end
     return view(reinterpret(T, bytes), 1:len)
 end
 
-# The default algorithm: the reference nrm2 and gemv!, whose vectorized
-# forms accumulate in lanes and would give a call with a workspace other
-# bits than one without, and the default gerc!, whose bits are those of
-# its reference; the reference for other element types. The vectorized
-# composition `vectorized_geqrf(T)` is an explicit choice.
+# The default algorithm: the blocks of DEFAULT_QR_NB columns with
+# the defaults of gemm! and trmv! and the panel of the reference nrm2 and
+# gemv!, whose vectorized forms accumulate in lanes and would give a call
+# with a workspace other bits than one without within one block, and the
+# default gerc!, whose bits are those of its reference; the reference for
+# other element types. The vectorized composition `vectorized_geqrf(T)` is
+# an explicit choice of panel.
 default_algorithm(::typeof(geqrf!), A::AbstractMatrix{T},
                   ::AbstractVector{T}) where {T<:BlasFloat} = default_geqrf(T)
 function default_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
-    return Unblocked(Reference(), Reference(), default_ger(T))
+    return Blocked(DEFAULT_QR_NB, default_gemm(T), default_triangular(T),
+                   Unblocked(Reference(), Reference(), default_ger(T)))
 end
 
 """

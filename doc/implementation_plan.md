@@ -1693,8 +1693,25 @@ which the reference runs. The reflector scalars are an
 output vector of the element type. The depth is a stated bound of the
 residual of the computed factors, `4 k (m + 4)` roundings for a real type
 and twice that for a complex one, which the tests check columnwise with
-the exact product of the computed reflectors. The blocked form waits for
-`trmm!` (refactoring plan, I4).
+the exact product of the computed reflectors. The blocked form,
+`Blocked(nb, update, solve, panel)`, factors the panel of each block with
+the algorithm `panel`, forms the triangular factor of the block's
+reflectors by `gemv!('C')` and `trmv!` with the leading one of each
+reflector as a separate term, the `larft` of LAPACK, and applies the
+block to the columns to its right by `trmm!` with `solve` and `gemm!` with
+`update` on views, the `larfb` of LAPACK, with the factor and the
+products in the workspace; its bits are those of the composition with
+the stated inner algorithms, and the default, with the reference panel,
+gives the bits of the reference within one block. The default block
+width is `DEFAULT_QR_NB = 16`: a quick run of the factorization suite on
+a Xeon W-2145 with the vectorized panel gave, for Float64 at order 256,
+935 µs with 8 columns, 812 with 16, 874 with 24, 980 with 32 and 1312
+with 64, against 956 µs for OpenBLAS and 1582 µs for the unblocked form,
+and the same order for ComplexF64, 3.5 ms with 16 columns against 3.0 ms
+for OpenBLAS; at order 96 the unblocked form, 97 µs, stays ahead of every
+block width, 102 µs with 8 and 110 with 16, and at order 64 it is faster
+by half. A crossover to the panel alone for small orders is the open
+item.
 
 ## 4. Proposed extensions and priorities
 
