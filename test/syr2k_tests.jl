@@ -180,8 +180,11 @@ end
     @test_throws ArgumentError IB.syr2k!('U', 'X', 1.0, A, B, 0.0, C)
     Ac = test_randn(rng, ComplexF64, 3, 4)
     Cc = zeros(ComplexF64, 3, 3)
-    @test_throws ArgumentError IB.syr2k!('U', 'C', 1.0, Ac, Ac, 0.0, Cc)
-    @test_throws ArgumentError IB.her2k!('U', 'T', 1.0, Ac, Ac, 0.0, Cc)
+    # The message names the flag that the kernel accepts.
+    @test_throws ArgumentError("syr2k!: the transpose flag 'C' is not defined for a complex " *
+                               "type; use 'N' or 'T'") IB.syr2k!('U', 'C', 1.0, Ac, Ac, 0.0, Cc)
+    @test_throws ArgumentError("her2k!: the transpose flag 'T' is not defined for a complex " *
+                               "type; use 'N' or 'C'") IB.her2k!('U', 'T', 1.0, Ac, Ac, 0.0, Cc)
     @test_throws ArgumentError IB.her2k!('U', 'N', 1.0, Ac, Ac, 1.0im, Cc)
     @test_throws ArgumentError IB.syr2k!('U', 'N', 1.0im, A, B, 0.0, C)
     @test_throws ArgumentError IB.syr2k!('U', 'N', 1.0, A, B, 0.0, C, IB.Vectorized{8,2}())

@@ -97,18 +97,19 @@ function syrk_workspace_size(::Type{T}, n::Integer, k::Integer,
     return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes
 end
 
-# The transpose flag of a rank-k update: for a complex type `syrk!` takes
-# 'N' and 'T', `herk!` 'N' and 'C'; for a real type both take all three.
+# The transpose flag of a rank-k or rank-2k update: for a complex type the
+# symmetric kernels take 'N' and 'T', the Hermitian ones 'N' and 'C'; for a
+# real type all take all three.
 function rank_k_flag(kernel::Symbol, ::Val{herm}, c::AbstractChar,
                      ::Type{T}) where {herm,T}
     f = op_flag(c, T)
-    T <: Complex && f isa (herm ? Trans : ConjTrans) && throw_rank_k_flag(kernel, c)
+    T <: Complex && f isa (herm ? Trans : ConjTrans) && throw_rank_k_flag(kernel, c, herm)
     return f
 end
 
-@noinline throw_rank_k_flag(kernel::Symbol, c::AbstractChar) =
+@noinline throw_rank_k_flag(kernel::Symbol, c::AbstractChar, herm::Bool) =
     throw(ArgumentError("$kernel: the transpose flag $(repr(c)) is not defined for a " *
-                        "complex type; use 'N' or $(kernel === :syrk! ? "'T'" : "'C'")"))
+                        "complex type; use 'N' or $(herm ? "'C'" : "'T'")"))
 
 # The flag of the second factor, op(A)ᵀ or op(A)ᴴ, as an operand B = A of
 # gemm!: transposed for op(A) = A, and as stored otherwise; conjugated with

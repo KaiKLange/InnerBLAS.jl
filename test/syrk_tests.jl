@@ -182,10 +182,12 @@ end
     @test_throws DimensionMismatch IB.syrk!('U', 'T', 1.0, A, 0.0, C)
     @test_throws ArgumentError IB.syrk!('X', 'N', 1.0, A, 0.0, C)
     @test_throws ArgumentError IB.syrk!('U', 'X', 1.0, A, 0.0, C)
-    @test_throws ArgumentError IB.syrk!('U', 'C', 1.0, test_randn(rng, ComplexF64, 3, 4), 0.0,
-                                        zeros(ComplexF64, 3, 3))
-    @test_throws ArgumentError IB.herk!('U', 'T', 1.0, test_randn(rng, ComplexF64, 3, 4), 0.0,
-                                        zeros(ComplexF64, 3, 3))
+    # The message names the flag that the kernel accepts.
+    Ac, Cc = test_randn(rng, ComplexF64, 3, 4), zeros(ComplexF64, 3, 3)
+    @test_throws ArgumentError("syrk!: the transpose flag 'C' is not defined for a complex " *
+                               "type; use 'N' or 'T'") IB.syrk!('U', 'C', 1.0, Ac, 0.0, Cc)
+    @test_throws ArgumentError("herk!: the transpose flag 'T' is not defined for a complex " *
+                               "type; use 'N' or 'C'") IB.herk!('U', 'T', 1.0, Ac, 0.0, Cc)
     @test_throws ArgumentError IB.herk!('U', 'N', 1.0im, test_randn(rng, ComplexF64, 3, 4), 0.0,
                                         zeros(ComplexF64, 3, 3))
     @test_throws ArgumentError IB.herk!('U', 'N', 1.0, test_randn(rng, ComplexF64, 3, 4), 1.0im,
