@@ -359,7 +359,8 @@ end
         # Sizes beyond the range of Int raise the error of the query; the
         # products of the blocked query do not wrap to a small size.
         R = IB.Reference()
-        for (m, n, nb) in ((2^31, 2^31, 2^31), (1, 2^61, 1), (2^40, 2^40, typemax(Int)))
+        for (m, n, nb) in ((2^31, 2^31, 2^31), (1, 2^61, 1), (2^40, 2^40, typemax(Int)),
+                           (2^62, 2^62, 2^62))
             err = try
                 IB.geqrf_workspace_size(T, m, n, IB.Blocked(nb, R, R))
             catch e

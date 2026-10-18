@@ -149,11 +149,12 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
         j1 = j0 - 1 + min(nb, k - j0 + 1)
         kb = j1 - j0 + 1
         rows, right = Int(m) - j0 + 1, Int(n) - j1
-        # The sizes are counted in Int128, so that a product beyond the range
+        # The sizes are counted in Int128, and each term is checked against
+        # typemax(Int) before it is added, so that a product beyond the range
         # of Int raises the error of the query instead of wrapping.
-        total = aligned128(Int128(geqrf_workspace_size(T, rows, kb, alg.panel))) +
-                aligned128(Int128(kb) * kb * sizeof(T)) +
-                aligned128(Int128(right) * kb * sizeof(T)) + 63
+        total = geqrf_buffer_bytes(Int128(geqrf_workspace_size(T, rows, kb, alg.panel)), 1, m, n) +
+                geqrf_buffer_bytes(Int128(kb) * kb, sizeof(T), m, n) +
+                geqrf_buffer_bytes(Int128(right) * kb, sizeof(T), m, n) + 63
         if right > 0 && j1 < m
             total += max(gemm_workspace_size(T, right, kb, Int(m) - j1, alg.update),
                          gemm_workspace_size(T, Int(m) - j1, right, kb, alg.update))
@@ -165,7 +166,14 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     return Int(bytes)
 end
 
-aligned128(bytes::Int128) = bytes + (64 - bytes % 64) % 64
+# The bytes of `count` elements of `size` bytes rounded up to a multiple of
+# 64, as Int128, for a count of at most 2^126; bytes beyond typemax(Int) - 63
+# raise the error of the query.
+function geqrf_buffer_bytes(count::Int128, size::Int, m::Integer, n::Integer)
+    count <= (typemax(Int) - 63) ÷ size || throw_workspace_dims(:geqrf_workspace_size, m, n)
+    bytes = count * size
+    return bytes + (64 - bytes % 64) % 64
+end
 
 """
     geqrf_kernel!(alg, A, tau, m, n, ws)
