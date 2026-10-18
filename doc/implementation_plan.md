@@ -1308,7 +1308,9 @@ run-time CPU detector. `default_algorithm(kernel, T...)` gives the default
 from element types alone, by the kernel's method on empty arrays of those
 element types. Row blocks come from `GEMM_ROW_BLOCK_BYTES`, packing
 thresholds from `GEMM_THRESHOLDS`, and triangular choices from
-`TRSM_LEFT_TILES` and `TRSM_THRESHOLDS`.
+`TRSM_LEFT_TILES` and `TRSM_THRESHOLDS`; `gemm_tiles`, `trsm_left_tile`,
+`gemm_row_block_bytes`, `gemm_thresholds` and `trsm_thresholds` return the
+entries of these tables for one element type and register file.
 
 `measure_gemm_profile(T; register_files, rounds)` times candidate tiles on packed
 panels, selects the fastest per multiply-add, then times distinct row-block
@@ -1821,7 +1823,6 @@ with the harness before and after the change.
   `gemm!`, and BFloat16 storage.
 - Workspaces: dimension-independent bounds of the workspace queries for
   callers that size one workspace per task.
-- Accessors for the tables.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 

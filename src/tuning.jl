@@ -390,6 +390,47 @@ end
     throw(ArgumentError("unknown register file :$register_file; known: " *
                         join((":$k" for k in keys(GEMM_TILES)), ", ")))
 
+"""
+    gemm_tiles(T, register_file) -> Tuple
+    trsm_left_tile(T, register_file) -> Tuple
+    gemm_row_block_bytes(T, register_file) -> Int
+    gemm_thresholds(T, register_file) -> NamedTuple
+    trsm_thresholds(T, register_file) -> NamedTuple
+
+The entries of the tables for the element type `T`, one of the four BLAS
+types, and the register file `register_file`, a key of
+[`GEMM_TILES`](@ref): the candidate tiles `(bytes, R, NR, KU)` of
+`GEMM_TILES`, best first, for the real or complex types; the tile of the left
+side of `trsm!` of [`TRSM_LEFT_TILES`](@ref); the bytes of
+[`GEMM_ROW_BLOCK_BYTES`](@ref); the thresholds `(a_columns, a_rows, both,
+rank_k, rank_k_transposed)` of [`GEMM_THRESHOLDS`](@ref); and the thresholds
+`(left, right)` of [`TRSM_THRESHOLDS`](@ref), each a pair of
+[`TrsmThreshold`](@ref)s for `op(A) = A` and transposed. The last three also
+take `:default`, the entries of the default algorithms. Another register
+file or element type raises an `ArgumentError`.
+"""
+gemm_tiles(::Type{T}, register_file::Symbol) where {T} =
+    complex_entry(gemm_tiles(register_file), blas_type(T))
+trsm_left_tile(::Type{T}, register_file::Symbol) where {T} =
+    complex_entry(table_entry(TRSM_LEFT_TILES, register_file), blas_type(T))
+gemm_row_block_bytes(::Type{T}, register_file::Symbol) where {T} =
+    type_entry(table_entry(GEMM_ROW_BLOCK_BYTES, register_file), blas_type(T))
+gemm_thresholds(::Type{T}, register_file::Symbol) where {T} =
+    type_entry(table_entry(GEMM_THRESHOLDS, register_file), blas_type(T))
+trsm_thresholds(::Type{T}, register_file::Symbol) where {T} =
+    type_entry(table_entry(TRSM_THRESHOLDS, register_file), blas_type(T))
+
+complex_entry(entry::NamedTuple, ::Type{T}) where {T} = T <: Complex ? entry.complex : entry.real
+function table_entry(table::NamedTuple, register_file::Symbol)
+    register_file in keys(table) || throw_register_file(register_file)
+    return table[register_file]
+end
+function blas_type(::Type{T}) where {T}
+    is_blas_type(T) || throw(ArgumentError("the tables hold entries for Float32, Float64, " *
+                                           "ComplexF32 and ComplexF64, got $T"))
+    return T
+end
+
 # `Unpacked` and `Packed` with the tile `(bytes, R, NR, KU)` for type T, and
 # blocks of `row_bytes` of each row of `A` (`GEMM_ROW_BLOCK_BYTES`), whole
 # vectors without it, with equivalent scalar-fallback settings canonicalized.

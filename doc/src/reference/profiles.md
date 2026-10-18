@@ -13,6 +13,7 @@ measure_gemm_profile
 Tuned
 tuned_profile
 PROFILE_KC
+gemm_tiles
 GEMM_TILES
 GEMM_ROW_BLOCK_BYTES
 GEMM_THRESHOLDS

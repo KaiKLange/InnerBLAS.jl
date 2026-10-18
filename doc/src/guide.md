@@ -385,6 +385,10 @@ nothing # hide
 ```
 
 The register-file names select tables; no kernel detects the machine.
+`gemm_profile(T, :default)` is the profile of the default algorithms. The
+entries of the tables for one element type are `gemm_tiles(T, file)`,
+`trsm_left_tile(T, file)`, `gemm_row_block_bytes(T, file)`,
+`gemm_thresholds(T, file)` and `trsm_thresholds(T, file)`.
 `measure_gemm_profile(T)` times the candidate tiles on the running machine
 and returns a profile and the timings. `tuned_profile(T)` measures once per
 process and element type and caches the result, and `Tuned()` uses that

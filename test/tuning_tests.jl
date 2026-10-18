@@ -251,3 +251,25 @@ end
         @test bits_equal(IB.trsm!(side, uplo, flag, 'N', 0.75, A, copy(B0), p.trsm), expected)
     end
 end
+
+@testitem "the accessors of the tables" begin
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), file in keys(IB.GEMM_TILES)
+        part = T <: Complex ? :complex : :real
+        name = Symbol(T)
+        @test IB.gemm_tiles(T, file) === getfield(IB.GEMM_TILES[file], part)
+        @test IB.trsm_left_tile(T, file) === getfield(IB.TRSM_LEFT_TILES[file], part)
+        for f in (:default, file)
+            @test IB.gemm_row_block_bytes(T, f) === getfield(IB.GEMM_ROW_BLOCK_BYTES[f], name)
+            @test IB.gemm_thresholds(T, f) === getfield(IB.GEMM_THRESHOLDS[f], name)
+            @test IB.trsm_thresholds(T, f) === getfield(IB.TRSM_THRESHOLDS[f], name)
+        end
+    end
+    d = IB.default_algorithm(IB.gemm!, Float64)
+    th = IB.gemm_thresholds(Float64, :default)
+    @test (d.a_columns, d.a_rows, d.both) === (th.a_columns, th.a_rows, th.both)
+    @test_throws ArgumentError IB.gemm_tiles(Float64, :default)
+    @test_throws ArgumentError IB.gemm_thresholds(Float64, :sse)
+    @test_throws ArgumentError IB.gemm_thresholds(Float16, :default)
+    @test_throws ArgumentError IB.trsm_left_tile(BigFloat, :avx2)
+end

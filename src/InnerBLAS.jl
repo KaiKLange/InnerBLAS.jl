@@ -48,6 +48,7 @@ public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTO
 public trtri!, trtri_workspace_size, potri!, potri_workspace_size
 public potrs!, potrs_workspace_size, getrs!, getrs_workspace_size
 public geqrf!, geqrf_workspace_size, vectorized_geqrf, blocked_geqrf, DEFAULT_QR_NB
+public gemm_tiles, trsm_left_tile, gemm_row_block_bytes, gemm_thresholds, trsm_thresholds
 public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT_TILES, TRSM_THRESHOLDS,
        PROFILE_KC, gemm_profile, measure_gemm_profile, Tuned, tuned_profile
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
