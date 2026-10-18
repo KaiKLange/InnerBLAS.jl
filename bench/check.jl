@@ -697,6 +697,75 @@ function check_results(b::Backend, c::Case{PotriKernel,T}, ops, results::Abstrac
                   counts(c).terms, length(results))
 end
 
+# The residual of a solve with two triangular factors on the checked lines,
+# `rhs - M1 M2 Z` for each result, with `Z = z(X)` of the result `X`, and the
+# bound of the theory for the depth D = a + b of the two solves of depth
+# D / 2 each, in which the result of the first solve is bounded by
+# `(1 + K γ(b)) / (1 - K γ(b)) |M2| |Z|` from the residual of the second.
+# `M1(i, q)`, `M2(q, p)` and `rhs(i, j)` give the elements in the reference
+# type.
+function solve_residual(b::Backend, op::Symbol, ::Type{T}, M1, M2, rhs, z, results, c::Case,
+                        λ::Real) where {T}
+    R = reference_type(T)
+    n, m = c.m, c.n
+    D, μ, justified = depth_weight(b, op, T, one(real(T)), n)
+    K = complex_factor(T, 1, 0)
+    hu = (D ÷ 2) * (real(R)(eps(real(T))) / 2)
+    γb = hu / (1 - hu)
+    factor = 2 + 2 * K * γb / (1 - K * γb)
+    bound, pbound = bounds(T, D, K, μ, λ)
+    worst = worst_prob = 0.0
+    rows = check_lines(n)
+    for X in results, j in check_lines(m)
+        Z = z(X)
+        v = [sum(M2(q, p) * R(Z[p, j]) for p in 1:n; init=zero(R)) for q in 1:n]
+        w = [sum(abs(M2(q, p)) * abs(R(Z[p, j])) for p in 1:n; init=zero(real(R)))
+             for q in 1:n]
+        for i in rows
+            s = rhs(i, j) - sum(M1(i, q) * v[q] for q in 1:n; init=zero(R))
+            S = abs(rhs(i, j)) + factor * sum(abs(M1(i, q)) * w[q] for q in 1:n;
+                                              init=zero(real(R)))
+            worst = max_ratio(worst, ratio(abs(s), bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(abs(s), pbound(S)))
+        end
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
+function check_results(b::Backend, c::Case{PotrsKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.B)
+    R = reference_type(T)
+    upper = c.kernel.uplo == 'U'
+    F(i, j) = (upper ? i <= j : i >= j) ? R(ops.A[i, j]) : zero(R)
+    M1(i, q) = upper ? conj(F(q, i)) : F(i, q)
+    M2(q, p) = upper ? F(q, p) : conj(F(p, q))
+    return solve_residual(b, :potrs!, T, M1, M2, (i, j) -> R(ops.B0[i, j]), identity, results,
+                          c, λ)
+end
+
+# The residual with the factors of P M = L U: `P B - L U X` for 'N', and
+# `B - op(U) op(L) (P X)` for 'T' and 'C'.
+function check_results(b::Backend, c::Case{GetrsKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.B)
+    R = reference_type(T)
+    n = c.m
+    perm = collect(1:n)
+    for j in 1:n
+        perm[j], perm[ops.ipiv[j]] = perm[ops.ipiv[j]], perm[j]
+    end
+    L(i, j) = i == j ? one(R) : i > j ? R(ops.A[i, j]) : zero(R)
+    U(i, j) = i <= j ? R(ops.A[i, j]) : zero(R)
+    t = c.kernel.trans
+    op(f, i, j) = t == 'T' || T <: Real ? f(j, i) : conj(f(j, i))
+    t == 'N' && return solve_residual(b, :getrs!, T, L, U, (i, j) -> R(ops.B0[perm[i], j]),
+                                      identity, results, c, λ)
+    return solve_residual(b, :getrs!, T, (i, q) -> op(U, i, q), (q, p) -> op(L, q, p),
+                          (i, j) -> R(ops.B0[i, j]), X -> X[perm, :], results, c, λ)
+end
+
 # The residual of the LU factors against the permuted input on the checked
 # lines: `P A - L U`, with the rows of `P A` read through the interchanges
 # of the pivot vector, and the bound of the depth on the products and the

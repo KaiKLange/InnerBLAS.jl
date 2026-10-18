@@ -4,7 +4,7 @@
 CurrentModule = InnerBLAS
 ```
 
-The Cholesky, LU and QR factorizations and the inverses in the layout of LAPACK, their workspace queries and their blocked algorithms.
+The Cholesky, LU and QR factorizations and the inverses and solves in the layout of LAPACK, their workspace queries and their blocked algorithms.
 
 ```@docs
 potrf!
@@ -21,4 +21,8 @@ trtri!
 trtri_workspace_size
 potri!
 potri_workspace_size
+potrs!
+potrs_workspace_size
+getrs!
+getrs_workspace_size
 ```

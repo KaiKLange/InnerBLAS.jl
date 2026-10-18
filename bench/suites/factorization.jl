@@ -4,8 +4,10 @@
 # factorization getrf! and the Householder QR factorization geqrf! on
 # normal matrices, the triangular inverse trtri! of both triangles with a
 # diagonal that is stored, on triangles with off-diagonal elements of order
-# 1/n, and the inverse potri! from both Cholesky factors of the positive
-# definite matrices above, of every order from 1 to 64 and
+# 1/n, the inverse potri! from both Cholesky factors of the positive
+# definite matrices above, and the solves potrs! with both factors and
+# getrs! with every flag, for one right-hand side and as many as the order,
+# of every order from 1 to 64 and
 # multiples of 32 from 96 to 1024, then 1536 and 2048, for every element
 # type. Quick runs take the orders 1, 7, 64, 96 and 256. The matrices are
 # contiguous; the InnerBLAS backend passes the workspace of its default
@@ -27,6 +29,14 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         for uplo in ('U', 'L')
             push!(list, Case(TrtriKernel(uplo, 'N'), T, n, n))
             push!(list, Case(PotriKernel(uplo), T, n, n))
+        end
+        for nrhs in unique((1, n))
+            for uplo in ('L', 'U')
+                push!(list, Case(PotrsKernel(uplo), T, n, nrhs))
+            end
+            for trans in (T <: Complex ? ('N', 'T', 'C') : ('N', 'T'))
+                push!(list, Case(GetrsKernel(trans), T, n, nrhs))
+            end
         end
     end
     return list

@@ -135,6 +135,17 @@ const CONTRACTS = Contract[
              (a, alg) -> first(alg === nothing ? IB.potri!('U', a.A) : IB.potri!('U', a.A, alg)),
              :A, a -> IB.default_algorithm(IB.potri!, a.A), IB.Blocked,
              (T, a) -> IB.potri_workspace_size(T, 4), (a, ws) -> first(IB.potri!('U', a.A, ws))),
+    # The solves with the small triangle as a factor.
+    Contract(:potrs!, T -> (A=upper4(T), B=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.potrs!('U', a.A, a.B) : IB.potrs!('U', a.A, a.B, alg),
+             :B, a -> IB.default_algorithm(IB.potrs!, a.A, a.B), IB.Sided,
+             (T, a) -> IB.potrs_workspace_size(T, 4, 4), (a, ws) -> IB.potrs!('U', a.A, a.B, ws)),
+    Contract(:getrs!, T -> (A=upper4(T), ipiv=[2, 2, 4, 4], B=mat4(T)),
+             (a, alg) -> alg === nothing ? IB.getrs!('N', a.A, a.ipiv, a.B) :
+                         IB.getrs!('N', a.A, a.ipiv, a.B, alg),
+             :B, a -> IB.default_algorithm(IB.getrs!, a.A, a.ipiv, a.B), IB.Sided,
+             (T, a) -> IB.getrs_workspace_size(T, 4, 4),
+             (a, ws) -> IB.getrs!('N', a.A, a.ipiv, a.B, ws)),
     # The reflector scalars are an output vector of the element type.
     Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
              (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :

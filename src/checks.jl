@@ -208,7 +208,8 @@ rotg_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
     factorization_supported(T) -> Bool
 
 The support of the factorizations `potrf!`, `getrf!` and `geqrf!` and of
-the inverses `trtri!` and `potri!` by the compute type `T`: the four BLAS types. Float16 and dual numbers need contracts
+the inverses `trtri!` and `potri!` and the solves `potrs!` and `getrs!` by
+the compute type `T`: the four BLAS types. Float16 and dual numbers need contracts
 of their own first, with each intermediate store of a panel rounding to the
 storage type and a dual branching on its value part (implementation plan,
 section 4); integer and rational types are rejected, since a factorization

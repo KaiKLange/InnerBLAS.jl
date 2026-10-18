@@ -133,6 +133,13 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     # listed under trtri! and the composed kernels under their names.
     kernel == "potri!" &&
         return (IB.lauum_kernel!, (IB.Reference, Bool, Matrix{T}, Int, Nothing))
+    # potrs! and getrs!: the entries that compose the solves, listed under
+    # trsm!, and for getrs! the interchanges of the rows of B.
+    kernel == "potrs!" &&
+        return (IB.potrs_checked!, (IB.Upper, Matrix{T}, Matrix{T}, Nothing,
+                                    typeof(IB.default_algorithm(IB.trsm!, zeros(T, 1, 1),
+                                                                zeros(T, 1, 1)))))
+    kernel == "getrs!" && return (IB.swap_pivot_rows!, (Matrix{T}, Vector{Int}, UnitRange{Int}))
     # geqrf!: the scalar reference, which the composed kernel reproduces;
     # the composed kernels are listed under their names.
     kernel == "geqrf!" && return (IB.geqrf_reference!, (Matrix{T}, Vector{T}, Int, Int))
@@ -226,7 +233,7 @@ end
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
                  "her2!", "her2k!", "herk!", "symm!", "syr2k!", "trmm!",
-                 "iamax", "nrm2", "potrf!", "potri!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
+                 "iamax", "nrm2", "potrf!", "potri!", "potrs!", "getrs!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!", "trtri!")
 
 """

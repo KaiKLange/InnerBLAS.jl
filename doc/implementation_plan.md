@@ -1689,6 +1689,19 @@ GEMM over the columns beyond it. On a Xeon W-2145 the default takes up to
 1.5 times as long as OpenBLAS up to order 256 and up to 4.5 times as long
 at order 1024, for the reason of TRTRI.
 
+POTRS and GETRS solve with the factors of POTRF and GETRF for a matrix of
+right-hand sides, as LAPACK does: POTRS by two TRSM calls with the factor
+and its adjoint, GETRS by the interchanges of the rows of `B` in the order
+of `ipiv`, TRSM with the unit lower and the upper triangle, and for the
+transposed flags the transposed solves in the other order followed by the
+interchanges in reverse. Their algorithm is that of TRSM, so the bits do
+not depend on it. Pivots that are not row indices raise an error before
+any write; a zero diagonal element of a factor gives infinite or NaN
+elements, as in TRSM. The bound is the residual of the theory against the
+factors at the sum of the depths of the two solves, with the result of the
+first solve, which a test computes by that solve alone; with the residual
+of the factorization it bounds the residual against the matrix.
+
 ## 4. Open work
 
 Each item keeps the bits of the existing algorithms unless it says otherwise;
@@ -1769,15 +1782,6 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Solve drivers that compose the factorizations with `trsm!`, with
-  `trtri!` and `potri!` (section 3.13). The theory (chapter "Factorizations, inverses and solves") fixes
-  their orders, those of LAPACK's `trti2`, `trtri`, `lauum`, `potrs` and
-  `getrs`, and derives their bounds: the left residual `X U - I` of the
-  inverse at the depth `max(Dy, 2)` (real) or `Dy + 6` (complex), with `Dy`
-  that of its triangular product, the sum
-  of the product and solve depths for the blocked inverse, a forward bound of
-  `potri` from that residual and the product's, and residuals of the solves
-  at the sum of the two solve depths.
 - Factorizations of Float16 and dual numbers, each with a stated contract:
   every intermediate store of a panel rounds to the storage type, and a dual
   branches on its value part.

@@ -176,6 +176,19 @@
                 potri!(uplo, copy(S), wso)
                 potri!(uplo, copy(S), Reference())
             end
+            # The solves with these factors, for a matrix of right-hand
+            # sides, with every flag of getrs!.
+            Y = ones(T, 96, 64)
+            wss = zeros(UInt8, potrs_workspace_size(T, 96, 64))
+            for uplo in ('U', 'L')
+                potrs!(uplo, S, copy(Y))
+                potrs!(uplo, S, copy(Y), wss)
+            end
+            for trans in ('N', 'T', 'C')
+                getrs!(trans, S, ipiv, copy(Y))
+                getrs!(trans, S, ipiv, copy(Y), wss)
+            end
+            getrs_workspace_size(T, 96, 64)
             # The symmetric and Hermitian products: the drivers of gemm! on
             # the symmetric view, packed and unpacked, for both sides.
             for side in ('L', 'R'), uplo in ('U', 'L')

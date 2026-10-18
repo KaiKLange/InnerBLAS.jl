@@ -308,6 +308,21 @@ end
         bad[1, 1] *= 2
         @test !Harness.check(backend, c, ops, bad).passed
     end
+    # The solves with a factorization: the residual against the factors for
+    # every flag, and a wrong element of the solution fails.
+    for backend in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()),
+        (kernel, T) in ((Harness.PotrsKernel('U'), Float64), (Harness.PotrsKernel('L'), ComplexF32),
+                        (Harness.GetrsKernel('N'), Float64), (Harness.GetrsKernel('T'), ComplexF64),
+                        (Harness.GetrsKernel('C'), ComplexF32))
+
+        c = Harness.Case(kernel, T, 70, 5)
+        ops = Harness.make_operands(c, rng)
+        r = Harness.call!(backend, c, ops)
+        @test Harness.check(backend, c, ops, r).passed
+        bad = copy(r)
+        bad[1, 1] += 1
+        @test !Harness.check(backend, c, ops, bad).passed
+    end
     suite = Module()
     Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel);
                        const GemmtKernel = $(Harness.GemmtKernel);
@@ -931,7 +946,8 @@ end
     for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
-                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel,
+                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel, :PotrsKernel,
+                       :GetrsKernel,
                        :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
                        :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
                        :IamaxKernel, :Nrm2Kernel, :RotKernel)
@@ -957,7 +973,8 @@ end
     for name in ("level2", "gemm", "syrk")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
-                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel,
+                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel, :PotriKernel, :PotrsKernel,
+                       :GetrsKernel,
                        :TrmmKernel, :SymmKernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
         end

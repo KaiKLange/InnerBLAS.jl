@@ -44,6 +44,8 @@
              "IB.trtri!('L', 'N', copy(S), IB.Reference())",
              "IB.potri!('U', copy(S))", "IB.potri!('L', copy(S), wsi2)",
              "IB.potri!('U', copy(S), IB.Reference())",
+             "IB.potrs!('L', S, copy(Q96))", "IB.potrs!('U', S, copy(Q96), wss)",
+             "IB.getrs!('N', S, ipiv, copy(Q96))", "IB.getrs!('C', S, ipiv, copy(Q96), wss)",
              "IB.geqrf!(copy(S), tauv)", "IB.geqrf!(copy(S), tauv, wsq)",
              "IB.geqrf!(copy(S), tauv, IB.Reference())",
              "IB.geqrf!(copy(S), tauv, wsq, fastq)", "IB.geqrf!(copy(S), tauv, wsb, fastb)"]
@@ -80,6 +82,8 @@
                      "IB.gemmt_workspace_size($T, 64, 64)",
                      "IB.trtri_workspace_size($T, 96)",
                      "IB.potri_workspace_size($T, 96)",
+                     "IB.potrs_workspace_size($T, 96, 64)",
+                     "IB.getrs_workspace_size($T, 96, 64)",
                      "IB.trsm_workspace_size($T, 'L', 64, 64)",
                      "IB.trsm_workspace_size($T, 'R', 64, 64)")
             timed_call!(lines, T, call)
@@ -97,6 +101,7 @@
               "ipiv = zeros(Int, 96); wsg = zeros(UInt8, IB.getrf_workspace_size($T, 96, 96))",
               "wsi = zeros(UInt8, IB.trtri_workspace_size($T, 96))",
               "wsi2 = zeros(UInt8, IB.potri_workspace_size($T, 96))",
+              "Q96 = ones($T, 96, 64); wss = zeros(UInt8, IB.potrs_workspace_size($T, 96, 64))",
               "tauv = zeros($T, 96); wsq = zeros(UInt8, IB.geqrf_workspace_size($T, 96, 96))",
               "fastq = IB.vectorized_geqrf($T)",
               "fastb = IB.blocked_geqrf($T)",

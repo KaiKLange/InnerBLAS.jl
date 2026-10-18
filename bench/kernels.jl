@@ -76,6 +76,20 @@ struct PotriKernel <: BenchKernel
     uplo::Char
 end
 """
+Solve with the Cholesky factor in the triangle `uplo` of a matrix of order
+`m` for `n` right-hand sides.
+"""
+struct PotrsKernel <: BenchKernel
+    uplo::Char
+end
+"""
+Solve `op(M) X = B` with the LU factorization of a matrix of order `m` for
+`n` right-hand sides, with the flag `trans`.
+"""
+struct GetrsKernel <: BenchKernel
+    trans::Char
+end
+"""
 Triangular matrix product `B = α op(A) B` (side 'L') or `α B op(A)` (side
 'R') with the triangle `uplo` of `A`, the flag `trans` and the diagonal
 `diag`; `B` is `m × n`.
@@ -220,6 +234,8 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GeqrfKernel && return "geqrf!"
     k isa TrtriKernel && return "trtri!"
     k isa PotriKernel && return "potri!"
+    k isa PotrsKernel && return "potrs!"
+    k isa GetrsKernel && return "getrs!"
     k isa TrmmKernel && return "trmm!"
     k isa SymmKernel && return k.herm ? "hemm!" : "symm!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
@@ -258,8 +274,9 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["transB"] = string(c.kernel.transB)
         d["k"] = c.kernel.k
     end
-    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel,PotriKernel} &&
+    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel,PotriKernel,PotrsKernel} &&
         (d["uplo"] = string(c.kernel.uplo))
+    c.kernel isa GetrsKernel && (d["trans"] = string(c.kernel.trans))
     if c.kernel isa TrtriKernel
         d["uplo"] = string(c.kernel.uplo)
         d["diag"] = string(c.kernel.diag)
@@ -465,6 +482,37 @@ function make_operands(c::Case{PotriKernel,T}, rng::AbstractRNG;
     wst = Vector{UInt8}(undef, InnerBLAS.trtri_workspace_size(T, n))
     return (; A, A0=copy(A), ws, wst)
 end
+function make_operands(c::Case{PotrsKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    # The Cholesky factor of B B^H / m + I, computed by the reference potrf!,
+    # and normal right-hand sides.
+    m = c.m
+    G = stable_randn(rng, T, m, m)
+    A = G * G'
+    for j in 1:m, i in 1:m
+        A[i, j] = A[i, j] / m + (i == j ? one(T) : zero(T))
+    end
+    InnerBLAS.potrf!(c.kernel.uplo, A, InnerBLAS.Reference())
+    B = stable_randn(rng, T, m, c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.potrs_workspace_size(T, m, c.n))
+    return (; A, B, B0=copy(B), ws)
+end
+function make_operands(c::Case{GetrsKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    # The LU factorization of a normal matrix divided by m plus twice the
+    # identity, computed by the reference getrf!, and normal right-hand
+    # sides.
+    m = c.m
+    A = stable_randn(rng, T, m, m)
+    for j in 1:m, i in 1:m
+        A[i, j] = A[i, j] / m + (i == j ? 2 * one(T) : zero(T))
+    end
+    ipiv = zeros(Int, m)
+    InnerBLAS.getrf!(A, ipiv, InnerBLAS.Reference())
+    B = stable_randn(rng, T, m, c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.getrs_workspace_size(T, m, c.n))
+    return (; A, ipiv, B, B0=copy(B), ws)
+end
 function make_operands(c::Case{GetrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
@@ -543,7 +591,7 @@ reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel,GemmtKernel,
                              Syr2kKernel,SymmKernel}}) = !iszero(c.beta)
 reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrtriKernel,PotriKernel,
-                             TrmmKernel}}) = true
+                             TrmmKernel,PotrsKernel,GetrsKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -561,7 +609,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Sy
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{TrmmKernel}, ops)
+function restore!(::Case{<:Union{TrmmKernel,PotrsKernel,GetrsKernel}}, ops)
     restore_output!(ops.B, ops.B0)
     return ops
 end
@@ -604,7 +652,8 @@ with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,Trtri
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{GetrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
-with_output_copy(::Case{TrmmKernel}, ops) = merge(ops, (; B=layout_copy(ops.B)))
+with_output_copy(::Case{<:Union{TrmmKernel,PotrsKernel,GetrsKernel}}, ops) =
+    merge(ops, (; B=layout_copy(ops.B)))
 with_output_copy(::Case{GeqrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), tau=copy(ops.tau), work=copy(ops.work)))
 with_output_copy(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
@@ -656,6 +705,9 @@ call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.
 call!(b::Backend, c::Case{TrtriKernel}, ops) =
     bl_trtri!(b, c.kernel.uplo, c.kernel.diag, ops.A, ops.ws)
 call!(b::Backend, c::Case{PotriKernel}, ops) = bl_potri!(b, c.kernel.uplo, ops.A, ops.ws)
+call!(b::Backend, c::Case{PotrsKernel}, ops) = bl_potrs!(b, c.kernel.uplo, ops.A, ops.B, ops.ws)
+call!(b::Backend, c::Case{GetrsKernel}, ops) =
+    bl_getrs!(b, c.kernel.trans, ops.A, ops.ipiv, ops.B, ops.ws)
 function call!(b::Backend, c::Case{SymmKernel}, ops)
     k = c.kernel
     return bl_symm!(b, k.herm, k.side, k.uplo, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
@@ -915,6 +967,16 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         tri = n * (n + 1) ÷ 2
         return (; flops=(cx ? 8 : 2) * n^3 ÷ 3, bytes=2 * tri * s, modeled_bytes=2 * tri * s,
                 footprint=n * n * s, kind="sum", terms=n)
+    elseif k isa Union{PotrsKernel,GetrsKernel}
+        # Two triangular solves of order m with n right-hand sides, m^2 n / 2
+        # multiply-adds each for a real type, four times as many real ones
+        # for a complex type; the triangles are read once and B is read and
+        # written by each solve.
+        tri = m * (m + 1) ÷ 2
+        mat = k isa PotrsKernel ? tri : m * m
+        bytes = (mat + 4 * m * n) * s
+        return (; flops=(cx ? 8 : 2) * 2 * tri * n, bytes, modeled_bytes=bytes,
+                footprint=(m * m + m * n) * s, kind="sum", terms=2m)
     elseif k isa SymvKernel
         # The triangle is read once; each of its elements feeds two products
         # (one per output it touches) and the diagonal one.

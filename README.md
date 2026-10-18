@@ -19,8 +19,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
   `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, and `trmv!`.
 - Matrix operations: `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
   `syr2k!`, `her2k!`, `trsm!`, and `trmm!`.
-- Factorizations and inverses: `potrf!`, `getrf!`, `geqrf!`, `trtri!`, and
-  `potri!`.
+- Factorizations, inverses and solves: `potrf!`, `getrf!`, `geqrf!`,
+  `trtri!`, `potri!`, `potrs!`, and `getrs!`.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
 paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supported
@@ -65,7 +65,8 @@ own query: `gemv_workspace_size`, `symv_workspace_size` (for SYMV and HEMV),
 GEMMT, SYR2K and HER2K),
 `trsm_workspace_size`,
 `potrf_workspace_size`, `getrf_workspace_size`, `geqrf_workspace_size`,
-`trtri_workspace_size`, or `potri_workspace_size`.
+`trtri_workspace_size`, `potri_workspace_size`, `potrs_workspace_size`, or
+`getrs_workspace_size`.
 
 ## Algorithms and reproducibility
 
