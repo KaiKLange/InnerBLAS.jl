@@ -161,7 +161,10 @@ exact_one(a::Real) = isone(a)
 exact_one(a::Complex) = exact_one(real(a)) & exact_zero(imag(a))
 exact_real(a::Real) = true
 exact_real(a::Complex) = exact_zero(imag(a))
-exact_real(a::Number) = exact_zero(a - real(a))
+# Another number type answers with its own `isreal`, the test that the
+# conversion of a scalar to a real type relies on; a type with components
+# that `isreal` does not read defines `exact_real` itself.
+exact_real(a::Number) = isreal(a)
 
 """
     drops_components(S, R) -> Bool

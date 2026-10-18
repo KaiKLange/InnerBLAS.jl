@@ -113,10 +113,21 @@ end
         b::Float64
     end
     Base.real(p::Pair2) = p.a
-    Base.:-(p::Pair2, a::Float64) = Pair2(p.a - a, p.b)
+    Base.isreal(p::Pair2) = iszero(p.b)
     InnerBLAS.exact_zero(p::Pair2) = iszero(p.a) & iszero(p.b)
     @test InnerBLAS.exact_real(Pair2(1.0, 0.0))
     @test !InnerBLAS.exact_real(Pair2(1.0, 2.0))
+    # A number type with the conversion interface alone, without
+    # subtraction or promotion: a real scalar of a public call.
+    struct WrappedScalar <: Number
+        value::Float64
+    end
+    Base.zero(::Type{WrappedScalar}) = WrappedScalar(0.0)
+    Base.real(a::WrappedScalar) = a.value
+    Base.isreal(::WrappedScalar) = true
+    Base.convert(::Type{Float64}, a::WrappedScalar) = a.value
+    @test InnerBLAS.axpy!(WrappedScalar(2.0), [1.0], [3.0], InnerBLAS.Reference()) == [5.0]
+    @test InnerBLAS.axpy!(WrappedScalar(2.0), [1.0], [3.0]) == [5.0]
     const IB = InnerBLAS
     # For the types of Base the tests are iszero, isone and isreal, with
     # signed zeros equal to zero.
