@@ -12,6 +12,8 @@ gemm_workspace_size
 symm!
 hemm!
 symm_workspace_size
+gemmt!
+gemmt_workspace_size
 syrk!
 herk!
 syrk_workspace_size

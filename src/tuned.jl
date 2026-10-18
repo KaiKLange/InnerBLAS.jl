@@ -13,7 +13,8 @@
     Tuned() <: Algorithm
 
 The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
-`syrk!`, `herk!`, `trsm!` and their workspace sizes: the entry point replaces
+`gemmt!`, `syrk!`, `herk!`, `trsm!` and their workspace sizes: the entry
+point replaces
 it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
 `trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
@@ -125,6 +126,13 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
     ws === nothing || check_workspace(:gemm!, ws, 0)
     return gemm_checked!(fa, fb, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
 end
+function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
+                        B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                        ws::Union{Workspace,Nothing}, ::Tuned)
+    gemmt_entry(fa, fb, α, A, B, β, C, nothing)
+    ws === nothing || check_workspace(:gemmt!, ws, 0)
+    return gemmt_checked!(uplo, fa, fb, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
+end
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
                  A::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, ::Tuned)
@@ -159,6 +167,10 @@ function syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Tuned) where {
     (n >= 0 && k >= 0) || throw_rank_k_workspace_dims(n, k)
     return syrk_workspace_size(T, n, k, tuned_algorithm(T))
 end
+function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, ::Tuned) where {T}
+    (n >= 0 && k >= 0) || throw_gemmt_workspace_dims(n, k)
+    return gemmt_workspace_size(T, n, k, tuned_algorithm(T))
+end
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              ::Tuned) where {T}
     left = side_flag(side)
@@ -168,7 +180,7 @@ end
 
 # Measurement does not alter kc. Bounds also cover the Reference fallback for
 # mixed array types, which a compute type alone cannot distinguish.
-for f in (gemm!, syrk!, herk!, trsm!)
+for f in (gemm!, gemmt!, syrk!, herk!, trsm!)
     @eval function rounding_depth(f::typeof($f), ::Tuned, ::Type{T},
                                   dims::Integer...) where {T<:Number}
         alg = f === trsm! ? default_trsm(T) : default_gemm(T)

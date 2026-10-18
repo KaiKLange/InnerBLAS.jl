@@ -179,6 +179,13 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.syrk!, a.A, a.C), IB.BySize,
              (T, a) -> IB.syrk_workspace_size(T, 4, 4),
              (a, ws) -> IB.syrk!('U', 'N', 0.5, a.A, 0.25, a.C, ws)),
+    Contract(:gemmt!, T -> (A=mat4(T), B=-mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemmt!('L', 'N', 'T', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.gemmt!('L', 'N', 'T', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.gemmt!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.gemmt_workspace_size(T, 4, 4),
+             (a, ws) -> IB.gemmt!('L', 'N', 'T', 0.5, a.A, a.B, 0.25, a.C, ws)),
     Contract(:herk!, T -> (A=mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C) :

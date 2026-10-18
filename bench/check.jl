@@ -411,6 +411,53 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+# The sampled rows and columns of `gemm!`, at the elements of the triangle;
+# the other triangle keeps its values.
+function check_results(b::Backend, c::Case{GemmtKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    D, μ, justified = depth_weight(b, :gemmt!, T, c.alpha, c.n, k.k)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    fa, fb = InnerBLAS.op_flag(k.transA, T), InnerBLAS.op_flag(k.transB, T)
+    α = R(c.alpha)
+    β = R(c.beta)
+    inside(i, j) = k.uplo == 'L' ? i >= j : i <= j
+    invariant = all(results) do result
+        all(index -> inside(Tuple(index)...) || isequal(result[index], ops.y0[index]),
+            CartesianIndices(result))
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
+    lines = check_lines(c.n)
+    for j in lines, i in lines
+        inside(i, j) || continue
+        s = zero(R)
+        S = zero(real(R))
+        for p in 1:(k.k)
+            a = InnerBLAS.op_conj(fa, R(k.transA == 'N' ? ops.A[i, p] : ops.A[p, i]))
+            v = InnerBLAS.op_conj(fb, R(k.transB == 'N' ? ops.B[p, j] : ops.B[j, p]))
+            s = InnerBLAS.fma_dot(s, a, v)
+            S += abs(a) * abs(v)
+        end
+        exact = α * s
+        S *= abs(α)
+        if !iszero(c.beta)
+            y0 = R(ops.y0[i, j])
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    terms = length(lines) * (length(lines) + 1) ÷ 2 * (k.k + 1)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
+                  length(results))
+end
+
 function check_results(b::Backend, c::Case{SyrKernel,T}, ops, results::AbstractVector;
                        λ::Real=6.0) where {T}
     check_result_axes(results, ops.A)

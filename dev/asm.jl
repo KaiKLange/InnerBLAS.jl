@@ -93,9 +93,9 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
                 (alg(A, x, x), lay, lay, lay, IB.NoTrans, T, Matrix{T}, V, T, V, Int, Int,
                  Nothing, Type{T}))
     end
-    # gemm!: the register tile of the default algorithm with B by columns,
-    # which holds the loop.
-    if kernel == "gemm!"
+    # gemm!, and gemmt! with op(A) = A and op(B) = B: the register tile of the
+    # default algorithm with B by columns, which holds the loop.
+    if kernel in ("gemm!", "gemmt!")
         A = zeros(T, 1, 1)
         # The default BySize algorithm: its unpacked tile.
         W, R, NR, KU, KB = tile_params(alg(A, A, A).parameters[1])
@@ -211,7 +211,7 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
 end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
-                 "gemm!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
+                 "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
                  "her2!", "herk!", "symm!", "trmm!",
                  "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!")

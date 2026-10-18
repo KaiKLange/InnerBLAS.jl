@@ -51,6 +51,10 @@
                     "IB.gemv!('C', b, A, x, a, y, wsv)",
                     "IB.gemv!(b, Ah, x, b, y, wsv)",
                     "IB.syrk!('U', 'N', b, A, a, C)",
+                    "IB.gemmt!('L', 'N', 'N', a, A, A, b, C)",
+                    "IB.gemmt!('U', 'T', 'C', b, A, A, a, C)",
+                    "IB.gemmt!('U', 'C', 'T', a, P, P, b, Q, wsr)",
+                    "IB.gemmt!('L', 'T', 'T', b, P, P, a, Q, wsr)",
                     "IB.syrk!('L', 'T', a, P, b, Q, wsr)",
                     "IB.herk!('L', 'N', a, A, a, C)",
                     "IB.herk!('U', 'C', a, P, a, Q, wsr)"])
@@ -65,6 +69,7 @@
         for call in ("IB.gemv_workspace_size($T, 8, 8)",
                      "IB.gemm_workspace_size($T, 64, 64, 64)",
                      "IB.syrk_workspace_size($T, 64, 64)",
+                     "IB.gemmt_workspace_size($T, 64, 64)",
                      "IB.trsm_workspace_size($T, 'L', 64, 64)",
                      "IB.trsm_workspace_size($T, 'R', 64, 64)")
             timed_call!(lines, T, call)

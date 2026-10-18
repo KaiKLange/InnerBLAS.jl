@@ -148,6 +148,7 @@ IB.trsv!('L', 'N', 'N', L, b)       # b == [1.0, 2.0]
 | `gemm!(transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` |
 | `symm!(side, uplo, α, A, B, β, C)` | `C = α*A*B + β*C` (`side == 'L'`) or `α*B*A + β*C`, `A` symmetric |
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
+| `gemmt!(uplo, transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` on the triangle `uplo` |
 | `syrk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*transpose(op(A)) + β*C` on the triangle `uplo` |
 | `herk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*adjoint(op(A)) + β*C` on the triangle, real `α` and `β` |
 | `trmm!(side, uplo, transA, diag, α, A, B)` | `B = α*op(A)*B` or `α*B*op(A)`, `A` triangular |
@@ -240,6 +241,7 @@ algorithm:
 | `gemm!` | `gemm_workspace_size(T, m, n, k[, alg])` |
 | `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])` |
 | `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |
+| `gemmt!` | `gemmt_workspace_size(T, n, k[, alg])` |
 | `trsm!` | `trsm_workspace_size(T, side, m, n[, alg])` |
 | `potrf!` | `potrf_workspace_size(T, n[, alg])` |
 | `getrf!` | `getrf_workspace_size(T, m, n[, alg])` |
@@ -286,14 +288,14 @@ IB.dot(x, x, IB.Reference())            # the plain loops
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
-| `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!` | register tiles of `R*W` rows and `NR` columns on the operands as stored |
+| `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!` | register tiles of `R*W` rows and `NR` columns on the operands as stored |
 | `Packed{W,R,NR,KU}(mc, kc, nc)` | the same | the same tiles on operands copied into packed blocks; needs a workspace |
 | `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
 | `Sided(left, right)` | `trsm!` | separate algorithms for the two sides; the default of `trsm!` |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
 | `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized` | compute in at least the precision of `F` and round each result once into the output |
-| `Tuned()` | `gemm!`, `syrk!`, `herk!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
+| `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different
 algorithms can give different bits; the docstrings state which parameters

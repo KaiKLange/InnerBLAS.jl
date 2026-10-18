@@ -238,6 +238,8 @@ function main(args)
                     "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
                     c.kernel isa SyrkKernel ?
                     "$(c.kernel.uplo)$(c.kernel.trans) $(c.n)×$(c.kernel.k)" :
+                    c.kernel isa GemmtKernel ?
+                    "$(c.kernel.uplo)$(c.kernel.transA)$(c.kernel.transB) $(c.n)×$(c.kernel.k)" :
                     "m=$(c.m) n=$(c.n)"
             println(rpad("[$i/$(length(order))]", 12), rpad(row["kernel"], 9),
                     rpad(row["eltype"], 11), rpad(shape, 20),

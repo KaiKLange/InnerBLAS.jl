@@ -17,8 +17,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 - Reductions: `dot`, `dotc`, `dotu`, `asum`, `iamax`, and `nrm2`.
 - Matrix–vector operations: `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`,
   `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, and `trmv!`.
-- Matrix operations: `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!`, and
-  `trmm!`.
+- Matrix operations: `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
+  `trsm!`, and `trmm!`.
 - Factorizations: `potrf!`, `getrf!`, and `geqrf!`.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
@@ -60,7 +60,8 @@ operands. Products with beta zero overwrite their output without reading it.
 Workspace queries give bytes, including alignment slack. Use the operation's
 own query: `gemv_workspace_size`, `symv_workspace_size` (for SYMV and HEMV),
 `gemm_workspace_size`, `symm_workspace_size` (for SYMM and HEMM),
-`syrk_workspace_size` (for SYRK and HERK), `trsm_workspace_size`,
+`syrk_workspace_size` (for SYRK and HERK), `gemmt_workspace_size`,
+`trsm_workspace_size`,
 `potrf_workspace_size`, `getrf_workspace_size`, or `geqrf_workspace_size`.
 
 ## Algorithms and reproducibility

@@ -176,6 +176,8 @@ bl_gemm!(::InnerBLASBackend, ta, tb, α, A, B, β, C, ws) =
 bl_syrk!(::InnerBLASBackend, herm::Bool, uplo, trans, α, A, β, C, ws) =
     herm ? InnerBLAS.herk!(uplo, trans, α, A, β, C, ws) :
     InnerBLAS.syrk!(uplo, trans, α, A, β, C, ws)
+bl_gemmt!(::InnerBLASBackend, uplo, ta, tb, α, A, B, β, C, ws) =
+    InnerBLAS.gemmt!(uplo, ta, tb, α, A, B, β, C, ws)
 bl_ger!(::InnerBLASBackend, conj::Bool, α, x, y, A) =
     conj ? InnerBLAS.gerc!(α, x, y, A) : InnerBLAS.ger!(α, x, y, A)
 function bl_potrf!(::InnerBLASBackend, uplo, A, ws)
@@ -274,6 +276,23 @@ function bl_syrk!(::LibraryBackend, herm::Bool, uplo, trans, α, A::AbstractMatr
                   ws=nothing) where {T}
     herm && T <: Complex && return BLAS.herk!(uplo, trans, real(T)(α), A, real(T)(β), C)
     return BLAS.syrk!(uplo, trans == 'C' ? 'T' : trans, T(α), A, T(β), C)
+end
+# The library's gemmt, the BLAS extension of OpenBLAS and MKL, which
+# LinearAlgebra.BLAS does not wrap.
+for (fn, T) in ((:dgemmt_, Float64), (:sgemmt_, Float32), (:zgemmt_, ComplexF64),
+                (:cgemmt_, ComplexF32))
+    @eval function bl_gemmt!(::LibraryBackend, uplo, ta, tb, α, A::AbstractMatrix{$T},
+                             B::AbstractMatrix{$T}, β, C::AbstractMatrix{$T}, ws=nothing)
+        n = size(C, 1)
+        k = ta == 'N' ? size(A, 2) : size(A, 1)
+        ccall((BLAS.@blasfunc($fn), BLAS.libblastrampoline), Cvoid,
+              (Ref{UInt8}, Ref{UInt8}, Ref{UInt8}, Ref{BLAS.BlasInt}, Ref{BLAS.BlasInt},
+               Ref{$T}, Ptr{$T}, Ref{BLAS.BlasInt}, Ptr{$T}, Ref{BLAS.BlasInt}, Ref{$T},
+               Ptr{$T}, Ref{BLAS.BlasInt}, Clong, Clong, Clong),
+              uplo, ta, tb, n, k, $T(α), A, max(1, stride(A, 2)), B, max(1, stride(B, 2)),
+              $T(β), C, max(1, stride(C, 2)), 1, 1, 1)
+        return C
+    end
 end
 # LinearAlgebra.BLAS wraps ger and gerc as `ger!`, which conjugates y for a
 # complex type, and geru as `geru!`.
@@ -374,6 +393,8 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
                                                         zeros(T, 0, 0))
     op in (:syrk!, :herk!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
                                                                  zeros(T, 0, 0))
+    op === :gemmt! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0),
+                                                         zeros(T, 0, 0))
     op in (:ger!, :gerc!) && return InnerBLAS.default_algorithm(f, v, v, zeros(T, 0, 0))
     op in (:syr!, :her!) && return InnerBLAS.default_algorithm(f, v, zeros(T, 0, 0))
     op in (:symv!, :hemv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
@@ -392,7 +413,7 @@ end
 
 The rounding depth `D` and underflow weight `μ` of the backend's `op`
 (`:dotc`, `:dotu`, `:axpy!`, `:axpby!`, `:scal!`, `:asum`, `:nrm2`, `:rot!`,
-`:gemv!`, `:gemm!`, `:syrk!`, `:herk!`, `:ger!` or `:gerc!`) in the compute type `T`, with the scalar `α` (ignored by kernels
+`:gemv!`, `:gemm!`, `:gemmt!`, `:syrk!`, `:herk!`, `:ger!` or `:gerc!`) in the compute type `T`, with the scalar `α` (ignored by kernels
 without one) and, for `:axpby!` and for `:rot!` with `c = α`, `s = β`, and
 whether the bound is justified. The
 dimensions are those of `InnerBLAS.rounding_depth`.
@@ -403,8 +424,8 @@ function depth_weight(::InnerBLASBackend, op::Symbol, ::Type{T}, α, dims::Integ
     alg = innerblas_algorithm(op, T)
     D = InnerBLAS.rounding_depth(f, alg, T, dims...)
     μ = op in (:axpby!, :rot!) ? InnerBLAS.underflow_weight(f, alg, T, α, β, dims...) :
-        op in (:axpy!, :scal!, :gemv!, :gemm!, :syrk!, :herk!, :ger!, :gerc!, :syr!, :her!,
-               :syr2!, :her2!, :symv!, :hemv!, :trmm!, :symm!, :hemm!) ?
+        op in (:axpy!, :scal!, :gemv!, :gemm!, :gemmt!, :syrk!, :herk!, :ger!, :gerc!, :syr!,
+               :her!, :syr2!, :her2!, :symv!, :hemv!, :trmm!, :symm!, :hemm!) ?
         InnerBLAS.underflow_weight(f, alg, T, α, dims...) :
         InnerBLAS.underflow_weight(f, alg, T, dims...)
     return (D, Float64(μ), true)
@@ -436,14 +457,15 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
     end
     k = op in (:axpy!, :axpby!, :scal!, :ger!, :gerc!, :syr!, :her!) ? 1 :
         op in (:rot!, :syr2!, :her2!) ? 2 : op in (:symv!, :hemv!) ? dims[1] :
-        op in (:gemv!, :syrk!, :herk!) ? dims[2] : op in (:gemm!, :symm!, :hemm!) ? dims[3] :
+        op in (:gemv!, :syrk!, :herk!, :gemmt!) ? dims[2] :
+        op in (:gemm!, :symm!, :hemm!) ? dims[3] :
         dims[1]
     D = complexT ? 2k + 3 : k + 2
     # The classical product with α applied after the accumulation (plan,
     # section 3.1); the inputs of the harness do not underflow. `axpby!` adds
     # the roundings of β y.
-    a = op in (:axpy!, :axpby!, :scal!, :gemv!, :gemm!, :syrk!, :herk!, :symv!, :hemv!,
-               :trmm!, :symm!, :hemm!) ? α : one(T)
+    a = op in (:axpy!, :axpby!, :scal!, :gemv!, :gemm!, :gemmt!, :syrk!, :herk!, :symv!,
+               :hemv!, :trmm!, :symm!, :hemm!) ? α : one(T)
     μ = complexT ? sqrt(2) * (2k * (abs(real(a)) + abs(imag(a))) + 4) : abs(a) * k + 2
     op === :axpby! && (μ += complexT ? 4 * sqrt(2) : 2)
     return (D, nextfloat(Float64(μ)), true)

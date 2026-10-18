@@ -16,6 +16,8 @@ symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
     symm_workspace_size(widened(alg, T), side, m, n, alg.inner)
 syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
     syrk_workspace_size(widened(alg, T), n, k, alg.inner)
+gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
+    gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
 trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                     alg::Widened) where {T} =
     trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
@@ -48,7 +50,8 @@ stores of a result into the output, 0 for a reduction, which returns the
 compute type, and for a kernel that stores into an array the number of
 blocks of steps that end with a store (`storage_blocks`): 1 for the
 reference kernels and `trmm!`, and for the blocked drivers of `gemm!`,
-`symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!` one per block of `kc` steps,
+`gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!` one per block of
+`kc` steps,
 `max(1, cld(k, kc))`, where every
 block sum is scaled by `α` and stored before the next block adds to it. The
 tests compose it with `rounding_depth` in the bound `storage_bound` of the
@@ -64,8 +67,8 @@ storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!
                   ::Widened, dims::Integer...) = 1
 storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Integer) =
     storage_blocks(alg.inner, k)
-storage_roundings(::Union{typeof(syrk!),typeof(herk!)}, alg::Widened, n::Integer,
-                  k::Integer) = storage_blocks(alg.inner, k)
+storage_roundings(::Union{typeof(syrk!),typeof(herk!),typeof(gemmt!)}, alg::Widened,
+                  n::Integer, k::Integer) = storage_blocks(alg.inner, k)
 storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
                   n::Integer) = storage_blocks(alg.inner, side_flag(side) ? m : n)
 

@@ -1,5 +1,5 @@
-# Suite of rank-k updates of one triangle: syrk! for every element type and
-# herk! for the complex ones, with every transpose flag, on square products
+# Suite of products of one triangle: syrk! for every element type and herk!
+# for the complex ones, with every transpose flag, on square products
 # (n = k) of every size from 1 to 64 and multiples of 32 from 96 to 2048,
 # with the lower and the upper triangle, and with the lower triangle on
 # rectangular shapes with a long dimension L in {256, 1024, 4096} and a short
@@ -10,7 +10,9 @@
 # cover β = 0, and SYRK covers nonreal α/β for complex types; HERK keeps
 # real scalars. Quick runs omit 384. The matrices are contiguous. The InnerBLAS
 # backend passes the workspace of its default algorithm, so that its large
-# updates pack.
+# updates pack. gemmt! takes every pair of flags on squares of order 7, 64,
+# 96, 256 and 1024 with both triangles, α = 1 and β = 0.5; quick runs take
+# 7 and 96.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only a few small and medium sizes run, for smoke runs.
@@ -41,6 +43,12 @@ function cases(; quick::Bool=false, eltypes=[Float64])
                 push!(list, Case(SyrkKernel(herm, 'L', trans, s), T, L, L; alpha=-1.0,
                                  beta=1.0))
             end
+        end
+        letters = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
+        for n in (quick ? (7, 96) : (7, 64, 96, 256, 1024)), uplo in ('L', 'U'),
+            ta in letters, tb in letters
+
+            push!(list, Case(GemmtKernel(uplo, ta, tb, n), T, n, n; alpha=1.0, beta=0.5))
         end
     end
     return list

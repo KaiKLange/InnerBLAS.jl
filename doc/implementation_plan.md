@@ -43,7 +43,7 @@ The public operations are:
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
-| Matrix products | `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!` | `BySize` |
+| Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
@@ -415,7 +415,8 @@ The suite source files are the executable definitions of the grids:
   squares from 1 to 64 and multiples of 32 through 2048, small triangles
   with long inner dimensions, and updates with `α = -1, β = 1`. Squares of
   order 7, 96 and 384 also cover `β = 0`; complex SYRK additionally uses
-  nonreal alpha/beta. HERK scalars remain real.
+  nonreal alpha/beta. HERK scalars remain real. GEMMT takes every pair of
+  flags with both triangles on squares of order 7, 64, 96, 256 and 1024.
 - `symm`: SYMM for every type and HEMM for the complex ones, both sides and
   both triangles, on squares from 1 to 64 and multiples of 32 through 1024
   and 2048, with `α = 1, β = 0.5`; orders 7 and 96 also cover `β = 0` and,
@@ -1347,7 +1348,7 @@ after a change to the kernels they select:
   measured, use the 2x4 unpacked right solve because ComplexF64 is slower with
   1x6 there.
 
-### 3.11 `syrk`, `herk`, `symm` and `hemm`
+### 3.11 `syrk`, `herk`, `gemmt`, `symm` and `hemm`
 
 These kernels update one triangle of C with a symmetric or Hermitian rank-k
 product. They leave the other triangle untouched. For complex A, SYRK accepts
@@ -1382,6 +1383,22 @@ query is `syrk_workspace_size(T, n, k, alg)` for both operations: for Packed it
 has GEMM's buffer size; for BySize it uses rank-k thresholds, which can differ
 from GEMM thresholds. Tests compare selected entries bitwise with corresponding
 GEMM entries, check HERK diagonals separately, and protect the unused triangle.
+
+GEMMT, the `gemmt` extension of OpenBLAS and MKL, computes one triangle of
+`α op(A) op(B) + β C` with independent flags for `A` and `B`. The rank-k
+drivers take the second operand and its flag as arguments, and SYRK and
+HERK pass `B = A` with the flag of the second factor, so the three kernels
+share one compiled driver per flag pair. The contract is the bits of GEMM
+with the same flags, algorithm and workspace on the triangle, without a
+real diagonal. The unpacked driver takes the panels of the unpacked GEMM
+for each flag pair; with both flags transposed it computes the other
+triangle of `transpose(C) = op(B)ᵀ op(A)ᵀ` and stores into rows of C, as
+GEMM does for the whole matrix. The packed driver packs `op(B)` from `B`.
+`BySize` selects by the rank-k threshold of the flag of `op(A)`, and
+`gemmt_workspace_size` equals `syrk_workspace_size`. A call with character
+flags compiles the drivers of every flag pair, as for GEMM, so the precompile
+workload holds them all: GEMMT added 18 rank-k drivers, 140
+masked tiles and 80 tile stores, and about 7% to the package image.
 
 SYMM and HEMM multiply a symmetric or Hermitian matrix given by one stored
 triangle with a dense matrix on either side. The contract is
@@ -1690,7 +1707,7 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- `gemmt!` from the rank-k drivers, then `syr2k!` and `her2k!`.
+- `syr2k!` and `her2k!` composed from `gemmt!`.
 - `trtri!` and `potri!`; solve drivers that compose the factorizations with
   `trsm!`.
 - Factorizations of Float16 and dual numbers, each with a stated contract:

@@ -25,6 +25,7 @@
             Q = ones(T, 64, 64)
             ws = zeros(UInt8, gemm_workspace_size(T, 64, 64, 64))
             wsr = zeros(UInt8, syrk_workspace_size(T, 64, 64))
+            gemmt_workspace_size(T, 64, 64)
             wsv = zeros(UInt8, gemv_workspace_size(T, m, m))
             trsm_workspace_size(T, 'L', 64, 64)
             trsm_workspace_size(T, 'R', 64, 64)
@@ -106,6 +107,14 @@
                 for β in scalars, uplo in ('U', 'L'), trans in ('N', 'T')
                     syrk!(uplo, trans, α, A, β, C)
                     syrk!(uplo, trans, α, P, β, Q, wsr)
+                end
+                # A call of gemmt! with character flags compiles the drivers of
+                # every pair of flags, as gemm! does.
+                for β in scalars, uplo in ('U', 'L'), ta in ('N', 'T', 'C'),
+                    tb in ('N', 'T', 'C')
+
+                    gemmt!(uplo, ta, tb, α, A, A, β, C)
+                    gemmt!(uplo, ta, tb, α, P, P, β, Q, wsr)
                 end
                 if α isa Real
                     for uplo in ('U', 'L'), trans in ('N', 'C')

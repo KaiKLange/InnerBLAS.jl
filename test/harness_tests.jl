@@ -248,12 +248,32 @@ end
     @test Harness.kernel_name(u) == "herk!" && Harness.reads_output(u)
     @test Harness.counts(u).flops == 8 * 6 * 5 && Harness.counts(u).bytes == (15 + 12) * 16
     @test Harness.case_fields(u)["uplo"] == "U" && Harness.case_fields(u)["k"] == 5
+    # The product of one triangle: C is n × n, op(A) n × k and op(B) k × n.
+    g = Harness.Case(Harness.GemmtKernel('L', 'T', 'N', 5), Float64, 3, 3; beta=0.5)
+    ops = Harness.make_operands(g, rng)
+    @test size(ops.A) == (5, 3) && size(ops.B) == (5, 3) && size(ops.y) == (3, 3)
+    @test Harness.kernel_name(g) == "gemmt!" && Harness.reads_output(g)
+    @test Harness.counts(g).flops == 2 * 6 * 5 && Harness.counts(g).bytes == (30 + 12) * 8
+    @test Harness.case_fields(g)["transA"] == "T" && Harness.case_fields(g)["k"] == 5
+    for backend in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()),
+        (ta, tb, uplo) in (('N', 'N', 'U'), ('T', 'C', 'L'), ('C', 'T', 'U'))
+
+        c = Harness.Case(Harness.GemmtKernel(uplo, ta, tb, 9), ComplexF64, 12, 12;
+                         alpha=0.5 + 0.25im, beta=-1.0)
+        ops = Harness.make_operands(c, rng)
+        @test Harness.check(backend, c, ops, Harness.call!(backend, c, ops)).passed
+    end
     suite = Module()
-    Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel)))
+    Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel);
+                       const GemmtKernel = $(Harness.GemmtKernel)))
     Base.include(suite, joinpath(Harness.BENCH, "suites", "syrk.jl"))
     list = Base.invokelatest(suite.cases; quick=true, eltypes=[Float64, ComplexF32])
+    rank_k = filter(c -> c.kernel isa Harness.SyrkKernel, list)
     @test length(unique((Harness.kernel_name(c), Harness.eltype_of(c), c.kernel.trans)
-                        for c in list)) == 2 + 4
+                        for c in rank_k)) == 2 + 4
+    products = filter(c -> c.kernel isa Harness.GemmtKernel, list)
+    @test length(unique((Harness.eltype_of(c), c.kernel.transA, c.kernel.transB)
+                        for c in products)) == 4 + 9
     comp = Harness.Case(Harness.ComposedKernel(4), Float64, 16, 3)
     ops = Harness.make_operands(comp, rng; callers=2)
     @test size(ops.H) == (3, 4) && ops.callers == 2
@@ -862,7 +882,7 @@ end
     types = [Float32, Float64, ComplexF32, ComplexF64]
     for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
         suite = Module()
-        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :SymvKernel,
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
                        :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
                        :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
@@ -888,7 +908,7 @@ end
     rng = StableRNG(819)
     for name in ("level2", "gemm", "syrk")
         suite = Module()
-        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :SymvKernel,
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
                        :TrmmKernel, :SymmKernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
