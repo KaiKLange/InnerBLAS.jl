@@ -2,9 +2,10 @@
 # Hermitian positive definite matrices B B^H / n + I, whose eigenvalues lie
 # in [1, 5], with the lower and the upper triangle, and the pivoted LU
 # factorization getrf! and the Householder QR factorization geqrf! on
-# normal matrices, and the triangular inverse trtri! of both triangles with
-# a diagonal that is stored, on triangles with off-diagonal elements of
-# order 1/n, of every order from 1 to 64 and
+# normal matrices, the triangular inverse trtri! of both triangles with a
+# diagonal that is stored, on triangles with off-diagonal elements of order
+# 1/n, and the inverse potri! from both Cholesky factors of the positive
+# definite matrices above, of every order from 1 to 64 and
 # multiples of 32 from 96 to 1024, then 1536 and 2048, for every element
 # type. Quick runs take the orders 1, 7, 64, 96 and 256. The matrices are
 # contiguous; the InnerBLAS backend passes the workspace of its default
@@ -25,6 +26,7 @@ function cases(; quick::Bool=false, eltypes=[Float64])
         push!(list, Case(GeqrfKernel(), T, n, n))
         for uplo in ('U', 'L')
             push!(list, Case(TrtriKernel(uplo, 'N'), T, n, n))
+            push!(list, Case(PotriKernel(uplo), T, n, n))
         end
     end
     return list

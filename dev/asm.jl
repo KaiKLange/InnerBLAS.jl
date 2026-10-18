@@ -129,6 +129,10 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         P = typeof(IB.default_algorithm(IB.trmm!, A, A))
         return (IB.trtri_kernel!, (P, Bool, Bool, Matrix{T}, Int, Nothing))
     end
+    # potri!: the reference product of a diagonal block; the inverse is
+    # listed under trtri! and the composed kernels under their names.
+    kernel == "potri!" &&
+        return (IB.lauum_kernel!, (IB.Reference, Bool, Matrix{T}, Int, Nothing))
     # geqrf!: the scalar reference, which the composed kernel reproduces;
     # the composed kernels are listed under their names.
     kernel == "geqrf!" && return (IB.geqrf_reference!, (Matrix{T}, Vector{T}, Int, Int))
@@ -222,7 +226,7 @@ end
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
                  "her2!", "her2k!", "herk!", "symm!", "syr2k!", "trmm!",
-                 "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
+                 "iamax", "nrm2", "potrf!", "potri!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!", "trtri!")
 
 """

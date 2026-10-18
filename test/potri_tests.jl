@@ -1,0 +1,288 @@
+# Tests of `potri!`: the reference product against an out-of-place oracle,
+# the bits of the blocked form against the composition of the kernels, with
+# and without a workspace and for every layout; the status of a zero
+# diagonal element; the bound of the product and the forward bound of the
+# theory, and LAPACK; the quick paths, errors, allocation, concurrent calls
+# and the depths.
+
+@testsetup module PotriCases
+using InnerBLAS, LinearAlgebra, Random
+const IB = InnerBLAS
+export cholesky_factor, potri_composed!, potri_inner, potri_ws
+include(joinpath(@__DIR__, "support", "triangular_fixtures.jl"))
+
+# The Cholesky factor of a positive definite fixture, with NaN in the other
+# triangle.
+function cholesky_factor(rng, ::Type{T}, uplo, n) where {T}
+    F = spd_matrix(rng, T, uplo, n)
+    _, info = IB.potrf!(uplo, F, IB.Reference())
+    info == 0 || error("the fixture is not positive definite")
+    return F
+end
+
+# The blocked form as the composition of trtri! and the kernels of the
+# product on views, with the reference product of the diagonal blocks.
+function potri_composed!(A::AbstractMatrix{T}, uplo, alg) where {T}
+    n = size(A, 1)
+    IB.trtri!(uplo, 'N', A, fill(0xff, IB.trtri_workspace_size(T, n, alg)), alg)
+    t = T <: Complex ? 'C' : 'T'
+    for j0 in 1:alg.nb:n
+        j1 = min(j0 + alg.nb - 1, n)
+        block, before, after = j0:j1, 1:(j0 - 1), (j1 + 1):n
+        D = view(A, block, block)
+        if uplo == 'L'
+            j0 > 1 && IB.trmm!('L', 'L', t, 'N', 1, D, view(A, block, before), alg.panel)
+            IB.lauum_kernel!(IB.Reference(), true, D, length(block), nothing)
+            if j1 < n
+                j0 > 1 && IB.gemm!(t, 'N', 1, view(A, after, block), view(A, after, before), 1,
+                                   view(A, block, before), IB.Reference())
+                IB.herk!('L', t, 1, view(A, after, block), 1, D, IB.Reference())
+            end
+        else
+            j0 > 1 && IB.trmm!('R', 'U', t, 'N', 1, D, view(A, before, block), alg.panel)
+            IB.lauum_kernel!(IB.Reference(), false, D, length(block), nothing)
+            if j1 < n
+                j0 > 1 && IB.gemm!('N', t, 1, view(A, before, after), view(A, block, after), 1,
+                                   view(A, before, block), IB.Reference())
+                IB.herk!('U', 'N', 1, view(A, block, after), 1, D, IB.Reference())
+            end
+        end
+    end
+    return A
+end
+
+# The inner algorithms with the reduction blocks of the reference, whose
+# bits the composition above reproduces: the reference, the unpacked
+# algorithm of the default update and the default solve and panel, and a
+# packed update with a kc above the inner dimensions of the tests.
+function potri_inner(::Type{T}) where {T}
+    d = IB.default_algorithm(IB.potri!, zeros(T, 0, 0))
+    p = d.update.packed
+    wide = typeof(p)(p.mc, 1024, p.nc)
+    return ((IB.Reference(), IB.Reference(), IB.Reference()),
+            (d.update.unpacked, d.solve, d.panel), (wide, d.solve.right.packed, d.panel))
+end
+potri_ws(::Type{T}, n, alg) where {T} = fill(0xff, IB.potri_workspace_size(T, n, alg))
+end
+
+@testitem "potri!: the stated order and the bits of the blocked form" setup = [
+    TestUtils, PotriCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2601)
+    # The reference product out of place: each element of the triangle from
+    # the inverse, the diagonal term first, and the real part on the
+    # diagonal.
+    function lauum_oracle(X::AbstractMatrix{T}, uplo) where {T}
+        n = size(X, 1)
+        Z = copy(X)
+        for j in 1:n, i in (uplo == 'U' ? (1:j) : (j:n))
+            acc = zero(T)
+            for p in (uplo == 'U' ? j : i):n
+                acc = uplo == 'U' ? fma_dot_written(acc, X[i, p], conj(X[j, p])) :
+                      fma_dot_written(acc, conj(X[p, i]), X[p, j])
+            end
+            Z[i, j] = i == j ? T(real(acc)) : acc
+        end
+        return Z
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+        n in [0:24; random_sizes(rng, 2, 25, 90)]
+
+        F = cholesky_factor(rng, T, uplo, n)
+        X = first(IB.trtri!(uplo, 'N', copy(F), IB.Reference()))
+        expected = lauum_oracle(X, uplo)
+        d = IB.default_algorithm(IB.potri!, F)
+        for alg in (IB.Reference(), IB.Blocked(max(n, 1), d.update, d.solve, d.panel))
+            r, info = IB.potri!(uplo, copy(F), potri_ws(T, n, alg), alg)
+            @test info == 0 && bits_equal(r, expected)
+        end
+        for nb in unique((1, 2, 3, 5, 8, 16)), inner in potri_inner(T)
+            alg = IB.Blocked(nb, inner...)
+            composed = potri_composed!(copy(F), uplo, alg)
+            r, info = IB.potri!(uplo, copy(F), potri_ws(T, n, alg), alg)
+            @test info == 0 && bits_equal(r, composed)
+            if !IB.needs_workspace(alg)
+                @test bits_equal(first(IB.potri!(uplo, copy(F), alg)), composed)
+            end
+        end
+        # The default algorithm, with and without its workspace, and every
+        # layout: the composition with the default inner algorithms.
+        expected = first(IB.potri!(uplo, copy(F)))
+        ws = potri_ws(T, n, d)
+        @test bits_equal(first(IB.potri!(uplo, copy(F), ws)), expected)
+        for (_, Fv) in matrix_variants(F)
+            @test bits_equal(collect(first(IB.potri!(uplo, Fv, ws))), expected)
+        end
+        for (_, Fv) in matrix_variants(F)
+            @test bits_equal(collect(first(IB.potri!(uplo, Fv))), expected)
+        end
+    end
+end
+
+@testitem "potri!: a zero diagonal element" setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2602)
+    for T in (Float64, ComplexF32), uplo in ('U', 'L'), n in (1, 7, 70)
+        F = cholesky_factor(rng, T, uplo, n)
+        for j in unique((1, (n + 1) ÷ 2, n))
+            B = copy(F)
+            B[j, j] = zero(T)
+            for alg in (IB.Reference(), IB.default_algorithm(IB.potri!, B))
+                C = copy(B)
+                @test IB.potri!(uplo, C, alg) === (C, j)
+                @test bits_equal(C, B)
+            end
+        end
+    end
+end
+
+@testitem "potri!: accuracy" setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2603)
+    worst = WorstRatios()
+    triangle(A, uplo) = uplo == 'U' ? Matrix(UpperTriangular(to_reference(A))) :
+                        Matrix(LowerTriangular(to_reference(A)))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+        n in [1:6; random_sizes(rng, 3, 20, 120)]
+
+        F = cholesky_factor(rng, T, uplo, n)
+        U = triangle(F, uplo)
+        Xe = inv(uplo == 'U' ? UpperTriangular(U) : LowerTriangular(U))
+        Xe = Matrix(Xe)
+        Z = uplo == 'U' ? Xe * Xe' : Xe' * Xe
+        K = complex_factor(T, 1, 0)
+        d = IB.default_algorithm(IB.potri!, F)
+        for alg in (IB.Reference(), d, IB.Blocked(5, d.update, d.solve, d.panel))
+            r, info = IB.potri!(uplo, copy(F), potri_ws(T, n, alg), alg)
+            @test info == 0
+            # The inverse of the first step, which trtri! with the same
+            # algorithm gives bit for bit, the bound of its residual, and the
+            # bound of the product.
+            X = triangle(first(IB.trtri!(uplo, 'N', copy(F), potri_ws(T, n, alg), alg)), uplo)
+            G = abs.(X) * abs.(U)
+            dmax = maximum(i -> abs(U[i, i]), 1:n)
+            μR = IB.underflow_weight(IB.trtri!, alg, T, n) + (T <: Complex ? 2 * sqrt(2) : 1) * dmax
+            RB = product_bound(G, IB.rounding_depth(IB.trtri!, alg, T, n), K, μR, T)
+            @test residual_ratio(X * U - I, RB) <= 1
+            P = uplo == 'U' ? X * X' : X' * X
+            SP = uplo == 'U' ? abs.(X) * abs.(X)' : abs.(X)' * abs.(X)
+            EB = product_bound(SP, IB.rounding_depth(IB.potri!, alg, T, n), K,
+                               IB.underflow_weight(IB.potri!, alg, T, n), T)
+            Zh = triangle(r, uplo)
+            stored = [(uplo == 'U') == (i <= j) || i == j for i in 1:n, j in 1:n]
+            @test record!(worst, (T, alg, :product),
+                          residual_ratio((Zh - P)[stored], EB[stored])) <= 1
+            # The forward bound of the theory.
+            bound = uplo == 'U' ?
+                    RB * abs.(Z) + abs.(Z) * RB' + RB * abs.(Z) * RB' + EB :
+                    abs.(Xe') * (RB + RB' + RB' * RB) * abs.(Xe) + EB
+            @test record!(worst, (T, alg, :forward),
+                          residual_ratio((Zh - Z)[stored], bound[stored])) <= 1
+            # LAPACK, to a tolerance of the order and the precision, since the
+            # fixture is well conditioned.
+            Fz = replace(F, T(NaN) => zero(T))
+            lapack = LinearAlgebra.LAPACK.potri!(uplo, copy(Fz))
+            tolerance = 32 * n * eps(real(T)) * maximum(abs, r[stored])
+            @test maximum(abs.(r[stored] .- lapack[stored])) <= tolerance
+        end
+    end
+    report(worst, "potri!")
+end
+
+@testitem "potri!: quick paths, workspace and errors" setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2604)
+    for T in (Float64, ComplexF32), uplo in ('U', 'L')
+        E = zeros(T, 0, 0)
+        @test IB.potri!(uplo, E) === (E, 0)
+        one_by_one = fill(T(2), 1, 1)
+        @test IB.potri!(uplo, one_by_one) === (one_by_one, 0) && one_by_one[1] == 0.25
+        n = 150
+        F = cholesky_factor(rng, T, uplo, n)
+        default = IB.default_algorithm(IB.potri!, F)
+        @test default === IB.default_algorithm(IB.trtri!, F)
+        # The workspace: the largest query of the composed kernels; a short
+        # one is rejected before any write.
+        @test IB.potri_workspace_size(T, n) ==
+              max(IB.trtri_workspace_size(T, n),
+                  maximum(max(IB.gemm_workspace_size(T, m, b, k, default.update),
+                              IB.gemm_workspace_size(T, b, m, k, default.update),
+                              IB.syrk_workspace_size(T, b, k, default.update))
+                          for (m, b, k) in ((0, 64, 86), (64, 64, 22))))
+        @test IB.potri_workspace_size(T, n, IB.Reference()) == 0
+        @test IB.potri_workspace_size(T, 0) == 0
+        @test_throws ArgumentError IB.potri_workspace_size(T, -1)
+        packed = IB.Blocked(16, default.update.packed, default.solve, default.panel)
+        pbytes = IB.potri_workspace_size(T, n, packed)
+        @test pbytes > 0
+        B = copy(F)
+        @test_throws ArgumentError IB.potri!(uplo, B, zeros(UInt8, pbytes - 1), packed)
+        @test_throws ArgumentError IB.potri!(uplo, B, packed)
+        # Errors before any write.
+        @test_throws DimensionMismatch IB.potri!(uplo, zeros(T, 3, 4))
+        @test_throws ArgumentError IB.potri!('X', B)
+        for alg in (IB.Vectorized{4,2}(), default.update, IB.Widened{Float64}(IB.Reference()),
+                    IB.Blocked(8, IB.Widened{Float64}(IB.Reference()), default.solve,
+                               default.panel),
+                    IB.Blocked(8, IB.Vectorized{4,2}(), default.solve, default.panel),
+                    IB.Blocked(8, default.update, default.solve, default.update))
+            @test_throws ArgumentError IB.potri!(uplo, B, alg)
+        end
+        @test bits_equal(B, F)
+        for E in (Int, Float16, BigFloat)
+            W = Matrix{E}(E <: Integer ? [i == j ? 2 : 0 for i in 1:4, j in 1:4] : I(4))
+            before = copy(W)
+            @test_throws ArgumentError IB.potri!(uplo, W)
+            @test W == before
+        end
+        # The blocks of the tuned profile give the bits of the default.
+        tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned(), default.panel)
+        ws = zeros(UInt8, IB.potri_workspace_size(T, n, IB.resolve_tuned(tuned, T)))
+        @test bits_equal(first(IB.potri!(uplo, copy(F), ws, tuned)),
+                         first(IB.potri!(uplo, copy(F))))
+    end
+end
+
+@testitem "potri!: allocation, concurrent calls and depth" setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2605)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        M, Ws = Matrix{T}, Vector{UInt8}
+        default = IB.default_algorithm(IB.potri!, zeros(T, 0, 0))
+        @test isempty(allocations(IB.potri!, Char, M))
+        @test isempty(allocations(IB.potri!, Char, M, Ws))
+        @test isempty(allocations(IB.potri!, Char, M, IB.Reference))
+        @test isempty(allocations(IB.potri!, Char, M, Ws, typeof(default)))
+        @test isempty(allocations(IB.potri!, Char, typeof(view(zeros(T, 4, 4), 1:2:3, :)), Ws))
+        n = 100
+        F = cholesky_factor(rng, T, 'U', n)
+        ws = zeros(UInt8, IB.potri_workspace_size(T, n))
+        call(out) = first(IB.potri!('U', copyto!(out.A, F), out.ws))
+        @test concurrent_results_match(call, () -> (; A=copy(F), ws=copy(ws)), (F,))
+        # The depth of the product: an inner product of n terms for the
+        # reference; for the blocks, that of the block's trmm! or reference
+        # product plus that of gemm! with the columns to the right.
+        for k in (0, 1, 5, 64, 65, 200)
+            @test IB.rounding_depth(IB.potri!, IB.Reference(), T, k) ==
+                  (T <: Complex ? 2k : k)
+            blocked = IB.Blocked(64, default.update, default.solve, default.panel)
+            expected = k <= 64 ? (T <: Complex ? 2k : k) :
+                       max(T <: Complex ? 128 : 64,
+                           IB.rounding_depth(IB.trmm!, default.panel, T, 64)) +
+                       IB.rounding_depth(IB.gemm!, default.update, T, k, k, k - 64)
+            @test IB.rounding_depth(IB.potri!, blocked, T, k) >= expected
+            @test IB.underflow_weight(IB.potri!, IB.Reference(), T, k) ==
+                  IB.underflow_weight(IB.trmv!, IB.Reference(), T, k)
+        end
+        @test_throws ArgumentError IB.rounding_depth(IB.potri!, IB.Reference(), T, -1)
+    end
+    @test IB.default_algorithm(IB.potri!, zeros(Float16, 2, 2)) === IB.Reference()
+end

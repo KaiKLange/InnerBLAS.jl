@@ -19,7 +19,7 @@ end
 output_bytes(ops) = hasproperty(ops, :y) ? storage_bytes(ops.y) : 0
 output_bytes(c::Case, ops) = output_bytes(ops)
 output_bytes(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel,GeqrfKernel,
-                            TrtriKernel}},
+                            TrtriKernel,PotriKernel}},
              ops) =
     storage_bytes(ops.A)
 output_bytes(::Case{TrmmKernel}, ops) = storage_bytes(ops.B)

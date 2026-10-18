@@ -184,16 +184,17 @@ nothing # hide
 | `getrf!(A, ipiv)` | LU with partial pivoting by rows: `P*A = L*U` | `(A, ipiv, info)` |
 | `geqrf!(A, tau)` | Householder QR: `A = Q*R` | `(A, tau)` |
 | `trtri!(uplo, diag, A)` | inverse of a triangular matrix, in place | `(A, info)` |
+| `potri!(uplo, A)` | inverse of a positive definite matrix from its Cholesky factor | `(A, info)` |
 
 The factorizations and the inverse follow the conventions of LAPACK's
-`potrf`, `getrf`, `geqrf` and `trtri`, so their results can be passed to code that expects LAPACK's
+`potrf`, `getrf`, `geqrf`, `trtri` and `potri`, so their results can be passed to code that expects LAPACK's
 layout:
 
 - `info` is 0 on success. For `potrf!` a positive `info` is the first column
   whose pivot is not positive (zero, negative or NaN); the factorization stops
   there. For `getrf!` it is the first column with an exactly zero pivot; the
-  factorization completes and `U` is singular. For `trtri!` it is the first
-  diagonal element that is exactly zero, and `A` is unchanged.
+  factorization completes and `U` is singular. For `trtri!` and `potri!` it
+  is the first diagonal element that is exactly zero, and `A` is unchanged.
 - `ipiv` is a `Vector{Int}` of length `min(m, n)`: row `j` was interchanged
   with row `ipiv[j]`, in the order of the columns. The pivot of a column is
   its first largest entry by `|real| + |imag|`, as `iamax` chooses it.
@@ -204,8 +205,8 @@ layout:
 The factorizations and the inverse support `Float32`, `Float64`,
 `ComplexF32` and `ComplexF64`. They take an optional workspace before the
 algorithm, sized by `potrf_workspace_size(T, n)`,
-`getrf_workspace_size(T, m, n)`, `geqrf_workspace_size(T, m, n)` and
-`trtri_workspace_size(T, n)`.
+`getrf_workspace_size(T, m, n)`, `geqrf_workspace_size(T, m, n)`,
+`trtri_workspace_size(T, n)` and `potri_workspace_size(T, n)`.
 
 ```@example guide
 using LinearAlgebra: LowerTriangular
@@ -218,6 +219,7 @@ A = [1.0 2.0; 3.0 4.0]
 LU, ipiv, info = IB.getrf!(copy(A), zeros(Int, 2))   # ipiv == [2, 2]
 
 X, info = IB.trtri!('L', 'N', copy(F))  # LowerTriangular(X) ≈ inv(L)
+Z, info = IB.potri!('L', copy(F))       # lower triangle of inv(M)
 ```
 
 The blocked factorizations take a block width and the algorithms of the
@@ -226,7 +228,10 @@ kernels they compose: `Blocked(nb, update, solve)` for `potrf!` and
 multiplies by the inverse of the blocks before with `trmm!` and the
 algorithm `panel` and solves with the diagonal block by `trsm!`. The
 residual of the inverse, `X*A - I`, has the bound of the theory; the
-difference from the exact inverse grows with the condition of `A`. For `geqrf!` the default composes the reference `nrm2` and `gemv!`
+difference from the exact inverse grows with the condition of `A`.
+`potri!` takes the same `Blocked` and forms the product of the inverse
+with its adjoint with `trmm!`, `gemm!` and `herk!` and the algorithm
+`update`. For `geqrf!` the default composes the reference `nrm2` and `gemv!`
 with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
 faster explicit choices with other bits, and need a workspace to run
 vectorized and blocked:
@@ -260,6 +265,7 @@ algorithm:
 | `getrf!` | `getrf_workspace_size(T, m, n[, alg])` |
 | `geqrf!` | `geqrf_workspace_size(T, m, n[, alg])` |
 | `trtri!` | `trtri_workspace_size(T, n[, alg])` |
+| `potri!` | `potri_workspace_size(T, n[, alg])` |
 
 `T` is the compute type. The size includes the alignment slack, so a buffer
 of that length at any address works. A buffer that is too short raises an
@@ -306,7 +312,7 @@ IB.dot(x, x, IB.Reference())            # the plain loops
 | `Packed{W,R,NR,KU}(mc, kc, nc)` | the same | the same tiles on operands copied into packed blocks; needs a workspace |
 | `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
 | `Sided(left, right)` | `trsm!` | separate algorithms for the two sides; the default of `trsm!` |
-| `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
+| `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
 | `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized` | compute in at least the precision of `F` and round each result once into the output |
 | `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |

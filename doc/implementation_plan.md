@@ -1668,6 +1668,27 @@ the largest diagonal element. Up to order 256 the default takes less time
 than OpenBLAS on a Xeon W-2145; from order 512 it takes up to four times as
 long, because TRMM has no register tiles (section 4.2).
 
+POTRI, the inverse of a Hermitian positive definite matrix from its
+Cholesky factor, composes TRTRI with the same algorithm and the product of
+the inverse with its adjoint in the order of LAPACK's `lauum`: for the
+upper triangle the columns in increasing order, the elements of a column
+in increasing row order with the diagonal last, each the sum of
+`X[i, p] conj(X[j, p])` over `p >= j` accumulated from zero from the
+diagonal term on, the real part on the diagonal; the lower triangle takes
+the adjoint order. A zero diagonal element of the factor returns its index
+before any write. The blocked product is LAPACK's: per block column, TRMM
+with the adjoint of the diagonal block and the algorithm `panel`, the
+reference product of the diagonal block, and GEMM and HERK with `β = 1`
+and the algorithm `update` for the columns beyond the block. Its bits are
+those of the composition: they depend on `nb`, on the `kc` of `update` and
+for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
+from the left accumulates in lanes. The bound is the forward bound of the
+theory from the residual of TRTRI and the error of the product, whose
+depth is that of the reference product of a block or its TRMM plus that of
+GEMM over the columns beyond it. On a Xeon W-2145 the default takes up to
+1.5 times as long as OpenBLAS up to order 256 and up to 4.5 times as long
+at order 1024, for the reason of TRTRI.
+
 ## 4. Open work
 
 Each item keeps the bits of the existing algorithms unless it says otherwise;
@@ -1748,8 +1769,8 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- `potri!` and solve drivers that compose the factorizations with
-  `trsm!`, with `trtri!` (section 3.13). The theory (chapter "Factorizations, inverses and solves") fixes
+- Solve drivers that compose the factorizations with `trsm!`, with
+  `trtri!` and `potri!` (section 3.13). The theory (chapter "Factorizations, inverses and solves") fixes
   their orders, those of LAPACK's `trti2`, `trtri`, `lauum`, `potrs` and
   `getrs`, and derives their bounds: the left residual `X U - I` of the
   inverse at the depth `max(Dy, 2)` (real) or `Dy + 6` (complex), with `Dy`

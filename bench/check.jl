@@ -637,6 +637,66 @@ function check_results(b::Backend, c::Case{TrtriKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The two steps of the inverse from a Cholesky factor on the checked lines,
+# the hypotheses of the forward bound of the theory: the left residual of
+# the backend's trtri on a copy of the factor, which the backend's potri
+# composes, and the error of the result against the exact product of that
+# inverse with its adjoint, each with the bound of its depth. The other
+# triangle must be unchanged and the diagonal real.
+function check_results(b::Backend, c::Case{PotriKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.A)
+    R = reference_type(T)
+    n = c.n
+    upper = c.kernel.uplo == 'U'
+    X = bl_trtri!(b, c.kernel.uplo, 'N', copy(ops.A0), ops.wst)
+    K = complex_factor(T, 1, 0)
+    D1, μ1, justified1 = depth_weight(b, :trtri!, T, one(real(T)), n)
+    d = maximum(i -> Float64(abs(ops.A0[i, i])), 1:n; init=0.0)
+    μ1 = nextfloat(μ1 + (T <: Complex ? 2 * sqrt(2) : 1.0) * d)
+    D2, μ2, justified2 = depth_weight(b, :potri!, T, one(real(T)), n)
+    bound1, pbound1 = bounds(T, D1, K, μ1, λ)
+    bound2, pbound2 = bounds(T, D2, K, μ2, λ)
+    stored(i, j) = upper ? i <= j : i >= j
+    element(M, i, j) = stored(i, j) ? R(M[i, j]) : zero(R)
+    invariant = all(results) do result
+        all(CartesianIndices(result)) do index
+            i, j = Tuple(index)
+            stored(i, j) ? (i != j || iszero(imag(result[i, i]))) :
+            isequal(result[i, j], ops.A0[i, j])
+        end
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
+    lines = check_lines(n)
+    for j in lines, i in lines
+        s = i == j ? -one(R) : zero(R)
+        S = zero(real(R))
+        for p in (upper ? (i:j) : (j:i))
+            x, u = element(X, i, p), element(ops.A0, p, j)
+            s += x * u
+            S += abs(x) * abs(u)
+        end
+        worst = max_ratio(worst, ratio(abs(s), bound1(S)))
+        worst_prob = max_ratio(worst_prob, ratio(abs(s), pbound1(S)))
+    end
+    for result in results, j in lines, i in lines
+        stored(i, j) || continue
+        s = zero(R)
+        S = zero(real(R))
+        for p in max(i, j):n
+            x, y = upper ? (element(X, i, p), conj(element(X, j, p))) :
+                   (conj(element(X, p, i)), element(X, p, j))
+            s += x * y
+            S += abs(x) * abs(y)
+        end
+        err = abs(R(result[i, j]) - s)
+        worst = max_ratio(worst, ratio(err, bound2(S)))
+        worst_prob = max_ratio(worst_prob, ratio(err, pbound2(S)))
+    end
+    return finish(max(D1, D2), justified1 && justified2, eps(real(T)) / 2, worst, worst_prob,
+                  counts(c).terms, length(results))
+end
+
 # The residual of the LU factors against the permuted input on the checked
 # lines: `P A - L U`, with the rows of `P A` read through the interchanges
 # of the pivot vector, and the bound of the depth on the products and the

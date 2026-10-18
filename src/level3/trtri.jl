@@ -33,7 +33,7 @@ solution of `X * A22 = -W` with the diagonal block `A22`, by
 [`trsm!`](@ref) with `α = -1` and the algorithm `solve`; the diagonal
 block is then inverted in the order above with `panel`. A lower `A` takes
 the block columns from the last, with the trailing block. `update` is not
-used; it is the algorithm of the product of `potri!`, which takes
+used; it is the algorithm of the product of [`potri!`](@ref), which takes
 the same `Blocked`. The bits are those of the composition: every algorithm
 of `trsm!` gives the bits of its reference, and those of `trmm!` and
 `trmv!` that `panel` names give the reference order for these products, so

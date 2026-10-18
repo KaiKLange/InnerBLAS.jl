@@ -129,6 +129,12 @@ const CONTRACTS = Contract[
              :A, a -> IB.default_algorithm(IB.trtri!, a.A), IB.Blocked,
              (T, a) -> IB.trtri_workspace_size(T, 4),
              (a, ws) -> first(IB.trtri!('U', 'N', a.A, ws))),
+    # The small upper triangle stands for a Cholesky factor; the status is
+    # dropped.
+    Contract(:potri!, T -> (A=upper4(T),),
+             (a, alg) -> first(alg === nothing ? IB.potri!('U', a.A) : IB.potri!('U', a.A, alg)),
+             :A, a -> IB.default_algorithm(IB.potri!, a.A), IB.Blocked,
+             (T, a) -> IB.potri_workspace_size(T, 4), (a, ws) -> first(IB.potri!('U', a.A, ws))),
     # The reflector scalars are an output vector of the element type.
     Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
              (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :

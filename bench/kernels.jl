@@ -68,6 +68,14 @@ struct TrtriKernel <: BenchKernel
     diag::Char
 end
 """
+Inverse of a Hermitian positive definite matrix of order `n` from the
+Cholesky factor in its triangle `uplo`; the case's `m` and `n` are both its
+order.
+"""
+struct PotriKernel <: BenchKernel
+    uplo::Char
+end
+"""
 Triangular matrix product `B = α op(A) B` (side 'L') or `α B op(A)` (side
 'R') with the triangle `uplo` of `A`, the flag `trans` and the diagonal
 `diag`; `B` is `m × n`.
@@ -211,6 +219,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GetrfKernel && return "getrf!"
     k isa GeqrfKernel && return "geqrf!"
     k isa TrtriKernel && return "trtri!"
+    k isa PotriKernel && return "potri!"
     k isa TrmmKernel && return "trmm!"
     k isa SymmKernel && return k.herm ? "hemm!" : "symm!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
@@ -249,7 +258,7 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["transB"] = string(c.kernel.transB)
         d["k"] = c.kernel.k
     end
-    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel} &&
+    c.kernel isa Union{SymvKernel,SyrKernel,Syr2Kernel,PotrfKernel,PotriKernel} &&
         (d["uplo"] = string(c.kernel.uplo))
     if c.kernel isa TrtriKernel
         d["uplo"] = string(c.kernel.uplo)
@@ -441,6 +450,21 @@ function make_operands(c::Case{TrtriKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.trtri_workspace_size(T, n))
     return (; A, A0=copy(A), ws)
 end
+function make_operands(c::Case{PotriKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    # The Cholesky factor of B B^H / n + I, whose eigenvalues lie in [1, 5],
+    # computed by the reference potrf!; the other triangle holds the matrix.
+    n = c.n
+    B = stable_randn(rng, T, n, n)
+    A = B * B'
+    for j in 1:n, i in 1:n
+        A[i, j] = A[i, j] / n + (i == j ? one(T) : zero(T))
+    end
+    InnerBLAS.potrf!(c.kernel.uplo, A, InnerBLAS.Reference())
+    ws = Vector{UInt8}(undef, InnerBLAS.potri_workspace_size(T, n))
+    wst = Vector{UInt8}(undef, InnerBLAS.trtri_workspace_size(T, n))
+    return (; A, A0=copy(A), ws, wst)
+end
 function make_operands(c::Case{GetrfKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.m, c.n)
@@ -518,7 +542,8 @@ reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel,GemmtKernel,
                              Syr2kKernel,SymmKernel}}) = !iszero(c.beta)
-reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrtriKernel,TrmmKernel}}) = true
+reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrtriKernel,PotriKernel,
+                             TrmmKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -541,7 +566,7 @@ function restore!(::Case{TrmmKernel}, ops)
     return ops
 end
 function restore!(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKernel,
-                                 GeqrfKernel,TrtriKernel}}, ops)
+                                 GeqrfKernel,TrtriKernel,PotriKernel}}, ops)
     restore_output!(ops.A, ops.A0)
     return ops
 end
@@ -574,7 +599,8 @@ Operands that share the inputs of `ops` and have their own copy of the output,
 for the prepared batches of the timing.
 """
 with_output_copy(::Case, ops) = merge(ops, (; y=layout_copy(ops.y)))
-with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,TrtriKernel}}, ops) =
+with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,TrtriKernel,
+                                 PotriKernel}}, ops) =
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{GetrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
@@ -629,6 +655,7 @@ call!(b::Backend, c::Case{GetrfKernel}, ops) = bl_getrf!(b, ops.A, ops.ipiv, ops
 call!(b::Backend, c::Case{GeqrfKernel}, ops) = bl_geqrf!(b, ops.A, ops.tau, ops.ws, ops.work)
 call!(b::Backend, c::Case{TrtriKernel}, ops) =
     bl_trtri!(b, c.kernel.uplo, c.kernel.diag, ops.A, ops.ws)
+call!(b::Backend, c::Case{PotriKernel}, ops) = bl_potri!(b, c.kernel.uplo, ops.A, ops.ws)
 function call!(b::Backend, c::Case{SymmKernel}, ops)
     k = c.kernel
     return bl_symm!(b, k.herm, k.side, k.uplo, c.alpha, ops.A, ops.B, c.beta, ops.y, ops.ws)
@@ -880,6 +907,13 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         # type, four times as many real ones for a complex type.
         tri = n * (n + 1) ÷ 2
         return (; flops=(cx ? 8 : 2) * n^3 ÷ 6, bytes=2 * tri * s, modeled_bytes=2 * tri * s,
+                footprint=n * n * s, kind="sum", terms=n)
+    elseif k isa PotriKernel
+        # The triangle is read and written; n^3 / 6 multiply-adds for the
+        # inverse and as many for the product, four times as many real ones
+        # for a complex type.
+        tri = n * (n + 1) ÷ 2
+        return (; flops=(cx ? 8 : 2) * n^3 ÷ 3, bytes=2 * tri * s, modeled_bytes=2 * tri * s,
                 footprint=n * n * s, kind="sum", terms=n)
     elseif k isa SymvKernel
         # The triangle is read once; each of its elements feeds two products
