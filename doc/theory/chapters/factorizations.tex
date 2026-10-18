@@ -371,16 +371,35 @@ follows.
   \item In \cref{lem:residual-composition}, allowances $e_1$ and $e_2$ of the
     two solves give $e_1 + \abs{M_1}e_2$: the error of $\hat y$ reaches the
     residual multiplied by $M_1$.
-  \item In \cref{thm:trtri-blocked}, the allowances of the product and of the
-    solve add.
+  \item In \cref{thm:trtri-blocked}, the proof bounds $\abs{\hat W}$ by the
+    product's bound, which now carries the product's allowance $e_a$:
+    $\abs{\hat W} \le (1 + K\gamma_a)\abs{\hat X_{11}}\abs{U_{12}} + e_a$.
+    The solve's relative term $K\gamma_c\abs{\hat W}$ then adds $K\gamma_c
+    e_a$, and with the solve's allowance $e_c$ the total is $(1 +
+    K\gamma_c)e_a + e_c$. With $e_a = \tfrac{\etamin}{2}(1+\gamma_a)\mu_a$
+    and $K \ge 1$,
+    \[
+      (1 + K\gamma_c)(1 + \gamma_a) \le 1 + K(\gamma_a + \gamma_c +
+      \gamma_a\gamma_c) \le 1 + K\gamma_{a+c} \le K(1 + \gamma_D),
+    \]
+    since $a + c \le D$, so the total is at most
+    $\tfrac{\etamin}{2}(1+\gamma_D)(K\mu_a + \mu_c)$: the weight of the
+    product is multiplied by $K$, and that of the solve is added.
   \item In \cref{thm:trtri-residual}, the error of the scaling $\hat x_{ij}$
     reaches the residual multiplied by $u_{jj}$. A real type adds
-    $\abs{u_{jj}}$ to the weight of the product $\hat y_i$; a complex type,
-    with two roundings in each component of the product
-    $\hat x_{jj}\hat y_i$, adds $2\sqrt2\abs{u_{jj}}$. The reciprocal is
-    assumed normal: it is subnormal only if $\abs{u_{jj}}$ exceeds the
-    reciprocal of the smallest normal number, which is within a factor of
-    four of the overflow threshold for the IEEE formats.
+    $\abs{u_{jj}}$ to the weight of the product $\hat y_i$: the proof
+    equates two expressions of $\hat y_i$, and the product's allowance
+    enters once. A complex type, with two roundings in each component of
+    the product $\hat x_{jj}\hat y_i$, adds $2\sqrt2\abs{u_{jj}}$; its
+    proof also bounds $\eta\,\hat y_i$ and $f u_{jj}$ by $\abs{\hat y_i}$,
+    which carries the product's allowance $e_y$. These terms multiply $e_y$
+    by $1 + \sqrt2(\gamma_4 + \gamma_2 + \sqrt2\gamma_2\gamma_4) \le 1 +
+    \sqrt2\gamma_6$, and as above $(1 + \sqrt2\gamma_6)(1 + \gamma_{D_y})
+    \le \sqrt2(1 + \gamma_D)$ with $D = D_y + 6$: the weight of the product
+    is multiplied by $\sqrt2$. The reciprocal is assumed normal: it is
+    subnormal only if $\abs{u_{jj}}$ exceeds the reciprocal of the smallest
+    normal number, which is within a factor of four of the overflow
+    threshold for the IEEE formats.
   \item In \cref{thm:potri}, $\rho G$ becomes $\rho G + e_R$, with $e_R$ the
     allowance of the inverse, and $\rho'\abs{\hat X}\abs{\hat X^\Hm}$ gains the
     allowance of the product.

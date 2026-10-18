@@ -198,7 +198,11 @@ end
 # the unblocked inverse of the diagonal block and of the sum of the depths
 # of the product with the inverse of the leading or trailing block and of
 # the solve with the diagonal block. The underflow weight is that of the
-# product, or of the product and the solve for a block column; the tests add
+# product, or of the product and the solve for a block column. For a complex
+# type the weight of the product is multiplied by √2: the bounds of the
+# scaling or of the solve contain the modulus of the computed product, which
+# carries its allowance, and (1 + √2 γ(c)) (1 + γ(a)) <= √2 (1 + γ(D)) for
+# the depth a of the product and the depth c that follows it. The tests add
 # the error of the scaling or the division, which reaches the residual
 # multiplied by the diagonal element: max |A[j, j]| for a real type and
 # 2√2 max |A[j, j]| for a complex one.
@@ -229,7 +233,8 @@ function underflow_weight(::typeof(trtri!), alg::Union{Reference,Vectorized}, ::
                           n::Integer) where {T<:Number}
     check_dims(n)
     n <= 1 && return 0
-    return underflow_weight(trmv!, alg, T, Int(n) - 1)
+    w = underflow_weight(trmv!, alg, T, Int(n) - 1)
+    return T <: Complex ? mul_up(SQRT2_UP, up(w)) : w
 end
 function underflow_weight(::typeof(trtri!), alg::Blocked, ::Type{T},
                           n::Integer) where {T<:Number}
@@ -242,8 +247,9 @@ function underflow_weight(::typeof(trtri!), alg::Blocked, ::Type{T},
         μ = max(μ, Float64(underflow_weight(trtri!, alg.panel, T, b)))
         rows = max(j0 - 1, Int(n) - j1)
         if rows > 0
-            w = add_up(up(underflow_weight(trmm!, alg.panel, T, one(real(T)), rows)),
-                       up(underflow_weight(trsm!, Reference(), T, -one(real(T)), b)))
+            p = up(underflow_weight(trmm!, alg.panel, T, one(real(T)), rows))
+            T <: Complex && (p = mul_up(SQRT2_UP, p))
+            w = add_up(p, up(underflow_weight(trsm!, Reference(), T, -one(real(T)), b)))
             μ = max(μ, w)
         end
         j0 = j1 + 1

@@ -285,8 +285,12 @@ end
             blocked = IB.Blocked(5, default.update, default.solve, IB.Reference())
             @test IB.rounding_depth(IB.trtri!, blocked, T, k) ==
                   (k <= 5 ? unblocked : T <: Complex ? 2k + 5 : k + 2)
-            @test IB.underflow_weight(IB.trtri!, IB.Reference(), T, k) ==
-                  (k <= 1 ? 0 : IB.underflow_weight(IB.trmv!, IB.Reference(), T, k - 1))
+            # The weight of the product, multiplied by √2 for a complex type,
+            # whose bound of the scaling contains the computed product.
+            wy = k <= 1 ? 0 : IB.underflow_weight(IB.trmv!, IB.Reference(), T, k - 1)
+            @test IB.underflow_weight(IB.trtri!, IB.Reference(), T, k) >=
+                  (T <: Complex ? sqrt(2) * wy : wy)
+            T <: Real && @test IB.underflow_weight(IB.trtri!, IB.Reference(), T, k) == wy
         end
         @test_throws ArgumentError IB.rounding_depth(IB.trtri!, IB.Reference(), T, -1)
     end
