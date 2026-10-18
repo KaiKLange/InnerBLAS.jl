@@ -335,7 +335,10 @@ the rows of `A` of [`GEMM_ROW_BLOCK_BYTES`](@ref) and as [`Packed`](@ref) with
 run, which can be narrower than the host's: a Julia image built for AVX2 runs
 AVX2 code on an AVX-512 machine. Nothing here reads the host. For an element
 type other than the four BLAS types, both algorithms are [`Reference`](@ref).
-An unknown register file raises an `ArgumentError`.
+`register_file = :default` gives the profile of the default algorithms, whose
+`bysize` is `default_algorithm(gemm!, T)` and whose `trsm` is
+`default_algorithm(trsm!, T)`, without reference to a register file. An
+unknown register file raises an `ArgumentError`.
 
 The first call of `gemm!` with a profile's algorithm compiles it, unless it is
 the default: the package image holds the default algorithms only.
@@ -344,6 +347,7 @@ pairs at once. The matrix-wrapper form specializes on the requested pair and
 defers other pairs until used. Warm the chosen entry form before timing.
 """
 function gemm_profile(::Type{T}, register_file::Symbol) where {T}
+    register_file === :default && return default_profile(T)
     entry = gemm_tiles(register_file)
     is_blas_type(T) || return GemmProfile(register_file, Reference(), Reference())
     tile = first(T <: Complex ? entry.complex : entry.real)
@@ -354,6 +358,13 @@ function gemm_profile(::Type{T}, register_file::Symbol) where {T}
                        type_entry(GEMM_THRESHOLDS[register_file], T),
                        type_entry(TRSM_THRESHOLDS[register_file], T);
                        right=trsm_right_unpacked(T, register_file, unpacked, row_bytes))
+end
+
+# The profile of the default algorithms of `gemm!` and `trsm!`.
+function default_profile(::Type{T}) where {T}
+    is_blas_type(T) || return GemmProfile(:default, Reference(), Reference())
+    bysize = default_gemm(T)
+    return GemmProfile(:default, bysize.unpacked, bysize.packed, bysize, default_trsm(T))
 end
 
 # The unpacked algorithm of the right side of `trsm!` for a profile with the

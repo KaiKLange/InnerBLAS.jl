@@ -1302,8 +1302,11 @@ that table and measurement records rather than duplicating them in prose.
 
 `GemmProfile` supplies `unpacked`, `packed`, `bysize`, and `trsm` algorithms.
 `gemm_profile(T, register_file)` uses the first tile in `GEMM_TILES` for
-`:avx2`, `:avx512`, or `:neon`. These names describe register files, not a
-run-time CPU detector. Row blocks come from `GEMM_ROW_BLOCK_BYTES`, packing
+`:avx2`, `:avx512`, or `:neon`, and `gemm_profile(T, :default)` is the
+profile of the default algorithms. These names describe register files, not a
+run-time CPU detector. `default_algorithm(kernel, T...)` gives the default
+from element types alone, by the kernel's method on empty arrays of those
+element types. Row blocks come from `GEMM_ROW_BLOCK_BYTES`, packing
 thresholds from `GEMM_THRESHOLDS`, and triangular choices from
 `TRSM_LEFT_TILES` and `TRSM_THRESHOLDS`.
 
@@ -1818,9 +1821,7 @@ with the harness before and after the change.
   `gemm!`, and BFloat16 storage.
 - Workspaces: dimension-independent bounds of the workspace queries for
   callers that size one workspace per task.
-- Defaults and profiles from element types alone
-  (`default_algorithm(kernel, T...)`, `gemm_profile(T, :default)`), keyword
-  constructors for `BySize`, byte-based constructors such as
+- Keyword constructors for `BySize`, byte-based constructors such as
   `Vectorized(T; bytes, unroll)`, and accessors for the tables.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.

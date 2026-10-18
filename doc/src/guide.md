@@ -321,8 +321,13 @@ kernel and the element types, never on the machine:
 ```@example guide
 x = rand(1000)
 IB.default_algorithm(IB.dotc, x, x)     # Vectorized{8, 4}()
+IB.default_algorithm(IB.dotc, Float64)  # the same, from the element type
 IB.dot(x, x, IB.Reference())            # the plain loops
 ```
+
+`default_algorithm(kernel, T)` takes one element type for all the arrays, or
+one type per array argument, so that an algorithm or a workspace can be
+chosen before the arrays exist.
 
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |

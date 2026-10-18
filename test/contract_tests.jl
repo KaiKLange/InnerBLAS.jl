@@ -92,6 +92,38 @@ end
     end
 end
 
+@testitem "contracts: the default algorithm from element types alone" setup = [
+    KernelContracts,
+] begin
+    const IB = InnerBLAS
+    for c in CONTRACTS
+        c.name === :rotg && continue
+        f = getfield(IB, c.name)
+        for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, BigFloat, Int)
+            @test IB.default_algorithm(f, T) === c.default(c.arrays(T))
+        end
+    end
+    # One type per array argument, in the order of the kernel's arguments.
+    @test IB.default_algorithm(IB.gemv!, Float64, Float64, Float64) ===
+          IB.default_algorithm(IB.gemv!, Float64)
+    @test IB.default_algorithm(IB.gemv!, Float64, Float32, Float64) === IB.Reference()
+    @test IB.default_algorithm(IB.getrf!, Float64, Int) === IB.default_algorithm(IB.getrf!, Float64)
+    @test IB.default_algorithm(IB.getrs!, ComplexF32, Int, ComplexF32) ===
+          IB.default_algorithm(IB.getrs!, ComplexF32)
+    @test IB.default_algorithm(IB.ger!, Float32, Float32, Float64) === IB.Reference()
+    @test_throws ArgumentError IB.default_algorithm(IB.gemm!, Float64, Float64)
+    @test_throws MethodError IB.default_algorithm(IB.rotg, Float64)
+    # The profile of the defaults.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        p = IB.gemm_profile(T, :default)
+        @test p.register_file === :default
+        @test p.bysize === IB.default_algorithm(IB.gemm!, T)
+        @test p.trsm === IB.default_algorithm(IB.trsm!, T)
+        @test p.unpacked === p.bysize.unpacked && p.packed === p.bysize.packed
+    end
+    @test IB.gemm_profile(BigFloat, :default).bysize === IB.Reference()
+end
+
 @testitem "contracts: a workspace smaller than the query is rejected before any write" setup = [
     KernelContracts, TestUtils,
 ] begin

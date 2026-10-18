@@ -20,3 +20,55 @@ default_algorithm(::Union{typeof(gemm!),typeof(gemmt!),typeof(syr2k!),typeof(her
 default_algorithm(::Union{typeof(syrk!),typeof(herk!),typeof(trsm!)}, ::AbstractMatrix,
                   ::AbstractMatrix) = Reference()
 default_algorithm(::typeof(rotg), ::Number, ::Number) = Reference()
+
+"""
+    default_algorithm(kernel, T::Type...) -> Algorithm
+
+The default algorithm of `kernel` for arrays of the element types `T...`,
+one per array argument in the order of the kernel's arguments, or one type
+for all of them, in which form the pivot vector of `getrf!` and `getrs!`
+takes `Int`. The result is that of `default_algorithm(kernel, arrays...)`
+for arrays of these element types, which depends on the types alone, so a
+caller can choose an algorithm, or size a workspace with the default, before
+it has the arrays: `default_algorithm(gemm!, Float64)`. A number of types
+other than one or the number of array arguments raises an `ArgumentError`;
+`rotg` has no method.
+"""
+function default_algorithm(kernel, T::Type, Ts::Type...)
+    kinds = array_kinds(kernel)
+    types = isempty(Ts) ? map(k -> k === :pivots ? Int : T, kinds) : (T, Ts...)
+    length(types) == length(kinds) || throw_default_types(kernel, length(kinds), length(types))
+    return default_algorithm(kernel, map(no_elements, kinds, types)...)
+end
+
+# The kinds of the array arguments of each kernel, in the order of its
+# arguments.
+array_kinds(::Union{typeof(asum),typeof(iamax),typeof(nrm2),typeof(scal!),typeof(fill!)}) =
+    (:vector,)
+array_kinds(::Union{DotKernel,typeof(axpy!),typeof(axpby!),typeof(rot!),typeof(copy!),
+                    typeof(swap!)}) = (:vector, :vector)
+array_kinds(::Union{typeof(gemv!),SymvKernel}) = (:matrix, :vector, :vector)
+array_kinds(::Union{GerKernel,Syr2Kernel}) = (:vector, :vector, :matrix)
+array_kinds(::SyrKernel) = (:vector, :matrix)
+array_kinds(::Union{typeof(trsv!),typeof(trmv!)}) = (:matrix, :vector)
+array_kinds(::Union{typeof(gemm!),SymmKernel,typeof(gemmt!),Rank2kKernel}) =
+    (:matrix, :matrix, :matrix)
+array_kinds(::Union{typeof(syrk!),typeof(herk!),typeof(trsm!),typeof(trmm!),typeof(potrs!)}) =
+    (:matrix, :matrix)
+array_kinds(::Union{typeof(potrf!),typeof(trtri!),typeof(potri!)}) = (:matrix,)
+array_kinds(::typeof(getrf!)) = (:matrix, :pivots)
+array_kinds(::typeof(geqrf!)) = (:matrix, :vector)
+array_kinds(::typeof(getrs!)) = (:matrix, :pivots, :matrix)
+
+# A vector of element type T with no elements, the vector form of
+# `NoElements`.
+struct NoElementsVector{T} <: AbstractVector{T} end
+Base.size(::NoElementsVector) = (0,)
+Base.getindex(::NoElementsVector, ::Int) = throw(BoundsError())
+
+no_elements(kind::Symbol, ::Type{T}) where {T} =
+    kind === :matrix ? NoElements{T}() : NoElementsVector{T}()
+
+@noinline throw_default_types(kernel, n::Int, k::Int) =
+    throw(ArgumentError("default_algorithm: $kernel takes $n arrays; pass one element " *
+                        "type for all of them or $n types, got $k"))
