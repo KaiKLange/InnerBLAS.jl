@@ -749,9 +749,10 @@ output. Mixed array types use the generic path and convert at the output store.
 Copy and fill convert directly to the destination type. The explicit algorithm
 `Widened{F}(inner)` is the one exception: it computes in
 `promote_type(F, T)`, which keeps a complex `T` complex, converts the scalars
-to that type, returns it from a reduction, and rounds each stored result once
-into the output; `storage_roundings` counts that rounding beside
-`rounding_depth`. Value reductions return the compute type, complex for the
+to that type, returns it from a reduction, and rounds each store of a result
+once into the output; every kernel stores each result once, except `syr2k!`
+and `her2k!`, which store each element after each of their two products,
+and `storage_roundings` counts these roundings beside `rounding_depth`. Value reductions return the compute type, complex for the
 complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
 keys are computed in the compute type, so that a key that overflows or ties in
 the storage type can select another index. The inner algorithm is `Reference` for every kernel,

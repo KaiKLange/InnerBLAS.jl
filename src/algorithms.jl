@@ -35,12 +35,15 @@ floating-point type `F`: a kernel computes in `promote_type(F, T)` instead of
 are computed in Float32 with `Widened{Float32}(Reference())` and ComplexF16
 arrays in ComplexF32, while Float64 arrays stay in Float64. The complex or
 other structure of `T` is kept. The entry point resolves the compute type
-once (`compute_type(alg, arrays...)`), converts the scalars to it, and the
-kernel stores each result into the output with one rounding to the element
-type of the output, which `check_result_type` allows between floating-point
-types. A reduction returns the compute type. `rounding_depth` and
+once (`compute_type(alg, arrays...)`), converts the scalars to it, and
+each store of a result into the output rounds once to the element type of
+the output, which `check_result_type` allows between floating-point types.
+Every kernel stores each result once, except `syr2k!` and `her2k!`, which
+store each element after each of their two products, so that the second
+product is added to the first after it is rounded to the output type. A
+reduction returns the compute type. `rounding_depth` and
 `underflow_weight` are those of `inner` in the compute type, and
-`storage_roundings` counts the rounding of the store. `inner` is
+`storage_roundings` counts the roundings of the stores. `inner` is
 [`Reference`](@ref) for every kernel, [`Vectorized`](@ref) for `dot`,
 `dotc`, `dotu` and `gemv!`, and [`Streaming`](@ref) for `gemv!`, whose
 vectorized bodies compute in the compute type: the loads convert Float16 and
