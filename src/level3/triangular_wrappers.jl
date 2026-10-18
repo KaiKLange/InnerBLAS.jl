@@ -1,0 +1,116 @@
+# The triangular kernels with the flags taken from the wrappers of
+# LinearAlgebra: `UpperTriangular`, `LowerTriangular`, `UnitUpperTriangular`
+# and `UnitLowerTriangular`, of a matrix or of its transpose or adjoint, and
+# the transpose or adjoint of such a wrapper.
+
+const TriangularWrapper = Union{LinearAlgebra.UpperTriangular,LinearAlgebra.LowerTriangular,
+                                LinearAlgebra.UnitUpperTriangular,
+                                LinearAlgebra.UnitLowerTriangular}
+const TriangularOperand = Union{TriangularWrapper,Transpose{<:Any,<:TriangularWrapper},
+                                Adjoint{<:Any,<:TriangularWrapper}}
+
+"""
+    unwrap_triangle(A) -> (upper::Bool, flag::OpFlag, unit::Bool, parent)
+
+The flags of a triangular wrapper `A` as arguments of the triangular kernels:
+whether the triangle stored in `parent` is the upper one, the operation on
+`parent`, and whether the diagonal is a unit one. A wrapper of a transposed
+or adjoint matrix stores the other triangle of that matrix. A transpose of
+an adjoint, or an adjoint of a transpose, of a complex matrix is the
+conjugate without transposition, which the flags do not express; it raises
+an `ArgumentError`, as in [`unwrap_op`](@ref).
+"""
+unwrap_triangle(A::LinearAlgebra.UpperTriangular) = stored_triangle(true, false, parent(A))
+unwrap_triangle(A::LinearAlgebra.UnitUpperTriangular) = stored_triangle(true, true, parent(A))
+unwrap_triangle(A::LinearAlgebra.LowerTriangular) = stored_triangle(false, false, parent(A))
+unwrap_triangle(A::LinearAlgebra.UnitLowerTriangular) = stored_triangle(false, true, parent(A))
+function unwrap_triangle(A::Transpose{<:Any,<:TriangularWrapper})
+    upper, f, unit, P = unwrap_triangle(parent(A))
+    return (upper, compose_op(Trans(), f, eltype(A)), unit, P)
+end
+function unwrap_triangle(A::Adjoint{T,<:TriangularWrapper}) where {T}
+    upper, f, unit, P = unwrap_triangle(parent(A))
+    return (upper, compose_op(T <: Real ? Trans() : ConjTrans(), f, T), unit, P)
+end
+
+function stored_triangle(upper::Bool, unit::Bool, P::AbstractMatrix)
+    f, Q = unwrap_op(P)
+    return (f isa NoTrans ? upper : !upper, f, unit, Q)
+end
+
+# The operation `outer` applied to `op(Q)`: two equal operations cancel, and
+# a transpose of an adjoint of a complex matrix is the conjugate alone.
+compose_op(outer::OpFlag, ::NoTrans, ::Type) = outer
+compose_op(::Trans, ::Trans, ::Type) = NoTrans()
+compose_op(::ConjTrans, ::ConjTrans, ::Type) = NoTrans()
+compose_op(::OpFlag, ::OpFlag, ::Type{T}) where {T} =
+    T <: Real ? NoTrans() : throw_conjugate_only()
+
+@noinline throw_conjugate_only() =
+    throw(ArgumentError("conjugation without transposition is not supported; " *
+                        "pass the conjugated matrix instead"))
+
+"""
+    InnerBLAS.trsv!(A, x[, alg]) -> x
+
+The form of [`trsv!`](@ref)`(uplo, trans, diag, A, x[, alg])` whose flags
+come from a triangular wrapper `A` of LinearAlgebra: `UpperTriangular`,
+`LowerTriangular`, `UnitUpperTriangular` or `UnitLowerTriangular` of a
+matrix `P`, of `transpose(P)` or of `adjoint(P)`, or the transpose or
+adjoint of such a wrapper. The call is that of the flag form on `P` with the
+triangle that the wrapper stores in `P`, the operation on `P` and the unit
+diagonal of the `Unit` wrappers, and gives its bits, with the fast paths of
+`P`. A wrapper passed as the matrix of the flag form is an ordinary matrix
+instead: its zeros are read as stored, and it takes the loops of
+[`Reference`](@ref). A conjugate without transposition, a transpose of an
+adjoint of a complex matrix, raises an `ArgumentError`. `alg` defaults to
+the default of the flag form.
+"""
+function trsv!(A::TriangularOperand, x::AbstractVector,
+               alg::Algorithm=default_algorithm(trsv!, A, x))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return triangular_checked!(trsv!, upper, fa, unit, P, x, alg)
+end
+
+"""
+    InnerBLAS.trmv!(A, x[, alg]) -> x
+
+The form of [`trmv!`](@ref)`(uplo, trans, diag, A, x[, alg])` whose flags
+come from a triangular wrapper `A`, as for [`trsv!`](@ref)`(A, x)`.
+"""
+function trmv!(A::TriangularOperand, x::AbstractVector,
+               alg::Algorithm=default_algorithm(trmv!, A, x))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return triangular_checked!(trmv!, upper, fa, unit, P, x, alg)
+end
+
+"""
+    InnerBLAS.trsm!(side, α, A, B[, ws][, alg]) -> B
+
+The form of [`trsm!`](@ref)`(side, uplo, transA, diag, α, A, B[, ws][, alg])`
+whose flags come from a triangular wrapper `A`, as for
+[`trsv!`](@ref)`(A, x)`.
+"""
+function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               alg::Algorithm=default_algorithm(trsm!, A, B))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
+end
+function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm=default_algorithm(trsm!, A, B))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return trsm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
+end
+
+"""
+    InnerBLAS.trmm!(side, α, A, B[, alg]) -> B
+
+The form of [`trmm!`](@ref)`(side, uplo, transA, diag, α, A, B[, alg])`
+whose flags come from a triangular wrapper `A`, as for
+[`trsv!`](@ref)`(A, x)`.
+"""
+function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               alg::Algorithm=default_algorithm(trmm!, A, B))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, alg)
+end

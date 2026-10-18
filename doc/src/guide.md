@@ -126,7 +126,13 @@ For complex data `ger!` does not conjugate `y`, unlike
 `gemv!` also accepts wrappers instead of a flag:
 `gemv!(α, transpose(A), x, β, y)` and `gemv!(α, adjoint(A), x, β, y)`.
 `gemv!`, `symv!` and `hemv!` accept an optional workspace before the
-algorithm (see [Workspace](@ref)).
+algorithm (see [Workspace](@ref)). `trmv!` and `trsv!` also take the flags
+from a triangular wrapper of LinearAlgebra: `trsv!(A, x)` with `A` an
+`UpperTriangular`, `LowerTriangular`, `UnitUpperTriangular` or
+`UnitLowerTriangular` of a matrix, its transpose or its adjoint, or the
+transpose or adjoint of such a wrapper, gives the bits of the flag form on
+the matrix. A wrapper passed as the matrix of the flag form is an ordinary
+matrix instead and takes the reference loops.
 
 ```@example guide
 using LinearAlgebra: Symmetric
@@ -139,6 +145,10 @@ IB.symv!('U', 1.0, S, x, 0.0, y)   # y == Symmetric(S) * x == [3.0, 4.0]
 L = [2.0 0.0; 1.0 4.0]
 b = [2.0, 9.0]
 IB.trsv!('L', 'N', 'N', L, b)       # b == [1.0, 2.0]
+
+using LinearAlgebra: LowerTriangular
+c = [2.0, 9.0]
+IB.trsv!(LowerTriangular(L), c)     # the same call: c == [1.0, 2.0]
 ```
 
 ## Matrix kernels
@@ -156,7 +166,9 @@ IB.trsv!('L', 'N', 'N', L, b)       # b == [1.0, 2.0]
 | `trmm!(side, uplo, transA, diag, α, A, B)` | `B = α*op(A)*B` or `α*B*op(A)`, `A` triangular |
 | `trsm!(side, uplo, transA, diag, α, A, B)` | solve `op(A)*X = α*B` or `X*op(A) = α*B` and overwrite `B` with `X` |
 
-`gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`. For complex
+`gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`, and `trmm!`
+and `trsm!` take a triangular wrapper as `trsv!` does:
+`trsm!('L', α, UpperTriangular(A), B)`. For complex
 data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
 `her2k!` the flags `'N'` and `'C'`. `herk!` and `her2k!` keep the diagonal of
 `C` real. `syr2k!` and `her2k!` are two calls of `gemmt!`, whose workspace

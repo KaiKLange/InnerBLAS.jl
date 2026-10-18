@@ -748,7 +748,13 @@ Entry points check flags, dimensions, one-based axes, concrete element types,
 algorithm compatibility, scalar conversion, and output representation before
 computation. Aliasing is unsupported unless a kernel documents it; it is not
 checked. Matrix wrappers are accepted where an overload is documented; they
-are not a universal replacement for every kernel's flag arguments.
+are not a universal replacement for every kernel's flag arguments. `gemv!`
+and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and
+`trsv!`, `trmv!`, `trsm!` and `trmm!` take the triangular wrappers of
+LinearAlgebra, of a matrix or of its transpose or adjoint, and their
+transpose or adjoint, in place of `uplo`, `trans` and `diag`; each gives the
+bits of the flag form on the stored matrix. A conjugate without
+transposition raises an `ArgumentError`.
 
 Arithmetic uses the promotion `T` of array element types. Real scalars convert
 to `real(T)` and complex scalars to `T`. A complex scalar with nonzero imaginary
@@ -1816,9 +1822,6 @@ with the harness before and after the change.
   (`default_algorithm(kernel, T...)`, `gemm_profile(T, :default)`), keyword
   constructors for `BySize`, byte-based constructors such as
   `Vectorized(T; bytes, unroll)`, and accessors for the tables.
-- Matrix wrappers (`UpperTriangular`, `UnitLowerTriangular`, `Transpose`,
-  `Adjoint`) mapped to the flags of `trsm!`, `trsv!` and `trmm!`; today they
-  take the reference loops.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 
