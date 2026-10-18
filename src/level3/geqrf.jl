@@ -50,12 +50,13 @@ right, the `larfb` of LAPACK, by `trmm!` with `solve` and `gemm!` with
 `update` on views of `A`, with `T` and the products `W` in the workspace.
 The bits are those of this composition with the stated inner algorithms,
 which differ from the reference by the association of the blocks for
-more than `nb` columns; `nb` at least `n` gives the bits of the panel
-alone, and for `n > m` the columns beyond `m` take the application of the
-last block. Without a workspace the reference runs, so its bits depend on
-the workspace, and it is an explicit choice: [`blocked_geqrf`](@ref)`(T)`
-gives the blocks of [`DEFAULT_QR_NB`](@ref) columns with the vectorized
-panel.
+more than `nb` columns. For `n <= m`, `nb` at least `n` gives the bits of
+the panel alone. For `n > m` the columns beyond `m` take the application
+of the last block for every `nb`, so their bits can differ from those of
+the panel even when one block covers all the columns. Without a workspace
+the reference runs, so its bits depend on the workspace, and it is an
+explicit choice: [`blocked_geqrf`](@ref)`(T)` gives the blocks of
+[`DEFAULT_QR_NB`](@ref) columns with the vectorized panel.
 
 An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
 not have `min(m, n)` elements, and an `ArgumentError` for an unsupported

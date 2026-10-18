@@ -232,8 +232,10 @@ end
             qr_blocked_oracle!(expected, scalars, nb, update, solve, panel)
             r, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
             @test bits_equal(r, expected) && bits_equal(tau, scalars)
-            # One block over all the columns is the panel alone; with more
-            # columns than rows the columns beyond the rows take the block.
+            # One block over all the columns is the panel alone for n <= m;
+            # with more columns than rows, as in the shapes (1, 5) with
+            # nb = 8, the columns beyond the rows take the application of
+            # the block, which the oracle above checks.
             if nb >= n && n <= m
                 p, ptau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, panel), panel)
                 @test bits_equal(r, p) && bits_equal(tau, ptau)
