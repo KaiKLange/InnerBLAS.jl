@@ -92,7 +92,9 @@
   one processor core, with pipelined vector units, registers and a cache
   hierarchy, and uses it to explain the roofline model, the lower bound on data
   movement for matrix multiplication, and the design of vector, matrix--vector
-  and blocked matrix--matrix kernels. The last chapters cover reproducibility,
+  and blocked matrix--matrix kernels, and bounds the residuals of the
+  factorizations, the triangular inverse and the solves that compose them.
+  The last chapters cover reproducibility,
   measurement and testing. The only prerequisites are linear algebra and
   elementary calculus. The text distinguishes proved bounds, machine models
   and diagnostic estimates, and states the assumptions under which each applies.
@@ -116,6 +118,7 @@
 \input{chapters/level1}
 \input{chapters/level2}
 \input{chapters/gemm}
+\input{chapters/factorizations}
 \input{chapters/reproducibility}
 \input{chapters/measurement}
 \input{chapters/testing}

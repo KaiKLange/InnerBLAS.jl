@@ -1718,7 +1718,14 @@ with the harness before and after the change.
 ### 4.3 Kernels and interfaces
 
 - `trtri!` and `potri!`; solve drivers that compose the factorizations with
-  `trsm!`.
+  `trsm!`. The theory (chapter "Factorizations, inverses and solves") fixes
+  their orders, those of LAPACK's `trti2`, `trtri`, `lauum`, `potrs` and
+  `getrs`, and derives their bounds: the left residual `X U - I` of the
+  inverse at the depth `max(Dy, 2)` (real) or `Dy + 6` (complex), with `Dy`
+  that of its triangular product, the sum
+  of the product and solve depths for the blocked inverse, a forward bound of
+  `potri` from that residual and the product's, and residuals of the solves
+  at the sum of the two solve depths.
 - Factorizations of Float16 and dual numbers, each with a stated contract:
   every intermediate store of a panel rounds to the storage type, and a dual
   branches on its value part.

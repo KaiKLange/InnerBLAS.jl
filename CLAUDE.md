@@ -142,7 +142,8 @@ do not commit when a check fails.
   harness, comparisons with other BLAS libraries, matrix products, profiles,
   factorizations, the open work, and the rules for changing a kernel.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
-  rounding-error analysis and the test tolerances derived from it, the machine
+  rounding-error analysis and the test tolerances derived from it, the
+  residual bounds of the factorizations, inverses and solves, the machine
   and roofline models, and the design of vector, matrix-vector and blocked
   matrix kernels. Build it with `latexmk` in `doc/theory`; the PDF is written
   to `doc/theory/build/`.

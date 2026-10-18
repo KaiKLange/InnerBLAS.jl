@@ -1,0 +1,404 @@
+\chapter{Factorizations, inverses and solves}
+\label{ch:factorizations}
+
+The factorizations compose the kernels of the earlier chapters: triangular
+solves, matrix products and rank-$k$ updates. So do the inverse of a
+triangular matrix, the inverse of a matrix from its Cholesky factor, and the
+solution of a linear system from a factorization. A test of these results
+checks a \emph{residual}, not the difference from a reference result, for the
+reason given at the end of \cref{sec:trsv-error}: factors, inverses and
+solutions of ill-conditioned matrices change in every digit under small
+perturbations, while the residual bounds below hold for every nonsingular
+matrix.
+
+This chapter states the residual bounds of the Cholesky and LU
+factorizations, and derives bounds for the triangular inverse, the inverse
+from a Cholesky factor, and the solves. All bounds are elementwise. The
+factor $K$ is that of \cref{thm:complex-product-bound}: $K = 1$ for a real
+type, and $K = \sqrt2$ for a complex type, since every scalar of these
+computations is real. Until \cref{sec:factorization-underflow} we assume that
+no underflow or overflow occurs. A computed value carries a hat; $\hat X$ is
+the stored result, which the bounds treat as an input of the steps that read
+it.
+
+\section{Residuals of the factorizations}
+\label{sec:factorization-residuals}
+
+The Cholesky factorization $A = LL^\Hm$ of a Hermitian positive definite
+matrix gives, in column $j$ of the lower triangle,
+\[
+  a_{jj} = \sum_{p<j}\abs{l_{jp}}^2 + l_{jj}^2, \qquad
+  a_{ij} = \sum_{p<j} l_{ip}\bar l_{jp} + l_{ij}\,l_{jj}\quad (i > j),
+\]
+with a real positive $l_{jj}$. The reference computes $\hat s =
+\fl(\sum_{p<j}\abs{\hat l_{jp}}^2)$ from zero, the pivot $\hat d =
+\fl(a_{jj} - \hat s)$ and $\hat l_{jj} = \fl(\sqrt{\hat d})$. It computes
+$\hat l_{ij}$ by the operations of the reference triangular solve: it starts
+at $a_{ij}$, subtracts the products in increasing $p$ and divides by $\hat
+l_{jj}$.
+
+\begin{theorem}
+  \label{thm:factorization-residual}
+  Let $\hat L$ be the computed Cholesky factor, and let $D$ be at least the
+  number of rounding factors of every term in the identities of the proof,
+  counted for each real component. If $D\urd < 1$, then
+  \[
+    \abs{A - \hat L\hat L^\Hm} \le K\gamma_D\,\abs{\hat L}\abs{\hat L^\Hm}
+  \]
+  in the stored triangle. For the LU factorization with partial pivoting,
+  with the interchanges $P$, $\abs{PA - \hat L\hat U} \le
+  K\gamma_D\abs{\hat L}\abs{\hat U}$, where for a complex type $D$ includes
+  the four roundings of the division of \cref{lem:smith-division}.
+\end{theorem}
+
+\begin{proof}
+  The square root gives $\hat l_{jj} = \sqrt{\hat d}\,(1+\delta)$, so $\hat d
+  = \hat l_{jj}^2(1+\delta)^{-2}$: the term $\hat l_{jj}^2$ carries two
+  factors. With $\hat d = (a_{jj} - \hat s)(1+\delta')$ and
+  \cref{thm:term-computation} for $\hat s$,
+  \[
+    a_{jj} = \hat l_{jj}^2\,(1+\theta_3) + \sum_{p<j}\abs{\hat l_{jp}}^2
+    (1 + \theta_{d_s}),
+  \]
+  where $d_s$ is the depth of $\hat s$. An element below the diagonal is a
+  triangular solve with the real divisor $\hat l_{jj}$, and the proof of
+  \cref{thm:trsv-backward} writes $a_{ij}$ as the sum of the terms
+  $\hat l_{ip}\bar{\hat l}_{jp}$ and $\hat l_{ij}\hat l_{jj}$, each with at
+  most $D$ factors. For a complex type each real component is such a
+  computation: the components of a complex product are real term
+  computations, and the division by a real divisor rounds once in each
+  component. \Cref{thm:complex-product-bound}, with the scalars $1$ and $-1$,
+  gives the factor $\sqrt2$. For LU the elements of $\hat U$ are solves
+  without a division, and those of $\hat L$ divide by the pivot $\hat u_{jj}$.
+  For a complex pivot the global complex solve check of \cref{sec:trsv-error}
+  applies with the real scalar $1$: for order $k$, its numerator bound
+  $\sqrt2\gamma_{2k}S$ gives $\sqrt2\gamma_{2k} +
+  \sqrt2\gamma_4(1+\sqrt2\gamma_{2k}) \le \sqrt2\gamma_{2k+4}$.
+\end{proof}
+
+The blocked forms subtract the product of each earlier block column from the
+trailing matrix as one term, with one rounding at its store
+(\cref{sec:gemm-rounding}). An element of the last block column therefore
+carries one factor more for each block column before its own, $\ceil{n/n_b}-1$ in
+all, beyond the depth of the reference. The depths of the kernels count these
+stores.
+
+\section{Composition of residual bounds}
+\label{sec:residual-composition}
+
+A solve with a factorization $M = M_1M_2$ solves $M_1y = b$ and then
+$M_2x = \hat y$. The residuals of the two solves combine as follows.
+
+\begin{lemma}
+  \label{lem:residual-composition}
+  Let $\abs{b - M_1\hat y} \le K\gamma_a S_1$ and $\abs{\hat y - M_2\hat x}
+  \le K\gamma_b S_2$ elementwise. Then
+  \[
+    \abs{b - M_1M_2\hat x} \le K\gamma_aS_1 + K\gamma_b\abs{M_1}S_2 .
+  \]
+  With the residual sums of a triangular solve, $S_1 = \abs b + \abs{M_1}\abs{\hat
+  y}$ and $S_2 = \abs{\hat y} + \abs{M_2}\abs{\hat x}$,
+  \[
+    \abs{b - M_1M_2\hat x} \le K\gamma_{a+b}\bigl(\abs b + \abs{M_1}\abs{\hat y}
+      + \abs{M_1}\abs{M_2}\abs{\hat x}\bigr).
+  \]
+\end{lemma}
+
+\begin{proof}
+  $b - M_1M_2\hat x = (b - M_1\hat y) + M_1(\hat y - M_2\hat x)$, and the
+  triangle inequality gives the first bound. In the second, the term
+  $\abs{M_1}\abs{\hat y}$ appears with $K\gamma_a$ and with $K\gamma_b$, and
+  $\gamma_a + \gamma_b \le \gamma_{a+b}$.
+\end{proof}
+
+The intermediate $\hat y$ is part of the bound. A kernel that composes two
+solves in a stated order gives the bits of $\hat y$ on every call, so a test
+can compute it by the first solve alone. To first order in $\urd$, $\abs{\hat
+y} \le \abs{M_2}\abs{\hat x}$, and the bound becomes $K\urd\bigl(a\abs b +
+(a+2b)\abs{M_1}\abs{M_2}\abs{\hat x}\bigr)$.
+
+\section{The triangular inverse}
+\label{sec:triangular-inverse}
+
+The inverse $X = U^{-1}$ of an upper triangular $U$ is upper triangular. Its
+column $j$ follows from column $j$ of $XU = I$:
+\[
+  x_{jj} = 1/u_{jj}, \qquad
+  X_{1:j-1,\,j} = -x_{jj}\,X_{1:j-1,\,1:j-1}\,U_{1:j-1,\,j}.
+\]
+The unblocked algorithm, LAPACK's \code{trti2}, takes $j = 1,\dots,n$ in
+turn. It computes $\hat x_{jj} = \fl(1/u_{jj})$, the product $\hat y =
+\fl(\hat X_{11}u_j)$ of the inverse of the leading block computed so far with
+the column $u_j = U_{1:j-1,j}$, by a triangular matrix--vector product, and
+then $\hat X_{1:j-1,j} = \fl(-\hat x_{jj}\hat y)$. Each column overwrites
+that of $U$; the product reads $u_j$ before it is overwritten. With a unit
+diagonal, $\hat x_{jj} = 1$ and the scaling is an exact negation. A lower
+triangular $L$ takes $j = n,\dots,1$ with the trailing block
+$\hat X_{j+1:n,\,j+1:n}$.
+
+\begin{theorem}
+  \label{thm:trtri-residual}
+  Let the product $\hat y$ be a term computation of depth at most $D_y$ for
+  every column, counted for each real component for a complex type. Then the
+  computed inverse satisfies
+  \[
+    \abs{\hat XU - I} \le K\gamma_D\,\abs{\hat X}\abs U,
+  \]
+  with $D = \max(D_y, 2)$ for a real type and $D = D_y + 6$ for a complex
+  type, if $D\urd < 1$ and, for a complex type, $\sqrt2\gamma_4 \le 1/3$.
+  With a unit diagonal, $D = D_y$. The same holds for a lower triangular $L$
+  with $\hat XL - I$.
+\end{theorem}
+
+\begin{proof}
+  The strictly lower part of $\hat XU - I$ is zero, since both factors are
+  upper triangular. Fix $i < j$, and let $t_p = \hat x_{ip}u_{pj}$ for $i\le p
+  < j$, so that $y_i = \sum_p t_p$ is the exact value of the product and
+  $(\hat XU)_{ij} = y_i + \hat x_{ij}u_{jj}$.
+
+  For a real type, $\hat x_{jj} = (1+\delta_0)/u_{jj}$ and $\hat x_{ij} =
+  -\hat x_{jj}\hat y_i(1+\delta_1)$, so $\hat y_i = -\hat x_{ij}u_{jj}
+  (1+\delta_0)^{-1}(1+\delta_1)^{-1}$. By \cref{thm:term-computation},
+  $\hat y_i = \sum_p t_p(1+\theta^{(p)}_{D_y})$. Equating the two
+  expressions of $\hat y_i$,
+  \[
+    (\hat XU)_{ij} = \sum_p t_p + \hat x_{ij}u_{jj}
+    = -\sum_p t_p\,\theta^{(p)}_{D_y} + \hat x_{ij}u_{jj}\,\theta_2 ,
+  \]
+  which is at most $\gamma_{\max(D_y,2)}(\abs{\hat X}\abs U)_{ij}$. On the
+  diagonal, $(\hat XU)_{jj} - 1 = \delta_0$, and $\abs{\hat
+  x_{jj}}\abs{u_{jj}} = \abs{1+\delta_0} \ge 1-\urd$ gives $\abs{\delta_0} \le
+  \gamma_1\abs{\hat x_{jj}}\abs{u_{jj}}$. With a unit diagonal, $\hat x_{ij} =
+  -\hat y_i$ and $(\hat XU)_{ij} = y_i - \hat y_i$.
+
+  For a complex type, let $S_i = \sum_p\abs{t_p}$. By
+  \cref{thm:complex-product-bound}, $\abs{\hat y_i - y_i} \le
+  \sqrt2\gamma_{D_y}S_i$, so $\abs{\hat y_i} \le (1+\sqrt2\gamma_{D_y})S_i$.
+  By \cref{lem:smith-division}, $\hat x_{jj}u_{jj} = 1 + \eta$ with
+  $\abs\eta \le \sqrt2\gamma_4$, and by \cref{lem:complex-mul},
+  $\hat x_{ij} = -\hat x_{jj}\hat y_i + f$ with $\abs f \le
+  \sqrt2\gamma_2\abs{\hat x_{jj}}\abs{\hat y_i}$. Then
+  \[
+    (\hat XU)_{ij} = (y_i - \hat y_i) - \eta\,\hat y_i + f\,u_{jj},
+  \]
+  and
+  \[
+    \abs{(\hat XU)_{ij}} \le \sqrt2\bigl[\gamma_{D_y} + (\gamma_4 + \gamma_2
+    + \sqrt2\gamma_2\gamma_4)(1 + \sqrt2\gamma_{D_y})\bigr]S_i
+    \le \sqrt2\gamma_{D_y+6}\,S_i ,
+  \]
+  using $\gamma_a + \gamma_b + 2\gamma_a\gamma_b \le \gamma_{a+b}$ twice.
+  Since $S_i \le (\abs{\hat X}\abs U)_{ij}$, this is the bound. On the
+  diagonal, $\abs\eta \le \sqrt2\gamma_4$ and $\abs{\hat x_{jj}}\abs{u_{jj}}
+  \ge 1 - \sqrt2\gamma_4 \ge 2/3$, so $\abs\eta \le \tfrac32\sqrt2\gamma_4
+  \abs{\hat x_{jj}}\abs{u_{jj}} \le \sqrt2\gamma_6\abs{\hat x_{jj}}\abs{u_{jj}}$.
+  For a lower triangular matrix the same steps apply to $(\hat XL)_{ij}$ with
+  $i > j$.
+\end{proof}
+
+The theorem bounds the \emph{left} residual $\hat XU - I$ of this
+algorithm. Since $\hat X = (I + R)X$ with $R = \hat XU - I$, the forward
+error and the right residual are
+\[
+  \hat X - X = RX, \qquad U\hat X - I = URX,
+\]
+and both are bounded by quantities that contain $\abs X$, such as
+$\abs{\hat X - X} \le K\gamma_D\abs{\hat X}\abs U\abs X$. They grow with the
+condition of $U$, so a test checks the left residual. Du Croz and Higham
+\cite{ducroz1992} compare the residuals of the inversion methods.
+
+\paragraph{The blocked inverse.}
+LAPACK's \code{trtri} takes the block columns of $n_b$ columns in turn. For a
+block column with the leading block $U_{11}$ of order $m$, already inverted
+to $\hat X_{11}$, and the diagonal block $U_{22}$ of order $b$, it computes
+\[
+  \hat W = \fl(\hat X_{11}U_{12}),\qquad
+  \hat X_{12}\ \text{from}\ \hat X_{12}U_{22} = -\hat W,\qquad
+  \hat X_{22} = \text{the unblocked inverse of } U_{22},
+\]
+by a triangular product from the left with the scalar $1$ and a triangular
+solve from the right with the scalar $-1$ and the diagonal block of $U$. A
+lower triangle takes the block columns from the last to the first, with the
+trailing block in place of the leading one.
+
+\begin{theorem}
+  \label{thm:trtri-blocked}
+  Let the product have the bound $\abs{\hat W - \hat X_{11}U_{12}} \le K\gamma_a
+  \abs{\hat X_{11}}\abs{U_{12}}$ and the solve the bound $\abs{\hat W + \hat
+  X_{12}U_{22}} \le K\gamma_c(\abs{\hat W} + \abs{\hat X_{12}}\abs{U_{22}})$,
+  with depths $a$ and $c$ that may depend on the block column. Then $\abs{\hat
+  XU - I} \le K\gamma_D\abs{\hat X}\abs U$, where $D$ is the largest over the
+  block columns of $a + c$ and of the depth of \cref{thm:trtri-residual} for
+  the diagonal block.
+\end{theorem}
+
+\begin{proof}
+  In the rows of the leading block, block column $J$ of $\hat XU - I$ is
+  $\hat X_{11}U_{12} + \hat X_{12}U_{22} = (\hat X_{11}U_{12} - \hat W) +
+  (\hat W + \hat X_{12}U_{22})$. With $\abs{\hat W} \le (1 +
+  K\gamma_a)\abs{\hat X_{11}}\abs{U_{12}}$, its modulus is at most
+  \[
+    K(\gamma_a + \gamma_c + K\gamma_a\gamma_c)\abs{\hat X_{11}}\abs{U_{12}}
+    + K\gamma_c\abs{\hat X_{12}}\abs{U_{22}}
+    \le K\gamma_{a+c}\bigl(\abs{\hat X_{11}}\abs{U_{12}} + \abs{\hat
+    X_{12}}\abs{U_{22}}\bigr),
+  \]
+  since $K \le 2$, and the sum in parentheses is that part of
+  $\abs{\hat X}\abs U$. The rows of the diagonal block give $\hat
+  X_{22}U_{22} - I$, which \cref{thm:trtri-residual} bounds.
+\end{proof}
+
+The blocked form adds the depths of the product and of the solve, while the
+unblocked form has the depth of one product (\cref{ex:trtri-depth}). The
+solve's bound with the scalar $-1$ is that of \cref{sec:trsv-error}: the
+negation is exact, and for a complex type the numerator bound with a real
+scalar and the division give $\sqrt2\gamma_{2k+4}$, as in the proof of
+\cref{thm:factorization-residual}.
+
+\section{The inverse from a Cholesky factor}
+\label{sec:cholesky-inverse}
+
+If $A = U^\Hm U$ with an upper triangular $U$, then $Z = A^{-1} = XX^\Hm$
+with $X = U^{-1}$. LAPACK's \code{potri} computes $\hat X$ by the
+triangular inverse and then the upper triangle of $\hat Z = \fl(\hat X\hat
+X^\Hm)$ by \code{lauum}, in place. Each element $z_{ij} = \sum_{p\ge j}\hat
+x_{ip}\bar{\hat x}_{jp}$ is a term computation in the computed $\hat X$; the
+diagonal is real, since the diagonal of $U$ and so that of $\hat X$ is real.
+For $A = LL^\Hm$, $Z = X^\Hm X$ with $X = L^{-1}$, and the product forms the
+lower triangle of $\hat X^\Hm\hat X$.
+
+\begin{theorem}
+  \label{thm:potri}
+  Let $R = \hat XU - I$ with $\abs R \le \rho\,G$, $G = \abs{\hat X}\abs U$,
+  and let the product satisfy $E = \hat Z - \hat X\hat X^\Hm$ with $\abs E
+  \le \rho'\abs{\hat X}\abs{\hat X^\Hm}$. Then
+  \[
+    \abs{\hat Z - Z} \le \rho\,(G\abs Z + \abs Z G^\T) + \rho^2 G\abs ZG^\T
+    + \rho'\abs{\hat X}\abs{\hat X^\Hm}.
+  \]
+  For the lower triangle, with $R = \hat XL - I$ and $E = \hat Z - \hat
+  X^\Hm\hat X$,
+  \[
+    \abs{\hat Z - Z} \le \abs{X^\Hm}\bigl(\rho\,(G + G^\T) + \rho^2 G^\T G\bigr)
+    \abs X + \rho'\abs{\hat X^\Hm}\abs{\hat X},
+    \qquad G = \abs{\hat X}\abs L .
+  \]
+\end{theorem}
+
+\begin{proof}
+  $\hat X = (I + R)X$. In the upper case $\hat X\hat X^\Hm = (I+R)Z(I+R)^\Hm$,
+  so $\hat Z - Z = RZ + ZR^\Hm + RZR^\Hm + E$. In the lower case $\hat
+  X^\Hm\hat X = X^\Hm(I + R)^\Hm(I+R)X$, so $\hat Z - Z = X^\Hm(R + R^\Hm +
+  R^\Hm R)X + E$. Take absolute values, with $\abs{R^\Hm} = \abs R^\T \le
+  \rho G^\T$.
+\end{proof}
+
+With the triangular inverse of \cref{thm:trtri-residual}, $\rho =
+K\gamma_D$, and with the product as a term computation of depth $P$, $\rho' =
+K\gamma_P$. A test computes $Z$ from the computed factor in higher
+precision, and $\hat X$ by the triangular inverse alone, since the inverse
+from the factor composes the two steps in a stated order. The bound
+contains $Z$ and $X$, so it is a forward error bound: its size follows the
+condition of the factor, as for any inverse. The residual of the factor
+itself, \cref{thm:factorization-residual}, is a separate check of the
+factorization.
+
+\section{Solves with a factorization}
+\label{sec:factorization-solves}
+
+The solve with a Cholesky factor, LAPACK's \code{potrs}, solves
+$U^\Hm Y = B$ and then $UX = \hat Y$, or $LY = B$ and then $L^\Hm X = \hat Y$.
+The solve with an LU factorization, \code{getrs}, applies the interchanges to
+$B$, which is exact, and solves $\hat LY = PB$ with the unit lower triangle
+and then $\hat UX = \hat Y$; with a transposed system it solves with $\hat
+U^\T$, then $\hat L^\T$, and applies $P^\T$. Each solve is a triangular
+solve with the scalar $1$ of the order $n$ of the factor, with the bound of
+\cref{sec:trsv-error} at its depth.
+
+\begin{theorem}
+  \label{thm:factor-solve}
+  Let $M = M_1M_2$ be the computed factors, $\hat L\hat U$ or $\hat U^\Hm\hat
+  U$, and let the two solves have depths $a$ and $b$. Then
+  \[
+    \abs{B - M_1M_2\hat X} \le K\gamma_{a+b}\bigl(\abs B + \abs{M_1}\abs{\hat
+    Y} + \abs{M_1}\abs{M_2}\abs{\hat X}\bigr),
+  \]
+  with $PB$ in place of $B$ for LU. For a real type the sharper bound
+  $\abs{B - M_1M_2\hat X} \le \gamma_{a+b}\abs{M_1}\abs{M_2}\abs{\hat X}$
+  holds. If the factorization has the residual bound of
+  \cref{thm:factorization-residual} with depth $F$, then for the matrix
+  $A$ itself
+  \[
+    \abs{B - A\hat X} \le K\gamma_{a+b+F}\,P^\T\bigl(\abs{PB} + \abs{\hat
+    L}\abs{\hat Y} + \abs{\hat L}\abs{\hat U}\abs{\hat X}\bigr)
+  \]
+  for LU, with $P = I$ and the factors $\hat U^\Hm$, $\hat U$ for Cholesky.
+\end{theorem}
+
+\begin{proof}
+  Each column of $B$ is solved independently. The first bound is
+  \cref{lem:residual-composition} with the residual bound of each solve. For
+  a real type and the scalar $1$, \cref{thm:trsv-backward} gives $(M_1 +
+  \Delta_1)\hat y = b$ and $(M_2 + \Delta_2)\hat x = \hat y$ for each column,
+  with $\abs{\Delta_1} \le \gamma_a\abs{M_1}$ and $\abs{\Delta_2} \le
+  \gamma_b\abs{M_2}$. Then $b - M_1M_2\hat x = (\Delta_1M_2 + M_1\Delta_2 +
+  \Delta_1\Delta_2)\hat x$, which is at most $(\gamma_a + \gamma_b +
+  \gamma_a\gamma_b)\abs{M_1}\abs{M_2}\abs{\hat x}$. For $A$, $B - A\hat X =
+  P^\T\bigl((PB - \hat L\hat U\hat X) + (\hat L\hat U - PA)\hat X\bigr)$, and
+  $\gamma_{a+b} + \gamma_F \le \gamma_{a+b+F}$.
+\end{proof}
+
+For a real type the composition is backward stable in the sense of Higham
+\cite[chapters 9 and 10]{higham2002}: with the factorization's residual, $(A +
+\Delta A)\hat x = b$ for each column, with $\abs{\Delta A} \le
+\gamma_{a+b+F}\abs{\hat L}\abs{\hat U}$ before the interchanges. The forward
+error then depends on the condition of $A$, as in \cref{sec:trsv-error}.
+
+\section{Underflow}
+\label{sec:factorization-underflow}
+
+With the model with underflow, each step adds an absolute allowance $e =
+\tfrac{\etamin}{2}(1+\gamma_D)\mu$ by \cref{prop:underflow}, with the weight
+$\mu$ of its roundings, and the bounds above take these allowances as
+follows.
+\begin{itemize}
+  \item In \cref{lem:residual-composition}, allowances $e_1$ and $e_2$ of the
+    two solves give $e_1 + \abs{M_1}e_2$: the error of $\hat y$ reaches the
+    residual multiplied by $M_1$.
+  \item In \cref{thm:trtri-blocked}, the allowances of the product and of the
+    solve add.
+  \item In \cref{thm:trtri-residual}, the error of the scaling $\hat x_{ij}$
+    reaches the residual multiplied by $u_{jj}$. A real type adds
+    $\abs{u_{jj}}$ to the weight of the product $\hat y_i$; a complex type,
+    with two roundings in each component of the product
+    $\hat x_{jj}\hat y_i$, adds $2\sqrt2\abs{u_{jj}}$. The reciprocal is
+    assumed normal: it is subnormal only if $\abs{u_{jj}}$ exceeds the
+    reciprocal of the smallest normal number, which is within a factor of
+    four of the overflow threshold for the IEEE formats.
+  \item In \cref{thm:potri}, $\rho G$ becomes $\rho G + e_R$, with $e_R$ the
+    allowance of the inverse, and $\rho'\abs{\hat X}\abs{\hat X^\Hm}$ gains the
+    allowance of the product.
+\end{itemize}
+As in \cref{sec:trsv-error}, a complex division whose intermediate values
+underflow is outside \cref{lem:smith-division}, and the bounds do not cover
+it.
+
+\section*{Exercises}
+\addcontentsline{toc}{section}{Exercises}
+
+\begin{exercise}
+  \label{ex:trtri-depth}
+  Let a real triangular matrix--vector product of order $k$ have depth $k$, a
+  triangular product from the left the depth $k+1$, and a triangular solve
+  of order $k$ the depth $k+1$. Give $D$ of \cref{thm:trtri-residual} and of
+  \cref{thm:trtri-blocked} for order $n$ and a block width $n_b < n$. Which
+  is smaller?
+\end{exercise}
+
+\begin{exercise}
+  \label{ex:inverse-forward}
+  Show that $\abs{\hat X - X} \le K\gamma_D\abs{\hat X}\abs U\abs X$ under
+  the assumptions of \cref{thm:trtri-residual}. Why does a test of the
+  inverse of a random triangular matrix check $\hat XU - I$ rather than
+  $\hat X - X$?
+\end{exercise}

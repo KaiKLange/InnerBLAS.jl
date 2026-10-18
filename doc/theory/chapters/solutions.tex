@@ -205,6 +205,24 @@ $1/512$ per flop. The microkernel takes $2.7\cdot10^8/(0.9\cdot51.2\cdot10^9)
 \approx5.8$ ms and packing $524288/(4\cdot10^9)\approx0.13$ ms, about 2\% of
 the total.
 
+\section*{\Cref{ch:factorizations}}
+
+\sol{ex:trtri-depth} The unblocked inverse forms products of order at most
+$n-1$, so $D_y = n-1$ and $D = \max(n-1, 2)$. In the blocked inverse, a
+block column with a leading block of order $m$ and a diagonal block of order
+$b$ has $a + c = (m+1) + (b+1)$, at most $n+2$ for the last block column,
+where $m + b = n$; the diagonal blocks have $\max(b-1, 2) \le n$. So the
+blocked inverse has $D = n+2$, three more than the unblocked one for $n \ge
+3$.
+
+\sol{ex:inverse-forward} $\hat XU = I + R$ gives $\hat X = (I+R)U^{-1}$, so
+$\hat X - X = RX$ and $\abs{\hat X - X} \le \abs R\abs X \le
+K\gamma_D\abs{\hat X}\abs U\abs X$. For a random triangular matrix the
+condition, and with it $\abs X$, grows exponentially with $n$
+\cite{viswanath1998}, so $\hat X - X$ can be of the order of $X$ while the
+residual bound, which holds for every nonsingular $U$, stays near
+$K\gamma_D$.
+
 \section*{\Cref{ch:reproducibility}}
 
 \sol{ex:peeling} Without peeling, lane 1 gets $x_1, x_3$, lane 2 gets
