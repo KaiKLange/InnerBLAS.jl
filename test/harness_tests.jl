@@ -263,14 +263,27 @@ end
         ops = Harness.make_operands(c, rng)
         @test Harness.check(backend, c, ops, Harness.call!(backend, c, ops)).passed
     end
+    # The rank-2k update, against the library with its stated conjugations.
+    for backend in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()),
+        (herm, trans, T) in ((false, 'N', Float64), (false, 'T', ComplexF32),
+                             (true, 'N', ComplexF64), (true, 'C', ComplexF64))
+
+        c = Harness.Case(Harness.Syr2kKernel(herm, 'U', trans, 7), T, 10, 10;
+                         alpha=T <: Complex ? 0.5 + 0.25im : 0.5, beta=-1.0)
+        ops = Harness.make_operands(c, rng)
+        @test Harness.check(backend, c, ops, Harness.call!(backend, c, ops)).passed
+    end
     suite = Module()
     Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel);
-                       const GemmtKernel = $(Harness.GemmtKernel)))
+                       const GemmtKernel = $(Harness.GemmtKernel);
+                       const Syr2kKernel = $(Harness.Syr2kKernel)))
     Base.include(suite, joinpath(Harness.BENCH, "suites", "syrk.jl"))
     list = Base.invokelatest(suite.cases; quick=true, eltypes=[Float64, ComplexF32])
     rank_k = filter(c -> c.kernel isa Harness.SyrkKernel, list)
     @test length(unique((Harness.kernel_name(c), Harness.eltype_of(c), c.kernel.trans)
                         for c in rank_k)) == 2 + 4
+    @test length(unique((Harness.kernel_name(c), Harness.eltype_of(c), c.kernel.trans)
+                        for c in list if c.kernel isa Harness.Syr2kKernel)) == 2 + 4
     products = filter(c -> c.kernel isa Harness.GemmtKernel, list)
     @test length(unique((Harness.eltype_of(c), c.kernel.transA, c.kernel.transB)
                         for c in products)) == 4 + 9
@@ -882,7 +895,7 @@ end
     types = [Float32, Float64, ComplexF32, ComplexF64]
     for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
         suite = Module()
-        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :SymvKernel,
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
                        :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
                        :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
@@ -908,7 +921,7 @@ end
     rng = StableRNG(819)
     for name in ("level2", "gemm", "syrk")
         suite = Module()
-        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :SymvKernel,
+        for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
                        :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
                        :TrmmKernel, :SymmKernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))

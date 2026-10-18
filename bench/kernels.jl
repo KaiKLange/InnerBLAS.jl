@@ -122,6 +122,18 @@ struct SyrkKernel <: BenchKernel
     k::Int
 end
 """
+Rank-2k update of one triangle, `C = α op(A) op(B)ᵀ + α op(B) op(A)ᵀ + β C`
+(`syr2k!`) or with adjoints and `conj(α)` (`her2k!`, `herm`), with the BLAS
+characters `uplo` and `trans` and the inner dimension `k`; the case's
+`n × n` is the size of `C`.
+"""
+struct Syr2kKernel <: BenchKernel
+    herm::Bool
+    uplo::Char
+    trans::Char
+    k::Int
+end
+"""
 Product of one triangle, `C = α op(A) op(B) + β C` on the triangle `uplo`
 (`gemmt!`), with the BLAS characters `uplo`, `transA` and `transB` and the
 inner dimension `k`; the case's `n × n` is the size of `C`.
@@ -198,6 +210,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa GemmKernel && return "gemm!"
     k isa SyrkKernel && return k.herm ? "herk!" : "syrk!"
     k isa GemmtKernel && return "gemmt!"
+    k isa Syr2kKernel && return k.herm ? "her2k!" : "syr2k!"
     return "composed"
 end
 
@@ -216,7 +229,7 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["transB"] = string(c.kernel.transB)
         d["k"] = c.kernel.k
     end
-    if c.kernel isa SyrkKernel
+    if c.kernel isa Union{SyrkKernel,Syr2kKernel}
         d["uplo"] = string(c.kernel.uplo)
         d["trans"] = string(c.kernel.trans)
         d["k"] = c.kernel.k
@@ -358,6 +371,18 @@ function make_operands(c::Case{SyrkKernel,T}, rng::AbstractRNG;
     ws = Vector{UInt8}(undef, InnerBLAS.syrk_workspace_size(T, c.n, k))
     return (; A, y, y0=copy(y), ws)
 end
+# The rank-2k update, as the rank-k update, with the second operand B of
+# the size of A and the workspace of gemmt!.
+function make_operands(c::Case{Syr2kKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.k
+    A = c.kernel.trans == 'N' ? stable_randn(rng, T, c.n, k) : stable_randn(rng, T, k, c.n)
+    B = c.kernel.trans == 'N' ? stable_randn(rng, T, c.n, k) : stable_randn(rng, T, k, c.n)
+    y = stable_randn(rng, T, c.n, c.n)
+    c.kernel.herm && T <: Complex && foreach(i -> (y[i, i] = real(y[i, i])), 1:c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.gemmt_workspace_size(T, c.n, k))
+    return (; A, B, y, y0=copy(y), ws)
+end
 # The product of one triangle, with the output `C` named `y`, and the
 # workspace of the default InnerBLAS gemmt!.
 function make_operands(c::Case{GemmtKernel,T}, rng::AbstractRNG;
@@ -461,7 +486,7 @@ reads_output(::Case{<:Union{CopyKernel,FillKernel}}) = false
 reads_output(::Case{<:Union{AxpyKernel,ScalKernel,SwapKernel,RotKernel}}) = true
 reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel,GemmtKernel,
-                             SymmKernel}}) = !iszero(c.beta)
+                             Syr2kKernel,SymmKernel}}) = !iszero(c.beta)
 reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrmmKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
@@ -475,7 +500,8 @@ Restore the output of a kernel that reads it, and leave it in the caches
 """
 restore!(::Case, ops) = ops
 function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,SymvKernel,
-                                 GemmKernel,SyrkKernel,GemmtKernel,SymmKernel}}, ops)
+                                 GemmKernel,SyrkKernel,GemmtKernel,Syr2kKernel,
+                                 SymmKernel}}, ops)
     restore_output!(ops.y, ops.y0)
     return ops
 end
@@ -554,6 +580,11 @@ end
 function call!(b::Backend, c::Case{SyrkKernel}, ops)
     k = c.kernel
     return bl_syrk!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, c.beta, ops.y, ops.ws)
+end
+function call!(b::Backend, c::Case{Syr2kKernel}, ops)
+    k = c.kernel
+    return bl_syr2k!(b, k.herm, k.uplo, k.trans, c.alpha, ops.A, ops.B, c.beta, ops.y,
+                     ops.ws)
 end
 function call!(b::Backend, c::Case{GemmtKernel}, ops)
     k = c.kernel
@@ -749,6 +780,15 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         bytes = (n * kk + tri + (iszero(c.beta) ? 0 : tri)) * s
         return (; flops=(cx ? 8 : 2) * tri * kk, bytes, modeled_bytes=bytes,
                 footprint=(n * kk + n * n) * s, kind="sum", terms=tri * (kk + 1))
+    elseif k isa Syr2kKernel
+        # The nominal counts of the triangle: inner products of 2k terms, A
+        # and B each read once, the triangle written once and read with
+        # β != 0.
+        kk = k.k
+        tri = n * (n + 1) ÷ 2
+        bytes = (2 * n * kk + tri + (iszero(c.beta) ? 0 : tri)) * s
+        return (; flops=(cx ? 8 : 2) * tri * 2kk, bytes, modeled_bytes=bytes,
+                footprint=(2 * n * kk + n * n) * s, kind="sum", terms=tri * (2kk + 1))
     elseif k isa GemmtKernel
         # The nominal counts of the triangle, as for syrk!, with A and B each
         # read once.

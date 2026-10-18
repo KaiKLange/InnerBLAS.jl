@@ -186,6 +186,20 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.gemmt!, a.A, a.B, a.C), IB.BySize,
              (T, a) -> IB.gemmt_workspace_size(T, 4, 4),
              (a, ws) -> IB.gemmt!('L', 'N', 'T', 0.5, a.A, a.B, 0.25, a.C, ws)),
+    Contract(:syr2k!, T -> (A=mat4(T), B=-mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.syr2k!('U', 'T', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.syr2k!('U', 'T', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.syr2k!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.gemmt_workspace_size(T, 4, 4),
+             (a, ws) -> IB.syr2k!('U', 'T', 0.5, a.A, a.B, 0.25, a.C, ws)),
+    Contract(:her2k!, T -> (A=mat4(T), B=-mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.her2k!('L', 'N', 0.5, a.A, a.B, 0.25, a.C) :
+                         IB.her2k!('L', 'N', 0.5, a.A, a.B, 0.25, a.C, alg),
+             :C, a -> IB.default_algorithm(IB.her2k!, a.A, a.B, a.C), IB.BySize,
+             (T, a) -> IB.gemmt_workspace_size(T, 4, 4),
+             (a, ws) -> IB.her2k!('L', 'N', 0.5, a.A, a.B, 0.25, a.C, ws)),
     Contract(:herk!, T -> (A=mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.herk!('U', 'N', 0.5, a.A, 0.25, a.C) :

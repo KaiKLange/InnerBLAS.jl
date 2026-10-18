@@ -11,8 +11,9 @@
 # real scalars. Quick runs omit 384. The matrices are contiguous. The InnerBLAS
 # backend passes the workspace of its default algorithm, so that its large
 # updates pack. gemmt! takes every pair of flags on squares of order 7, 64,
-# 96, 256 and 1024 with both triangles, α = 1 and β = 0.5; quick runs take
-# 7 and 96.
+# 96, 256 and 1024 with both triangles, α = 1 and β = 0.5, and syr2k! and
+# her2k! every flag on the same squares with the lower triangle; quick runs
+# take 7 and 96.
 #
 # A suite file defines `cases(; quick, eltypes)`, the cases to measure. With
 # `quick`, only a few small and medium sizes run, for smoke runs.
@@ -49,6 +50,11 @@ function cases(; quick::Bool=false, eltypes=[Float64])
             ta in letters, tb in letters
 
             push!(list, Case(GemmtKernel(uplo, ta, tb, n), T, n, n; alpha=1.0, beta=0.5))
+        end
+        kernels2 = T <: Complex ? ((false, 'N'), (false, 'T'), (true, 'N'), (true, 'C')) :
+                   ((false, 'N'), (false, 'T'))
+        for n in (quick ? (7, 96) : (7, 64, 96, 256, 1024)), (herm, trans) in kernels2
+            push!(list, Case(Syr2kKernel(herm, 'L', trans, n), T, n, n; alpha=1.0, beta=0.5))
         end
     end
     return list

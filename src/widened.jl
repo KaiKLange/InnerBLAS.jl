@@ -51,7 +51,8 @@ compute type, and for a kernel that stores into an array the number of
 blocks of steps that end with a store (`storage_blocks`): 1 for the
 reference kernels and `trmm!`, and for the blocked drivers of `gemm!`,
 `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!` one per block of
-`kc` steps,
+`kc` steps, twice as many for `syr2k!` and `her2k!`, which store each
+element in two calls of `gemmt!`,
 `max(1, cld(k, kc))`, where every
 block sum is scaled by `α` and stored before the next block adds to it. The
 tests compose it with `rounding_depth` in the bound `storage_bound` of the
@@ -69,6 +70,9 @@ storage_roundings(::typeof(gemm!), alg::Widened, m::Integer, n::Integer, k::Inte
     storage_blocks(alg.inner, k)
 storage_roundings(::Union{typeof(syrk!),typeof(herk!),typeof(gemmt!)}, alg::Widened,
                   n::Integer, k::Integer) = storage_blocks(alg.inner, k)
+# syr2k! and her2k! store each element in both calls of gemmt!.
+storage_roundings(::Union{typeof(syr2k!),typeof(her2k!)}, alg::Widened, n::Integer,
+                  k::Integer) = 2 * storage_blocks(alg.inner, k)
 storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
                   n::Integer) = storage_blocks(alg.inner, side_flag(side) ? m : n)
 

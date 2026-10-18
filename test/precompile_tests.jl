@@ -55,6 +55,10 @@
                     "IB.gemmt!('U', 'T', 'C', b, A, A, a, C)",
                     "IB.gemmt!('U', 'C', 'T', a, P, P, b, Q, wsr)",
                     "IB.gemmt!('L', 'T', 'T', b, P, P, a, Q, wsr)",
+                    "IB.syr2k!('U', 'N', b, A, A, a, C)",
+                    "IB.syr2k!('L', 'T', a, P, P, b, Q, wsr)",
+                    "IB.her2k!('L', 'N', b, A, A, a, C)",
+                    "IB.her2k!('U', 'C', a, P, P, a, Q, wsr)",
                     "IB.syrk!('L', 'T', a, P, b, Q, wsr)",
                     "IB.herk!('L', 'N', a, A, a, C)",
                     "IB.herk!('U', 'C', a, P, a, Q, wsr)"])

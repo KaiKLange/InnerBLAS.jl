@@ -43,7 +43,7 @@ The public operations are:
 | Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
-| Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!` | `BySize` |
+| Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
@@ -1348,7 +1348,7 @@ after a change to the kernels they select:
   measured, use the 2x4 unpacked right solve because ComplexF64 is slower with
   1x6 there.
 
-### 3.11 `syrk`, `herk`, `gemmt`, `symm` and `hemm`
+### 3.11 `syrk`, `herk`, `gemmt`, `syr2k`, `her2k`, `symm` and `hemm`
 
 These kernels update one triangle of C with a symmetric or Hermitian rank-k
 product. They leave the other triangle untouched. For complex A, SYRK accepts
@@ -1397,8 +1397,18 @@ GEMM does for the whole matrix. The packed driver packs `op(B)` from `B`.
 `BySize` selects by the rank-k threshold of the flag of `op(A)`, and
 `gemmt_workspace_size` equals `syrk_workspace_size`. A call with character
 flags compiles the drivers of every flag pair, as for GEMM, so the precompile
-workload holds them all: GEMMT added 18 rank-k drivers, 140
+workload holds them all: GEMMT, SYR2K and HER2K added 18 rank-k drivers, 140
 masked tiles and 80 tile stores, and about 7% to the package image.
+
+SYR2K and HER2K are two GEMMT calls on the same triangle with the same
+algorithm and workspace: `α op(A) op(B)ᵀ + β C`, stored, and then
+`α op(B) op(A)ᵀ` added with `β = 1`, with `conj(α)` and adjoints for HER2K,
+whose diagonal is then made real. The contract is the bits of that
+composition. The terms of the first call pass through the store of the
+second once per block of steps, so the rounding depth is that of GEMM plus
+one rounding per block for a real type and two for a complex one, and the
+underflow weight is twice that of GEMM. A single pass over the `2k` terms
+would round less but needs both operand pairs in one driver.
 
 SYMM and HEMM multiply a symmetric or Hermitian matrix given by one stored
 triangle with a dense matrix on either side. The contract is
@@ -1707,7 +1717,6 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- `syr2k!` and `her2k!` composed from `gemmt!`.
 - `trtri!` and `potri!`; solve drivers that compose the factorizations with
   `trsm!`.
 - Factorizations of Float16 and dual numbers, each with a stated contract:

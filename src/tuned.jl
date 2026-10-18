@@ -13,8 +13,8 @@
     Tuned() <: Algorithm
 
 The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
-`gemmt!`, `syrk!`, `herk!`, `trsm!` and their workspace sizes: the entry
-point replaces
+`gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!` and their workspace
+sizes: the entry point replaces
 it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
 `trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
@@ -133,6 +133,13 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, α::Number, A::Abstr
     ws === nothing || check_workspace(:gemmt!, ws, 0)
     return gemmt_checked!(uplo, fa, fb, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
 end
+function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
+                  A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                  ws::Union{Workspace,Nothing}, ::Tuned)
+    rank_2k_entry(kernel, herm, fa, α, A, B, β, C, nothing)
+    ws === nothing || check_workspace(kernel, ws, 0)
+    return rank_2k!(kernel, herm, uplo, fa, α, A, B, β, C, ws, tuned_algorithm(A, B, C))
+end
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
                  A::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, ::Tuned)
@@ -180,7 +187,7 @@ end
 
 # Measurement does not alter kc. Bounds also cover the Reference fallback for
 # mixed array types, which a compute type alone cannot distinguish.
-for f in (gemm!, gemmt!, syrk!, herk!, trsm!)
+for f in (gemm!, gemmt!, syrk!, herk!, syr2k!, her2k!, trsm!)
     @eval function rounding_depth(f::typeof($f), ::Tuned, ::Type{T},
                                   dims::Integer...) where {T<:Number}
         alg = f === trsm! ? default_trsm(T) : default_gemm(T)

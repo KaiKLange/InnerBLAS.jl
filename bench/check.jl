@@ -411,6 +411,73 @@ function check_results(b::Backend, c::Case{SyrkKernel,T}, ops, results::Abstract
                   length(results))
 end
 
+# The sampled elements of the triangle against the exact sum of both
+# products and β C; for her2k! of a complex type, the diagonal is the real
+# part, with an imaginary part of zero.
+function check_results(b::Backend, c::Case{Syr2kKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.y)
+    R = reference_type(T)
+    k = c.kernel
+    op = k.herm ? :her2k! : :syr2k!
+    D, μ, justified = depth_weight(b, op, T, c.alpha, c.n, k.k)
+    bound, pbound = bounds(T, D, complex_factor(T, c.alpha, c.beta), μ, λ)
+    conj_b = k.herm && T <: Complex
+    α = R(c.alpha)
+    α2 = conj_b ? conj(α) : α
+    β = R(c.beta)
+    inside(i, j) = k.uplo == 'L' ? i >= j : i <= j
+    element(M, i, p) = R(k.trans == 'N' ? M[i, p] : M[p, i])
+    invariant = all(results) do result
+        all(CartesianIndices(result)) do index
+            i, j = Tuple(index)
+            inside(i, j) ? !(conj_b && i == j) || iszero(imag(result[i, j])) :
+            isequal(result[i, j], ops.y0[i, j])
+        end
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
+    lines = check_lines(c.n)
+    for j in lines, i in lines
+        inside(i, j) || continue
+        s1, s2 = zero(R), zero(R)
+        S = zero(real(R))
+        for p in 1:(k.k)
+            # op(A)[i, p] op(B)ᵀ[p, j] and op(B)[i, p] op(A)ᵀ[p, j], with the
+            # conjugations of the flag and of her2k!.
+            a, bj = element(ops.A, i, p), element(ops.B, j, p)
+            bi, aj = element(ops.B, i, p), element(ops.A, j, p)
+            if k.trans != 'N' && T <: Complex && k.herm
+                a, bi = conj(a), conj(bi)
+            end
+            if conj_b
+                k.trans == 'N' ? (bj = conj(bj); aj = conj(aj)) : nothing
+            end
+            s1 += a * bj
+            s2 += bi * aj
+            S += abs(a) * abs(bj) + abs(bi) * abs(aj)
+        end
+        exact = α * s1 + α2 * s2
+        S *= abs(α)
+        y0 = R(ops.y0[i, j])
+        if conj_b && i == j
+            exact = real(exact)
+            y0 = real(y0)
+        end
+        if !iszero(c.beta)
+            exact += β * y0
+            S += abs(β) * abs(y0)
+        end
+        for result in results
+            err = abs(R(result[i, j]) - exact)
+            worst = max_ratio(worst, ratio(err, bound(S)))
+            worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+        end
+    end
+    terms = length(lines) * (length(lines) + 1) ÷ 2 * (2k.k + 1)
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, terms,
+                  length(results))
+end
+
 # The sampled rows and columns of `gemm!`, at the elements of the triangle;
 # the other triangle keeps its values.
 function check_results(b::Backend, c::Case{GemmtKernel,T}, ops, results::AbstractVector;

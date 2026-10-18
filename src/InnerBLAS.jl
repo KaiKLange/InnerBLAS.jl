@@ -42,7 +42,7 @@ public rounding_depth, underflow_weight
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
-public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size
+public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
 public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
 public geqrf!, geqrf_workspace_size, vectorized_geqrf, blocked_geqrf, DEFAULT_QR_NB
@@ -75,6 +75,7 @@ include("level2/symv.jl")
 include("level3/gemm.jl")
 include("level3/syrk.jl")
 include("level3/gemmt.jl")
+include("level3/syr2k.jl")
 include("level3/trsm.jl")
 include("level3/trmm.jl")
 include("level3/potrf.jl")

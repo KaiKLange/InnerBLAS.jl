@@ -236,7 +236,7 @@ function main(args)
                      failed ? "  FAILED" : ""
             shape = c.kernel isa GemmKernel ?
                     "$(c.kernel.transA)$(c.kernel.transB) $(c.m)×$(c.n)×$(c.kernel.k)" :
-                    c.kernel isa SyrkKernel ?
+                    c.kernel isa Union{SyrkKernel,Syr2kKernel} ?
                     "$(c.kernel.uplo)$(c.kernel.trans) $(c.n)×$(c.kernel.k)" :
                     c.kernel isa GemmtKernel ?
                     "$(c.kernel.uplo)$(c.kernel.transA)$(c.kernel.transB) $(c.n)×$(c.kernel.k)" :

@@ -103,10 +103,11 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     end
     # syrk! and herk! with op(A) = A: the register tile of gemm!'s default,
     # with the second factor read from the rows of A, conjugated for herk!.
-    if kernel in ("syrk!", "herk!")
+    if kernel in ("syrk!", "herk!", "syr2k!", "her2k!")
         A = zeros(T, 1, 1)
-        W, R, NR, KU, KB = tile_params(alg(A, A).parameters[1])
-        fb = kernel == "herk!" ? IB.ConjTrans() : IB.Trans()
+        W, R, NR, KU, KB = tile_params((kernel in ("syrk!", "herk!") ? alg(A, A) :
+                                        alg(A, A, A)).parameters[1])
+        fb = kernel in ("herk!", "her2k!") ? IB.ConjTrans() : IB.Trans()
         form = typeof(IB.tile_product(T, IB.NoTrans(), fb, Val(false)))
         return (IB.gemm_tile!,
                 tile_types(IB.RegisterTile{W,R,NR,KU}, T, IB.RowPanel{T,1}, form))
@@ -212,7 +213,7 @@ end
 
 const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
-                 "her2!", "herk!", "symm!", "trmm!",
+                 "her2!", "her2k!", "herk!", "symm!", "syr2k!", "trmm!",
                  "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
                  "syrk!", "trmv!", "trsm!", "trsv!")
 

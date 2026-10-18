@@ -116,6 +116,14 @@
                     gemmt!(uplo, ta, tb, α, A, A, β, C)
                     gemmt!(uplo, ta, tb, α, P, P, β, Q, wsr)
                 end
+                for β in scalars, uplo in ('U', 'L'), trans in ('N', 'T')
+                    syr2k!(uplo, trans, α, A, A, β, C)
+                    syr2k!(uplo, trans, α, P, P, β, Q, wsr)
+                end
+                for uplo in ('U', 'L'), trans in ('N', 'C')
+                    her2k!(uplo, trans, α, A, A, one(real(T)), C)
+                    her2k!(uplo, trans, α, P, P, one(real(T)), Q, wsr)
+                end
                 if α isa Real
                     for uplo in ('U', 'L'), trans in ('N', 'C')
                         herk!(uplo, trans, α, A, one(real(T)), C)
