@@ -1,0 +1,20 @@
+# Factorizations
+
+```@meta
+CurrentModule = InnerBLAS
+```
+
+The Cholesky, LU and QR factorizations in the layout of LAPACK, their workspace queries and their blocked algorithms.
+
+```@docs
+potrf!
+potrf_workspace_size
+getrf!
+getrf_workspace_size
+DEFAULT_FACTORIZATION_NB
+geqrf!
+geqrf_workspace_size
+vectorized_geqrf
+blocked_geqrf
+DEFAULT_QR_NB
+```

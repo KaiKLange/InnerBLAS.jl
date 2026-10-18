@@ -196,8 +196,10 @@ Benchmark scripts use `--project=bench` and document their options in their head
 
 ## Design documents
 
-- [User guide](doc/user_guide.md): how to call the kernels, supply workspace,
-  choose algorithms and use them from threaded code.
+- [User guide](doc/src/guide.md): how to call the kernels, supply workspace,
+  choose algorithms and use them from threaded code. The guide and the
+  reference of every public name build into a Documenter site with
+  `julia --project=doc doc/make.jl`.
 - [Implementation and measurement guide](doc/implementation_plan.md): contracts,
   current implementation, harness behavior, open work, and the rules for
   changing a kernel.

@@ -1,0 +1,21 @@
+# Matrix kernels
+
+```@meta
+CurrentModule = InnerBLAS
+```
+
+Products of matrices, rank-k updates, and triangular products and solves with several right-hand sides.
+
+```@docs
+gemm!
+gemm_workspace_size
+symm!
+hemm!
+symm_workspace_size
+syrk!
+herk!
+syrk_workspace_size
+trmm!
+trsm!
+trsm_workspace_size
+```

@@ -1,0 +1,28 @@
+name: Docs
+# Builds the documentation in doc/ and deploys it to the gh-pages branch.
+# The workflow runs only on a manual trigger, to save CI minutes; build the
+# documentation locally with `julia --project=doc doc/make.jl`.
+on:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+  statuses: write
+jobs:
+  docs:
+    name: Build and deploy the documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Instantiate the documentation environment
+        run: julia --project=doc -e 'using Pkg; Pkg.instantiate()'
+      - name: Build and deploy
+        run: julia --project=doc doc/make.jl
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

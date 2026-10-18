@@ -1,4 +1,8 @@
-# InnerBLAS user guide
+# User guide
+
+```@meta
+CurrentModule = InnerBLAS
+```
 
 InnerBLAS provides dense linear-algebra kernels for code that runs its own
 threads. Each call runs on the calling thread, allocates nothing for the
@@ -6,25 +10,9 @@ usual element types, keeps no global state, and gives the same bits for the
 same inputs on every machine. This guide explains how to call the kernels,
 how to supply workspace, how to choose an algorithm, and how to use the
 kernels from threaded code. The docstrings state the exact contract of each
-kernel; the [implementation guide](implementation_plan.md) describes the
-internals and the measurement harness.
-
-## Contents
-
-1. [Getting started](#getting-started)
-2. [Conventions](#conventions)
-3. [Vector kernels](#vector-kernels)
-4. [Matrix–vector kernels](#matrixvector-kernels)
-5. [Matrix kernels](#matrix-kernels)
-6. [Factorizations](#factorizations)
-7. [Workspace](#workspace)
-8. [Algorithms](#algorithms)
-9. [Profiles tuned to a machine](#profiles-tuned-to-a-machine)
-10. [Reproducibility](#reproducibility)
-11. [Element types](#element-types)
-12. [Threaded code](#threaded-code)
-13. [Accuracy queries](#accuracy-queries)
-14. [Errors](#errors)
+kernel and are collected in the reference pages; the
+[implementation guide](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/implementation_plan.md)
+describes the internals and the measurement harness.
 
 ## Getting started
 
@@ -32,7 +20,7 @@ InnerBLAS needs Julia 1.13 or later. Load it and call the kernels with the
 module prefix, since several names, such as `dot`, `copy!` and `fill!`, are
 also defined by Base or LinearAlgebra:
 
-```julia
+```@example guide
 using InnerBLAS
 const IB = InnerBLAS
 
@@ -109,7 +97,7 @@ without reading it, so NaN entries do not survive; `scal!(1, x)` neither
 reads nor writes `x`. `axpy!(0, x, y)` leaves `y` unchanged. `iamax` returns
 0 for an empty vector and the index of the first NaN key if there is one.
 
-```julia
+```@example guide
 x = [3.0, -4.0]
 IB.nrm2(x)            # 5.0
 IB.iamax(x)           # 2
@@ -138,9 +126,9 @@ For complex data `ger!` does not conjugate `y`, unlike
 `gemv!` also accepts wrappers instead of a flag:
 `gemv!(α, transpose(A), x, β, y)` and `gemv!(α, adjoint(A), x, β, y)`.
 `gemv!`, `symv!` and `hemv!` accept an optional workspace before the
-algorithm (see [Workspace](#workspace)).
+algorithm (see [Workspace](@ref)).
 
-```julia
+```@example guide
 using LinearAlgebra: Symmetric
 
 S = [2.0 1.0; 0.0 3.0]       # the upper triangle holds the symmetric matrix
@@ -171,7 +159,7 @@ and `'C'`. `herk!` keeps the diagonal of `C` real. Every matrix kernel except
 `trmm!` accepts an optional workspace before the algorithm; with a workspace,
 large products copy their operands into packed blocks, which is faster.
 
-```julia
+```@example guide
 A = rand(100, 80)
 B = rand(80, 60)
 C = zeros(100, 60)
@@ -180,6 +168,7 @@ IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
 
 G = zeros(80, 80)
 IB.syrk!('U', 'T', 1.0, A, 0.0, G)     # upper triangle of transpose(A)*A
+nothing # hide
 ```
 
 ## Factorizations
@@ -210,7 +199,7 @@ The factorizations support `Float32`, `Float64`, `ComplexF32` and
 `potrf_workspace_size(T, n)`, `getrf_workspace_size(T, m, n)` and
 `geqrf_workspace_size(T, m, n)`.
 
-```julia
+```@example guide
 using LinearAlgebra: LowerTriangular
 
 M = [4.0 2.0; 2.0 3.0]
@@ -228,12 +217,13 @@ with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
 faster explicit choices with other bits, and need a workspace to run
 vectorized and blocked:
 
-```julia
+```@example guide
 A = rand(300, 300)
 tau = zeros(300)
 alg = IB.blocked_geqrf(Float64)
 ws = zeros(UInt8, IB.geqrf_workspace_size(Float64, 300, 300, alg))
 IB.geqrf!(A, tau, ws, alg)
+nothing # hide
 ```
 
 ## Workspace
@@ -268,13 +258,14 @@ explicit algorithms need a workspace, such as `Packed` and the blocked
 
 A buffer sized for the largest problem serves every smaller one:
 
-```julia
+```@example guide
 nmax = 512
 ws = zeros(UInt8, IB.gemm_workspace_size(Float64, nmax, nmax, nmax))
 for n in (64, 128, 512)
     P, Q, R = rand(n, n), rand(n, n), zeros(n, n)
     IB.gemm!('N', 'N', 1.0, P, Q, 0.0, R, ws)
 end
+nothing # hide
 ```
 
 ## Algorithms
@@ -283,7 +274,7 @@ Every kernel takes an optional algorithm as its last argument. Without one
 it uses `default_algorithm(kernel, args...)`, which depends only on the
 kernel and the element types, never on the machine:
 
-```julia
+```@example guide
 x = rand(1000)
 IB.default_algorithm(IB.dotc, x, x)     # Vectorized{8, 4}()
 IB.dot(x, x, IB.Reference())            # the plain loops
@@ -315,7 +306,7 @@ the speed only.
 `Widened` computes Float16 data in Float32, or Float32 data in Float64,
 without copies:
 
-```julia
+```@example guide
 h = Float16.(rand(1000))
 IB.dot(h, h, IB.Widened{Float32}(IB.Reference()))   # a Float32 result
 ```
@@ -327,11 +318,12 @@ default call gives the same bits everywhere. A profile supplies tiles and
 thresholds for a register file; it changes the speed and keeps the bits of
 the default, because all profiles share the inner block `kc = 256`:
 
-```julia
+```@example guide
 p = IB.gemm_profile(Float64, :avx512)    # also :avx2 and :neon
 A, B, C = rand(256, 256), rand(256, 256), zeros(256, 256)
 ws = zeros(UInt8, IB.gemm_workspace_size(Float64, 256, 256, 256, p.bysize))
 IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, p.bysize)
+nothing # hide
 ```
 
 The register-file names select tables; no kernel detects the machine.
@@ -392,18 +384,19 @@ Kernels never start tasks or threads; each call runs on its calling thread.
 Give each task its own output and its own workspace, and share the read-only
 inputs:
 
-```julia
+```@example guide
 A = rand(500, 500)
 xs = [rand(500) for _ in 1:8]
 ys = [zeros(500) for _ in 1:8]
 Threads.@threads for i in 1:8
     IB.gemv!('N', 1.0, A, xs[i], 0.0, ys[i])
 end
+nothing # hide
 ```
 
 With workspaces, allocate one per task before the loop:
 
-```julia
+```@example guide
 n = 256
 Bs = [rand(n, n) for _ in 1:4]
 Cs = [zeros(n, n) for _ in 1:4]
@@ -413,6 +406,7 @@ wss = [zeros(UInt8, bytes) for _ in 1:4]
 Threads.@threads for i in 1:4
     IB.gemm!('N', 'N', 1.0, A, Bs[i], 0.0, Cs[i], wss[i])
 end
+nothing # hide
 ```
 
 Each result is bitwise identical to the same call made alone. Blocking a
@@ -439,9 +433,11 @@ For a product, the computed element `ĉ` satisfies
 `|ĉ - c| ≤ K γ(D) S + (1 + γ(D))/2 · μ η`, where `γ(D) = D u / (1 - D u)`,
 `u = eps(real(T))/2`, `η` is the smallest positive subnormal number,
 `S = |α| |op(A)| |op(B)| + |β| |C|`, and `K` is 1 for real data and `√2` or
-2 for complex data. The [theory](theory/theory.tex) derives these bounds.
+2 for complex data. The
+[theory](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/theory/theory.tex)
+derives these bounds.
 
-```julia
+```@example guide
 IB.rounding_depth(IB.gemm!, IB.Reference(), Float64, 100, 100, 50)   # 51
 ```
 

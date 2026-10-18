@@ -1773,7 +1773,9 @@ with the harness before and after the change.
 
 - The README states the supported platforms, the CI coverage and the
   floating-point environment rule.
-- A Documenter site with documentation CI.
+- Deployment of the Documenter site: the Docs workflow deploys to the
+  gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
+  that branch.
 - Registration: a version, a NEWS file and citation metadata.
 
 ### 4.7 Research directions

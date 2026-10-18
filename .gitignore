@@ -16,6 +16,10 @@ LocalPreferences.toml
 # Output of dev/asm.jl.
 /dev/asm/
 
+# The built documentation and the manifest of its environment.
+/doc/build/
+/doc/Manifest.toml
+
 # Records of the benchmark harness: the default output directory of
 # bench/run.jl and bench/sweep_defaults.jl. A record describes the source
 # revision it measured, so records are not kept with the source.

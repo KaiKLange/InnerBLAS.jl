@@ -129,9 +129,15 @@ do not commit when a check fails.
 
 ## Design documents
 
-- `doc/user_guide.md`: the guide for users: conventions, the kernels by
-  family, workspace, algorithms, profiles, reproducibility, element types,
-  threaded use, accuracy queries and errors. Its examples must run.
+- `doc/src/`: the Documenter site. `guide.md` is the guide for users:
+  conventions, the kernels by family, workspace, algorithms, profiles,
+  reproducibility, element types, threaded use, accuracy queries and errors.
+  The pages in `reference/` collect the docstrings of every public name by
+  family. Build it with `julia --project=doc doc/make.jl` after
+  `Pkg.instantiate()` in that environment; the build runs the guide's
+  examples and fails on a public name missing from the pages, on a broken
+  cross-reference and on an example that raises. The Docs workflow builds
+  and deploys it on a manual trigger only.
 - `doc/implementation_plan.md`: the current kernel contracts, the measurement
   harness, comparisons with other BLAS libraries, matrix products, profiles,
   factorizations, the open work, and the rules for changing a kernel.

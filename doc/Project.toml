@@ -1,0 +1,9 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+InnerBLAS = "d522fac0-8683-41d7-a386-117235532a7f"
+
+[sources]
+InnerBLAS = {path = ".."}
+
+[compat]
+Documenter = "1"
