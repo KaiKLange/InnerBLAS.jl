@@ -216,18 +216,28 @@ rotg_supported(::Type{T}) where {T} = real(T) <: AbstractFloat
 
 The support of the factorizations `potrf!`, `getrf!` and `geqrf!` and of
 the inverses `trtri!` and `potri!` and the solves `potrs!` and `getrs!` by
-the compute type `T`: the four BLAS types. Float16 and dual numbers need contracts
-of their own first, with each intermediate store of a panel rounding to the
-storage type and a dual branching on its value part (implementation plan,
-section 4); integer and rational types are rejected, since a factorization
-needs values outside their storage. A factorization raises
-`throw_factorization_type` before any write.
+the compute type `T`: the four BLAS types, `Float16` and `ComplexF16`.
+
+A `Float16` or `ComplexF16` matrix is factored in its own type, in the
+stated order of the four BLAS types: every intermediate store, of a panel
+and of the composed kernels, rounds to the storage type, and the inner
+algorithms of `Blocked` are those that the composed kernels accept for it,
+the reference, since a widening inner algorithm is rejected. The bounds of
+the theory hold with the unit roundoff of `Float16` while the depth times
+the unit roundoff stays below one, and the narrow range of `Float16`, up to
+`floatmax(Float16) = 65504`, makes an overflow to `Inf` or NaN reachable for
+data of moderate size. Dual numbers need a contract of their own first, with
+a dual branching on its value part (implementation plan, section 4); integer
+and rational types are rejected, since a factorization needs values outside
+their storage. A factorization raises `throw_factorization_type` before any
+write.
 """
-factorization_supported(::Type{T}) where {T} = is_blas_type(T)
+factorization_supported(::Type{T}) where {T} =
+    is_blas_type(T) || T <: Union{Float16,ComplexF16} || T <: Union{Float16,ComplexF16}
 
 @noinline throw_factorization_type(kernel::Symbol, T::Type) =
     throw(ArgumentError("$kernel: the compute type $T is not supported; the factorizations " *
-                        "take Float32, Float64, ComplexF32 and ComplexF64"))
+                        "take Float16, Float32, Float64 and their complex types"))
 rounding_store(::Type{T}, ::Type{S}) where {T,S} =
     real(T) <: AbstractFloat && real(S) <: AbstractFloat
 

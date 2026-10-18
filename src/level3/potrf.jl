@@ -13,7 +13,7 @@ the square root; the triangle then holds intermediate values of the stated
 order. A real element type takes the symmetric factorization.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float32, Float64, ComplexF32 and ComplexF64. The factor is computed in `T`
+Float16, Float32, Float64 and their complex types. The factor is computed in `T`
 in the stated order. The reference algorithm takes the triangle column by
 column: for column `j`, the pivot is `d = fma(-1, real(s), real(A[j, j]))`
 with `s` the sum of the products `L[j, p] conj(L[j, p])` over `p < j`

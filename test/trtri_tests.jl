@@ -155,14 +155,18 @@ end
     end
 
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'), diag in ('N', 'U'),
-        n in [1:8; random_sizes(rng, 3, 20, 200)]
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), uplo in ('U', 'L'),
+        diag in ('N', 'U'), n in [1:8; random_sizes(rng, 3, 20, 200)]
 
         A = triangular_matrix(rng, T, uplo, diag, n)
         M = dense_triangle(A, uplo, diag)
         default = IB.default_algorithm(IB.trtri!, A)
-        for alg in (IB.Reference(), default, IB.Blocked(5, default.update, default.solve,
-                                                         default.panel))
+        # Float16 takes the reference inner kernels.
+        algs = default isa IB.Blocked ?
+               (IB.Reference(), default,
+                IB.Blocked(5, default.update, default.solve, default.panel)) :
+               (IB.Reference(), IB.Blocked(5, IB.Reference(), IB.Reference(), IB.Reference()))
+        for alg in algs
             r, info = IB.trtri!(uplo, diag, copy(A), trtri_ws(T, n, alg), alg)
             @test info == 0
             # The left residual X A - I against the bound of the theory,
@@ -176,10 +180,10 @@ end
             μ = IB.underflow_weight(IB.trtri!, alg, T, n) + (T <: Complex ? 2 * sqrt(2) * d : d)
             bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
             @test record!(worst, (T, alg), residual_ratio(res, bound)) <= 1
-            # LAPACK, to a tolerance of the order and the precision, since the
-            # fixture is well conditioned.
+            # LAPACK, in Float32 for Float16 data, to a tolerance of the order
+            # and the precision, since the fixture is well conditioned.
             Az = replace(A, T(NaN) => zero(T))
-            lapack = LinearAlgebra.LAPACK.trtri!(uplo, diag, copy(Az))
+            lapack = LinearAlgebra.LAPACK.trtri!(uplo, diag, lapack_copy(Az))
             stored = [(uplo == 'U') == (i <= j) && (diag == 'N' || i != j) for i in 1:n, j in 1:n]
             any(stored) || continue
             tolerance = 16 * n * eps(real(T)) * maximum(abs, r[stored])
@@ -236,7 +240,7 @@ end
             @test_throws ArgumentError IB.trtri!(uplo, 'N', B, alg)
         end
         @test bits_equal(B, A)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W = Matrix{E}(E <: Integer ? [i == j ? 2 : 0 for i in 1:4, j in 1:4] : I(4))
             before = copy(W)
             @test_throws ArgumentError IB.trtri!(uplo, 'N', W)

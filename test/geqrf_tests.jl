@@ -287,31 +287,41 @@ end
     worst = WorstRatios()
     shapes = [(n, n) for n in [1:6; random_sizes(rng, 3, 20, 150)]]
     append!(shapes, [(90, 40), (40, 90)])
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+    # Float16 shapes whose depth times the unit roundoff stays below one.
+    half_shapes = [[(n, n) for n in 1:6]; [(12, 12), (20, 8), (8, 20)]]
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16),
+        (m, n) in (IB.is_blas_type(T) ? shapes : half_shapes)
+
         A = test_randn(rng, T, m, n)
         k = min(m, n)
         R = reference_type(T)
         default = IB.default_algorithm(IB.geqrf!, A, zeros(T, k))
         b = IB.blocked_geqrf(T)
-        for alg in (IB.Reference(), default, IB.vectorized_geqrf(T), b,
-                    IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()),
-                    IB.Blocked(5, b.update.unpacked, b.solve, IB.vectorized_geqrf(T)),
-                    IB.Blocked(7, b.update.packed, b.solve, default))
+        algs = IB.is_blas_type(T) ?
+               (IB.Reference(), default, IB.vectorized_geqrf(T), b,
+                IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()),
+                IB.Blocked(5, b.update.unpacked, b.solve, IB.vectorized_geqrf(T)),
+                IB.Blocked(7, b.update.packed, b.solve, default)) :
+               (IB.Reference(), IB.Unblocked(IB.Reference(), IB.Reference(), IB.Reference()),
+                IB.Blocked(5, IB.Reference(), IB.Reference(), IB.Reference()))
+        for alg in algs
             F, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
             err, scale = qr_residuals(R, A, F, tau)
             D = IB.rounding_depth(IB.geqrf!, alg, T, m, n)
             μ = IB.underflow_weight(IB.geqrf!, alg, T, m, n)
             bound = product_bound(scale, D, complex_factor(T, 1, 0), μ, T)
             @test record!(worst, (T, alg), Float64(maximum(err ./ bound))) <= 1
-            # LAPACK computes the same reflectors up to rounding: the
-            # factors agree to a tolerance of the size and the precision,
-            # since the matrices are well conditioned.
-            L, ltau = LinearAlgebra.LAPACK.geqrf!(copy(A), zeros(T, k))
+            # LAPACK, in Float32 for Float16 data, computes the same
+            # reflectors up to rounding: the factors agree to a tolerance of
+            # the size and the precision, since the matrices are well
+            # conditioned.
+            Al = lapack_copy(A)
+            L, ltau = LinearAlgebra.LAPACK.geqrf!(Al, zeros(eltype(Al), k))
             tolerance = 64 * m * eps(real(T)) * maximum(abs, F)
             @test maximum(abs.(F .- L)) <= tolerance
             @test maximum(abs.(tau .- ltau)) <= 64 * m * eps(real(T))
             # The factorization of LinearAlgebra: its R from the same LAPACK.
-            Q = qr(A)
+            Q = qr(lapack_copy(A))
             Rl = Matrix(Q.R)
             @test maximum(abs.(triu(F)[1:k, :] .- Rl[1:k, :])) <= tolerance
         end
@@ -401,7 +411,7 @@ end
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Unblocked(panel.norm, panel.product,
                                                                   IB.Nrm2Sequential{4,2}()))
         @test bits_equal(B, A)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W = Matrix{E}(E <: Integer ? [i == j ? 4 : 1 for i in 1:5, j in 1:5] :
                           real.(A[1:5, 1:5]))
             before = copy(W)

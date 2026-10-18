@@ -25,9 +25,16 @@ export EXCEPTIONAL_VALUES, exceptional_copies, value_class, classes_match
 export GuardedBuffer, workspace_view, guards_intact
 export bits_equal, components, allocations, concurrent_results_match
 export fma_dot_written, fma_axpy_written, scale_written, written_divide
-export op_matrix, blocked_reference, residual_ratio
+export op_matrix, blocked_reference, residual_ratio, lapack_copy
 
 op_matrix(c::Char, A::AbstractMatrix) = c == 'N' ? A : c == 'T' ? transpose(A) : adjoint(A)
+
+# A copy of `A` in an element type of LAPACK, for the comparisons of the
+# Float16 factorizations: Float32 or ComplexF32 for Float16 or ComplexF16
+# data, the element type of `A` otherwise.
+lapack_copy(A::AbstractArray{Float16}) = Array{Float32}(A)
+lapack_copy(A::AbstractArray{ComplexF16}) = Array{ComplexF32}(A)
+lapack_copy(A::AbstractArray) = copy(A)
 
 # `Reference` applied to the blocks of kc steps one after the other: the first
 # block with β, the later ones with a real 1.

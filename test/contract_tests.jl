@@ -148,13 +148,13 @@ end
 
 @testitem "contracts: the support predicates of the families" begin
     const IB = InnerBLAS
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16)
         @test IB.solve_supported(T) && IB.norm_supported(T) && IB.rotg_supported(T)
         @test IB.factorization_supported(T)
     end
-    for T in (Float16, ComplexF16, BigFloat)
+    for T in (BigFloat, Complex{BigFloat})
         @test IB.solve_supported(T) && IB.norm_supported(T) && IB.rotg_supported(T)
-        # Float16 and higher precisions wait for their contracts.
+        # Higher precisions wait for their contracts.
         @test !IB.factorization_supported(T)
     end
     for T in (Int, Int8, Complex{Int}, Rational{Int})

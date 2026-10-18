@@ -10,7 +10,7 @@ otherwise, for `diag == 'N'`, the index of the first diagonal element that
 is exactly zero; `A` is then unchanged.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float32, Float64, ComplexF32 and ComplexF64. The inverse is computed in
+Float16, Float32, Float64 and their complex types. The inverse is computed in
 `T` in the stated order of LAPACK's `trti2`. For an upper triangular `A`
 the columns are taken in increasing order: for column `j`, the diagonal
 element becomes `x = divide(1, A[j, j])` and each element `i < j`, in

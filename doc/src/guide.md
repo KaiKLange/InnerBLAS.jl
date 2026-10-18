@@ -216,8 +216,10 @@ so their results can be passed to code that expects LAPACK's layout:
   each with an implicit leading one, and their scalars in `tau`, a vector of
   `min(m, n)` elements of the element type of `A`.
 
-The factorizations, the inverses and the solves support `Float32`, `Float64`,
-`ComplexF32` and `ComplexF64`. They take an optional workspace before the
+The factorizations, the inverses and the solves support `Float16`, `Float32`,
+`Float64` and their complex types. A `Float16` matrix is factored in
+`Float16`: every intermediate store rounds to it, the inner algorithms are
+the reference loops, and the range of `Float16` limits the data. They take an optional workspace before the
 algorithm, sized by `potrf_workspace_size(T, n)`,
 `getrf_workspace_size(T, m, n)`, `geqrf_workspace_size(T, m, n)`,
 `trtri_workspace_size(T, n)`, `potri_workspace_size(T, n)`,
@@ -436,7 +438,7 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | Element types | Paths |
 | --- | --- |
 | `Float32`, `Float64`, `ComplexF32`, `ComplexF64` | vectorized and blocked paths, all kernels |
-| `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type |
+| `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type; the factorizations, inverses and solves for `Float16` and `ComplexF16`, in that type |
 | machine integers and their complex types | reference paths with wrapping arithmetic; not the solves or the factorizations |
 | `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
 | ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension |

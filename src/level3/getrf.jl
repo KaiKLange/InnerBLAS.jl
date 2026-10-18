@@ -14,7 +14,7 @@ unscaled, as LAPACK does, and `U` is singular. A NaN pivot is not a zero
 pivot: it is divided through, and `info` stays 0.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float32, Float64, ComplexF32 and ComplexF64. `ipiv` holds `Int` indices.
+Float16, Float32, Float64 and their complex types. `ipiv` holds `Int` indices.
 The factor is computed in `T` in the stated order. The reference algorithm
 takes the columns of `A` in increasing order: for column `j`, each element
 of `U` above the diagonal starts at `A[p, j]` and subtracts the products

@@ -10,8 +10,8 @@ in `A` below the diagonal of column `j`. `tau` has `k` elements of the
 element type of `A`.
 
 The element type `T` of `A` and `tau` must satisfy
-[`factorization_supported`](@ref): Float32, Float64, ComplexF32 and
-ComplexF64. The factorization is computed in `T` in the stated order,
+[`factorization_supported`](@ref): Float16, Float32, Float64 and
+their complex types. The factorization is computed in `T` in the stated order,
 column by column. For column `j` with `alpha = A[j, j]` and `xnorm` the
 [`nrm2`](@ref) of the column below the diagonal: if `xnorm` is zero and
 `alpha` is real, `tau[j] = 0` and the column is unchanged; otherwise

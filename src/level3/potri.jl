@@ -11,7 +11,7 @@ inverse was computed, and otherwise the index of the first diagonal element
 of the factor that is exactly zero; `A` is then unchanged.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float32, Float64, ComplexF32 and ComplexF64. The result is the composition
+Float16, Float32, Float64 and their complex types. The result is the composition
 of [`trtri!`](@ref)`(uplo, 'N', A, alg)`, which gives the inverse `X` of
 the factor, and the product of `X` with its adjoint in the order of
 LAPACK's `lauum`, both in `T`. The reference product takes the columns `j`

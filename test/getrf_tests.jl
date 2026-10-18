@@ -84,6 +84,7 @@ end
 # The inner algorithms: the reference, the default of gemm! and trsm!, and
 # the unpacked and packed algorithms of the defaults.
 function getrf_inner(::Type{T}) where {T}
+    IB.is_blas_type(T) || return ((IB.Reference(), IB.Reference()),)
     update = IB.default_algorithm(IB.gemm!, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
     solve = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
     return ((IB.Reference(), IB.Reference()), (update, solve),
@@ -117,7 +118,7 @@ end
     rng = StableRNG(2501)
     shapes = [(n, n) for n in [0:9; random_sizes(rng, 2, 20, 70)]]
     append!(shapes, [(0, 3), (3, 0), (1, 5), (5, 1), (7, 13), (13, 7), (40, 23), (23, 40)])
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), (m, n) in shapes
         A = test_randn(rng, T, m, n)
         k = min(m, n)
         for nb in unique((1, 2, 3, 5, 8, max(k, 1)))
@@ -144,10 +145,11 @@ end
                 end
             end
         end
-        # The default algorithm and every layout of A and ipiv.
+        # The default algorithm, the reference for Float16, and every layout
+        # of A and ipiv.
         expected = copy(A)
         pivots = zeros(Int, k)
-        lu_oracle!(expected, pivots, IB.DEFAULT_FACTORIZATION_NB)
+        lu_oracle!(expected, pivots, IB.is_blas_type(T) ? IB.DEFAULT_FACTORIZATION_NB : max(k, 1))
         r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k))
         @test info == 0 && bits_equal(r, expected) && ipiv == pivots
         ws = getrf_ws(T, m, n, IB.default_algorithm(IB.getrf!, A, ipiv))
@@ -212,13 +214,16 @@ end
     worst = WorstRatios()
     shapes = [(n, n) for n in [1:6; random_sizes(rng, 3, 20, 200)]]
     append!(shapes, [(90, 40), (40, 90)])
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in shapes
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), (m, n) in shapes
         A = test_randn(rng, T, m, n)
         k = min(m, n)
         R = reference_type(T)
         default = IB.default_algorithm(IB.getrf!, A, zeros(Int, k))
-        for alg in (IB.Reference(), default,
-                    IB.Blocked(5, default.update.unpacked, IB.Reference()))
+        # Float16 takes the reference inner kernels.
+        algs = default isa IB.Blocked ?
+               (IB.Reference(), default, IB.Blocked(5, default.update.unpacked, IB.Reference())) :
+               (IB.Reference(), IB.Blocked(5, IB.Reference(), IB.Reference()))
+        for alg in algs
             F, ipiv, info = IB.getrf!(copy(A), zeros(Int, k), getrf_ws(T, m, n, alg), alg)
             @test info == 0
             err, S = getrf_residual(R, A, F, ipiv)
@@ -226,17 +231,18 @@ end
             μ = IB.underflow_weight(IB.getrf!, alg, T, m, n)
             bound = product_bound(S, D, complex_factor(T, 1, 0), μ, T)
             @test record!(worst, (T, alg), Float64(maximum(err ./ bound))) <= 1
-            # LAPACK: the same pivots give factors that agree to a tolerance
-            # of the order and the precision; different pivots, which the
-            # association allows, are not compared.
-            L, lpiv, linfo = LinearAlgebra.LAPACK.getrf!(copy(A), zeros(Int, k))
+            # LAPACK, in Float32 for Float16 data: the same pivots give
+            # factors that agree to a tolerance of the order and the
+            # precision; different pivots, which the association allows, are
+            # not compared.
+            L, lpiv, linfo = LinearAlgebra.LAPACK.getrf!(lapack_copy(A), zeros(Int, k))
             @test linfo == 0
             if lpiv == ipiv
                 tolerance = 32 * k * eps(real(T)) * maximum(abs, F)
                 @test maximum(abs.(F .- L)) <= tolerance
             end
             if m == n
-                W = lu(A)
+                W = lu(lapack_copy(A))
                 @test maximum(abs.(W.L * W.U .- A[W.p, :])) <=
                       32 * k * eps(real(T)) * maximum(abs, A)
             end
@@ -302,7 +308,7 @@ end
         @test_throws ArgumentError IB.getrf!(B, ipiv, IB.Blocked(8, default.update,
                                                                  IB.Vectorized{4,2}()))
         @test bits_equal(B, A)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W = Matrix{E}(E <: Integer ? [i == j ? 4 : 1 for i in 1:5, j in 1:5] :
                           real.(A[1:5, 1:5]))
             before = copy(W)

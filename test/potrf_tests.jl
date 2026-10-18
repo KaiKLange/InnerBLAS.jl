@@ -68,6 +68,7 @@ end
 # The inner algorithms: the reference, the default of herk! and trsm!, and
 # the unpacked and packed algorithms of the defaults.
 function potrf_inner(::Type{T}) where {T}
+    IB.is_blas_type(T) || return ((IB.Reference(), IB.Reference()),)
     update = IB.default_algorithm(IB.herk!, zeros(T, 0, 0), zeros(T, 0, 0))
     solve = IB.default_algorithm(IB.trsm!, zeros(T, 0, 0), zeros(T, 0, 0))
     return ((IB.Reference(), IB.Reference()), (update, solve),
@@ -83,7 +84,7 @@ end
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2401)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('L', 'U'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), uplo in ('L', 'U'),
         n in [0:13; random_sizes(rng, 2, 20, 90)]
         A = spd_matrix(rng, T, uplo, n)
         for nb in unique((1, 2, 3, 5, 8, max(n, 1)))
@@ -108,9 +109,9 @@ end
                 end
             end
         end
-        # The default algorithm and every layout.
+        # The default algorithm, the reference for Float16, and every layout.
         expected = copy(A)
-        cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB)
+        cholesky_oracle!(expected, uplo, IB.is_blas_type(T) ? IB.DEFAULT_FACTORIZATION_NB : max(n, 1))
         @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
         ws = potrf_ws(T, n, IB.default_algorithm(IB.potrf!, A))
         for (_, Av) in matrix_variants(A)
@@ -182,14 +183,17 @@ end
     assert_fp_environment()
     rng = StableRNG(2403)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('L', 'U'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), uplo in ('L', 'U'),
         n in [1:6; random_sizes(rng, 3, 20, 200)]
         A = spd_matrix(rng, T, uplo, n)
         R = reference_type(T)
         M = op_symmetric(R, A, uplo, true)
         default = IB.default_algorithm(IB.potrf!, A)
-        for alg in (IB.Reference(), default,
-                    IB.Blocked(5, default.update.unpacked, IB.Reference()))
+        # Float16 takes the reference inner kernels.
+        algs = default isa IB.Blocked ?
+               (IB.Reference(), default, IB.Blocked(5, default.update.unpacked, IB.Reference())) :
+               (IB.Reference(), IB.Blocked(5, IB.Reference(), IB.Reference()))
+        for alg in algs
             r, info = IB.potrf!(uplo, copy(A), potrf_ws(T, n, alg), alg)
             @test info == 0
             # The residual of the stored triangle against the exact
@@ -204,15 +208,15 @@ end
             stored = [uplo == 'L' ? i >= j : i <= j for i in 1:n, j in 1:n]
             ratios = abs.(P[stored] .- M[stored]) ./ bound[stored]
             @test record!(worst, (T, alg), Float64(maximum(ratios))) <= 1
-            # LAPACK on the stored triangle with zeros elsewhere, and the
-            # factor of the dense Hermitian matrix: the factors agree to a
-            # tolerance of the order and the precision, since the fixture
-            # is well conditioned.
+            # LAPACK on the stored triangle with zeros elsewhere, in Float32
+            # for Float16 data, and the factor of the dense Hermitian matrix:
+            # the factors agree to a tolerance of the order and the
+            # precision, since the fixture is well conditioned.
             Az = replace(A, T(NaN) => zero(T))
             for i in 1:n
                 Az[i, i] = real(Az[i, i])
             end
-            lapack, info = LinearAlgebra.LAPACK.potrf!(uplo, copy(Az))
+            lapack, info = LinearAlgebra.LAPACK.potrf!(uplo, lapack_copy(Az))
             @test info == 0
             tolerance = 16 * n * eps(real(T)) * maximum(abs, r[stored])
             @test maximum(abs.(r[stored] .- lapack[stored])) <= tolerance
@@ -281,7 +285,7 @@ end
                                                                    IB.Vectorized{4,2}()))
         @test_throws ArgumentError IB.Blocked(0, default.update, default.solve)
         @test bits_equal(B, A)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W = E <: Integer ? Matrix{E}([i == j ? 4 : 1 for i in 1:n, j in 1:n]) :
                 Matrix{E}(real.(replace(A, T(NaN) => zero(T))))
             before = copy(W)

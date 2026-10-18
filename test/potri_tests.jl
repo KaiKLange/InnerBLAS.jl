@@ -148,7 +148,7 @@ end
     worst = WorstRatios()
     triangle(A, uplo) = uplo == 'U' ? Matrix(UpperTriangular(to_reference(A))) :
                         Matrix(LowerTriangular(to_reference(A)))
-    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), uplo in ('U', 'L'),
         n in [1:6; random_sizes(rng, 3, 20, 120)]
 
         F = cholesky_factor(rng, T, uplo, n)
@@ -158,7 +158,10 @@ end
         Z = uplo == 'U' ? Xe * Xe' : Xe' * Xe
         K = complex_factor(T, 1, 0)
         d = IB.default_algorithm(IB.potri!, F)
-        for alg in (IB.Reference(), d, IB.Blocked(5, d.update, d.solve, d.panel))
+        # Float16 takes the reference inner kernels.
+        algs = d isa IB.Blocked ? (IB.Reference(), d, IB.Blocked(5, d.update, d.solve, d.panel)) :
+               (IB.Reference(), IB.Blocked(5, IB.Reference(), IB.Reference(), IB.Reference()))
+        for alg in algs
             r, info = IB.potri!(uplo, copy(F), potri_ws(T, n, alg), alg)
             @test info == 0
             # The inverse of the first step, which trtri! with the same
@@ -184,10 +187,10 @@ end
                     abs.(Xe') * (RB + RB' + RB' * RB) * abs.(Xe) + EB
             @test record!(worst, (T, alg, :forward),
                           residual_ratio((Zh - Z)[stored], bound[stored])) <= 1
-            # LAPACK, to a tolerance of the order and the precision, since the
-            # fixture is well conditioned.
+            # LAPACK, in Float32 for Float16 data, to a tolerance of the order
+            # and the precision, since the fixture is well conditioned.
             Fz = replace(F, T(NaN) => zero(T))
-            lapack = LinearAlgebra.LAPACK.potri!(uplo, copy(Fz))
+            lapack = LinearAlgebra.LAPACK.potri!(uplo, lapack_copy(Fz))
             tolerance = 32 * n * eps(real(T)) * maximum(abs, r[stored])
             @test maximum(abs.(r[stored] .- lapack[stored])) <= tolerance
         end
@@ -236,7 +239,7 @@ end
             @test_throws ArgumentError IB.potri!(uplo, B, alg)
         end
         @test bits_equal(B, F)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W = Matrix{E}(E <: Integer ? [i == j ? 2 : 0 for i in 1:4, j in 1:4] : I(4))
             before = copy(W)
             @test_throws ArgumentError IB.potri!(uplo, W)

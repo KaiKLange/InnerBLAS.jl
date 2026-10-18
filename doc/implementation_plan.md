@@ -1605,8 +1605,12 @@ that of the blocks; with `nb` within the `kc` of a packed
 update, every accepted inner algorithm gives the bits of the reference
 kernels on the same blocks, which the scalar `potrf_reference!` with the
 same `nb` reproduces, and `nb >= n` gives the bits of the reference. The
-element types are the four BLAS types (`factorization_supported`); Float16
-and dual numbers need contracts of their own (section 4), and integer and
+element types are the four BLAS types, Float16 and ComplexF16
+(`factorization_supported`). A Float16 matrix is factored in Float16 in the
+same order: every intermediate store rounds to the storage type, and the
+inner algorithms are the reference, since widening inner algorithms are
+rejected; the bounds hold with the unit roundoff of Float16 while `D u < 1`.
+Dual numbers need a contract of their own (section 4), and integer and
 rational types are rejected, since a factorization needs values outside their
 storage. The workspace is the maximum over the block columns of the queries
 of the composed kernels. The default is `Blocked` with `DEFAULT_FACTORIZATION_NB = 64` columns, within
@@ -1812,9 +1816,8 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Factorizations of Float16 and dual numbers, each with a stated contract:
-  every intermediate store of a panel rounds to the storage type, and a dual
-  branches on its value part.
+- Factorizations of dual numbers, with a stated contract: a dual branches on
+  its value part.
 - Reusable packed operands (a packed `B`, a packed triangle) and a serial
   batch interface for small `ger!`, `trsv!` and multi-right-hand-side `gemv!`,
   with lifetime, aliasing, layout and workspace contracts; threading stays

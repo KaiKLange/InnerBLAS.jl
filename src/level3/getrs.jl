@@ -8,8 +8,8 @@ its transpose or its adjoint for `trans` in `'N'`, `'T'` and `'C'`, `'T'`
 and `'C'` being the same for a real type; lowercase letters are accepted.
 
 The element type `T` of `A` and `B`, which must be the same, must satisfy
-[`factorization_supported`](@ref): Float32, Float64, ComplexF32 and
-ComplexF64. `ipiv` holds `n` `Int` row indices from 1 to `n`. For `'N'`
+[`factorization_supported`](@ref): Float16, Float32, Float64 and
+their complex types. `ipiv` holds `n` `Int` row indices from 1 to `n`. For `'N'`
 the rows of `B` are interchanged as `ipiv` records, row `j` with row
 `ipiv[j]` for `j = 1, ..., n` in turn, and then come two calls of
 [`trsm!`](@ref) with `α = 1` and the algorithm `alg`: `trsm!('L', 'L', 'N',

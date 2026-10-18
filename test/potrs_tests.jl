@@ -57,7 +57,7 @@ end
     worst = WorstRatios()
     triangle(A, uplo) = uplo == 'U' ? Matrix(UpperTriangular(to_reference(A))) :
                         Matrix(LowerTriangular(to_reference(A)))
-    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16), uplo in ('U', 'L'),
         n in [1:6; random_sizes(rng, 3, 20, 150)], m in (1, 7)
 
         A = spd_matrix(rng, T, uplo, n)
@@ -99,10 +99,10 @@ end
         γf = gamma_bound(D + Df, T)
         bound = product_bound(S, D + Df, K, 0, T) .+ (1 + γf) / 2 .* (μ .+ μf) .* η
         @test record!(worst, (T, :matrix), residual_ratio(Br - Mh * Xr, bound)) <= 1
-        # LAPACK, to a tolerance of the order and the precision, since the
-        # fixture is well conditioned.
+        # LAPACK, in Float32 for Float16 data, to a tolerance of the order
+        # and the precision, since the fixture is well conditioned.
         Fz = replace(F, T(NaN) => zero(T))
-        lapack = LinearAlgebra.LAPACK.potrs!(uplo, Fz, copy(B))
+        lapack = LinearAlgebra.LAPACK.potrs!(uplo, lapack_copy(Fz), lapack_copy(B))
         @test maximum(abs.(X .- lapack)) <= 32 * n * eps(real(T)) * maximum(abs, X)
     end
     report(worst, "potrs!")
@@ -140,7 +140,7 @@ end
             @test_throws ArgumentError IB.potrs!(uplo, F, C, alg)
         end
         @test bits_equal(C, B)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W, V = Matrix{E}(I(4)), ones(E, 4, 2)
             before = copy(V)
             @test_throws ArgumentError IB.potrs!(uplo, W, V)

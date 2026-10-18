@@ -76,8 +76,8 @@ end
     assert_fp_environment()
     rng = StableRNG(2802)
     worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), n in [1:6; random_sizes(rng, 3, 20, 150)],
-        m in (1, 7), trans in ('N', 'T', 'C')
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16, ComplexF16),
+        n in [1:6; random_sizes(rng, 3, 20, 150)], m in (1, 7), trans in ('N', 'T', 'C')
 
         A, F, ipiv = lu_fixture(rng, T, n)
         B = [triangular_normal(rng, T) for _ in 1:n, _ in 1:m]
@@ -125,9 +125,9 @@ end
                 (1 + gamma_bound(D + Df, T)) / 2 .* (μ .+ μf) .* η
         res = trans == 'N' ? P * (Br - Ar * Xr) : Br - op(Ar) * Xr
         @test record!(worst, (T, :matrix), residual_ratio(res, bound)) <= 1
-        # LAPACK, to a tolerance of the order and the precision, since the
-        # fixture is well conditioned.
-        lapack = LinearAlgebra.LAPACK.getrs!(trans, F, ipiv, copy(B))
+        # LAPACK, in Float32 for Float16 data, to a tolerance of the order
+        # and the precision, since the fixture is well conditioned.
+        lapack = LinearAlgebra.LAPACK.getrs!(trans, lapack_copy(F), ipiv, lapack_copy(B))
         @test maximum(abs.(X .- lapack)) <= 32 * n * eps(real(T)) * maximum(abs, X)
     end
     report(worst, "getrs!")
@@ -169,7 +169,7 @@ end
             @test_throws ArgumentError IB.getrs!('T', F, ipiv, C, alg)
         end
         @test bits_equal(C, B)
-        for E in (Int, Float16, BigFloat)
+        for E in (Int, BigFloat)
             W, V = Matrix{E}(I(4)), ones(E, 4, 2)
             before = copy(V)
             @test_throws ArgumentError IB.getrs!('N', W, collect(1:4), V)
