@@ -255,9 +255,9 @@ nothing # hide
 ## Workspace
 
 A kernel never allocates scratch memory. Kernels that can use it take a
-workspace argument, a `Vector{UInt8}` or a contiguous view of one, and a
-companion function returns the number of bytes for given dimensions and
-algorithm:
+workspace argument, a `Vector{UInt8}` or a `Memory{UInt8}`, or a contiguous
+view of either, and a companion function returns the number of bytes for
+given dimensions and algorithm:
 
 | Kernels | Query |
 | --- | --- |

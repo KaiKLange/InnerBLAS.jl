@@ -7,11 +7,13 @@
 """
     Workspace
 
-Byte-vector storage for workspace: a `Vector{UInt8}` or a range view of one.
-`check_workspace` requires one-based axes and stride one before use.
+Byte-vector storage for workspace: a `Vector{UInt8}` or a `Memory{UInt8}`, or
+a range view of either. `check_workspace` requires one-based axes and stride
+one before use.
 """
-const Workspace = Union{Vector{UInt8},
-                        SubArray{UInt8,1,Vector{UInt8},<:Tuple{AbstractRange},true}}
+const Workspace = Union{Vector{UInt8},Memory{UInt8},
+                        SubArray{UInt8,1,Vector{UInt8},<:Tuple{AbstractRange},true},
+                        SubArray{UInt8,1,Memory{UInt8},<:Tuple{AbstractRange},true}}
 
 """
     check_workspace(kernel::Symbol, ws, required::Integer)

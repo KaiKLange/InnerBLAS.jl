@@ -37,7 +37,7 @@ reads the rows of `A` in the blocks of `:default` in
 [`GEMM_THRESHOLDS`](@ref); [`Reference`](@ref) otherwise.
 
 The default packs the large products of a call with a workspace `ws`, a
-`Vector{UInt8}` or a range view of one with at least
+`Vector{UInt8}` or a `Memory{UInt8}`, or a range view of either, with at least
 [`gemm_workspace_size`](@ref)`(T, m, n, k)` bytes, which an `ArgumentError`
 requires before anything is written. The workspace must be exclusive to the
 call and must not alias `A`, `B` or `C`. Selection uses the element-type and

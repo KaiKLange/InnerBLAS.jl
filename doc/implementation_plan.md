@@ -697,7 +697,8 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 #### Workspace
 
 - A kernel that needs scratch memory takes a unit-stride vector of bytes, such
-  as a `Vector{UInt8}` or a contiguous view of one, and has a companion
+  as a `Vector{UInt8}` or a `Memory{UInt8}`, or a contiguous view of either,
+  and has a companion
   function `<kernel>_workspace_size(T, dims..., params)` that returns the
   required length in bytes. Workspace axes must be one-based. The call writes
   this storage: it must not alias an operand or another active call's workspace,
@@ -1809,8 +1810,8 @@ with the harness before and after the change.
   power-of-two leading dimension.
 - Widening beyond the dot products and `gemv!`: conversion while packing for
   `gemm!`, and BFloat16 storage.
-- Workspaces: accept `Memory{UInt8}`; dimension-independent bounds of the
-  workspace queries for callers that size one workspace per task.
+- Workspaces: dimension-independent bounds of the workspace queries for
+  callers that size one workspace per task.
 - Defaults and profiles from element types alone
   (`default_algorithm(kernel, T...)`, `gemm_profile(T, :default)`), keyword
   constructors for `BySize`, byte-based constructors such as

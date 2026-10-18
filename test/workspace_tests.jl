@@ -226,3 +226,67 @@ end
     @test isempty(allocations(IB.gemm_workspace_size, Type{Float64}, Int, Int, Int, typeof(P)))
     @test isempty(allocations(IB.potrf_workspace_size, Type{Float64}, Int))
 end
+
+@testitem "workspace: Memory{UInt8} and its views" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(905)
+    # A Memory{UInt8} workspace, or a range view of one at any offset, gives
+    # the bits of a Vector{UInt8}; a short one raises the error of the size.
+    function check_memory(call, initial, bytes)
+        expected = call(copy(initial), zeros(UInt8, bytes))
+        @test bits_equal(call(copy(initial), Memory{UInt8}(undef, bytes)), expected)
+        for offset in (1, 17, 63)
+            m = Memory{UInt8}(undef, bytes + offset + 5)
+            @test bits_equal(call(copy(initial), view(m, (offset + 1):(offset + bytes))),
+                             expected)
+        end
+        if bytes > 0
+            out = copy(initial)
+            @test_throws ArgumentError call(out, Memory{UInt8}(undef, bytes - 1))
+            @test bits_equal(out, initial)
+        end
+    end
+    for T in (Float64, ComplexF32)
+        m, n, k = 9, 7, 11
+        packed = IB.Packed{4,1,3,1}(8, 4, 6)
+        A, B, C = test_randn(rng, T, m, k), test_randn(rng, T, k, n), test_randn(rng, T, m, n)
+        check_memory((out, ws) -> IB.gemm!('N', 'T', 0.5, A, copy(transpose(B)), -0.25, out,
+                                           ws, packed),
+                     C, IB.gemm_workspace_size(T, m, n, k, packed))
+        S = test_randn(rng, T, m, k)
+        check_memory((out, ws) -> IB.syrk!('L', 'N', 0.5, S, -0.25, out, ws, packed),
+                     test_randn(rng, T, m, m), IB.syrk_workspace_size(T, m, k, packed))
+        U = Matrix(UpperTriangular(test_randn(rng, T, m, m) ./ m)) + 2I
+        check_memory((out, ws) -> IB.trsm!('L', 'U', 'C', 'N', 0.5, U, out, ws, packed),
+                     test_randn(rng, T, m, n), IB.trsm_workspace_size(T, 'L', m, n, packed))
+        stream = IB.Streaming{4,2}(0)
+        x, y = test_randn(rng, T, k), test_randn(rng, T, m)
+        check_memory((out, ws) -> IB.gemv!('N', 0.5, A, x, -0.25, out, ws, stream),
+                     y, IB.gemv_workspace_size(T, m, k, stream))
+        H = test_randn(rng, T, m, m)
+        check_memory((out, ws) -> IB.symv!('U', 0.5, H, view(x, 1:m), -0.25, out, ws,
+                                           IB.Vectorized{4,2}()),
+                     y, IB.symv_workspace_size(T, m, IB.Vectorized{4,2}()))
+        # The factorizations pass views of the workspace to their inner
+        # kernels.
+        Q = test_randn(rng, T, 40, 23)
+        for alg in (IB.vectorized_geqrf(T), IB.Blocked(8, IB.blocked_geqrf(T).update,
+                                                       IB.blocked_geqrf(T).solve,
+                                                       IB.vectorized_geqrf(T)))
+            check_memory((out, ws) -> first(IB.geqrf!(out, zeros(T, 23), ws, alg)), Q,
+                         IB.geqrf_workspace_size(T, 40, 23, alg))
+        end
+        P = test_randn(rng, T, 70, 70)
+        P = P * P' + 70I
+        d = IB.default_algorithm(IB.potrf!, P)
+        pk = IB.Blocked(16, d.update.packed, IB.Sided(d.solve.left.packed, d.solve.right.packed))
+        check_memory((out, ws) -> first(IB.potrf!('L', out, ws, pk)), P,
+                     IB.potrf_workspace_size(T, 70, pk))
+        M = Matrix{T}
+        @test isempty(allocations(IB.gemm!, Char, Char, real(T), M, M, real(T), M,
+                                  Memory{UInt8}, typeof(packed)))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, real(T), M, M,
+                                  typeof(view(Memory{UInt8}(undef, 8), 1:4)), typeof(packed)))
+    end
+end
