@@ -155,7 +155,8 @@ end
         alg = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), T[], T[])
         @test IB.gemv_workspace_size(T, 3, 4) == IB.gemv_workspace_size(T, 3, 4, alg)
     end
-    for name in (:GEMM_ROW_BLOCK_BYTES, :DEFAULT_VECTOR_BYTES, :default_width, :narrow_width)
+    for name in (:GEMM_ROW_BLOCK_BYTES, :DEFAULT_VECTOR_BYTES, :default_width, :narrow_width,
+                 :Widened)
         @test Base.ispublic(IB, name)
     end
     alg = IB.default_gemm(Float64)

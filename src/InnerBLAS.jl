@@ -34,7 +34,7 @@ using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
 
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
-       Unblocked, Sided
+       Unblocked, Sided, Widened
 public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
