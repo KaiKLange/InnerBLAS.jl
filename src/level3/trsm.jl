@@ -107,10 +107,12 @@ block of `op(A)` (side 'L') or of a block of `B` (side 'R'), at a
 elements. For [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
 layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
-its algorithm for `side`; 0 for other algorithms. `alg` defaults to the
-default algorithm for arrays of element type `T`. Negative dimensions, an
-invalid side, or a required byte count that does not fit `Int` raise an
-`ArgumentError`.
+its algorithm for `side`; 0 for the reference and the unpacked algorithms.
+`alg` defaults to the default algorithm for arrays of element type `T`.
+Negative dimensions, an invalid side, or a required byte count that does
+not fit `Int` raise an `ArgumentError`, and an algorithm that `trsm!`
+rejects for arrays of element type `T` raises the `ArgumentError` of
+`trsm!`.
 """
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_trsm(T)) where {T}
@@ -118,6 +120,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
     alg isa Sided &&
         return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
+    check_trsm_algorithm(alg, NoElements{T}())
     alg isa BySize &&
         return trsm_packs_some(alg, T, side_flag(side), m, n) ?
                trsm_workspace_size(T, side, m, n, alg.packed) : 0

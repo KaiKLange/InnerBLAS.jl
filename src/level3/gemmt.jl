@@ -112,10 +112,12 @@ for `op(A)` of size `n × k` and `op(B)` of size `k × n` in the compute type
 `T`: that of [`syrk_workspace_size`](@ref)`(T, n, k, alg)`, whose drivers
 `gemmt!` shares. `alg` defaults to the default algorithm for arrays of
 element type `T`. A call with a smaller workspace raises an `ArgumentError`.
+The rules of `gemm_workspace_size` apply, with the checks of `gemmt!`.
 """
 function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
     (n >= 0 && k >= 0) || throw_gemmt_workspace_dims(n, k)
+    check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     bytes = product_workspace_size(:gemmt_workspace_size, T, n, n, k,
                                    alg isa BySize ? alg.packed : alg)
     return alg isa BySize && !rank_k_packs_some(alg, n, k) ? 0 : bytes

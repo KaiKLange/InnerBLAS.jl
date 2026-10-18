@@ -39,6 +39,8 @@ precompile workload, whose package image holds the default tiles only.
 """
 struct Tuned <: Algorithm end
 
+side_algorithm(::Tuned) = true
+
 """
     tuned_profile(T) -> GemmProfile
 

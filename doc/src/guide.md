@@ -275,7 +275,9 @@ algorithm:
 | `potri!` | `potri_workspace_size(T, n[, alg])` |
 | `potrs!`, `getrs!` | `potrs_workspace_size(T, n, m[, alg])`, `getrs_workspace_size(T, n, m[, alg])` |
 
-`T` is the compute type. The size includes the alignment slack, so a buffer
+`T` is the compute type. A query checks the algorithm as its kernel does for
+arrays of element type `T`, and raises the kernel's `ArgumentError` for one
+that the kernel rejects. The size includes the alignment slack, so a buffer
 of that length at any address works. A buffer that is too short raises an
 `ArgumentError` before the output changes; a longer buffer is accepted. The
 workspace is written during the call and must not be shared with another

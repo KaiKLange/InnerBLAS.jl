@@ -7,24 +7,39 @@
 # The workspace of a widened call holds the packed blocks and the accumulators
 # in the compute type, so a query with the storage type counts the bytes of
 # `widened(alg, T)`; the entry points pass the compute type, for which the
-# widening is the identity.
-gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-                    alg::Widened) where {T} =
-    gemm_workspace_size(widened(alg, T), m, n, k, alg.inner)
-symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                    alg::Widened) where {T} =
-    symm_workspace_size(widened(alg, T), side, m, n, alg.inner)
-syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
-    syrk_workspace_size(widened(alg, T), n, k, alg.inner)
-gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T} =
-    gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
-trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                    alg::Widened) where {T} =
-    trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
-gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Widened) where {T} =
-    gemv_workspace_size(widened(alg, T), m, n, alg.inner)
-symv_workspace_size(::Type{T}, n::Integer, alg::Widened) where {T} =
-    symv_workspace_size(widened(alg, T), n, alg.inner)
+# widening is the identity. The query first checks the widened algorithm
+# with the element type `T`, as the kernel does.
+function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
+                             alg::Widened) where {T}
+    check_gemm_algorithm(alg, NoElements{T}())
+    return gemm_workspace_size(widened(alg, T), m, n, k, alg.inner)
+end
+function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Widened) where {T}
+    check_symm_algorithm(:symm!, alg, NoElements{T}())
+    return symm_workspace_size(widened(alg, T), side, m, n, alg.inner)
+end
+function syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T}
+    check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
+    return syrk_workspace_size(widened(alg, T), n, k, alg.inner)
+end
+function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T}
+    check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
+    return gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
+end
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Widened) where {T}
+    check_trsm_algorithm(alg, NoElements{T}())
+    return trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
+end
+function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Widened) where {T}
+    check_algorithm(:gemv!, alg, NoElements{T}())
+    return gemv_workspace_size(widened(alg, T), m, n, alg.inner)
+end
+function symv_workspace_size(::Type{T}, n::Integer, alg::Widened) where {T}
+    check_algorithm(:symv!, alg, NoElements{T}())
+    return symv_workspace_size(widened(alg, T), n, alg.inner)
+end
 
 # The kernels whose depth or weight is a method of the inner algorithm. The
 # depth and the weight of syrk! and herk!, and the weight of asum, are

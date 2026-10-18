@@ -115,11 +115,14 @@ trtri_needs_workspace(::Algorithm) = false
 The number of bytes of workspace that `trtri!` with the algorithm `alg` can
 use for `A` of order `n` and element type `T`: the maximum over the block
 columns of the [`Blocked`](@ref) algorithm of [`trsm_workspace_size`](@ref)
-for the solve from the right with the diagonal block, and 0 for the other
-algorithms. The rules of [`gemm_workspace_size`](@ref) apply.
+for the solve from the right with the diagonal block, and 0 for the
+unblocked algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
+with the checks of `trtri!`.
 """
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:trtri_workspace_size, n, n)
+    alg = resolve_tuned(alg, T)
+    check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
     bytes = 0
     j0 = 1

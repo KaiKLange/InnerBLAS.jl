@@ -107,13 +107,16 @@ at a 64-byte boundary,
 of `op(A) = A` with `β != 0`, and 0 for the reference kernel. A call with a
 smaller workspace raises an `ArgumentError`; a call without one computes
 without it. The default algorithm is the default for arrays of type `T`.
-Negative dimensions raise an `ArgumentError` for every algorithm.
+Negative dimensions raise an `ArgumentError` for every algorithm, and an
+algorithm that `gemv!` rejects for arrays of element type `T` raises the
+`ArgumentError` of `gemv!`.
 For a vectorized algorithm, the same error is raised when the required byte
 count exceeds `typemax(Int)`.
 """
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
                              alg::Algorithm=default_gemv(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:gemv_workspace_size, m, n)
+    check_algorithm(:gemv!, loop_algorithm(alg), NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0
     m <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:gemv_workspace_size, m, n)
     return Int(m) * sizeof(T) + 63

@@ -155,11 +155,14 @@ use for `A` of order `n` and element type `T`: the maximum over the block
 columns of the [`Blocked`](@ref) algorithm of the queries of its composed
 kernels, [`trsm_workspace_size`](@ref) for either side and
 [`syrk_workspace_size`](@ref) for the trailing update, and 0 for the
-reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply.
+reference algorithm. The rules of [`gemm_workspace_size`](@ref) apply, with
+the checks of `potrf!`.
 """
 function potrf_workspace_size(::Type{T}, n::Integer,
                               alg::Algorithm=default_potrf(T)) where {T}
     n >= 0 || throw_workspace_dims(:potrf_workspace_size, n, n)
+    alg = resolve_tuned(alg, T)
+    check_potrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     nb = alg.nb
     bytes = 0

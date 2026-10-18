@@ -101,10 +101,12 @@ use for `A` of order `n` and element type `T`: the maximum of
 [`Blocked`](@ref) algorithm, of [`gemm_workspace_size`](@ref) and
 [`syrk_workspace_size`](@ref) for the products with the columns to the
 right of the block, and 0 for the reference algorithm. The rules of
-`gemm_workspace_size` apply.
+`gemm_workspace_size` apply, with the checks of `potri!`.
 """
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:potri_workspace_size, n, n)
+    alg = resolve_tuned(alg, T)
+    check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     bytes = trtri_workspace_size(T, n, alg)
     j0 = 1

@@ -107,11 +107,14 @@ use for an `m × n` matrix of element type `T`: the maximum over the column
 blocks of the [`Blocked`](@ref) algorithm of the queries of its composed
 kernels, [`trsm_workspace_size`](@ref) for the left solve of the block's
 rows and [`gemm_workspace_size`](@ref) for the trailing update, and 0 for
-the reference algorithm. The rules of `gemm_workspace_size` apply.
+the reference algorithm. The rules of `gemm_workspace_size` apply, with the
+checks of `getrf!`.
 """
 function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_getrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_workspace_size, m, n)
+    alg = resolve_tuned(alg, T)
+    check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     nb = alg.nb
     k = min(Int(m), Int(n))

@@ -701,6 +701,12 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   required length in bytes. Workspace axes must be one-based. The call writes
   this storage: it must not alias an operand or another active call's workspace,
   and the caller must not access it until the call returns.
+- A query checks the algorithm as its kernel does for arrays of element type
+  `T`, by the kernel's own check on an empty matrix type of that element type,
+  and raises the kernel's `ArgumentError` for an algorithm that the kernel
+  rejects, also when the kernel would need no workspace. `Sided` checks the
+  types of its two algorithms when it is built; the element types are checked
+  by the call and the query of the side.
 - The size covers every buffer at its padded size and the worst-case alignment
   slack. For `gemm`: a packed `A` block of `cld(min(mc, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
@@ -1811,9 +1817,6 @@ with the harness before and after the change.
 - Matrix wrappers (`UpperTriangular`, `UnitLowerTriangular`, `Transpose`,
   `Adjoint`) mapped to the flags of `trsm!`, `trsv!` and `trmm!`; today they
   take the reference loops.
-- `Sided` validates its algorithms in an inner constructor, and the workspace
-  queries raise the kernel's error for algorithms that the kernel rejects
-  instead of returning 0.
 - A public `check_environment` for the floating-point environment of the
   calling threads, replacing the copies in the tests and the harness.
 - Banded and packed-storage BLAS, each with its own storage mapping and a

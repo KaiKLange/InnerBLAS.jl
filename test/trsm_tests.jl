@@ -425,12 +425,21 @@ end
         @test !IB.columns_aligned(IB.UnitStride(), view(X, (o + 2):(o + 100), :))
         @test IB.columns_aligned(IB.NonUnitStride(), view(X, (o + 2):(o + 100), :))
     end
-    # An algorithm that trsm! does not accept raises an error for its side only,
-    # also inside a Sided algorithm of a side.
-    bad = IB.Sided(IB.Vectorized{8,4}(), IB.Reference())
-    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B), bad)
-    @test IB.trsm!('R', 'U', 'N', 'N', 1.0, test_randn(rng, Float64, 2, 2) + 4I, copy(B), bad) isa Matrix
-    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1.0, A, copy(B),
+    # Sided rejects an algorithm type that trsm! does not accept when it is
+    # built. An algorithm that the element type excludes raises an error for
+    # its side only, also inside a Sided algorithm of a side.
+    for other in (IB.Vectorized{8,4}(), IB.Blocked(8, IB.Reference(), IB.Reference()),
+                  IB.Widened{Float64}(IB.Packed{8,1,6,1}(16, 16, 16)))
+        @test_throws ArgumentError("Sided: trsm! does not accept the algorithm " *
+                                   string(nameof(typeof(other)))) IB.Sided(other, IB.Reference())
+        @test_throws ArgumentError IB.Sided(IB.Reference(), other)
+    end
+    bad = IB.Sided(IB.Packed{8,1,6,1}(16, 16, 16), IB.Reference())
+    Ab, Bb = BigFloat.(A), BigFloat.(B)
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, Ab, copy(Bb), bad)
+    @test IB.trsm!('R', 'U', 'N', 'N', 1, BigFloat.(test_randn(rng, Float64, 2, 2) + 4I), copy(Bb),
+                   bad) isa Matrix
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, Ab, copy(Bb),
                                         IB.Sided(bad, IB.Reference()))
     # A Sided algorithm of a side runs its algorithm for that side, with its
     # workspace.

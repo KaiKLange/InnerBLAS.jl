@@ -414,7 +414,11 @@ const TRSM_NO_PACKING = PackThreshold(0, 0, 0, typemax(Int))
 
 The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `'R'`, each an algorithm that `trsm!` accepts, with the workspace that
-[`trsm_workspace_size`](@ref) gives for that side. A `Sided` algorithm of a
+[`trsm_workspace_size`](@ref) gives for that side. The constructor raises an
+`ArgumentError` for an algorithm of a type that `trsm!` does not accept:
+`Reference`, `Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`,
+`Sided` and `Tuned` are accepted; the element types are checked by the
+call. A `Sided` algorithm of a
 side runs its own algorithm for that side, and `Tuned()` that of the
 profile. Every algorithm of `trsm!`
 gives the bits of [`Reference`](@ref), so the choice per side changes the
@@ -425,6 +429,20 @@ kernels do not accept it.
 struct Sided{L<:Algorithm,R<:Algorithm} <: Algorithm
     left::L
     right::R
+    function Sided(left::L, right::R) where {L<:Algorithm,R<:Algorithm}
+        (side_algorithm(left) && side_algorithm(right)) || throw_side_algorithm(left, right)
+        return new{L,R}(left, right)
+    end
+end
+
+# The algorithm types of a side of `trsm!`; `Tuned` adds its method in
+# `src/tuned.jl`.
+side_algorithm(::Union{ReferenceAlgorithm,Unpacked,Packed,BySize,Sided}) = true
+side_algorithm(::Algorithm) = false
+
+@noinline function throw_side_algorithm(left::Algorithm, right::Algorithm)
+    alg = side_algorithm(left) ? right : left
+    throw(ArgumentError("Sided: trsm! does not accept the algorithm $(nameof(typeof(alg)))"))
 end
 
 """

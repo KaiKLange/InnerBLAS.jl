@@ -208,27 +208,23 @@ end
                (Float16.(randn(2, 2)), Float16.(randn(2, 2)), Float16.(randn(2, 2)))
         @test !(IB.default_algorithm(f, args...) isa IB.Widened)
     end
-    # The accumulators and the packed blocks of a widened call live in the
-    # compute type: the workspace of the storage type with the widened
-    # algorithm is that of the compute type with the inner one, and a store
-    # into the output follows each block of kc steps of a blocked driver.
+    # The matrix kernels run `Widened` over `Reference` only, so their
+    # workspace queries raise the kernel's error for a widened blocked
+    # algorithm; a store into the output follows each block of kc steps of a
+    # blocked driver.
     P = IB.Packed{8,1,6,1}(16, 10, 12)
     S = IB.BySize(IB.Unpacked{8,1,6,1}(), P, IB.PackThreshold(1, 1, 1, 0),
                   IB.PackThreshold(1, 1, 1, 0), IB.PackThreshold(1, 1, 1, 0))
     V = IB.Vectorized{8,2}()
     for (m, n, k) in ((1, 1, 1), (5, 4, 3), (40, 30, 25)), inner in (P, S)
         WP = IB.Widened{Float32}(inner)
-        @test IB.gemm_workspace_size(Float16, m, n, k, WP) ==
-              IB.gemm_workspace_size(Float32, m, n, k, inner) > 0
-        @test IB.gemm_workspace_size(Float32, m, n, k, WP) ==
-              IB.gemm_workspace_size(Float32, m, n, k, inner)
-        @test IB.gemm_workspace_size(Float64, m, n, k, WP) ==
-              IB.gemm_workspace_size(Float64, m, n, k, inner)
-        @test IB.syrk_workspace_size(Float16, n, k, WP) ==
-              IB.syrk_workspace_size(Float32, n, k, inner)
+        for T in (Float16, Float32, Float64)
+            @test_throws ArgumentError IB.gemm_workspace_size(T, m, n, k, WP)
+        end
+        @test_throws ArgumentError IB.syrk_workspace_size(Float16, n, k, WP)
+        @test IB.gemm_workspace_size(Float16, m, n, k, IB.Widened{Float32}(IB.Reference())) == 0
         for side in ('L', 'R')
-            @test IB.trsm_workspace_size(Float16, side, m, n, WP) ==
-                  IB.trsm_workspace_size(Float32, side, m, n, inner)
+            @test_throws ArgumentError IB.trsm_workspace_size(Float16, side, m, n, WP)
             @test IB.storage_roundings(IB.trsm!, WP, side, m, n) ==
                   max(1, cld(side == 'L' ? m : n, P.kc))
         end

@@ -199,8 +199,8 @@ end
         end
         @test IB.rounding_depth(f, IB.Reference(), T, 0) == 0
         @test IB.storage_roundings(f, IB.Widened{Float32}(IB.Reference()), n) == 1
-        @test IB.symv_workspace_size(Float16, n, IB.Widened{Float32}(IB.Vectorized{8,2}())) ==
-              IB.symv_workspace_size(Float32, n, IB.Vectorized{8,2}())
+        @test_throws ArgumentError IB.symv_workspace_size(Float16, n,
+                                                          IB.Widened{Float32}(IB.Vectorized{8,2}()))
     end
     @test IB.default_algorithm(IB.symv!, zeros(Float32, 2, 2), zeros(Float32, 2), zeros(Float32, 2)) ===
           IB.default_algorithm(IB.gemv!, zeros(Float32, 2, 2), zeros(Float32, 2), zeros(Float32, 2))

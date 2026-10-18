@@ -111,10 +111,11 @@ The number of bytes of workspace that `symv!` and `hemv!` with the algorithm
 [`Vectorized`](@ref) and [`Streaming`](@ref) a vector of `n` elements of
 `T` at a 64-byte boundary, `n * sizeof(T) + 63` bytes, which holds the
 accumulators when `y` cannot, and 0 for the reference kernel. The rules of
-[`gemv_workspace_size`](@ref) apply.
+[`gemv_workspace_size`](@ref) apply, with the checks of `symv!`.
 """
 function symv_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_gemv(T)) where {T}
     n >= 0 || throw_workspace_dims(:symv_workspace_size, n, n)
+    check_algorithm(:symv!, loop_algorithm(alg), NoElements{T}())
     loop_algorithm(alg) isa Vectorized || return 0
     n <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:symv_workspace_size, n, n)
     return Int(n) * sizeof(T) + 63

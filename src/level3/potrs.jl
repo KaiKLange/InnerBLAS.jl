@@ -97,12 +97,16 @@ end
 
 The number of bytes of workspace that `potrs!` with the algorithm `alg` of
 `trsm!` can use for a factor of order `n` and `m` right-hand sides of
-element type `T`: [`trsm_workspace_size`](@ref)`(T, 'L', n, m, alg)`.
+element type `T`: [`trsm_workspace_size`](@ref)`(T, 'L', n, m, alg)`, whose
+rules apply with the checks of `potrs!`.
 """
 function potrs_workspace_size(::Type{T}, n::Integer, m::Integer,
                               alg::Algorithm=default_trsm(T)) where {T}
     (n >= 0 && m >= 0) || throw_workspace_dims(:potrs_workspace_size, n, m)
-    return trsm_workspace_size(T, 'L', n, m, alg isa Tuned ? tuned_trsm(T) : alg)
+    alg = alg isa Tuned ? tuned_trsm(T) : alg
+    check_native(:potrs!, alg)
+    check_solve_algorithm(alg, NoElements{T}())
+    return trsm_workspace_size(T, 'L', n, m, alg)
 end
 
 default_algorithm(::typeof(potrs!), A::AbstractMatrix{T},

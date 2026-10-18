@@ -131,11 +131,13 @@ bytes; for [`Blocked`](@ref), the maximum over the blocks of the panel's
 workspace, the triangular factor of the block, the products of the block
 with the columns to its right, each at a 64-byte boundary, and the
 workspace of `gemm!` for the products; and 0 for the reference algorithm.
-The rules of [`gemv_workspace_size`](@ref) apply.
+The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
+`geqrf!`.
 """
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
+    check_geqrf_algorithm(alg, NoElements{T}())
     if alg isa Unblocked
         len = max(Int(n) - 1, 0)
         len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:geqrf_workspace_size, m, n)

@@ -73,6 +73,13 @@ end
 check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
+# A matrix of element type T with no elements: the workspace queries know the
+# element type but not the arrays, and pass it to the algorithm checks of
+# their kernel, which read only the element types.
+struct NoElements{T} <: AbstractMatrix{T} end
+Base.size(::NoElements) = (0, 0)
+Base.getindex(::NoElements, ::Int, ::Int) = throw(BoundsError())
+
 """
     WIDENED_VECTORIZED_KERNELS
 

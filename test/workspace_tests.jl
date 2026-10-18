@@ -178,3 +178,51 @@ end
         end
     end
 end
+
+@testitem "workspace: the queries check the algorithm as the kernel does" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    ref = IB.Reference()
+    V = IB.Vectorized{4,2}()
+    P = IB.Packed{8,1,6,1}(16, 16, 16)
+    W = IB.Widened{Float32}(ref)
+    # An algorithm that the kernel rejects for arrays of element type T raises
+    # the kernel's ArgumentError, also from a query that needs no workspace.
+    err(kernel, alg) = ArgumentError("$kernel does not support the algorithm " *
+                                     string(nameof(typeof(alg))))
+    @test_throws err(:gemm!, V) IB.gemm_workspace_size(Float64, 4, 4, 4, V)
+    @test_throws err(:gemm!, IB.Widened{Float32}(P)) IB.gemm_workspace_size(Float16, 4, 4, 4,
+                                                                            IB.Widened{Float32}(P))
+    @test_throws err(:gemv!, P) IB.gemv_workspace_size(Float64, 4, 4, P)
+    @test_throws err(:symv!, IB.Widened{Float32}(V)) IB.symv_workspace_size(Float16, 4,
+                                                                             IB.Widened{Float32}(V))
+    @test_throws err(:symm!, V) IB.symm_workspace_size(Float64, 'L', 4, 4, V)
+    @test_throws err(:syrk!, V) IB.syrk_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:gemmt!, V) IB.gemmt_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:trsm!, V) IB.trsm_workspace_size(Float64, 'L', 4, 4, V)
+    @test_throws err(:trsm!, V) IB.potrs_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:trsm!, V) IB.getrs_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:potrf!, V) IB.potrf_workspace_size(Float64, 4, V)
+    @test_throws err(:getrf!, V) IB.getrf_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:geqrf!, V) IB.geqrf_workspace_size(Float64, 4, 4, V)
+    @test_throws err(:trtri!, P) IB.trtri_workspace_size(Float64, 4, P)
+    @test_throws err(:potri!, V) IB.potri_workspace_size(Float64, 4, V)
+    # The element type decides as in the kernel: a packed algorithm needs a
+    # BLAS type, a factorization rejects a widening inner algorithm.
+    for query in (() -> IB.gemm_workspace_size(BigFloat, 4, 4, 4, P),
+                  () -> IB.trsm_workspace_size(BigFloat, 'R', 4, 4, P),
+                  () -> IB.gemv_workspace_size(Int, 4, 4, V),
+                  () -> IB.potrs_workspace_size(Float64, 4, 4, W),
+                  () -> IB.potrf_workspace_size(Float64, 4, IB.Blocked(8, ref, W)))
+        @test_throws ArgumentError query()
+    end
+    # Accepted algorithms keep their sizes.
+    @test IB.gemm_workspace_size(Float16, 4, 4, 4, W) == 0
+    @test IB.gemv_workspace_size(Float16, 4, 4, IB.Widened{Float32}(V)) ==
+          IB.gemv_workspace_size(Float32, 4, 4, V)
+    @test IB.trtri_workspace_size(Float64, 4, V) == 0
+    @test IB.trsm_workspace_size(Float64, 'L', 4, 4, IB.Sided(P, ref)) ==
+          IB.trsm_workspace_size(Float64, 'L', 4, 4, P)
+    @test IB.gemm_workspace_size(Float64, 40, 40, 40, IB.Tuned()) >= 0
+    @test isempty(allocations(IB.gemm_workspace_size, Type{Float64}, Int, Int, Int, typeof(P)))
+    @test isempty(allocations(IB.potrf_workspace_size, Type{Float64}, Int))
+end

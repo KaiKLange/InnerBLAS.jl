@@ -137,15 +137,17 @@ columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
 columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so
 with 63 bytes of slack each. For [`BySize`](@ref), that of its packed
 algorithm for a product that takes it with some pair of flags, and 0
-otherwise; 0 for other
-algorithms. `alg` defaults to the default algorithm of `gemm!` for arrays of
-element type `T`. A call with a smaller workspace raises an `ArgumentError`.
-Negative dimensions raise an `ArgumentError`, as does a size that exceeds
-`typemax(Int)`.
+otherwise; 0 for the reference and the unpacked algorithms. `alg` defaults
+to the default algorithm of `gemm!` for arrays of element type `T`. A call
+with a smaller workspace raises an `ArgumentError`. Negative dimensions
+raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
+an algorithm that `gemm!` rejects for arrays of element type `T` raises the
+`ArgumentError` of `gemm!`.
 """
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
+    check_gemm_algorithm(alg, NoElements{T}())
     return product_workspace_size(:gemm_workspace_size, T, m, n, k, alg)
 end
 

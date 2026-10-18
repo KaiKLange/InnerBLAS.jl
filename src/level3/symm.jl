@@ -280,11 +280,13 @@ check_symm_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
 The number of bytes of workspace that `symm!` and `hemm!` with the
 algorithm `alg` can use for `B` and `C` of size `m × n` and `A` of the
 order of the side `'L'` or `'R'` in the compute type `T`:
-[`gemm_workspace_size`](@ref)`(T, m, n, k, alg)` with `k` the order of `A`.
+[`gemm_workspace_size`](@ref)`(T, m, n, k, alg)` with `k` the order of `A`,
+whose rules apply with the checks of `symm!`.
 """
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
+    check_symm_algorithm(:symm!, alg, NoElements{T}())
     return gemm_workspace_size(T, m, n, left ? m : n, alg)
 end
 
