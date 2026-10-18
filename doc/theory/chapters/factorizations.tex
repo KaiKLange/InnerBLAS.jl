@@ -47,8 +47,10 @@ l_{jj}$.
   \]
   in the stored triangle. For the LU factorization with partial pivoting,
   with the interchanges $P$, $\abs{PA - \hat L\hat U} \le
-  K\gamma_D\abs{\hat L}\abs{\hat U}$, where for a complex type $D$ includes
-  the four roundings of the division of \cref{lem:smith-division}.
+  K\gamma_D\abs{\hat L}\abs{\hat U}$ for a real type, and $\abs{PA - \hat
+  L\hat U} \le K\gamma_D(\abs{PA} + \abs{\hat L}\abs{\hat U})$ for a complex
+  type, where $D$ includes the four roundings of the division of
+  \cref{lem:smith-division}.
 \end{theorem}
 
 \begin{proof}
@@ -73,7 +75,9 @@ l_{jj}$.
   For a complex pivot the global complex solve check of \cref{sec:trsv-error}
   applies with the real scalar $1$: for order $k$, its numerator bound
   $\sqrt2\gamma_{2k}S$ gives $\sqrt2\gamma_{2k} +
-  \sqrt2\gamma_4(1+\sqrt2\gamma_{2k}) \le \sqrt2\gamma_{2k+4}$.
+  \sqrt2\gamma_4(1+\sqrt2\gamma_{2k}) \le \sqrt2\gamma_{2k+4}$, where the sum
+  $S$ contains the element of $PA$ at which the solve starts, since a
+  complex division is not a rounding factor of its real components.
 \end{proof}
 
 The blocked forms subtract the product of each earlier block column from the
@@ -332,7 +336,9 @@ solve with the scalar $1$ of the order $n$ of the factor, with the bound of
     \abs{B - A\hat X} \le K\gamma_{a+b+F}\,P^\T\bigl(\abs{PB} + \abs{\hat
     L}\abs{\hat Y} + \abs{\hat L}\abs{\hat U}\abs{\hat X}\bigr)
   \]
-  for LU, with $P = I$ and the factors $\hat U^\Hm$, $\hat U$ for Cholesky.
+  for LU, with $P = I$ and the factors $\hat U^\Hm$, $\hat U$ for Cholesky;
+  for a complex LU the sum gains the term $\abs{PA}\abs{\hat X}$ of the
+  residual of the factorization.
 \end{theorem}
 
 \begin{proof}
