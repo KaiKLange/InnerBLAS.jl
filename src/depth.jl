@@ -23,7 +23,7 @@ The benchmark harness records the depth with every case. Each kernel defines
 its methods next to its implementation. A bound is defined only for element
 types supported by the selected algorithm. Dimensions are the vector length for
 level 1; `(m, n)` of `op(A)` for `gemv!` and of `A` for `ger!`; the order `n`
-for `symv!`, `hemv!`, `syr!`, `her!`, `syr2!`, `her2!` and `potrf!`;
+for `symv!`, `hemv!`, `syr!`, `her!`, `syr2!`, `her2!`, `potrf!` and `trtri!`;
 `(m, n, k)` for `gemm!`, and for `symm!` and `hemm!` with `k` the order of
 `A`; `(n, k)` for `syrk!` and `herk!`; `(m, n)` for `getrf!` and `geqrf!`; and
 the order of the triangular matrix for `trsv!`, `trmv!`, `trsm!` and `trmm!`.

@@ -1639,6 +1639,35 @@ fastest of 8 to 64 columns at order 256 in a sweep on a Xeon W-2145, with
 the vectorized panel. Below order 96 the unblocked vectorized form is faster
 than every block width (section 4).
 
+TRTRI, the inverse of a triangular matrix, takes the order of LAPACK's
+`trti2`: for an upper triangle the columns in increasing order, the
+reciprocal of the diagonal element with `divide`, and each element above
+it, in increasing row order, the product of the row of the inverse of the
+leading block with the column above the diagonal, accumulated from zero in
+the order of the reference TRMV, scaled by the negated reciprocal with
+`scale`; a unit diagonal is neither read nor written, and the lower
+triangle takes the columns in decreasing order. A zero diagonal element
+returns its index as the status before any write, as LAPACK does. The
+vectorized algorithm computes the products with the vectorized TRMV and the
+scaling with SCAL, which keep these bits. The `Blocked(nb, update, solve,
+panel)` algorithm is LAPACK's `trtri`: the block column beside the
+diagonal block is multiplied by the inverse of the blocks before it with
+TRMM and the algorithm `panel`, solved from the right with the diagonal
+block by TRSM with `α = -1` and the algorithm `solve`, and the diagonal
+block is then inverted with `panel`; `update` is the algorithm of the
+product of POTRI. Since TRSM gives the bits of its reference and TRMM and
+TRMV with `'N'` the reference order, the bits depend on `nb` only, and the
+default is `Blocked` with `DEFAULT_FACTORIZATION_NB` and the defaults of
+GEMM, TRSM and TRMM, with the same bits with and without a workspace. The
+bound is that of the theory, chapter "Factorizations, inverses and
+solves": the left residual `X A - I` at the depth `max(Dy, 2)` for a real
+and `Dy + 6` for a complex type, `Dy` that of the TRMV of order `n - 1`,
+and for a block column the sum of the depths of its TRMM and TRSM. The
+tests add the error of the scaling to the underflow weight, multiplied by
+the largest diagonal element. Up to order 256 the default takes less time
+than OpenBLAS on a Xeon W-2145; from order 512 it takes up to four times as
+long, because TRMM has no register tiles (section 4.2).
+
 ## 4. Open work
 
 Each item keeps the bits of the existing algorithms unless it says otherwise;
@@ -1671,7 +1700,9 @@ with the harness before and after the change.
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
 - **TRMM.** A tiled form over the stored triangle with masked updates on the
-  diagonal blocks, for both sides.
+  diagonal blocks, for both sides. The blocked TRTRI spends most of its time
+  in TRMM from order 512; tiles that keep the reference order of each
+  element keep its bits.
 - **SYMM and HEMM.** Products below the packing thresholds run the reference
   loops; an unpacked loader of the triangle would give them register tiles.
 - **SYMV and HEMV.** The sequential sum of each column's own element runs one
@@ -1717,8 +1748,8 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- `trtri!` and `potri!`; solve drivers that compose the factorizations with
-  `trsm!`. The theory (chapter "Factorizations, inverses and solves") fixes
+- `potri!` and solve drivers that compose the factorizations with
+  `trsm!`, with `trtri!` (section 3.13). The theory (chapter "Factorizations, inverses and solves") fixes
   their orders, those of LAPACK's `trti2`, `trtri`, `lauum`, `potrs` and
   `getrs`, and derives their bounds: the left residual `X U - I` of the
   inverse at the depth `max(Dy, 2)` (real) or `Dy + 6` (complex), with `Dy`

@@ -166,6 +166,7 @@ end
                                          :gemmt_workspace_size,
                                          :symv_workspace_size, :potrf_workspace_size,
                                          :getrf_workspace_size, :geqrf_workspace_size,
+                                         :trtri_workspace_size,
                                          :vectorized_geqrf, :blocked_geqrf, :symm_workspace_size,
                                          :tuned_profile)),
                             names(InnerBLAS))

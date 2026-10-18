@@ -193,6 +193,11 @@ function bl_getrf!(::InnerBLASBackend, A, ipiv, ws)
     info == 0 || error("getrf!: the pivot of column $info is zero")
     return (A, ipiv)
 end
+function bl_trtri!(::InnerBLASBackend, uplo, diag, A, ws)
+    A, info = InnerBLAS.trtri!(uplo, diag, A, ws)
+    info == 0 || error("trtri!: the diagonal element $info is zero")
+    return A
+end
 # The blocked form with the vectorized panel, an explicit choice that the
 # record states.
 harness_geqrf(::Type{T}) where {T} = InnerBLAS.blocked_geqrf(T)
@@ -319,6 +324,7 @@ function bl_getrf!(::LibraryBackend, A, ipiv, ws)
     info == 0 || error("getrf: the pivot of column $info is zero")
     return (A, ipiv)
 end
+bl_trtri!(::LibraryBackend, uplo, diag, A, ws) = LinearAlgebra.LAPACK.trtri!(uplo, diag, A)
 # The library's geqrf on the caller's work array: the Julia wrapper queries
 # and allocates its work array on every call, which the harness would
 # count as an allocation of the kernel.
@@ -409,6 +415,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     op === :potrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :getrf! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(Int, 0))
     op === :geqrf! && return harness_geqrf(T)
+    op === :trtri! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
     op === :trmm! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0))
     op in (:symm!, :hemm!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0),
                                                                  zeros(T, 0, 0), zeros(T, 0, 0))
@@ -463,6 +470,15 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
         f = InnerBLAS.geqrf!
         return (InnerBLAS.rounding_depth(f, InnerBLAS.Reference(), T, dims...),
                 Float64(InnerBLAS.underflow_weight(f, InnerBLAS.Reference(), T, dims...)), true)
+    end
+    if op === :trtri!
+        # The blocked inverse of LAPACK's trtri with the depth of the
+        # package's default blocks: an assumption about the library's
+        # algorithm, as for geqrf.
+        f = InnerBLAS.trtri!
+        alg = InnerBLAS.default_algorithm(f, zeros(T, 0, 0))
+        return (InnerBLAS.rounding_depth(f, alg, T, dims...),
+                Float64(InnerBLAS.underflow_weight(f, alg, T, dims...)), true)
     end
     k = op in (:axpy!, :axpby!, :scal!, :ger!, :gerc!, :syr!, :her!) ? 1 :
         op in (:rot!, :syr2!, :her2!) ? 2 : op in (:symv!, :hemv!) ? dims[1] :

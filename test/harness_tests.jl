@@ -273,6 +273,27 @@ end
         ops = Harness.make_operands(c, rng)
         @test Harness.check(backend, c, ops, Harness.call!(backend, c, ops)).passed
     end
+    # The triangular inverse: the residual on both triangles, a result with a
+    # changed element of the other triangle fails, and so does a wrong
+    # element of the stored one.
+    t = Harness.Case(Harness.TrtriKernel('L', 'N'), Float64, 9, 9)
+    @test Harness.kernel_name(t) == "trtri!" && Harness.reads_output(t)
+    @test Harness.case_fields(t)["uplo"] == "L" && Harness.case_fields(t)["diag"] == "N"
+    @test Harness.counts(t).flops == 2 * 9^3 ÷ 6
+    for backend in (Harness.InnerBLASBackend(), Harness.OpenBLASBackend()),
+        (uplo, diag, T) in (('U', 'N', Float64), ('L', 'U', ComplexF32), ('L', 'N', ComplexF64))
+
+        c = Harness.Case(Harness.TrtriKernel(uplo, diag), T, 70, 70)
+        ops = Harness.make_operands(c, rng)
+        r = Harness.call!(backend, c, ops)
+        @test Harness.check(backend, c, ops, r).passed
+        bad = copy(r)
+        bad[uplo == 'U' ? 70 : 1, uplo == 'U' ? 1 : 70] += 1
+        @test !Harness.check(backend, c, ops, bad).passed
+        bad = copy(r)
+        bad[uplo == 'U' ? 1 : 70, uplo == 'U' ? 70 : 1] *= 2
+        @test !Harness.check(backend, c, ops, bad).passed
+    end
     suite = Module()
     Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel);
                        const GemmtKernel = $(Harness.GemmtKernel);
@@ -896,7 +917,7 @@ end
     for name in ("level1", "level2", "gemm", "syrk", "symm", "triangular", "factorization")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
-                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
+                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel,
                        :TrmmKernel, :SymmKernel, :DotKernel, :AxpyKernel, :AxpbyKernel,
                        :ScalKernel, :CopyKernel, :SwapKernel, :FillKernel, :AsumKernel,
                        :IamaxKernel, :Nrm2Kernel, :RotKernel)
@@ -922,7 +943,7 @@ end
     for name in ("level2", "gemm", "syrk")
         suite = Module()
         for symbol in (:Case, :GemvKernel, :GerKernel, :GemmKernel, :SyrkKernel, :GemmtKernel, :Syr2kKernel, :SymvKernel,
-                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel,
+                       :SyrKernel, :Syr2Kernel, :PotrfKernel, :GetrfKernel, :GeqrfKernel, :TrtriKernel,
                        :TrmmKernel, :SymmKernel)
             Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
         end

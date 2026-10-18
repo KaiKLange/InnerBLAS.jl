@@ -597,6 +597,46 @@ function check_results(b::Backend, c::Case{PotrfKernel,T}, ops, results::Abstrac
                   length(results))
 end
 
+# The left residual of the inverse on the checked lines: `X A - I`, with
+# the bound of the depth on the products, and the error of the scaling or
+# the division, which reaches the residual multiplied by a diagonal element
+# of `A`, in the underflow weight. The other triangle must be unchanged.
+function check_results(b::Backend, c::Case{TrtriKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.A)
+    R = reference_type(T)
+    n = c.n
+    upper = c.kernel.uplo == 'U'
+    unit = c.kernel.diag == 'U'
+    D, μ, justified = depth_weight(b, :trtri!, T, one(real(T)), n)
+    d = unit ? 1.0 : maximum(i -> Float64(abs(ops.A0[i, i])), 1:n; init=0.0)
+    μ = nextfloat(μ + (T <: Complex ? 2 * sqrt(2) : 1.0) * d)
+    bound, pbound = bounds(T, D, complex_factor(T, 1, 0), μ, λ)
+    stored(i, j) = upper ? i <= j : i >= j
+    element(M, i, j) = i == j && unit ? one(R) : stored(i, j) ? R(M[i, j]) : zero(R)
+    invariant = all(results) do result
+        all(index -> stored(Tuple(index)...) && !(unit && ==(Tuple(index)...)) ||
+                     isequal(result[index], ops.A0[index]), CartesianIndices(result))
+    end
+    worst = worst_prob = invariant ? 0.0 : Inf
+    lines = check_lines(n)
+    for result in results, j in lines, i in lines
+        s = i == j ? -one(R) : zero(R)
+        S = zero(real(R))
+        for p in (upper ? (i:j) : (j:i))
+            x = element(result, i, p)
+            a = element(ops.A0, p, j)
+            s += x * a
+            S += abs(x) * abs(a)
+        end
+        err = abs(s)
+        worst = max_ratio(worst, ratio(err, bound(S)))
+        worst_prob = max_ratio(worst_prob, ratio(err, pbound(S)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end
+
 # The residual of the LU factors against the permuted input on the checked
 # lines: `P A - L U`, with the rows of `P A` read through the interchanges
 # of the pivot vector, and the bound of the depth on the products and the

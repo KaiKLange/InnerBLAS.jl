@@ -121,6 +121,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
     kernel == "potrf!" && return (IB.potrf_panel!, (IB.Lower, Matrix{T}, Int, Int))
     kernel == "getrf!" &&
         return (IB.getrf_panel!, (Matrix{T}, Vector{Int}, Int, Int, Int, Int, Int))
+    # trtri!: the unblocked inverse of a diagonal block with the triangular
+    # algorithm of the default; the blocked kernel composes trmm! and trsm!,
+    # listed under their names.
+    if kernel == "trtri!"
+        A = zeros(T, 1, 1)
+        P = typeof(IB.default_algorithm(IB.trmm!, A, A))
+        return (IB.trtri_kernel!, (P, Bool, Bool, Matrix{T}, Int, Nothing))
+    end
     # geqrf!: the scalar reference, which the composed kernel reproduces;
     # the composed kernels are listed under their names.
     kernel == "geqrf!" && return (IB.geqrf_reference!, (Matrix{T}, Vector{T}, Int, Int))
@@ -215,7 +223,7 @@ const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fil
                  "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
                  "her2!", "her2k!", "herk!", "symm!", "syr2k!", "trmm!",
                  "iamax", "nrm2", "potrf!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
-                 "syrk!", "trmv!", "trsm!", "trsv!")
+                 "syrk!", "trmv!", "trsm!", "trsv!", "trtri!")
 
 """
     internal_code(name, T) -> (f, argtypes)

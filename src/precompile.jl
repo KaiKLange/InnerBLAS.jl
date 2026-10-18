@@ -161,6 +161,14 @@
             getrf!(copy(S), ipiv)
             getrf!(copy(S), ipiv, wsg)
             getrf!(copy(S), ipiv, Reference())
+            # The inverse of the triangles of the same matrix, with both
+            # diagonals.
+            wsi = zeros(UInt8, trtri_workspace_size(T, 96))
+            for uplo in ('U', 'L'), diag in ('N', 'U')
+                trtri!(uplo, diag, copy(S))
+                trtri!(uplo, diag, copy(S), wsi)
+                trtri!(uplo, diag, copy(S), Reference())
+            end
             # The symmetric and Hermitian products: the drivers of gemm! on
             # the symmetric view, packed and unpacked, for both sides.
             for side in ('L', 'R'), uplo in ('U', 'L')

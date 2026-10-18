@@ -440,7 +440,12 @@ the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
 composes `gemv!`, `trmv!`, `trmm!` with the algorithm `solve` and `gemm!`
 with the algorithm `update` for the compact representation of the block's
 reflectors and their application to the columns to the right; `potrf!`
-and `getrf!` ignore `panel`. `nb` is a positive `Int`. The association of
+and `getrf!` ignore `panel`. `trtri!` composes [`trmm!`](@ref) with the
+algorithm `panel`, a `Reference` or [`Vectorized`](@ref), for the products
+with the inverse of the blocks computed before, and `trsm!` with the
+algorithm `solve`, and inverts the diagonal blocks with `panel`; it ignores
+`update`, the algorithm of the product of the inverse with its adjoint in
+`potri!`. `nb` is a positive `Int`. The association of
 the terms is that of the blocks: a different `nb` gives different bits,
 and `nb` at least the number of columns gives the bits of the panel
 alone, or of the reference for `potrf!` and `getrf!`. A record of a call stores `nb` and the inner algorithms. `Tuned()`

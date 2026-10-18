@@ -122,6 +122,13 @@ const CONTRACTS = Contract[
              :A, a -> IB.default_algorithm(IB.getrf!, a.A, a.ipiv), IB.Blocked,
              (T, a) -> IB.getrf_workspace_size(T, 4, 4),
              (a, ws) -> first(IB.getrf!(a.A, a.ipiv, ws))),
+    # The small upper triangle is nonsingular; the status is dropped.
+    Contract(:trtri!, T -> (A=upper4(T),),
+             (a, alg) -> first(alg === nothing ? IB.trtri!('U', 'N', a.A) :
+                               IB.trtri!('U', 'N', a.A, alg)),
+             :A, a -> IB.default_algorithm(IB.trtri!, a.A), IB.Blocked,
+             (T, a) -> IB.trtri_workspace_size(T, 4),
+             (a, ws) -> first(IB.trtri!('U', 'N', a.A, ws))),
     # The reflector scalars are an output vector of the element type.
     Contract(:geqrf!, T -> (A=mat4(T), tau=zeros(T, 4)),
              (a, alg) -> first(alg === nothing ? IB.geqrf!(a.A, a.tau) :
