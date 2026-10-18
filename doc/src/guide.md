@@ -352,6 +352,15 @@ another `W` or `U` changes the bits of a reduction, `Packed` with another
 the bits of a factorization. Tile shapes and the other cache blocks change
 the speed only.
 
+`Vectorized(T; bytes, unroll)` and `Streaming(T; bytes, unroll, min_bytes)`
+give the lanes from the bytes of a vector for the element type `T`, and
+`BySize(unpacked, packed; a_columns, a_rows, both, ...)` names its
+thresholds:
+
+```@example guide
+IB.Vectorized(Float32; bytes = 32, unroll = 4)   # Vectorized{8, 4}()
+```
+
 `Widened` computes Float16 data in Float32, or Float32 data in Float64,
 without copies:
 

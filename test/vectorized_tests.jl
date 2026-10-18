@@ -1001,3 +1001,32 @@ end
         end
     end
 end
+
+@testitem "Vectorized, Streaming and BySize: byte-based and keyword constructors" begin
+    const IB = InnerBLAS
+    for T in (Float16, Float32, Float64, ComplexF32, ComplexF64)
+        @test IB.Vectorized(T; unroll=2) === IB.Vectorized{IB.default_width(T),2}()
+        @test IB.Vectorized(T; bytes=32, unroll=4) === IB.Vectorized{IB.narrow_width(T),4}()
+        @test IB.Streaming(T; unroll=2) ===
+              IB.Streaming{IB.default_width(T),2}(IB.DEFAULT_STREAMING_BYTES)
+        @test IB.Streaming(T; bytes=32, unroll=1, min_bytes=0) ===
+              IB.Streaming{IB.narrow_width(T),1}(0)
+    end
+    @test_throws ArgumentError IB.Vectorized(Float64; bytes=12, unroll=1)
+    @test_throws ArgumentError IB.Vectorized(Float64; bytes=0, unroll=1)
+    @test_throws ArgumentError IB.Vectorized(Float64; bytes=24, unroll=1)
+    @test_throws ArgumentError IB.Vectorized(Float64; unroll=0)
+    @test_throws UndefKeywordError IB.Vectorized(Float64)
+    d = IB.default_algorithm(IB.gemm!, Float64)
+    t = IB.PackThreshold(1, 2, 3, 4)
+    s = IB.TrsmThreshold(IB.PackThreshold(5, 6, 7, 8))
+    @test IB.BySize(d.unpacked, d.packed; a_columns=d.a_columns, a_rows=d.a_rows, both=d.both,
+                    trsm=d.trsm, trsm_transposed=d.trsm_transposed, rank_k=d.rank_k,
+                    rank_k_transposed=d.rank_k_transposed) === d
+    @test IB.BySize(d.unpacked, d.packed; a_columns=t, a_rows=t, both=t) ===
+          IB.BySize(d.unpacked, d.packed, t, t, t)
+    @test IB.BySize(d.unpacked, d.packed; a_columns=t, a_rows=d.a_rows, both=t, trsm=s,
+                    trsm_transposed=s) ===
+          IB.BySize(d.unpacked, d.packed, t, d.a_rows, t, s, s)
+    @test_throws UndefKeywordError IB.BySize(d.unpacked, d.packed; a_columns=t, a_rows=t)
+end

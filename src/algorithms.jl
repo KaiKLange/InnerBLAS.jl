@@ -111,6 +111,30 @@ struct Vectorized{W,U} <: Algorithm
 end
 
 """
+    Vectorized(T; bytes = DEFAULT_VECTOR_BYTES, unroll) -> Vectorized{W,unroll}
+
+`Vectorized{W,unroll}()` with the vectors of `bytes` bytes for the element
+type `T`: `W = bytes ÷ sizeof(real(T))` lanes, as [`default_width`](@ref)
+counts them, so `Vectorized(T; unroll = U)` is `Vectorized{default_width(T),U}()`.
+`bytes` must be a multiple of `sizeof(real(T))` that gives a valid `W`;
+other values raise an `ArgumentError`. The type of the result depends on
+the values, so a caller builds it once, outside its loops.
+"""
+Vectorized(::Type{T}; bytes::Integer=DEFAULT_VECTOR_BYTES, unroll::Integer) where {T<:Number} =
+    Vectorized{lanes_of(T, bytes),Int(unroll)}()
+
+# The lanes of vectors of `bytes` bytes for the components of `T`.
+function lanes_of(::Type{T}, bytes::Integer) where {T}
+    size = sizeof(real(T))
+    (bytes > 0 && bytes % size == 0) || throw_vector_bytes(T, bytes)
+    return Int(bytes ÷ size)
+end
+
+@noinline throw_vector_bytes(T::Type, bytes) =
+    throw(ArgumentError("the vector bytes must be a positive multiple of " *
+                        "$(sizeof(real(T))) for $T, got $bytes"))
+
+"""
     Nrm2Sequential{W,U}() <: Algorithm
 
 Compute `nrm2` with the same vector width, accumulators, and floating-point
@@ -183,6 +207,16 @@ end
 
 @noinline throw_min_bytes(min_bytes) =
     throw(ArgumentError("Streaming needs 0 <= min_bytes <= typemax(Int), got $min_bytes"))
+
+"""
+    Streaming(T; bytes = DEFAULT_VECTOR_BYTES, unroll, min_bytes = DEFAULT_STREAMING_BYTES)
+
+`Streaming{W,unroll}(min_bytes)` with the lanes `W` of vectors of `bytes`
+bytes for the element type `T`, as for `Vectorized(T; bytes, unroll)`.
+"""
+Streaming(::Type{T}; bytes::Integer=DEFAULT_VECTOR_BYTES, unroll::Integer,
+          min_bytes::Integer=DEFAULT_STREAMING_BYTES) where {T<:Number} =
+    Streaming{lanes_of(T, bytes),Int(unroll)}(min_bytes)
 
 """
     Unpacked{W,R,NR,KU,KB}() <: Algorithm
@@ -401,6 +435,21 @@ BySize(unpacked::Unpacked, packed::Packed, a_columns::PackThreshold, a_rows::Pac
        both::PackThreshold, trsm::TrsmThreshold, trsm_transposed::TrsmThreshold) =
     BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, a_columns,
            a_rows)
+
+"""
+    BySize(unpacked, packed; a_columns, a_rows, both, trsm, trsm_transposed,
+           rank_k = a_columns, rank_k_transposed = a_rows)
+
+The positional [`BySize`](@ref) with its thresholds named: `a_columns`,
+`a_rows` and `both` are required, and `trsm` and `trsm_transposed` default to
+the threshold of the positional form without them.
+"""
+BySize(unpacked::Unpacked, packed::Packed; a_columns::PackThreshold, a_rows::PackThreshold,
+       both::PackThreshold, trsm::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
+       trsm_transposed::TrsmThreshold=TrsmThreshold(TRSM_PACK_THRESHOLD),
+       rank_k::PackThreshold=a_columns, rank_k_transposed::PackThreshold=a_rows) =
+    BySize(unpacked, packed, a_columns, a_rows, both, trsm, trsm_transposed, rank_k,
+           rank_k_transposed)
 
 # Fallback TRSM threshold for a BySize constructed without explicit solve
 # thresholds. Packing large problems reduces repeated strided reads and

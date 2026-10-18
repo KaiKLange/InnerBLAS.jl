@@ -1821,8 +1821,7 @@ with the harness before and after the change.
   `gemm!`, and BFloat16 storage.
 - Workspaces: dimension-independent bounds of the workspace queries for
   callers that size one workspace per task.
-- Keyword constructors for `BySize`, byte-based constructors such as
-  `Vectorized(T; bytes, unroll)`, and accessors for the tables.
+- Accessors for the tables.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 
