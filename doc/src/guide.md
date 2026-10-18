@@ -312,6 +312,12 @@ end
 nothing # hide
 ```
 
+A query without dimensions, such as `gemm_workspace_size(T[, alg])`, returns
+the largest size over all dimensions, so that one workspace per task serves
+every call: the packed algorithms copy blocks of a fixed size. The queries of
+the products, `trsm!` and the factorizations except `geqrf!` have this form;
+those of `gemv!`, `symv!` and `geqrf!` grow with the dimensions.
+
 ## Algorithms
 
 Every kernel takes an optional algorithm as its last argument. Without one

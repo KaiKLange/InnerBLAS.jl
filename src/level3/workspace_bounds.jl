@@ -1,0 +1,118 @@
+# The workspace queries without dimensions: the largest size that the query
+# with dimensions returns for any dimensions, for a caller that sizes one
+# workspace per task. The packed algorithms copy blocks of at most `mc`
+# rows, `kc` steps and `nc` columns, and each query grows with the
+# dimensions up to these blocks, so the query at dimensions of at least the
+# largest block is the bound. The queries of `gemv!`, `symv!` and `geqrf!`
+# grow with the dimensions without such a bound and have no form without
+# them.
+
+# The packed algorithm whose blocks bound the workspace, or `nothing` for an
+# algorithm that needs none.
+bounding_packed(alg::Packed) = alg
+bounding_packed(alg::BySize) = alg.packed
+bounding_packed(::Algorithm) = nothing
+
+block_bound(p::Packed) = max(p.mc, p.kc, p.nc)
+
+"""
+    gemm_workspace_size(T[, alg]) -> Int
+
+The largest number of bytes that [`gemm_workspace_size`](@ref)`(T, m, n, k,
+alg)` returns for any `m`, `n` and `k`, so that one workspace of this size
+serves every call of `gemm!` with `alg` and element type `T`: that of the
+packed blocks of `mc` rows, `kc` steps and `nc` columns of a
+[`Packed`](@ref) algorithm or of the packed algorithm of a [`BySize`](@ref),
+and 0 for the others. The same forms without dimensions are defined for
+`symm_workspace_size`, `syrk_workspace_size`, `gemmt_workspace_size`,
+`trsm_workspace_size` (over both sides), `potrf_workspace_size`,
+`getrf_workspace_size`, `trtri_workspace_size`, `potri_workspace_size`,
+`potrs_workspace_size` and `getrs_workspace_size`, each the largest value of
+its query over the dimensions; the queries of `gemv!`, `symv!` and `geqrf!`
+grow with the dimensions and have none. An algorithm that the kernel
+rejects raises its `ArgumentError`, as in the query with dimensions.
+"""
+function gemm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
+    check_gemm_algorithm(alg, NoElements{T}())
+    p = bounding_packed(alg)
+    p === nothing && return 0
+    d = block_bound(p)
+    return gemm_workspace_size(T, d, d, d, p)
+end
+gemm_workspace_size(::Type{T}, alg::Widened) where {T} =
+    (check_gemm_algorithm(alg, NoElements{T}()); gemm_workspace_size(widened(alg, T), alg.inner))
+gemm_workspace_size(::Type{T}, ::Tuned) where {T} = gemm_workspace_size(T, tuned_algorithm(T))
+
+function symm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
+    check_symm_algorithm(:symm!, alg, NoElements{T}())
+    return gemm_workspace_size(T, alg isa Tuned ? tuned_algorithm(T) : alg)
+end
+
+function syrk_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
+    check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
+    return gemm_workspace_size(T, alg)
+end
+syrk_workspace_size(::Type{T}, ::Tuned) where {T} = syrk_workspace_size(T, tuned_algorithm(T))
+
+function gemmt_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
+    check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
+    return gemm_workspace_size(T, alg)
+end
+gemmt_workspace_size(::Type{T}, ::Tuned) where {T} = gemmt_workspace_size(T, tuned_algorithm(T))
+
+trsm_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T} =
+    max(trsm_side_bound(T, 'L', alg), trsm_side_bound(T, 'R', alg))
+
+# The bound of the query of one side.
+trsm_side_bound(::Type{T}, side::Char, alg::Sided) where {T} =
+    trsm_side_bound(T, side, side == 'L' ? alg.left : alg.right)
+trsm_side_bound(::Type{T}, side::Char, ::Tuned) where {T} =
+    trsm_side_bound(T, side, tuned_trsm(T))
+trsm_side_bound(::Type{T}, side::Char, alg::Widened) where {T} =
+    (check_trsm_algorithm(alg, NoElements{T}()); trsm_side_bound(widened(alg, T), side, alg.inner))
+function trsm_side_bound(::Type{T}, side::Char, alg::Algorithm) where {T}
+    check_trsm_algorithm(alg, NoElements{T}())
+    p = bounding_packed(alg)
+    p === nothing && return 0
+    d = block_bound(p)
+    return trsm_workspace_size(T, side, d, d, p)
+end
+
+function potrs_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T}
+    alg = alg isa Tuned ? tuned_trsm(T) : alg
+    check_native(:potrs!, alg)
+    check_solve_algorithm(alg, NoElements{T}())
+    return trsm_side_bound(T, 'L', alg)
+end
+function getrs_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T}
+    alg = alg isa Tuned ? tuned_trsm(T) : alg
+    check_native(:getrs!, alg)
+    check_solve_algorithm(alg, NoElements{T}())
+    return trsm_side_bound(T, 'L', alg)
+end
+
+function potrf_workspace_size(::Type{T}, alg::Algorithm=default_potrf(T)) where {T}
+    alg = resolve_tuned(alg, T)
+    check_potrf_algorithm(alg, NoElements{T}())
+    alg isa Blocked || return 0
+    return max(trsm_workspace_size(T, alg.solve), syrk_workspace_size(T, alg.update))
+end
+function getrf_workspace_size(::Type{T}, alg::Algorithm=default_getrf(T)) where {T}
+    alg = resolve_tuned(alg, T)
+    check_getrf_algorithm(alg, NoElements{T}())
+    alg isa Blocked || return 0
+    return max(trsm_side_bound(T, 'L', alg.solve), gemm_workspace_size(T, alg.update))
+end
+function trtri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
+    alg = resolve_tuned(alg, T)
+    check_trtri_algorithm(:trtri!, alg, NoElements{T}())
+    alg isa Blocked || return 0
+    return trsm_side_bound(T, 'R', alg.solve)
+end
+function potri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
+    alg = resolve_tuned(alg, T)
+    check_potri_algorithm(alg, NoElements{T}())
+    alg isa Blocked || return 0
+    return max(trtri_workspace_size(T, alg), gemm_workspace_size(T, alg.update),
+               syrk_workspace_size(T, alg.update))
+end

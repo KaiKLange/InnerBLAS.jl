@@ -154,6 +154,7 @@ include("level3/geqrf_unblocked.jl")
 include("level3/geqrf_blocked.jl")
 include("level3/symm.jl")
 
+include("level3/workspace_bounds.jl")
 include("defaults.jl")
 include("precompile.jl")
 

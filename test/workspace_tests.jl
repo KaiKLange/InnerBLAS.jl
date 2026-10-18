@@ -290,3 +290,76 @@ end
                                   typeof(view(Memory{UInt8}(undef, 8), 1:4)), typeof(packed)))
     end
 end
+
+@testitem "workspace: the queries without dimensions bound every call" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(907)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        packed = IB.Packed{4,1,3,1}(8, 4, 6)
+        d = IB.default_algorithm(IB.gemm!, T)
+        t = IB.PackThreshold(0, 0, 0, 0)
+        forced = IB.BySize(d.unpacked, packed; a_columns=t, a_rows=t, both=t)
+        dims = [0:20; 40; 300; random_sizes(rng, 3, 1, 600)]
+        for alg in (IB.Reference(), d.unpacked, packed, forced, d)
+            bound = IB.gemm_workspace_size(T, alg)
+            sizes = [IB.gemm_workspace_size(T, m, n, k, alg) for m in dims, n in (1, 7, 300),
+                     k in (1, 5, 300)]
+            @test maximum(sizes) <= bound
+            # The bound is the query at dimensions beyond every block.
+            big = alg isa IB.Algorithm && IB.bounding_packed(alg) !== nothing ?
+                  IB.block_bound(IB.bounding_packed(alg)) : 1
+            @test IB.gemm_workspace_size(T, big, big, big, alg) == bound
+            @test IB.syrk_workspace_size(T, alg) == IB.gemmt_workspace_size(T, alg) == bound
+            @test IB.symm_workspace_size(T, alg) == bound
+            @test maximum(IB.syrk_workspace_size(T, n, k, alg) for n in dims, k in dims) <= bound
+            @test maximum(IB.symm_workspace_size(T, s, m, n, alg) for s in ('L', 'R'),
+                          m in dims, n in (1, 9, 300)) <= bound
+        end
+        @test IB.gemm_workspace_size(T) == IB.gemm_workspace_size(T, d)
+        @test IB.gemm_workspace_size(T, IB.Reference()) == 0
+        sided = IB.default_algorithm(IB.trsm!, T)
+        for alg in (IB.Reference(), packed, sided, IB.Sided(packed, IB.Reference()))
+            bound = IB.trsm_workspace_size(T, alg)
+            @test maximum(IB.trsm_workspace_size(T, s, m, n, alg) for s in ('L', 'R'),
+                          m in dims, n in dims) <= bound
+            @test IB.potrs_workspace_size(T, alg) == IB.getrs_workspace_size(T, alg) <= bound
+            @test maximum(IB.potrs_workspace_size(T, n, m, alg) for n in dims, m in dims) <=
+                  IB.potrs_workspace_size(T, alg)
+        end
+        @test IB.trsm_workspace_size(T, IB.Sided(packed, IB.Reference())) ==
+              IB.trsm_workspace_size(T, 'L', 64, 64, packed)
+        # The factorizations: the bound of the default and of an algorithm
+        # with packed inner kernels, and a call with a workspace of the bound.
+        df = IB.default_algorithm(IB.potrf!, T)
+        pk = IB.Blocked(16, df.update.packed, IB.Sided(df.solve.left.packed,
+                                                       df.solve.right.packed))
+        for alg in (df, pk)
+            @test maximum(IB.potrf_workspace_size(T, n, alg) for n in dims) <=
+                  IB.potrf_workspace_size(T, alg)
+        end
+        dg = IB.default_algorithm(IB.getrf!, T)
+        @test maximum(IB.getrf_workspace_size(T, m, n, dg) for m in dims, n in dims) <=
+              IB.getrf_workspace_size(T, dg)
+        dt = IB.default_algorithm(IB.trtri!, T)
+        @test maximum(IB.trtri_workspace_size(T, n, dt) for n in dims) <=
+              IB.trtri_workspace_size(T, dt)
+        @test maximum(IB.potri_workspace_size(T, n, dt) for n in dims) <=
+              IB.potri_workspace_size(T, dt)
+        @test IB.potrf_workspace_size(T, IB.Reference()) == IB.trtri_workspace_size(T, IB.Reference()) == 0
+        ws = zeros(UInt8, IB.potrf_workspace_size(T, pk))
+        for n in (3, 40, 130)
+            P = test_randn(rng, T, n, n)
+            P = P * P' + n * I
+            @test bits_equal(first(IB.potrf!('U', copy(P), ws, pk)),
+                             first(IB.potrf!('U', copy(P), zeros(UInt8, IB.potrf_workspace_size(T, n, pk)), pk)))
+        end
+        # An algorithm that the kernel rejects raises its error.
+        @test_throws ArgumentError IB.gemm_workspace_size(T, IB.Vectorized{4,2}())
+        @test_throws ArgumentError IB.trsm_workspace_size(T, IB.Vectorized{4,2}())
+        @test_throws ArgumentError IB.potrf_workspace_size(T, IB.Vectorized{4,2}())
+        @test_throws ArgumentError IB.potrs_workspace_size(T, IB.Widened{Float64}(IB.Reference()))
+    end
+    @test IB.gemm_workspace_size(Float16, IB.Widened{Float32}(IB.Reference())) == 0
+    @test_throws ArgumentError IB.gemm_workspace_size(BigFloat, IB.Packed{4,1,3,1}(8, 4, 6))
+end

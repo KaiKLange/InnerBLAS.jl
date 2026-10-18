@@ -709,6 +709,12 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   rejects, also when the kernel would need no workspace. `Sided` checks the
   types of its two algorithms when it is built; the element types are checked
   by the call and the query of the side.
+- A query without dimensions, `<kernel>_workspace_size(T[, params])`, returns
+  the largest size of the query over all dimensions, for a caller that sizes
+  one workspace per task: the query at dimensions beyond every block of the
+  packed algorithm. The products, `trsm!` and the factorizations composed of
+  them have it; the queries of `gemv!`, `symv!` and `geqrf!` grow with the
+  dimensions and have none.
 - The size covers every buffer at its padded size and the worst-case alignment
   slack. For `gemm`: a packed `A` block of `cld(min(mc, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
@@ -1821,8 +1827,6 @@ with the harness before and after the change.
   power-of-two leading dimension.
 - Widening beyond the dot products and `gemv!`: conversion while packing for
   `gemm!`, and BFloat16 storage.
-- Workspaces: dimension-independent bounds of the workspace queries for
-  callers that size one workspace per task.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 
