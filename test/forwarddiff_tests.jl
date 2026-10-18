@@ -209,3 +209,160 @@ end
     @test IB.dot(d, d, IB.Widened{Float64}(IB.Reference())) === IB.dot(d, d)
     @test IB.default_algorithm(IB.dotc, d, d) === R
 end
+
+@testitem "ForwardDiff: factorizations, inverses and solves" setup = [TestUtils, ForwardDiffCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(1803)
+    R = IB.Reference()
+    B5 = IB.Blocked(5, R, R)
+    B5p = IB.Blocked(5, R, R, R)
+    # The values are those of the call on the values with the same algorithm,
+    # bit for bit, and the partials satisfy the derivative of the defining
+    # identity, to a tolerance of the order and the precision, since the
+    # fixtures are well conditioned.
+    small(res, S, n) = maximum(abs, res; init=0.0) <= 32 * n * eps(Float64) * maximum(S; init=0.0)
+    for n in [1:6; 17; 40]
+        tol_ok(res, S) = small(res, S, n)
+        X = randn(rng, n, n)
+        M = X * X' / n + 2I
+        dM = [randn(rng, n, n) for _ in 1:2]
+        dM = [D + D' for D in dM]
+        A = [Dual{TagA}(M[i, j], dM[1][i, j], dM[2][i, j]) for i in 1:n, j in 1:n]
+        for uplo in ('L', 'U'), alg in (R, B5)
+            F, info = IB.potrf!(uplo, copy(A), alg)
+            Fv, infov = IB.potrf!(uplo, copy(M), alg)
+            stored = [uplo == 'L' ? i >= j : i <= j for i in 1:n, j in 1:n]
+            @test info == infov == 0 && bits_equal(vals(F)[stored], Fv[stored])
+            tri = uplo == 'L' ? LowerTriangular : (P -> UpperTriangular(P)')
+            L = Matrix(tri(vals(F)))
+            for k in 1:2
+                dL = Matrix(tri(partial(F, k)))
+                res = dL * L' + L * dL' - dM[k]
+                @test tol_ok(res, abs.(dL) * abs.(L') + abs.(L) * abs.(dL') + abs.(dM[k]))
+            end
+            # The inverse from the factor: dZ = -Z dM Z.
+            Z, info = IB.potri!(uplo, copy(F), alg isa IB.Blocked ? B5p : R)
+            Zv, _ = IB.potri!(uplo, copy(Fv), alg isa IB.Blocked ? B5p : R)
+            @test info == 0 && bits_equal(vals(Z)[stored], Zv[stored])
+            Zf = Matrix(Hermitian(vals(Z), Symbol(uplo)))
+            for k in 1:2
+                dZ = Matrix(Hermitian(partial(Z, k), Symbol(uplo)))
+                @test tol_ok(dZ + Zf * dM[k] * Zf, abs.(dZ) + abs.(Zf) * abs.(dM[k]) * abs.(Zf))
+            end
+            # The solve: M dX = dB - dM X.
+            Bd = dual_randn(rng, TagA, Val(2), n, 3)
+            Xd = IB.potrs!(uplo, F, copy(Bd))
+            @test bits_equal(vals(Xd), IB.potrs!(uplo, Fv, vals(Bd), R))
+            for k in 1:2
+                res = M * partial(Xd, k) - (partial(Bd, k) - dM[k] * vals(Xd))
+                @test tol_ok(res, abs.(M) * abs.(partial(Xd, k)) + abs.(partial(Bd, k)) +
+                                  abs.(dM[k]) * abs.(vals(Xd)))
+            end
+        end
+        G = randn(rng, n, n) / n + 2I
+        dG = [randn(rng, n, n) for _ in 1:2]
+        Ad = [Dual{TagA}(G[i, j], dG[1][i, j], dG[2][i, j]) for i in 1:n, j in 1:n]
+        for alg in (R, B5)
+            F, ipiv, info = IB.getrf!(copy(Ad), zeros(Int, n), alg)
+            Fv, ipivv, infov = IB.getrf!(copy(G), zeros(Int, n), alg)
+            @test info == infov == 0 && ipiv == ipivv && bits_equal(vals(F), Fv)
+            p = LinearAlgebra.ipiv2perm(ipiv, n)
+            L, U = Matrix(UnitLowerTriangular(Fv)), Matrix(UpperTriangular(Fv))
+            for k in 1:2
+                dL, dU = tril(partial(F, k), -1), triu(partial(F, k))
+                res = dL * U + L * dU - dG[k][p, :]
+                @test tol_ok(res, abs.(dL) * abs.(U) + abs.(L) * abs.(dU) + abs.(dG[k][p, :]))
+            end
+            Bd = dual_randn(rng, TagA, Val(2), n, 3)
+            for trans in ('N', 'T')
+                Xd = IB.getrs!(trans, F, ipiv, copy(Bd))
+                @test bits_equal(vals(Xd), IB.getrs!(trans, Fv, ipiv, vals(Bd), R))
+                op(P) = trans == 'N' ? P : transpose(P)
+                for k in 1:2
+                    res = op(G) * partial(Xd, k) - (partial(Bd, k) - op(dG[k]) * vals(Xd))
+                    @test tol_ok(res, abs.(op(G)) * abs.(partial(Xd, k)) + abs.(partial(Bd, k)) +
+                                      abs.(op(dG[k])) * abs.(vals(Xd)))
+                end
+            end
+        end
+        # The inverse of a triangle: dX = -X dT X, with the strict triangle
+        # alone for a unit diagonal.
+        for uplo in ('U', 'L'), diag in ('N', 'U'), alg in (R, B5p)
+            tri(P) = uplo == 'U' ? triu(P, diag == 'U' ? 1 : 0) : tril(P, diag == 'U' ? -1 : 0)
+            Td = copy(Ad)
+            Xd, info = IB.trtri!(uplo, diag, Td, alg)
+            Xv, infov = IB.trtri!(uplo, diag, copy(G), alg)
+            stored = tri(trues(n, n)) .== 1
+            @test info == infov == 0 && bits_equal(vals(Xd)[stored], Xv[stored])
+            Tv = tri(G) + (diag == 'U' ? I : 0I)
+            Xf = tri(Xv) + (diag == 'U' ? I : 0I)
+            for k in 1:2
+                dX, dT = tri(partial(Xd, k)), tri(dG[k])
+                @test tol_ok(dX + Xf * dT * Xf, abs.(dX) + abs.(Xf) * abs.(dT) * abs.(Xf))
+            end
+        end
+    end
+    # Duals over Float16 values: the values of the Float16 call.
+    M16 = Float16.([4 1 0; 1 3 1; 0 1 2])
+    A16 = [Dual{TagA}(M16[i, j], Float16(i == j)) for i in 1:3, j in 1:3]
+    @test bits_equal(tril(vals(first(IB.potrf!('L', copy(A16))))), tril(first(IB.potrf!('L', copy(M16)))))
+    # One nested level: the branches read the innermost value.
+    An = [Dual{TagB}(Dual{TagA}(M16[i, j], 1.0), Dual{TagA}(0.5, 0.0)) for i in 1:3, j in 1:3]
+    Fn, info = IB.potrf!('L', copy(An))
+    @test info == 0 && bits_equal(tril(vals(vals(Fn))), tril(first(IB.potrf!('L', Float64.(M16)))))
+end
+
+@testitem "ForwardDiff: the branches of the factorizations read the value" setup = [
+    TestUtils, ForwardDiffCases,
+] begin
+    using LinearAlgebra
+    const IB = InnerBLAS
+    d(v, p) = Dual{TagA}(v, p)
+    # Equal keys whose partials order them the other way: the first index,
+    # as for the values, while the comparison of ForwardDiff orders the
+    # second first.
+    x = [d(1.0, 0.0), d(1.0, 5.0)]
+    @test x[2] > x[1]
+    @test IB.iamax(x) == 1 == IB.iamax(vals(x))
+    A = [d(1.0, 0.0) d(2.0, 0.0); d(1.0, 5.0) d(3.0, 0.0)]
+    @test IB.getrf!(copy(A), zeros(Int, 2))[2] == [1, 2] == IB.getrf!(vals(A), zeros(Int, 2))[2]
+    # A pivot whose value is zero, with a positive partial, fails as the value
+    # does, before its square root; a zero value on the diagonal of a
+    # triangle is singular, whatever its partial.
+    Z = [d(0.0, 1.0) d(0.0, 0.0); d(0.0, 0.0) d(1.0, 0.0)]
+    @test d(0.0, 1.0) > 0 && !IB.exact_zero(d(0.0, 1.0))
+    for uplo in ('L', 'U')
+        @test IB.potrf!(uplo, copy(Z))[2] == 1 == IB.potrf!(uplo, vals(Z))[2]
+        @test IB.trtri!(uplo, 'N', copy(Z))[2] == 1 == IB.trtri!(uplo, 'N', vals(Z))[2]
+        @test IB.potri!(uplo, copy(Z))[2] == 1
+    end
+    P = [d(1.0, 0.0) d(0.0, 0.0); d(0.0, 0.0) d(0.0, 1.0)]
+    @test IB.getrf!(copy(P), zeros(Int, 2))[3] == 2 == IB.getrf!(vals(P), zeros(Int, 2))[3]
+    # QR, complex duals and vectorized or widened inner algorithms are
+    # rejected before any write.
+    G = [d(2.0, 1.0) d(1.0, 0.0); d(1.0, 0.0) d(3.0, 1.0)]
+    W = copy(G)
+    @test_throws ArgumentError IB.geqrf!(W, zeros(eltype(G), 2))
+    @test bits_equal(W, G)
+    Gc = Complex.(G, G)
+    Wc = copy(Gc)
+    @test_throws ArgumentError IB.potrf!('L', Wc)
+    @test_throws ArgumentError IB.getrf!(Wc, zeros(Int, 2))
+    @test bits_equal(Wc, Gc)
+    for alg in (IB.Blocked(4, IB.Unpacked{8,1,6,1}(), IB.Reference()),
+                IB.Blocked(4, IB.Widened{Float64}(IB.Reference()), IB.Reference()))
+        W = copy(G)
+        @test_throws ArgumentError IB.potrf!('L', W, alg)
+        @test_throws ArgumentError IB.getrf!(W, zeros(Int, 2), alg)
+        @test bits_equal(W, G)
+    end
+    # The kernels allocate nothing for duals of Float64.
+    M, V = Matrix{Dual{TagA,Float64,2}}, Vector{Int}
+    @test isempty(allocations(IB.potrf!, Char, M))
+    @test isempty(allocations(IB.getrf!, M, V))
+    @test isempty(allocations(IB.trtri!, Char, Char, M))
+    @test isempty(allocations(IB.potri!, Char, M))
+    @test isempty(allocations(IB.potrs!, Char, M, M))
+    @test isempty(allocations(IB.getrs!, Char, M, V, M))
+end

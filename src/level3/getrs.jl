@@ -8,13 +8,15 @@ its transpose or its adjoint for `trans` in `'N'`, `'T'` and `'C'`, `'T'`
 and `'C'` being the same for a real type; lowercase letters are accepted.
 
 The element type `T` of `A` and `B`, which must be the same, must satisfy
-[`factorization_supported`](@ref): Float16, Float32, Float64 and
-their complex types. `ipiv` holds `n` `Int` row indices from 1 to `n`. For `'N'`
-the rows of `B` are interchanged as `ipiv` records, row `j` with row
-`ipiv[j]` for `j = 1, ..., n` in turn, and then come two calls of
-[`trsm!`](@ref) with `α = 1` and the algorithm `alg`: `trsm!('L', 'L', 'N',
-'U', 1, A, B)` with the unit lower triangle and `trsm!('L', 'U', 'N', 'N',
-1, A, B)`. For `'T'` and `'C'`, `trsm!('L', 'U', trans, 'N', 1, A, B)`, then
+[`factorization_supported`](@ref): Float16, Float32, Float64 and their
+complex types, and with the ForwardDiff extension real dual numbers of
+these, whose branches read their values. `ipiv` holds `n` `Int` row indices
+from 1 to `n`. For `'N'` the rows of `B` are interchanged as `ipiv` records,
+row `j` with row `ipiv[j]` for `j = 1, ..., n` in turn, and then come two
+calls of [`trsm!`](@ref) with `α = 1` and the algorithm `alg`:
+`trsm!('L', 'L', 'N', 'U', 1, A, B)` with the unit lower triangle and
+`trsm!('L', 'U', 'N', 'N', 1, A, B)`. For `'T'` and `'C'`,
+`trsm!('L', 'U', trans, 'N', 1, A, B)`, then
 `trsm!('L', 'L', trans, 'U', 1, A, B)`, and then the interchanges in the
 reverse order, `j = n, ..., 1`. The interchanges are exact, and every
 algorithm of `trsm!` gives the bits of its reference, so the bits do not

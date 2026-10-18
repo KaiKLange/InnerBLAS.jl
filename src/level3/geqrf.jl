@@ -10,10 +10,11 @@ in `A` below the diagonal of column `j`. `tau` has `k` elements of the
 element type of `A`.
 
 The element type `T` of `A` and `tau` must satisfy
-[`factorization_supported`](@ref): Float16, Float32, Float64 and
-their complex types. The factorization is computed in `T` in the stated order,
-column by column. For column `j` with `alpha = A[j, j]` and `xnorm` the
-[`nrm2`](@ref) of the column below the diagonal: if `xnorm` is zero and
+[`factorization_supported`](@ref) and have a norm: Float16, Float32, Float64
+and their complex types. Dual numbers are rejected, since [`nrm2`](@ref) has
+no contract for them. The factorization is computed in `T` in the stated
+order, column by column. For column `j` with `alpha = A[j, j]` and `xnorm`
+the [`nrm2`](@ref) of the column below the diagonal: if `xnorm` is zero and
 `alpha` is real, `tau[j] = 0` and the column is unchanged; otherwise
 `beta = -copysign(hypot(real(alpha), imag(alpha), xnorm), real(alpha))`
 (`hypot(alpha, xnorm)` for a real type), `tau[j] = (beta - alpha) / beta`,
@@ -84,7 +85,7 @@ function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Union{Worksp
     k = min(m, n)
     vector_length(tau) == k || throw_geqrf_dims(m, n, vector_length(tau))
     T = eltype(A)
-    factorization_supported(T) || throw_factorization_type(:geqrf!, T)
+    (factorization_supported(T) && norm_supported(T)) || throw_qr_type(T)
     eltype(tau) === T || throw_tau_type(T, eltype(tau))
     check_geqrf_algorithm(alg, A)
     ws === nothing || check_workspace(:geqrf!, ws, geqrf_workspace_size(T, m, n, alg))
@@ -96,6 +97,9 @@ end
 @noinline throw_geqrf_dims(m::Int, n::Int, k::Int) =
     throw(DimensionMismatch("geqrf!: A has size $m × $n and tau has length $k; tau must " *
                             "have min(m, n) = $(min(m, n)) elements"))
+@noinline throw_qr_type(T::Type) =
+    throw(ArgumentError("geqrf!: the compute type $T is not supported; the QR factorization " *
+                        "takes Float16, Float32, Float64 and their complex types"))
 @noinline throw_tau_type(T::Type, E::Type) =
     throw(ArgumentError("geqrf!: tau has element type $E; the reflector scalars have the " *
                         "element type $T of A"))

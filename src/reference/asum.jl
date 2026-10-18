@@ -51,7 +51,7 @@ function iamax_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::I
     @inbounds for i in 2:n
         key = iamax_key(widen_to(R, x[i]))
         isnan(key) && return i
-        if key > best
+        if branch_value(key) > branch_value(best)
             best = key
             k = i
         end

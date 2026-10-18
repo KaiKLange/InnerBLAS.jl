@@ -810,9 +810,10 @@ a dual call are not promised equal to a separate value-only call: a scalar
 with a zero value and nonzero partials computes `0 * y`, whose zero can be
 negative where the value-only call writes a positive zero. The package
 extension for ForwardDiff defines these three functions recursively for
-nested tags, the solves of real duals on the reference, and the rejection
-of `rotg`; `nrm2` and the complex dual solves stay rejected, and so do the
-vectorized algorithms.
+nested tags, the solves and the factorizations of real duals on the
+reference, whose branches read the value (`branch_value`), and the
+rejection of `rotg`; `nrm2`, the QR factorization and the complex dual
+solves stay rejected, and so do the vectorized algorithms.
 
 Layout selection checks strides once and dispatches on a tag. `UnitStride`
 requires matching BLAS element types, unit first stride, and component
@@ -1610,9 +1611,13 @@ element types are the four BLAS types, Float16 and ComplexF16
 same order: every intermediate store rounds to the storage type, and the
 inner algorithms are the reference, since widening inner algorithms are
 rejected; the bounds hold with the unit roundoff of Float16 while `D u < 1`.
-Dual numbers need a contract of their own (section 4), and integer and
-rational types are rejected, since a factorization needs values outside their
-storage. The workspace is the maximum over the block columns of the queries
+Real dual numbers of ForwardDiff over these types are factored with the
+reference inner algorithms, and every data-dependent branch, the pivot tests
+and the pivot search of `iamax`, reads the value (`branch_value`), since the
+comparisons and `iszero` of ForwardDiff also read the partials; the values are
+then those of the value-only call. `geqrf!` rejects duals, whose norms `nrm2`
+does not compute. Integer and rational types are rejected, since a
+factorization needs values outside their storage. The workspace is the maximum over the block columns of the queries
 of the composed kernels. The default is `Blocked` with `DEFAULT_FACTORIZATION_NB = 64` columns, within
 `PROFILE_KC`, and the defaults of `herk!` and `trsm!`. The depth is that of
 the reference TRSM of the order plus two for the square root, and one per
@@ -1816,8 +1821,6 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Factorizations of dual numbers, with a stated contract: a dual branches on
-  its value part.
 - Reusable packed operands (a packed `B`, a packed triangle) and a serial
   batch interface for small `ger!`, `trsv!` and multi-right-hand-side `gemv!`,
   with lifetime, aliasing, layout and workspace contracts; threading stays

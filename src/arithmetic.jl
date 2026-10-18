@@ -167,6 +167,19 @@ exact_real(a::Complex) = exact_zero(imag(a))
 exact_real(a::Number) = isreal(a)
 
 """
+    branch_value(a)
+
+The part of a computed number that the data-dependent branches read: the
+pivot tests of the factorizations and inverses and the comparison of the
+keys of `iamax`, which selects the pivots of `getrf!`. It is `a` itself, and
+for a dual number its value, recursively for a nested dual, so that the
+partials follow the branches of the value and never select one. The package
+extension for ForwardDiff defines it for `Dual`, whose comparisons and
+`iszero` also read the partials.
+"""
+branch_value(a::Number) = a
+
+"""
     drops_components(S, R) -> Bool
 
 Whether the conversion of a scalar of type `S` to the real compute type `R`

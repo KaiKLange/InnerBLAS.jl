@@ -11,17 +11,18 @@ inverse was computed, and otherwise the index of the first diagonal element
 of the factor that is exactly zero; `A` is then unchanged.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types. The result is the composition
-of [`trtri!`](@ref)`(uplo, 'N', A, alg)`, which gives the inverse `X` of
-the factor, and the product of `X` with its adjoint in the order of
-LAPACK's `lauum`, both in `T`. The reference product takes the columns `j`
-of the triangle in increasing order for `'U'`, and each element `i <= j`
-in increasing `i`, the diagonal last: the sum of `X[i, p] conj(X[j, p])`
-over `p >= j`, accumulated from zero with `fma_dot` in increasing `p`, the
-diagonal term first, and for the diagonal the real part of the sum. For
-`'L'` the order is the adjoint: the rows `i` in increasing order, and each
-element `j <= i` in increasing `j`, the diagonal last, the sum of
-`conj(X[p, i]) X[p, j]` over `p >= i`.
+Float16, Float32, Float64 and their complex types, and with the ForwardDiff
+extension real dual numbers of these, whose branches read their values. The
+result is the composition of [`trtri!`](@ref)`(uplo, 'N', A, alg)`, which
+gives the inverse `X` of the factor, and the product of `X` with its adjoint
+in the order of LAPACK's `lauum`, both in `T`. The reference product takes
+the columns `j` of the triangle in increasing order for `'U'`, and each
+element `i <= j` in increasing `i`, the diagonal last: the sum of
+`X[i, p] conj(X[j, p])` over `p >= j`, accumulated from zero with `fma_dot`
+in increasing `p`, the diagonal term first, and for the diagonal the real
+part of the sum. For `'L'` the order is the adjoint: the rows `i` in
+increasing order, and each element `j <= i` in increasing `j`, the diagonal
+last, the sum of `conj(X[p, i]) X[p, j]` over `p >= i`.
 
 The blocked algorithm [`Blocked`](@ref)`(nb, update, solve, panel)` takes
 `trtri!` with the same algorithm and then the block columns of `nb`

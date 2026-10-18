@@ -13,17 +13,18 @@ the square root; the triangle then holds intermediate values of the stated
 order. A real element type takes the symmetric factorization.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types. The factor is computed in `T`
-in the stated order. The reference algorithm takes the triangle column by
-column: for column `j`, the pivot is `d = fma(-1, real(s), real(A[j, j]))`
-with `s` the sum of the products `L[j, p] conj(L[j, p])` over `p < j`
-accumulated from zero with `fma_dot`, and `L[j, j] = sqrt(d)`; then each
-element below the diagonal starts at `A[i, j]`, subtracts the products
-`L[i, p] conj(L[j, p])` one at a time in increasing `p` with `fma_dot`, and
-divides by `conj(L[j, j])` with `divide`, the operations of the reference
-`trsm!`. The upper triangle takes the same operations with the roles of
-rows and columns exchanged: `s` sums `conj(U[p, j]) U[p, j]`, and
-`U[j, k]` subtracts `conj(U[p, j]) U[p, k]`.
+Float16, Float32, Float64 and their complex types, and with the ForwardDiff
+extension real dual numbers of these, whose branches read their values. The
+factor is computed in `T` in the stated order. The reference algorithm takes
+the triangle column by column: for column `j`, the pivot is
+`d = fma(-1, real(s), real(A[j, j]))` with `s` the sum of the products
+`L[j, p] conj(L[j, p])` over `p < j` accumulated from zero with `fma_dot`,
+and `L[j, j] = sqrt(d)`; then each element below the diagonal starts at
+`A[i, j]`, subtracts the products `L[i, p] conj(L[j, p])` one at a time in
+increasing `p` with `fma_dot`, and divides by `conj(L[j, j])` with `divide`,
+the operations of the reference `trsm!`. The upper triangle takes the same
+operations with the roles of rows and columns exchanged: `s` sums
+`conj(U[p, j]) U[p, j]`, and `U[j, k]` subtracts `conj(U[p, j]) U[p, k]`.
 
 The blocked algorithm [`Blocked`](@ref)`(nb, update, solve)` factors the
 triangle by block columns of `nb` columns: the diagonal block in the order

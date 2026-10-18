@@ -91,7 +91,7 @@ end
         ipiv[j] = p
         p == j || swap_rows!(A, j, p, n)
         pivot = A[j, j]
-        if iszero(pivot)
+        if iszero(branch_value(pivot))
             info == 0 && (info = j)
         else
             for i in (j + 1):m

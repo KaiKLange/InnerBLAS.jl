@@ -441,7 +441,7 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type; the factorizations, inverses and solves for `Float16` and `ComplexF16`, in that type |
 | machine integers and their complex types | reference paths with wrapping arithmetic; not the solves or the factorizations |
 | `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
-| ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension |
+| ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension; the factorizations, inverses and solves except `geqrf!` for real duals |
 | mixed element types | reference paths in the promoted type |
 
 A kernel allocates nothing for element types whose arithmetic does not
@@ -452,7 +452,10 @@ determine the results.
 The ForwardDiff extension propagates the partials of dual numbers in the
 order of the reference loops. A dual scalar whose partials the compute type
 cannot hold, such as a dual `α` with arrays of plain floats, is rejected
-before any write.
+before any write. The pivot tests of the factorizations and inverses and the
+pivot search of `getrf!` read the value of a dual, so the pivots and the
+status are those of the values, which match the call on the values with the
+reference algorithm bit for bit.
 
 ## Threaded code
 

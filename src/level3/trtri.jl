@@ -10,16 +10,17 @@ otherwise, for `diag == 'N'`, the index of the first diagonal element that
 is exactly zero; `A` is then unchanged.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types. The inverse is computed in
-`T` in the stated order of LAPACK's `trti2`. For an upper triangular `A`
-the columns are taken in increasing order: for column `j`, the diagonal
-element becomes `x = divide(1, A[j, j])` and each element `i < j`, in
-increasing `i`, becomes `scale(-x, s)`, with `s` the product of row `i` of
-the inverse of the leading block computed so far with the column of `A`
-above the diagonal, accumulated from zero with `fma_dot` from the diagonal
-outward, the order of the reference [`trmv!`](@ref); with a unit diagonal
-`x` is one. A lower triangular `A` takes the columns in decreasing order,
-with the inverse of the trailing block and the elements in decreasing
+Float16, Float32, Float64 and their complex types, and with the ForwardDiff
+extension real dual numbers of these, whose branches read their values. The
+inverse is computed in `T` in the stated order of LAPACK's `trti2`. For an
+upper triangular `A` the columns are taken in increasing order: for column
+`j`, the diagonal element becomes `x = divide(1, A[j, j])` and each element
+`i < j`, in increasing `i`, becomes `scale(-x, s)`, with `s` the product of
+row `i` of the inverse of the leading block computed so far with the column
+of `A` above the diagonal, accumulated from zero with `fma_dot` from the
+diagonal outward, the order of the reference [`trmv!`](@ref); with a unit
+diagonal `x` is one. A lower triangular `A` takes the columns in decreasing
+order, with the inverse of the trailing block and the elements in decreasing
 order. [`Reference`](@ref) is this order with scalar loops, and
 [`Vectorized`](@ref) computes the products with the vectorized `trmv!`
 and the scaling with `scal!`, which give the same bits.
@@ -85,10 +86,11 @@ function check_square(kernel::Symbol, A::AbstractMatrix)
     throw(DimensionMismatch("$kernel: A has size $m × $n; A must be square"))
 end
 
-# The index of the first diagonal element that is exactly zero, or 0.
+# The index of the first diagonal element that is exactly zero, or 0; the
+# value of a dual number decides.
 function zero_diagonal(A::AbstractMatrix, n::Int)
     @inbounds for j in 1:n
-        exact_zero(A[j, j]) && return j
+        iszero(branch_value(A[j, j])) && return j
     end
     return 0
 end

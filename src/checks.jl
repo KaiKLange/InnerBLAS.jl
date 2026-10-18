@@ -226,11 +226,18 @@ the reference, since a widening inner algorithm is rejected. The bounds of
 the theory hold with the unit roundoff of `Float16` while the depth times
 the unit roundoff stays below one, and the narrow range of `Float16`, up to
 `floatmax(Float16) = 65504`, makes an overflow to `Inf` or NaN reachable for
-data of moderate size. Dual numbers need a contract of their own first, with
-a dual branching on its value part (implementation plan, section 4); integer
-and rational types are rejected, since a factorization needs values outside
-their storage. A factorization raises `throw_factorization_type` before any
-write.
+data of moderate size.
+
+With the ForwardDiff extension, a real dual number over these types is
+supported too, by every kernel here except `geqrf!`, whose norms `nrm2` does
+not compute for duals. A dual matrix is factored with the reference inner
+algorithms, in the stated order with the scalar operations of the dual type,
+and every data-dependent branch, the pivot tests and the pivot selection by
+`iamax`, reads the value of a dual (`branch_value`): the pivots and the
+status are those of the values, and the partials follow them. A complex
+dual is rejected, as in the solves. Integer and rational types are
+rejected, since a factorization needs values outside their storage. A
+factorization raises `throw_factorization_type` before any write.
 """
 factorization_supported(::Type{T}) where {T} =
     is_blas_type(T) || T <: Union{Float16,ComplexF16} || T <: Union{Float16,ComplexF16}

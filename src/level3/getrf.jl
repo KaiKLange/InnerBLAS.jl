@@ -14,20 +14,21 @@ unscaled, as LAPACK does, and `U` is singular. A NaN pivot is not a zero
 pivot: it is divided through, and `info` stays 0.
 
 The element type `T` of `A` must satisfy [`factorization_supported`](@ref):
-Float16, Float32, Float64 and their complex types. `ipiv` holds `Int` indices.
-The factor is computed in `T` in the stated order. The reference algorithm
-takes the columns of `A` in increasing order: for column `j`, each element
-of `U` above the diagonal starts at `A[p, j]` and subtracts the products
-`L[p, q] U[q, j]` over `q < p` one at a time in increasing `q` with
-`fma_dot`, the operations of the reference `trsm!` with a unit diagonal;
-each element on and below the diagonal starts at `A[i, j]` and subtracts
-`L[i, q] U[q, j]` over `q < j` the same way; the pivot row is the first
-row from `j` on whose element has the largest key of [`iamax`](@ref), the
-absolute value of a real element or the sum of the absolute values of the
-parts of a complex one, and the first NaN if there is one; rows `j` and
-the pivot row are interchanged over all `n` columns; and the elements
-below the pivot are divided by it with `divide`. For `n > m`, the columns
-beyond `m` take the first step only.
+Float16, Float32, Float64 and their complex types, and with the ForwardDiff
+extension real dual numbers of these, whose branches read their values.
+`ipiv` holds `Int` indices. The factor is computed in `T` in the stated
+order. The reference algorithm takes the columns of `A` in increasing order:
+for column `j`, each element of `U` above the diagonal starts at `A[p, j]`
+and subtracts the products `L[p, q] U[q, j]` over `q < p` one at a time in
+increasing `q` with `fma_dot`, the operations of the reference `trsm!` with
+a unit diagonal; each element on and below the diagonal starts at `A[i, j]`
+and subtracts `L[i, q] U[q, j]` over `q < j` the same way; the pivot row is
+the first row from `j` on whose element has the largest key of
+[`iamax`](@ref), the absolute value of a real element or the sum of the
+absolute values of the parts of a complex one, and the first NaN if there is
+one; rows `j` and the pivot row are interchanged over all `n` columns; and
+the elements below the pivot are divided by it with `divide`. For `n > m`,
+the columns beyond `m` take the first step only.
 
 The blocked algorithm [`Blocked`](@ref)`(nb, update, solve)` factors the
 columns by blocks of `nb`: the panel of a block, its columns over all

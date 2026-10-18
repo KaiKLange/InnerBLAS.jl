@@ -4,9 +4,10 @@
 # by `potrf_panel!` with the whole triangle as one block (`nb = n`). For
 # column j of the lower triangle, the pivot `d = fma(-1, real(s),
 # real(A[j, j]))` with `s` accumulated from zero with `fma_dot` over
-# `L[j, p] conj(L[j, p])`, p < j, the test `d > 0` and `L[j, j] = sqrt(d)`;
-# then each element i > j starts at `A[i, j]`, subtracts `L[i, p]
-# conj(L[j, p])` in increasing p with `fma_dot(t, -L[i, p], conj(L[j, p]))`
+# `L[j, p] conj(L[j, p])`, p < j, the test `d > 0` on the value of a dual
+# `d`, and `L[j, j] = sqrt(d)`; then each element i > j starts at `A[i, j]`,
+# subtracts `L[i, p] conj(L[j, p])` in increasing p with `fma_dot(t,
+# -L[i, p], conj(L[j, p]))`
 # and divides by `conj(L[j, j])` with `divide`, the operations of the
 # reference `trsm!` with side 'R', 'L', 'C'. The upper triangle exchanges
 # rows and columns: `s` sums `conj(U[p, j]) U[p, j]`, and `U[j, k]` subtracts
@@ -97,7 +98,7 @@ end
             s = lower ? fma_dot(s, A[j, p], conj(A[j, p])) : fma_dot(s, conj(A[p, j]), A[p, j])
         end
         d = fma(-one(R), real(s), real(A[j, j]))
-        d > zero(R) || return j
+        branch_value(d) > 0 || return j
         pivot = T(sqrt(d))
         A[j, j] = pivot
         c = conj(pivot)
