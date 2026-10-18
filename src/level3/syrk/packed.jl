@@ -1,5 +1,6 @@
-# The packed driver of `syrk!` and `herk!`: the loops of the packed `gemm!`
-# with `B = A`, restricted to the triangle of `C`.
+# The packed driver of the triangle of a product, for `syrk!` and `herk!`
+# with `B = A`: the loops of the packed `gemm!`, restricted to the triangle of
+# `C`.
 #
 # Evaluation: each element of the triangle receives the operations of the
 # packed `gemm!` with the same parameters, the tile's inner product over each
@@ -7,7 +8,8 @@
 # for the later ones, so its bits are those of `gemm!`.
 #
 # Loops: those of `gemm!` (`gemm_packed!`): blocks of `nc` columns of `C`, of
-# `kc` steps, with the block of `op(A)ᵀ` (or `op(A)ᴴ`) packed as `op(B)`, and
+# `kc` steps, with the block of `op(B)` packed (`op(A)ᵀ` or `op(A)ᴴ` for
+# `syrk!` and `herk!`), and
 # of `mc` rows, with the block of `op(A)` packed as `op(A)`. The blocks of rows
 # cover only the rows of the triangle in the block of columns: from its first
 # column down for the lower triangle, and up to its last column for the upper
@@ -21,39 +23,41 @@
 # packing fills with zeros, and the masks of the store leave out of `C`.
 
 function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
-                        fa::OpFlag, α::DriverScalar, A::AbstractMatrix, β::DriverScalar,
-                        C::AbstractMatrix, n::Int, k::Int, ws::Workspace) where {W,R,NR,KU}
-    rank_k_packed!(alg, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k, ws)
+                        fa::OpFlag, fb::OpFlag, α::DriverScalar, A::AbstractMatrix,
+                        B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
+                        ws::Workspace) where {W,R,NR,KU}
+    rank_k_packed!(alg, lay, herm, uplo isa Lower, fa, fb, α, A, B, β, C, n, k, ws)
     return nothing
 end
 
 @noinline function rank_k_packed!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val,
-                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
-                                  β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
+                                  lower::Bool, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                                  A::AbstractMatrix{T}, B::AbstractMatrix, β::DriverScalar,
+                                  C::AbstractMatrix, n::Int, k::Int,
                                   ws::Workspace) where {W,R,NR,KU,T}
-    check_vectorized(:syrk!, A, C)
+    check_vectorized(:syrk!, A, B, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
-    fb = second_flag(herm, fa)
     if T <: BlasFloat && layout(C) isa UnitStride
-        GC.@preserve A C ws begin
+        GC.@preserve A B C ws begin
             a, b = packed_buffers(T, alg, ws, n, n, k)
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            rank_k_packed_loops!(alg, lower, fa, fb, tile_scalar(T, α), A,
+            rank_k_packed_loops!(alg, lower, fa, fb, tile_scalar(T, α), A, B,
                                  tile_scalar(T, β), c, a, b, n, k)
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
     elseif lower
-        rank_k_blocks_reference!(alg.kc, lay, herm, Lower(), fa, α, A, β, C, n, k)
+        rank_k_blocks_reference!(alg.kc, lay, herm, Lower(), fa, fb, α, A, B, β, C, n, k)
     else
-        rank_k_blocks_reference!(alg.kc, lay, herm, Upper(), fa, α, A, β, C, n, k)
+        rank_k_blocks_reference!(alg.kc, lay, herm, Upper(), fa, fb, α, A, B, β, C, n, k)
     end
     return nothing
 end
 
 function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, fb::OpFlag,
-                              α, A::AbstractMatrix{T}, β, c::ColumnPanel{T}, a::Ptr{T},
-                              b::Ptr{T}, n::Int, k::Int) where {W,R,NR,KU,T}
+                              α, A::AbstractMatrix{T}, B::AbstractMatrix, β,
+                              c::ColumnPanel{T}, a::Ptr{T}, b::Ptr{T}, n::Int,
+                              k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1
     while jc <= n
@@ -61,7 +65,7 @@ function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, f
         # The rows of the triangle in columns jc, ..., jc + nb - 1.
         row_first, row_last = lower ? (jc, n) : (1, jc + nb - 1)
         for (pc, kb, βp) in ProductBlocks(k, alg.kc, β, tile_scalar(T, one(real(T))))
-            pack_b!(Val(NR), fb, A, b, pc, jc, kb, nb)
+            pack_b!(Val(NR), fb, B, b, pc, jc, kb, nb)
             ic = row_first
             while ic <= row_last
                 mb = min(alg.mc, row_last - ic + 1)

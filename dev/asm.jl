@@ -262,8 +262,8 @@ function internal_code(name::AbstractString, ::Type{T}) where {T}
     if name == "rank_k_packed"
         rank_k = typeof(IB.default_algorithm(IB.syrk!, A, A)).parameters[2]
         return (IB.rank_k_kernel!,
-                (rank_k, lay, Val{false}, IB.Lower, IB.NoTrans, S, M, S, M, Int, Int,
-                 Vector{UInt8}))
+                (rank_k, lay, Val{false}, IB.Lower, IB.NoTrans, IB.Trans, S, M, M, S, M, Int,
+                 Int, Vector{UInt8}))
     end
     trsm = typeof(IB.default_algorithm(IB.trsm!, A, A)).parameters[1]
     if name == "trsm_packed"

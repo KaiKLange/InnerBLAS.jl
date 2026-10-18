@@ -145,8 +145,8 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
         scale_triangle!(alg, h, uplo, C, βT, n)
         return C
     end
-    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, driver_scalar(alg, T, αT), A,
-                   driver_scalar(alg, T, βT), C, n, k, ws)
+    rank_k_kernel!(alg, layout(A, C), h, uplo, fa, second_flag(h, fa),
+                   driver_scalar(alg, T, αT), A, A, driver_scalar(alg, T, βT), C, n, k, ws)
     return C
 end
 
@@ -177,13 +177,15 @@ check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...)
 end
 
 """
-    rank_k_kernel!(alg, layout, herm, uplo, fa, α, A, β, C, n, k, ws)
+    rank_k_kernel!(alg, layout, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
 
 Overwrite the triangle `uplo` of nonempty `C` (`n × n`) with that of
-`α*op(A)*op(A)ᵀ + β*C`, conjugating the second factor and making the diagonal
-real for `herm = Val(true)`, for `k >= 1` and nonzero `α` converted to the
-compute type, with the checked workspace `ws` or `nothing`. With `β == 0` it
-must not read `C`. Methods are defined per algorithm.
+`α*op(A)*op(B) + β*C`, `op(A)` of `n × k` and `op(B)` of `k × n`, making the
+diagonal real for `herm = Val(true)`, for `k >= 1` and nonzero `α` converted
+to the compute type, with the checked workspace `ws` or `nothing`; each
+element receives the operations of `gemm!` with the flags `fa` and `fb`.
+`syrk!` and `herk!` pass `B = A` with the flag `second_flag`. With `β == 0`
+it must not read `C`. Methods are defined per algorithm.
 """
 function rank_k_kernel! end
 

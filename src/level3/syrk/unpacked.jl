@@ -1,5 +1,6 @@
-# The tiled driver of `syrk!` and `herk!`: the register tiles of `gemm!` with
-# `B = A`, applied to the triangle of `C` off its diagonal blocks.
+# The tiled driver of the triangle of a product, for `syrk!` and `herk!` with
+# `B = A`: the register tiles of `gemm!`, applied to the triangle of `C` off
+# its diagonal blocks.
 #
 # Evaluation: each element of the triangle receives the operations of the
 # unpacked driver of `gemm!`, from zero over each block of `kc` steps of the
@@ -24,30 +25,34 @@
 # and for few rows with `A` by rows the tiles of one column
 # (`rank_k_columns!`, `small_tiles`).
 #
-# For `op(A) = A`, the tiles read the rows of `op(A)` as vectors from the
-# columns of `A` and the second factor from the rows of `A`, as in `A*transpose(B)`.
-# For transposed `op(A)`, each vector spans columns of stored `A` at one inner
-# step. Row-block loads read contiguous inner steps from those columns and
-# transpose them in registers. Complex HERK conjugates the appropriate factor.
+# The flags take the panels of the unpacked `gemm!`: for `op(A) = A`, the
+# tiles read the rows of `op(A)` as vectors from the columns of `A` and
+# `op(B)` from the columns or the rows of `B`. For transposed `op(A)` and
+# `op(B) = B`, each vector spans columns of stored `A` at one inner step;
+# row-block loads read contiguous inner steps from those columns and
+# transpose them in registers. For both transposed, the driver computes the
+# other triangle of `transpose(C) = op(B)ᵀ op(A)ᵀ`, stored into rows of `C`.
+# Complex HERK conjugates the appropriate factor.
 #
 # The triangle selects only the rows of each group of columns, so the driver
 # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
 
-rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, α::DriverScalar,
-               A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws) =
-    rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, α, A, β, C, n, k)
+rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, fb::OpFlag,
+               α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix, β::DriverScalar,
+               C::AbstractMatrix, n::Int, k::Int, ws) =
+    rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, fb, α, A, B, β, C, n, k)
 
 # BySize: the packed driver with a workspace for the products that reach the
 # threshold of the flag of op(A), the unpacked driver on the same blocks of kc
 # steps otherwise, with the same bits.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
-                        α::DriverScalar, A::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int,
-                        k::Int, ws)
+                        fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
+                        β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
     if ws !== nothing && rank_k_packs(alg, fa, n, k)
-        rank_k_kernel!(alg.packed, lay, herm, uplo, fa, α, A, β, C, n, k, ws)
+        rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
     else
-        rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, α, A, β,
-                       C, n, k)
+        rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, fb, α, A,
+                       B, β, C, n, k)
     end
     return nothing
 end
@@ -60,45 +65,65 @@ end
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
 
 @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout, herm::Val,
-                                  lower::Bool, fa::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
-                                  β::DriverScalar, C::AbstractMatrix, n::Int,
-                                  k::Int) where {W,R,NR,KU,KB,T}
-    check_vectorized(:syrk!, A, C)
+                                  lower::Bool, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                                  A::AbstractMatrix{T}, B::AbstractMatrix, β::DriverScalar,
+                                  C::AbstractMatrix, n::Int, k::Int) where {W,R,NR,KU,KB,T}
+    check_vectorized(:syrk!, A, B, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
-    fb = second_flag(herm, fa)
     if T <: BlasFloat && lay isa UnitStride
-        GC.@preserve A C begin
-            q = ColumnPanel{T}(first_address(A), stride(A, 2))
+        GC.@preserve A B C begin
+            qa = ColumnPanel{T}(first_address(A), stride(A, 2))
+            qb = ColumnPanel{T}(first_address(B), stride(B, 2))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            form = tile_product(T, fa, fb, Val(false))
             αt = tile_scalar(T, α)
             βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
             for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
                 # The steps pc, ..., pc + kb - 1: the columns of the vector
-                # operand and the rows of the broadcast operand from pc on.
-                a = fa isa NoTrans ? panel_at(q, 1, pc) :
-                    panel_at(transposed(q, Val(KB)), 1, pc)
-                b = fa isa NoTrans ? panel_at(transposed(q), pc, 1) : panel_at(q, pc, 1)
-                if n >= max(W, NR)
-                    rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b,
-                                  βt, c, n)
-                    rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b,
-                                           βt, c, n)
-                elseif small_tiles(a, n, W)
-                    rank_k_small!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c,
-                                  n)
+                # operand and the rows of the broadcast operand from pc on,
+                # as in `gemm_unpacked_blocks!`.
+                if fa isa NoTrans
+                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
+                                  tile_product(T, fa, fb, Val(false)), kb, αt,
+                                  panel_at(qa, 1, pc),
+                                  panel_at(fb isa NoTrans ? qb : transposed(qb), pc, 1), βt,
+                                  c, n)
+                elseif fb isa NoTrans
+                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
+                                  tile_product(T, fa, fb, Val(false)), kb, αt,
+                                  panel_at(transposed(qa, Val(KB)), 1, pc),
+                                  panel_at(qb, pc, 1), βt, c, n)
                 else
-                    rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c,
-                                    n)
+                    # The other triangle of transpose(C) = op(B)ᵀ op(A)ᵀ: a
+                    # tile of rows of B by columns of A, stored into rows of C.
+                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), !lower,
+                                  tile_product(T, fb, fa, Val(true)), kb, αt,
+                                  panel_at(qb, 1, pc), panel_at(qa, pc, 1), βt,
+                                  transposed(c), n)
                 end
             end
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
     elseif lower
-        rank_k_blocks_reference!(kc, lay, herm, Lower(), fa, α, A, β, C, n, k)
+        rank_k_blocks_reference!(kc, lay, herm, Lower(), fa, fb, α, A, B, β, C, n, k)
     else
-        rank_k_blocks_reference!(kc, lay, herm, Upper(), fa, α, A, β, C, n, k)
+        rank_k_blocks_reference!(kc, lay, herm, Upper(), fa, fb, α, A, B, β, C, n, k)
+    end
+    return nothing
+end
+
+# One block of steps on the triangle: the tiles off the diagonal blocks and
+# the diagonal blocks, or for a small triangle the tiles of one vector or of
+# one column.
+@inline function rank_k_block!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
+                               kb::Int, αt, a, b, βt, c, n::Int) where {W,R,NR,KU}
+    if n >= max(W, NR)
+        rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
+        rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
+    elseif small_tiles(a, n, W)
+        rank_k_small!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
+    else
+        rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
     end
     return nothing
 end
