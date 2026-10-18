@@ -97,8 +97,10 @@ end
 # `fma_dot`, the operations of the reference trmv! on the rows; the
 # columns run from the last for an upper op(A) and from the first for a
 # lower one, so that every input column is still unread, and the diagonal
-# term is accumulated first, in place. A real type takes axpy! for the
-# off-diagonal terms, whose element is the same `fma`.
+# term is accumulated first, in place. A real type takes the kernel of
+# axpy! for the off-diagonal terms, whose element is the same `fma`; the
+# kernel, unlike the entry point, has no quick return for a zero element of
+# A, so that a zero times an infinity of B gives NaN, as in the reference.
 @noinline function trmm_right!(alg::Vectorized, upper::Bool, fa::OpFlag, unit::Bool,
                                α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
                                n::Int)
@@ -115,7 +117,7 @@ end
             a = op_widened(fa, R, A, p, j)
             x = view(B, :, p)
             if T <: Real
-                axpy!(a, x, y, alg)
+                axpy_kernel!(alg, layout(x, y), a, x, y, m)
             else
                 @simd for i in 1:m
                     y[i] = fma_dot(y[i], a, x[i])

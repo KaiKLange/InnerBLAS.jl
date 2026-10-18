@@ -189,6 +189,19 @@ end
         expected = Float32.(trmm_reference(side, 'U', 'N', 'N', 1e40, A64, Float64.(B32)))
         @test bits_equal(IB.trmm!(side, 'U', 'N', 'N', 1e40, A64, copy(B32)), expected)
     end
+    # A zero element of A times an infinity of B gives NaN in every
+    # algorithm, as in the reference order: no product is omitted.
+    for T in (Float32, Float64, ComplexF64), alg in triangular_algorithms(T)
+        Az = T[1 0; NaN 1]
+        for (side, Bz) in (('R', T[Inf 1]), ('L', reshape(T[1, Inf], 2, 1)))
+            expected = trmm_reference(side, 'U', 'N', 'N', 1, Az, Bz)
+            @test isnan(expected[side == 'R' ? 2 : 1])
+            @test bits_equal(IB.trmm!(side, 'U', 'N', 'N', 1, Az, copy(Bz), alg),
+                             trmm_expected(side, 'U', 'N', 'N', 1, Az, Bz, alg))
+            side == 'R' && @test bits_equal(IB.trmm!(side, 'U', 'N', 'N', 1, Az, copy(Bz), alg),
+                                            expected)
+        end
+    end
     # The conjugate transpose on the right takes the direct products in
     # every algorithm, with the same signed zeros.
     for alg in triangular_algorithms(ComplexF64)
