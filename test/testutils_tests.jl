@@ -1,9 +1,16 @@
 @testitem "floating-point environment check" setup = [TestUtils] begin
     @test assert_fp_environment() === nothing
+    @test InnerBLAS.check_environment() === nothing
+    @test InnerBLAS.check_environment(threads=true) === nothing
     old = get_zero_subnormals()
     try
         set_zero_subnormals(true) || @test_skip "flush-to-zero is not settable here"
         if get_zero_subnormals()
+            id = Threads.threadid()
+            @test_throws ErrorException("check_environment: thread $id flushes subnormals to " *
+                                        "zero or does not round Float32 and Float64 to " *
+                                        "nearest; the kernels assume gradual underflow and " *
+                                        "round-to-nearest") InnerBLAS.check_environment()
             @test_throws ErrorException assert_fp_environment()
             called = Ref(false)
             call(out) = (called[] = true; out)

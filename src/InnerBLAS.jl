@@ -38,7 +38,7 @@ public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Pa
 public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
-public rounding_depth, underflow_weight
+public rounding_depth, underflow_weight, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
@@ -61,6 +61,7 @@ include("checks.jl")
 include("slices.jl")
 include("workspace.jl")
 include("depth.jl")
+include("environment.jl")
 
 include("level1/dot.jl")
 include("level1/axpy.jl")

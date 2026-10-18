@@ -12,7 +12,7 @@
                :symv_workspace_size, :potrf_workspace_size, :getrf_workspace_size, :trtri_workspace_size, :potri_workspace_size, :potrs_workspace_size,
                :getrs_workspace_size,
                :geqrf_workspace_size, :vectorized_geqrf, :blocked_geqrf, :symm_workspace_size,
-               :gemmt_workspace_size, :tuned_profile)
+               :gemmt_workspace_size, :tuned_profile, :check_environment)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)

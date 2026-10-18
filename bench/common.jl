@@ -7,6 +7,7 @@ using LinearAlgebra
 using SHA
 using TOML
 using UUIDs
+import InnerBLAS
 
 include("records.jl")
 include("cli.jl")

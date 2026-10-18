@@ -592,11 +592,12 @@ environment; kernels neither inspect nor change it. Both settings are
 per-thread hardware state: flush-to-zero is set by `set_zero_subnormals`, and
 the rounding mode, which Julia's public interface does not change for
 `Float32` and `Float64`, can still be changed through
-`Base.Rounding.setrounding_raw`. The test utilities assert, on every thread of
-the default pool and on the calling thread, `get_zero_subnormals() == false`
-and `rounding(T) == RoundNearest` for both types before the accuracy,
-reproducibility and concurrency tests; the benchmark harness checks the same
-before it measures. Reproducibility compares the
+`Base.Rounding.setrounding_raw`. The public `check_environment` checks
+`get_zero_subnormals() == false` and `rounding(T) == RoundNearest` for both
+types on the calling thread, and with `threads = true` on every thread of
+the default pool. The test utilities call it with `threads = true` before
+the accuracy, reproducibility and concurrency tests, and the benchmark
+harness before it measures. Reproducibility compares the
 same element types, layouts, parameters and evaluation path. The sign and
 payload of a NaN result of arithmetic are not part of the guarantee: they
 depend on the instructions that the compiler selects, for example whether a
@@ -1817,8 +1818,6 @@ with the harness before and after the change.
 - Matrix wrappers (`UpperTriangular`, `UnitLowerTriangular`, `Transpose`,
   `Adjoint`) mapped to the flags of `trsm!`, `trsv!` and `trmm!`; today they
   take the reference loops.
-- A public `check_environment` for the floating-point environment of the
-  calling threads, replacing the copies in the tests and the harness.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 

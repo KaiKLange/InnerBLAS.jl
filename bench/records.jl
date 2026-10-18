@@ -25,18 +25,9 @@ function check_measurement_settings()
         error("measurements require optimized native code, inlining, and no coverage or allocation instrumentation")
     opts.check_bounds == 1 &&
         error("measurements must not run with --check-bounds=yes")
-    ok = zeros(Bool, Threads.nthreads())
-    Threads.@threads :static for i in 1:Threads.nthreads()
-        ok[i] = default_fp_environment()
-    end
-    (all(ok) && default_fp_environment()) ||
-        error("measurements require gradual underflow and round-to-nearest on every thread")
+    InnerBLAS.check_environment(threads=true)
     return nothing
 end
-
-default_fp_environment() =
-    !get_zero_subnormals() && rounding(Float64) == RoundNearest &&
-    rounding(Float32) == RoundNearest
 
 """
     git_state(root = REPO_ROOT; exclude = GENERATED_DIRS) -> (commit, dirty, diff_hash)

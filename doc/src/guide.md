@@ -383,7 +383,13 @@ so a default call gives the same bits everywhere.
 The floating-point environment means round-to-nearest and gradual
 underflow on every thread that calls a kernel. Julia uses this environment
 unless code calls `set_zero_subnormals(true)` or changes the rounding mode;
-the kernels neither check nor change it.
+the kernels neither check nor change it. `check_environment()` checks the
+calling thread, and `check_environment(threads = true)` also each thread of
+the default pool, at setup:
+
+```@example guide
+IB.check_environment(threads = true)
+```
 
 Results differ from another BLAS library in the last bits, because the
 order of the operations differs. The order of each InnerBLAS kernel is
