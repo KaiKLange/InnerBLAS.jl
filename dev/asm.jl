@@ -76,7 +76,14 @@ function kernel_code(kernel::AbstractString, ::Type{T}) where {T}
         return (IB.viamax_search, (params(alg(x))..., lay, Type{T}, V, Int, Int))
     # The schedule argument selects the method that holds the loops.
     kernel == "nrm2" &&
-        return (IB.vnrm2, (params(alg(x))..., lay, Type{T}, V, Int, Val{false}))
+        return (IB.vnrm2, (params(alg(x))..., lay, Type{T}, V, Int, Val{false}, IB.NormResult))
+    # sumsq: the loops of nrm2, which return the sums of squares.
+    kernel == "sumsq" &&
+        return (IB.vnrm2, (params(alg(x))..., lay, Type{T}, V, Int, Val{false}, IB.NormSums))
+    # axpy_dot!: the loop of dotc with the update of y, for a z that is not y.
+    kernel == "axpy_dot!" &&
+        return (IB.axpy_dot_loop!, (params(alg(x, x, x))..., lay, Val{false}, flag, T,
+                                    IB.Contiguous{T}, IB.Contiguous{T}, IB.Contiguous{T}, Int))
     kernel == "axpy!" && return (IB.axpy_kernel!, (alg(x, x), lay, T, V, V, Int))
     kernel == "axpby!" && return (IB.axpby_kernel!, (alg(x, x), lay, T, V, T, V, Int))
     kernel == "scal!" && return (IB.scal_kernel!, (alg(x), lay, T, V, Int))
@@ -230,11 +237,11 @@ function streaming_code(kernel::AbstractString, ::Type{T}) where {T}
     return nothing
 end
 
-const KERNELS = ("asum", "axpby!", "axpy!", "copy!", "dot", "dotc", "dotu", "fill!",
+const KERNELS = ("asum", "axpby!", "axpy!", "axpy_dot!", "copy!", "dot", "dotc", "dotu", "fill!",
                  "gemm!", "gemmt!", "gemv!", "geqrf!", "ger!", "gerc!", "geru!", "getrf!", "hemm!", "hemv!", "her!",
                  "her2!", "her2k!", "herk!", "symm!", "syr2k!", "trmm!",
                  "iamax", "nrm2", "potrf!", "potri!", "potrs!", "getrs!", "rot!", "scal!", "swap!", "symv!", "syr!", "syr2!",
-                 "syrk!", "trmv!", "trsm!", "trsv!", "trtri!")
+                 "sumsq", "syrk!", "trmv!", "trsm!", "trsv!", "trtri!")
 
 """
     internal_code(name, T) -> (f, argtypes)

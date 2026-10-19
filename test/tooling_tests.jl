@@ -155,7 +155,10 @@ end
     @test length(innermost_loops(filter(l -> !occursin("Loop", l), listing))) == 2
 
     # The command line inspects the function that holds each kernel's loops,
-    # for every public kernel except the scalar rotg.
+    # for every public kernel except the scalar rotg, the queries and the
+    # packing of reusable operands, whose loops are the packers of the
+    # internal listings, and the batches, which run the kernels of the single
+    # calls.
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
                                  !(n in (:default_algorithm, :default_width,
                                          :narrow_width, :rounding_depth,
@@ -169,7 +172,12 @@ end
                                          :trtri_workspace_size, :potri_workspace_size,
                                          :potrs_workspace_size, :getrs_workspace_size,
                                          :vectorized_geqrf, :blocked_geqrf, :symm_workspace_size,
-                                         :tuned_profile)),
+                                         :tuned_profile, :check_environment, :gemm_tiles,
+                                         :trsm_left_tile, :gemm_row_block_bytes,
+                                         :gemm_thresholds, :trsm_thresholds, :pack_b,
+                                         :packed_b_size, :pack_triangle,
+                                         :packed_triangle_size, :ger_batch!, :gerc_batch!,
+                                         :trsv_batch!, :gemv_batch!, :nrm2_batch!)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type
