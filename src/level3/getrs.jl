@@ -64,7 +64,8 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     check_native(:getrs!, alg)
     check_solve_algorithm(alg, A)
     check_pivots(ipiv, n)
-    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:getrs!, alg)
+    ws === nothing && needs_workspace(left_algorithm(alg)) &&
+        throw_factorization_workspace(:getrs!, alg)
     ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
     isempty(B) && return B
     o = one(real(T))

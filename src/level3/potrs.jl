@@ -55,7 +55,8 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     alg = alg isa Tuned ? tuned_trsm(T) : alg
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, A)
-    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potrs!, alg)
+    ws === nothing && needs_workspace(left_algorithm(alg)) &&
+        throw_factorization_workspace(:potrs!, alg)
     ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
     isempty(B) && return B
     o = one(real(T))
@@ -88,6 +89,11 @@ end
 
 # A solve from the left with α, with the workspace when the caller passed
 # one.
+# The algorithm of `trsm!` on the left side, the side of the solves: a call
+# without a workspace is rejected only when that algorithm needs one.
+left_algorithm(alg::Sided) = left_algorithm(alg.left)
+left_algorithm(alg::Algorithm) = alg
+
 @inline function compose_solve!(uplo::Char, trans::Char, diag::Char, α::Real, A::AbstractMatrix,
                                 B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
     ws === nothing && return trsm!('L', uplo, trans, diag, α, A, B, alg)

@@ -154,6 +154,12 @@ end
         C = copy(B)
         @test_throws ArgumentError IB.getrs!('N', F, ipiv, C, zeros(UInt8, bytes - 1), packed)
         @test_throws ArgumentError IB.getrs!('N', F, ipiv, C, packed)
+        # The solves run the left side: a packed right side needs no
+        # workspace, and its query is zero.
+        sided = IB.Sided(IB.Reference(), packed)
+        @test IB.getrs_workspace_size(T, n, m, sided) == 0
+        @test bits_equal(IB.getrs!('N', F, ipiv, copy(B), sided),
+                         IB.getrs!('N', F, ipiv, copy(B), IB.Reference()))
         @test_throws DimensionMismatch IB.getrs!('N', zeros(T, 3, 4), zeros(Int, 3), zeros(T, 3, 2))
         @test_throws DimensionMismatch IB.getrs!('N', F, ipiv, zeros(T, n + 1, 2))
         @test_throws DimensionMismatch IB.getrs!('N', F, ipiv[1:(end - 1)], C)

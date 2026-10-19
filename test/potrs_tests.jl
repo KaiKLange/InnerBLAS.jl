@@ -130,6 +130,12 @@ end
         C = copy(B)
         @test_throws ArgumentError IB.potrs!(uplo, F, C, zeros(UInt8, bytes - 1), packed)
         @test_throws ArgumentError IB.potrs!(uplo, F, C, packed)
+        # The solves run the left side: a packed right side needs no
+        # workspace, and its query is zero.
+        sided = IB.Sided(IB.Reference(), packed)
+        @test IB.potrs_workspace_size(T, n, m, sided) == 0
+        @test bits_equal(IB.potrs!(uplo, F, copy(B), sided),
+                         IB.potrs!(uplo, F, copy(B), IB.Reference()))
         @test_throws DimensionMismatch IB.potrs!(uplo, zeros(T, 3, 4), zeros(T, 3, 2))
         @test_throws DimensionMismatch IB.potrs!(uplo, F, zeros(T, n + 1, 2))
         @test_throws ArgumentError IB.potrs!('X', F, C)
