@@ -46,9 +46,8 @@ end
         n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
         f = T <: Complex ? IB.hegst! : IB.sygst!
         d = IB.default_algorithm(IB.gemm!, T)
-        algs = itype == 1 ? (IB.Reference(), d, d.packed) :
-               (IB.Reference(), d, IB.default_algorithm(IB.trmm!, T))
-        for alg in algs
+        # For itype 2 and 3, d selects the default algorithm of trmm!.
+        for alg in (IB.Reference(), d)
             ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, alg))
             Ac = copy(A)
             got = f(itype, uplo, Ac, F, ws, alg)

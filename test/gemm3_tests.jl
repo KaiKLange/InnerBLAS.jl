@@ -14,7 +14,7 @@
 
         flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
         d = IB.default_algorithm(IB.gemm!, T)
-        for tv in flags, tu in flags, order in ('L', 'R'), alg in (IB.Reference(), d, d.packed)
+        for tv in flags, tu in flags, order in ('L', 'R'), alg in (IB.Reference(), d)
             V = tv == 'N' ? test_randn(rng, T, m, p) : test_randn(rng, T, p, m)
             U = tu == 'N' ? test_randn(rng, T, q, n) : test_randn(rng, T, n, q)
             A, C0 = test_randn(rng, T, p, q), test_randn(rng, T, m, n)

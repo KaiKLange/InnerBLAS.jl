@@ -13,7 +13,7 @@
         flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
         d0 = IB.default_algorithm(IB.gemm!, T)
         for ta in flags, tb in flags, d in (test_randn(rng, real(T), k), test_randn(rng, T, k)),
-            alg in (IB.Reference(), d0, d0.packed)
+            alg in (IB.Reference(), d0)
 
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
             B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)

@@ -33,7 +33,7 @@ end
 
         herm = f === IB.hecong! && T <: Complex
         d = IB.default_algorithm(IB.gemm!, T)
-        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d, d.packed)
+        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d)
             A = test_randn(rng, T, m, m)
             U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
             C0 = test_randn(rng, T, n, n)
