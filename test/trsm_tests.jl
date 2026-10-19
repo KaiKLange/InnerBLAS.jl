@@ -429,7 +429,7 @@ end
     # built. An algorithm that the element type excludes raises an error for
     # its side only, also inside a Sided algorithm of a side.
     for other in (IB.Vectorized{8,4}(), IB.Blocked(8, IB.Reference(), IB.Reference()),
-                  IB.Widened{Float64}(IB.Packed{8,1,6,1}(16, 16, 16)))
+                  IB.Widened{Float64}(IB.Unpacked{8,1,6,1}()))
         @test_throws ArgumentError("Sided: trsm! does not accept the algorithm " *
                                    string(nameof(typeof(other)))) IB.Sided(other, IB.Reference())
         @test_throws ArgumentError IB.Sided(IB.Reference(), other)
