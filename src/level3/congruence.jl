@@ -181,3 +181,107 @@ function rounding_depth(::CongruenceKernel, alg::Algorithm, ::Type{T}, m::Intege
     (m == 0 || n == 0) && return 0
     return rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(gemmt!, alg, T, n, m)
 end
+
+"""
+    InnerBLAS.pocong!(uploC, uploF, α, F, U, β, C, ws[, alg]) -> C
+
+The inverse congruence of the triangle `uploC` of `C`,
+`α*adjoint(U)*inv(A)*U + β*C`, for the Hermitian positive definite `A`
+given by its Cholesky factor `F` in the triangle `uploF` of an `m × m`
+matrix, as [`potrf!`](@ref) leaves it: `A = F*adjoint(F)` for `'L'` and
+`A = adjoint(F)*F` for `'U'`. `U` is `m × n` and `C` is `n × n`; for a
+real type the adjoints are transposes. This is the Schur-complement update
+`C - Uᴴ A⁻¹ U` with `α = -1`, without forming the inverse.
+
+The update is `Y = F⁻¹ U` (`'L'`) or `Y = F⁻ᴴ U` (`'U'`) by
+[`trsm!`](@ref) on a copy of `U` in the compute type in the workspace,
+and the triangle of `α*Yᴴ*Y + β*C` by [`herk!`](@ref) with the algorithm
+`alg`, so each element has the bits of these calls; `α` and `β` are real,
+the diagonal of `C` is real, and only the triangle `uploC` is written.
+With `β == 0`, `C` is not read; with `α == 0` or `m == 0`, the triangle is
+`β*C` and `F` and `U` are not read. The workspace, of at least
+[`pocong_workspace_size`](@ref)`(T, m, n, alg)` bytes, holds `Y` and the
+workspaces of the two kernels; it is required and must be exclusive to the
+call. `alg` is an algorithm of `herk!` and of `trsm!` with the same
+parameters: `Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`
+or `BySize`, and defaults to [`default_algorithm(pocong!, F, U, C)`](@ref
+default_algorithm), that of `gemm!`. The depth is that of the solve plus
+that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
+
+Raises a `DimensionMismatch` unless the sizes fit, and the errors of
+`trsm!` and `herk!`, with a workspace of fewer bytes than the query.
+"""
+function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
+                 U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
+                 alg::Algorithm=default_algorithm(pocong!, F, U, C))
+    lowerC = uplo_flag(uploC) isa Lower
+    lowerF = uplo_flag(uploF) isa Lower
+    check_arrays(:pocong!, F, U, C)
+    m, n = size(U)
+    (size(F) == (m, m) && size(C) == (n, n)) ||
+        throw_congruence_dims(:pocong!, size(F), size(U), size(C), true)
+    check_congruence_algorithm(:pocong!, alg, F, U, C)
+    T = compute_type(alg, F, U, C)
+    solve_supported(T) || throw_solve_type(:pocong!, T)
+    check_result_type(:pocong!, T, C, :C)
+    αT = convert_scalar(:pocong!, :α, real(T), α)
+    βT = convert_scalar(:pocong!, :β, real(T), β)
+    check_workspace(:pocong!, ws, pocong_workspace_size(T, m, n, alg))
+    n == 0 && return C
+    h = T <: Real ? Val(false) : Val(true)
+    uc = lowerC ? Lower() : Upper()
+    if m == 0 || exact_zero(αT)
+        scale_triangle!(alg, h, uc, C, βT, n)
+        return C
+    end
+    GC.@preserve ws begin
+        Y, rest = congruence_buffers(T, ws, m, n, true)
+        copy_converted!(Y, U, m, n)
+        t = T <: Complex ? 'C' : 'T'
+        if lowerF
+            trsm!('L', 'L', 'N', 'N', one(real(T)), F, Y, rest, solve_algorithm(alg))
+        else
+            trsm!('L', 'U', t, 'N', one(real(T)), F, Y, rest, solve_algorithm(alg))
+        end
+        rank_k = T <: Complex ? herk! : syrk!
+        rank_k(lowerC ? 'L' : 'U', t, αT, Y, βT, C, rest, alg)
+    end
+    return C
+end
+
+# The algorithm of trsm! with the parameters of a product algorithm: the
+# same algorithm for one side.
+solve_algorithm(alg::Algorithm) = alg
+
+"""
+    pocong_workspace_size(T, m, n[, alg]) -> Int
+
+The bytes of workspace of `pocong!` for a factor of order `m` and `C` of
+order `n` in the compute type `T`: the copy `Y` of `U`, `m n` elements of
+`T` at a 64-byte boundary, and after it the larger of the workspaces of
+`trsm!` for the left side (`trsm_workspace_size`) and of `herk!`
+(`syrk_workspace_size`). The rules of `sycong_workspace_size` apply.
+"""
+function pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
+                               alg::Algorithm=default_gemm(T)) where {T}
+    (m >= 0 && n >= 0) || throw_workspace_dims(:pocong_workspace_size, m, n)
+    check_congruence_algorithm(:pocong!, alg, NoElements{T}())
+    inner = max(trsm_workspace_size(T, 'L', m, n, solve_algorithm(alg)),
+                syrk_workspace_size(T, n, m, alg))
+    total = Int128(m) * n * sizeof(T) + 63 + inner
+    total <= typemax(Int) || throw_workspace_dims(:pocong_workspace_size, m, n)
+    return Int(total)
+end
+
+default_algorithm(::typeof(pocong!), ::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix) =
+    Reference()
+default_algorithm(::typeof(pocong!), F::AbstractMatrix{T}, U::AbstractMatrix{T},
+                  C::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+array_kinds(::typeof(pocong!)) = (:matrix, :matrix, :matrix)
+
+function rounding_depth(::typeof(pocong!), alg::Algorithm, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    check_dims(m, n)
+    (m == 0 || n == 0) && return 0
+    return rounding_depth(trsm!, solve_algorithm(alg), T, m) + rounding_depth(syrk!, alg, T, n, m)
+end

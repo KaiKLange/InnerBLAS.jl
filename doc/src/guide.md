@@ -192,6 +192,7 @@ As3[:, :, 4]                          # all ones
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
 | `sycong!(uploC, trans, uploA, α, A, U, β, C, ws)` | `C = α*U*A*transpose(U) + β*C` (`'N'`) or `α*transpose(U)*A*U + β*C` (`'T'`) on the triangle `uploC`, `A` symmetric |
 | `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
+| `pocong!(uploC, uploF, α, F, U, β, C, ws)` | `C = α*adjoint(U)*inv(F*F')*U + β*C` on the triangle, `F` a Cholesky factor (`F'*F` for `'U'`) |
 | `gemmw!(transA, transB, α, A, d, B, β, C, ws)` | `C = α*op(A)*Diagonal(d)*op(B) + β*C` |
 | `syrkw!(uplo, trans, α, A, d, β, C, ws)`, `herkw!` | `C = α*op(A)*Diagonal(d)*transpose(op(A)) + β*C` on the triangle, adjoint for `herkw!` with real weights |
 | `gemmt!(uplo, transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` on the triangle `uplo` |

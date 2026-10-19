@@ -132,3 +132,55 @@ end
     @test_throws ArgumentError IB.sycong_workspace_size(Float64, 'T', -1, 2)
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
+
+@testitem "pocong!: the bits of trsm! and herk!, and accuracy" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(4603)
+    triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
+                         for i in axes(C, 1), j in axes(C, 2)]
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
+                                                                    (300, 20)),
+        uploF in ('U', 'L'), uploC in ('U', 'L')
+
+        G = test_randn(rng, T, m, m)
+        A = G * G' / m + I
+        F = first(IB.potrf!(uploF, copy(A)))
+        U, C0 = test_randn(rng, T, m, n), test_randn(rng, T, n, n)
+        d = IB.default_algorithm(IB.gemm!, T)
+        for alg in (IB.Reference(), d)
+            ws = zeros(UInt8, IB.pocong_workspace_size(T, m, n, alg))
+            got = IB.pocong!(uploC, uploF, -1, F, U, 0.5, copy(C0), ws, alg)
+            # The composition.
+            inner = zeros(UInt8, length(ws))
+            t = T <: Complex ? 'C' : 'T'
+            Y = copy(U)
+            uploF == 'L' ? IB.trsm!('L', 'L', 'N', 'N', 1, F, Y, inner, alg) :
+            IB.trsm!('L', 'U', t, 'N', 1, F, Y, inner, alg)
+            expected = T <: Complex ? IB.herk!(uploC, 'C', -1, Y, 0.5, copy(C0), inner, alg) :
+                       IB.syrk!(uploC, 'T', -1, Y, 0.5, copy(C0), inner, alg)
+            @test bits_equal(got, expected)
+            @test bits_equal(got - triangle(got, uploC), C0 - triangle(C0, uploC))
+            # Against a higher precision: the solve and the product.
+            exact = -(to_reference(U)' * (to_reference(A) \ to_reference(U))) .+
+                    0.5 .* to_reference(C0)
+            # The Hermitian update ignores the imaginary part of the diagonal.
+            T <: Complex && for i in 1:n
+                exact[i, i] = real(exact[i, i])
+            end
+            err = maximum(abs.(triangle(to_reference(got) .- exact, uploC)))
+            @test err <= 100 * m * eps(real(T)) * (maximum(abs.(exact)) + 1)
+        end
+    end
+    A, U, C = Matrix(4.0I, 3, 3), ones(3, 2), ones(2, 2)
+    ws = zeros(UInt8, IB.pocong_workspace_size(Float64, 3, 2))
+    @test_throws DimensionMismatch IB.pocong!('U', 'U', 1, A, ones(2, 2), 1, copy(C), ws)
+    @test_throws ArgumentError IB.pocong!('U', 'U', 1, A, U, 1, copy(C), ws[1:(end - 1)])
+    @test_throws ArgumentError IB.pocong!('U', 'U', 1im, ComplexF64.(A), ComplexF64.(U), 1,
+                                          ComplexF64.(C), zeros(UInt8, 1 << 14))
+    @test IB.pocong!('U', 'U', 0, fill(NaN, 3, 3), fill(NaN, 3, 2), 2, copy(C), ws) ==
+          [2.0 2.0; 1.0 2.0]
+    M, V = Matrix{Float64}, Vector{UInt8}
+    @test isempty(allocations(IB.pocong!, Char, Char, Float64, M, M, Float64, M, V))
+end

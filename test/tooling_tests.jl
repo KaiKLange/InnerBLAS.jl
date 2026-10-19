@@ -181,7 +181,8 @@ end
                                          :trsv_batch!, :gemv_batch!, :nrm2_batch!,
                                          :sycong!, :hecong!, :sycong_workspace_size,
                                          :gemmw!, :syrkw!, :herkw!, :gemmw_workspace_size,
-                                         :syrkw_workspace_size)),
+                                         :syrkw_workspace_size, :pocong!,
+                                         :pocong_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type

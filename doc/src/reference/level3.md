@@ -18,6 +18,8 @@ symm_workspace_size
 sycong!
 hecong!
 sycong_workspace_size
+pocong!
+pocong_workspace_size
 gemmw!
 syrkw!
 herkw!

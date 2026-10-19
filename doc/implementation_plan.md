@@ -1966,9 +1966,11 @@ with the harness before and after the change.
   - `sy2cong!`/`he2cong!`: the paired form `Vᴴ A U + Uᴴ A V`, the tangent
     of a congruence with fixed `A` for dual numbers, as `symm!`/`hemm!`
     followed by `syr2k!`/`her2k!`.
-  - `pocong!(uploC, uploL, α, L, U, β, C)`: `α Uᴴ (L Lᴴ)⁻¹ U + β C` for a
-    Cholesky factor `L`, as `Y = L⁻¹ U` by `trsm!` and `α Yᴴ Y + β C` by
-    `herk!`, the Schur-complement update without forming an inverse.
+  - `pocong!(uploC, uploF, α, F, U, β, C, ws[, alg])`, which exists: `α Uᴴ
+    A⁻¹ U + β C` for a Cholesky factor `F` of `A`, as `Y = F⁻¹ U` (or
+    `F⁻ᴴ U` for an upper factor) by `trsm!` on a copy of `U` in the
+    workspace and `α Yᴴ Y + β C` by `herk!`, the Schur-complement update
+    without forming an inverse.
   - `sygst!`/`hegst!`: the two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the
     generalized eigenproblem, with the LAPACK names.
 
