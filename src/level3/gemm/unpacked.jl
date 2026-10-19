@@ -74,7 +74,8 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
             gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
                                   B, β, c, m, n, k)
         end
-    elseif T <: BlasFloat && lay isa NonUnitStride && layout(A, B) isa UnitStride
+    elseif T <: BlasFloat && lay isa NonUnitStride && !rows_contiguous_by_type(C) &&
+           layout(A, B) isa UnitStride
         GC.@preserve A B C begin
             gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
                                   B, β, ColumnAddress(C), m, n, k)

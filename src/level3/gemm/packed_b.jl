@@ -195,7 +195,7 @@ function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::Pa
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
             gemm_packed_b!(alg, fa, tile_scalar(T, αd), A, b, tile_scalar(T, βd), c, a, m, n,
                            k)
-        elseif lc isa NonUnitStride
+        elseif lc isa NonUnitStride && !rows_contiguous_by_type(C)
             a = Ptr{T}(first(workspace_buffers(ws)))
             gemm_packed_b!(alg, fa, tile_scalar(T, αd), A, b, tile_scalar(T, βd),
                            ColumnAddress(C), a, m, n, k)

@@ -65,7 +65,7 @@
         GC.@preserve A B C ws begin
             a, b = packed_buffers(T, alg, ws, m, n, k)
             αt, βt = tile_scalar(T, α), tile_scalar(T, β)
-            if lc isa UnitStride
+            if lc isa UnitStride || rows_contiguous_by_type(C)
                 c = ColumnPanel{T}(first_address(C), stride(C, 2))
                 gemm_packed!(alg, fa, fb, αt, A, B, βt, c, a, b, m, n, k)
             else

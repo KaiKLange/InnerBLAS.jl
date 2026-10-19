@@ -147,6 +147,31 @@ aligned_by_type(::Array) = true
 aligned_by_type(::SubArray{T,N,<:Array}) where {T,N} = true
 aligned_by_type(::AbstractArray) = false
 
+"""
+    rows_contiguous_by_type(A) -> Bool
+
+Whether the type of the strided matrix `A` fixes the stride of its rows at
+one: an `Array`, a view of one whose first index is a range of step one or a
+whole dimension, and a reshape of a contiguous vector, such as a matrix in a
+workspace. The drivers of the products compile the path of an output with
+strided rows (`OutputPanel`) only for the other types, since the layout of
+an array is decided at run time and both paths would otherwise be compiled
+for every output type.
+"""
+@inline rows_contiguous_by_type(A::AbstractArray) = rows_contiguous_type(typeof(A))
+rows_contiguous_type(::Type{<:Array}) = true
+rows_contiguous_type(::Type{SubArray{T,N,P,I,L}}) where {T,N,P,I,L} =
+    rows_contiguous_type(P) && fieldtype(I, 1) <: Union{Base.Slice,UnitRange,Base.OneTo}
+rows_contiguous_type(::Type{Base.ReshapedArray{T,N,P,Tuple{}}}) where {T,N,P<:AbstractVector} =
+    contiguous_vector_type(P)
+rows_contiguous_type(::Type) = false
+contiguous_vector_type(::Type{<:Vector}) = true
+contiguous_vector_type(::Type{SubArray{T,1,P,Tuple{UnitRange{Int}},true}}) where {T,P} =
+    contiguous_vector_type(P)
+contiguous_vector_type(::Type{Base.ReinterpretArray{T,1,S,A,false}}) where {T,S,A} =
+    contiguous_vector_type(A)
+contiguous_vector_type(::Type) = false
+
 # `pointer(x, 1)` for a vector: for a view with a step range, the address of
 # `unsafe_convert` goes through the view's linear indices, whose length
 # checks for a zero step. A matrix is converted as a whole, which also works

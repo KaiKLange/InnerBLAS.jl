@@ -81,7 +81,8 @@ end
                            A, B, β, c, n, k)
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
-    elseif T <: BlasFloat && lay isa NonUnitStride && layout(A, B) isa UnitStride
+    elseif T <: BlasFloat && lay isa NonUnitStride && !rows_contiguous_by_type(C) &&
+           layout(A, B) isa UnitStride
         GC.@preserve A B C begin
             rank_k_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, lower, fa, fb, α,
                            A, B, β, ColumnAddress(C), n, k)
