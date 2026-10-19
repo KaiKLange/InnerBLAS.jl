@@ -1574,7 +1574,12 @@ packed operands. Partial column panels use one exact-width update tile while
 retaining the full packed panel stride; row edges use masked stores. A copy
 with `rows` rows has leading dimension
 `8*cld(rows, 8) + 8`: padding breaks power-of-two strides for power-of-two
-row counts of at least 16, but not for every row count. The left side copies
+row counts of at least 16, but not for every row count. The remaining cases
+cost nothing measurable on a Xeon W-2145: a right-side copy of 116 or 120
+rows, leading dimension 128, and a left-side `kc` of 244 or 248, leading
+dimension 256, ran within the variation of their neighbours (Float64,
+order 2048), and `gemm!` on operands of leading dimension 4096 ran within
+4 percent of 4112 for every pair of flags at orders 512 and 1024. The left side copies
 the triangle, the right side copies a block of B and reads its diagonal
 triangle directly from A; a transposed copy of the diagonal triangle gave no
 gain. Alpha is applied on each element's first read. Other output layouts take
@@ -1890,8 +1895,7 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Level 3 tails: copies of `op(A)` panels at a power-of-two leading
-  dimension, and tile stores into a `C` whose row stride is not one for the
+- Level 3 tails: tile stores into a `C` whose row stride is not one for the
   rank-k, symmetric and triangular products, as `gemm!` has them. `trsm!`
   with two to four right-hand sides on the left costs as much as with
   four, since a tile solves its columns together; a complex row on the
