@@ -71,7 +71,10 @@ its own unknowns; with `op(A)` transposed on the left, a tile reads the rows
 of `A` one element at a time, except that a one-column tile over a whole block
 of rows reads `W` steps of `W` rows as vectors and transposes them in
 registers, as `trsv!` does; its remaining steps and a partial last block read
-one element at a time. `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
+one element at a time. A `B` of one column on the left, and of one row of
+unit stride on the right for a real type, takes the vectorized kernel of
+`trsv!` instead, whose elements receive the same operations.
+`Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of

@@ -1573,6 +1573,13 @@ triangle directly from A; a transposed copy of the diagonal triangle gave no
 gain. Alpha is applied on each element's first read. Other output layouts take
 the reference loops.
 
+One right-hand side, a `B` of one column on the left or of one real row of
+unit stride on the right, takes the vectorized kernel of `trsv!` in the
+unpacked driver: `trsv!` gives each element the operations of `trsm!` for
+one column, and a real row solves `op(A)^T x = α b` with the same terms in
+the same order. A tile of `NR` columns solves its columns together, so one
+column took about twice as long as `trsv!` at orders 64 to 256.
+
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
@@ -1876,10 +1883,13 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Level 3 tails: a regime for few right-hand sides in `trsm!`, copies of
-  `op(A)` panels at a power-of-two leading dimension, and tile stores into a
-  `C` whose row stride is not one for the rank-k, symmetric and triangular
-  products, as `gemm!` has them.
+- Level 3 tails: copies of `op(A)` panels at a power-of-two leading
+  dimension, and tile stores into a `C` whose row stride is not one for the
+  rank-k, symmetric and triangular products, as `gemm!` has them. `trsm!`
+  with two to four right-hand sides on the left costs as much as with
+  four, since a tile solves its columns together; a complex row on the
+  right takes the tiles, since `trsv!` orders the factors of its products
+  the other way.
 - Widening beyond the dot products and `gemv!`: conversion while packing for
   `gemm!`, and BFloat16 storage.
 - Banded and packed-storage BLAS, each with its own storage mapping and a

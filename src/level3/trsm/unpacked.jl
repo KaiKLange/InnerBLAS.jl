@@ -21,6 +21,20 @@
 # backward substitution reads its panels from the last
 # row or column, with negative strides. Other layouts run the loops of the
 # reference kernel, with the same bits.
+#
+# One right-hand side: a `B` of one column on the left, and for a real type a
+# `B` of one row with unit-stride elements on the right, is the vector of
+# `trsv!`, whose elements receive the operations of `trsm!` for one column:
+# `x^T op(A) = α b^T` is `op(A)^T x = α b` with the terms of each element in
+# the same order, and a real product is the same in either order of its
+# factors. The vector is scaled by `α` (`scale`, the start of every element)
+# unless `α == 1`, and solved by the vectorized kernel of `trsv!` with its
+# default, which gives the same bits. On a Xeon W-2145 the tiles took about
+# twice as long as `trsv!` for one column or row of 64 to 256 elements, since
+# a tile of `NR` columns solves its columns together. A complex row on the
+# right takes the tiles: the product of each term has its factors in the
+# other order there, which changes the order of the two products of its
+# imaginary part.
 
 @inline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -39,6 +53,7 @@ end
     check_vectorized_length(:trsm!, m)
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
+        trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
             pb, ldb = first_address(B), stride(B, 2)
@@ -55,6 +70,31 @@ end
     else
         trsm_kernel!(Reference(), lay, flags, fa, α, A, B, m, n)
     end
+    return nothing
+end
+
+# The solve of one right-hand side by the kernel of `trsv!`; returns whether
+# `B` is one.
+@inline function trsm_vector!(flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix{T},
+                              B::AbstractMatrix, m::Int, n::Int) where {T}
+    if is_left(flags)
+        n == 1 || return false
+        trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit), fa, α, A,
+                           view(B, :, 1), m)
+    else
+        (T <: Real && m == 1 && stride(B, 2) == 1) || return false
+        # op(A)^T is lower triangular, a forward substitution, when op(A) is
+        # upper triangular, as on the right side.
+        trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit),
+                           fa isa NoTrans ? Trans() : NoTrans(), α, A, view(B, 1, :), n)
+    end
+    return true
+end
+@noinline function trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number,
+                                      A::AbstractMatrix{T}, x::AbstractVector,
+                                      k::Int) where {T}
+    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, k)
+    trsv_kernel!(default_triangular(T), UnitStride(), flags, fa, A, x, k)
     return nothing
 end
 
