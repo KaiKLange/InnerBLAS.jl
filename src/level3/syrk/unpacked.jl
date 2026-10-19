@@ -32,7 +32,10 @@
 # row-block loads read contiguous inner steps from those columns and
 # transpose them in registers. For both transposed, the driver computes the
 # other triangle of `transpose(C) = op(B)ᵀ op(A)ᵀ`, stored into rows of `C`.
-# Complex HERK conjugates the appropriate factor.
+# Complex HERK conjugates the appropriate factor. A strided `C` whose rows are
+# not contiguous, with unit-stride columns of `A` and `B`, takes the same
+# tiles, which load and store its elements one at a time (`OutputPanel`);
+# other layouts run the loops of the reference kernel on the same blocks.
 #
 # The triangle selects only the rows of each group of columns, so the driver
 # takes it as a Bool, `lower`, and one compiled driver serves both triangles.
@@ -73,41 +76,59 @@ end
     check_vectorized_length(:syrk!, k)
     if T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B C begin
-            qa = ColumnPanel{T}(first_address(A), stride(A, 2))
-            qb = ColumnPanel{T}(first_address(B), stride(B, 2))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            αt = tile_scalar(T, α)
-            βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
-            for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
-                # The steps pc, ..., pc + kb - 1: the columns of the vector
-                # operand and the rows of the broadcast operand from pc on,
-                # as in `gemm_unpacked_blocks!`.
-                if fa isa NoTrans
-                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
-                                  tile_product(T, fa, fb, Val(false)), kb, αt,
-                                  panel_at(qa, 1, pc),
-                                  panel_at(fb isa NoTrans ? qb : transposed(qb), pc, 1), βt,
-                                  c, n)
-                elseif fb isa NoTrans
-                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
-                                  tile_product(T, fa, fb, Val(false)), kb, αt,
-                                  panel_at(transposed(qa, Val(KB)), 1, pc),
-                                  panel_at(qb, pc, 1), βt, c, n)
-                else
-                    # The other triangle of transpose(C) = op(B)ᵀ op(A)ᵀ: a
-                    # tile of rows of B by columns of A, stored into rows of C.
-                    rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), !lower,
-                                  tile_product(T, fb, fa, Val(true)), kb, αt,
-                                  panel_at(qb, 1, pc), panel_at(qa, pc, 1), βt,
-                                  transposed(c), n)
-                end
-            end
+            rank_k_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, lower, fa, fb, α,
+                           A, B, β, c, n, k)
+        end
+        herm === Val(true) && T <: Complex && real_diagonal!(C, n)
+    elseif T <: BlasFloat && lay isa NonUnitStride && layout(A, B) isa UnitStride
+        GC.@preserve A B C begin
+            rank_k_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, lower, fa, fb, α,
+                           A, B, β, ColumnAddress(C), n, k)
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
     elseif lower
         rank_k_blocks_reference!(kc, lay, herm, Lower(), fa, fb, α, A, B, β, C, n, k)
     else
         rank_k_blocks_reference!(kc, lay, herm, Upper(), fa, fb, α, A, B, β, C, n, k)
+    end
+    return nothing
+end
+
+# The blocks of `rank_k_blocks!` on unit-stride columns of `A` and `B` and
+# the triangle of `C` at `c`: a `ColumnPanel`, or a `ColumnAddress` for a `C`
+# whose rows are not contiguous, which the tiles store one element at a time.
+@inline function rank_k_panels!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB}, kc::Int,
+                                lower::Bool, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                                A::AbstractMatrix{T}, B::AbstractMatrix, β::DriverScalar, c,
+                                n::Int, k::Int) where {W,R,NR,KU,KB,T}
+    qa = ColumnPanel{T}(first_address(A), stride(A, 2))
+    qb = ColumnPanel{T}(first_address(B), stride(B, 2))
+    αt = tile_scalar(T, α)
+    βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
+    for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
+        # The steps pc, ..., pc + kb - 1: the columns of the vector
+        # operand and the rows of the broadcast operand from pc on,
+        # as in `gemm_unpacked_blocks!`.
+        if fa isa NoTrans
+            rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
+                          tile_product(T, fa, fb, Val(false)), kb, αt,
+                          panel_at(qa, 1, pc),
+                          panel_at(fb isa NoTrans ? qb : transposed(qb), pc, 1), βt,
+                          c, n)
+        elseif fb isa NoTrans
+            rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), lower,
+                          tile_product(T, fa, fb, Val(false)), kb, αt,
+                          panel_at(transposed(qa, Val(KB)), 1, pc),
+                          panel_at(qb, pc, 1), βt, c, n)
+        else
+            # The other triangle of transpose(C) = op(B)ᵀ op(A)ᵀ: a
+            # tile of rows of B by columns of A, stored into rows of C.
+            rank_k_block!(Val(W), Val(R), Val(NR), Val(KU), !lower,
+                          tile_product(T, fb, fa, Val(true)), kb, αt,
+                          panel_at(qb, 1, pc), panel_at(qa, pc, 1), βt,
+                          transposed(c), n)
+        end
     end
     return nothing
 end

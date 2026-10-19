@@ -20,7 +20,9 @@
 # pieces wholly outside the triangle. Triangle masks restrict stores. Tiles read
 # whole micro-panels, also the rows and columns after the last ones of a
 # partial micro-panel, which the workspace holds (`gemm_workspace_size`),
-# packing fills with zeros, and the masks of the store leave out of `C`.
+# packing fills with zeros, and the masks of the store leave out of `C`. A
+# strided `C` whose rows are not contiguous takes the same tiles, which load
+# and store its elements one at a time (`OutputPanel`).
 
 function rank_k_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, herm::Val, uplo::UpLo,
                         fa::OpFlag, fb::OpFlag, α::DriverScalar, A::AbstractMatrix,
@@ -38,12 +40,18 @@ end
     check_vectorized(:syrk!, A, B, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
-    if T <: BlasFloat && layout(C) isa UnitStride
+    lc = layout(C)
+    if T <: BlasFloat && !(lc isa GenericLayout)
         GC.@preserve A B C ws begin
             a, b = packed_buffers(T, alg, ws, n, n, k)
-            c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            rank_k_packed_loops!(alg, lower, fa, fb, tile_scalar(T, α), A, B,
-                                 tile_scalar(T, β), c, a, b, n, k)
+            αt, βt = tile_scalar(T, α), tile_scalar(T, β)
+            if lc isa UnitStride
+                c = ColumnPanel{T}(first_address(C), stride(C, 2))
+                rank_k_packed_loops!(alg, lower, fa, fb, αt, A, B, βt, c, a, b, n, k)
+            else
+                rank_k_packed_loops!(alg, lower, fa, fb, αt, A, B, βt, ColumnAddress(C), a,
+                                     b, n, k)
+            end
         end
         herm === Val(true) && T <: Complex && real_diagonal!(C, n)
     elseif lower
@@ -56,7 +64,8 @@ end
 
 function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, fb::OpFlag,
                               α, A::AbstractMatrix{T}, B::AbstractMatrix, β,
-                              c::ColumnPanel{T}, a::Ptr{T}, b::Ptr{T}, n::Int,
+                              c::Union{ColumnPanel{T},ColumnAddress{T}}, a::Ptr{T}, b::Ptr{T},
+                              n::Int,
                               k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1
@@ -83,7 +92,8 @@ end
 # The micro-panels of the packed blocks, as in `gemm_macro!`, with the tiles
 # outside the triangle skipped and those across its diagonal stored by masks.
 @inline function rank_k_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool,
-                               kb::Int, α, a::Ptr{T}, b::Ptr{T}, β, c::ColumnPanel{T},
+                               kb::Int, α, a::Ptr{T}, b::Ptr{T}, β,
+                               c::Union{ColumnPanel{T},ColumnAddress{T}},
                                ic::Int, jc::Int, mb::Int, nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     form = TileProduct{false,false,false}()
@@ -119,7 +129,8 @@ end
 # so input loads need no mask; triangle masks still restrict output access.
 @inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                         lower::Bool, form, kb::Int, α, ap, bp, β,
-                                        c::ColumnPanel, i0::Int, i1::Int, j0::Int,
+                                        c::Union{ColumnPanel,ColumnAddress}, i0::Int,
+                                        i1::Int, j0::Int,
                                         j1::Int) where {W,R,NR,KU}
     if R == 2 && ap isa SplitPanel && i1 - i0 + 1 > W
         lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, i0, i1, i0)

@@ -1896,7 +1896,8 @@ with the harness before and after the change.
 ### 4.3 Kernels and interfaces
 
 - Level 3 tails: tile stores into a `C` whose row stride is not one for the
-  rank-k, symmetric and triangular products, as `gemm!` has them. `trsm!`
+  symmetric and triangular products, as `gemm!` and the rank-k products
+  have them. `trsm!`
   with two to four right-hand sides on the left costs as much as with
   four, since a tile solves its columns together; a complex row on the
   right takes the tiles, since `trsv!` orders the factors of its products
