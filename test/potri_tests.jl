@@ -222,6 +222,17 @@ end
         @test IB.potri_workspace_size(T, n, IB.Reference()) == 0
         @test IB.potri_workspace_size(T, 0) == 0
         @test_throws ArgumentError IB.potri_workspace_size(T, -1)
+        # The last block of an order near typemax(Int) ends the loops of the
+        # queries without an overflow of the next block's start.
+        d = IB.default_algorithm(IB.potri!, T)
+        one_block = IB.Blocked(typemax(Int), d.update, d.solve, d.panel)
+        @test IB.trtri_workspace_size(T, typemax(Int), one_block) == 0
+        @test IB.potri_workspace_size(T, typemax(Int), one_block) == 0
+        two_blocks = IB.Blocked(typemax(Int) - 1, d.update, d.solve, d.panel)
+        @test IB.trtri_workspace_size(T, typemax(Int), two_blocks) ==
+              max(IB.trsm_workspace_size(T, 'R', 1, typemax(Int) - 1, d.solve),
+                  IB.trsm_workspace_size(T, 'R', typemax(Int) - 1, 1, d.solve))
+        @test IB.potri_workspace_size(T, typemax(Int), two_blocks) >= 0
         packed = IB.Blocked(16, default.update.packed, default.solve, default.panel)
         pbytes = IB.potri_workspace_size(T, n, packed)
         @test pbytes > 0

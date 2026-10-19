@@ -110,15 +110,17 @@ function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtr
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     bytes = trtri_workspace_size(T, n, alg)
+    n = Int(n)
     j0 = 1
     while j0 <= n
-        j1 = min(j0 + alg.nb - 1, Int(n))
-        b, k = j1 - j0 + 1, Int(n) - j1
+        j1 = block_end(j0, alg.nb, n)
+        b, k = j1 - j0 + 1, n - j1
         if k > 0
             bytes = max(bytes, gemm_workspace_size(T, j0 - 1, b, k, alg.update),
                         gemm_workspace_size(T, b, j0 - 1, k, alg.update),
                         syrk_workspace_size(T, b, k, alg.update))
         end
+        j1 == n && break
         j0 = j1 + 1
     end
     return bytes

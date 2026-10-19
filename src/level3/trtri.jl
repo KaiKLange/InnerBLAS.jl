@@ -126,17 +126,26 @@ function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtr
     alg = resolve_tuned(alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
+    n <= typemax(Int) || throw_workspace_dims(:trtri_workspace_size, n, n)
+    n = Int(n)
     bytes = 0
     j0 = 1
     while j0 <= n
-        j1 = min(j0 + alg.nb - 1, Int(n))
-        rows = max(j0 - 1, Int(n) - j1)
+        j1 = block_end(j0, alg.nb, n)
+        rows = max(j0 - 1, n - j1)
         rows == 0 || (bytes = max(bytes, trsm_workspace_size(T, 'R', rows, j1 - j0 + 1,
                                                              alg.solve)))
+        j1 == n && break
         j0 = j1 + 1
     end
     return bytes
 end
+
+# The last index of the block of `nb` indices from `j0` among `1:n`, without
+# overflow for an `nb` or an `n` near `typemax(Int)`; the loops of the
+# queries end after the block that ends at `n`, whose successor `n + 1`
+# would overflow for `n = typemax(Int)`.
+@inline block_end(j0::Int, nb::Int, n::Int) = j0 - 1 + min(nb, n - j0 + 1)
 
 """
     trtri_kernel!(alg, lower, unit, A, n, ws)
