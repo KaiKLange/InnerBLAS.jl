@@ -76,7 +76,27 @@ end
     a.p + ((i - 1) * a.rs + (j - 1)) * sizeof(T)
 @inline Base.getindex(a::RowPanel, i::Integer, j::Integer) = unsafe_load(pointer(a, i, j))
 
-const Panel{T} = Union{ColumnPanel{T},RowPanel{T}}
+"""
+    ConvertedPanel{T}(panel)
+
+A `ColumnPanel` or `RowPanel` of a storage type presented in the compute type
+`T` of a widened product: an element read by indexing is converted to `T`,
+and the loads of a piece of a column load the storage lanes and convert
+them (`lanes`), exactly from a narrower floating-point type, so the tile
+computes in `T` with the values of the stored elements. The unpacked
+widened `gemm!` and rank-k products read `op(A)` and `op(B)` through it.
+"""
+struct ConvertedPanel{T,P}
+    panel::P
+end
+@inline ConvertedPanel{T}(panel::P) where {T,P} = ConvertedPanel{T,P}(panel)
+@inline Base.getindex(c::ConvertedPanel{T}, i::Integer, j::Integer) where {T} =
+    convert(T, c.panel[i, j])
+
+const Panel{T} = Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T}}
+# The panels read by columns and by rows, converted or not.
+const ColumnLike{T} = Union{ColumnPanel{T},ConvertedPanel{T,<:ColumnPanel}}
+const RowLike = Union{RowPanel,ConvertedPanel{<:Any,<:RowPanel}}
 
 """
     OutputPanel{T}
@@ -109,7 +129,7 @@ end
     a.p + ((i - 1) + 2 * (j - 1) * a.mr) * sizeof(F)
 
 # The element type of the operand of a panel.
-tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T}}}) where {T} = T
+tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T}}}) where {T} = T
 tile_eltype(::Type{SplitPanel{F}}) where {F} = Complex{F}
 
 """
@@ -209,6 +229,10 @@ end
     SplitPanel{F}(pointer(p, i, j), p.mr)
 @inline panel_at(p::ColumnAddress{T}, i::Int, j::Int) where {T} =
     ColumnAddress{T}(pointer(p, i, j), p.rs, p.cs)
+@inline panel_at(p::ConvertedPanel{T}, i::Int, j::Int) where {T} =
+    ConvertedPanel{T}(panel_at(p.panel, i, j))
+@inline transposed(p::ConvertedPanel{T,<:ColumnPanel}, ::Val{KB}=Val(1)) where {T,KB} =
+    ConvertedPanel{T}(transposed(p.panel, Val(KB)))
 # The transpose of a strided matrix, as the output of `transpose(C) = B*A`.
 @inline transposed(p::ColumnAddress{T}) where {T} = ColumnAddress{T}(p.p, p.cs, p.rs)
 
@@ -273,6 +297,23 @@ end
     q = pointer(a, i, p)
     mask = lane_mask(Val(W), rows)
     return (vload(Vec{W,F}, q, mask), vload(Vec{W,F}, q + a.mr * sizeof(F), mask))
+end
+
+# The loads of a converted panel: those of its storage panel, converted.
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T}, i::Int, p::Int) where {W,T} =
+    lanes(Vec{W,T}, panel_column(Vec{W,tile_eltype(typeof(a.panel))}, a.panel, i, p))
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T}, i::Int, p::Int,
+                     rows::Int) where {W,T} =
+    lanes(Vec{W,T}, panel_column(Vec{W,tile_eltype(typeof(a.panel))}, a.panel, i, p, rows))
+@inline function panel_parts(::Type{Vec{W,F}}, a::ConvertedPanel{Complex{F}}, i::Int,
+                             p::Int) where {W,F}
+    re, im = panel_parts(Vec{W,real(tile_eltype(typeof(a.panel)))}, a.panel, i, p)
+    return (lanes(Vec{W,F}, re), lanes(Vec{W,F}, im))
+end
+@inline function panel_parts(::Type{Vec{W,F}}, a::ConvertedPanel{Complex{F}}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    re, im = panel_parts(Vec{W,real(tile_eltype(typeof(a.panel)))}, a.panel, i, p, rows)
+    return (lanes(Vec{W,F}, re), lanes(Vec{W,F}, im))
 end
 
 @inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))

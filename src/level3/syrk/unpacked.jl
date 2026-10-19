@@ -105,6 +105,18 @@ end
                                 n::Int, k::Int) where {W,R,NR,KU,KB,T}
     qa = ColumnPanel{T}(first_address(A), stride(A, 2))
     qb = ColumnPanel{T}(first_address(B), stride(B, 2))
+    rank_k_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, lower, fa, fb, α, qa, qb,
+                  β, c, n, k)
+    return nothing
+end
+
+# The blocks of steps on the panels `qa` and `qb` of `A` and `B` by columns,
+# in the compute type `T`: panels of `T`, or converted panels of a widened
+# product (`ConvertedPanel`).
+@inline function rank_k_loops!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB}, ::Type{T},
+                               kc::Int, lower::Bool, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                               qa, qb, β::DriverScalar, c, n::Int,
+                               k::Int) where {W,R,NR,KU,KB,T}
     αt = tile_scalar(T, α)
     βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
     for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
@@ -211,6 +223,7 @@ end
 # mask missing lanes; row panels load all W lanes, so very short row panels
 # use the one-column path instead.
 @inline small_tiles(::ColumnPanel, n::Int, W::Int) = n > 1
+@inline small_tiles(a::ConvertedPanel, n::Int, W::Int) = small_tiles(a.panel, n, W)
 @inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int) = 2n > W
 @inline small_tiles(::RowPanel{<:Complex}, n::Int, W::Int) = n >= 3 && 4n > W
 

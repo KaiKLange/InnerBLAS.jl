@@ -140,7 +140,7 @@ the operations of `gemm_tile!`, so the bits are the same. One such tile of
 where tiles of fewer vectors and of halving width need a pass over `B` each.
 """
 @noinline function gemm_tile_edge!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
-                                   α::T, a::ColumnPanel{T}, b::Panel{T}, β::T, c::OutputPanel{<:Real},
+                                   α::T, a::ColumnLike{T}, b::Panel{T}, β::T, c::OutputPanel{<:Real},
                                    rows::Int) where {W,R,NR,KU,T<:Union{Float32,Float64}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
@@ -148,7 +148,7 @@ where tiles of fewer vectors and of halving width need a pass over `B` each.
 end
 @noinline function gemm_tile_edge!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                                    α::ScalarParts{F},
-                                   a::Union{ColumnPanel{T},SplitPanel{F}}, b::Panel{T},
+                                   a::Union{ColumnLike{T},SplitPanel{F}}, b::Panel{T},
                                    β::ScalarParts{F}, c::OutputPanel{<:Complex}, rows::Int) where {W,R,NR,KU,F,T<:Complex{F}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)

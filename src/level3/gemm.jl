@@ -57,10 +57,10 @@ micro-panels in a workspace that it requires and adds blocks of `kc` steps
 of the inner dimension to `C`, which gives the bits of the reference kernel
 applied block by block, and the reference kernel itself when `kc` is at
 least the inner dimension; it takes the tiles for every strided `C`.
-[`Widened{F}`](@ref Widened) over `Packed` or `BySize` computes in
-`promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS type
-narrower than the compute type, converting the operands while it packs
-them, and rounds each block's store into `C`.
+[`Widened{F}`](@ref Widened) over `Unpacked`, `Packed` or `BySize` computes
+in `promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS
+type narrower than the compute type, converting the operands while it
+packs or loads them, and rounds each block's store into `C`.
 A call with another algorithm accepts a workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
@@ -237,7 +237,7 @@ scale_algorithm(alg::ReferenceAlgorithm) = alg
 scale_algorithm(alg::Vectorized) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
-scale_algorithm(::Widened{F,<:Union{Packed,BySize}}) where {F} = Widened{F}(Reference())
+scale_algorithm(::Widened{F,<:Union{Unpacked,Packed,BySize}}) where {F} = Widened{F}(Reference())
 
 """
     gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k[, ws])

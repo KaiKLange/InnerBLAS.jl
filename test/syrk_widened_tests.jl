@@ -58,6 +58,21 @@
                 end
             end
         end
+        # The unpacked tiles of one block: the widened reference itself.
+        for trans in ('N', 'T')
+            A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
+            W = IB.Widened{F}(d.unpacked)
+            R = IB.Widened{F}(IB.Reference())
+            @test bits_equal(triangle(IB.syrk!(uplo, trans, T(0.5), A, T(2), copy(C0), W), uplo),
+                             triangle(IB.syrk!(uplo, trans, T(0.5), A, T(2), copy(C0), R), uplo))
+            B = trans == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            tb = trans == 'N' ? 'N' : 'T'
+            @test bits_equal(triangle(IB.gemmt!(uplo, trans, tb, T(0.5), A, B, T(2), copy(C0),
+                                                W), uplo),
+                             triangle(IB.gemmt!(uplo, trans, tb, T(0.5), A, B, T(2), copy(C0),
+                                                R), uplo))
+        end
         # BySize: the same bits with and without a workspace.
         A = test_randn(rng, T, n, k)
         C0 = test_randn(rng, T, n, n)
@@ -77,7 +92,6 @@ end
     A, C = Float16.(ones(4, 5)), Float16.(ones(4, 4))
     Cc = copy(C)
     @test_throws ArgumentError IB.syrk!('U', 'N', 1, A, 0, Cc, WP)
-    @test_throws ArgumentError IB.syrk!('U', 'N', 1, A, 0, Cc, IB.Widened{Float32}(d.unpacked))
     @test_throws ArgumentError IB.gemmt!('U', 'N', 'T', 1, A, Float32.(A), 0, Cc, WB)
     @test Cc == C
     for T in (Float16, ComplexF16)

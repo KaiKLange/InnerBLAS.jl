@@ -55,12 +55,50 @@ end
                 # A C with strided rows.
                 Cs = copyto!(view(zeros(T, 2m, n), 1:2:(2m), :), start)
                 @test bits_equal(collect(IB.gemm!(fa, fb, α, A, B, β, Cs, ws, alg)), expected)
-                # BySize without a workspace: the widened reference on the
-                # same blocks.
+                # BySize without a workspace: the unpacked tiles on the same
+                # blocks.
                 inner isa IB.BySize &&
                     @test bits_equal(IB.gemm!(fa, fb, α, A, B, β, copy(start), alg), expected)
             end
         end
+    end
+end
+
+@testitem "gemm!: widened unpacked products have the bits of the widened reference" setup = [
+    TestUtils,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4003)
+    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+                   (ComplexF32, Float64))
+        S = promote_type(F, T)
+        alg = IB.Widened{F}(IB.default_algorithm(IB.gemm!, S).unpacked)
+        flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
+        for (m, n, k) in ((1, 1, 1), (5, 3, 7), (17, 13, 40), (33, 20, 300)), fa in flags,
+            fb in flags, (α, β) in ((T(0.5), T(-0.25)), (one(T), zero(T)))
+
+            A = fa == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+            B = fb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            start = iszero(β) ? fill(T(NaN), m, n) : test_randn(rng, T, m, n)
+            # One block: the widened reference itself.
+            expected = IB.gemm!(fa, fb, α, A, B, β, copy(start), IB.Widened{F}(IB.Reference()))
+            @test bits_equal(IB.gemm!(fa, fb, α, A, B, β, copy(start), alg), expected)
+            Cs = copyto!(view(zeros(T, 2m, n), 1:2:(2m), :), start)
+            @test bits_equal(collect(IB.gemm!(fa, fb, α, A, B, β, Cs, alg)), expected)
+        end
+    end
+    # A strided operand takes the widened reference.
+    A = Float16.(randn(rng, 12, 9))
+    Av = view(repeat(A; inner=(2, 1)), 1:2:24, :)
+    B, C = Float16.(randn(rng, 9, 5)), Float16.(randn(rng, 12, 5))
+    W = IB.Widened{Float32}(IB.default_algorithm(IB.gemm!, Float32).unpacked)
+    @test bits_equal(IB.gemm!('N', 'N', 1, Av, B, 0.5, copy(C), W),
+                     IB.gemm!('N', 'N', 1, A, B, 0.5, copy(C),
+                              IB.Widened{Float32}(IB.Reference())))
+    for T in (Float16, ComplexF16)
+        M = Matrix{T}
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(W)))
     end
 end
 
@@ -108,7 +146,6 @@ end
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, Cc, WP)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, Cc, ws[1:(end - 1)], WP)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, Float32.(B), 0, Cc, ws, WP)
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, Cc, IB.Widened{Float32}(d.unpacked))
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, Int8.(A), Int8.(B), 0, Int8.(Cc), WB)
     @test Cc == C
     # The quick paths scale C in the compute type and round once.

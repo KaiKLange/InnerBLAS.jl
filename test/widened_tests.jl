@@ -189,8 +189,8 @@ end
     # hold the widened result; rotg takes the reference only; F is concrete.
     h = Float16.(x)
     @test_throws ArgumentError IB.axpy!(Float16(0.5), h, copy(h), IB.Widened{Float32}(IB.Vectorized{8,2}()))
-    @test_throws ArgumentError IB.gemm!('N', 'N', Float16(1), Float16.(randn(2, 2)),
-                                        Float16.(randn(2, 2)), Float16(0), Float16.(randn(2, 2)),
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', Float16(1),
+                                        Float16.(randn(2, 2) + 4I), Float16.(randn(2, 2)),
                                         IB.Widened{Float32}(IB.Unpacked{8,1,2,1}()))
     @test_throws ArgumentError IB.scal!(0.5, [1, 2, 3], W32)
     @test_throws ArgumentError IB.axpy!(1, [1, 2], [3, 4], W32)

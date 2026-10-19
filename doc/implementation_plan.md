@@ -784,9 +784,11 @@ it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
 packed `gemm!` converts while it packs `op(A)` and `op(B)`, one element at a
 time, and its tiles convert the elements of `C` they read and round their
 stores, so each block of `kc` steps is the widened reference on the block;
-`BySize` runs the widened reference on the same blocks when it does not
-pack, and a 256-cube Float16 product computed in Float32 took 0.43 ms
-packed against 18 ms in the widened reference on a Xeon W-2145. The
+`BySize` runs the unpacked tiles on the same blocks when it does not pack,
+which read `A` and `B` through panels whose loads convert the stored
+elements (`ConvertedPanel`). A 256-cube Float16 product computed in Float32
+took 0.43 ms packed against 18 ms in the widened reference on a Xeon
+W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. The
 entry point then reads the storage of the arrays by `storage_layout`, which
 classifies strided storage independently of its arithmetic. No default
 algorithm widens.
@@ -1899,10 +1901,10 @@ with the harness before and after the change.
   costs as much as with four, since a tile solves its columns together; a
   complex row on the right takes the tiles, since `trsv!` orders the
   factors of its products the other way.
-- Widening beyond the dot products, `gemv!` and the packed products
-  (`gemm!`, `symm!`, `hemm!` and the rank-k products): the unpacked tiles,
-  which would convert in their loads, the triangular products and solves,
-  and BFloat16 storage. `Core.BFloat16`
+- Widening beyond the dot products, `gemv!` and the tiled products
+  (`gemm!`, `symm!`, `hemm!` and the rank-k products): the triangular
+  products and solves, the unpacked `symm!` and `hemm!`, whose view the
+  tiles do not read, and BFloat16 storage. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,
   untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would

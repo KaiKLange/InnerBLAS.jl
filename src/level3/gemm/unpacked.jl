@@ -96,6 +96,18 @@ end
                                        k::Int) where {W,R,NR,KU,KB,T}
     a = ColumnPanel{T}(first_address(A), stride(A, 2))
     b = ColumnPanel{T}(first_address(B), stride(B, 2))
+    gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α, a, b,
+                         β, c, m, n, k)
+    return nothing
+end
+
+# The blocks of steps on the panels `a` and `b` of `A` and `B` by columns, in
+# the compute type `T`: panels of `T`, or converted panels of a widened
+# product (`ConvertedPanel`).
+@inline function gemm_unpacked_loops!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB},
+                                      ::Type{T}, kc::Int, fa::OpFlag, fb::OpFlag,
+                                      α::DriverScalar, a, b, β::DriverScalar, c, m::Int,
+                                      n::Int, k::Int) where {W,R,NR,KU,KB,T}
     αt = tile_scalar(T, α)
     βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
     for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
@@ -179,7 +191,7 @@ end
                           c, m::Int, i::Int) where {W,R,w,KU} =
     gemm_row_edge!(Val(W), Val(R), Val(w), Val(KU), form, k, α, a, b, β, c, m, i, 1)
 @inline function gemm_narrow_edge!(::Val{W}, ::Val{R}, ::Val{w}, ::Val{KU}, form, k::Int, α,
-                                   a::RowPanel, b, β, c, m::Int, i::Int) where {W,R,w,KU}
+                                   a::RowLike, b, β, c, m::Int, i::Int) where {W,R,w,KU}
     for j in 1:w
         gemm_row_edge!(Val(W), Val(1), Val(1), Val(KU), form, k, α, a, b, β, c, m, i, j)
     end
@@ -221,7 +233,7 @@ end
     return nothing
 end
 @inline function gemm_row_last!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
-                                a::RowPanel, b, β, c, m::Int, i::Int, g::Int, jf::Int,
+                                a::RowLike, b, β, c, m::Int, i::Int, g::Int, jf::Int,
                                 jl::Int) where {W,R,NR,KU}
     if R > 1
         full = column_lanes(Val(NR), g, jf, jl, W)
@@ -271,7 +283,7 @@ end
     end
     return nothing
 end
-@inline gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowPanel,
+@inline gemm_row_edge!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α, a::RowLike,
                        b, β, c, m::Int, i::Int, j::Int) where {W,R,NR,KU} =
     gemm_row_narrow!(Val(W ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c, m, i, j)
 
@@ -300,7 +312,7 @@ end
                    panel_at(b, 1, j), β, panel_at(c, i, j))
         i += R * W
     end
-    a isa RowPanel || return i
+    a isa RowLike || return i
     return gemm_row_vectors!(Val(W), Val(R ÷ 2), Val(NR), Val(KU), form, k, α, a, b, β, c,
                              m, i, j)
 end

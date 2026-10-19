@@ -46,8 +46,9 @@ reduction returns the compute type. `rounding_depth` and
 `storage_roundings` counts the roundings of the stores. `inner` is
 [`Reference`](@ref) for every kernel, [`Vectorized`](@ref) for `dot`,
 `dotc`, `dotu` and `gemv!`, [`Streaming`](@ref) for `gemv!`, and
-[`Packed`](@ref) and [`BySize`](@ref) for `gemm!`, `symm!`, `hemm!`,
-`syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, whose vectorized bodies
+[`Unpacked`](@ref), [`Packed`](@ref) and [`BySize`](@ref) for `gemm!`,
+`symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, whose
+vectorized bodies
 compute in the compute type: the loads convert Float16 and ComplexF16
 elements exactly to it, the lanes and the scalar tails compute in it, and
 the store rounds once; no arithmetic runs on `Vec{N,Float16}`. The packed
@@ -55,8 +56,12 @@ the store rounds once; no arithmetic runs on `Vec{N,Float16}`. The packed
 stores each block of `kc` steps of the inner dimension into `C`, so its
 results are those of `Widened{F}(Reference())` applied block by block, with
 one rounding per block, and the symmetric and rank-k products run its
-loops; `BySize` takes it for a product that packs in a call with a
-workspace and runs the widened reference on the same blocks otherwise. The
+loops. `Unpacked` reads `A` and `B` with unit-stride columns through
+panels whose loads convert the stored elements and stores as the packed
+driver does, the widened reference for one block; other layouts, and the
+symmetric view, run the widened reference. `BySize` takes the packed driver
+for a product that packs in a call with a workspace and the unpacked tiles
+on the same blocks otherwise. The
 width `W` of the inner algorithm counts lanes of the compute type, so the
 width of the policy at `DEFAULT_VECTOR_BYTES` is `default_width(F)`, 16 for
 `Float32`, and its default parameters are those of the default algorithm of
@@ -595,9 +600,9 @@ scaling computes in the compute type and rounds once, as the kernel does.
 # The widening algorithm over a vectorized one, whose kernels take the
 # storage layout of the arrays (`kernel_layout`).
 const WidenedVectorized = Widened{<:AbstractFloat,<:Union{Vectorized,Streaming}}
-# The widening algorithm over the packed and the size-selecting algorithms of
-# `gemm!`, which convert while packing (`src/level3/gemm/widened.jl`).
-const WidenedTiled = Widened{<:AbstractFloat,<:Union{Packed,BySize}}
+# The widening algorithm over the tiled algorithms of the products, which
+# convert while they pack or load (`src/level3/gemm/widened.jl`).
+const WidenedTiled = Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize}}
 
 """
     DEFAULT_STREAMING_BYTES = 16 * 2^20
