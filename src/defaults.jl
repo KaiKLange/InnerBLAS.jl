@@ -66,8 +66,14 @@ struct NoElementsVector{T} <: AbstractVector{T} end
 Base.size(::NoElementsVector) = (0,)
 Base.getindex(::NoElementsVector, ::Int) = throw(BoundsError())
 
+# The three-dimensional form, for the batches.
+struct NoElementsArray3{T} <: AbstractArray{T,3} end
+Base.size(::NoElementsArray3) = (0, 0, 0)
+Base.getindex(::NoElementsArray3, ::Int, ::Int, ::Int) = throw(BoundsError())
+
 no_elements(kind::Symbol, ::Type{T}) where {T} =
-    kind === :matrix ? NoElements{T}() : NoElementsVector{T}()
+    kind === :matrix ? NoElements{T}() :
+    kind === :array3 ? NoElementsArray3{T}() : NoElementsVector{T}()
 
 @noinline throw_default_types(kernel, n::Int, k::Int) =
     throw(ArgumentError("default_algorithm: $kernel takes $n arrays; pass one element " *

@@ -1185,6 +1185,17 @@ For large GEMV and GER, the target is bandwidth appropriate to the access
 pattern and caller count. Triangular dependencies need a separate latency and
 load model.
 
+The serial batches `ger_batch!`, `gerc_batch!`, `trsv_batch!` and
+`gemv_batch!` take the problems as slices of strided arrays with the batch
+index last (`A[:, :, i]`, `X[:, i]`); `gemv_batch!` multiplies one matrix by
+the columns of `X`. One call checks the arrays, the dimensions, the
+algorithm, the compute type, the scalars and the workspace once and then runs
+the kernel of the single call on the views of each problem in the order of
+the batch index, so every problem gives the bits of the single call, with
+its quick paths. For small problems the checks and the dispatch dominate a
+single call; a batch pays them once. The batch runs on the calling thread;
+a caller splits a batch into ranges of views to spread it over threads.
+
 ### 3.6 `gemm` microkernel
 
 `src/level3/gemm/tile.jl` implements a register tile of `R W` rows by `NR`
@@ -1843,9 +1854,6 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- A serial batch interface for small `ger!`, `trsv!` and
-  multi-right-hand-side `gemv!`, with lifetime, aliasing, layout and workspace
-  contracts; threading stays with callers.
 - Combined and chunked reductions: several dot products in one pass, an
   update with a dot product, a `(scale, sumsq)` accumulation with an exact
   combine, column norms. Each is a distinct arithmetic contract.

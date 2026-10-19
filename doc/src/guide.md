@@ -151,6 +151,20 @@ c = [2.0, 9.0]
 IB.trsv!(LowerTriangular(L), c)     # the same call: c == [1.0, 2.0]
 ```
 
+Batches of small problems run in one call, which checks the arguments once:
+`ger_batch!(α, X, Y, A)` and `gerc_batch!` update `A[:, :, i]` with the
+columns `X[:, i]` and `Y[:, i]`, `trsv_batch!(uplo, trans, diag, A, X)`
+solves with `A[:, :, i]` for `X[:, i]`, and `gemv_batch!(trans, α, A, X, β,
+Y[, ws])` multiplies one `A` by every column of `X`. Each problem gives the
+bits of the single call, in the order of the batch index, on the calling
+thread.
+
+```@example guide
+As3 = zeros(3, 2, 4)                  # four 3 × 2 matrices
+IB.ger_batch!(1.0, ones(3, 4), ones(2, 4), As3)
+As3[:, :, 4]                          # all ones
+```
+
 ## Matrix kernels
 
 | Kernel | Operation |

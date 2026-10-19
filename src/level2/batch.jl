@@ -1,0 +1,175 @@
+# Serial batches of small problems: one call checks the arguments once and
+# runs the kernel of each problem in turn on the calling thread, with the
+# bits of the single calls. The problems are slices of strided arrays, the
+# batch index last: a batch of small problems then costs the checks and the
+# dispatch of one call, which dominate the time of a single small call.
+# Threads stay with the caller, who can split a batch into ranges of views.
+
+"""
+    InnerBLAS.ger_batch!(α, X, Y, A[, alg]) -> A
+    InnerBLAS.gerc_batch!(α, X, Y, A[, alg]) -> A
+
+The rank-one updates of [`ger!`](@ref) and [`gerc!`](@ref) for a batch of
+`b` problems: `A[:, :, i]` becomes `A[:, :, i] + α*X[:, i]*transpose(Y[:,
+i])`, with `adjoint(Y[:, i])` for `gerc_batch!`, for `i = 1, ..., b` in
+this order, where `A` is `m × n × b`, `X` is `m × b` and `Y` is `n × b`.
+Each problem gives the bits of `ger!(α, view(X, :, i), view(Y, :, i),
+view(A, :, :, i), alg)`, or of `gerc!`. The arrays, the dimensions, the
+algorithm, the compute type and `α` are checked once, before any write. `A`
+must not alias `X` or `Y`. `alg` defaults to the default of `ger!` for the
+element types, [`default_algorithm(ger_batch!, X, Y, A)`](@ref
+default_algorithm).
+
+Raises the errors of `ger!`, with a `DimensionMismatch` unless the sizes
+and the batch counts fit.
+"""
+function ger_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix, A::AbstractArray{<:Any,3},
+                    alg::Algorithm=default_algorithm(ger_batch!, X, Y, A))
+    ger_batch_checked!(:ger_batch!, Val(false), α, X, Y, A, alg)
+    return A
+end
+function gerc_batch!(α::Number, X::AbstractMatrix, Y::AbstractMatrix,
+                     A::AbstractArray{<:Any,3},
+                     alg::Algorithm=default_algorithm(gerc_batch!, X, Y, A))
+    ger_batch_checked!(:gerc_batch!, Val(eltype(Y) <: Complex), α, X, Y, A, alg)
+    return A
+end
+
+@doc (@doc ger_batch!) gerc_batch!
+
+function ger_batch_checked!(kernel::Symbol, conj_y::Val, α::Number, X::AbstractMatrix,
+                            Y::AbstractMatrix, A::AbstractArray{<:Any,3}, alg::Algorithm)
+    check_arrays(kernel, X, Y, A)
+    m, n, b = size(A)
+    (size(X) == (m, b) && size(Y) == (n, b)) ||
+        throw_batch_dims(kernel, "A has size $m × $n × $b, X has size $(size(X, 1)) × " *
+                                 "$(size(X, 2)), Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    check_algorithm(kernel, alg, X, Y, A)
+    T = compute_type(alg, X, Y, A)
+    check_result_type(kernel, T, A, :A)
+    αT = convert_scalar(kernel, :α, T, α)
+    (m == 0 || n == 0 || exact_zero(αT)) && return nothing
+    for i in 1:b
+        x, y, Ai = view(X, :, i), view(Y, :, i), view(A, :, :, i)
+        ger_kernel!(alg, layout(Ai, x, y), conj_y, αT, x, y, Ai, m, n)
+    end
+    return nothing
+end
+
+@noinline throw_batch_dims(kernel::Symbol, sizes::String) =
+    throw(DimensionMismatch("$kernel: $sizes"))
+
+"""
+    InnerBLAS.trsv_batch!(uplo, trans, diag, A, X[, alg]) -> X
+
+The triangular solves of [`trsv!`](@ref) for a batch of `b` problems:
+`X[:, i]` becomes the solution of `op(A[:, :, i])*x = X[:, i]` for `i = 1,
+..., b` in this order, where `A` is `n × n × b` and `X` is `n × b`, with
+the flags of `trsv!` for every problem. Each problem gives the bits of
+`trsv!(uplo, trans, diag, view(A, :, :, i), view(X, :, i), alg)`. The
+flags, the arrays, the dimensions, the algorithm and the compute type are
+checked once, before any write. `X` must not alias `A`. `alg` defaults to
+the default of `trsv!` for the element types,
+[`default_algorithm(trsv_batch!, A, X)`](@ref default_algorithm).
+
+Raises the errors of `trsv!`, with a `DimensionMismatch` unless the sizes
+and the batch counts fit.
+"""
+function trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+                     A::AbstractArray{<:Any,3}, X::AbstractMatrix,
+                     alg::Algorithm=default_algorithm(trsv_batch!, A, X))
+    upper = uplo_flag(uplo) isa Upper
+    fa = op_flag(trans, eltype(A))
+    unit = diag_flag(diag)
+    check_arrays(:trsv_batch!, A, X)
+    n, n2, b = size(A)
+    (n == n2 && size(X) == (n, b)) ||
+        throw_batch_dims(:trsv_batch!, "A has size $n × $n2 × $b, X has size " *
+                                       "$(size(X, 1)) × $(size(X, 2)); each A must be " *
+                                       "square with the order of its column of X")
+    check_algorithm(:trsv_batch!, alg, A, X)
+    T = compute_type(alg, A, X)
+    solve_supported(T) || throw_solve_type(:trsv_batch!, T)
+    check_result_type(:trsv_batch!, T, X, :X)
+    n == 0 && return X
+    # The flags of the left side of trsm!: forward for a lower op(A).
+    flags = TrsmFlags(Val(true), op_lower(upper, fa), unit)
+    for i in 1:b
+        Ai, x = view(A, :, :, i), view(X, :, i)
+        trsv_kernel!(alg, layout(Ai, x), flags, fa, Ai, x, n)
+    end
+    return X
+end
+
+"""
+    InnerBLAS.gemv_batch!(trans, α, A, X, β, Y[, ws][, alg]) -> Y
+
+The products of [`gemv!`](@ref) with one matrix and several right-hand
+sides: `Y[:, i]` becomes `α*op(A)*X[:, i] + β*Y[:, i]` for `i = 1, ...,
+b` in this order, where `op(A)` is `m × n`, `X` is `n × b` and `Y` is
+`m × b`. Each column gives the bits of `gemv!(trans, α, A, view(X, :, i),
+β, view(Y, :, i)[, ws], alg)`, with its quick paths: `β == 0` writes `Y`
+without reading it, and `α == 0` or `n == 0` gives `β*Y` without reading
+`A` or `X`. The arrays, the dimensions, the algorithm, the compute type, the
+scalars and the workspace are checked once, before any write; the
+workspace, of [`gemv_workspace_size`](@ref)`(T, m, n, alg)` bytes, serves
+the columns in turn. `Y` must not alias `A` or `X`. `alg` defaults to the
+default of `gemv!` for the element types,
+[`default_algorithm(gemv_batch!, A, X, Y)`](@ref default_algorithm).
+
+Raises the errors of `gemv!`, with a `DimensionMismatch` unless the sizes
+and the column counts fit.
+"""
+function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                     β::Number, Y::AbstractMatrix,
+                     alg::Algorithm=default_algorithm(gemv_batch!, A, X, Y))
+    return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, nothing, alg)
+end
+function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                     β::Number, Y::AbstractMatrix, ws::Workspace,
+                     alg::Algorithm=default_algorithm(gemv_batch!, A, X, Y))
+    return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, ws, alg)
+end
+
+function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                             β::Number, Y::AbstractMatrix, ws::Union{Workspace,Nothing},
+                             alg::Algorithm)
+    check_arrays(:gemv_batch!, A, X, Y)
+    m, n = op_size(flag, A)
+    b = size(X, 2)
+    (size(X, 1) == n && size(Y) == (m, b)) ||
+        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
+                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    check_algorithm(:gemv_batch!, loop_algorithm(alg), A, X, Y)
+    T = compute_type(alg, A, X, Y)
+    check_result_type(:gemv_batch!, T, Y)
+    αT = convert_scalar(:gemv_batch!, :α, T, α)
+    βT = convert_scalar(:gemv_batch!, :β, T, β)
+    ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
+    (m == 0 || b == 0) && return Y
+    for i in 1:b
+        x, y = view(X, :, i), view(Y, :, i)
+        if n == 0 || exact_zero(αT)
+            scale_output!(alg, y, βT, m)
+        else
+            gemv_kernel!(alg, kernel_layout(alg, A, x, y), flag, αT, A, x, βT, y, m, n, ws)
+        end
+    end
+    return Y
+end
+
+# The defaults: those of the single kernels for the element types.
+default_algorithm(::Union{typeof(ger_batch!),typeof(gerc_batch!)}, X::AbstractMatrix,
+                  Y::AbstractMatrix, A::AbstractArray{<:Any,3}) =
+    default_algorithm(ger!, NoElementsVector{eltype(X)}(), NoElementsVector{eltype(Y)}(),
+                      NoElements{eltype(A)}())
+default_algorithm(::typeof(trsv_batch!), A::AbstractArray{<:Any,3}, X::AbstractMatrix) =
+    default_algorithm(trsv!, NoElements{eltype(A)}(), NoElementsVector{eltype(X)}())
+default_algorithm(::typeof(gemv_batch!), A::AbstractMatrix, X::AbstractMatrix,
+                  Y::AbstractMatrix) =
+    default_algorithm(gemv!, NoElements{eltype(A)}(), NoElementsVector{eltype(X)}(),
+                      NoElementsVector{eltype(Y)}())
+
+array_kinds(::Union{typeof(ger_batch!),typeof(gerc_batch!)}) = (:matrix, :matrix, :array3)
+array_kinds(::typeof(trsv_batch!)) = (:array3, :matrix)
+array_kinds(::typeof(gemv_batch!)) = (:matrix, :matrix, :matrix)

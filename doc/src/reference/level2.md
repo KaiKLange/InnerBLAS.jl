@@ -21,4 +21,8 @@ syr2!
 her2!
 trmv!
 trsv!
+ger_batch!
+gerc_batch!
+trsv_batch!
+gemv_batch!
 ```

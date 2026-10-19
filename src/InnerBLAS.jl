@@ -41,6 +41,7 @@ public default_algorithm
 public rounding_depth, underflow_weight, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
+public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
@@ -160,6 +161,7 @@ include("level3/symm.jl")
 
 include("level3/workspace_bounds.jl")
 include("defaults.jl")
+include("level2/batch.jl")
 include("precompile.jl")
 
 end

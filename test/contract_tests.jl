@@ -60,8 +60,8 @@ end
         a = c.arrays(Float64)
         for key in keys(a)
             v = a[key]
-            shifted = v isa AbstractVector ? view(v, Base.IdentityUnitRange(2:length(v))) :
-                      view(v, Base.IdentityUnitRange(2:size(v, 1)), :)
+            shifted = view(v, Base.IdentityUnitRange(2:size(v, 1)),
+                           ntuple(_ -> Colon(), ndims(v) - 1)...)
             @test Base.has_offset_axes(shifted)
             before = c.output === nothing ? nothing : copy(a[c.output])
             @test_throws ArgumentError call_with(c, a, key, shifted)

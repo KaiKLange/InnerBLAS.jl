@@ -181,6 +181,26 @@ const CONTRACTS = Contract[
              (a, alg) -> alg === nothing ? IB.her2!('L', 0.5, a.x, a.y, a.A) :
                          IB.her2!('L', 0.5, a.x, a.y, a.A, alg),
              :A, a -> IB.default_algorithm(IB.her2!, a.x, a.y, a.A), IB.Vectorized),
+    # The batches: two problems of the operands above.
+    Contract(:ger_batch!, T -> (X=[vec4(T) -vec4(T)], Y=[-vec4(T) vec4(T)], A=cat(mat4(T), mat4(T); dims=3)),
+             (a, alg) -> alg === nothing ? IB.ger_batch!(0.5, a.X, a.Y, a.A) :
+                         IB.ger_batch!(0.5, a.X, a.Y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.ger_batch!, a.X, a.Y, a.A), IB.Vectorized),
+    Contract(:gerc_batch!, T -> (X=[vec4(T) -vec4(T)], Y=[-vec4(T) vec4(T)], A=cat(mat4(T), mat4(T); dims=3)),
+             (a, alg) -> alg === nothing ? IB.gerc_batch!(0.5, a.X, a.Y, a.A) :
+                         IB.gerc_batch!(0.5, a.X, a.Y, a.A, alg),
+             :A, a -> IB.default_algorithm(IB.gerc_batch!, a.X, a.Y, a.A), IB.Vectorized),
+    Contract(:trsv_batch!, T -> (A=cat(upper4(T), upper4(T); dims=3), X=[vec4(T) -vec4(T)]),
+             (a, alg) -> alg === nothing ? IB.trsv_batch!('U', 'N', 'N', a.A, a.X) :
+                         IB.trsv_batch!('U', 'N', 'N', a.A, a.X, alg),
+             :X, a -> IB.default_algorithm(IB.trsv_batch!, a.A, a.X), IB.Vectorized),
+    Contract(:gemv_batch!, T -> (A=mat4(T), X=[vec4(T) -vec4(T)], Y=[-vec4(T) vec4(T)]),
+             (a, alg) -> alg === nothing ?
+                         IB.gemv_batch!('N', 0.5, a.A, a.X, 0.25, a.Y) :
+                         IB.gemv_batch!('N', 0.5, a.A, a.X, 0.25, a.Y, alg),
+             :Y, a -> IB.default_algorithm(IB.gemv_batch!, a.A, a.X, a.Y), IB.Vectorized,
+             (T, a) -> IB.gemv_workspace_size(T, 4, 4),
+             (a, ws) -> IB.gemv_batch!('N', 0.5, a.A, a.X, 0.25, a.Y, ws)),
     Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
                          IB.trsv!('U', 'N', 'N', a.A, a.x, alg),

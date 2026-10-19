@@ -57,7 +57,7 @@ run `alg` on `arrays`: `Reference` and `Widened{F}(Reference())` always,
 `Vectorized` for arrays of one element type among the BLAS types
 (`check_vectorized`), `Widened{F}(Vectorized{W,U}())` for the kernels of
 `WIDENED_VECTORIZED_KERNELS` and `Widened{F}(Streaming{W,U}(bytes))` for
-`gemv!`, on arrays of one element type among the BLAS types and `Float16`
+`gemv!` and `gemv_batch!`, on arrays of one element type among the BLAS types and `Float16`
 and `ComplexF16`, computed in a BLAS type (`check_vectorized` with the
 compute type), and no other algorithm. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
@@ -66,7 +66,8 @@ check_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) 
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 function check_algorithm(kernel::Symbol, alg::WidenedVectorized, arrays::AbstractArray...)
-    (kernel in WIDENED_VECTORIZED_KERNELS && (alg.inner isa Vectorized || kernel === :gemv!)) ||
+    (kernel in WIDENED_VECTORIZED_KERNELS &&
+     (alg.inner isa Vectorized || kernel in (:gemv!, :gemv_batch!))) ||
         throw_algorithm(kernel, alg)
     return check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
 end
@@ -85,11 +86,12 @@ Base.getindex(::NoElements, ::Int, ::Int) = throw(BoundsError())
 
 The kernels whose vectorized bodies run under `Widened{F}(Vectorized{W,U}())`:
 those that take the compute type through their body and store each result
-once, `dot`, `dotc`, `dotu` and `gemv!`. `gemv!` also runs under
+once, `dot`, `dotc`, `dotu` and `gemv!`, and `gemv_batch!`, which runs
+`gemv!` on each column. `gemv!` and `gemv_batch!` also run under
 `Widened{F}(Streaming{W,U}(bytes))`; the dot products have no streaming
 form.
 """
-const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!)
+const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!, :gemv_batch!)
 
 @noinline throw_algorithm(kernel::Symbol, alg::Algorithm) =
     throw(ArgumentError("$kernel does not support the algorithm $(nameof(typeof(alg)))"))
