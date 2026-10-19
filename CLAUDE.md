@@ -14,6 +14,10 @@ library, except as a test reference.
 - Instantiate with `Pkg.instantiate()` and run the suite with `Pkg.test()`.
   Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
   regular expression matched against test item names.
+- Parameter sweeps (every tuning candidate tile, the shipped profiles, the
+  remaining element types of the stride checks) are opt-in with
+  `test_args=["--sweep"]` and run weekly on CI; run them after changing a
+  tile, a driver or a profile.
 - `test_args=["--workers=N"]` runs the items in N worker processes of two
   threads each, which compile in parallel: 8 on a 16-core machine with
   128 GB, 2 on an M1 laptop. The default, 0, runs them serially in the test
@@ -35,7 +39,8 @@ run the test items relevant to the change locally, on the exact tree to be
 committed; CI runs the correctness and allocation suite on Linux on every push
 that changes more than documentation (`doc/`, Markdown files and the license).
 Weekly Linux jobs cover the minimum Julia version, one thread, allocation
-checks with automatic bounds checks and the harness smoke run. Fix a failing
+checks with automatic bounds checks, the parameter sweeps and the harness
+smoke run. Fix a failing
 CI run before further changes. Keep separate changes in separate commits, and
 do not commit when a check fails.
 

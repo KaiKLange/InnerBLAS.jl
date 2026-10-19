@@ -167,7 +167,9 @@ end
     @test length(sprint(showerror, err)) < 100
 end
 
-@testitem "review regressions: wide TRSM tiles use bounded solve code" setup = [TestUtils] begin
+@testitem "review regressions: wide TRSM tiles use bounded solve code" tags = [:sweep] setup = [
+    TestUtils,
+] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(940)

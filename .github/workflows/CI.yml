@@ -4,8 +4,8 @@ name: CI
 # A generic-x86 job checks scalar fusion, package-image reuse and Aqua with
 # automatic bounds checks on every trigger.
 # The minimum Julia version, one thread, the allocation checks with automatic
-# bounds checks and the harness smoke run are covered weekly and on a manual
-# trigger. Documentation-only changes skip CI.
+# bounds checks, the parameter sweeps (test_args --sweep) and the harness
+# smoke run are covered weekly and on a manual trigger. Documentation-only changes skip CI.
 on:
   push:
     branches:
@@ -140,6 +140,30 @@ jobs:
         run: julia --project=bench bench/budget.jl --out="$RUNNER_TEMP/records"
       - name: Report
         run: julia --project=bench bench/report.jl "$RUNNER_TEMP/records"
+  sweeps:
+    name: Parameter sweeps - ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The checks of the default algorithms repeated for every tuning candidate
+    # tile, shipped profile and remaining element type (test_args --sweep).
+    env:
+      JULIA_NUM_THREADS: 4
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: false
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          annotate: true
+          coverage: false
+          test_args: "--sweep"
   allocation-auto-bounds:
     name: Allocation checks with automatic bounds - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

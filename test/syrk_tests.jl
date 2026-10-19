@@ -261,7 +261,9 @@ end
           IB.underflow_weight(IB.gemm!, IB.Reference(), Float64, 0.5, 5, 5, 7)
 end
 
-@testitem "syrk!, herk!: every tuning candidate tile and row block" setup = [TestUtils, RankKCases] begin
+@testitem "syrk!, herk!: every tuning candidate tile and row block" tags = [:sweep] setup = [
+    TestUtils, RankKCases,
+] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

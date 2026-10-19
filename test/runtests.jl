@@ -24,9 +24,12 @@ assert_fp_environment()
 # Arguments select test items by name: each is a regular expression, and
 # `Pkg.test(test_args=["gemv", "SIMD"])` runs the items whose names match
 # "gemv" or "SIMD". Code-generation quality checks run only with --codegen;
-# numerical, allocation and arithmetic-order checks run by default. Remaining
-# arguments filter names in the selected group. CI partitions the correctness
-# suite with complementary name filters.
+# numerical, allocation and arithmetic-order checks run by default. The
+# parameter sweeps, which repeat the checks of the default algorithms for
+# every tuning candidate tile, shipped profile and remaining element type and
+# spend most of their time compiling, run only with --sweep, as a weekly CI
+# job does. Remaining arguments filter names in the selected group. CI
+# partitions the correctness suite with complementary name filters.
 #
 # `--workers=N` runs the items in N worker processes of two threads each,
 # which compile in parallel; the default, 0, runs them serially in this
@@ -35,10 +38,12 @@ assert_fp_environment()
 # grows with N. A worker starts with the bounds-check setting of this
 # process, which the initialization asserts, and with one BLAS thread.
 codegen = "--codegen" in ARGS
+sweep = "--sweep" in ARGS
+group = codegen ? :codegen : sweep ? :sweep : nothing
 worker_args = filter(startswith("--workers="), ARGS)
 nworkers = isempty(worker_args) ? 0 : parse(Int, last(split(last(worker_args), '=')))
 nworkers >= 0 || throw(ArgumentError("--workers must be nonnegative, got $nworkers"))
-patterns = filter(a -> a != "--codegen" && !startswith(a, "--workers="), ARGS)
+patterns = filter(a -> a ∉ ("--codegen", "--sweep") && !startswith(a, "--workers="), ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
 check_bounds = Base.JLOptions().check_bounds
 worker_init = quote
@@ -55,7 +60,8 @@ worker_options = nworkers == 0 ? (;) :
                  (; nworker_threads=2, worker_init_expr=worker_init)
 seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers, worker_options...,
                                         name=name_filter) do item
-    return (:codegen in item.tags) == codegen
+    tagged = :codegen in item.tags ? :codegen : :sweep in item.tags ? :sweep : nothing
+    return tagged === group
 end
 println("Test run: ", round(seconds / 60; digits=1), " min with ", nworkers,
         " workers; peak resident memory: ", Sys.maxrss() ÷ 2^20, " MiB")

@@ -1,4 +1,4 @@
-@testitem "trsm!: default and shipped profile tile edges" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: default and shipped profile tile edges" tags = [:sweep] setup = [TestUtils, TrsmCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -43,7 +43,9 @@
     end
 end
 
-@testitem "gemm!: every tuning candidate tile and row block" setup = [TestUtils, PackedCases] begin
+@testitem "gemm!: every tuning candidate tile and row block" tags = [:sweep] setup = [
+    TestUtils, PackedCases,
+] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -106,7 +108,9 @@ end
     end
 end
 
-@testitem "trsm!: every tuning candidate tile and row block" setup = [TestUtils, TrsmCases] begin
+@testitem "trsm!: every tuning candidate tile and row block" tags = [:sweep] setup = [
+    TestUtils, TrsmCases,
+] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
