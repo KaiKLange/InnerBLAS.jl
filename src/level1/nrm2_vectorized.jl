@@ -180,7 +180,7 @@ end
 end
 
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
-               ::Val{SQ}, out) where {W,U,S,T,SQ}
+               ::Val{SQ}=Val(false), out=NormResult()) where {W,U,S,T,SQ}
     # One real element: its absolute value, exact, which is also the norm
     # that its sums give.
     T <: Real && n == 1 &&
@@ -294,14 +294,14 @@ end
 # the other accumulators hold zeros, so the result is the same bit for bit;
 # at most three levels are dropped to bound the number of compiled widths.
 @inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x, n::Int,
-                            out) where {W,U,S}
+                            out=NormResult()) where {W,U,S}
     W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, S, x, n, out)
     W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, S, x, n, out)
     W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, S, x, n, out)
     return nrm2_partial(Val(W), Val(W), Val(U), lay, S, x, n, out)
 end
 @inline function nrm2_partial(::Val{Wn}, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S},
-                              x::VecLike{T}, n::Int, out) where {Wn,W,U,S,T}
+                              x::VecLike{T}, n::Int, out=NormResult()) where {Wn,W,U,S,T}
     V = raw_type(Val(Wn), S)
     tsml, tbig, ssml, sbig = nrm2_constants(real(S))
     consts = (V(tsml), V(tbig), V(ssml), V(sbig))
