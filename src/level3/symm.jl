@@ -22,8 +22,9 @@ stored triangle in its element access, which the drivers of `gemm!` read
 by indexing when they pack it, and the reference kernel of `gemm!` reads
 directly. The contract of `gemm!` holds in every other respect: the
 compute type, the scalars, `β == 0` without reading `C`, the empty and the
-zero quick paths, the reference loops for a `C` without unit-stride
-columns, and the algorithms, with [`Packed`](@ref) and the packed driver
+zero quick paths, the tiles of the packed driver for a strided `C` whose
+rows are not contiguous, the reference loops below the packing thresholds,
+and the algorithms, with [`Packed`](@ref) and the packed driver
 of [`BySize`](@ref) needing a workspace of [`symm_workspace_size`](@ref)
 bytes, the query of `gemm!` for the product's shape.
 
