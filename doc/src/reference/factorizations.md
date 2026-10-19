@@ -25,4 +25,7 @@ potrs!
 potrs_workspace_size
 getrs!
 getrs_workspace_size
+hegst!
+sygst!
+hegst_workspace_size
 ```

@@ -308,6 +308,20 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.he2cong!, a.A, a.U, a.V, a.C), IB.BySize,
              (T, a) -> IB.sycong_workspace_size(T, 'N', 4, 4),
              (a, ws) -> IB.he2cong!('L', 'N', 'L', 0.5, a.A, a.U, a.V, 0.25, a.C, ws)),
+    Contract(:hegst!, T -> (A=mat4(T), B=upper4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.hegst!(1, 'U', a.A, a.B, zeros(UInt8, 1 << 16)) :
+                         IB.hegst!(1, 'U', a.A, a.B, zeros(UInt8, 1 << 16), alg),
+             :A, a -> IB.default_algorithm(IB.hegst!, a.A, a.B), IB.BySize,
+             (T, a) -> IB.hegst_workspace_size(T, 1, 4),
+             (a, ws) -> IB.hegst!(1, 'U', a.A, a.B, ws)),
+    Contract(:sygst!, T -> (A=mat4(T), B=upper4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.sygst!(2, 'L', a.A, a.B, zeros(UInt8, 1 << 16)) :
+                         IB.sygst!(2, 'L', a.A, a.B, zeros(UInt8, 1 << 16), alg),
+             :A, a -> IB.default_algorithm(IB.sygst!, a.A, a.B), IB.BySize,
+             (T, a) -> IB.hegst_workspace_size(T, 2, 4),
+             (a, ws) -> IB.sygst!(2, 'L', a.A, a.B, ws)),
     Contract(:pocong!, T -> (F=upper4(T), U=mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.pocong!('U', 'U', 0.5, a.F, a.U, 0.25, a.C, zeros(UInt8, 1 << 16)) :

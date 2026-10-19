@@ -1924,9 +1924,8 @@ with the harness before and after the change.
   a solve. Each is first a composition of existing kernels with a stated
   order, its intermediate in the compute type in the workspace; a fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  The names and contracts, of which all but `sygst!` and `hegst!` exist
-  in the composition below, with a required workspace that holds the
-  intermediate:
+  The names and contracts, which exist in the composition below, with a
+  required workspace that holds the intermediate:
   - `sycong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg])` and
     `hecong!(...)`: the congruence `C = α op(U) A op(U)ᴴ + β C` on the
     triangle `uploC` of `C`, with `A` symmetric (`sycong!`, transposes,
@@ -1974,8 +1973,13 @@ with the harness before and after the change.
     `F⁻ᴴ U` for an upper factor) by `trsm!` on a copy of `U` in the
     workspace and `α Yᴴ Y + β C` by `herk!`, the Schur-complement update
     without forming an inverse.
-  - `sygst!`/`hegst!`: the two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the
-    generalized eigenproblem, with the LAPACK names.
+  - `sygst!(itype, uplo, A, B, ws[, alg])` and `hegst!`, which exist: the
+    two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the generalized
+    eigenproblem (`itype` 1) and the products `Lᴴ A L` (2, 3), with the
+    LAPACK names, as two calls of `trsm!` or `trmm!` on the full matrix of
+    `A` in the workspace. The LAPACK reduction with `hemm!` and `her2k!`
+    on the triangle halves the multiplications and would be a separate
+    algorithm with its own bits.
 
 ### 4.4 Tests
 

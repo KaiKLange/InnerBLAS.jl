@@ -250,9 +250,11 @@ nothing # hide
 | `potri!(uplo, A)` | inverse of a positive definite matrix from its Cholesky factor | `(A, info)` |
 | `potrs!(uplo, A, B)` | solve with the Cholesky factor | `B` |
 | `getrs!(trans, A, ipiv, B)` | solve with the LU factorization | `B` |
+| `hegst!(itype, uplo, A, B, ws)`, `sygst!` | reduction of `A x = λ B x` (`itype` 1) or `A B x = λ x`, `B A x = λ x` (2, 3) to standard form with the Cholesky factor in `B` | `A` |
 
 The factorizations, the inverses and the solves follow the conventions of
-LAPACK's `potrf`, `getrf`, `geqrf`, `trtri`, `potri`, `potrs` and `getrs`,
+LAPACK's `potrf`, `getrf`, `geqrf`, `trtri`, `potri`, `potrs`, `getrs`
+and `hegst`,
 so their results can be passed to code that expects LAPACK's layout:
 
 - `info` is 0 on success. For `potrf!` a positive `info` is the first column
@@ -303,7 +305,10 @@ difference from the exact inverse grows with the condition of `A`.
 with its adjoint with `trmm!`, `gemm!` and `herk!` and the algorithm
 `update`. The solves `potrs!` and `getrs!` take the algorithm of `trsm!`,
 whose bits do not depend on it, and overwrite `B`, a matrix of right-hand
-sides. For `geqrf!` the default composes the reference `nrm2` and `gemv!`
+sides. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
+`trmm!` to the full matrix of `A` in their required workspace and store
+its triangle; this costs twice the multiplications of LAPACK's reduction.
+For `geqrf!` the default composes the reference `nrm2` and `gemv!`
 with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
 faster explicit choices with other bits, and need a workspace to run
 vectorized and blocked:
@@ -339,6 +344,7 @@ given dimensions and algorithm:
 | `trtri!` | `trtri_workspace_size(T, n[, alg])` |
 | `potri!` | `potri_workspace_size(T, n[, alg])` |
 | `potrs!`, `getrs!` | `potrs_workspace_size(T, n, m[, alg])`, `getrs_workspace_size(T, n, m[, alg])` |
+| `hegst!`, `sygst!` | `hegst_workspace_size(T, itype, n[, alg])` |
 
 `T` is the compute type. A query checks the algorithm as its kernel does for
 arrays of element type `T`, and raises the kernel's `ArgumentError` for one

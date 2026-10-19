@@ -183,7 +183,8 @@ end
                                          :gemmw!, :syrkw!, :herkw!, :gemmw_workspace_size,
                                          :syrkw_workspace_size, :pocong!,
                                          :pocong_workspace_size, :sy2cong!, :he2cong!, :gemm3!,
-                                         :gemm3_order, :gemm3_workspace_size)),
+                                         :gemm3_order, :gemm3_workspace_size, :sygst!,
+                                         :hegst!, :hegst_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type
