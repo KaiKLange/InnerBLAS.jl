@@ -87,10 +87,12 @@ end
 
 # Pack rows ic, ..., ic + mb - 1 and steps pc, ..., pc + kb - 1 of op(A) into
 # micro-panels of MR rows stored by columns. A partial last micro-panel has the
-# layout of a full one, with zeros in its missing rows.
-function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
+# layout of a full one, with zeros in its missing rows. An `A` whose element
+# type is not the type `T` of the micro-panels, the storage of a widened
+# product, is converted one element at a time, exactly (`Widened`).
+function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix, a::Ptr{T}, ic::Int, pc::Int,
                  mb::Int, kb::Int) where {MR,T<:Real}
-    full = layout(A) isa UnitStride ? mb - mb % MR : 0
+    full = eltype(A) === T && layout(A) isa UnitStride ? mb - mb % MR : 0
     full > 0 && pack_a_vectors!(Val(MR), fa, A, a, ic, pc, full, kb)
     ir = full
     while ir < mb
@@ -106,9 +108,9 @@ end
 # conjugated for `ConjTrans`. A partial last micro-panel keeps the layout of a
 # full one, with the imaginary parts of a step `MR` elements after its real
 # parts, and zeros in its missing rows.
-function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, a::Ptr{T}, ic::Int, pc::Int,
+function pack_a!(::Val{MR}, fa::OpFlag, A::AbstractMatrix, a::Ptr{T}, ic::Int, pc::Int,
                  mb::Int, kb::Int) where {MR,T<:Complex}
-    full = layout(A) isa UnitStride ? mb - mb % MR : 0
+    full = eltype(A) === T && layout(A) isa UnitStride ? mb - mb % MR : 0
     full > 0 && pack_a_split_vectors!(Val(MR), fa, A, Ptr{real(T)}(a), ic, pc, full, kb)
     ir = full
     while ir < mb
@@ -195,7 +197,7 @@ end
 
 # Steps p0, ..., p1 of the rows row, ..., row + mr - 1 of op(A) into the
 # micro-panel at `base`, one element at a time.
-@inline function pack_a_scalar!(::Val{MR}, fa::OpFlag, A::AbstractMatrix{T}, base::Ptr{T},
+@inline function pack_a_scalar!(::Val{MR}, fa::OpFlag, A::AbstractMatrix, base::Ptr{T},
                                 row::Int, pc::Int, mr::Int, p0::Int, p1::Int) where {MR,T}
     if fa isa NoTrans
         @inbounds for p in p0:p1, i in 0:(mr - 1)
@@ -242,10 +244,11 @@ end
 
 # Pack steps pc, ..., pc + kb - 1 and columns jc, ..., jc + nb - 1 of op(B)
 # into micro-panels of NR columns stored by rows. A partial last micro-panel has
-# the layout of a full one, with zeros in its missing columns.
-function pack_b!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T}, pc::Int, jc::Int,
+# the layout of a full one, with zeros in its missing columns. A `B` of
+# another element type is converted one element at a time, as in `pack_a!`.
+function pack_b!(::Val{NR}, fb::OpFlag, B::AbstractMatrix, b::Ptr{T}, pc::Int, jc::Int,
                  kb::Int, nb::Int) where {NR,T}
-    full = layout(B) isa UnitStride ? nb - nb % NR : 0
+    full = eltype(B) === T && layout(B) isa UnitStride ? nb - nb % NR : 0
     full > 0 && pack_b_vectors!(Val(NR), fb, B, b, pc, jc, kb, full)
     jr = full
     while jr < nb
@@ -268,7 +271,7 @@ end
 
 # Steps p0, ..., p1 of the columns col, ..., col + nr - 1 of op(B) into the
 # micro-panel at `base`, one element at a time, conjugated for `ConjTrans`.
-@inline function pack_b_scalar!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, base::Ptr{T},
+@inline function pack_b_scalar!(::Val{NR}, fb::OpFlag, B::AbstractMatrix, base::Ptr{T},
                                 pc::Int, col::Int, nr::Int, p0::Int, p1::Int) where {NR,T}
     if fb isa NoTrans
         @inbounds for j in 0:(nr - 1), p in p0:p1

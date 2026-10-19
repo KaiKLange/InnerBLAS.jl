@@ -78,10 +78,11 @@
     return nothing
 end
 
-function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α,
-                      A::AbstractMatrix{T}, B::AbstractMatrix{T}, β,
-                      c::Union{ColumnPanel{T},ColumnAddress{T}},
-                      a::Ptr{T}, b::Ptr{T}, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
+# `T` is the type of the micro-panels, the compute type; the operands and the
+# output have it, or for a widened product a type that it holds.
+function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α, A::AbstractMatrix,
+                      B::AbstractMatrix, β, c::Union{ColumnPanel,ColumnAddress}, a::Ptr{T},
+                      b::Ptr{T}, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1
     while jc <= n
@@ -107,9 +108,8 @@ end
 # with rows `ir, ...` starts `(ir - 1) kb` elements into the block, the
 # micro-panel of B with columns `jr, ...` `(jr - 1) kb` elements.
 @inline function gemm_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kb::Int, α,
-                             a::Ptr{T}, b::Ptr{T}, β,
-                             c::Union{ColumnPanel{T},ColumnAddress{T}}, ic::Int, jc::Int,
-                             mb::Int, nb::Int) where {W,R,NR,KU,T}
+                             a::Ptr{T}, b::Ptr{T}, β, c::Union{ColumnPanel,ColumnAddress},
+                             ic::Int, jc::Int, mb::Int, nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     jr = 1
     while jr <= nb

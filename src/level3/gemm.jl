@@ -57,6 +57,10 @@ micro-panels in a workspace that it requires and adds blocks of `kc` steps
 of the inner dimension to `C`, which gives the bits of the reference kernel
 applied block by block, and the reference kernel itself when `kc` is at
 least the inner dimension; it takes the tiles for every strided `C`.
+[`Widened{F}`](@ref Widened) over `Packed` or `BySize` computes in
+`promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS type
+narrower than the compute type, converting the operands while it packs
+them, and rounds each block's store into `C`.
 A call with another algorithm accepts a workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
@@ -113,7 +117,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
                        B::AbstractMatrix, β::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     m, n, k, T, αT, βT = gemm_entry(fa, fb, α, A, B, β, C, alg)
-    alg isa Packed && ws === nothing && throw_no_workspace(alg)
+    requires_workspace(alg) && ws === nothing && throw_no_workspace(alg)
     ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
@@ -124,6 +128,11 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
                  driver_scalar(alg, T, βT), C, m, n, k, ws)
     return C
 end
+
+# The algorithms of `gemm!` that run only with a workspace.
+requires_workspace(::Algorithm) = false
+requires_workspace(::Packed) = true
+requires_workspace(::Widened{F,<:Packed}) where {F} = true
 
 @noinline throw_no_workspace(alg::Algorithm) =
     throw(ArgumentError("gemm!: $(nameof(typeof(alg))) needs a workspace of gemm_workspace_size bytes"))
@@ -209,6 +218,8 @@ end
 check_gemm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_gemm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
+check_gemm_algorithm(alg::WidenedTiled, arrays::AbstractArray...) =
+    check_vectorized(:gemm!, compute_type(alg, arrays...), arrays...)
 check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:gemm!, alg)
 
@@ -226,6 +237,7 @@ scale_algorithm(alg::ReferenceAlgorithm) = alg
 scale_algorithm(alg::Vectorized) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
+scale_algorithm(::Widened{F,<:Union{Packed,BySize}}) where {F} = Widened{F}(Reference())
 
 """
     gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k[, ws])

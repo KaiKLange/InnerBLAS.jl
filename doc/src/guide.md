@@ -417,7 +417,7 @@ chosen before the arrays exist.
 | `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
-| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product |
+| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized`; `gemm!` over `Packed` and `BySize` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product, and the blocked `gemm!` once per block of `kc` steps |
 | `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different
@@ -443,6 +443,16 @@ without copies:
 ```@example guide
 h = Float16.(rand(1000))
 IB.dot(h, h, IB.Widened{Float32}(IB.Reference()))   # a Float32 result
+```
+
+Over the packed `gemm!` it converts the operands while it packs them:
+
+```@example guide
+H = Float16.(rand(200, 200))
+wide = IB.Widened{Float32}(IB.default_algorithm(IB.gemm!, Float32))
+wsh = zeros(UInt8, IB.gemm_workspace_size(Float16, 200, 200, 200, wide))
+IB.gemm!('N', 'N', 1, H, H, 0, similar(H), wsh, wide)   # computed in Float32
+nothing # hide
 ```
 
 ## Profiles tuned to a machine

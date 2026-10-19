@@ -772,14 +772,21 @@ Copy and fill convert directly to the destination type. The explicit algorithm
 to that type, returns it from a reduction, and rounds each store of a result
 once into the output; every kernel stores each result once, except `syr2k!`
 and `her2k!`, which store each element after each of their two products,
-and `storage_roundings` counts these roundings beside `rounding_depth`. Value reductions return the compute type, complex for the
+and the blocked `gemm!`, which stores each block of `kc` steps, and
+`storage_roundings` counts these roundings beside `rounding_depth`. Value reductions return the compute type, complex for the
 complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
 keys are computed in the compute type, so that a key that overflows or ties in
 the storage type can select another index. The inner algorithm is `Reference` for every kernel,
-`Vectorized` for `dot`, `dotc`, `dotu` and `gemv!`, and `Streaming` for
-`gemv!`, whose vectorized bodies take the compute type: the loads convert Float16 and
+`Vectorized` for `dot`, `dotc`, `dotu` and `gemv!`, `Streaming` for
+`gemv!`, and `Packed` and `BySize` for `gemm!`, whose vectorized bodies take the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
+packed `gemm!` converts while it packs `op(A)` and `op(B)`, one element at a
+time, and its tiles convert the elements of `C` they read and round their
+stores, so each block of `kc` steps is the widened reference on the block;
+`BySize` runs the widened reference on the same blocks when it does not
+pack, and a 256-cube Float16 product computed in Float32 took 0.43 ms
+packed against 18 ms in the widened reference on a Xeon W-2145. The
 entry point then reads the storage of the arrays by `storage_layout`, which
 classifies strided storage independently of its arithmetic. No default
 algorithm widens.
@@ -1890,8 +1897,9 @@ with the harness before and after the change.
   four, since a tile solves its columns together; a complex row on the
   right takes the tiles, since `trsv!` orders the factors of its products
   the other way.
-- Widening beyond the dot products and `gemv!`: conversion while packing for
-  `gemm!`, and BFloat16 storage.
+- Widening beyond the dot products, `gemv!` and the packed `gemm!`: the
+  unpacked tiles of `gemm!`, which would convert in their loads, the rank-k,
+  symmetric and triangular products, and BFloat16 storage.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 

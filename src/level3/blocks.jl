@@ -29,28 +29,34 @@ end
 # The loops of the reference kernel on blocks of kc steps, or on the whole
 # inner dimension for kc >= k, with the scalars of the compute type: for
 # `ScalarParts`, those of their kinds.
+# The reference algorithm is `Reference()`, or the widened one of a widened
+# product, which computes each block in its compute type and rounds its store.
 @inline function reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
                                    A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                   C::AbstractMatrix, m::Int, n::Int, k::Int)
+                                   C::AbstractMatrix, m::Int, n::Int, k::Int,
+                                   ref::ReferenceAlgorithm=Reference())
     if kc >= k
-        gemm_kernel!(Reference(), lay, fa, fb, α, A, B, β, C, m, n, k)
+        gemm_kernel!(ref, lay, fa, fb, α, A, B, β, C, m, n, k)
     else
-        gemm_blocks_reference!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
+        gemm_blocks_reference!(kc, lay, fa, fb, α, A, B, β, C, m, n, k, ref)
     end
     return nothing
 end
 @inline reference_blocks!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::ScalarParts,
                           A::AbstractMatrix, B::AbstractMatrix, β::ScalarParts,
-                          C::AbstractMatrix, m::Int, n::Int, k::Int) =
-    with_kinds((a, b) -> reference_blocks!(kc, lay, fa, fb, a, A, B, b, C, m, n, k), α, β)
+                          C::AbstractMatrix, m::Int, n::Int, k::Int,
+                          ref::ReferenceAlgorithm=Reference()) =
+    with_kinds((a, b) -> reference_blocks!(kc, lay, fa, fb, a, A, B, b, C, m, n, k, ref), α,
+               β)
 
 # The loops of the reference kernel on blocks of kc steps: the first block
 # with β, the later ones with a real 1, whose product with C is exact.
 function gemm_blocks_reference!(kc::Int, lay::Layout, fa::OpFlag, fb::OpFlag, α::Number,
                                 A::AbstractMatrix, B::AbstractMatrix, β::Number,
-                                C::AbstractMatrix, m::Int, n::Int, k::Int)
+                                C::AbstractMatrix, m::Int, n::Int, k::Int,
+                                ref::ReferenceAlgorithm=Reference())
     for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
-        gemm_kernel!(Reference(), lay, fa, fb, α, k_block(fa, A, pc, kb, true),
+        gemm_kernel!(ref, lay, fa, fb, α, k_block(fa, A, pc, kb, true),
                      k_block(fb, B, pc, kb, false), βp, C, m, n, kb)
     end
     return nothing

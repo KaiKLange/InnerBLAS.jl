@@ -47,7 +47,7 @@ end
 # complex type their parts, so that the drivers compile once for the four
 # pairs of real and complex `α` and `β`, as the tiles do; the scalars
 # themselves otherwise.
-@inline driver_scalar(::Union{Unpacked,Packed,BySize}, ::Type{T},
+@inline driver_scalar(::Union{Unpacked,Packed,BySize,WidenedTiled}, ::Type{T},
                        a::Number) where {T<:Complex} = ScalarParts(real(T), a)
 @inline driver_scalar(::Algorithm, ::Type, a::Number) = a
 

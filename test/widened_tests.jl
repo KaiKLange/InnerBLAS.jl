@@ -208,10 +208,11 @@ end
                (Float16.(randn(2, 2)), Float16.(randn(2, 2)), Float16.(randn(2, 2)))
         @test !(IB.default_algorithm(f, args...) isa IB.Widened)
     end
-    # The matrix kernels run `Widened` over `Reference` only, so their
-    # workspace queries raise the kernel's error for a widened blocked
-    # algorithm; a store into the output follows each block of kc steps of a
-    # blocked driver.
+    # The matrix kernels other than gemm! run `Widened` over `Reference`
+    # only, so their workspace queries raise the kernel's error for a
+    # widened blocked algorithm; gemm! takes the workspace of the inner
+    # algorithm in the compute type; a store into the output follows each
+    # block of kc steps of a blocked driver.
     P = IB.Packed{8,1,6,1}(16, 10, 12)
     S = IB.BySize(IB.Unpacked{8,1,6,1}(), P, IB.PackThreshold(1, 1, 1, 0),
                   IB.PackThreshold(1, 1, 1, 0), IB.PackThreshold(1, 1, 1, 0))
@@ -219,8 +220,10 @@ end
     for (m, n, k) in ((1, 1, 1), (5, 4, 3), (40, 30, 25)), inner in (P, S)
         WP = IB.Widened{Float32}(inner)
         for T in (Float16, Float32, Float64)
-            @test_throws ArgumentError IB.gemm_workspace_size(T, m, n, k, WP)
+            @test IB.gemm_workspace_size(T, m, n, k, WP) ==
+                  IB.gemm_workspace_size(promote_type(Float32, T), m, n, k, inner)
         end
+        @test_throws ArgumentError IB.gemm_workspace_size(Int, m, n, k, WP)
         @test_throws ArgumentError IB.syrk_workspace_size(Float16, n, k, WP)
         @test IB.gemm_workspace_size(Float16, m, n, k, IB.Widened{Float32}(IB.Reference())) == 0
         for side in ('L', 'R')
