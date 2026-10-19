@@ -139,7 +139,7 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
                  A::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Union{Workspace,Nothing}, alg::Algorithm)
     n, k, T, αT, βT = rank_k_entry(kernel, herm, fa, α, A, β, C, alg)
-    alg isa Packed && ws === nothing && throw_rank_k_workspace(kernel, alg)
+    requires_workspace(alg) && ws === nothing && throw_rank_k_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
     n == 0 && return C
     # For a real type herk! is syrk!, and compiles to the same methods.
@@ -163,6 +163,8 @@ end
 check_rank_k_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                        arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
+check_rank_k_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
+    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 

@@ -70,13 +70,14 @@ end
 end
 
 # The loops of the reference kernel on blocks of kc steps: the first with β,
-# the later ones with a real 1.
+# the later ones with a real 1; with the widened reference of a widened
+# product, each block in its compute type with a rounded store.
 function rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                                   fb::OpFlag, α::Number, A::AbstractMatrix,
                                   B::AbstractMatrix, β::Number, C::AbstractMatrix, n::Int,
-                                  k::Int)
+                                  k::Int, ref::ReferenceAlgorithm=Reference())
     for (pc, kb, βp) in ProductBlocks(k, kc, β, one(real(β)))
-        rank_k_kernel!(Reference(), lay, herm, uplo, fa, fb, α, k_block(fa, A, pc, kb, true),
+        rank_k_kernel!(ref, lay, herm, uplo, fa, fb, α, k_block(fa, A, pc, kb, true),
                        k_block(fb, B, pc, kb, false), βp, C, n, kb)
     end
     return nothing
@@ -86,6 +87,6 @@ end
 @inline rank_k_blocks_reference!(kc::Int, lay::Layout, herm::Val, uplo::UpLo,
                                   fa::OpFlag, fb::OpFlag, α::ScalarParts, A::AbstractMatrix,
                                   B::AbstractMatrix, β::ScalarParts, C::AbstractMatrix,
-                                  n::Int, k::Int) =
+                                  n::Int, k::Int, ref::ReferenceAlgorithm=Reference()) =
     with_kinds((a, b) -> rank_k_blocks_reference!(kc, lay, herm, uplo, fa, fb, a, A, B, b,
-                                                 C, n, k), α, β)
+                                                 C, n, k, ref), α, β)

@@ -97,7 +97,7 @@ function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, α::Number,
                   A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                   ws::Union{Workspace,Nothing}, alg::Algorithm)
     n, k, T, αT, βT = rank_2k_entry(kernel, herm, fa, α, A, B, β, C, alg)
-    alg isa Packed && ws === nothing && throw_rank_2k_workspace(kernel, alg)
+    requires_workspace(alg) && ws === nothing && throw_rank_2k_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
     n == 0 && return C
     # For a real type her2k! is syr2k!.

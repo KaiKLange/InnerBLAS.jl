@@ -82,7 +82,7 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, α::Number, A::Abstr
                         B::AbstractMatrix, β::Number, C::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Algorithm)
     n, k, T, αT, βT = gemmt_entry(fa, fb, α, A, B, β, C, alg)
-    alg isa Packed && ws === nothing && throw_gemmt_workspace(alg)
+    requires_workspace(alg) && ws === nothing && throw_gemmt_workspace(alg)
     ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
     n == 0 && return C
     if k == 0 || exact_zero(αT)

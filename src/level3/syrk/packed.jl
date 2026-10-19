@@ -63,8 +63,8 @@ end
 end
 
 function rank_k_packed_loops!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, fb::OpFlag,
-                              α, A::AbstractMatrix{T}, B::AbstractMatrix, β,
-                              c::Union{ColumnPanel{T},ColumnAddress{T}}, a::Ptr{T}, b::Ptr{T},
+                              α, A::AbstractMatrix, B::AbstractMatrix, β,
+                              c::Union{ColumnPanel,ColumnAddress}, a::Ptr{T}, b::Ptr{T},
                               n::Int,
                               k::Int) where {W,R,NR,KU,T}
     MR = R * W
@@ -93,7 +93,7 @@ end
 # outside the triangle skipped and those across its diagonal stored by masks.
 @inline function rank_k_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool,
                                kb::Int, α, a::Ptr{T}, b::Ptr{T}, β,
-                               c::Union{ColumnPanel{T},ColumnAddress{T}},
+                               c::Union{ColumnPanel,ColumnAddress},
                                ic::Int, jc::Int, mb::Int, nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     form = TileProduct{false,false,false}()
