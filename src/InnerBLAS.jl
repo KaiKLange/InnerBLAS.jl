@@ -44,6 +44,7 @@ public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
+public sycong!, hecong!, sycong_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
 public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
@@ -162,6 +163,7 @@ include("level3/getrs.jl")
 include("level3/geqrf_unblocked.jl")
 include("level3/geqrf_blocked.jl")
 include("level3/symm.jl")
+include("level3/congruence.jl")
 
 include("level3/workspace_bounds.jl")
 include("defaults.jl")

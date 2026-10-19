@@ -1,0 +1,134 @@
+# Tests of the congruence updates `sycong!` and `hecong!`: the bits of the
+# composition of `symm!`/`hemm!` and `gemmt!`, accuracy against a higher
+# precision with the depth of the composition, the untouched other triangle,
+# the real diagonal of `hecong!`, the quick paths, the errors and allocation.
+
+@testsetup module CongruenceCases
+using InnerBLAS, LinearAlgebra
+export dense_symmetric, triangle_of
+const IB = InnerBLAS
+# The dense matrix of the stored triangle of A.
+function dense_symmetric(A, uplo, herm)
+    m = size(A, 1)
+    D = [(uplo == 'U' ? i <= j : i >= j) ? A[i, j] : (herm ? conj(A[j, i]) : A[j, i])
+         for i in 1:m, j in 1:m]
+    herm && for i in 1:m
+        D[i, i] = real(D[i, i])
+    end
+    return D
+end
+triangle_of(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
+                        for i in axes(C, 1), j in axes(C, 2)]
+end
+
+@testitem "sycong!, hecong!: the bits of symm! followed by gemmt!" setup = [
+    TestUtils, CongruenceCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4601)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
+                                                                    (9, 40), (70, 33)),
+        f in (IB.sycong!, IB.hecong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+
+        herm = f === IB.hecong! && T <: Complex
+        d = IB.default_algorithm(IB.gemm!, T)
+        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d, d.packed)
+            A = test_randn(rng, T, m, m)
+            U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
+            C0 = test_randn(rng, T, n, n)
+            α, β = herm ? (0.5, -0.25) : (T(0.5), T(-0.25))
+            ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
+            got = f(uploC, trans, uploA, α, A, U, β, copy(C0), ws, alg)
+            # The composition, with the workspaces of the two kernels.
+            inner = zeros(UInt8, length(ws))
+            product = herm ? IB.hemm! : IB.symm!
+            t = herm ? 'C' : 'T'
+            if trans == 'N'
+                Y = product('R', uploA, 1, A, U, 0, zeros(T, n, m), inner, alg)
+                expected = IB.gemmt!(uploC, 'N', t, α, Y, U, β, copy(C0), inner, alg)
+            else
+                Y = product('L', uploA, 1, A, U, 0, zeros(T, m, n), inner, alg)
+                expected = IB.gemmt!(uploC, t, 'N', α, U, Y, β, copy(C0), inner, alg)
+            end
+            herm && for i in 1:n
+                expected[i, i] = real(expected[i, i])
+            end
+            @test bits_equal(got, expected)
+            # The other triangle is not written.
+            @test bits_equal(got - triangle_of(got, uploC), C0 - triangle_of(C0, uploC))
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
+        end
+    end
+end
+
+@testitem "sycong!, hecong!: accuracy" setup = [TestUtils, CongruenceCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(4602)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((3, 4), (30, 17), (64, 64)),
+        f in (IB.sycong!, IB.hecong!), trans in ('N', 'C'), uplo in ('U', 'L')
+
+        herm = f === IB.hecong! && T <: Complex
+        T <: Complex && !herm && trans == 'C' && continue
+        alg = IB.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0), zeros(T, 0, 0))
+        A = test_randn(rng, T, m, m)
+        U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
+        C0 = test_randn(rng, T, n, n)
+        α, β = 0.75, -1.25
+        ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
+        got = f(uplo, trans, uplo, α, A, U, β, copy(C0), ws, alg)
+        Ab = to_reference(dense_symmetric(A, uplo, herm))
+        Ub = to_reference(U)
+        opU = herm ? Ub' : transpose(Ub)
+        exact = trans == 'N' ? α .* (Ub * Ab * opU) : α .* (opU * Ab * Ub)
+        exact = exact .+ β .* to_reference(C0)
+        herm && for i in 1:n
+            exact[i, i] = real(exact[i, i])
+        end
+        absU = abs.(Ub)
+        S = trans == 'N' ? abs(α) .* (absU * abs.(Ab) * transpose(absU)) :
+            abs(α) .* (transpose(absU) * abs.(Ab) * absU)
+        S = S .+ abs(β) .* abs.(to_reference(C0))
+        D = IB.rounding_depth(f, alg, T, m, n)
+        bound = product_bound(S, D, complex_factor(T, α, β), 2m + 4, T)
+        ratio = error_ratio(triangle_of(got, uplo), triangle_of(exact, uplo),
+                            triangle_of(bound, uplo) .+ (bound .== 0))
+        @test record!(worst, (nameof(f), T), ratio) <= 1
+    end
+    report(worst, "congruence")
+end
+
+@testitem "sycong!, hecong!: quick paths, errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        A, U, C = ones(T, 4, 4), ones(T, 4, 3), ones(T, 3, 3)
+        ws = zeros(UInt8, IB.sycong_workspace_size(T, 'T', 4, 3))
+        # α == 0 scales the triangle without reading A or U; β == 0 does not
+        # read C.
+        got = IB.sycong!('U', 'T', 'U', 0, fill(T(NaN), 4, 4), fill(T(NaN), 4, 3), 2, copy(C),
+                         ws)
+        @test got[1, 1] == 2 && got[1, 3] == 2 && got[3, 1] == 1
+        got = IB.sycong!('L', 'T', 'U', 1, A, U, 0, fill(T(NaN), 3, 3), ws)
+        @test !any(isnan, [got[i, j] for i in 1:3, j in 1:3 if i >= j])
+        @test IB.sycong!('U', 'T', 'U', 1, ones(T, 4, 4), zeros(T, 4, 0), 1, zeros(T, 0, 0), ws) ==
+              zeros(T, 0, 0)
+        Cc = copy(C)
+        @test_throws DimensionMismatch IB.sycong!('U', 'T', 'U', 1, A, ones(T, 3, 3), 1, Cc, ws)
+        @test_throws ArgumentError IB.sycong!('X', 'T', 'U', 1, A, U, 1, Cc, ws)
+        @test_throws ArgumentError IB.sycong!('U', 'T', 'U', 1, A, U, 1, Cc, ws[1:(end - 1)])
+        @test_throws ArgumentError IB.sycong!('U', 'T', 'U', 1, A, U, 1, Cc, ws,
+                                              IB.Vectorized{4,2}())
+        T <: Complex && @test_throws ArgumentError IB.sycong!('U', 'C', 'U', 1, A, U, 1, Cc, ws)
+        T <: Complex && @test_throws ArgumentError IB.hecong!('U', 'T', 'U', 1, A, U, 1, Cc, ws)
+        T <: Complex && @test_throws ArgumentError IB.hecong!('U', 'C', 'U', 1im, A, U, 1, Cc, ws)
+        @test Cc == C
+        M, V = Matrix{T}, Vector{UInt8}
+        @test isempty(allocations(IB.sycong!, Char, Char, Char, T, M, M, T, M, V))
+        @test isempty(allocations(IB.hecong!, Char, Char, Char, real(T), M, M, real(T), M, V))
+    end
+    @test_throws ArgumentError IB.sycong_workspace_size(Float64, 'T', -1, 2)
+    @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
+end

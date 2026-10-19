@@ -1924,8 +1924,10 @@ with the harness before and after the change.
   a solve. Each is first a composition of existing kernels with a stated
   order, its intermediate in the compute type in the workspace; a fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  The proposed names and contracts:
-  - `sycong!(uploC, trans, uploA, α, A, U, β, C[, ws][, alg])` and
+  The names and contracts, of which `sycong!`, `hecong!` and
+  `sycong_workspace_size` exist in the composition below, with a required
+  workspace that holds the intermediate:
+  - `sycong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg])` and
     `hecong!(...)`: the congruence `C = α op(U) A op(U)ᴴ + β C` on the
     triangle `uploC` of `C`, with `A` symmetric (`sycong!`, transposes,
     also complex symmetric `A`) or Hermitian (`hecong!`, adjoints, real `α`

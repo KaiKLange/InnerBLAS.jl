@@ -190,6 +190,8 @@ As3[:, :, 4]                          # all ones
 | `gemm!(transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` |
 | `symm!(side, uplo, α, A, B, β, C)` | `C = α*A*B + β*C` (`side == 'L'`) or `α*B*A + β*C`, `A` symmetric |
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
+| `sycong!(uploC, trans, uploA, α, A, U, β, C, ws)` | `C = α*U*A*transpose(U) + β*C` (`'N'`) or `α*transpose(U)*A*U + β*C` (`'T'`) on the triangle `uploC`, `A` symmetric |
+| `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
 | `gemmt!(uplo, transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` on the triangle `uplo` |
 | `syrk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*transpose(op(A)) + β*C` on the triangle `uplo` |
 | `herk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*adjoint(op(A)) + β*C` on the triangle, real `α` and `β` |
@@ -197,6 +199,11 @@ As3[:, :, 4]                          # all ones
 | `her2k!(uplo, trans, α, A, B, β, C)` | `C = α*op(A)*adjoint(op(B)) + conj(α)*op(B)*adjoint(op(A)) + β*C` on the triangle, real `β` |
 | `trmm!(side, uplo, transA, diag, α, A, B)` | `B = α*op(A)*B` or `α*B*op(A)`, `A` triangular |
 | `trsm!(side, uplo, transA, diag, α, A, B)` | solve `op(A)*X = α*B` or `X*op(A) = α*B` and overwrite `B` with `X` |
+
+The congruences `sycong!` and `hecong!` compute one triangle of `C`, so the
+result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
+intermediate in their workspace (`sycong_workspace_size`) followed by
+`gemmt!`, with the bits of those two calls.
 
 `gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`, and `trmm!`
 and `trsm!` take a triangular wrapper as `trsv!` does:

@@ -274,6 +274,22 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.hemm!, a.A, a.B, a.C), IB.BySize,
              (T, a) -> IB.symm_workspace_size(T, 'R', 4, 4),
              (a, ws) -> IB.hemm!('R', 'L', 0.5, a.A, a.B, 0.25, a.C, ws)),
+    Contract(:sycong!, T -> (A=mat4(T), U=mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.sycong!('U', 'T', 'U', 0.5, a.A, a.U, 0.25, a.C, zeros(UInt8, 1 << 16)) :
+                         IB.sycong!('U', 'T', 'U', 0.5, a.A, a.U, 0.25, a.C, zeros(UInt8, 1 << 16),
+                                    alg),
+             :C, a -> IB.default_algorithm(IB.sycong!, a.A, a.U, a.C), IB.BySize,
+             (T, a) -> IB.sycong_workspace_size(T, 'T', 4, 4),
+             (a, ws) -> IB.sycong!('U', 'T', 'U', 0.5, a.A, a.U, 0.25, a.C, ws)),
+    Contract(:hecong!, T -> (A=mat4(T), U=mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.hecong!('L', 'N', 'U', 0.5, a.A, a.U, 0.25, a.C, zeros(UInt8, 1 << 16)) :
+                         IB.hecong!('L', 'N', 'U', 0.5, a.A, a.U, 0.25, a.C, zeros(UInt8, 1 << 16),
+                                    alg),
+             :C, a -> IB.default_algorithm(IB.hecong!, a.A, a.U, a.C), IB.BySize,
+             (T, a) -> IB.sycong_workspace_size(T, 'N', 4, 4),
+             (a, ws) -> IB.hecong!('L', 'N', 'U', 0.5, a.A, a.U, 0.25, a.C, ws)),
     Contract(:trmm!, T -> (A=upper4(T), B=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.trmm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :

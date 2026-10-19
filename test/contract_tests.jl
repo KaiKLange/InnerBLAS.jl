@@ -14,7 +14,8 @@
                :geqrf_workspace_size, :vectorized_geqrf, :blocked_geqrf, :symm_workspace_size,
                :gemmt_workspace_size, :tuned_profile, :check_environment, :gemm_tiles,
                :trsm_left_tile, :gemm_row_block_bytes, :gemm_thresholds, :trsm_thresholds,
-               :pack_b, :packed_b_size, :pack_triangle, :packed_triangle_size)
+               :pack_b, :packed_b_size, :pack_triangle, :packed_triangle_size,
+               :sycong_workspace_size)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)
