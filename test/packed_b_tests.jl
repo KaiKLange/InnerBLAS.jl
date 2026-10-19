@@ -106,6 +106,11 @@ end
         @test_throws ArgumentError IB.packed_b_size(T, -1, 2, p)
         @test_throws ArgumentError IB.pack_b('N', Float16.(real.(B)), zeros(UInt8, 10^5))
         @test_throws ArgumentError IB.packed_b_size(Float16, 2, 2)
+        # Sizes whose intermediate products overflow Int128 or Int.
+        q = IB.Packed{2,1,2,1}(2, 2, 2)
+        for (k, n) in ((1 << 62, 1 << 62), (typemax(Int), 1), (1, typemax(Int)))
+            @test_throws ArgumentError IB.packed_b_size(T, k, n, q)
+        end
         A = test_randn(rng, T, 5, k)
         C = test_randn(rng, T, 5, n)
         ws = zeros(UInt8, IB.gemm_workspace_size(PB, 5))

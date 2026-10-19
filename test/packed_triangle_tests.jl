@@ -99,6 +99,13 @@ end
             @test all(iszero, big)
             @test_throws ArgumentError IB.packed_triangle_size(T, side, -1, p)
             @test_throws ArgumentError IB.packed_triangle_size(Float16, side, 2)
+            # Orders whose sizes overflow Int128 or Int in a single block or
+            # over many blocks.
+            for q in (IB.Packed{2,1,2,1}(3, typemax(Int), 3),
+                      IB.Packed{2,1,2,1}(typemax(Int), 4, typemax(Int)))
+                @test_throws ArgumentError IB.packed_triangle_size(T, side, typemax(Int) - 15, q)
+            end
+            @test_throws ArgumentError IB.packed_triangle_size(T, side, 1 << 62)
             Bw = side == 'L' ? test_randn(rng, T, k + 1, 3) : test_randn(rng, T, 3, k + 1)
             Bc = copy(Bw)
             @test_throws DimensionMismatch IB.trsm!(1, PA, Bc, zeros(UInt8, 10^6))

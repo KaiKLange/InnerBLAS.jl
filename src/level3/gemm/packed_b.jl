@@ -46,7 +46,7 @@ function packed_b_size(::Type{T}, k::Integer, n::Integer,
                        alg::Packed=default_packed(:packed_b_size, T)) where {T}
     (k >= 0 && n >= 0) || throw_packed_b_dims(k, n)
     check_gemm_algorithm(alg, NoElements{T}())
-    total = packed_b_elements(alg, Int128(k), Int128(n)) * sizeof(T) + 63
+    total = sat_add(sat_mul(packed_b_elements(alg, Int128(k), Int128(n)), sizeof(T)), 63)
     total <= typemax(Int) || throw_product_workspace_overflow(:packed_b_size)
     return Int(total)
 end
@@ -63,9 +63,12 @@ function default_packed(kernel::Symbol, ::Type{T}) where {T}
 end
 
 # The elements of the packed blocks: k rows of each block of columns rounded
-# up to NR.
-packed_b_elements(alg::Packed{W,R,NR}, k::Integer, n::Integer) where {W,R,NR} =
-    k * (fld(n, alg.nc) * cld(alg.nc, NR) * NR + cld(rem(n, alg.nc), NR) * NR)
+# up to NR, as `Int128`, saturated at `typemax(Int128)` (`sat_mul`).
+function packed_b_elements(alg::Packed{W,R,NR}, k::Integer, n::Integer) where {W,R,NR}
+    nc = Int128(alg.nc)
+    columns = sat_add(sat_mul(Int128(fld(n, nc)), cld(nc, NR) * NR), cld(rem(n, nc), NR) * NR)
+    return sat_mul(Int128(k), columns)
+end
 
 # The offset in elements of the block of columns from `jc` and steps from `pc`.
 @inline function packed_b_offset(alg::Packed{W,R,NR}, k::Int, jc::Int, pc::Int,

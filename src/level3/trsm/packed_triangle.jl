@@ -43,17 +43,24 @@ Base.size(A::PackedTriangle) = (A.k, A.k)
 # Elements rounded up to a multiple of 64 bytes.
 @inline aligned_elements(::Type{T}, e::Integer) where {T} = cld(e * sizeof(T), 64) * (64 ÷ sizeof(T))
 
+# The elements rounded up to a multiple of 64 bytes, as `Int128` saturated at
+# `typemax(Int128)` (`sat_mul`).
+@inline aligned_elements_sat(::Type{T}, e::Integer) where {T} =
+    sat_mul(cld(sat_mul(e, sizeof(T)), 64), 64 ÷ sizeof(T))
+
 # The elements of the regions of block t: the diagonal copy, and the update
-# operand of `rest` later rows (left) or columns (right), as `Int128`.
+# operand of `rest` later rows (left) or columns (right), as `Int128`
+# saturated at `typemax(Int128)`.
 function triangle_block_elements(::Type{T}, alg::Packed{W,R,NR}, left::Bool, kb::Integer,
                                  rest::Integer) where {T,W,R,NR}
-    e = Int128(aligned_elements(T, Int128(trsm_diagonal_ld(kb)) * kb))
-    width = left ? alg.mc : alg.nc
+    kb = Int128(kb)
+    e = aligned_elements_sat(T, sat_mul(trsm_diagonal_ld(kb), kb))
+    width = Int128(left ? alg.mc : alg.nc)
     full, last = fldmod(Int128(rest), width)
-    one_block(count) = left ? block_elements(AColumns(), count, R * W, kb) :
-                       block_elements(BRows(), count, NR, kb)
-    e += full * aligned_elements(T, one_block(Int128(width)))
-    last > 0 && (e += aligned_elements(T, one_block(last)))
+    rows = left ? R * W : NR
+    one_block(count) = sat_mul(cld(count, rows) * rows, kb)
+    e = sat_add(e, sat_mul(full, aligned_elements_sat(T, one_block(width))))
+    last > 0 && (e = sat_add(e, aligned_elements_sat(T, one_block(last))))
     return e
 end
 
@@ -66,10 +73,15 @@ end
 function triangle_elements(::Type{T}, alg::Packed, left::Bool, forward::Bool,
                            k::Integer) where {T}
     total = Int128(0)
-    for ps in 1:alg.kc:k
+    # The blocks with the most later unknowns first, so that a size above
+    # typemax(Int) ends the loop at its first block.
+    starts = 1:alg.kc:k
+    for ps in (forward ? starts : reverse(starts))
         pe = min(ps + alg.kc - 1, k)
-        total += triangle_block_elements(T, alg, left, pe - ps + 1,
-                                         later_count(forward, ps, pe, k))
+        total = sat_add(total, triangle_block_elements(T, alg, left, pe - ps + 1,
+                                                       later_count(forward, ps, pe, k)))
+        # A size above typemax(Int) is rejected; the later blocks only add.
+        total > typemax(Int) && return total
     end
     return total
 end
@@ -106,7 +118,7 @@ function packed_triangle_size(::Type{T}, side::AbstractChar, k::Integer,
                                   "got $k"))
     check_trsm_algorithm(alg, NoElements{T}())
     e = max(triangle_elements(T, alg, left, true, k), triangle_elements(T, alg, left, false, k))
-    total = e * sizeof(T) + 63
+    total = sat_add(sat_mul(e, sizeof(T)), 63)
     total <= typemax(Int) || throw_product_workspace_overflow(:packed_triangle_size)
     return Int(total)
 end

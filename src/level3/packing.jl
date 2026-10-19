@@ -60,6 +60,24 @@ function packed_block_bytes(::Type{T}, alg::Packed, m::Integer, n::Integer,
 end
 
 """
+    sat_mul(a, b) -> Int128
+    sat_add(a, b) -> Int128
+
+The product and the sum of nonnegative integers in `Int128`, or
+`typemax(Int128)` when they overflow it: the size queries of the packed
+operands compare such a result with `typemax(Int)`, so a size that
+overflows any intermediate value raises their `ArgumentError`.
+"""
+@inline function sat_mul(a::Integer, b::Integer)
+    r, overflow = Base.Checked.mul_with_overflow(Int128(a), Int128(b))
+    return overflow ? typemax(Int128) : r
+end
+@inline function sat_add(a::Integer, b::Integer)
+    r, overflow = Base.Checked.add_with_overflow(Int128(a), Int128(b))
+    return overflow ? typemax(Int128) : r
+end
+
+"""
     workspace_buffers(ws, bytes...) -> NTuple{N + 1,Ptr{UInt8}}
 
 The addresses of `N + 1` buffers in the workspace `ws`, the first `N` of
