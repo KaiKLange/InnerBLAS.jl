@@ -244,12 +244,15 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     check_result_type(kernel, T, C, :C)
     convert_scalar(kernel, :α, T, α)
     convert_scalar(kernel, :β, T, β)
-    alg isa Packed && ws === nothing && throw_symm_workspace(kernel, alg)
+    requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing || check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, alg))
     # The view converts each element to the compute type before it
-    # conjugates it; a real A is symmetric for both kernels.
+    # conjugates it; a real A is symmetric for both kernels. A widened tiled
+    # algorithm takes the view in the storage type, whose floating-point
+    # conjugation is exact, and converts its elements while it packs them.
     h = eltype(A) <: Real ? Val(false) : herm
-    M = SymmetricView{T,h === Val(true)}(A, uplo isa Upper)
+    V = alg isa WidenedTiled ? eltype(A) : T
+    M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
     if left
         gemm_checked!(NoTrans(), NoTrans(), α, M, B, β, C, ws, alg)
     else
@@ -271,6 +274,8 @@ end
 check_symm_algorithm(::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                      arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
+check_symm_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
+    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
 check_symm_algorithm(::Symbol, ::Tuned, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)

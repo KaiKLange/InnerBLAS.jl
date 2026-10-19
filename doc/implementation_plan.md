@@ -778,7 +778,7 @@ complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
 keys are computed in the compute type, so that a key that overflows or ties in
 the storage type can select another index. The inner algorithm is `Reference` for every kernel,
 `Vectorized` for `dot`, `dotc`, `dotu` and `gemv!`, `Streaming` for
-`gemv!`, and `Packed` and `BySize` for `gemm!`, whose vectorized bodies take the compute type: the loads convert Float16 and
+`gemv!`, and `Packed` and `BySize` for `gemm!`, `symm!`, `hemm!` and the rank-k products, whose vectorized bodies take the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
 packed `gemm!` converts while it packs `op(A)` and `op(B)`, one element at a
@@ -1899,9 +1899,10 @@ with the harness before and after the change.
   costs as much as with four, since a tile solves its columns together; a
   complex row on the right takes the tiles, since `trsv!` orders the
   factors of its products the other way.
-- Widening beyond the dot products, `gemv!` and the packed `gemm!`: the
-  unpacked tiles of `gemm!`, which would convert in their loads, the rank-k,
-  symmetric and triangular products, and BFloat16 storage. `Core.BFloat16`
+- Widening beyond the dot products, `gemv!` and the packed products
+  (`gemm!`, `symm!`, `hemm!` and the rank-k products): the unpacked tiles,
+  which would convert in their loads, the triangular products and solves,
+  and BFloat16 storage. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,
   untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would
