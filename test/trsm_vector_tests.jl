@@ -17,18 +17,25 @@
 
             A = test_randn(rng, T, k, k) ./ max(k, 1) + 2I
             # One column on the left; on the right one row, contiguous and
-            # at a stride of 2.
-            Bs = side == 'L' ? (test_randn(rng, T, k, 1),) :
-                 (test_randn(rng, T, 1, k), view(test_randn(rng, T, 2, 2k), 1:1, 1:2:(2k)))
-            for B in Bs, α in scalars
-                expected = IB.trsm!(side, uplo, ta, diag, α, A, copy(B), IB.Reference())
-                ws = zeros(UInt8, IB.trsm_workspace_size(T, side, size(B)...))
-                @test bits_equal(collect(IB.trsm!(side, uplo, ta, diag, α, A, copy(B))), expected)
-                @test bits_equal(collect(IB.trsm!(side, uplo, ta, diag, α, A, copy(B), ws)),
-                                 expected)
+            # at a stride of 2. Each call solves a fresh array or view of the
+            # same values in place; the elements of a parent outside the
+            # view stay unchanged.
+            B0 = side == 'L' ? test_randn(rng, T, k, 1) : test_randn(rng, T, 1, k)
+            fresh = side == 'L' ? (() -> copy(B0),) :
+                    (() -> copy(B0),
+                     () -> copyto!(view(fill(T(NaN), 2, 2k), 1:1, 1:2:(2k)), B0))
+            for make in fresh, α in scalars
+                expected = IB.trsm!(side, uplo, ta, diag, α, A, copy(B0), IB.Reference())
+                ws = zeros(UInt8, IB.trsm_workspace_size(T, side, size(B0)...))
                 alg = side == 'L' ? d.left.unpacked : d.right.unpacked
-                @test bits_equal(collect(IB.trsm!(side, uplo, ta, diag, α, A, copy(B), alg)),
-                                 expected)
+                for call in (B -> IB.trsm!(side, uplo, ta, diag, α, A, B),
+                             B -> IB.trsm!(side, uplo, ta, diag, α, A, B, ws),
+                             B -> IB.trsm!(side, uplo, ta, diag, α, A, B, alg))
+                    B = make()
+                    @test call(B) === B
+                    @test bits_equal(collect(B), expected)
+                    B isa SubArray && @test count(isnan, parent(B)) == 3k
+                end
             end
         end
     end

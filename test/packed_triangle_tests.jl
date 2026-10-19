@@ -35,10 +35,18 @@
             for α in (T(0.5), one(real(T)))
                 expected = IB.trsm!(side, uplo, ta, diag, α, A, copy(B), IB.Reference())
                 @test bits_equal(IB.trsm!(α, PA, copy(B), ws), expected)
-                # Every layout of B: the strided ones take the loops of the
-                # reference kernel on the packed triangle.
+                # Every layout of B, each a fresh view solved in place: the
+                # strided ones take the loops of the reference kernel on the
+                # packed triangle. The elements of the parent outside the
+                # view stay unchanged.
                 for (_, Bv) in matrix_variants(B)
-                    @test bits_equal(collect(IB.trsm!(α, PA, copy(Bv), ws)), expected)
+                    outside = Bv isa SubArray ? copy(parent(Bv)) : nothing
+                    @test IB.trsm!(α, PA, Bv, ws) === Bv
+                    @test bits_equal(collect(Bv), expected)
+                    if outside !== nothing
+                        view(outside, Bv.indices...) .= expected
+                        @test bits_equal(parent(Bv), outside)
+                    end
                 end
             end
             # α = 0 sets B to zero without reading it.

@@ -292,7 +292,7 @@ function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspac
             end
         else
             V = PackedTriangleMatrix{T,typeof(A.alg)}(A.alg, p, A.left, A.forward, A.k)
-            trsm_kernel!(Reference(), layout(V, B), flags, NoTrans(), αT, V, B, m, n)
+            trsm_triangle_elements!(V, A.unit, αT, B, m, n)
         end
     end
     return B
@@ -389,8 +389,8 @@ function trsm_triangle_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, α, p::P
     return nothing
 end
 
-# The packed triangle as the matrix op(A), element by element, for the loops
-# of the reference kernel, which read only its triangle: element (i, j) lies
+# The packed triangle as the matrix op(A), element by element, for the solve
+# of a B of another layout, which reads only its triangle: element (i, j) lies
 # in the diagonal copy of its block or in the update operand of the block of
 # its column (left) or row (right).
 struct PackedTriangleMatrix{T,P<:Packed} <: AbstractMatrix{T}
@@ -401,16 +401,22 @@ struct PackedTriangleMatrix{T,P<:Packed} <: AbstractMatrix{T}
     k::Int
 end
 Base.size(A::PackedTriangleMatrix) = (A.k, A.k)
-@inline function Base.getindex(A::PackedTriangleMatrix{T,<:Packed{W,R,NR}}, i::Int,
-                               j::Int) where {T,W,R,NR}
+@inline function Base.getindex(A::PackedTriangleMatrix{T}, i::Int, j::Int) where {T}
     @boundscheck checkbounds(A, i, j)
+    ps = fld((A.left ? j : i) - 1, A.alg.kc) * A.alg.kc + 1
+    return triangle_element(A, triangle_offset(T, A.alg, A.left, A.forward, A.k, ps), ps,
+                            i, j)
+end
+
+# Element (i, j) of op(A) of the block of unknowns from `ps`, whose regions
+# start `base` elements into the packed triangle.
+@inline function triangle_element(A::PackedTriangleMatrix{T,<:Packed{W,R,NR}}, base::Int,
+                                  ps::Int, i::Int, j::Int) where {T,W,R,NR}
     alg, k = A.alg, A.k
     # The index of the unknowns of the block, the other index of the element.
     u, v = A.left ? (j, i) : (i, j)
-    ps = fld(u - 1, alg.kc) * alg.kc + 1
     pe = min(ps + alg.kc - 1, k)
     kb = pe - ps + 1
-    base = triangle_offset(T, alg, A.left, A.forward, k, ps)
     ldd = trsm_diagonal_ld(kb)
     ps <= v <= pe && return unsafe_load(A.p, base + (i - ps) + (j - ps) * ldd + 1)
     base += aligned_elements(T, ldd * kb)
@@ -432,4 +438,79 @@ Base.size(A::PackedTriangleMatrix) = (A.k, A.k)
                        unsafe_load(q, 2 * s * R0 + R0 + lane + 1))
     end
     return unsafe_load(A.p, base + s * R0 + lane + 1)
+end
+
+# The solve of a `B` of another layout than unit-stride columns with the
+# packed triangle: the operations of the reference kernel for every element
+# in the order of its terms, by blocks of unknowns in the order of the
+# substitution, whose regions start at offsets that follow each other. `B`
+# is first scaled by `α` unless `α == 1`, the start `α*B[i, j]` of every
+# element. In each block, the elements of its unknowns subtract the terms of
+# the earlier unknowns of the block, the terms of the earlier blocks having
+# been subtracted already, and are divided by their diagonal element; then
+# the later elements subtract the terms of the block's unknowns in the order
+# of the substitution. Every element therefore subtracts its terms in the
+# order of the reference kernel, from the value it holds in `B`, which has
+# the compute type, so the bits are those of the reference kernel.
+function trsm_triangle_elements!(A::PackedTriangleMatrix{T}, unit::Bool, α::Number,
+                                 B::AbstractMatrix, m::Int, n::Int) where {T}
+    alg, k, left, forward = A.alg, A.k, A.left, A.forward
+    R = real(T)
+    if !exact_one(α)
+        @inbounds for j in 1:n, i in 1:m
+            B[i, j] = scale(α, B[i, j])
+        end
+    end
+    starts = 1:alg.kc:k
+    base = 0
+    @inbounds for ps in (forward ? starts : reverse(starts))
+        pe = min(ps + alg.kc - 1, k)
+        order = forward ? (ps:1:pe) : (pe:-1:ps)
+        later = forward ? ((pe + 1):1:k) : ((ps - 1):-1:1)
+        if left
+            for j in 1:n
+                for (s, i) in enumerate(order)
+                    t = B[i, j]
+                    for q in 1:(s - 1)
+                        p = order[q]
+                        t = fma_dot(t, -widen_to(R, triangle_element(A, base, ps, i, p)),
+                                    widen_to(R, B[p, j]))
+                    end
+                    B[i, j] = unit ? t :
+                              divide(t, widen_to(R, triangle_element(A, base, ps, i, i)))
+                end
+                for i in later
+                    t = B[i, j]
+                    for p in order
+                        t = fma_dot(t, -widen_to(R, triangle_element(A, base, ps, i, p)),
+                                    widen_to(R, B[p, j]))
+                    end
+                    B[i, j] = t
+                end
+            end
+        else
+            for i in 1:m
+                for (s, j) in enumerate(order)
+                    t = B[i, j]
+                    for q in 1:(s - 1)
+                        p = order[q]
+                        t = fma_dot(t, -widen_to(R, B[i, p]),
+                                    widen_to(R, triangle_element(A, base, ps, p, j)))
+                    end
+                    B[i, j] = unit ? t :
+                              divide(t, widen_to(R, triangle_element(A, base, ps, j, j)))
+                end
+                for j in later
+                    t = B[i, j]
+                    for p in order
+                        t = fma_dot(t, -widen_to(R, B[i, p]),
+                                    widen_to(R, triangle_element(A, base, ps, p, j)))
+                    end
+                    B[i, j] = t
+                end
+            end
+        end
+        base += Int(triangle_block_elements(T, alg, left, pe - ps + 1, length(later)))
+    end
+    return B
 end
