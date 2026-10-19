@@ -158,7 +158,8 @@ end
     # for every public kernel except the scalar rotg, the queries and the
     # packing of reusable operands, whose loops are the packers of the
     # internal listings, and the batches, which run the kernels of the single
-    # calls, and the congruences, which run the kernels of symm! and gemmt!.
+    # calls, and the congruences and weighted products, which run the kernels
+    # of symm!, gemm! and gemmt!.
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
                                  !(n in (:default_algorithm, :default_width,
                                          :narrow_width, :rounding_depth,
@@ -178,7 +179,9 @@ end
                                          :packed_b_size, :pack_triangle,
                                          :packed_triangle_size, :ger_batch!, :gerc_batch!,
                                          :trsv_batch!, :gemv_batch!, :nrm2_batch!,
-                                         :sycong!, :hecong!, :sycong_workspace_size)),
+                                         :sycong!, :hecong!, :sycong_workspace_size,
+                                         :gemmw!, :syrkw!, :herkw!, :gemmw_workspace_size,
+                                         :syrkw_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type

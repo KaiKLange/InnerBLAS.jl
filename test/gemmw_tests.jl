@@ -1,0 +1,110 @@
+# Tests of the diagonal-weighted products `gemmw!`, `syrkw!` and `herkw!`: the
+# bits of the weighted copy followed by `gemm!` or `gemmt!`, accuracy against
+# a higher precision, real and complex weights, the untouched other triangle
+# and the real diagonal of `herkw!`, the quick paths, the errors and
+# allocation.
+
+@testitem "gemmw!: the bits of the weighted copy and gemm!" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4701)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n, k) in ((1, 1, 1), (5, 7, 3),
+                                                                       (40, 9, 30), (9, 40, 300))
+        flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
+        d0 = IB.default_algorithm(IB.gemm!, T)
+        for ta in flags, tb in flags, d in (test_randn(rng, real(T), k), test_randn(rng, T, k)),
+            alg in (IB.Reference(), d0, d0.packed)
+
+            A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
+            B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
+            C0 = test_randn(rng, T, m, n)
+            ws = zeros(UInt8, IB.gemmw_workspace_size(T, m, n, k, alg))
+            got = IB.gemmw!(ta, tb, T(0.5), A, d, B, T(-0.25), copy(C0), ws, alg)
+            opB = tb == 'N' ? B : tb == 'T' ? transpose(B) : adjoint(B)
+            W = [IB.scale(d[p] isa Real ? real(T)(d[p]) : T(d[p]), T(opB[p, j]))
+                 for p in 1:k, j in 1:n]
+            inner = zeros(UInt8, length(ws))
+            expected = IB.gemm!(ta, 'N', T(0.5), A, W, T(-0.25), copy(C0), inner, alg)
+            @test bits_equal(got, expected)
+        end
+    end
+end
+
+@testitem "syrkw!, herkw!: the bits of the weighted copy and gemmt!" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4702)
+    triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
+                         for i in axes(C, 1), j in axes(C, 2)]
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, k) in ((1, 1), (7, 3), (33, 300)),
+        f in (IB.syrkw!, IB.herkw!), uplo in ('U', 'L')
+
+        herm = f === IB.herkw! && T <: Complex
+        d0 = IB.default_algorithm(IB.gemm!, T)
+        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d0)
+            A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+            C0 = test_randn(rng, T, n, n)
+            d = test_randn(rng, real(T), k)
+            α, β = herm ? (0.5, -0.25) : (T(0.5), T(-0.25))
+            ws = zeros(UInt8, IB.syrkw_workspace_size(T, n, k, alg))
+            got = f(uplo, trans, α, A, d, β, copy(C0), ws, alg)
+            opA = trans == 'N' ? A : herm ? adjoint(A) : transpose(A)
+            second = herm ? adjoint(opA) : transpose(opA)
+            W = [IB.scale(real(T)(d[p]), T(second[p, j])) for p in 1:k, j in 1:n]
+            inner = zeros(UInt8, length(ws))
+            ta = trans == 'N' ? 'N' : herm ? 'C' : 'T'
+            expected = IB.gemmt!(uplo, ta, 'N', α, A, W, β, copy(C0), inner, alg)
+            herm && for i in 1:n
+                expected[i, i] = real(expected[i, i])
+            end
+            @test bits_equal(got, expected)
+            @test bits_equal(got - triangle(got, uplo), C0 - triangle(C0, uplo))
+            # The accuracy, against a higher precision.
+            Ab, db = to_reference(A), to_reference(d)
+            opAb = trans == 'N' ? Ab : herm ? Ab' : transpose(Ab)
+            exact = α .* (opAb * Diagonal(db) * (herm ? opAb' : transpose(opAb))) .+
+                    β .* to_reference(C0)
+            herm && for i in 1:n
+                exact[i, i] = real(exact[i, i])
+            end
+            S = abs(α) .* (abs.(opAb) * Diagonal(abs.(db)) * transpose(abs.(opAb))) .+
+                abs(β) .* abs.(to_reference(C0))
+            D = IB.rounding_depth(f, alg, T, n, k)
+            bound = product_bound(S, D, complex_factor(T, α, β), 2k + 4, T)
+            @test error_ratio(triangle(got, uplo), triangle(exact, uplo),
+                              triangle(bound, uplo) .+ (bound .== 0)) <= 1
+        end
+    end
+end
+
+@testitem "gemmw!, syrkw!, herkw!: quick paths, errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        A, B, C, d = ones(T, 4, 3), ones(T, 3, 5), ones(T, 4, 5), ones(real(T), 3)
+        ws = zeros(UInt8, IB.gemmw_workspace_size(T, 4, 5, 3))
+        # α == 0 scales C without reading A, d or B; β == 0 does not read C.
+        @test IB.gemmw!('N', 'N', 0, fill(T(NaN), 4, 3), fill(real(T)(NaN), 3),
+                        fill(T(NaN), 3, 5), 2, copy(C), ws) == 2 .* C
+        @test !any(isnan, IB.gemmw!('N', 'N', 1, A, d, B, 0, fill(T(NaN), 4, 5), ws))
+        Cc = copy(C)
+        @test_throws DimensionMismatch IB.gemmw!('N', 'N', 1, A, ones(real(T), 2), B, 1, Cc, ws)
+        @test_throws ArgumentError IB.gemmw!('N', 'N', 1, A, d, B, 1, Cc, ws[1:(end - 1)])
+        @test_throws ArgumentError IB.gemmw!('N', 'N', 1, A, d, B, 1, Cc, ws,
+                                             IB.Vectorized{4,2}())
+        T <: Real && @test_throws ArgumentError IB.gemmw!('N', 'N', 1, A, ones(ComplexF64, 3), B,
+                                                          1, Cc, ws)
+        @test Cc == C
+        S = ones(T, 4, 4)
+        wsr = zeros(UInt8, IB.syrkw_workspace_size(T, 4, 3))
+        T <: Complex && @test_throws ArgumentError IB.herkw!('U', 'N', 1, A, ones(T, 3), 1, S,
+                                                             wsr)
+        T <: Complex && @test_throws ArgumentError IB.syrkw!('U', 'C', 1, A, d, 1, S, wsr)
+        @test S == ones(T, 4, 4)
+        M, V, D = Matrix{T}, Vector{UInt8}, Vector{real(T)}
+        @test isempty(allocations(IB.gemmw!, Char, Char, T, M, D, M, T, M, V))
+        @test isempty(allocations(IB.syrkw!, Char, Char, T, M, D, T, M, V))
+        @test isempty(allocations(IB.herkw!, Char, Char, real(T), M, D, real(T), M, V))
+    end
+    @test_throws ArgumentError IB.gemmw_workspace_size(Float64, -1, 2, 2)
+    @test_throws ArgumentError IB.syrkw_workspace_size(Float64, 2, -1)
+end

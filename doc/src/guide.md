@@ -192,6 +192,8 @@ As3[:, :, 4]                          # all ones
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
 | `sycong!(uploC, trans, uploA, α, A, U, β, C, ws)` | `C = α*U*A*transpose(U) + β*C` (`'N'`) or `α*transpose(U)*A*U + β*C` (`'T'`) on the triangle `uploC`, `A` symmetric |
 | `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
+| `gemmw!(transA, transB, α, A, d, B, β, C, ws)` | `C = α*op(A)*Diagonal(d)*op(B) + β*C` |
+| `syrkw!(uplo, trans, α, A, d, β, C, ws)`, `herkw!` | `C = α*op(A)*Diagonal(d)*transpose(op(A)) + β*C` on the triangle, adjoint for `herkw!` with real weights |
 | `gemmt!(uplo, transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` on the triangle `uplo` |
 | `syrk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*transpose(op(A)) + β*C` on the triangle `uplo` |
 | `herk!(uplo, trans, α, A, β, C)` | `C = α*op(A)*adjoint(op(A)) + β*C` on the triangle, real `α` and `β` |
@@ -203,7 +205,10 @@ As3[:, :, 4]                          # all ones
 The congruences `sycong!` and `hecong!` compute one triangle of `C`, so the
 result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
 intermediate in their workspace (`sycong_workspace_size`) followed by
-`gemmt!`, with the bits of those two calls.
+`gemmt!`, with the bits of those two calls. The weighted products `gemmw!`,
+`syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
+(`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
+once, and run `gemm!` or `gemmt!` on it; the weights may be negative.
 
 `gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`, and `trmm!`
 and `trsm!` take a triangular wrapper as `trsv!` does:

@@ -1,0 +1,241 @@
+"""
+    InnerBLAS.gemmw!(transA, transB, α, A, d, B, β, C, ws[, alg]) -> C
+
+The diagonal-weighted product `C = α*op(A)*Diagonal(d)*op(B) + β*C`, where
+`op(A)` is `m × k`, `d` has length `k`, `op(B)` is `k × n` and `C` is
+`m × n`, for weighted least squares, quadrature and weighted overlaps. The
+weights may be negative or complex; no square roots are taken.
+
+The product is the weighted copy `W[p, j] = d[p]*op(B)[p, j]`, each element
+the product `scale(d[p], op(B)[p, j])` of the compute type rounded once, in
+an `k × n` matrix of the compute type in the workspace, followed by
+[`gemm!`](@ref)`(transA, 'N', α, A, W, β, C)` with the algorithm `alg`: each
+element of `C` has the bits of these operations, and the error bound of
+`gemm!` with one more rounding for the weights
+([`rounding_depth`](@ref)`(gemmw!, alg, T, m, n, k)`). The contract of
+`gemm!` holds otherwise: `β == 0` does not read `C`, `α == 0` or `k == 0`
+reads neither `A`, `d` nor `B`. The workspace `ws`, of at least
+[`gemmw_workspace_size`](@ref)`(T, m, n, k, alg)` bytes, holds `W` and the
+workspace of `gemm!`; it is required, must be exclusive to the call and
+must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
+`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, and defaults
+to [`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm).
+
+Raises a `DimensionMismatch` unless the sizes fit, and the errors of
+`gemm!`, with a workspace of fewer bytes than the query.
+"""
+function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                ws::Workspace, alg::Algorithm=default_algorithm(gemmw!, A, d, B, C))
+    check_arrays(:gemmw!, A, d, B, C)
+    fa = op_flag(transA, eltype(A))
+    fb = op_flag(transB, eltype(B))
+    m, k = op_size(fa, A)
+    kb, n = op_size(fb, B)
+    (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
+        throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
+    check_weighted_algorithm(:gemmw!, alg, A, B, C)
+    T = compute_type(alg, A, B, C)
+    check_weights(:gemmw!, T, d)
+    check_result_type(:gemmw!, T, C, :C)
+    αT = convert_scalar(:gemmw!, :α, T, α)
+    βT = convert_scalar(:gemmw!, :β, T, β)
+    check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
+    (m == 0 || n == 0) && return C
+    if k == 0 || exact_zero(αT)
+        scale_columns!(alg, C, βT, m, n)
+        return C
+    end
+    GC.@preserve ws begin
+        W, rest = weighted_buffers(T, ws, k, n)
+        weighted_copy!(W, d, fb, B, k, n)
+        gemm!(transA, 'N', αT, A, W, βT, C, rest, alg)
+    end
+    return C
+end
+
+"""
+    InnerBLAS.syrkw!(uplo, trans, α, A, d, β, C, ws[, alg]) -> C
+    InnerBLAS.herkw!(uplo, trans, α, A, d, β, C, ws[, alg]) -> C
+
+The diagonal-weighted rank-k updates of the triangle `uplo` of `C`:
+`α*A*Diagonal(d)*transpose(A) + β*C` for `trans = 'N'` and
+`α*transpose(A)*Diagonal(d)*A + β*C` for `trans = 'T'` with `syrkw!`, and
+the same with adjoints, `'N'` and `'C'`, with `herkw!`, whose weights `d`,
+`α` and `β` are real and which writes a real diagonal. `op(A)` is `n × k`,
+`d` has length `k` and `C` is `n × n`; a real element type accepts `'T'` and
+`'C'` for both kernels.
+
+The update is the weighted copy `W = Diagonal(d)*op(A)ᵀ` (`op(A)ᴴ` for
+`herkw!`), each element `scale(d[p], a)` rounded once, in the workspace,
+followed by [`gemmt!`](@ref)`(uplo, ·, 'N', α, A, W, β, C)` with the
+algorithm `alg`, with the bits of these operations and the error bound of
+`gemmt!` with one more rounding
+([`rounding_depth`](@ref)`(syrkw!, alg, T, n, k)`). Only the triangle is
+written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
+`A` nor `d`. The workspace, of at least
+[`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
+is an algorithm of `gemmt!` and defaults to
+[`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm).
+
+Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for
+complex weights of `herkw!` and the errors of `gemmt!`.
+"""
+function syrkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(syrkw!, A, d, C))
+    return weighted_rank_k!(:syrkw!, Val(false), uplo_flag(uplo), trans, α, A, d, β, C, ws,
+                            alg)
+end
+function herkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
+                d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(herkw!, A, d, C))
+    return weighted_rank_k!(:herkw!, Val(true), uplo_flag(uplo), trans, α, A, d, β, C, ws,
+                            alg)
+end
+
+@doc (@doc syrkw!) herkw!
+
+const WeightedRankKKernel = Union{typeof(syrkw!),typeof(herkw!)}
+
+function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::AbstractChar,
+                          α::Number, A::AbstractMatrix, d::AbstractVector, β::Number,
+                          C::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    check_arrays(kernel, A, d, C)
+    fa = rank_k_flag(kernel, herm, trans, eltype(A))
+    n, k = op_size(fa, A)
+    (vector_length(d) == k && size(C) == (n, n)) ||
+        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    herm === Val(true) && eltype(d) <: Complex && throw_complex_weights(kernel)
+    check_weighted_algorithm(kernel, alg, A, C)
+    T = compute_type(alg, A, C)
+    check_weights(kernel, T, d)
+    check_result_type(kernel, T, C, :C)
+    S = herm === Val(true) ? real(T) : T
+    αT = convert_scalar(kernel, :α, S, α)
+    βT = convert_scalar(kernel, :β, S, β)
+    check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
+    n == 0 && return C
+    h = T <: Real ? Val(false) : herm
+    if k == 0 || exact_zero(αT)
+        scale_triangle!(alg, h, uplo, C, βT, n)
+        return C
+    end
+    GC.@preserve ws begin
+        W, rest = weighted_buffers(T, ws, k, n)
+        # The second factor op(A)ᵀ or op(A)ᴴ, k × n, weighted by rows.
+        fw = h === Val(true) ? (fa isa NoTrans ? ConjTrans() : NoTrans()) :
+             (fa isa NoTrans ? Trans() : NoTrans())
+        if h === Val(true) && !(fa isa NoTrans)
+            # op(A) = Aᴴ: the second factor is A itself.
+            weighted_copy!(W, d, NoTrans(), A, k, n)
+        else
+            weighted_copy!(W, d, fw, A, k, n)
+        end
+        uc = uplo isa Upper ? 'U' : 'L'
+        ta = fa isa NoTrans ? 'N' : (h === Val(true) ? 'C' : 'T')
+        gemmt!(uc, ta, 'N', αT, A, W, βT, C, rest, alg)
+    end
+    h === Val(true) && real_diagonal!(C, n)
+    return C
+end
+
+@noinline throw_weighted_dims(kernel::Symbol, sa, nd, sb, sc) =
+    throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), d has length " *
+                            "$nd, op(B) has size $(sb[1]) × $(sb[2]), C has size " *
+                            "$(sc[1]) × $(sc[2])"))
+# The weights convert to the compute type T of the matrices, as a scalar
+# does: a real weight to real(T), a complex one to T, which must then be
+# complex. The vectorized products read the matrices only, so the weights
+# need not have their element type.
+function check_weights(kernel::Symbol, ::Type{T}, d::AbstractVector) where {T}
+    T <: Real && eltype(d) <: Complex && throw_complex_weights(kernel)
+    return nothing
+end
+
+@noinline throw_complex_weights(kernel::Symbol) =
+    throw(ArgumentError("$kernel: the weights must be real for a Hermitian update or a " *
+                        "real compute type"))
+
+# The algorithms of the composed products.
+check_weighted_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) =
+    nothing
+check_weighted_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
+                         arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
+check_weighted_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    throw_algorithm(kernel, alg)
+
+# The weighted copy W, k × n of the compute type, at the first 64-byte
+# boundary of the workspace, and the rest of the workspace after it.
+@inline function weighted_buffers(::Type{T}, ws::Workspace, k::Int, n::Int) where {T}
+    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
+    W = workspace_matrix(T, ws, offset, k, n)
+    return (W, view(ws, (offset + k * n * sizeof(T) + 1):lastindex(ws)))
+end
+
+# W[p, j] = d[p] * op(M)[p, j], op of the flag, each in the compute type of W
+# and rounded once by `scale`.
+function weighted_copy!(W::AbstractMatrix{T}, d::AbstractVector, flag::OpFlag,
+                        M::AbstractMatrix, k::Int, n::Int) where {T}
+    @inbounds for j in 1:n, p in 1:k
+        b = convert(T, flag isa NoTrans ? M[p, j] : op_conj(flag, M[j, p]))
+        W[p, j] = scale(convert_weight(T, d[p]), b)
+    end
+    return nothing
+end
+@inline convert_weight(::Type{T}, w::Real) where {T} = convert(real(T), w)
+@inline convert_weight(::Type{T}, w::Complex) where {T} = convert(T, w)
+
+"""
+    gemmw_workspace_size(T, m, n, k[, alg]) -> Int
+    syrkw_workspace_size(T, n, k[, alg]) -> Int
+
+The bytes of workspace of `gemmw!`, and of `syrkw!` and `herkw!`, in the
+compute type `T`: the weighted copy of `k n` elements of `T` at a 64-byte
+boundary, and after it the workspace of `gemm!` for `m × n` with inner
+dimension `k` (`gemm_workspace_size`), or of `gemmt!` for order `n` and
+inner dimension `k` (`gemmt_workspace_size`). `alg` defaults to the default
+algorithm for arrays of element type `T`. Negative dimensions, a byte count
+above `typemax(Int)` and an algorithm that the kernel rejects raise an
+`ArgumentError`.
+"""
+function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
+                              alg::Algorithm=default_gemm(T)) where {T}
+    (m >= 0 && n >= 0 && k >= 0) || throw_workspace_dims(:gemmw_workspace_size, m, n)
+    check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
+    total = Int128(k) * n * sizeof(T) + 63 + gemm_workspace_size(T, m, n, k, alg)
+    total <= typemax(Int) || throw_workspace_dims(:gemmw_workspace_size, m, n)
+    return Int(total)
+end
+function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
+                              alg::Algorithm=default_gemm(T)) where {T}
+    (n >= 0 && k >= 0) || throw_workspace_dims(:syrkw_workspace_size, n, k)
+    check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
+    total = Int128(k) * n * sizeof(T) + 63 + gemmt_workspace_size(T, n, k, alg)
+    total <= typemax(Int) || throw_workspace_dims(:syrkw_workspace_size, n, k)
+    return Int(total)
+end
+@doc (@doc gemmw_workspace_size) syrkw_workspace_size
+
+default_algorithm(::typeof(gemmw!), ::AbstractMatrix, ::AbstractVector, ::AbstractMatrix,
+                  ::AbstractMatrix) = Reference()
+# The default of gemm! for matrices of one BLAS type with weights of that
+# type or of its real type, and the reference otherwise.
+default_algorithm(::typeof(gemmw!), A::AbstractMatrix{T}, d::AbstractVector,
+                  B::AbstractMatrix{T}, C::AbstractMatrix{T}) where {T<:BlasFloat} =
+    eltype(d) === T || eltype(d) === real(T) ? default_gemm(T) : Reference()
+default_algorithm(::WeightedRankKKernel, ::AbstractMatrix, ::AbstractVector,
+                  ::AbstractMatrix) = Reference()
+default_algorithm(::WeightedRankKKernel, A::AbstractMatrix{T}, d::AbstractVector,
+                  C::AbstractMatrix{T}) where {T<:BlasFloat} =
+    eltype(d) === T || eltype(d) === real(T) ? default_gemm(T) : Reference()
+array_kinds(::typeof(gemmw!)) = (:matrix, :vector, :matrix, :matrix)
+array_kinds(::WeightedRankKKernel) = (:matrix, :real_vector, :matrix)
+
+# The depth: that of the product with one more rounding, of the weights.
+rounding_depth(::typeof(gemmw!), alg::Algorithm, ::Type{T}, m::Integer, n::Integer,
+               k::Integer) where {T<:Number} =
+    rounding_depth(gemm!, alg, T, m, n, k) + (k == 0 ? 0 : T <: Complex ? 2 : 1)
+rounding_depth(::WeightedRankKKernel, alg::Algorithm, ::Type{T}, n::Integer,
+               k::Integer) where {T<:Number} =
+    rounding_depth(gemmt!, alg, T, n, k) + (k == 0 ? 0 : T <: Complex ? 2 : 1)

@@ -290,6 +290,28 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.hecong!, a.A, a.U, a.C), IB.BySize,
              (T, a) -> IB.sycong_workspace_size(T, 'N', 4, 4),
              (a, ws) -> IB.hecong!('L', 'N', 'U', 0.5, a.A, a.U, 0.25, a.C, ws)),
+    Contract(:gemmw!, T -> (A=mat4(T), d=vec4(T), B=-mat4(T), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16)) :
+                         IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16),
+                                   alg),
+             :C, a -> IB.default_algorithm(IB.gemmw!, a.A, a.d, a.B, a.C), IB.BySize,
+             (T, a) -> IB.gemmw_workspace_size(T, 4, 4, 4),
+             (a, ws) -> IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, ws)),
+    Contract(:syrkw!, T -> (A=mat4(T), d=real.(vec4(T)), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.syrkw!('U', 'N', 0.5, a.A, a.d, 0.25, a.C, zeros(UInt8, 1 << 16)) :
+                         IB.syrkw!('U', 'N', 0.5, a.A, a.d, 0.25, a.C, zeros(UInt8, 1 << 16), alg),
+             :C, a -> IB.default_algorithm(IB.syrkw!, a.A, a.d, a.C), IB.BySize,
+             (T, a) -> IB.syrkw_workspace_size(T, 4, 4),
+             (a, ws) -> IB.syrkw!('U', 'N', 0.5, a.A, a.d, 0.25, a.C, ws)),
+    Contract(:herkw!, T -> (A=mat4(T), d=real.(vec4(T)), C=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.herkw!('L', 'N', 0.5, a.A, a.d, 0.25, a.C, zeros(UInt8, 1 << 16)) :
+                         IB.herkw!('L', 'N', 0.5, a.A, a.d, 0.25, a.C, zeros(UInt8, 1 << 16), alg),
+             :C, a -> IB.default_algorithm(IB.herkw!, a.A, a.d, a.C), IB.BySize,
+             (T, a) -> IB.syrkw_workspace_size(T, 4, 4),
+             (a, ws) -> IB.herkw!('L', 'N', 0.5, a.A, a.d, 0.25, a.C, ws)),
     Contract(:trmm!, T -> (A=upper4(T), B=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.trmm!('L', 'U', 'N', 'N', 0.5, a.A, a.B) :

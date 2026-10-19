@@ -1949,14 +1949,15 @@ with the harness before and after the change.
     a stated underflow policy, avoids this, and odd integer diagonals rule
     it out for integer types. `congruence!(α, A::Symmetric/Hermitian, U, β,
     C)` can forward to the flag forms.
-  - `syrkw!(uplo, trans, α, A, d, β, C)`, `herkw!(...)` and
-    `gemmw!(transA, transB, α, A, d, B, β, C)`: the diagonal-weighted
-    products `Aᴴ D A` and `Aᴴ D B` with `D = Diagonal(d)` along the inner
-    dimension, for weighted least squares, quadrature and weighted
-    overlaps. The weights scale one operand while it is packed or loaded,
-    in a stated order (`d[p] * a[p, i]` rounded once), and the tiles of
-    `syrk!` and `gemm!` do the rest; signed weights are allowed, without
-    square roots.
+  - `syrkw!(uplo, trans, α, A, d, β, C, ws[, alg])`, `herkw!(...)` and
+    `gemmw!(transA, transB, α, A, d, B, β, C, ws[, alg])`, which exist: the
+    diagonal-weighted products `op(A) D op(A)ᵀ` and `op(A) D op(B)` with
+    `D = Diagonal(d)` along the inner dimension, for weighted least
+    squares, quadrature and weighted overlaps, as the weighted copy
+    `D op(B)` in the workspace, each element `scale(d[p], b)` rounded once,
+    followed by `gemm!` or `gemmt!`; signed and, except for `herkw!`,
+    complex weights are allowed, without square roots. Weighting while
+    packing would remove the copy and keep these bits.
   - `gemm3!(transV, transU, α, V, A, U, β, C[, ws][, alg])`: the
     cross-basis product `op(V) A op(U)`, as two `gemm!` calls. The
     association changes the bits, so it is an explicit parameter of the
