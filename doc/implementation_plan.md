@@ -786,7 +786,13 @@ time, and its tiles convert the elements of `C` they read and round their
 stores, so each block of `kc` steps is the widened reference on the block;
 `BySize` runs the unpacked tiles on the same blocks when it does not pack,
 which read `A` and `B` through panels whose loads convert the stored
-elements (`ConvertedPanel`). A 256-cube Float16 product computed in Float32
+elements (`ConvertedPanel`). The widened reference of `trsm!` reads each
+unknown from `B`, rounded to its storage type; the packed `trsm!` solves
+copies of `A` and `B` in the compute type in its workspace, and its tiles
+round each unknown as they solve it (`RoundingPanel`), so the partial sums
+stay in the compute type, as in a register of the reference, and the bits
+are those of the reference; at order 1024 a Float16 solve took 14 ms against
+1.2 s. A 256-cube Float16 product computed in Float32
 took 0.43 ms packed against 18 ms in the widened reference on a Xeon
 W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. The
 entry point then reads the storage of the arrays by `storage_layout`, which
@@ -1901,9 +1907,10 @@ with the harness before and after the change.
   costs as much as with four, since a tile solves its columns together; a
   complex row on the right takes the tiles, since `trsv!` orders the
   factors of its products the other way.
-- Widening beyond the dot products, `gemv!` and the tiled products
-  (`gemm!`, `symm!`, `hemm!` and the rank-k products): the triangular
-  products and solves, the unpacked `symm!` and `hemm!`, whose view the
+- Widening beyond the dot products, `gemv!`, the tiled products (`gemm!`,
+  `symm!`, `hemm!` and the rank-k products) and the packed `trsm!`: the
+  unpacked `trsm!`, which would need a copy of `B` without a workspace,
+  `trmm!` and `trsv!`, the unpacked `symm!` and `hemm!`, whose view the
   tiles do not read, and BFloat16 storage. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,

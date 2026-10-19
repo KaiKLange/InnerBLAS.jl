@@ -98,11 +98,13 @@ end
     return nothing
 end
 
+# `S` is the storage type to which a widened solve rounds its unknowns, or
+# `Nothing` (`solve_panel`).
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                     unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
-                    m::Int, n::Int) where {W,R,NR,KU,T}
+                    m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
-        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j)
+        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S)
     end
     return nothing
 end
@@ -140,7 +142,7 @@ end
 @inline function trsm_left_columns!(tile::RegisterTile{W,R}, fwd::Bool,
                                     form::TileProduct, unit::Bool, fa::OpFlag, α,
                                     pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
-                                    j0::Int) where {W,R,T}
+                                    j0::Int, ::Type{S}=Nothing) where {W,R,T,S}
     RW = R * W
     blocks = cld(m, RW)
     for t in 1:blocks
@@ -151,7 +153,7 @@ end
         a = op_vector_panel(fa, pa, lda, i0, first, step)
         b = StridedPanel{T}(pb + ((first - 1) + (j0 - 1) * ldb) * sizeof(T), step, ldb)
         d = op_vector_panel(fa, pa, lda, i0, i0, 1)
-        c = ColumnPanel{T}(pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), ldb)
+        c = solve_panel(S, pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), ldb)
         trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
     end
     return nothing
@@ -159,7 +161,7 @@ end
 
 function trsm_right!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                      unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
-                     m::Int, n::Int) where {W,R,NR,KU,T}
+                     m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     RW = R * W
     for i0 in 1:RW:m
         rows = min(RW, m - i0 + 1)
@@ -167,18 +169,18 @@ function trsm_right!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::
             s0 = 1
             while s0 + NR - 1 <= n
                 trsm_right_tile!(RegisterTile{W,R,NR,KU}(), fwd, form, unit, fa, α,
-                                 pa, lda, pb, ldb, n, i0, s0, rows)
+                                 pa, lda, pb, ldb, n, i0, s0, rows, S)
                 s0 += NR
             end
             while s0 <= n
                 trsm_right_tile!(RegisterTile{W,R,1,KU}(), fwd, form, unit, fa, α,
-                                 pa, lda, pb, ldb, n, i0, s0, rows)
+                                 pa, lda, pb, ldb, n, i0, s0, rows, S)
                 s0 += 1
             end
         else
             column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
                 trsm_right_tile!(tile, fwd, form, unit, fa, α, pa, lda, pb,
-                                 ldb, n, i0, j, rows)
+                                 ldb, n, i0, j, rows, S)
             end
         end
     end
@@ -191,14 +193,14 @@ end
 @inline function trsm_right_tile!(tile::RegisterTile, fwd::Bool, form::TileProduct,
                                   unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int,
                                   pb::Ptr{T}, ldb::Int, n::Int, i0::Int, s0::Int,
-                                  rows::Int) where {T}
+                                  rows::Int, ::Type{S}=Nothing) where {T,S}
     step = fwd ? 1 : -1
     first = fwd ? 1 : n
     j0 = fwd ? s0 : n - s0 + 1
     a = ColumnPanel{T}(pb + ((i0 - 1) + (first - 1) * ldb) * sizeof(T), step * ldb)
     b = op_panel(fa, pa, lda, first, j0, step, step)
     d = op_panel(fa, pa, lda, j0, j0, step, step)
-    c = ColumnPanel{T}(pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), step * ldb)
+    c = solve_panel(S, pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), step * ldb)
     trsm_tile_right!(tile, form, unit, s0 - 1, α, a, b, d, c, rows)
     return nothing
 end

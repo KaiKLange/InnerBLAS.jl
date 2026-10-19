@@ -67,6 +67,46 @@ const ElementPanel{T} = Union{StridedPanel{T},TransposedPanel{T}}
 const TrsmPanel{T} = Union{ColumnPanel{T},ElementPanel{T}}
 
 """
+    RoundingPanel{T,S}(p, cs)
+
+The tile of `B` of a widened solve, `T` elements by columns `cs` apart in a
+copy of `B` in the compute type `T` (`ColumnPanel`), whose unknowns the
+tiles round to the storage type `S` of `B` as they solve them
+(`storage_round`): each solved unknown is stored, and used in the later
+terms, with the value that the widened reference stores into `B` and reads
+back.
+"""
+struct RoundingPanel{T,S}
+    p::Ptr{T}
+    cs::Int
+end
+@inline Base.pointer(a::RoundingPanel{T}, i::Integer, j::Integer) where {T} =
+    a.p + ((i - 1) + (j - 1) * a.cs) * sizeof(T)
+# The panel of the unknowns of a tile: of `B` itself, or of a widened solve.
+const SolvePanel{T} = Union{ColumnPanel{T},RoundingPanel{T}}
+@inline column_panel(c::RoundingPanel{T}) where {T} = ColumnPanel{T}(c.p, c.cs)
+# The panel of `B` from `p` with columns `ld` elements apart: of `B` itself
+# for `S = Nothing`, and a rounding panel to the storage type `S` otherwise.
+@inline solve_panel(::Type{Nothing}, p::Ptr{T}, ld::Int) where {T} = ColumnPanel{T}(p, ld)
+@inline solve_panel(::Type{S}, p::Ptr{T}, ld::Int) where {S,T} = RoundingPanel{T,S}(p, ld)
+
+"""
+    storage_round(c, x)
+
+A solved unknown `x`, a vector, a pair of vectors of parts or a scalar,
+rounded to the storage type of a `RoundingPanel` and converted back, which
+is exact; `x` itself for a `ColumnPanel`.
+"""
+@inline storage_round(::ColumnPanel, x) = x
+@inline storage_round(::RoundingPanel{T,S}, x::Vec{N,F}) where {T,S,N,F} =
+    lanes(Vec{N,F}, lanes(Vec{N,real(S)}, x))
+@inline storage_round(c::RoundingPanel, (xr, xi)::Tuple{Vec,Vec}) =
+    (storage_round(c, xr), storage_round(c, xi))
+@inline storage_round(::RoundingPanel{T,S}, x::Real) where {T,S} = typeof(x)(real(S)(x))
+@inline storage_round(::RoundingPanel{T,S}, x::Complex) where {T,S} =
+    typeof(x)(Complex{real(S)}(x))
+
+"""
     trsm_tile_left!(tile::RegisterTile{W,R,NR,KU}, form, fwd, unit, k, α, a, b, d, c, rows)
 
 Solve the tile of `R W` rows and `NR` columns of `B` at `c` for side 'L':
@@ -86,7 +126,7 @@ loop over lanes to avoid quadratic growth of generated code.
 """
 @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
-                                   b::StridedPanel{T}, d::TrsmPanel{T}, c::ColumnPanel{T},
+                                   b::StridedPanel{T}, d::TrsmPanel{T}, c::SolvePanel{T},
                                    rows::Int) where {W,R,NR,KU,T}
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_solve_left!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
@@ -100,7 +140,7 @@ end
 # both substitution directions so inference sees the complete solve.
 @generated function trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                      form::TileProduct, unit::Bool, d::TrsmPanel{T},
-                                     c::ColumnPanel{T}, accs::Tuple,
+                                     c::SolvePanel{T}, accs::Tuple,
                                      rows::Int) where {W,R,NR,T<:Real}
     (NR == 1 || W * sizeof(T) > 64) && return quote
         $(Expr(:meta, :inline))
@@ -128,6 +168,7 @@ end
                 for (h, qs) in enumerate(chunks)
                     U = :(Vec{$(length(qs)),$T})
                     push!(step, :(unit || ($(row(l, h)) = $(row(l, h)) / $U(dl))))
+                    push!(step, :($(row(l, h)) = storage_round(c, $(row(l, h)))))
                 end
                 for g in lanes[(k + 1):end]
                     upd = [:($(row(g, h)) = fma(Vec{$(length(qs)),$T}(e), $(row(l, h)), $(row(g, h))))
@@ -182,7 +223,7 @@ end
 # `trsm_left_lane`.
 @generated function trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                      form::TileProduct{CV,CU,SWAP}, unit::Bool,
-                                     d::TrsmPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
+                                     d::TrsmPanel{Complex{F}}, c::SolvePanel{Complex{F}},
                                      accs::Tuple, rows::Int) where {W,R,NR,CV,CU,SWAP,F}
     (NR == 1 || W * sizeof(F) > 64) && return quote
         $(Expr(:meta, :inline))
@@ -212,6 +253,8 @@ end
                 for h in eachindex(chunks)
                     push!(step, :(unit || (($(xre(l, h)), $(xim(l, h))) =
                                                left_divide($(xre(l, h)), $(xim(l, h)), dl))))
+                    push!(step, :(($(xre(l, h)), $(xim(l, h))) =
+                                      storage_round(c, ($(xre(l, h)), $(xim(l, h))))))
                 end
                 for g in lanes[(k + 1):end]
                     upd = Expr[]
@@ -276,7 +319,7 @@ end
 # with the lane count. The arithmetic order is the same as the row solve.
 @inline function trsm_left_lanes!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                   form::TileProduct, unit::Bool, d::TrsmPanel,
-                                  c::ColumnPanel, accs::Tuple, rows::Int) where {W,R,NR}
+                                  c::SolvePanel, accs::Tuple, rows::Int) where {W,R,NR}
     for s in 1:rows
         g = fwd ? s : rows - s + 1
         accs = trsm_left_lane(Val(W), Val(R), Val(NR), g, fwd, form, unit, d, c, accs,
@@ -301,7 +344,7 @@ the broadcast operand.
 """
 @noinline function trsm_tile_right!(::RegisterTile{W,R,NR,KU}, form::TileProduct,
                                     unit::Bool, k::Int, α, a::ColumnPanel{T},
-                                    b::StridedPanel{T}, d::StridedPanel{T}, c::ColumnPanel{T},
+                                    b::StridedPanel{T}, d::StridedPanel{T}, c::SolvePanel{T},
                                     rows::Int) where {W,R,NR,KU,T}
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_solve_right!(Val(W), Val(R), Val(NR), form, unit, d, c, accs, rows)
@@ -383,6 +426,9 @@ end
     Vec{W,T}(ntuple(@inline(l -> rows === nothing || l <= rows ?
                                  unsafe_load(pointer(a, i + l - 1, p)) : zero(T)), Val(W)))
 
+@inline trsm_column(::Type{V}, c::RoundingPanel, i::Int, p::Int, rows) where {V<:Vec} =
+    trsm_column(V, column_panel(c), i, p, rows)
+
 # The parts of W complex elements of column p from row i, as `trsm_column`.
 @inline trsm_parts(::Type{V}, a::Union{ColumnPanel,SplitPanel}, i::Int, p::Int,
                     rows) where {V<:Vec} =
@@ -394,6 +440,9 @@ end
     return (Vec{W,F}(tuple_map(t -> t[1], z)), Vec{W,F}(tuple_map(t -> t[2], z)))
 end
 
+@inline trsm_parts(::Type{V}, c::RoundingPanel, i::Int, p::Int, rows) where {V<:Vec} =
+    trsm_parts(V, column_panel(c), i, p, rows)
+
 # Choose each real component independently between its load and zero, without
 # reading when load is false. Avoid a composite complex constant: constant
 # folding across package-image partitions can otherwise change the load path.
@@ -404,7 +453,7 @@ end
 
 # The accumulators at the start: α times the elements of the tile, with
 # zeros in the rows that do not exist.
-@inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::T, c::ColumnPanel{T},
+@inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::T, c::SolvePanel{T},
                                  rows) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     one_α = alpha_one(α)
@@ -415,7 +464,7 @@ end
                                               end), Val(R))), Val(NR))
 end
 @inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::ScalarParts{F},
-                                 c::ColumnPanel{Complex{F}}, rows) where {W,R,NR,F}
+                                 c::SolvePanel{Complex{F}}, rows) where {W,R,NR,F}
     if alpha_one(α)
         return trsm_tile_start_parts(Val(W), Val(R), Val(NR), nothing, c, rows)
     elseif α.complex
@@ -426,7 +475,7 @@ end
     end
 end
 @inline function trsm_tile_start_parts(::Val{W}, ::Val{R}, ::Val{NR}, α,
-                                       c::ColumnPanel{Complex{F}}, rows) where {W,R,NR,F}
+                                       c::SolvePanel{Complex{F}}, rows) where {W,R,NR,F}
     V = Vec{W,F}
     cols = ntuple(@inline(q -> begin
                               parts = ntuple(@inline(r -> begin
@@ -593,12 +642,13 @@ end
 # rows before it are not used again.
 @inline function trsm_left_lane(::Val{W}, ::Val{R}, ::Val{NR}, g::Int, fwd::Bool,
                                 form::TileProduct, unit::Bool, d::TrsmPanel{T},
-                                c::ColumnPanel{T}, accs::Tuple, rows::Int) where {W,R,NR,T<:Real}
+                                c::SolvePanel{T}, accs::Tuple, rows::Int) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     r, l = (g - 1) ÷ W + 1, (g - 1) % W + 1
     dg = unit ? zero(T) : d[g, g]
     xs = ntuple(@inline(q -> begin
-                            x = trsm_divide(unit, tile_lane(accs[q], r, l), dg)
+                            x = storage_round(c, trsm_divide(unit, tile_lane(accs[q], r, l),
+                                                             dg))
                             unsafe_store!(pointer(c, g, q), x)
                             V(x)
                         end), Val(NR))
@@ -608,7 +658,7 @@ end
 end
 @inline function trsm_left_lane(::Val{W}, ::Val{R}, ::Val{NR}, g::Int, fwd::Bool,
                                 form::TileProduct, unit::Bool, d::TrsmPanel{Complex{F}},
-                                c::ColumnPanel{Complex{F}}, accs::Tuple,
+                                c::SolvePanel{Complex{F}}, accs::Tuple,
                                 rows::Int) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
@@ -616,7 +666,7 @@ end
     dg = vector_conj(form, complex(parts_or_zero(!unit, pointer(d, g, g))...))
     xs = ntuple(@inline(q -> begin
                             t = complex(tile_lane(res[q], r, l), tile_lane(ims[q], r, l))
-                            x = trsm_divide(unit, t, dg)
+                            x = storage_round(c, trsm_divide(unit, t, dg))
                             unsafe_store!(pointer(c, g, q), x)
                             (V(real(x)), V(imag(x)))
                         end), Val(NR))
@@ -699,11 +749,11 @@ end
 # columns.
 @inline function trsm_right_column(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{q},
                                    form::TileProduct, unit::Bool, d::StridedPanel{T},
-                                   c::ColumnPanel{T}, accs::Tuple,
+                                   c::SolvePanel{T}, accs::Tuple,
                                    rows) where {W,R,NR,q,T<:Real}
     V = Vec{W,T}
     dq = unit ? zero(V) : V(d[q, q])
-    xs = ntuple(@inline(r -> unit ? accs[q][r] : accs[q][r] / dq), Val(R))
+    xs = ntuple(@inline(r -> storage_round(c, unit ? accs[q][r] : accs[q][r] / dq)), Val(R))
     ntuple(Val(R)) do r
         @inline
         trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
@@ -715,12 +765,13 @@ end
 end
 @inline function trsm_right_column(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{q},
                                    form::TileProduct, unit::Bool,
-                                   d::StridedPanel{Complex{F}}, c::ColumnPanel{Complex{F}},
+                                   d::StridedPanel{Complex{F}}, c::SolvePanel{Complex{F}},
                                    accs::Tuple, rows) where {W,R,NR,q,F}
     V = Vec{W,F}
     res, ims = accs
-    xs = unit ? ntuple(@inline(r -> (res[q][r], ims[q][r])), Val(R)) :
-         divide_parts(V, res[q], ims[q], broadcast_conj(form, d[q, q]))
+    solved = unit ? ntuple(@inline(r -> (res[q][r], ims[q][r])), Val(R)) :
+             divide_parts(V, res[q], ims[q], broadcast_conj(form, d[q, q]))
+    xs = ntuple(@inline(r -> storage_round(c, solved[r])), Val(R))
     ntuple(Val(R)) do r
         @inline
         trsm_store!(V, c, (r - 1) * W + 1, q, xs[r], vector_rows(rows, r, W))
@@ -741,14 +792,14 @@ end
 
 # Store a vector of the tile, or its first `rows < W` elements by a mask,
 # converted to the element type of `c` when the register type differs.
-@inline function trsm_store!(::Type{Vec{W,F}}, c::ColumnPanel{T}, i::Int, q::Int, x::Vec,
+@inline function trsm_store!(::Type{Vec{W,F}}, c::SolvePanel{T}, i::Int, q::Int, x::Vec,
                              rows::Int) where {W,F,T<:Real}
     v = lanes(Vec{W,T}, x)
     rows >= W ? vstore(v, pointer(c, i, q)) :
     vstore(v, pointer(c, i, q), lane_mask(Val(W), rows))
     return nothing
 end
-@inline function trsm_store!(::Type{Vec{W,F}}, c::ColumnPanel{Complex{R}}, i::Int, q::Int,
+@inline function trsm_store!(::Type{Vec{W,F}}, c::SolvePanel{Complex{R}}, i::Int, q::Int,
                              (xr, xi)::Tuple, rows::Int) where {W,F,R}
     v = lanes(Vec{2W,R}, interleave(xr, xi))
     p = Ptr{R}(pointer(c, i, q))

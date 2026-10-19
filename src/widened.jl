@@ -27,10 +27,24 @@ function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) w
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     return gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
 end
+# The widened packed `trsm!` also holds copies of `A` and of `B` in the
+# compute type, each at a 64-byte boundary after the buffers of the packed
+# algorithm (`trsm_widened_buffers`).
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                             alg::Widened) where {T}
+                             alg::Widened{F}) where {T,F}
+    alg.inner isa Sided && return trsm_workspace_size(T, side, m, n, widened_sides(alg))
     check_trsm_algorithm(alg, NoElements{T}())
-    return trsm_workspace_size(widened(alg, T), side, m, n, alg.inner)
+    S = widened(alg, T)
+    inner = alg.inner
+    inner isa BySize &&
+        return trsm_packs_some(inner, S, side_flag(side), m, n) ?
+               trsm_workspace_size(T, side, m, n, Widened{F}(inner.packed)) : 0
+    inner isa Packed || return trsm_workspace_size(S, side, m, n, inner)
+    k = side_flag(side) ? m : n
+    total = Int128(trsm_workspace_size(S, side, m, n, inner)) + 63 +
+            cld(Int128(k) * k * sizeof(S), 64) * 64 + Int128(m) * n * sizeof(S)
+    total <= typemax(Int) || throw_trsm_workspace_dims(side, m, n)
+    return Int(total)
 end
 function gemv_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Widened) where {T}
     check_algorithm(:gemv!, alg, NoElements{T}())
@@ -65,7 +79,7 @@ stores of a result into the output, 0 for a reduction, which returns the
 compute type, and for a kernel that stores into an array the number of
 blocks of steps that end with a store (`storage_blocks`): 1 for the
 reference kernels and `trmm!`, and for the blocked drivers of `gemm!`,
-`gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!` one per block of
+`gemmt!`, `symm!`, `hemm!`, `syrk!` and `herk!` one per block of
 `kc` steps, twice as many for `syr2k!` and `her2k!`, which store each
 element in two calls of `gemmt!`,
 `max(1, cld(k, kc))`, where every
@@ -73,8 +87,9 @@ block sum is scaled by `α` and stored before the next block adds to it. The
 tests compose it with `rounding_depth` in the bound `storage_bound` of the
 test utilities. The dimensions are those of `rounding_depth`, with the side
 of `trsm!` before them. A triangular solve reuses each stored unknown; the
-count covers the store of each unknown, not the propagation of its rounding
-through later unknowns.
+count covers the store of each unknown, 1 for every algorithm of `trsm!`,
+whose widened blocked drivers keep the partial sums in the compute type,
+not the propagation of its rounding through later unknowns.
 """
 storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
@@ -88,8 +103,10 @@ storage_roundings(::Union{typeof(syrk!),typeof(herk!),typeof(gemmt!)}, alg::Wide
 # syr2k! and her2k! store each element in both calls of gemmt!.
 storage_roundings(::Union{typeof(syr2k!),typeof(her2k!)}, alg::Widened, n::Integer,
                   k::Integer) = 2 * storage_blocks(alg.inner, k)
+# The widened trsm! keeps the partial sums of B in the compute type and
+# rounds each unknown once, when it is solved, for every inner algorithm.
 storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
-                  n::Integer) = storage_blocks(alg.inner, side_flag(side) ? m : n)
+                  n::Integer) = 1
 
 # The number of blocks of steps of `k` that end with a store of the result:
 # one for the reference and unpacked drivers, which store once, and

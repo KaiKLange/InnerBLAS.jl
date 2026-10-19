@@ -47,7 +47,8 @@ reduction returns the compute type. `rounding_depth` and
 [`Reference`](@ref) for every kernel, [`Vectorized`](@ref) for `dot`,
 `dotc`, `dotu` and `gemv!`, [`Streaming`](@ref) for `gemv!`, and
 [`Unpacked`](@ref), [`Packed`](@ref) and [`BySize`](@ref) for `gemm!`,
-`symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, whose
+`symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, and
+`Packed`, `BySize` and [`Sided`](@ref) of them for `trsm!`, whose
 vectorized bodies
 compute in the compute type: the loads convert Float16 and ComplexF16
 elements exactly to it, the lanes and the scalar tails compute in it, and
@@ -61,7 +62,12 @@ panels whose loads convert the stored elements and stores as the packed
 driver does, the widened reference for one block; other layouts, and the
 symmetric view, run the widened reference. `BySize` takes the packed driver
 for a product that packs in a call with a workspace and the unpacked tiles
-on the same blocks otherwise. The
+on the same blocks otherwise. The packed `trsm!` solves copies of `A` and
+`B` in the compute type in its workspace and rounds each unknown to the
+storage type of `B` as it solves it, so that the later terms read it as the
+widened reference reads it from `B`: its bits are those of
+`Widened{F}(Reference())`, and its `BySize` runs that reference when it
+does not pack. The
 width `W` of the inner algorithm counts lanes of the compute type, so the
 width of the policy at `DEFAULT_VECTOR_BYTES` is `default_width(F)`, 16 for
 `Float32`, and its default parameters are those of the default algorithm of
@@ -500,6 +506,7 @@ end
 # The algorithm types of a side of `trsm!`; `Tuned` adds its method in
 # `src/tuned.jl`.
 side_algorithm(::Union{ReferenceAlgorithm,Unpacked,Packed,BySize,Sided}) = true
+side_algorithm(::Widened{<:AbstractFloat,<:Union{Packed,BySize,Sided}}) = true
 side_algorithm(::Algorithm) = false
 
 @noinline function throw_side_algorithm(left::Algorithm, right::Algorithm)

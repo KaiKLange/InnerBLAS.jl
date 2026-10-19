@@ -208,11 +208,10 @@ end
                (Float16.(randn(2, 2)), Float16.(randn(2, 2)), Float16.(randn(2, 2)))
         @test !(IB.default_algorithm(f, args...) isa IB.Widened)
     end
-    # trsm! runs `Widened` over `Reference` only, so its workspace query
-    # raises the kernel's error for a widened blocked algorithm; gemm!, the
-    # rank-k products and symm! take the workspace of the inner algorithm in
-    # the compute type; a store into the output follows each block of kc
-    # steps of a blocked driver.
+    # gemm!, the rank-k products and symm! take the workspace of the inner
+    # algorithm in the compute type, and a store into the output follows each
+    # block of kc steps of a blocked driver; trsm! adds copies of A and B and
+    # rounds each unknown once.
     P = IB.Packed{8,1,6,1}(16, 10, 12)
     S = IB.BySize(IB.Unpacked{8,1,6,1}(), P, IB.PackThreshold(1, 1, 1, 0),
                   IB.PackThreshold(1, 1, 1, 0), IB.PackThreshold(1, 1, 1, 0))
@@ -232,9 +231,8 @@ end
               IB.symm_workspace_size(Float32, 'L', m, n, inner)
         @test IB.gemm_workspace_size(Float16, m, n, k, IB.Widened{Float32}(IB.Reference())) == 0
         for side in ('L', 'R')
-            @test_throws ArgumentError IB.trsm_workspace_size(Float16, side, m, n, WP)
-            @test IB.storage_roundings(IB.trsm!, WP, side, m, n) ==
-                  max(1, cld(side == 'L' ? m : n, P.kc))
+            @test IB.trsm_workspace_size(Float16, side, m, n, WP) >= 0
+            @test IB.storage_roundings(IB.trsm!, WP, side, m, n) == 1
         end
         @test IB.storage_roundings(IB.gemm!, WP, m, n, k) == max(1, cld(k, P.kc))
         @test IB.storage_roundings(IB.syrk!, WP, n, k) == max(1, cld(k, P.kc))

@@ -79,7 +79,10 @@ a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of
 `mc` rows and `nc` columns. Arrays without unit-stride columns run the loops
-of `Reference`.
+of `Reference`. [`Widened{F}`](@ref Widened) over `Packed`, `BySize` or a
+`Sided` of them solves copies of `A` and `B` in `promote_type(F, T)` in a
+larger workspace and rounds each unknown to the element type of `B` as it
+solves it, with the bits of `Widened{F}(Reference())`.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
@@ -148,6 +151,14 @@ trsm_checked!(side::Val{false}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
               A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
               alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.right)
 
+# A widened `Sided` algorithm widens the algorithm of each side.
+trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag, unit::Bool,
+              α::Number, A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
+              alg::Widened{F,<:Sided}) where {F} =
+    trsm_checked!(side, upper, fa, unit, α, A, B, ws, widened_sides(alg))
+@inline widened_sides(alg::Widened{F,<:Sided}) where {F} =
+    Sided(Widened{F}(alg.inner.left), Widened{F}(alg.inner.right))
+
 # The checks of the entry point before the workspace, as `gemm_entry`, with
 # the support of the solve by the compute type (`solve_supported`).
 function trsm_entry(left::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
@@ -169,7 +180,7 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     left = side isa Bool ? side : side === Val(true)
     m, n, T, αT = trsm_entry(left, α, A, B, alg)
-    alg isa Packed && ws === nothing && throw_trsm_workspace(alg)
+    requires_workspace(alg) && ws === nothing && throw_trsm_workspace(alg)
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
@@ -195,6 +206,9 @@ end
 check_trsm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_trsm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:trsm!, arrays...)
+check_trsm_algorithm(alg::Widened{<:AbstractFloat,<:Union{Packed,BySize}},
+                     arrays::AbstractArray...) =
+    check_vectorized(:trsm!, compute_type(alg, arrays...), arrays...)
 check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:trsm!, alg)
 

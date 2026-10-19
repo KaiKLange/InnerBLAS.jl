@@ -199,3 +199,75 @@ rank_k_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, herm::Val, uplo::UpLo, f
     herm === Val(true) && S <: Complex && real_diagonal!(C, n)
     return nothing
 end
+
+# The widened packed `trsm!`: the packed driver in the compute type `S` on
+# copies of `A` and `B` in the workspace, converted exactly, whose tiles round
+# each unknown to the storage type of `B` as they solve it (`RoundingPanel`),
+# so that the later terms read the unknown as the widened reference reads it
+# from `B`; the partial sums stay in the copy of `B` in `S`, as in a register
+# of the reference. The copy of `B` is then stored into `B`, each element a
+# value of its storage type. The bits are those of `Widened{F}(Reference())`.
+@noinline function trsm_kernel!(alg::Widened{F,<:Packed}, lay::Layout, flags::TrsmFlags,
+                                fa::OpFlag, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                                m::Int, n::Int, ws::Workspace) where {F}
+    S = compute_type(alg, A, B)
+    check_vectorized(:trsm!, S, A, B)
+    check_vectorized_length(:trsm!, m)
+    check_vectorized_length(:trsm!, n)
+    left = is_left(flags)
+    k = left ? m : n
+    inner = alg.inner
+    GC.@preserve A B ws begin
+        Ac, Bc = trsm_widened_buffers(S, inner, ws, left, m, n)
+        copy_converted!(Ac, A, k, k)
+        copy_converted!(Bc, B, m, n)
+        la, lb = packed_lengths(inner, m, n, k)
+        a, b, d = map(Ptr{S}, workspace_buffers(ws, Int(la) * sizeof(S), Int(lb) * sizeof(S)))
+        if left
+            trsm_packed_left!(inner, flags, fa, α, Ac, Bc, a, b, d, m, n, eltype(B))
+        else
+            trsm_packed_right!(inner, flags, fa, α, Ac, Bc, a, b, d, m, n, eltype(B))
+        end
+        copy_converted!(B, Bc, m, n)
+    end
+    return nothing
+end
+
+# The copies of A and B in the workspace, after the buffers of the packed
+# algorithm, each at a 64-byte boundary (`trsm_workspace_size`).
+@inline function trsm_widened_buffers(::Type{S}, inner::Packed, ws::Workspace, left::Bool,
+                                      m::Int, n::Int) where {S}
+    k = left ? m : n
+    bytes = trsm_workspace_size(S, left ? 'L' : 'R', m, n, inner)
+    base = UInt(pointer(ws, firstindex(ws)))
+    offset_a = bytes + aligned_offset(base + bytes, 64)
+    bytes_a = cld(k * k * sizeof(S), 64) * 64
+    return (workspace_matrix(S, ws, offset_a, k, k),
+            workspace_matrix(S, ws, offset_a + bytes_a, m, n))
+end
+
+# Copy the m × n matrix `src` into `dst`, each element converted to the
+# element type of `dst`.
+@inline function copy_converted!(dst::AbstractMatrix{T}, src::AbstractMatrix, m::Int,
+                                 n::Int) where {T}
+    @inbounds for j in 1:n, i in 1:m
+        dst[i, j] = convert(T, src[i, j])
+    end
+    return nothing
+end
+
+@noinline function trsm_kernel!(alg::Widened{F,<:BySize}, lay::Layout, flags::TrsmFlags,
+                                fa::OpFlag, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                                m::Int, n::Int, ws::Union{Workspace,Nothing}) where {F}
+    S = compute_type(alg, A, B)
+    check_vectorized(:trsm!, S, A, B)
+    sl = storage_layout(B)
+    if ws !== nothing &&
+       trsm_packs(alg.inner, S, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(sl, B),
+                  columns_aligned(sl, B))
+        trsm_kernel!(Widened{F}(alg.inner.packed), lay, flags, fa, α, A, B, m, n, ws)
+    else
+        trsm_kernel!(Widened{F}(Reference()), lay, flags, fa, α, A, B, m, n)
+    end
+    return nothing
+end

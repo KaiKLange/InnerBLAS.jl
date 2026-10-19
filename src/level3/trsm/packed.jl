@@ -169,7 +169,7 @@ end
 
 function trsm_packed_left!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag, α,
                            A::AbstractMatrix{T}, B::AbstractMatrix{T}, a::Ptr{T}, b::Ptr{T},
-                           d::Ptr{T}, m::Int, n::Int) where {W,R,NR,KU,T}
+                           d::Ptr{T}, m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     MR = R * W
     pb, ldb = first_address(B), stride(B, 2)
     # The copy of the diagonal block holds op(A) itself.
@@ -186,7 +186,7 @@ function trsm_packed_left!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag,
             copy_triangle!(d, ldd, fa, flags, A, ps, kb)
             trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward, form, flags.unit,
                        NoTrans(), αt, d, ldd, pb + ((ps - 1) + (jc - 1) * ldb) * sizeof(T),
-                       ldb, kb, nb)
+                       ldb, kb, nb, S)
             # The rows after the block in the order of the substitution.
             qs, qe = flags.forward ? (pe + 1, m) : (1, ps - 1)
             qs > qe && continue
@@ -209,7 +209,8 @@ end
 
 function trsm_packed_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag, α,
                             A::AbstractMatrix{T}, B::AbstractMatrix{T}, a::Ptr{T},
-                            b::Ptr{T}, d::Ptr{T}, m::Int, n::Int) where {W,R,NR,KU,T}
+                            b::Ptr{T}, d::Ptr{T}, m::Int, n::Int,
+                            ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     MR = R * W
     pa, lda = first_address(A), stride(A, 2)
     pb, ldb = first_address(B), stride(B, 2)
@@ -225,7 +226,8 @@ function trsm_packed_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag
             ldd = trsm_diagonal_ld(mb)
             copy_block!(d, ldd, pb + ((ic - 1) + (ps - 1) * ldb) * sizeof(T), ldb, mb, kb)
             trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward, form, flags.unit, fa,
-                        αt, pa + ((ps - 1) + (ps - 1) * lda) * sizeof(T), lda, d, ldd, mb, kb)
+                        αt, pa + ((ps - 1) + (ps - 1) * lda) * sizeof(T), lda, d, ldd, mb, kb,
+                        S)
             copy_block!(pb + ((ic - 1) + (ps - 1) * ldb) * sizeof(T), ldb, d, ldd, mb, kb)
             ic += mb
         end
