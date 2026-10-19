@@ -20,6 +20,8 @@ hecong!
 sycong_workspace_size
 pocong!
 pocong_workspace_size
+sy2cong!
+he2cong!
 gemmw!
 syrkw!
 herkw!

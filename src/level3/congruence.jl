@@ -285,3 +285,103 @@ function rounding_depth(::typeof(pocong!), alg::Algorithm, ::Type{T}, m::Integer
     (m == 0 || n == 0) && return 0
     return rounding_depth(trsm!, solve_algorithm(alg), T, m) + rounding_depth(syrk!, alg, T, n, m)
 end
+
+"""
+    InnerBLAS.sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws[, alg]) -> C
+    InnerBLAS.he2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws[, alg]) -> C
+
+The paired congruence update of the triangle `uploC` of `C`, the cross
+terms of a congruence, such as its tangent `d(Uᴴ A U) = dUᴴ A U + Uᴴ A dU`
+for a fixed `A`: for `trans = 'C'` with `he2cong!`,
+`α*adjoint(V)*A*U + conj(α)*adjoint(U)*A*V + β*C`, and for `'N'`,
+`α*V*A*adjoint(U) + conj(α)*U*A*adjoint(V) + β*C`, with `A` Hermitian and
+real `β`; `sy2cong!` takes transposes, `'T'` and `'N'`, and `α` for both
+terms, with `A` symmetric. `A` is `m × m` and given by its triangle
+`uploA`; `U` and `V` are `m × n` (`'T'`, `'C'`) or `n × m` (`'N'`), and `C`
+is `n × n`.
+
+The update is `Y = A*U` (`'T'`, `'C'`) or `X = V*A` (`'N'`) by
+[`symm!`](@ref) or [`hemm!`](@ref) into the workspace, and the triangle of
+[`syr2k!`](@ref) or [`her2k!`](@ref) on `(V, Y)` or `(X, U)` with the
+algorithm `alg`, with the bits of these calls and the sum of their depths;
+`he2cong!` writes a real diagonal. The quick paths are those of
+`sycong!`. The workspace, of [`sycong_workspace_size`](@ref)`(T, trans,
+m, n, alg)` bytes, is required. `alg` is an algorithm of `symm!` and
+`syr2k!` and defaults to that of `gemm!`.
+
+Raises the errors of `sycong!`, with a `DimensionMismatch` unless `U` and
+`V` have the same size.
+"""
+function sy2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                  A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
+                  C::AbstractMatrix, ws::Workspace,
+                  alg::Algorithm=default_algorithm(sy2cong!, A, U, V, C))
+    return paired_congruence!(:sy2cong!, Val(false), uplo_flag(uploC), trans,
+                              uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
+end
+function he2cong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
+                  A::AbstractMatrix, U::AbstractMatrix, V::AbstractMatrix, β::Number,
+                  C::AbstractMatrix, ws::Workspace,
+                  alg::Algorithm=default_algorithm(he2cong!, A, U, V, C))
+    return paired_congruence!(:he2cong!, Val(true), uplo_flag(uploC), trans,
+                              uplo_flag(uploA), α, A, U, V, β, C, ws, alg)
+end
+
+@doc (@doc sy2cong!) he2cong!
+
+const PairedCongruenceKernel = Union{typeof(sy2cong!),typeof(he2cong!)}
+
+function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
+                            uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
+                            V::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
+                            alg::Algorithm)
+    check_arrays(kernel, A, U, V, C)
+    m = size(A, 1)
+    n = size(C, 1)
+    fu = congruence_flag(kernel, herm, trans, eltype(U))
+    left = !(fu isa NoTrans)
+    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m)) &&
+     size(V) == size(U)) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    check_congruence_algorithm(kernel, alg, A, U, V, C)
+    T = compute_type(alg, A, U, V, C)
+    check_result_type(kernel, T, C, :C)
+    αT = convert_scalar(kernel, :α, T, α)
+    βT = convert_scalar(kernel, :β, herm === Val(true) ? real(T) : T, β)
+    check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
+    n == 0 && return C
+    h = T <: Real ? Val(false) : herm
+    if m == 0 || exact_zero(αT)
+        scale_triangle!(alg, h, uploC, C, βT, n)
+        return C
+    end
+    GC.@preserve ws begin
+        Y, rest = congruence_buffers(T, ws, m, n, left)
+        ua = uploA isa Upper ? 'U' : 'L'
+        uc = uploC isa Upper ? 'U' : 'L'
+        product = h === Val(true) ? hemm! : symm!
+        rank_2k = h === Val(true) ? her2k! : syr2k!
+        o, z = one(real(T)), zero(real(T))
+        if left
+            product('L', ua, o, A, U, z, Y, rest, alg)
+            rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, V, Y, βT, C, rest, alg)
+        else
+            product('R', ua, o, A, V, z, Y, rest, alg)
+            rank_2k(uc, 'N', αT, Y, U, βT, C, rest, alg)
+        end
+    end
+    return C
+end
+
+default_algorithm(::PairedCongruenceKernel, ::AbstractMatrix, ::AbstractMatrix,
+                  ::AbstractMatrix, ::AbstractMatrix) = Reference()
+default_algorithm(::PairedCongruenceKernel, A::AbstractMatrix{T}, U::AbstractMatrix{T},
+                  V::AbstractMatrix{T}, C::AbstractMatrix{T}) where {T<:BlasFloat} =
+    default_gemm(T)
+array_kinds(::PairedCongruenceKernel) = (:matrix, :matrix, :matrix, :matrix)
+
+function rounding_depth(::PairedCongruenceKernel, alg::Algorithm, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    check_dims(m, n)
+    (m == 0 || n == 0) && return 0
+    return rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(syr2k!, alg, T, n, m)
+end

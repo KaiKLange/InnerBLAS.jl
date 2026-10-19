@@ -45,8 +45,8 @@ jobs:
       matrix:
         group:
           - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong))'}
+          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong))'}
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
@@ -86,8 +86,8 @@ jobs:
         threads: [1, 4]
         group:
           - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong)'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong))'}
+          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong)'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong))'}
         exclude:
           - {version: '1', threads: 4}
     env:

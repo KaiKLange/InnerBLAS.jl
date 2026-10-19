@@ -184,3 +184,70 @@ end
     M, V = Matrix{Float64}, Vector{UInt8}
     @test isempty(allocations(IB.pocong!, Char, Char, Float64, M, M, Float64, M, V))
 end
+
+@testitem "sy2cong!, he2cong!: the bits of symm! followed by syr2k!, and accuracy" setup = [
+    TestUtils, CongruenceCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(4604)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
+                                                                    (9, 40)),
+        f in (IB.sy2cong!, IB.he2cong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+
+        herm = f === IB.he2cong! && T <: Complex
+        d = IB.default_algorithm(IB.gemm!, T)
+        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d)
+            A = test_randn(rng, T, m, m)
+            U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
+            V = test_randn(rng, T, size(U)...)
+            C0 = test_randn(rng, T, n, n)
+            α = T <: Complex ? T(0.5 + 0.375im) : T(0.5)
+            β = herm ? -0.25 : T(-0.25)
+            ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
+            got = f(uploC, trans, uploA, α, A, U, V, β, copy(C0), ws, alg)
+            # The composition.
+            inner = zeros(UInt8, length(ws))
+            product = herm ? IB.hemm! : IB.symm!
+            rank_2k = herm ? IB.her2k! : IB.syr2k!
+            if trans == 'N'
+                X = product('R', uploA, 1, A, V, 0, zeros(T, n, m), inner, alg)
+                expected = rank_2k(uploC, 'N', α, X, U, β, copy(C0), inner, alg)
+            else
+                Y = product('L', uploA, 1, A, U, 0, zeros(T, m, n), inner, alg)
+                expected = rank_2k(uploC, herm ? 'C' : 'T', α, V, Y, β, copy(C0), inner, alg)
+            end
+            @test bits_equal(got, expected)
+            @test bits_equal(got - triangle_of(got, uploC), C0 - triangle_of(C0, uploC))
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
+            # Against a higher precision.
+            Ab = to_reference(dense_symmetric(A, uploA, herm))
+            Ub, Vb = to_reference(U), to_reference(V)
+            op(X) = herm ? X' : transpose(X)
+            cα = herm ? conj(α) : α
+            exact = trans == 'N' ? α .* (Vb * Ab * op(Ub)) .+ cα .* (Ub * Ab * op(Vb)) :
+                    α .* (op(Vb) * Ab * Ub) .+ cα .* (op(Ub) * Ab * Vb)
+            exact = exact .+ β .* to_reference(C0)
+            herm && for i in 1:n
+                exact[i, i] = real(exact[i, i])
+            end
+            err = maximum(abs.(triangle_of(to_reference(got) .- exact, uploC)))
+            @test err <= 100 * m * eps(real(T)) * maximum(abs.(exact))
+        end
+    end
+    A, U, C = ones(4, 4), ones(4, 3), ones(3, 3)
+    ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', 4, 3))
+    @test_throws DimensionMismatch IB.sy2cong!('U', 'T', 'U', 1, A, U, ones(4, 2), 1, copy(C),
+                                               ws)
+    @test_throws ArgumentError IB.sy2cong!('U', 'T', 'U', 1, A, U, U, 1, copy(C),
+                                           ws[1:(end - 1)])
+    got = IB.sy2cong!('U', 'T', 'U', 0, fill(NaN, 4, 4), fill(NaN, 4, 3), fill(NaN, 4, 3), 2,
+                      copy(C), ws)
+    @test got[1, 3] == 2 && got[3, 1] == 1
+    M, V = Matrix{Float64}, Vector{UInt8}
+    @test isempty(allocations(IB.sy2cong!, Char, Char, Char, Float64, M, M, M, Float64, M, V))
+    MC = Matrix{ComplexF64}
+    @test isempty(allocations(IB.he2cong!, Char, Char, Char, ComplexF64, MC, MC, MC, Float64,
+                              MC, V))
+end
