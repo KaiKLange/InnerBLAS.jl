@@ -25,4 +25,5 @@ ger_batch!
 gerc_batch!
 trsv_batch!
 gemv_batch!
+nrm2_batch!
 ```

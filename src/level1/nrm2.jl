@@ -39,8 +39,8 @@ function nrm2(x::AbstractVector, alg::Algorithm=default_algorithm(nrm2, x))
     return nrm2_kernel(alg, layout(x), x, n)
 end
 
-nrm2_result_type(x::AbstractVector) = typeof(sqrt(abs2(zero(eltype(x)))))
-nrm2_result_type(alg::Algorithm, x::AbstractVector) = widened(alg, nrm2_result_type(x))
+nrm2_result_type(x::AbstractArray) = typeof(sqrt(abs2(zero(eltype(x)))))
+nrm2_result_type(alg::Algorithm, x::AbstractArray) = widened(alg, nrm2_result_type(x))
 
 """
     nrm2_kernel(alg, layout, x, n)

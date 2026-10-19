@@ -201,6 +201,10 @@ const CONTRACTS = Contract[
              :Y, a -> IB.default_algorithm(IB.gemv_batch!, a.A, a.X, a.Y), IB.Vectorized,
              (T, a) -> IB.gemv_workspace_size(T, 4, 4),
              (a, ws) -> IB.gemv_batch!('N', 0.5, a.A, a.X, 0.25, a.Y, ws)),
+    Contract(:nrm2_batch!, T -> (r=zeros(real(T), 2), X=[vec4(T) -vec4(T)]),
+             (a, alg) -> alg === nothing ? IB.nrm2_batch!(a.r, a.X) :
+                         IB.nrm2_batch!(a.r, a.X, alg),
+             :r, a -> IB.default_algorithm(IB.nrm2_batch!, a.r, a.X), IB.Vectorized),
     Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
                          IB.trsv!('U', 'N', 'N', a.A, a.x, alg),

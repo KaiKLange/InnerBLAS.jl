@@ -27,16 +27,17 @@ default_algorithm(::typeof(rotg), ::Number, ::Number) = Reference()
 The default algorithm of `kernel` for arrays of the element types `T...`,
 one per array argument in the order of the kernel's arguments, or one type
 for all of them, in which form the pivot vector of `getrf!` and `getrs!`
-takes `Int`. The result is that of `default_algorithm(kernel, arrays...)`
-for arrays of these element types, which depends on the types alone, so a
-caller can choose an algorithm, or size a workspace with the default, before
-it has the arrays: `default_algorithm(gemm!, Float64)`. A number of types
+takes `Int` and the norms of `nrm2_batch!` the real type of `T`. The result
+is that of `default_algorithm(kernel, arrays...)` for arrays of these
+element types, which depends on the types alone, so a caller can choose an
+algorithm, or size a workspace with the default, before it has the arrays:
+`default_algorithm(gemm!, Float64)`. A number of types
 other than one or the number of array arguments raises an `ArgumentError`;
 `rotg` has no method.
 """
 function default_algorithm(kernel, T::Type, Ts::Type...)
     kinds = array_kinds(kernel)
-    types = isempty(Ts) ? map(k -> k === :pivots ? Int : T, kinds) : (T, Ts...)
+    types = isempty(Ts) ? map(k -> kind_type(k, T), kinds) : (T, Ts...)
     length(types) == length(kinds) || throw_default_types(kernel, length(kinds), length(types))
     return default_algorithm(kernel, map(no_elements, kinds, types)...)
 end
@@ -70,6 +71,11 @@ Base.getindex(::NoElementsVector, ::Int) = throw(BoundsError())
 struct NoElementsArray3{T} <: AbstractArray{T,3} end
 Base.size(::NoElementsArray3) = (0, 0, 0)
 Base.getindex(::NoElementsArray3, ::Int, ::Int, ::Int) = throw(BoundsError())
+
+# The element type of an array of the kind `kind` in a call with element
+# type `T`: `Int` for pivots and `real(T)` for norms.
+kind_type(kind::Symbol, ::Type{T}) where {T} =
+    kind === :pivots ? Int : kind === :real_vector ? real(T) : T
 
 no_elements(kind::Symbol, ::Type{T}) where {T} =
     kind === :matrix ? NoElements{T}() :

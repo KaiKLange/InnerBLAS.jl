@@ -123,3 +123,62 @@ end
                          IB.Widened{Float32}(IB.Vectorized{8,2}())) ==
           fill(Float16(5), 4, 2)
 end
+
+@testitem "batch: column norms give the bits of nrm2" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3502)
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16), m in (0, 1, 2, 7, 8, 9, 17, 40),
+        b in (0, 1, 3)
+
+        R = real(T)
+        algs = IB.is_blas_type(T) ?
+               (nothing, IB.Reference(), IB.Vectorized{4,2}(), IB.Nrm2Sequential{8,1}()) :
+               (nothing, IB.Reference())
+        # Columns of medium, small and large magnitude, which take the scaled
+        # accumulators.
+        X = test_randn(rng, T, m, b)
+        for j in 1:b
+            X[:, j] .*= (R(1), floatmin(R), floatmax(R) / 4)[mod1(j, 3)]
+        end
+        for alg in algs, (_, Xv) in matrix_variants(X)
+            r = fill(R(NaN), b)
+            got = alg === nothing ? IB.nrm2_batch!(r, Xv) : IB.nrm2_batch!(r, Xv, alg)
+            @test got === r
+            expected = R[alg === nothing ? IB.nrm2(view(Xv, :, j)) : IB.nrm2(view(Xv, :, j), alg)
+                         for j in 1:b]
+            @test bits_equal(r, expected)
+        end
+    end
+    # Inf and NaN in a column, and a narrower output, which rounds each norm.
+    X = [1.0 Inf NaN; 2.0 1.0 Inf]
+    @test isequal(IB.nrm2_batch!(zeros(3), X), [sqrt(5.0), Inf, NaN])
+    Y = test_randn(rng, Float64, 9, 4)
+    @test IB.nrm2_batch!(zeros(Float32, 4), Y) ==
+          Float32[IB.nrm2(view(Y, :, j), IB.Reference()) for j in 1:4]
+    # The defaults: those of nrm2 for the real type of the matrix in r.
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16)
+        @test IB.default_algorithm(IB.nrm2_batch!, zeros(real(T), 2), zeros(T, 3, 2)) ===
+              IB.default_algorithm(IB.nrm2, T) ===
+              IB.default_algorithm(IB.nrm2_batch!, T)
+    end
+    @test IB.default_algorithm(IB.nrm2_batch!, zeros(Float32, 2), zeros(Float64, 3, 2)) ===
+          IB.Reference()
+end
+
+@testitem "batch: column norms check before any write and do not allocate" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF32)
+        X = ones(T, 5, 3)
+        r = zeros(real(T), 3)
+        @test_throws DimensionMismatch IB.nrm2_batch!(zeros(real(T), 2), X)
+        @test_throws ArgumentError IB.nrm2_batch!(zeros(Int, 3), X)
+        @test_throws ArgumentError IB.nrm2_batch!(r, X, IB.Widened{Float64}(IB.Vectorized{4,2}()))
+        @test_throws ArgumentError IB.nrm2_batch!(r, X, IB.default_algorithm(IB.gemm!, T))
+        @test_throws ArgumentError IB.nrm2_batch!(r, Rational{Int}.(real.(X)), IB.Vectorized{4,2}())
+        @test all(iszero, r)
+        @test isempty(allocations(IB.nrm2_batch!, Vector{real(T)}, Matrix{T}))
+        @test isempty(allocations(IB.nrm2_batch!, Vector{real(T)},
+                                  typeof(view(ones(T, 8, 3), 1:2:8, :))))
+    end
+end

@@ -155,9 +155,9 @@ Batches of small problems run in one call, which checks the arguments once:
 `ger_batch!(α, X, Y, A)` and `gerc_batch!` update `A[:, :, i]` with the
 columns `X[:, i]` and `Y[:, i]`, `trsv_batch!(uplo, trans, diag, A, X)`
 solves with `A[:, :, i]` for `X[:, i]`, and `gemv_batch!(trans, α, A, X, β,
-Y[, ws])` multiplies one `A` by every column of `X`. Each problem gives the
-bits of the single call, in the order of the batch index, on the calling
-thread.
+Y[, ws])` multiplies one `A` by every column of `X`, and `nrm2_batch!(r, X)`
+sets `r[j]` to the norm of `X[:, j]`. Each problem gives the bits of the
+single call, in the order of the batch index, on the calling thread.
 
 ```@example guide
 As3 = zeros(3, 2, 4)                  # four 3 × 2 matrices

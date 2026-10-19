@@ -158,6 +158,46 @@ function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::Abs
     return Y
 end
 
+"""
+    InnerBLAS.nrm2_batch!(r, X[, alg]) -> r
+
+The Euclidean norms of [`nrm2`](@ref) for the columns of `X`: `r[j]`
+becomes the norm of `X[:, j]` for `j = 1, ..., b` in this order, where `X`
+is `m × b` and `r` has length `b`. Each gives the bits of
+`nrm2(view(X, :, j), alg)`, zero for `m == 0`, and its error bound. The
+arrays, the dimensions, the algorithm, the element type and the type of `r`
+are checked once, before any write. `r` must not alias `X`, and it holds
+the real result type of `nrm2`, or a floating-point type to which the
+results are rounded. `alg` defaults to the default of `nrm2` for the
+element type of `X` when `r` has its real type, and to `Reference()`
+otherwise, [`default_algorithm(nrm2_batch!, r, X)`](@ref
+default_algorithm).
+
+Raises the errors of `nrm2`, with a `DimensionMismatch` unless the length
+of `r` is the number of columns of `X`, and an `ArgumentError` for an `r`
+that cannot hold the norms.
+"""
+function nrm2_batch!(r::AbstractVector, X::AbstractMatrix,
+                     alg::Algorithm=default_algorithm(nrm2_batch!, r, X))
+    check_arrays(:nrm2_batch!, r, X)
+    m, b = size(X)
+    vector_length(r) == b ||
+        throw_batch_dims(:nrm2_batch!, "X has size $m × $b, r has length $(length(r))")
+    if alg isa Nrm2Sequential
+        check_vectorized(:nrm2_batch!, X)
+    else
+        check_algorithm(:nrm2_batch!, alg, X)
+    end
+    norm_supported(eltype(X)) || throw_norm_type(:nrm2_batch!, eltype(X))
+    R = nrm2_result_type(alg, X)
+    check_result_type(:nrm2_batch!, R, r, :r)
+    for j in 1:b
+        x = view(X, :, j)
+        @inbounds r[j] = m == 0 ? zero(R) : nrm2_kernel(alg, layout(x), x, m)
+    end
+    return r
+end
+
 # The defaults: those of the single kernels for the element types.
 default_algorithm(::Union{typeof(ger_batch!),typeof(gerc_batch!)}, X::AbstractMatrix,
                   Y::AbstractMatrix, A::AbstractArray{<:Any,3}) =
@@ -170,6 +210,12 @@ default_algorithm(::typeof(gemv_batch!), A::AbstractMatrix, X::AbstractMatrix,
     default_algorithm(gemv!, NoElements{eltype(A)}(), NoElementsVector{eltype(X)}(),
                       NoElementsVector{eltype(Y)}())
 
+# The norms take the real type of the matrix: other types of `r` are mixed.
+default_algorithm(::typeof(nrm2_batch!), r::AbstractVector, X::AbstractMatrix) =
+    eltype(r) === real(eltype(X)) ? default_algorithm(nrm2, NoElementsVector{eltype(X)}()) :
+    Reference()
+
 array_kinds(::Union{typeof(ger_batch!),typeof(gerc_batch!)}) = (:matrix, :matrix, :array3)
 array_kinds(::typeof(trsv_batch!)) = (:array3, :matrix)
 array_kinds(::typeof(gemv_batch!)) = (:matrix, :matrix, :matrix)
+array_kinds(::typeof(nrm2_batch!)) = (:real_vector, :matrix)
