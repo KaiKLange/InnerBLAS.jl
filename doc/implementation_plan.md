@@ -1912,6 +1912,55 @@ with the harness before and after the change.
   back), with the scalar conversions in an extension on BFloat16s.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
+- Triple products, in this order of priority: the congruence update, the
+  diagonal-weighted products, the cross-basis product and the products with
+  a solve. Each is first a composition of existing kernels with a stated
+  order, its intermediate in the compute type in the workspace; a fused or
+  re-associated form is a separate explicit algorithm with its own bits.
+  The proposed names and contracts:
+  - `sycong!(uploC, trans, uploA, α, A, U, β, C[, ws][, alg])` and
+    `hecong!(...)`: the congruence `C = α op(U) A op(U)ᴴ + β C` on the
+    triangle `uploC` of `C`, with `A` symmetric (`sycong!`, transposes,
+    also complex symmetric `A`) or Hermitian (`hecong!`, adjoints, real `α`
+    and `β`, real diagonal of `C`) given by its triangle `uploA`. `trans =
+    'N'` gives `U A Uᴴ`, the low-rank expansion `U D Uᴴ` of a density
+    matrix, and `'T'`/`'C'` gives `Uᴴ A U`. The default composition is
+    `Y = A op(U)ᴴ` by `symm!`/`hemm!` into an `m × n` intermediate of the
+    workspace and the triangle `α op(U) Y + β C` by `gemmt!`, `2m²n + mn²`
+    flops. Only one triangle is computed, so the result is exactly
+    symmetric or Hermitian; `β == 0` does not read `C`, `α == 0` reads
+    neither `A` nor `U`. A panel driver can later hold `m × b` columns of
+    `Y` instead of all of them. The split `A = H + Hᴴ` with `H` the
+    strict lower triangle plus half the diagonal gives `Uᴴ A U = Uᴴ Y + Yᴴ
+    U` for `Y = H U`, a `trmm!` and a `syr2k!`/`her2k!`, `m²n + 2mn²` flops:
+    fewer for a tall `U`, more for a wide one. It is an explicit algorithm
+    only, measured against the composition, and never a stored half
+    diagonal: in Float16, `A = [2⁻²⁴]` and `U = [2¹²]` give `Uᵀ A U = 1`,
+    while `A/2` rounds to zero; halving after widening while packing, with
+    a stated underflow policy, avoids this, and odd integer diagonals rule
+    it out for integer types. `congruence!(α, A::Symmetric/Hermitian, U, β,
+    C)` can forward to the flag forms.
+  - `syrkw!(uplo, trans, α, A, d, β, C)`, `herkw!(...)` and
+    `gemmw!(transA, transB, α, A, d, B, β, C)`: the diagonal-weighted
+    products `Aᴴ D A` and `Aᴴ D B` with `D = Diagonal(d)` along the inner
+    dimension, for weighted least squares, quadrature and weighted
+    overlaps. The weights scale one operand while it is packed or loaded,
+    in a stated order (`d[p] * a[p, i]` rounded once), and the tiles of
+    `syrk!` and `gemm!` do the rest; signed weights are allowed, without
+    square roots.
+  - `gemm3!(transV, transU, α, V, A, U, β, C[, ws][, alg])`: the
+    cross-basis product `op(V) A op(U)`, as two `gemm!` calls. The
+    association changes the bits, so it is an explicit parameter of the
+    algorithm (left first or right first), with a documented default rule
+    by the dimensions that depends only on them.
+  - `sy2cong!`/`he2cong!`: the paired form `Vᴴ A U + Uᴴ A V`, the tangent
+    of a congruence with fixed `A` for dual numbers, as `symm!`/`hemm!`
+    followed by `syr2k!`/`her2k!`.
+  - `pocong!(uploC, uploL, α, L, U, β, C)`: `α Uᴴ (L Lᴴ)⁻¹ U + β C` for a
+    Cholesky factor `L`, as `Y = L⁻¹ U` by `trsm!` and `α Yᴴ Y + β C` by
+    `herk!`, the Schur-complement update without forming an inverse.
+  - `sygst!`/`hegst!`: the two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the
+    generalized eigenproblem, with the LAPACK names.
 
 ### 4.4 Tests
 
