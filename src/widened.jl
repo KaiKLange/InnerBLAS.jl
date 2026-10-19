@@ -27,9 +27,11 @@ function gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) w
     check_rank_k_algorithm(:gemmt!, alg, NoElements{T}())
     return gemmt_workspace_size(widened(alg, T), n, k, alg.inner)
 end
-# The widened packed `trsm!` also holds copies of `A` and of `B` in the
-# compute type, each at a 64-byte boundary after the buffers of the packed
-# algorithm (`trsm_widened_buffers`).
+# The widened unpacked and packed `trsm!` hold copies of `A` and of `B` in
+# the compute type, each at a 64-byte boundary after the buffers of the
+# packed algorithm (`trsm_widened_buffers`). `BySize` needs those of its
+# packed algorithm when it packs for some flag and layout, and those of its
+# unpacked algorithm otherwise.
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Widened{F}) where {T,F}
     alg.inner isa Sided && return trsm_workspace_size(T, side, m, n, widened_sides(alg))
@@ -38,8 +40,9 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     inner = alg.inner
     inner isa BySize &&
         return trsm_packs_some(inner, S, side_flag(side), m, n) ?
-               trsm_workspace_size(T, side, m, n, Widened{F}(inner.packed)) : 0
-    inner isa Packed || return trsm_workspace_size(S, side, m, n, inner)
+               trsm_workspace_size(T, side, m, n, Widened{F}(inner.packed)) :
+               trsm_workspace_size(T, side, m, n, Widened{F}(inner.unpacked))
+    inner isa Union{Unpacked,Packed} || return trsm_workspace_size(S, side, m, n, inner)
     k = side_flag(side) ? m : n
     total = Int128(trsm_workspace_size(S, side, m, n, inner)) + 63 +
             cld(Int128(k) * k * sizeof(S), 64) * 64 + Int128(m) * n * sizeof(S)

@@ -484,8 +484,8 @@ The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `'R'`, each an algorithm that `trsm!` accepts, with the workspace that
 [`trsm_workspace_size`](@ref) gives for that side. The constructor raises an
 `ArgumentError` for an algorithm of a type that `trsm!` does not accept:
-`Reference`, `Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`,
-`Sided` and `Tuned` are accepted; the element types are checked by the
+`Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, `Widened{F}` of any
+of them and `Tuned` are accepted; the element types are checked by the
 call. A `Sided` algorithm of a
 side runs its own algorithm for that side, and `Tuned()` that of the
 profile. Every algorithm of `trsm!`
@@ -506,7 +506,7 @@ end
 # The algorithm types of a side of `trsm!`; `Tuned` adds its method in
 # `src/tuned.jl`.
 side_algorithm(::Union{ReferenceAlgorithm,Unpacked,Packed,BySize,Sided}) = true
-side_algorithm(::Widened{<:AbstractFloat,<:Union{Packed,BySize,Sided}}) = true
+side_algorithm(::Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize,Sided}}) = true
 side_algorithm(::Algorithm) = false
 
 @noinline function throw_side_algorithm(left::Algorithm, right::Algorithm)

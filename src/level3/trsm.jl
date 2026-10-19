@@ -79,10 +79,12 @@ a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of
 `mc` rows and `nc` columns. Arrays without unit-stride columns run the loops
-of `Reference`. [`Widened{F}`](@ref Widened) over `Packed`, `BySize` or a
-`Sided` of them solves copies of `A` and `B` in `promote_type(F, T)` in a
-larger workspace and rounds each unknown to the element type of `B` as it
-solves it, with the bits of `Widened{F}(Reference())`.
+of `Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`, `BySize`
+or a `Sided` of them solves copies of `A` and `B` in `promote_type(F, T)`
+in a workspace, required for `Unpacked` and `Packed`, and rounds each
+unknown to the element type of `B` as it solves it, with the bits of
+`Widened{F}(Reference())`; `BySize` without a workspace runs
+`Widened{F}(Reference())`.
 """
 function trsm!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
@@ -114,6 +116,11 @@ elements. For [`BySize`](@ref), that
 of its packed algorithm when it takes it with some flag of `op(A)` and some
 layout of `B` (`trsm_packs`), and 0 otherwise; for [`Sided`](@ref), that of
 its algorithm for `side`; 0 for the reference and the unpacked algorithms.
+For [`Widened{F}`](@ref Widened) of `Unpacked` or `Packed`, that of the
+inner algorithm in the compute type and the copies of `A` and `B` in it,
+each at a 64-byte boundary; of `BySize`, that of its widened packed
+algorithm when it packs for some flag and layout, and of its widened
+unpacked algorithm otherwise.
 `alg` defaults to the default algorithm for arrays of element type `T`.
 Negative dimensions, an invalid side, or a required byte count that does
 not fit `Int` raise an `ArgumentError`, and an algorithm that `trsm!`
@@ -180,7 +187,7 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     left = side isa Bool ? side : side === Val(true)
     m, n, T, αT = trsm_entry(left, α, A, B, alg)
-    requires_workspace(alg) && ws === nothing && throw_trsm_workspace(alg)
+    trsm_requires_workspace(alg) && ws === nothing && throw_trsm_workspace(alg)
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
@@ -192,6 +199,11 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     trsm_kernel!(alg, layout(A, B), flags, fa, αT, A, B, m, n, ws)
     return B
 end
+
+# The widened unpacked solve also requires a workspace, for its copies of A
+# and B in the compute type.
+trsm_requires_workspace(alg::Algorithm) = requires_workspace(alg)
+trsm_requires_workspace(::Widened{F,<:Unpacked}) where {F} = true
 
 @noinline throw_trsm_workspace(alg::Algorithm) =
     throw(ArgumentError("trsm!: $(nameof(typeof(alg))) needs a workspace of trsm_workspace_size bytes"))
@@ -206,7 +218,7 @@ end
 check_trsm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_trsm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:trsm!, arrays...)
-check_trsm_algorithm(alg::Widened{<:AbstractFloat,<:Union{Packed,BySize}},
+check_trsm_algorithm(alg::Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize}},
                      arrays::AbstractArray...) =
     check_vectorized(:trsm!, compute_type(alg, arrays...), arrays...)
 check_trsm_algorithm(alg::Algorithm, arrays::AbstractArray...) =

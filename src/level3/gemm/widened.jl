@@ -233,9 +233,43 @@ end
     return nothing
 end
 
+# The widened unpacked `trsm!`: the tiles of the unpacked solve in the
+# compute type `S` on copies of `A` and `B` in the workspace, which round
+# each unknown to the storage type of `B`, as in the packed solve above.
+# The copies have unit-stride columns for every layout of `A` and `B`.
+@noinline function trsm_kernel!(alg::Widened{F,<:Unpacked{W,R,NR,KU}}, lay::Layout,
+                                flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix,
+                                B::AbstractMatrix, m::Int, n::Int,
+                                ws::Workspace) where {F,W,R,NR,KU}
+    S = compute_type(alg, A, B)
+    check_vectorized(:trsm!, S, A, B)
+    check_vectorized_length(:trsm!, m)
+    check_vectorized_length(:trsm!, n)
+    left = is_left(flags)
+    k = left ? m : n
+    GC.@preserve A B ws begin
+        Ac, Bc = trsm_widened_buffers(S, alg.inner, ws, left, m, n)
+        copy_converted!(Ac, A, k, k)
+        copy_converted!(Bc, B, m, n)
+        pa, pb = first_address(Ac), first_address(Bc)
+        if left
+            trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                       tile_product(S, fa, NoTrans(), Val(false)), flags.unit, fa,
+                       tile_scalar(S, α), pa, k, pb, m, m, n, eltype(B))
+        else
+            trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                        tile_product(S, NoTrans(), fa, Val(false)), flags.unit, fa,
+                        tile_scalar(S, α), pa, k, pb, m, m, n, eltype(B))
+        end
+        copy_converted!(B, Bc, m, n)
+    end
+    return nothing
+end
+
 # The copies of A and B in the workspace, after the buffers of the packed
-# algorithm, each at a 64-byte boundary (`trsm_workspace_size`).
-@inline function trsm_widened_buffers(::Type{S}, inner::Packed, ws::Workspace, left::Bool,
+# algorithm, if any, each at a 64-byte boundary (`trsm_workspace_size`).
+@inline function trsm_widened_buffers(::Type{S}, inner::Union{Unpacked,Packed}, ws::Workspace,
+                                      left::Bool,
                                       m::Int, n::Int) where {S}
     k = left ? m : n
     bytes = trsm_workspace_size(S, left ? 'L' : 'R', m, n, inner)
@@ -262,12 +296,13 @@ end
     S = compute_type(alg, A, B)
     check_vectorized(:trsm!, S, A, B)
     sl = storage_layout(B)
-    if ws !== nothing &&
-       trsm_packs(alg.inner, S, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(sl, B),
-                  columns_aligned(sl, B))
+    if ws === nothing
+        trsm_kernel!(Widened{F}(Reference()), lay, flags, fa, α, A, B, m, n)
+    elseif trsm_packs(alg.inner, S, is_left(flags), !(fa isa NoTrans), m, n,
+                      column_bytes(sl, B), columns_aligned(sl, B))
         trsm_kernel!(Widened{F}(alg.inner.packed), lay, flags, fa, α, A, B, m, n, ws)
     else
-        trsm_kernel!(Widened{F}(Reference()), lay, flags, fa, α, A, B, m, n)
+        trsm_kernel!(Widened{F}(alg.inner.unpacked), lay, flags, fa, α, A, B, m, n, ws)
     end
     return nothing
 end
