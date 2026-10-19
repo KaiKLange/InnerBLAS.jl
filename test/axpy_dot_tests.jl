@@ -67,6 +67,15 @@ end
     @test IB.default_algorithm(IB.axpy_dot!, x, y, z) === IB.Reference()
     @test bits_equal(IB.axpy_dot!(1 / 3, x, y, z), IB.dotc(z, expected_y))
     @test bits_equal(y, expected_y)
+    # A widened algorithm widens the update and its α as well: α = 1e-8 is
+    # zero in Float16 but not in Float32.
+    W = IB.Widened{Float32}(IB.Reference())
+    h, yh = Float16[65504], Float16[0]
+    @test IB.axpy_dot!(1e-8, h, copy(yh), h) == 0 && IB.axpy!(1e-8, h, copy(yh)) == yh
+    yw = copy(yh)
+    r = IB.axpy_dot!(1e-8, h, yw, h, W)
+    @test bits_equal(yw, IB.axpy!(1e-8, h, copy(yh), W)) && yw[1] > 0
+    @test bits_equal(r, IB.dotc(h, yw, W))
     # The defaults are those of dotc.
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16)
         @test IB.default_algorithm(IB.axpy_dot!, T) === IB.default_algorithm(IB.dotc, T)

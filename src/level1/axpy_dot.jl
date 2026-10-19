@@ -3,7 +3,7 @@
 
 Overwrite `y` with `α*x + y` and return the inner product `Σᵢ conj(zᵢ) yᵢ`
 of `z` and the updated `y`, in one pass over the vectors. `y` gets the bits
-of [`axpy!`](@ref)`(α, x, y)`, and the result has the bits of
+of [`axpy!`](@ref)`(α, x, y, alg)`, and the result has the bits of
 [`dotc`](@ref)`(z, y, alg)` on the updated `y`, with the result type of
 `dotc` and its error bound ([`rounding_depth`](@ref) and
 [`underflow_weight`](@ref) of `dotc`). `z` may be `y` itself, for the
@@ -12,22 +12,26 @@ squared norm of the updated vector, and may alias `x`; `y` must not alias
 lengths.
 
 The update computes in `T`, the promotion of the element types of `x` and
-`y`, with `α` converted as by `axpy!`. With `α == 0` after conversion, `y`
-is not written and `x` is not read, and the result is `dotc(z, y, alg)`.
-Empty vectors give `zero` of the result type without reading them.
+`y` widened by `alg` (`promote_type(F, T)` for `Widened{F}`), with `α`
+converted to it as by `axpy!` with `alg`, and each updated element is
+rounded once into `y`; the inner product reads the stored elements. With
+`α == 0` after this conversion, `y` is not written and `x` is not read, and
+the result is `dotc(z, y, alg)`. A widened `alg` can therefore update `y`
+where the call without it, whose `α` converts to zero in a narrow type,
+leaves it unchanged. Empty vectors give `zero` of the result type without
+reading them.
 
 Raises the errors of `axpy!` and of `dotc`: a `DimensionMismatch` if the
 lengths differ, and an `ArgumentError` for arrays with offset axes or with
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when `T` is real, and for a `y` that cannot hold values of
-`T`. `alg` is the algorithm of the inner product, `Reference()`,
-`Widened{F}(Reference())` or `Vectorized{W,U}()` for vectors of one BLAS
-element type, which give the bits of `dotc` with that algorithm; the update
-is elementwise and has the bits of `axpy!` with each of them. `alg`
-defaults to [`default_algorithm(axpy_dot!, x, y, z)`](@ref
-default_algorithm), the default of `dotc` for vectors of one element type
-and `Reference()` otherwise, so that the default call gives the bits of
-`axpy!` followed by `dotc` with their defaults.
+`T`. `alg` is `Reference()`, `Widened{F}(Reference())`, which widens both
+the update and the inner product, or `Vectorized{W,U}()` for vectors of one
+BLAS element type. `alg` defaults to
+[`default_algorithm(axpy_dot!, x, y, z)`](@ref default_algorithm), the
+default of `dotc` for vectors of one element type and `Reference()`
+otherwise, so that the default call gives the bits of `axpy!` followed by
+`dotc` with their defaults.
 """
 function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector,
                    alg::Algorithm=default_algorithm(axpy_dot!, x, y, z))
