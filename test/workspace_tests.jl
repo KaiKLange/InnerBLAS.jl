@@ -190,8 +190,11 @@ end
     err(kernel, alg) = ArgumentError("$kernel does not support the algorithm " *
                                      string(nameof(typeof(alg))))
     @test_throws err(:gemm!, V) IB.gemm_workspace_size(Float64, 4, 4, 4, V)
-    @test_throws err(:gemm!, IB.Widened{Float32}(P)) IB.gemm_workspace_size(Float16, 4, 4, 4,
-                                                                            IB.Widened{Float32}(P))
+    @test_throws err(:gemm!, IB.Widened{Float32}(V)) IB.gemm_workspace_size(Float16, 4, 4, 4,
+                                                                            IB.Widened{Float32}(V))
+    # gemm! widens the packed algorithm; its query counts the compute type.
+    @test IB.gemm_workspace_size(Float16, 4, 4, 4, IB.Widened{Float32}(P)) ==
+          IB.gemm_workspace_size(Float32, 4, 4, 4, P)
     @test_throws err(:gemv!, P) IB.gemv_workspace_size(Float64, 4, 4, P)
     @test_throws err(:symv!, IB.Widened{Float32}(V)) IB.symv_workspace_size(Float16, 4,
                                                                              IB.Widened{Float32}(V))
