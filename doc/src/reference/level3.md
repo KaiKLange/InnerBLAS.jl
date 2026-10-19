@@ -25,4 +25,7 @@ her2k!
 trmm!
 trsm!
 trsm_workspace_size
+PackedTriangle
+pack_triangle
+packed_triangle_size
 ```

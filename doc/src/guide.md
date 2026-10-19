@@ -337,6 +337,25 @@ IB.gemm!('N', 1.0, As, PB, 0.0, Cs, zeros(UInt8, IB.gemm_workspace_size(PB, 100)
 Cs ≈ As * Bs                         # true
 ```
 
+A triangle that many solves share is packed the same way:
+`pack_triangle(side, uplo, transA, diag, A, buffer[, alg])` copies `op(A)`
+into `packed_triangle_size(T, side, k[, alg])` bytes, and `trsm!(α, PA, B,
+ws)` solves with it, with the bits of `trsm!(side, uplo, transA, diag, α, A,
+B)` and a workspace of `trsm_workspace_size(PA, n)` bytes for the other
+dimension `n` of `B`.
+
+```@example guide
+Ls = Matrix(LowerTriangular(rand(300, 300)))
+for i in 1:300
+    Ls[i, i] += 300
+end
+PA = IB.pack_triangle('L', 'L', 'N', 'N', Ls,
+                      zeros(UInt8, IB.packed_triangle_size(Float64, 'L', 300)))
+Xs = rand(300, 20)
+IB.trsm!(1.0, PA, Xs, zeros(UInt8, IB.trsm_workspace_size(PA, 20)))
+nothing # hide
+```
+
 ## Algorithms
 
 Every kernel takes an optional algorithm as its last argument. Without one

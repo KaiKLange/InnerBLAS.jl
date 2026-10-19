@@ -1274,6 +1274,18 @@ The packed operand holds the bytes, not `B`; calls only read it, so tasks
 can share one, and it is valid while the bytes are not written. A
 non-unit-stride `C` reads it element by element in the reference loops.
 
+`pack_triangle(side, uplo, transA, diag, A, buffer, alg)` packs what the
+packed `trsm!` driver copies from `A`, once (`packed_triangle_size`): for
+each block of `kc` unknowns in the order of the substitution, the triangle of
+`op(A)` of its diagonal block and the update operand of the later unknowns,
+the rest of its columns of `op(A)` packed as `pack_a!` packs them (side `'L'`)
+or the rest of its rows packed as `pack_b!` does (side `'R'`). Both sides
+hold `op(A)`, so `trsm!(α, PA, B, ws)` runs the loops of the driver with the
+plain form of the tiles and gives the bits of the reference, as every
+`trsm!` algorithm does. The workspace holds the blocks of `X` and `B` of the
+solve (`trsm_workspace_size(PA, n)`). A non-unit-stride `B` runs the
+reference kernel on an element view of the packed triangle.
+
 `gemm_workspace_size(T, m, n, k, alg)` includes the packed A and B blocks,
 rounded up to tile dimensions, plus 63 bytes of alignment slack for each.
 The alignment is always 64 bytes, not the host cache-line size. The packed
@@ -1831,8 +1843,7 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- A reusable packed triangle for `trsm!`, as `pack_b` packs `op(B)` for
-  `gemm!`, and a serial batch interface for small `ger!`, `trsv!` and
+- A serial batch interface for small `ger!`, `trsv!` and
   multi-right-hand-side `gemv!`, with lifetime, aliasing, layout and workspace
   contracts; threading stays with callers.
 - Combined and chunked reductions: several dot products in one pass, an
