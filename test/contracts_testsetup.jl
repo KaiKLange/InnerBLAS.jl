@@ -56,6 +56,10 @@ const CONTRACTS = Contract[
              (a, alg) -> alg === nothing ? IB.axpy!(0.5, a.x, a.y) :
                          IB.axpy!(0.5, a.x, a.y, alg),
              :y, a -> IB.default_algorithm(IB.axpy!, a.x, a.y), IB.Vectorized),
+    Contract(:axpy_dot!, T -> (x=vec4(T), y=-vec4(T), z=vec4(T)),
+             (a, alg) -> alg === nothing ? IB.axpy_dot!(0.5, a.x, a.y, a.z) :
+                         IB.axpy_dot!(0.5, a.x, a.y, a.z, alg),
+             :y, a -> IB.default_algorithm(IB.axpy_dot!, a.x, a.y, a.z), IB.Vectorized),
     Contract(:axpby!, vector_pair,
              (a, alg) -> alg === nothing ? IB.axpby!(0.5, a.x, 0.25, a.y) :
                          IB.axpby!(0.5, a.x, 0.25, a.y, alg),

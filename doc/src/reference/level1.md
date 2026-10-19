@@ -13,6 +13,7 @@ fill!
 scal!
 axpy!
 axpby!
+axpy_dot!
 rot!
 rotg
 dot

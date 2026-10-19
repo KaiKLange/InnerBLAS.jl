@@ -40,7 +40,7 @@ public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_widt
 public default_algorithm
 public rounding_depth, underflow_weight, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
-public SumOfSquares, sumsq
+public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
@@ -76,6 +76,7 @@ include("level1/scal.jl")
 include("level1/axpby.jl")
 include("level1/asum.jl")
 include("level1/rot.jl")
+include("level1/axpy_dot.jl")
 include("level2/gemv.jl")
 include("level2/ger.jl")
 include("level2/syr.jl")
@@ -118,6 +119,7 @@ include("reference/trsv.jl")
 
 include("level1/axpy_vectorized.jl")
 include("level1/dot_vectorized.jl")
+include("level1/axpy_dot_vectorized.jl")
 include("level1/copy_vectorized.jl")
 include("level1/axpby_vectorized.jl")
 include("level1/asum_vectorized.jl")

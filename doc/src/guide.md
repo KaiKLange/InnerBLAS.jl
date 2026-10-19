@@ -84,6 +84,7 @@ layouts take slower paths with the same arithmetic.
 | `scal!(α, x)` | `x = α*x` | `x` |
 | `axpy!(α, x, y)` | `y = α*x + y` | `y` |
 | `axpby!(α, x, β, y)` | `y = α*x + β*y` | `y` |
+| `axpy_dot!(α, x, y, z)` | `y = α*x + y`, then `Σ conj(z[i]) y[i]` in the same pass | a number |
 | `rot!(x, y, c, s)` | apply the plane rotation `(c, s)` to the pairs `(x[i], y[i])` | `(x, y)` |
 | `rotg(a, b)` | construct the rotation that maps `(a, b)` to `(r, 0)` | `(c, s, r)` |
 | `dot(x, y)`, `dotc(x, y)` | `Σ conj(x[i]) y[i]` | a number |
@@ -97,6 +98,8 @@ layouts take slower paths with the same arithmetic.
 without reading it, so NaN entries do not survive; `scal!(1, x)` neither
 reads nor writes `x`. `axpy!(0, x, y)` leaves `y` unchanged. `iamax` returns
 0 for an empty vector and the index of the first NaN key if there is one.
+`axpy_dot!` gives `y` the bits of `axpy!` and returns the bits of `dotc(z,
+y)` on the updated `y`, reading each vector once; `z` may be `y` itself.
 
 ```@example guide
 x = [3.0, -4.0]

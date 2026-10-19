@@ -40,7 +40,7 @@ The public operations are:
 | Family | Operations | Default for matching BLAS element types |
 | --- | --- | --- |
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
-| Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `sumsq` | `Vectorized` |
+| Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `sumsq`, `axpy_dot!` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!` | `BySize` |
@@ -1083,6 +1083,13 @@ parts of a vector: each operand first moves an accumulator above
 the kernel, and the accumulators are then added, so none overflows, and the
 depth grows by three. The combination is commutative, not associative; a
 caller with parts on several threads fixes the order of the combinations.
+`axpy_dot!(α, x, y, z)` runs the loop of `dotc` over `z` and `y` and
+updates each vector of `y` by the operations of `axpy!` before it enters
+the accumulators, so `y` has the bits of `axpy!` and the result those of
+`dotc` on the updated `y` with the same algorithm, and its default is that
+of `dotc`. Several dot products of one vector in one pass are the
+transposed forms of `gemv!`, whose elements have the bits of
+`Vectorized{W,1}` dot products.
 `rotg` constructs a safe scalar rotation; `rot!` applies it to vectors.
 
 `Streaming{W,U}(min_bytes)` is accepted by copy and fill and by GEMV. For copy
@@ -1863,10 +1870,6 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Combined reductions: an update with a dot product, a distinct arithmetic
-  contract. Several dot products of one vector in one pass are the
-  transposed forms of `gemv!`, whose elements have the bits of
-  `Vectorized{W,1}` dot products.
 - Level 3 tails: tile stores into a `C` whose row stride is not one, a
   regime for few right-hand sides in `trsm!`, copies of `op(A)` panels at a
   power-of-two leading dimension.
