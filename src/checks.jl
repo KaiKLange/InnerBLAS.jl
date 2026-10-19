@@ -242,7 +242,7 @@ rejected, since a factorization needs values outside their storage. A
 factorization raises `throw_factorization_type` before any write.
 """
 factorization_supported(::Type{T}) where {T} =
-    is_blas_type(T) || T <: Union{Float16,ComplexF16} || T <: Union{Float16,ComplexF16}
+    is_blas_type(T) || T <: Union{Float16,ComplexF16}
 
 @noinline throw_factorization_type(kernel::Symbol, T::Type) =
     throw(ArgumentError("$kernel: the compute type $T is not supported; the factorizations " *
