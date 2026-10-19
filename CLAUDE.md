@@ -14,6 +14,10 @@ library, except as a test reference.
 - Instantiate with `Pkg.instantiate()` and run the suite with `Pkg.test()`.
   Run a subset with `Pkg.test(test_args=["gemv", "SIMD"])`: each argument is a
   regular expression matched against test item names.
+- `test_args=["--workers=N"]` runs the items in N worker processes of two
+  threads each, which compile in parallel: 8 on a 16-core machine with
+  128 GB, 2 on an M1 laptop. The default, 0, runs them serially in the test
+  process, as CI does; profiling and timing use it.
 - Native-code quality checks are opt-in: use `test_args=["--codegen"]` and
   `julia_args=["--check-bounds=auto"]`. Other test arguments filter names in
   the selected group. Default runs retain correctness and allocation checks.

@@ -27,14 +27,35 @@ assert_fp_environment()
 # numerical, allocation and arithmetic-order checks run by default. Remaining
 # arguments filter names in the selected group. CI partitions the correctness
 # suite with complementary name filters.
+#
+# `--workers=N` runs the items in N worker processes of two threads each,
+# which compile in parallel; the default, 0, runs them serially in this
+# process, as CI does and as a profile or a timing needs. Each worker
+# compiles the specializations of its own items, so the memory of the run
+# grows with N. A worker starts with the bounds-check setting of this
+# process, which the initialization asserts, and with one BLAS thread.
 codegen = "--codegen" in ARGS
-patterns = filter(!=("--codegen"), ARGS)
+worker_args = filter(startswith("--workers="), ARGS)
+nworkers = isempty(worker_args) ? 0 : parse(Int, last(split(last(worker_args), '=')))
+nworkers >= 0 || throw(ArgumentError("--workers must be nonnegative, got $nworkers"))
+patterns = filter(a -> a != "--codegen" && !startswith(a, "--workers="), ARGS)
 name_filter = isempty(patterns) ? nothing : Regex(join(patterns, "|"))
-# The items run serially in this process. Its duration and peak resident
-# memory, printed for the CI logs, include compiling the test code and the
-# kernel specializations that the package image does not hold.
-seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers=0, name=name_filter) do item
+check_bounds = Base.JLOptions().check_bounds
+worker_init = quote
+    using LinearAlgebra: BLAS
+    BLAS.set_num_threads(1)
+    Base.JLOptions().check_bounds == $check_bounds ||
+        error("the worker's bounds-check setting differs from the test process")
+end
+# The duration and the peak resident memory of this process, printed for the
+# CI logs, include compiling the test code and the kernel specializations
+# that the package image does not hold; with workers, the memory is that of
+# this process only.
+worker_options = nworkers == 0 ? (;) :
+                 (; nworker_threads=2, worker_init_expr=worker_init)
+seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers, worker_options...,
+                                        name=name_filter) do item
     return (:codegen in item.tags) == codegen
 end
-println("Test run: ", round(seconds / 60; digits=1), " min; peak resident memory: ",
-        Sys.maxrss() ÷ 2^20, " MiB")
+println("Test run: ", round(seconds / 60; digits=1), " min with ", nworkers,
+        " workers; peak resident memory: ", Sys.maxrss() ÷ 2^20, " MiB")
