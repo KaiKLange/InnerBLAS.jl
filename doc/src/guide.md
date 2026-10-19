@@ -126,7 +126,10 @@ For complex data `ger!` does not conjugate `y`, unlike
 `gemv!` also accepts wrappers instead of a flag:
 `gemv!(α, transpose(A), x, β, y)` and `gemv!(α, adjoint(A), x, β, y)`.
 `gemv!`, `symv!` and `hemv!` accept an optional workspace before the
-algorithm (see [Workspace](@ref)). `trmv!` and `trsv!` also take the flags
+algorithm (see [Workspace](@ref)). The transposed forms of `gemv!` compute
+several dot products in one pass, each column of `A` with `x`: with
+`Vectorized{W,U}()`, `gemv!('C', 1, A, x, 0, y)` gives `y[j]` the bits of
+`dotc(view(A, :, j), x, Vectorized{W,1}())`, and `'T'` those of `dotu`. `trmv!` and `trsv!` also take the flags
 from a triangular wrapper of LinearAlgebra: `trsv!(A, x)` with `A` an
 `UpperTriangular`, `LowerTriangular`, `UnitUpperTriangular` or
 `UnitLowerTriangular` of a matrix, its transpose or its adjoint, or the

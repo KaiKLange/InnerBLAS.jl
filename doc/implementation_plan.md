@@ -1855,9 +1855,11 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Combined and chunked reductions: several dot products in one pass, an
-  update with a dot product, a `(scale, sumsq)` accumulation with an exact
-  combine. Each is a distinct arithmetic contract.
+- Combined and chunked reductions: an update with a dot product, a
+  `(scale, sumsq)` accumulation with an exact combine. Each is a distinct
+  arithmetic contract. Several dot products of one vector in one pass are
+  the transposed forms of `gemv!`, whose elements have the bits of
+  `Vectorized{W,1}` dot products.
 - Level 3 tails: tile stores into a `C` whose row stride is not one, a
   regime for few right-hand sides in `trsm!`, copies of `op(A)` panels at a
   power-of-two leading dimension.
