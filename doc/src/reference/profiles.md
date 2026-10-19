@@ -14,6 +14,10 @@ Tuned
 tuned_profile
 PROFILE_KC
 gemm_tiles
+trsm_left_tile
+gemm_row_block_bytes
+gemm_thresholds
+trsm_thresholds
 GEMM_TILES
 GEMM_ROW_BLOCK_BYTES
 GEMM_THRESHOLDS
