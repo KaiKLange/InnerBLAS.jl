@@ -424,6 +424,28 @@ give a subnormal product, which x86 processors handle in microcode at a cost
 of about a hundred cycles (\cref{sec:reproducibility-cost}). The lane trees
 and the moves add their roundings to $D$ as in \cref{sec:level1-reductions}.
 
+\paragraph{Sums of parts.} \code{sumsq} returns the three accumulators
+before their combination, with the depth $D$ of the norm, so that the norm of
+a vector held in parts, for instance by several threads, can be formed from
+the sums of the parts. Every accumulator that a kernel returns is at most
+$h = 2^{e_{\max}}$. To combine the sums $a$ and $b$ of two disjoint parts,
+each first moves an accumulator above $h/4$ into the next larger one, as
+above, with exact scalings; then the accumulators of $a$ and $b$ are added.
+After the moves the small and medium accumulators are at most $h/4$, up to
+the rounding of the move into the medium one, so their sums stay below $h$
+and no addition overflows; the large accumulator is bounded by the scaled
+square of the norm. A term passes at most two moves, the rounding of the
+medium accumulator when the small one is moved into it and that of the move
+into the large one, and one addition, so the combined sum has depth
+$\max(D_a, D_b) + 3$, where $D_a$ and $D_b$ already count the final
+combination of the accumulators once. The combination is commutative, since
+each operand is moved by itself and addition is commutative, but not
+associative; a fixed order of combination over fixed parts gives the same
+bits on every call. The norm of a single part formed this way has the bits
+of \code{nrm2}, also for a vector of one real entry, whose norm the kernel
+returns directly: the square root of a rounded square is the entry itself in
+the normal range, and a subnormal scaled square is exact.
+
 \section{Plane rotations}
 
 For real $a$ and $b$, not both zero, the plane rotation
