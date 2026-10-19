@@ -43,8 +43,11 @@
 # products (`TileProduct`) conjugates an operand of the flag `'C'` and, for
 # `transpose(C) = B*A`, makes the broadcast operand, of `A`, the first factor:
 # a complex product adds the two products of its imaginary part in the order
-# of the factors, so the swap keeps the order of the reference kernel. Other
-# layouts run the loops of the reference kernel, with the same bits.
+# of the factors, so the swap keeps the order of the reference kernel. A
+# strided `C` whose rows are not contiguous, with unit-stride columns of `A`
+# and `B`, takes the same tiles, which load and store its elements one at a
+# time (`OutputPanel`). Other layouts run the loops of the reference kernel,
+# with the same bits.
 
 gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScalar,
              A::AbstractMatrix, B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix,
@@ -67,37 +70,55 @@ gemm_kernel!(alg::Unpacked, lay::Layout, fa::OpFlag, fb::OpFlag, α::DriverScala
     check_vectorized_length(:gemm!, k)
     if T <: BlasFloat && lay isa UnitStride
         GC.@preserve A B C begin
-            a = ColumnPanel{T}(first_address(A), stride(A, 2))
-            b = ColumnPanel{T}(first_address(B), stride(B, 2))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            αt = tile_scalar(T, α)
-            βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
-            for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
-                # Steps pc, ..., pc + kb - 1: the columns of the vector
-                # operand and the rows of the broadcast operand from pc on.
-                if fa isa NoTrans
-                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                                   tile_product(T, fa, fb, Val(false)), kb, αt,
-                                   panel_at(a, 1, pc),
-                                   panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
-                                   c, m, n)
-                elseif fb isa NoTrans
-                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                                   tile_product(T, fa, fb, Val(false)), kb, αt,
-                                   panel_at(transposed(a, Val(KB)), 1, pc),
-                                   panel_at(b, pc, 1), βt, c, m, n)
-                else
-                    # transpose(C) = B*A: a tile of rows of B by columns of A,
-                    # stored into rows of C.
-                    gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                                   tile_product(T, fb, fa, Val(true)), kb, αt,
-                                   panel_at(b, 1, pc), panel_at(a, pc, 1), βt,
-                                   transposed(c), n, m)
-                end
-            end
+            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
+                                  B, β, c, m, n, k)
+        end
+    elseif T <: BlasFloat && lay isa NonUnitStride && layout(A, B) isa UnitStride
+        GC.@preserve A B C begin
+            gemm_unpacked_panels!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), kc, fa, fb, α, A,
+                                  B, β, ColumnAddress(C), m, n, k)
         end
     else
         reference_blocks!(kc, lay, fa, fb, α, A, B, β, C, m, n, k)
+    end
+    return nothing
+end
+
+# The blocks of `gemm_unpacked_blocks!` on unit-stride columns of `A` and `B`
+# and the tile of `C` at `c`: a `ColumnPanel`, or a `ColumnAddress` for a `C`
+# whose rows are not contiguous, which the tiles store one element at a time.
+@inline function gemm_unpacked_panels!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Val{KB},
+                                       kc::Int, fa::OpFlag, fb::OpFlag, α::DriverScalar,
+                                       A::AbstractMatrix{T}, B::AbstractMatrix,
+                                       β::DriverScalar, c, m::Int, n::Int,
+                                       k::Int) where {W,R,NR,KU,KB,T}
+    a = ColumnPanel{T}(first_address(A), stride(A, 2))
+    b = ColumnPanel{T}(first_address(B), stride(B, 2))
+    αt = tile_scalar(T, α)
+    βfirst, βlater = tile_scalar(T, β), tile_scalar(T, one(real(T)))
+    for (pc, kb, βt) in ProductBlocks(k, kc, βfirst, βlater)
+        # Steps pc, ..., pc + kb - 1: the columns of the vector
+        # operand and the rows of the broadcast operand from pc on.
+        if fa isa NoTrans
+            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                           tile_product(T, fa, fb, Val(false)), kb, αt,
+                           panel_at(a, 1, pc),
+                           panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
+                           c, m, n)
+        elseif fb isa NoTrans
+            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                           tile_product(T, fa, fb, Val(false)), kb, αt,
+                           panel_at(transposed(a, Val(KB)), 1, pc),
+                           panel_at(b, pc, 1), βt, c, m, n)
+        else
+            # transpose(C) = B*A: a tile of rows of B by columns of A,
+            # stored into rows of C.
+            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                           tile_product(T, fb, fa, Val(true)), kb, αt,
+                           panel_at(b, 1, pc), panel_at(a, pc, 1), βt,
+                           transposed(c), n, m)
+        end
     end
     return nothing
 end

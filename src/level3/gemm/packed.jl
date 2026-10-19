@@ -47,7 +47,9 @@
 # separated by shuffles, and the blocks of `pack_lanes` steps are transposed
 # by parts, the real and imaginary parts separately.
 #
-# A `C` without unit-stride columns runs the loops of the reference kernel on
+# A strided `C` whose rows are not contiguous takes the same tiles, which
+# load and store its elements one at a time (`OutputPanel`), with the same
+# bits; a `C` of the generic layout runs the loops of the reference kernel on
 # the same blocks of `kc` steps, with the same bits.
 
 @noinline function gemm_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, fa::OpFlag, fb::OpFlag,
@@ -58,12 +60,17 @@
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
-    if T <: BlasFloat && layout(C) isa UnitStride
+    lc = layout(C)
+    if T <: BlasFloat && !(lc isa GenericLayout)
         GC.@preserve A B C ws begin
             a, b = packed_buffers(T, alg, ws, m, n, k)
-            c = ColumnPanel{T}(first_address(C), stride(C, 2))
-            gemm_packed!(alg, fa, fb, tile_scalar(T, α), A, B, tile_scalar(T, β), c, a, b,
-                         m, n, k)
+            αt, βt = tile_scalar(T, α), tile_scalar(T, β)
+            if lc isa UnitStride
+                c = ColumnPanel{T}(first_address(C), stride(C, 2))
+                gemm_packed!(alg, fa, fb, αt, A, B, βt, c, a, b, m, n, k)
+            else
+                gemm_packed!(alg, fa, fb, αt, A, B, βt, ColumnAddress(C), a, b, m, n, k)
+            end
         end
     else
         reference_blocks!(alg.kc, lay, fa, fb, α, A, B, β, C, m, n, k)
@@ -72,7 +79,8 @@
 end
 
 function gemm_packed!(alg::Packed{W,R,NR,KU}, fa::OpFlag, fb::OpFlag, α,
-                      A::AbstractMatrix{T}, B::AbstractMatrix{T}, β, c::ColumnPanel{T},
+                      A::AbstractMatrix{T}, B::AbstractMatrix{T}, β,
+                      c::Union{ColumnPanel{T},ColumnAddress{T}},
                       a::Ptr{T}, b::Ptr{T}, m::Int, n::Int, k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1
@@ -99,7 +107,8 @@ end
 # with rows `ir, ...` starts `(ir - 1) kb` elements into the block, the
 # micro-panel of B with columns `jr, ...` `(jr - 1) kb` elements.
 @inline function gemm_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, kb::Int, α,
-                             a::Ptr{T}, b::Ptr{T}, β, c::ColumnPanel{T}, ic::Int, jc::Int,
+                             a::Ptr{T}, b::Ptr{T}, β,
+                             c::Union{ColumnPanel{T},ColumnAddress{T}}, ic::Int, jc::Int,
                              mb::Int, nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     jr = 1

@@ -79,6 +79,18 @@ end
 const Panel{T} = Union{ColumnPanel{T},RowPanel{T}}
 
 """
+    OutputPanel{T}
+
+The addresses of the tile of `C` that a register tile of the matrix product
+stores: a `ColumnPanel`, whose columns it stores as vectors, a `RowPanel`,
+whose rows it stores as transposed vectors where it can, and a
+`ColumnAddress` of any strides, a `C` whose rows are not contiguous, which
+it loads and stores one element at a time. Each element receives the same
+operations in every form.
+"""
+const OutputPanel{T} = Union{ColumnPanel{T},RowPanel{T},ColumnAddress{T}}
+
+"""
     SplitPanel{F}(p, mr)
 
 The address of a packed micro-panel of complex elements with separate parts:
@@ -195,6 +207,10 @@ end
     RowPanel{T,KB}(pointer(p, i, j), p.rs)
 @inline panel_at(p::SplitPanel{F}, i::Int, j::Int) where {F} =
     SplitPanel{F}(pointer(p, i, j), p.mr)
+@inline panel_at(p::ColumnAddress{T}, i::Int, j::Int) where {T} =
+    ColumnAddress{T}(pointer(p, i, j), p.rs, p.cs)
+# The transpose of a strided matrix, as the output of `transpose(C) = B*A`.
+@inline transposed(p::ColumnAddress{T}) where {T} = ColumnAddress{T}(p.p, p.cs, p.rs)
 
 # `W` elements of column `p` of `A` from row `i` on: one vector load from a
 # column, one load per element from a row panel, at the stride of its rows.
@@ -261,3 +277,4 @@ end
 
 @inline tile_column(c::ColumnPanel{T}, j::Int) where {T} = Contiguous{T}(pointer(c, 1, j))
 @inline tile_column(c::RowPanel{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)
+@inline tile_column(c::ColumnAddress{T}, j::Int) where {T} = Strided{T}(pointer(c, 1, j), c.rs)

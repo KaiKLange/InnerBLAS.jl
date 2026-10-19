@@ -153,9 +153,11 @@ is that of `gemm!(transA, transB, α, A, B, β, C, ws, alg)` with the `B`,
 `β*C` without reading `A` or `PB`. `A`, `C` and `PB` must have one element
 type, `T`; `α` and `β` are converted as in `gemm!`. The workspace holds the
 packed blocks of `op(A)` only, [`gemm_workspace_size`](@ref)`(PB, m)`
-bytes, and must be exclusive to the call; `PB` is only read. A `C` without
-unit-stride columns takes the loops of the reference kernel on the same
-blocks of `kc` steps, reading `PB` element by element, with the same bits.
+bytes, and must be exclusive to the call; `PB` is only read. A strided `C`
+whose rows are not contiguous takes the register tiles, which load and store
+its elements one at a time; a `C` of another layout takes the loops of the
+reference kernel on the same blocks of `kc` steps, reading `PB` element by
+element; both give the same bits.
 
 Raises a `DimensionMismatch` unless `op(A)` is `m × k` and `C` is `m × n`
 for the `k × n` operand of `PB`, and an `ArgumentError` for an invalid
@@ -187,11 +189,16 @@ function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::Pa
     αd, βd = driver_scalar(alg, T, αT), driver_scalar(alg, T, βT)
     GC.@preserve A B C ws begin
         b = packed_b_pointer(T, B.buffer)
-        if layout(C) isa UnitStride
+        lc = layout(C)
+        if lc isa UnitStride
             a = Ptr{T}(first(workspace_buffers(ws)))
             c = ColumnPanel{T}(first_address(C), stride(C, 2))
             gemm_packed_b!(alg, fa, tile_scalar(T, αd), A, b, tile_scalar(T, βd), c, a, m, n,
                            k)
+        elseif lc isa NonUnitStride
+            a = Ptr{T}(first(workspace_buffers(ws)))
+            gemm_packed_b!(alg, fa, tile_scalar(T, αd), A, b, tile_scalar(T, βd),
+                           ColumnAddress(C), a, m, n, k)
         else
             P = PackedBMatrix(alg, b, k, n)
             reference_blocks!(alg.kc, layout(A, P, C), fa, NoTrans(), αd, A, P, βd, C, m, n, k)
@@ -206,7 +213,8 @@ end
 
 # The loops of `gemm_packed!` with the blocks of op(B) read in place.
 function gemm_packed_b!(alg::Packed{W,R,NR,KU}, fa::OpFlag, α, A::AbstractMatrix{T},
-                        b0::Ptr{T}, β, c::ColumnPanel{T}, a::Ptr{T}, m::Int, n::Int,
+                        b0::Ptr{T}, β, c::Union{ColumnPanel{T},ColumnAddress{T}},
+                        a::Ptr{T}, m::Int, n::Int,
                         k::Int) where {W,R,NR,KU,T}
     MR = R * W
     jc = 1

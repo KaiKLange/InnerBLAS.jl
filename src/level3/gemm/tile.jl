@@ -100,7 +100,8 @@ Overwrite the `R W × NR` tile at `c` with `α*A*B + β*C`, where `A` is the
 `a` may also be a `SplitPanel`. Row-panel A uses transposed register blocks
 when its `KB`, shape and type permit them, and scalar lane loads otherwise.
 Row-panel C uses register transposes and masked row stores where supported,
-with elementwise stores as a fallback.
+with elementwise stores as a fallback; `C` may also be a `ColumnAddress` of
+any strides, stored one element at a time (`OutputPanel`).
 Every element of the panels and of the tile must be readable, and the tile
 writable. With `β == 0`, `C` is not read. The element type is `Float32`,
 `Float64`, `ComplexF32` or `ComplexF64`. For a real type, `α` and `β` are of
@@ -111,7 +112,7 @@ checked its arguments.
 """
 @noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                               α::T, a::Panel{T}, b::Panel{T}, β::T,
-                              c::Panel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}}
+                              c::OutputPanel{T}) where {W,R,NR,KU,T<:Union{Float32,Float64}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, nothing)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, nothing)
     return nothing
@@ -119,7 +120,7 @@ end
 @noinline function gemm_tile!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                               α::ScalarParts{F}, a::Union{Panel{T},SplitPanel{F}},
                               b::Panel{T}, β::ScalarParts{F},
-                              c::Panel{T}) where {W,R,NR,KU,F,T<:Complex{F}}
+                              c::OutputPanel{T}) where {W,R,NR,KU,F,T<:Complex{F}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, nothing)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, nothing)
     return nothing
@@ -139,7 +140,7 @@ the operations of `gemm_tile!`, so the bits are the same. One such tile of
 where tiles of fewer vectors and of halving width need a pass over `B` each.
 """
 @noinline function gemm_tile_edge!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
-                                   α::T, a::ColumnPanel{T}, b::Panel{T}, β::T, c::Panel{T},
+                                   α::T, a::ColumnPanel{T}, b::Panel{T}, β::T, c::OutputPanel{T},
                                    rows::Int) where {W,R,NR,KU,T<:Union{Float32,Float64}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
@@ -148,7 +149,7 @@ end
 @noinline function gemm_tile_edge!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                                    α::ScalarParts{F},
                                    a::Union{ColumnPanel{T},SplitPanel{F}}, b::Panel{T},
-                                   β::ScalarParts{F}, c::Panel{T}, rows::Int) where {W,R,NR,KU,F,T<:Complex{F}}
+                                   β::ScalarParts{F}, c::OutputPanel{T}, rows::Int) where {W,R,NR,KU,F,T<:Complex{F}}
     accs = gemm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     gemm_tile_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
     return nothing
@@ -171,7 +172,7 @@ the diagonal blocks of a triangle, whose columns start or end at different
 rows.
 """
 @noinline function gemm_tile_lanes!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
-                                    α::T, a::Panel{T}, b::Panel{T}, β::T, c::Panel{T},
+                                    α::T, a::Panel{T}, b::Panel{T}, β::T, c::OutputPanel{T},
                                     lanes::NTuple{NR,Tuple{Int,Int}},
                                     rows::Union{Nothing,Int}=nothing) where {W,R,NR,KU,
                                                                              T<:Union{Float32,
@@ -182,7 +183,7 @@ rows.
 end
 @noinline function gemm_tile_lanes!(::RegisterTile{W,R,NR,KU}, form::TileProduct, kc::Int,
                                     α::ScalarParts{F}, a::Union{Panel{T},SplitPanel{F}},
-                                    b::Panel{T}, β::ScalarParts{F}, c::Panel{T},
+                                    b::Panel{T}, β::ScalarParts{F}, c::OutputPanel{T},
                                     lanes::NTuple{NR,Tuple{Int,Int}},
                                     rows::Union{Nothing,Int}=nothing) where {W,R,NR,KU,F,
                                                                              T<:Complex{F}}
@@ -399,10 +400,10 @@ end
 # Store the tile column by column with fixed indices to limit inference
 # through tuple closures. Keep real-scalar stores inline so accumulators stay
 # in registers; complex scalars use column calls to limit code duplication.
-@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T}, accs::Tuple,
+@inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::OutputPanel{T}, accs::Tuple,
                          rows) where {W,R,NR,T<:Real} =
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
-@generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::Panel{T},
+@generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::T, β::T, c::OutputPanel{T},
                                accs::Tuple, rows) where {W,R,NR,T<:Real}
     stores = Expr[]
     for j in 1:NR, r in 1:R
@@ -677,7 +678,7 @@ end
 # each vector, the code of the tile doubled, and so did its time with
 # `kc = 16`.
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::ScalarParts,
-                                  β::ScalarParts, c::Panel{<:Complex}, accs::Tuple,
+                                  β::ScalarParts, c::OutputPanel{<:Complex}, accs::Tuple,
                                   rows) where {W,R,NR}
     if α.complex
         gemm_tile_store!(Val(W), Val(R), Val(NR), complex(α.re, α.im), β, c, accs, rows)
@@ -687,7 +688,7 @@ end
     return nothing
 end
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::ScalarParts,
-                                  c::Panel{<:Complex}, accs::Tuple,
+                                  c::OutputPanel{<:Complex}, accs::Tuple,
                                   rows) where {W,R,NR}
     if β.complex
         gemm_tile_store!(Val(W), Val(R), Val(NR), α, complex(β.re, β.im), c, accs, rows)
@@ -699,10 +700,10 @@ end
 # Inline column stores for real alpha and beta. Complex scalars use a call
 # per column to limit duplication of the four scalar-kind combinations.
 @inline gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
-                         c::Panel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
+                         c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR} =
     column_store!(Val(W), Val(R), Val(NR), α, β, c, accs, rows)
 @generated function column_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Real, β::Real,
-                               c::Panel{<:Complex}, accs::Tuple, rows) where {W,R,NR}
+                               c::OutputPanel{<:Complex}, accs::Tuple, rows) where {W,R,NR}
     stores = Expr[]
     for j in 1:NR, r in 1:R
         values = (:(accs[1][$j][$r]), :(accs[2][$j][$r]))
@@ -719,7 +720,7 @@ end
     end
 end
 @inline function gemm_tile_store!(::Val{W}, ::Val{R}, ::Val{NR}, α::Number, β::Number,
-                                  c::Panel{<:Complex}, accs::Tuple,
+                                  c::OutputPanel{<:Complex}, accs::Tuple,
                                   rows) where {W,R,NR}
     res, ims = accs
     lay = c isa ColumnPanel ? UnitStride() : NonUnitStride()

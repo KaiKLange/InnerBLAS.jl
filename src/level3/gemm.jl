@@ -49,12 +49,14 @@ the inner dimension, the reference kernel itself for `k <= 256`.
 [`Unpacked`](@ref) gives the bits of the reference kernel for every tile.
 Unit-stride columns of `A`, `B` and `C` take register tiles for every pair of
 flags. A transposed vector operand uses row loads, with blocks transposed in
-registers where the tile supports them; other layouts run
-the loops of the reference kernel. [`Packed{W,R,NR,KU}`](@ref
-Packed)`(mc, kc, nc)` copies the operands into micro-panels in a workspace
-that it requires and adds blocks of `kc` steps of the inner dimension to
-`C`, which gives the bits of the reference kernel applied block by block,
-and the reference kernel itself when `kc` is at least the inner dimension.
+registers where the tile supports them; a strided `C` whose rows are not
+contiguous takes the same tiles, which load and store its elements one at a
+time; other layouts run the loops of the reference kernel.
+[`Packed{W,R,NR,KU}`](@ref Packed)`(mc, kc, nc)` copies the operands into
+micro-panels in a workspace that it requires and adds blocks of `kc` steps
+of the inner dimension to `C`, which gives the bits of the reference kernel
+applied block by block, and the reference kernel itself when `kc` is at
+least the inner dimension; it takes the tiles for every strided `C`.
 A call with another algorithm accepts a workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,

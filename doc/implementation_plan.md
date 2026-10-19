@@ -1246,7 +1246,9 @@ compiled target, tile, and panel size and is not a correctness requirement.
 ### 3.7 Unpacked `gemm`
 
 `Unpacked{W,R,NR,KU,KB}` applies register tiles directly to unit-stride matrix
-columns. Other layouts use reference loops. It accumulates the entire inner
+columns. A strided `C` whose rows are not contiguous, with unit-stride
+columns of `A` and `B`, takes the same tiles, which load and store its
+elements one at a time. Other layouts use reference loops. It accumulates the entire inner
 dimension before storing and gives the reference result for every tile.
 The four-parameter constructor sets `KB = W`.
 
@@ -1288,8 +1290,11 @@ separate explicit algorithm and error-depth contract.
 A is stored as column-contiguous micro-panels of `R W` rows; B as row-contiguous
 micro-panels of `NR` columns. Partial panels are zero-padded. Packing handles
 transpose, conjugation, and generic input layouts; complex A uses split real
-and imaginary parts. A non-unit-stride output uses reference loops over the
-same inner blocks.
+and imaginary parts. A strided output whose rows are not contiguous takes the
+same tiles, which load and store its elements one at a time, so a `C` stored
+by rows or every second row runs within a few percent of a contiguous one;
+an output of the generic layout uses reference loops over the same inner
+blocks.
 
 `pack_b(transB, B, buffer, alg)` packs the whole of `op(B)` once into
 caller-owned bytes (`packed_b_size`): the `kc × nc` blocks of the driver in
@@ -1298,8 +1303,9 @@ workspace, so `gemm!(transA, α, A, PB, β, C, ws)` runs the same loops
 without packing `B` and gives the bits of the flag form with `alg`. Its
 workspace holds the block of `op(A)` only (`gemm_workspace_size(PB, m)`).
 The packed operand holds the bytes, not `B`; calls only read it, so tasks
-can share one, and it is valid while the bytes are not written. A
-non-unit-stride `C` reads it element by element in the reference loops.
+can share one, and it is valid while the bytes are not written. A strided
+`C` whose rows are not contiguous takes the tiles; a `C` of the generic
+layout reads it element by element in the reference loops.
 
 `pack_triangle(side, uplo, transA, diag, A, buffer, alg)` packs what the
 packed `trsm!` driver copies from `A`, once (`packed_triangle_size`): for
@@ -1870,9 +1876,10 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Level 3 tails: tile stores into a `C` whose row stride is not one, a
-  regime for few right-hand sides in `trsm!`, copies of `op(A)` panels at a
-  power-of-two leading dimension.
+- Level 3 tails: a regime for few right-hand sides in `trsm!`, copies of
+  `op(A)` panels at a power-of-two leading dimension, and tile stores into a
+  `C` whose row stride is not one for the rank-k, symmetric and triangular
+  products, as `gemm!` has them.
 - Widening beyond the dot products and `gemv!`: conversion while packing for
   `gemm!`, and BFloat16 storage.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
