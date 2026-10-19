@@ -42,6 +42,7 @@ public rounding_depth, underflow_weight, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
+public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
 public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
@@ -134,6 +135,7 @@ include("level3/packing.jl")
 include("level3/gemm/tile.jl")
 include("level3/gemm/unpacked.jl")
 include("level3/gemm/packed.jl")
+include("level3/gemm/packed_b.jl")
 include("level3/gemm/bysize.jl")
 include("tuning.jl")
 include("level3/syrk/unpacked.jl")

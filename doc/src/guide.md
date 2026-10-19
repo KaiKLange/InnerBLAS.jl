@@ -320,6 +320,23 @@ every call: the packed algorithms copy blocks of a fixed size. The queries of
 the products, `trsm!` and the factorizations except `geqrf!` have this form;
 those of `gemv!`, `symv!` and `geqrf!` grow with the dimensions.
 
+A `B` that many products share can be packed once: `pack_b(transB, B,
+buffer[, alg])` copies `op(B)` into caller-owned bytes, `packed_b_size(T, k,
+n[, alg])` of them, in the micro-panels of a `Packed` algorithm, and
+`gemm!(transA, α, A, PB, β, C, ws)` reads them in place of `B`, with the bits
+of the flag form with that algorithm. Its workspace holds the packed blocks
+of `op(A)` only, `gemm_workspace_size(PB, m)` bytes. The calls only read the
+packed operand, so tasks on several threads can share it; it holds the
+bytes, not `B`, and stays valid while the bytes are not written.
+
+```@example guide
+Bs = rand(256, 64)
+PB = IB.pack_b('N', Bs, zeros(UInt8, IB.packed_b_size(Float64, 256, 64)))
+As, Cs = rand(100, 256), zeros(100, 64)
+IB.gemm!('N', 1.0, As, PB, 0.0, Cs, zeros(UInt8, IB.gemm_workspace_size(PB, 100)))
+Cs ≈ As * Bs                         # true
+```
+
 ## Algorithms
 
 Every kernel takes an optional algorithm as its last argument. Without one

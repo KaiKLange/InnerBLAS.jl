@@ -1264,6 +1264,16 @@ transpose, conjugation, and generic input layouts; complex A uses split real
 and imaginary parts. A non-unit-stride output uses reference loops over the
 same inner blocks.
 
+`pack_b(transB, B, buffer, alg)` packs the whole of `op(B)` once into
+caller-owned bytes (`packed_b_size`): the `kc × nc` blocks of the driver in
+its reading order, each laid out as `pack_b!` writes it into a call's
+workspace, so `gemm!(transA, α, A, PB, β, C, ws)` runs the same loops
+without packing `B` and gives the bits of the flag form with `alg`. Its
+workspace holds the block of `op(A)` only (`gemm_workspace_size(PB, m)`).
+The packed operand holds the bytes, not `B`; calls only read it, so tasks
+can share one, and it is valid while the bytes are not written. A
+non-unit-stride `C` reads it element by element in the reference loops.
+
 `gemm_workspace_size(T, m, n, k, alg)` includes the packed A and B blocks,
 rounded up to tile dimensions, plus 63 bytes of alignment slack for each.
 The alignment is always 64 bytes, not the host cache-line size. The packed
@@ -1821,10 +1831,10 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Reusable packed operands (a packed `B`, a packed triangle) and a serial
-  batch interface for small `ger!`, `trsv!` and multi-right-hand-side `gemv!`,
-  with lifetime, aliasing, layout and workspace contracts; threading stays
-  with callers.
+- A reusable packed triangle for `trsm!`, as `pack_b` packs `op(B)` for
+  `gemm!`, and a serial batch interface for small `ger!`, `trsv!` and
+  multi-right-hand-side `gemv!`, with lifetime, aliasing, layout and workspace
+  contracts; threading stays with callers.
 - Combined and chunked reductions: several dot products in one pass, an
   update with a dot product, a `(scale, sumsq)` accumulation with an exact
   combine, column norms. Each is a distinct arithmetic contract.

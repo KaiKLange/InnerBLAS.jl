@@ -9,6 +9,9 @@ Products of matrices, rank-k updates, and triangular products and solves with se
 ```@docs
 gemm!
 gemm_workspace_size
+PackedB
+pack_b
+packed_b_size
 symm!
 hemm!
 symm_workspace_size
