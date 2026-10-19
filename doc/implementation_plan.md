@@ -1901,7 +1901,12 @@ with the harness before and after the change.
   factors of its products the other way.
 - Widening beyond the dot products, `gemv!` and the packed `gemm!`: the
   unpacked tiles of `gemm!`, which would convert in their loads, the rank-k,
-  symmetric and triangular products, and BFloat16 storage.
+  symmetric and triangular products, and BFloat16 storage. `Core.BFloat16`
+  has no conversions in Base and BFloat16s.jl defines no `fma`, so with
+  BFloat16s loaded only the widened reference computes on BFloat16 arrays,
+  untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would
+  convert by integer shifts (exact to Float32, rounded to nearest even
+  back), with the scalar conversions in an extension on BFloat16s.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 
