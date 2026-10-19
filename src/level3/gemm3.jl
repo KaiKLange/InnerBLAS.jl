@@ -1,0 +1,152 @@
+"""
+    InnerBLAS.gemm3!(order, transV, transU, α, V, A, U, β, C, ws[, alg]) -> C
+
+The cross-basis product `C = α*op(V)*A*op(U) + β*C`, where `op(V)` is
+`m × p`, `A` is `p × q`, `op(U)` is `q × n` and `C` is `m × n`, as two
+calls of [`gemm!`](@ref) with the association `order`: for `'L'` the
+intermediate `Y = op(V)*A`, `m × q`, then `α*Y*op(U) + β*C`; for `'R'`
+the intermediate `Y = A*op(U)`, `p × n`, then `α*op(V)*Y + β*C`. The two
+orders round differently, so the order is an argument;
+[`gemm3_order`](@ref)`(m, p, q, n)` returns the order with fewer
+multiplications, which depends only on the dimensions.
+
+`Y` is held in the compute type in the workspace, and each element of `C`
+has the bits of the two calls of `gemm!` with the algorithm `alg` and the
+sum of their depths ([`rounding_depth`](@ref)`(gemm3!, alg, T, order, m,
+p, q, n)`). The contract of `gemm!` holds otherwise: `β == 0` does not
+read `C`, and `α == 0`, `p == 0` or `q == 0` reads neither `V`, `A` nor
+`U`. The workspace `ws`, of at least
+[`gemm3_workspace_size`](@ref)`(T, order, m, p, q, n, alg)` bytes, holds
+`Y` and the workspace of `gemm!`; it is required, must be exclusive to the
+call and must not alias the arrays. `alg` is an algorithm of `gemm!`:
+`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed` or
+`BySize`, and defaults to
+[`default_algorithm(gemm3!, V, A, U, C)`](@ref default_algorithm).
+
+Raises an `ArgumentError` for an order other than `'L'` or `'R'`, a
+`DimensionMismatch` unless the sizes fit, and the errors of `gemm!`, with
+a workspace of fewer bytes than the query.
+"""
+function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
+                V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
+                C::AbstractMatrix, ws::Workspace,
+                alg::Algorithm=default_algorithm(gemm3!, V, A, U, C))
+    left = order_flag(order)
+    check_arrays(:gemm3!, V, A, U, C)
+    fv = op_flag(transV, eltype(V))
+    fu = op_flag(transU, eltype(U))
+    m, p = op_size(fv, V)
+    q, n = op_size(fu, U)
+    (size(A) == (p, q) && size(C) == (m, n)) ||
+        throw_gemm3_dims(op_size(fv, V), size(A), op_size(fu, U), size(C))
+    check_congruence_algorithm(:gemm3!, alg, V, A, U, C)
+    T = compute_type(alg, V, A, U, C)
+    check_result_type(:gemm3!, T, C, :C)
+    αT = convert_scalar(:gemm3!, :α, T, α)
+    βT = convert_scalar(:gemm3!, :β, T, β)
+    check_workspace(:gemm3!, ws, gemm3_workspace_size(T, order, m, p, q, n, alg))
+    (m == 0 || n == 0) && return C
+    if p == 0 || q == 0 || exact_zero(αT)
+        scale_columns!(alg, C, βT, m, n)
+        return C
+    end
+    GC.@preserve ws begin
+        o, z = one(real(T)), zero(real(T))
+        if left
+            Y, rest = gemm3_buffers(T, ws, m, q)
+            gemm!(transV, 'N', o, V, A, z, Y, rest, alg)
+            gemm!('N', transU, αT, Y, U, βT, C, rest, alg)
+        else
+            Y, rest = gemm3_buffers(T, ws, p, n)
+            gemm!('N', transU, o, A, U, z, Y, rest, alg)
+            gemm!(transV, 'N', αT, V, Y, βT, C, rest, alg)
+        end
+    end
+    return C
+end
+
+# `true` for `'L'`, the left product first, and `false` for `'R'`;
+# lowercase letters are accepted.
+function order_flag(c::AbstractChar)
+    (c == 'L' || c == 'l') && return true
+    (c == 'R' || c == 'r') && return false
+    throw_order_flag(c)
+end
+
+@noinline throw_order_flag(c::AbstractChar) =
+    throw(ArgumentError("gemm3!: the order must be 'L' or 'R', got $(repr(c))"))
+@noinline throw_gemm3_dims(sv, sa, su, sc) =
+    throw(DimensionMismatch("gemm3!: op(V) has size $(sv[1]) × $(sv[2]), A has size " *
+                            "$(sa[1]) × $(sa[2]), op(U) has size $(su[1]) × $(su[2]), C " *
+                            "has size $(sc[1]) × $(sc[2])"))
+
+# The intermediate Y, `r × c` in the compute type at the first 64-byte
+# boundary of the workspace, and the rest of the workspace after it.
+@inline function gemm3_buffers(::Type{T}, ws::Workspace, r::Int, c::Int) where {T}
+    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
+    Y = workspace_matrix(T, ws, offset, r, c)
+    return (Y, view(ws, (offset + r * c * sizeof(T) + 1):lastindex(ws)))
+end
+
+"""
+    gemm3_order(m, p, q, n) -> Char
+
+The order of [`gemm3!`](@ref) with fewer multiplications for `op(V)` of
+size `m × p`, `A` of size `p × q` and `op(U)` of size `q × n`: `'L'` when
+`m q (p + n) <= p n (q + m)` and `'R'` otherwise. The result depends only
+on the dimensions, so a call with it gives the same bits on every machine.
+Negative dimensions raise an `ArgumentError`.
+"""
+function gemm3_order(m::Integer, p::Integer, q::Integer, n::Integer)
+    (m >= 0 && p >= 0 && q >= 0 && n >= 0) || throw_workspace_dims(:gemm3_order, m, n)
+    left = Int128(m) * q * (Int128(p) + n)
+    right = Int128(p) * n * (Int128(q) + m)
+    return left <= right ? 'L' : 'R'
+end
+
+"""
+    gemm3_workspace_size(T, order, m, p, q, n[, alg]) -> Int
+
+The bytes of workspace of `gemm3!` with the order `order` in the compute
+type `T`: the intermediate, `m q` elements of `T` for `'L'` and `p n` for
+`'R'`, at a 64-byte boundary, and after it the larger of the workspaces of
+the two calls of `gemm!` (`gemm_workspace_size`). `alg` defaults to the
+default algorithm for arrays of element type `T`. Negative dimensions, a
+byte count above `typemax(Int)`, an invalid order and an algorithm that the
+kernel rejects raise an `ArgumentError`.
+"""
+function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
+                              q::Integer, n::Integer, alg::Algorithm=default_gemm(T)) where {T}
+    left = order_flag(order)
+    (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
+        throw_workspace_dims(:gemm3_workspace_size, m, n)
+    check_congruence_algorithm(:gemm3!, alg, NoElements{T}())
+    if left
+        elements = Int128(m) * q
+        inner = max(gemm_workspace_size(T, m, q, p, alg), gemm_workspace_size(T, m, n, q, alg))
+    else
+        elements = Int128(p) * n
+        inner = max(gemm_workspace_size(T, p, n, q, alg), gemm_workspace_size(T, m, n, p, alg))
+    end
+    total = elements * sizeof(T) + 63 + inner
+    total <= typemax(Int) || throw_workspace_dims(:gemm3_workspace_size, m, n)
+    return Int(total)
+end
+
+default_algorithm(::typeof(gemm3!), ::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix,
+                  ::AbstractMatrix) = Reference()
+default_algorithm(::typeof(gemm3!), V::AbstractMatrix{T}, A::AbstractMatrix{T},
+                  U::AbstractMatrix{T}, C::AbstractMatrix{T}) where {T<:BlasFloat} =
+    default_gemm(T)
+array_kinds(::typeof(gemm3!)) = (:matrix, :matrix, :matrix, :matrix)
+
+# The depth of the composition: that of the intermediate and that of the
+# second product, whose inner dimension carries the error of Y.
+function rounding_depth(::typeof(gemm3!), alg::Algorithm, ::Type{T}, order::AbstractChar,
+                        m::Integer, p::Integer, q::Integer, n::Integer) where {T<:Number}
+    left = order_flag(order)
+    (m >= 0 && p >= 0 && q >= 0 && n >= 0) || throw_workspace_dims(:rounding_depth, m, n)
+    (m == 0 || n == 0 || p == 0 || q == 0) && return 0
+    left && return rounding_depth(gemm!, alg, T, m, q, p) + rounding_depth(gemm!, alg, T, m, n, q)
+    return rounding_depth(gemm!, alg, T, p, n, q) + rounding_depth(gemm!, alg, T, m, n, p)
+end

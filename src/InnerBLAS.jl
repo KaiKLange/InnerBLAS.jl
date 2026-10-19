@@ -46,6 +46,7 @@ public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public sycong!, hecong!, sycong_workspace_size, pocong!, pocong_workspace_size
 public sy2cong!, he2cong!
+public gemm3!, gemm3_order, gemm3_workspace_size
 public gemmw!, syrkw!, herkw!, gemmw_workspace_size, syrkw_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
@@ -167,6 +168,7 @@ include("level3/geqrf_blocked.jl")
 include("level3/symm.jl")
 include("level3/congruence.jl")
 include("level3/weighted.jl")
+include("level3/gemm3.jl")
 
 include("level3/workspace_bounds.jl")
 include("defaults.jl")

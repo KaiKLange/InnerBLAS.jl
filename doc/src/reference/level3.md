@@ -22,6 +22,9 @@ pocong!
 pocong_workspace_size
 sy2cong!
 he2cong!
+gemm3!
+gemm3_order
+gemm3_workspace_size
 gemmw!
 syrkw!
 herkw!

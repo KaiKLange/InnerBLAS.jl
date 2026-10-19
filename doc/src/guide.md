@@ -194,6 +194,7 @@ As3[:, :, 4]                          # all ones
 | `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
 | `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws)`, `he2cong!` | `C = α*op(V)*A*U + α'*op(U)*A*V + β*C` on the triangle (`'T'`; `'N'` puts the transposes on the right), `α' = conj(α)` and adjoints for `he2cong!` |
 | `pocong!(uploC, uploF, α, F, U, β, C, ws)` | `C = α*adjoint(U)*inv(F*F')*U + β*C` on the triangle, `F` a Cholesky factor (`F'*F` for `'U'`) |
+| `gemm3!(order, transV, transU, α, V, A, U, β, C, ws)` | `C = α*op(V)*A*op(U) + β*C`, `(op(V)*A)*op(U)` for `'L'`, `op(V)*(A*op(U))` for `'R'` |
 | `gemmw!(transA, transB, α, A, d, B, β, C, ws)` | `C = α*op(A)*Diagonal(d)*op(B) + β*C` |
 | `syrkw!(uplo, trans, α, A, d, β, C, ws)`, `herkw!` | `C = α*op(A)*Diagonal(d)*transpose(op(A)) + β*C` on the triangle, adjoint for `herkw!` with real weights |
 | `gemmt!(uplo, transA, transB, α, A, B, β, C)` | `C = α*op(A)*op(B) + β*C` on the triangle `uplo` |
@@ -211,6 +212,10 @@ intermediate in their workspace (`sycong_workspace_size`) followed by
 `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
 once, and run `gemm!` or `gemmt!` on it; the weights may be negative.
+`gemm3!` takes the association of its two calls of `gemm!` as its first
+argument, since the two orders round differently; `gemm3_order(m, p, q, n)`
+returns the order with fewer multiplications, a function of the dimensions
+alone.
 
 `gemm!` also accepts wrappers: `gemm!(α, transpose(A), B, β, C)`, and `trmm!`
 and `trsm!` take a triangular wrapper as `trsv!` does:

@@ -1924,9 +1924,9 @@ with the harness before and after the change.
   a solve. Each is first a composition of existing kernels with a stated
   order, its intermediate in the compute type in the workspace; a fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  The names and contracts, of which `sycong!`, `hecong!` and
-  `sycong_workspace_size` exist in the composition below, with a required
-  workspace that holds the intermediate:
+  The names and contracts, of which all but `sygst!` and `hegst!` exist
+  in the composition below, with a required workspace that holds the
+  intermediate:
   - `sycong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg])` and
     `hecong!(...)`: the congruence `C = α op(U) A op(U)ᴴ + β C` on the
     triangle `uploC` of `C`, with `A` symmetric (`sycong!`, transposes,
@@ -1958,11 +1958,12 @@ with the harness before and after the change.
     followed by `gemm!` or `gemmt!`; signed and, except for `herkw!`,
     complex weights are allowed, without square roots. Weighting while
     packing would remove the copy and keep these bits.
-  - `gemm3!(transV, transU, α, V, A, U, β, C[, ws][, alg])`: the
-    cross-basis product `op(V) A op(U)`, as two `gemm!` calls. The
-    association changes the bits, so it is an explicit parameter of the
-    algorithm (left first or right first), with a documented default rule
-    by the dimensions that depends only on them.
+  - `gemm3!(order, transV, transU, α, V, A, U, β, C, ws[, alg])`, which
+    exists: the cross-basis product `op(V) A op(U)`, as two `gemm!` calls
+    with the intermediate in the workspace (`gemm3_workspace_size`). The
+    association changes the bits, so it is the argument `order`, `'L'` or
+    `'R'`, and `gemm3_order(m, p, q, n)` gives the order with fewer
+    multiplications, a rule that depends only on the dimensions.
   - `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws[, alg])` and
     `he2cong!`, which exist: the paired form `α Vᴴ A U + ᾱ Uᴴ A V + β C`,
     the tangent of a congruence with fixed `A` for dual numbers, as
