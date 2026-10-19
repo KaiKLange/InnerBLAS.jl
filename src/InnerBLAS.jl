@@ -40,6 +40,7 @@ public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_widt
 public default_algorithm
 public rounding_depth, underflow_weight, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
+public SumOfSquares, sumsq
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size

@@ -91,6 +91,7 @@ layouts take slower paths with the same arithmetic.
 | `asum(x)` | `Σ |real(x[i])| + |imag(x[i])|` | a real number |
 | `iamax(x)` | the index of the first largest `|real| + |imag|` | an `Int` |
 | `nrm2(x)` | the Euclidean norm, without overflow or harmful underflow | a real number |
+| `sumsq(x)` | the scaled sums of squares from which `nrm2` forms the norm | a `SumOfSquares` |
 
 `copy!` takes the destination first. `scal!(0, x)` fills `x` with zeros
 without reading it, so NaN entries do not survive; `scal!(1, x)` neither
@@ -103,6 +104,17 @@ IB.nrm2(x)            # 5.0
 IB.iamax(x)           # 2
 c, s, r = IB.rotg(3.0, 4.0)
 IB.rot!([3.0], [4.0], c, s)   # ([5.0], [-2.2e-16]): (5, 0) up to rounding
+```
+
+`nrm2(sumsq(x))` gives the bits of `nrm2(x)`, and `sumsq(a, b)` combines the
+sums of two parts of a vector without overflow, so that parts on several
+threads give one norm: the bits depend on the parts and the order of the
+combinations, which the caller fixes.
+
+```@example guide
+v = collect(1.0:100.0)
+parts = [IB.sumsq(view(v, r)) for r in (1:40, 41:70, 71:100)]
+IB.nrm2(foldl(IB.sumsq, parts))   # ≈ IB.nrm2(v), within the bound of its depth
 ```
 
 ## Matrix–vector kernels

@@ -44,8 +44,8 @@ end
 
 # The kinds of the array arguments of each kernel, in the order of its
 # arguments.
-array_kinds(::Union{typeof(asum),typeof(iamax),typeof(nrm2),typeof(scal!),typeof(fill!)}) =
-    (:vector,)
+array_kinds(::Union{typeof(asum),typeof(iamax),typeof(nrm2),typeof(sumsq),typeof(scal!),
+                    typeof(fill!)}) = (:vector,)
 array_kinds(::Union{DotKernel,typeof(axpy!),typeof(axpby!),typeof(rot!),typeof(copy!),
                     typeof(swap!)}) = (:vector, :vector)
 array_kinds(::Union{typeof(gemv!),SymvKernel}) = (:matrix, :vector, :vector)

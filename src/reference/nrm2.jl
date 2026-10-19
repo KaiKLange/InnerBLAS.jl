@@ -54,7 +54,8 @@
 # `sqrt(a_sml) / s_sml`, either the result or the smaller root of the combined
 # case, whose error reaches the result with a factor at most one. So `μ = 1`.
 
-function nrm2_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int)
+function nrm2_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::Int,
+                     out::Union{NormResult,NormSums})
     R = nrm2_result_type(alg, x)
     tsml, tbig, ssml, sbig = nrm2_constants(R)
     h = nrm2_move_threshold(R)
@@ -72,6 +73,7 @@ function nrm2_kernel(alg::ReferenceAlgorithm, ::Layout, x::AbstractVector, n::In
         asml, amed, abig = nrm2_move(asml, amed, abig, h, ssml_inv, sbig)
     end
     depth = () -> rounding_depth(nrm2, Reference(), eltype(x), n)
+    out isa NormSums && return (asml, amed, abig, depth)
     return nrm2_combine(asml, amed, abig, ssml, sbig, depth)
 end
 

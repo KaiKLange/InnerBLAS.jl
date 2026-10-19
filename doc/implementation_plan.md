@@ -40,7 +40,7 @@ The public operations are:
 | Family | Operations | Default for matching BLAS element types |
 | --- | --- | --- |
 | Vector movement and updates | `copy!`, `swap!`, `fill!`, `scal!`, `axpy!`, `axpby!`, `rot!` | `Vectorized`; `Streaming` for `copy!` and `fill!` |
-| Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2` | `Vectorized` |
+| Vector reductions | `dot`, `dotc`, `dotu`, `asum`, `iamax`, `nrm2`, `sumsq` | `Vectorized` |
 | Scalar rotation | `rotg` | `Reference` |
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!` | `BySize` |
@@ -1075,6 +1075,14 @@ that prevent intermediate overflow on long vectors. Its partial final vector
 has zero-filled missing lanes. `Nrm2Sequential{W,U}` changes load scheduling,
 not the arithmetic of `Vectorized{W,U}`. The reference also supports types such
 as `Float16` and `BigFloat`; arithmetic allocation remains type-dependent.
+`sumsq(x, alg)` returns the three accumulators of the kernel before the
+combination, with the depth of the norm, as a `SumOfSquares`, and `nrm2` of
+it gives the bits of `nrm2(x, alg)`. `sumsq(a, b)` combines the sums of two
+parts of a vector: each operand first moves an accumulator above
+`2^(e_max - 2)` into the next larger one by the exact power-of-two scaling of
+the kernel, and the accumulators are then added, so none overflows, and the
+depth grows by three. The combination is commutative, not associative; a
+caller with parts on several threads fixes the order of the combinations.
 `rotg` constructs a safe scalar rotation; `rot!` applies it to vectors.
 
 `Streaming{W,U}(min_bytes)` is accepted by copy and fill and by GEMV. For copy
@@ -1855,10 +1863,9 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Combined and chunked reductions: an update with a dot product, a
-  `(scale, sumsq)` accumulation with an exact combine. Each is a distinct
-  arithmetic contract. Several dot products of one vector in one pass are
-  the transposed forms of `gemv!`, whose elements have the bits of
+- Combined reductions: an update with a dot product, a distinct arithmetic
+  contract. Several dot products of one vector in one pass are the
+  transposed forms of `gemv!`, whose elements have the bits of
   `Vectorized{W,1}` dot products.
 - Level 3 tails: tile stores into a `C` whose row stride is not one, a
   regime for few right-hand sides in `trsm!`, copies of `op(A)` panels at a

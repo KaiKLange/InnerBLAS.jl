@@ -21,4 +21,6 @@ dotu
 asum
 iamax
 nrm2
+sumsq
+SumOfSquares
 ```

@@ -193,7 +193,7 @@ function nrm2_batch!(r::AbstractVector, X::AbstractMatrix,
     check_result_type(:nrm2_batch!, R, r, :r)
     for j in 1:b
         x = view(X, :, j)
-        @inbounds r[j] = m == 0 ? zero(R) : nrm2_kernel(alg, layout(x), x, m)
+        @inbounds r[j] = m == 0 ? zero(R) : nrm2_kernel(alg, layout(x), x, m, NormResult())
     end
     return r
 end

@@ -98,15 +98,15 @@ default_algorithm(::typeof(nrm2), x::AbstractVector{T}) where {T<:BlasFloat} =
 default_nrm2(::Type{T}) where {T} =
     is_blas_type(T) ? Vectorized{T <: Complex ? narrow_width(T) : default_width(T),2}() : Reference()
 
-@inline nrm2_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T},
-                    n::Int) where {W,U,T} =
-    nrm2_simd_kernel(Val(false), Val(W), Val(U), lay, compute_type(alg, x), x, n)
-@inline nrm2_kernel(alg::Nrm2Sequential{W,U}, lay::Layout, x::AbstractVector{T},
-                    n::Int) where {W,U,T} =
-    nrm2_simd_kernel(Val(true), Val(W), Val(U), lay, compute_type(alg, x), x, n)
+@inline nrm2_kernel(alg::Vectorized{W,U}, lay::Layout, x::AbstractVector{T}, n::Int,
+                    out::Union{NormResult,NormSums}) where {W,U,T} =
+    nrm2_simd_kernel(Val(false), Val(W), Val(U), lay, compute_type(alg, x), x, n, out)
+@inline nrm2_kernel(alg::Nrm2Sequential{W,U}, lay::Layout, x::AbstractVector{T}, n::Int,
+                    out::Union{NormResult,NormSums}) where {W,U,T} =
+    nrm2_simd_kernel(Val(true), Val(W), Val(U), lay, compute_type(alg, x), x, n, out)
 
 function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S},
-                          x::AbstractVector{T}, n::Int) where {W,U,S,T}
+                          x::AbstractVector{T}, n::Int, out) where {W,U,S,T}
     check_vectorized(:nrm2, x)
     check_vectorized_length(:nrm2, n)
     # Dispatch short vectors before vnrm2 so its main loop does not carry the
@@ -114,12 +114,12 @@ function nrm2_simd_kernel(serial::Val, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S
     short = n < W && !(T <: Real && n == 1)
     if lay isa NonUnitStride
         GC.@preserve x begin
-            short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Strided(x), n)
-            return vnrm2(Val(W), Val(U), lay, S, Strided(x), n, serial)
+            short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, Strided(x), n, out)
+            return vnrm2(Val(W), Val(U), lay, S, Strided(x), n, serial, out)
         end
     end
-    short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, x, n)
-    return vnrm2(Val(W), Val(U), lay, S, x, n, serial)
+    short && return @inbounds nrm2_short(Val(W), Val(U), lay, S, x, n, out)
+    return vnrm2(Val(W), Val(U), lay, S, x, n, serial, out)
 end
 
 """
@@ -180,9 +180,11 @@ end
 end
 
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
-               ::Val{SQ}=Val(false)) where {W,U,S,T,SQ}
-    # One real element: its absolute value, exact.
-    T <: Real && n == 1 && return @inbounds abs(widen_to(S, x[1]))
+               ::Val{SQ}, out) where {W,U,S,T,SQ}
+    # One real element: its absolute value, exact, which is also the norm
+    # that its sums give.
+    T <: Real && n == 1 &&
+        return nrm2_single(out, Vectorized{W,U}(), S, @inbounds abs(widen_to(S, x[1])))
     R = real(S)
     V = raw_type(Val(W), S)
     L = length(V)
@@ -261,10 +263,29 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int
         end
     end
     amed = hsum(tree_sum(ms))
-    # Without a small or large component only the medium sum is needed.
-    (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
     depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n)
+    return nrm2_finish(out, sm, amed, bg, ssml, sbig, depth)
+end
+
+# The norm from the accumulators, or the sums and the depth. Without a small
+# or large component the norm needs only the medium sum, which is the norm
+# that `nrm2_combine` gives for zero small and large sums.
+@inline function nrm2_finish(::NormResult, sm::V, amed, bg::V, ssml, sbig, depth) where {V<:Vec}
+    (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
     return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
+end
+@inline nrm2_finish(::NormSums, sm::V, amed, bg::V, ssml, sbig, depth) where {V<:Vec} =
+    (hsum(sm), amed, hsum(bg), depth)
+
+# One real element of absolute value `a`: the norm `a`, or the sums of its
+# square, from which `nrm2_combine` forms `a` again, since the square root of
+# a rounded square in the normal range is the number itself and a subnormal
+# scaled square is exact.
+@inline nrm2_single(::NormResult, alg, ::Type{S}, a) where {S} = a
+@inline function nrm2_single(::NormSums, alg, ::Type{S}, a::R) where {S,R}
+    tsml, tbig, ssml, sbig = nrm2_constants(R)
+    asml, amed, abig = nrm2_add(zero(R), zero(R), zero(R), a, tsml, tbig, ssml, sbig)
+    return (asml, amed, abig, () -> rounding_depth(nrm2, alg, S, 1))
 end
 
 # The norm of 1 <= n < W elements: the vector of the kernel's last elements,
@@ -272,24 +293,22 @@ end
 # or W/2 elements if they fit. `hsum` adds the halves of a vector first and
 # the other accumulators hold zeros, so the result is the same bit for bit;
 # at most three levels are dropped to bound the number of compiled widths.
-@inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x,
-                            n::Int) where {W,U,S}
-    W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, S, x, n)
-    W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, S, x, n)
-    W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, S, x, n)
-    return nrm2_partial(Val(W), Val(W), Val(U), lay, S, x, n)
+@inline function nrm2_short(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x, n::Int,
+                            out) where {W,U,S}
+    W >= 8 && n <= W ÷ 8 && return nrm2_partial(Val(W ÷ 8), Val(W), Val(U), lay, S, x, n, out)
+    W >= 4 && n <= W ÷ 4 && return nrm2_partial(Val(W ÷ 4), Val(W), Val(U), lay, S, x, n, out)
+    W >= 2 && n <= W ÷ 2 && return nrm2_partial(Val(W ÷ 2), Val(W), Val(U), lay, S, x, n, out)
+    return nrm2_partial(Val(W), Val(W), Val(U), lay, S, x, n, out)
 end
 @inline function nrm2_partial(::Val{Wn}, ::Val{W}, ::Val{U}, lay::Layout, ::Type{S},
-                              x::VecLike{T}, n::Int) where {Wn,W,U,S,T}
+                              x::VecLike{T}, n::Int, out) where {Wn,W,U,S,T}
     V = raw_type(Val(Wn), S)
     tsml, tbig, ssml, sbig = nrm2_constants(real(S))
     consts = (V(tsml), V(tbig), V(ssml), V(sbig))
     v = n == Wn ? abs(rget(lay, V, x, 1)) : abs(rget_partial(lay, V, x, 1, n))
     sm, m, bg = nrm2_update((zero(V), zero(V), zero(V)), v, consts)
-    amed = hsum(m)
-    (any(sm != zero(V)) || any(bg != zero(V))) || return sqrt(amed)
     depth = () -> rounding_depth(nrm2, Vectorized{W,U}(), S, n)
-    return nrm2_combine(hsum(sm), amed, hsum(bg), ssml, sbig, depth)
+    return nrm2_finish(out, sm, hsum(m), bg, ssml, sbig, depth)
 end
 
 # Add the squares of the vectors at i, i + W, ... to medium accumulators 1, 2,
