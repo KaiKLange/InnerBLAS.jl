@@ -323,6 +323,19 @@ end
         bad[1, 1] += 1
         @test !Harness.check(backend, c, ops, bad).passed
     end
+    # A solution that underflows to zero: the factor 2^500 and the
+    # right-hand side 2^-100 give 2^-1100, whose correctly rounded value is
+    # zero; the residual 2^-100 is within the underflow term, which scales
+    # with the factors. A wrong nonzero solution fails.
+    for uplo in ('U', 'L')
+        c = Harness.Case(Harness.PotrsKernel(uplo), Float64, 1, 1)
+        ops = (; A=fill(2.0^500, 1, 1), B=fill(2.0^-100, 1, 1), B0=fill(2.0^-100, 1, 1),
+               ws=UInt8[])
+        r = Harness.call!(Harness.InnerBLASBackend(), c, ops)
+        @test r == zeros(1, 1)
+        @test Harness.check(Harness.InnerBLASBackend(), c, ops, r).passed
+        @test !Harness.check(Harness.InnerBLASBackend(), c, ops, fill(1e-300, 1, 1)).passed
+    end
     suite = Module()
     Core.eval(suite, :(const Case = $(Harness.Case); const SyrkKernel = $(Harness.SyrkKernel);
                        const GemmtKernel = $(Harness.GemmtKernel);

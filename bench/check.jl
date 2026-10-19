@@ -704,6 +704,17 @@ end
 # `(1 + K γ(b)) / (1 - K γ(b)) |M2| |Z|` from the residual of the second.
 # `M1(i, q)`, `M2(q, p)` and `rhs(i, j)` give the elements in the reference
 # type.
+#
+# Underflow: an unknown of a solve that underflows is wrong by at most η/2
+# per component from its division and by η/2 from each underflowing product
+# of its substitution, a perturbation of the right-hand side of its row by
+# `(|d| + 1 + μ) η/2` for its diagonal element `d`, with the weight μ of the
+# products. The perturbations of the second solve reach the residual through
+# `M1`, so row i adds `(1 + γ)/2 η Kc (|M1(i,i)| + 1 + Σ_q |M1(i,q)| (μ +
+# |M2(q,q)| + 1))` to the bound, with Kc = 4 for a complex type, which covers
+# the two components of the modulus and the products of the complex
+# division. A correctly rounded zero solution of a large factor and a small
+# right-hand side needs this term.
 function solve_residual(b::Backend, op::Symbol, ::Type{T}, M1, M2, rhs, z, results, c::Case,
                         λ::Real) where {T}
     R = reference_type(T)
@@ -714,8 +725,16 @@ function solve_residual(b::Backend, op::Symbol, ::Type{T}, M1, M2, rhs, z, resul
     γb = hu / (1 - hu)
     factor = 2 + 2 * K * γb / (1 - K * γb)
     bound, pbound = bounds(T, D, K, μ, λ)
-    worst = worst_prob = 0.0
+    η = real(R)(nextfloat(zero(real(T))))
+    u = real(R)(eps(real(T))) / 2
+    γ = D * u < 1 ? D * u / (1 - D * u) : real(R)(NaN)
+    Kc = T <: Complex ? 4 : 1
+    d2 = [abs(M2(q, q)) for q in 1:n]
     rows = check_lines(n)
+    under = Dict(i => (1 + γ) / 2 * η * Kc *
+                      (abs(M1(i, i)) + 1 + sum(abs(M1(i, q)) * (μ + d2[q] + 1) for q in 1:n;
+                                               init=zero(real(R)))) for i in rows)
+    worst = worst_prob = 0.0
     for X in results, j in check_lines(m)
         Z = z(X)
         v = [sum(M2(q, p) * R(Z[p, j]) for p in 1:n; init=zero(R)) for q in 1:n]
@@ -725,8 +744,8 @@ function solve_residual(b::Backend, op::Symbol, ::Type{T}, M1, M2, rhs, z, resul
             s = rhs(i, j) - sum(M1(i, q) * v[q] for q in 1:n; init=zero(R))
             S = abs(rhs(i, j)) + factor * sum(abs(M1(i, q)) * w[q] for q in 1:n;
                                               init=zero(real(R)))
-            worst = max_ratio(worst, ratio(abs(s), bound(S)))
-            worst_prob = max_ratio(worst_prob, ratio(abs(s), pbound(S)))
+            worst = max_ratio(worst, ratio(abs(s), bound(S) + under[i]))
+            worst_prob = max_ratio(worst_prob, ratio(abs(s), pbound(S) + under[i]))
         end
     end
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
