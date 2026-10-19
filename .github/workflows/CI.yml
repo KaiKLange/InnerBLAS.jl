@@ -171,10 +171,13 @@ jobs:
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
     # checks; the other jobs force them on. The items whose names mention
-    # allocation run here against that image.
+    # allocation run here against that image, in one worker process that
+    # restarts when the memory in use exceeds 75 percent: in one process
+    # their compiled code exhausted the memory of the runner.
     env:
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1
+      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -186,7 +189,7 @@ jobs:
       - name: Test allocation with automatic bounds checks
         run: >-
           julia --startup-file=no --check-bounds=auto --project=.
-          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["allocat"], julia_args=["--check-bounds=auto"])'
+          -e 'using Pkg; Pkg.instantiate(); Pkg.test(test_args=["--workers=1", "allocat"], julia_args=["--check-bounds=auto"])'
   portable-arithmetic:
     name: Generic x86 arithmetic and automatic bounds
     runs-on: ubuntu-latest
