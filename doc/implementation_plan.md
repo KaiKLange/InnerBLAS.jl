@@ -1935,7 +1935,13 @@ with the harness before and after the change.
 - Level 3 tails: `trsm!` with two to four right-hand sides on the left
   costs as much as with four, since a tile solves its columns together; a
   complex row on the right takes the tiles, since `trsv!` orders the
-  factors of its products the other way.
+  factors of its products the other way. The complex left solve divides
+  the columns of a tile in chunks of a power of two of lanes: a ComplexF32
+  tile of 3 or 6 columns on vectors of 3 or 6 lanes took five times as long
+  as one of 4. A ComplexF64 solve of two to four columns of order 256 and
+  more took up to 1.5 times as long as `trsv!` on each column, which
+  streams the columns of `A`, where a block of rows reads 64 bytes of each
+  earlier column; a rule for it would depend on the cache sizes.
 - Widening beyond the dot products, `gemv!`, the tiled products (`gemm!`,
   `symm!`, `hemm!` and the rank-k products), `trsm!` and `trmm!`, which
   copy `A` and `B` in their workspace, and `trsv!` and `trmv!`, which copy

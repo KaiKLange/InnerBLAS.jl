@@ -231,8 +231,16 @@ end
         $(Expr(:meta, :inline))
         trsm_left_lanes!(Val($W), Val($R), Val($NR), fwd, form, unit, d, c, accs, rows)
     end
+    # Chunks of a power of two of columns: a complex division on a vector of
+    # 3 or 6 lanes took five times as long as on 4.
     cw = min(NR, 32 ÷ sizeof(F))
-    chunks = [(o + 1):min(o + cw, NR) for o in 0:cw:(NR - 1)]
+    chunks = UnitRange{Int}[]
+    o = 0
+    while o < NR
+        w = prevpow(2, min(cw, NR - o))
+        push!(chunks, (o + 1):(o + w))
+        o += w
+    end
     re(q, s) = Symbol(:r_, q, :_, s)
     im(q, s) = Symbol(:i_, q, :_, s)
     xre(l, h) = Symbol(:xr_, l, :_, h)
