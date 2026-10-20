@@ -1882,11 +1882,13 @@ with the harness before and after the change.
 - **TRMM.** The left product with `op(A) = A` runs the column form of TRMV
   on 4 columns of `B` at once, which reads `A` once per 4 columns: at order
   1024 a Float64 product took 49 ms against 168 ms, where OpenBLAS took
-  16 ms. The transposed left form, the inner products of TRMV, and the
-  right side, the column form of each output column, still read their
-  large operand once per column of `B`; tiles over the stored triangle with
-  masked updates on the diagonal blocks, which keep the reference order of
-  each element and so its bits, would read it once per tile. The blocked
+  16 ms. The right side accumulates blocks of 4 vectors of rows (2 for a
+  complex type) of 4 output columns in registers over all their terms in
+  the order of the column form: at order 1024 a Float64 product took 57 ms
+  against 162 ms. The transposed left form, the inner products of TRMV,
+  still reads `A` once per column of `B`; neither form reuses a block of
+  the triangle in cache across blocks of `B`, as packing would, which
+  requires blocks of the inner dimension and so another order. The blocked
   TRTRI spends most of its time in TRMM from order 512.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch

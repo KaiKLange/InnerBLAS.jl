@@ -355,13 +355,29 @@ end
 # axpy! for the off-diagonal terms, whose element is the same `fma`; the
 # kernel, unlike the entry point, has no quick return for a zero element of
 # A, so that a zero times an infinity of B gives NaN, as in the reference.
-@noinline function trmm_right!(alg::Vectorized, upper::Bool, fa::OpFlag, unit::Bool,
+# For B of unit stride, groups of `TRMM_COLUMNS` output columns in this order
+# run first (`trmm_right_group!`): blocks of rows of the group accumulate all
+# their terms in registers, in the order of the column form, and are stored
+# after them, so that the columns of the group that are inputs of the others
+# are read before they are written, and each column of B is read once per
+# block of rows of a group instead of once per output column.
+@noinline function trmm_right!(alg::Vectorized{W}, upper::Bool, fa::OpFlag, unit::Bool,
                                α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
-                               n::Int)
+                               n::Int) where {W}
     T = eltype(B)
     R = real(T)
     opupper = !op_lower(upper, fa)
-    @inbounds for j in (opupper ? (n:-1:1) : (1:n))
+    g = 0
+    if layout(B) isa UnitStride
+        g = trmm_right_groups!(Val(W), trmm_columns(T), opupper, fa, unit, A, B, m, n)
+        if !exact_one(α)
+            for q in 1:g
+                y = view(B, :, opupper ? n - q + 1 : q)
+                scal_kernel!(alg, layout(y), α, y, m)
+            end
+        end
+    end
+    @inbounds for j in (opupper ? ((n - g):-1:1) : ((g + 1):n))
         d = unit ? one(R) : op_widened(fa, R, A, j, j)
         y = view(B, :, j)
         @simd for i in 1:m
@@ -381,6 +397,170 @@ end
         exact_one(α) || scal_kernel!(alg, layout(y), α, y, m)
     end
     return nothing
+end
+
+# The groups of NR output columns of the right product, in the order of the
+# columns; returns the number of columns they cover.
+function trmm_right_groups!(::Val{W}, ::Val{NR}, opupper::Bool, fa::OpFlag, unit::Bool,
+                            A::AbstractMatrix, B::AbstractMatrix{T}, m::Int,
+                            n::Int) where {W,NR,T}
+    g = 0
+    GC.@preserve B while g + NR <= n
+        js = group_columns(Val(NR), opupper, n, g)
+        b = ColumnAddress(B)
+        if unit
+            trmm_right_group!(Val(W), Val(true), opupper, fa, A, b, m, js)
+        else
+            trmm_right_group!(Val(W), Val(false), opupper, fa, A, b, m, js)
+        end
+        g += NR
+    end
+    return g
+end
+@inline group_columns(::Val{NR}, opupper::Bool, n::Int, g::Int) where {NR} =
+    ntuple(@inline(r -> opupper ? n - g - r + 1 : g + r), Val(NR))
+
+# The output columns js of the right product, in the order of the columns:
+# for each block of R W rows, then each row left, the diagonal term of each
+# column, then the terms of the columns p from the diagonal outward, those
+# of column js[r] for p before it in the order (`trmm_term`), with the
+# operations of the column form, then the stores. A block of R vectors of
+# rows shares each element of op(A) among R vectors.
+@noinline function trmm_right_group!(::Val{W}, unit::Val, opupper::Bool, fa::OpFlag,
+                                     A::AbstractMatrix, b::ColumnAddress{T}, m::Int,
+                                     js::NTuple{NR,Int}) where {W,NR,T}
+    R = real(T)
+    VR = trmm_right_vectors(T)
+    ds = ntuple(@inline(r -> trmm_diagonal(unit, fa, R, A, js[r])), Val(NR))
+    ps = opupper ? ((js[1] - 1):-1:1) : ((js[1] + 1):(size(A, 1)))
+    i = 1
+    while i + VR * W - 1 <= m
+        trmm_right_block!(Val(W), Val(VR), opupper, fa, A, b, i, ps, js, ds)
+        i += VR * W
+    end
+    while i + W - 1 <= m
+        trmm_right_block!(Val(W), Val(1), opupper, fa, A, b, i, ps, js, ds)
+        i += W
+    end
+    while i <= m
+        trmm_right_row!(opupper, fa, A, b, i, ps, js, ds)
+        i += 1
+    end
+    return nothing
+end
+# Row i of the columns js, one element at a time; a function of its own,
+# since a closure over the loop's i would box it.
+@inline function trmm_right_row!(opupper::Bool, fa::OpFlag, A::AbstractMatrix,
+                                 b::ColumnAddress{T}, i::Int, ps::AbstractRange,
+                                 js::NTuple{NR,Int}, ds::Tuple) where {NR,T}
+    accs = ntuple(@inline(r -> fma_dot(zero(T), ds[r], @inbounds(b[i, js[r]]))), Val(NR))
+    for p in ps
+        accs = trmm_row_step(opupper, fa, A, b, i, p, js, accs)
+    end
+    for r in 1:NR
+        unsafe_store!(pointer(b, i, js[r]), accs[r])
+    end
+    return nothing
+end
+# The vectors of rows per block: 4 for a real and 2 for a complex type, so
+# that the accumulators of 4 columns and the loads of a step fit 32 vector
+# registers. Their number changes the speed and not the bits.
+trmm_right_vectors(::Type{T}) where {T} = T <: Complex ? 2 : 4
+
+@inline function trmm_right_block!(::Val{W}, ::Val{VR}, opupper::Bool, fa::OpFlag,
+                                   A::AbstractMatrix, b::ColumnAddress, i::Int,
+                                   ps::AbstractRange, js::NTuple{NR,Int},
+                                   ds::Tuple) where {W,VR,NR}
+    accs = ntuple(@inline(s -> trmm_block_start(Val(W), b, i + (s - 1) * W, js, ds)), Val(VR))
+    for p in ps
+        accs = trmm_block_steps(Val(W), opupper, fa, A, b, i, p, js, accs)
+    end
+    for s in 1:VR
+        trmm_block_store!(b, i + (s - 1) * W, js, accs[s])
+    end
+    return nothing
+end
+@inline trmm_diagonal(::Val{true}, fa::OpFlag, ::Type{R}, A::AbstractMatrix, j::Int) where {R} =
+    one(R)
+@inline trmm_diagonal(::Val{false}, fa::OpFlag, ::Type{R}, A::AbstractMatrix, j::Int) where {R} =
+    op_widened(fa, R, A, j, j)
+# Whether column j has the term of column p: p before j in the order.
+@inline trmm_term(opupper::Bool, p::Int, j::Int) = opupper ? p < j : p > j
+
+# The vectors of rows i, ..., i + W - 1 of the columns js: the diagonal
+# terms from zero, the terms of a step, and the stores. A step loads each
+# element of op(A) once for the R vectors of a block.
+@inline function trmm_block_start(::Val{W}, b::ColumnAddress{T}, i::Int, js::NTuple{NR,Int},
+                                  ds::Tuple) where {W,NR,T<:Real}
+    V = Vec{W,T}
+    return ntuple(@inline(r -> fma(V(ds[r]), aget(UnitStride(), V, b, i, js[r]), zero(V))),
+                  Val(NR))
+end
+@inline function trmm_block_start(::Val{W}, b::ColumnAddress{Complex{F}}, i::Int,
+                                  js::NTuple{NR,Int}, ds::Tuple) where {W,NR,F}
+    V = Vec{W,F}
+    return ntuple(Val(NR)) do r
+        @inline
+        xr, xi = asget(UnitStride(), V, b, i, js[r])
+        d = ds[r]
+        d isa Real && return (fma(V(d), xr, zero(V)), fma(V(d), xi, zero(V)))
+        return split_fma(Val(false), zero(V), zero(V), V(real(d)), V(imag(d)), xr, xi)
+    end
+end
+@inline function trmm_block_steps(::Val{W}, opupper::Bool, fa::OpFlag, A::AbstractMatrix,
+                                  b::ColumnAddress{T}, i::Int, p::Int, js::NTuple{NR,Int},
+                                  accs::NTuple{VR,Tuple}) where {W,NR,VR,T<:Real}
+    V = Vec{W,T}
+    xs = ntuple(@inline(s -> aget(UnitStride(), V, b, i + (s - 1) * W, p)), Val(VR))
+    as = ntuple(@inline(r -> trmm_term(opupper, p, js[r]) ?
+                             V(op_widened(fa, T, A, p, js[r])) : zero(V)), Val(NR))
+    return ntuple(@inline(s -> ntuple(@inline(r -> trmm_term(opupper, p, js[r]) ?
+                                                   fma(as[r], xs[s], accs[s][r]) :
+                                                   accs[s][r]), Val(NR))), Val(VR))
+end
+@inline function trmm_block_steps(::Val{W}, opupper::Bool, fa::OpFlag, A::AbstractMatrix,
+                                  b::ColumnAddress{Complex{F}}, i::Int, p::Int,
+                                  js::NTuple{NR,Int},
+                                  accs::NTuple{VR,Tuple}) where {W,NR,VR,F}
+    V = Vec{W,F}
+    xs = ntuple(@inline(s -> asget(UnitStride(), V, b, i + (s - 1) * W, p)), Val(VR))
+    as = ntuple(Val(NR)) do r
+        @inline
+        trmm_term(opupper, p, js[r]) || return (zero(V), zero(V))
+        a = op_widened(fa, F, A, p, js[r])
+        return (V(real(a)), V(imag(a)))
+    end
+    return ntuple(Val(VR)) do s
+        @inline
+        ntuple(Val(NR)) do r
+            @inline
+            trmm_term(opupper, p, js[r]) || return accs[s][r]
+            return split_fma(Val(false), accs[s][r][1], accs[s][r][2], as[r][1], as[r][2],
+                             xs[s][1], xs[s][2])
+        end
+    end
+end
+@inline function trmm_block_store!(b::ColumnAddress{T}, i::Int, js::NTuple{NR,Int},
+                                   accs::Tuple) where {NR,T<:Real}
+    for r in 1:NR
+        yput!(UnitStride(), Contiguous{T}(pointer(b, 1, js[r])), i, accs[r])
+    end
+    return nothing
+end
+@inline function trmm_block_store!(b::ColumnAddress{T}, i::Int, js::NTuple{NR,Int},
+                                   accs::Tuple) where {NR,T<:Complex}
+    for r in 1:NR
+        ysput!(UnitStride(), Contiguous{T}(pointer(b, 1, js[r])), i, accs[r]...)
+    end
+    return nothing
+end
+@inline function trmm_row_step(opupper::Bool, fa::OpFlag, A::AbstractMatrix,
+                               b::ColumnAddress{T}, i::Int, p::Int, js::NTuple{NR,Int},
+                               accs::Tuple) where {NR,T}
+    x = @inbounds b[i, p]
+    return ntuple(@inline(r -> trmm_term(opupper, p, js[r]) ?
+                               fma_dot(accs[r], op_widened(fa, real(T), A, p, js[r]), x) :
+                               accs[r]), Val(NR))
 end
 
 # The widened vectorized product: the vectorized product in the compute type
