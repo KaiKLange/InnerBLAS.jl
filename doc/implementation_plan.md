@@ -2048,6 +2048,61 @@ with the harness before and after the change.
     `A` in the workspace. The LAPACK reduction with `hemm!` and `her2k!`
     on the triangle halves the multiplications and would be a separate
     algorithm with its own bits.
+- Derivatives. Dual numbers of ForwardDiff run the reference kernels, which
+  gives forward mode at scalar speed and no reverse mode. The kernels for
+  derivatives are, like the triple products, compositions of existing
+  kernels with a stated order, so a gradient has the same bits on every
+  machine, which differentiating the vectorized code by a tool would not
+  give: the order of its sums would be the tool's.
+  - Convention. For a real loss `L`, the cotangent `X̄` of an array `X`
+    satisfies `dL = Re Σ conj(X̄[i, j]) dX[i, j]`, the convention of
+    ChainRules, so that for `C = α op(A) op(B)` the cotangent of `op(A)` is
+    `conj(α) C̄ op(B)ᴴ`. A conjugate without a transpose, which the flags
+    of the BLAS cannot state, is applied by conjugating the operands or the
+    output in place, which is exact, or by a transposed copy of the output
+    in the workspace; the steps are part of the stated order.
+  - Pullbacks for reverse mode, which accumulate into the cotangents of the
+    inputs with a `β` as the BLAS products do, `β == 0` not reading them:
+    `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
+    `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
+    `gemm!` each with the algorithm `alg`;
+    `trsm_pullback!(side, uplo, transA, diag, α, A, X, X̄, β, Ā, ws[, alg])`
+    for `X` the result of `trsm!`: `Y = op(A)⁻ᴴ X̄` (`'L'`) or
+    `X̄ op(A)⁻ᴴ` (`'R'`) by `trsm!` on `X̄` in place, the stored triangle of
+    `Ā` plus the cotangent of `op(A)`, `-Y Xᴴ` or `-Xᴴ Y` mapped to `A`, by
+    `gemmt!`, only the strict triangle for a unit diagonal, and then
+    `X̄ = conj(α) Y`, the cotangent of `B`, by `scal!`. Its algorithm is
+    one algorithm of `trsm!` and `gemmt!`, as for `pocong!`: every
+    algorithm of `trsm!` gives the bits of its reference, so only the
+    product's algorithm states an association. With `α == 0`, `A` is not
+    read, as `trsm!` does not read it.
+    The cotangents of the scalars are compositions that the guide states
+    (`dotc` of `C̄` with the product or with the saved output), not kernels.
+  - Then the pullbacks of `symm!`/`hemm!`, `syrk!`/`herk!`, `trmm!`,
+    `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
+    and `geqrf!`, each from the factors that the forward call outputs. The
+    pullback of `potrf!` takes the lower triangle with half the diagonal,
+    whose halving needs a stated underflow policy, as for the congruence
+    split above. The level 1 and level 2 pullbacks are short compositions,
+    added when a caller needs them.
+  - Tangents for forward mode on separate arrays: the value arrays and one
+    tangent array per direction, for example `dC = α (dA B + A dB) + β dC`
+    as two `gemm!` calls in a stated order, several directions as one
+    product with a wider inner dimension. Their bits differ from those of
+    the dual numbers, which stay the reference of the tests.
+  - An Enzyme extension with forward and reverse rules that call these
+    kernels. A reverse rule saves the inputs that the call overwrites and
+    that its pullback reads, such as `C` for the cotangent of `β`; that
+    memory belongs to the rule, above the kernels, which allocate nothing.
+    Enzyme, not ChainRules: the kernels mutate, which Zygote does not
+    support.
+  - Tests: each pullback against its stated composition bit for bit, and
+    the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
+    Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,
+    within the bounds of the composed kernels. Vectorized kernels on dual
+    element types are not planned while the tangent kernels serve forward
+    mode. Derivatives of eigendecompositions need an eigensolver, which the
+    package does not have.
 
 ### 4.4 Tests
 
