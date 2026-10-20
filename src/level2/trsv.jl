@@ -49,12 +49,13 @@ alias `A`.
 element type among the BLAS types, `Float16` and `ComplexF16` and a BLAS
 compute type, requires a workspace `ws` of
 [`trsv_workspace_size`](@ref) bytes, which must not alias `A` or `x` and
-must be exclusive to the call. For `op(A) = A` and `A` with unit stride it
-copies `x` into it in the compute type and solves the copy by the column
-form, reading `A` by vectors of `W` lanes of the compute type that convert
-its elements, and rounds each unknown to the element type of `x` as it
-solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are those
-of `Widened{F}(Reference())`. A workspace given with another algorithm is
+must be exclusive to the call. For `A` with unit stride it copies `x` into
+it in the compute type and solves the copy, by the column form for
+`op(A) = A` and by the blocks of the tiles of `trsm!` with `op(A)`
+transposed, reading `A` by vectors of `W` lanes of the compute type that
+convert its elements, and rounds each unknown to the element type of `x` as
+it solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are
+those of `Widened{F}(Reference())`. A workspace given with another algorithm is
 not used.
 
 Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
@@ -203,13 +204,14 @@ end
 # The widened vectorized trsv! and trmv!: a copy of `x` in the compute type
 # `S` in the workspace, converted exactly, on which the vectorized kernels
 # run, reading `A` by loads that convert its elements to `S`; each element
-# of the copy is then stored into `x` once. The column form of `trsv!`
-# rounds each unknown to the element type of `x` as it solves it, so that
-# the later terms read it as the widened reference reads it from `x`, and
-# its bits are those of the widened reference. Where the vectorized kernel
-# has the reference order, for `trsv!` with `op(A)` transposed and for the
-# column forms with an `A` without unit stride, the widened reference runs
-# on `x`, with the same bits.
+# of the copy is then stored into `x` once. The column form of `trsv!`, and
+# its tiles of `trsm!` with `op(A)` transposed, which read `A` through a
+# converted panel, round each unknown to the element type of `x` as they
+# solve it, so that the later terms read it as the widened reference reads
+# it from `x`, and their bits are those of the widened reference. Where the
+# vectorized kernel has the reference order, for `trsv!` and for the column
+# forms of `trmv!` with an `A` without unit stride, the widened reference
+# runs on `x`, with the same bits.
 @noinline function triangular_widened!(f::Union{typeof(trsv!),typeof(trmv!)},
                                        alg::Widened{F,Vectorized{W,U}}, lower::Bool,
                                        unit::Bool, fa::OpFlag, A::AbstractMatrix,
@@ -217,7 +219,7 @@ end
     S = compute_type(alg, A, x)
     check_vectorized_length(f === trsv! ? :trsv! : :trmv!, n)
     lay = storage_layout(A)
-    if fa isa NoTrans ? !(lay isa UnitStride) : f === trsv!
+    if !(lay isa UnitStride) && (fa isa NoTrans || f === trsv!)
         reference = Widened{F}(Reference())
         if f === trsv!
             trsv_kernel!(reference, lay, TrsmFlags(Val(true), lower, unit), fa, A, x, n)
@@ -233,9 +235,15 @@ end
             xc[i] = convert(S, x[i])
         end
         a = matrix_address(lay, A)
-        if f === trsv!
+        if f === trsv! && fa isa NoTrans
             trsv_columns!(Val(W), Val(U), S, lower, unit, a, address(UnitStride(), xc), n,
                           eltype(x))
+        elseif f === trsv!
+            # Blocks of one vector, as for trsv_kernel!, on the copy.
+            trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), lower,
+                       tile_product(S, fa, NoTrans(), Val(false)), unit, fa,
+                       tile_scalar(S, one(real(S))), first_address(A), stride(A, 2),
+                       first_address(xc), n, n, 1, eltype(x))
         elseif fa isa NoTrans
             trmv_columns!(Val(W), Val(U), S, lower, unit, a, address(UnitStride(), xc), n)
         else

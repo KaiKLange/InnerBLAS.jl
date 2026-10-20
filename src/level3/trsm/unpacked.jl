@@ -99,9 +99,11 @@ end
 end
 
 # `S` is the storage type to which a widened solve rounds its unknowns, or
-# `Nothing` (`solve_panel`).
+# `Nothing` (`solve_panel`). `A` may have a narrower element type than `B`
+# only with `op(A)` transposed, whose panels the tiles read converted to the
+# element type of `B` (`read_as`), as the widened `trsv!` reads it.
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
-                    unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
+                    unit::Bool, fa::OpFlag, α, pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int,
                     m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
         trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S)
@@ -141,7 +143,7 @@ end
 # rows above it (forward) or below it (backward), read from the nearest.
 @inline function trsm_left_columns!(tile::RegisterTile{W,R}, fwd::Bool,
                                     form::TileProduct, unit::Bool, fa::OpFlag, α,
-                                    pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
+                                    pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
                                     j0::Int, ::Type{S}=Nothing) where {W,R,T,S}
     RW = R * W
     blocks = cld(m, RW)
@@ -150,9 +152,9 @@ end
         i1 = min(i0 + RW - 1, m)
         k = fwd ? i0 - 1 : m - i1
         first, step = fwd ? (1, 1) : (m, -1)
-        a = op_vector_panel(fa, pa, lda, i0, first, step)
+        a = read_as(T, op_vector_panel(fa, pa, lda, i0, first, step))
         b = StridedPanel{T}(pb + ((first - 1) + (j0 - 1) * ldb) * sizeof(T), step, ldb)
-        d = op_vector_panel(fa, pa, lda, i0, i0, 1)
+        d = read_as(T, op_vector_panel(fa, pa, lda, i0, i0, 1))
         c = solve_panel(S, pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), ldb)
         trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
     end
@@ -224,6 +226,11 @@ end
 @inline op_vector_panel(::Union{Trans,ConjTrans}, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
                         sv::Int) where {T} =
     TransposedPanel{T}(pa + ((v0 - 1) + (u0 - 1) * lda) * sizeof(T), lda, sv)
+# A panel read in the compute type `T`: itself, or a transposed panel of
+# another element type converted.
+@inline read_as(::Type{T}, a::ColumnPanel{T}) where {T} = a
+@inline read_as(::Type{T}, a::TransposedPanel{E}) where {T,E} =
+    E === T ? a : ConvertedPanel{T}(a)
 
 default_algorithm(::typeof(trsm!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_trsm(T)

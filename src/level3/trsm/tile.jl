@@ -57,13 +57,20 @@ end
 @inline Base.getindex(a::TransposedPanel, i::Integer, j::Integer) =
     unsafe_load(pointer(a, i, j))
 
+# A transposed panel read in the compute type `T`: of `T` itself, or of a
+# narrower storage type through a `ConvertedPanel`, whose loads convert the
+# stored elements exactly, as the widened `trsv!` reads `A`.
+const TransposedRead{T} = Union{TransposedPanel{T},ConvertedPanel{T,<:TransposedPanel}}
+@inline transposed_base(a::TransposedPanel) = a
+@inline transposed_base(a::ConvertedPanel) = a.panel
+
 # The panels read one element at a time where a tile needs single elements.
-const ElementPanel{T} = Union{StridedPanel{T},TransposedPanel{T}}
+const ElementPanel{T} = Union{StridedPanel{T},TransposedRead{T}}
 
 # The panels of the vector operand: a `ColumnPanel`, possibly with a negative
-# column stride, read by vectors, a `TransposedPanel`, read by transposed
-# blocks in one-column tiles over whole row blocks and one element at a time
-# otherwise, or a `StridedPanel` read one element at a time.
+# column stride, read by vectors, a `TransposedPanel`, possibly converted,
+# read by transposed blocks in one-column tiles over whole row blocks and one
+# element at a time otherwise, or a `StridedPanel` read one element at a time.
 const TrsmPanel{T} = Union{ColumnPanel{T},ElementPanel{T}}
 
 """
@@ -433,8 +440,8 @@ end
     vload(Vec{W,T}, pointer(a, i, p), lane_mask(Val(W), rows))
 @inline trsm_column(::Type{Vec{W,T}}, a::ElementPanel{T}, i::Int, p::Int,
                     rows::Union{Nothing,Int}) where {W,T<:Real} =
-    Vec{W,T}(ntuple(@inline(l -> rows === nothing || l <= rows ?
-                                 unsafe_load(pointer(a, i + l - 1, p)) : zero(T)), Val(W)))
+    Vec{W,T}(ntuple(@inline(l -> rows === nothing || l <= rows ? a[i + l - 1, p] : zero(T)),
+                    Val(W)))
 
 @inline trsm_column(::Type{V}, c::RoundingPanel, i::Int, p::Int, rows) where {V<:Vec} =
     trsm_column(V, column_panel(c), i, p, rows)
@@ -445,8 +452,8 @@ end
     panel_parts(V, a, i, p, rows)
 @inline function trsm_parts(::Type{Vec{W,F}}, a::ElementPanel{Complex{F}}, i::Int, p::Int,
                             rows::Union{Nothing,Int}) where {W,F}
-    z = ntuple(@inline(l -> parts_or_zero(rows === nothing || l <= rows,
-                                          pointer(a, i + l - 1, p))), Val(W))
+    z = ntuple(@inline(l -> element_parts(rows === nothing || l <= rows, a, i + l - 1, p)),
+               Val(W))
     return (Vec{W,F}(tuple_map(t -> t[1], z)), Vec{W,F}(tuple_map(t -> t[2], z)))
 end
 
@@ -460,6 +467,11 @@ end
     q = Ptr{F}(p)
     return (load ? unsafe_load(q) : zero(F), load ? unsafe_load(q + sizeof(F)) : zero(F))
 end
+# The parts of element (i, j) of a complex panel in its compute type, or
+# zeros without reading when load is false.
+@inline element_parts(load::Bool, a, i::Int, j::Int) = parts_or_zero(load, pointer(a, i, j))
+@inline element_parts(load::Bool, a::ConvertedPanel{Complex{F}}, i::Int, j::Int) where {F} =
+    map(F, element_parts(load, a.panel, i, j))
 
 # The accumulators at the start: α times the elements of the tile, with
 # zeros in the rows that do not exist.
@@ -527,7 +539,7 @@ end
 # unchanged. Multi-column TRSM uses scalar row loads to limit generated code;
 # its BySize driver can pack larger problems when workspace is supplied.
 @inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{1}, ::Val{KU},
-                                      form::TileProduct, k::Int, a::TransposedPanel, b,
+                                      form::TileProduct, k::Int, a::TransposedRead, b,
                                       accs, ::Nothing) where {W,R,KU}
     NR = 1
     p = 1
@@ -545,7 +557,7 @@ end
 # Steps p, ..., p + W - 1 of every vector of the tile, from the transposed
 # blocks of the rows of each vector.
 @inline function trsm_transposed_steps(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
-                                       accs::Tuple, a::TransposedPanel{T}, b,
+                                       accs::Tuple, a::TransposedRead{T}, b,
                                        p::Int) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     news = ntuple(Val(R)) do r
@@ -583,7 +595,7 @@ end
     return tile_fma(form, cols[j][1], cols[j][2], -rre[q], -rim[q], V(real(u)), V(imag(u)))
 end
 @inline function trsm_transposed_steps(::Val{W}, ::Val{R}, ::Val{NR}, form::TileProduct,
-                                       accs::Tuple, a::TransposedPanel{Complex{F}}, b,
+                                       accs::Tuple, a::TransposedRead{Complex{F}}, b,
                                        p::Int) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
@@ -600,25 +612,30 @@ end
 
 # The W vectors of the rows of vector r of a tile at steps p, ..., p + W - 1, in
 # the order of the steps: W vectors along the steps, one per row, from the
-# lowest address of the block, transposed, and reversed when the steps
-# decrease in memory.
-@inline function transposed_rows(::Type{Vec{W,T}}, a::TransposedPanel{T}, r::Int,
+# lowest address of the block, with the lanes converted to the compute type
+# (`load_lanes`), transposed, and reversed when the steps decrease in memory.
+@inline function transposed_rows(::Type{Vec{W,T}}, a::TransposedRead{T}, r::Int,
                                  p::Int) where {W,T}
-    low = a.step == 1 ? p : p + W - 1
-    cols = ntuple(@inline(c -> vload(Vec{W,T}, pointer(a, (r - 1) * W + c, low))), Val(W))
+    s = transposed_base(a)
+    low = s.step == 1 ? p : p + W - 1
+    cols = ntuple(@inline(c -> load_lanes(Vec{W,T}, pointer(s, (r - 1) * W + c, low))),
+                  Val(W))
     rows = transpose_square(Val(W), cols)
-    return a.step == 1 ? rows : reverse(rows)
+    return s.step == 1 ? rows : reverse(rows)
 end
-@inline function transposed_row_parts(::Type{Vec{W,F}}, a::TransposedPanel{Complex{F}},
+@inline function transposed_row_parts(::Type{Vec{W,F}}, a::TransposedRead{Complex{F}},
                                       r::Int, p::Int) where {W,F}
-    low = a.step == 1 ? p : p + W - 1
-    cols = ntuple(@inline(c -> deinterleave(vload(Vec{2W,F},
-                                                  Ptr{F}(pointer(a, (r - 1) * W + c,
-                                                                 low))))), Val(W))
+    s = transposed_base(a)
+    low = s.step == 1 ? p : p + W - 1
+    cols = ntuple(@inline(c -> deinterleave(load_lanes(Vec{2W,F},
+                                                       parts_pointer(pointer(s,
+                                                                             (r - 1) * W + c,
+                                                                             low))))), Val(W))
     rre = transpose_square(Val(W), tuple_map(first, cols))
     rim = transpose_square(Val(W), tuple_map(last, cols))
-    return a.step == 1 ? (rre, rim) : (reverse(rre), reverse(rim))
+    return s.step == 1 ? (rre, rim) : (reverse(rre), reverse(rim))
 end
+@inline parts_pointer(p::Ptr{Complex{R}}) where {R} = Ptr{R}(p)
 
 # Step p: the negated column p of the vector operand times each element of
 # row p of the broadcast operand, subtracted from the accumulators of its
@@ -673,7 +690,7 @@ end
     V = Vec{W,F}
     res, ims = accs
     r, l = (g - 1) ÷ W + 1, (g - 1) % W + 1
-    dg = vector_conj(form, complex(parts_or_zero(!unit, pointer(d, g, g))...))
+    dg = vector_conj(form, complex(element_parts(!unit, d, g, g)...))
     xs = ntuple(@inline(q -> begin
                             t = complex(tile_lane(res[q], r, l), tile_lane(ims[q], r, l))
                             x = storage_round(c, trsm_divide(unit, t, dg))
@@ -712,8 +729,7 @@ end
                              fwd::Bool, rows::Int) where {W,T}
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W
-    return Vec{W,T}(ntuple(@inline(l -> first <= l <= last ?
-                                        unsafe_load(pointer(d, i + l, g)) : zero(T)), Val(W)))
+    return Vec{W,T}(ntuple(@inline(l -> first <= l <= last ? d[i + l, g] : zero(T)), Val(W)))
 end
 @inline function later_parts(::Type{Vec{W,F}}, d::ColumnPanel{Complex{F}}, s::Int, g::Int,
                              fwd::Bool, rows::Int) where {W,F}
@@ -726,7 +742,7 @@ end
                              fwd::Bool, rows::Int) where {W,F}
     first, last = later_range(Val(W), s, g, fwd, rows)
     i = (s - 1) * W
-    z = ntuple(@inline(l -> parts_or_zero(first <= l <= last, pointer(d, i + l, g))), Val(W))
+    z = ntuple(@inline(l -> element_parts(first <= l <= last, d, i + l, g)), Val(W))
     return (Vec{W,F}(tuple_map(t -> t[1], z)), Vec{W,F}(tuple_map(t -> t[2], z)))
 end
 

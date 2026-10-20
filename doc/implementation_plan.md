@@ -1962,15 +1962,16 @@ with the harness before and after the change.
   more took up to 1.5 times as long as `trsv!` on each column, which
   streams the columns of `A`, where a block of rows reads 64 bytes of each
   earlier column; a rule for it would depend on the cache sizes.
-- Widening beyond the dot products, `gemv!`, the tiled products (`gemm!`,
-  `symm!`, `hemm!` and the rank-k products), `trsm!` and `trmm!`, which
-  copy `A` and `B` in their workspace, and `trsv!` and `trmv!`, which copy
-  `x`: `trsv!` with `op(A)` transposed, which runs the widened reference
-  because the tiles of `trsm!` read `A` in the compute type only, and
-  BFloat16 storage. `symm!` and `hemm!` with a workspace pack at every
-  size, widened or not; without one the widened algorithm runs the widened
-  reference, since the symmetric panel of the unpacked tiles does not
-  convert. `Core.BFloat16`
+- Widening exists for the dot products, `gemv!`, the tiled products
+  (`gemm!`, `symm!`, `hemm!` and the rank-k products), `trsm!` and
+  `trmm!`, which copy `A` and `B` in their workspace, and `trsv!` and
+  `trmv!`, which copy `x`; `trsv!` with `op(A)` transposed solves the copy
+  with the tiles of `trsm!`, which read `A` through a converted transposed
+  panel: for Float16 storage of order 1000 it took 84 us against 990 us for
+  the widened reference, and 41 us for `op(A) = A`. `symm!` and `hemm!`
+  with a workspace pack at every size, widened or not; without one the
+  widened algorithm runs the widened reference, since the symmetric panel
+  of the unpacked tiles does not convert, which is open. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded the widened reference computes on BFloat16 arrays, which
   the tests check for the BLAS kernels with `Widened{Float32}`; the
