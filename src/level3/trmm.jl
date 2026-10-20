@@ -245,9 +245,10 @@ end
 # times its values `vals`, as `columns_update!` for one column: each vector
 # of A loads once for all the columns of `xs`.
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Real},
-                                 vals::NTuple{NR,NTuple{C,S}}, cols::NTuple{C,Int},
-                                 xs::NTuple{NR,Contiguous}, first::Int,
-                                 last::Int) where {W,C,NR,S<:Real}
+                                 vals::Tuple{Tuple{S,Vararg{S}},Vararg{Tuple{S,Vararg{S}}}},
+                                 cols::NTuple{C,Int}, xs::Tuple{Contiguous,Vararg{Contiguous}},
+                                 first::Int, last::Int) where {W,C,S<:Real}
+    NR = length(xs)
     V = Vec{W,S}
     lay = UnitStride()
     bs = map(v -> map(V, v), vals)
@@ -272,9 +273,11 @@ end
     return nothing
 end
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
-                                 vals::NTuple{NR,NTuple{C,Complex{F}}}, cols::NTuple{C,Int},
-                                 xs::NTuple{NR,Contiguous}, first::Int,
-                                 last::Int) where {W,C,NR,F}
+                                 vals::Tuple{Tuple{Complex{F},Vararg{Complex{F}}},
+                                             Vararg{Tuple{Complex{F},Vararg{Complex{F}}}}},
+                                 cols::NTuple{C,Int}, xs::Tuple{Contiguous,Vararg{Contiguous}},
+                                 first::Int, last::Int) where {W,C,F}
+    NR = length(xs)
     V = Vec{W,F}
     lay = UnitStride()
     brs = map(v -> map(z -> V(real(z)), v), vals)
@@ -311,8 +314,9 @@ end
 # i times the broadcasts of that column, by the columns in their order, each
 # vector of A loaded once, as straight-line code.
 @generated function columns_step(lay::UnitStride, a::ColumnAddress, i::Int,
-                                 cols::NTuple{C,Int}, bs::NTuple{NR,NTuple{C,V}},
-                                 accs::NTuple{NR,V}) where {C,NR,V<:Vec}
+                                 cols::NTuple{C,Int}, bs::Tuple,
+                                 accs::Tuple{V,Vararg{V,M}}) where {C,M,V<:Vec}
+    NR = M + 1
     acc(r) = Symbol(:acc_, r)
     body = Expr[:($(acc(r)) = accs[$r]) for r in 1:NR]
     for q in 1:C
@@ -326,9 +330,10 @@ end
     end
 end
 @generated function columns_step(lay::UnitStride, a::ColumnAddress, i::Int,
-                                 cols::NTuple{C,Int}, brs::NTuple{NR,NTuple{C,V}},
-                                 bis::NTuple{NR,NTuple{C,V}},
-                                 parts::NTuple{NR,Tuple{V,V}}) where {C,NR,V<:Vec}
+                                 cols::NTuple{C,Int}, brs::Tuple, bis::Tuple,
+                                 parts::Tuple{Tuple{V,V},Vararg{Tuple{V,V},M}}) where {C,M,
+                                                                                    V<:Vec}
+    NR = M + 1
     re(r) = Symbol(:re_, r)
     im(r) = Symbol(:im_, r)
     body = Expr[:(($(re(r)), $(im(r))) = parts[$r]) for r in 1:NR]
