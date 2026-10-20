@@ -255,13 +255,18 @@ which `A` takes its triangle, transposed for `transA = 'T'` and adjoint for
    covers the strict triangle only, as `gemmt!` on the blocks of rows
    `2:m` and columns `1:m-1` (lower) or rows `1:m-1` and columns `2:m`
    (upper) of `Ā`.
-3. `X̄ = conj(α) Y` by `scal!` on each column, which `α == 1` skips; for
-   `Z`, `scal!` by `α` and then the conjugate.
+3. `X̄ = conj(α) Y`: `Z` is conjugated in place, and each element is
+   `scale(conj(α), y)` with `y` converted to the compute type `T`, rounded
+   once into `X̄`, which `α == 1` skips.
 
 Each step has the bits of its kernel, and conjugation is exact. With
 `α == 0`, `trsm!` reads neither `A` nor `B`: `X̄` is set to zero without
-being read, `A` and `X` are not read, and the triangle of `Ā` is `β`
-times itself. With `β == 0`, `Ā` is not read.
+being read, `A` and `X` are not read, and each element of the triangle of
+`Ā`, strict for a unit diagonal, is `scale(β, a)` in `T`, or zero without
+being read for `β == 0`. With `β == 0`, `Ā` is not read. For arrays of more
+than one element type or a widened reference algorithm, the kernels of the
+steps run `Widened{real(T)}(Reference())`, so that each computes in `T`
+although it reads only some of the arrays.
 
 The workspace `ws`, of at least [`trsm_pullback_workspace_size`](@ref)`(T,
 side, m, n, alg)` bytes, holds the workspaces of `trsm!` and `gemmt!`; it
@@ -307,37 +312,32 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
     u = lower ? 'L' : 'U'
     if exact_zero(αT)
         fill_zero!(X̄, m, n)
-        # gemmt! with α == 0 reads neither factor.
-        pullback_triangle!(u, lower, unit, 'N', 'C', zero(real(T)), X̄, X̄, βT, Ā, k, ws, alg,
-                           false)
+        scale_triangle_in!(T, βT, Ā, lower, unit, k)
         return X̄
     end
+    sa = step_algorithm(alg, T, A, X, X̄, Ā)
     # 1. Y, or Z = conj(Y), on X̄.
     tconj && conj_matrix!(X̄, m, n)
     trsm!(left ? 'L' : 'R', u, ta == 'N' ? 'C' : 'N', unit ? 'U' : 'N', one(real(T)), A, X̄, ws,
-          alg)
+          sa)
     # 2. The triangle of Ā.
     q = tconj ? 'T' : 'C'
     if left
         ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'N', 'C', -one(real(T)), X̄, X, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, 'N', 'C', -one(real(T)), X̄, X, βT, Ā, k, ws, sa,
                            false) :
-        pullback_triangle!(u, lower, unit, 'N', q, -one(real(T)), X, X̄, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, 'N', q, -one(real(T)), X, X̄, βT, Ā, k, ws, sa,
                            tconj)
     else
         ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'C', 'N', -one(real(T)), X, X̄, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, 'C', 'N', -one(real(T)), X, X̄, βT, Ā, k, ws, sa,
                            false) :
-        pullback_triangle!(u, lower, unit, q, 'N', -one(real(T)), X̄, X, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, q, 'N', -one(real(T)), X̄, X, βT, Ā, k, ws, sa,
                            tconj)
     end
-    # 3. The cotangent of B.
-    if tconj
-        exact_one(αT) || scale_columns_by!(αT, X̄, n)
-        conj_matrix!(X̄, m, n)
-    else
-        exact_one(αT) || scale_columns_by!(conj(αT), X̄, n)
-    end
+    # 3. The cotangent of B, conj(α) Y in the compute type.
+    tconj && conj_matrix!(X̄, m, n)
+    exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
     return X̄
 end
 
@@ -379,12 +379,40 @@ end
     end
     return nothing
 end
-function scale_columns_by!(a::Number, X::AbstractMatrix, n::Int)
-    for j in 1:n
-        scal!(a, view(X, :, j))
+# X = a X with each product in the compute type T, rounded once into X.
+function scale_into!(::Type{T}, a::Number, X::AbstractMatrix, m::Int, n::Int) where {T}
+    @inbounds for j in 1:n, i in 1:m
+        X[i, j] = scale(a, convert(T, X[i, j]))
     end
     return nothing
 end
+# The triangle of Ā, the strict triangle for a unit diagonal, times β in the
+# compute type T, rounded once into Ā, or zeros without reading Ā for
+# β == 0.
+function scale_triangle_in!(::Type{T}, β::Number, Ā::AbstractMatrix, lower::Bool, unit::Bool,
+                            k::Int) where {T}
+    @inbounds for j in 1:k, i in (lower ? (j:k) : (1:j))
+        unit && i == j && continue
+        Ā[i, j] = exact_zero(β) ? zero(T) : scale(β, convert(T, Ā[i, j]))
+    end
+    return nothing
+end
+
+# The algorithm of the steps of a pullback whose kernels read only some of
+# its arrays: for arrays of more than one element type or a widened reference
+# algorithm, the reference algorithm widened to the compute type `T` of the
+# pullback, so that every step computes in `T` and rounds once into its
+# output; the algorithm itself otherwise, which then has one element type.
+@inline step_algorithm(alg::Algorithm, ::Type{T}, arrays::AbstractArray...) where {T} = alg
+@inline function step_algorithm(alg::ReferenceAlgorithm, ::Type{T},
+                                arrays::AbstractArray...) where {T}
+    real(T) <: AbstractFloat || return alg
+    (alg isa Widened || !same_eltype(T, arrays...)) && return Widened{real(T)}(Reference())
+    return alg
+end
+@inline same_eltype(::Type{T}) where {T} = true
+@inline same_eltype(::Type{T}, a::AbstractArray, rest::AbstractArray...) where {T} =
+    eltype(a) === T && same_eltype(T, rest...)
 
 """
     trsm_pullback_workspace_size(T, side, m, n[, alg]) -> Int
@@ -796,16 +824,22 @@ composition:
    triangle, which is conjugated before, unless `β == 0`, and after. With
    a unit diagonal the product covers the strict triangle only, as for
    [`trsm_pullback!`](@ref).
-2. `X̄` by `trmm!(side, uplo, t, diag, conj(α), A, X̄)` in place, with `t`
-   `'C'` for `transA = 'N'` and `'N'` otherwise; for a complex type with
+2. `X̄` by `trmm!(side, uplo, t, diag, 1, A, X̄)` in place, with `t` `'C'`
+   for `transA = 'N'` and `'N'` otherwise; for a complex type with
    `transA = 'T'`, whose `op(A)ᴴ` is the conjugate of `A`, `X̄` is
-   conjugated, multiplied by `trmm!(side, uplo, 'N', diag, α, A, X̄)` and
-   conjugated again.
+   conjugated, multiplied by `trmm!(side, uplo, 'N', diag, 1, A, X̄)` and
+   conjugated again. Then each element is `scale(conj(α), y)` with `y`
+   converted to the compute type `T`, rounded once into `X̄`, which
+   `α == 1` skips.
 
 Each step has the bits of its kernel, and conjugation is exact. With
 `α == 0`, `trmm!` reads neither `A` nor `B`: `X̄` is set to zero without
-being read, `A`, `B` and `X̄` are not read, and the triangle of `Ā` is `β`
-times itself. With `β == 0`, `Ā` is not read.
+being read, `A`, `B` and `X̄` are not read, and each element of the
+triangle of `Ā`, strict for a unit diagonal, is `scale(β, a)` in `T`, or
+zero without being read for `β == 0`. With `β == 0`, `Ā` is not read. For
+arrays of more than one element type or a widened reference algorithm, the
+kernels of the steps run `Widened{real(T)}(Reference())`, as for
+[`trsm_pullback!`](@ref).
 
 The workspace `ws`, of at least [`trmm_pullback_workspace_size`](@ref)`(T,
 side, m, n, alg)` bytes, holds the workspace of `gemmt!`; it is required,
@@ -847,32 +881,33 @@ function trmm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
     u = lower ? 'L' : 'U'
     if exact_zero(αT)
         fill_zero!(X̄, m, n)
-        pullback_triangle!(u, lower, unit, 'N', 'C', zero(real(T)), X̄, X̄, βT, Ā, k, ws, alg,
-                           false)
+        scale_triangle_in!(T, βT, Ā, lower, unit, k)
         return X̄
     end
+    sa = step_algorithm(alg, T, A, B, X̄, Ā)
     # 1. The triangle of Ā, from X̄ before step 2 overwrites it.
     if left
         ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'N', 'C', conj(αT), X̄, B, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, 'N', 'C', conj(αT), X̄, B, βT, Ā, k, ws, sa,
                            false) :
-        pullback_triangle!(u, lower, unit, 'N', 'C', αT, B, X̄, βT, Ā, k, ws, alg, tconj)
+        pullback_triangle!(u, lower, unit, 'N', 'C', αT, B, X̄, βT, Ā, k, ws, sa, tconj)
     else
         ta == 'N' ?
-        pullback_triangle!(u, lower, unit, 'C', 'N', conj(αT), B, X̄, βT, Ā, k, ws, alg,
+        pullback_triangle!(u, lower, unit, 'C', 'N', conj(αT), B, X̄, βT, Ā, k, ws, sa,
                            false) :
-        pullback_triangle!(u, lower, unit, 'C', 'N', αT, X̄, B, βT, Ā, k, ws, alg, tconj)
+        pullback_triangle!(u, lower, unit, 'C', 'N', αT, X̄, B, βT, Ā, k, ws, sa, tconj)
     end
-    # 2. The cotangent of B.
-    p = generalized_product_algorithm(alg, T)
+    # 2. The cotangent of B: op(A)ᴴ X̄, then times conj(α) in the compute type.
+    p = generalized_product_algorithm(sa, T)
     s, d = left ? 'L' : 'R', unit ? 'U' : 'N'
     if tconj
         conj_matrix!(X̄, m, n)
-        trmm!(s, u, 'N', d, αT, A, X̄, p)
+        trmm!(s, u, 'N', d, one(real(T)), A, X̄, p)
         conj_matrix!(X̄, m, n)
     else
-        trmm!(s, u, ta == 'N' ? 'C' : 'N', d, conj(αT), A, X̄, p)
+        trmm!(s, u, ta == 'N' ? 'C' : 'N', d, one(real(T)), A, X̄, p)
     end
+    exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
     return X̄
 end
 
@@ -1073,16 +1108,17 @@ The workspace `ws`, of at least [`potrs_pullback_workspace_size`](@ref)`(T,
 n, r, alg)` bytes, holds `V` and the workspaces of the kernels; it is
 required, must be exclusive to the call and must not alias the arrays.
 `alg` is the algorithm of `trsm!` and `gemmt!`: `Reference()`,
-`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, defaulting to
-that of `gemm!`; `trmm!` runs `alg` itself for a reference algorithm and
-its default algorithm otherwise. `X̄` and `F̄` must not alias each other or
-the other arrays.
+`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`; `trmm!`
+runs `alg` itself for the reference algorithm and its default algorithm
+otherwise. As `potrs!`, the pullback takes arrays of one element type,
+which `potrs!` accepts, and computes in it; it does not widen. `X̄` and `F̄`
+must not alias each other or the other arrays.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
-invalid flag, a compute type whose components are not floating-point
-numbers, an algorithm that the kernels do not accept and a workspace of
-fewer bytes than the query, all before any write, and the errors of the
-kernels.
+invalid flag, for arrays of more than one element type or of a type that
+`potrs!` does not take, for a widened or other algorithm that the kernels
+do not accept and for a workspace of fewer bytes than the query, all before
+any write.
 """
 function potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatrix,
                          X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix, ws::Workspace,
@@ -1093,11 +1129,9 @@ function potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatri
     n, r = size(X)
     (size(X̄) == (n, r) && size(F) == (n, n) && size(F̄) == (n, n)) ||
         throw_triangular_pullback_dims(kernel, size(F), size(X), size(X̄), size(F̄), true)
+    check_solve_pullback_types(kernel, alg, F, X, X̄, F̄)
     check_pullback_algorithm(kernel, alg, F, X, X̄, F̄)
-    T = compute_type(alg, F, X, X̄, F̄)
-    solve_supported(T) || throw_solve_type(kernel, T)
-    check_result_type(kernel, T, X̄, :X̄)
-    check_result_type(kernel, T, F̄, :F̄)
+    T = eltype(F)
     βT = convert_scalar(kernel, :β, T, β)
     check_workspace(kernel, ws, potrs_pullback_workspace_size(T, n, r, alg))
     n == 0 && return X̄
@@ -1323,16 +1357,17 @@ The workspace `ws`, of at least [`getrs_pullback_workspace_size`](@ref)`(T,
 n, r, alg)` bytes, holds `V`, `Y`, the conjugate of `X` and the workspaces
 of the kernels; it is required, must be exclusive to the call and must not
 alias the arrays. `alg` is the algorithm of `trsm!` and `gemmt!`:
-`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed` or
-`BySize`, defaulting to that of `gemm!`; `trmm!` runs `alg` itself for a
-reference algorithm and its default algorithm otherwise. `X̄` and `F̄` must
-not alias each other or the other arrays.
+`Reference()`, `Unpacked`, `Packed` or `BySize`, defaulting to that of
+`gemm!`; `trmm!` runs `alg` itself for the reference algorithm and its
+default algorithm otherwise. As `getrs!`, the pullback takes arrays of one
+element type, which `getrs!` accepts, and computes in it; it does not
+widen. `X̄` and `F̄` must not alias each other or the other arrays.
 
 Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
 for an invalid flag, pivots that are not `Int` row indices from 1 to `n`,
-element types of `F` and `X̄` that differ or that `getrs!` does not take,
-an algorithm that the kernels do not accept and a workspace of fewer bytes
-than the query, all before any write.
+arrays of more than one element type or of a type that `getrs!` does not
+take, a widened or other algorithm that the kernels do not accept and a
+workspace of fewer bytes than the query, all before any write.
 """
 function getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractVector,
                          X::AbstractMatrix, X̄::AbstractMatrix, β::Number, F̄::AbstractMatrix,
@@ -1346,11 +1381,9 @@ function getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractV
         throw_getrs_pullback_dims(size(F), vector_length(ipiv), size(X), size(X̄), size(F̄))
     eltype(ipiv) === Int || throw_pivot_type(kernel, eltype(ipiv))
     check_pivots(ipiv, n)
-    check_solve_types(kernel, F, X̄)
+    check_solve_pullback_types(kernel, alg, F, X, X̄, F̄)
     check_pullback_algorithm(kernel, alg, F, X, X̄, F̄)
-    T = compute_type(alg, F, X, X̄, F̄)
-    check_result_type(kernel, T, X̄, :X̄)
-    check_result_type(kernel, T, F̄, :F̄)
+    T = eltype(F)
     tr = pullback_flag(trans)
     βT = convert_scalar(kernel, :β, T, β)
     check_workspace(kernel, ws, getrs_pullback_workspace_size(T, n, r, alg))
@@ -1423,6 +1456,24 @@ function getrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
     total <= typemax(Int) || throw_workspace_dims(:getrs_pullback_workspace_size, n, r)
     return Int(total)
 end
+
+# The pullbacks of the solves with factors take the arrays of one element
+# type that potrs! and getrs! take, and their algorithms, which do not widen.
+function check_solve_pullback_types(kernel::Symbol, alg::Algorithm, F::AbstractMatrix,
+                                    arrays::AbstractMatrix...)
+    T = eltype(F)
+    same_eltype(T, arrays...) || throw_solve_pullback_types(kernel, T, arrays...)
+    factorization_supported(T) || throw_factorization_type(kernel, T)
+    alg isa Widened && throw_solve_pullback_widened(kernel)
+    return nothing
+end
+@noinline throw_solve_pullback_types(kernel::Symbol, T::Type, arrays::AbstractMatrix...) =
+    throw(ArgumentError("$kernel: the arrays have element types $T, " *
+                        join(map(a -> string(eltype(a)), arrays), ", ") *
+                        "; the solves with factors take one element type"))
+@noinline throw_solve_pullback_widened(kernel::Symbol) =
+    throw(ArgumentError("$kernel: the solves with factors compute in their element type; " *
+                        "a widened algorithm is not accepted"))
 
 @noinline throw_getrs_pullback_dims(sf, np, sx, sxb, sfb) =
     throw(DimensionMismatch("getrs_pullback!: F has size $(sf[1]) × $(sf[2]), ipiv has " *

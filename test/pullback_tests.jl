@@ -73,7 +73,7 @@ function trsm_pullback_expected(side, uplo, ta, diag, α, A, X, X̄0, β, Ā0, a
     if iszero(α)
         fill!(Xb, zero(T))
         mask = triangle_mask(k, uplo, unit)
-        Ā[mask] .= β .* Ā0[mask]
+        Ā[mask] .= iszero(β) ? zero(T) : IB.scale.(β, Ā0[mask])
         return Xb, Ā
     end
     tconj && (Xb .= conj.(Xb))
@@ -90,12 +90,8 @@ function trsm_pullback_expected(side, uplo, ta, diag, α, A, X, X̄0, β, Ā0, a
     IB.gemmt!(uplo, fp, fq, -one(real(T)), Pv, Qv, tconj ? conj(β) : β, Āv, ws, alg)
     tconj && (Āv[sub] .= conj.(Āv[sub]))
     Ā[r, c] .= Āv
-    if tconj
-        isone(α) || foreach(j -> IB.scal!(α, view(Xb, :, j)), 1:n)
-        Xb .= conj.(Xb)
-    else
-        isone(α) || foreach(j -> IB.scal!(conj(α), view(Xb, :, j)), 1:n)
-    end
+    tconj && (Xb .= conj.(Xb))
+    isone(α) || (Xb .= IB.scale.(conj(α), Xb))
     return Xb, Ā
 end
 end
@@ -553,11 +549,12 @@ end
             eX = copy(X̄0)
             if tconj
                 eX .= conj.(eX)
-                IB.trmm!(side, uplo, 'N', diag, α, A, eX, p)
+                IB.trmm!(side, uplo, 'N', diag, 1, A, eX, p)
                 eX .= conj.(eX)
             else
-                IB.trmm!(side, uplo, ta == 'N' ? 'C' : 'N', diag, conj(α), A, eX, p)
+                IB.trmm!(side, uplo, ta == 'N' ? 'C' : 'N', diag, 1, A, eX, p)
             end
+            eX .= IB.scale.(conj(α), eX)
             @test bits_equal(X̄, eX)
             @test bits_equal(Ā[.!mask], Ā0[.!mask])
             # The cotangents: <X̄, dX> = <Ā, dA> + <B̄, dB> in a higher precision.
@@ -1109,5 +1106,35 @@ end
         M = Matrix{T}
         @test isempty(allocations(IB.trtri_pullback!, Char, Char, M, M, Vector{UInt8}))
         @test isempty(allocations(IB.potri_pullback!, Char, M, M, Vector{UInt8}))
+    end
+end
+
+@testitem "trsm_pullback!, trmm_pullback!: α == 0 on rectangular right sides and the compute type of the scaling" setup = [
+    TestUtils, PullbackCases,
+] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    # α == 0 scales the triangle of the order of the side, for a B of other
+    # rows and none, and reads neither A nor X.
+    for f in (IB.trsm_pullback!, IB.trmm_pullback!), (m, n) in ((2, 3), (0, 3), (5, 3)),
+        uplo in ('U', 'L'), diag in ('N', 'U'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, Float64))
+
+        Ā0 = [Float64(i + 2j) for i in 1:3, j in 1:3]
+        Ā = copy(Ā0)
+        X̄ = fill(NaN, m, n)
+        f('R', uplo, 'N', diag, 0, fill(NaN, 3, 3), fill(NaN, m, n), X̄, 0.5, Ā, ws, alg)
+        mask = triangle_mask(3, uplo, diag == 'U')
+        @test bits_equal(X̄, zeros(m, n))
+        @test bits_equal(Ā[mask], 0.5 .* Ā0[mask]) && bits_equal(Ā[.!mask], Ā0[.!mask])
+    end
+    # The cotangent of B is scaled in the compute type and rounded once: a
+    # widened Float16 call and a Float32 cotangent among Float64 arrays.
+    for f in (IB.trsm_pullback!, IB.trmm_pullback!)
+        X̄ = f('L', 'U', 'N', 'N', Float32(2)^-25, Float16[1;;], Float16[1;;], Float16[4096;;], 0,
+              Float16[0;;], ws, IB.Widened{Float32}(IB.Reference()))
+        @test X̄ == Float16[2.0^-13;;]
+        X̄ = f('L', 'U', 'N', 'N', 2.0^-150, [1.0;;], [1.0;;], Float32[2.0f0^100;;], 0, [0.0;;], ws,
+              IB.Reference())
+        @test X̄ == Float32[2.0f0^-50;;]
     end
 end
