@@ -150,3 +150,48 @@ end
     autodiff(Reverse, g, Active, Duplicated(copy(A0), dA))
     @test dA ≈ Matrix(1.0I, 3, 3)
 end
+
+@testitem "Enzyme rules: the vector and matrix–vector kernels agree with finite differences" setup = [
+    TestUtils,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5204)
+    for T in (Float64, ComplexF64)
+        x, y = test_randn(rng, T, 5), test_randn(rng, T, 5)
+        α, β = T <: Complex ? (T(0.6 - 0.3im), T(0.2 + 0.4im)) : (T(0.6), T(0.2))
+        for f in (IB.dot, IB.dotu)
+            test_reverse(f, Active, (x, Duplicated), (y, Duplicated); rng)
+            test_forward(f, Duplicated, (x, Duplicated), (y, Duplicated); rng)
+        end
+        test_reverse(IB.nrm2, Active, (x, Duplicated); rng)
+        test_forward(IB.nrm2, Duplicated, (x, Duplicated); rng)
+        test_reverse(IB.axpby!, Duplicated, (α, Active), (x, Duplicated), (β, Active),
+                     (copy(y), Duplicated); rng)
+        test_forward(IB.axpy!, Duplicated, (α, Duplicated), (x, Duplicated),
+                     (copy(y), Duplicated); rng)
+        test_reverse(IB.scal!, Duplicated, (α, Active), (copy(x), Duplicated); rng)
+        test_reverse(IB.copy!, Duplicated, (copy(y), Duplicated), (x, Duplicated); rng)
+        t = T <: Complex ? 'C' : 'T'
+        A = test_randn(rng, T, 4, 3)
+        test_reverse(IB.gemv!, Duplicated, ('N', Const), (α, Active), (A, Duplicated),
+                     (test_randn(rng, T, 3), Duplicated), (β, Active),
+                     (test_randn(rng, T, 4), Duplicated); rng)
+        test_forward(IB.gemv!, Duplicated, (t, Const), (α, Duplicated), (A, Duplicated),
+                     (test_randn(rng, T, 4), Duplicated), (β, Duplicated),
+                     (test_randn(rng, T, 3), Duplicated); rng)
+        for f in (IB.ger!, IB.gerc!)
+            test_reverse(f, Duplicated, (α, Active), (test_randn(rng, T, 4), Duplicated),
+                         (test_randn(rng, T, 3), Duplicated), (copy(A), Duplicated); rng)
+        end
+        for (f, u, tr, d) in ((IB.trsv!, 'U', 'N', 'N'), (IB.trsv!, 'L', t, 'U'),
+                              (IB.trmv!, 'L', 'N', 'N'), (IB.trmv!, 'U', t, 'U'))
+            M = test_randn(rng, T, 4, 4) + T(3) * I
+            test_reverse(f, Duplicated, (u, Const), (tr, Const), (d, Const), (M, Duplicated),
+                         (test_randn(rng, T, 4), Duplicated); rng)
+            test_forward(f, Duplicated, (u, Const), (tr, Const), (d, Const), (M, Duplicated),
+                         (test_randn(rng, T, 4), Duplicated); rng)
+        end
+    end
+end
