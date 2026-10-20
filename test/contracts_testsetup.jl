@@ -422,6 +422,13 @@ const CONTRACTS = Contract[
              IB.BySize, (T, a) -> IB.trmm_pullback_workspace_size(T, 'R', 4, 4),
              (a, ws) -> IB.trmm_pullback!('R', 'U', 'C', 'N', 0.5, a.A, a.B, a.Xbar, 0.25,
                                           a.Abar, ws)),
+    Contract(:potrf_pullback!, T -> (F=upper4(T), Fbar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.potrf_pullback!('U', a.F, a.Fbar, zeros(UInt8, 1 << 16)) :
+                         IB.potrf_pullback!('U', a.F, a.Fbar, zeros(UInt8, 1 << 16), alg),
+             :Fbar, a -> IB.default_algorithm(IB.potrf_pullback!, a.F, a.Fbar), IB.BySize,
+             (T, a) -> IB.potrf_pullback_workspace_size(T, 4),
+             (a, ws) -> IB.potrf_pullback!('U', a.F, a.Fbar, ws)),
     Contract(:gemmw!, T -> (A=mat4(T), d=vec4(T), B=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16)) :

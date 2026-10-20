@@ -22,4 +22,6 @@ herk_pullback!
 syrk_pullback_workspace_size
 trmm_pullback!
 trmm_pullback_workspace_size
+potrf_pullback!
+potrf_pullback_workspace_size
 ```

@@ -608,3 +608,106 @@ end
                                   Vector{UInt8}))
     end
 end
+
+@testitem "potrf_pullback!: the stated composition and the cotangent" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5107)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 7, 30), uplo in ('L', 'U'),
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+
+        X = test_randn(rng, T, n, n)
+        A = X * X' + T(n) * I
+        F = copy(A)
+        @test IB.potrf!(uplo, F)[2] == 0
+        lower = uplo == 'L'
+        mask = triangle_mask(n, uplo, false)
+        F[.!mask] .= T(NaN)    # the other triangle is not read
+        F̄0 = test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.potrf_pullback_workspace_size(T, n, alg))
+        F̄ = IB.potrf_pullback!(uplo, F, copy(F̄0), ws, alg)
+        @test bits_equal(F̄[.!mask], F̄0[.!mask])
+        # The stated composition.
+        W = [mask[i, j] ? (i == j ? T(real(F̄0[i, i])) : F̄0[i, j]) : zero(T)
+             for i in 1:n, j in 1:n]
+        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        IB.trmm!(lower ? 'L' : 'R', uplo, 'C', 'N', 1, F, W, p)
+        H = [i == j ? T(real(W[i, i])) : mask[i, j] ? W[i, j] : conj(W[j, i])
+             for i in 1:n, j in 1:n]
+        inner = zeros(UInt8, 1 << 20)
+        IB.trsm!('L', uplo, lower ? 'C' : 'N', 'N', 1, F, H, inner, alg)
+        IB.trsm!('R', uplo, lower ? 'N' : 'C', 'N', 1, F, H, inner, alg)
+        e = copy(F̄0)
+        for j in 1:n, i in 1:n
+            mask[i, j] && (e[i, j] = i == j ? T(real(T)(0.5) * real(H[i, i])) : H[i, j])
+        end
+        @test bits_equal(F̄, e)
+        # The cotangent: <F̄, dF> = <Ā, dA> for a Hermitian direction on the
+        # stored triangle, with dF from the derivative of the factor, in a
+        # higher precision.
+        R = reference_type(T)
+        dAt = R.(test_randn(rng, T, n, n) .* mask)
+        for i in 1:n
+            dAt[i, i] = real(dAt[i, i])
+        end
+        dA = Matrix(Hermitian(dAt, lower ? :L : :U))
+        Fb = R.(ifelse.(mask, F, zero(T)))
+        if lower
+            L = LowerTriangular(Fb)
+            Y = L \ dA / L'
+            dF = L * (tril(Y, -1) + Diagonal(diag(Y) / 2))
+        else
+            U = UpperTriangular(Fb)
+            Y = U' \ dA / U
+            dF = (triu(Y, 1) + Diagonal(diag(Y) / 2)) * U
+        end
+        lhs = real(dot(R.(F̄0) .* mask, dF))
+        rhs = real(dot(R.(F̄) .* mask, dAt))
+        @test abs(lhs - rhs) <= 64 * n * eps(real(T)) *
+                                (norm(R.(F̄0) .* mask) * norm(dF) + norm(R.(F̄) .* mask) * norm(dAt))
+    end
+end
+
+@testitem "potrf_pullback!: agreement with dual numbers, errors and allocation" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using ForwardDiff: Dual, partials
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5108)
+    struct PotrfTag end
+    for n in (1, 5, 12), uplo in ('L', 'U')
+        X = randn(rng, n, n)
+        A = X * X' + n * I
+        mask = triangle_mask(n, uplo, false)
+        dAt = randn(rng, n, n) .* mask
+        dA = Matrix(Symmetric(dAt, uplo == 'L' ? :L : :U))
+        # The tangent of the factor from dual numbers through the reference.
+        Fd = Dual{PotrfTag}.(A, dA)
+        @test IB.potrf!(uplo, Fd, IB.Reference())[2] == 0
+        F = map(x -> x.value, Fd)
+        dF = map(x -> partials(x, 1), Fd) .* mask
+        F̄ = randn(rng, n, n)
+        ws = zeros(UInt8, IB.potrf_pullback_workspace_size(Float64, n))
+        Ā = IB.potrf_pullback!(uplo, F, copy(F̄), ws)
+        lhs, rhs = dot(F̄ .* mask, dF), dot(Ā .* mask, dAt)
+        @test abs(lhs - rhs) <= 256 * n * eps() * (norm(F̄) * norm(dF) + abs(lhs))
+    end
+    ws = zeros(UInt8, 1 << 16)
+    F̄ = ones(3, 3)
+    @test_throws DimensionMismatch IB.potrf_pullback!('L', ones(3, 3), ones(3, 2), ws)
+    @test_throws ArgumentError IB.potrf_pullback!('X', ones(3, 3), F̄, ws)
+    @test_throws ArgumentError IB.potrf_pullback!('L', [1 0; 0 1], [1 0; 0 1], ws)
+    @test_throws ArgumentError IB.potrf_pullback!('L', ones(3, 3), F̄, UInt8[])
+    @test F̄ == ones(3, 3)
+    @test_throws ArgumentError IB.potrf_pullback_workspace_size(Float64, -1)
+    @test IB.potrf_pullback!('U', zeros(0, 0), zeros(0, 0),
+                             zeros(UInt8, IB.potrf_pullback_workspace_size(Float64, 0))) ==
+          zeros(0, 0)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.potrf_pullback!, Char, M, M, Vector{UInt8}))
+    end
+end

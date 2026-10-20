@@ -2065,9 +2065,9 @@ with the harness before and after the change.
     inputs with a `β` as the BLAS products do, `β == 0` not reading them.
     These exist, with their workspace queries, and so do
     `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`,
-    `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!` and
-    `trmm_pullback!`, which takes the `B` of before the call, whose
-    docstrings state their compositions:
+    `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`,
+    `trmm_pullback!`, which takes the `B` of before the call, and
+    `potrf_pullback!`, whose docstrings state their compositions:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
     `gemm!` each with the algorithm `alg`;
@@ -2083,12 +2083,13 @@ with the harness before and after the change.
     read, as `trsm!` does not read it.
     The cotangents of the scalars are compositions that the guide states
     (`dotc` of `C̄` with the product or with the saved output), not kernels.
-  - Then the pullbacks of `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
-    and `geqrf!`, each from the factors that the forward call outputs. The
-    pullback of `potrf!` takes the lower triangle with half the diagonal,
-    whose halving needs a stated underflow policy, as for the congruence
-    split above. The level 1 and level 2 pullbacks are short compositions,
-    added when a caller needs them.
+  - Then the pullbacks of `potrs!`, `getrf!` and `getrs!`, `trtri!` and
+    `potri!`, and `geqrf!`, each from the factors that the forward call
+    outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
+    diagonal is not halved, and halves only the diagonal of its result, a
+    rounding that is exact unless the result is subnormal. The level 1 and
+    level 2 pullbacks are short compositions, added when a caller needs
+    them.
   - Tangents for forward mode on separate arrays: the value arrays and one
     tangent array per direction, for example `dC = α (dA B + A dB) + β dC`
     as two `gemm!` calls in a stated order, several directions as one
