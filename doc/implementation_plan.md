@@ -1885,8 +1885,10 @@ with the harness before and after the change.
   16 ms. The right side accumulates blocks of 4 vectors of rows (2 for a
   complex type) of 4 output columns in registers over all their terms in
   the order of the column form: at order 1024 a Float64 product took 57 ms
-  against 162 ms. The transposed left form, the inner products of TRMV,
-  still reads `A` once per column of `B`; neither form reuses a block of
+  against 162 ms. The transposed left form runs the inner products of TRMV
+  on 4 columns of `B` at once for a real type, 55 ms against 168 ms; for a
+  complex type it took longer than one column at a time and still reads
+  `A` once per column of `B`. No form reuses a block of
   the triangle in cache across blocks of `B`, as packing would, which
   requires blocks of the inner dimension and so another order. The blocked
   TRTRI spends most of its time in TRMM from order 512.

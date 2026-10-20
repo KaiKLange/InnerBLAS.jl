@@ -150,9 +150,9 @@ end
                               n::Int) where {W,U}
     lower = op_lower(upper, fa)
     j = 1
-    if fa isa NoTrans && layout(A, B) isa UnitStride
-        j = trmm_column_groups!(Val(W), Val(U), trmm_columns(eltype(B)), lower, unit, A, B,
-                                m, n)
+    if layout(A, B) isa UnitStride && (fa isa NoTrans || eltype(B) <: Real)
+        j = trmm_column_groups!(Val(W), Val(U), trmm_columns(eltype(B)), lower, unit, fa, A,
+                                B, m, n)
         if !exact_one(α)
             for q in 1:(j - 1)
                 x = view(B, :, q)
@@ -179,17 +179,125 @@ Xeon W-2145.
 """
 trmm_columns(::Type{T}) where {T} = Val(4)
 
-# The groups of NR columns of B; returns the first column after them.
+# The groups of NR columns of B, by the column form for op(A) = A and by the
+# inner products of trmv! otherwise; returns the first column after them.
 function trmm_column_groups!(::Val{W}, ::Val{U}, ::Val{NR}, lower::Bool, unit::Bool,
-                             A::AbstractMatrix, B::AbstractMatrix{S}, m::Int,
+                             fa::OpFlag, A::AbstractMatrix, B::AbstractMatrix{S}, m::Int,
                              n::Int) where {W,U,NR,S}
     j = 1
     GC.@preserve A B while j + NR - 1 <= n
-        trmm_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
-                      column_addresses(Val(NR), B, j), m)
+        if fa isa NoTrans
+            trmm_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
+                          column_addresses(Val(NR), B, j), m)
+        else
+            trmm_dots!(Val(W), Val(1), S, lower, unit, fa, ColumnAddress(A),
+                       column_addresses(Val(NR), B, j), m)
+        end
         j += NR
     end
     return j
+end
+
+# The inner products of trmv! with op(A) transposed on the columns `xs` of
+# B at once, for a real type: groups of C elements, as `trmv_dots!`, one per
+# group, whose number does not change the bits; the vectors that all parts
+# of a group hold load each vector of A once for all the columns, and the
+# rest of each part, its lane sums and its elements left are those of
+# `dot_finish` for each column, so every element receives the operations of
+# trmv! on its column. At order 1024 a Float64 product took 55 ms against
+# 168 ms; a complex one took longer than one column at a time.
+@inline function trmm_dots!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                            fa::OpFlag, a::ColumnAddress, xs::Tuple, n::Int) where {W,C,S}
+    s = 1
+    while s + C - 1 <= n
+        trmm_dot_group!(Val(W), Val(C), S, lower, unit, fa, a, xs, n, s)
+        s += C
+    end
+    while s <= n
+        trmm_dot_group!(Val(W), Val(1), S, lower, unit, fa, a, xs, n, s)
+        s += 1
+    end
+    return nothing
+end
+@inline function trmm_dot_group!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                                 fa::OpFlag, a::ColumnAddress,
+                                 xs::Tuple{Contiguous,Vararg{Contiguous}}, n::Int,
+                                 s::Int) where {W,C,S}
+    cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
+    firsts = map(c -> lower ? 1 : c + 1, cols)
+    lengths = map(c -> lower ? c - 1 : n - c, cols)
+    sums = trmm_dot_sums(Val(W), fa, a, xs, cols, firsts, lengths, S)
+    for r in 1:length(xs)
+        trmv_dot_store!(fa, unit, a, xs[r], cols, sums[r])
+    end
+    return nothing
+end
+@inline function trmm_dot_sums(::Val{W}, fa::OpFlag, a::ColumnAddress,
+                               xs::Tuple{Contiguous,Vararg{Contiguous}}, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple, ::Type{T}) where {W,T<:Real}
+    V = Vec{W,T}
+    lay = UnitStride()
+    vectors = map(m -> m ÷ W, lengths)
+    accs = map(_ -> map(_ -> zero(V), cols), xs)
+    k = 0
+    @inbounds while k < minimum(vectors)
+        accs = trmm_dot_step(Val(W), a, xs, cols, firsts, k, accs)
+        k += 1
+    end
+    return trmm_dot_finish(Val(W), a, xs, cols, firsts, lengths, vectors, k, accs)
+end
+@inline function trmm_dot_step(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple,
+                               firsts::Tuple, k::Int,
+                               accs::Tuple{Tuple{Vec{W,T},Vararg{Vec{W,T}}},
+                                           Vararg{Tuple{Vec{W,T},Vararg{Vec{W,T}}}}}) where {W,
+                                                                                            T<:Real}
+    V = Vec{W,T}
+    lay = UnitStride()
+    avs = map((c, f) -> aget(lay, V, a, f + k * W, c), cols, firsts)
+    return map((x, acc) -> map((av, f, s) -> fma(av, vget(lay, V, x, f + k * W), s), avs,
+                               firsts, acc), xs, accs)
+end
+@inline trmm_dot_finish(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple, firsts::Tuple,
+                        lengths::Tuple, vectors::Tuple, k::Int, accs::Tuple) where {W} =
+    map((x, acc) -> dot_finish(Val(W), UnitStride(), a, x, cols, firsts, lengths, vectors, k,
+                               acc), xs, accs)
+@inline function trmm_dot_sums(::Val{W}, fa::OpFlag, a::ColumnAddress,
+                               xs::Tuple{Contiguous,Vararg{Contiguous}}, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple, ::Type{Complex{F}}) where {W,F}
+    V = Vec{W,F}
+    conj_a = Val(fa isa ConjTrans)
+    vectors = map(m -> m ÷ W, lengths)
+    parts = map(_ -> (map(_ -> zero(V), cols), map(_ -> zero(V), cols)), xs)
+    k = 0
+    @inbounds while k < minimum(vectors)
+        parts = trmm_dot_step(Val(W), conj_a, a, xs, cols, firsts, k, parts)
+        k += 1
+    end
+    return trmm_dot_finish(Val(W), fa, a, xs, cols, firsts, lengths, vectors, k, parts)
+end
+# A function of its own: a closure over the loop's k would box it.
+@inline trmm_dot_finish(::Val{W}, fa::OpFlag, a::ColumnAddress, xs::Tuple, cols::Tuple,
+                        firsts::Tuple, lengths::Tuple, vectors::Tuple, k::Int,
+                        parts::Tuple) where {W} =
+    map((x, p) -> dot_finish(Val(W), UnitStride(), fa, a, x, cols, firsts, lengths, vectors,
+                             k, p[1], p[2]), xs, parts)
+@inline function trmm_dot_step(::Val{W}, conj_a::Val, a::ColumnAddress{Complex{F}},
+                               xs::Tuple, cols::Tuple, firsts::Tuple, k::Int,
+                               parts::Tuple) where {W,F}
+    V = Vec{W,F}
+    as = map((c, f) -> asget(UnitStride(), V, a, f + k * W, c), cols, firsts)
+    return map((x, p) -> trmm_dot_parts(conj_a, V, x, as, firsts, k, p[1], p[2]), xs, parts)
+end
+@inline function trmm_dot_parts(conj_a::Val, ::Type{Vec{W,F}}, x::Contiguous, as::Tuple,
+                                firsts::Tuple, k::Int, res::Tuple, ims::Tuple) where {W,F}
+    new = map((ap, f, sr, si) -> trmm_dot_part(conj_a, Vec{W,F}, x, ap[1], ap[2],
+                                               f + k * W, sr, si), as, firsts, res, ims)
+    return (map(first, new), map(last, new))
+end
+@inline function trmm_dot_part(conj_a::Val, ::Type{V}, x::Contiguous, ar::V, ai::V, i::Int,
+                               sr::V, si::V) where {V<:Vec}
+    xr, xi = sget(UnitStride(), V, x, i)
+    return split_fma(conj_a, sr, si, ar, ai, xr, xi)
 end
 # The addresses of the NR columns of B from column j; a function of its own,
 # since a closure over the loop's j would box it.
