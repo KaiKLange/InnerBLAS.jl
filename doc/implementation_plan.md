@@ -1540,15 +1540,22 @@ from the transposed positions with the packer of `'T'`, or of `'C'` for a
 Hermitian view, and the steps that cross the diagonal, packed through the
 view's element access; a stored matrix without unit-stride columns and a
 partial last micro-panel are packed through the view. The unpacked
-driver, which loads its operands by address, runs the reference loops on
-the view, so `BySize` with a workspace runs its packed algorithm at every
-size: both drivers of `BySize` run the same blocks of `kc` steps, so the
-bits do not change, and at order 16 to 32 a Float64 product took 0.5 to
-1.9 μs packed against 6 to 48 μs in the reference loops. The default is
-the `BySize` of GEMM, and `symm_workspace_size` is the query of GEMM for
-the product's shape with the packed algorithm of a `BySize`. A call
-without a workspace runs the reference loops; an unpacked loader of the
-triangle is open (section 4).
+driver reads the view through `SymmetricPanel`, whose loads of a piece of a
+column take one vector in the stored triangle, one stored element per lane
+along a row in the other triangle, and single elements across the
+diagonal, for a stored matrix of the compute type with unit-stride columns;
+other matrices take the reference loops. The packed driver is faster at
+every size, so `BySize` with a workspace runs its packed algorithm at
+every size: both drivers of `BySize` run the same blocks of `kc` steps, so
+the bits do not change. At order 32 a Float64 product took 1.8 μs packed,
+4.4 μs unpacked and 48 μs in the reference loops, and at order 200 0.25,
+0.63 and 12 ms; the unpacked product with `A` on the right, whose
+broadcast elements take the branch of the view one at a time, took twice
+as long as with `A` on the left. The tiles of the panel on either side, in
+the package image for the precompiled calls without a workspace, added
+19 MB to it (221 to 240 MB with bounds checks). The default is the `BySize` of GEMM, and
+`symm_workspace_size` is the query of GEMM for the product's shape with
+the packed algorithm of a `BySize`.
 
 ### 3.12 `trsm` and `trmm`
 
@@ -1876,8 +1883,12 @@ with the harness before and after the change.
   diagonal blocks, for both sides. The blocked TRTRI spends most of its time
   in TRMM from order 512; tiles that keep the reference order of each
   element keep its bits.
-- **SYMM and HEMM.** Products below the packing thresholds run the reference
-  loops; an unpacked loader of the triangle would give them register tiles.
+- **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
+  element at a time, and its broadcast elements on the right take the branch
+  of the view one at a time: about 2.5 times the packed time on the left
+  and 5 times on the right at order 200. A loader that transposes blocks of
+  the stored rows in registers, as the transposed TRSM tiles do, would load
+  it by vectors.
 - **SYMV and HEMV.** The sequential sum of each column's own element runs one
   element at a time; a faster form must keep that order. Compare with `gemv!`
   on a dense copy and check spills.
@@ -1931,8 +1942,9 @@ with the harness before and after the change.
   `x`: `trsv!` with `op(A)` transposed, which runs the widened reference
   because the tiles of `trsm!` read `A` in the compute type only, and
   BFloat16 storage. `symm!` and `hemm!` with a workspace pack at every
-  size, widened or not; without one they run the reference loops, widened
-  or not, until an unpacked loader of the triangle exists. `Core.BFloat16`
+  size, widened or not; without one the widened algorithm runs the widened
+  reference, since the symmetric panel of the unpacked tiles does not
+  convert. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded the widened reference computes on BFloat16 arrays, which
   the tests check for the BLAS kernels with `Widened{Float32}`; the

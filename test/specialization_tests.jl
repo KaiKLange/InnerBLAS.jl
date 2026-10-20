@@ -104,10 +104,11 @@
         # A and on a matrix in the workspace, for each of its two panels. The
         # rank-k drivers, the masked tiles and their stores also count the
         # nine flag pairs of gemmt! in the package image, which syr2k! and
-        # her2k! share.
+        # her2k! share, and the tiles count the symmetric panels of the
+        # unpacked symm! and hemm! on either side.
         bounds = Dict("gemm_unpacked_blocks!" => 88, "gemm_kernel!" => 88,
-                      "rank_k_blocks!" => 38, "rank_k_packed!" => 38, "gemm_tile!" => 202,
-                      "gemm_tile_edge!" => 132, "gemm_tile_lanes!" => 316,
+                      "rank_k_blocks!" => 38, "rank_k_packed!" => 38, "gemm_tile!" => 274,
+                      "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 340,
                       "gemm_tile_store!" => 660)
         for (name, bound) in bounds
             @test haskey(counts, name)

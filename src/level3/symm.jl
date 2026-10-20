@@ -25,10 +25,12 @@ compute type, the scalars, `β == 0` without reading `C`, the empty and the
 zero quick paths, the tiles of the packed driver for a strided `C` whose
 rows are not contiguous, and the algorithms, with [`Packed`](@ref) and the
 packed driver of [`BySize`](@ref) needing a workspace of
-[`symm_workspace_size`](@ref) bytes. The unpacked driver runs the reference
-loops on `M`, which it cannot load by address, so `BySize` with a workspace
-runs its packed algorithm at every size, with the same bits, and without one
-its unpacked algorithm, the reference loops.
+[`symm_workspace_size`](@ref) bytes. The unpacked driver reads `M` through
+a panel that loads the stored triangle of `A` by vectors and the other
+triangle by elements, for an `A` of the compute type with unit-stride
+columns, and runs the reference loops otherwise; the packed driver is the
+faster one at every size, so `BySize` with a workspace runs its packed
+algorithm at every size, with the same bits.
 
 Raises a `DimensionMismatch` if `A` is not square of the order of the
 side or `B` and `C` differ in size, and an `ArgumentError` for an invalid
@@ -99,6 +101,61 @@ Base.@propagate_inbounds function Base.getindex(S::SymmetricView{T,H}, i::Int,
     i == j && return T(real(a))
     return stored ? a : conj(a)
 end
+
+# The unpacked driver of gemm! on the view of a stored matrix of the compute
+# type with unit-stride columns, as the vector operand (`A`, side 'L') or
+# the broadcast operand (`B`, side 'R'): the tiles read the view through a
+# `SymmetricPanel`, which gives its values, on the blocks of `kc` steps of
+# the dense matrix, so the bits are those of the unpacked gemm! on it. Other
+# layouts run the reference loops on the same blocks.
+@noinline function gemm_unpacked_blocks!(alg::Unpacked, kc::Int, lay::Layout, fa::OpFlag,
+                                         fb::OpFlag, α::DriverScalar, A::SymmetricView{T},
+                                         B::AbstractMatrix, β::DriverScalar,
+                                         C::AbstractMatrix, m::Int, n::Int,
+                                         k::Int) where {T}
+    return symmetric_unpacked!(alg, kc, true, fa, fb, α, A, B, β, C, m, n, k)
+end
+@noinline function gemm_unpacked_blocks!(alg::Unpacked, kc::Int, lay::Layout, fa::OpFlag,
+                                         fb::OpFlag, α::DriverScalar, A::StridedMatrix{T},
+                                         B::SymmetricView{T}, β::DriverScalar,
+                                         C::AbstractMatrix, m::Int, n::Int,
+                                         k::Int) where {T}
+    return symmetric_unpacked!(alg, kc, false, fa, fb, α, A, B, β, C, m, n, k)
+end
+
+function symmetric_unpacked!(::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::OpFlag,
+                             fb::OpFlag, α::DriverScalar, A::AbstractMatrix{T},
+                             B::AbstractMatrix{T}, β::DriverScalar, C::AbstractMatrix,
+                             m::Int, n::Int, k::Int) where {W,R,NR,KU,KB,T}
+    check_vectorized(:gemm!, A, B, C)
+    check_vectorized_length(:gemm!, m)
+    check_vectorized_length(:gemm!, n)
+    check_vectorized_length(:gemm!, k)
+    S, D = left ? (A, B) : (B, A)
+    lc = layout(C)
+    if !(layout(S.data, D) isa UnitStride && eltype(S.data) === T) ||
+       !(lc isa UnitStride || (lc isa NonUnitStride && !rows_contiguous_by_type(C)))
+        reference_blocks!(kc, layout(A, B, C), fa, fb, α, A, B, β, C, m, n, k)
+        return nothing
+    end
+    P = S.data
+    GC.@preserve P D C begin
+        s = SymmetricPanel{T}(first_address(P), stride(P, 2), S.upper,
+                              symmetric_hermitian(S), 1, 1)
+        d = ColumnPanel{T}(first_address(D), stride(D, 2))
+        a, b = left ? (s, d) : (d, s)
+        if lc isa UnitStride
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α,
+                                 a, b, β, ColumnPanel{T}(first_address(C), stride(C, 2)), m,
+                                 n, k)
+        else
+            gemm_unpacked_loops!(Val(W), Val(R), Val(NR), Val(KU), Val(KB), T, kc, fa, fb, α,
+                                 a, b, β, ColumnAddress(C), m, n, k)
+        end
+    end
+    return nothing
+end
+symmetric_hermitian(::SymmetricView{T,H}) where {T,H} = H
 
 # The structured packers of the view: the
 # micro-panels of a block of the dense matrix from the stored triangle by
@@ -268,11 +325,11 @@ end
 
 # The algorithm of a call with a workspace: the packed algorithm of a
 # `BySize`, plain or widened, and of the `BySize` of `Tuned`. The unpacked
-# driver loads its operands by address and runs the reference loops on the
-# view, while the structured packers read the stored triangle by vectors;
-# the two drivers of `BySize` run the same blocks of `kc` steps, so the
-# bits are those of `BySize` without a workspace. At order 32 a Float64
-# product took 1.9 μs packed against 48 μs in the reference loops.
+# driver reads the other triangle of the view one element at a time, while
+# the structured packers read both triangles by vectors; the two drivers of
+# `BySize` run the same blocks of `kc` steps, so the bits are those of
+# `BySize` without a workspace. At order 32 a Float64 product took 1.8 μs
+# packed, 4.4 μs unpacked and 48 μs in the reference loops.
 symm_packed(alg::Algorithm, arrays...) = alg
 symm_packed(alg::BySize, arrays...) = alg.packed
 symm_packed(alg::Widened{F,<:BySize}, arrays...) where {F} = Widened{F}(alg.inner.packed)

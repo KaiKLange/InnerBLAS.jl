@@ -93,9 +93,61 @@ end
 @inline Base.getindex(c::ConvertedPanel{T}, i::Integer, j::Integer) where {T} =
     convert(T, c.panel[i, j])
 
-const Panel{T} = Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T}}
+"""
+    SymmetricPanel{T}(p, cs, upper, herm, i0, j0)
+
+The symmetric (`herm == false`) or Hermitian (`herm == true`) matrix of the stored
+triangle, `upper` or lower, of a matrix with unit-stride columns at `p`,
+columns `cs` elements apart, from its element `(i0, j0)` on: element
+`(i, j)` of the panel is element `(u, v) = (i0 + i - 1, j0 + j - 1)` of the
+symmetric matrix, the stored element `(u, v)` in the stored triangle and
+the stored element `(v, u)` in the other one, conjugated there for `herm`,
+with the real part of the diagonal for `herm`, as `SymmetricView` gives it. A
+piece of a column loads as one vector within the stored triangle, one
+element per lane along a stored row within the other one, and one element
+at a time where it meets the diagonal, so the other triangle is never read.
+The unpacked `symm!` and `hemm!` read `A` through it; `herm` is a field,
+not a type parameter, so that both kernels share the compiled tiles.
+"""
+struct SymmetricPanel{T}
+    p::Ptr{T}
+    cs::Int
+    upper::Bool
+    herm::Bool
+    i0::Int
+    j0::Int
+end
+@inline stored_pointer(a::SymmetricPanel{T}, u::Int, v::Int) where {T} =
+    a.p + ((u - 1) + (v - 1) * a.cs) * sizeof(T)
+@inline function Base.getindex(a::SymmetricPanel{T}, i::Integer, j::Integer) where {T}
+    u, v = a.i0 + Int(i) - 1, a.j0 + Int(j) - 1
+    stored = a.upper ? u <= v : u >= v
+    x = unsafe_load(stored ? stored_pointer(a, u, v) : stored_pointer(a, v, u))
+    (T <: Real || !a.herm) && return x
+    u == v && return T(real(x))
+    return stored ? x : conj(x)
+end
+@inline panel_at(a::SymmetricPanel{T}, i::Int, j::Int) where {T} =
+    SymmetricPanel{T}(a.p, a.cs, a.upper, a.herm, a.i0 + i - 1, a.j0 + j - 1)
+# Where the rows u0, ..., u0 + W - 1 of column v lie: 1 in the stored
+# triangle, -1 in the other one, 0 across the diagonal. A Hermitian panel
+# takes the real part of the diagonal, so its diagonal counts as crossing.
+@inline function panel_region(a::SymmetricPanel{T}, u0::Int, W::Int, v::Int) where {T}
+    last = u0 + W - 1
+    strict = T <: Complex && a.herm
+    if a.upper
+        (strict ? last < v : last <= v) && return 1
+        u0 > v && return -1
+    else
+        (strict ? u0 > v : u0 >= v) && return 1
+        last < v && return -1
+    end
+    return 0
+end
+
+const Panel{T} = Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T},SymmetricPanel{T}}
 # The panels read by columns and by rows, converted or not.
-const ColumnLike{T} = Union{ColumnPanel{T},ConvertedPanel{T,<:ColumnPanel}}
+const ColumnLike{T} = Union{ColumnPanel{T},ConvertedPanel{T,<:ColumnPanel},SymmetricPanel{T}}
 const RowLike = Union{RowPanel,ConvertedPanel{<:Any,<:RowPanel}}
 
 """
@@ -129,7 +181,7 @@ end
     a.p + ((i - 1) + 2 * (j - 1) * a.mr) * sizeof(F)
 
 # The element type of the operand of a panel.
-tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T}}}) where {T} = T
+tile_eltype(::Type{<:Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T},SymmetricPanel{T}}}) where {T} = T
 tile_eltype(::Type{SplitPanel{F}}) where {F} = Complex{F}
 
 """
@@ -300,6 +352,41 @@ end
     q = pointer(a, i, p)
     mask = lane_mask(Val(W), rows)
     return (vload(Vec{W,F}, q, mask), vload(Vec{W,F}, q + a.mr * sizeof(F), mask))
+end
+
+# The loads of a symmetric panel: a vector of the stored triangle, the
+# elements of a stored row one per lane, or the elements one at a time; with
+# `rows`, the first `rows` elements one at a time and zeros.
+@inline function panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{T}, i::Int,
+                              p::Int) where {W,T<:Real}
+    u0, v = a.i0 + i - 1, a.j0 + p - 1
+    region = panel_region(a, u0, W, v)
+    region == 1 && return vload(Vec{W,T}, stored_pointer(a, u0, v))
+    region == -1 &&
+        return Vec{W,T}(ntuple(@inline(l -> unsafe_load(stored_pointer(a, v, u0 + l - 1))),
+                               Val(W)))
+    return Vec{W,T}(ntuple(@inline(l -> a[i + l - 1, p]), Val(W)))
+end
+@inline panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{T}, i::Int, p::Int,
+                     rows::Int) where {W,T<:Real} =
+    Vec{W,T}(ntuple(@inline(l -> l <= rows ? a[i + l - 1, p] : zero(T)), Val(W)))
+@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{F}}, i::Int,
+                             p::Int) where {W,F}
+    u0, v = a.i0 + i - 1, a.j0 + p - 1
+    region = panel_region(a, u0, W, v)
+    region == 1 && return deinterleave(vload(Vec{2W,F}, Ptr{F}(stored_pointer(a, u0, v))))
+    xs = region == -1 ?
+         ntuple(@inline(l -> begin
+                    x = unsafe_load(stored_pointer(a, v, u0 + l - 1))
+                    a.herm ? conj(x) : x
+                end), Val(W)) :
+         ntuple(@inline(l -> a[i + l - 1, p]), Val(W))
+    return (Vec{W,F}(map(real, xs)), Vec{W,F}(map(imag, xs)))
+end
+@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{F}}, i::Int, p::Int,
+                             rows::Int) where {W,F}
+    xs = ntuple(@inline(l -> l <= rows ? a[i + l - 1, p] : zero(Complex{F})), Val(W))
+    return (Vec{W,F}(map(real, xs)), Vec{W,F}(map(imag, xs)))
 end
 
 # The loads of a converted panel: those of its storage panel, converted; a
