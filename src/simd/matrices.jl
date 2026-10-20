@@ -147,7 +147,8 @@ end
 
 const Panel{T} = Union{ColumnPanel{T},RowPanel{T},ConvertedPanel{T},SymmetricPanel{T}}
 # The panels read by columns and by rows, converted or not.
-const ColumnLike{T} = Union{ColumnPanel{T},ConvertedPanel{T,<:ColumnPanel},SymmetricPanel{T}}
+const ColumnLike{T} = Union{ColumnPanel{T},ConvertedPanel{T,<:ColumnPanel},SymmetricPanel{T},
+                            ConvertedPanel{T,<:SymmetricPanel}}
 const RowLike = Union{RowPanel,ConvertedPanel{<:Any,<:RowPanel}}
 
 """
@@ -356,38 +357,56 @@ end
 
 # The loads of a symmetric panel: a vector of the stored triangle, the
 # elements of a stored row one per lane, or the elements one at a time; with
-# `rows`, the first `rows` elements one at a time and zeros.
-@inline function panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{T}, i::Int,
-                              p::Int) where {W,T<:Real}
+# `rows`, the first `rows` elements one at a time and zeros. The lanes have
+# the compute type `T`, to which the stored elements of a narrower storage
+# type `E` convert exactly (`load_lanes`), as a `ConvertedPanel` of the
+# symmetric panel of the widened `symm!` and `hemm!` reads them.
+@inline function panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{E}, i::Int,
+                              p::Int) where {W,T<:Real,E<:Real}
     u0, v = a.i0 + i - 1, a.j0 + p - 1
     region = panel_region(a, u0, W, v)
-    region == 1 && return vload(Vec{W,T}, stored_pointer(a, u0, v))
+    region == 1 && return load_lanes(Vec{W,T}, stored_pointer(a, u0, v))
     region == -1 &&
-        return Vec{W,T}(ntuple(@inline(l -> unsafe_load(stored_pointer(a, v, u0 + l - 1))),
+        return Vec{W,T}(ntuple(@inline(l -> convert(T, unsafe_load(stored_pointer(a, v,
+                                                                                  u0 + l -
+                                                                                  1)))),
                                Val(W)))
-    return Vec{W,T}(ntuple(@inline(l -> a[i + l - 1, p]), Val(W)))
+    return Vec{W,T}(ntuple(@inline(l -> convert(T, a[i + l - 1, p])), Val(W)))
 end
-@inline panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{T}, i::Int, p::Int,
-                     rows::Int) where {W,T<:Real} =
-    Vec{W,T}(ntuple(@inline(l -> l <= rows ? a[i + l - 1, p] : zero(T)), Val(W)))
-@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{F}}, i::Int,
-                             p::Int) where {W,F}
+@inline panel_column(::Type{Vec{W,T}}, a::SymmetricPanel{E}, i::Int, p::Int,
+                     rows::Int) where {W,T<:Real,E<:Real} =
+    Vec{W,T}(ntuple(@inline(l -> l <= rows ? convert(T, a[i + l - 1, p]) : zero(T)), Val(W)))
+@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{E}}, i::Int,
+                             p::Int) where {W,F,E}
     u0, v = a.i0 + i - 1, a.j0 + p - 1
     region = panel_region(a, u0, W, v)
-    region == 1 && return deinterleave(vload(Vec{2W,F}, Ptr{F}(stored_pointer(a, u0, v))))
+    region == 1 &&
+        return deinterleave(load_lanes(Vec{2W,F}, Ptr{E}(stored_pointer(a, u0, v))))
     xs = region == -1 ?
          ntuple(@inline(l -> begin
                     x = unsafe_load(stored_pointer(a, v, u0 + l - 1))
                     a.herm ? conj(x) : x
                 end), Val(W)) :
          ntuple(@inline(l -> a[i + l - 1, p]), Val(W))
-    return (Vec{W,F}(map(real, xs)), Vec{W,F}(map(imag, xs)))
+    return (Vec{W,F}(map(x -> convert(F, real(x)), xs)),
+            Vec{W,F}(map(x -> convert(F, imag(x)), xs)))
 end
-@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{F}}, i::Int, p::Int,
-                             rows::Int) where {W,F}
-    xs = ntuple(@inline(l -> l <= rows ? a[i + l - 1, p] : zero(Complex{F})), Val(W))
-    return (Vec{W,F}(map(real, xs)), Vec{W,F}(map(imag, xs)))
+@inline function panel_parts(::Type{Vec{W,F}}, a::SymmetricPanel{Complex{E}}, i::Int, p::Int,
+                             rows::Int) where {W,F,E}
+    xs = ntuple(@inline(l -> l <= rows ? a[i + l - 1, p] : zero(Complex{E})), Val(W))
+    return (Vec{W,F}(map(x -> convert(F, real(x)), xs)),
+            Vec{W,F}(map(x -> convert(F, imag(x)), xs)))
 end
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:SymmetricPanel}, i::Int,
+                     p::Int) where {W,T<:Real} = panel_column(Vec{W,T}, a.panel, i, p)
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:SymmetricPanel}, i::Int, p::Int,
+                     rows::Int) where {W,T<:Real} =
+    panel_column(Vec{W,T}, a.panel, i, p, rows)
+@inline panel_parts(::Type{Vec{W,F}}, a::ConvertedPanel{Complex{F},<:SymmetricPanel},
+                    i::Int, p::Int) where {W,F} = panel_parts(Vec{W,F}, a.panel, i, p)
+@inline panel_parts(::Type{Vec{W,F}}, a::ConvertedPanel{Complex{F},<:SymmetricPanel},
+                    i::Int, p::Int, rows::Int) where {W,F} =
+    panel_parts(Vec{W,F}, a.panel, i, p, rows)
 
 # The loads of a converted panel: those of its storage panel, converted; a
 # real storage type loads by `load_lanes` from a column and one element at a

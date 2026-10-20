@@ -27,8 +27,9 @@ rows are not contiguous, and the algorithms, with [`Packed`](@ref) and the
 packed driver of [`BySize`](@ref) needing a workspace of
 [`symm_workspace_size`](@ref) bytes. The unpacked driver reads `M` through
 a panel that loads the stored triangle of `A` by vectors and the other
-triangle by elements, for an `A` of the compute type with unit-stride
-columns, and runs the reference loops otherwise; the packed driver is the
+triangle by elements, for an `A` with unit-stride columns, of the compute
+type or, for a widened algorithm, of its storage type with each element
+converted exactly, and runs the reference loops otherwise; the packed driver is the
 faster one at every size, so `BySize` with a workspace runs its packed
 algorithm at every size, with the same bits.
 
@@ -156,6 +157,16 @@ function symmetric_unpacked!(::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::
     return nothing
 end
 symmetric_hermitian(::SymmetricView{T,H}) where {T,H} = H
+
+# The view in the storage type as an operand of the widened unpacked gemm!:
+# its stored matrix, read through a converted `SymmetricPanel`.
+@inline stored_operand(A::SymmetricView) = A.data
+@inline function widened_operand(::Type{S}, A::SymmetricView) where {S}
+    P = A.data
+    return ConvertedPanel{S}(SymmetricPanel{eltype(P)}(first_address(P), stride(P, 2),
+                                                       A.upper, symmetric_hermitian(A), 1,
+                                                       1))
+end
 
 # The structured packers of the view: the
 # micro-panels of a block of the dense matrix from the stored triangle by

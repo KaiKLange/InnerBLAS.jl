@@ -63,9 +63,11 @@ end
 # (`ConvertedPanel`), whose loads convert the stored elements exactly, and
 # the tiles store each block into `C`, converting and rounding as in the
 # packed driver; a product with both operands transposed stores into the
-# rows of `C` by elements. Each block is the widened reference on the block,
-# so the bits are those of the packed driver with the same `kc`. Other
-# layouts run the widened reference on the same blocks.
+# rows of `C` by elements. The symmetric view of `symm!` and `hemm!`, in the
+# storage type, is read through a converted `SymmetricPanel` of its stored
+# matrix (`widened_operand`). Each block is the widened reference on the
+# block, so the bits are those of the packed driver with the same `kc`.
+# Other layouts run the widened reference on the same blocks.
 gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
              α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix, β::DriverScalar,
              C::AbstractMatrix, m::Int, n::Int, k::Int,
@@ -84,13 +86,14 @@ gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
     lc = storage_layout(C)
-    if !(storage_layout(A, B) isa UnitStride) || lc isa GenericLayout
+    PA, PB = stored_operand(A), stored_operand(B)
+    if !(storage_layout(PA, PB) isa UnitStride) || lc isa GenericLayout
         reference_blocks!(kc, lay, fa, fb, α, A, B, β, C, m, n, k, Widened{F}(Reference()))
         return nothing
     end
-    GC.@preserve A B C begin
-        a = ConvertedPanel{S}(ColumnPanel{eltype(A)}(first_address(A), stride(A, 2)))
-        b = ConvertedPanel{S}(ColumnPanel{eltype(B)}(first_address(B), stride(B, 2)))
+    GC.@preserve PA PB C begin
+        a = widened_operand(S, A)
+        b = widened_operand(S, B)
         both = !(fa isa NoTrans) && !(fb isa NoTrans)
         if !both && (lc isa UnitStride || rows_contiguous_by_type(C))
             c = ColumnPanel{eltype(C)}(first_address(C), stride(C, 2))
@@ -103,6 +106,13 @@ gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
     end
     return nothing
 end
+
+# The matrix that holds the elements of an operand, and the converted panel
+# through which the tiles read the operand; `symm!` adds the methods of its
+# symmetric view.
+@inline stored_operand(A::AbstractMatrix) = A
+@inline widened_operand(::Type{S}, A::AbstractMatrix) where {S} =
+    ConvertedPanel{S}(ColumnPanel{eltype(A)}(first_address(A), stride(A, 2)))
 
 # The rank-k products of `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`:
 # the packed driver of the triangle in the compute type, with the conversions

@@ -1,7 +1,7 @@
-# Tests of `symm!` and `hemm!` with `Widened{F}` over `Packed` and `BySize`:
-# the bits of the widened `gemm!` on the dense matrix of the stored
-# triangle, for both sides and triangles, scalars and edges; `BySize` with
-# and without a workspace; the errors and allocation.
+# Tests of `symm!` and `hemm!` with `Widened{F}` over `Packed`, `Unpacked`
+# and `BySize`: the bits of the widened `gemm!` on the dense matrix of the
+# stored triangle, for both sides and triangles, scalars and edges;
+# `BySize` with and without a workspace; the errors and allocation.
 
 @testitem "symm!, hemm!: widened packed products have the bits of widened gemm!" setup = [
     TestUtils,
@@ -35,6 +35,11 @@
                        IB.gemm!('N', 'N', α, B, D, β, copy(start), ws, alg)
             @test bits_equal(f(side, uplo, α, A, B, β, copy(start), ws, alg), expected)
         end
+        # The unpacked tiles read the stored triangle converted.
+        alg = IB.Widened{F}(d.unpacked)
+        expected = side == 'L' ? IB.gemm!('N', 'N', T(0.5), D, B, T(2), copy(C0), alg) :
+                   IB.gemm!('N', 'N', T(0.5), B, D, T(2), copy(C0), alg)
+        @test bits_equal(f(side, uplo, T(0.5), A, B, T(2), copy(C0), alg), expected)
         alg = IB.Widened{F}(d)
         ws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg))
         @test bits_equal(f(side, uplo, T(0.5), A, B, T(2), copy(C0), ws, alg),
@@ -58,5 +63,7 @@ end
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.symm!, Char, Char, T, M, M, T, M, V, typeof(WP)))
         @test isempty(allocations(IB.hemm!, Char, Char, T, M, M, T, M, typeof(WB)))
+        @test isempty(allocations(IB.symm!, Char, Char, T, M, M, T, M,
+                                  typeof(IB.Widened{Float32}(d.unpacked))))
     end
 end

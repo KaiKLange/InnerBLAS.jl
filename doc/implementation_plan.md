@@ -1543,8 +1543,12 @@ partial last micro-panel are packed through the view. The unpacked
 driver reads the view through `SymmetricPanel`, whose loads of a piece of a
 column take one vector in the stored triangle, one stored element per lane
 along a row in the other triangle, and single elements across the
-diagonal, for a stored matrix of the compute type with unit-stride columns;
-other matrices take the reference loops. The packed driver is faster at
+diagonal, for a stored matrix with unit-stride columns, of the compute
+type or, for a widened algorithm, of the storage type through a
+`ConvertedPanel`, whose loads convert the stored elements exactly; other
+matrices take the reference loops. Without a workspace a widened Float16
+product of order 200 took 1.0 ms (0.72 ms with `A` on the right) against
+0.24 ms packed and 15 ms in the widened reference loops. The packed driver is faster at
 every size, so `BySize` with a workspace runs its packed algorithm at
 every size: both drivers of `BySize` run the same blocks of `kc` steps, so
 the bits do not change. At order 32 a Float64 product took 1.8 μs packed,
@@ -1970,8 +1974,7 @@ with the harness before and after the change.
   panel: for Float16 storage of order 1000 it took 84 us against 990 us for
   the widened reference, and 41 us for `op(A) = A`. `symm!` and `hemm!`
   with a workspace pack at every size, widened or not; without one the
-  widened algorithm runs the widened reference, since the symmetric panel
-  of the unpacked tiles does not convert, which is open. `Core.BFloat16`
+  unpacked tiles read the symmetric panel converted. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded the widened reference computes on BFloat16 arrays, which
   the tests check for the BLAS kernels with `Widened{Float32}`; the
