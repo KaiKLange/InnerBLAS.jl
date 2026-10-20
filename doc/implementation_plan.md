@@ -2063,8 +2063,10 @@ with the harness before and after the change.
     in the workspace; the steps are part of the stated order.
   - Pullbacks for reverse mode, which accumulate into the cotangents of the
     inputs with a `β` as the BLAS products do, `β == 0` not reading them.
-    These exist, with the queries `gemm_pullback_workspace_size` and
-    `trsm_pullback_workspace_size`:
+    These exist, with their workspace queries, and so do
+    `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`,
+    `hemm_pullback_b!`, `syrk_pullback!` and `herk_pullback!`, whose
+    docstrings state their compositions:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
     `gemm!` each with the algorithm `alg`;
@@ -2080,8 +2082,7 @@ with the harness before and after the change.
     read, as `trsm!` does not read it.
     The cotangents of the scalars are compositions that the guide states
     (`dotc` of `C̄` with the product or with the saved output), not kernels.
-  - Then the pullbacks of `symm!`/`hemm!`, `syrk!`/`herk!`, `trmm!`,
-    `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
+  - Then the pullbacks of `trmm!`, `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
     and `geqrf!`, each from the factors that the forward call outputs. The
     pullback of `potrf!` takes the lower triangle with half the diagonal,
     whose halving needs a stated underflow policy, as for the congruence

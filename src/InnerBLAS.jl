@@ -50,6 +50,8 @@ public gemm3!, gemm3_order, gemm3_workspace_size
 public sygst!, hegst!, hegst_workspace_size
 public gemm_pullback_a!, gemm_pullback_b!, gemm_pullback_workspace_size
 public trsm_pullback!, trsm_pullback_workspace_size
+public symm_pullback_a!, hemm_pullback_a!, symm_pullback_b!, hemm_pullback_b!,
+       symm_pullback_workspace_size, syrk_pullback!, herk_pullback!, syrk_pullback_workspace_size
 public gemmw!, syrkw!, herkw!, gemmw_workspace_size, syrkw_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!

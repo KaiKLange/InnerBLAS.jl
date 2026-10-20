@@ -323,3 +323,186 @@ end
                                   Vector{UInt8}))
     end
 end
+
+@testitem "symm_pullback_a!, symm_pullback_b!, hemm_pullback_a!, hemm_pullback_b!: compositions and cotangents" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5104)
+    dense(A, uplo, herm) = herm ? Matrix(Hermitian(A, uplo == 'U' ? :U : :L)) :
+                           Matrix(Symmetric(A, uplo == 'U' ? :U : :L))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (6, 4), (19, 33)),
+        herm in (false, true), side in ('L', 'R'), uplo in ('U', 'L')
+
+        k = side == 'L' ? m : n
+        hc = herm && T <: Complex
+        fa = herm ? IB.hemm_pullback_a! : IB.symm_pullback_a!
+        fb = herm ? IB.hemm_pullback_b! : IB.symm_pullback_b!
+        mask = [(uplo == 'U' ? i <= j : i >= j) for i in 1:k, j in 1:k]
+        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+            β in (zero(T), T(0.5))
+
+            α = T <: Complex ? T(0.75 - 0.5im) : T(0.75)
+            A, B, C̄ = test_randn(rng, T, k, k), test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+            Ā0 = test_randn(rng, T, k, k)
+            B̄0 = iszero(β) ? fill(T(NaN), m, n) : test_randn(rng, T, m, n)
+            iszero(β) && (Ā0[mask] .= T(NaN))
+            ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, side, m, n, alg))
+            Ā = fa(side, uplo, α, B, C̄, β, copy(Ā0), ws, alg)
+            B̄ = fb(side, uplo, α, A, C̄, β, copy(B̄0), ws, alg)
+            # The stated compositions.
+            inner = zeros(UInt8, 1 << 20)
+            G = side == 'L' ? IB.gemm!('N', 'C', conj(α), C̄, B, zero(T), zeros(T, k, k), inner, alg) :
+                IB.gemm!('C', 'N', conj(α), B, C̄, zero(T), zeros(T, k, k), inner, alg)
+            eĀ = copy(Ā0)
+            for j in 1:k, i in 1:k
+                mask[i, j] || continue
+                if i == j && hc
+                    t = iszero(β) ? zero(T) : IB.scale(β, Ā0[i, i])
+                    eĀ[i, i] = iszero(β) ? T(real(G[i, i])) : complex(real(t) + real(G[i, i]), imag(t))
+                else
+                    g = i == j ? G[i, i] : G[i, j] + (hc ? conj(G[j, i]) : G[j, i])
+                    eĀ[i, j] = iszero(β) ? g : IB.scale(β, Ā0[i, j]) + g
+                end
+            end
+            @test bits_equal(Ā, eĀ)
+            s = side == 'L' ? 'L' : 'R'
+            if herm || T <: Real
+                eB̄ = (herm ? IB.hemm! : IB.symm!)(s, uplo, conj(α), A, C̄, β, copy(B̄0), inner, alg)
+            else
+                eB̄ = conj.(B̄0)
+                IB.symm!(s, uplo, α, A, conj.(C̄), conj(β), eB̄, inner, alg)
+                eB̄ = conj.(eB̄)
+            end
+            @test bits_equal(B̄, eB̄)
+            # The cotangents: <C̄, dC> = <Ā, dA> + <B̄, dB> for directions on
+            # the stored triangle, in a higher precision.
+            R = reference_type(T)
+            dA = test_randn(rng, T, k, k) .* mask
+            hc && for i in 1:k
+                dA[i, i] = real(dA[i, i])
+            end
+            dB = test_randn(rng, T, m, n)
+            M, dM = dense(R.(A), uplo, herm), dense(R.(dA), uplo, herm)
+            Bb, dBb = R.(B), R.(dB)
+            dC = side == 'L' ? α * (dM * Bb + M * dBb) : α * (dBb * M + Bb * dM)
+            lhs = real(dot(R.(C̄), dC))
+            gA = iszero(β) ? R.(Ā) : R.(Ā) - β * R.(Ā0)
+            gB = iszero(β) ? R.(B̄) : R.(B̄) - β * R.(B̄0)
+            rhs = real(dot(gA .* mask, R.(dA))) + real(dot(gB, dBb))
+            scale_ = norm(R.(C̄)) * norm(dC) + norm(gA .* mask) * norm(dA) + norm(gB) * norm(dB)
+            @test abs(lhs - rhs) <= 8 * (m + n + k) * eps(real(T)) * scale_
+            @test bits_equal(Ā[.!mask], Ā0[.!mask])
+        end
+    end
+end
+
+@testitem "syrk_pullback!, herk_pullback!: compositions and cotangents" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5105)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, k) in ((1, 1), (5, 7), (21, 12)),
+        herm in (false, true), uplo in ('U', 'L')
+
+        h = herm || T <: Real
+        f = herm ? IB.herk_pullback! : IB.syrk_pullback!
+        flags = T <: Complex ? ('N', herm ? 'C' : 'T') : ('N', 'T', 'C')
+        mask = [(uplo == 'U' ? i <= j : i >= j) for i in 1:n, j in 1:n]
+        for trans in flags, alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+            β in (zero(T), T(-0.5))
+
+            α = h ? real(T)(0.75) : T(0.75 + 0.25im)
+            A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
+            C̄ = test_randn(rng, T, n, n)
+            C̄[.!mask] .= T(NaN)
+            Ā0 = iszero(β) ? fill(T(NaN), size(A)) : test_randn(rng, T, size(A)...)
+            ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
+            Ā = f(uplo, trans, α, A, C̄, β, copy(Ā0), ws, alg)
+            # The stated composition.
+            S = zeros(T, n, n)
+            for j in 1:n, i in 1:n
+                mask[i, j] || continue
+                c = h ? C̄[i, j] : conj(C̄[i, j])
+                S[i, j] = i == j ? c + c : c
+            end
+            s = trans == 'N' ? 'L' : 'R'
+            inner = zeros(UInt8, 1 << 20)
+            if h
+                e = (T <: Complex ? IB.hemm! : IB.symm!)(s, uplo, α, S, A, β, copy(Ā0), inner, alg)
+            else
+                e = conj.(Ā0)
+                IB.symm!(s, uplo, α, S, A, conj(β), e, inner, alg)
+                e = conj.(e)
+            end
+            @test bits_equal(Ā, e)
+            # The cotangent: <C̄, dC> on the written triangle = <Ā, dA>.
+            R = reference_type(T)
+            dA = test_randn(rng, T, size(A)...)
+            M = trans == 'N' ? R.(A) : trans == 'T' ? transpose(R.(A)) : adjoint(R.(A))
+            dM = trans == 'N' ? R.(dA) : trans == 'T' ? transpose(R.(dA)) : adjoint(R.(dA))
+            dC = herm ? α * (dM * M' + M * dM') : α * (dM * transpose(M) + M * transpose(dM))
+            # herk! writes the real part of the diagonal only.
+            herm && T <: Complex && for i in 1:n
+                dC[i, i] = real(dC[i, i])
+            end
+            Cm = ifelse.(mask, R.(C̄), zero(R))
+            lhs = real(dot(Cm, dC))
+            g = iszero(β) ? R.(Ā) : R.(Ā) - β * R.(Ā0)
+            rhs = real(dot(g, R.(dA)))
+            @test abs(lhs - rhs) <= 8 * (n + k) * eps(real(T)) *
+                                    (norm(Cm) * norm(dC) + norm(g) * norm(dA))
+        end
+    end
+end
+
+@testitem "symm_pullback_a!, syrk_pullback!: quick paths, errors and allocation" setup = [
+    TestUtils,
+] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    # α == 0 reads neither the operands nor C̄.
+    for T in (Float64, ComplexF64), f in (IB.symm_pullback_a!, IB.hemm_pullback_a!)
+        Ā0 = [T(i + j) for i in 1:3, j in 1:3]
+        Ā = f('L', 'U', 0, fill(T(NaN), 3, 2), fill(T(NaN), 3, 2), 0.5, copy(Ā0), ws)
+        @test bits_equal(Ā, [i <= j ? 0.5 * Ā0[i, j] : Ā0[i, j] for i in 1:3, j in 1:3])
+    end
+    for T in (Float64, ComplexF64), f in (IB.symm_pullback_b!, IB.hemm_pullback_b!)
+        @test bits_equal(f('R', 'L', 0, fill(T(NaN), 2, 2), fill(T(NaN), 3, 2), 0.5,
+                           fill(T(2), 3, 2), ws), fill(T(1), 3, 2))
+    end
+    for T in (Float64, ComplexF64), f in (IB.syrk_pullback!, IB.herk_pullback!)
+        @test bits_equal(f('U', 'N', 0, fill(T(NaN), 3, 2), fill(T(NaN), 3, 3), 0.5,
+                           fill(T(2), 3, 2), ws), fill(T(1), 3, 2))
+    end
+    # Errors before any write.
+    Ā = zeros(3, 3)
+    @test_throws DimensionMismatch IB.symm_pullback_a!('R', 'U', 1, ones(3, 2), ones(3, 2), 0,
+                                                       Ā, ws)
+    @test_throws DimensionMismatch IB.symm_pullback_b!('L', 'U', 1, ones(3, 3), ones(3, 2), 0,
+                                                       zeros(2, 3), ws)
+    @test_throws ArgumentError IB.symm_pullback_a!('X', 'U', 1, ones(3, 2), ones(3, 2), 0, Ā, ws)
+    @test_throws ArgumentError IB.symm_pullback_a!('L', 'U', 1, ones(3, 2), ones(3, 2), 0, Ā,
+                                                   UInt8[])
+    @test_throws DimensionMismatch IB.syrk_pullback!('U', 'N', 1, ones(3, 2), ones(2, 2), 0,
+                                                     zeros(3, 2), ws)
+    @test_throws ArgumentError IB.herk_pullback!('U', 'T', 1, ones(ComplexF64, 3, 2),
+                                                 ones(ComplexF64, 3, 3), 0,
+                                                 zeros(ComplexF64, 3, 2), ws)
+    @test_throws ArgumentError IB.herk_pullback!('U', 'N', 1im, ones(ComplexF64, 3, 2),
+                                                 ones(ComplexF64, 3, 3), 0,
+                                                 zeros(ComplexF64, 3, 2), ws)
+    @test Ā == zeros(3, 3)
+    @test_throws ArgumentError IB.symm_pullback_workspace_size(Float64, 'L', -1, 2)
+    @test_throws ArgumentError IB.syrk_pullback_workspace_size(Float64, 2, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        for f in (IB.symm_pullback_a!, IB.hemm_pullback_a!, IB.symm_pullback_b!,
+                  IB.hemm_pullback_b!)
+            @test isempty(allocations(f, Char, Char, T, M, M, T, M, Vector{UInt8}))
+        end
+        for f in (IB.syrk_pullback!, IB.herk_pullback!)
+            @test isempty(allocations(f, Char, Char, real(T), M, M, T, M, Vector{UInt8}))
+        end
+    end
+end

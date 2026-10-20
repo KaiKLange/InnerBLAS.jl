@@ -12,4 +12,12 @@ gemm_pullback_b!
 gemm_pullback_workspace_size
 trsm_pullback!
 trsm_pullback_workspace_size
+symm_pullback_a!
+hemm_pullback_a!
+symm_pullback_b!
+hemm_pullback_b!
+symm_pullback_workspace_size
+syrk_pullback!
+herk_pullback!
+syrk_pullback_workspace_size
 ```

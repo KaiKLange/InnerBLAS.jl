@@ -187,7 +187,11 @@ end
                                          :gemm3_order, :gemm3_workspace_size, :sygst!,
                                          :hegst!, :hegst_workspace_size, :gemm_pullback_a!,
                                          :gemm_pullback_b!, :gemm_pullback_workspace_size,
-                                         :trsm_pullback!, :trsm_pullback_workspace_size)),
+                                         :trsm_pullback!, :trsm_pullback_workspace_size,
+                                         :symm_pullback_a!, :hemm_pullback_a!,
+                                         :symm_pullback_b!, :hemm_pullback_b!,
+                                         :symm_pullback_workspace_size, :syrk_pullback!,
+                                         :herk_pullback!, :syrk_pullback_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type

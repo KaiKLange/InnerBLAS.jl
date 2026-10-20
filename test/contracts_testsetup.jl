@@ -370,6 +370,48 @@ const CONTRACTS = Contract[
              IB.BySize, (T, a) -> IB.trsm_pullback_workspace_size(T, 'L', 4, 4),
              (a, ws) -> IB.trsm_pullback!('L', 'U', 'T', 'N', 0.5, a.A, a.X, a.Xbar, 0.25,
                                           a.Abar, ws)),
+    Contract(:symm_pullback_a!, T -> (B=mat4(T), Cbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.symm_pullback_a!('L', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.symm_pullback_a!('L', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Abar, a -> IB.default_algorithm(IB.symm_pullback_a!, a.B, a.Cbar, a.Abar), IB.BySize,
+             (T, a) -> IB.symm_pullback_workspace_size(T, 'L', 4, 4),
+             (a, ws) -> IB.symm_pullback_a!('L', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, ws)),
+    Contract(:hemm_pullback_a!, T -> (B=mat4(T), Cbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.hemm_pullback_a!('R', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.hemm_pullback_a!('R', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Abar, a -> IB.default_algorithm(IB.hemm_pullback_a!, a.B, a.Cbar, a.Abar), IB.BySize,
+             (T, a) -> IB.symm_pullback_workspace_size(T, 'R', 4, 4),
+             (a, ws) -> IB.hemm_pullback_a!('R', 'U', 0.5, a.B, a.Cbar, 0.25, a.Abar, ws)),
+    Contract(:symm_pullback_b!, T -> (A=mat4(T), Cbar=-mat4(T), Bbar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.symm_pullback_b!('R', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, zeros(UInt8, 1 << 16)) :
+                         IB.symm_pullback_b!('R', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, zeros(UInt8, 1 << 16), alg),
+             :Bbar, a -> IB.default_algorithm(IB.symm_pullback_b!, a.A, a.Cbar, a.Bbar), IB.BySize,
+             (T, a) -> IB.symm_pullback_workspace_size(T, 'R', 4, 4),
+             (a, ws) -> IB.symm_pullback_b!('R', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, ws)),
+    Contract(:hemm_pullback_b!, T -> (A=mat4(T), Cbar=-mat4(T), Bbar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.hemm_pullback_b!('L', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, zeros(UInt8, 1 << 16)) :
+                         IB.hemm_pullback_b!('L', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, zeros(UInt8, 1 << 16), alg),
+             :Bbar, a -> IB.default_algorithm(IB.hemm_pullback_b!, a.A, a.Cbar, a.Bbar), IB.BySize,
+             (T, a) -> IB.symm_pullback_workspace_size(T, 'L', 4, 4),
+             (a, ws) -> IB.hemm_pullback_b!('L', 'U', 0.5, a.A, a.Cbar, 0.25, a.Bbar, ws)),
+    Contract(:syrk_pullback!, T -> (A=mat4(T), Cbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.syrk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.syrk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Abar, a -> IB.default_algorithm(IB.syrk_pullback!, a.A, a.Cbar, a.Abar), IB.BySize,
+             (T, a) -> IB.syrk_pullback_workspace_size(T, 4, 4),
+             (a, ws) -> IB.syrk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, ws)),
+    Contract(:herk_pullback!, T -> (A=mat4(T), Cbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.herk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.herk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Abar, a -> IB.default_algorithm(IB.herk_pullback!, a.A, a.Cbar, a.Abar), IB.BySize,
+             (T, a) -> IB.syrk_pullback_workspace_size(T, 4, 4),
+             (a, ws) -> IB.herk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, ws)),
     Contract(:gemmw!, T -> (A=mat4(T), d=vec4(T), B=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16)) :
