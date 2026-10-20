@@ -961,3 +961,54 @@ end
                                   Vector{UInt8}))
     end
 end
+
+@testitem "potrf_pullback!, getrf_pullback!: reverse passes through the solves agree with duals" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using ForwardDiff: Dual, partials, value
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5113)
+    struct ChainTag end
+    dual(v, d) = Dual{ChainTag}(v, d)
+    # X = A⁻¹ B through potrf! and potrs!: the reverse pass runs
+    # potrs_pullback! into the cotangent of the factor and potrf_pullback!
+    # from it to the cotangent of A.
+    for n in (1, 6, 15), r in (1, 4), uplo in ('L', 'U')
+        Y = randn(rng, n, n)
+        A = Y * Y' + n * I
+        mask = triangle_mask(n, uplo, false)
+        dAt = randn(rng, n, n) .* mask
+        dA = Matrix(Symmetric(dAt, uplo == 'L' ? :L : :U))
+        B, dB = randn(rng, n, r), randn(rng, n, r)
+        Fd = dual.(A, dA)
+        IB.potrf!(uplo, Fd, IB.Reference())
+        Xd = IB.potrs!(uplo, Fd, dual.(B, dB), IB.Reference())
+        F, X, dX = value.(Fd), value.(Xd), map(x -> partials(x, 1), Xd)
+        X̄ = randn(rng, n, r)
+        F̄ = zeros(n, n)
+        B̄ = IB.potrs_pullback!(uplo, F, X, copy(X̄), 0.0, F̄,
+                               zeros(UInt8, IB.potrs_pullback_workspace_size(Float64, n, r)))
+        Ā = IB.potrf_pullback!(uplo, F, F̄, zeros(UInt8, IB.potrf_pullback_workspace_size(Float64, n)))
+        lhs, rhs = dot(X̄, dX), dot(Ā .* mask, dAt) + dot(B̄, dB)
+        @test abs(lhs - rhs) <= 1024 * n * eps() * (norm(X̄) * norm(dX) + abs(lhs))
+    end
+    # X = op(M)⁻¹ B through getrf! and getrs!.
+    for n in (1, 6, 15), r in (1, 4), tr in ('N', 'T')
+        M = randn(rng, n, n) + n * I
+        dM = randn(rng, n, n)
+        B, dB = randn(rng, n, r), randn(rng, n, r)
+        Fd, ipiv = dual.(M, dM), zeros(Int, n)
+        IB.getrf!(Fd, ipiv, IB.Reference())
+        Xd = IB.getrs!(tr, Fd, ipiv, dual.(B, dB), IB.Reference())
+        F, X, dX = value.(Fd), value.(Xd), map(x -> partials(x, 1), Xd)
+        X̄ = randn(rng, n, r)
+        F̄ = zeros(n, n)
+        B̄ = IB.getrs_pullback!(tr, F, ipiv, X, copy(X̄), 0.0, F̄,
+                               zeros(UInt8, IB.getrs_pullback_workspace_size(Float64, n, r)))
+        M̄ = IB.getrf_pullback!(F, ipiv, F̄,
+                               zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, n)))
+        lhs, rhs = dot(X̄, dX), dot(M̄, dM) + dot(B̄, dB)
+        @test abs(lhs - rhs) <= 1024 * n * eps() * (norm(X̄) * norm(dX) + abs(lhs))
+    end
+end
