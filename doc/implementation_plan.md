@@ -1873,9 +1873,13 @@ with the harness before and after the change.
 
 ### 4.2 Performance
 
-- **Factorization panels.** The panels of `potrf!` and `getrf!` are scalar
-  loops and dominate orders up to a few hundred; a vectorized panel must keep
-  the stated order of each element.
+- **Factorization panels.** The blocked `potrf!` on the lower triangle
+  computes the elements below each pivot of its panel by vectors of rows,
+  in the order of the scalar panel: at order 64 a Float64 factorization took
+  15 us against 39 us, where OpenBLAS took 12 us, and at order 256 269 us
+  against 600 us. The panel of the upper triangle, whose elements to the
+  right of a pivot lie along a row, and the panel of `getrf!` are scalar
+  loops and dominate orders up to a few hundred.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
