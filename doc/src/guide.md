@@ -301,8 +301,9 @@ not the `β` of the forward call. Dual numbers of ForwardDiff give forward
 mode through the reference kernels (see Element types).
 
 Loading Enzyme, or EnzymeCore alone, loads a package extension with Enzyme
-rules for `gemm!` and `trsm!` in their flag forms, so that Enzyme does not
-differentiate the vectorized code. The forward rules compute the tangents
+rules for `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `trsm!` and `trmm!`
+in their flag forms, so that Enzyme does not differentiate the vectorized
+code. The forward rules compute the tangents
 with the kernels, and the reverse rules the cotangents with the pullbacks
 above, including those of active scalars by the recipes above. The arrays
 are `Const` or `Duplicated` and the scalars `Const`, `Active` or

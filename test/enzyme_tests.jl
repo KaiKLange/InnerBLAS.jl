@@ -48,3 +48,47 @@
                      (diag, Const), (α, Duplicated), (A, Duplicated), (B, Duplicated); rng)
     end
 end
+
+@testitem "symm!, hemm!, syrk!, herk!, trmm!: Enzyme rules agree with finite differences" setup = [
+    TestUtils,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5202)
+    for T in (Float64, ComplexF64)
+        α, β = T <: Complex ? (T(0.7 - 0.2im), T(0.3 + 0.1im)) : (T(0.7), T(0.3))
+        for f in (IB.symm!, IB.hemm!), (side, uplo) in (('L', 'U'), ('R', 'L'))
+            m, n = 3, 2
+            q = side == 'L' ? m : n
+            A, B, C = test_randn(rng, T, q, q), test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+            test_reverse(f, Duplicated, (side, Const), (uplo, Const), (α, Active),
+                         (A, Duplicated), (B, Duplicated), (β, Active), (C, Duplicated); rng)
+            test_forward(f, Duplicated, (side, Const), (uplo, Const), (α, Duplicated),
+                         (A, Duplicated), (B, Duplicated), (β, Duplicated), (C, Duplicated); rng)
+        end
+        for f in (IB.syrk!, IB.herk!), uplo in ('U', 'L')
+            herm = f === IB.herk! && T <: Complex
+            trans = uplo == 'U' ? 'N' : (T <: Real ? 'T' : herm ? 'C' : 'T')
+            A = trans == 'N' ? test_randn(rng, T, 3, 2) : test_randn(rng, T, 2, 3)
+            C = test_randn(rng, T, 3, 3)
+            a, b = herm || T <: Real ? (0.7, -0.4) : (α, β)
+            test_reverse(f, Duplicated, (uplo, Const), (trans, Const), (a, Active),
+                         (A, Duplicated), (b, Active), (C, Duplicated); rng)
+            test_forward(f, Duplicated, (uplo, Const), (trans, Const), (a, Duplicated),
+                         (A, Duplicated), (b, Duplicated), (C, Duplicated); rng)
+        end
+        for (side, uplo, ta, diag) in (('L', 'U', 'N', 'N'), ('R', 'L', 'T', 'U'),
+                                       ('L', 'L', 'C', 'N'))
+            m, n = 3, 2
+            q = side == 'L' ? m : n
+            A, B = test_randn(rng, T, q, q), test_randn(rng, T, m, n)
+            for (Tα, TA) in ((Active, Duplicated), (Const, Const))
+                test_reverse(IB.trmm!, Duplicated, (side, Const), (uplo, Const), (ta, Const),
+                             (diag, Const), (α, Tα), (A, TA), (B, Duplicated); rng)
+            end
+            test_forward(IB.trmm!, Duplicated, (side, Const), (uplo, Const), (ta, Const),
+                         (diag, Const), (α, Duplicated), (A, Duplicated), (B, Duplicated); rng)
+        end
+    end
+end

@@ -2123,8 +2123,8 @@ with the harness before and after the change.
     bits differ from those of the dual numbers, which stay the reference of
     the tests.
   - An Enzyme extension with forward and reverse rules that call these
-    kernels; it exists for `gemm!` and `trsm!` (`InnerBLASEnzymeCoreExt`,
-    on EnzymeCore), with active scalars, tested against finite differences
+    kernels; it exists for `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
+    `trsm!` and `trmm!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
     by EnzymeTestUtils. A reverse rule saves the inputs that the call
     overwrites or that Enzyme reports as overwritten later and that its
     pullback reads, such as `C` for the cotangent of `β`; that memory
