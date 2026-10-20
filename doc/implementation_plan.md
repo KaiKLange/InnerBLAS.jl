@@ -2068,8 +2068,8 @@ with the harness before and after the change.
     `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`,
     `trmm_pullback!`, which takes the `B` of before the call,
     `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!` for a square
-    factorization and `getrs_pullback!`, whose docstrings state their
-    compositions:
+    factorization, `getrs_pullback!`, `trtri_pullback!` and
+    `potri_pullback!`, whose docstrings state their compositions:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
     `gemm!` each with the algorithm `alg`;
@@ -2085,8 +2085,7 @@ with the harness before and after the change.
     read, as `trsm!` does not read it.
     The cotangents of the scalars are compositions that the guide states
     (`dotc` of `C̄` with the product or with the saved output), not kernels.
-  - Then the pullbacks of a rectangular `getrf!`, of `trtri!` and
-    `potri!`, and of `geqrf!`, each from the factors that the forward call
+  - Then the pullbacks of a rectangular `getrf!` and of `geqrf!`, each from the factors that the forward call
     outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
     diagonal is not halved, and halves only the diagonal of its result, a
     rounding that is exact unless the result is subnormal. The level 1 and

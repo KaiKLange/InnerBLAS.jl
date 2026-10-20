@@ -259,6 +259,8 @@ so a gradient has the same bits on every machine.
 | `potrs_pullback!(uplo, F, X, X̄, β, F̄, ws)` | `potrs!` | `X̄` becomes the cotangent of `B`; the triangle of `F̄` is `β*F̄` + the cotangent of the factor |
 | `getrf_pullback!(F, ipiv, F̄, ws)` | `getrf!` | `F̄`, the cotangent of the factors, becomes the cotangent of a square `A` |
 | `getrs_pullback!(trans, F, ipiv, X, X̄, β, F̄, ws)` | `getrs!` | `X̄` becomes the cotangent of `B`; `F̄ = β*F̄` + the cotangent of the factors |
+| `trtri_pullback!(uplo, diag, X, X̄, ws)` | `trtri!` | the triangle of `X̄`, the cotangent of the inverse `X`, becomes the cotangent of the triangle of `A` |
+| `potri_pullback!(uplo, F, C̄, ws)` | `potri!` | the triangle of `C̄`, the cotangent of the inverse, becomes the cotangent of the factor `F` |
 | `symm_pullback_a!(side, uplo, α, B, C̄, β, Ā, ws)`, `hemm_pullback_a!` | `symm!`, `hemm!` | the triangle of `Ā` is `β*Ā` + the cotangent of the stored triangle of `A` |
 | `symm_pullback_b!(side, uplo, α, A, C̄, β, B̄, ws)`, `hemm_pullback_b!` | `symm!`, `hemm!` | `B̄ = β*B̄` + the cotangent of `B` |
 | `syrk_pullback!(uplo, trans, α, A, C̄, β, Ā, ws)`, `herk_pullback!` | `syrk!`, `herk!` | `Ā = β*Ā` + the cotangent of `A`, from the triangle of `C̄` |
@@ -268,7 +270,8 @@ uses of an array, and `β == 0` does not read the output. The workspace
 queries are `gemm_pullback_workspace_size`, `trsm_pullback_workspace_size`,
 `trmm_pullback_workspace_size`, `potrf_pullback_workspace_size`,
 `potrs_pullback_workspace_size`, `getrf_pullback_workspace_size`,
-`getrs_pullback_workspace_size`, `symm_pullback_workspace_size` and
+`getrs_pullback_workspace_size`, `trtri_pullback_workspace_size`,
+`potri_pullback_workspace_size`, `symm_pullback_workspace_size` and
 `syrk_pullback_workspace_size`. The pullbacks of `potrs!` and `getrs!`
 give the cotangent of the factors, which `potrf_pullback!` and
 `getrf_pullback!` then map to that of `A`, as a reverse pass through the

@@ -1437,3 +1437,199 @@ default_algorithm(::typeof(getrs_pullback!), ::AbstractMatrix{T}, ::AbstractVect
                   ::AbstractMatrix{T}, ::AbstractMatrix{T},
                   ::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 array_kinds(::typeof(getrs_pullback!)) = (:matrix, :pivots, :matrix, :matrix, :matrix)
+
+"""
+    InnerBLAS.trtri_pullback!(uplo, diag, X, X̄, ws[, alg]) -> X̄
+
+The pullback of [`trtri!`](@ref)`(uplo, diag, A)` for reverse-mode
+differentiation, with the convention of the cotangents of
+[`gemm_pullback_a!`](@ref): `X` holds the inverse that a successful call
+left in the triangle `uplo`, and the triangle of `X̄`, the cotangent of that
+inverse, is overwritten with the cotangent of the triangle of `A`, so that
+`X̄` can be the cotangent of the array that the inverse overwrote. For a
+unit diagonal, `diag == 'U'`, the diagonal of `X` is not read and that of
+`X̄` neither read nor written. The other triangles are not read or written.
+`X` and `X̄` are `n × n`.
+
+Since `dX = -X dA X`, the cotangent of `A` is the triangle of `-Xᴴ X̄ Xᴴ`
+for the triangle of `X̄`. The composition, in a matrix `W` of the compute
+type in the workspace: `W` is the triangle of `X̄`, strict for a unit
+diagonal, with zeros elsewhere; `W = Xᴴ W` by `trmm!('L', uplo, 'C', diag,
+1, X, W)`; `W = W Xᴴ` by `trmm!('R', uplo, 'C', diag, 1, X, W)`; and the
+triangle of `X̄` is `-W` there. Each product has the bits of `trmm!`, and
+the negation is exact.
+
+The workspace `ws`, of at least [`trtri_pullback_workspace_size`](@ref)`(T,
+n)` bytes, holds `W`; it is required, must be exclusive to the call and
+must not alias `X` or `X̄`. `alg` selects the algorithm of `trmm!` as for
+[`trmm_pullback!`](@ref): `Reference()` and `Widened{F}(Reference())` run
+themselves, and `Unpacked`, `Packed` and `BySize` the default algorithm of
+`trmm!` for the compute type; it defaults to that of `gemm!`. `X̄` must not
+alias `X`.
+
+Raises a `DimensionMismatch` unless `X` and `X̄` are square of one order,
+and an `ArgumentError` for an invalid flag, a compute type whose components
+are not floating-point numbers, an algorithm that the kernels do not accept
+and a workspace of fewer bytes than the query, all before any write.
+"""
+function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
+                         X̄::AbstractMatrix, ws::Workspace,
+                         alg::Algorithm=default_algorithm(trtri_pullback!, X, X̄))
+    kernel = :trtri_pullback!
+    lower = uplo_flag(uplo) isa Lower
+    unit = diag_flag(diag)
+    check_arrays(kernel, X, X̄)
+    n = size(X, 1)
+    (size(X) == (n, n) && size(X̄) == (n, n)) ||
+        throw_square_pullback_dims(kernel, :X, size(X), :X̄, size(X̄))
+    check_pullback_algorithm(kernel, alg, X, X̄)
+    T = compute_type(alg, X, X̄)
+    solve_supported(T) || throw_solve_type(kernel, T)
+    check_result_type(kernel, T, X̄, :X̄)
+    check_workspace(kernel, ws, trtri_pullback_workspace_size(T, n, alg))
+    n == 0 && return X̄
+    u, d = lower ? 'L' : 'U', unit ? 'U' : 'N'
+    p = generalized_product_algorithm(alg, T)
+    GC.@preserve ws begin
+        W, _ = pullback_buffer(T, ws, n, n)
+        @inbounds for j in 1:n, i in 1:n
+            stored = (lower ? i >= j : i <= j) && !(unit && i == j)
+            W[i, j] = stored ? convert(T, X̄[i, j]) : zero(T)
+        end
+        trmm!('L', u, 'C', d, one(real(T)), X, W, p)
+        trmm!('R', u, 'C', d, one(real(T)), X, W, p)
+        @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
+            unit && i == j && continue
+            X̄[i, j] = -W[i, j]
+        end
+    end
+    return X̄
+end
+
+"""
+    trtri_pullback_workspace_size(T, n[, alg]) -> Int
+
+The bytes of workspace of `trtri_pullback!` for order `n` and the compute
+type `T`: the matrix `W` of `n²` elements of `T` at a 64-byte boundary. The
+rules of [`gemm_pullback_workspace_size`](@ref) apply.
+"""
+function trtri_pullback_workspace_size(::Type{T}, n::Integer,
+                                       alg::Algorithm=default_gemm(T)) where {T}
+    n >= 0 || throw_workspace_dims(:trtri_pullback_workspace_size, n, 0)
+    check_pullback_algorithm(:trtri_pullback!, alg, NoElements{T}())
+    total = Int128(n) * n * sizeof(T) + 63
+    total <= typemax(Int) || throw_workspace_dims(:trtri_pullback_workspace_size, n, n)
+    return Int(total)
+end
+
+"""
+    InnerBLAS.potri_pullback!(uplo, F, C̄, ws[, alg]) -> C̄
+
+The pullback of [`potri!`](@ref)`(uplo, F)` for reverse-mode
+differentiation, with the convention of the cotangents of
+[`gemm_pullback_a!`](@ref): `F` is the Cholesky factor in the triangle
+`uplo` before the call, which `potri!` overwrites with the inverse `C` of
+the factored matrix, so the caller keeps a copy of it, and the triangle of
+`C̄`, the cotangent of that of `C`, whose diagonal is read as its real part
+since that of `C` is real, is overwritten with the cotangent of the
+triangle of `F`, so that `C̄` can be the cotangent of the array that `C`
+overwrote. The other triangles are not read or written. `F` and `C̄` are
+`n × n`. A real element type takes transposes.
+
+For `'L'`, `C = L⁻ᴴ L⁻¹` and `dC = -C dA C` with `dA = dL Lᴴ + L dLᴴ`, so
+with `H` the Hermitian matrix of the triangle of `C̄` and its doubled
+diagonal, `H = C̄ₜ + C̄ₜᴴ`, the cotangent of `L` is the lower triangle of
+`-C H C L = -L⁻ᴴ L⁻¹ H L⁻ᴴ`. For `'U'`, `C = U⁻¹ U⁻ᴴ`, and that of `U` is
+the upper triangle of `-U C H C = -U⁻ᴴ H U⁻¹ U⁻ᴴ`. The composition, in a
+matrix `W` of the compute type in the workspace that starts as `H`: for
+`'L'`, `trsm!('L', 'L', 'N', 'N', 1, F, W)`, `trsm!('L', 'L', 'C', 'N', 1,
+F, W)` and `trsm!('R', 'L', 'C', 'N', 1, F, W)`; for `'U'`, `trsm!('L',
+'U', 'C', 'N', 1, F, W)`, `trsm!('R', 'U', 'N', 'N', 1, F, W)` and
+`trsm!('R', 'U', 'C', 'N', 1, F, W)`; then the triangle of `C̄` is `-W`
+there. The doubling and the negation are exact. The pullback is defined for
+a factor with a nonzero diagonal, `info == 0`; it does not check `F`.
+
+The workspace `ws`, of at least [`potri_pullback_workspace_size`](@ref)`(T,
+n, alg)` bytes, holds `W` and the workspace of `trsm!`; it is required,
+must be exclusive to the call and must not alias `F` or `C̄`. `alg` is the
+algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`,
+`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`. `C̄` must
+not alias `F`.
+
+Raises a `DimensionMismatch` unless `F` and `C̄` are square of one order,
+and an `ArgumentError` for an invalid flag, a compute type whose components
+are not floating-point numbers, an algorithm that the kernels do not accept
+and a workspace of fewer bytes than the query, all before any write.
+"""
+function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix,
+                         ws::Workspace, alg::Algorithm=default_algorithm(potri_pullback!, F, C̄))
+    kernel = :potri_pullback!
+    lower = uplo_flag(uplo) isa Lower
+    check_arrays(kernel, F, C̄)
+    n = size(F, 1)
+    (size(F) == (n, n) && size(C̄) == (n, n)) ||
+        throw_square_pullback_dims(kernel, :F, size(F), :C̄, size(C̄))
+    check_pullback_algorithm(kernel, alg, F, C̄)
+    T = compute_type(alg, F, C̄)
+    solve_supported(T) || throw_solve_type(kernel, T)
+    check_result_type(kernel, T, C̄, :C̄)
+    check_workspace(kernel, ws, potri_pullback_workspace_size(T, n, alg))
+    n == 0 && return C̄
+    one_ = one(real(T))
+    GC.@preserve ws begin
+        W, rest = pullback_buffer(T, ws, n, n)
+        # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
+        @inbounds for j in 1:n, i in 1:n
+            if i == j
+                c = real(C̄[i, i])
+                W[i, i] = T(c + c)
+            elseif lower ? i > j : i < j
+                W[i, j] = convert(T, C̄[i, j])
+            else
+                W[i, j] = conj(convert(T, C̄[j, i]))
+            end
+        end
+        if lower
+            trsm!('L', 'L', 'N', 'N', one_, F, W, rest, alg)
+            trsm!('L', 'L', 'C', 'N', one_, F, W, rest, alg)
+            trsm!('R', 'L', 'C', 'N', one_, F, W, rest, alg)
+        else
+            trsm!('L', 'U', 'C', 'N', one_, F, W, rest, alg)
+            trsm!('R', 'U', 'N', 'N', one_, F, W, rest, alg)
+            trsm!('R', 'U', 'C', 'N', one_, F, W, rest, alg)
+        end
+        @inbounds for j in 1:n, i in (lower ? (j:n) : (1:j))
+            C̄[i, j] = -W[i, j]
+        end
+    end
+    return C̄
+end
+
+"""
+    potri_pullback_workspace_size(T, n[, alg]) -> Int
+
+The bytes of workspace of `potri_pullback!` for order `n` and the compute
+type `T`: the matrix `W` of `n²` elements of `T` at a 64-byte boundary, and
+after it the workspace of `trsm!` for an `n × n` right-hand side on the
+larger of the two sides (`trsm_workspace_size`). The rules of
+[`gemm_pullback_workspace_size`](@ref) apply.
+"""
+function potri_pullback_workspace_size(::Type{T}, n::Integer,
+                                       alg::Algorithm=default_gemm(T)) where {T}
+    n >= 0 || throw_workspace_dims(:potri_pullback_workspace_size, n, 0)
+    check_pullback_algorithm(:potri_pullback!, alg, NoElements{T}())
+    kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
+    total = Int128(n) * n * sizeof(T) + 63 + kernels
+    total <= typemax(Int) || throw_workspace_dims(:potri_pullback_workspace_size, n, n)
+    return Int(total)
+end
+
+@noinline throw_square_pullback_dims(kernel::Symbol, a::Symbol, sa, b::Symbol, sb) =
+    throw(DimensionMismatch("$kernel: $a has size $(sa[1]) × $(sa[2]) and $b has size " *
+                            "$(sb[1]) × $(sb[2]); both must be square of one order"))
+
+const InversePullbackKernel = Union{typeof(trtri_pullback!),typeof(potri_pullback!)}
+default_algorithm(::InversePullbackKernel, ::AbstractMatrix, ::AbstractMatrix) = Reference()
+default_algorithm(::InversePullbackKernel, ::AbstractMatrix{T},
+                  ::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+array_kinds(::InversePullbackKernel) = (:matrix, :matrix)

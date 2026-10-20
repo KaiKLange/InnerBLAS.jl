@@ -55,6 +55,7 @@ public symm_pullback_a!, hemm_pullback_a!, symm_pullback_b!, hemm_pullback_b!,
 public trmm_pullback!, trmm_pullback_workspace_size, potrf_pullback!, potrf_pullback_workspace_size
 public potrs_pullback!, potrs_pullback_workspace_size, getrf_pullback!, getrf_pullback_workspace_size
 public getrs_pullback!, getrs_pullback_workspace_size
+public trtri_pullback!, trtri_pullback_workspace_size, potri_pullback!, potri_pullback_workspace_size
 public gemmw!, syrkw!, herkw!, gemmw_workspace_size, syrkw_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!

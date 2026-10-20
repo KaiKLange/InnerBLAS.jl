@@ -1012,3 +1012,102 @@ end
         @test abs(lhs - rhs) <= 1024 * n * eps() * (norm(X̄) * norm(dX) + abs(lhs))
     end
 end
+
+@testitem "trtri_pullback!, potri_pullback!: compositions and cotangents" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5114)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 9, 27), uplo in ('L', 'U'),
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+
+        lower = uplo == 'L'
+        full = triangle_mask(n, uplo, false)
+        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        R = reference_type(T)
+        for diag in ('N', 'U')
+            unit = diag == 'U'
+            mask = triangle_mask(n, uplo, unit)
+            A = test_randn(rng, T, n, n) ./ sqrt(real(T)(n)) + T(3)I
+            X = copy(A)
+            @test IB.trtri!(uplo, diag, X)[2] == 0
+            X[.!full] .= T(NaN)
+            unit && (X[diagind(X)] .= T(NaN))
+            X̄0 = test_randn(rng, T, n, n)
+            ws = zeros(UInt8, IB.trtri_pullback_workspace_size(T, n, alg))
+            X̄ = IB.trtri_pullback!(uplo, diag, X, copy(X̄0), ws, alg)
+            @test bits_equal(X̄[.!mask], X̄0[.!mask])
+            W = ifelse.(mask, X̄0, zero(T))
+            IB.trmm!('L', uplo, 'C', diag, 1, X, W, p)
+            IB.trmm!('R', uplo, 'C', diag, 1, X, W, p)
+            @test bits_equal(X̄[mask], -W[mask])
+            # <X̄, dX> = <Ā, dA> with dX = -X dA X, in a higher precision.
+            Xr = R.(ifelse.(full, X, zero(T)))
+            unit && (Xr[diagind(Xr)] .= one(R))
+            dA = R.(test_randn(rng, T, n, n) .* mask)
+            dX = -Xr * dA * Xr
+            lhs = real(dot(R.(X̄0) .* mask, dX))
+            rhs = real(dot(R.(X̄) .* mask, dA))
+            @test abs(lhs - rhs) <= 16 * n * eps(real(T)) *
+                                    (norm(R.(X̄0) .* mask) * norm(dX) + norm(R.(X̄) .* mask) * norm(dA))
+        end
+        Y = test_randn(rng, T, n, n)
+        F = Y * Y' + T(n) * I
+        @test IB.potrf!(uplo, F)[2] == 0
+        F[.!full] .= T(NaN)
+        C̄0 = test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.potri_pullback_workspace_size(T, n, alg))
+        C̄ = IB.potri_pullback!(uplo, F, copy(C̄0), ws, alg)
+        @test bits_equal(C̄[.!full], C̄0[.!full])
+        H = [i == j ? T(2 * real(C̄0[i, i])) : full[i, j] ? C̄0[i, j] : conj(C̄0[j, i])
+             for i in 1:n, j in 1:n]
+        inner = zeros(UInt8, 1 << 20)
+        if lower
+            IB.trsm!('L', 'L', 'N', 'N', 1, F, H, inner, alg)
+            IB.trsm!('L', 'L', 'C', 'N', 1, F, H, inner, alg)
+            IB.trsm!('R', 'L', 'C', 'N', 1, F, H, inner, alg)
+        else
+            IB.trsm!('L', 'U', 'C', 'N', 1, F, H, inner, alg)
+            IB.trsm!('R', 'U', 'N', 'N', 1, F, H, inner, alg)
+            IB.trsm!('R', 'U', 'C', 'N', 1, F, H, inner, alg)
+        end
+        @test bits_equal(C̄[full], -H[full])
+        # <C̄, dC> = <F̄, dF> with dC = -C dA C, in a higher precision.
+        Fm = R.(ifelse.(full, F, zero(T)))
+        dF = R.(test_randn(rng, T, n, n) .* full)
+        A, dA = lower ? (Fm * Fm', dF * Fm' + Fm * dF') : (Fm' * Fm, dF' * Fm + Fm' * dF)
+        Cm = inv(A)
+        dC = -Cm * dA * Cm
+        C̄t = R.(ifelse.(full, C̄0, zero(T)))
+        for i in 1:n
+            C̄t[i, i] = real(C̄t[i, i])
+        end
+        lhs = real(dot(C̄t, dC))
+        rhs = real(dot(R.(C̄) .* full, dF))
+        @test abs(lhs - rhs) <= 64 * n * eps(real(T)) *
+                                (norm(C̄t) * norm(dC) + norm(R.(C̄) .* full) * norm(dF))
+    end
+end
+
+@testitem "trtri_pullback!, potri_pullback!: errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    X̄ = ones(3, 3)
+    for f in (IB.potri_pullback!,), g in (IB.trtri_pullback!,)
+        @test_throws DimensionMismatch f('L', ones(3, 3), ones(3, 2), ws)
+        @test_throws ArgumentError f('X', ones(3, 3), X̄, ws)
+        @test_throws ArgumentError f('L', ones(3, 3), X̄, UInt8[])
+        @test_throws DimensionMismatch g('L', 'N', ones(3, 3), ones(2, 3), ws)
+        @test_throws ArgumentError g('L', 'X', ones(3, 3), X̄, ws)
+        @test_throws ArgumentError g('L', 'N', [1 0; 0 1], [1 0; 0 1], ws)
+    end
+    @test X̄ == ones(3, 3)
+    @test_throws ArgumentError IB.trtri_pullback_workspace_size(Float64, -1)
+    @test_throws ArgumentError IB.potri_pullback_workspace_size(Float64, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.trtri_pullback!, Char, Char, M, M, Vector{UInt8}))
+        @test isempty(allocations(IB.potri_pullback!, Char, M, M, Vector{UInt8}))
+    end
+end

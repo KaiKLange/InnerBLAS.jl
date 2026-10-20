@@ -196,7 +196,9 @@ end
                                          :potrf_pullback!, :potrf_pullback_workspace_size,
                                          :potrs_pullback!, :potrs_pullback_workspace_size,
                                          :getrf_pullback!, :getrf_pullback_workspace_size,
-                                         :getrs_pullback!, :getrs_pullback_workspace_size)),
+                                         :getrs_pullback!, :getrs_pullback_workspace_size,
+                                         :trtri_pullback!, :trtri_pullback_workspace_size,
+                                         :potri_pullback!, :potri_pullback_workspace_size)),
                             names(InnerBLAS))
     @test Set(KERNELS) == Set(string.(public_kernels))
     # A `Type{T}` argument, the compute type of a loop, is a singleton type
