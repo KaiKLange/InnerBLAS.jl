@@ -68,6 +68,10 @@ that of `gemm!`. The output must not alias the other arguments.
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, for an algorithm that `gemm!` does not accept and for a
 workspace of fewer bytes than the query, and the errors of `gemm!`.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, for the flags whose cotangent needs the transposed copy, since it is kept in the
+byte workspace.
 """
 function gemm_pullback_a!(transA::AbstractChar, transB::AbstractChar, α::Number,
                           B::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -120,8 +124,9 @@ function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, α::Num
     check_result_type(kernel, T, out, cot_a ? :Ā : :B̄)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
-    check_workspace(kernel, ws, gemm_pullback_workspace_size(T, m, n, k, alg))
     conj_α, cbar_first, f1, f2, transposed = gemm_pullback_call(cot_a, ta, tb, T <: Complex)
+    transposed && check_bits_intermediate(kernel, T)
+    check_workspace(kernel, ws, gemm_pullback_workspace_size(T, m, n, k, alg))
     s = conj_α ? conj(αT) : αT
     X1, X2 = cbar_first ? (C̄, M) : (M, C̄)
     if transposed
@@ -494,6 +499,10 @@ to that of `gemm!`. With `α == 0` the operands are not read.
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, for an algorithm that the kernels do not accept and for a
 workspace of fewer bytes than the query, and the errors of the kernels.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, since the intermediate is kept in the
+byte workspace.
 """
 function symm_pullback_a!(side::AbstractChar, uplo::AbstractChar, α::Number,
                           B::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -547,6 +556,7 @@ function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     check_result_type(kernel, T, Ā, :Ā)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
+    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, symm_pullback_workspace_size(T, side, m, n, alg))
     k == 0 && return Ā
     GC.@preserve ws begin
@@ -577,6 +587,7 @@ function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     check_result_type(kernel, T, B̄, :B̄)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
+    herm || T <: Real || check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, symm_pullback_workspace_size(T, side, m, n, alg))
     s = left ? 'L' : 'R'
     if herm || T <: Real
@@ -701,6 +712,10 @@ Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, a complex `α` of `herk_pullback!`, an algorithm that the
 kernels do not accept and a workspace of fewer bytes than the query, and
 the errors of `symm!` and `hemm!`.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, since the intermediate is kept in the
+byte workspace.
 """
 function syrk_pullback!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                         A::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -735,6 +750,7 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     herm === Val(true) && T <: Complex && α isa Complex && throw_herk_pullback_alpha(kernel)
     αT = convert_scalar(kernel, :α, h ? real(T) : T, α)
     βT = convert_scalar(kernel, :β, T, β)
+    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, syrk_pullback_workspace_size(T, n, k, alg))
     (n == 0 || k == 0) && return Ā
     u = lower ? 'L' : 'U'
@@ -997,6 +1013,10 @@ Raises a `DimensionMismatch` unless `F` and `F̄` are square of one order, an
 not floating-point numbers, an algorithm that the kernels do not accept and
 a workspace of fewer bytes than the query, all before any write, and the
 errors of `trmm!` and `trsm!`.
+
+The compute type must be one that the factorizations take
+([`factorization_supported`](@ref)); another raises an `ArgumentError`
+before any write.
 """
 function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMatrix,
                          ws::Workspace, alg::Algorithm=default_algorithm(potrf_pullback!, F, F̄))
@@ -1007,7 +1027,7 @@ function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMat
     (size(F) == (n, n) && size(F̄) == (n, n)) || throw_potrf_pullback_dims(size(F), size(F̄))
     check_pullback_algorithm(kernel, alg, F, F̄)
     T = compute_type(alg, F, F̄)
-    solve_supported(T) || throw_solve_type(kernel, T)
+    factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, F̄, :F̄)
     check_workspace(kernel, ws, potrf_pullback_workspace_size(T, n, alg))
     n == 0 && return F̄
@@ -1235,6 +1255,10 @@ order, and an `ArgumentError` for a rectangular `F`, pivots that are not
 `Int` row indices from 1 to `n`, a compute type whose components are not
 floating-point numbers, an algorithm that the kernels do not accept and a
 workspace of fewer bytes than the query, all before any write.
+
+The compute type must be one that the factorizations take
+([`factorization_supported`](@ref)); another raises an `ArgumentError`
+before any write.
 """
 function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix,
                          ws::Workspace,
@@ -1249,7 +1273,7 @@ function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractM
     check_pivots(ipiv, n)
     check_pullback_algorithm(kernel, alg, F, F̄)
     T = compute_type(alg, F, F̄)
-    solve_supported(T) || throw_solve_type(kernel, T)
+    factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, F̄, :F̄)
     check_workspace(kernel, ws, getrf_pullback_workspace_size(T, n, alg))
     n == 0 && return F̄
@@ -1522,6 +1546,10 @@ Raises a `DimensionMismatch` unless `X` and `X̄` are square of one order,
 and an `ArgumentError` for an invalid flag, a compute type whose components
 are not floating-point numbers, an algorithm that the kernels do not accept
 and a workspace of fewer bytes than the query, all before any write.
+
+The compute type must be one that the factorizations take
+([`factorization_supported`](@ref)); another raises an `ArgumentError`
+before any write.
 """
 function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
                          X̄::AbstractMatrix, ws::Workspace,
@@ -1535,7 +1563,7 @@ function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatr
         throw_square_pullback_dims(kernel, :X, size(X), :X̄, size(X̄))
     check_pullback_algorithm(kernel, alg, X, X̄)
     T = compute_type(alg, X, X̄)
-    solve_supported(T) || throw_solve_type(kernel, T)
+    factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, X̄, :X̄)
     check_workspace(kernel, ws, trtri_pullback_workspace_size(T, n, alg))
     n == 0 && return X̄
@@ -1611,6 +1639,10 @@ Raises a `DimensionMismatch` unless `F` and `C̄` are square of one order,
 and an `ArgumentError` for an invalid flag, a compute type whose components
 are not floating-point numbers, an algorithm that the kernels do not accept
 and a workspace of fewer bytes than the query, all before any write.
+
+The compute type must be one that the factorizations take
+([`factorization_supported`](@ref)); another raises an `ArgumentError`
+before any write.
 """
 function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix,
                          ws::Workspace, alg::Algorithm=default_algorithm(potri_pullback!, F, C̄))
@@ -1622,7 +1654,7 @@ function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMat
         throw_square_pullback_dims(kernel, :F, size(F), :C̄, size(C̄))
     check_pullback_algorithm(kernel, alg, F, C̄)
     T = compute_type(alg, F, C̄)
-    solve_supported(T) || throw_solve_type(kernel, T)
+    factorization_supported(T) || throw_factorization_type(kernel, T)
     check_result_type(kernel, T, C̄, :C̄)
     check_workspace(kernel, ws, potri_pullback_workspace_size(T, n, alg))
     n == 0 && return C̄

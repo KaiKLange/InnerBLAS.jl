@@ -1138,3 +1138,42 @@ end
         @test X̄ == Float32[2.0f0^-50;;]
     end
 end
+
+@testitem "compositions: a compute type that is not a bits type is rejected before any write" setup = [
+    TestUtils,
+] begin
+    const IB = InnerBLAS
+    B1 = BigFloat[2;;]
+    CB = Complex{BigFloat}[2;;]
+    ws = zeros(UInt8, 1 << 16)
+    calls = (C -> IB.sycong!('U', 'N', 'U', 1, B1, B1, 0, C, ws),
+             C -> IB.hecong!('U', 'N', 'U', 1, B1, B1, 0, C, ws),
+             C -> IB.sy2cong!('U', 'N', 'U', 1, B1, B1, B1, 0, C, ws),
+             C -> IB.pocong!('U', 'U', 1, B1, B1, 0, C, ws),
+             C -> IB.gemm3!('L', 'N', 'N', 1, B1, B1, B1, 0, C, ws),
+             C -> IB.gemmw!('N', 'N', 1, B1, BigFloat[1], B1, 0, C, ws),
+             C -> IB.syrkw!('U', 'N', 1, B1, BigFloat[1], 0, C, ws),
+             C -> IB.sygst!(1, 'U', C, B1, ws),
+             C -> IB.symm_pullback_a!('L', 'U', 1, B1, B1, 0, C, ws),
+             C -> IB.syrk_pullback!('U', 'N', 1, B1, B1, 0, C, ws),
+             C -> IB.potrf_pullback!('U', B1, C, ws),
+             C -> IB.getrf_pullback!(B1, [1], C, ws),
+             C -> IB.trtri_pullback!('U', 'N', B1, C, ws),
+             C -> IB.potri_pullback!('U', B1, C, ws))
+    for f in calls
+        C = BigFloat[1;;]
+        @test_throws ArgumentError f(C)
+        @test C == BigFloat[1;;]
+    end
+    for f in (C -> IB.gemm_pullback_a!('N', 'T', 1, CB, CB, 0, C, ws, IB.Reference()),
+              C -> IB.symm_pullback_b!('L', 'U', 1, CB, CB, 0, C, ws))
+        C = Complex{BigFloat}[1;;]
+        @test_throws ArgumentError f(C)
+        @test C == Complex{BigFloat}[1;;]
+    end
+    # The compositions without an intermediate take the type.
+    @test IB.gemm_pullback_a!('N', 'N', 1, CB, CB, 0, Complex{BigFloat}[0;;], ws,
+                              IB.Reference()) == Complex{BigFloat}[4;;]
+    @test IB.trsm_pullback!('L', 'U', 'N', 'N', 1, B1, B1, BigFloat[1;;], 0, BigFloat[0;;],
+                            ws) == BigFloat[0.5;;]
+end

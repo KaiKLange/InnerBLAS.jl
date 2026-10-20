@@ -48,3 +48,18 @@ function aligned_offset(p::UInt, align::Integer)
     ispow2(align) || throw(ArgumentError("alignment must be a power of two, got $align"))
     return Int((-p) & UInt(align - 1))
 end
+
+"""
+    check_bits_intermediate(kernel, T)
+
+Raise an `ArgumentError` unless the compute type `T` is a bits type: the
+compositions keep their intermediates of the compute type in the byte
+workspace, which cannot hold references, such as those of `BigFloat`. The
+check runs before any write.
+"""
+@inline check_bits_intermediate(kernel::Symbol, ::Type{T}) where {T} =
+    isbitstype(T) || throw_bits_intermediate(kernel, T)
+@noinline throw_bits_intermediate(kernel::Symbol, T::Type) =
+    throw(ArgumentError("$kernel: the compute type $T is not a bits type; the composition " *
+                        "keeps its intermediate in the byte workspace, which holds bits types " *
+                        "only"))

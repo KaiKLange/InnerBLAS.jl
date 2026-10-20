@@ -2048,6 +2048,13 @@ with the harness before and after the change.
     `A` in the workspace. The LAPACK reduction with `hemm!` and `her2k!`
     on the triangle halves the multiplications and would be a separate
     algorithm with its own bits.
+- Typed intermediates. The compositions keep their intermediates of the
+  compute type in the byte workspace (`workspace_matrix`), which cannot hold
+  a type with references, such as BigFloat; they raise an `ArgumentError`
+  for such a compute type before any write (`check_bits_intermediate`). A
+  form that takes the intermediates as caller-owned arrays of the compute
+  type, beside the byte scratch of packing, would lift this; it must not
+  hide references from the garbage collector behind raw pointers.
 - Derivatives. Dual numbers of ForwardDiff run the reference kernels, which
   gives forward mode at scalar speed and no reverse mode. The kernels for
   derivatives are, like the triple products, compositions of existing

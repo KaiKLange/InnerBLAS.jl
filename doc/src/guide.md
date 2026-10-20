@@ -617,7 +617,11 @@ BFloat16 results that are the same on every machine.
 A kernel allocates nothing for element types whose arithmetic does not
 allocate. `BigFloat` arithmetic allocates, so the reference paths for it
 allocate what its arithmetic allocates; its precision and rounding mode
-determine the results.
+determine the results. The compositions that keep an intermediate in their
+workspace, the congruences, the weighted and cross-basis products, the
+reductions of the generalized eigenproblem and most pullbacks, need a bits
+type for it, since the workspace is bytes: a compute type such as
+`BigFloat` raises an `ArgumentError` before any write.
 
 The ForwardDiff extension propagates the partials of dual numbers in the
 order of the reference loops. A dual scalar whose partials the compute type

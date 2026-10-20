@@ -41,6 +41,10 @@ are not concrete, for a complex scalar with a nonzero imaginary part where
 the scalar is real, for a `C` that cannot hold values of the compute type,
 for an algorithm that the kernels do not accept, and for a workspace of
 fewer bytes than the query.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, since the intermediate is kept in the
+byte workspace.
 """
 function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
@@ -89,6 +93,7 @@ function congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
     βT = convert_scalar(kernel, :β, S, β)
+    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
@@ -210,6 +215,10 @@ that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
 
 Raises a `DimensionMismatch` unless the sizes fit, and the errors of
 `trsm!` and `herk!`, with a workspace of fewer bytes than the query.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, since the intermediate is kept in the
+byte workspace.
 """
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
                  U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -226,6 +235,7 @@ function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::Abstra
     check_result_type(:pocong!, T, C, :C)
     αT = convert_scalar(:pocong!, :α, real(T), α)
     βT = convert_scalar(:pocong!, :β, real(T), β)
+    check_bits_intermediate(:pocong!, T)
     check_workspace(:pocong!, ws, pocong_workspace_size(T, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : Val(true)
@@ -347,6 +357,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     check_result_type(kernel, T, C, :C)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, herm === Val(true) ? real(T) : T, β)
+    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm

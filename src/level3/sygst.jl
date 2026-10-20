@@ -38,6 +38,10 @@ Raises an `ArgumentError` for an `itype` other than 1, 2 or 3, an invalid
 flag or algorithm, or a workspace of fewer bytes than the query, a
 `DimensionMismatch` unless `A` and `B` are square of one order, and the
 errors of `trsm!` and `trmm!`.
+
+A compute type that is not a bits type, such as `BigFloat`, raises an
+`ArgumentError` before any write, since the intermediate is kept in the
+byte workspace.
 """
 function hegst!(itype::Integer, uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix,
                 ws::Workspace, alg::Algorithm=default_algorithm(hegst!, A, B))
@@ -62,6 +66,7 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     check_generalized_algorithm(kernel, solve, alg, A, B)
     T = compute_type(alg, A, B)
     check_result_type(kernel, T, A, :A)
+    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
     n == 0 && return A
     h = T <: Real ? Val(false) : herm
