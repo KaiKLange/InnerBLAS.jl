@@ -4,11 +4,14 @@
 The diagonal-weighted product `C = α*op(A)*Diagonal(d)*op(B) + β*C`, where
 `op(A)` is `m × k`, `d` has length `k`, `op(B)` is `k × n` and `C` is
 `m × n`, for weighted least squares, quadrature and weighted overlaps. The
-weights may be negative or complex; no square roots are taken.
+weights may be negative or complex; no square roots are taken. The compute
+type `T` is the promotion of the element types of `A`, `d`, `B` and `C`, as
+for every array argument, and each weight converts to it, a real weight to
+`real(T)`.
 
 The product is the weighted copy `W[p, j] = d[p]*op(B)[p, j]`, each element
 the product `scale(d[p], op(B)[p, j])` of the compute type rounded once, in
-an `k × n` matrix of the compute type in the workspace, followed by
+a `k × n` matrix of the compute type in the workspace, followed by
 [`gemm!`](@ref)`(transA, 'N', α, A, W, β, C)` with the algorithm `alg`: each
 element of `C` has the bits of these operations, and the error bound of
 `gemm!` with one more rounding for the weights
@@ -19,7 +22,9 @@ reads neither `A`, `d` nor `B`. The workspace `ws`, of at least
 workspace of `gemm!`; it is required, must be exclusive to the call and
 must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
 `Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, and defaults
-to [`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm).
+to [`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm); the
+tiled algorithms compute in the element type of the matrices and raise an
+`ArgumentError` for weights whose type would widen it.
 
 Raises a `DimensionMismatch` unless the sizes fit, and the errors of
 `gemm!`, with a workspace of fewer bytes than the query.
@@ -39,7 +44,8 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
     (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
         throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
     check_weighted_algorithm(:gemmw!, alg, A, B, C)
-    T = compute_type(alg, A, B, C)
+    T = compute_type(alg, A, d, B, C)
+    check_weight_type(:gemmw!, alg, T, A, d)
     check_weights(:gemmw!, T, d)
     check_result_type(:gemmw!, T, C, :C)
     αT = convert_scalar(:gemmw!, :α, T, α)
@@ -69,7 +75,8 @@ The diagonal-weighted rank-k updates of the triangle `uplo` of `C`:
 the same with adjoints, `'N'` and `'C'`, with `herkw!`, whose weights `d`,
 `α` and `β` are real and which writes a real diagonal. `op(A)` is `n × k`,
 `d` has length `k` and `C` is `n × n`; a real element type accepts `'T'` and
-`'C'` for both kernels.
+`'C'` for both kernels. The compute type `T` is the promotion of the
+element types of `A`, `d` and `C`, and each weight converts to `real(T)`.
 
 The update is the weighted copy `W = Diagonal(d)*op(A)ᵀ` (`op(A)ᴴ` for
 `herkw!`), each element `scale(d[p], a)` rounded once, in the workspace,
@@ -81,7 +88,9 @@ written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
 `A` nor `d`. The workspace, of at least
 [`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
 is an algorithm of `gemmt!` and defaults to
-[`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm).
+[`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm); the tiled
+algorithms compute in the element type of the matrices and raise an
+`ArgumentError` for weights whose type would widen it.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for
 complex weights of `herkw!` and the errors of `gemmt!`.
@@ -117,7 +126,8 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
         throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
     herm === Val(true) && eltype(d) <: Complex && throw_complex_weights(kernel)
     check_weighted_algorithm(kernel, alg, A, C)
-    T = compute_type(alg, A, C)
+    T = compute_type(alg, A, d, C)
+    check_weight_type(kernel, alg, T, A, d)
     check_weights(kernel, T, d)
     check_result_type(kernel, T, C, :C)
     S = herm === Val(true) ? real(T) : T
@@ -154,14 +164,27 @@ end
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), d has length " *
                             "$nd, op(B) has size $(sb[1]) × $(sb[2]), C has size " *
                             "$(sc[1]) × $(sc[2])"))
-# The weights convert to the compute type T of the matrices, as a scalar
-# does: a real weight to real(T), a complex one to T, which must then be
-# complex. The vectorized products read the matrices only, so the weights
-# need not have their element type.
+# The weights take part in the promotion that gives the compute type T, as
+# every array argument does, and each converts to T, a real weight to
+# real(T). A complex weight needs a complex T.
 function check_weights(kernel::Symbol, ::Type{T}, d::AbstractVector) where {T}
     T <: Real && eltype(d) <: Complex && throw_complex_weights(kernel)
     return nothing
 end
+# The tiled algorithms compute in the element type of the matrices, so their
+# weights must not widen it: weights of that type, of its real type or of a
+# narrower one.
+check_weight_type(kernel::Symbol, ::Algorithm, ::Type{T}, A::AbstractMatrix,
+                  d::AbstractVector) where {T} = nothing
+function check_weight_type(kernel::Symbol, ::Union{Unpacked,Packed,BySize}, ::Type{T},
+                           A::AbstractMatrix, d::AbstractVector) where {T}
+    T === eltype(A) || throw_weight_type(kernel, eltype(d), eltype(A))
+    return nothing
+end
+@noinline throw_weight_type(kernel::Symbol, D::Type, M::Type) =
+    throw(ArgumentError("$kernel: weights of element type $D widen the compute type of " *
+                        "matrices of element type $M, in which the tiled algorithms compute; " *
+                        "use Reference() or Widened"))
 
 @noinline throw_complex_weights(kernel::Symbol) =
     throw(ArgumentError("$kernel: the weights must be real for a Hermitian update or a " *

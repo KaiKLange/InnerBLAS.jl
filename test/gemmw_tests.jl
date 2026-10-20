@@ -108,3 +108,37 @@ end
     @test_throws ArgumentError IB.gemmw_workspace_size(Float64, -1, 2, 2)
     @test_throws ArgumentError IB.syrkw_workspace_size(Float64, 2, -1)
 end
+
+@testitem "gemmw!, syrkw!: the weights take part in the promotion" setup = [TestUtils] begin
+    using ForwardDiff: Dual
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    # Float64 weights with Float16 matrices compute in Float64 and round once
+    # into the Float16 output.
+    expected = Float16(4096.0^2 * 1e-8)
+    @test IB.gemmw!('N', 'N', 1, Float16[4096;;], [1e-8], Float16[4096;;], 0, Float16[0;;], ws,
+                    IB.Reference()) == Float16[expected;;]
+    @test IB.syrkw!('U', 'N', 1, Float16[4096;;], [1e-8], 0, Float16[0;;], ws,
+                    IB.Reference()) == Float16[expected;;]
+    @test IB.default_algorithm(IB.gemmw!, Float32[1;;], [1.0], Float32[1;;], Float32[0;;]) ===
+          IB.Reference()
+    # The tiled algorithms compute in the element type of the matrices: wider
+    # weights are rejected, the same type and its real type taken.
+    d0 = IB.default_algorithm(IB.gemm!, Float32)
+    C = Float32[0;;]
+    @test_throws ArgumentError IB.gemmw!('N', 'N', 1, Float32[1;;], [1.0], Float32[1;;], 0, C,
+                                         ws, d0)
+    @test_throws ArgumentError IB.syrkw!('U', 'N', 1, Float32[1;;], [1.0], 0, C, ws, d0)
+    @test C == Float32[0;;]
+    @test IB.gemmw!('N', 'N', 1, Float32[1;;], Float32[2], Float32[1;;], 0, C, ws, d0) ==
+          Float32[2;;]
+    @test IB.gemmw!('N', 'N', 1, ComplexF32[1;;], Float32[2], ComplexF32[1;;], 0,
+                    ComplexF32[0;;], ws, IB.default_algorithm(IB.gemm!, ComplexF32)) ==
+          ComplexF32[2;;]
+    # A dual weight makes a dual compute type, which a Float64 output cannot
+    # hold: a deliberate ArgumentError before any write.
+    C = [0.0;;]
+    @test_throws ArgumentError IB.gemmw!('N', 'N', 1, [1.0;;], [Dual(1.0, 1.0)], [1.0;;], 0, C,
+                                         ws, IB.Reference())
+    @test C == [0.0;;]
+end
