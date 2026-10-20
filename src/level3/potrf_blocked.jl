@@ -33,33 +33,36 @@ function potrf_kernel!(alg::Blocked, uplo::UpLo, A::AbstractMatrix, n::Int,
     return 0
 end
 
-# The diagonal block of the blocked form. For the lower triangle of a matrix
-# of a BLAS type with unit-stride columns, the elements below the pivot of
-# each column run by vectors of rows (`potrf_panel_lower!`); otherwise the
-# scalar panel of the reference.
+# The diagonal block of the blocked form. For a matrix of a BLAS type with
+# unit-stride columns, the elements below the pivot of each column (lower)
+# or to its right (upper) run by vectors (`potrf_panel_vectors!`); otherwise
+# the scalar panel of the reference.
 @inline function potrf_block_panel!(uplo::UpLo, A::AbstractMatrix{T}, j0::Int,
                                     j1::Int) where {T}
-    uplo isa Lower && T <: BlasFloat && layout(A) isa UnitStride &&
-        return potrf_panel_lower!(Val(default_width(T)), A, j0, j1)
+    T <: BlasFloat && layout(A) isa UnitStride &&
+        return potrf_panel_vectors!(Val(default_width(T)), uplo isa Lower, A, j0, j1)
     return potrf_panel!(uplo, A, j0, j1)
 end
 
-# The scalar panel of the lower triangle with the elements below each pivot
-# by vectors of W rows: each element starts from its value, subtracts
-# `L[i, p] conj(L[j, p])` for increasing p by `fma` on components with the
-# negated element of the column, as `fma_dot`, and is divided by the
-# conjugated pivot as `divide` divides (`left_divide` for a complex type),
-# the operations of the scalar panel, so the bits are the same. At order 64
-# a Float64 factorization took 15 us against 39 us.
-@noinline function potrf_panel_lower!(::Val{W}, A::AbstractMatrix{T}, j0::Int,
-                                      j1::Int) where {W,T}
+# The scalar panel with the elements below each pivot (lower) or to its
+# right (upper) by vectors of W: each element starts from its value,
+# subtracts `L[i, p] conj(L[j, p])` (lower) or `conj(U[p, j]) U[p, i]`
+# (upper) for increasing p by `fma` on components, as `fma_dot`, and is
+# divided by the conjugated pivot as `divide` divides (`left_divide` for a
+# complex type), the operations of the scalar panel, so the bits are the
+# same. The lower panel loads its terms from the columns by vectors, the
+# upper one along the rows one element per lane. At order 64 a lower
+# Float64 factorization took 15 us against 39 us.
+@noinline function potrf_panel_vectors!(::Val{W}, lower::Bool, A::AbstractMatrix{T},
+                                        j0::Int, j1::Int) where {W,T}
     R = real(T)
     a = ColumnAddress(A)
     GC.@preserve A begin
         @inbounds for j in j0:j1
             s = zero(T)
             for p in j0:(j - 1)
-                s = fma_dot(s, a[j, p], conj(a[j, p]))
+                s = lower ? fma_dot(s, a[j, p], conj(a[j, p])) :
+                    fma_dot(s, conj(a[p, j]), a[p, j])
             end
             d = fma(-one(R), real(s), real(a[j, j]))
             branch_value(d) > 0 || return j
@@ -68,15 +71,27 @@ end
             c = conj(pivot)
             i = j + 1
             while i + W - 1 <= j1
-                potrf_panel_rows!(Val(W), a, i, j, j0, c)
+                if lower
+                    potrf_panel_rows!(Val(W), a, i, j, j0, c)
+                else
+                    potrf_panel_columns!(Val(W), a, i, j, j0, c)
+                end
                 i += W
             end
             while i <= j1
-                t = a[i, j]
-                for p in j0:(j - 1)
-                    t = fma_dot(t, -a[i, p], conj(a[j, p]))
+                if lower
+                    t = a[i, j]
+                    for p in j0:(j - 1)
+                        t = fma_dot(t, -a[i, p], conj(a[j, p]))
+                    end
+                    unsafe_store!(pointer(a, i, j), divide(t, c))
+                else
+                    t = a[j, i]
+                    for p in j0:(j - 1)
+                        t = fma_dot(t, -conj(a[p, j]), a[p, i])
+                    end
+                    unsafe_store!(pointer(a, j, i), divide(t, c))
                 end
-                unsafe_store!(pointer(a, i, j), divide(t, c))
                 i += 1
             end
         end
@@ -104,6 +119,35 @@ end
     end
     tr, ti = left_divide(tr, ti, c)
     ysput!(UnitStride(), Contiguous{Complex{F}}(pointer(a, 1, j)), i, tr, ti)
+    return nothing
+end
+
+# Elements j, i, ..., j, i + W - 1 of the upper panel, along row j: the
+# transposed address `at` gives their rows p, ..., one element per lane, and
+# each term's first factor is the broadcast `-conj(U[p, j])`.
+@inline function potrf_panel_columns!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int,
+                                      j0::Int, c::T) where {W,T<:Real}
+    V = Vec{W,T}
+    at = transposed(a)
+    t = aget(NonUnitStride(), V, at, i, j)
+    for p in j0:(j - 1)
+        t = fma(V(-@inbounds(a[p, j])), aget(NonUnitStride(), V, at, i, p), t)
+    end
+    yput!(NonUnitStride(), Strided{T}(pointer(a, j, 1), a.cs), i, t / V(c))
+    return nothing
+end
+@inline function potrf_panel_columns!(::Val{W}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
+                                      j0::Int, c::Complex{F}) where {W,F}
+    V = Vec{W,F}
+    at = transposed(a)
+    tr, ti = asget(NonUnitStride(), V, at, i, j)
+    for p in j0:(j - 1)
+        x = -conj(@inbounds(a[p, j]))
+        ar, ai = asget(NonUnitStride(), V, at, i, p)
+        tr, ti = split_fma(Val(false), tr, ti, V(real(x)), V(imag(x)), ar, ai)
+    end
+    tr, ti = left_divide(tr, ti, c)
+    ysput!(NonUnitStride(), Strided{Complex{F}}(pointer(a, j, 1), a.cs), i, tr, ti)
     return nothing
 end
 
