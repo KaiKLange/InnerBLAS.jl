@@ -6,10 +6,11 @@
 @testitem "symm!, hemm!: widened packed products have the bits of widened gemm!" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4401)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64)), (m, n) in ((1, 1), (5, 7), (40, 33), (130, 70)),
         side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!)
 
@@ -44,6 +45,7 @@ end
 @testitem "symm!, hemm!: widened packed products check and do not allocate" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     const IB = InnerBLAS
     d = IB.default_algorithm(IB.gemm!, Float32)
     WP, WB = IB.Widened{Float32}(d.packed), IB.Widened{Float32}(d)
@@ -52,7 +54,7 @@ end
     @test_throws ArgumentError IB.symm!('L', 'U', 1, A, B, 0, Cc, WP)
     @test_throws ArgumentError IB.symm!('L', 'U', 1, A, Float32.(B), 0, Cc, WB)
     @test Cc == C
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.symm!, Char, Char, T, M, M, T, M, V, typeof(WP)))
         @test isempty(allocations(IB.hemm!, Char, Char, T, M, M, T, M, typeof(WB)))

@@ -7,12 +7,13 @@
 @testitem "syrk!, herk!, gemmt!: widened packed products have the bits of widened gemm!" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4301)
     triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
                          for i in axes(C, 1), j in axes(C, 2)]
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64)), (n, k) in ((1, 1), (5, 7), (17, 40), (33, 300)),
         uplo in ('U', 'L')
 
@@ -86,6 +87,7 @@ end
 @testitem "syrk!, herk!, gemmt!: widened packed products check and do not allocate" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     const IB = InnerBLAS
     d = IB.default_algorithm(IB.gemm!, Float32)
     WP, WB = IB.Widened{Float32}(d.packed), IB.Widened{Float32}(d)
@@ -94,7 +96,7 @@ end
     @test_throws ArgumentError IB.syrk!('U', 'N', 1, A, 0, Cc, WP)
     @test_throws ArgumentError IB.gemmt!('U', 'N', 'T', 1, A, Float32.(A), 0, Cc, WB)
     @test Cc == C
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.syrk!, Char, Char, T, M, T, M, V, typeof(WP)))
         @test isempty(allocations(IB.gemmt!, Char, Char, Char, T, M, M, T, M, typeof(WB)))

@@ -355,7 +355,9 @@ the four BLAS types, as `Vectorized` requires. A union of these types, such as
 `Union{Float32,Float64}`, is not one of them. With the compute type `S` of a
 widening algorithm, the element type may also be `Float16` or `ComplexF16`,
 or a BLAS type narrower than `S`, with the same real or complex structure as
-`S`, which is a BLAS type: the loads convert the elements to `S`.
+`S`, which is a BLAS type: the loads convert the elements to `S`; and
+`Core.BFloat16` with `S` Float32 only, whose stores round once from it
+(`store_lanes`).
 """
 function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
     T = eltype(first(arrays))
@@ -368,6 +370,8 @@ function check_vectorized(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) w
     (T <: Union{Float16,ComplexF16,BlasFloat} && isconcretetype(T) && S <: BlasFloat &&
      isconcretetype(S) && (T <: Complex) == (S <: Complex) &&
      all(a -> eltype(a) === T, arrays)) && return nothing
+    (T === Core.BFloat16 && S === Float32 && all(a -> eltype(a) === T, arrays)) &&
+        return nothing
     return throw_vectorized_type(kernel, S, arrays...)
 end
 
@@ -379,7 +383,8 @@ end
 @noinline function throw_vectorized_type(kernel::Symbol, S::Type, arrays::AbstractArray...)
     throw(ArgumentError("$kernel: this widened algorithm needs arrays of one element type " *
                         "among Float16, Float32, Float64 and their complex types, computed " *
-                        "in a BLAS type of the same structure, got " *
+                        "in a BLAS type of the same structure, or BFloat16 computed in " *
+                        "Float32, got " *
                         join(map(a -> string(eltype(a)), arrays), ", ") *
                         " computed in $S"))
 end

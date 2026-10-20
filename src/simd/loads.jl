@@ -17,6 +17,39 @@ otherwise, as the scalar conversion rounds.
 @inline lanes(::Type{Vec{N,F}}, v::Vec{N,T}) where {N,F,T} = convert(Vec{N,F}, v)
 
 """
+    load_lanes(Vec{N,F}, p::Ptr{T}[, mask]) -> Vec{N,F}
+    store_lanes(v::Vec{N}, p::Ptr{T}[, mask])
+
+The `N` elements of type `T` at `p` as one vector with the lanes converted
+to `F`, and the store of the lanes of `v` converted to `T` (`lanes`), the
+lanes of `mask` only when it is given. SIMD.jl has no lanes of
+`Core.BFloat16`: its elements load as their 16 bits shifted into the upper
+half of Float32 values, which is exact, and store as the upper 16 bits of
+Float32 values rounded to nearest even, ties to even, as BFloat16s.jl
+converts from Float32; a NaN stores as a quiet NaN of the same sign. The
+vectorized paths take BFloat16 storage with a compute type of Float32 only
+(`check_vectorized`), so a store from Float64 does not round twice.
+"""
+@inline load_lanes(::Type{Vec{N,F}}, p::Ptr{T}, mask::Vararg{Vec{N,Bool},M}) where {N,F,T,M} =
+    lanes(Vec{N,F}, vload(Vec{N,T}, p, mask...))
+@inline load_lanes(::Type{Vec{N,F}}, p::Ptr{Core.BFloat16},
+                   mask::Vararg{Vec{N,Bool},M}) where {N,F,M} =
+    lanes(Vec{N,F}, bfloat16_widen(vload(Vec{N,UInt16}, Ptr{UInt16}(p), mask...)))
+@inline store_lanes(v::Vec{N}, p::Ptr{T}, mask::Vararg{Vec{N,Bool},M}) where {N,T,M} =
+    vstore(lanes(Vec{N,T}, v), p, mask...)
+@inline store_lanes(v::Vec{N}, p::Ptr{Core.BFloat16}, mask::Vararg{Vec{N,Bool},M}) where {N,M} =
+    vstore(bfloat16_round(lanes(Vec{N,Float32}, v)), Ptr{UInt16}(p), mask...)
+
+@inline bfloat16_widen(u::Vec{N,UInt16}) where {N} =
+    reinterpret(Vec{N,Float32}, convert(Vec{N,UInt32}, u) << 16)
+@inline function bfloat16_round(x::Vec{N,Float32}) where {N}
+    b = reinterpret(Vec{N,UInt32}, x)
+    rounded = (b + (0x00007fff + ((b >> 16) & 0x00000001))) >> 16
+    quiet = (b >> 16) | 0x00000040
+    return convert(Vec{N,UInt16}, vifelse(x != x, quiet, rounded))
+end
+
+"""
     load_vec(Vec{W,F}, x, i) -> Vec{W,F}
 
 The `W` elements `x[i], ..., x[i + W - 1]` of a unit-stride array `x` as one
@@ -25,7 +58,7 @@ when it is not the element type of `x` (`lanes`). The caller ensures that
 the elements exist.
 """
 @inline function load_vec(::Type{Vec{W,F}}, x, i::Integer) where {W,F}
-    return GC.@preserve x lanes(Vec{W,F}, vload(Vec{W,eltype(x)}, pointer(x, i)))
+    return GC.@preserve x load_lanes(Vec{W,F}, pointer(x, i))
 end
 
 """
@@ -35,7 +68,7 @@ Store the lanes of `v` to `x[i], ..., x[i + W - 1]` of a unit-stride array,
 converted to its element type when that is not `F` (`lanes`).
 """
 @inline function store_vec!(x, i::Integer, v::Vec{W,F}) where {W,F}
-    GC.@preserve x vstore(lanes(Vec{W,eltype(x)}, v), pointer(x, i))
+    GC.@preserve x store_lanes(v, pointer(x, i))
     return nothing
 end
 

@@ -9,10 +9,11 @@
 @testitem "trsv!, trmv!: widened vectorized kernels in the compute type" setup = [
     TestUtils, TriangularCases,
 ] begin
+    using BFloat16s
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4701)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64)), uplo in ('U', 'L'),
         trans in (T <: Complex ? ('N', 'T', 'C') : ('N', 'T')), diag in ('N', 'U'),
         n in (1, 7, 40)
@@ -50,6 +51,7 @@ end
 @testitem "trsv!, trmv!: widened vectorized kernels check and do not allocate" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using LinearAlgebra
     const IB = InnerBLAS
     WV = IB.Widened{Float32}(IB.Vectorized{8,2}())
@@ -82,7 +84,7 @@ end
               f('U', 'N', 'N', Float32.(A), Float32.(x))
         ws = zeros(UInt8, bytes)
         @test f(UpperTriangular(A), copy(x), ws, WV) == f('U', 'N', 'N', A, copy(x), ws, WV)
-        for T in (Float16, ComplexF16)
+        for T in (Float16, BFloat16, ComplexF16)
             @test isempty(allocations(f, Char, Char, Char, Matrix{T}, Vector{T},
                                       Vector{UInt8}, typeof(WV)))
         end

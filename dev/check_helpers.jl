@@ -14,6 +14,7 @@ products of the tests; an integer reference is exact, and `Int128` holds a
 sum of `2^62` products of 32-bit integers.
 """
 reference_type(::Type{Float16}) = Float64
+reference_type(::Type{Core.BFloat16}) = Float64
 reference_type(::Type{Float32}) = Float64
 reference_type(::Type{Float64}) = BigFloat
 reference_type(::Type{T}) where {T<:Union{Int8,Int16,Int32,UInt8,UInt16,UInt32}} = Int128

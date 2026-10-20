@@ -78,7 +78,7 @@ end
     end
     mask = Vec{W,Int}(ntuple(identity, Val(W))) <= tail
     q = pointer(y, k)
-    vstore(lanes(Vec{W,eltype(y)}, finish(α, β, last, MaskedLoad(q, mask))), q, mask)
+    store_lanes(finish(α, β, last, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function gemv_n_partial!(::Val{W}, ::Val{R}, ::Type{S}, α::Number, A,

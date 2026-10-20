@@ -191,14 +191,14 @@ struct MaskedLoad{P<:Ptr,M<:Vec}
     mask::M
 end
 @inline load_vector(l::MaskedLoad, ::Type{Vec{N,F}}) where {N,F} =
-    lanes(Vec{N,F}, vload(Vec{N,eltype(l.p)}, l.p, l.mask))
+    load_lanes(Vec{N,F}, l.p, l.mask)
 @inline load_parts(l::MaskedLoad, ::Type{Vec{W,R}}) where {W,R} =
     deinterleave(lanes(Vec{2W,R}, vload(Vec{2W,eltype(l.p)}, l.p, l.mask)))
 struct PointerLoad{P<:Ptr}
     p::P
 end
 @inline load_vector(l::PointerLoad, ::Type{Vec{N,F}}) where {N,F} =
-    lanes(Vec{N,F}, vload(Vec{N,eltype(l.p)}, l.p))
+    load_lanes(Vec{N,F}, l.p)
 @inline load_element(l::PointerLoad) = unsafe_load(l.p)
 struct ElementLoad{Y}
     y::Y

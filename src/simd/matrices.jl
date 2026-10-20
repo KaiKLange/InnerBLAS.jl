@@ -150,7 +150,7 @@ layout and `A` itself for the generic layout, as `address` for vectors.
 # matrix (`lanes`). The partial loads with a vector type convert likewise.
 @inline function aget(::UnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{T}, i::Int,
                       j::Int) where {w,F,T}
-    return lanes(Vec{w,F}, vload(Vec{w,T}, pointer(A, i, j)))
+    return load_lanes(Vec{w,F}, pointer(A, i, j))
 end
 @inline function aget_partial(::Val{w}, A::ColumnAddress{T}, i::Int, j::Int,
                               m::Int) where {w,T<:Real}
@@ -160,6 +160,9 @@ end
 end
 @inline aget_partial(::Type{Vec{w,F}}, A, i::Int, j::Int, m::Int) where {w,F} =
     lanes(Vec{w,F}, aget_partial(Val(w), A, i, j, m))
+@inline aget_partial(::Type{Vec{w,F}}, A::ColumnAddress{<:Real}, i::Int, j::Int,
+                     m::Int) where {w,F} =
+    load_lanes(Vec{w,F}, pointer(A, i, j), lane_mask(Val(w), m))
 @inline function aget(::NonUnitStride, ::Type{Vec{w,F}}, A::ColumnAddress{T}, i::Int,
                       j::Int) where {w,F,T}
     q = pointer(A, i, j)
@@ -299,7 +302,23 @@ end
     return (vload(Vec{W,F}, q, mask), vload(Vec{W,F}, q + a.mr * sizeof(F), mask))
 end
 
-# The loads of a converted panel: those of its storage panel, converted.
+# The loads of a converted panel: those of its storage panel, converted; a
+# real storage type loads by `load_lanes` from a column and one element at a
+# time from a row panel, which also serves the storage types that SIMD.jl
+# cannot hold in lanes.
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:ColumnPanel{<:Real}}, i::Int,
+                     p::Int) where {W,T<:Real} = load_lanes(Vec{W,T}, pointer(a.panel, i, p))
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:ColumnPanel{<:Real}}, i::Int,
+                     p::Int, rows::Int) where {W,T<:Real} =
+    load_lanes(Vec{W,T}, pointer(a.panel, i, p), lane_mask(Val(W), rows))
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:RowPanel{<:Real}}, i::Int,
+                     p::Int) where {W,T<:Real} =
+    Vec{W,T}(ntuple(@inline(l -> convert(T, unsafe_load(pointer(a.panel, i + l - 1, p)))),
+                    Val(W)))
+@inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T,<:RowPanel{<:Real}}, i::Int,
+                     p::Int, rows::Int) where {W,T<:Real} =
+    Vec{W,T}(ntuple(@inline(l -> convert(T, unsafe_load(pointer(a.panel, i + min(l, rows) - 1,
+                                                               p)))), Val(W)))
 @inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T}, i::Int, p::Int) where {W,T} =
     lanes(Vec{W,T}, panel_column(Vec{W,tile_eltype(typeof(a.panel))}, a.panel, i, p))
 @inline panel_column(::Type{Vec{W,T}}, a::ConvertedPanel{T}, i::Int, p::Int,

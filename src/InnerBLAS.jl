@@ -31,7 +31,7 @@ module InnerBLAS
 
 using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
-using SIMD: SIMD, Vec, shufflevector, vload, vstore, vstorent
+using SIMD: SIMD, Vec, shufflevector, vifelse, vload, vstore, vstorent
 
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
        Unblocked, Sided, Widened

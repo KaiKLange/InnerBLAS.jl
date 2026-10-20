@@ -1,4 +1,4 @@
-# Float16 and ComplexF16 storage computed in Float32 by the vectorized bodies
+# Float16, BFloat16 and ComplexF16 storage computed in Float32 by the vectorized bodies
 # under the widening algorithm `Widened{Float32}(Vectorized{W,U}())`
 #: the loads convert the elements exactly, the
 # lanes and the scalar tails compute in Float32, and the store rounds once.
@@ -6,11 +6,12 @@
 # them.
 
 @testsetup module HalfVectorized
-using InnerBLAS
+using InnerBLAS, BFloat16s
 export TYPES, wide, widened_of, PARAMS
 
-const TYPES = (Float16, ComplexF16)
+const TYPES = (Float16, BFloat16, ComplexF16)
 wide(::Type{Float16}) = Float32
+wide(::Type{BFloat16}) = Float32
 wide(::Type{ComplexF16}) = ComplexF32
 wide(::Type{Float32}) = Float32
 wide(::Type{ComplexF32}) = ComplexF32
@@ -18,7 +19,7 @@ wide(x::AbstractArray{T}) where {T} = wide(T).(x)
 wide(a::Number) = wide(typeof(a))(a)
 # The parameters under test: the width of the policy, `default_width(Float32)`
 # lanes of the compute type, and narrower and unbalanced ones.
-PARAMS(::Type{Float16}) = ((16, 4), (8, 1), (4, 3))
+PARAMS(::Type{<:Union{Float16,BFloat16}}) = ((16, 4), (8, 1), (4, 3))
 PARAMS(::Type{ComplexF16}) = ((8, 2), (4, 1), (2, 3))
 widened_of(W, U) = InnerBLAS.Widened{Float32}(InnerBLAS.Vectorized{W,U}())
 end
@@ -26,7 +27,7 @@ end
 @testitem "arithmetic: Float16 storage with Float32 computation in dot" setup = [
     TestUtils, HalfVectorized,
 ] begin
-    using LinearAlgebra, Random, StableRNGs
+    using LinearAlgebra, Random, StableRNGs, BFloat16s
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(1901)
@@ -77,7 +78,7 @@ end
 @testitem "arithmetic: Float16 storage with Float32 computation in gemv!" setup = [
     TestUtils, HalfVectorized,
 ] begin
-    using LinearAlgebra, Random, StableRNGs
+    using LinearAlgebra, Random, StableRNGs, BFloat16s
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(1902)
@@ -141,7 +142,7 @@ end
 @testitem "arithmetic: the widened vectorized algorithm's checks and allocation" setup = [
     TestUtils, HalfVectorized,
 ] begin
-    using LinearAlgebra
+    using LinearAlgebra, BFloat16s
     const IB = InnerBLAS
     alg = widened_of(16, 4)
     h = Float16.(randn(8))
@@ -185,4 +186,13 @@ end
                               Vector{Float16}, typeof(alg)))
     @test isempty(allocations(IB.gemv!, Char, Float32, Matrix{Float16}, Vector{Float16}, Float32,
                               Vector{Float16}, Vector{UInt8}, typeof(alg)))
+    # BFloat16 storage takes the compute type Float32 only, whose stores
+    # round once; its lanes load and store through their bits.
+    b = BFloat16.(randn(8))
+    @test IB.kernel_layout(alg, b, b) === IB.UnitStride()
+    @test_throws ArgumentError IB.dot(b, b, IB.Widened{Float64}(IB.Vectorized{8,4}()))
+    @test_throws ArgumentError IB.dot(b, h, alg)
+    @test isempty(allocations(IB.dot, Vector{BFloat16}, Vector{BFloat16}, typeof(alg)))
+    @test isempty(allocations(IB.gemv!, Char, Float32, Matrix{BFloat16}, Vector{BFloat16},
+                              Float32, Vector{BFloat16}, typeof(alg)))
 end

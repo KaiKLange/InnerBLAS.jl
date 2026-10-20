@@ -30,10 +30,11 @@ end
 @testitem "gemm!: widened packed products have the bits of the widened blocks" setup = [
     TestUtils, WidenedGemm,
 ] begin
+    using BFloat16s
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4001)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64), (Float16, Float64))
         S = promote_type(F, T)
         d = IB.default_algorithm(IB.gemm!, S)
@@ -67,10 +68,11 @@ end
 @testitem "gemm!: widened unpacked products have the bits of the widened reference" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4003)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64))
         S = promote_type(F, T)
         alg = IB.Widened{F}(IB.default_algorithm(IB.gemm!, S).unpacked)
@@ -96,7 +98,7 @@ end
     @test bits_equal(IB.gemm!('N', 'N', 1, Av, B, 0.5, copy(C), W),
                      IB.gemm!('N', 'N', 1, A, B, 0.5, copy(C),
                               IB.Widened{Float32}(IB.Reference())))
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M = Matrix{T}
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(W)))
     end
@@ -135,6 +137,7 @@ end
 @testitem "gemm!: widened packed products check before any write and do not allocate" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     const IB = InnerBLAS
     d = IB.default_algorithm(IB.gemm!, Float32)
     WP, WB = IB.Widened{Float32}(d.packed), IB.Widened{Float32}(d)
@@ -152,7 +155,7 @@ end
     @test bits_equal(IB.gemm!('N', 'N', 0, A, B, Float16(0.1), copy(C), ws, WP),
                      IB.gemm!('N', 'N', 0, A, B, Float16(0.1), copy(C),
                               IB.Widened{Float32}(IB.Reference())))
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.gemm!, Char, Char, real(T), M, M, real(T), M, V, typeof(WP)))
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, V, typeof(WB)))

@@ -1939,9 +1939,10 @@ with the harness before and after the change.
   factorizations reject a BFloat16 compute type. BFloat16s rounds Float32
   to nearest even on every machine, and Float64 by the `fptrunc` of the
   target, which on x86-64 rounds through Float32. SIMD.jl has no BFloat16
-  lanes, so the vectorized paths would convert by integer shifts (exact to
-  Float32, rounded to nearest even back), with a compute type of Float32
-  only.
+  lanes, so the widened vectorized and tiled paths load them by integer
+  shifts, exactly to Float32, and store them rounded to nearest even
+  (`load_lanes`, `store_lanes`), with a compute type of Float32 only. The
+  complex type of BFloat16 is not supported.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 - Triple products, in this order of priority: the congruence update, the

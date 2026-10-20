@@ -548,7 +548,7 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | machine integers and their complex types | reference paths with wrapping arithmetic; not the solves or the factorizations |
 | `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
 | ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension; the factorizations, inverses and solves except `geqrf!` for real duals |
-| `BFloat16` | after `using BFloat16s`, which supplies its conversions: the BLAS kernels with `Widened{Float32}(Reference())` |
+| `BFloat16` | after `using BFloat16s`, which supplies its conversions: the BLAS kernels with `Widened{Float32}(Reference())`, and the widened vectorized and tiled algorithms with `Widened{Float32}` |
 | mixed element types | reference paths in the promoted type |
 
 BFloat16s.jl rounds a Float32 value to BFloat16 to nearest even on every

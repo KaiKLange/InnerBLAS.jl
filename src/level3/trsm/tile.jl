@@ -100,6 +100,8 @@ is exact; `x` itself for a `ColumnPanel`.
 @inline storage_round(::ColumnPanel, x) = x
 @inline storage_round(::RoundingPanel{T,S}, x::Vec{N,F}) where {T,S,N,F} =
     lanes(Vec{N,F}, lanes(Vec{N,real(S)}, x))
+@inline storage_round(::RoundingPanel{T,Core.BFloat16}, x::Vec{N,Float32}) where {T,N} =
+    bfloat16_widen(bfloat16_round(x))
 @inline storage_round(c::RoundingPanel, (xr, xi)::Tuple{Vec,Vec}) =
     (storage_round(c, xr), storage_round(c, xi))
 @inline storage_round(::RoundingPanel{T,S}, x::Real) where {T,S} = typeof(x)(real(S)(x))

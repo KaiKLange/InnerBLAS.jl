@@ -7,10 +7,11 @@
 @testitem "trmm!: widened vectorized products have the bits of the vectorized product in the compute type" setup = [
     TestUtils, TrmmCases,
 ] begin
+    using BFloat16s
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4601)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64)), side in ('L', 'R'), uplo in ('U', 'L'),
         ta in (T <: Complex ? ('N', 'T', 'C') : ('N', 'T')), diag in ('N', 'U'),
         (k, other) in ((1, 3), (9, 13), (37, 6))
@@ -39,6 +40,7 @@ end
 @testitem "trmm!: widened vectorized products check and do not allocate" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using LinearAlgebra
     const IB = InnerBLAS
     WV = IB.Widened{Float32}(IB.Vectorized{8,2}())
@@ -85,7 +87,7 @@ end
     @test IB.rounding_depth(IB.trmm!, WV, Float32, 40) ==
           IB.rounding_depth(IB.trmm!, IB.Vectorized{8,2}(), Float32, 40)
     @test IB.storage_roundings(IB.trmm!, WV, 40) == 1
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, V, typeof(WV)))
     end

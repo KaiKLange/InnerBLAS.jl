@@ -433,7 +433,7 @@ end
                              rows::Int, acc::Vec{W,T}) where {W,T}
     mask = lane_mask(Val(W), rows)
     q = pointer(y, i)
-    vstore(lanes(Vec{W,eltype(q)}, finish(α, β, acc, MaskedLoad(q, mask))), q, mask)
+    store_lanes(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function store_rows!(::Layout, ::Val{W}, α::Real, β::Real, y, i::Int, rows::Int,
@@ -466,7 +466,7 @@ end
                              (first, last)::Tuple{Int,Int}, acc::Vec{W,T}) where {W,T}
     mask = lane_range(Val(W), first, last)
     q = pointer(y, i)
-    vstore(lanes(Vec{W,eltype(q)}, finish(α, β, acc, MaskedLoad(q, mask))), q, mask)
+    store_lanes(finish(α, β, acc, MaskedLoad(q, mask)), q, mask)
     return nothing
 end
 @inline function store_rows!(::UnitStride, ::Val{W}, α::Number, β::Number, y, i::Int,
@@ -667,7 +667,7 @@ end
 # elements at `p`.
 @inline function store_masked!(α::Real, β::Real, p::Ptr{T}, mask::Vec{P,Bool},
                                acc::Vec{P}) where {P,T<:Real}
-    vstore(lanes(Vec{P,T}, finish(α, β, acc, MaskedLoad(p, mask))), p, mask)
+    store_lanes(finish(α, β, acc, MaskedLoad(p, mask)), p, mask)
     return nothing
 end
 @inline store_masked!(α::Real, β::Real, p::Ptr{Complex{R}}, mask::Vec{N,Bool},

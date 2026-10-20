@@ -21,6 +21,8 @@ Base.eltype(::Type{GemvMatrix{L,A}}) where {L,A} = eltype(A)
 end
 @inline aget_partial(w::Val, A::GemvMatrix, i::Int, j::Int, rows::Int) =
     aget_partial(w, A.data, i, j, rows)
+@inline aget_partial(::Type{V}, A::GemvMatrix, i::Int, j::Int, rows::Int) where {V<:Vec} =
+    aget_partial(V, A.data, i, j, rows)
 @inline asget_partial(w::Val, A::GemvMatrix, i::Int, j::Int, rows::Int) =
     asget_partial(w, A.data, i, j, rows)
 

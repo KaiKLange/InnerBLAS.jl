@@ -8,10 +8,11 @@
 @testitem "trsm!: widened solves have the bits of the widened reference" setup = [
     TestUtils,
 ] begin
+    using BFloat16s
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4501)
-    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64),
+    for (T, F) in ((Float16, Float32), (BFloat16, Float32), (ComplexF16, Float32), (Float32, Float64),
                    (ComplexF32, Float64)), side in ('L', 'R'), uplo in ('U', 'L'),
         ta in (T <: Complex ? ('N', 'T', 'C') : ('N', 'T')), diag in ('N', 'U'),
         (k, other) in ((1, 3), (13, 9), (70, 33), (300, 20))
@@ -48,6 +49,7 @@
 end
 
 @testitem "trsm!: widened solves check and do not allocate" setup = [TestUtils] begin
+    using BFloat16s
     using LinearAlgebra
     const IB = InnerBLAS
     d = IB.default_algorithm(IB.trsm!, Float32)
@@ -67,7 +69,7 @@ end
           IB.trsm_workspace_size(Float32, 'L', 4, 3, d.left.packed) + 4 * 4 * 4 + 4 * 3 * 4
     @test IB.trsm_workspace_size(Float16, 'L', 4, 3, WU) == 63 + 64 + 4 * 3 * 4
     @test IB.storage_roundings(IB.trsm!, WP, 'L', 600, 3) == 1
-    for T in (Float16, ComplexF16)
+    for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, V, typeof(WP)))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, V, typeof(WS)))

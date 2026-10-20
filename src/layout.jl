@@ -69,13 +69,14 @@ layout(A::AbstractArray) = GenericLayout()
     StorageType
 
 The element types whose storage a vectorized path can address: the IEEE
-floating-point types, the bit integer types and their complex types. Every
+floating-point types, `Core.BFloat16`, the bit integer types and the complex
+types of the IEEE and integer types. Every
 component is a primitive of a fixed size, loaded and stored by its address
 and converted to the compute type of the path in registers. Which of these
 types a path computes on is decided by its algorithm, not by this set.
 """
-const StorageType = Union{Base.IEEEFloat,Base.BitInteger,Complex{<:Base.IEEEFloat},
-                          Complex{<:Base.BitInteger}}
+const StorageType = Union{Base.IEEEFloat,Core.BFloat16,Base.BitInteger,
+                          Complex{<:Base.IEEEFloat},Complex{<:Base.BitInteger}}
 
 """
     storage_layout(A::AbstractArray) -> Layout
