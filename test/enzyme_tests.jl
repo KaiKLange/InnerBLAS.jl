@@ -195,3 +195,49 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: the products on a triangle and the remaining vector kernels" setup = [
+    TestUtils,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5205)
+    swap_w!(x, y) = (IB.swap!(x, y); nothing)
+    rot_w!(x, y, c, s) = (IB.rot!(x, y, c, s); nothing)
+    for T in (Float64, ComplexF64)
+        α, β = T <: Complex ? (T(0.6 - 0.3im), T(0.2 + 0.4im)) : (T(0.6), T(0.2))
+        u = T <: Real ? 'U' : 'L'
+        A, B, C = test_randn(rng, T, 3, 2), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 3)
+        test_reverse(IB.gemmt!, Duplicated, (u, Const), ('N', Const), ('N', Const),
+                     (α, Active), (A, Duplicated), (B, Duplicated), (β, Active),
+                     (C, Duplicated); rng)
+        test_forward(IB.gemmt!, Duplicated, (u, Const), ('N', Const), ('N', Const),
+                     (α, Duplicated), (A, Duplicated), (B, Duplicated), (β, Duplicated),
+                     (C, Duplicated); rng)
+        for (f, b) in ((IB.syr2k!, β), (IB.her2k!, T <: Complex ? 0.2 : β))
+            A2, B2 = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 2)
+            test_reverse(f, Duplicated, (u, Const), ('N', Const), (α, Active),
+                         (A2, Duplicated), (B2, Duplicated), (b, Active), (C, Duplicated); rng)
+        end
+        M, x, y = test_randn(rng, T, 3, 3), test_randn(rng, T, 3), test_randn(rng, T, 3)
+        for (fv, fr, fr2, a) in ((IB.symv!, IB.syr!, IB.syr2!, α),
+                                 (IB.hemv!, IB.her!, IB.her2!, T <: Complex ? 0.6 : α))
+            test_reverse(fv, Duplicated, (u, Const), (α, Active), (M, Duplicated),
+                         (x, Duplicated), (β, Active), (copy(y), Duplicated); rng)
+            test_reverse(fr, Duplicated, (u, Const), (a, Active), (x, Duplicated),
+                         (copy(M), Duplicated); rng)
+            test_reverse(fr2, Duplicated, (u, Const), (α, Active), (x, Duplicated),
+                         (y, Duplicated), (copy(M), Duplicated); rng)
+        end
+        test_reverse(swap_w!, Const, (copy(x), Duplicated), (copy(y), Duplicated); rng)
+        test_reverse(IB.fill!, Duplicated, (copy(x), Duplicated), (T(0.5), Active); rng)
+        s = T <: Complex ? T(0.6 + 0.48im) : T(0.6)
+        test_reverse(rot_w!, Const, (copy(x), Duplicated), (copy(y), Duplicated),
+                     (0.64, Active), (s, Active); rng)
+        test_reverse(IB.asum, Active, (x, Duplicated); rng)
+        # iamax is inactive: the gradient passes through nrm2 only.
+        g(v) = IB.nrm2(v) * IB.iamax(v)
+        test_reverse(g, Active, (x, Duplicated); rng)
+    end
+end

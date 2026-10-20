@@ -2123,11 +2123,10 @@ with the harness before and after the change.
     bits differ from those of the dual numbers, which stay the reference of
     the tests.
   - An Enzyme extension with forward and reverse rules that call these
-    kernels; it exists for the dot products, `nrm2`, `axpy!`, `axpby!`,
-    `scal!`, `copy!`, `gemv!`, the rank-one updates `ger!`, `geru!` and
-    `gerc!`, `trsv!`, `trmv!`, `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
-    `trsm!`, `trmm!`, `potrf!`, `potrs!`, a square `getrf!`, `getrs!`,
-    `trtri!` and `potri!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
+    kernels; it exists for the vector kernels, `iamax` inactive, the
+    matrix–vector kernels, the matrix kernels except the triple products,
+    `potrf!`, `potrs!`, a square `getrf!`, `getrs!`, `trtri!` and `potri!`
+    (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
     by EnzymeTestUtils. A reverse rule saves the inputs that the call
     overwrites or that Enzyme reports as overwritten later and that its
     pullback reads, such as `C` for the cotangent of `β`; that memory
@@ -2136,9 +2135,9 @@ with the harness before and after the change.
     Enzyme cannot differentiate the vectorized code itself: without a rule
     it fails to compile the derivative of `dot` and stops the process on
     `gemv!`, so every kernel that a caller differentiates needs one. The
-    rules of the remaining kernels (`symv!`, `syr!`, `syr2k!`, `gemmt!`,
-    the triple products, `geqrf!`, `asum`, `rot!` and the batches), of the
-    wrapper forms and of widths above one follow.
+    rules of the remaining kernels (the triple products, `geqrf!`,
+    `axpy_dot!`, `sumsq` and the batches), of the wrapper forms and of
+    widths above one follow.
   - Tests: each pullback against its stated composition bit for bit, and
     the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
     Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,
