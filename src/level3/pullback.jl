@@ -1154,3 +1154,131 @@ default_algorithm(::typeof(potrs_pullback!), ::AbstractMatrix{T}, ::AbstractMatr
                   ::AbstractMatrix{T}, ::AbstractMatrix{T}) where {T<:BlasFloat} =
     default_gemm(T)
 array_kinds(::typeof(potrs_pullback!)) = (:matrix, :matrix, :matrix, :matrix)
+
+"""
+    InnerBLAS.getrf_pullback!(F, ipiv, F̄, ws[, alg]) -> F̄
+
+The pullback of [`getrf!`](@ref)`(A, ipiv)` for reverse-mode
+differentiation of a square factorization, with the convention of the
+cotangents of [`gemm_pullback_a!`](@ref): `F` and `ipiv` hold the factors
+`P A = L U` of a call with nonsingular `U`, and `F̄`, the cotangent of the
+factors in the same layout, the strictly lower triangle that of `L` and
+the upper triangle that of `U`, is overwritten with the cotangent of `A`,
+so that `F̄` can be the cotangent of the array that the factors overwrote.
+`F` and `F̄` are `n × n` and `ipiv` has length `n`.
+
+With `L̄` the strictly lower and `Ū` the upper triangle of `F̄`, the
+cotangent of `A` is `Pᵀ L⁻ᴴ M U⁻ᴴ` with `M` the strictly lower triangle of
+`Lᴴ L̄` plus the upper triangle of `Ū Uᴴ`, since `L⁻¹ P dA U⁻¹` is the sum
+of the strictly lower `L⁻¹ dL` and the upper `dU U⁻¹`. The composition, in
+two matrices `W` and `V` of the compute type in the workspace:
+
+1. `W` is the upper triangle of `F̄` with zeros below, and
+   `W = W Uᴴ` by `trmm!('R', 'U', 'C', 'N', 1, F, W)`.
+2. `V` is the strictly lower triangle of `F̄` with zeros elsewhere, and
+   `V = Lᴴ V` by `trmm!('L', 'L', 'C', 'U', 1, F, V)`; the strictly lower
+   triangle of `W` becomes that of `V`.
+3. `W = L⁻ᴴ W U⁻ᴴ` by `trsm!('L', 'L', 'C', 'U', 1, F, W)` and then
+   `trsm!('R', 'U', 'C', 'N', 1, F, W)`.
+4. `F̄ = Pᵀ W`: `W` is copied into `F̄`, and the rows `j` and `ipiv[j]` are
+   interchanged for `j = n, ..., 1`.
+
+Each step has the bits of its kernel, and the interchanges are exact. A
+real element type takes transposes. The pullback is defined for a
+factorization with `info == 0`; it does not check `U`. A rectangular
+factorization is not supported.
+
+The workspace `ws`, of at least [`getrf_pullback_workspace_size`](@ref)`(T,
+n, alg)` bytes, holds `W`, `V` and the workspaces of the kernels; it is
+required, must be exclusive to the call and must not alias the arrays.
+`alg` is the algorithm of `trsm!`: `Reference()`,
+`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, defaulting to
+that of `gemm!`; `trmm!` runs `alg` itself for a reference algorithm and
+its default algorithm otherwise. `F̄` must not alias `F` or `ipiv`.
+
+Raises a `DimensionMismatch` unless `F̄` has the size of `F` and `ipiv` its
+order, and an `ArgumentError` for a rectangular `F`, pivots that are not
+`Int` row indices from 1 to `n`, a compute type whose components are not
+floating-point numbers, an algorithm that the kernels do not accept and a
+workspace of fewer bytes than the query, all before any write.
+"""
+function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix,
+                         ws::Workspace,
+                         alg::Algorithm=default_algorithm(getrf_pullback!, F, ipiv, F̄))
+    kernel = :getrf_pullback!
+    check_arrays(kernel, F, ipiv, F̄)
+    m, n = size(F)
+    m == n || throw_getrf_pullback_shape(m, n)
+    (size(F̄) == (n, n) && vector_length(ipiv) == n) ||
+        throw_getrf_pullback_dims(size(F), vector_length(ipiv), size(F̄))
+    eltype(ipiv) === Int || throw_pivot_type(kernel, eltype(ipiv))
+    check_pivots(ipiv, n)
+    check_pullback_algorithm(kernel, alg, F, F̄)
+    T = compute_type(alg, F, F̄)
+    solve_supported(T) || throw_solve_type(kernel, T)
+    check_result_type(kernel, T, F̄, :F̄)
+    check_workspace(kernel, ws, getrf_pullback_workspace_size(T, n, alg))
+    n == 0 && return F̄
+    one_ = one(real(T))
+    p = generalized_product_algorithm(alg, T)
+    GC.@preserve ws begin
+        W, rest1 = pullback_buffer(T, ws, n, n)
+        V, rest = pullback_buffer(T, rest1, n, n)
+        # 1. Ū Uᴴ.
+        @inbounds for j in 1:n, i in 1:n
+            W[i, j] = i <= j ? convert(T, F̄[i, j]) : zero(T)
+        end
+        trmm!('R', 'U', 'C', 'N', one_, F, W, p)
+        # 2. Lᴴ L̄, whose strictly lower triangle replaces that of W.
+        @inbounds for j in 1:n, i in 1:n
+            V[i, j] = i > j ? convert(T, F̄[i, j]) : zero(T)
+        end
+        trmm!('L', 'L', 'C', 'U', one_, F, V, p)
+        @inbounds for j in 1:n, i in (j + 1):n
+            W[i, j] = V[i, j]
+        end
+        # 3. L⁻ᴴ M U⁻ᴴ.
+        trsm!('L', 'L', 'C', 'U', one_, F, W, rest, alg)
+        trsm!('R', 'U', 'C', 'N', one_, F, W, rest, alg)
+        # 4. Pᵀ W.
+        @inbounds for j in 1:n, i in 1:n
+            F̄[i, j] = W[i, j]
+        end
+        swap_pivot_rows!(F̄, ipiv, n:-1:1)
+    end
+    return F̄
+end
+
+"""
+    getrf_pullback_workspace_size(T, n[, alg]) -> Int
+
+The bytes of workspace of `getrf_pullback!` for factors of order `n` and
+the compute type `T`: the matrices `W` and `V` of `n²` elements of `T`,
+each at a 64-byte boundary, and after them the workspace of `trsm!` for an
+`n × n` right-hand side on the larger of the two sides
+(`trsm_workspace_size`). The rules of
+[`gemm_pullback_workspace_size`](@ref) apply.
+"""
+function getrf_pullback_workspace_size(::Type{T}, n::Integer,
+                                       alg::Algorithm=default_gemm(T)) where {T}
+    n >= 0 || throw_workspace_dims(:getrf_pullback_workspace_size, n, 0)
+    check_pullback_algorithm(:getrf_pullback!, alg, NoElements{T}())
+    kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
+    total = 2 * (Int128(n) * n * sizeof(T) + 63) + kernels
+    total <= typemax(Int) || throw_workspace_dims(:getrf_pullback_workspace_size, n, n)
+    return Int(total)
+end
+
+@noinline throw_getrf_pullback_shape(m, n) =
+    throw(ArgumentError("getrf_pullback!: only a square factorization is supported, got " *
+                        "F of size $m × $n"))
+@noinline throw_getrf_pullback_dims(sf, np, sfb) =
+    throw(DimensionMismatch("getrf_pullback!: F has size $(sf[1]) × $(sf[2]), ipiv has " *
+                            "length $np, F̄ has size $(sfb[1]) × $(sfb[2]); F̄ must have the " *
+                            "size of F and ipiv its order"))
+
+default_algorithm(::typeof(getrf_pullback!), ::AbstractMatrix, ::AbstractVector,
+                  ::AbstractMatrix) = Reference()
+default_algorithm(::typeof(getrf_pullback!), ::AbstractMatrix{T}, ::AbstractVector{Int},
+                  ::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
+array_kinds(::typeof(getrf_pullback!)) = (:matrix, :pivots, :matrix)

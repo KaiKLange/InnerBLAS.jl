@@ -786,3 +786,89 @@ end
         @test isempty(allocations(IB.potrs_pullback!, Char, M, M, M, T, M, Vector{UInt8}))
     end
 end
+
+@testitem "getrf_pullback!: the stated composition and the cotangent" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5110)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 7, 30),
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+
+        A = test_randn(rng, T, n, n) + T(n) * I
+        F, ipiv = copy(A), zeros(Int, n)
+        @test IB.getrf!(F, ipiv)[3] == 0
+        F̄0 = test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, n, alg))
+        F̄ = IB.getrf_pullback!(F, ipiv, copy(F̄0), ws, alg)
+        # The stated composition.
+        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        W = [i <= j ? F̄0[i, j] : zero(T) for i in 1:n, j in 1:n]
+        IB.trmm!('R', 'U', 'C', 'N', 1, F, W, p)
+        V = [i > j ? F̄0[i, j] : zero(T) for i in 1:n, j in 1:n]
+        IB.trmm!('L', 'L', 'C', 'U', 1, F, V, p)
+        W = [i > j ? V[i, j] : W[i, j] for i in 1:n, j in 1:n]
+        inner = zeros(UInt8, 1 << 20)
+        IB.trsm!('L', 'L', 'C', 'U', 1, F, W, inner, alg)
+        IB.trsm!('R', 'U', 'C', 'N', 1, F, W, inner, alg)
+        for j in n:-1:1
+            W[[j, ipiv[j]], :] = W[[ipiv[j], j], :]
+        end
+        @test bits_equal(F̄, W)
+        # The cotangent: <L̄, dL> + <Ū, dU> = <Ā, dA> in a higher precision.
+        R = reference_type(T)
+        Fr = R.(F)
+        L, U = UnitLowerTriangular(Fr), UpperTriangular(Fr)
+        dA = R.(test_randn(rng, T, n, n))
+        PdA = copy(dA)
+        for j in 1:n
+            PdA[[j, ipiv[j]], :] = PdA[[ipiv[j], j], :]
+        end
+        Z = L \ PdA / U
+        dL, dU = L * tril(Z, -1), triu(Z) * U
+        F̄r = R.(F̄0)
+        lhs = real(dot(tril(F̄r, -1), dL)) + real(dot(triu(F̄r), dU))
+        rhs = real(dot(R.(F̄), dA))
+        @test abs(lhs - rhs) <= 64 * n * eps(real(T)) *
+                                (norm(F̄r) * (norm(dL) + norm(dU)) + norm(R.(F̄)) * norm(dA))
+    end
+end
+
+@testitem "getrf_pullback!: agreement with dual numbers, errors and allocation" setup = [
+    TestUtils,
+] begin
+    using ForwardDiff: Dual, partials
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5111)
+    struct GetrfTag end
+    for n in (1, 4, 11)
+        A = randn(rng, n, n) + n * I
+        dA = randn(rng, n, n)
+        Fd, ipiv = Dual{GetrfTag}.(A, dA), zeros(Int, n)
+        @test IB.getrf!(Fd, ipiv, IB.Reference())[3] == 0
+        F = map(x -> x.value, Fd)
+        dF = map(x -> partials(x, 1), Fd)
+        F̄ = randn(rng, n, n)
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, n))
+        Ā = IB.getrf_pullback!(F, ipiv, copy(F̄), ws)
+        # The tangent of the stored factors: the strictly lower part of dL
+        # and the upper part of dU, in the layout of F.
+        lhs, rhs = dot(F̄, dF), dot(Ā, dA)
+        @test abs(lhs - rhs) <= 256 * n * eps() * (norm(F̄) * norm(dF) + abs(lhs))
+    end
+    ws = zeros(UInt8, 1 << 16)
+    F̄ = ones(3, 3)
+    @test_throws ArgumentError IB.getrf_pullback!(ones(3, 2), [1, 2], ones(3, 2), ws)
+    @test_throws DimensionMismatch IB.getrf_pullback!(ones(3, 3), [1, 2], F̄, ws)
+    @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), [1, 2, 4], F̄, ws)
+    @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), Int32[1, 2, 3], F̄, ws)
+    @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), [1, 2, 3], F̄, UInt8[])
+    @test F̄ == ones(3, 3)
+    @test_throws ArgumentError IB.getrf_pullback_workspace_size(Float64, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.getrf_pullback!, M, Vector{Int}, M, Vector{UInt8}))
+    end
+end
