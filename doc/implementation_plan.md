@@ -1902,7 +1902,9 @@ with the harness before and after the change.
   element at a time; a faster form must keep that order. Compare with `gemv!`
   on a dense copy and check spills.
 - **SYR, HER, SYR2 and HER2.** The columns of the triangle are updated one at
-  a time; groups of columns, as `ger!` uses.
+  a time, but the update is bound by the bandwidth of the triangle: at order
+  2000 a Float64 `syr!` took 1.0 ms, half of `ger!` and as long as
+  OpenBLAS, and `syr2!` 1.2 ms; groups of columns would gain little.
 - **Level 2 remainders.** The leftover columns of transposed and
   column-streaming GEMV run one at a time; one group of `n mod U` columns.
   TRSV with `op(A)` transposed and a strided `x` runs the reference loops,
