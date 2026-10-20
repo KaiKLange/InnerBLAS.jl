@@ -137,17 +137,212 @@ end
 # Side 'L' with a vectorized algorithm: the vectorized trmv! on each column
 # of B, then the scaling by α with the kernel of scal!. The arrays have the
 # compute type, so the store of trmv! is exact and each element receives the
-# operations of the reference followed by the scaling. The reference
-# kernels of both sides are in src/reference/trmm.jl.
-@noinline function trmm_left!(alg::Vectorized, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
-                              A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int)
+# operations of the reference followed by the scaling. For op(A) = A and
+# arrays of unit stride, the column form of trmv! runs on `TRMM_COLUMNS`
+# columns of B at once (`trmm_columns!`), which load each vector of A once
+# for all of them: every element receives the terms of trmv! on its column
+# in the same order, so the bits are the same, and A is read once per group
+# of columns instead of once per column, which bounds the product by the
+# bandwidth of memory from an order of a few hundred. The reference kernels
+# of both sides are in src/reference/trmm.jl.
+@noinline function trmm_left!(alg::Vectorized{W,U}, upper::Bool, fa::OpFlag, unit::Bool,
+                              α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
+                              n::Int) where {W,U}
     lower = op_lower(upper, fa)
-    @inbounds for j in 1:n
-        x = view(B, :, j)
+    j = 1
+    if fa isa NoTrans && layout(A, B) isa UnitStride
+        j = trmm_column_groups!(Val(W), Val(U), trmm_columns(eltype(B)), lower, unit, A, B,
+                                m, n)
+        if !exact_one(α)
+            for q in 1:(j - 1)
+                x = view(B, :, q)
+                scal_kernel!(alg, layout(x), α, x, m)
+            end
+        end
+    end
+    @inbounds for q in j:n
+        x = view(B, :, q)
         trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, m)
         exact_one(α) || scal_kernel!(alg, layout(x), α, x, m)
     end
     return nothing
+end
+
+"""
+    TRMM_COLUMNS
+
+The columns of `B` that the vectorized `trmm!` on the left with `op(A) = A`
+multiplies at once, 4: their number changes the speed and not the bits. At
+order 1024 a Float64 product took 49 ms with 4 columns, 46 ms with 8 and
+168 ms with 1, and a ComplexF64 one 143, 221 (2 columns) and 411 ms, on a
+Xeon W-2145.
+"""
+trmm_columns(::Type{T}) where {T} = Val(4)
+
+# The groups of NR columns of B; returns the first column after them.
+function trmm_column_groups!(::Val{W}, ::Val{U}, ::Val{NR}, lower::Bool, unit::Bool,
+                             A::AbstractMatrix, B::AbstractMatrix{S}, m::Int,
+                             n::Int) where {W,U,NR,S}
+    j = 1
+    GC.@preserve A B while j + NR - 1 <= n
+        trmm_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
+                      column_addresses(Val(NR), B, j), m)
+        j += NR
+    end
+    return j
+end
+# The addresses of the NR columns of B from column j; a function of its own,
+# since a closure over the loop's j would box it.
+@inline column_addresses(::Val{NR}, B::AbstractMatrix, j::Int) where {NR} =
+    ntuple(@inline(r -> Contiguous(view(B, :, j + r - 1))), Val(NR))
+
+# The column form of trmv! for op(A) = A on the columns `xs` of B at once:
+# groups of C columns of A, increasing for an upper and decreasing for a
+# lower triangle, then single columns, as `trmv_columns!`.
+@inline function trmm_columns!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                               a::ColumnAddress, xs::Tuple, n::Int) where {W,C,S}
+    s = 1
+    while s + C - 1 <= n
+        trmm_columns_group!(Val(W), Val(C), S, lower, unit, a, xs, n, s)
+        s += C
+    end
+    while s <= n
+        trmm_columns_group!(Val(W), Val(1), S, lower, unit, a, xs, n, s)
+        s += 1
+    end
+    return nothing
+end
+
+# The group at positions s, ..., s + C - 1 for each column of `xs`, with the
+# operations of `trmv_columns_group!` on it.
+@inline function trmm_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
+                                     a::ColumnAddress, xs::NTuple{NR,Any}, n::Int,
+                                     s::Int) where {W,C,S,NR}
+    F = real(S)
+    cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
+    vals = ntuple(@inline(r -> ntuple(@inline(q -> widen_to(F, @inbounds(xs[r][cols[q]]))),
+                                      Val(C))), Val(NR))
+    first, last = lower ? (cols[1] + 1, n) : (1, cols[1] - 1)
+    columns_update!(Val(W), a, vals, cols, xs, first, last)
+    for r in 1:NR
+        ys = ntuple(Val(C)) do q
+            @inline
+            c = cols[q]
+            t = fma_dot(zero(S), unit ? one(F) : widen_to(F, a[c, c]), vals[r][q])
+            for p in (q + 1):C
+                t = fma_dot(t, widen_to(F, a[c, cols[p]]), vals[r][p])
+            end
+            return t
+        end
+        for q in 1:C
+            @inbounds xs[r][cols[q]] = ys[q]
+        end
+    end
+    return nothing
+end
+
+# Rows first, ..., last of each column of `xs` plus the columns cols of A
+# times its values `vals`, as `columns_update!` for one column: each vector
+# of A loads once for all the columns of `xs`.
+@inline function columns_update!(::Val{W}, a::ColumnAddress{<:Real},
+                                 vals::NTuple{NR,NTuple{C,S}}, cols::NTuple{C,Int},
+                                 xs::NTuple{NR,Contiguous}, first::Int,
+                                 last::Int) where {W,C,NR,S<:Real}
+    V = Vec{W,S}
+    lay = UnitStride()
+    bs = map(v -> map(V, v), vals)
+    i = first
+    @inbounds while i + W - 1 <= last
+        accs = columns_step(lay, a, i, cols, bs, column_vectors(V, xs, i))
+        for r in 1:NR
+            yput!(lay, xs[r], i, accs[r])
+        end
+        i += W
+    end
+    @inbounds while i <= last
+        for r in 1:NR
+            t = widen_to(S, xs[r][i])
+            for q in 1:C
+                t = fma_dot(t, widen_to(S, a[i, cols[q]]), vals[r][q])
+            end
+            xs[r][i] = t
+        end
+        i += 1
+    end
+    return nothing
+end
+@inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
+                                 vals::NTuple{NR,NTuple{C,Complex{F}}}, cols::NTuple{C,Int},
+                                 xs::NTuple{NR,Contiguous}, first::Int,
+                                 last::Int) where {W,C,NR,F}
+    V = Vec{W,F}
+    lay = UnitStride()
+    brs = map(v -> map(z -> V(real(z)), v), vals)
+    bis = map(v -> map(z -> V(imag(z)), v), vals)
+    i = first
+    @inbounds while i + W - 1 <= last
+        parts = columns_step(lay, a, i, cols, brs, bis, column_parts(V, xs, i))
+        for r in 1:NR
+            ysput!(lay, xs[r], i, parts[r]...)
+        end
+        i += W
+    end
+    @inbounds while i <= last
+        for r in 1:NR
+            t = widen_to(F, xs[r][i])
+            for q in 1:C
+                t = fma_dot(t, widen_to(F, a[i, cols[q]]), vals[r][q])
+            end
+            xs[r][i] = t
+        end
+        i += 1
+    end
+    return nothing
+end
+
+# The vectors, or the vectors of parts, of the columns `xs` at row i;
+# functions of their own, since a closure over the loop's i would box it.
+@inline column_vectors(::Type{V}, xs::NTuple{NR,Contiguous}, i::Int) where {V,NR} =
+    ntuple(@inline(r -> vget(UnitStride(), V, xs[r], i)), Val(NR))
+@inline column_parts(::Type{V}, xs::NTuple{NR,Contiguous}, i::Int) where {V,NR} =
+    ntuple(@inline(r -> sget(UnitStride(), V, xs[r], i)), Val(NR))
+
+# A vector of each column of `xs` at row i plus the columns cols of A at row
+# i times the broadcasts of that column, by the columns in their order, each
+# vector of A loaded once, as straight-line code.
+@generated function columns_step(lay::UnitStride, a::ColumnAddress, i::Int,
+                                 cols::NTuple{C,Int}, bs::NTuple{NR,NTuple{C,V}},
+                                 accs::NTuple{NR,V}) where {C,NR,V<:Vec}
+    acc(r) = Symbol(:acc_, r)
+    body = Expr[:($(acc(r)) = accs[$r]) for r in 1:NR]
+    for q in 1:C
+        push!(body, :(av = aget(lay, V, a, i, cols[$q])))
+        append!(body, [:($(acc(r)) = fma(av, bs[$r][$q], $(acc(r)))) for r in 1:NR])
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($((acc(r) for r in 1:NR)...),)
+    end
+end
+@generated function columns_step(lay::UnitStride, a::ColumnAddress, i::Int,
+                                 cols::NTuple{C,Int}, brs::NTuple{NR,NTuple{C,V}},
+                                 bis::NTuple{NR,NTuple{C,V}},
+                                 parts::NTuple{NR,Tuple{V,V}}) where {C,NR,V<:Vec}
+    re(r) = Symbol(:re_, r)
+    im(r) = Symbol(:im_, r)
+    body = Expr[:(($(re(r)), $(im(r))) = parts[$r]) for r in 1:NR]
+    for q in 1:C
+        push!(body, :((ar, ai) = asget(lay, V, a, i, cols[$q])))
+        append!(body, [:(($(re(r)), $(im(r))) = split_fma(Val(false), $(re(r)), $(im(r)), ar,
+                                                         ai, brs[$r][$q], bis[$r][$q]))
+                       for r in 1:NR])
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(((:(($(re(r)), $(im(r))))) for r in 1:NR)...),)
+    end
 end
 
 # Side 'R' with a vectorized algorithm: the column form of the same order.

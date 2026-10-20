@@ -1879,10 +1879,15 @@ with the harness before and after the change.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
-- **TRMM.** A tiled form over the stored triangle with masked updates on the
-  diagonal blocks, for both sides. The blocked TRTRI spends most of its time
-  in TRMM from order 512; tiles that keep the reference order of each
-  element keep its bits.
+- **TRMM.** The left product with `op(A) = A` runs the column form of TRMV
+  on 4 columns of `B` at once, which reads `A` once per 4 columns: at order
+  1024 a Float64 product took 49 ms against 168 ms, where OpenBLAS took
+  16 ms. The transposed left form, the inner products of TRMV, and the
+  right side, the column form of each output column, still read their
+  large operand once per column of `B`; tiles over the stored triangle with
+  masked updates on the diagonal blocks, which keep the reference order of
+  each element and so its bits, would read it once per tile. The blocked
+  TRTRI spends most of its time in TRMM from order 512.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch
   of the view one at a time: about 2.5 times the packed time on the left
