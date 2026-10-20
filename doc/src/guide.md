@@ -254,6 +254,7 @@ so a gradient has the same bits on every machine.
 | `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws)` | `gemm!` | `Ā = β*Ā` + the cotangent of `A`, `conj(α)*C̄*op(B)'` mapped through `op` |
 | `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws)` | `gemm!` | `B̄ = β*B̄` + the cotangent of `B`, `conj(α)*op(A)'*C̄` mapped through `op` |
 | `trsm_pullback!(side, uplo, transA, diag, α, A, X, X̄, β, Ā, ws)` | `trsm!` | `X̄` becomes the cotangent of `B`; the triangle of `Ā` is `β*Ā` + the cotangent of `A` there |
+| `trmm_pullback!(side, uplo, transA, diag, α, A, B, X̄, β, Ā, ws)` | `trmm!` | as `trsm_pullback!`, with `B` the operand before the call |
 | `symm_pullback_a!(side, uplo, α, B, C̄, β, Ā, ws)`, `hemm_pullback_a!` | `symm!`, `hemm!` | the triangle of `Ā` is `β*Ā` + the cotangent of the stored triangle of `A` |
 | `symm_pullback_b!(side, uplo, α, A, C̄, β, B̄, ws)`, `hemm_pullback_b!` | `symm!`, `hemm!` | `B̄ = β*B̄` + the cotangent of `B` |
 | `syrk_pullback!(uplo, trans, α, A, C̄, β, Ā, ws)`, `herk_pullback!` | `syrk!`, `herk!` | `Ā = β*Ā` + the cotangent of `A`, from the triangle of `C̄` |
@@ -261,7 +262,8 @@ so a gradient has the same bits on every machine.
 `β = 1` accumulates, as a reverse pass adds the contributions of several
 uses of an array, and `β == 0` does not read the output. The workspace
 queries are `gemm_pullback_workspace_size`, `trsm_pullback_workspace_size`,
-`symm_pullback_workspace_size` and `syrk_pullback_workspace_size`. A
+`trmm_pullback_workspace_size`, `symm_pullback_workspace_size` and
+`syrk_pullback_workspace_size`. A
 stored element of a symmetric or Hermitian matrix off the diagonal stands
 for two elements of the matrix, so its cotangent collects both. The cotangents of the scalars are
 compositions of these kernels: for `gemm!`, that of `α` is `dotc` of

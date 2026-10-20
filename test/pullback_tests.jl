@@ -506,3 +506,105 @@ end
         end
     end
 end
+
+@testitem "trmm_pullback!: the stated composition and the cotangents" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5106)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (6, 3), (19, 26)),
+        side in ('L', 'R')
+
+        k = side == 'L' ? m : n
+        for uplo in ('U', 'L'), ta in ('N', 'T', 'C'), diag in ('N', 'U'),
+            alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)), β in (zero(T), T(0.5))
+
+            unit = diag == 'U'
+            mask = triangle_mask(k, uplo, unit)
+            α = T <: Complex ? T(0.5 + 0.25im) : T(-1.5)
+            A = test_randn(rng, T, k, k)
+            A[.!triangle_mask(k, uplo, false)] .= T(NaN)
+            unit && (A[diagind(A)] .= T(NaN))
+            B, X̄0 = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+            Ā0 = test_randn(rng, T, k, k)
+            iszero(β) && (Ā0[mask] .= T(NaN))
+            ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, side, m, n, alg))
+            Ā = copy(Ā0)
+            X̄ = IB.trmm_pullback!(side, uplo, ta, diag, α, A, B, copy(X̄0), β, Ā, ws, alg)
+            # The stated composition.
+            tconj = T <: Complex && ta == 'T'
+            fp, fq, s, P, Q = side == 'L' ?
+                              (ta == 'N' ? ('N', 'C', conj(α), X̄0, B) : ('N', 'C', α, B, X̄0)) :
+                              (ta == 'N' ? ('C', 'N', conj(α), B, X̄0) : ('C', 'N', α, X̄0, B))
+            r, c = !unit ? (1:k, 1:k) : uplo == 'L' ? (2:k, 1:(k - 1)) : (1:(k - 1), 2:k)
+            Pv = fp == 'N' ? P[r, :] : P[:, r]
+            Qv = fq == 'N' ? Q[:, c] : Q[c, :]
+            eĀ = copy(Ā0)
+            Āv = eĀ[r, c]
+            sub = triangle_mask(length(r), uplo, false)
+            tconj && (Āv[sub] .= conj.(Āv[sub]))
+            inner = zeros(UInt8, 1 << 20)
+            IB.gemmt!(uplo, fp, fq, s, Pv, Qv, tconj ? conj(β) : β, Āv, inner, alg)
+            tconj && (Āv[sub] .= conj.(Āv[sub]))
+            eĀ[r, c] .= Āv
+            @test bits_equal(Ā, eĀ)
+            p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+            eX = copy(X̄0)
+            if tconj
+                eX .= conj.(eX)
+                IB.trmm!(side, uplo, 'N', diag, α, A, eX, p)
+                eX .= conj.(eX)
+            else
+                IB.trmm!(side, uplo, ta == 'N' ? 'C' : 'N', diag, conj(α), A, eX, p)
+            end
+            @test bits_equal(X̄, eX)
+            @test bits_equal(Ā[.!mask], Ā0[.!mask])
+            # The cotangents: <X̄, dX> = <Ā, dA> + <B̄, dB> in a higher precision.
+            R = reference_type(T)
+            Ab = R.(ifelse.(triangle_mask(k, uplo, false), A, zero(T)))
+            unit && (Ab[diagind(Ab)] .= one(R))
+            dA = R.(test_randn(rng, T, k, k) .* mask)
+            dB = R.(test_randn(rng, T, m, n))
+            M, dM = op_of(ta, Ab), op_of(ta, dA)
+            dX = side == 'L' ? α * (dM * R.(B) + M * dB) : α * (dB * M + R.(B) * dM)
+            gA = (iszero(β) ? R.(Ā) : R.(Ā) - β * R.(Ā0)) .* mask
+            lhs = real(dot(R.(X̄0), dX))
+            rhs = real(dot(gA, dA)) + real(dot(R.(X̄), dB))
+            scale_ = norm(R.(X̄0)) * norm(dX) + norm(gA) * norm(dA) + norm(R.(X̄)) * norm(dB)
+            @test abs(lhs - rhs) <= 8 * (m + n) * eps(real(T)) * scale_
+        end
+    end
+end
+
+@testitem "trmm_pullback!: quick paths, errors and allocation" setup = [
+    TestUtils, PullbackCases,
+] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    for T in (Float64, ComplexF64), side in ('L', 'R'), uplo in ('U', 'L'), diag in ('N', 'U')
+        Ā0 = [T(i + 2j) for i in 1:4, j in 1:4]
+        Ā = copy(Ā0)
+        X̄ = fill(T(NaN), 4, 4)
+        @test IB.trmm_pullback!(side, uplo, 'T', diag, 0, fill(T(NaN), 4, 4),
+                                fill(T(NaN), 4, 4), X̄, 0.5, Ā, ws) === X̄
+        @test bits_equal(X̄, zeros(T, 4, 4))
+        mask = triangle_mask(4, uplo, diag == 'U')
+        @test bits_equal(Ā[mask], 0.5 .* Ā0[mask]) && bits_equal(Ā[.!mask], Ā0[.!mask])
+    end
+    U = [4.0 1 2; 0 5 1; 0 0 6]
+    X̄, Āt = ones(3, 2), zeros(3, 3)
+    @test_throws DimensionMismatch IB.trmm_pullback!('R', 'U', 'N', 'N', 1, U, ones(3, 2), X̄, 0,
+                                                     Āt, ws)
+    @test_throws ArgumentError IB.trmm_pullback!('L', 'U', 'X', 'N', 1, U, ones(3, 2), X̄, 0,
+                                                 Āt, ws)
+    @test_throws ArgumentError IB.trmm_pullback!('L', 'U', 'N', 'N', 1, U, ones(3, 2), X̄, 0,
+                                                 Āt, ws, IB.Vectorized{4,1}())
+    @test X̄ == ones(3, 2) && Āt == zeros(3, 3)
+    @test_throws ArgumentError IB.trmm_pullback_workspace_size(Float64, 'R', 3, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.trmm_pullback!, Char, Char, Char, Char, T, M, M, M, T, M,
+                                  Vector{UInt8}))
+    end
+end

@@ -2065,7 +2065,8 @@ with the harness before and after the change.
     inputs with a `β` as the BLAS products do, `β == 0` not reading them.
     These exist, with their workspace queries, and so do
     `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`,
-    `hemm_pullback_b!`, `syrk_pullback!` and `herk_pullback!`, whose
+    `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!` and
+    `trmm_pullback!`, which takes the `B` of before the call, whose
     docstrings state their compositions:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
@@ -2082,7 +2083,7 @@ with the harness before and after the change.
     read, as `trsm!` does not read it.
     The cotangents of the scalars are compositions that the guide states
     (`dotc` of `C̄` with the product or with the saved output), not kernels.
-  - Then the pullbacks of `trmm!`, `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
+  - Then the pullbacks of `potrf!` and `potrs!`, `getrf!` and `getrs!`, `trtri!` and `potri!`,
     and `geqrf!`, each from the factors that the forward call outputs. The
     pullback of `potrf!` takes the lower triangle with half the diagonal,
     whose halving needs a stated underflow policy, as for the congruence

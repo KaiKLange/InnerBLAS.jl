@@ -412,6 +412,16 @@ const CONTRACTS = Contract[
              :Abar, a -> IB.default_algorithm(IB.herk_pullback!, a.A, a.Cbar, a.Abar), IB.BySize,
              (T, a) -> IB.syrk_pullback_workspace_size(T, 4, 4),
              (a, ws) -> IB.herk_pullback!('L', 'N', 0.5, a.A, a.Cbar, 0.25, a.Abar, ws)),
+    Contract(:trmm_pullback!, T -> (A=upper4(T), B=mat4(T), Xbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.trmm_pullback!('R', 'U', 'C', 'N', 0.5, a.A, a.B, a.Xbar, 0.25,
+                                           a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.trmm_pullback!('R', 'U', 'C', 'N', 0.5, a.A, a.B, a.Xbar, 0.25,
+                                           a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Xbar, a -> IB.default_algorithm(IB.trmm_pullback!, a.A, a.B, a.Xbar, a.Abar),
+             IB.BySize, (T, a) -> IB.trmm_pullback_workspace_size(T, 'R', 4, 4),
+             (a, ws) -> IB.trmm_pullback!('R', 'U', 'C', 'N', 0.5, a.A, a.B, a.Xbar, 0.25,
+                                          a.Abar, ws)),
     Contract(:gemmw!, T -> (A=mat4(T), d=vec4(T), B=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16)) :
