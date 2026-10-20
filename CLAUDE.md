@@ -19,9 +19,11 @@ library, except as a test reference.
   `test_args=["--sweep"]` and run weekly on CI; run them after changing a
   tile, a driver or a profile.
 - `test_args=["--workers=N"]` runs the items in N worker processes of two
-  threads each, which compile in parallel: 8 on a 16-core machine with
-  128 GB, 2 on an M1 laptop. The default, 0, runs them serially in the test
-  process, as CI does; profiling and timing use it.
+  threads each (`RETESTITEMS_NWORKER_THREADS` sets another count), which
+  compile in parallel: 8 on a 16-core machine with 128 GB, 2 on an M1
+  laptop. The default, 0, runs them serially in the test process;
+  profiling and timing use it. CI runs one worker per job, which restarts
+  when memory runs low.
 - Native-code quality checks are opt-in: use `test_args=["--codegen"]` and
   `julia_args=["--check-bounds=auto"]`. Other test arguments filter names in
   the selected group. Default runs retain correctness and allocation checks.

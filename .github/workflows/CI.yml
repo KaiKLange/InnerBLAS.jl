@@ -47,11 +47,16 @@ jobs:
           - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
           - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst)'}
           - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst))'}
+    # The items run in one worker process with the thread count of the job,
+    # which restarts when the memory in use exceeds 75 percent: in one
+    # process the compiled code of a group exhausted the memory of the runner.
     env:
       # With four threads the concurrency tests run their callers in parallel.
       # The kernels are single-threaded, and the reference BLAS is set to one
       # thread in `test/runtests.jl`; this covers the driver process as well.
       JULIA_NUM_THREADS: 4
+      RETESTITEMS_NWORKER_THREADS: 4
+      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
       OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +73,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "'${{ matrix.group.filter }}'"
+          test_args: "--workers=1 '${{ matrix.group.filter }}'"
   weekly-test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads - ${{ matrix.group.name }}
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -92,6 +97,8 @@ jobs:
           - {version: '1', threads: 4}
     env:
       JULIA_NUM_THREADS: ${{ matrix.threads }}
+      RETESTITEMS_NWORKER_THREADS: ${{ matrix.threads }}
+      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
       OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v7
@@ -106,7 +113,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "'${{ matrix.group.filter }}'"
+          test_args: "--workers=1 '${{ matrix.group.filter }}'"
   harness:
     name: Harness smoke run - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -146,9 +153,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The checks of the default algorithms repeated for every tuning candidate
-    # tile, shipped profile and remaining element type (test_args --sweep).
+    # tile, shipped profile and remaining element type (test_args --sweep),
+    # in one worker process that restarts when memory runs low.
     env:
       JULIA_NUM_THREADS: 4
+      RETESTITEMS_NWORKER_THREADS: 4
+      RETESTITEMS_MEMORY_THRESHOLD: '0.75'
       OPENBLAS_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v7
@@ -163,7 +173,7 @@ jobs:
         with:
           annotate: true
           coverage: false
-          test_args: "--sweep"
+          test_args: "--sweep --workers=1"
   allocation-auto-bounds:
     name: Allocation checks with automatic bounds - ubuntu-latest
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

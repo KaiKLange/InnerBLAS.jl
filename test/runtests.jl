@@ -31,12 +31,15 @@ assert_fp_environment()
 # job does. Remaining arguments filter names in the selected group. CI
 # partitions the correctness suite with complementary name filters.
 #
-# `--workers=N` runs the items in N worker processes of two threads each,
-# which compile in parallel; the default, 0, runs them serially in this
-# process, as CI does and as a profile or a timing needs. Each worker
-# compiles the specializations of its own items, so the memory of the run
-# grows with N. A worker starts with the bounds-check setting of this
-# process, which the initialization asserts, and with one BLAS thread.
+# `--workers=N` runs the items in N worker processes, which compile in
+# parallel, of two threads each or the number in the environment variable
+# RETESTITEMS_NWORKER_THREADS; the default, 0, runs them serially in this
+# process, as a profile or a timing needs. Each worker compiles the
+# specializations of its own items, so the memory of the run grows with N.
+# A worker starts with the bounds-check setting of this process, which the
+# initialization asserts, and with one BLAS thread. CI runs one worker per
+# job with the thread count of the job, which ReTestItems restarts when the
+# memory in use exceeds the fraction in RETESTITEMS_MEMORY_THRESHOLD.
 codegen = "--codegen" in ARGS
 sweep = "--sweep" in ARGS
 group = codegen ? :codegen : sweep ? :sweep : nothing
@@ -56,8 +59,7 @@ end
 # CI logs, include compiling the test code and the kernel specializations
 # that the package image does not hold; with workers, the memory is that of
 # this process only.
-worker_options = nworkers == 0 ? (;) :
-                 (; nworker_threads=2, worker_init_expr=worker_init)
+worker_options = nworkers == 0 ? (;) : (; worker_init_expr=worker_init)
 seconds = @elapsed ReTestItems.runtests(InnerBLAS; nworkers, worker_options...,
                                         name=name_filter) do item
     tagged = :codegen in item.tags ? :codegen : :sweep in item.tags ? :sweep : nothing
