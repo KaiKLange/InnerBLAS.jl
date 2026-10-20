@@ -711,3 +711,78 @@ end
         @test isempty(allocations(IB.potrf_pullback!, Char, M, M, Vector{UInt8}))
     end
 end
+
+@testitem "potrs_pullback!: the stated composition and the cotangents" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5109)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (6, 2), (23, 9)),
+        uplo in ('L', 'U'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        β in (zero(T), T(0.5))
+
+        Y = test_randn(rng, T, n, n)
+        F = Y * Y' + T(n) * I
+        @test IB.potrf!(uplo, F)[2] == 0
+        lower = uplo == 'L'
+        mask = triangle_mask(n, uplo, false)
+        F[.!mask] .= T(NaN)
+        X = IB.potrs!(uplo, F, test_randn(rng, T, n, r))
+        X̄0 = test_randn(rng, T, n, r)
+        F̄0 = test_randn(rng, T, n, n)
+        iszero(β) && (F̄0[mask] .= T(NaN))
+        ws = zeros(UInt8, IB.potrs_pullback_workspace_size(T, n, r, alg))
+        F̄ = copy(F̄0)
+        X̄ = IB.potrs_pullback!(uplo, F, X, copy(X̄0), β, F̄, ws, alg)
+        @test bits_equal(F̄[.!mask], F̄0[.!mask])
+        # The stated composition.
+        inner = zeros(UInt8, 1 << 20)
+        eX = IB.potrs!(uplo, F, copy(X̄0), inner, alg)
+        @test bits_equal(X̄, eX)
+        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        eF = copy(F̄0)
+        if lower
+            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(X), p)
+            IB.gemmt!('L', 'N', 'C', -1, eX, V, β, eF, inner, alg)
+            V = IB.trmm!('L', 'L', 'C', 'N', 1, F, copy(eX), p)
+            IB.gemmt!('L', 'N', 'C', -1, X, V, 1, eF, inner, alg)
+        else
+            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(eX), p)
+            IB.gemmt!('U', 'N', 'C', -1, V, X, β, eF, inner, alg)
+            V = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(X), p)
+            IB.gemmt!('U', 'N', 'C', -1, V, eX, 1, eF, inner, alg)
+        end
+        @test bits_equal(F̄, eF)
+        # The cotangents: <X̄, dX> = <F̄, dF> + <B̄, dB> in a higher precision.
+        R = reference_type(T)
+        Fm = R.(ifelse.(mask, F, zero(T)))
+        dF = R.(test_randn(rng, T, n, n) .* mask)
+        dB = R.(test_randn(rng, T, n, r))
+        A, dA = lower ? (Fm * Fm', dF * Fm' + Fm * dF') : (Fm' * Fm, dF' * Fm + Fm' * dF)
+        Xr = A \ (A * R.(X))     # X in the reference type
+        dX = A \ (dB - dA * Xr)
+        gF = (iszero(β) ? R.(F̄) : R.(F̄) - β * R.(F̄0)) .* mask
+        lhs = real(dot(R.(X̄0), dX))
+        rhs = real(dot(gF, dF)) + real(dot(R.(X̄), dB))
+        scale_ = norm(R.(X̄0)) * norm(dX) + norm(gF) * norm(dF) + norm(R.(X̄)) * norm(dB)
+        @test abs(lhs - rhs) <= 64 * (n + r) * eps(real(T)) * scale_
+    end
+end
+
+@testitem "potrs_pullback!: errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    F = [2.0 0 0; 1 2 0; 0 1 2]
+    X̄, F̄ = ones(3, 2), zeros(3, 3)
+    @test_throws DimensionMismatch IB.potrs_pullback!('L', F, ones(3, 2), ones(2, 2), 0, F̄, ws)
+    @test_throws DimensionMismatch IB.potrs_pullback!('L', F, ones(2, 2), ones(2, 2), 0, F̄, ws)
+    @test_throws ArgumentError IB.potrs_pullback!('X', F, ones(3, 2), X̄, 0, F̄, ws)
+    @test_throws ArgumentError IB.potrs_pullback!('L', F, ones(3, 2), X̄, 0, F̄, UInt8[])
+    @test X̄ == ones(3, 2) && F̄ == zeros(3, 3)
+    @test_throws ArgumentError IB.potrs_pullback_workspace_size(Float64, 3, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.potrs_pullback!, Char, M, M, M, T, M, Vector{UInt8}))
+    end
+end

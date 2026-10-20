@@ -24,4 +24,6 @@ trmm_pullback!
 trmm_pullback_workspace_size
 potrf_pullback!
 potrf_pullback_workspace_size
+potrs_pullback!
+potrs_pullback_workspace_size
 ```
