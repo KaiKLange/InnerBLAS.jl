@@ -1,5 +1,6 @@
-# Enzyme rules for gemm!, symm!, hemm!, syrk!, herk!, trsm! and trmm!
-# (implementation plan, section 4.3): the
+# Enzyme rules for gemm!, symm!, hemm!, syrk!, herk!, trsm!, trmm!, potrf!,
+# potrs!, getrf!, getrs!, trtri! and potri! (implementation plan, section
+# 4.3): the
 # forward rules compute the tangents with the kernels, and the reverse rules
 # the cotangents with the pullback kernels, so Enzyme never differentiates
 # the vectorized code. The rules take the flag forms with the scalars Const,
@@ -501,6 +502,394 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             return (nothing, nothing, dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
     end
+end
+
+# ---- the Cholesky factorization, its solve and the inverses ----
+
+# The factorizations return the factored array with an integer status. The
+# shadow of that tuple holds the shadow of the array; the status has none.
+function factor_return(config, A::Annotation, rest::Tuple)
+    primal = (A.val, rest...)
+    shadow = A isa Duplicated ? (A.dval, rest...) : nothing
+    if needs_shadow(config) && shadow !== nothing
+        needs_primal(config) && return Duplicated(primal, shadow)
+        return shadow
+    end
+    needs_primal(config) && return primal
+    return nothing
+end
+function augmented_factor_return(config, A::Annotation, rest::Tuple, tape)
+    primal = needs_primal(config) ? (A.val, rest...) : nothing
+    shadow = needs_shadow(config) && A isa Duplicated ? (A.dval, rest...) : nothing
+    return AugmentedReturn(primal, shadow, tape)
+end
+is_lower(u) = u == 'L' || u == 'l'
+# op(A) op(B) by gemm! into a new matrix, so that the tangents of the rules
+# have the bits of the package's kernels on every machine.
+function ibmul(fa::Char, A::AbstractMatrix, fb::Char, B::AbstractMatrix)
+    T = promote_type(eltype(A), eltype(B))
+    m = fa == 'N' ? size(A, 1) : size(A, 2)
+    n = fb == 'N' ? size(B, 2) : size(B, 1)
+    return IB.gemm!(fa, fb, one(real(T)), A, B, zero(real(T)), zeros(T, m, n))
+end
+# The dense Hermitian matrix of the triangle of M in the type T, with the
+# real part of the diagonal.
+function hermitian_of(::Type{T}, M::AbstractMatrix, lower::Bool) where {T}
+    n = size(M, 1)
+    return [i == j ? T(real(M[i, i])) : (lower ? i > j : i < j) ? convert(T, M[i, j]) :
+                                        conj(convert(T, M[j, i])) for i in 1:n, j in 1:n]
+end
+# Store the triangle of W into that of D.
+function store_triangle!(D::AbstractMatrix, W::AbstractMatrix, lower::Bool, unit::Bool=false)
+    n = size(D, 1)
+    for j in 1:n, i in triangle_rows(lower, j, n)
+        unit && i == j && continue
+        D[i, j] = W[i, j]
+    end
+    return D
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.potrf!)}, ::Type,
+                             uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    width(config) == 1 || throw_width(:potrf!)
+    u = uplo.val
+    lower = is_lower(u)
+    _, info = IB.potrf!(u, A.val, map(value, rest)...)
+    if A isa Duplicated
+        # dL = L Φ(L⁻¹ dA L⁻ᴴ), Φ the strictly lower triangle and half the
+        # diagonal; dU = Φ(U⁻ᴴ dA U⁻¹)ᵀ-wise for 'U': dU = Φᵤ(U⁻ᴴ dA U⁻¹) U.
+        F = A.val
+        T = eltype(F)
+        W = hermitian_of(T, A.dval, lower)
+        if lower
+            IB.trsm!('L', 'L', 'N', 'N', one(real(T)), F, W)
+            IB.trsm!('R', 'L', 'C', 'N', one(real(T)), F, W)
+        else
+            IB.trsm!('L', 'U', 'C', 'N', one(real(T)), F, W)
+            IB.trsm!('R', 'U', 'N', 'N', one(real(T)), F, W)
+        end
+        n = size(W, 1)
+        Φ = [i == j ? T(real(W[i, i]) / 2) : (lower ? i > j : i < j) ? W[i, j] : zero(T)
+             for i in 1:n, j in 1:n]
+        lower ? IB.trmm!('L', 'L', 'N', 'N', one(real(T)), F, Φ) :
+        IB.trmm!('R', 'U', 'N', 'N', one(real(T)), F, Φ)
+        store_triangle!(A.dval, Φ, lower)
+    end
+    return factor_return(config, A, (info,))
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.potrf!)}, ::Type,
+                                      uplo::Const{<:AbstractChar},
+                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:potrf!)
+    _, info = IB.potrf!(uplo.val, A.val, map(value, rest)...)
+    keepF = overwritten(config)[3] && A isa Duplicated ? copy(A.val) : nothing
+    return augmented_factor_return(config, A, (info,), keepF)
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.potrf!)}, dret, keepF,
+                             uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    if A isa Duplicated
+        F = keepF === nothing ? A.val : keepF
+        T = eltype(F)
+        n = size(F, 1)
+        alg = IB.default_algorithm(IB.gemm!, T)
+        ws = zeros(UInt8, IB.potrf_pullback_workspace_size(T, n, alg))
+        IB.potrf_pullback!(uplo.val, F, A.dval, ws, alg)
+    end
+    return (nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.potrs!)}, ::Type,
+                             uplo::Const{<:AbstractChar}, F, B::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    width(config) == 1 || throw_width(:potrs!)
+    u = uplo.val
+    lower = is_lower(u)
+    IB.potrs!(u, value(F), B.val, map(value, rest)...)
+    if B isa Duplicated
+        # dX = A⁻¹ (dB - dA X) with dA = dF Fᴴ + F dFᴴ ('L') or dFᴴ F + Fᴴ dF ('U').
+        dX, X = B.dval, B.val
+        if F isa Duplicated
+            T = eltype(X)
+            Ft = triangle_copy(value(F), lower, false)
+            dF = triangle_copy(F.dval, lower, false)
+            if lower
+                dX .-= ibmul('N', dF, 'N', ibmul('C', Ft, 'N', X))
+                dX .-= ibmul('N', Ft, 'N', ibmul('C', dF, 'N', X))
+            else
+                dX .-= ibmul('C', dF, 'N', ibmul('N', Ft, 'N', X))
+                dX .-= ibmul('C', Ft, 'N', ibmul('N', dF, 'N', X))
+            end
+        end
+        IB.potrs!(u, value(F), dX)
+    end
+    return forward_return(config, B)
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.potrs!)}, ::Type,
+                                      uplo::Const{<:AbstractChar}, F,
+                                      B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:potrs!)
+    ow = overwritten(config)
+    keepF = ow[3] && B isa Duplicated ? copy(value(F)) : nothing
+    IB.potrs!(uplo.val, value(F), B.val, map(value, rest)...)
+    keepX = ow[4] && F isa Duplicated && B isa Duplicated ? copy(B.val) : nothing
+    primal = needs_primal(config) ? B.val : nothing
+    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    return AugmentedReturn(primal, shadow, (keepF, keepX))
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.potrs!)}, dret, tape,
+                             uplo::Const{<:AbstractChar}, F, B::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    keepF, keepX = tape
+    B isa Duplicated || return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
+    Fv = keepF === nothing ? value(F) : keepF
+    X = keepX === nothing ? B.val : keepX
+    if F isa Duplicated
+        T = eltype(Fv)
+        n, r = size(X)
+        alg = IB.default_algorithm(IB.gemm!, T)
+        ws = zeros(UInt8, IB.potrs_pullback_workspace_size(T, n, r, alg))
+        IB.potrs_pullback!(uplo.val, Fv, X, B.dval, one(real(T)), F.dval, ws, alg)
+    else
+        IB.potrs!(uplo.val, Fv, B.dval)
+    end
+    return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.trtri!)}, ::Type,
+                             uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
+                             A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:trtri!)
+    u, d = uplo.val, diag.val
+    lower, unit = is_lower(u), d == 'U' || d == 'u'
+    _, info = IB.trtri!(u, d, A.val, map(value, rest)...)
+    if A isa Duplicated
+        # dX = -X dA X on the triangle, strict for a unit diagonal.
+        X = A.val
+        T = eltype(X)
+        W = triangle_copy(A.dval, lower, unit)
+        IB.trmm!('L', u, 'N', d, one(real(T)), X, W)
+        IB.trmm!('R', u, 'N', d, -one(real(T)), X, W)
+        store_triangle!(A.dval, W, lower, unit)
+    end
+    return factor_return(config, A, (info,))
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.trtri!)}, ::Type,
+                                      uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
+                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:trtri!)
+    _, info = IB.trtri!(uplo.val, diag.val, A.val, map(value, rest)...)
+    keepX = overwritten(config)[4] && A isa Duplicated ? copy(A.val) : nothing
+    return augmented_factor_return(config, A, (info,), keepX)
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.trtri!)}, dret, keepX,
+                             uplo::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
+                             A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    if A isa Duplicated
+        X = keepX === nothing ? A.val : keepX
+        n = size(X, 1)
+        ws = zeros(UInt8, IB.trtri_pullback_workspace_size(eltype(X), n))
+        IB.trtri_pullback!(uplo.val, diag.val, X, A.dval, ws)
+    end
+    return (nothing, nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.potri!)}, ::Type,
+                             uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    width(config) == 1 || throw_width(:potri!)
+    u = uplo.val
+    lower = is_lower(u)
+    F = A isa Duplicated ? triangle_copy(A.val, lower, false) : nothing
+    _, info = IB.potri!(u, A.val, map(value, rest)...)
+    if A isa Duplicated
+        # dC = -C dA C with dA = dF Fᴴ + F dFᴴ ('L') or dFᴴ F + Fᴴ dF ('U').
+        T = eltype(F)
+        C = hermitian_of(T, A.val, lower)
+        dF = triangle_copy(A.dval, lower, false)
+        dA = lower ? ibmul('N', dF, 'C', F) .+ ibmul('N', F, 'C', dF) :
+             ibmul('C', dF, 'N', F) .+ ibmul('C', F, 'N', dF)
+        dC = -ibmul('N', ibmul('N', C, 'N', dA), 'N', C)
+        n = size(dC, 1)
+        for i in 1:n
+            dC[i, i] = real(dC[i, i])
+        end
+        store_triangle!(A.dval, dC, lower)
+    end
+    return factor_return(config, A, (info,))
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.potri!)}, ::Type,
+                                      uplo::Const{<:AbstractChar},
+                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:potri!)
+    # The factor before the call, which potri! overwrites with the inverse.
+    keepF = A isa Duplicated ? copy(A.val) : nothing
+    _, info = IB.potri!(uplo.val, A.val, map(value, rest)...)
+    return augmented_factor_return(config, A, (info,), keepF)
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.potri!)}, dret, keepF,
+                             uplo::Const{<:AbstractChar}, A::Annotation{<:AbstractMatrix},
+                             rest::Annotation...)
+    if A isa Duplicated
+        n = size(keepF, 1)
+        ws = zeros(UInt8, IB.potri_pullback_workspace_size(eltype(keepF), n))
+        IB.potri_pullback!(uplo.val, keepF, A.dval, ws)
+    end
+    return (nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+# ---- the LU factorization and its solve ----
+
+# The rows of M interchanged as ipiv records, in order (P M), or in the
+# reverse order (Pᵀ M).
+function swap_rows!(M::AbstractMatrix, ipiv::AbstractVector, forward::Bool)
+    n = length(ipiv)
+    for j in (forward ? (1:n) : (n:-1:1))
+        p = ipiv[j]
+        p == j && continue
+        for c in axes(M, 2)
+            M[j, c], M[p, c] = M[p, c], M[j, c]
+        end
+    end
+    return M
+end
+@noinline throw_square_getrf() =
+    throw(ArgumentError("InnerBLAS: the Enzyme rules of getrf! take a square matrix"))
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.getrf!)}, ::Type,
+                             A::Annotation{<:AbstractMatrix}, ipiv::Annotation{<:AbstractVector},
+                             rest::Annotation...)
+    width(config) == 1 || throw_width(:getrf!)
+    size(A.val, 1) == size(A.val, 2) || throw_square_getrf()
+    _, _, info = IB.getrf!(A.val, ipiv.val, map(value, rest)...)
+    if A isa Duplicated
+        # Z = L⁻¹ P dA U⁻¹; dL = L tril₋(Z) and dU = triu(Z) U in the layout of
+        # the factors.
+        F, p = A.val, ipiv.val
+        T = eltype(F)
+        o = one(real(T))
+        Z = swap_rows!(copy(A.dval), p, true)
+        IB.trsm!('L', 'L', 'N', 'U', o, F, Z)
+        IB.trsm!('R', 'U', 'N', 'N', o, F, Z)
+        n = size(Z, 1)
+        dL = [i > j ? Z[i, j] : zero(T) for i in 1:n, j in 1:n]
+        dU = [i <= j ? Z[i, j] : zero(T) for i in 1:n, j in 1:n]
+        IB.trmm!('L', 'L', 'N', 'U', o, F, dL)
+        IB.trmm!('R', 'U', 'N', 'N', o, F, dU)
+        A.dval .= ifelse.([i > j for i in 1:n, j in 1:n], dL, dU)
+    end
+    return factor_return(config, A, (ipiv.val, info))
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.getrf!)}, ::Type,
+                                      A::Annotation{<:AbstractMatrix},
+                                      ipiv::Annotation{<:AbstractVector}, rest::Annotation...)
+    width(config) == 1 || throw_width(:getrf!)
+    size(A.val, 1) == size(A.val, 2) || throw_square_getrf()
+    _, _, info = IB.getrf!(A.val, ipiv.val, map(value, rest)...)
+    ow = overwritten(config)
+    keepF = ow[2] && A isa Duplicated ? copy(A.val) : nothing
+    keepP = A isa Duplicated ? copy(ipiv.val) : nothing
+    return augmented_factor_return(config, A, (ipiv.val, info), (keepF, keepP))
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.getrf!)}, dret, tape,
+                             A::Annotation{<:AbstractMatrix}, ipiv::Annotation{<:AbstractVector},
+                             rest::Annotation...)
+    keepF, keepP = tape
+    if A isa Duplicated
+        F = keepF === nothing ? A.val : keepF
+        T = eltype(F)
+        alg = IB.default_algorithm(IB.gemm!, T)
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, size(F, 1), alg))
+        IB.getrf_pullback!(F, keepP, A.dval, ws, alg)
+    end
+    return (nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.getrs!)}, ::Type,
+                             trans::Const{<:AbstractChar}, F, ipiv::Annotation{<:AbstractVector},
+                             B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:getrs!)
+    t = uppercase(trans.val)
+    IB.getrs!(t, value(F), ipiv.val, B.val, map(value, rest)...)
+    if B isa Duplicated
+        # dX = op(M)⁻¹ (dB - op(dM) X) with dM = Pᵀ (dL U + L dU).
+        dX, X, p = B.dval, B.val, ipiv.val
+        if F isa Duplicated
+            Fv = value(F)
+            T = eltype(X)
+            n = size(Fv, 1)
+            Lm = [i > j ? Fv[i, j] : i == j ? one(T) : zero(T) for i in 1:n, j in 1:n]
+            Um = [i <= j ? Fv[i, j] : zero(T) for i in 1:n, j in 1:n]
+            dL = [i > j ? F.dval[i, j] : zero(T) for i in 1:n, j in 1:n]
+            dU = [i <= j ? F.dval[i, j] : zero(T) for i in 1:n, j in 1:n]
+            if t == 'N'
+                R = ibmul('N', dL, 'N', ibmul('N', Um, 'N', X)) .+
+                    ibmul('N', Lm, 'N', ibmul('N', dU, 'N', X))
+                swap_rows!(R, p, false)
+            else
+                Y = swap_rows!(copy(X), p, true)
+                R = ibmul(t, Um, 'N', ibmul(t, dL, 'N', Y)) .+
+                    ibmul(t, dU, 'N', ibmul(t, Lm, 'N', Y))
+            end
+            dX .-= R
+        end
+        IB.getrs!(t, value(F), p, dX)
+    end
+    return forward_return(config, B)
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.getrs!)}, ::Type,
+                                      trans::Const{<:AbstractChar}, F,
+                                      ipiv::Annotation{<:AbstractVector},
+                                      B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    width(config) == 1 || throw_width(:getrs!)
+    ow = overwritten(config)
+    keepF = ow[3] && B isa Duplicated ? copy(value(F)) : nothing
+    keepP = B isa Duplicated ? copy(ipiv.val) : nothing
+    IB.getrs!(trans.val, value(F), ipiv.val, B.val, map(value, rest)...)
+    keepX = ow[5] && F isa Duplicated && B isa Duplicated ? copy(B.val) : nothing
+    primal = needs_primal(config) ? B.val : nothing
+    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    return AugmentedReturn(primal, shadow, (keepF, keepP, keepX))
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.getrs!)}, dret, tape,
+                             trans::Const{<:AbstractChar}, F, ipiv::Annotation{<:AbstractVector},
+                             B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    keepF, keepP, keepX = tape
+    B isa Duplicated || return (nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+    Fv = keepF === nothing ? value(F) : keepF
+    X = keepX === nothing ? B.val : keepX
+    T = eltype(Fv)
+    t = uppercase(trans.val)
+    if F isa Duplicated
+        n, r = size(X)
+        alg = IB.default_algorithm(IB.gemm!, T)
+        ws = zeros(UInt8, IB.getrs_pullback_workspace_size(T, n, r, alg))
+        IB.getrs_pullback!(t, Fv, keepP, X, B.dval, one(real(T)), F.dval, ws, alg)
+    else
+        # The first step of getrs_pullback!: B̄ = op(M)⁻ᴴ X̄.
+        X̄ = B.dval
+        if T <: Complex && t == 'T'
+            X̄ .= conj.(X̄)
+            IB.getrs!('N', Fv, keepP, X̄)
+            X̄ .= conj.(X̄)
+        else
+            IB.getrs!(t == 'N' ? 'C' : 'N', Fv, keepP, X̄)
+        end
+    end
+    return (nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
 
 end
