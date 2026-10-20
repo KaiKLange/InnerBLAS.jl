@@ -79,9 +79,10 @@ a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`
 with the tiles of `gemm!` on operands copied into micro-panels, blocks of
 `mc` rows and `nc` columns. Arrays without unit-stride columns run the loops
-of `Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`, `BySize`
-or a `Sided` of them solves copies of `A` and `B` in `promote_type(F, T)`
-in a workspace, required for `Unpacked` and `Packed`, and rounds each
+of `Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`,
+`BySize` or a `Sided` of them solves copies of the triangle of `A` and of
+`B` in `promote_type(F, T)` in a workspace, required for `Unpacked` and
+`Packed`, and rounds each
 unknown to the element type of `B` as it solves it, with the bits of
 `Widened{F}(Reference())`; `BySize` without a workspace runs
 `Widened{F}(Reference())`.

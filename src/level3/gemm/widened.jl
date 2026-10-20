@@ -219,7 +219,7 @@ end
     inner = alg.inner
     GC.@preserve A B ws begin
         Ac, Bc = trsm_widened_buffers(S, inner, ws, left, m, n)
-        copy_converted!(Ac, A, k, k)
+        copy_triangle_converted!(Ac, A, stored_lower(flags, fa), flags.unit, k)
         copy_converted!(Bc, B, m, n)
         la, lb = packed_lengths(inner, m, n, k)
         a, b, d = map(Ptr{S}, workspace_buffers(ws, Int(la) * sizeof(S), Int(lb) * sizeof(S)))
@@ -249,7 +249,7 @@ end
     k = left ? m : n
     GC.@preserve A B ws begin
         Ac, Bc = trsm_widened_buffers(S, alg.inner, ws, left, m, n)
-        copy_converted!(Ac, A, k, k)
+        copy_triangle_converted!(Ac, A, stored_lower(flags, fa), flags.unit, k)
         copy_converted!(Bc, B, m, n)
         pa, pb = first_address(Ac), first_address(Bc)
         if left
@@ -278,6 +278,25 @@ end
     bytes_a = cld(k * k * sizeof(S), 64) * 64
     return (workspace_matrix(S, ws, offset_a, k, k),
             workspace_matrix(S, ws, offset_a + bytes_a, m, n))
+end
+
+# Copy the stored triangle of the k × k matrix `src` into `dst`, the lower
+# one for `lower`, without the diagonal for `unit`, each element converted
+# to the element type of `dst`. The other elements are neither read nor
+# written; the kernels that read the copy read only these.
+@inline function copy_triangle_converted!(dst::AbstractMatrix{T}, src::AbstractMatrix,
+                                          lower::Bool, unit::Bool, k::Int) where {T}
+    @inbounds for j in 1:k, i in (lower ? ((j + unit):k) : (1:(j - unit)))
+        dst[i, j] = convert(T, src[i, j])
+    end
+    return nothing
+end
+
+# Whether the stored triangle of A is the lower one, from the direction of
+# the solve and the flag of op(A).
+@inline function stored_lower(flags::TrsmFlags, fa::OpFlag)
+    oplower = flags.forward == is_left(flags)
+    return fa isa NoTrans ? oplower : !oplower
 end
 
 # Copy the m × n matrix `src` into `dst`, each element converted to the

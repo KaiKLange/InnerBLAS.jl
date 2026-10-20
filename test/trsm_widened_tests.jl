@@ -21,12 +21,18 @@
         dp = side == 'L' ? d.left.packed : d.right.packed
         du = side == 'L' ? d.left.unpacked : d.right.unpacked
         A = test_randn(rng, T, k, k) ./ k + 2I
+        # The other triangle, and a unit diagonal, are not read.
+        for j in 1:k, i in 1:k
+            (uplo == 'U' ? i > j : i < j) && (A[i, j] = T(NaN))
+            i == j && diag == 'U' && (A[i, j] = T(NaN))
+        end
         B = side == 'L' ? test_randn(rng, T, k, other) : test_randn(rng, T, other, k)
         for p in (dp, typeof(dp)(16, 6, 10), du, IB.Unpacked{8,1,2,1}()), α in (one(T), T(0.5))
             expected = IB.trsm!(side, uplo, ta, diag, α, A, copy(B),
                                 IB.Widened{F}(IB.Reference()))
             alg = IB.Widened{F}(p)
             ws = zeros(UInt8, IB.trsm_workspace_size(T, side, size(B)..., alg))
+            @test !any(isnan, expected)
             @test bits_equal(IB.trsm!(side, uplo, ta, diag, α, A, copy(B), ws, alg), expected)
             # A strided B is copied in the compute type as well.
             Bs = copyto!(view(zeros(T, 2size(B, 1), size(B, 2)), 1:2:(2size(B, 1)), :), B)
