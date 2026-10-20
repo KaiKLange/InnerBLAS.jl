@@ -872,3 +872,92 @@ end
         @test isempty(allocations(IB.getrf_pullback!, M, Vector{Int}, M, Vector{UInt8}))
     end
 end
+
+@testitem "getrs_pullback!: the stated composition and the cotangents" setup = [
+    TestUtils, PullbackCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5112)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (5, 2), (21, 8)),
+        tr in ('N', 'T', 'C'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        β in (zero(T), T(0.5))
+
+        M = test_randn(rng, T, n, n) + T(n) * I
+        F, ipiv = copy(M), zeros(Int, n)
+        @test IB.getrf!(F, ipiv)[3] == 0
+        X = IB.getrs!(tr, F, ipiv, test_randn(rng, T, n, r))
+        X̄0 = test_randn(rng, T, n, r)
+        F̄0 = iszero(β) ? fill(T(NaN), n, n) : test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.getrs_pullback_workspace_size(T, n, r, alg))
+        F̄ = copy(F̄0)
+        X̄ = IB.getrs_pullback!(tr, F, ipiv, X, copy(X̄0), β, F̄, ws, alg)
+        # The stated composition.
+        inner = zeros(UInt8, 1 << 20)
+        p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
+        tconj = T <: Complex && tr == 'T'
+        t = tr == 'N' ? 'N' : 'C'
+        Xe, X̄e = tconj ? (conj.(X), conj.(X̄0)) : (copy(X), copy(X̄0))
+        IB.getrs!(t == 'N' ? 'C' : 'N', F, ipiv, X̄e, inner, alg)
+        first_, second = t == 'N' ? (X̄e, Xe) : (Xe, X̄e)
+        V = copy(first_)
+        for j in 1:n
+            V[[j, ipiv[j]], :] = V[[ipiv[j], j], :]
+        end
+        Y = IB.trmm!('L', 'U', 'N', 'N', 1, F, copy(second), p)
+        eF = copy(F̄0)
+        Fv = eF[2:n, 1:(n - 1)]
+        IB.gemmt!('L', 'N', 'C', -1, V[2:n, :], Y[1:(n - 1), :], β, Fv, inner, alg)
+        eF[2:n, 1:(n - 1)] .= Fv
+        IB.trmm!('L', 'L', 'C', 'U', 1, F, V, p)
+        IB.gemmt!('U', 'N', 'C', -1, V, second, β, eF, inner, alg)
+        tconj && (X̄e .= conj.(X̄e))
+        @test bits_equal(X̄, X̄e)
+        @test bits_equal(F̄, eF)
+        # The cotangents: <X̄, dX> = <F̄, dF> + <B̄, dB> in a higher precision,
+        # for directions of the factors in their packed layout.
+        R = reference_type(T)
+        Fr = R.(F)
+        L, U = UnitLowerTriangular(Fr), UpperTriangular(Fr)
+        dF = R.(test_randn(rng, T, n, n))
+        dB = R.(test_randn(rng, T, n, r))
+        unpermute(Z) = (Z = copy(Z);
+                        for j in n:-1:1
+                            Z[[j, ipiv[j]], :] = Z[[ipiv[j], j], :]
+                        end;
+                        Z)
+        Mr = unpermute(L * U)
+        dM = unpermute(tril(dF, -1) * U + L * triu(dF))
+        opM, opdM = tr == 'N' ? (Mr, dM) : tr == 'T' ? (transpose(Mr), transpose(dM)) :
+                                           (adjoint(Mr), adjoint(dM))
+        Xr = opM \ (opM * R.(X))
+        dX = opM \ (dB - opdM * Xr)
+        gF = iszero(β) ? R.(F̄) : R.(F̄) - β * R.(F̄0)
+        lhs = real(dot(R.(X̄0), dX))
+        rhs = real(dot(gF, dF)) + real(dot(R.(X̄), dB))
+        scale_ = norm(R.(X̄0)) * norm(dX) + norm(gF) * norm(dF) + norm(R.(X̄)) * norm(dB)
+        @test abs(lhs - rhs) <= 64 * (n + r) * eps(real(T)) * scale_
+    end
+end
+
+@testitem "getrs_pullback!: errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    F, ipiv = [2.0 1 0; 0.5 2 1; 0 0.5 2], [1, 2, 3]
+    X̄, F̄ = ones(3, 2), zeros(3, 3)
+    @test_throws DimensionMismatch IB.getrs_pullback!('N', F, ipiv, ones(3, 2), ones(2, 2), 0,
+                                                      F̄, ws)
+    @test_throws DimensionMismatch IB.getrs_pullback!('N', F, [1, 2], ones(3, 2), X̄, 0, F̄, ws)
+    @test_throws ArgumentError IB.getrs_pullback!('X', F, ipiv, ones(3, 2), X̄, 0, F̄, ws)
+    @test_throws ArgumentError IB.getrs_pullback!('N', F, [1, 2, 5], ones(3, 2), X̄, 0, F̄, ws)
+    @test_throws ArgumentError IB.getrs_pullback!('N', F, ipiv, ones(3, 2), ones(Float32, 3, 2),
+                                                  0, F̄, ws)
+    @test_throws ArgumentError IB.getrs_pullback!('N', F, ipiv, ones(3, 2), X̄, 0, F̄, UInt8[])
+    @test X̄ == ones(3, 2) && F̄ == zeros(3, 3)
+    @test_throws ArgumentError IB.getrs_pullback_workspace_size(Float64, 3, -1)
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.getrs_pullback!, Char, M, Vector{Int}, M, M, T, M,
+                                  Vector{UInt8}))
+    end
+end

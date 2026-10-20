@@ -28,4 +28,6 @@ potrs_pullback!
 potrs_pullback_workspace_size
 getrf_pullback!
 getrf_pullback_workspace_size
+getrs_pullback!
+getrs_pullback_workspace_size
 ```
