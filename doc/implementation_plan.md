@@ -2123,11 +2123,15 @@ with the harness before and after the change.
     bits differ from those of the dual numbers, which stay the reference of
     the tests.
   - An Enzyme extension with forward and reverse rules that call these
-    kernels. A reverse rule saves the inputs that the call overwrites and
-    that its pullback reads, such as `C` for the cotangent of `β`; that
-    memory belongs to the rule, above the kernels, which allocate nothing.
-    Enzyme, not ChainRules: the kernels mutate, which Zygote does not
-    support.
+    kernels; it exists for `gemm!` and `trsm!` (`InnerBLASEnzymeCoreExt`,
+    on EnzymeCore), with active scalars, tested against finite differences
+    by EnzymeTestUtils. A reverse rule saves the inputs that the call
+    overwrites or that Enzyme reports as overwritten later and that its
+    pullback reads, such as `C` for the cotangent of `β`; that memory
+    belongs to the rule, above the kernels, which allocate nothing. Enzyme,
+    not ChainRules: the kernels mutate, which Zygote does not support. The
+    rules of the other pullbacks, of the wrapper forms and of widths above
+    one follow.
   - Tests: each pullback against its stated composition bit for bit, and
     the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
     Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,

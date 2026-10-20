@@ -300,6 +300,19 @@ The `β` of a pullback scales the cotangent that it accumulates into and is
 not the `β` of the forward call. Dual numbers of ForwardDiff give forward
 mode through the reference kernels (see Element types).
 
+Loading Enzyme, or EnzymeCore alone, loads a package extension with Enzyme
+rules for `gemm!` and `trsm!` in their flag forms, so that Enzyme does not
+differentiate the vectorized code. The forward rules compute the tangents
+with the kernels, and the reverse rules the cotangents with the pullbacks
+above, including those of active scalars by the recipes above. The arrays
+are `Const` or `Duplicated` and the scalars `Const`, `Active` or
+`Duplicated`, for a width of one. A reverse rule copies the inputs that the
+call or a later write would overwrite before its pullback reads them, such
+as the `C` before the call when `β` is active, and allocates the workspaces
+of the pullbacks: that memory belongs to the rules, not to the kernels. The
+derivative kernels run the algorithm of the call when it is the last
+argument and the default of `gemm!` otherwise.
+
 ```@example guide
 A = rand(4, 3)
 B = rand(3, 2)
