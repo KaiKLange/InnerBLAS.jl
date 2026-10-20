@@ -78,6 +78,13 @@ itself for the generic layout. The caller keeps `x` alive with `GC.@preserve`.
 @inline address(::NonUnitStride, x::AbstractVector) = Strided(x)
 @inline address(::GenericLayout, x::AbstractVector) = x
 
+# The layout of the operand of a vectorized loop, from its address type: the
+# loops that load a matrix and a vector by their own layouts take the
+# vector's from its address.
+@inline address_layout(::Contiguous) = UnitStride()
+@inline address_layout(::Strided) = NonUnitStride()
+@inline address_layout(::AbstractVector) = GenericLayout()
+
 """
     VecLike{T}
 

@@ -36,8 +36,10 @@ elements of the group and subtracts their columns from the later elements of
 solves blocks of `W` elements with the tiles of `trsm!`: each block subtracts
 the terms of the elements solved before it, reading blocks of `W` rows of
 `op(A)` as vectors along the columns of `A` and transposing them in
-registers, and then solves its own elements one lane at a time.
-Arrays without unit stride run the loops of `Reference`. If `x` is empty,
+registers, and then solves its own elements one lane at a time. The
+column form loads `A` with unit stride by vectors and `x` by its own
+layout, and the transposed form needs unit stride in both; other arrays run
+the loops of `Reference`. If `x` is empty,
 nothing is read or written. A zero on a diagonal that is read gives infinite
 or NaN elements, as division by zero does; it is not checked. `x` must not
 alias `A`.
@@ -111,9 +113,11 @@ full vector added one at a time from zero and that sum added to the lanes'
 one; then the term of the diagonal is added by `fma_dot`. These bits depend
 on `W`, which every default gives on every machine, and not on `U`, the
 number of elements per group. The transposed vectorized path preserves this
-lane grouping for every layout, loading non-unit strides and generic arrays
-one element at a time. The untransposed path uses reference loops when the
-layout is not unit-stride. If `x` is empty, nothing is read or written.
+lane grouping for every layout, loading `A` and `x` each by its own layout,
+non-unit strides and generic arrays one element at a time. The
+untransposed path loads `A` with unit stride by vectors and `x` by its own
+layout, and uses reference loops for other matrices. If `x` is empty,
+nothing is read or written.
 `x` must not alias `A`.
 
 `Widened{F}(Vectorized{W,U}())` requires a workspace `ws` of
@@ -235,7 +239,8 @@ end
         elseif fa isa NoTrans
             trmv_columns!(Val(W), Val(U), S, lower, unit, a, address(UnitStride(), xc), n)
         else
-            trmv_dots!(Val(W), Val(U), lay, S, lower, unit, fa, a, address(lay, xc), n)
+            trmv_dots!(Val(W), Val(U), lay, S, lower, unit, fa, a,
+                       address(UnitStride(), xc), n)
         end
         @inbounds for i in 1:n
             x[i] = xc[i]

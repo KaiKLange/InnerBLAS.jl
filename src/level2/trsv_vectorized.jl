@@ -42,20 +42,18 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
                       A::AbstractMatrix{T}, x::AbstractVector, n::Int) where {W,U,T}
     check_vectorized(:trsv!, A, x)
     check_vectorized_length(:trsv!, n)
-    if T <: BlasFloat && lay isa UnitStride
+    if T <: BlasFloat && fa isa NoTrans && strided_vector_of(lay, A, x)
+        # The column form loads A by vectors and x by its own layout.
         S = compute_type(alg, A, x)
-        GC.@preserve A x begin
-            if fa isa NoTrans
-                trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
-                              matrix_address(lay, A), address(lay, x), n, eltype(x))
-            else
-                # Blocks of one vector: see `TRANSPOSED_VECTORS`.
-                trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), flags.forward,
-                           tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
-                           tile_scalar(T, one(real(T))), first_address(A), stride(A, 2),
-                           first_address(x), n, n, 1)
-            end
-        end
+        GC.@preserve A x trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
+                                       ColumnAddress(A), vector_address(lay, x), n,
+                                       eltype(x))
+    elseif T <: BlasFloat && !(fa isa NoTrans) && lay isa UnitStride
+        # Blocks of one vector: see `TRANSPOSED_VECTORS`.
+        GC.@preserve A x trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1),
+                                    flags.forward, tile_product(T, fa, NoTrans(), Val(false)),
+                                    flags.unit, fa, tile_scalar(T, one(real(T))),
+                                    first_address(A), stride(A, 2), first_address(x), n, n, 1)
     else
         trsv_kernel!(Reference(), lay, flags, fa, A, x, n)
     end
@@ -69,20 +67,34 @@ function trmv_kernel!(alg::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool
     check_vectorized_length(:trmv!, n)
     S = compute_type(alg, A, x)
     if fa isa NoTrans
-        if lay isa UnitStride
-            GC.@preserve A x trmv_columns!(Val(W), Val(U), S, lower, unit,
-                                           matrix_address(lay, A), address(lay, x), n)
+        # The column form loads A by vectors and x by its own layout.
+        if strided_vector_of(lay, A, x)
+            GC.@preserve A x trmv_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
+                                           vector_address(lay, x), n)
         else
             trmv_kernel!(Reference(), lay, lower, unit, fa, A, x, n)
         end
+    elseif strided_vector_of(lay, A, x)
+        # The inner products load A by vectors and x by its own layout.
+        GC.@preserve A x trmv_dots!(Val(W), Val(U), UnitStride(), S, lower, unit, fa,
+                                    ColumnAddress(A), vector_address(lay, x), n)
     else
-        # Every layout: the inner products load other layouts one element at a
-        # time into the same vectors, as gemv! does.
+        # Every other layout: the inner products load other layouts one
+        # element at a time into the same vectors, as gemv! does.
         GC.@preserve A x trmv_dots!(Val(W), Val(U), lay, S, lower, unit, fa,
                                     matrix_address(lay, A), address(lay, x), n)
     end
     return nothing
 end
+
+# Whether `A` has unit stride and `x` is strided, given their common layout:
+# the column forms and the inner products then load `A` by vectors and `x` by
+# its own layout (`vector_address`), unit-stride or strided.
+@inline strided_vector_of(::UnitStride, A::AbstractMatrix, x::AbstractVector) = true
+@inline strided_vector_of(::Layout, A::AbstractMatrix, x::AbstractVector) =
+    storage_layout(A) isa UnitStride && storage_layout(x) isa NonUnitStride
+@inline vector_address(::UnitStride, x::AbstractVector) = Contiguous(x)
+@inline vector_address(::Layout, x::AbstractVector) = Strided(x)
 
 """
     TRANSPOSED_VECTORS = 1
@@ -194,11 +206,11 @@ end
                                  xs::Tuple{S,Vararg{S}}, cols::NTuple{C,Int}, x, first::Int,
                                  last::Int) where {W,C,S<:Real}
     V = Vec{W,S}
-    lay = UnitStride()
+    lay, xl = UnitStride(), address_layout(x)
     bs = map(V, xs)
     i = first
     @inbounds while i + W - 1 <= last
-        yput!(lay, x, i, columns_step(lay, a, i, cols, bs, vget(lay, V, x, i)))
+        yput!(xl, x, i, columns_step(lay, a, i, cols, bs, vget(xl, V, x, i)))
         i += W
     end
     @inbounds while i <= last
@@ -215,12 +227,12 @@ end
                                  xs::Tuple{Complex{F},Vararg{Complex{F}}}, cols::NTuple{C,Int},
                                  x, first::Int, last::Int) where {W,C,F}
     V = Vec{W,F}
-    lay = UnitStride()
+    lay, xl = UnitStride(), address_layout(x)
     brs = map(z -> V(real(z)), xs)
     bis = map(z -> V(imag(z)), xs)
     i = first
     @inbounds while i + W - 1 <= last
-        ysput!(lay, x, i, columns_step(lay, a, i, cols, brs, bis, sget(lay, V, x, i)...)...)
+        ysput!(xl, x, i, columns_step(lay, a, i, cols, brs, bis, sget(xl, V, x, i)...)...)
         i += W
     end
     @inbounds while i <= last
@@ -337,7 +349,7 @@ end
         c, f = cols[q], firsts[q]
         @inbounds for kk in k:(vectors[q] - 1)
             i = f + kk * W
-            acc = fma(aget(lay, V, a, i, c), vget(lay, V, x, i), acc)
+            acc = fma(aget(lay, V, a, i, c), vget(address_layout(x), V, x, i), acc)
         end
         t = zero(T)
         @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
@@ -353,7 +365,7 @@ end
     C = length(cols)
     return ntuple(@inline(q -> begin
                               i = firsts[q] + k * W
-                              fma(aget(lay, V, a, i, cols[q]), vget(lay, V, x, i), accs[q])
+                              fma(aget(lay, V, a, i, cols[q]), vget(address_layout(x), V, x, i), accs[q])
                           end), Val(C))
 end
 @inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
@@ -387,7 +399,7 @@ end
         @inbounds for kk in k:(vectors[q] - 1)
             i = f + kk * W
             ar, ai = asget(lay, V, a, i, c)
-            xr, xi = sget(lay, V, x, i)
+            xr, xi = sget(address_layout(x), V, x, i)
             sr, si = split_fma(conj_a, sr, si, ar, ai, xr, xi)
         end
         t = zero(T)
@@ -406,7 +418,7 @@ end
     pairs = ntuple(@inline(q -> begin
                                i = firsts[q] + k * W
                                ar, ai = asget(lay, V, a, i, cols[q])
-                               xr, xi = sget(lay, V, x, i)
+                               xr, xi = sget(address_layout(x), V, x, i)
                                split_fma(conj_a, res[q], ims[q], ar, ai, xr, xi)
                            end), Val(C))
     return (map(first, pairs), map(last, pairs))

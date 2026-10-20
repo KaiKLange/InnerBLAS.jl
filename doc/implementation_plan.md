@@ -1896,8 +1896,8 @@ with the harness before and after the change.
   a time; groups of columns, as `ger!` uses.
 - **Level 2 remainders.** The leftover columns of transposed and
   column-streaming GEMV run one at a time; one group of `n mod U` columns.
-  TRSV and TRMV with a strided `x` and a contiguous `A` run the reference
-  loops; load `A` by its own layout, as GEMV and GER do.
+  TRSV with `op(A)` transposed and a strided `x` runs the reference loops,
+  since the tiles of `trsm!` store `x` by its address.
 - **Strided operands of products.** With a workspace that holds the packed
   blocks, the `BySize` of `gemm!` packs an `A` or `B` without unit-stride
   columns at every size; the rank-k products and `trsm!` still run the
