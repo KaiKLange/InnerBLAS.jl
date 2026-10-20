@@ -932,9 +932,9 @@ end
     # compute element type of the kernel body, the element type for every
     # public call, and give the bits of the public call. The column forms
     # store the partial sums of the later elements into x between the groups
-    # of columns, so a storage type narrower than the compute type would
-    # round those sums where the reference rounds once per unknown; the
-    # widened algorithm therefore keeps the reference kernels.
+    # of columns, so the widened algorithm runs them on a copy of x in the
+    # compute type, and the column form of trsv! rounds each unknown to the
+    # type its last argument names, here the element type.
     U = IB.UnitStride()
     for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 5, 13), uplo in ('U', 'L'),
         diag in ('U', 'N')
@@ -943,7 +943,7 @@ end
         forward, lower, unit = uplo == 'L', uplo == 'L', diag == 'U'
         x1 = copy(x)
         GC.@preserve A x1 IB.trsv_columns!(Val(W), Val(2), T, forward, unit, IB.ColumnAddress(A),
-                                           IB.Contiguous(x1), n)
+                                           IB.Contiguous(x1), n, T)
         @test bits_equal(x1, IB.trsv!(uplo, 'N', diag, A, copy(x), V))
         x1 = copy(x)
         GC.@preserve A x1 IB.trmv_columns!(Val(W), Val(2), T, lower, unit, IB.ColumnAddress(A),
