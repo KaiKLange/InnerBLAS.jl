@@ -107,3 +107,35 @@ end
         @test isempty(allocations(IB.sygst!, Int, Char, M, M, V))
     end
 end
+
+@testitem "sygst!, hegst!: the reduced problem has the eigenvalues of the represented one" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4911)
+    full_of(C, uplo, herm) = herm ? Matrix(Hermitian(C, uplo == 'L' ? :L : :U)) :
+                             Matrix(Symmetric(C, uplo == 'L' ? :L : :U))
+    for n in (1, 4, 9), uplo in ('L', 'U'), itype in (1, 2)
+        ws = zeros(UInt8, IB.hegst_workspace_size(ComplexF64, itype, n))
+        # hegst!: the Hermitian A and the Cholesky factor of potrf!.
+        X = test_randn(rng, ComplexF64, n, n)
+        A = full_of(test_randn(rng, ComplexF64, n, n), uplo, true)
+        B = X * X' + n * I
+        F = copy(B)
+        @test IB.potrf!(uplo, F)[2] == 0
+        C = full_of(IB.hegst!(itype, uplo, copy(A), F, ws), uplo, true)
+        expected = itype == 1 ? eigvals(Hermitian(A), Hermitian(B)) : eigvals(A * B)
+        @test sort(real.(eigvals(Hermitian(C)))) ≈ sort(real.(expected)) rtol = 1e-9
+        # sygst!: the complex symmetric A and a factor of B = L Lᵀ or Uᵀ U,
+        # which potrf! does not give.
+        A = full_of(test_randn(rng, ComplexF64, n, n), uplo, false)
+        L = tril(test_randn(rng, ComplexF64, n, n), -1) + 3I
+        G = uplo == 'L' ? L : Matrix(transpose(L))
+        B = uplo == 'L' ? G * transpose(G) : transpose(G) * G
+        C = full_of(IB.sygst!(itype, uplo, copy(A), G, ws), uplo, false)
+        expected = itype == 1 ? eigvals(A, B) : eigvals(A * B)
+        bykey(v) = sort(v; by = z -> (real(z), imag(z)))
+        @test bykey(eigvals(C)) ≈ bykey(expected) rtol = 1e-8
+    end
+end

@@ -10,9 +10,16 @@ triangle `uplo` of `A` is overwritten with `inv(L)*A*inv(Lᴴ)` or
 `inv(Uᴴ)*A*inv(U)` for `itype == 1` (`A x = λ B x`), and with `Lᴴ*A*L` or
 `U*A*Uᴴ` for `itype == 2` or `3` (`A B x = λ x`, `B A x = λ x`). `A` is
 given by its triangle `uplo` and the other triangle is not read or written;
-the diagonal of the result is real. `sygst!` takes transposes in place of
-adjoints, for a real or a complex symmetric `A`; for a real type the two
-kernels are the same.
+`hegst!` writes a real diagonal.
+
+`sygst!` takes transposes in place of adjoints, for a real or a complex
+symmetric `A`. Its factor represents `B = L*Lᵀ` or `B = Uᵀ*U`, so that the
+same reduction of the problem with that `B` results: for a real type this is
+the factor of `potrf!` and the two kernels are the same, but for a complex
+type it is a factorization with transposes, which `potrf!`, whose factor
+gives `L*Lᴴ`, does not compute; with the factor of `potrf!` the complex
+`sygst!` does not reduce the problem with that `B`. The diagonal of the
+complex result is not made real.
 
 The reduction copies the full matrix of the triangle of `A` into an `n × n`
 matrix `Y` of the compute type in the workspace, applies the two

@@ -2032,8 +2032,10 @@ with the harness before and after the change.
     `'R'`, and `gemm3_order(m, p, q, n)` gives the order with fewer
     multiplications, a rule that depends only on the dimensions.
   - `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws[, alg])` and
-    `he2cong!`, which exist: the paired form `α Vᴴ A U + ᾱ Uᴴ A V + β C`,
-    the tangent of a congruence with fixed `A` for dual numbers, as
+    `he2cong!`, which exist: the paired form `α Vᴴ A U + ᾱ Uᴴ A V + β C`
+    for `he2cong!`, and `α Vᵀ A U + α Uᵀ A V + β C` with transposes and `α`
+    on both terms for `sy2cong!`, the tangent of a congruence with fixed `A`
+    for dual numbers, as
     `symm!`/`hemm!` into the workspace of `sycong_workspace_size` followed
     by `syr2k!`/`her2k!`.
   - `pocong!(uploC, uploF, α, F, U, β, C, ws[, alg])`, which exists: `α Uᴴ
@@ -2045,9 +2047,12 @@ with the harness before and after the change.
     two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the generalized
     eigenproblem (`itype` 1) and the products `Lᴴ A L` (2, 3), with the
     LAPACK names, as two calls of `trsm!` or `trmm!` on the full matrix of
-    `A` in the workspace. The LAPACK reduction with `hemm!` and `her2k!`
-    on the triangle halves the multiplications and would be a separate
-    algorithm with its own bits.
+    `A` in the workspace. `hegst!` takes the factor of `potrf!`; the
+    complex `sygst!` takes transposes, so its factor represents `B = L Lᵀ`
+    or `Uᵀ U`, a factorization that `potrf!` does not compute, and with the
+    factor of `potrf!` it does not reduce the problem with that `B`. The
+    LAPACK reduction with `hemm!` and `her2k!` on the triangle halves the
+    multiplications and would be a separate algorithm with its own bits.
 - Typed intermediates. The compositions keep their intermediates of the
   compute type in the byte workspace (`workspace_matrix`), which cannot hold
   a type with references, such as BigFloat; they raise an `ArgumentError`
