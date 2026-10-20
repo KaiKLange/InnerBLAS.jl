@@ -406,6 +406,11 @@ otherwise:
   and its tiles run down the columns of `C`, which are the rows of the
   threshold.
 
+It also runs `packed`, at every size, for an `A` or `B` without unit-stride
+columns and a strided `C` when the workspace holds the packed blocks,
+`gemm_workspace_size(T, m, n, k, packed)` bytes: `unpacked` reads such
+operands by the loops of `Reference`.
+
 Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
 the inner dimension, the first with `β` and the later ones with `β = 1`, as
 `packed` adds them to `C`. Both give the bits of [`Reference`](@ref)

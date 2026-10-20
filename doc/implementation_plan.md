@@ -1898,9 +1898,10 @@ with the harness before and after the change.
   column-streaming GEMV run one at a time; one group of `n mod U` columns.
   TRSV and TRMV with a strided `x` and a contiguous `A` run the reference
   loops; load `A` by its own layout, as GEMV and GER do.
-- **Strided operands of products.** With a workspace, `BySize` could take the
-  packed driver whenever `C` has unit stride and `A` or `B` does not; today
-  such operands run the reference loops at every size.
+- **Strided operands of products.** With a workspace that holds the packed
+  blocks, the `BySize` of `gemm!` packs an `A` or `B` without unit-stride
+  columns at every size; the rank-k products and `trsm!` still run the
+  reference loops on such operands below their packing thresholds.
 - **Small outputs with long inner dimensions.** One fused chain per element
   of `C` limits products whose output is smaller than a tile; overlapping the
   `kc` blocks would change the association and is a new algorithm.
