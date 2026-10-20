@@ -342,6 +342,34 @@ const CONTRACTS = Contract[
              :C, a -> IB.default_algorithm(IB.gemm3!, a.V, a.A, a.U, a.C), IB.BySize,
              (T, a) -> IB.gemm3_workspace_size(T, 'L', 4, 4, 4, 4),
              (a, ws) -> IB.gemm3!('L', 'T', 'N', 0.5, a.V, a.A, a.U, 0.25, a.C, ws)),
+    Contract(:gemm_pullback_a!, T -> (B=mat4(T), Cbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemm_pullback_a!('N', 'T', 0.5, a.B, a.Cbar, 0.25, a.Abar,
+                                             zeros(UInt8, 1 << 16)) :
+                         IB.gemm_pullback_a!('N', 'T', 0.5, a.B, a.Cbar, 0.25, a.Abar,
+                                             zeros(UInt8, 1 << 16), alg),
+             :Abar, a -> IB.default_algorithm(IB.gemm_pullback_a!, a.B, a.Cbar, a.Abar),
+             IB.BySize, (T, a) -> IB.gemm_pullback_workspace_size(T, 4, 4, 4),
+             (a, ws) -> IB.gemm_pullback_a!('N', 'T', 0.5, a.B, a.Cbar, 0.25, a.Abar, ws)),
+    Contract(:gemm_pullback_b!, T -> (A=mat4(T), Cbar=-mat4(T), Bbar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.gemm_pullback_b!('T', 'N', 0.5, a.A, a.Cbar, 0.25, a.Bbar,
+                                             zeros(UInt8, 1 << 16)) :
+                         IB.gemm_pullback_b!('T', 'N', 0.5, a.A, a.Cbar, 0.25, a.Bbar,
+                                             zeros(UInt8, 1 << 16), alg),
+             :Bbar, a -> IB.default_algorithm(IB.gemm_pullback_b!, a.A, a.Cbar, a.Bbar),
+             IB.BySize, (T, a) -> IB.gemm_pullback_workspace_size(T, 4, 4, 4),
+             (a, ws) -> IB.gemm_pullback_b!('T', 'N', 0.5, a.A, a.Cbar, 0.25, a.Bbar, ws)),
+    Contract(:trsm_pullback!, T -> (A=upper4(T), X=mat4(T), Xbar=-mat4(T), Abar=mat4(T)),
+             (a, alg) -> alg === nothing ?
+                         IB.trsm_pullback!('L', 'U', 'T', 'N', 0.5, a.A, a.X, a.Xbar, 0.25,
+                                           a.Abar, zeros(UInt8, 1 << 16)) :
+                         IB.trsm_pullback!('L', 'U', 'T', 'N', 0.5, a.A, a.X, a.Xbar, 0.25,
+                                           a.Abar, zeros(UInt8, 1 << 16), alg),
+             :Xbar, a -> IB.default_algorithm(IB.trsm_pullback!, a.A, a.X, a.Xbar, a.Abar),
+             IB.BySize, (T, a) -> IB.trsm_pullback_workspace_size(T, 'L', 4, 4),
+             (a, ws) -> IB.trsm_pullback!('L', 'U', 'T', 'N', 0.5, a.A, a.X, a.Xbar, 0.25,
+                                          a.Abar, ws)),
     Contract(:gemmw!, T -> (A=mat4(T), d=vec4(T), B=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.gemmw!('N', 'T', 0.5, a.A, a.d, a.B, 0.25, a.C, zeros(UInt8, 1 << 16)) :

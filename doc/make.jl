@@ -19,7 +19,8 @@ makedocs(; sitename="InnerBLAS.jl", modules=[InnerBLAS], root=@__DIR__,
          pages=["Home" => "index.md",
                 "User guide" => "guide.md",
                 "Reference" => ["reference/level1.md", "reference/level2.md",
-                                "reference/level3.md", "reference/factorizations.md",
+                                "reference/level3.md", "reference/derivatives.md",
+                                "reference/factorizations.md",
                                 "reference/algorithms.md", "reference/profiles.md",
                                 "reference/accuracy.md", "reference/internals.md"]])
 

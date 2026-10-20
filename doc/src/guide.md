@@ -240,6 +240,45 @@ IB.syrk!('U', 'T', 1.0, A, 0.0, G)     # upper triangle of transpose(A)*A
 nothing # hide
 ```
 
+## Derivatives
+
+The pullbacks of reverse-mode differentiation map the cotangent of a
+kernel's result to the cotangents of its inputs. The cotangent `X̄` of an
+array `X` is defined for a real function `L` by
+`dL = real(sum(conj(X̄[i, j])*dX[i, j]))`, the convention of ChainRules.
+Each pullback is a composition of the kernels above with a stated order,
+so a gradient has the same bits on every machine.
+
+| Kernel | Pullback of | Operation |
+| --- | --- | --- |
+| `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws)` | `gemm!` | `Ā = β*Ā` + the cotangent of `A`, `conj(α)*C̄*op(B)'` mapped through `op` |
+| `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws)` | `gemm!` | `B̄ = β*B̄` + the cotangent of `B`, `conj(α)*op(A)'*C̄` mapped through `op` |
+| `trsm_pullback!(side, uplo, transA, diag, α, A, X, X̄, β, Ā, ws)` | `trsm!` | `X̄` becomes the cotangent of `B`; the triangle of `Ā` is `β*Ā` + the cotangent of `A` there |
+
+`β = 1` accumulates, as a reverse pass adds the contributions of several
+uses of an array, and `β == 0` does not read the output. The workspace
+queries are `gemm_pullback_workspace_size` and
+`trsm_pullback_workspace_size`. The cotangents of the scalars are
+compositions of these kernels: for `gemm!`, that of `α` is `dotc` of
+`op(A)*op(B)`, computed by `gemm!` into a matrix, with `C̄`, that of `β`
+is `dotc` of the `C` before the call with `C̄`, and the cotangent of that
+`C` is `conj(β)*C̄`, by `scal!`; for `trsm!`, that of `α` is `dotc` of
+`op(A)⁻¹*B`, by `trsm!` with `α = 1` on a copy of `B`, with `X̄` before the
+pullback overwrites it. Dual numbers of ForwardDiff give forward mode
+through the reference kernels (see Element types).
+
+```@example guide
+A = rand(4, 3)
+B = rand(3, 2)
+Cbar = ones(4, 2)    # the cotangent of C = A*B
+Abar = zeros(4, 3)
+Bbar = zeros(3, 2)
+ws = zeros(UInt8, IB.gemm_pullback_workspace_size(Float64, 4, 2, 3))
+IB.gemm_pullback_a!('N', 'N', 1.0, B, Cbar, 0.0, Abar, ws)   # Cbar*B'
+IB.gemm_pullback_b!('N', 'N', 1.0, A, Cbar, 0.0, Bbar, ws)   # A'*Cbar
+Abar ≈ Cbar * B' && Bbar ≈ A' * Cbar
+```
+
 ## Factorizations
 
 | Kernel | Factorization | Returns |

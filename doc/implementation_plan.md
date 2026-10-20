@@ -2062,7 +2062,9 @@ with the harness before and after the change.
     output in place, which is exact, or by a transposed copy of the output
     in the workspace; the steps are part of the stated order.
   - Pullbacks for reverse mode, which accumulate into the cotangents of the
-    inputs with a `β` as the BLAS products do, `β == 0` not reading them:
+    inputs with a `β` as the BLAS products do, `β == 0` not reading them.
+    These exist, with the queries `gemm_pullback_workspace_size` and
+    `trsm_pullback_workspace_size`:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
     `gemm!` each with the algorithm `alg`;
