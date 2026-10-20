@@ -275,16 +275,30 @@ queries are `gemm_pullback_workspace_size`, `trsm_pullback_workspace_size`,
 `syrk_pullback_workspace_size`. The pullbacks of `potrs!` and `getrs!`
 give the cotangent of the factors, which `potrf_pullback!` and
 `getrf_pullback!` then map to that of `A`, as a reverse pass through the
-factorization and the solve runs them. A
-stored element of a symmetric or Hermitian matrix off the diagonal stands
-for two elements of the matrix, so its cotangent collects both. The cotangents of the scalars are
-compositions of these kernels: for `gemm!`, that of `α` is `dotc` of
-`op(A)*op(B)`, computed by `gemm!` into a matrix, with `C̄`, that of `β`
-is `dotc` of the `C` before the call with `C̄`, and the cotangent of that
-`C` is `conj(β)*C̄`, by `scal!`; for `trsm!`, that of `α` is `dotc` of
-`op(A)⁻¹*B`, by `trsm!` with `α = 1` on a copy of `B`, with `X̄` before the
-pullback overwrites it. Dual numbers of ForwardDiff give forward mode
-through the reference kernels (see Element types).
+factorization and the solve runs them. A stored element of a symmetric or
+Hermitian matrix off the diagonal stands for two elements of the matrix,
+so its cotangent collects both; a Hermitian diagonal, of which the kernels
+read the real part, has a real cotangent. The pullbacks of the
+factorizations differentiate the branch that the forward call took: the
+pivots of `getrf!` are fixed, as for dual numbers, whose pivot search reads
+their values.
+
+The cotangents of the scalars are compositions of these kernels, with the
+arrays taken as vectors of their elements:
+
+- For `gemm!`, that of `α` is `dotc(P, C̄)` with `P = op(A)*op(B)`,
+  computed by `gemm!` into a matrix; that of `β` is `dotc(C₀, C̄)` with `C₀`
+  the `C` before the call, which the caller saves, and the cotangent of
+  `C₀` is `conj(β)*C̄`.
+- For `trsm!`, that of `α` is `dotc(Z, X̄)`, with `X̄` before the pullback
+  overwrites it and `Z` the solution with `α = 1`, `op(A)⁻¹*B` for `'L'`
+  and `B*op(A)⁻¹` for `'R'`, by `trsm!` on a copy of the saved `B`.
+- A real scalar takes the real part of these products, also with complex
+  arrays.
+
+The `β` of a pullback scales the cotangent that it accumulates into and is
+not the `β` of the forward call. Dual numbers of ForwardDiff give forward
+mode through the reference kernels (see Element types).
 
 ```@example guide
 A = rand(4, 3)

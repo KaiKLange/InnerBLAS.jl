@@ -1177,3 +1177,46 @@ end
     @test IB.trsm_pullback!('L', 'U', 'N', 'N', 1, B1, B1, BigFloat[1;;], 0, BigFloat[0;;],
                             ws) == BigFloat[0.5;;]
 end
+
+@testitem "pullbacks: the cotangents of the scalars as the guide states them" setup = [
+    TestUtils,
+] begin
+    using ForwardDiff: Dual, partials, value
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5115)
+    struct ScalarTag end
+    dual(v, d) = Dual{ScalarTag}(v, d)
+    tangent(X) = map(x -> partials(x, 1), X)
+    # gemm!: the tangent of C in dα and dβ against dotc(P, C̄) and dotc(C₀, C̄).
+    for (m, n, k) in ((1, 1, 1), (4, 3, 5))
+        A, B, C0 = randn(rng, m, k), randn(rng, k, n), randn(rng, m, n)
+        α, β, dα, dβ = 0.75, -0.5, randn(rng), randn(rng)
+        C = IB.gemm!('N', 'N', dual(α, dα), dual.(A, 0.0), dual.(B, 0.0), dual(β, dβ),
+                     dual.(C0, 0.0), IB.Reference())
+        C̄ = randn(rng, m, n)
+        P = IB.gemm!('N', 'N', 1.0, A, B, 0.0, zeros(m, n))
+        ᾱ, β̄ = IB.dotc(vec(P), vec(C̄)), IB.dotc(vec(C0), vec(C̄))
+        @test dot(C̄, tangent(C)) ≈ ᾱ * dα + β̄ * dβ rtol = 1e-12
+    end
+    # A complex α of gemm!: d L = Re(conj(ᾱ) dα) with ᾱ = dotc(P, C̄).
+    A, B = randn(rng, ComplexF64, 3, 2), randn(rng, ComplexF64, 2, 4)
+    C̄ = randn(rng, ComplexF64, 3, 4)
+    P = A * B
+    ᾱ = IB.dotc(vec(P), vec(C̄))
+    for dα in (1.0 + 0im, 0.0 + 1im)
+        @test real(dot(C̄, dα * P)) ≈ real(conj(ᾱ) * dα) rtol = 1e-12
+    end
+    # trsm!: dotc(Z, X̄) with Z the solution with α = 1, on both sides.
+    for side in ('L', 'R'), (m, n) in ((1, 1), (5, 3))
+        k = side == 'L' ? m : n
+        A = triu(randn(rng, k, k)) + 3I
+        B = randn(rng, m, n)
+        α, dα = 1.25, randn(rng)
+        X = IB.trsm!(side, 'U', 'N', 'N', dual(α, dα), dual.(A, 0.0), dual.(B, 0.0),
+                     IB.Reference())
+        X̄ = randn(rng, m, n)
+        Z = IB.trsm!(side, 'U', 'N', 'N', 1.0, A, copy(B), IB.Reference())
+        @test dot(X̄, tangent(X)) ≈ IB.dotc(vec(Z), vec(X̄)) * dα rtol = 1e-12
+    end
+end

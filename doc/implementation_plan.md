@@ -2090,24 +2090,38 @@ with the harness before and after the change.
     `X̄ op(A)⁻ᴴ` (`'R'`) by `trsm!` on `X̄` in place, the stored triangle of
     `Ā` plus the cotangent of `op(A)`, `-Y Xᴴ` or `-Xᴴ Y` mapped to `A`, by
     `gemmt!`, only the strict triangle for a unit diagonal, and then
-    `X̄ = conj(α) Y`, the cotangent of `B`, by `scal!`. Its algorithm is
+    `X̄ = conj(α) Y`, the cotangent of `B`, scaled in the compute type of
+    the call and rounded once. Its algorithm is
     one algorithm of `trsm!` and `gemmt!`, as for `pocong!`: every
     algorithm of `trsm!` gives the bits of its reference, so only the
     product's algorithm states an association. With `α == 0`, `A` is not
     read, as `trsm!` does not read it.
     The cotangents of the scalars are compositions that the guide states
-    (`dotc` of `C̄` with the product or with the saved output), not kernels.
-  - Then the pullbacks of a rectangular `getrf!` and of `geqrf!`, each from the factors that the forward call
-    outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
+    once, not kernels: for `C = α P + β C₀`, that of `α` is `dotc(P, C̄)`
+    and that of `β` is `dotc(C₀, C̄)`, the real part for a real scalar; for
+    `trsm!`, `P` is the solution with `α = 1`, `B op(A)⁻¹` on the right.
+  - Cotangents of structured arrays and branches: a stored element off the
+    diagonal of a symmetric or Hermitian matrix stands for two elements, so
+    its cotangent collects both, and a Hermitian diagonal, of which the
+    kernels read the real part, has a real cotangent; the pullbacks of the
+    factorizations differentiate the branch of the forward call, the pivots
+    held fixed, as dual numbers do.
+  - Then the pullbacks of a rectangular `getrf!` and of `geqrf!`, each from
+    the factors that the forward call outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
     diagonal is not halved, and halves only the diagonal of its result, a
     rounding that is exact unless the result is subnormal. The level 1 and
     level 2 pullbacks are short compositions, added when a caller needs
     them.
   - Tangents for forward mode on separate arrays: the value arrays and one
-    tangent array per direction, for example `dC = α (dA B + A dB) + β dC`
-    as two `gemm!` calls in a stated order, several directions as one
-    product with a wider inner dimension. Their bits differ from those of
-    the dual numbers, which stay the reference of the tests.
+    tangent array per direction, for example `dC = α (dA B + A dB) + β dC₀`
+    with `α` and `β` fixed, as two `gemm!` calls per direction in a stated
+    order; active scalars add `dα A B + dβ C₀`. Several directions must keep
+    a separate axis: concatenating them along the inner dimension sums
+    them. A batch stacks directions along an output axis and combines the
+    contributions of each direction apart; one product for all of them needs
+    block structure or duplication and is an optimization to measure. Their
+    bits differ from those of the dual numbers, which stay the reference of
+    the tests.
   - An Enzyme extension with forward and reverse rules that call these
     kernels. A reverse rule saves the inputs that the call overwrites and
     that its pullback reads, such as `C` for the cotangent of `β`; that
