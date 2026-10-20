@@ -136,12 +136,15 @@ end
         @test f(side, 'U', zero(T), nan_filled(T, k, k), nan_filled(T, m, n), T(2), copy(C)) ==
               2 .* C
         @test all(isfinite, f(side, 'U', α, A, B, zero(T), nan_filled(T, m, n)))
-        # The workspace: the query is that of gemm!, a short one is rejected
-        # before any write, and the bits with one are those without.
+        # The workspace: the query is that of the packed algorithm of the
+        # default BySize, which runs with a workspace at every size, a short
+        # one is rejected before any write, and the bits with one are those
+        # without.
         default = IB.default_algorithm(f, A, B, C)
         @test default isa IB.BySize && default === IB.default_algorithm(IB.gemm!, A, B, C)
         bytes = IB.symm_workspace_size(T, side, m, n)
-        @test bytes == IB.gemm_workspace_size(T, m, n, k)
+        @test bytes == IB.gemm_workspace_size(T, m, n, k, default.packed) > 0
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), copy(C), zeros(UInt8, bytes - 1))
         @test IB.symm_workspace_size(T, side, m, n, IB.Reference()) == 0
         @test_throws ArgumentError IB.symm_workspace_size(T, 'X', m, n)
         packed = default.packed

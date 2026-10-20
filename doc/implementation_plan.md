@@ -1541,11 +1541,14 @@ Hermitian view, and the steps that cross the diagonal, packed through the
 view's element access; a stored matrix without unit-stride columns and a
 partial last micro-panel are packed through the view. The unpacked
 driver, which loads its operands by address, runs the reference loops on
-the view, so a call without a workspace or below the packing thresholds
-of `BySize` takes the reference loops. The default is the `BySize` of
-GEMM, and `symm_workspace_size` is the query of GEMM for the product's
-shape. Small products, below the packing thresholds, run the reference
-loops; an unpacked loader of the triangle is open (section 4).
+the view, so `BySize` with a workspace runs its packed algorithm at every
+size: both drivers of `BySize` run the same blocks of `kc` steps, so the
+bits do not change, and at order 16 to 32 a Float64 product took 0.5 to
+1.9 μs packed against 6 to 48 μs in the reference loops. The default is
+the `BySize` of GEMM, and `symm_workspace_size` is the query of GEMM for
+the product's shape with the packed algorithm of a `BySize`. A call
+without a workspace runs the reference loops; an unpacked loader of the
+triangle is open (section 4).
 
 ### 3.12 `trsm` and `trmm`
 
@@ -1926,9 +1929,10 @@ with the harness before and after the change.
   `symm!`, `hemm!` and the rank-k products), `trsm!` and `trmm!`, which
   copy `A` and `B` in their workspace, and `trsv!` and `trmv!`, which copy
   `x`: `trsv!` with `op(A)` transposed, which runs the widened reference
-  because the tiles of `trsm!` read `A` in the compute type only, the
-  unpacked `symm!` and `hemm!`, whose view the tiles do not read, and
-  BFloat16 storage. `Core.BFloat16`
+  because the tiles of `trsm!` read `A` in the compute type only, and
+  BFloat16 storage. `symm!` and `hemm!` with a workspace pack at every
+  size, widened or not; without one they run the reference loops, widened
+  or not, until an unpacked loader of the triangle exists. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,
   untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would

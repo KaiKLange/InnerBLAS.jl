@@ -23,10 +23,12 @@ by indexing when they pack it, and the reference kernel of `gemm!` reads
 directly. The contract of `gemm!` holds in every other respect: the
 compute type, the scalars, `β == 0` without reading `C`, the empty and the
 zero quick paths, the tiles of the packed driver for a strided `C` whose
-rows are not contiguous, the reference loops below the packing thresholds,
-and the algorithms, with [`Packed`](@ref) and the packed driver
-of [`BySize`](@ref) needing a workspace of [`symm_workspace_size`](@ref)
-bytes, the query of `gemm!` for the product's shape.
+rows are not contiguous, and the algorithms, with [`Packed`](@ref) and the
+packed driver of [`BySize`](@ref) needing a workspace of
+[`symm_workspace_size`](@ref) bytes. The unpacked driver runs the reference
+loops on `M`, which it cannot load by address, so `BySize` with a workspace
+runs its packed algorithm at every size, with the same bits, and without one
+its unpacked algorithm, the reference loops.
 
 Raises a `DimensionMismatch` if `A` is not square of the order of the
 side or `B` and `C` differ in size, and an `ArgumentError` for an invalid
@@ -245,21 +247,38 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     convert_scalar(kernel, :α, T, α)
     convert_scalar(kernel, :β, T, β)
     requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
-    ws === nothing || check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, alg))
+    ws === nothing ||
+        check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, symm_packed(alg, T)))
+    # With a workspace, BySize runs its packed algorithm at every size.
+    p = ws === nothing ? alg : symm_packed(alg, A, B, C)
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
     # algorithm takes the view in the storage type, whose floating-point
     # conjugation is exact, and converts its elements while it packs them.
     h = eltype(A) <: Real ? Val(false) : herm
-    V = alg isa WidenedTiled ? eltype(A) : T
+    V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
     if left
-        gemm_checked!(NoTrans(), NoTrans(), α, M, B, β, C, ws, alg)
+        gemm_checked!(NoTrans(), NoTrans(), α, M, B, β, C, ws, p)
     else
-        gemm_checked!(NoTrans(), NoTrans(), α, B, M, β, C, ws, alg)
+        gemm_checked!(NoTrans(), NoTrans(), α, B, M, β, C, ws, p)
     end
     return C
 end
+
+# The algorithm of a call with a workspace: the packed algorithm of a
+# `BySize`, plain or widened, and of the `BySize` of `Tuned`. The unpacked
+# driver loads its operands by address and runs the reference loops on the
+# view, while the structured packers read the stored triangle by vectors;
+# the two drivers of `BySize` run the same blocks of `kc` steps, so the
+# bits are those of `BySize` without a workspace. At order 32 a Float64
+# product took 1.9 μs packed against 48 μs in the reference loops.
+symm_packed(alg::Algorithm, arrays...) = alg
+symm_packed(alg::BySize, arrays...) = alg.packed
+symm_packed(alg::Widened{F,<:BySize}, arrays...) where {F} = Widened{F}(alg.inner.packed)
+symm_packed(::Tuned, ::Type{T}) where {T} = symm_packed(tuned_algorithm(T), T)
+symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
+    symm_packed(tuned_algorithm(A, B, C), A, B, C)
 
 @noinline throw_symm_dims(kernel::Symbol, left::Bool, sa, sb, sc) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *
@@ -287,13 +306,15 @@ The number of bytes of workspace that `symm!` and `hemm!` with the
 algorithm `alg` can use for `B` and `C` of size `m × n` and `A` of the
 order of the side `'L'` or `'R'` in the compute type `T`:
 [`gemm_workspace_size`](@ref)`(T, m, n, k, alg)` with `k` the order of `A`,
-whose rules apply with the checks of `symm!`.
+whose rules apply with the checks of `symm!`, except that for a
+[`BySize`](@ref) it is that of its packed algorithm at every size, which
+the kernels run when they have a workspace.
 """
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
-    return gemm_workspace_size(T, m, n, left ? m : n, alg)
+    return gemm_workspace_size(T, m, n, left ? m : n, symm_packed(alg, T))
 end
 
 default_algorithm(::SymmKernel, ::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix) =
