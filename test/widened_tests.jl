@@ -3,15 +3,18 @@
 # one rounding into the output. The oracle for a kernel whose output is not
 # also an operand is the reference kernel on Float32 copies of the read-only
 # operands with the original output, bit for bit; `scal!` and `rot!` take an
-# oracle written out with the arithmetic and the storage rounding.
+# oracle written out with the arithmetic and the storage rounding. BFloat16
+# arrays take the conversions of BFloat16s.jl, whose rounding from Float32
+# is to nearest even on every machine.
 
 @testsetup module WidenedCases
-using InnerBLAS
+using InnerBLAS, BFloat16s
 export W32, TYPES, wide
 
 const W32 = InnerBLAS.Widened{Float32}(InnerBLAS.Reference())
 const TYPES = (Float16, ComplexF16)
 wide(::Type{Float16}) = Float32
+wide(::Type{BFloat16}) = Float32
 wide(::Type{ComplexF16}) = ComplexF32
 wide(x::AbstractArray{T}) where {T} = wide(T).(x)
 wide(a::Number) = wide(typeof(a))(a)
@@ -20,11 +23,11 @@ end
 @testitem "widened: the reference kernels on Float32 copies, bit for bit" setup = [
     TestUtils, WidenedCases, TriangularCases, TrsmCases,
 ] begin
-    using LinearAlgebra, Random, StableRNGs
+    using LinearAlgebra, Random, StableRNGs, BFloat16s
     const IB = InnerBLAS
     rng = StableRNG(1801)
     R = IB.Reference()
-    for T in TYPES, n in (1, 3, 7, 20)
+    for T in (TYPES..., BFloat16), n in (1, 3, 7, 20)
         m, k = n + 1, n + 2
         α, β = T(0.75), T(-1.25)
         x, y = test_randn(rng, T, n), test_randn(rng, T, n)

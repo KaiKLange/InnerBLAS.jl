@@ -1934,10 +1934,14 @@ with the harness before and after the change.
   size, widened or not; without one they run the reference loops, widened
   or not, until an unpacked loader of the triangle exists. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
-  BFloat16s loaded only the widened reference computes on BFloat16 arrays,
-  untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would
-  convert by integer shifts (exact to Float32, rounded to nearest even
-  back), with the scalar conversions in an extension on BFloat16s.
+  BFloat16s loaded the widened reference computes on BFloat16 arrays, which
+  the tests check for the BLAS kernels with `Widened{Float32}`; the
+  factorizations reject a BFloat16 compute type. BFloat16s rounds Float32
+  to nearest even on every machine, and Float64 by the `fptrunc` of the
+  target, which on x86-64 rounds through Float32. SIMD.jl has no BFloat16
+  lanes, so the vectorized paths would convert by integer shifts (exact to
+  Float32, rounded to nearest even back), with a compute type of Float32
+  only.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 - Triple products, in this order of priority: the congruence update, the
