@@ -38,6 +38,7 @@ syrk_workspace_size
 syr2k!
 her2k!
 trmm!
+trmm_workspace_size
 trsm!
 trsm_workspace_size
 PackedTriangle

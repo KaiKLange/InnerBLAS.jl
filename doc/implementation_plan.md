@@ -777,7 +777,7 @@ and the blocked `gemm!`, which stores each block of `kc` steps, and
 complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
 keys are computed in the compute type, so that a key that overflows or ties in
 the storage type can select another index. The inner algorithm is `Reference` for every kernel,
-`Vectorized` for `dot`, `dotc`, `dotu` and `gemv!`, `Streaming` for
+`Vectorized` for `dot`, `dotc`, `dotu`, `gemv!` and `trmm!`, `Streaming` for
 `gemv!`, and `Packed` and `BySize` for `gemm!`, `symm!`, `hemm!` and the rank-k products, whose vectorized bodies take the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
@@ -793,7 +793,12 @@ and their tiles round each unknown as they solve it (`RoundingPanel`), so
 the partial sums stay in the compute type, as in a register of the
 reference, and the bits are those of the reference; at order 1024 a Float16
 solve took 14 ms packed against 1.2 s, and at order 300 0.61 ms unpacked
-against 15 ms. `BySize` without a workspace runs the widened reference. A 256-cube Float16 product computed in Float32
+against 15 ms. `BySize` without a workspace runs the widened reference.
+The widened vectorized `trmm!` copies the triangle of `A` and all of `B`
+into its workspace in the compute type, runs `Vectorized` on the copies and
+stores each element once; a Float16 product of order 300 with 300 columns
+took 1.2 to 1.8 ms against 43 ms in the widened reference, and Float32 in
+Float64 1.5 to 2.5 ms against 16 to 27 ms. A 256-cube Float16 product computed in Float32
 took 0.43 ms packed against 18 ms in the widened reference on a Xeon
 W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. The
 entry point then reads the storage of the arrays by `storage_layout`, which
@@ -1909,9 +1914,10 @@ with the harness before and after the change.
   complex row on the right takes the tiles, since `trsv!` orders the
   factors of its products the other way.
 - Widening beyond the dot products, `gemv!`, the tiled products (`gemm!`,
-  `symm!`, `hemm!` and the rank-k products) and `trsm!`, which copies `A`
-  and `B` in its workspace: `trmm!` and `trsv!`, which take no workspace, the unpacked `symm!` and `hemm!`, whose view the
-  tiles do not read, and BFloat16 storage. `Core.BFloat16`
+  `symm!`, `hemm!` and the rank-k products), `trsm!` and `trmm!`, which
+  copy `A` and `B` in their workspace: `trsv!` and `trmv!`, which take no
+  workspace, the unpacked `symm!` and `hemm!`, whose view the tiles do not
+  read, and BFloat16 storage. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,
   untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would

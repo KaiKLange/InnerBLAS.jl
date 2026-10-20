@@ -167,6 +167,7 @@ end
                                          :gemm_workspace_size, :gemm_profile,
                                          :measure_gemm_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,
+                                         :trmm_workspace_size,
                                          :gemmt_workspace_size,
                                          :symv_workspace_size, :potrf_workspace_size,
                                          :getrf_workspace_size, :geqrf_workspace_size,

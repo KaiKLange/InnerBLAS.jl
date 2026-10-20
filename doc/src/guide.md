@@ -223,9 +223,10 @@ and `trsm!` take a triangular wrapper as `trsv!` does:
 data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
 `her2k!` the flags `'N'` and `'C'`. `herk!` and `her2k!` keep the diagonal of
 `C` real. `syr2k!` and `her2k!` are two calls of `gemmt!`, whose workspace
-they take. Every matrix kernel except
-`trmm!` accepts an optional workspace before the algorithm; with a workspace,
-large products copy their operands into packed blocks, which is faster.
+they take. Every matrix kernel accepts an optional workspace before the
+algorithm; with a workspace, large products copy their operands into packed
+blocks, which is faster. `trmm!` uses one only for its widened vectorized
+algorithm.
 
 ```@example guide
 A = rand(100, 80)
@@ -338,6 +339,7 @@ given dimensions and algorithm:
 | `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |
 | `gemmt!`, `syr2k!`, `her2k!` | `gemmt_workspace_size(T, n, k[, alg])` |
 | `trsm!` | `trsm_workspace_size(T, side, m, n[, alg])` |
+| `trmm!` | `trmm_workspace_size(T, side, m, n[, alg])` |
 | `potrf!` | `potrf_workspace_size(T, n[, alg])` |
 | `getrf!` | `getrf_workspace_size(T, m, n[, alg])` |
 | `geqrf!` | `geqrf_workspace_size(T, m, n[, alg])` |
@@ -442,7 +444,7 @@ chosen before the arrays exist.
 | `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
-| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized`; `gemm!`, `symm!`, `hemm!` and the rank-k products over `Unpacked`, `Packed` and `BySize`; `trsm!` over `Unpacked`, `Packed`, `BySize` and `Sided`, with a workspace for the copies of `A` and `B` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product, and the blocked `gemm!` once per block of `kc` steps |
+| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized`, and `trmm!` with a workspace for copies of `A` and `B`; `gemm!`, `symm!`, `hemm!` and the rank-k products over `Unpacked`, `Packed` and `BySize`; `trsm!` over `Unpacked`, `Packed`, `BySize` and `Sided`, with a workspace for the copies of `A` and `B` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product, and the blocked `gemm!` once per block of `kc` steps |
 | `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different

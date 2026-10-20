@@ -237,7 +237,8 @@ scale_algorithm(alg::ReferenceAlgorithm) = alg
 scale_algorithm(alg::Vectorized) = alg
 scale_algorithm(::Union{Unpacked{W},Packed{W}}) where {W} = Vectorized{W,2}()
 scale_algorithm(alg::BySize) = scale_algorithm(alg.unpacked)
-scale_algorithm(::Widened{F,<:Union{Unpacked,Packed,BySize}}) where {F} = Widened{F}(Reference())
+scale_algorithm(::Widened{F,<:Union{Vectorized,Unpacked,Packed,BySize}}) where {F} =
+    Widened{F}(Reference())
 
 """
     gemm_kernel!(alg, layout, fa, fb, α, A, B, β, C, m, n, k[, ws])

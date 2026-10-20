@@ -51,7 +51,7 @@ public sygst!, hegst!, hegst_workspace_size
 public gemmw!, syrkw!, herkw!, gemmw_workspace_size, syrkw_workspace_size
 public PackedB, pack_b, packed_b_size
 public syrk!, herk!, syrk_workspace_size, gemmt!, gemmt_workspace_size, syr2k!, her2k!
-public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!
+public trsm!, trsm_workspace_size, trsv!, trmv!, trmm!, trmm_workspace_size
 public PackedTriangle, pack_triangle, packed_triangle_size
 public potrf!, potrf_workspace_size, getrf!, getrf_workspace_size, DEFAULT_FACTORIZATION_NB
 public trtri!, trtri_workspace_size, potri!, potri_workspace_size

@@ -103,14 +103,19 @@ function trsm!(side::AbstractChar, α::Number, A::TriangularOperand, B::Abstract
 end
 
 """
-    InnerBLAS.trmm!(side, α, A, B[, alg]) -> B
+    InnerBLAS.trmm!(side, α, A, B[, ws][, alg]) -> B
 
-The form of [`trmm!`](@ref)`(side, uplo, transA, diag, α, A, B[, alg])`
+The form of [`trmm!`](@ref)`(side, uplo, transA, diag, α, A, B[, ws][, alg])`
 whose flags come from a triangular wrapper `A`, as for
 [`trsv!`](@ref)`(A, x)`.
 """
 function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
                alg::Algorithm=default_algorithm(trmm!, A, B))
     upper, fa, unit, P = unwrap_triangle(A)
-    return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, alg)
+    return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, nothing, alg)
+end
+function trmm!(side::AbstractChar, α::Number, A::TriangularOperand, B::AbstractMatrix,
+               ws::Workspace, alg::Algorithm=default_algorithm(trmm!, A, B))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return trmm_checked!(side_flag(side), upper, fa, unit, α, P, B, ws, alg)
 end

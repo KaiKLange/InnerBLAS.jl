@@ -135,17 +135,17 @@ function apply_block!(A::AbstractMatrix, j0::Int, j1::Int, m::Int, n::Int,
     # The internal entries with flag objects, so that each call compiles the
     # one pair of flags it uses (`trmm!` and `gemm!` with characters would
     # compile every pair the characters can name).
-    trmm_checked!(Val(false), false, NoTrans(), true, one_r, V1, W, alg.solve)
+    trmm_checked!(Val(false), false, NoTrans(), true, one_r, V1, W, nothing, alg.solve)
     if m > j1
         V2 = view(A, (j1 + 1):m, block)
         C2 = view(A, (j1 + 1):m, right)
         block_gemm!(fc, NoTrans(), one_r, C2, V2, one_r, W, gemm_ws, alg.update)
-        trmm_checked!(Val(false), true, NoTrans(), false, one_r, Tm, W, alg.solve)
+        trmm_checked!(Val(false), true, NoTrans(), false, one_r, Tm, W, nothing, alg.solve)
         block_gemm!(NoTrans(), fc, -one_r, V2, W, one_r, C2, gemm_ws, alg.update)
     else
-        trmm_checked!(Val(false), true, NoTrans(), false, one_r, Tm, W, alg.solve)
+        trmm_checked!(Val(false), true, NoTrans(), false, one_r, Tm, W, nothing, alg.solve)
     end
-    trmm_checked!(Val(false), false, fc, true, one_r, V1, W, alg.solve)
+    trmm_checked!(Val(false), false, fc, true, one_r, V1, W, nothing, alg.solve)
     @inbounds for j in 1:(n - j1), q in 1:kb
         C1[q, j] = C1[q, j] - conj(W[j, q])
     end
