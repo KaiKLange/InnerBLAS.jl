@@ -1,5 +1,5 @@
 """
-    InnerBLAS.trsv!(uplo, trans, diag, A, x[, alg]) -> x
+    InnerBLAS.trsv!(uplo, trans, diag, A, x[, ws][, alg]) -> x
 
 Overwrite `x` with the solution of `op(A)*y = x` for a triangular `A`.
 
@@ -42,22 +42,43 @@ nothing is read or written. A zero on a diagonal that is read gives infinite
 or NaN elements, as division by zero does; it is not checked. `x` must not
 alias `A`.
 
+[`Widened{F}`](@ref Widened)`(Reference())` computes in
+`promote_type(F, T)`. `Widened{F}(Vectorized{W,U}())`, for arrays of one
+element type among the BLAS types, `Float16` and `ComplexF16` and a BLAS
+compute type, requires a workspace `ws` of
+[`trsv_workspace_size`](@ref) bytes, which must not alias `A` or `x` and
+must be exclusive to the call. For `op(A) = A` and `A` with unit stride it
+copies `x` into it in the compute type and solves the copy by the column
+form, reading `A` by vectors of `W` lanes of the compute type that convert
+its elements, and rounds each unknown to the element type of `x` as it
+solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are those
+of `Widened{F}(Reference())`. A workspace given with another algorithm is
+not used.
+
 Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
 order, and an `ArgumentError` for an invalid flag, for arrays with offset
 axes, with element types that are not concrete or a compute type whose
 components are not floating-point numbers, and for an `x` that cannot hold
-values of `T`.
+values of `T`, and for a missing or short workspace of the widened
+vectorized algorithm.
 """
 function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                A::AbstractMatrix, x::AbstractVector,
                alg::Algorithm=default_algorithm(trsv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trsv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
-                               x, alg)
+                               x, nothing, alg)
+end
+function trsv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+               A::AbstractMatrix, x::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(trsv!, A, x))
+    upper = uplo_flag(uplo) isa Upper
+    return triangular_checked!(trsv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
+                               x, ws, alg)
 end
 
 """
-    InnerBLAS.trmv!(uplo, trans, diag, A, x[, alg]) -> x
+    InnerBLAS.trmv!(uplo, trans, diag, A, x[, ws][, alg]) -> x
 
 Overwrite `x` with `op(A)*x` for a triangular `A`, with the flags of
 [`trsv!`](@ref): only the triangle `uplo` of `A` is read, and a unit diagonal
@@ -95,6 +116,15 @@ one element at a time. The untransposed path uses reference loops when the
 layout is not unit-stride. If `x` is empty, nothing is read or written.
 `x` must not alias `A`.
 
+`Widened{F}(Vectorized{W,U}())` requires a workspace `ws` of
+[`trsv_workspace_size`](@ref) bytes, as for `trsv!`: it copies `x` into it
+in the compute type, runs `Vectorized{W,U}` on the copy, whose `W` counts
+lanes of the compute type and whose loads convert the elements of `A`, and
+stores each element of the copy into `x` once. Its bits are those of
+`Vectorized{W,U}` on arrays of the converted values, rounded to the
+element type of `x`; for `op(A) = A` they are those of
+`Widened{F}(Reference())`.
+
 Raises the errors of `trsv!`, except that the compute type may have integer
 components.
 """
@@ -103,31 +133,115 @@ function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
                alg::Algorithm=default_algorithm(trmv!, A, x))
     upper = uplo_flag(uplo) isa Upper
     return triangular_checked!(trmv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
-                               x, alg)
+                               x, nothing, alg)
+end
+function trmv!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+               A::AbstractMatrix, x::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(trmv!, A, x))
+    upper = uplo_flag(uplo) isa Upper
+    return triangular_checked!(trmv!, upper, op_flag(trans, eltype(A)), diag_flag(diag), A,
+                               x, ws, alg)
 end
 
 # The checks of both kernels; the kernel is a type, so that each compiles only
 # its own kernel.
 function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool, fa::OpFlag,
                              unit::Bool, A::AbstractMatrix, x::AbstractVector,
-                             alg::Algorithm)
+                             ws::Union{Workspace,Nothing}, alg::Algorithm)
     kernel = f === trsv! ? :trsv! : :trmv!
     check_arrays(kernel, A, x)
     n = vector_length(x)
     size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
-    check_algorithm(kernel, alg, A, x)
+    check_triangular_algorithm(kernel, alg, A, x)
     T = compute_type(alg, A, x)
     f === trsv! && !solve_supported(T) && throw_solve_type(kernel, T)
     check_result_type(kernel, T, x, :x)
+    alg isa WidenedTriangular && ws === nothing &&
+        throw_triangular_workspace(kernel, :trsv_workspace_size, alg)
+    ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     n == 0 && return x
     lower = op_lower(upper, fa)
-    if f === trsv!
+    if alg isa WidenedTriangular
+        triangular_widened!(f, alg, lower, unit, fa, A, x, n, ws)
+    elseif f === trsv!
         # The flags of the left side of trsm!: forward for a lower op(A).
         trsv_kernel!(alg, layout(A, x), TrsmFlags(Val(true), lower, unit), fa, A, x, n)
     else
         trmv_kernel!(alg, layout(A, x), lower, unit, fa, A, x, n)
     end
     return x
+end
+
+"""
+    trsv_workspace_size(T, n[, alg]) -> Int
+
+The number of bytes of workspace that `trsv!` and `trmv!` with the
+algorithm `alg` need for `x` of length `n` and element type `T`: for
+[`Widened{F}`](@ref Widened)`(Vectorized{W,U}())`, a copy of `x` in the
+compute type `promote_type(F, T)` at a 64-byte boundary, and 0 for the
+other algorithms, which need none. `alg` defaults to the
+default algorithm for arrays of element type `T`. A negative dimension or
+a byte count that does not fit `Int` raises an `ArgumentError`, and an
+algorithm that the kernels reject for arrays of element type `T` raises
+their `ArgumentError`.
+"""
+function trsv_workspace_size(::Type{T}, n::Integer,
+                             alg::Algorithm=default_triangular(T)) where {T}
+    n >= 0 || throw_workspace_dims(:trsv_workspace_size, n, 1)
+    check_triangular_algorithm(:trsv!, alg, NoElements{T}())
+    alg isa WidenedTriangular || return 0
+    S = widened(alg, T)
+    total = 63 + Int128(n) * sizeof(S)
+    total <= typemax(Int) || throw_workspace_dims(:trsv_workspace_size, n, 1)
+    return Int(total)
+end
+
+# The widened vectorized trsv! and trmv!: a copy of `x` in the compute type
+# `S` in the workspace, converted exactly, on which the vectorized kernels
+# run, reading `A` by loads that convert its elements to `S`; each element
+# of the copy is then stored into `x` once. The column form of `trsv!`
+# rounds each unknown to the element type of `x` as it solves it, so that
+# the later terms read it as the widened reference reads it from `x`, and
+# its bits are those of the widened reference. Where the vectorized kernel
+# has the reference order, for `trsv!` with `op(A)` transposed and for the
+# column forms with an `A` without unit stride, the widened reference runs
+# on `x`, with the same bits.
+@noinline function triangular_widened!(f::Union{typeof(trsv!),typeof(trmv!)},
+                                       alg::Widened{F,Vectorized{W,U}}, lower::Bool,
+                                       unit::Bool, fa::OpFlag, A::AbstractMatrix,
+                                       x::AbstractVector, n::Int, ws::Workspace) where {F,W,U}
+    S = compute_type(alg, A, x)
+    check_vectorized_length(f === trsv! ? :trsv! : :trmv!, n)
+    lay = storage_layout(A)
+    if fa isa NoTrans ? !(lay isa UnitStride) : f === trsv!
+        reference = Widened{F}(Reference())
+        if f === trsv!
+            trsv_kernel!(reference, lay, TrsmFlags(Val(true), lower, unit), fa, A, x, n)
+        else
+            trmv_kernel!(reference, lay, lower, unit, fa, A, x, n)
+        end
+        return nothing
+    end
+    GC.@preserve A ws begin
+        offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
+        xc = view(workspace_matrix(S, ws, offset, n, 1), :, 1)
+        @inbounds for i in 1:n
+            xc[i] = convert(S, x[i])
+        end
+        a = matrix_address(lay, A)
+        if f === trsv!
+            trsv_columns!(Val(W), Val(U), S, lower, unit, a, address(UnitStride(), xc), n,
+                          eltype(x))
+        elseif fa isa NoTrans
+            trmv_columns!(Val(W), Val(U), S, lower, unit, a, address(UnitStride(), xc), n)
+        else
+            trmv_dots!(Val(W), Val(U), lay, S, lower, unit, fa, a, address(lay, xc), n)
+        end
+        @inbounds for i in 1:n
+            x[i] = xc[i]
+        end
+    end
+    return nothing
 end
 
 @noinline throw_triangular_dims(kernel::Symbol, sa, n) =

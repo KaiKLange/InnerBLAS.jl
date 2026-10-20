@@ -76,11 +76,12 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     m, n = size(B)
     k = left ? m : n
     size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
-    check_trmm_algorithm(alg, A, B)
+    check_triangular_algorithm(:trmm!, alg, A, B)
     T = compute_type(alg, A, B)
     check_result_type(:trmm!, T, B, :B)
     αT = convert_scalar(:trmm!, :α, T, α)
-    alg isa WidenedTrmm && ws === nothing && throw_trmm_workspace(alg)
+    alg isa WidenedTriangular && ws === nothing &&
+        throw_triangular_workspace(:trmm!, :trmm_workspace_size, alg)
     ws === nothing ||
         check_workspace(:trmm!, ws, trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     (m == 0 || n == 0) && return B
@@ -88,7 +89,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         scale_columns!(alg, B, αT, m, n)
         return B
     end
-    if alg isa WidenedTrmm
+    if alg isa WidenedTriangular
         trmm_widened!(alg, left, upper, fa, unit, αT, A, B, m, n, ws)
     elseif left
         trmm_left!(alg, upper, fa, unit, αT, A, B, m, n)
@@ -97,18 +98,6 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     end
     return B
 end
-
-# The algorithms of `trmm!`: those of `check_algorithm`, and `Widened{F}`
-# over `Vectorized`, which requires a workspace.
-const WidenedTrmm = Widened{<:AbstractFloat,<:Vectorized}
-check_trmm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
-    check_algorithm(:trmm!, alg, arrays...)
-check_trmm_algorithm(alg::WidenedTrmm, arrays::AbstractArray...) =
-    check_vectorized(:trmm!, compute_type(alg, arrays...), arrays...)
-
-@noinline throw_trmm_workspace(alg::Algorithm) =
-    throw(ArgumentError("trmm!: $(nameof(typeof(alg))) needs a workspace of " *
-                        "trmm_workspace_size bytes"))
 
 """
     trmm_workspace_size(T, side, m, n[, alg]) -> Int
@@ -128,8 +117,8 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
                              alg::Algorithm=default_triangular(T)) where {T}
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
-    check_trmm_algorithm(alg, NoElements{T}())
-    alg isa WidenedTrmm || return 0
+    check_triangular_algorithm(:trmm!, alg, NoElements{T}())
+    alg isa WidenedTriangular || return 0
     S = widened(alg, T)
     total = 63 + cld(Int128(k) * k * sizeof(S), 64) * 64 + Int128(m) * n * sizeof(S)
     total <= typemax(Int) || throw_trmm_workspace_dims(side, m, n)

@@ -74,6 +74,16 @@ end
 check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
+# The algorithms of `trsv!`, `trmv!` and `trmm!`: those of `check_algorithm`,
+# and `Widened{F}` over `Vectorized`, which runs on copies in a workspace.
+check_triangular_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    check_algorithm(kernel, alg, arrays...)
+check_triangular_algorithm(kernel::Symbol, alg::WidenedTriangular, arrays::AbstractArray...) =
+    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
+
+@noinline throw_triangular_workspace(kernel::Symbol, query::Symbol, alg::Algorithm) =
+    throw(ArgumentError("$kernel: $(nameof(typeof(alg))) needs a workspace of $query bytes"))
+
 # A matrix of element type T with no elements: the workspace queries know the
 # element type but not the arrays, and pass it to the algorithm checks of
 # their kernel, which read only the element types.

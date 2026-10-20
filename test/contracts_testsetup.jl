@@ -215,11 +215,15 @@ const CONTRACTS = Contract[
     Contract(:trsv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trsv!('U', 'N', 'N', a.A, a.x) :
                          IB.trsv!('U', 'N', 'N', a.A, a.x, alg),
-             :x, a -> IB.default_algorithm(IB.trsv!, a.A, a.x), IB.Vectorized),
+             :x, a -> IB.default_algorithm(IB.trsv!, a.A, a.x), IB.Vectorized,
+             (T, a) -> IB.trsv_workspace_size(T, 4),
+             (a, ws) -> IB.trsv!('U', 'N', 'N', a.A, a.x, ws)),
     Contract(:trmv!, T -> (A=upper4(T), x=vec4(T)),
              (a, alg) -> alg === nothing ? IB.trmv!('U', 'N', 'N', a.A, a.x) :
                          IB.trmv!('U', 'N', 'N', a.A, a.x, alg),
-             :x, a -> IB.default_algorithm(IB.trmv!, a.A, a.x), IB.Vectorized),
+             :x, a -> IB.default_algorithm(IB.trmv!, a.A, a.x), IB.Vectorized,
+             (T, a) -> IB.trsv_workspace_size(T, 4),
+             (a, ws) -> IB.trmv!('U', 'N', 'N', a.A, a.x, ws)),
     Contract(:gemm!, T -> (A=mat4(T), B=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
                          IB.gemm!('N', 'N', 0.5, a.A, a.B, 0.25, a.C) :

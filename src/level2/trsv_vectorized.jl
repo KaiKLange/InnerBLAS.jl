@@ -47,7 +47,7 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
         GC.@preserve A x begin
             if fa isa NoTrans
                 trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
-                              matrix_address(lay, A), address(lay, x), n)
+                              matrix_address(lay, A), address(lay, x), n, eltype(x))
             else
                 # Blocks of one vector: see `TRANSPOSED_VECTORS`.
                 trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), flags.forward,
@@ -96,16 +96,19 @@ changes speed only.
 const TRANSPOSED_VECTORS = 1
 
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
-# the substitution, then single columns.
+# the substitution, then single columns. Each unknown is rounded to the type
+# X, the element type of the vector of the caller, which is that of x except
+# for a copy of x in the compute type.
 @inline function trsv_columns!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool, unit::Bool,
-                               a::ColumnAddress{T}, x, n::Int) where {W,C,S,T}
+                               a::ColumnAddress{T}, x, n::Int,
+                               ::Type{X}) where {W,C,S,T,X}
     s = 1
     while s + C - 1 <= n
-        trsv_columns_group!(Val(W), Val(C), S, forward, unit, a, x, n, s)
+        trsv_columns_group!(Val(W), Val(C), S, forward, unit, a, x, n, s, X)
         s += C
     end
     while s <= n
-        trsv_columns_group!(Val(W), Val(1), S, forward, unit, a, x, n, s)
+        trsv_columns_group!(Val(W), Val(1), S, forward, unit, a, x, n, s, X)
         s += 1
     end
     return nothing
@@ -116,12 +119,12 @@ end
 # of the elements of the group before it, then its columns subtracted from the
 # elements after it, by vectors.
 @inline function trsv_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool,
-                                     unit::Bool, a::ColumnAddress{T}, x, n::Int,
-                                     s::Int) where {W,C,S,T}
+                                     unit::Bool, a::ColumnAddress{T}, x, n::Int, s::Int,
+                                     ::Type{X}) where {W,C,S,T,X}
     F = real(S)
     cols = ntuple(@inline(q -> forward ? s + q - 1 : n - s - q + 2), Val(C))
-    # Each unknown is rounded to the element type of x where it is stored,
-    # and the later unknowns and the update use the rounded value.
+    # Each unknown is rounded to X and stored, and the later unknowns and the
+    # update use the rounded value.
     solved = ntuple(Val(C)) do q
         @inline
         c = cols[q]
@@ -129,9 +132,9 @@ end
         for r in 1:(q - 1)
             t = fma_dot(t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
         end
-        v = unit ? t : divide(t, widen_to(F, a[c, c]))
+        v = convert(X, unit ? t : divide(t, widen_to(F, a[c, c])))
         @inbounds x[c] = v
-        return widen_to(F, convert(eltype(x), v))
+        return widen_to(F, v)
     end
     # The elements after the group: those below it, or above it backward. The
     # products of the negated elements of the group are those of the

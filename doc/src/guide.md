@@ -334,6 +334,7 @@ given dimensions and algorithm:
 | --- | --- |
 | `gemv!` | `gemv_workspace_size(T, m, n[, alg])` |
 | `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])` |
+| `trsv!`, `trmv!` | `trsv_workspace_size(T, n[, alg])` |
 | `gemm!` | `gemm_workspace_size(T, m, n, k[, alg])` |
 | `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])` |
 | `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |
@@ -444,7 +445,7 @@ chosen before the arrays exist.
 | `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
-| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized`, and `trmm!` with a workspace for copies of `A` and `B`; `gemm!`, `symm!`, `hemm!` and the rank-k products over `Unpacked`, `Packed` and `BySize`; `trsm!` over `Unpacked`, `Packed`, `BySize` and `Sided`, with a workspace for the copies of `A` and `B` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product, and the blocked `gemm!` once per block of `kc` steps |
+| `Widened{F}(inner)` | every kernel except the factorizations over `Reference()`; `dot`, `dotc`, `dotu` and `gemv!` over `Vectorized`, `trmm!` with a workspace for copies of `A` and `B`, and `trsv!` and `trmv!` with one for a copy of `x`; `gemm!`, `symm!`, `hemm!` and the rank-k products over `Unpacked`, `Packed` and `BySize`; `trsm!` over `Unpacked`, `Packed`, `BySize` and `Sided`, with a workspace for the copies of `A` and `B` | compute in at least the precision of `F` and round each store into the output once; `syr2k!` and `her2k!` store each element twice, once per product, and the blocked `gemm!` once per block of `kc` steps |
 | `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, and as an inner algorithm of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different

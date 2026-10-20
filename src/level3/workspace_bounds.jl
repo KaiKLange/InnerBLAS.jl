@@ -28,8 +28,8 @@ and 0 for the others. The same forms without dimensions are defined for
 `trsm_workspace_size` (over both sides), `potrf_workspace_size`,
 `getrf_workspace_size`, `trtri_workspace_size`, `potri_workspace_size`,
 `potrs_workspace_size` and `getrs_workspace_size`, each the largest value of
-its query over the dimensions; the queries of `gemv!`, `symv!`, `geqrf!` and
-`trmm!` grow with the dimensions and have none. An algorithm that the kernel
+its query over the dimensions; the queries of `gemv!`, `symv!`, `geqrf!`,
+`trsv!` and `trmm!` grow with the dimensions and have none. An algorithm that the kernel
 rejects raises its `ArgumentError`, as in the query with dimensions.
 """
 function gemm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}

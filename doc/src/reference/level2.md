@@ -21,6 +21,7 @@ syr2!
 her2!
 trmv!
 trsv!
+trsv_workspace_size
 ger_batch!
 gerc_batch!
 trsv_batch!

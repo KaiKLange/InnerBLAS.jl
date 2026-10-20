@@ -51,9 +51,9 @@ compose_op(::OpFlag, ::OpFlag, ::Type{T}) where {T} =
                         "pass the conjugated matrix instead"))
 
 """
-    InnerBLAS.trsv!(A, x[, alg]) -> x
+    InnerBLAS.trsv!(A, x[, ws][, alg]) -> x
 
-The form of [`trsv!`](@ref)`(uplo, trans, diag, A, x[, alg])` whose flags
+The form of [`trsv!`](@ref)`(uplo, trans, diag, A, x[, ws][, alg])` whose flags
 come from a triangular wrapper `A` of LinearAlgebra: `UpperTriangular`,
 `LowerTriangular`, `UnitUpperTriangular` or `UnitLowerTriangular` of a
 matrix `P`, of `transpose(P)` or of `adjoint(P)`, or the transpose or
@@ -69,19 +69,29 @@ the default of the flag form.
 function trsv!(A::TriangularOperand, x::AbstractVector,
                alg::Algorithm=default_algorithm(trsv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
-    return triangular_checked!(trsv!, upper, fa, unit, P, x, alg)
+    return triangular_checked!(trsv!, upper, fa, unit, P, x, nothing, alg)
+end
+function trsv!(A::TriangularOperand, x::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(trsv!, A, x))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return triangular_checked!(trsv!, upper, fa, unit, P, x, ws, alg)
 end
 
 """
-    InnerBLAS.trmv!(A, x[, alg]) -> x
+    InnerBLAS.trmv!(A, x[, ws][, alg]) -> x
 
-The form of [`trmv!`](@ref)`(uplo, trans, diag, A, x[, alg])` whose flags
+The form of [`trmv!`](@ref)`(uplo, trans, diag, A, x[, ws][, alg])` whose flags
 come from a triangular wrapper `A`, as for [`trsv!`](@ref)`(A, x)`.
 """
 function trmv!(A::TriangularOperand, x::AbstractVector,
                alg::Algorithm=default_algorithm(trmv!, A, x))
     upper, fa, unit, P = unwrap_triangle(A)
-    return triangular_checked!(trmv!, upper, fa, unit, P, x, alg)
+    return triangular_checked!(trmv!, upper, fa, unit, P, x, nothing, alg)
+end
+function trmv!(A::TriangularOperand, x::AbstractVector, ws::Workspace,
+               alg::Algorithm=default_algorithm(trmv!, A, x))
+    upper, fa, unit, P = unwrap_triangle(A)
+    return triangular_checked!(trmv!, upper, fa, unit, P, x, ws, alg)
 end
 
 """

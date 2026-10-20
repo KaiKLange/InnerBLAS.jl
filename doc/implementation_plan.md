@@ -777,7 +777,8 @@ and the blocked `gemm!`, which stores each block of `kc` steps, and
 complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
 keys are computed in the compute type, so that a key that overflows or ties in
 the storage type can select another index. The inner algorithm is `Reference` for every kernel,
-`Vectorized` for `dot`, `dotc`, `dotu`, `gemv!` and `trmm!`, `Streaming` for
+`Vectorized` for `dot`, `dotc`, `dotu`, `gemv!`, `trsv!`, `trmv!` and
+`trmm!`, `Streaming` for
 `gemv!`, and `Packed` and `BySize` for `gemm!`, `symm!`, `hemm!` and the rank-k products, whose vectorized bodies take the compute type: the loads convert Float16 and
 ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
 it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
@@ -797,8 +798,16 @@ against 15 ms. `BySize` without a workspace runs the widened reference.
 The widened vectorized `trmm!` copies the triangle of `A` and all of `B`
 into its workspace in the compute type, runs `Vectorized` on the copies and
 stores each element once; a Float16 product of order 300 with 300 columns
-took 1.2 to 1.8 ms against 43 ms in the widened reference, and Float32 in
-Float64 1.5 to 2.5 ms against 16 to 27 ms. A 256-cube Float16 product computed in Float32
+took 1.1 to 1.8 ms against 43 ms in the widened reference, and Float32 in
+Float64 1.5 to 2.5 ms against 15 to 16 ms. The widened vectorized `trsv!`
+and `trmv!` copy only `x` into their workspace and read `A` by loads that
+convert its elements, since a copy of `A` costs as much as the product: the
+column form of `trsv!` rounds each unknown to the element type of `x` as
+it solves it, so that its bits are those of the widened reference, which
+the transposed `trsv!` and the column forms with an `A` without unit stride
+run instead. At order 2000 a Float16 `trmv!` took 0.17 to 0.19 ms and the
+column form of `trsv!` 0.18 ms against 6.5 ms in the widened reference;
+with a copy of `A` they took 3.7 ms. A 256-cube Float16 product computed in Float32
 took 0.43 ms packed against 18 ms in the widened reference on a Xeon
 W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. The
 entry point then reads the storage of the arrays by `storage_layout`, which
@@ -1915,9 +1924,11 @@ with the harness before and after the change.
   factors of its products the other way.
 - Widening beyond the dot products, `gemv!`, the tiled products (`gemm!`,
   `symm!`, `hemm!` and the rank-k products), `trsm!` and `trmm!`, which
-  copy `A` and `B` in their workspace: `trsv!` and `trmv!`, which take no
-  workspace, the unpacked `symm!` and `hemm!`, whose view the tiles do not
-  read, and BFloat16 storage. `Core.BFloat16`
+  copy `A` and `B` in their workspace, and `trsv!` and `trmv!`, which copy
+  `x`: `trsv!` with `op(A)` transposed, which runs the widened reference
+  because the tiles of `trsm!` read `A` in the compute type only, the
+  unpacked `symm!` and `hemm!`, whose view the tiles do not read, and
+  BFloat16 storage. `Core.BFloat16`
   has no conversions in Base and BFloat16s.jl defines no `fma`, so with
   BFloat16s loaded only the widened reference computes on BFloat16 arrays,
   untested; SIMD.jl has no BFloat16 lanes, so the vectorized paths would

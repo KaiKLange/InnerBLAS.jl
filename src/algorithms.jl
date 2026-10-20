@@ -610,6 +610,9 @@ const WidenedVectorized = Widened{<:AbstractFloat,<:Union{Vectorized,Streaming}}
 # The widening algorithm over the tiled algorithms of the products, which
 # convert while they pack or load (`src/level3/gemm/widened.jl`).
 const WidenedTiled = Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize}}
+# The widening algorithm over a vectorized one of the triangular kernels
+# `trsv!`, `trmv!` and `trmm!`, which run it on copies in a workspace.
+const WidenedTriangular = Widened{<:AbstractFloat,<:Vectorized}
 
 """
     DEFAULT_STREAMING_BYTES = 16 * 2^20

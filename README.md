@@ -63,7 +63,7 @@ own query: `gemv_workspace_size`, `symv_workspace_size` (for SYMV and HEMV),
 `gemm_workspace_size`, `symm_workspace_size` (for SYMM and HEMM),
 `syrk_workspace_size` (for SYRK and HERK), `gemmt_workspace_size` (for
 GEMMT, SYR2K and HER2K),
-`trsm_workspace_size`, `trmm_workspace_size`,
+`trsm_workspace_size`, `trmm_workspace_size`, `trsv_workspace_size` (for TRSV and TRMV),
 `potrf_workspace_size`, `getrf_workspace_size`, `geqrf_workspace_size`,
 `trtri_workspace_size`, `potri_workspace_size`, `potrs_workspace_size`, or
 `getrs_workspace_size`.
@@ -76,7 +76,7 @@ An optional final argument selects an explicit algorithm:
 | --- | --- |
 | `Reference()` | Plain loops with a stated arithmetic order |
 | `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output per store: one store per result, two for `syr2k!` and `her2k!` |
-| `Widened{F}(Vectorized{W,U}())` | For `dot`, `gemv!` and `trmm!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16 or BLAS storage, with `W` lanes of the compute type and one rounding into the output; `trmm!` runs them on copies in a workspace |
+| `Widened{F}(Vectorized{W,U}())` | For `dot`, `gemv!`, `trsv!`, `trmv!` and `trmm!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16 or BLAS storage, with `W` lanes of the compute type and one rounding into the output; `trsv!` and `trmv!` copy `x` and `trmm!` copies `A` and `B` into a workspace |
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |
