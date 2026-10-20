@@ -1879,8 +1879,11 @@ with the harness before and after the change.
   factorization took 15 us against 39 us, where OpenBLAS took 12 us, and at
   order 256 269 us against 600 us; the upper panel loads its terms along the
   rows one element per lane and took 22 us against 34 us at order 64. The
-  panel of `getrf!` is a scalar loop and dominates orders up to a few
-  hundred.
+  panel of `getrf!` computes the elements on and below the diagonal of each
+  column and divides them by the pivot by vectors of rows: at order 512 a
+  Float64 factorization took 4.9 ms against 9.1 ms, where OpenBLAS took
+  3.3 ms; the elements above the diagonal, a triangular solve of the block,
+  the pivot search and the row interchanges remain scalar.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
