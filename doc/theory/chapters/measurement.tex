@@ -99,9 +99,8 @@ between samples, or with a batch of independent copies of the operands, one call
 per copy. With Chairmarks, both policies set \code{evals} to one: setup runs once
 per sample, so repeating an entire batch would reuse changed operands.
 
-\paragraph{Warm and cold caches.} The current harness measures warm cases;
-the cold-cache procedure below is a proposed extension. A warm case reuses the same operands, which
-stay in cache. A cold case cycles through a ring of copies of the operands
+\paragraph{Warm and cold caches.} The harness measures warm cases only. A warm
+case reuses the same operands, which stay in cache. A cold case cycles through a ring of copies of the operands
 whose total size is several times the last cache level, so each call finds its
 operands in memory. Both are relevant: a kernel called in a loop on the same
 small data runs warm, and a kernel that sweeps over a large data set runs cold.

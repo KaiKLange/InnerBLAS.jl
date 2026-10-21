@@ -78,8 +78,9 @@ as inconclusive, because the stated bound is undefined. The probabilistic bound 
 alone do not justify its assumptions. Smaller cases with useful bounds remain
 necessary.
 
-\paragraph{Proposed projection check.} The current harness samples output
-entries. A future check can use random projections: checking every element of a large product in
+\paragraph{Projection check.} The harness samples output entries; random
+projections check all of them at a lower cost. Checking every element of a
+large product in
 \code{BigFloat} costs $O(mnk)$ operations in slow arithmetic. A cheaper check
 multiplies by a random vector $x$ and compares $\hat Cx$ with
 $\alpha\op(A)(\op(B)x) + \beta C_0x$, computed in higher precision in $O(mk +
@@ -88,7 +89,7 @@ kn + mn)$ operations. If every element satisfies \eqref{eq:test-criterion}, then
   \abs{\hat Cx - Cx} \le \abs{\hat C - C}\,\abs x
   \le K\gamma_D\,S\abs x + \mu\,\etamin\,\sum_j\abs{x_j}\,\mathbf 1,
 \]
-which a projection check would evaluate with its own rounding allowance. Conversely, an error matrix $E = \hat C - C$ that is
+which a projection check evaluates with its own rounding allowance. Conversely, an error matrix $E = \hat C - C$ that is
 not zero gives $Ex = 0$ only for $x$ in a subspace of lower dimension, which a
 random $x$ with a continuous distribution avoids with probability 1. This is
 the idea of Freivalds' algorithm \cite{freivalds1977}. The check detects a
