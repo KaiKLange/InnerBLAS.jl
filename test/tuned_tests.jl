@@ -40,20 +40,21 @@ end
                          IB.herk!('U', 'N', α, A, β, copy(S0)))
         @test bits_equal(IB.herk!('L', 'N', α, A, β, copy(S0), tuned),
                          IB.herk!('L', 'N', α, A, β, copy(S0)))
-        # trsm!, with a workspace that takes the packed driver.
-        L = Matrix(LowerTriangular(test_randn(rng, T, 300, 300) ./ 300))
-        foreach(i -> (L[i, i] = 1 + rand(rng)), 1:300)
-        X0 = test_randn(rng, T, 300, 40)
-        wst = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 300, 40, tuned))
+        # trsm!, with a workspace that takes the packed driver: B reaches
+        # TRSM_LEFT_ORDER_THRESHOLDS for every type.
+        L = Matrix(LowerTriangular(test_randn(rng, T, 600, 600) ./ 600))
+        foreach(i -> (L[i, i] = 1 + rand(rng)), 1:600)
+        X0 = test_randn(rng, T, 600, 200)
+        wst = zeros(UInt8, IB.trsm_workspace_size(T, 'L', 600, 200, tuned))
         @test length(wst) > 0
         X = IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0))
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), wst, tuned), X)
         @test bits_equal(IB.trsm!('L', 'L', 'N', 'N', α, L, copy(X0), tuned), X)
-        @test length(wst) == IB.trsm_workspace_size(T, 'L', 300, 40,
+        @test length(wst) == IB.trsm_workspace_size(T, 'L', 600, 200,
                                                     IB.tuned_profile(T).trsm)
         # The right side, and small problems, which take the unpacked tiles.
-        Y0 = test_randn(rng, T, 40, 300)
-        wsr = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 40, 300, tuned))
+        Y0 = test_randn(rng, T, 40, 600)
+        wsr = zeros(UInt8, IB.trsm_workspace_size(T, 'R', 40, 600, tuned))
         Y = IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0))
         @test bits_equal(IB.trsm!('R', 'L', 'C', 'N', α, L, copy(Y0), wsr, tuned), Y)
         for s in (1, 7, 17, 33)
