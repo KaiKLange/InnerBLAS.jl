@@ -464,3 +464,40 @@ end
                  (transpose(UnitUpperTriangular(copy(M))), Duplicated),
                  (copy(Bm'), Duplicated); rng)
 end
+
+@testitem "Enzyme rules: several directions in one call agree with finite differences" setup = [
+    TestUtils,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5213)
+    B = BatchDuplicated
+    # A width above one runs the rule of width one per direction, with the
+    # arrays of the call restored between the runs.
+    T = ComplexF64
+    α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
+    A, Bm, C = test_randn(rng, T, 3, 2), test_randn(rng, T, 2, 4), test_randn(rng, T, 3, 4)
+    test_reverse(IB.gemm!, B, ('N', Const), ('N', Const), (α, Active), (A, B), (Bm, B),
+                 (β, Active), (copy(C), B); rng)
+    test_forward(IB.gemm!, B, ('N', Const), ('N', Const), (α, B), (A, B), (Bm, B), (β, B),
+                 (copy(C), B); rng)
+    test_reverse(IB.gemm!, B, (α, Active), (transpose(Bm), B), (adjoint(A), B), (β, Active),
+                 (test_randn(rng, T, 4, 3), B); rng)
+    x, y = test_randn(rng, T, 4), test_randn(rng, T, 4)
+    test_reverse(IB.dotc, Active, (x, B), (y, B); rng)
+    test_forward(IB.geqrf!, B, (test_randn(rng, T, 4, 3), B), (zeros(T, 3), B); rng)
+    test_reverse(IB.hecong!, B, ('L', Const), ('N', Const), ('U', Const), (0.6, Active),
+                 (test_randn(rng, T, 3, 3), B), (test_randn(rng, T, 2, 3), B), (0.2, Active),
+                 (test_randn(rng, T, 2, 2), B), (zeros(UInt8, 1 << 16), Const); rng)
+    # A call without a rule, here on a packed operand, raises an explicit
+    # error rather than letting Enzyme differentiate the vectorized code.
+    Bs = test_randn(rng, Float64, 256, 8)
+    PB = IB.pack_b('N', Bs, zeros(UInt8, IB.packed_b_size(Float64, 256, 8)))
+    ws = zeros(UInt8, IB.gemm_workspace_size(PB, 4))
+    f(A, C) = (IB.gemm!('N', 1.0, A, PB, 0.0, C, ws); sum(C))
+    @test_throws ArgumentError autodiff(Reverse, f, Active,
+                                        Duplicated(test_randn(rng, Float64, 4, 256),
+                                                   zeros(4, 256)),
+                                        Duplicated(zeros(4, 8), zeros(4, 8)))
+end

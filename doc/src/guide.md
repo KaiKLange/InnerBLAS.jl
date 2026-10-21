@@ -321,7 +321,8 @@ their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
 which it cannot: for a kernel without a rule, Enzyme fails to compile the
 derivative or stops the process. `sumsq` and the calls that take the
 packed operands of `pack_b` and `pack_triangle` have no rules: their
-derivatives go through `nrm2` and the calls on the matrices. `rotg` is scalar
+derivatives go through `nrm2` and the calls on the matrices, and a
+differentiated call on a packed operand raises an `ArgumentError`. `rotg` is scalar
 code, which Enzyme differentiates without a rule. `asum` takes the sign of
 each component as its derivative, zero at zero. The rules of the factorizations return the status with the
 factored array, and a caller may read either. The forward rules compute the tangents
@@ -329,8 +330,12 @@ with the kernels, and the reverse rules the cotangents with the pullbacks
 above, including those of active scalars by the recipes above; those of
 the triple products apply the product rule to the factors with `gemm!`,
 so their bits do not depend on the association of the call. The arrays
-are `Const` or `Duplicated` and the scalars `Const`, `Active` or
-`Duplicated`, for a width of one. A reverse rule copies the inputs that the
+are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
+`Active`, `Duplicated` or `BatchDuplicated`. A width above one, several
+directions in one call, runs the rule of width one once per direction, with
+the arrays of the call restored between the runs, so it costs one call per
+direction. A call that no rule takes, such as one on a packed operand,
+raises an `ArgumentError`. A reverse rule copies the inputs that the
 call or a later write would overwrite before its pullback reads them, such
 as the `C` before the call when `β` is active, and allocates the workspaces
 of the pullbacks: that memory belongs to the rules, not to the kernels. The

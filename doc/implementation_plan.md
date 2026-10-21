@@ -2155,8 +2155,11 @@ with the harness before and after the change.
     kernel of each with a stated composition follows when a caller needs
     one outside Enzyme. The wrapper forms take the rules of their flag
     forms, with the overwritten arguments mapped to the positions of the
-    flag form. Rules for widths above one, for several directions in one
-    call, follow. `sumsq` returns scaled accumulators,
+    flag form. A width above one, several directions in one call, runs
+    the rule of width one per direction, the arrays of the call restored
+    between the runs: one call per direction, where a rule that took all
+    directions at once could share the primal call and the products, an
+    optimization to measure. `sumsq` returns scaled accumulators,
     whose derivative depends on the accumulator that takes each element,
     and its rule waits for a caller; the calls on the packed operands of
     `pack_b` and `pack_triangle`, which hold bytes, have no rules, and
