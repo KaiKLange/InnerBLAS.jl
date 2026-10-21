@@ -213,7 +213,10 @@ result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
 intermediate in their workspace (`sycong_workspace_size`) followed by
 `gemmt!`, with the bits of those two calls; the intermediate holds the part
 of up to 256 columns of `C` at a time, which `gemmt!` on the diagonal block
-and `gemm!` beside it apply with the same bits. The weighted products `gemmw!`,
+and `gemm!` beside it apply with the same bits. `Split(inner)` is the
+explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
+and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
+bits. The weighted products `gemmw!`,
 `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
 once, and run `gemm!` or `gemmt!` on it; the weights may be negative.

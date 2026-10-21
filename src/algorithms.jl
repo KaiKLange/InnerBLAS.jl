@@ -565,6 +565,24 @@ end
     throw(ArgumentError("Blocked needs a positive Int block width, got nb = $nb"))
 
 """
+    Split(inner::Algorithm) <: Algorithm
+
+The split algorithm of the congruences [`sycong!`](@ref) and
+[`hecong!`](@ref): with `A = H + Hᴴ` (`Hᵀ` for `sycong!`), where `H` is the
+stored triangle of `A` with its diagonal halved, `op(U)*A*U` is
+`op(U)*Y + op(Y)*U` for `Y = H*U`, one [`trmm!`](@ref) and one
+[`her2k!`](@ref) or [`syr2k!`](@ref) with the algorithm `inner`, at
+`m²n + 2mn²` flops for `A` of order `m` and `C` of order `n` against the
+`2m²n + mn²` of the composition: fewer for `m > n`. Its bits are those of
+these calls, not those of the composition. `inner` is an algorithm of the
+congruences; the products of `trmm!` take `inner` for `Reference` and its
+widened form and the default of `trmm!` for the compute type otherwise.
+"""
+struct Split{A<:Algorithm} <: Algorithm
+    inner::A
+end
+
+"""
     Unblocked(norm::Algorithm, product::Algorithm, update::Algorithm) <: Algorithm
 
 The algorithm of the unblocked Householder QR factorization `geqrf!`: one

@@ -48,7 +48,9 @@ items are measured with the harness before and after the change.
   with `op(A) = A` and 57 ms on the right, where OpenBLAS takes 16 ms. The
   transposed left form of a complex type reads `A` once per column of `B`,
   since its inner products on 4 columns at once are slower than on one. The
-  blocked TRTRI spends most of its time in TRMM from order 512.
+  blocked TRTRI spends most of its time in TRMM from order 512, and the
+  `Split` congruences, which save flops over the composition, are slower
+  than it for `Float64` because of TRMM.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch
   of the view one at a time: about 2.5 times the packed time on the left
@@ -103,15 +105,6 @@ items are measured with the harness before and after the change.
   name without "Packed", when a caller needs them.
 - Triple products beyond the compositions of the guide. A fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  - The split `A = H + Hᴴ`, with `H` the strict lower triangle plus half
-    the diagonal, gives `Uᴴ A U = Uᴴ Y + Yᴴ U` for `Y = H U`, a `trmm!` and
-    a `syr2k!`/`her2k!`, `m²n + 2mn²` flops against the `2m²n + mn²` of the
-    composition: fewer for a tall `U`, more for a wide one. It is an
-    explicit algorithm only, measured against the composition, and never a
-    stored half diagonal: in Float16, `A = [2⁻²⁴]` and `U = [2¹²]` give
-    `Uᵀ A U = 1`, while `A/2` rounds to zero; halving after widening while
-    packing, with a stated underflow policy, avoids this, and odd integer
-    diagonals rule it out for integer types.
   - Weighting while packing in `gemmw!`, `syrkw!` and `herkw!`, which
     would remove the weighted copy and keep the bits.
 - Typed intermediates. The compositions keep their intermediates of the

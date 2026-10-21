@@ -301,3 +301,95 @@ end
     @test isempty(allocations(IB.he2cong!, Char, Char, Char, ComplexF64, MC, MC, MC, Float64,
                               MC, V))
 end
+
+@testitem "sycong!, hecong!: Split is trmm! and a rank-2k product" setup = [
+    TestUtils, CongruenceCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(4605)
+    worst = WorstRatios()
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
+                                                                    (9, 40), (70, 33)),
+        f in (IB.sycong!, IB.hecong!), uploA in ('U', 'L'), uploC in ('U', 'L')
+
+        herm = f === IB.hecong! && T <: Complex
+        d = IB.default_algorithm(IB.gemm!, T)
+        for trans in ('N', herm ? 'C' : 'T'), inner in (IB.Reference(), d)
+            alg = IB.Split(inner)
+            A = test_randn(rng, T, m, m)
+            U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
+            C0 = test_randn(rng, T, n, n)
+            α, β = herm ? (0.5, -0.25) : (T(0.5), T(-0.25))
+            ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
+            got = f(uploC, trans, uploA, α, A, U, β, copy(C0), ws, alg)
+            # H with the halved diagonal, Y = H*U or U*H, and the rank-2k
+            # product.
+            H = T[(uploA == 'U' ? i <= j : i >= j) ?
+                  (i == j ? (herm ? real(A[i, i]) : A[i, i]) / 2 : A[i, j]) : zero(T)
+                  for i in 1:m, j in 1:m]
+            p = inner isa IB.Reference ? inner : IB.default_algorithm(IB.trmm!, T)
+            Y = copy(U)
+            inner_ws = zeros(UInt8, 1 << 22)
+            if trans == 'N'
+                IB.trmm!('R', uploA, 'N', 'N', 1, H, Y, p)
+                expected = (herm ? IB.her2k! : IB.syr2k!)(uploC, 'N', α, Y, U, β, copy(C0),
+                                                          inner_ws, inner)
+            else
+                IB.trmm!('L', uploA, 'N', 'N', 1, H, Y, p)
+                rank_2k = herm ? IB.her2k! : IB.syr2k!
+                expected = rank_2k(uploC, herm ? 'C' : 'T', α, U, Y, β, copy(C0), inner_ws,
+                                   inner)
+            end
+            @test bits_equal(triangle_of(got, uploC), triangle_of(expected, uploC))
+            @test bits_equal(got - triangle_of(got, uploC), C0 - triangle_of(C0, uploC))
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
+            # Against a higher precision, with the bound of the composition.
+            Ab = to_reference(dense_symmetric(A, uploA, herm))
+            Ub = to_reference(U)
+            opU = herm ? Ub' : transpose(Ub)
+            exact = trans == 'N' ? α .* (Ub * Ab * opU) : α .* (opU * Ab * Ub)
+            exact = exact .+ β .* to_reference(C0)
+            herm && for i in 1:n
+                exact[i, i] = real(exact[i, i])
+            end
+            absU = abs.(Ub)
+            S = trans == 'N' ? abs(α) .* (absU * abs.(Ab) * transpose(absU)) :
+                abs(α) .* (transpose(absU) * abs.(Ab) * absU)
+            S = S .+ abs(β) .* abs.(to_reference(C0))
+            D = IB.rounding_depth(f, alg, T, m, n)
+            bound = product_bound(S, D, complex_factor(T, α, β), 2m + 4, T)
+            ratio = error_ratio(triangle_of(got, uploC), triangle_of(exact, uploC),
+                                triangle_of(bound, uploC) .+ (bound .== 0))
+            @test record!(worst, (nameof(f), T), ratio) <= 1
+        end
+    end
+    report(worst, "split congruence")
+    # The diagonal is halved in the compute type: in Float16 the half of
+    # 2^-24 underflows, and computed in Float32 it does not.
+    A16, U16 = Float16[2.0^-24;;], Float16[2.0^12;;]
+    for (alg, value) in ((IB.Split(IB.Widened{Float32}(IB.Reference())), 1),
+                         (IB.Split(IB.Reference()), 0), (IB.Reference(), 1))
+        ws = zeros(UInt8, IB.sycong_workspace_size(Float16, 'T', 1, 1, alg))
+        @test IB.sycong!('U', 'T', 'U', 1, A16, U16, 0, zeros(Float16, 1, 1), ws,
+                         alg)[1, 1] == value
+    end
+    # Integer types cannot halve an odd diagonal, and the paired congruences
+    # take no split.
+    ws = zeros(UInt8, 1 << 16)
+    @test_throws ArgumentError IB.sycong!('U', 'T', 'U', 1, [3;;], [1;;], 0, [0;;], ws,
+                                          IB.Split(IB.Reference()))
+    @test_throws ArgumentError IB.sy2cong!('U', 'T', 'U', 1, ones(2, 2), ones(2, 2),
+                                           ones(2, 2), 0, ones(2, 2), ws,
+                                           IB.Split(IB.Reference()))
+    @test_throws ArgumentError IB.sycong!('U', 'T', 'U', 1, ones(2, 2), ones(2, 2), 0,
+                                          ones(2, 2), ws, IB.Split(IB.Vectorized{4,2}()))
+    for T in (Float64, ComplexF32)
+        M, V = Matrix{T}, Vector{UInt8}
+        Sd = typeof(IB.Split(IB.default_algorithm(IB.gemm!, T)))
+        @test isempty(allocations(IB.sycong!, Char, Char, Char, T, M, M, T, M, V, Sd))
+        @test isempty(allocations(IB.hecong!, Char, Char, Char, real(T), M, M, real(T), M,
+                                  V, Sd))
+    end
+end

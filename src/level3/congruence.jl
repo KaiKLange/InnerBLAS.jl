@@ -45,6 +45,25 @@ the scalar is real, for a `C` that cannot hold values of the compute type,
 for an algorithm that the kernels do not accept, and for a workspace of
 fewer bytes than the query.
 
+`alg = Split(inner)` ([`Split`](@ref)) is the explicit split form with
+other bits: `A = H + Hᴴ`, `H` the triangle `uploA` with its diagonal
+halved, `Y = H*U` (`X = U*H` for `'N'`) by [`trmm!`](@ref) on copies of
+`H` and `U` in the compute type in the workspace, and the triangle of
+`α*(op(U)*Y + op(Y)*U) + β*C` (`α*(X*op(U) + U*op(X)) + β*C`) by
+[`her2k!`](@ref) or [`syr2k!`](@ref) with `inner`, at `m²n + 2mn²` flops
+against `2m²n + mn²`. The halving is exact unless the half of a diagonal
+element is subnormal, where it rounds in the compute type: a widened
+`inner` halves in the wider type. An integer compute type, whose odd
+diagonal elements have no half, raises an `ArgumentError`. The depth is
+that of `trmm!` of order `m` and the rank-2k product with inner dimension
+`m`, in the bound of the composition, since `|H| + |H|ᴴ = |A|`; its
+workspace holds `H` and `Y`, `m² + mn` elements. On a Xeon W-2145 with the
+default of `gemm!` as `inner`, it takes 1.3 to 1.8 times as long as the
+composition for `Float64` at orders 256 to 1024 and, for `ComplexF64`, 0.8
+to 0.9 times as long for `m = 1024` and `n = 64` or `m = 256` and `n = 32`
+and up to 1.5 times as long otherwise: `trmm!` has no register tiles, and
+its flops take longer than those of the packed `symm!`.
+
 A compute type that is not a bits type, such as `BigFloat`, raises an
 `ArgumentError` before any write, since the intermediate is kept in the
 byte workspace.
@@ -145,8 +164,9 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     left = !(fu isa NoTrans)
     (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) ||
         throw_congruence_dims(kernel, size(A), size(U), size(C), left)
-    check_congruence_algorithm(kernel, alg, A, U, C)
+    check_congruence_algorithm(kernel, inner_algorithm(alg), A, U, C)
     T = compute_type(alg, A, U, C)
+    alg isa Split && check_split_type(kernel, T)
     check_result_type(kernel, T, C, :C)
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
@@ -156,7 +176,13 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
     if m == 0 || exact_zero(αT)
-        scale_triangle!(alg, h, uploC, C, βT, n)
+        scale_triangle!(inner_algorithm(alg), h, uploC, C, βT, n)
+        return C
+    end
+    if alg isa Split
+        GC.@preserve ws split_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws,
+                                          alg.inner, m, n)
+        h === Val(true) && real_diagonal!(C, n)
         return C
     end
     GC.@preserve ws begin
@@ -173,6 +199,62 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     end
     h === Val(true) && real_diagonal!(C, n)
     return C
+end
+
+# The algorithm of the composed kernels.
+inner_algorithm(alg::Algorithm) = alg
+inner_algorithm(alg::Split) = alg.inner
+
+@noinline check_split_type(kernel::Symbol, ::Type{T}) where {T} =
+    real(T) <: AbstractFloat ||
+    throw(ArgumentError("$kernel: Split halves the diagonal of A and needs a " *
+                        "floating-point compute type, got $T"))
+
+# The split congruence: H, the triangle `uploA` of A with its diagonal halved
+# in the compute type, the real part for a Hermitian A, at the first 64-byte
+# boundary of the workspace; Y = H*U (U on the left) or X = U*H by `trmm!` on
+# a copy of U in the compute type after it; and the triangle of
+# α*(op(U)*Y + op(Y)*U) + β*C or α*(X*op(U) + U*op(X)) + β*C by `her2k!` or
+# `syr2k!`, which pass the bits of `trmm!` and the rank-2k product.
+function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::UpLo, αT,
+                           A::AbstractMatrix, U::AbstractMatrix, βT, C::AbstractMatrix,
+                           ws::Workspace, inner::Algorithm, m::Int, n::Int) where {T}
+    H, Y, rest = split_buffers(T, ws, m, n, left)
+    lower = uploA isa Lower
+    @inbounds for j in 1:m, i in (lower ? (j:m) : (1:j))
+        a = convert(T, A[i, j])
+        H[i, j] = i == j ? (h === Val(true) ? real(a) : a) / 2 : a
+    end
+    @inbounds for j in axes(U, 2), i in axes(U, 1)
+        Y[i, j] = convert(T, U[i, j])
+    end
+    ua = lower ? 'L' : 'U'
+    uc = uploC isa Upper ? 'U' : 'L'
+    p = generalized_product_algorithm(inner, T)
+    o = one(real(T))
+    rank_2k = h === Val(true) ? her2k! : syr2k!
+    if left
+        trmm!('L', ua, 'N', 'N', o, H, Y, p)
+        rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, U, Y, βT, C, rest, inner)
+    else
+        trmm!('R', ua, 'N', 'N', o, H, Y, p)
+        rank_2k(uc, 'N', αT, Y, U, βT, C, rest, inner)
+    end
+    return nothing
+end
+
+# H of m × m and Y of the size of U in the compute type, each at a 64-byte
+# boundary, and the rest of the workspace.
+@inline function split_buffers(::Type{T}, ws::Workspace, m::Int, n::Int,
+                               left::Bool) where {T}
+    base = UInt(pointer(ws, firstindex(ws)))
+    oh = aligned_offset(base, 64)
+    H = workspace_matrix(T, ws, oh, m, m)
+    oy = oh + m * m * sizeof(T)
+    oy += aligned_offset(base + oy, 64)
+    Y = workspace_matrix(T, ws, oy, left ? m : n, left ? n : m)
+    rest = view(ws, (oy + m * n * sizeof(T) + 1):lastindex(ws))
+    return (H, Y, rest)
 end
 
 # The columns `j:l` of C for U on the left, or its rows for U on the right:
@@ -256,6 +338,7 @@ that the kernels do not accept.
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                                alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
+    alg isa Split && return split_workspace_size(T, trans, m, n, alg)
     check_congruence_algorithm(:sycong!, alg, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
     b = min(n, CONGRUENCE_PANEL)
@@ -265,6 +348,22 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
                 gemmt_workspace_size(T, b, m, alg),
                 gemm_workspace_size(T, left ? n : b, left ? b : n, m, alg))
     total = Int128(m) * b * sizeof(T) + 63 + inner
+    total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
+    return Int(total)
+end
+
+# The split congruence: H of m² and Y of m n elements of the compute type,
+# each at a 64-byte boundary, and the larger of the workspaces of `trmm!`
+# and of the rank-2k product.
+function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
+                              alg::Split) where {T}
+    check_congruence_algorithm(:sycong!, alg.inner, NoElements{T}())
+    left = !(op_flag(trans, T) isa NoTrans)
+    S = widened(alg, T)
+    p = generalized_product_algorithm(alg.inner, S)
+    inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
+                gemmt_workspace_size(S, n, m, alg.inner))
+    total = (Int128(m) * m + Int128(m) * n) * sizeof(S) + 126 + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)
 end
@@ -305,6 +404,17 @@ function rounding_depth(::CongruenceKernel, alg::Algorithm, ::Type{T}, m::Intege
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
     return rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(gemmt!, alg, T, n, m)
+end
+# The split congruence: that of `trmm!` of order m and that of the rank-2k
+# product with inner dimension m; |H| + |H|ᴴ = |A| elementwise, so the bound
+# keeps the form of the composition. The halving is exact unless its result
+# is subnormal.
+function rounding_depth(::CongruenceKernel, alg::Split, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    check_dims(m, n)
+    (m == 0 || n == 0) && return 0
+    p = generalized_product_algorithm(alg.inner, T)
+    return rounding_depth(trmm!, p, T, m) + rounding_depth(syr2k!, alg.inner, T, n, m)
 end
 
 """

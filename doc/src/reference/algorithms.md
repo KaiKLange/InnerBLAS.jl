@@ -22,6 +22,7 @@ TrsmThreshold
 Blocked
 Unblocked
 Widened
+Split
 default_algorithm
 DEFAULT_VECTOR_BYTES
 default_width

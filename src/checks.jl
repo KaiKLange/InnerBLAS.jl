@@ -174,6 +174,7 @@ algorithm.
 """
 widened(::Algorithm, ::Type{T}) where {T} = T
 widened(::Widened{F}, ::Type{T}) where {F,T} = promote_type(F, T)
+widened(alg::Split, ::Type{T}) where {T} = widened(alg.inner, T)
 
 """
     convert_scalar(kernel::Symbol, name::Symbol, T::Type, a::Number)
