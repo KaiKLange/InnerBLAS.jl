@@ -1,5 +1,5 @@
-# The pullbacks of reverse-mode differentiation (implementation plan, section
-# 4.3): compositions of existing kernels with a stated order. The cotangent
+# The pullbacks of reverse-mode differentiation (guide, "Derivatives"):
+# compositions of existing kernels with a stated order. The cotangent
 # `X̄` of an array `X` is defined for a real function `L` by
 # `dL = real(Σ conj(X̄[i, j]) dX[i, j])`, the convention of ChainRules.
 

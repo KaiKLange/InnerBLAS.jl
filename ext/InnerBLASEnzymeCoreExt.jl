@@ -1,6 +1,6 @@
 # Enzyme rules for the vector, matrix-vector and matrix kernels, the batches,
 # the triple products, the Cholesky, LU and QR factorizations, their solves
-# and the triangular inverses (implementation plan, section 4.3): the
+# and the triangular inverses (guide, "Derivatives"): the
 # forward rules compute the tangents with the kernels, and the reverse rules
 # the cotangents with the pullback kernels or, for the triple products, the
 # product rule, so Enzyme never differentiates the vectorized code. The

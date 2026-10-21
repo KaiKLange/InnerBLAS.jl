@@ -1974,93 +1974,28 @@ with the harness before and after the change.
   more took up to 1.5 times as long as `trsv!` on each column, which
   streams the columns of `A`, where a block of rows reads 64 bytes of each
   earlier column; a rule for it would depend on the cache sizes.
-- Widening exists for the dot products, `gemv!`, the tiled products
-  (`gemm!`, `symm!`, `hemm!` and the rank-k products), `trsm!` and
-  `trmm!`, which copy `A` and `B` in their workspace, and `trsv!` and
-  `trmv!`, which copy `x`; `trsv!` with `op(A)` transposed solves the copy
-  with the tiles of `trsm!`, which read `A` through a converted transposed
-  panel: for Float16 storage of order 1000 it took 84 us against 990 us for
-  the widened reference, and 41 us for `op(A) = A`. `symm!` and `hemm!`
-  with a workspace pack at every size, widened or not; without one the
-  unpacked tiles read the symmetric panel converted. `Core.BFloat16`
-  has no conversions in Base and BFloat16s.jl defines no `fma`, so with
-  BFloat16s loaded the widened reference computes on BFloat16 arrays, which
-  the tests check for the BLAS kernels with `Widened{Float32}`; the
-  factorizations reject a BFloat16 compute type. BFloat16s rounds Float32
-  to nearest even on every machine, and Float64 by the `fptrunc` of the
-  target, which on x86-64 rounds through Float32. SIMD.jl has no BFloat16
-  lanes, so the widened vectorized and tiled paths load them by integer
-  shifts, exactly to Float32, and store them rounded to nearest even
-  (`load_lanes`, `store_lanes`), with a compute type of Float32 only. The
-  complex type of BFloat16 is not supported.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
-- Triple products, in this order of priority: the congruence update, the
-  diagonal-weighted products, the cross-basis product and the products with
-  a solve. Each is first a composition of existing kernels with a stated
-  order, its intermediate in the compute type in the workspace; a fused or
+- Triple products beyond the compositions of the guide. A fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  The names and contracts, which exist in the composition below, with a
-  required workspace that holds the intermediate:
-  - `sycong!(uploC, trans, uploA, α, A, U, β, C, ws[, alg])` and
-    `hecong!(...)`: the congruence `C = α op(U) A op(U)ᴴ + β C` on the
-    triangle `uploC` of `C`, with `A` symmetric (`sycong!`, transposes,
-    also complex symmetric `A`) or Hermitian (`hecong!`, adjoints, real `α`
-    and `β`, real diagonal of `C`) given by its triangle `uploA`. `trans =
-    'N'` gives `U A Uᴴ`, the low-rank expansion `U D Uᴴ` of a density
-    matrix, and `'T'`/`'C'` gives `Uᴴ A U`. The default composition is
-    `Y = A op(U)ᴴ` by `symm!`/`hemm!` into an `m × n` intermediate of the
-    workspace and the triangle `α op(U) Y + β C` by `gemmt!`, `2m²n + mn²`
-    flops. Only one triangle is computed, so the result is exactly
-    symmetric or Hermitian; `β == 0` does not read `C`, `α == 0` reads
-    neither `A` nor `U`. A panel driver can later hold `m × b` columns of
-    `Y` instead of all of them. The split `A = H + Hᴴ` with `H` the
-    strict lower triangle plus half the diagonal gives `Uᴴ A U = Uᴴ Y + Yᴴ
-    U` for `Y = H U`, a `trmm!` and a `syr2k!`/`her2k!`, `m²n + 2mn²` flops:
-    fewer for a tall `U`, more for a wide one. It is an explicit algorithm
-    only, measured against the composition, and never a stored half
-    diagonal: in Float16, `A = [2⁻²⁴]` and `U = [2¹²]` give `Uᵀ A U = 1`,
-    while `A/2` rounds to zero; halving after widening while packing, with
-    a stated underflow policy, avoids this, and odd integer diagonals rule
-    it out for integer types. `congruence!(α, A::Symmetric/Hermitian, U, β,
-    C)` can forward to the flag forms.
-  - `syrkw!(uplo, trans, α, A, d, β, C, ws[, alg])`, `herkw!(...)` and
-    `gemmw!(transA, transB, α, A, d, B, β, C, ws[, alg])`, which exist: the
-    diagonal-weighted products `op(A) D op(A)ᵀ` and `op(A) D op(B)` with
-    `D = Diagonal(d)` along the inner dimension, for weighted least
-    squares, quadrature and weighted overlaps, as the weighted copy
-    `D op(B)` in the workspace, each element `scale(d[p], b)` rounded once,
-    followed by `gemm!` or `gemmt!`; signed and, except for `herkw!`,
-    complex weights are allowed, without square roots. Weighting while
-    packing would remove the copy and keep these bits.
-  - `gemm3!(order, transV, transU, α, V, A, U, β, C, ws[, alg])`, which
-    exists: the cross-basis product `op(V) A op(U)`, as two `gemm!` calls
-    with the intermediate in the workspace (`gemm3_workspace_size`). The
-    association changes the bits, so it is the argument `order`, `'L'` or
-    `'R'`, and `gemm3_order(m, p, q, n)` gives the order with fewer
-    multiplications, a rule that depends only on the dimensions.
-  - `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws[, alg])` and
-    `he2cong!`, which exist: the paired form `α Vᴴ A U + ᾱ Uᴴ A V + β C`
-    for `he2cong!`, and `α Vᵀ A U + α Uᵀ A V + β C` with transposes and `α`
-    on both terms for `sy2cong!`, the tangent of a congruence with fixed `A`
-    for dual numbers, as
-    `symm!`/`hemm!` into the workspace of `sycong_workspace_size` followed
-    by `syr2k!`/`her2k!`.
-  - `pocong!(uploC, uploF, α, F, U, β, C, ws[, alg])`, which exists: `α Uᴴ
-    A⁻¹ U + β C` for a Cholesky factor `F` of `A`, as `Y = F⁻¹ U` (or
-    `F⁻ᴴ U` for an upper factor) by `trsm!` on a copy of `U` in the
-    workspace and `α Yᴴ Y + β C` by `herk!`, the Schur-complement update
-    without forming an inverse.
-  - `sygst!(itype, uplo, A, B, ws[, alg])` and `hegst!`, which exist: the
-    two-sided triangular solve `L⁻¹ A L⁻ᴴ` of the generalized
-    eigenproblem (`itype` 1) and the products `Lᴴ A L` (2, 3), with the
-    LAPACK names, as two calls of `trsm!` or `trmm!` on the full matrix of
-    `A` in the workspace. `hegst!` takes the factor of `potrf!`; the
-    complex `sygst!` takes transposes, so its factor represents `B = L Lᵀ`
-    or `Uᵀ U`, a factorization that `potrf!` does not compute, and with the
-    factor of `potrf!` it does not reduce the problem with that `B`. The
-    LAPACK reduction with `hemm!` and `her2k!` on the triangle halves the
-    multiplications and would be a separate algorithm with its own bits.
+  - A panel driver for `sycong!` and `hecong!` that holds `m × b` columns
+    of the intermediate `Y` instead of all of them.
+  - The split `A = H + Hᴴ`, with `H` the strict lower triangle plus half
+    the diagonal, gives `Uᴴ A U = Uᴴ Y + Yᴴ U` for `Y = H U`, a `trmm!` and
+    a `syr2k!`/`her2k!`, `m²n + 2mn²` flops against the `2m²n + mn²` of the
+    composition: fewer for a tall `U`, more for a wide one. It is an
+    explicit algorithm only, measured against the composition, and never a
+    stored half diagonal: in Float16, `A = [2⁻²⁴]` and `U = [2¹²]` give
+    `Uᵀ A U = 1`, while `A/2` rounds to zero; halving after widening while
+    packing, with a stated underflow policy, avoids this, and odd integer
+    diagonals rule it out for integer types.
+  - `congruence!(α, A::Symmetric/Hermitian, U, β, C)`, forwarding to the
+    flag forms.
+  - Weighting while packing in `gemmw!`, `syrkw!` and `herkw!`, which
+    would remove the weighted copy and keep the bits.
+  - The reduction of LAPACK in `sygst!` and `hegst!`, with `hemm!` and
+    `her2k!` on the triangle, which halves the multiplications; a separate
+    algorithm with its own bits.
 - Typed intermediates. The compositions keep their intermediates of the
   compute type in the byte workspace (`workspace_matrix`), which cannot hold
   a type with references, such as BigFloat; they raise an `ArgumentError`
@@ -2068,110 +2003,19 @@ with the harness before and after the change.
   form that takes the intermediates as caller-owned arrays of the compute
   type, beside the byte scratch of packing, would lift this; it must not
   hide references from the garbage collector behind raw pointers.
-- Derivatives. Dual numbers of ForwardDiff run the reference kernels, which
-  gives forward mode at scalar speed and no reverse mode. The kernels for
-  derivatives are, like the triple products, compositions of existing
-  kernels with a stated order, so a gradient has the same bits on every
-  machine, which differentiating the vectorized code by a tool would not
-  give: the order of its sums would be the tool's.
-  - Convention. For a real loss `L`, the cotangent `X̄` of an array `X`
-    satisfies `dL = Re Σ conj(X̄[i, j]) dX[i, j]`, the convention of
-    ChainRules, so that for `C = α op(A) op(B)` the cotangent of `op(A)` is
-    `conj(α) C̄ op(B)ᴴ`. A conjugate without a transpose, which the flags
-    of the BLAS cannot state, is applied by conjugating the operands or the
-    output in place, which is exact, or by a transposed copy of the output
-    in the workspace; the steps are part of the stated order.
-  - Pullbacks for reverse mode, which accumulate into the cotangents of the
-    inputs with a `β` as the BLAS products do, `β == 0` not reading them.
-    These exist, with their workspace queries, and so do
-    `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`,
-    `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`,
-    `trmm_pullback!`, which takes the `B` of before the call,
-    `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!`,
-    `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`
-    and `geqrf_pullback!`, whose docstrings state their compositions:
-    `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
-    `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
-    `gemm!` each with the algorithm `alg`;
-    `trsm_pullback!(side, uplo, transA, diag, α, A, X, X̄, β, Ā, ws[, alg])`
-    for `X` the result of `trsm!`: `Y = op(A)⁻ᴴ X̄` (`'L'`) or
-    `X̄ op(A)⁻ᴴ` (`'R'`) by `trsm!` on `X̄` in place, the stored triangle of
-    `Ā` plus the cotangent of `op(A)`, `-Y Xᴴ` or `-Xᴴ Y` mapped to `A`, by
-    `gemmt!`, only the strict triangle for a unit diagonal, and then
-    `X̄ = conj(α) Y`, the cotangent of `B`, scaled in the compute type of
-    the call and rounded once. Its algorithm is
-    one algorithm of `trsm!` and `gemmt!`, as for `pocong!`: every
-    algorithm of `trsm!` gives the bits of its reference, so only the
-    product's algorithm states an association. With `α == 0`, `A` is not
-    read, as `trsm!` does not read it.
-    The cotangents of the scalars are compositions that the guide states
-    once, not kernels: for `C = α P + β C₀`, that of `α` is `dotc(P, C̄)`
-    and that of `β` is `dotc(C₀, C̄)`, the real part for a real scalar; for
-    `trsm!`, `P` is the solution with `α = 1`, `B op(A)⁻¹` on the right.
-  - Cotangents of structured arrays and branches: a stored element off the
-    diagonal of a symmetric or Hermitian matrix stands for two elements, so
-    its cotangent collects both, and a Hermitian diagonal, of which the
-    kernels read the real part, has a real cotangent; the pullbacks of the
-    factorizations differentiate the branch of the forward call, the pivots
-    held fixed, as dual numbers do.
-  - The pullback of `geqrf!` takes the cotangents of the stored factors,
-    `R` and the reflectors, and of `tau`, as Enzyme supplies them, and
-    reverses the column steps with level 2 kernels, reconstructing the
-    state of each step from `A = H_1 ⋯ H_k R`; a reflector with `tau[j] ==
-    0`, the branch that leaves its column, stays the identity. A blocked
-    form, in the compact representation of the blocks, is an optimization
-    to measure. The pullback of a rectangular `getrf!` adds to that of the
-    leading block the terms of the rows of `L` below it (`m > n`) or the
-    columns of `U` right of it (`m < n`), one `trsm!` and two `gemm!`
-    calls. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
-    diagonal is not halved, and halves only the diagonal of its result, a
-    rounding that is exact unless the result is subnormal. The level 1 and
-    level 2 pullbacks are short compositions, added when a caller needs
-    them.
-  - Tangents for forward mode on separate arrays: the value arrays and one
-    tangent array per direction, for example `dC = α (dA B + A dB) + β dC₀`
-    with `α` and `β` fixed, as two `gemm!` calls per direction in a stated
-    order; active scalars add `dα A B + dβ C₀`. Several directions must keep
-    a separate axis: concatenating them along the inner dimension sums
-    them. A batch stacks directions along an output axis and combines the
-    contributions of each direction apart; one product for all of them needs
-    block structure or duplication and is an optimization to measure. Their
-    bits differ from those of the dual numbers, which stay the reference of
-    the tests.
-  - An Enzyme extension with forward and reverse rules that call these
-    kernels; it exists for the vector kernels, `iamax` inactive, the
-    matrix–vector kernels, the batches, the matrix kernels, the triple
-    products,
-    `potrf!`, `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!` and
-    `geqrf!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
-    by EnzymeTestUtils. A reverse rule saves the inputs that the call
-    overwrites or that Enzyme reports as overwritten later and that its
-    pullback reads, such as `C` for the cotangent of `β`; that memory
-    belongs to the rule, above the kernels, which allocate nothing. Enzyme,
-    not ChainRules: the kernels mutate, which Zygote does not support.
-    Enzyme cannot differentiate the vectorized code itself: without a rule
-    it fails to compile the derivative of `dot` and stops the process on
-    `gemv!`, so every kernel that a caller differentiates needs one. The
-    rules of the triple products differentiate their chains of factors by
-    the product rule with `gemm!`, without public pullbacks: a pullback
-    kernel of each with a stated composition follows when a caller needs
-    one outside Enzyme. The wrapper forms take the rules of their flag
-    forms, with the overwritten arguments mapped to the positions of the
-    flag form. A width above one, several directions in one call, runs
-    the rule of width one per direction, the arrays of the call restored
-    between the runs: one call per direction, where a rule that took all
-    directions at once could share the primal call and the products, an
-    optimization to measure. `sumsq` returns scaled accumulators,
-    whose derivative depends on the accumulator that takes each element,
-    and its rule waits for a caller; the calls on the packed operands of
-    `pack_b` and `pack_triangle`, which hold bytes, have no rules, and
-    `rotg`, scalar code, needs none.
-  - Tests: each pullback against its stated composition bit for bit, and
-    the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
-    Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,
-    within the bounds of the composed kernels. Vectorized kernels on dual
-    element types are not planned while the tangent kernels serve forward
-    mode. Derivatives of eigendecompositions need an eigensolver, which the
+- Derivatives.
+  - Pullback kernels of the triple products, with stated compositions,
+    when a caller needs one outside Enzyme; the Enzyme rules differentiate
+    their chains of factors by the product rule with `gemm!`.
+  - Pullbacks of the level 1 and level 2 kernels, short compositions, when
+    a caller needs them outside Enzyme.
+  - Enzyme rules that take all directions of a width above one at once,
+    sharing the primal call and the products, where the current rules run
+    the rule of width one per direction; an optimization to measure.
+  - A rule for `sumsq`, which returns scaled accumulators whose derivative
+    depends on the accumulator that takes each element, when a caller needs
+    it.
+  - Derivatives of eigendecompositions need an eigensolver, which the
     package does not have.
 
 ### 4.4 Tests
