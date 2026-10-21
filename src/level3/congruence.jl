@@ -21,14 +21,17 @@ of the diagonal of `C`. With `β == 0`, `C` is not read; with `α == 0` or
 
 The update is the composition of two kernels with the algorithm `alg`: `Y
 = A*op(U)` (`'T'`/`'C'`) or `Y = U*A` (`'N'`) by [`symm!`](@ref) or
-[`hemm!`](@ref) into an `m × n` or `n × m` matrix `Y` of the compute type
-in the workspace, and the triangle of `α*op(U)*Y + β*C` or `α*Y*op(U) +
-β*C` by [`gemmt!`](@ref), so each element has the bits of these two calls
-and the error bound of their depths added
+[`hemm!`](@ref) into an `m × n` or `n × m` matrix `Y` of the compute type,
+and the triangle of `α*op(U)*Y + β*C` or `α*Y*op(U) + β*C` by
+[`gemmt!`](@ref), so each element has the bits of these two calls and the
+error bound of their depths added
 ([`rounding_depth`](@ref)`(sycong!, alg, T, m, n)`). The products cost
 `2m²n + mn²` flops. The workspace `ws`, of at least
-[`sycong_workspace_size`](@ref)`(T, trans, m, n, alg)` bytes, holds `Y` and
-the workspace of the two kernels; it is required, must be exclusive to the
+[`sycong_workspace_size`](@ref)`(T, trans, m, n, alg)` bytes, holds the
+part of `Y` of up to 256 columns of `C` (rows for `'N'`) at a time, which
+the call computes and applies panel by panel with [`gemm!`](@ref) beside
+the triangle of the panel, with the same bits, and the workspace of the
+kernels; it is required, must be exclusive to the
 call and must not alias `A`, `U` or `C`. `alg` is an algorithm of `symm!`
 and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Unpacked`,
 `Packed` or `BySize`; it defaults to
@@ -49,17 +52,72 @@ byte workspace.
 function sycong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Workspace, alg::Algorithm=default_algorithm(sycong!, A, U, C))
-    return congruence!(:sycong!, Val(false), uplo_flag(uploC), trans, uplo_flag(uploA), α, A,
-                       U, β, C, ws, alg)
+    return congruence_update!(:sycong!, Val(false), uplo_flag(uploC), trans,
+                              uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
 function hecong!(uploC::AbstractChar, trans::AbstractChar, uploA::AbstractChar, α::Number,
                  A::AbstractMatrix, U::AbstractMatrix, β::Number, C::AbstractMatrix,
                  ws::Workspace, alg::Algorithm=default_algorithm(hecong!, A, U, C))
-    return congruence!(:hecong!, Val(true), uplo_flag(uploC), trans, uplo_flag(uploA), α, A,
-                       U, β, C, ws, alg)
+    return congruence_update!(:hecong!, Val(true), uplo_flag(uploC), trans,
+                              uplo_flag(uploA), α, A, U, β, C, ws, alg)
 end
 
 @doc (@doc sycong!) hecong!
+
+const SymmetricWrapper = Union{LinearAlgebra.Symmetric,LinearAlgebra.Hermitian}
+
+"""
+    InnerBLAS.congruence!(α, A, U, β, C, ws[, alg]) -> C
+
+The congruence update of [`sycong!`](@ref) and [`hecong!`](@ref) with the
+kind and the triangles taken from the wrappers of LinearAlgebra: `A` is a
+`Symmetric` or `Hermitian` matrix, and `C` a wrapper of the same kind whose
+triangle `C.uplo` of `parent(C)` is written. The update is
+`α*transpose(U)*A*U + β*C` for a symmetric `A`, the flag form of `sycong!`
+with `trans = 'T'`, and `α*adjoint(U)*A*U + β*C` for a Hermitian `A`, that
+of `hecong!` with `'C'`. A `U` given as `transpose(V)` for a symmetric `A`
+or as `adjoint(V)` for a Hermitian one gives `α*V*A*transpose(V) + β*C` or
+`α*V*A*adjoint(V) + β*C`, the flag form with `'N'` on `V`; for a real `U`
+either wrapper does. A real `A` takes the kind of `C`, and for real arrays
+the two kinds are the same update.
+
+The call is that of the flag form on `parent(A)`, `U` or `V`, and
+`parent(C)`, with the triangles of the wrappers, and gives its bits. Its
+workspace is that of the flag form ([`sycong_workspace_size`](@ref)), and
+`alg` defaults to its default. Another wrapper of `U` is an ordinary matrix
+of the flag form, read through its own indexing. Raises an `ArgumentError`
+when a complex `C` is of the other kind than `A`, and the errors of the flag
+form.
+"""
+function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Number,
+                     C::SymmetricWrapper, ws::Workspace,
+                     alg::Algorithm=default_algorithm(sycong!, parent(A), unwrap_basis(U),
+                                                      parent(C)))
+    herm = A isa LinearAlgebra.Hermitian ||
+           (eltype(A) <: Real && C isa LinearAlgebra.Hermitian)
+    eltype(C) <: Complex && herm != (C isa LinearAlgebra.Hermitian) &&
+        throw_congruence_kind(herm)
+    V, trans = congruence_basis(U, Val(herm))
+    f = herm ? hecong! : sycong!
+    f(C.uplo, trans, A.uplo, α, parent(A), V, β, parent(C), ws, alg)
+    return C
+end
+
+# The basis of a congruence wrapper and its flag: `transpose(V)` of a
+# symmetric update and `adjoint(V)` of a Hermitian one, or either of a real
+# `V`, take `'N'` on `V`; another `U` takes `'T'` or `'C'` on itself.
+congruence_basis(U::AbstractMatrix, ::Val{herm}) where {herm} = (U, herm ? 'C' : 'T')
+congruence_basis(U::Transpose, ::Val{false}) = (parent(U), 'N')
+congruence_basis(U::Adjoint, ::Val{true}) = (parent(U), 'N')
+congruence_basis(U::Transpose{<:Real}, ::Val{true}) = (parent(U), 'N')
+congruence_basis(U::Adjoint{<:Real}, ::Val{false}) = (parent(U), 'N')
+unwrap_basis(U::AbstractMatrix) = U
+unwrap_basis(U::Union{Transpose,Adjoint}) = parent(U)
+
+@noinline throw_congruence_kind(herm::Bool) =
+    throw(ArgumentError("congruence!: C must be " * (herm ? "Hermitian" : "Symmetric") *
+                        " for a " * (herm ? "Hermitian" : "symmetric") * " update of a " *
+                        "complex element type"))
 
 const CongruenceKernel = Union{typeof(sycong!),typeof(hecong!)}
 
@@ -77,9 +135,9 @@ end
     throw(ArgumentError("$kernel: the flag $(repr(c)) is not defined for a complex type; " *
                         "use 'N' or $(herm ? "'C'" : "'T'")"))
 
-function congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
-                     uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
-                     β::Number, C::AbstractMatrix, ws::Workspace, alg::Algorithm)
+function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
+                            uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
+                            β::Number, C::AbstractMatrix, ws::Workspace, alg::Algorithm)
     check_arrays(kernel, A, U, C)
     m = size(A, 1)
     n = size(C, 1)
@@ -102,24 +160,58 @@ function congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar
         return C
     end
     GC.@preserve ws begin
-        Y, rest = congruence_buffers(T, ws, m, n, left)
-        side = left ? 'L' : 'R'
+        b = min(n, CONGRUENCE_PANEL)
+        Y, rest = congruence_buffers(T, ws, m, b, left)
         ua = uploA isa Upper ? 'U' : 'L'
         uc = uploC isa Upper ? 'U' : 'L'
         product = h === Val(true) ? hemm! : symm!
-        o, z = one(real(T)), zero(real(T))
-        # Y = A op(U)... as A U with U of the flag 'N', or U A.
-        product(side, ua, o, A, U, z, Y, rest, alg)
         t = h === Val(true) ? 'C' : 'T'
-        if left
-            gemmt!(uc, t, 'N', αT, U, Y, βT, C, rest, alg)
-        else
-            gemmt!(uc, 'N', t, αT, Y, U, βT, C, rest, alg)
+        for j in 1:b:n
+            congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg, j,
+                              min(j + b - 1, n), n)
         end
     end
     h === Val(true) && real_diagonal!(C, n)
     return C
 end
+
+# The columns `j:l` of C for U on the left, or its rows for U on the right:
+# their part `Yp` of the intermediate, `A*U[:, j:l]` or `U[j:l, :]*A`, and
+# then the triangle of the diagonal block by `gemmt!` and the rest of the
+# columns or rows in the triangle by `gemm!`. Each element of C receives the
+# operations of `gemmt!` on the whole of Y, the bits of `gemm!` with the
+# same flags and inner dimension.
+function congruence_panel!(product::F, t::Char, left::Bool, uc::Char, ua::Char, αT, A, U,
+                           βT, C, Y, rest, alg::Algorithm, j::Int, l::Int,
+                           n::Int) where {F}
+    o, z = one(real(eltype(Y))), zero(real(eltype(Y)))
+    J = j:l
+    upper = uc == 'U'
+    # The other columns (left) or rows (right) of the panel in the triangle.
+    K = upper == left ? (1:(j - 1)) : ((l + 1):n)
+    if left
+        Yp = view(Y, :, 1:length(J))
+        product('L', ua, o, A, view(U, :, J), z, Yp, rest, alg)
+        gemmt!(uc, t, 'N', αT, view(U, :, J), Yp, βT, view(C, J, J), rest, alg)
+        isempty(K) || gemm!(t, 'N', αT, view(U, :, K), Yp, βT, view(C, K, J), rest, alg)
+    else
+        Yp = view(Y, 1:length(J), :)
+        product('R', ua, o, A, view(U, J, :), z, Yp, rest, alg)
+        gemmt!(uc, 'N', t, αT, Yp, view(U, J, :), βT, view(C, J, J), rest, alg)
+        isempty(K) || gemm!('N', t, αT, Yp, view(U, K, :), βT, view(C, J, K), rest, alg)
+    end
+    return nothing
+end
+
+"""
+    CONGRUENCE_PANEL
+
+The number of columns of `C`, or of its rows for `trans = 'N'`, that
+`sycong!` and `hecong!` take per panel: the intermediate holds the panel's
+part of `Y`, `m × 256` elements, instead of all of `Y`. The panel changes
+neither the inner dimension nor its blocks, so the bits do not depend on it.
+"""
+const CONGRUENCE_PANEL = 256
 
 @noinline throw_congruence_dims(kernel::Symbol, sa, su, sc, left::Bool) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), U has size " *
@@ -152,22 +244,50 @@ end
 
 The number of bytes of workspace that `sycong!` and `hecong!` with the
 algorithm `alg` need for `A` of order `m` and `C` of order `n` in the
-compute type `T`: the intermediate `Y` of `m n` elements of `T` at a
-64-byte boundary, and after it the larger of the workspaces of the composed
-`symm!` (`symm_workspace_size`) and `gemmt!` (`gemmt_workspace_size`). `alg`
-defaults to the default algorithm for arrays of element type `T`. Negative
-dimensions or a byte count above `typemax(Int)` raise an `ArgumentError`,
-as does an algorithm that the kernels do not accept.
+compute type `T`: the part of the intermediate `Y` of one panel, `m b`
+elements of `T` for `b = min(n, 256)` (`CONGRUENCE_PANEL`), at a 64-byte
+boundary, and after it the largest of the workspaces of the composed
+`symm!` (`symm_workspace_size`), `gemmt!` (`gemmt_workspace_size`) and
+`gemm!` (`gemm_workspace_size`) on the panel. `alg` defaults to the default
+algorithm for arrays of element type `T`. Negative dimensions or a byte
+count above `typemax(Int)` raise an `ArgumentError`, as does an algorithm
+that the kernels do not accept.
 """
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                                alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
     check_congruence_algorithm(:sycong!, alg, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
+    b = min(n, CONGRUENCE_PANEL)
+    # A query is monotone in the dimensions, so the largest panel shapes
+    # bound every panel.
+    inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : b, left ? b : m, alg),
+                gemmt_workspace_size(T, b, m, alg),
+                gemm_workspace_size(T, left ? n : b, left ? b : n, m, alg))
+    total = Int128(m) * b * sizeof(T) + 63 + inner
+    total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
+    return Int(total)
+end
+
+"""
+    sy2cong_workspace_size(T, trans, m, n[, alg]) -> Int
+
+The number of bytes of workspace that `sy2cong!` and `he2cong!` with the
+algorithm `alg` need for `A` of order `m` and `C` of order `n` in the
+compute type `T`: the intermediate of `m n` elements of `T` at a 64-byte
+boundary, and after it the larger of the workspaces of the composed `symm!`
+(`symm_workspace_size`) and `syr2k!` (`gemmt_workspace_size`). The rules of
+[`sycong_workspace_size`](@ref) apply.
+"""
+function sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
+                                alg::Algorithm=default_gemm(T)) where {T}
+    (m >= 0 && n >= 0) || throw_workspace_dims(:sy2cong_workspace_size, m, n)
+    check_congruence_algorithm(:sy2cong!, alg, NoElements{T}())
+    left = !(op_flag(trans, T) isa NoTrans)
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : n, left ? n : m, alg),
                 gemmt_workspace_size(T, n, m, alg))
     total = Int128(m) * n * sizeof(T) + 63 + inner
-    total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
+    total <= typemax(Int) || throw_workspace_dims(:sy2cong_workspace_size, m, n)
     return Int(total)
 end
 
@@ -315,7 +435,7 @@ The update is `Y = A*U` (`'T'`, `'C'`) or `X = V*A` (`'N'`) by
 [`syr2k!`](@ref) or [`her2k!`](@ref) on `(V, Y)` or `(X, U)` with the
 algorithm `alg`, with the bits of these calls and the sum of their depths;
 `he2cong!` writes a real diagonal. The quick paths are those of
-`sycong!`. The workspace, of [`sycong_workspace_size`](@ref)`(T, trans,
+`sycong!`. The workspace, of [`sy2cong_workspace_size`](@ref)`(T, trans,
 m, n, alg)` bytes, is required. `alg` is an algorithm of `symm!` and
 `syr2k!` and defaults to that of `gemm!`.
 
@@ -358,7 +478,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, herm === Val(true) ? real(T) : T, β)
     check_bits_intermediate(kernel, T)
-    check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
+    check_workspace(kernel, ws, sy2cong_workspace_size(T, trans, m, n, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm
     if m == 0 || exact_zero(αT)

@@ -104,8 +104,6 @@ items are measured with the harness before and after the change.
   name without "Packed", when a caller needs them.
 - Triple products beyond the compositions of the guide. A fused or
   re-associated form is a separate explicit algorithm with its own bits.
-  - A panel driver for `sycong!` and `hecong!` that holds `m × b` columns
-    of the intermediate `Y` instead of all of them.
   - The split `A = H + Hᴴ`, with `H` the strict lower triangle plus half
     the diagonal, gives `Uᴴ A U = Uᴴ Y + Yᴴ U` for `Y = H U`, a `trmm!` and
     a `syr2k!`/`her2k!`, `m²n + 2mn²` flops against the `2m²n + mn²` of the
@@ -115,8 +113,6 @@ items are measured with the harness before and after the change.
     `Uᵀ A U = 1`, while `A/2` rounds to zero; halving after widening while
     packing, with a stated underflow policy, avoids this, and odd integer
     diagonals rule it out for integer types.
-  - `congruence!(α, A::Symmetric/Hermitian, U, β, C)`, forwarding to the
-    flag forms.
   - Weighting while packing in `gemmw!`, `syrkw!` and `herkw!`, which
     would remove the weighted copy and keep the bits.
   - The reduction of LAPACK in `sygst!` and `hegst!`, with `hemm!` and

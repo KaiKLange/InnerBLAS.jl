@@ -16,7 +16,8 @@
                :gemmt_workspace_size, :tuned_profile, :check_environment, :gemm_tiles,
                :trsm_left_tile, :gemm_row_block_bytes, :gemm_thresholds, :trsm_thresholds,
                :pack_b, :packed_b_size, :pack_triangle, :packed_triangle_size,
-               :sycong_workspace_size, :gemmw_workspace_size, :syrkw_workspace_size,
+               :sycong_workspace_size, :sy2cong_workspace_size, :gemmw_workspace_size,
+               :syrkw_workspace_size,
                :pocong_workspace_size, :gemm3_workspace_size, :gemm3_order,
                :hegst_workspace_size, :gemm_pullback_workspace_size,
                :trsm_pullback_workspace_size, :symm_pullback_workspace_size,
@@ -25,7 +26,11 @@
                :getrf_pullback_workspace_size, :getrs_pullback_workspace_size,
                :trtri_pullback_workspace_size, :potri_pullback_workspace_size,
                :geqrf_pullback_workspace_size)
-    public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
+    # Forms that forward to a kernel of the table with the bits of its flag
+    # form, tested with that kernel.
+    wrappers = (:congruence!,)
+    public = filter(n -> getfield(IB, n) isa Function && !(n in queries) && !(n in wrappers),
+                    names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)
     # Every public kernel has a docstring.

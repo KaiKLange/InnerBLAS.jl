@@ -27,8 +27,10 @@ end
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4601)
+    # C of order 300 takes two panels (`CONGRUENCE_PANEL`).
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (5, 7), (40, 9),
-                                                                    (9, 40), (70, 33)),
+                                                                    (9, 40), (70, 33),
+                                                                    (20, 300)),
         f in (IB.sycong!, IB.hecong!), uploA in ('U', 'L'), uploC in ('U', 'L')
 
         herm = f === IB.hecong! && T <: Complex
@@ -40,8 +42,9 @@ end
             α, β = herm ? (0.5, -0.25) : (T(0.5), T(-0.25))
             ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
             got = f(uploC, trans, uploA, α, A, U, β, copy(C0), ws, alg)
-            # The composition, with the workspaces of the two kernels.
-            inner = zeros(UInt8, length(ws))
+            # The composition on the whole of Y, with the workspaces of the
+            # two kernels.
+            inner = zeros(UInt8, 1 << 22)
             product = herm ? IB.hemm! : IB.symm!
             t = herm ? 'C' : 'T'
             if trans == 'N'
@@ -133,6 +136,53 @@ end
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
 
+@testitem "congruence!: the bits of the flag form of the wrappers" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4603)
+    m, n = 9, 6
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        uploA in ('U', 'L'), uploC in ('U', 'L'), basis in (:plain, :transpose, :adjoint)
+
+        W = herm ? Hermitian : Symmetric
+        P = test_randn(rng, T, m, m)
+        C0 = test_randn(rng, T, n, n)
+        # U*A*U' for a wrapper of the kind, U'*A*U otherwise.
+        V = basis === :plain ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+        U = basis === :plain ? V : basis === :transpose ? transpose(V) : adjoint(V)
+        f = herm ? IB.hecong! : IB.sycong!
+        kind = basis === (herm ? :adjoint : :transpose) || (T <: Real && basis !== :plain)
+        trans = kind ? 'N' : (herm ? 'C' : 'T')
+        F = kind ? V : U
+        α, β = herm ? (0.5, -0.25) : (T(0.5), T(-0.25))
+        ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n))
+        expected = f(uploC, trans, uploA, α, P, F, β, copy(C0), ws)
+        C = copy(C0)
+        @test IB.congruence!(α, W(P, Symbol(uploA)), U, β, W(C, Symbol(uploC)), ws) isa W
+        @test bits_equal(C, expected)
+        if T <: Complex
+            # A complex C of the other kind than A.
+            O = herm ? Symmetric : Hermitian
+            @test_throws ArgumentError IB.congruence!(α, W(P), U, β, O(copy(C0)), ws)
+        else
+            # A real A takes the kind of C, which is the same update.
+            C = copy(C0)
+            IB.congruence!(α, Symmetric(P, Symbol(uploA)), U, β, Hermitian(C, Symbol(uploC)), ws)
+            @test bits_equal(C, expected)
+        end
+    end
+    # A real A with a Hermitian complex C is the Hermitian update.
+    P, V, C0 = randn(StableRNG(1), 5, 5), test_randn(rng, ComplexF64, 5, 3),
+               test_randn(rng, ComplexF64, 3, 3)
+    ws = zeros(UInt8, IB.sycong_workspace_size(ComplexF64, 'C', 5, 3))
+    C = copy(C0)
+    IB.congruence!(1.0, Symmetric(P), V, 0.5, Hermitian(C), ws)
+    @test bits_equal(C, IB.hecong!('U', 'C', 'U', 1.0, P, V, 0.5, copy(C0), ws))
+    M, Vb = Matrix{Float64}, Vector{UInt8}
+    @test isempty(allocations(IB.congruence!, Float64, Symmetric{Float64,M}, M, Float64,
+                              Symmetric{Float64,M}, Vb))
+end
+
 @testitem "pocong!: the bits of trsm! and herk!, and accuracy" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -205,7 +255,7 @@ end
             C0 = test_randn(rng, T, n, n)
             α = T <: Complex ? T(0.5 + 0.375im) : T(0.5)
             β = herm ? -0.25 : T(-0.25)
-            ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, alg))
+            ws = zeros(UInt8, IB.sy2cong_workspace_size(T, trans, m, n, alg))
             got = f(uploC, trans, uploA, α, A, U, V, β, copy(C0), ws, alg)
             # The composition.
             inner = zeros(UInt8, length(ws))
@@ -237,7 +287,7 @@ end
         end
     end
     A, U, C = ones(4, 4), ones(4, 3), ones(3, 3)
-    ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', 4, 3))
+    ws = zeros(UInt8, IB.sy2cong_workspace_size(Float64, 'T', 4, 3))
     @test_throws DimensionMismatch IB.sy2cong!('U', 'T', 'U', 1, A, U, ones(4, 2), 1, copy(C),
                                                ws)
     @test_throws ArgumentError IB.sy2cong!('U', 'T', 'U', 1, A, U, U, 1, copy(C),

@@ -378,7 +378,10 @@ and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and
 LinearAlgebra, of a matrix or of its transpose or adjoint, and their
 transpose or adjoint, in place of `uplo`, `trans` and `diag`; each gives the
 bits of the flag form on the stored matrix. A conjugate without
-transposition raises an `ArgumentError`.
+transposition raises an `ArgumentError`. `congruence!` takes the
+`Symmetric` and `Hermitian` wrappers of `A` and `C` in place of the kernel
+name and the triangles of `sycong!` and `hecong!`, and `transpose(V)` or
+`adjoint(V)` in place of `trans = 'N'`, with the bits of the flag form.
 
 Arithmetic uses the promotion `T` of array element types. Real scalars convert
 to `real(T)` and complex scalars to `T`. A complex scalar with nonzero imaginary

@@ -44,8 +44,8 @@ public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
 public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
-public sycong!, hecong!, sycong_workspace_size, pocong!, pocong_workspace_size
-public sy2cong!, he2cong!
+public sycong!, hecong!, congruence!, sycong_workspace_size, pocong!, pocong_workspace_size
+public sy2cong!, he2cong!, sy2cong_workspace_size
 public gemm3!, gemm3_order, gemm3_workspace_size
 public sygst!, hegst!, hegst_workspace_size
 public gemm_pullback_a!, gemm_pullback_b!, gemm_pullback_workspace_size

@@ -17,11 +17,13 @@ hemm!
 symm_workspace_size
 sycong!
 hecong!
+congruence!
 sycong_workspace_size
 pocong!
 pocong_workspace_size
 sy2cong!
 he2cong!
+sy2cong_workspace_size
 gemm3!
 gemm3_order
 gemm3_workspace_size

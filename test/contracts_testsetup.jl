@@ -300,7 +300,7 @@ const CONTRACTS = Contract[
                          IB.sy2cong!('U', 'T', 'U', 0.5, a.A, a.U, a.V, 0.25, a.C,
                                      zeros(UInt8, 1 << 16), alg),
              :C, a -> IB.default_algorithm(IB.sy2cong!, a.A, a.U, a.V, a.C), IB.BySize,
-             (T, a) -> IB.sycong_workspace_size(T, 'T', 4, 4),
+             (T, a) -> IB.sy2cong_workspace_size(T, 'T', 4, 4),
              (a, ws) -> IB.sy2cong!('U', 'T', 'U', 0.5, a.A, a.U, a.V, 0.25, a.C, ws)),
     Contract(:he2cong!, T -> (A=mat4(T), U=mat4(T), V=-mat4(T), C=mat4(T)),
              (a, alg) -> alg === nothing ?
@@ -309,7 +309,7 @@ const CONTRACTS = Contract[
                          IB.he2cong!('L', 'N', 'L', 0.5, a.A, a.U, a.V, 0.25, a.C,
                                      zeros(UInt8, 1 << 16), alg),
              :C, a -> IB.default_algorithm(IB.he2cong!, a.A, a.U, a.V, a.C), IB.BySize,
-             (T, a) -> IB.sycong_workspace_size(T, 'N', 4, 4),
+             (T, a) -> IB.sy2cong_workspace_size(T, 'N', 4, 4),
              (a, ws) -> IB.he2cong!('L', 'N', 'L', 0.5, a.A, a.U, a.V, 0.25, a.C, ws)),
     Contract(:hegst!, T -> (A=mat4(T), B=upper4(T)),
              (a, alg) -> alg === nothing ?

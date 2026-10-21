@@ -194,6 +194,7 @@ As3[:, :, 4]                          # all ones
 | `hemm!(side, uplo, α, A, B, β, C)` | the same with `A` Hermitian |
 | `sycong!(uploC, trans, uploA, α, A, U, β, C, ws)` | `C = α*U*A*transpose(U) + β*C` (`'N'`) or `α*transpose(U)*A*U + β*C` (`'T'`) on the triangle `uploC`, `A` symmetric |
 | `hecong!(uploC, trans, uploA, α, A, U, β, C, ws)` | the same with adjoints (`'N'`, `'C'`), `A` Hermitian, real `α` and `β`, real diagonal of `C` |
+| `congruence!(α, A, U, β, C, ws)` | `sycong!` or `hecong!` with the kind and the triangles of the `Symmetric` or `Hermitian` wrappers `A` and `C`: `α*U'*A*U + β*C`, or `α*V*A*V' + β*C` for `U = V'` (transpose or adjoint, as the kind) |
 | `sy2cong!(uploC, trans, uploA, α, A, U, V, β, C, ws)`, `he2cong!` | `C = α*op(V)*A*U + α'*op(U)*A*V + β*C` on the triangle (`'T'`; `'N'` puts the transposes on the right), `α' = conj(α)` and adjoints for `he2cong!` |
 | `pocong!(uploC, uploF, α, F, U, β, C, ws)` | `C = α*adjoint(U)*inv(F*F')*U + β*C` on the triangle, `F` a Cholesky factor (`F'*F` for `'U'`) |
 | `gemm3!(order, transV, transU, α, V, A, U, β, C, ws)` | `C = α*op(V)*A*op(U) + β*C`, `(op(V)*A)*op(U)` for `'L'`, `op(V)*(A*op(U))` for `'R'` |
@@ -210,7 +211,9 @@ As3[:, :, 4]                          # all ones
 The congruences `sycong!` and `hecong!` compute one triangle of `C`, so the
 result is exactly symmetric or Hermitian, as `symm!` or `hemm!` into an
 intermediate in their workspace (`sycong_workspace_size`) followed by
-`gemmt!`, with the bits of those two calls. The weighted products `gemmw!`,
+`gemmt!`, with the bits of those two calls; the intermediate holds the part
+of up to 256 columns of `C` at a time, which `gemmt!` on the diagonal block
+and `gemm!` beside it apply with the same bits. The weighted products `gemmw!`,
 `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
 once, and run `gemm!` or `gemmt!` on it; the weights may be negative.
@@ -470,7 +473,8 @@ given dimensions and algorithm:
 | `potri!` | `potri_workspace_size(T, n[, alg])` |
 | `potrs!`, `getrs!` | `potrs_workspace_size(T, n, m[, alg])`, `getrs_workspace_size(T, n, m[, alg])` |
 | `hegst!`, `sygst!` | `hegst_workspace_size(T, itype, n[, alg])` |
-| `sycong!`, `hecong!`, `sy2cong!`, `he2cong!` | `sycong_workspace_size(T, trans, m, n[, alg])` |
+| `sycong!`, `hecong!`, `congruence!` | `sycong_workspace_size(T, trans, m, n[, alg])` |
+| `sy2cong!`, `he2cong!` | `sy2cong_workspace_size(T, trans, m, n[, alg])` |
 | `pocong!` | `pocong_workspace_size(T, m, n[, alg])` |
 | `gemm3!` | `gemm3_workspace_size(T, order, m, p, q, n[, alg])` |
 | `gemmw!` | `gemmw_workspace_size(T, m, n, k[, alg])` |
