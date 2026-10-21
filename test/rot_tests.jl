@@ -1,7 +1,7 @@
 # Tests of `rot!` with the Reference and the default algorithm, and of `rotg`.
-# `rot!` is a product check with k = 2 (plan, section 3.1); `rotg` is checked
-# through the identities of its outputs and its conventions (plan, kernel-
-# specific checks).
+# `rot!` is a product check with k = 2 (doc/design.md, section 1); `rotg` is
+# checked through the identities of its outputs and its conventions
+# (doc/design.md, kernel-specific checks).
 
 @testsetup module RotScalars
 # The rotations: real and complex `s` for complex types, `c` of both signs.

@@ -11,7 +11,7 @@ export TYPES, SIZES, wide, fused_triple
 
 const TYPES = (Float16, ComplexF16)
 # Every size up to 48, three times a vector of 16 Float32 lanes, the width
-# that a widening policy takes for Float16 (implementation plan, section 3.3).
+# that a widening policy takes for Float16 (doc/design.md, section 3).
 const SIZES = 0:48
 
 # The Float32 copy of an operand or scalar that the library takes.

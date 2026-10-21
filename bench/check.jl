@@ -1,5 +1,5 @@
-# The accuracy check of every measured case (implementation plan, section
-# 1.3): the backend's output is compared with a result computed in higher
+# The accuracy check of every measured case (bench/README.md, section 1.3):
+# the backend's output is compared with a result computed in higher
 # precision, with the deterministic bound `K γ(D) S + (1 + γ(D))/2 μ η` of the
 # backend's depth and weight. The higher-precision result is computed element
 # by element, with the arithmetic of the InnerBLAS reference kernels on

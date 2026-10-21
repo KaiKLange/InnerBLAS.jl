@@ -1,5 +1,6 @@
 # Native-code quality depends on the selected CPU target and compiler.
-# Run these opt-in checks without forced bounds checks; see plan section 1.6.
+# Run these opt-in checks without forced bounds checks; see bench/README.md,
+# section 1.6.
 
 @testitem "Codegen: realigned dot loops" tags = [:codegen] begin
     const IB = InnerBLAS

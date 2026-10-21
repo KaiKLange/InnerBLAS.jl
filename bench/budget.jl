@@ -1,4 +1,4 @@
-# The specialization budget (implementation plan, section 3.2): the time to
+# The specialization budget (doc/design.md, section 2): the time to
 # precompile InnerBLAS, the size of the compiled package image, the time to
 # load it, the first and second calls in a selected workload, and the retained
 # package methods and external specializations involving package types.
@@ -10,7 +10,7 @@
 #                 [--eltypes=Float64,ComplexF64] [--kernels=regex] [--out=dir]
 #
 # The image requests `--image-threads` partitions (`JULIA_IMAGE_THREADS`,
-# section 1.5 of the plan), 1 by default, so that its size and code do not
+# bench/README.md, section 1.5), 1 by default, so that its size and code do not
 # depend on the number of CPU threads of the machine; a default precompilation
 # uses half of them.
 # The loaded image's observed count is recorded separately; 0 means unknown.

@@ -137,7 +137,7 @@ end
 
 The output finish of the products and updates: `fma_axpy(α, acc, scale(β, y))`
 with `-0.0` in place of `β*y` when `β == 0`, so that `y` is not read
-(implementation plan, section 3.2). `acc` is a vector of real elements, a
+(doc/design.md, section 2). `acc` is a vector of real elements, a
 pair of vectors of real and imaginary parts, or one element, and the result
 has its form. `load` is a loader of the piece of `y` that the result
 replaces, which `finish` calls only for a nonzero `β`: a [`LayoutLoad`](@ref),

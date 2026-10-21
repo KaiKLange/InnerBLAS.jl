@@ -29,7 +29,7 @@
             # OpenBLAS computes a scaled sum of squares whose order is unknown.
             # The library depth D' = 4m + 2, four roundings per real component
             # and then the square root and the scaling, is the assumption that
-            # the plan (section 3.1) and the harness adapter in
+            # doc/design.md (section 1) and the harness adapter in
             # bench/backends.jl state for it.
             m = T <: Complex ? 2n : n
             library = BLAS.nrm2(x)

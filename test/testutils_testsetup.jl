@@ -2,7 +2,7 @@
 # error bounds in higher precision, the report of the largest error ratios,
 # size grids, array layouts, NaN-filled and guarded buffers, exceptional values,
 # bitwise comparison, allocation checks and concurrent calls.
-# The bounds follow the implementation plan, section 3.1, and the theory,
+# The bounds follow doc/design.md, section 1, and the theory,
 # chapters "Rounding-error analysis" and "Testing kernels".
 @testsetup module TestUtils
 
@@ -232,7 +232,7 @@ end
 
 The depth assumed for a result from `LinearAlgebra.BLAS` of an operation with
 inner dimension `k`: `k + 2` for a real product and `2k + 3` for a complex one
-(plan, section 3.1).
+(doc/design.md, section 1).
 """
 library_depth(::Type{T}, k::Integer) where {T} = T <: Complex ? 2k + 3 : k + 2
 
@@ -244,7 +244,7 @@ for real and `2k + 6` for complex data. This reserves two roundings beyond
 InnerBLAS's solve model for reciprocal-and-multiply evaluation. It is a test
 model, not a guarantee for every BLAS implementation. Check the library
 residual against it directly, without underflow or overflow, before comparing
-solutions through the absolute inverse (plan, section 3.12).
+solutions through the absolute inverse (doc/design.md, section 12).
 """
 library_solve_depth(::Type{T}, k::Integer) where {T} = T <: Complex ? 2k + 6 : k + 3
 

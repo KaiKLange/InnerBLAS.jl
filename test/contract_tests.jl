@@ -2,7 +2,7 @@
 # (`KernelContracts`): rules that hold for every public kernel, and a
 # meta-test that fails when a public kernel has no entry.
 
-@testitem "contracts: every public kernel has an entry and the planned ones none" setup = [
+@testitem "contracts: every public kernel has an entry" setup = [
     KernelContracts,
 ] begin
     const IB = InnerBLAS
@@ -32,14 +32,6 @@
     for c in CONTRACTS
         @test Base.Docs.hasdoc(Base.Docs.Binding(IB, c.name))
     end
-    # The planned kernels are not public, and their predicates exist where
-    # they name one.
-    for p in PLANNED
-        @test !(p.name in names(IB)) && !isdefined(IB, p.name)
-        p.predicate === :none || @test isdefined(IB, p.predicate)
-        @test !isempty(p.decisions) && !isempty(p.contract)
-    end
-    @test allunique(p.name for p in PLANNED)
 end
 
 @testitem "contracts: abstract and union element types are rejected before any write" setup = [

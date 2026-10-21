@@ -1,4 +1,4 @@
-# Suite of level 1 kernels (implementation plan, section 2.4): every n from 0
+# Suite of level 1 kernels (bench/README.md, section 2.4): every n from 0
 # to 64, then powers of two from 128 to 2^24, each with 2^k - 1 and 2^k + 1;
 # unit stride, stride 2, and a unit-stride view offset by one element. The
 # kernels are dot (dotc and dotu for complex types), axpy!, axpby!, scal!,

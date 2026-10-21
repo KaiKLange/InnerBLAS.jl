@@ -192,8 +192,9 @@ julia --startup-file=no --project=bench bench/compare.jl gemm --callers=1 --out=
 julia --startup-file=no --project=bench bench/report.jl /tmp/records
 ```
 
-The [implementation guide](doc/implementation_plan.md) describes the suites,
-the calibration and the open performance work. Numerical conventions include
+The [harness description](bench/README.md) describes the suites and the
+calibration, and the [open work](doc/implementation_plan.md) lists the open
+performance work. Numerical conventions include
 the first NaN key for `iamax`, algorithm-dependent saturation bounds for
 `nrm2`, and storage rounding when a triangular solve writes a narrower output
 type. Complex triangular division is not fully scaled for extreme divisors.
@@ -218,9 +219,11 @@ Benchmark scripts use `--project=bench` and document their options in their head
   choose algorithms and use them from threaded code. The guide and the
   reference of every public name build into a Documenter site with
   `julia --project=doc doc/make.jl`.
-- [Implementation and measurement guide](doc/implementation_plan.md): contracts,
-  current implementation, harness behavior, open work, and the rules for
-  changing a kernel.
+- [Kernel design](doc/design.md): contracts, test requirements, the current
+  implementation, and the rules for changing a kernel.
+- [Measurement harness](bench/README.md): calibration, timing, records,
+  comparisons with other libraries and CI.
+- [Open work](doc/implementation_plan.md): what is not implemented yet.
 - [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
 
 Build the theory with `cd doc/theory && latexmk`; the PDF is written to

@@ -1,6 +1,6 @@
 # Benchmark cases: the kernel and its shape, layout and scalars, the generated
 # operands, the call through a backend, and the flop, byte and footprint counts
-# of the model (implementation plan, sections 1.3, 1.4 and 2.4). Standard
+# of the model (bench/README.md, sections 1.3, 1.4 and 2.4). Standard
 # library only; the suites pass a StableRNG, the tests any AbstractRNG.
 
 using Random

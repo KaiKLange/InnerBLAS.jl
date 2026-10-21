@@ -1,4 +1,4 @@
-# The register tile of the matrix product (implementation plan, section 3.6):
+# The register tile of the matrix product (doc/design.md, section 6):
 # `C = α*A*B + β*C` for a tile `C` of `R W × NR` elements, `A` of `R W × kc`
 # and `B` of `kc × NR`, with the whole tile in `R NR` vector accumulators of
 # `W` lanes during the loop over `p = 1, ..., kc`.

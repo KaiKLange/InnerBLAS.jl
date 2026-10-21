@@ -78,11 +78,12 @@ do not commit when a check fails.
   dot, GEMV, TRSV and IAMAX; broadcasts can occupy one hardware register
   rather than one logical vector. Complex AXPY and SCAL retain 64-byte
   nominal widths (128-byte interleaved vectors); full-logical-vector counts
-  can exceed the budget. The plan records these qualifications.
+  can exceed the budget. `doc/design.md`, section 3, records these
+  qualifications.
 - Parameters tuned to a machine are an input, never a default. A caller
   obtains them once, from the table keyed by a register file that the caller
   names or a setup-time detector outside the kernels selects, or from a
-  measurement on the host (plan, section 3.10), and passes them as the
+  measurement on the host (doc/design.md, section 10), and passes them as the
   algorithm argument, as it passes a workspace. Records store the parameters
   of every call, and passing the same parameters on another machine gives the
   same bits, because LLVM splits wide vectors into the hardware's without
@@ -151,9 +152,12 @@ do not commit when a check fails.
   examples and fails on a public name missing from the pages, on a broken
   cross-reference and on an example that raises. The Docs workflow builds
   and deploys it on a manual trigger only.
-- `doc/implementation_plan.md`: the current kernel contracts, the measurement
-  harness, comparisons with other BLAS libraries, matrix products, profiles,
-  factorizations, the open work, and the rules for changing a kernel.
+- `doc/design.md`: the current kernel contracts, the test requirements, the
+  drivers of each family, profiles, factorizations, and the rules for
+  changing a kernel.
+- `bench/README.md`: the measurement harness, CI, and the comparisons with
+  other BLAS libraries.
+- `doc/implementation_plan.md`: the open work, and nothing else.
 - `doc/theory/theory.tex`: the theory behind the kernels: floating-point
   rounding-error analysis and the test tolerances derived from it, the
   residual bounds of the factorizations, inverses and solves, the machine
@@ -165,7 +169,10 @@ do not commit when a check fails.
 
 Use simple technical English in documentation, comments, docstrings, errors,
 and test names. State the current behavior, assumptions, limits, and reason for
-a constraint. Describe the current system without development narrative. Keep
+a constraint. Describe the current system without development narrative. When
+implementing features from plan documents, delete all stale references in
+that document afterwards and move description into relevant documentation. Plan
+documents should shrink down to zero bytes when the plan is complete. Keep
 comments for information that the code does not state directly. Examples,
 benchmark inputs and validation procedures must be reproducible from this
 repository without data or infrastructure from another project.

@@ -530,7 +530,7 @@ the algorithm `solve` for the block's rows or columns beside the diagonal
 block; `nb` does not exceed the `kc` of a packed `update`, so that each
 block's update is one reduction block, and the bits are those of the
 reference kernels on the same blocks for every accepted `update` and
-`solve` (implementation plan, section 3.13). `geqrf!` factors the panel with
+`solve` (doc/design.md, section 13). `geqrf!` factors the panel with
 the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
 composes `gemv!`, `trmv!`, `trmm!` with the algorithm `solve` and `gemm!`
 with the algorithm `update` for the compact representation of the block's
@@ -693,7 +693,7 @@ AVX2. Complex `axpby!`, `rot!`, `nrm2`, `asum` and `ger!` use this width, and
 so do the complex default tiles of `gemm!`, `syrk!`, `herk!` and `trsm!`,
 whose vectors hold 32 bytes of real and of imaginary parts.
 The budget is a design heuristic with measured exceptions, described in the
-implementation plan, section 3.3. Like `default_width`, this value is the same
+doc/design.md, section 3. Like `default_width`, this value is the same
 on every target.
 """
 narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeof(real(T))

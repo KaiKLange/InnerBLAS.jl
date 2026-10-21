@@ -1,4 +1,4 @@
-# The Vectorized `trsv!` and `trmv!` (implementation plan, section 3.5).
+# The Vectorized `trsv!` and `trmv!` (doc/design.md, section 5).
 #
 # For `op(A) = A`, the column forms at every size: groups of `U` columns in
 # the order of the terms. `trsv!` solves the elements of the group, one after

@@ -3,12 +3,11 @@
 # algorithm and its family for the BLAS types, and the workspace query. The
 # cross-cutting items of `contract_tests.jl` are generated from it, so that a
 # rule holds for every kernel, and a meta-test fails when a public kernel has
-# no entry. The planned structured kernels are listed with their contracts
-# and are not public yet.
+# no entry.
 
 @testsetup module KernelContracts
 using InnerBLAS, LinearAlgebra
-export Contract, CONTRACTS, PLANNED, Planned, array_contracts, call_with, output_of
+export Contract, CONTRACTS, array_contracts, call_with, output_of
 
 """
     Contract(name, arrays, call, output, default, family, workspace, callws)
@@ -522,25 +521,4 @@ array_contracts() = filter(c -> c.name !== :rotg, CONTRACTS)
 call_with(c::Contract, a::NamedTuple, key::Symbol, value) =
     c.call(merge(a, NamedTuple{(key,)}((value,))), nothing)
 output_of(c::Contract, a::NamedTuple) = c.output === nothing ? nothing : a[c.output]
-
-"""
-    Planned(name, family, predicate, decisions, contract)
-
-A kernel that is planned but not public yet: its name (following LAPACK
-where BLAS has none), the family it extends, the support predicate that
-states its element types, the decisions that fix its arithmetic, and the
-contract in one sentence. The implementation plan, section 4, states each
-contract in full before the kernel is written.
-"""
-struct Planned
-    name::Symbol
-    family::Symbol
-    predicate::Symbol
-    decisions::Tuple{Vararg{Int}}
-    contract::String
-end
-
-# Every kernel of group E has landed; a planned kernel is listed here with
-# its family, predicate, decisions and contract until its entry exists.
-const PLANNED = Planned[]
 end

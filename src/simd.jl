@@ -1,5 +1,5 @@
-# Vector primitives shared by the optimized kernels (implementation plan,
-# section 3.3). The vector width `W` is a type parameter of every primitive;
+# Vector primitives shared by the optimized kernels (doc/design.md,
+# section 3). The vector width `W` is a type parameter of every primitive;
 # widths are powers of two. SIMD.jl emits LLVM vector operations, and LLVM
 # splits a vector wider than the hardware's into the vectors it has without
 # changing any lane's arithmetic, so every width can be compiled and tested on

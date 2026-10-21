@@ -1,4 +1,4 @@
-# The unpacked driver of `gemm!` (implementation plan, section 3.7):
+# The unpacked driver of `gemm!` (doc/design.md, section 7):
 # register tiles (`gemm_tile!`) applied directly to the operands.
 #
 # Evaluation: each element of `C` is the tile's inner product over the whole

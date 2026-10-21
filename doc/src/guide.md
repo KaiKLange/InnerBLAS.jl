@@ -11,8 +11,10 @@ same inputs on every machine. This guide explains how to call the kernels,
 how to supply workspace, how to choose an algorithm, and how to use the
 kernels from threaded code. The docstrings state the exact contract of each
 kernel and are collected in the reference pages; the
-[implementation guide](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/implementation_plan.md)
-describes the internals and the measurement harness.
+[kernel design](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/doc/design.md)
+describes the internals, and the
+[harness description](https://github.com/KaiKLange/InnerBLAS.jl/blob/main/bench/README.md)
+the measurement harness.
 
 ## Getting started
 

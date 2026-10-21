@@ -1,0 +1,392 @@
+# Measurement harness
+
+This document describes the benchmark harness of `bench/` and the inspection
+tools of `dev/`: section 1 the harness, section 2 the comparisons with other
+libraries. `doc/design.md` describes the kernels and their contracts.
+
+Two rules apply to every measurement:
+
+1. Performance claims require reproducible inputs, source and environment
+   metadata, accuracy checks, and stable calibration. Measurements from a
+   different source revision describe that revision, not the current tree.
+2. Benchmark outside `Pkg.test`, without forced bounds checks. Run correctness
+   tests with `--check-bounds=yes`. Measure before optimizing and record
+   compilation costs as well as steady-state time.
+
+## 1. The harness
+
+### 1.1 Layout
+
+`bench/Project.toml` and its committed manifest define the benchmark
+environment. `bench/common.jl` loads record handling, argument parsing, machine
+queries, and barriers. `bench/harness.jl` loads the performance model, backend
+adapters, generated inputs, numerical checks, timing, and calibration.
+
+| Command or directory | Purpose |
+| --- | --- |
+| `bench/calibrate.jl` | Arithmetic throughput, bandwidth, and latency |
+| `bench/run.jl` | One suite and backend, with recorded seeds and caller count |
+| `bench/compare.jl` | Separate processes for backend comparisons |
+| `bench/report.jl` | Tables and geometric-mean time ratios from records |
+| `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
+| `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
+| `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
+| `dev/asm.jl` | LLVM and native-code inspection |
+| `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
+| `doc/measurements/` | Default output directory of records; ignored by git |
+
+Each command's header lists its options. `bench/tune_gemm.jl` raises an explicit
+error; it is reserved for a sweep of the cache blocks. Measurement-specific
+scripts are separate from the general harness.
+
+From the repository root, for example:
+
+```sh
+julia --startup-file=no --project=bench -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=bench bench/compare.jl level1 --quick --callers=1 --out=/tmp/innerblas-records
+julia --startup-file=no --project=bench bench/report.jl /tmp/innerblas-records
+```
+
+A quick run checks harness operation. It does not establish sustained performance.
+
+### 1.2 Machine calibration
+
+Calibration runs before and after a suite on reused buffers. It measures:
+
+- real and split-complex FMA throughput over independent accumulator chains;
+- load throughput from L1 relative to the measured FMA rate;
+- bandwidth over working-set sizes for read, copy, update, scale, and fill
+  access patterns, with one or several callers;
+- dependent pointer-chase latency over working-set sizes;
+- empty-call latency, which sets the latency-bound classification threshold.
+
+Load calibration records an achieved source-vector rate from unsigned sums
+over 8 KiB. It sweeps 4, 8 and 16 independent chains, retains every candidate
+rate and selects the fastest. Its `method`, `chains`, `buffer_bytes`,
+`rate_scope` and `peak_verified = false` fields identify that scope. Arithmetic,
+register pressure and loop overhead can constrain the result; wide vectors
+can split into multiple hardware loads. The measured loads/FMA ratio is not
+a verified upper bound on kernel throughput.
+
+The bandwidth sweep uses integer accumulation for its read pattern to avoid
+measuring a floating-point dependency chain. The scale pattern negates values
+so repeated calls preserve their magnitudes. Copy and fill calibration use
+ordinary stores; non-temporal kernel stores can therefore exceed that model's
+bandwidth by avoiding write allocation.
+
+The default drift limit is 5%, a fixed convention: no record measures the
+distribution of calibration drift between quiet runs. The drift check compares FMA throughput for
+every recorded caller count and bandwidth at the last cache level and in
+memory. A missing or nonfinite comparison also marks the run as disturbed.
+Earlier cache levels are excluded; L2 is included when it is the last level.
+For a performance claim, use AC power and a stable performance setting, close
+competing CPU- and memory-heavy work, warm the code, and allow temperature to
+stabilize. Run paired backends under the same conditions and inspect the
+before/after calibration. The harness records power mode and Julia options.
+On Linux, `machine_settings` records CPU 0's scaling driver, governor, energy
+performance preference (EPP), and configured and hardware frequency limits in
+kHz. Missing fields are `unknown`. The run warns for macOS low-power mode,
+ACPI `powersave`, EPP `power`/`balance_power`, or a configured maximum below
+the reported hardware maximum. A `powersave` name alone is not evidence of a
+cap under active [Intel P-state](https://docs.kernel.org/admin-guide/pm/intel_pstate.html)
+or [AMD P-state](https://docs.kernel.org/admin-guide/pm/amd-pstate.html).
+The limits use the [CPUFreq policy fields](https://docs.kernel.org/admin-guide/pm/cpufreq.html).
+CPU 0 does not describe every policy on a heterogeneous system; absence of a
+warning does not establish absence of thermal or power throttling. Budget
+records also include these machine settings.
+Each calibration records `load_before` and `load_after`: UTC timestamps and
+system-wide load averages over 1, 5 and 15 minutes. These include the harness
+itself and, on Linux, uninterruptible tasks; they do not isolate competing CPU
+work. The first snapshot follows any allocation of calibration buffers.
+Unavailable or invalid readings are `unknown`. Record headers include
+`machine_identity`: reported CPU models, visible logical CPUs, physical cores,
+Linux SMT control and OS release. CPU counts do not establish affinity or a
+container's CPU quota. No hostname is collected. A record without these fields
+does not identify the machine; treat its missing values as `unknown`.
+
+On Linux x86, a measurement for a performance claim fixes the clocks and the
+page size, each until the next reboot (the commands need root):
+
+- the frequency governor `performance`, with
+  `cpupower frequency-set -g performance`;
+- turbo off, with `echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo`
+  (or `0` to `cpufreq/boost`), so that the core clock is the base clock under
+  every load;
+- the uncore clock, which runs the L3 cache and the on-chip network, fixed at
+  its maximum by writing `max_freq_khz` to `min_freq_khz` under
+  `/sys/devices/system/cpu/intel_uncore_frequency/`; on a Xeon W-2145, a
+  varying uncore clock raised the L2 `copy` bandwidth by 20% within a second
+  of steady load;
+- transparent huge pages `always`, with
+  `echo always > /sys/kernel/mm/transparent_hugepage/enabled`, so that buffers
+  of 2 MiB and more do not depend on the physical placement of 4 KiB pages,
+  which changed the L2 bandwidth by up to 16%;
+- each caller pinned to one core, for example with `taskset -c 2`.
+
+`machine_settings` records the resulting turbo, uncore and huge-page state.
+Record core placement, clock controls, page settings and competing
+activity separately where these observations do not describe it. On heterogeneous
+machines, calibration can detect a throughput change but cannot prove which
+core executed each call. Do not infer a machine's constants from its name.
+
+Calibrate the access pattern and caller count of the workload. Shared-cache
+capacity and memory bandwidth available to one caller can fall as other
+callers become active. Split long measurements into batches if calibration
+cannot remain stable.
+
+### 1.3 Timing protocol
+
+Single-caller warm cases use Chairmarks samples, keeping minimum, median, and
+sample count. Inputs use StableRNGs and recorded seeds; complex inputs are
+formed from separate real draws with a stated normalization and input-scheme
+version; case order is shuffled
+with a separate recorded seed. Subnormal inputs belong in correctness tests,
+not ordinary throughput measurements.
+
+A call that reads an output it mutates must not repeatedly consume changed
+values. The harness uses `evals = 1` with either restoration before each sample
+or a prepared batch of independent copies. A batch records its larger timed
+footprint. The copy count depends only on the case and limits a small case
+to 16 KiB of timed storage (at most 256 copies); larger cases use one copy.
+Backends do not select different protocols from their own pilot timings.
+Calls whose output is not read may repeat on the same storage.
+Timed calls go through a function barrier and are checked for allocation.
+
+Accuracy checks run on restored operands. The harness uses higher-precision
+references and the deterministic bounds of `doc/design.md`, section 1. GEMM checks up to 24
+rows and 24 columns spaced across the output; this samples entries and is not
+an exhaustive large-matrix correctness test. Depth flags are `ok`, `loose`
+(`D u > 0.1`), `inconclusive` (`D u >= 1`), or `diagnostic` when a backend's
+bound is not justified. The probabilistic estimate is diagnostic only.
+Nonfinite errors fail even when a bound is inconclusive or diagnostic. Rank-k
+checks inspect the entire untouched triangle for exact preservation and require
+an exactly real HERK diagonal, independently of numerical sampling.
+
+The protocol measures warm caches only, and the accuracy checks sample
+entries without random projections.
+
+### 1.4 Metrics
+
+Nominal flops describe the mathematical operation: `2mnk` for real GEMM and
+`8mnk` for complex GEMM. Useful bytes count each input once and each output
+write, plus an output read when required. Packing, striding, and repeated
+blocked updates can move more data; report modeled traffic separately.
+
+The roofline uses calibrated arithmetic throughput and the bandwidth of the
+case's access pattern, interpolated in log working-set size. The timed
+footprint includes prepared copies. Cases are latency-bound when their
+roofline time is below `max(50 ns, 5 t_empty)`, otherwise compute-bound or
+bandwidth-bound according to arithmetic intensity. Report time per call for
+latency-bound cases and throughput with a roofline fraction for sustained
+cases. A ratio to another library complements the roofline comparison.
+
+### 1.5 Records
+
+Harness records are TOML files with run metadata and `[[rows]]` tables.
+`bench/records.jl` defines the serialized fields. Metadata identifies the
+source commit and dirty-tree fingerprint, dependency manifest, Julia and
+backend versions, machine, code-generation settings, package-image partition
+count and target names, caller count, seeds, and calibration. OpenBLAS records
+its runtime configuration and core name; backend dispatch environment variables
+are recorded as well. A multi-target image lists available targets, not proof
+of which variant was selected. Rows identify dimensions, flags,
+scalars, layouts, algorithm parameters, evaluation policy, timing samples,
+footprints, performance class, and accuracy status.
+
+The harness captures source identity before loading kernels and backends, then
+checks it again after measurement. A changed tree marks the record disturbed.
+Once measurement starts, an interrupt or a final-calibration failure writes
+the collected rows with `complete = false` and the error. Such a record cannot
+support a performance comparison. Records include the input-generation scheme
+so comparisons do not silently mix complex random-data constructions.
+
+Generated measurements are excluded from the source fingerprint. A dirty-tree
+record is useful for exploration but needs its exact source preserved before
+it supports a reproducible claim. Raw records are evidence tied to their
+recorded source, so they are not kept with the source: a change to a kernel
+makes its records stale, and a statement about the current code needs a
+current record. Reports must not present their observations as guarantees
+about another revision or machine.
+
+Package-image partitioning can affect generated code and instruction placement.
+Use a consistent `JULIA_IMAGE_THREADS` setting for comparisons and verify the
+recorded count of the loaded image. A value of one is the standard comparison
+setting; `bench/run.jl` warns when the loaded image has another count. The
+report rejects comparisons with incompatible partition counts.
+
+### 1.6 Code inspection
+
+`dev/asm.jl <kernel> <eltype>` writes LLVM and native listings to `dev/asm/`
+and summarizes vector arithmetic, loads, stores, stack accesses, and scalar
+instructions in inner loops. The summary is heuristic; inspect the complete
+listing to distinguish spills from deliberate memory access. Check the actual
+compiled target, which may be narrower than the host's instruction set.
+`all` for the kernel or the element type lists every public kernel, the
+internal functions of `INTERNAL_KERNELS` (drivers, packers, tile forms) or
+every BLAS element type. `--outdir=DIR` selects the directory, and
+`--normalize` removes the serial numbers and addresses that differ between
+sessions, so that `diff -r` of two directories compares the code of two
+checkouts. The script inspects the running session, not the package image.
+`julia --project=bench dev/hash_outputs.jl out.tsv` hashes the output bits of
+every public kernel over a fixed grid of element types, algorithms, flags,
+layouts, scalar kinds, sizes and exceptional inputs, with every NaN mapped to
+one value; `diff` of the outputs of two checkouts names each case whose bits
+differ. `doc/design.md`, section 14, states how a change uses both tools.
+
+Native-code quality checks carry the `:codegen` tag and run separately from
+the default correctness and allocation suite. Run them explicitly with
+`Pkg.test(test_args=["--codegen"], julia_args=["--check-bounds=auto"])`.
+Additional test arguments filter names within that group. For a named target,
+also pass `--cpu-target=apple-m1` (AArch64) or `--cpu-target=haswell` (x86-64)
+in `julia_args`, using a machine that supports the target's instructions.
+Record the Julia/LLVM versions and target alongside results. Loop parsing and
+spill thresholds are inspection heuristics; a failure calls for inspecting
+the listing, not a conclusion about numerical correctness. The AArch64 norm
+thresholds use M1 measurements and are not validated on every NEON CPU.
+CI does not run these checks; run them on the target of interest.
+Arithmetic-order IR checks remain in that suite because reassociation affects
+the kernel contract.
+
+### 1.7 Profilers
+
+Sampling can separate packing, tile computation, and edge handling. Hardware
+counters, where available, can test cache and instruction models. Keep
+instrumentation outside kernels so it does not change the measured hot loop.
+
+### 1.8 Continuous integration
+
+`.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
+run the correctness and allocation suite on Linux with the current Julia release
+and four threads, split on six independent runners, because one process
+keeps the code it compiles for every item it runs, the products and the
+structured kernels together exceed the memory of one runner, and a job
+has 90 minutes: the matrix products (the items of `gemm`, `syrk`, `herk`
+and the profiles), the structured products, factorizations, inverses and
+solves (the items of `symm`, `trmm`, `trsm`, the factorizations, `trtri`,
+`potri`, `potrs` and `getrs`), the compositions (the pullbacks, the
+congruences and the reductions), the Enzyme rules in two groups, those of the Cholesky and LU
+factorizations and of the triple products and the others (the items named
+`Enzyme rules`, which compile the rules and the differentiated test
+functions), and the remaining tests;
+documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
+with one and four threads and the current release with one thread. Each
+configuration uses the same complementary groups, so every default test item runs once.
+Native-code quality items are excluded and run explicitly as described in section 1.6.
+Every run also starts a one-thread job on a generic x86 target with
+`--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
+`Aqua` items, which cover scalar fusion without hardware FMA, package-image
+reuse and the package checks without forced bounds checks. A weekly and
+manual job runs the items whose names mention allocation with
+`--check-bounds=auto` and four threads, against the package image that users
+load. The test runner prints the duration and the peak resident memory of the
+test process, which includes compiling the test code and kernel
+specializations outside the package image.
+
+The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
+`--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
+calibration command with two callers, measures the specialization budget and
+prints reports. Unit tests cover timing policies, summaries, case records,
+failure records and small calibration sweeps. Jobs have a 90-minute limit.
+CI does not measure performance targets
+or run AArch64 jobs; AArch64 correctness and generated code need local checks.
+
+### 1.9 Concurrent callers
+
+Real dot products with strides ±2 read only their operand elements. The SIMD
+loads do not read interleaved elements owned by another caller. Concurrent
+writes to the operand elements themselves remain unsupported.
+
+Kernels create no tasks. The harness starts callers on Julia threads, with
+private outputs and workspaces. Independent cases use timing rounds: restore,
+barrier, timed batch, barrier. No caller restores while another is timing.
+The slowest caller determines each round's aggregate throughput. The warm
+headline is the minimum of these round maxima, while the minimum over all
+individual calls remains a separate latency statistic. A one-caller
+round uses the same protocol for a fair scaling comparison.
+
+Composed cases divide row chunks across persistent callers and combine partial
+results in fixed chunk order. Workers start once outside the timed rounds;
+phase barriers and the reductions are inside them. `--rounds` controls the
+sample count (three with `--quick`), including the one-caller comparison.
+Records use `policy = "composed-rounds"`, so they are not pooled with timings
+that include task creation per call. The allocation flag checks the one-caller
+workload and excludes worker orchestration; `allocation_scope` records this
+limit. Accuracy checks inspect the workers' final outputs directly. Callers
+may share read-only inputs. Restrict comparisons
+to caller counts supported by the intended core class and record scheduling
+controls and calibration.
+
+## 2. Comparison with other libraries
+
+### 2.1 Backends
+
+The general harness implements `innerblas`, `openblas`, and `mkl` (x86 only)
+in `bench/backends.jl`. Library backends run with one BLAS thread. Reference
+kernels provide higher-precision correctness results, not a separate selectable
+backend. Measurement-specific scripts do not imply general harness support.
+
+### 2.2 Process isolation
+
+`bench/compare.jl` runs one process at a time per backend and caller count.
+Its default two passes reverse backend order. Processes set library thread
+controls before loading the library; a failed process does not prevent other
+backends from running. Records share a comparison identifier and state pass
+and position. Backend adapters report and validate their configuration.
+
+### 2.3 Fairness rules
+
+Use identical inputs, flags, scalars, layouts, and evaluation policies. Compare
+one-thread libraries with one-thread kernels, then repeat at the same caller
+counts. Report empty-call overhead for short cases and calibration for sustained
+throughput. An accelerator-backed library path requires its own hardware model;
+its throughput is not a SIMD-core target. A backend without a justified
+arithmetic bound remains diagnostic.
+
+### 2.4 Size and shape grids
+
+The suite source files are the executable definitions of the grids:
+
+- `level1`: short lengths, powers of two and neighboring lengths, unit stride,
+  stride two, and an offset view.
+- `level2`: GEMV on small squares, larger powers of two and tall matrices,
+  transpose/conjugation variants and several beta values; GER on squares and
+  tall matrices, including GERC for complex types; SYMV, HEMV, SYR, HER, SYR2
+  and HER2 on squares with both triangles. TRSV and TRMV have no suite.
+- `gemm`: squares from 1 to 64 and multiples of 32 through 2048; rectangular
+  products with long dimension 256, 1024, or 4096 and short dimensions 1, 2,
+  4, ..., 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
+  small-inner-dimension updates use `β = 1`. Squares of order 7, 96 and 384
+  also cover `β = 0` and nonreal alpha/beta for complex types. InnerBLAS
+  receives workspace.
+- `syrk`: SYRK/HERK for both triangles and every supported transpose flag;
+  squares from 1 to 64 and multiples of 32 through 2048, small triangles
+  with long inner dimensions, and updates with `α = -1, β = 1`. Squares of
+  order 7, 96 and 384 also cover `β = 0`; complex SYRK additionally uses
+  nonreal alpha/beta. HERK scalars remain real. GEMMT takes every pair of
+  flags with both triangles on squares of order 7, 64, 96, 256 and 1024.
+- `symm`: SYMM for every type and HEMM for the complex ones, both sides and
+  both triangles, on squares from 1 to 64 and multiples of 32 through 1024
+  and 2048, with `α = 1, β = 0.5`; orders 7 and 96 also cover `β = 0` and,
+  for complex SYMM, nonreal scalars.
+- `triangular`: TRMM on squares of the same orders with both sides, both
+  triangles, every transpose flag and both diagonals.
+- `factorization`: POTRF with both triangles on Hermitian positive definite
+  matrices `B B^H / n + I`, and GETRF and GEQRF on normal matrices, on the
+  same orders. The InnerBLAS backend passes the blocked GEQRF with the
+  vectorized panel and records it.
+- `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
+  Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
+  {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
+  combine in chunk order.
+
+Each suite has a smaller `--quick` grid; product scalar variants keep orders
+7 and 96. Test grids additionally cover all remainders and degenerate sizes.
+
+### 2.5 Report
+
+`bench/report.jl` groups compatible records by comparison, operation, element
+type, and caller count. It prints time or throughput by performance class,
+roofline fractions, calibration, accuracy flags, and geometric-mean time ratios.
+Failed checks, allocations, unjustified or undefined bounds, disturbed records
+and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
+Do not average ratios across incompatible sources, machines, or input seeds.

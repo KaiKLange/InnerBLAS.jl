@@ -1,4 +1,4 @@
-# Composed workloads (implementation plan, sections 1.9 and 2.4): the
+# Composed workloads (bench/README.md, sections 1.9 and 2.4): the
 # reduction/update sequence h = V'x, y = x - V h, dot(y, y) and nrm2(y) over
 # row chunks of a generated n × k matrix V, with n in {1024, 16384}, k in
 # {4, 16} and chunk lengths in {64, 256}. With several callers the chunks are

@@ -7,7 +7,7 @@
 # compute type, so a dual scalar with primal arrays is rejected before any
 # write.
 #
-# The contract (implementation plan, section 3.2): the order of the tangent
+# The contract (doc/design.md, section 2): the order of the tangent
 # arithmetic is fixed by the scalar operations of the dual type, here
 # `fma(a, b, c) = (fma(a.v, b.v, c.v), fma(a.v, b.t, fma(a.t, b.v, c.t)))`,
 # and the kernels apply those operations in the documented order of the
@@ -97,7 +97,7 @@ end
     # The values against the value-only call: bit for bit, except that a
     # scalar with a zero value and a nonzero tangent computes `0 * y`, whose
     # zero can be negative where the value-only call writes a positive zero
-    # (implementation plan, section 3.2); then the values are compared as numbers.
+    # (doc/design.md, section 2); then the values are compared as numbers.
     function values_match(r, ref, α, β)
         iszero(α.v) && (β === nothing || iszero(β.v)) && return value(r) == ref
         return bits_equal(value(r), ref)

@@ -24,8 +24,8 @@
             end
             # OpenBLAS adds the m nonnegative terms in an unknown order, so each
             # passes through at most m - 1 additions: D' = m, and the bound is
-            # relative with K = 1 (plan, section 3.1; the harness adapter in
-            # bench/backends.jl states the same depth).
+            # relative with K = 1 (doc/design.md, section 1; the harness
+            # adapter in bench/backends.jl states the same depth).
             library = BLAS.asum(x)
             D = IB.rounding_depth(IB.asum, dflt, T, n)
             m = T <: Complex ? 2n : n

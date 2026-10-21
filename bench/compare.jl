@@ -1,6 +1,6 @@
 # Runs a suite for every backend, one Julia process per backend, one process at
 # a time, twice with the backend order reversed, and collects the records
-# (implementation plan, section 2.2). A process that fails does not stop the
+# (bench/README.md, section 2.2). A process that fails does not stop the
 # others; its status is reported at the end.
 #
 # Usage: julia --project=bench bench/compare.jl <suite> [options]

@@ -1,4 +1,4 @@
-# Suite of matrix products (implementation plan, section 2.4): gemm! on square
+# Suite of matrix products (bench/README.md, section 2.4): gemm! on square
 # matrices of every size from 1 to 64 and multiples of 32 from 96 to 2048, and
 # on rectangular shapes with a long dimension L in {256, 1024, 4096} and short
 # dimensions s in {1, 2, 4, 8, 16, 32, 64}: large k with small m and n

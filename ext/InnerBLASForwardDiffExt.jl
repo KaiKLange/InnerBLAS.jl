@@ -1,8 +1,8 @@
-# The dual numbers of ForwardDiff through the reference kernels (refactoring
-# plan, step D9). A `Dual` is a real number with a value and partials; the
-# reference kernels apply their documented operations to it, and the
-# rounding of the partials is that of the scalar operations of `Dual` in the
-# order of the reference kernels (section 5, decision 6). The extension
+# The dual numbers of ForwardDiff through the reference kernels
+# (doc/design.md, section 2). A `Dual` is a real number with a value and
+# partials; the reference kernels apply their documented operations to it,
+# and the rounding of the partials is that of the scalar operations of
+# `Dual` in the order of the reference kernels. The extension
 # supplies the fused multiply-add of duals through the fused arithmetic of
 # this package, the three tests of the kernel contracts that read every
 # field of a scalar, so that a scalar with a zero value and nonzero partials
@@ -20,7 +20,7 @@ using ForwardDiff: Dual, Partials, value, partials, valtype, tagtype, npartials
 # the package on the components, so that Float16 components take the
 # correctly rounded `InnerBLAS.fma` and not `Base.fma`: the value is
 # `fma(a, b, c)` of the values, and partial `k` is
-# `fma(a, ∂b, fma(∂a, b, ∂c))`, the order of decision 6. A nested dual
+# `fma(a, ∂b, fma(∂a, b, ∂c))`. A nested dual
 # applies the same operations to its components. Duals of different types
 # and duals with real numbers promote to one type first, in
 # `InnerBLAS.fma(a::Number, b::Number, c::Number)`.

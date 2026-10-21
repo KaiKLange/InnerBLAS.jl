@@ -1,5 +1,5 @@
 # Runs one suite of bench/suites/ against one backend in this process, with a
-# given number of concurrent callers, and writes a record (implementation plan,
+# given number of concurrent callers, and writes a record (bench/README.md,
 # sections 1.3 to 1.5 and 1.9).
 #
 # Usage: julia --project=bench -t <threads> bench/run.jl <suite> <backend> <callers>
@@ -119,8 +119,8 @@ function run_case(b::Backend, c::Case, index::Integer, m::Machine, opts, callers
     share = composed ? callers : 1
     copies = reads_output(c) && row["policy"] in ("batch", "rounds") ? row["batch"] : 1
     timed_footprint = k.footprint / share + (copies - 1) * output_bytes(c, ops)
-    # Float16 arithmetic runs in Float32 or Float64 (plan, section 3.3), so a
-    # Float16 case takes the Float32 peak.
+    # Float16 arithmetic runs in Float32 or Float64 (doc/design.md, section 3),
+    # so a Float16 case takes the Float32 peak.
     realtype = real(T) === Float16 ? "Float32" : string(real(T))
     rf = roofline(m; flops=k.flops / share, bytes=k.bytes / share,
                   footprint=timed_footprint, realtype, kind=k.kind, callers)
@@ -170,7 +170,7 @@ function main(args)
               "start Julia with -t $callers")
     image_threads() == 1 ||
         @warn "The package image has $(image_threads()) partitions (0: unknown); " *
-              "comparisons use images built with JULIA_IMAGE_THREADS=1 (plan, section 1.5)"
+              "comparisons use images built with JULIA_IMAGE_THREADS=1 (bench/README.md, section 1.5)"
     file = joinpath(@__DIR__, "suites", "$suite.jl")
     isfile(file) || error("unknown suite $suite; see bench/suites/")
     include(file)

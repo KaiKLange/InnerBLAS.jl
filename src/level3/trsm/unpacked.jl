@@ -1,4 +1,4 @@
-# The unpacked driver of `trsm!` (implementation plan, section 3.12): the
+# The unpacked driver of `trsm!` (doc/design.md, section 12): the
 # register tiles of `trsm_tile_left!` and `trsm_tile_right!` applied to the
 # operands in the order of the substitution, without copying them.
 #

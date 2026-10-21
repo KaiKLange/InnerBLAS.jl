@@ -1,5 +1,5 @@
 # Sweep of the parameters of `Vectorized` for the level 1 kernels, to choose
-# defaults that are the same on every machine (implementation plan, sections 3.3 and 3.4). One run times every candidate `Vectorized{W,U}` on
+# defaults that are the same on every machine (doc/design.md, sections 3 and 4). One run times every candidate `Vectorized{W,U}` on
 # this host and writes a record; `summarize` reads the records of several
 # machines and ranks the candidates by their worst ratio to the fastest
 # candidate of each machine, so that a default is chosen for all of them at
@@ -29,7 +29,7 @@
 # fill! take `Streaming{W,U}` with the default threshold, so that the sweep
 # changes their loop and not their stores. The process should run on one
 # pinned core, for example under `taskset -c 2` on Linux, under the
-# conditions of plan section 1.2.
+# conditions of bench/README.md, section 1.2.
 
 include("harness.jl")
 using Chairmarks

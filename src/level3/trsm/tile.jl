@@ -1,4 +1,4 @@
-# The register tiles of `trsm!` (implementation plan, section 3.12): a tile of
+# The register tiles of `trsm!` (doc/design.md, section 12): a tile of
 # `R W` rows by `NR` columns of `B` that starts from `α` times its elements,
 # subtracts the products of the unknowns solved before it, and then solves its
 # own unknowns.

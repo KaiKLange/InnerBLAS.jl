@@ -1,4 +1,4 @@
-# The performance and accuracy model of the harness (implementation plan,
+# The performance and accuracy model of the harness (bench/README.md,
 # sections 1.3 and 1.4): the cache level that holds a case's operands, its
 # roofline time and performance class, and the flags of its accuracy check.
 # Standard library only, so that the test suite can include it.
@@ -115,7 +115,7 @@ nearest_count(counts, c) = maximum(filter(<=(c), collect(counts)); init=minimum(
     performance_class(t_roof, intensity, ridge, t_min) -> String
 
 `"latency"` if `t_roof < t_min`, otherwise `"compute"` if the intensity is
-above the ridge point and `"bandwidth"` if not (plan, section 1.4).
+above the ridge point and `"bandwidth"` if not (bench/README.md, section 1.4).
 """
 function performance_class(t_roof::Real, intensity::Real, ridge::Real, t_min::Real)
     t_roof < t_min && return "latency"
@@ -136,7 +136,7 @@ headline_seconds(tmin, tmed, cache) = cache == "cold" ? tmed : tmin
 The flag of an accuracy check with depth `D` and unit roundoff `u`:
 `"inconclusive"` if `D u >= 1`, where `γ(D)` is undefined; `"diagnostic"` if
 the backend has no justified bound; `"loose"` if `D u > 1/10`, where the bound
-detects only gross errors; and `"ok"` otherwise (plan, section 1.3).
+detects only gross errors; and `"ok"` otherwise (bench/README.md, section 1.3).
 """
 function check_flag(D::Integer, u::Real; justified::Bool=true)
     D * u >= 1 && return "inconclusive"
@@ -182,8 +182,8 @@ Summarize synchronized rounds, where `times[r, w]` is the time per call of
 caller `w` in round `r`. A round ends when its slowest caller ends, so the
 aggregate throughput of a round is the number of callers divided by its
 slowest time per call; `calls_per_second` is the median of the rounds'
-throughputs, and `slowest_median` the median of the slowest times (plan,
-section 1.9). The median and minimum of all times per call describe the
+throughputs, and `slowest_median` the median of the slowest times
+(bench/README.md, section 1.9). The median and minimum of all times per call describe the
 latency of one call. The headline for warm synchronized rounds is
 `slowest_min`, the fastest complete round.
 """

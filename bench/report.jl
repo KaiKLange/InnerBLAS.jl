@@ -1,7 +1,7 @@
 # Prints Markdown tables from one or more records: the headline value of each
 # case's class per comparison, kernel, element type, caller count, size and
 # backend, and geometric-mean time ratios of InnerBLAS to each other backend
-# per holding level, with latency cases separate (implementation plan, section 2.5).
+# per holding level, with latency cases separate (bench/README.md, section 2.5).
 #
 # Usage: julia --project=bench bench/report.jl <record.toml or directory>...
 #

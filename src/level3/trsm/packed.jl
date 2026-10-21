@@ -1,4 +1,4 @@
-# The packed driver of `trsm!` (implementation plan, section 3.12): blocks of
+# The packed driver of `trsm!` (doc/design.md, section 12): blocks of
 # `kc` unknowns solved with the unpacked tiles, each subtracted from the rest of
 # `B` with the tiles of `gemm!` on packed operands.
 #

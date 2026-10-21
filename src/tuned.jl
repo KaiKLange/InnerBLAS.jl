@@ -1,5 +1,5 @@
-# The convenience layer of tuned parameters (implementation plan, section
-# 3.10): the profile of `measure_gemm_profile` for the code that runs, measured
+# The convenience layer of tuned parameters (doc/design.md, section
+# 10): the profile of `measure_gemm_profile` for the code that runs, measured
 # once per process, and the algorithm `Tuned()` that the entry points of the
 # level 3 kernels replace by the algorithm of that profile.
 #

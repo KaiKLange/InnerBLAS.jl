@@ -1,5 +1,5 @@
-# The blocked driver of `gemm!` with packing (implementation plan, sections
-# 3.8 and 3.9): the five loops of Goto and van de Geijn over blocks of `C` and
+# The blocked driver of `gemm!` with packing (doc/design.md, sections 8
+# and 9): the five loops of Goto and van de Geijn over blocks of `C` and
 # of the inner dimension, with the operands copied into micro-panels in the
 # order in which the register tiles read them.
 #

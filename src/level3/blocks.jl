@@ -6,7 +6,7 @@
 # rounding of its store. Only an `Unpacked` algorithm with `kc = k` stores
 # once; `herk!` makes the diagonal real after all blocks. With an output
 # narrower than the compute type, each store rounds to the storage type
-# (implementation plan, section 3.9).
+# (doc/design.md, section 9).
 
 # Shared reduction schedule for GEMM and rank-k drivers. Public entry checks
 # ensure k >= 0 and kc > 0 for a nonempty reduction. State counts completed

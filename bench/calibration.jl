@@ -1,4 +1,4 @@
-# Machine calibration (implementation plan, section 1.2): the FMA peak and the
+# Machine calibration (bench/README.md, section 1.2): the FMA peak and the
 # number of independent chains that reach it, the same for the split complex
 # multiply-add, the vector loads per FMA slot from L1, the bandwidth per cache
 # level for the access patterns of the kernels (`STREAM_KINDS`) with one
@@ -707,8 +707,8 @@ calibration_buffers(; callers::Integer, quick::Bool=false) =
 A calibration for the given caller counts. With `quick`, the sweeps are
 reduced to a few points, for smoke runs; such a calibration does not support
 a performance claim. The latency threshold is `t_min = max(50 ns, 5 t_empty)`
-(plan, section 1.4). The bandwidth sweeps use `buffers`; a run passes the
-same buffers to the calibrations before and after its cases. Each size is
+(bench/README.md, section 1.4). The bandwidth sweeps use `buffers`; a run
+passes the same buffers to the calibrations before and after its cases. Each size is
 timed for at least 20 ms: with 2 ms, two sweeps in a row on an idle machine
 differed by up to 16% in the L2 bandwidth.
 """

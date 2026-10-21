@@ -1,4 +1,4 @@
-# Timing of one case (implementation plan, sections 1.3 and 1.9). A single
+# Timing of one case (bench/README.md, sections 1.3 and 1.9). A single
 # caller is timed with Chairmarks under one of three evaluation policies:
 #
 # - "any": the kernel does not read its output, so any number of evaluations

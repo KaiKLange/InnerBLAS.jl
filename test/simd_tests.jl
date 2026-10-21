@@ -1,4 +1,4 @@
-# Tests of the vector primitives (implementation plan, section 3.3) for the
+# Tests of the vector primitives (doc/design.md, section 3) for the
 # widths W = 2, 4 and 8, and 16 for Float32, on every machine: LLVM splits a
 # vector wider than the hardware's without changing any lane's arithmetic.
 

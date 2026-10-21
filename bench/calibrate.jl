@@ -1,4 +1,4 @@
-# Machine calibration (implementation plan, section 1.2): FMA throughput and
+# Machine calibration (bench/README.md, section 1.2): FMA throughput and
 # latency for independent chains of `fma` on `Vec{W,T}`, the split complex
 # multiply-add, vector loads per FMA slot, the bandwidth per cache level for
 # each access pattern of the kernels, with one caller and with every caller

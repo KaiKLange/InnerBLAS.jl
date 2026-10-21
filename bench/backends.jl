@@ -1,4 +1,4 @@
-# Backend adapters (implementation plan, section 2.1). Each adapter gives the
+# Backend adapters (bench/README.md, section 2.1). Each adapter gives the
 # kernels the same calls, reports its version and configuration, confirms that
 # its configuration took effect, and states the rounding depth and underflow
 # weight that justify its accuracy bound (section 3.1). Standard library and
@@ -26,8 +26,8 @@ libblastrampoline to one library per process: [`OpenBLASBackend`](@ref) or
 [`MKLBackend`](@ref), with one BLAS thread. The kernels are the same calls for
 every library. Their bounds assume classical arithmetic in the input
 precision: depth `k + 2` for
-a real and `2k + 3` for a complex product with inner dimension `k` (plan,
-section 3.1), `k` the columns of `gemv!` and the inner dimension of `gemm!`,
+a real and `2k + 3` for a complex product with inner dimension `k`
+(doc/design.md, section 1), `k` the columns of `gemv!` and the inner dimension of `gemm!`,
 `syrk!` or `herk!`, with `k = 1` for `axpy!`, `axpby!`, `scal!`, `ger!`
 and `gerc!`, and
 `k = 2` for `rot!`, whose outputs are each a sum of two products;
@@ -501,9 +501,9 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
         op in (:gemm!, :symm!, :hemm!) ? dims[3] :
         dims[1]
     D = complexT ? 2k + 3 : k + 2
-    # The classical product with α applied after the accumulation (plan,
-    # section 3.1); the inputs of the harness do not underflow. `axpby!` adds
-    # the roundings of β y.
+    # The classical product with α applied after the accumulation
+    # (doc/design.md, section 1); the inputs of the harness do not underflow.
+    # `axpby!` adds the roundings of β y.
     a = op in (:axpy!, :axpby!, :scal!, :gemv!, :gemm!, :gemmt!, :syrk!, :herk!, :syr2k!,
                :her2k!, :symv!, :hemv!, :trmm!, :symm!, :hemm!) ? α : one(T)
     μ = complexT ? sqrt(2) * (2k * (abs(real(a)) + abs(imag(a))) + 4) : abs(a) * k + 2

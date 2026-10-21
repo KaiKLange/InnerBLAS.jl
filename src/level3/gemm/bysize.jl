@@ -1,5 +1,5 @@
 # The algorithm of `gemm!` that chooses the packed driver for large products
-# (`BySize`, implementation plan, section 3.9).
+# (`BySize`, doc/design.md, section 9).
 #
 # Evaluation: a product large enough in every direction (`packs`), in a call
 # with a workspace, runs the packed driver; every other call runs the unpacked

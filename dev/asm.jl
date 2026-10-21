@@ -1,5 +1,5 @@
 # Compile the loops of a kernel's default algorithm for one element type and
-# write their LLVM IR and assembly to dev/asm/ (implementation plan, section
+# write their LLVM IR and assembly to dev/asm/ (bench/README.md, section
 # 1.6). Summarize each innermost loop:
 # vector FMAs, vector loads and stores, stack accesses and scalar arithmetic.
 # Stack accesses may indicate spills; scalar arithmetic may indicate missed
