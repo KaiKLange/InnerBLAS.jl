@@ -1,11 +1,13 @@
-# Enzyme rules for the vector, matrix-vector and matrix kernels, the
-# Cholesky, LU and QR factorizations, their solves and the triangular inverses
-# (implementation plan, section 4.3): the
+# Enzyme rules for the vector, matrix-vector and matrix kernels, the batches,
+# the triple products, the Cholesky, LU and QR factorizations, their solves
+# and the triangular inverses (implementation plan, section 4.3): the
 # forward rules compute the tangents with the kernels, and the reverse rules
-# the cotangents with the pullback kernels, so Enzyme never differentiates
-# the vectorized code. The rules take the flag forms with the scalars Const,
-# Active (reverse) or Duplicated (forward) and the arrays Const or
-# Duplicated, for a width of one. They allocate their workspaces and the
+# the cotangents with the pullback kernels or, for the triple products, the
+# product rule, so Enzyme never differentiates the vectorized code. The
+# rules take the flag forms, and the wrapper forms of gemm!, gemv!, trsv!,
+# trmv!, trsm! and trmm!, with the scalars Const, Active (reverse) or
+# Duplicated (forward) and the arrays Const or Duplicated, for a width of
+# one. They allocate their workspaces and the
 # copies of the inputs that the call overwrites or that a later write may
 # overwrite before the reverse pass; that memory belongs to the rules, above
 # the kernels.

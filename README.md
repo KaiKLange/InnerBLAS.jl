@@ -21,6 +21,17 @@ remain supported for correctness, with the allocation costs of their arithmetic.
   `syr2k!`, `her2k!`, `trsm!`, and `trmm!`.
 - Factorizations, inverses and solves: `potrf!`, `getrf!`, `geqrf!`,
   `trtri!`, `potri!`, `potrs!`, and `getrs!`.
+- Fused and batched forms: `axpy_dot!`, `sumsq`, `nrm2_batch!`,
+  `gemv_batch!`, `ger_batch!`, `gerc_batch!`, and `trsv_batch!`.
+- Triple products: the congruences `sycong!`, `hecong!`, `sy2cong!`,
+  `he2cong!` and `pocong!`, the weighted products `gemmw!`, `syrkw!` and
+  `herkw!`, the cross-basis product `gemm3!`, and the reductions of the
+  generalized eigenproblem `sygst!` and `hegst!`.
+- Derivatives: pullbacks for reverse mode of the matrix products, the
+  factorizations, their solves and the inverses (`gemm_pullback_a!` and
+  the others in the guide), and Enzyme rules for the kernels, except
+  `sumsq` and the calls on packed operands, through a package extension
+  that loads with Enzyme.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
 paths cover `Float32`, `Float64`, `ComplexF32`, and `ComplexF64`; other supported
@@ -58,15 +69,16 @@ InnerBLAS.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws)
 
 Flags `'N'`, `'T'`, and `'C'` mean stored, transposed, and conjugate-transposed
 operands. Products with beta zero overwrite their output without reading it.
-Workspace queries give bytes, including alignment slack. Use the operation's
-own query: `gemv_workspace_size`, `symv_workspace_size` (for SYMV and HEMV),
-`gemm_workspace_size`, `symm_workspace_size` (for SYMM and HEMM),
-`syrk_workspace_size` (for SYRK and HERK), `gemmt_workspace_size` (for
-GEMMT, SYR2K and HER2K),
-`trsm_workspace_size`, `trmm_workspace_size`, `trsv_workspace_size` (for TRSV and TRMV),
-`potrf_workspace_size`, `getrf_workspace_size`, `geqrf_workspace_size`,
-`trtri_workspace_size`, `potri_workspace_size`, `potrs_workspace_size`, or
-`getrs_workspace_size`.
+Workspace queries give bytes, including alignment slack. Use the query that
+the operation's docstring names: usually the operation's name with
+`_workspace_size`, such as `gemm_workspace_size` or `geqrf_workspace_size`,
+and a shared one for a family: `symv_workspace_size` for SYMV and HEMV,
+`symm_workspace_size` for SYMM and HEMM, `syrk_workspace_size` for SYRK and
+HERK, `gemmt_workspace_size` for GEMMT, SYR2K and HER2K,
+`trsv_workspace_size` for TRSV and TRMV, `sycong_workspace_size` for SYCONG,
+HECONG, SY2CONG and HE2CONG, `syrkw_workspace_size` for SYRKW and HERKW, and
+`hegst_workspace_size` for SYGST and HEGST. The pullbacks have queries of
+their own.
 
 ## Algorithms and reproducibility
 
@@ -77,6 +89,7 @@ An optional final argument selects an explicit algorithm:
 | `Reference()` | Plain loops with a stated arithmetic order |
 | `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output per store: one store per result, two for `syr2k!` and `her2k!` |
 | `Widened{F}(Vectorized{W,U}())` | For `dot`, `gemv!`, `trsv!`, `trmv!` and `trmm!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16, BFloat16 (computed in Float32, with BFloat16s.jl loaded) or BLAS storage, with `W` lanes of the compute type and one rounding into the output; `trsv!` and `trmv!` copy `x` and `trmm!` copies `A` and `B` into a workspace |
+| `Widened{F}(Unpacked/Packed/BySize/Sided)` | For `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!`: the tiles computing in at least the precision of `F`, on operands converted as they are loaded or packed |
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |

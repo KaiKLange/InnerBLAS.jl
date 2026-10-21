@@ -1,9 +1,9 @@
-# Tests of the pullbacks of reverse-mode differentiation: `gemm_pullback_a!`
-# and `gemm_pullback_b!` against the `gemm!` calls of their docstring bit for
-# bit and against the cotangents in a higher precision, `trsm_pullback!`
-# against its stated composition and the cotangents, the agreement of the
-# pullbacks with the tangents of dual numbers, the quick paths, the errors
-# and allocation.
+# Tests of the pullbacks of reverse-mode differentiation: each pullback
+# against the kernel calls of its docstring bit for bit and against the
+# cotangents in a higher precision, the agreement of the pullbacks with the
+# tangents of dual numbers, reverse passes through a factorization and its
+# solve, the cotangents of the scalars, the quick paths, the errors and
+# allocation.
 
 @testsetup module PullbackCases
 using InnerBLAS, LinearAlgebra

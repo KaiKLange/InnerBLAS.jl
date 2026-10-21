@@ -1,7 +1,9 @@
 # Tests of the Enzyme rules of the EnzymeCore extension: the forward and
-# reverse rules of gemm! and trsm! against finite differences
+# reverse rules of every kernel with rules against finite differences
 # (EnzymeTestUtils), with active scalars, the saved inputs of the reverse
-# pass and the algorithm of the call.
+# pass, the algorithm of the call and reverse passes that read a returned
+# factor. The items are named "Enzyme rules: ..." and run in their own CI
+# group, since compiling the rules dominates their time.
 
 @testitem "Enzyme rules: gemm! and trsm! agree with finite differences" setup = [TestUtils] begin
     using Enzyme, EnzymeTestUtils

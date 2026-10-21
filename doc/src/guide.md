@@ -223,9 +223,10 @@ and `trsm!` take a triangular wrapper as `trsv!` does:
 data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
 `her2k!` the flags `'N'` and `'C'`. `herk!` and `her2k!` keep the diagonal of
 `C` real. `syr2k!` and `her2k!` are two calls of `gemmt!`, whose workspace
-they take. Every matrix kernel accepts an optional workspace before the
-algorithm; with a workspace, large products copy their operands into packed
-blocks, which is faster. `trmm!` uses one only for its widened vectorized
+they take. The matrix kernels accept a workspace before the algorithm,
+required by the triple products, which hold their intermediate in it, and
+optional for the others; with a workspace, large products copy their
+operands into packed blocks, which is faster. `trmm!` uses one only for its widened vectorized
 algorithm.
 
 ```@example guide
@@ -318,8 +319,11 @@ matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 their flag forms and the wrapper forms of `gemm!`, `gemv!`, `trsv!`,
 `trmv!`, `trsm!` and `trmm!`, so that Enzyme does not differentiate the vectorized code,
 which it cannot: for a kernel without a rule, Enzyme fails to compile the
-derivative or stops the process. `asum` takes the sign of each component as
-its derivative, zero at zero. The rules of the factorizations return the status with the
+derivative or stops the process. `sumsq` and the calls that take the
+packed operands of `pack_b` and `pack_triangle` have no rules: their
+derivatives go through `nrm2` and the calls on the matrices. `rotg` is scalar
+code, which Enzyme differentiates without a rule. `asum` takes the sign of
+each component as its derivative, zero at zero. The rules of the factorizations return the status with the
 factored array, and a caller may read either. The forward rules compute the tangents
 with the kernels, and the reverse rules the cotangents with the pullbacks
 above, including those of active scalars by the recipes above; those of
@@ -330,10 +334,12 @@ are `Const` or `Duplicated` and the scalars `Const`, `Active` or
 call or a later write would overwrite before its pullback reads them, such
 as the `C` before the call when `β` is active, and allocates the workspaces
 of the pullbacks: that memory belongs to the rules, not to the kernels. The
-derivative kernels run the algorithm of the call when it is the last
-argument and the default of `gemm!` otherwise; for `geqrf!`, an `Unblocked`
-algorithm or the panel of a `Blocked` one, and the default of `geqrf!`
-otherwise.
+rules of `gemm!`, `trsm!`, `trmm!`, `symm!`, `hemm!`, `syrk!` and `herk!`
+run their derivative kernels with the algorithm of the call when it is the
+last argument and the default of `gemm!` otherwise, and that of `geqrf!`
+with an `Unblocked` algorithm of the call or the panel of a `Blocked` one,
+and the default of `geqrf!` otherwise; the other rules run default
+algorithms.
 
 ```@example guide
 A = rand(4, 3)
@@ -455,6 +461,11 @@ given dimensions and algorithm:
 | `potri!` | `potri_workspace_size(T, n[, alg])` |
 | `potrs!`, `getrs!` | `potrs_workspace_size(T, n, m[, alg])`, `getrs_workspace_size(T, n, m[, alg])` |
 | `hegst!`, `sygst!` | `hegst_workspace_size(T, itype, n[, alg])` |
+| `sycong!`, `hecong!`, `sy2cong!`, `he2cong!` | `sycong_workspace_size(T, trans, m, n[, alg])` |
+| `pocong!` | `pocong_workspace_size(T, m, n[, alg])` |
+| `gemm3!` | `gemm3_workspace_size(T, order, m, p, q, n[, alg])` |
+| `gemmw!` | `gemmw_workspace_size(T, m, n, k[, alg])` |
+| `syrkw!`, `herkw!` | `syrkw_workspace_size(T, n, k[, alg])` |
 
 `T` is the compute type. A query checks the algorithm as its kernel does for
 arrays of element type `T`, and raises the kernel's `ArgumentError` for one

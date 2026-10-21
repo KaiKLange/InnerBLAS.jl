@@ -104,10 +104,12 @@ do not commit when a check fails.
   `T`, or a complex `T` with a real output, raises an `ArgumentError`. The
   one exception is the explicit algorithm `Widened{F}(inner)`, which
   computes in `promote_type(F, T)` and rounds each result once into the
-  output: over `Reference()` for every kernel, and over `Vectorized{W,U}()`
-  for `dot` and `gemv!`, whose width `W` counts lanes of the compute type,
-  so that the width of the policy is `default_width(F)`. No default
-  algorithm widens.
+  output: over `Reference()` for every kernel except the factorizations;
+  over `Vectorized{W,U}()` for the dot products, `gemv!`, `trsv!`, `trmv!`
+  and `trmm!`, whose width `W` counts lanes of the compute type, so that the
+  width of the policy is `default_width(F)`; and over the tiled algorithms
+  for `gemm!`, `symm!`, `hemm!`, the rank-k products and `trsm!`. No
+  default algorithm widens.
 - Arguments that alias each other are unsupported unless a kernel's docstring
   states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are

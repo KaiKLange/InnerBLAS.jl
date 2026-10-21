@@ -47,6 +47,10 @@ The public operations are:
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
+| Inverses and solves | `trtri!`, `potri!`, `potrs!`, `getrs!` | `Blocked` composing the defaults of `gemm!`, `trsm!` and `trmm!`; the default `Sided` of `trsm!` for the solves |
+| Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem |
+| Triple products | `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`, `pocong!`, `gemm3!`, `gemmw!`, `syrkw!`, `herkw!`, `sygst!`, `hegst!` | `BySize`, that of `gemm!`, for the composed kernels |
+| Pullbacks | `gemm_pullback_a!`, `gemm_pullback_b!`, `trsm_pullback!`, `trmm_pullback!`, `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`, `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`, `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!`, `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`, `geqrf_pullback!` | that of `gemm!`; `Unblocked`, that of `geqrf!`, for `geqrf_pullback!` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
 `ComplexF64`. Other supported types and mixed element types use the generic
@@ -317,13 +321,15 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the correctness and allocation suite on Linux with the current Julia release
-and four threads, split on three independent runners, because one process
+and four threads, split on four independent runners, because one process
 keeps the code it compiles for every item it runs, and the products and the
 structured kernels together exceed the memory of one runner: the matrix
 products (the items of `gemm`, `syrk`, `herk` and the
-profiles), the structured products, factorizations, inverses and solves (the
-items of `symm`, `trmm`, the factorizations, `trtri`, `potri`, `potrs` and
-`getrs`), and the remaining tests;
+profiles), the structured products, factorizations, inverses, solves and
+triple products (the items of `symm`, `trmm`, `trsm`, the factorizations,
+`trtri`, `potri`, `potrs`, `getrs`, the congruences and the reductions),
+the Enzyme rules (the items named `Enzyme rules`, which compile the rules
+and the differentiated test functions), and the remaining tests;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same complementary groups, so every default test item runs once.
@@ -2152,7 +2158,9 @@ with the harness before and after the change.
     flag form. Rules for widths above one, for several directions in one
     call, follow. `sumsq` returns scaled accumulators,
     whose derivative depends on the accumulator that takes each element,
-    and its rule waits for a caller.
+    and its rule waits for a caller; the calls on the packed operands of
+    `pack_b` and `pack_triangle`, which hold bytes, have no rules, and
+    `rotg`, scalar code, needs none.
   - Tests: each pullback against its stated composition bit for bit, and
     the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
     Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,
