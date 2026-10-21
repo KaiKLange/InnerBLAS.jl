@@ -44,11 +44,12 @@ jobs:
       fail-fast: false
       matrix:
         group:
-          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst)'}
+          - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
+          - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
+          - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst)'}
           - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|the complex triple)'}
           - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|the complex triple))'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|Enzyme rules))'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|Enzyme rules|.*_pullback))'}
     # The items run in one worker process with the thread count of the job,
     # which restarts when the memory in use exceeds 75 percent: in one
     # process the compiled code of a group exhausted the memory of the runner.
@@ -92,11 +93,12 @@ jobs:
         version: ['1.13.0', '1']
         threads: [1, 4]
         group:
-          - {name: products, filter: '^(gemm|syrk|herk|profile algorithms:)'}
-          - {name: structured, filter: '^(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst)'}
+          - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
+          - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
+          - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst)'}
           - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|the complex triple)'}
           - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|the complex triple))'}
-          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|Enzyme rules))'}
+          - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|Enzyme rules|.*_pullback))'}
         exclude:
           - {version: '1', threads: 4}
     env:
