@@ -427,3 +427,38 @@ end
     reduce!(A, B, w) = (IB.hegst!(1, 'L', A, B, w); nothing)
     both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
 end
+
+@testitem "Enzyme rules: the wrapper forms agree with finite differences" setup = [
+    TestUtils,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5212)
+    trsv_w!(W, x) = (IB.trsv!(W, x); nothing)
+    trmv_w!(W, x) = (IB.trmv!(W, x); nothing)
+    # The flags from the wrappers, real for the products and complex for
+    # the triangular kernels, whose wrappers of adjoints conjugate.
+    A, B, C = test_randn(rng, Float64, 3, 2), test_randn(rng, Float64, 4, 3),
+              test_randn(rng, Float64, 2, 4)
+    test_reverse(IB.gemm!, Duplicated, (0.6, Active), (transpose(A), Duplicated),
+                 (adjoint(B), Duplicated), (0.2, Active), (copy(C), Duplicated); rng)
+    test_forward(IB.gemm!, Duplicated, (0.6, Duplicated), (transpose(A), Duplicated),
+                 (B', Duplicated), (0.2, Duplicated), (copy(C), Duplicated); rng)
+    T = ComplexF64
+    α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
+    Ac, x, y = test_randn(rng, T, 3, 2), test_randn(rng, T, 3), test_randn(rng, T, 2)
+    test_reverse(IB.gemv!, Duplicated, (α, Active), (adjoint(Ac), Duplicated), (x, Duplicated),
+                 (β, Active), (copy(y), Duplicated); rng)
+    M = test_randn(rng, T, 3, 3) / 3 + 2I
+    test_reverse(trsv_w!, Const, (UnitLowerTriangular(transpose(copy(M))), Duplicated),
+                 (copy(x), Duplicated); rng)
+    test_forward(trmv_w!, Const, (adjoint(LowerTriangular(copy(M))), Duplicated),
+                 (copy(x), Duplicated); rng)
+    Bm = test_randn(rng, T, 3, 2)
+    test_reverse(IB.trsm!, Duplicated, ('L', Const), (α, Active),
+                 (UpperTriangular(copy(M)), Duplicated), (copy(Bm), Duplicated); rng)
+    test_reverse(IB.trmm!, Duplicated, ('R', Const), (α, Active),
+                 (transpose(UnitUpperTriangular(copy(M))), Duplicated),
+                 (copy(Bm'), Duplicated); rng)
+end

@@ -2147,8 +2147,10 @@ with the harness before and after the change.
     rules of the triple products differentiate their chains of factors by
     the product rule with `gemm!`, without public pullbacks: a pullback
     kernel of each with a stated composition follows when a caller needs
-    one outside Enzyme. The rules of the wrapper forms and of widths above
-    one follow. `sumsq` returns scaled accumulators,
+    one outside Enzyme. The wrapper forms take the rules of their flag
+    forms, with the overwritten arguments mapped to the positions of the
+    flag form. Rules for widths above one, for several directions in one
+    call, follow. `sumsq` returns scaled accumulators,
     whose derivative depends on the accumulator that takes each element,
     and its rule waits for a caller.
   - Tests: each pullback against its stated composition bit for bit, and
