@@ -12,8 +12,9 @@ rank-k updates, triangular matrix solves and products, the Cholesky, LU and
 QR factorizations, triangular inverses and the solves with the factors.
 Every kernel runs on the thread that calls it, allocates no memory,
 and reads or writes no global mutable state. For an element type whose
-arithmetic allocates, such as \code{BigFloat}, a kernel allocates only what
-that arithmetic allocates, and its results depend on the type's own settings,
+arithmetic allocates, such as \code{BigFloat}, a kernel allocates what that
+arithmetic allocates and, in a composition, the arrays of its intermediates,
+and its results depend on the type's own settings,
 such as its precision; such types serve as higher-precision references in the
 tests. Callers control parallelism and
 provide any scratch memory. Independent calls can therefore run on separate

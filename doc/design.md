@@ -67,7 +67,9 @@ reference implementations by default. Public names are qualified, as in
 ## Rules
 
 1. Kernels run on the calling thread, allocate nothing beyond element
-   arithmetic, and read no mutable process state. Scratch memory belongs to
+   arithmetic and, for a compute type that is not a bits type, the arrays of
+   the intermediates of a composition, which the byte workspace cannot hold,
+   and read no mutable process state. Scratch memory belongs to
    the caller. The `Tuned()` convenience layer resolves process state before
    entering a kernel; allocation-sensitive callers pass its resolved algorithm.
 2. Each operation has a plain-loop reference in `src/reference/`. Explicit

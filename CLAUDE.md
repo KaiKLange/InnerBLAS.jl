@@ -52,8 +52,9 @@ do not commit when a check fails.
 - A kernel allocates nothing. Every public kernel has an AllocCheck test
   (`check_allocs`). The contract covers element types whose arithmetic
   does not allocate. For a type whose arithmetic allocates, such as
-  `BigFloat`, a kernel allocates only what that arithmetic allocates; such
-  types are supported for correctness, for example as higher-precision test
+  `BigFloat`, a kernel allocates what that arithmetic allocates and, in a
+  composition, the arrays of its intermediates of that type, which the byte
+  workspace cannot hold; such types are supported for correctness, for example as higher-precision test
   references, and the AllocCheck tests use the non-allocating types. A kernel
   that needs scratch memory takes a workspace
   argument, and a companion function returns the required workspace size for

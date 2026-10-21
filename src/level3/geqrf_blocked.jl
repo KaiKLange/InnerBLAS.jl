@@ -83,6 +83,10 @@ aligned(bytes::Int) = bytes + (64 - bytes % 64) % 64
 # a strided matrix.
 @inline function workspace_matrix(::Type{T}, ws::Workspace, offset::Int, m::Int,
                                   n::Int) where {T}
+    # The byte workspace holds bits types only; another type, such as
+    # BigFloat, whose arithmetic allocates on every operation, takes an
+    # array of its own.
+    isbitstype(T) || return zeros(T, m, n)
     bytes = view(ws, (offset + 1):(offset + m * n * sizeof(T)))
     return reshape(reinterpret(T, bytes), m, n)
 end

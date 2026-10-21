@@ -69,9 +69,10 @@ Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, for an algorithm that `gemm!` does not accept and for a
 workspace of fewer bytes than the query, and the errors of `gemm!`.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, for the flags whose cotangent needs the transposed copy, since it is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the transposed copy that the
+cotangent of some flags needs in an array that the call allocates, since the
+byte workspace holds bits types only.
 """
 function gemm_pullback_a!(transA::AbstractChar, transB::AbstractChar, α::Number,
                           B::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -125,7 +126,6 @@ function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, α::Num
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
     conj_α, cbar_first, f1, f2, transposed = gemm_pullback_call(cot_a, ta, tb, T <: Complex)
-    transposed && check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, gemm_pullback_workspace_size(T, m, n, k, alg))
     s = conj_α ? conj(αT) : αT
     X1, X2 = cbar_first ? (C̄, M) : (M, C̄)
@@ -500,9 +500,9 @@ Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, for an algorithm that the kernels do not accept and for a
 workspace of fewer bytes than the query, and the errors of the kernels.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, since the intermediate is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the intermediate in an array
+that the call allocates, since the byte workspace holds bits types only.
 """
 function symm_pullback_a!(side::AbstractChar, uplo::AbstractChar, α::Number,
                           B::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -556,7 +556,6 @@ function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     check_result_type(kernel, T, Ā, :Ā)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
-    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, symm_pullback_workspace_size(T, side, m, n, alg))
     k == 0 && return Ā
     GC.@preserve ws begin
@@ -587,7 +586,6 @@ function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     check_result_type(kernel, T, B̄, :B̄)
     αT = convert_scalar(kernel, :α, T, α)
     βT = convert_scalar(kernel, :β, T, β)
-    herm || T <: Real || check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, symm_pullback_workspace_size(T, side, m, n, alg))
     s = left ? 'L' : 'R'
     if herm || T <: Real
@@ -713,9 +711,9 @@ invalid flag, a complex `α` of `herk_pullback!`, an algorithm that the
 kernels do not accept and a workspace of fewer bytes than the query, and
 the errors of `symm!` and `hemm!`.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, since the intermediate is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the intermediate in an array
+that the call allocates, since the byte workspace holds bits types only.
 """
 function syrk_pullback!(uplo::AbstractChar, trans::AbstractChar, α::Number,
                         A::AbstractMatrix, C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
@@ -750,7 +748,6 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     herm === Val(true) && T <: Complex && α isa Complex && throw_herk_pullback_alpha(kernel)
     αT = convert_scalar(kernel, :α, h ? real(T) : T, α)
     βT = convert_scalar(kernel, :β, T, β)
-    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, syrk_pullback_workspace_size(T, n, k, alg))
     (n == 0 || k == 0) && return Ā
     u = lower ? 'L' : 'U'

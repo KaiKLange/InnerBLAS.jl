@@ -698,9 +698,11 @@ allocate. `BigFloat` arithmetic allocates, so the reference paths for it
 allocate what its arithmetic allocates; its precision and rounding mode
 determine the results. The compositions that keep an intermediate in their
 workspace, the congruences, the weighted and cross-basis products, the
-reductions of the generalized eigenproblem and most pullbacks, need a bits
-type for it, since the workspace is bytes: a compute type such as
-`BigFloat` raises an `ArgumentError` before any write.
+reductions of the generalized eigenproblem and most pullbacks, allocate
+arrays for it instead when the compute type is not a bits type, since the
+workspace is bytes; for `BigFloat` this costs little beside the allocation
+of every operation, and the workspace argument and its query stay the
+same.
 
 The ForwardDiff extension propagates the partials of dual numbers in the
 order of the reference loops. A dual scalar whose partials the compute type

@@ -27,9 +27,9 @@ Raises an `ArgumentError` for an order other than `'L'` or `'R'`, a
 `DimensionMismatch` unless the sizes fit, and the errors of `gemm!`, with
 a workspace of fewer bytes than the query.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, since the intermediate is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the intermediate in an array
+that the call allocates, since the byte workspace holds bits types only.
 """
 function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar, α::Number,
                 V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
@@ -48,7 +48,6 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
     check_result_type(:gemm3!, T, C, :C)
     αT = convert_scalar(:gemm3!, :α, T, α)
     βT = convert_scalar(:gemm3!, :β, T, β)
-    check_bits_intermediate(:gemm3!, T)
     check_workspace(:gemm3!, ws, gemm3_workspace_size(T, order, m, p, q, n, alg))
     (m == 0 || n == 0) && return C
     if p == 0 || q == 0 || exact_zero(αT)

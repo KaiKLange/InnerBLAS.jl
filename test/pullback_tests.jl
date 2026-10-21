@@ -1169,43 +1169,47 @@ end
     end
 end
 
-@testitem "compositions: a compute type that is not a bits type is rejected before any write" setup = [
+@testitem "compositions: a compute type that is not a bits type takes arrays of its own" setup = [
     TestUtils,
 ] begin
     const IB = InnerBLAS
-    B1 = BigFloat[2;;]
-    CB = Complex{BigFloat}[2;;]
-    ws = zeros(UInt8, 1 << 16)
-    calls = (C -> IB.sycong!('U', 'N', 'U', 1, B1, B1, 0, C, ws),
-             C -> IB.hecong!('U', 'N', 'U', 1, B1, B1, 0, C, ws),
-             C -> IB.sy2cong!('U', 'N', 'U', 1, B1, B1, B1, 0, C, ws),
-             C -> IB.pocong!('U', 'U', 1, B1, B1, 0, C, ws),
-             C -> IB.gemm3!('L', 'N', 'N', 1, B1, B1, B1, 0, C, ws),
-             C -> IB.gemmw!('N', 'N', 1, B1, BigFloat[1], B1, 0, C, ws),
-             C -> IB.syrkw!('U', 'N', 1, B1, BigFloat[1], 0, C, ws),
-             C -> IB.sygst!(1, 'U', C, B1, ws),
-             C -> IB.symm_pullback_a!('L', 'U', 1, B1, B1, 0, C, ws),
-             C -> IB.syrk_pullback!('U', 'N', 1, B1, B1, 0, C, ws),
-             C -> IB.potrf_pullback!('U', B1, C, ws),
-             C -> IB.getrf_pullback!(B1, [1], C, ws),
-             C -> IB.trtri_pullback!('U', 'N', B1, C, ws),
-             C -> IB.potri_pullback!('U', B1, C, ws))
-    for f in calls
-        C = BigFloat[1;;]
-        @test_throws ArgumentError f(C)
-        @test C == BigFloat[1;;]
+    # BigFloat compositions keep their intermediates in arrays that the call
+    # allocates; on small integers both types are exact, so the results
+    # equal those of Float64. The factorizations and their pullbacks take
+    # the types of `factorization_supported` only.
+    M(T) = T[2 1 0; 1 3 1; 0 1 2]
+    N(T) = T[1 0 2; -1 1 0; 0 2 1]
+    L(T) = T[2 0 0; 1 2 0; 0 1 2]
+    calls = ("sycong!" => (T, ws) -> IB.sycong!('U', 'N', 'U', 1, M(T), N(T), 0, ones(T, 3, 3), ws),
+             "hecong!" => (T, ws) -> IB.hecong!('L', 'C', 'U', 2, M(T), N(T), 1, ones(T, 3, 3), ws),
+             "sycong! Split" => (T, ws) -> IB.sycong!('U', 'T', 'L', 1, M(T), N(T), 0,
+                                                       ones(T, 3, 3), ws,
+                                                       IB.Split(IB.Reference())),
+             "sy2cong!" => (T, ws) -> IB.sy2cong!('U', 'N', 'U', 1, M(T), N(T), N(T)', 0,
+                                                  ones(T, 3, 3), ws),
+             "pocong!" => (T, ws) -> IB.pocong!('U', 'L', 1, L(T), N(T), 0, ones(T, 3, 3), ws),
+             "gemm3!" => (T, ws) -> IB.gemm3!('L', 'N', 'N', 1, M(T), N(T), M(T), 0,
+                                              ones(T, 3, 3), ws),
+             "gemmw!" => (T, ws) -> IB.gemmw!('N', 'N', 1, M(T), T[1, -2, 3], N(T), 0,
+                                              ones(T, 3, 3), ws),
+             "syrkw!" => (T, ws) -> IB.syrkw!('U', 'N', 1, N(T), T[1, 2, 1], 0, ones(T, 3, 3), ws),
+             "sygst!" => (T, ws) -> IB.sygst!(2, 'L', M(T), L(T), ws),
+             "symm_pullback_a!" => (T, ws) -> IB.symm_pullback_a!('L', 'U', 1, M(T), N(T), 0,
+                                                                  zeros(T, 3, 3), ws),
+             "syrk_pullback!" => (T, ws) -> IB.syrk_pullback!('U', 'N', 1, M(T), N(T), 0,
+                                                              zeros(T, 3, 3), ws),
+             "gemm_pullback_a!" => (T, ws) -> IB.gemm_pullback_a!('N', 'T', 1, complex.(M(T)),
+                                                                  complex.(N(T)), 0,
+                                                                  zeros(Complex{T}, 3, 3), ws,
+                                                                  IB.Reference()))
+    for (name, call) in calls
+        @testset "$name" begin
+            got = call(BigFloat, zeros(UInt8, 1 << 16))
+            expected = call(Float64, zeros(UInt8, 1 << 16))
+            @test real(eltype(got)) === BigFloat
+            @test got == expected
+        end
     end
-    for f in (C -> IB.gemm_pullback_a!('N', 'T', 1, CB, CB, 0, C, ws, IB.Reference()),
-              C -> IB.symm_pullback_b!('L', 'U', 1, CB, CB, 0, C, ws))
-        C = Complex{BigFloat}[1;;]
-        @test_throws ArgumentError f(C)
-        @test C == Complex{BigFloat}[1;;]
-    end
-    # The compositions without an intermediate take the type.
-    @test IB.gemm_pullback_a!('N', 'N', 1, CB, CB, 0, Complex{BigFloat}[0;;], ws,
-                              IB.Reference()) == Complex{BigFloat}[4;;]
-    @test IB.trsm_pullback!('L', 'U', 'N', 'N', 1, B1, B1, BigFloat[1;;], 0, BigFloat[0;;],
-                            ws) == BigFloat[0.5;;]
 end
 
 @testitem "pullbacks: the cotangents of the scalars as the guide states them" setup = [

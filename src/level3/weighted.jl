@@ -29,9 +29,9 @@ tiled algorithms compute in the element type of the matrices and raise an
 Raises a `DimensionMismatch` unless the sizes fit, and the errors of
 `gemm!`, with a workspace of fewer bytes than the query.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, since the intermediate is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the intermediate in an array
+that the call allocates, since the byte workspace holds bits types only.
 """
 function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
@@ -50,7 +50,6 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
     check_result_type(:gemmw!, T, C, :C)
     αT = convert_scalar(:gemmw!, :α, T, α)
     βT = convert_scalar(:gemmw!, :β, T, β)
-    check_bits_intermediate(:gemmw!, T)
     check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
@@ -95,9 +94,9 @@ algorithms compute in the element type of the matrices and raise an
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for
 complex weights of `herkw!` and the errors of `gemmt!`.
 
-A compute type that is not a bits type, such as `BigFloat`, raises an
-`ArgumentError` before any write, since the intermediate is kept in the
-byte workspace.
+A compute type that is not a bits type, such as `BigFloat`, whose
+arithmetic allocates on every operation, keeps the intermediate in an array
+that the call allocates, since the byte workspace holds bits types only.
 """
 function syrkw!(uplo::AbstractChar, trans::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, β::Number, C::AbstractMatrix, ws::Workspace,
@@ -133,7 +132,6 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, α)
     βT = convert_scalar(kernel, :β, S, β)
-    check_bits_intermediate(kernel, T)
     check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
     n == 0 && return C
     h = T <: Real ? Val(false) : herm

@@ -111,13 +111,6 @@ items are measured with the harness before and after the change.
   re-associated form is a separate explicit algorithm with its own bits.
   - Weighting while packing in `gemmw!`, `syrkw!` and `herkw!`, which
     would remove the weighted copy and keep the bits.
-- Typed intermediates. The compositions keep their intermediates of the
-  compute type in the byte workspace (`workspace_matrix`), which cannot hold
-  a type with references, such as BigFloat; they raise an `ArgumentError`
-  for such a compute type before any write (`check_bits_intermediate`). A
-  form that takes the intermediates as caller-owned arrays of the compute
-  type, beside the byte scratch of packing, would lift this; it must not
-  hide references from the garbage collector behind raw pointers.
 - Derivatives.
   - Pullback kernels of the triple products, with stated compositions,
     when a caller needs one outside Enzyme; the Enzyme rules differentiate

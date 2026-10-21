@@ -24,8 +24,9 @@ types must be concrete, and arithmetic kernels require subtypes of `Number`: an 
 
 The kernels allocate nothing for element types whose arithmetic does not
 allocate. For a type whose arithmetic allocates, such as `BigFloat`, a kernel
-allocates only what that arithmetic allocates, and its results depend on the
-type's own global settings, such as the `BigFloat` precision.
+allocates what that arithmetic allocates and, in a composition, the arrays of
+its intermediates, and its results depend on the type's own global settings,
+such as the `BigFloat` precision.
 """
 module InnerBLAS
 
