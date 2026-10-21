@@ -241,3 +241,30 @@ end
         test_reverse(g, Active, (x, Duplicated); rng)
     end
 end
+
+@testitem "Enzyme rules: geqrf! agrees with finite differences" setup = [TestUtils] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5207)
+    # Tall and wide, real and complex; the wide real case ends with a
+    # reflector that is the identity.
+    for (T, m, n) in ((Float64, 4, 3), (Float64, 3, 4), (ComplexF64, 4, 3), (ComplexF64, 3, 4))
+        A = test_randn(rng, T, m, n)
+        k = min(m, n)
+        test_reverse(IB.geqrf!, Duplicated, (copy(A), Duplicated), (zeros(T, k), Duplicated);
+                     rng)
+        test_forward(IB.geqrf!, Duplicated, (copy(A), Duplicated), (zeros(T, k), Duplicated);
+                     rng)
+    end
+    # A reverse pass that reads the returned factor: ‖R‖² = ‖A‖², so the
+    # gradient is 2A; with a blocked algorithm, whose panel runs the pullback.
+    A0 = test_randn(rng, Float64, 6, 4)
+    function g(A)
+        F, _ = IB.geqrf!(A, zeros(4), zeros(UInt8, 1 << 16), IB.blocked_geqrf(Float64))
+        return sum(abs2, UpperTriangular(view(F, 1:4, :)))
+    end
+    dA = zeros(6, 4)
+    autodiff(Reverse, g, Active, Duplicated(copy(A0), dA))
+    @test dA ≈ 2A0
+end

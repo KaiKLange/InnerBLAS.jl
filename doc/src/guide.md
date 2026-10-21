@@ -310,7 +310,8 @@ inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
 matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `syr2k!`, `her2k!`, `trsm!`, `trmm!`) and the factorizations (`potrf!`,
-`potrs!`, `getrf!` for a square matrix, `getrs!`, `trtri!`, `potri!`), in
+`potrs!`, `getrf!` for a square matrix, `getrs!`, `trtri!`, `potri!`,
+`geqrf!`), in
 their flag forms, so that Enzyme does not differentiate the vectorized code,
 which it cannot: for a kernel without a rule, Enzyme fails to compile the
 derivative or stops the process. `asum` takes the sign of each component as
@@ -324,7 +325,9 @@ call or a later write would overwrite before its pullback reads them, such
 as the `C` before the call when `β` is active, and allocates the workspaces
 of the pullbacks: that memory belongs to the rules, not to the kernels. The
 derivative kernels run the algorithm of the call when it is the last
-argument and the default of `gemm!` otherwise.
+argument and the default of `gemm!` otherwise; for `geqrf!`, an `Unblocked`
+algorithm or the panel of a `Blocked` one, and the default of `geqrf!`
+otherwise.
 
 ```@example guide
 A = rand(4, 3)

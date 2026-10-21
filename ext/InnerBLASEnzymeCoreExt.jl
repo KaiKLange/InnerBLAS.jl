@@ -1,5 +1,5 @@
 # Enzyme rules for the vector, matrix-vector and matrix kernels, the
-# Cholesky and LU factorizations, their solves and the triangular inverses
+# Cholesky, LU and QR factorizations, their solves and the triangular inverses
 # (implementation plan, section 4.3): the
 # forward rules compute the tangents with the kernels, and the reverse rules
 # the cotangents with the pullback kernels, so Enzyme never differentiates
@@ -890,6 +890,99 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.getrs!)}, dret
         end
     end
     return (nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+end
+
+# ---- the QR factorization ----
+
+# The tangent of the factors of geqrf! for the tangent dA of A, in place in
+# dA, and that of tau as a new vector: the column steps of geqrf! repeated
+# on the state S, a copy of A before the call, with the reflectors of the
+# factors F and tau, and their tangents.
+function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
+                     tau::AbstractVector)
+    T = eltype(F)
+    m, n = size(F)
+    k = min(m, n)
+    o = one(real(T))
+    dτ = zeros(T, k)
+    for j in 1:k
+        t = tau[j]
+        # A zero tau leaves the column, and its tangent, unchanged.
+        iszero(t) && continue
+        α, dα = S[j, j], dA[j, j]
+        β = real(F[j, j])
+        x, dx = view(S, (j + 1):m, j), view(dA, (j + 1):m, j)
+        u = [one(T); F[(j + 1):m, j]]
+        dβ = (real(conj(α) * dα) + real(IB.dotc(x, dx))) / β
+        dt = -dα / β + α * dβ / β^2
+        du = [zero(T); (dx .- u[2:end] .* (dα - dβ)) ./ (α - β)]
+        dA[j, j] = dβ
+        dx .= du[2:end]
+        dτ[j] = dt
+        j < n || continue
+        # The columns to the right: Anew = Aold - conj(τ) u uᴴ Aold.
+        Sv, dSv = view(S, j:m, (j + 1):n), view(dA, j:m, (j + 1):n)
+        z = IB.gemv!('C', o, Sv, u, zero(o), zeros(T, n - j))
+        p = IB.gemv!('C', o, dSv, u, zero(o), zeros(T, n - j))
+        IB.gemv!('C', o, Sv, du, o, p)
+        IB.gerc!(-conj(t), u, p, dSv)
+        IB.gerc!(-conj(dt), u, z, dSv)
+        IB.gerc!(-conj(t), du, z, dSv)
+        IB.gerc!(-conj(t), u, z, Sv)
+    end
+    return dτ
+end
+
+# The algorithm of geqrf_pullback! for the call's algorithm: an Unblocked
+# one itself, the panel of a Blocked one, and the default otherwise.
+function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
+    alg = derivative_algorithm(IB.default_geqrf(T), rest)
+    alg isa IB.Blocked && return alg.panel
+    return alg isa Union{IB.Reference,IB.Unblocked} ? alg : IB.default_geqrf(T)
+end
+
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.geqrf!)}, ::Type,
+                             A::Annotation{<:AbstractMatrix}, tau::Annotation{<:AbstractVector},
+                             rest::Annotation...)
+    width(config) == 1 || throw_width(:geqrf!)
+    S = A isa Duplicated ? copy(A.val) : nothing
+    IB.geqrf!(A.val, tau.val, map(value, rest)...)
+    if A isa Duplicated
+        dτ = qr_tangent!(A.dval, S, A.val, tau.val)
+        tau isa Duplicated && copyto!(tau.dval, dτ)
+    elseif tau isa Duplicated
+        fill!(tau.dval, zero(eltype(tau.dval)))
+    end
+    return pair_return(config, A, tau)
+end
+
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.geqrf!)}, ::Type,
+                                      A::Annotation{<:AbstractMatrix},
+                                      tau::Annotation{<:AbstractVector}, rest::Annotation...)
+    width(config) == 1 || throw_width(:geqrf!)
+    IB.geqrf!(A.val, tau.val, map(value, rest)...)
+    ow = overwritten(config)
+    keepF = ow[2] && A isa Duplicated ? copy(A.val) : nothing
+    keepT = ow[3] && A isa Duplicated ? copy(tau.val) : nothing
+    return augmented_pair_return(config, A, tau, (keepF, keepT))
+end
+
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.geqrf!)}, dret, tape,
+                             A::Annotation{<:AbstractMatrix}, tau::Annotation{<:AbstractVector},
+                             rest::Annotation...)
+    keepF, keepT = tape
+    if A isa Duplicated
+        F = keepF === nothing ? A.val : keepF
+        t = keepT === nothing ? tau.val : keepT
+        T = eltype(F)
+        τ̄ = tau isa Duplicated ? tau.dval : zeros(T, length(t))
+        alg = qr_pullback_algorithm(T, rest)
+        ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, size(F, 1), size(F, 2), alg))
+        IB.geqrf_pullback!(F, t, A.dval, τ̄, ws, alg)
+    end
+    # geqrf! writes tau without reading it.
+    tau isa Duplicated && fill!(tau.dval, zero(eltype(tau.dval)))
+    return (nothing, nothing, map(_ -> nothing, rest)...)
 end
 
 # ---- level 1 ----
