@@ -1284,34 +1284,34 @@ end
     dual(a::Complex, d) = complex(dual(real(a), real(d)), dual(imag(a), imag(d)))
     tangent(z::Real) = partials(z, 1)
     tangent(z::Complex) = complex(partials(real(z), 1), partials(imag(z), 1))
-    # The composition of the docstring, step by step with the public kernels.
-    function expected(F, tau, F̄, τ̄, alg)
-        T = eltype(F)
-        m, n = size(F)
+    # The composition of the docstring, step by step with the public kernels:
+    # the column steps last:-1:first with the columns to the right ending at
+    # `right`, and the cotangent of tau[j] in τs[j - off].
+    function columns!(S, G, F, tau, τs, off, last, first, right, alg)
+        T = eltype(S)
+        m = size(S, 1)
         product = alg isa IB.Unblocked ? alg.product : IB.Reference()
         update = alg isa IB.Unblocked ? alg.update : IB.Reference()
-        S = [i <= j ? F[i, j] : zero(T) for i in 1:m, j in 1:n]
-        G = copy(F̄)
-        for j in min(m, n):-1:1
+        for j in last:-1:first
             t = tau[j]
             if iszero(t)
                 S[j:m, j] = F[j:m, j]
                 continue
             end
             u = [one(T); F[(j + 1):m, j]]
-            tbar = τ̄[j]
-            if j < n
-                Sv, Gv = view(S, j:m, (j + 1):n), view(G, j:m, (j + 1):n)
-                z, y = zeros(T, n - j), zeros(T, n - j)
+            tbar = τs[j - off]
+            if j < right
+                Sv, Gv = view(S, j:m, (j + 1):right), view(G, j:m, (j + 1):right)
+                z, y = zeros(T, right - j), zeros(T, right - j)
                 IB.gemv!('C', 1, Sv, u, 0, z, product)
                 IB.gemv!('C', 1, Gv, u, 0, y, product)
                 IB.gerc!(-t, u, z, Sv, update)
                 z .= conj(one(T) - t * real(IB.dotc(u, u, IB.Reference()))) .* z
                 tbar -= IB.dotc(z, y, IB.Reference())
                 if m > j
-                    IB.gemv!('N', -t, G[(j + 1):m, (j + 1):n], z, 1, view(G, (j + 1):m, j),
-                             product)
-                    IB.gemv!('N', -conj(t), S[(j + 1):m, (j + 1):n], y, 1,
+                    IB.gemv!('N', -t, G[(j + 1):m, (j + 1):right], z, 1,
+                             view(G, (j + 1):m, j), product)
+                    IB.gemv!('N', -conj(t), S[(j + 1):m, (j + 1):right], y, 1,
                              view(G, (j + 1):m, j), product)
                 end
                 IB.gerc!(-t, u, y, Gv, update)
@@ -1326,12 +1326,94 @@ end
             G[(j + 1):m, j] = v̄ ./ conj(γ) .- (βbar * t) .* u[2:end]
             S[(j + 1):m, j] = -(β * t) .* u[2:end]
         end
+    end
+    function expected(F, tau, F̄, τ̄, alg)
+        T = eltype(F)
+        m, n = size(F)
+        k = min(m, n)
+        S = [i <= j ? F[i, j] : zero(T) for i in 1:m, j in 1:n]
+        G = copy(F̄)
+        alg isa IB.Blocked || (columns!(S, G, F, tau, τ̄, 0, k, 1, n, alg); return G)
+        panel = alg.panel
+        product = panel isa IB.Unblocked ? panel.product : IB.Reference()
+        update = panel isa IB.Unblocked ? panel.update : IB.Reference()
+        fc = T <: Complex ? 'C' : 'T'
+        j0 = 1 + alg.nb * div(k - 1, alg.nb)
+        while j0 >= 1
+            j1 = min(j0 + alg.nb - 1, k)
+            kb, rows = j1 - j0 + 1, m - j0 + 1
+            tb = τ̄[j0:j1]
+            if j1 < n
+                V = [r == q ? one(T) : r > q ? F[j0 + r - 1, j0 + q - 1] : zero(T)
+                     for r in 1:rows, q in 1:kb]
+                τb = tau[j0:j1]
+                # T as geqrf! forms it.
+                Tm = zeros(T, kb, kb)
+                for i in 1:kb
+                    iszero(τb[i]) && continue
+                    Tm[i, i] = τb[i]
+                    for q in 1:(i - 1)
+                        Tm[q, i] = IB.scale(-τb[i], conj(V[i, q]))
+                    end
+                    i > 1 || continue
+                    rows > i && IB.gemv!(fc, -τb[i], V[(i + 1):rows, 1:(i - 1)],
+                                         V[(i + 1):rows, i], 1, view(Tm, 1:(i - 1), i), product)
+                    IB.trmv!('U', 'N', 'N', Tm[1:(i - 1), 1:(i - 1)], view(Tm, 1:(i - 1), i),
+                             alg.solve)
+                end
+                SK, GK = view(S, j0:m, (j1 + 1):n), view(G, j0:m, (j1 + 1):n)
+                X, Y = zeros(T, n - j1, kb), zeros(T, n - j1, kb)
+                T̄ = zeros(T, kb, kb)
+                V̄ = zeros(T, rows, kb)
+                IB.gemm!(fc, 'N', 1, SK, V, 0, X, alg.update)
+                IB.trmm!('R', 'U', fc, 'N', 1, Tm, X, alg.solve)
+                IB.gemm!('N', fc, -1, V, X, 1, SK, alg.update)
+                IB.gemm!(fc, 'N', 1, SK, V, 0, X, alg.update)
+                IB.gemm!(fc, 'N', 1, GK, V, 0, Y, alg.update)
+                IB.gemm!(fc, 'N', -1, X, Y, 0, T̄, alg.update)
+                IB.trmm!('R', 'U', 'N', 'N', 1, Tm, X, alg.solve)
+                IB.trmm!('R', 'U', fc, 'N', 1, Tm, Y, alg.solve)
+                IB.gemm!('N', 'N', -1, GK, X, 0, V̄, alg.update)
+                IB.gemm!('N', 'N', -1, SK, Y, 1, V̄, alg.update)
+                IB.gemm!('N', fc, -1, V, Y, 1, GK, alg.update)
+                for q in 1:kb, r in (q + 1):rows
+                    G[j0 + r - 1, j0 + q - 1] += V̄[r, q]
+                end
+                for i in kb:-1:1
+                    t = τb[i]
+                    iszero(t) && continue
+                    tb[i] += T̄[i, i]
+                    i > 1 || continue
+                    h = i - 1
+                    c = conj.(V[i, 1:h])
+                    rows > i && IB.gemv!(fc, 1, V[(i + 1):rows, 1:h], V[(i + 1):rows, i], 1,
+                                         c, product)
+                    q = copy(c)
+                    IB.trmv!('U', 'N', 'N', Tm[1:h, 1:h], q, alg.solve)
+                    tb[i] -= IB.dotc(q, T̄[1:h, i], IB.Reference())
+                    q = -conj(t) .* T̄[1:h, i]
+                    for col in 1:h, r in 1:col
+                        T̄[r, col] += q[r] * conj(c[col])
+                    end
+                    IB.trmv!('U', fc, 'N', Tm[1:h, 1:h], q, alg.solve)
+                    rows > i && IB.gemv!('N', 1, V[(i + 1):rows, 1:h], q, 1,
+                                         view(G, (j0 + i):m, j0 + i - 1), product)
+                    IB.gerc!(1, V[i:rows, i], q, view(G, (j0 + i - 1):m, j0:(j0 + h - 1)),
+                             update)
+                end
+            end
+            columns!(S, G, F, tau, tb, j0 - 1, j1, j0, j1, panel)
+            j0 -= alg.nb
+        end
         return G
     end
+    # Blocked algorithms of narrow blocks, so that the sizes below have
+    # several blocks, and one wider than every size.
+    blocked(T, nb) = (b = IB.blocked_geqrf(T); IB.Blocked(nb, b.update, b.solve, b.panel))
     sizes = ((1, 1), (1, 4), (4, 1), (2, 2), (3, 3), (5, 3), (3, 5), (8, 8), (13, 9), (9, 13))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in sizes,
         alg in (IB.Reference(), IB.default_algorithm(IB.geqrf!, zeros(T, 0, 0), T[]),
-                IB.vectorized_geqrf(T))
+                IB.vectorized_geqrf(T), blocked(T, 2), blocked(T, 3), blocked(T, 16))
 
         k = min(m, n)
         A = test_randn(rng, T, m, n)
@@ -1342,6 +1424,14 @@ end
         Ā = IB.geqrf_pullback!(F, tau, copy(F̄0), τ̄, ws, alg)
         @test τ̄ == τ̄0
         @test bits_equal(Ā, expected(F, tau, F̄0, τ̄, alg))
+        # A blocked pullback agrees with the unblocked one of its panel, and
+        # one block without columns to its right gives the panel's bits.
+        if alg isa IB.Blocked
+            wp = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, m, n, alg.panel))
+            Āp = IB.geqrf_pullback!(F, tau, copy(F̄0), τ̄, wp, alg.panel)
+            @test norm(Ā - Āp) <= 64 * (m + n) * eps(real(T)) * norm(Āp)
+            alg.nb >= n && m >= n && @test bits_equal(Ā, Āp)
+        end
         # The tangent of the factors from dual numbers in Float64 or
         # ComplexF64 at the same A: <F̄, dF> + <τ̄, dτ> = <Ā, dA>.
         alg isa IB.Reference || continue
@@ -1383,16 +1473,18 @@ end
     @test_throws ArgumentError IB.geqrf_pullback!(big.(F), big.(tau), big.(F̄), big.(τ̄), ws)
     @test_throws ArgumentError IB.geqrf_pullback!(F, tau, F̄, τ̄, UInt8[])
     @test_throws ArgumentError IB.geqrf_pullback!(F, tau, F̄, τ̄, ws,
-                                                  IB.blocked_geqrf(Float64))
+                                                  IB.default_gemm(Float64))
     @test_throws ArgumentError IB.geqrf_pullback!(F, tau, ones(Int, 3, 2), τ̄, ws)
     @test F̄ == ones(3, 2)
     @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, -1, 2)
     @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, 2, 2,
-                                                                IB.blocked_geqrf(Float64))
+                                                                IB.default_gemm(Float64))
     for T in (Float64, ComplexF32)
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8}))
-        alg = IB.vectorized_geqrf(T)
-        @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8}, typeof(alg)))
+        for alg in (IB.vectorized_geqrf(T), IB.blocked_geqrf(T))
+            @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8},
+                                      typeof(alg)))
+        end
     end
 end

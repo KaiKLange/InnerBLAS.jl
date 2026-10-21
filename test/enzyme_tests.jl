@@ -267,10 +267,13 @@ end
                      rng)
     end
     # A reverse pass that reads the returned factor: ‖R‖² = ‖A‖², so the
-    # gradient is 2A; with a blocked algorithm, whose panel runs the pullback.
+    # gradient is 2A; with a blocked algorithm of two blocks, which runs the
+    # blocked pullback.
     A0 = test_randn(rng, Float64, 6, 4)
+    b = IB.blocked_geqrf(Float64)
+    alg = IB.Blocked(2, b.update, b.solve, b.panel)
     function g(A)
-        F, _ = IB.geqrf!(A, zeros(4), zeros(UInt8, 1 << 16), IB.blocked_geqrf(Float64))
+        F, _ = IB.geqrf!(A, zeros(4), zeros(UInt8, 1 << 16), alg)
         return sum(abs2, UpperTriangular(view(F, 1:4, :)))
     end
     dA = zeros(6, 4)

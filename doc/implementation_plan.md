@@ -50,7 +50,7 @@ The public operations are:
 | Inverses and solves | `trtri!`, `potri!`, `potrs!`, `getrs!` | `Blocked` composing the defaults of `gemm!`, `trsm!` and `trmm!`; the default `Sided` of `trsm!` for the solves |
 | Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem |
 | Triple products | `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`, `pocong!`, `gemm3!`, `gemmw!`, `syrkw!`, `herkw!`, `sygst!`, `hegst!` | `BySize`, that of `gemm!`, for the composed kernels |
-| Pullbacks | `gemm_pullback_a!`, `gemm_pullback_b!`, `trsm_pullback!`, `trmm_pullback!`, `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`, `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`, `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!`, `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`, `geqrf_pullback!` | that of `gemm!`; `Unblocked`, that of `geqrf!`, for `geqrf_pullback!` |
+| Pullbacks | `gemm_pullback_a!`, `gemm_pullback_b!`, `trsm_pullback!`, `trmm_pullback!`, `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`, `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`, `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!`, `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`, `geqrf_pullback!` | that of `gemm!`; `Unblocked`, that of `geqrf!`, for `geqrf_pullback!`, which also takes `Blocked` |
 
 The BLAS element types are `Float32`, `Float64`, `ComplexF32`, and
 `ComplexF64`. Other supported types and mixed element types use the generic

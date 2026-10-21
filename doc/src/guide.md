@@ -285,7 +285,10 @@ read the real part, has a real cotangent. The pullbacks of the
 factorizations differentiate the branch that the forward call took: the
 pivots of `getrf!` are fixed, as for dual numbers, whose pivot search reads
 their values, and a reflector of `geqrf!` with `tau[j] == 0`, which left its
-column unchanged, stays the identity.
+column unchanged, stays the identity. `geqrf_pullback!` takes the
+algorithms of `geqrf!`: with `Blocked`, it reverses the blocks with
+`gemm!` and `trmm!` on the columns to their right, which puts most of
+the work at large orders in `gemm!`.
 
 The cotangents of the scalars are compositions of these kernels, with the
 arrays taken as vectors of their elements:
@@ -342,9 +345,8 @@ of the pullbacks: that memory belongs to the rules, not to the kernels. The
 rules of `gemm!`, `trsm!`, `trmm!`, `symm!`, `hemm!`, `syrk!` and `herk!`
 run their derivative kernels with the algorithm of the call when it is the
 last argument and the default of `gemm!` otherwise, and that of `geqrf!`
-with an `Unblocked` algorithm of the call or the panel of a `Blocked` one,
-and the default of `geqrf!` otherwise; the other rules run default
-algorithms.
+with the `Unblocked` or `Blocked` algorithm of the call, and the default of
+`geqrf!` otherwise; the other rules run default algorithms.
 
 ```@example guide
 A = rand(4, 3)

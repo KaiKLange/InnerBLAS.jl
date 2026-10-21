@@ -927,12 +927,11 @@ function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
     return dτ
 end
 
-# The algorithm of geqrf_pullback! for the call's algorithm: an Unblocked
-# one itself, the panel of a Blocked one, and the default otherwise.
+# The algorithm of geqrf_pullback! for the call's algorithm: the call's
+# Reference, Unblocked or Blocked algorithm, and the default otherwise.
 function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
     alg = derivative_algorithm(IB.default_geqrf(T), rest)
-    alg isa IB.Blocked && return alg.panel
-    return alg isa Union{IB.Reference,IB.Unblocked} ? alg : IB.default_geqrf(T)
+    return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
 
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.geqrf!)}, ::Type,
