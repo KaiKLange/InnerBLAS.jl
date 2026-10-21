@@ -1252,29 +1252,37 @@ together, takes about twice as long as `trsv!` for one column at orders 64
 to 256, and for one complex row, which fills one row of each vector, 3 to 8
 times as long at orders 64 to 1024.
 
-Two to four columns on the left with `op(A) = A` take the column form of
-`trsv!` on all the columns at once from the orders of `TRSM_COLUMN_ORDERS`,
-per element type and number of columns: each vector of a column of `A` is
-loaded once for all the columns of `B`, and `A` is read as streams, where a
-tile reads 64 bytes of each earlier column per block of rows. Every element
-receives the operations of `trsv!` on its column, so the bits are unchanged.
-On the Xeon, from order 256, two to four ComplexF64 columns take 0.33 to
-0.8 times as long as `trsv!` on each column in the column form and 1.0 to
-2.0 times in the tiles; below the orders of the table the tiles are faster,
-most for three and four real columns and for ComplexF32. The default `BySize` keeps these
-solves of a dense `B` unpacked with a workspace too, since it packs left
-solves above order `kc` only for more columns than its tile has.
+Two or more columns on the left with `op(A) = A` take the column form of
+`trsv!` from the orders of `TRSM_COLUMN_ORDERS`, per element type and number
+of columns: two to four columns at once, and five or more in groups of four
+and a last group of the columns left. Each vector of a column of `A` is
+loaded once for all the columns of a group, and `A` is read as streams,
+where a tile reads 64 bytes of each earlier column per block of rows. Every
+element receives the operations of `trsv!` on its column, so the bits are
+unchanged. On the Xeon, from order 256, two to four ComplexF64 columns take
+0.33 to 0.8 times as long as `trsv!` on each column in the column form and
+1.0 to 2.0 times in the tiles, and 5 to 16 columns from order 1024 0.33 to
+0.49 times against 0.9 to 1.5 times; below the orders of the table the tiles
+are faster, most for three and four real columns and for ComplexF32, and
+five or more Float32 columns take the tiles at every order.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. With workspace,
-BySize packs above order `kc` for left solves wider than one packed column
-panel and for right solves of `B` with at least 32 rows and 1 MiB of a real
-type or 16384 elements of a complex type, or when the appropriate
+BySize packs above order `kc` for left solves that reach the
+`PackThreshold` of `TRSM_LEFT_ORDER_THRESHOLDS` for the type and the flag
+of `op(A)`, and for right solves of `B` with at least 32 rows and 1 MiB of
+a real type or 16384 elements of a complex type, or when the appropriate
 `TrsmThreshold` matches. Narrower solves need a matching threshold, since
-packing them was slower in shape sweeps on both sides; a power-of-two column
-stride of B still packs by the stride threshold.
+packing them was slower in shape sweeps on both sides: on the Xeon, left
+solves of up to 12 columns took up to 2.7 times as long packed as
+unpacked, in the tiles or in the column form; packing pays from 12 to 24
+columns at order 2048 and from 32 to more than 64 at order 512, and below
+order `kc` only with `op(A)` transposed. With the thresholds, the measured
+left solves of orders 64 to 2048 take at most 1.19 times as long as the
+faster driver. A power-of-two column stride of B still packs by the stride
+threshold.
 The threshold combines size, a stride-based cache-span estimate, and a condition
 for columns not aligned to 64 bytes. This constant is a selection heuristic,
 not a machine query. Without workspace the driver is unpacked.

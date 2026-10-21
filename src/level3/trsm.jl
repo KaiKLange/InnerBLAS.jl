@@ -54,9 +54,10 @@ two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
 [`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-on the left only for `B` with more than `NR` columns and on the right only for
-`B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and
-for a `B` that
+on the left only for `B` that reaches
+[`TRSM_LEFT_ORDER_THRESHOLDS`](@ref) and on the right only for `B` of at
+least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and for a
+`B` that
 reaches its [`TrsmThreshold`](@ref) for the flag of
 `op(A)`, by its size, by the stride of its columns or by their alignment,
 and its [`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other
@@ -74,10 +75,10 @@ registers, as `trsv!` does; its remaining steps and a partial last block read
 one element at a time. A `B` of one column on the left, and of one row of
 unit stride on the right, takes the vectorized kernel of `trsv!` instead,
 whose elements receive the same operations; for a complex row, with the
-factors of each product in the order of `trsm!`. Two to four columns on the
-left with `op(A) = A` take the column form of `trsv!` on all of them at once
-from an order of `A` that depends on the element type and the number of
-columns, with the same operations.
+factors of each product in the order of `trsm!`. Two or more columns on the
+left with `op(A) = A` take the column form of `trsv!` on groups of up to four
+of them from an order of `A` that depends on the element type and the
+number of columns, with the same operations.
 `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`

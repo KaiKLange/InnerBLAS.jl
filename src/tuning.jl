@@ -99,11 +99,14 @@ disables that packing condition for practical problem sizes.
 
 The portable and AVX-512 entries come from timings of shape, column stride
 and alignment on a Xeon W-2145. AVX2 and NEON use the portable entries;
-their TRSM thresholds are not independently tuned.
+their TRSM thresholds are not independently tuned. The portable left
+entries come from the sweep of [`TRSM_LEFT_ORDER_THRESHOLDS`](@ref) at
+orders 64 to 2048: below the order `kc` packing pays only with `op(A)`
+transposed, from 32 columns of a real type and 64 of `ComplexF32`.
 The size, stride-span, and alignment conditions are alternatives, as defined
-by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` also packs right-side solves
-and left-side solves wider than one packed column panel. Narrow left-side
-solves still require a matching threshold.
+by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` also packs
+right-side solves of enough elements (`TRSM_RIGHT_ORDER_ELEMENTS`) and
+left-side solves that reach `TRSM_LEFT_ORDER_THRESHOLDS`.
 """
 const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     never = TrsmThreshold(TRSM_NO_PACKING), by_size = TrsmThreshold,
@@ -116,12 +119,12 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     r = PackThreshold(256, 64, 64, 0),
     complex_right(u=TRSM_NO_PACKING) = by_stride(64 * 1024, 48, r, u),
     real_right(u) = by_stride(512 * 1024, 64, TRSM_NO_PACKING, u),
-    default = (Float32=(left=(never, by_size(PackThreshold(0, 8, 0, 32^3))),
+    default = (Float32=(left=(never, by_size(PackThreshold(0, 32, 0, 32^3))),
                         right=both(by_stride(1024 * 1024, 64))),
-               Float64=(left=(w, by_size(PackThreshold(0, 24, 0, 32^3))),
+               Float64=(left=(never, by_size(PackThreshold(0, 32, 0, 32^3))),
                         right=(real_right(PackThreshold(64, 96, 0, 0)),
                                real_right(PackThreshold(8, 128, 0, 0)))),
-               ComplexF32=(left=(w, by_size(PackThreshold(16, 64, 16, 0))),
+               ComplexF32=(left=(never, by_size(PackThreshold(16, 64, 16, 0))),
                            right=(complex_right(),
                                   complex_right(PackThreshold(0, 64, 0, 0)))),
                ComplexF64=(left=(by_size(PackThreshold(224, 200, 224, 0)), never),

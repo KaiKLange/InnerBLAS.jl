@@ -16,7 +16,12 @@ items are measured with the harness before and after the change.
   on an Apple M1, at one thread and with several callers, and restate the
   results in the README; no current record exists.
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
-  rank-k and TRSM thresholds) on the current kernels, and extend the NEON
+  rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`,
+  `TRSM_LEFT_ORDER_THRESHOLDS` and the portable left entries of
+  `TRSM_THRESHOLDS` come from one Xeon with the default tiles and depend on
+  the cache sizes; they need a check on AArch64 and with the tiles of the
+  AVX-512 and NEON profiles, which share `TRSM_LEFT_ORDER_THRESHOLDS`, and
+  could be fields of a profile. Extend the NEON
   sweeps to strides, alignments, scalars and transpose variants, to a second
   AArch64 CPU and to concurrent callers. Validate caller-weighted ComplexF32
   row blocks on held-out shapes. A profile needs held-out shapes, numerical
@@ -92,12 +97,6 @@ items are measured with the harness before and after the change.
 
 ## Kernels and interfaces
 
-- Level 3 tails: the left solve of `trsm!` with two to four right-hand
-  sides below the orders of `TRSM_COLUMN_ORDERS`, with `op(A)` transposed,
-  and with five or more columns that a workspace does not pack, still runs
-  the tiles, which solve their columns together. The orders are measured on
-  one Xeon and depend on the cache sizes; they need a check on AArch64 and
-  could be fields of a profile.
 - Checked and saturating integer arithmetic, each an algorithm with its own
   reference, and an integer SIMD path for the products, measured first.
 - Banded and packed-storage BLAS, each with its own storage mapping and a

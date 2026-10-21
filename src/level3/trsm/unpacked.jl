@@ -13,9 +13,9 @@
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
 # `transpose(A)*B` in the unpacked `gemm!`, except that one-column tiles over
-# whole row blocks transpose `W × W` blocks in registers. Two to four columns
+# whole row blocks transpose `W × W` blocks in registers. Two or more columns
 # with `op(A) = A` from the orders of `TRSM_COLUMN_ORDERS` take the column
-# form of `trsv!` on all of them at once instead.
+# form of `trsv!` on groups of up to four of them instead.
 # Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
 # the order of the substitution, then an exact-width remainder group for
 # selected tiles. Float32 three-column and wider complex tiles retain
@@ -138,30 +138,38 @@ end
 """
     TRSM_COLUMN_ORDERS
 
-The orders of `A` from which the unpacked `trsm!` solves a `B` of two, three
-or four columns of unit stride on the left with `op(A) = A` by the column
-form of `trsv!` on all its columns at once, for each BLAS type as
-`(two, three, four)`; a smaller order, and every other `B`, takes the
-tiles. The column form loads each vector of a column of `A` once for all the
-columns of `B` and reads `A` as streams, where a tile reads 64 bytes of each
-earlier column per block of rows and solves its columns together; every
-element receives the operations of `trsv!` on its column, the operations of
-`trsm!`, so the orders change the speed only. On a Xeon W-2145, from the
-orders of the table the column form takes at most about 95 percent of the
-time of the tiles in both triangles, and one third to one half of it for a
-complex type at orders 1024 to 2048; at smaller orders it takes up to 1.9
-times as long, most for four columns and for ComplexF32.
+The orders of `A` from which the unpacked `trsm!` solves a `B` of two or
+more columns of unit stride on the left with `op(A) = A` by the column form
+of `trsv!`, for each BLAS type as `(two, three, four, more)`: two to four
+columns at once, and five or more in groups of four, the last group of the
+columns left, one column by `trsv!` itself. A smaller order, and every other
+`B`, takes the tiles. The column form loads each vector of a column of `A`
+once for all the columns of a group and reads `A` as streams, where a tile
+reads 64 bytes of each earlier column per block of rows and solves its
+columns together; every element receives the operations of `trsv!` on its
+column, the operations of `trsm!`, so the orders change the speed only. On a
+Xeon W-2145, from the orders of the table the column form takes at most
+about 95 percent of the time of the tiles in both triangles, and one third
+to one half of it for a complex type at orders 1024 to 2048; at smaller
+orders it takes up to 1.9 times as long, most for four columns and for
+ComplexF32. Five or more Float32 columns take the tiles at every order: the
+column form gains at most a quarter from order 2048 and loses as much with
+five or six columns.
 """
-const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048), Float64=(1, 320, 448),
-                            ComplexF32=(256, 128, 384), ComplexF64=(1, 1, 96))
+const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048, typemax(Int)),
+                            Float64=(1, 320, 448, 2048), ComplexF32=(256, 128, 384, 512),
+                            ComplexF64=(1, 1, 96, 256))
 
-# The solve of two to four columns on the left with op(A) = A by the column
-# form (`TRSM_COLUMN_ORDERS`); returns whether `B` is one.
+# Whether the unpacked driver solves B of m × n elements of T on the left
+# with op(A) of the flag `fa` by the column form (`TRSM_COLUMN_ORDERS`).
+@inline column_form_applies(fa::OpFlag, ::Type{T}, m::Integer, n::Integer) where {T} =
+    fa isa NoTrans && n >= 2 && m >= type_entry(TRSM_COLUMN_ORDERS, T)[min(n, 5) - 1]
+
+# The solve by the column form; returns whether `B` is one.
 @inline function trsm_column_form!(flags::TrsmFlags, fa::OpFlag, α::Number,
                                    A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                    n::Int) where {T}
-    (is_left(flags) && fa isa NoTrans && 2 <= n <= 4 &&
-     m >= type_entry(TRSM_COLUMN_ORDERS, T)[n - 1]) || return false
+    (is_left(flags) && column_form_applies(fa, T, m, n)) || return false
     trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n)
     return true
 end
@@ -176,15 +184,23 @@ end
     end
     GC.@preserve A B begin
         a = ColumnAddress(A)
-        if n == 2
-            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
-                          column_addresses(Val(2), B, 1), m)
-        elseif n == 3
-            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
-                          column_addresses(Val(3), B, 1), m)
-        else
-            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
-                          column_addresses(Val(4), B, 1), m)
+        j = 1
+        while j <= n
+            c = min(4, n - j + 1)
+            if c == 4
+                trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                              column_addresses(Val(4), B, j), m)
+            elseif c == 3
+                trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                              column_addresses(Val(3), B, j), m)
+            elseif c == 2
+                trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                              column_addresses(Val(2), B, j), m)
+            else
+                trsv_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                              Contiguous(view(B, :, j)), m, T)
+            end
+            j += c
         end
     end
     return nothing

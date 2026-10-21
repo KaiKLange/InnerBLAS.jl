@@ -3,7 +3,7 @@
 # kernel of `trsv!` for a column and for a row of unit stride, gives the
 # bits of the reference kernel for every triangle, flag, diagonal, scalar and
 # order, with and without a workspace; a strided row takes the tiles with
-# the same bits; two to four columns on the left, which take the column form
+# the same bits; two or more columns on the left, which take the column form
 # of `trsv!` from an order, give the bits of the reference on either side of
 # that order; allocation.
 
@@ -43,22 +43,26 @@
     end
 end
 
-@testitem "trsm!: two to four columns on the left have the bits of the reference" setup = [TestUtils] begin
+@testitem "trsm!: two or more columns on the left have the bits of the reference" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(3902)
     # Orders just below, at and above the order from which the unpacked
-    # driver takes the column form, for each number of columns, and five
-    # columns, which take the tiles; B contiguous and with columns farther
-    # apart than its rows.
+    # driver takes the column form, for each number of columns: groups of
+    # four and a last group of one to three for five or more, and 13 columns;
+    # B contiguous and with columns farther apart than its rows. Five or more
+    # columns take one flag form, since their orders are large.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         d = IB.default_algorithm(IB.trsm!, T)
         α = T <: Complex ? T(0.25 - 0.5im) : T(0.5)
         orders = IB.TRSM_COLUMN_ORDERS[Symbol(T)]
-        for n in 2:5
-            o = orders[min(n, 4) - 1]
+        for n in (2, 3, 4, 5, 6, 7, 13)
+            o = orders[min(n, 5) - 1]
+            o == typemax(Int) && (o = 300)
+            few = n <= 4
             for k in unique(filter(>=(0), [o - 1, o, o + 5])), uplo in ('U', 'L'),
-                ta in ('N', 'C'), diag in ('N', 'U'), s in (one(T), α)
+                ta in (few ? ('N', 'C') : ('N',)), diag in (few ? ('N', 'U') : ('N',)),
+                s in (few ? (one(T), α) : (α,))
 
                 A = test_randn(rng, T, k, k) ./ max(k, 1) + 2I
                 B0 = test_randn(rng, T, k, n)
