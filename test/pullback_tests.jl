@@ -1220,3 +1220,149 @@ end
         @test dot(X̄, tangent(X)) ≈ IB.dotc(vec(Z), vec(X̄)) * dα rtol = 1e-12
     end
 end
+
+@testitem "geqrf_pullback!: the stated composition and agreement with dual numbers" setup = [
+    TestUtils,
+] begin
+    using ForwardDiff: Dual, partials
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5120)
+    struct QRTag end
+    # The column steps of geqrf! with generic arithmetic, which dual numbers
+    # differentiate.
+    function qr_loops!(A, tau)
+        m, n = size(A)
+        T = eltype(A)
+        for j in 1:min(m, n)
+            x = view(A, (j + 1):m, j)
+            xnorm = m > j ? sqrt(sum(abs2, x)) : zero(real(T))
+            beta, t, s = IB.householder(A[j, j], xnorm)
+            tau[j] = t
+            iszero(t) && continue
+            x .*= s
+            A[j, j] = beta
+            for c in (j + 1):n
+                w = conj(A[j, c]) + sum(conj(A[i, c]) * A[i, j] for i in (j + 1):m; init=zero(T))
+                A[j, c] -= conj(t) * conj(w)
+                A[(j + 1):m, c] .-= conj(t) * conj(w) .* A[(j + 1):m, j]
+            end
+        end
+        return A, tau
+    end
+    dual(a::Real, d) = Dual{QRTag}(a, d)
+    dual(a::Complex, d) = complex(dual(real(a), real(d)), dual(imag(a), imag(d)))
+    tangent(z::Real) = partials(z, 1)
+    tangent(z::Complex) = complex(partials(real(z), 1), partials(imag(z), 1))
+    # The composition of the docstring, step by step with the public kernels.
+    function expected(F, tau, F̄, τ̄, alg)
+        T = eltype(F)
+        m, n = size(F)
+        product = alg isa IB.Unblocked ? alg.product : IB.Reference()
+        update = alg isa IB.Unblocked ? alg.update : IB.Reference()
+        S = [i <= j ? F[i, j] : zero(T) for i in 1:m, j in 1:n]
+        G = copy(F̄)
+        for j in min(m, n):-1:1
+            t = tau[j]
+            if iszero(t)
+                S[j:m, j] = F[j:m, j]
+                continue
+            end
+            u = [one(T); F[(j + 1):m, j]]
+            tbar = τ̄[j]
+            if j < n
+                Sv, Gv = view(S, j:m, (j + 1):n), view(G, j:m, (j + 1):n)
+                z, y = zeros(T, n - j), zeros(T, n - j)
+                IB.gemv!('C', 1, Sv, u, 0, z, product)
+                IB.gemv!('C', 1, Gv, u, 0, y, product)
+                IB.gerc!(-t, u, z, Sv, update)
+                z .= conj(one(T) - t * real(IB.dotc(u, u, IB.Reference()))) .* z
+                tbar -= IB.dotc(z, y, IB.Reference())
+                if m > j
+                    IB.gemv!('N', -t, G[(j + 1):m, (j + 1):n], z, 1, view(G, (j + 1):m, j),
+                             product)
+                    IB.gemv!('N', -conj(t), S[(j + 1):m, (j + 1):n], y, 1,
+                             view(G, (j + 1):m, j), product)
+                end
+                IB.gerc!(-t, u, y, Gv, update)
+            end
+            β = real(F[j, j])
+            γ = -β * t
+            v̄ = G[(j + 1):m, j]
+            c = m > j ? -IB.dotc(v̄, u[2:end], IB.Reference()) / γ : zero(T)
+            βbar = real(G[j, j]) - real(c) + real(conj(tbar) * (one(T) - t)) / β
+            G[j, j] = conj(c) - tbar / β + βbar * (one(T) - t)
+            S[j, j] = β * (one(T) - t)
+            G[(j + 1):m, j] = v̄ ./ conj(γ) .- (βbar * t) .* u[2:end]
+            S[(j + 1):m, j] = -(β * t) .* u[2:end]
+        end
+        return G
+    end
+    sizes = ((1, 1), (1, 4), (4, 1), (2, 2), (3, 3), (5, 3), (3, 5), (8, 8), (13, 9), (9, 13))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in sizes,
+        alg in (IB.Reference(), IB.default_algorithm(IB.geqrf!, zeros(T, 0, 0), T[]),
+                IB.vectorized_geqrf(T))
+
+        k = min(m, n)
+        A = test_randn(rng, T, m, n)
+        F, tau = IB.geqrf!(copy(A), zeros(T, k))
+        F̄0, τ̄ = test_randn(rng, T, m, n), test_randn(rng, T, k)
+        ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, m, n, alg))
+        τ̄0 = copy(τ̄)
+        Ā = IB.geqrf_pullback!(F, tau, copy(F̄0), τ̄, ws, alg)
+        @test τ̄ == τ̄0
+        @test bits_equal(Ā, expected(F, tau, F̄0, τ̄, alg))
+        # The tangent of the factors from dual numbers in Float64 or
+        # ComplexF64 at the same A: <F̄, dF> + <τ̄, dτ> = <Ā, dA>.
+        alg isa IB.Reference || continue
+        C = T <: Complex ? ComplexF64 : Float64
+        dA = test_randn(rng, C, m, n)
+        Fd, τd = qr_loops!(dual.(C.(A), dA), Vector{typeof(dual(zero(C), zero(C)))}(undef, k))
+        dF, dτ = tangent.(Fd), tangent.(τd)
+        lhs = real(dot(C.(F̄0), dF) + dot(C.(τ̄), dτ))
+        rhs = real(dot(C.(Ā), dA))
+        scale = norm(F̄0) * norm(dF) + norm(τ̄) * norm(dτ) + norm(Ā) * norm(dA)
+        @test abs(lhs - rhs) <= 64 * (m + n) * eps(real(T)) * scale
+    end
+    # A matrix that is already upper triangular with a real diagonal: every
+    # reflector is the identity, the branch that leaves the columns, so the
+    # cotangent of A is that of the factors.
+    for T in (Float64, ComplexF64)
+        A = Matrix{T}(UpperTriangular(test_randn(rng, T, 5, 5)))
+        A[diagind(A)] .= real.(diag(A))
+        F, tau = IB.geqrf!(copy(A), zeros(T, 5))
+        @test F == A && all(iszero, tau)
+        F̄0 = test_randn(rng, T, 5, 5)
+        ws = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, 5, 5))
+        @test IB.geqrf_pullback!(F, tau, copy(F̄0), test_randn(rng, T, 5), ws) == F̄0
+    end
+end
+
+@testitem "geqrf_pullback!: empty factors, errors and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    ws = zeros(UInt8, 1 << 16)
+    for (m, n) in ((0, 0), (0, 3), (3, 0))
+        F̄ = fill(NaN, m, n)
+        @test IB.geqrf_pullback!(zeros(m, n), Float64[], F̄, Float64[], ws) === F̄
+        @test all(isnan, F̄)
+    end
+    F, tau, F̄, τ̄ = [2.0 1; 0.5 3; 1 1], [1.5, 1.2], ones(3, 2), ones(2)
+    @test_throws DimensionMismatch IB.geqrf_pullback!(F, tau, ones(2, 2), τ̄, ws)
+    @test_throws DimensionMismatch IB.geqrf_pullback!(F, [1.0], F̄, τ̄, ws)
+    @test_throws DimensionMismatch IB.geqrf_pullback!(F, tau, F̄, ones(3), ws)
+    @test_throws ArgumentError IB.geqrf_pullback!(big.(F), big.(tau), big.(F̄), big.(τ̄), ws)
+    @test_throws ArgumentError IB.geqrf_pullback!(F, tau, F̄, τ̄, UInt8[])
+    @test_throws ArgumentError IB.geqrf_pullback!(F, tau, F̄, τ̄, ws,
+                                                  IB.blocked_geqrf(Float64))
+    @test_throws ArgumentError IB.geqrf_pullback!(F, tau, ones(Int, 3, 2), τ̄, ws)
+    @test F̄ == ones(3, 2)
+    @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, -1, 2)
+    @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, 2, 2,
+                                                                IB.blocked_geqrf(Float64))
+    for T in (Float64, ComplexF32)
+        M, V = Matrix{T}, Vector{T}
+        @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8}))
+        alg = IB.vectorized_geqrf(T)
+        @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8}, typeof(alg)))
+    end
+end

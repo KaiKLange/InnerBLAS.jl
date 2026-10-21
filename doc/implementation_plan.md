@@ -2080,8 +2080,8 @@ with the harness before and after the change.
     `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`,
     `trmm_pullback!`, which takes the `B` of before the call,
     `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!` for a square
-    factorization, `getrs_pullback!`, `trtri_pullback!` and
-    `potri_pullback!`, whose docstrings state their compositions:
+    factorization, `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`
+    and `geqrf_pullback!`, whose docstrings state their compositions:
     `gemm_pullback_a!(transA, transB, α, B, C̄, β, Ā, ws[, alg])` and
     `gemm_pullback_b!(transA, transB, α, A, C̄, β, B̄, ws[, alg])`, one
     `gemm!` each with the algorithm `alg`;
@@ -2106,8 +2106,14 @@ with the harness before and after the change.
     kernels read the real part, has a real cotangent; the pullbacks of the
     factorizations differentiate the branch of the forward call, the pivots
     held fixed, as dual numbers do.
-  - Then the pullbacks of a rectangular `getrf!` and of `geqrf!`, each from
-    the factors that the forward call outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
+  - The pullback of `geqrf!` takes the cotangents of the stored factors,
+    `R` and the reflectors, and of `tau`, as Enzyme supplies them, and
+    reverses the column steps with level 2 kernels, reconstructing the
+    state of each step from `A = H_1 ⋯ H_k R`; a reflector with `tau[j] ==
+    0`, the branch that leaves its column, stays the identity. A blocked
+    form, in the compact representation of the blocks, is an optimization
+    to measure. Then the pullback of a rectangular `getrf!`, from the
+    factors that the forward call outputs. The pullback of `potrf!` forms `Φ(Lᴴ L̄) + Φ(Lᴴ L̄)ᴴ`, whose
     diagonal is not halved, and halves only the diagonal of its result, a
     rounding that is exact unless the result is subnormal. The level 1 and
     level 2 pullbacks are short compositions, added when a caller needs

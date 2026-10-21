@@ -34,4 +34,6 @@ trtri_pullback!
 trtri_pullback_workspace_size
 potri_pullback!
 potri_pullback_workspace_size
+geqrf_pullback!
+geqrf_pullback_workspace_size
 ```

@@ -1716,3 +1716,196 @@ default_algorithm(::InversePullbackKernel, ::AbstractMatrix, ::AbstractMatrix) =
 default_algorithm(::InversePullbackKernel, ::AbstractMatrix{T},
                   ::AbstractMatrix{T}) where {T<:BlasFloat} = default_gemm(T)
 array_kinds(::InversePullbackKernel) = (:matrix, :matrix)
+
+"""
+    InnerBLAS.geqrf_pullback!(F, tau, F̄, τ̄, ws[, alg]) -> F̄
+
+The pullback of [`geqrf!`](@ref)`(A, tau)` for reverse-mode
+differentiation, with the convention of the cotangents of
+[`gemm_pullback_a!`](@ref): `F` and `tau` hold the factors of a call, `R`
+on and above the diagonal of `F` and the reflectors below it, `F̄` is the
+cotangent of `F` in the same layout and `τ̄` that of `tau`, and `F̄` is
+overwritten with the cotangent of `A`, so that `F̄` can be the cotangent of
+the array that the factors overwrote. `F` and `F̄` are `m × n`, and `tau`
+and `τ̄` have `k = min(m, n)` elements. `τ̄` is not written; the cotangent
+of the `tau` of before the call is zero, since `geqrf!` does not read it.
+
+The pullback reverses the column steps of `geqrf!`, `j = k, ..., 1`, as
+dual numbers would differentiate them, with the reflector `H_j = I - τ_j
+u uᴴ`, `u = [1; v]` and `v` the stored tail of column `j`. It keeps two
+matrices of the compute type in the workspace: `G`, which starts as `F̄`
+and holds the cotangent of the state of `A` after step `j`, and `S`, which
+starts as the upper trapezoid of `F` and holds that state, reconstructed
+by applying `H_j`, since `A = H_1 ⋯ H_k R`. For a nonzero `τ_j`, with `β =
+real(F[j, j])` and the columns `j+1:n` of rows `j:m` of `S` and `G`:
+
+1. `z = Sᴴ u` and `y = Gᴴ u` by `gemv!('C')`, and `S = S - τ_j u zᴴ` by
+   `gerc!`, the state before step `j`; `w = conj(1 - τ_j uᴴu) z`, the
+   product with that state, and `τ̄_j = τ̄[j] - dotc(w, y)`.
+2. The rows `j+1:m` of column `j` of `G`, the cotangent of `v`, take
+   `-τ_j G w - conj(τ_j) S y` on those rows by two `gemv!('N')` calls,
+   and `G = G - τ_j u yᴴ` by `gerc!`.
+3. The reflector of the column, `α = β (1 - τ_j)`, `x = -β τ_j v`, with
+   `γ = -β τ_j` and `v̄` the cotangent of `v`: `c = -dotc(v̄, v) / γ`,
+   `β̄ = real(G[j, j]) - real(c) + real(conj(τ̄_j) (1 - τ_j)) / β`,
+   `G[j, j] = conj(c) - τ̄_j / β + β̄ (1 - τ_j)` and
+   `G[i, j] = v̄_i / conj(γ) - (β̄ τ_j) v_i` below it; `α` and `x` replace
+   column `j` of `S`.
+
+A zero `τ_j`, the branch of `geqrf!` that leaves the column unchanged,
+keeps column `j` of `G` and takes no step. The imaginary part of the
+cotangent of a diagonal element of `R` is not read for a nonzero `τ_j`,
+since `geqrf!` stores a real diagonal there. Finally `F̄ = G`. The
+products run with the algorithms of `alg`, the dot products with the
+reference `dotc`, and the scalar steps in the compute type, so the bits
+are those of this composition.
+
+The workspace `ws`, of at least [`geqrf_pullback_workspace_size`](@ref)`(T,
+m, n, alg)` bytes, holds `S`, `G`, `u`, `z` and `y`; it is required, must
+be exclusive to the call and must not alias the arrays. `alg` is
+`Reference()`, for the reference `gemv!` and `gerc!`, or an
+[`Unblocked`](@ref) algorithm of `geqrf!`, whose `product` runs `gemv!` and
+whose `update` runs `gerc!`; it defaults to `default_algorithm(geqrf!, F,
+tau)`. `F̄` must not alias `F`, `tau` or `τ̄`.
+
+Raises a `DimensionMismatch` unless `F̄` has the size of `F` and `tau` and
+`τ̄` have `min(m, n)` elements, and an `ArgumentError` for a compute type
+that `geqrf!` does not take, an algorithm other than these and a workspace
+of fewer bytes than the query, all before any write.
+"""
+function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, F̄::AbstractMatrix,
+                         τ̄::AbstractVector, ws::Workspace,
+                         alg::Algorithm=default_algorithm(geqrf_pullback!, F, tau, F̄, τ̄))
+    kernel = :geqrf_pullback!
+    check_arrays(kernel, F, tau, F̄, τ̄)
+    m, n = size(F)
+    k = min(m, n)
+    (size(F̄) == (m, n) && vector_length(tau) == k && vector_length(τ̄) == k) ||
+        throw_geqrf_pullback_dims(size(F), vector_length(tau), size(F̄), vector_length(τ̄))
+    T = compute_type(F, tau, F̄, τ̄)
+    (factorization_supported(T) && norm_supported(T)) || throw_factorization_type(kernel, T)
+    check_geqrf_pullback_algorithm(alg, NoElements{T}())
+    check_result_type(kernel, T, F̄, :F̄)
+    check_workspace(kernel, ws, geqrf_pullback_workspace_size(T, m, n, alg))
+    k == 0 && return F̄
+    product = alg isa Unblocked ? alg.product : Reference()
+    update = alg isa Unblocked ? alg.update : Reference()
+    one_ = one(real(T))
+    GC.@preserve ws begin
+        S, rest1 = pullback_buffer(T, ws, m, n)
+        G, rest2 = pullback_buffer(T, rest1, m, n)
+        u, rest3 = pullback_vector(T, rest2, m)
+        z, rest4 = pullback_vector(T, rest3, n)
+        y, _ = pullback_vector(T, rest4, n)
+        @inbounds for c in 1:n
+            for i in 1:min(c, m)
+                S[i, c] = convert(T, F[i, c])
+            end
+            for i in 1:m
+                G[i, c] = convert(T, F̄[i, c])
+            end
+        end
+        @inbounds for j in k:-1:1
+            t = convert(T, tau[j])
+            if iszero(t)
+                for i in j:m
+                    S[i, j] = convert(T, F[i, j])
+                end
+                continue
+            end
+            rows = m - j + 1
+            uv = view(u, 1:rows)
+            u[1] = one(T)
+            for i in 2:rows
+                u[i] = convert(T, F[j + i - 1, j])
+            end
+            tbar = convert(T, τ̄[j])
+            tail = view(G, (j + 1):m, j)
+            if j < n
+                Sv = view(S, j:m, (j + 1):n)
+                Gv = view(G, j:m, (j + 1):n)
+                zv = view(z, 1:(n - j))
+                yv = view(y, 1:(n - j))
+                # 1. The state before step j and the cotangent of tau.
+                gemv!('C', one_, Sv, uv, zero(one_), zv, product)
+                gemv!('C', one_, Gv, uv, zero(one_), yv, product)
+                gerc!(-t, uv, zv, Sv, update)
+                s = conj(one(T) - t * real(dotc(uv, uv, Reference())))
+                for c in 1:(n - j)
+                    z[c] = s * z[c]
+                end
+                tbar -= dotc(zv, yv, Reference())
+                # 2. The cotangent of v from the columns to the right, and
+                # the cotangent of the state before step j.
+                if m > j
+                    gemv!('N', -t, view(G, (j + 1):m, (j + 1):n), zv, one_, tail, product)
+                    gemv!('N', -conj(t), view(S, (j + 1):m, (j + 1):n), yv, one_, tail,
+                          product)
+                end
+                gerc!(-t, uv, yv, Gv, update)
+            end
+            # 3. The reflector of column j.
+            β = real(convert(T, F[j, j]))
+            γ = -β * t
+            c = m > j ? -dotc(tail, view(u, 2:rows), Reference()) / γ : zero(T)
+            βbar = real(G[j, j]) - real(c) + real(conj(tbar) * (one(T) - t)) / β
+            G[j, j] = conj(c) - tbar / β + βbar * (one(T) - t)
+            S[j, j] = β * (one(T) - t)
+            bt = βbar * t
+            for i in (j + 1):m
+                G[i, j] = G[i, j] / conj(γ) - bt * u[i - j + 1]
+                S[i, j] = -(β * t) * u[i - j + 1]
+            end
+        end
+        @inbounds for c in 1:n, i in 1:m
+            F̄[i, c] = G[i, c]
+        end
+    end
+    return F̄
+end
+
+# A vector of `len` elements of T at the first 64-byte boundary of the
+# workspace, and the rest of the workspace after it.
+@inline function pullback_vector(::Type{T}, ws::Workspace, len::Int) where {T}
+    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
+    bytes = view(ws, (offset + 1):(offset + len * sizeof(T)))
+    return (view(reinterpret(T, bytes), 1:len),
+            view(ws, (offset + len * sizeof(T) + 1):lastindex(ws)))
+end
+
+check_geqrf_pullback_algorithm(alg::Union{Reference,Unblocked}, A::AbstractMatrix) =
+    check_geqrf_algorithm(alg, A)
+check_geqrf_pullback_algorithm(alg::Algorithm, ::AbstractMatrix) =
+    throw_algorithm(:geqrf_pullback!, alg)
+
+"""
+    geqrf_pullback_workspace_size(T, m, n[, alg]) -> Int
+
+The bytes of workspace of `geqrf_pullback!` for `m × n` factors and the
+compute type `T`: the matrices `S` and `G` of `m n` elements of `T` and the
+vectors `u` of `m` and `z` and `y` of `n` elements, each at a 64-byte
+boundary. The rules of [`gemm_pullback_workspace_size`](@ref) apply, with
+the algorithms of `geqrf_pullback!`.
+"""
+function geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
+                                       alg::Algorithm=default_geqrf(T)) where {T}
+    (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
+    check_geqrf_pullback_algorithm(alg, NoElements{T}())
+    total = 2 * (Int128(m) * n * sizeof(T) + 63) + (Int128(m) * sizeof(T) + 63) +
+            2 * (Int128(n) * sizeof(T) + 63)
+    total <= typemax(Int) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
+    return Int(total)
+end
+
+@noinline throw_geqrf_pullback_dims(sf, nt, sfb, ntb) =
+    throw(DimensionMismatch("geqrf_pullback!: F has size $(sf[1]) × $(sf[2]), tau has " *
+                            "length $nt, F̄ has size $(sfb[1]) × $(sfb[2]) and τ̄ has length " *
+                            "$ntb; F̄ must have the size of F and tau and τ̄ min(m, n) " *
+                            "elements"))
+
+default_algorithm(::typeof(geqrf_pullback!), ::AbstractMatrix, ::AbstractVector,
+                  ::AbstractMatrix, ::AbstractVector) = Reference()
+default_algorithm(::typeof(geqrf_pullback!), ::AbstractMatrix{T}, ::AbstractVector{T},
+                  ::AbstractMatrix{T}, ::AbstractVector{T}) where {T<:BlasFloat} =
+    default_geqrf(T)
+array_kinds(::typeof(geqrf_pullback!)) = (:matrix, :vector, :matrix, :vector)

@@ -23,7 +23,8 @@
                :syrk_pullback_workspace_size, :trmm_pullback_workspace_size,
                :potrf_pullback_workspace_size, :potrs_pullback_workspace_size,
                :getrf_pullback_workspace_size, :getrs_pullback_workspace_size,
-               :trtri_pullback_workspace_size, :potri_pullback_workspace_size)
+               :trtri_pullback_workspace_size, :potri_pullback_workspace_size,
+               :geqrf_pullback_workspace_size)
     public = filter(n -> getfield(IB, n) isa Function && !(n in queries), names(IB))
     @test Set(public) == Set(c.name for c in CONTRACTS)
     @test allunique(c.name for c in CONTRACTS)
