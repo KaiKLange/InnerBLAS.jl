@@ -305,8 +305,8 @@ mode through the reference kernels (see Element types).
 
 Loading Enzyme, or EnzymeCore alone, loads a package extension with Enzyme
 rules for the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
-`axpy!`, `axpby!`, `scal!`, `copy!`, `swap!`, `fill!`, `rot!`; `iamax` is
-inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
+`axpy!`, `axpby!`, `axpy_dot!`, `scal!`, `copy!`, `swap!`, `fill!`, `rot!`;
+`iamax` is inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
 matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `syr2k!`, `her2k!`, `trsm!`, `trmm!`) and the factorizations (`potrf!`,

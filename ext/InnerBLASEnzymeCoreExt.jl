@@ -1109,6 +1109,55 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.axpy!)}, dret,
     return (dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
 
+# axpy_dot!: y = α x + y and r = dotc(z, y) on the updated y, where z may be
+# y itself or alias x; the contributions of z and y to a shared shadow add.
+function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.axpy_dot!)}, ::Type, α, x,
+                             y::Annotation{<:AbstractVector}, z, rest::Annotation...)
+    width(config) == 1 || throw_width(:axpy_dot!)
+    if y isa Duplicated
+        x isa Duplicated && IB.axpy!(value(α), x.dval, y.dval)
+        α isa Duplicated && IB.axpy!(α.dval, value(x), y.dval)
+    end
+    r = IB.axpy_dot!(value(α), value(x), y.val, value(z), map(value, rest)...)
+    # dr = dotc(dz, y) + dotc(z, dy) on the updated y and its tangent.
+    dr = zero(r)
+    z isa Duplicated && (dr += IB.dotc(z.dval, y.val))
+    y isa Duplicated && (dr += IB.dotc(value(z), y.dval))
+    return scalar_return(config, r, dr)
+end
+function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.axpy_dot!)}, ::Type,
+                                      α, x, y::Annotation{<:AbstractVector}, z,
+                                      rest::Annotation...)
+    width(config) == 1 || throw_width(:axpy_dot!)
+    ow = overwritten(config)
+    keepx = ow[3] && α isa Active ? copy(value(x)) : nothing
+    r = IB.axpy_dot!(value(α), value(x), y.val, value(z), map(value, rest)...)
+    keepy = ow[4] && z isa Duplicated ? copy(y.val) : nothing
+    keepz = ow[5] && y isa Duplicated ? copy(value(z)) : nothing
+    return AugmentedReturn(needs_primal(config) ? r : nothing, nothing, (keepx, keepy, keepz))
+end
+function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.axpy_dot!)}, dret, tape, α,
+                             x, y::Annotation{<:AbstractVector}, z, rest::Annotation...)
+    keepx, keepy, keepz = tape
+    yv = keepy === nothing ? y.val : keepy
+    zv = keepz === nothing ? value(z) : keepz
+    # The inner product: z̄ += conj(r̄) y and ȳ += r̄ z, with y updated.
+    if dret isa Active
+        r̄ = dret.val
+        z isa Duplicated && add_scaled!(z.dval, conj(r̄), yv, false)
+        y isa Duplicated && add_scaled!(y.dval, r̄, zv, false)
+    end
+    # The update, as for axpy!.
+    dα = α isa Active ? zero(α.val) : nothing
+    if y isa Duplicated
+        ȳ = y.dval
+        α isa Active &&
+            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
+        x isa Duplicated && IB.axpy!(conj(value(α)), ȳ, x.dval)
+    end
+    return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+end
+
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.axpby!)}, ::Type, α, x, β,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     width(config) == 1 || throw_width(:axpby!)

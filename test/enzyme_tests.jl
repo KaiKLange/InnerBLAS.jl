@@ -275,3 +275,26 @@ end
     autodiff(Reverse, g, Active, Duplicated(copy(A0), dA))
     @test dA ≈ 2A0
 end
+
+@testitem "Enzyme rules: axpy_dot! agrees with finite differences" setup = [TestUtils] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5208)
+    # z may be y itself, for the squared norm of the update, or alias x.
+    squared_norm!(α, x, y) = IB.axpy_dot!(α, x, y, y)
+    against_x!(α, x, y) = IB.axpy_dot!(α, x, y, x)
+    for T in (Float64, ComplexF64)
+        α = T <: Complex ? T(0.6 - 0.3im) : T(0.6)
+        x, y, z = test_randn(rng, T, 5), test_randn(rng, T, 5), test_randn(rng, T, 5)
+        test_reverse(IB.axpy_dot!, Active, (α, Active), (x, Duplicated), (copy(y), Duplicated),
+                     (z, Duplicated); rng)
+        test_forward(IB.axpy_dot!, Duplicated, (α, Duplicated), (x, Duplicated),
+                     (copy(y), Duplicated), (z, Duplicated); rng)
+        for f in (squared_norm!, against_x!)
+            test_reverse(f, Active, (α, Active), (x, Duplicated), (copy(y), Duplicated); rng)
+            test_forward(f, Duplicated, (α, Duplicated), (x, Duplicated), (copy(y), Duplicated);
+                         rng)
+        end
+    end
+end

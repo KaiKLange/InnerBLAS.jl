@@ -2143,9 +2143,10 @@ with the harness before and after the change.
     Enzyme cannot differentiate the vectorized code itself: without a rule
     it fails to compile the derivative of `dot` and stops the process on
     `gemv!`, so every kernel that a caller differentiates needs one. The
-    rules of the remaining kernels (the triple products,
-    `axpy_dot!`, `sumsq` and the batches), of the wrapper forms and of
-    widths above one follow.
+    rules of the triple products and the batches, of the wrapper forms
+    and of widths above one follow. `sumsq` returns scaled accumulators,
+    whose derivative depends on the accumulator that takes each element,
+    and its rule waits for a caller.
   - Tests: each pullback against its stated composition bit for bit, and
     the consistency of forward and reverse mode, `Re⟨C̄, J Ȧ⟩ = Re⟨J* C̄,
     Ȧ⟩`, with the tangent `J Ȧ` from dual numbers on the reference kernel,
