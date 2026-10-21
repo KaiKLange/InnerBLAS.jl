@@ -298,3 +298,45 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: the batches agree with finite differences" setup = [TestUtils] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5209)
+    for T in (Float64, ComplexF64)
+        α, β = T <: Complex ? (T(0.6 - 0.3im), T(0.2 + 0.4im)) : (T(0.6), T(0.2))
+        A, X, Y = test_randn(rng, T, 3, 2), test_randn(rng, T, 2, 4), test_randn(rng, T, 3, 4)
+        test_reverse(IB.gemv_batch!, Duplicated, ('N', Const), (α, Active), (A, Duplicated),
+                     (X, Duplicated), (β, Active), (copy(Y), Duplicated); rng)
+        test_forward(IB.gemv_batch!, Duplicated, ('N', Const), (α, Duplicated),
+                     (A, Duplicated), (X, Duplicated), (β, Duplicated), (copy(Y), Duplicated);
+                     rng)
+        tc = T <: Complex ? 'C' : 'T'
+        test_reverse(IB.gemv_batch!, Duplicated, (tc, Const), (α, Active),
+                     (copy(A'), Duplicated), (X, Duplicated), (β, Active),
+                     (copy(Y), Duplicated); rng)
+        Xg, Yg = test_randn(rng, T, 3, 2), test_randn(rng, T, 4, 2)
+        Ag = test_randn(rng, T, 3, 4, 2)
+        for f in (IB.ger_batch!, IB.gerc_batch!)
+            test_reverse(f, Duplicated, (α, Active), (Xg, Duplicated), (Yg, Duplicated),
+                         (copy(Ag), Duplicated); rng)
+            test_forward(f, Duplicated, (α, Duplicated), (Xg, Duplicated), (Yg, Duplicated),
+                         (copy(Ag), Duplicated); rng)
+        end
+        At = test_randn(rng, T, 3, 3, 2) ./ 3
+        for i in 1:2
+            At[:, :, i] += 2I
+        end
+        Xt = test_randn(rng, T, 3, 2)
+        for (u, t, d) in (('L', 'N', 'N'), ('U', tc, 'U'))
+            test_reverse(IB.trsv_batch!, Duplicated, (u, Const), (t, Const), (d, Const),
+                         (At, Duplicated), (copy(Xt), Duplicated); rng)
+            test_forward(IB.trsv_batch!, Duplicated, (u, Const), (t, Const), (d, Const),
+                         (At, Duplicated), (copy(Xt), Duplicated); rng)
+        end
+        Xn = test_randn(rng, T, 4, 3)
+        test_reverse(IB.nrm2_batch!, Duplicated, (zeros(3), Duplicated), (Xn, Duplicated); rng)
+        test_forward(IB.nrm2_batch!, Duplicated, (zeros(3), Duplicated), (Xn, Duplicated); rng)
+    end
+end

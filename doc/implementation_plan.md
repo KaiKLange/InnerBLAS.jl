@@ -2132,7 +2132,8 @@ with the harness before and after the change.
     the tests.
   - An Enzyme extension with forward and reverse rules that call these
     kernels; it exists for the vector kernels, `iamax` inactive, the
-    matrix–vector kernels, the matrix kernels except the triple products,
+    matrix–vector kernels, the batches, the matrix kernels except the
+    triple products,
     `potrf!`, `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!` and
     `geqrf!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
     by EnzymeTestUtils. A reverse rule saves the inputs that the call
@@ -2143,8 +2144,8 @@ with the harness before and after the change.
     Enzyme cannot differentiate the vectorized code itself: without a rule
     it fails to compile the derivative of `dot` and stops the process on
     `gemv!`, so every kernel that a caller differentiates needs one. The
-    rules of the triple products and the batches, of the wrapper forms
-    and of widths above one follow. `sumsq` returns scaled accumulators,
+    rules of the triple products, of the wrapper forms and of widths
+    above one follow. `sumsq` returns scaled accumulators,
     whose derivative depends on the accumulator that takes each element,
     and its rule waits for a caller.
   - Tests: each pullback against its stated composition bit for bit, and

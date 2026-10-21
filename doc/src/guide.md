@@ -308,6 +308,8 @@ rules for the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
 `axpy!`, `axpby!`, `axpy_dot!`, `scal!`, `copy!`, `swap!`, `fill!`, `rot!`;
 `iamax` is inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
+batches (`gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!`,
+`nrm2_batch!`), the
 matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `syr2k!`, `her2k!`, `trsm!`, `trmm!`) and the factorizations (`potrf!`,
 `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!`, `geqrf!`), in
