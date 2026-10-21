@@ -1638,11 +1638,23 @@ products of a complex row have the unknown as the first factor, which orders
 the two products of the imaginary part the other way, so a complex row runs
 the column form and the transposed tiles of `trsv!` with the swapped product
 form (`TileProduct{CV,false,true}`, `CV` for `op(A) = Aᴴ`, whose `op(A)^T` is
-`conj(A)`). A tile of `NR` columns solves its columns together, so one
-column took about twice as long as `trsv!` at orders 64 to 256; the tiles
-used one row of each vector for a complex row and took 3 to 8 times as long
-at orders 64 to 1024 (ComplexF64 at order 1024: 1215 us against 406 us with
-`op(A) = A`, 2998 us against 375 us transposed).
+`conj(A)`). On the Xeon a tile of `NR` columns, which solves its columns
+together, takes about twice as long as `trsv!` for one column at orders 64
+to 256, and for one complex row, which fills one row of each vector, 3 to 8
+times as long at orders 64 to 1024.
+
+Two to four columns on the left with `op(A) = A` take the column form of
+`trsv!` on all the columns at once from the orders of `TRSM_COLUMN_ORDERS`,
+per element type and number of columns: each vector of a column of `A` is
+loaded once for all the columns of `B`, and `A` is read as streams, where a
+tile reads 64 bytes of each earlier column per block of rows. Every element
+receives the operations of `trsv!` on its column, so the bits are unchanged.
+On the Xeon, from order 256, two to four ComplexF64 columns take 0.33 to
+0.8 times as long as `trsv!` on each column in the column form and 1.0 to
+2.0 times in the tiles; below the orders of the table the tiles are faster,
+most for three and four real columns and for ComplexF32. The default `BySize` keeps these
+solves of a dense `B` unpacked with a workspace too, since it packs left
+solves above order `kc` only for more columns than its tile has.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
@@ -1971,14 +1983,12 @@ with the harness before and after the change.
 
 ### 4.3 Kernels and interfaces
 
-- Level 3 tails: `trsm!` with two to four right-hand sides on the left
-  costs as much as with four, since a tile solves its columns together. The
-  complex left solve divides the columns of a tile in chunks of a power of
-  two of lanes: a ComplexF32 tile of 3 or 6 columns on vectors of 3 or 6
-  lanes took five times as long as one of 4. A ComplexF64 solve of two to four columns of order 256 and
-  more took up to 1.5 times as long as `trsv!` on each column, which
-  streams the columns of `A`, where a block of rows reads 64 bytes of each
-  earlier column; a rule for it would depend on the cache sizes.
+- Level 3 tails: the left solve of `trsm!` with two to four right-hand
+  sides below the orders of `TRSM_COLUMN_ORDERS`, with `op(A)` transposed,
+  and with five or more columns that a workspace does not pack, still runs
+  the tiles, which solve their columns together. The orders are measured on
+  one Xeon and depend on the cache sizes; they need a check on AArch64 and
+  could be fields of a profile.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 - Triple products beyond the compositions of the guide. A fused or

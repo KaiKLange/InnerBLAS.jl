@@ -13,7 +13,9 @@
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
 # `transpose(A)*B` in the unpacked `gemm!`, except that one-column tiles over
-# whole row blocks transpose `W × W` blocks in registers.
+# whole row blocks transpose `W × W` blocks in registers. Two to four columns
+# with `op(A) = A` from the orders of `TRSM_COLUMN_ORDERS` take the column
+# form of `trsv!` on all of them at once instead.
 # Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in
 # the order of the substitution, then an exact-width remainder group for
 # selected tiles. Float32 three-column and wider complex tiles retain
@@ -29,15 +31,15 @@
 # the same order. The vector is scaled by `α` (`scale`, the start of every
 # element) unless `α == 1`, and solved by the vectorized kernel of `trsv!`
 # with its default, which gives the same bits. On a Xeon W-2145 the tiles
-# took about twice as long as `trsv!` for one column or row of 64 to 256
+# take about twice as long as `trsv!` for one column or row of 64 to 256
 # elements, since a tile of `NR` columns solves its columns together. A real
 # product is the same in either order of its factors, and a real row is
 # solved by `trsv!` itself. The product of each term of a complex row has the
 # unknown as its first factor, the other order from `trsv!`, which changes the
 # order of the two products of its imaginary part; a complex row is solved by
 # the kernels of `trsv!` with the swapped form of the products (`TileProduct`),
-# conjugated for `op(A) = Aᴴ`, whose `op(A)^T` is `conj(A)`. With one row of
-# `B` the tiles used one row of each vector, and took 3 to 8 times as long on
+# conjugated for `op(A) = Aᴴ`, whose `op(A)^T` is `conj(A)`. For one row of
+# `B` a tile fills one row of each vector, and takes 3 to 8 times as long on
 # the Xeon at orders 64 to 1024.
 
 @inline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
@@ -58,6 +60,7 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
+        trsm_column_form!(flags, fa, α, A, B, m, n) && return nothing
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
             pb, ldb = first_address(B), stride(B, 2)
@@ -130,6 +133,109 @@ end
         end
     end
     return nothing
+end
+
+"""
+    TRSM_COLUMN_ORDERS
+
+The orders of `A` from which the unpacked `trsm!` solves a `B` of two, three
+or four columns of unit stride on the left with `op(A) = A` by the column
+form of `trsv!` on all its columns at once, for each BLAS type as
+`(two, three, four)`; a smaller order, and every other `B`, takes the
+tiles. The column form loads each vector of a column of `A` once for all the
+columns of `B` and reads `A` as streams, where a tile reads 64 bytes of each
+earlier column per block of rows and solves its columns together; every
+element receives the operations of `trsv!` on its column, the operations of
+`trsm!`, so the orders change the speed only. On a Xeon W-2145, from the
+orders of the table the column form takes at most about 95 percent of the
+time of the tiles in both triangles, and one third to one half of it for a
+complex type at orders 1024 to 2048; at smaller orders it takes up to 1.9
+times as long, most for four columns and for ComplexF32.
+"""
+const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048), Float64=(1, 320, 448),
+                            ComplexF32=(256, 128, 384), ComplexF64=(1, 1, 96))
+
+# The solve of two to four columns on the left with op(A) = A by the column
+# form (`TRSM_COLUMN_ORDERS`); returns whether `B` is one.
+@inline function trsm_column_form!(flags::TrsmFlags, fa::OpFlag, α::Number,
+                                   A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
+                                   n::Int) where {T}
+    (is_left(flags) && fa isa NoTrans && 2 <= n <= 4 &&
+     m >= type_entry(TRSM_COLUMN_ORDERS, T)[n - 1]) || return false
+    trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n)
+    return true
+end
+@noinline function trsm_columns_solve!(::Vectorized{W,U}, flags::TrsmFlags, α::Number,
+                                       A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
+                                       n::Int) where {W,U,T}
+    if !exact_one(α)
+        for j in 1:n
+            x = view(B, :, j)
+            scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, m)
+        end
+    end
+    GC.@preserve A B begin
+        a = ColumnAddress(A)
+        if n == 2
+            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                          column_addresses(Val(2), B, 1), m)
+        elseif n == 3
+            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                          column_addresses(Val(3), B, 1), m)
+        else
+            trsm_columns!(Val(W), Val(U), T, flags.forward, flags.unit, a,
+                          column_addresses(Val(4), B, 1), m)
+        end
+    end
+    return nothing
+end
+
+# The column form of trsv! for op(A) = A on the columns `xs` of B at once:
+# groups of C columns of A in the order of the substitution, then single
+# columns, as `trsv_columns!`.
+@inline function trsm_columns!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool, unit::Bool,
+                               a::ColumnAddress, xs::Tuple, n::Int) where {W,C,S}
+    s = 1
+    while s + C - 1 <= n
+        trsm_columns_group!(Val(W), Val(C), S, forward, unit, a, xs, n, s)
+        s += C
+    end
+    while s <= n
+        trsm_columns_group!(Val(W), Val(1), S, forward, unit, a, xs, n, s)
+        s += 1
+    end
+    return nothing
+end
+
+# The group at positions s, ..., s + C - 1 for each column of `xs`, with the
+# operations of `trsv_columns_group!` on it; each vector of A loads once for
+# all the columns in the update of the later elements.
+@inline function trsm_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool,
+                                     unit::Bool, a::ColumnAddress, xs::NTuple{NR,Any},
+                                     n::Int, s::Int) where {W,C,S,NR}
+    F = real(S)
+    cols = ntuple(@inline(q -> forward ? s + q - 1 : n - s - q + 2), Val(C))
+    solved = ntuple(@inline(r -> trsm_columns_solved(Val(C), F, unit, a, xs[r], cols)),
+                    Val(NR))
+    first, last = forward ? (cols[C] + 1, n) : (1, cols[C] - 1)
+    columns_update!(Val(W), a, solved, cols, xs, first, last)
+    return nothing
+end
+# The unknowns of the group in the column x, solved and stored one after the
+# other; returns them negated, the broadcasts of the update.
+@inline function trsm_columns_solved(::Val{C}, ::Type{F}, unit::Bool, a::ColumnAddress, x,
+                                     cols::NTuple{C,Int}) where {C,F}
+    return ntuple(Val(C)) do q
+        @inline
+        c = cols[q]
+        t = widen_to(F, @inbounds x[c])
+        for r in 1:(q - 1)
+            t = fma_dot(t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
+        end
+        v = unit ? t : divide(t, widen_to(F, a[c, c]))
+        @inbounds x[c] = v
+        return -v
+    end
 end
 
 # `S` is the storage type to which a widened solve rounds its unknowns, or

@@ -3,7 +3,9 @@
 # kernel of `trsv!` for a column and for a row of unit stride, gives the
 # bits of the reference kernel for every triangle, flag, diagonal, scalar and
 # order, with and without a workspace; a strided row takes the tiles with
-# the same bits; allocation.
+# the same bits; two to four columns on the left, which take the column form
+# of `trsv!` from an order, give the bits of the reference on either side of
+# that order; allocation.
 
 @testitem "trsm!: one right-hand side has the bits of the reference" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
@@ -35,6 +37,43 @@
                     @test call(B) === B
                     @test bits_equal(collect(B), expected)
                     B isa SubArray && @test count(isnan, parent(B)) == 3k
+                end
+            end
+        end
+    end
+end
+
+@testitem "trsm!: two to four columns on the left have the bits of the reference" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3902)
+    # Orders just below, at and above the order from which the unpacked
+    # driver takes the column form, for each number of columns, and five
+    # columns, which take the tiles; B contiguous and with columns farther
+    # apart than its rows.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        d = IB.default_algorithm(IB.trsm!, T)
+        α = T <: Complex ? T(0.25 - 0.5im) : T(0.5)
+        orders = IB.TRSM_COLUMN_ORDERS[Symbol(T)]
+        for n in 2:5
+            o = orders[min(n, 4) - 1]
+            for k in unique(filter(>=(0), [o - 1, o, o + 5])), uplo in ('U', 'L'),
+                ta in ('N', 'C'), diag in ('N', 'U'), s in (one(T), α)
+
+                A = test_randn(rng, T, k, k) ./ max(k, 1) + 2I
+                B0 = test_randn(rng, T, k, n)
+                expected = IB.trsm!('L', uplo, ta, diag, s, A, copy(B0), IB.Reference())
+                ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', k, n))
+                for make in (() -> copy(B0),
+                             () -> copyto!(view(fill(T(NaN), k + 3, n), 1:k, :), B0)),
+                    call in (B -> IB.trsm!('L', uplo, ta, diag, s, A, B),
+                             B -> IB.trsm!('L', uplo, ta, diag, s, A, B, ws),
+                             B -> IB.trsm!('L', uplo, ta, diag, s, A, B, d.left.unpacked))
+
+                    B = make()
+                    @test call(B) === B
+                    @test bits_equal(collect(B), expected)
+                    B isa SubArray && @test count(isnan, parent(B)) == 3n
                 end
             end
         end
