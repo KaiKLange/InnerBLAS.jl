@@ -23,6 +23,10 @@ Blocked
 Unblocked
 Widened
 Split
+Checked
+Saturating
+CheckedInt
+SaturatingInt
 default_algorithm
 DEFAULT_VECTOR_BYTES
 default_width

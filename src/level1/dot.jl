@@ -19,9 +19,9 @@ function dot_checked(kernel::Symbol, x::AbstractVector, y::AbstractVector, alg::
     check_arrays(kernel, x, y)
     n = check_lengths(kernel, x, y)
     check_algorithm(kernel, alg, x, y)
-    n == 0 && return zero(dot_result_type(alg, x, y))
+    n == 0 && return integer_value(zero(dot_result_type(alg, x, y)))
     flag = eltype(x) <: Real ? Trans() : ConjTrans()
-    return dot_kernel(alg, kernel_layout(alg, x, y), flag, x, y, n)
+    return integer_value(dot_kernel(alg, kernel_layout(alg, x, y), flag, x, y, n))
 end
 
 """
@@ -35,8 +35,8 @@ function dotu(x::AbstractVector, y::AbstractVector,
     check_arrays(:dotu, x, y)
     n = check_lengths(:dotu, x, y)
     check_algorithm(:dotu, alg, x, y)
-    n == 0 && return zero(dot_result_type(alg, x, y))
-    return dot_kernel(alg, kernel_layout(alg, x, y), Trans(), x, y, n)
+    n == 0 && return integer_value(zero(dot_result_type(alg, x, y)))
+    return integer_value(dot_kernel(alg, kernel_layout(alg, x, y), Trans(), x, y, n))
 end
 
 """

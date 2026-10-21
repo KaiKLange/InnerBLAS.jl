@@ -682,7 +682,7 @@ stated in its docstring and in the reference loops of `src/reference/`.
 | --- | --- |
 | `Float32`, `Float64`, `ComplexF32`, `ComplexF64` | vectorized and blocked paths, all kernels |
 | `Float16`, `ComplexF16`, `BigFloat` | reference paths; `Widened` for a wider compute type; the factorizations, inverses and solves for `Float16` and `ComplexF16`, in that type |
-| machine integers and their complex types | reference paths with wrapping arithmetic; not the solves or the factorizations |
+| machine integers and their complex types | reference paths with wrapping arithmetic, or checked (`Checked()`, an `OverflowError` at an overflow) or saturating (`Saturating()`) arithmetic; not the solves or the factorizations |
 | `Rational` | reference paths with checked arithmetic; not the solves or the factorizations |
 | ForwardDiff dual numbers | reference paths, after `using ForwardDiff`, which loads a package extension; the factorizations, inverses and solves except `geqrf!` for real duals |
 | `BFloat16` | after `using BFloat16s`, which supplies its conversions: the BLAS kernels with `Widened{Float32}(Reference())`, and the widened vectorized and tiled algorithms with `Widened{Float32}` |

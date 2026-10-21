@@ -85,10 +85,37 @@ struct Widened{F<:AbstractFloat,A<:Algorithm} <: Algorithm
     end
 end
 
-# The algorithms whose kernels are the reference loops: `Reference` itself
-# and its widened form. The reference kernels dispatch on this union and take
-# their compute type from the algorithm (`compute_type`, `widened`).
-const ReferenceAlgorithm = Union{Reference,Widened{<:AbstractFloat,Reference}}
+"""
+    Checked() <: Algorithm
+    Saturating() <: Algorithm
+
+The reference loops in checked or saturating integer arithmetic, for arrays
+of machine integer types (`Base.BitInteger`) and their complex types: the
+kernels compute in [`CheckedInt`](@ref) or [`SaturatingInt`](@ref) of the
+promoted integer type, with the operations of [`Reference`](@ref) in its
+order, each multiply-add a product followed by a sum, and store the
+integers. Where `Reference` wraps around, `Checked` raises an
+`OverflowError` and `Saturating` gives the nearest of `typemin` and
+`typemax` of the compute type; without an overflow all three give the same
+result. The saturated value of a sum depends on its order, which is that of
+the reference. An `OverflowError` is raised when the arithmetic reaches it,
+so elements stored before it keep their new values. The reductions return
+integers. Floating-point and other element types raise an `ArgumentError`,
+and so do the kernels that need floating-point components, the solves,
+`nrm2` and the factorizations. No default algorithm checks or saturates.
+"""
+struct Checked <: Algorithm end
+struct Saturating <: Algorithm end
+@doc (@doc Checked) Saturating
+
+const IntegerArithmetic = Union{Checked,Saturating}
+
+# The algorithms whose kernels are the reference loops: `Reference` itself,
+# its widened form and the integer arithmetic. The reference kernels dispatch
+# on this union and take their compute type from the algorithm
+# (`compute_type`, `widened`).
+const ReferenceAlgorithm = Union{Reference,Widened{<:AbstractFloat,Reference},
+                                 IntegerArithmetic}
 
 """
     Vectorized{W,U}() <: Algorithm

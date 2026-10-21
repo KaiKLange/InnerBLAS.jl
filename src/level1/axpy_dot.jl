@@ -42,12 +42,14 @@ function axpy_dot!(α::Number, x::AbstractVector, y::AbstractVector, z::Abstract
     T = compute_type(alg, x, y)
     check_result_type(:axpy_dot!, T, y)
     αT = convert_scalar(:axpy_dot!, :α, T, α)
-    n == 0 && return zero(dot_result_type(alg, z, y))
+    n == 0 && return integer_value(zero(dot_result_type(alg, z, y)))
     flag = eltype(z) <: Real ? Trans() : ConjTrans()
-    exact_zero(αT) && return dot_kernel(alg, kernel_layout(alg, z, y), flag, z, y, n)
+    exact_zero(αT) &&
+        return integer_value(dot_kernel(alg, kernel_layout(alg, z, y), flag, z, y, n))
     lay = layout(x, y, z)
-    z === y && return axpy_dot_kernel!(alg, lay, Val(true), flag, αT, x, y, z, n)
-    return axpy_dot_kernel!(alg, lay, Val(false), flag, αT, x, y, z, n)
+    z === y &&
+        return integer_value(axpy_dot_kernel!(alg, lay, Val(true), flag, αT, x, y, z, n))
+    return integer_value(axpy_dot_kernel!(alg, lay, Val(false), flag, αT, x, y, z, n))
 end
 
 """

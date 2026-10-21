@@ -18,8 +18,8 @@ function asum(x::AbstractVector, alg::Algorithm=default_algorithm(asum, x))
     check_arrays(:asum, x)
     check_algorithm(:asum, alg, x)
     n = vector_length(x)
-    n == 0 && return zero(asum_result_type(alg, x))
-    return asum_kernel(alg, layout(x), x, n)
+    n == 0 && return integer_value(zero(asum_result_type(alg, x)))
+    return integer_value(asum_kernel(alg, layout(x), x, n))
 end
 
 asum_result_type(x::AbstractVector) =

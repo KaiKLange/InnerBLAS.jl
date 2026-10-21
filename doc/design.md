@@ -444,10 +444,19 @@ widening algorithm takes a floating-point `F`, and a narrower integer output
 is rejected at the entry, because its conversion could fail only after the
 sum is known. `Rational` types run the reference with their checked
 arithmetic: the errors of the entry checks precede every write, and an
-`OverflowError` raised by the arithmetic can leave a partial output. Checked
-and saturating integer arithmetic are not provided: each needs an algorithm
-of its own, with its own reference, since a saturating sum depends on its
-association. No integer type has a SIMD path.
+`OverflowError` raised by the arithmetic can leave a partial output. The
+explicit algorithms `Checked()` and `Saturating()` run the reference
+kernels on machine integers in checked or saturating arithmetic: they are
+members of the reference union whose compute type (`widened`) is
+`CheckedInt` or `SaturatingInt` of the promoted integer type, number types
+whose sums, differences, products, negation and absolute value raise an
+`OverflowError` or saturate, the multiply-add of the kernels being the
+product followed by the sum. The loads convert each element to the wrapper,
+the stores and the reductions return the integers, and `check_result_type`
+compares the stored integer type (`storage_of`). A saturated sum depends
+on its order, which is that of the reference. The kernels that need
+floating-point components reject the wrappers by their support predicates.
+No integer type has a SIMD path.
 
 Dual numbers run the reference kernels, which apply their documented
 operations to the dual type; the rounding of the partials is that of the

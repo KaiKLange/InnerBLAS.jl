@@ -34,7 +34,7 @@ using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vifelse, vload, vstore, vstorent
 
 public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
-       Unblocked, Sided, Widened, Split
+       Unblocked, Sided, Widened, Split, Checked, Saturating, CheckedInt, SaturatingInt
 public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
@@ -73,6 +73,7 @@ public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")
 include("arithmetic.jl")
+include("integers.jl")
 include("flags.jl")
 include("layout.jl")
 include("simd.jl")

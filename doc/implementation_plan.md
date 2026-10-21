@@ -99,8 +99,12 @@ items are measured with the harness before and after the change.
 
 ## Kernels and interfaces
 
-- Checked and saturating integer arithmetic, each an algorithm with its own
-  reference, and an integer SIMD path for the products, measured first.
+- An integer path for the products: the integer types, `Checked` and
+  `Saturating` run the reference loops, which at order 256 take 18 to
+  37 ms for `gemm!` on `Int32` and `Int64`, where the generic `mul!` of
+  LinearAlgebra takes 1.4 to 3.4 ms and the `Float64` default 0.6 ms on the
+  Xeon. A tiled order is a new algorithm for the checked and saturating
+  forms, whose results depend on the order; wrapping sums do not.
 - Banded and packed-storage BLAS, each with its own storage mapping and a
   name without "Packed", when a caller needs them.
 - Triple products beyond the compositions of the guide. A fused or
