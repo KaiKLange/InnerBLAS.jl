@@ -1205,9 +1205,11 @@ a positive-zero imaginary part, on the update path. An exactly zero `α`
 returns after the entry checks without a read or a write, the diagonal
 bits included, as the reference `zher` does. The vectorized path calls the
 column update of `ger!` with the addresses offset to the first row of the
-triangle; the columns are taken one at a time, and groups of columns are
-open (section 4). The depth and the underflow weight are those of
-`ger!` on an `n × n` matrix. SYR2 and HER2 apply the two rank-one updates of
+triangle; the columns are taken one at a time, since the update is bound by
+the bandwidth of the triangle: at order 2000 a Float64 `syr!` takes 1.0 ms,
+half of `ger!` and as long as OpenBLAS, and `syr2!` 1.2 ms. The depth and
+the underflow weight are those of `ger!` on an `n × n` matrix. SYR2 and
+HER2 apply the two rank-one updates of
 the rank-two product one after the other, each the column update of GER,
 so each element of the triangle receives the operations of two calls of
 `ger!`; the depth and the underflow weight are twice those of `ger!`. The
@@ -1704,9 +1706,18 @@ the vectorized algorithms run it as a column form, each column of the
 product accumulating the columns of `B` with the elements of the column
 of `op(A)` from the diagonal outward, in place, with `axpy!` for a real
 type, so the right side gives the reference bits for every algorithm.
-Then the scaling by `α`. TRMM takes the algorithms of TRMV, needs no
-workspace, and reads only the stored triangle. A tiled form over the stored
-triangle, with masked updates on the diagonal blocks, is open (section 4).
+Then the scaling by `α`. For arrays of unit stride the vectorized
+algorithms run groups of `TRMM_COLUMNS = 4` columns of `B` at once, with
+the operations of the single columns: on the left with `op(A) = A`, the
+column form of TRMV on the 4 columns, which loads each vector of `A` once
+for all of them; with `op(A)` transposed and a real type, the inner
+products of TRMV on the 4 columns (a complex type takes one column at a
+time, which is faster); on the right, blocks of 4 vectors of rows (2 for a
+complex type) of 4 output columns accumulated in registers over all their
+terms in the order of the column form. TRMM takes the algorithms of TRMV,
+needs no workspace, and reads only the stored triangle. A tiled form over
+the stored triangle, with masked updates on the diagonal blocks, is open
+(section 4).
 
 ### 3.13 Factorizations
 
@@ -1737,7 +1748,11 @@ reference TRSM, the start at the element, one `fma_dot` per term of the
 factor's rows in increasing order, and the division by the conjugate of
 the pivot. The upper triangle exchanges rows and columns. The `Blocked`
 algorithm factors the triangle by block columns of `nb` columns: the
-diagonal block by scalar loops in that order, the rows below it by `trsm!`
+diagonal block in that order, by scalar loops except that, for a BLAS type
+with unit-stride columns, the elements below each pivot (lower) or to its
+right (upper) run by vectors with the same operations, the upper panel
+loading its terms along the rows one element per lane; the rows below it
+by `trsm!`
 and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which
 subtracts each block's `nb` products as one term, so the association is
 that of the blocks; with `nb` within the `kc` of a packed
@@ -1771,7 +1786,10 @@ LAPACK records them; and the elements below the pivot are divided by it
 with `divide`. A zero pivot sets the status to its column, the first one,
 and the factorization completes with that column unscaled, as LAPACK
 does. The `Blocked` algorithm shares its form with POTRF: the panel of
-each column block by scalar loops over all its rows, the rows of the block
+each column block by scalar loops over all its rows, except that, for a BLAS
+type with unit-stride columns, the elements on and below the diagonal of
+each column and their division by the pivot run by vectors of rows with
+the same operations, the rows of the block
 to the right by `trsm!` with the unit lower block, and the trailing matrix
 by `gemm!` with `α = -1` and `β = 1`, one term per block; the scalar
 `getrf_reference!` with the same
@@ -1904,33 +1922,22 @@ with the harness before and after the change.
 
 ### 4.2 Performance
 
-- **Factorization panels.** The blocked `potrf!` computes the elements
-  below each pivot of its panel (lower) or to its right (upper) by vectors,
-  in the order of the scalar panel: at order 64 a lower Float64
-  factorization took 15 us against 39 us, where OpenBLAS took 12 us, and at
-  order 256 269 us against 600 us; the upper panel loads its terms along the
-  rows one element per lane and took 22 us against 34 us at order 64. The
-  panel of `getrf!` computes the elements on and below the diagonal of each
-  column and divides them by the pivot by vectors of rows: at order 512 a
-  Float64 factorization took 4.9 ms against 9.1 ms, where OpenBLAS took
-  3.3 ms; the elements above the diagonal, a triangular solve of the block,
-  the pivot search and the row interchanges remain scalar.
+- **Factorization panels.** At order 64 a lower Float64 `potrf!` takes
+  15 us and an upper one 22 us, where OpenBLAS takes 12 us; the upper panel
+  loads its terms along the rows one element per lane. In the panel of
+  `getrf!` the elements above the diagonal, a triangular solve of the block,
+  the pivot search and the row interchanges are scalar: at order 512 a
+  Float64 factorization takes 4.9 ms, where OpenBLAS takes 3.3 ms.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
-- **TRMM.** The left product with `op(A) = A` runs the column form of TRMV
-  on 4 columns of `B` at once, which reads `A` once per 4 columns: at order
-  1024 a Float64 product took 49 ms against 168 ms, where OpenBLAS took
-  16 ms. The right side accumulates blocks of 4 vectors of rows (2 for a
-  complex type) of 4 output columns in registers over all their terms in
-  the order of the column form: at order 1024 a Float64 product took 57 ms
-  against 162 ms. The transposed left form runs the inner products of TRMV
-  on 4 columns of `B` at once for a real type, 55 ms against 168 ms; for a
-  complex type it took longer than one column at a time and still reads
-  `A` once per column of `B`. No form reuses a block of
-  the triangle in cache across blocks of `B`, as packing would, which
-  requires blocks of the inner dimension and so another order. The blocked
-  TRTRI spends most of its time in TRMM from order 512.
+- **TRMM.** No form reuses a block of the triangle in cache across blocks
+  of `B`, as packing would, which requires blocks of the inner dimension and
+  so another order: at order 1024 a Float64 product takes 49 ms on the left
+  with `op(A) = A` and 57 ms on the right, where OpenBLAS takes 16 ms. The
+  transposed left form of a complex type reads `A` once per column of `B`,
+  since its inner products on 4 columns at once are slower than on one. The
+  blocked TRTRI spends most of its time in TRMM from order 512.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch
   of the view one at a time: about 2.5 times the packed time on the left
@@ -1940,18 +1947,14 @@ with the harness before and after the change.
 - **SYMV and HEMV.** The sequential sum of each column's own element runs one
   element at a time; a faster form must keep that order. Compare with `gemv!`
   on a dense copy and check spills.
-- **SYR, HER, SYR2 and HER2.** The columns of the triangle are updated one at
-  a time, but the update is bound by the bandwidth of the triangle: at order
-  2000 a Float64 `syr!` took 1.0 ms, half of `ger!` and as long as
-  OpenBLAS, and `syr2!` 1.2 ms; groups of columns would gain little.
 - **Level 2 remainders.** The leftover columns of transposed and
   column-streaming GEMV run one at a time; one group of `n mod U` columns.
   TRSV with `op(A)` transposed and a strided `x` runs the reference loops,
   since the tiles of `trsm!` store `x` by its address.
-- **Strided operands of products.** With a workspace that holds the packed
-  blocks, the `BySize` of `gemm!` packs an `A` or `B` without unit-stride
-  columns at every size; the rank-k products and `trsm!` still run the
-  reference loops on such operands below their packing thresholds.
+- **Strided operands of products.** The rank-k products and `trsm!` run
+  the reference loops on operands without unit-stride columns below their
+  packing thresholds, where the `BySize` of `gemm!` packs them with a
+  workspace at every size.
 - **Small outputs with long inner dimensions.** One fused chain per element
   of `C` limits products whose output is smaller than a tile; overlapping the
   `kc` blocks would change the association and is a new algorithm.
