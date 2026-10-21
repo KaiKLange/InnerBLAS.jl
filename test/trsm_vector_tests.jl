@@ -1,9 +1,9 @@
 # Tests of `trsm!` with one right-hand side: a `B` of one column on the left,
 # and of one row on the right, which the unpacked driver solves with the
-# kernel of `trsv!` for a column and for a real row of unit stride, gives the
+# kernel of `trsv!` for a column and for a row of unit stride, gives the
 # bits of the reference kernel for every triangle, flag, diagonal, scalar and
-# order, with and without a workspace; a strided row and a complex row take
-# the tiles with the same bits; allocation.
+# order, with and without a workspace; a strided row takes the tiles with
+# the same bits; allocation.
 
 @testitem "trsm!: one right-hand side has the bits of the reference" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs

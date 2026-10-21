@@ -102,6 +102,13 @@ struct TileProduct{CV,CU,SWAP} end
     end
     return (sr, si)
 end
+# The same for one element `s + x*y` of the vector operand `v` and the
+# broadcast operand `u`: the operations of a lane of `tile_fma`.
+@inline function form_dot(::TileProduct{CV,CU,SWAP}, s, v, u) where {CV,CU,SWAP}
+    x = CV ? conj(v) : v
+    y = CU ? conj(u) : u
+    return SWAP ? fma_dot(s, y, x) : fma_dot(s, x, y)
+end
 # `fma(-x, y, s)` with `Val(true)` and `fma(x, y, s)` otherwise.
 @inline signed_fma(::Val{N}, x::V, y::V, s::V) where {N,V<:Vec} =
     N ? fma(-x, y, s) : fma(x, y, s)

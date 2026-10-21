@@ -110,17 +110,22 @@ const TRANSPOSED_VECTORS = 1
 # The column form of trsv! for op(A) = A: groups of C columns in the order of
 # the substitution, then single columns. Each unknown is rounded to the type
 # X, the element type of the vector of the caller, which is that of x except
-# for a copy of x in the compute type.
+# for a copy of x in the compute type. `form` states the complex products,
+# with the elements of A as the vector operand and those of x as the
+# broadcast operand: `trsv!` takes the plain form, and the row of `trsm!` on
+# the right, whose products have the unknown as the first factor, takes the
+# swapped form, conjugated for `op(A) = Aᴴ`.
 @inline function trsv_columns!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool, unit::Bool,
-                               a::ColumnAddress{T}, x, n::Int,
-                               ::Type{X}) where {W,C,S,T,X}
+                               a::ColumnAddress{T}, x, n::Int, ::Type{X},
+                               form::TileProduct=TileProduct{false,false,false}()) where {W,C,
+                                                                                         S,T,X}
     s = 1
     while s + C - 1 <= n
-        trsv_columns_group!(Val(W), Val(C), S, forward, unit, a, x, n, s, X)
+        trsv_columns_group!(Val(W), Val(C), S, forward, unit, a, x, n, s, X, form)
         s += C
     end
     while s <= n
-        trsv_columns_group!(Val(W), Val(1), S, forward, unit, a, x, n, s, X)
+        trsv_columns_group!(Val(W), Val(1), S, forward, unit, a, x, n, s, X, form)
         s += 1
     end
     return nothing
@@ -132,7 +137,7 @@ end
 # elements after it, by vectors.
 @inline function trsv_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, forward::Bool,
                                      unit::Bool, a::ColumnAddress{T}, x, n::Int, s::Int,
-                                     ::Type{X}) where {W,C,S,T,X}
+                                     ::Type{X}, form::TileProduct) where {W,C,S,T,X}
     F = real(S)
     cols = ntuple(@inline(q -> forward ? s + q - 1 : n - s - q + 2), Val(C))
     # Each unknown is rounded to X and stored, and the later unknowns and the
@@ -142,9 +147,9 @@ end
         c = cols[q]
         t = widen_to(F, @inbounds x[c])
         for r in 1:(q - 1)
-            t = fma_dot(t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
+            t = form_dot(form, t, -widen_to(F, a[c, cols[r]]), @inbounds(x[cols[r]]))
         end
-        v = convert(X, unit ? t : divide(t, widen_to(F, a[c, c])))
+        v = convert(X, unit ? t : divide(t, vector_conj(form, widen_to(F, a[c, c]))))
         @inbounds x[c] = v
         return widen_to(F, v)
     end
@@ -152,7 +157,7 @@ end
     # products of the negated elements of the group are those of the
     # negated columns.
     first, last = forward ? (cols[C] + 1, n) : (1, cols[C] - 1)
-    columns_update!(Val(W), a, map(-, solved), cols, x, first, last)
+    columns_update!(Val(W), a, map(-, solved), cols, x, first, last, form)
     return nothing
 end
 
@@ -182,7 +187,7 @@ end
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
     xs = ntuple(@inline(q -> widen_to(F, @inbounds(x[cols[q]]))), Val(C))
     first, last = lower ? (cols[1] + 1, n) : (1, cols[1] - 1)
-    columns_update!(Val(W), a, xs, cols, x, first, last)
+    columns_update!(Val(W), a, xs, cols, x, first, last, TileProduct{false,false,false}())
     ys = ntuple(Val(C)) do q
         @inline
         c = cols[q]
@@ -201,10 +206,11 @@ end
 # Rows first, ..., last of x plus the columns cols of A times xs, each element
 # by the columns in their order, by vectors of W elements, then the elements
 # left one at a time. The elements of `xs` have the compute type, which sets
-# the vectors.
+# the vectors. `form` states the complex products, with the columns of A as
+# the vector operand; a real product ignores it.
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Real},
                                  xs::Tuple{S,Vararg{S}}, cols::NTuple{C,Int}, x, first::Int,
-                                 last::Int) where {W,C,S<:Real}
+                                 last::Int, ::TileProduct) where {W,C,S<:Real}
     V = Vec{W,S}
     lay, xl = UnitStride(), address_layout(x)
     bs = map(V, xs)
@@ -225,20 +231,21 @@ end
 end
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
                                  xs::Tuple{Complex{F},Vararg{Complex{F}}}, cols::NTuple{C,Int},
-                                 x, first::Int, last::Int) where {W,C,F}
+                                 x, first::Int, last::Int, form::TileProduct) where {W,C,F}
     V = Vec{W,F}
     lay, xl = UnitStride(), address_layout(x)
     brs = map(z -> V(real(z)), xs)
     bis = map(z -> V(imag(z)), xs)
     i = first
     @inbounds while i + W - 1 <= last
-        ysput!(xl, x, i, columns_step(lay, a, i, cols, brs, bis, sget(xl, V, x, i)...)...)
+        ysput!(xl, x, i,
+               columns_step(lay, form, a, i, cols, brs, bis, sget(xl, V, x, i)...)...)
         i += W
     end
     @inbounds while i <= last
         t = widen_to(F, x[i])
         for q in 1:C
-            t = fma_dot(t, widen_to(F, a[i, cols[q]]), xs[q])
+            t = form_dot(form, t, widen_to(F, a[i, cols[q]]), xs[q])
         end
         x[i] = t
         i += 1
@@ -259,11 +266,11 @@ end
         return v
     end
 end
-@generated function columns_step(lay::UnitStride, a::ColumnAddress, i::Int,
-                                 cols::NTuple{C,Int}, brs::NTuple{C,V}, bis::NTuple{C,V},
-                                 vr::V, vi::V) where {C,V<:Vec}
+@generated function columns_step(lay::UnitStride, form::TileProduct, a::ColumnAddress,
+                                 i::Int, cols::NTuple{C,Int}, brs::NTuple{C,V},
+                                 bis::NTuple{C,V}, vr::V, vi::V) where {C,V<:Vec}
     body = [:((ar, ai) = asget(lay, V, a, i, cols[$q]);
-              (vr, vi) = split_fma(Val(false), vr, vi, ar, ai, brs[$q], bis[$q]))
+              (vr, vi) = tile_fma(form, vr, vi, ar, ai, brs[$q], bis[$q]))
             for q in 1:C]
     return quote
         $(Expr(:meta, :inline))

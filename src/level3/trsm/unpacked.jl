@@ -22,19 +22,23 @@
 # row or column, with negative strides. Other layouts run the loops of the
 # reference kernel, with the same bits.
 #
-# One right-hand side: a `B` of one column on the left, and for a real type a
-# `B` of one row with unit-stride elements on the right, is the vector of
-# `trsv!`, whose elements receive the operations of `trsm!` for one column:
+# One right-hand side: a `B` of one column on the left, and a `B` of one row
+# with unit-stride elements on the right, is the vector of `trsv!`, whose
+# elements receive the operations of `trsm!` for one column:
 # `x^T op(A) = α b^T` is `op(A)^T x = α b` with the terms of each element in
-# the same order, and a real product is the same in either order of its
-# factors. The vector is scaled by `α` (`scale`, the start of every element)
-# unless `α == 1`, and solved by the vectorized kernel of `trsv!` with its
-# default, which gives the same bits. On a Xeon W-2145 the tiles took about
-# twice as long as `trsv!` for one column or row of 64 to 256 elements, since
-# a tile of `NR` columns solves its columns together. A complex row on the
-# right takes the tiles: the product of each term has its factors in the
-# other order there, which changes the order of the two products of its
-# imaginary part.
+# the same order. The vector is scaled by `α` (`scale`, the start of every
+# element) unless `α == 1`, and solved by the vectorized kernel of `trsv!`
+# with its default, which gives the same bits. On a Xeon W-2145 the tiles
+# took about twice as long as `trsv!` for one column or row of 64 to 256
+# elements, since a tile of `NR` columns solves its columns together. A real
+# product is the same in either order of its factors, and a real row is
+# solved by `trsv!` itself. The product of each term of a complex row has the
+# unknown as its first factor, the other order from `trsv!`, which changes the
+# order of the two products of its imaginary part; a complex row is solved by
+# the kernels of `trsv!` with the swapped form of the products (`TileProduct`),
+# conjugated for `op(A) = Aᴴ`, whose `op(A)^T` is `conj(A)`. With one row of
+# `B` the tiles used one row of each vector, and took 3 to 8 times as long on
+# the Xeon at orders 64 to 1024.
 
 @inline function trsm_kernel!(::Unpacked{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
@@ -82,11 +86,12 @@ end
         trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit), fa, α, A,
                            view(B, :, 1), m)
     else
-        (T <: Real && m == 1 && stride(B, 2) == 1) || return false
+        (m == 1 && stride(B, 2) == 1) || return false
         # op(A)^T is lower triangular, a forward substitution, when op(A) is
         # upper triangular, as on the right side.
         trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit),
-                           fa isa NoTrans ? Trans() : NoTrans(), α, A, view(B, 1, :), n)
+                           fa isa NoTrans ? Trans() : NoTrans(), α, A, view(B, 1, :), n,
+                           Val(fa isa ConjTrans))
     end
     return true
 end
@@ -95,6 +100,35 @@ end
                                       k::Int) where {T}
     exact_one(α) || scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, k)
     trsv_kernel!(default_triangular(T), UnitStride(), flags, fa, A, x, k)
+    return nothing
+end
+# A row on the right: `op(A)^T y = x` with `fa` the flag of `op(A)^T`, which
+# conjugates `A` with `Val(true)`, for `fa = NoTrans` only.
+@inline trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix{<:Real},
+                           x::AbstractVector, k::Int, ::Val) =
+    trsm_vector_solve!(flags, fa, α, A, x, k)
+@noinline function trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number,
+                                      A::AbstractMatrix{T}, x::AbstractVector, k::Int,
+                                      ::Val{C}) where {T<:Complex,C}
+    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, k)
+    trsm_row_solve!(default_triangular(T), flags, fa, TileProduct{C,false,true}(), A, x, k)
+    return nothing
+end
+@inline function trsm_row_solve!(::Vectorized{W,U}, flags::TrsmFlags, fa::OpFlag,
+                                 form::TileProduct, A::AbstractMatrix{T}, x::AbstractVector,
+                                 k::Int) where {W,U,T}
+    GC.@preserve A x begin
+        if fa isa NoTrans
+            trsv_columns!(Val(W), Val(U), T, flags.forward, flags.unit, ColumnAddress(A),
+                          Contiguous(x), k, T, form)
+        else
+            # Blocks of one vector, as `trsv!` with op(A) transposed.
+            trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), flags.forward,
+                       form, flags.unit, fa,
+                       tile_scalar(T, one(real(T))), first_address(A), stride(A, 2),
+                       first_address(x), k, k, 1)
+        end
+    end
     return nothing
 end
 

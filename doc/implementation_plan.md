@@ -1630,12 +1630,19 @@ triangle directly from A; a transposed copy of the diagonal triangle gave no
 gain. Alpha is applied on each element's first read. Other output layouts take
 the reference loops.
 
-One right-hand side, a `B` of one column on the left or of one real row of
-unit stride on the right, takes the vectorized kernel of `trsv!` in the
-unpacked driver: `trsv!` gives each element the operations of `trsm!` for
-one column, and a real row solves `op(A)^T x = α b` with the same terms in
-the same order. A tile of `NR` columns solves its columns together, so one
-column took about twice as long as `trsv!` at orders 64 to 256.
+One right-hand side, a `B` of one column on the left or of one row of unit
+stride on the right, takes the vectorized kernel of `trsv!` in the unpacked
+driver: `trsv!` gives each element the operations of `trsm!` for one column,
+and a row solves `op(A)^T x = α b` with the same terms in the same order. The
+products of a complex row have the unknown as the first factor, which orders
+the two products of the imaginary part the other way, so a complex row runs
+the column form and the transposed tiles of `trsv!` with the swapped product
+form (`TileProduct{CV,false,true}`, `CV` for `op(A) = Aᴴ`, whose `op(A)^T` is
+`conj(A)`). A tile of `NR` columns solves its columns together, so one
+column took about twice as long as `trsv!` at orders 64 to 256; the tiles
+used one row of each vector for a complex row and took 3 to 8 times as long
+at orders 64 to 1024 (ComplexF64 at order 1024: 1215 us against 406 us with
+`op(A) = A`, 2998 us against 375 us transposed).
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
@@ -1965,12 +1972,10 @@ with the harness before and after the change.
 ### 4.3 Kernels and interfaces
 
 - Level 3 tails: `trsm!` with two to four right-hand sides on the left
-  costs as much as with four, since a tile solves its columns together; a
-  complex row on the right takes the tiles, since `trsv!` orders the
-  factors of its products the other way. The complex left solve divides
-  the columns of a tile in chunks of a power of two of lanes: a ComplexF32
-  tile of 3 or 6 columns on vectors of 3 or 6 lanes took five times as long
-  as one of 4. A ComplexF64 solve of two to four columns of order 256 and
+  costs as much as with four, since a tile solves its columns together. The
+  complex left solve divides the columns of a tile in chunks of a power of
+  two of lanes: a ComplexF32 tile of 3 or 6 columns on vectors of 3 or 6
+  lanes took five times as long as one of 4. A ComplexF64 solve of two to four columns of order 256 and
   more took up to 1.5 times as long as `trsv!` on each column, which
   streams the columns of `A`, where a block of rows reads 64 bytes of each
   earlier column; a rule for it would depend on the cache sizes.
