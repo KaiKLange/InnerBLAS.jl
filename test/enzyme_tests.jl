@@ -124,6 +124,13 @@ end
         test_reverse(trtri_w!, Const, (u, Const), (d, Const), (R, Duplicated); rng)
         test_forward(trtri_w!, Const, (u, Const), (d, Const), (R, Duplicated); rng)
     end
+    # Rectangular factorizations: the rows of L below the leading block and
+    # the columns of U to its right.
+    for (T, m, n) in ((Float64, 4, 2), (ComplexF64, 2, 4))
+        M = test_randn(rng, T, m, n)
+        test_reverse(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 2), Const); rng)
+        test_forward(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 2), Const); rng)
+    end
     for T in (Float64, ComplexF64)
         M = test_randn(rng, T, 3, 3) + T(2) * I
         test_reverse(getrf_w!, Const, (copy(M), Duplicated), (zeros(Int, 3), Const); rng)

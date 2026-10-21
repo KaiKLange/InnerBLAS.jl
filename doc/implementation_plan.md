@@ -2133,8 +2133,8 @@ with the harness before and after the change.
   - An Enzyme extension with forward and reverse rules that call these
     kernels; it exists for the vector kernels, `iamax` inactive, the
     matrix–vector kernels, the matrix kernels except the triple products,
-    `potrf!`, `potrs!`, a square `getrf!`, `getrs!`, `trtri!`, `potri!`
-    and `geqrf!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
+    `potrf!`, `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!` and
+    `geqrf!` (`InnerBLASEnzymeCoreExt`, on EnzymeCore), with active scalars, tested against finite differences
     by EnzymeTestUtils. A reverse rule saves the inputs that the call
     overwrites or that Enzyme reports as overwritten later and that its
     pullback reads, such as `C` for the cotangent of `β`; that memory

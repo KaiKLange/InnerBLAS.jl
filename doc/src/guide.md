@@ -310,8 +310,7 @@ inactive), the matrix–vector kernels (`gemv!`, `symv!`, `hemv!`, `trsv!`,
 `trmv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`), the
 matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
 `syr2k!`, `her2k!`, `trsm!`, `trmm!`) and the factorizations (`potrf!`,
-`potrs!`, `getrf!` for a square matrix, `getrs!`, `trtri!`, `potri!`,
-`geqrf!`), in
+`potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!`, `geqrf!`), in
 their flag forms, so that Enzyme does not differentiate the vectorized code,
 which it cannot: for a kernel without a rule, Enzyme fails to compile the
 derivative or stops the process. `asum` takes the sign of each component as

@@ -762,30 +762,41 @@ function swap_rows!(M::AbstractMatrix, ipiv::AbstractVector, forward::Bool)
     end
     return M
 end
-@noinline throw_square_getrf() =
-    throw(ArgumentError("InnerBLAS: the Enzyme rules of getrf! take a square matrix"))
 
 function EnzymeRules.forward(config::FwdConfig, ::Const{typeof(IB.getrf!)}, ::Type,
                              A::Annotation{<:AbstractMatrix}, ipiv::Annotation{<:AbstractVector},
                              rest::Annotation...)
     width(config) == 1 || throw_width(:getrf!)
-    size(A.val, 1) == size(A.val, 2) || throw_square_getrf()
     _, _, info = IB.getrf!(A.val, ipiv.val, map(value, rest)...)
     if A isa Duplicated
-        # Z = L⁻¹ P dA U⁻¹; dL = L tril₋(Z) and dU = triu(Z) U in the layout of
-        # the factors.
+        # With X = P dA and the leading blocks L₁ and U₁ of order k:
+        # Z = L₁⁻¹ X₁ U₁⁻¹, dL₁ = L₁ tril₋(Z) and dU₁ = triu(Z) U₁; the rows
+        # of L below, dL₂ = (X₂ - L₂ dU₁) U₁⁻¹, or the columns of U to the
+        # right, dU₂ = L₁⁻¹ (X₂ - dL₁ U₂), in the layout of the factors.
         F, p = A.val, ipiv.val
         T = eltype(F)
         o = one(real(T))
-        Z = swap_rows!(copy(A.dval), p, true)
-        IB.trsm!('L', 'L', 'N', 'U', o, F, Z)
-        IB.trsm!('R', 'U', 'N', 'N', o, F, Z)
-        n = size(Z, 1)
-        dL = [i > j ? Z[i, j] : zero(T) for i in 1:n, j in 1:n]
-        dU = [i <= j ? Z[i, j] : zero(T) for i in 1:n, j in 1:n]
-        IB.trmm!('L', 'L', 'N', 'U', o, F, dL)
-        IB.trmm!('R', 'U', 'N', 'N', o, F, dU)
-        A.dval .= ifelse.([i > j for i in 1:n, j in 1:n], dL, dU)
+        m, n = size(F)
+        k = min(m, n)
+        F1 = view(F, 1:k, 1:k)
+        X = swap_rows!(copy(A.dval), p, true)
+        Z = X[1:k, 1:k]
+        IB.trsm!('L', 'L', 'N', 'U', o, F1, Z)
+        IB.trsm!('R', 'U', 'N', 'N', o, F1, Z)
+        dL = [i > j ? Z[i, j] : zero(T) for i in 1:k, j in 1:k]
+        dU = [i <= j ? Z[i, j] : zero(T) for i in 1:k, j in 1:k]
+        IB.trmm!('L', 'L', 'N', 'U', o, F1, dL)
+        IB.trmm!('R', 'U', 'N', 'N', o, F1, dU)
+        A.dval[1:k, 1:k] .= ifelse.([i > j for i in 1:k, j in 1:k], dL, dU)
+        if m > n
+            Y = X[(k + 1):m, :] .- ibmul('N', F[(k + 1):m, 1:k], 'N', dU)
+            IB.trsm!('R', 'U', 'N', 'N', o, F1, Y)
+            A.dval[(k + 1):m, :] .= Y
+        elseif m < n
+            Y = X[:, (k + 1):n] .- ibmul('N', dL, 'N', F[1:k, (k + 1):n])
+            IB.trsm!('L', 'L', 'N', 'U', o, F1, Y)
+            A.dval[:, (k + 1):n] .= Y
+        end
     end
     return factor_return(config, A, (ipiv.val, info))
 end
@@ -794,7 +805,6 @@ function EnzymeRules.augmented_primal(config::RevConfig, ::Const{typeof(IB.getrf
                                       A::Annotation{<:AbstractMatrix},
                                       ipiv::Annotation{<:AbstractVector}, rest::Annotation...)
     width(config) == 1 || throw_width(:getrf!)
-    size(A.val, 1) == size(A.val, 2) || throw_square_getrf()
     _, _, info = IB.getrf!(A.val, ipiv.val, map(value, rest)...)
     ow = overwritten(config)
     keepF = ow[2] && A isa Duplicated ? copy(A.val) : nothing
