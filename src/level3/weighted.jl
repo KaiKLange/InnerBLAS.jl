@@ -17,7 +17,10 @@ element of `C` has the bits of these operations, and the error bound of
 `gemm!` with one more rounding for the weights
 ([`rounding_depth`](@ref)`(gemmw!, alg, T, m, n, k)`). The contract of
 `gemm!` holds otherwise: `β == 0` does not read `C`, `α == 0` or `k == 0`
-reads neither `A`, `d` nor `B`. The workspace `ws`, of at least
+reads neither `A`, `d` nor `B`. Where `gemm!` would run its packed driver
+on `W`, with `Packed` and with a `BySize` that packs, the packed blocks are
+filled with the elements of `W` as they are computed, so `W` is not formed
+and the bits do not change. The workspace `ws`, of at least
 [`gemmw_workspace_size`](@ref)`(T, m, n, k, alg)` bytes, holds `W` and the
 workspace of `gemm!`; it is required, must be exclusive to the call and
 must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
@@ -56,10 +59,22 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
         scale_columns!(alg, C, βT, m, n)
         return C
     end
+    if alg isa Packed
+        gemm!(transA, 'N', αT, A, WeightedOperand{T}(d, fb, B, k, n), βT, C, ws, alg)
+        return C
+    end
     GC.@preserve ws begin
         W, rest = weighted_buffers(T, ws, k, n)
-        weighted_copy!(W, d, fb, B, k, n)
-        gemm!(transA, 'N', αT, A, W, βT, C, rest, alg)
+        if alg isa BySize &&
+           (packs(alg, fa, NoTrans(), m, n, k) || packs_strided(alg, rest, A, W, C, m, n, k))
+            # The packed driver that gemm! would take on W packs the weighted
+            # elements directly.
+            gemm!(transA, 'N', αT, A, WeightedOperand{T}(d, fb, B, k, n), βT, C, rest,
+                  alg.packed)
+        else
+            weighted_copy!(W, d, fb, B, k, n)
+            gemm!(transA, 'N', αT, A, W, βT, C, rest, alg)
+        end
     end
     return C
 end
@@ -84,7 +99,9 @@ algorithm `alg`, with the bits of these operations and the error bound of
 `gemmt!` with one more rounding
 ([`rounding_depth`](@ref)`(syrkw!, alg, T, n, k)`). Only the triangle is
 written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
-`A` nor `d`. The workspace, of at least
+`A` nor `d`. With `Packed` and with a `BySize` that packs, the packed blocks
+are filled with the elements of `W` as they are computed, with the same
+bits, and `W` is not formed. The workspace, of at least
 [`syrkw_workspace_size`](@ref)`(T, n, k, alg)` bytes, is required. `alg`
 is an algorithm of `gemmt!` and defaults to
 [`default_algorithm(syrkw!, A, d, C)`](@ref default_algorithm); the tiled
@@ -139,20 +156,27 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
         scale_triangle!(alg, h, uplo, C, βT, n)
         return C
     end
-    GC.@preserve ws begin
-        W, rest = weighted_buffers(T, ws, k, n)
-        # The second factor op(A)ᵀ or op(A)ᴴ, k × n, weighted by rows.
-        fw = h === Val(true) ? (fa isa NoTrans ? ConjTrans() : NoTrans()) :
-             (fa isa NoTrans ? Trans() : NoTrans())
-        if h === Val(true) && !(fa isa NoTrans)
-            # op(A) = Aᴴ: the second factor is A itself.
-            weighted_copy!(W, d, NoTrans(), A, k, n)
-        else
-            weighted_copy!(W, d, fw, A, k, n)
+    # The second factor op(A)ᵀ or op(A)ᴴ, k × n, weighted by rows; for
+    # op(A) = Aᴴ it is A itself.
+    fw = h === Val(true) ? (fa isa NoTrans ? ConjTrans() : NoTrans()) :
+         (fa isa NoTrans ? Trans() : NoTrans())
+    uc = uplo isa Upper ? 'U' : 'L'
+    ta = fa isa NoTrans ? 'N' : (h === Val(true) ? 'C' : 'T')
+    if alg isa Packed
+        gemmt!(uc, ta, 'N', αT, A, WeightedOperand{T}(d, fw, A, k, n), βT, C, ws, alg)
+    else
+        GC.@preserve ws begin
+            W, rest = weighted_buffers(T, ws, k, n)
+            if alg isa BySize && rank_k_packs(alg, fa, n, k)
+                # The packed driver that gemmt! would take on W packs the
+                # weighted elements directly.
+                gemmt!(uc, ta, 'N', αT, A, WeightedOperand{T}(d, fw, A, k, n), βT, C, rest,
+                       alg.packed)
+            else
+                weighted_copy!(W, d, fw, A, k, n)
+                gemmt!(uc, ta, 'N', αT, A, W, βT, C, rest, alg)
+            end
         end
-        uc = uplo isa Upper ? 'U' : 'L'
-        ta = fa isa NoTrans ? 'N' : (h === Val(true) ? 'C' : 'T')
-        gemmt!(uc, ta, 'N', αT, A, W, βT, C, rest, alg)
     end
     h === Val(true) && real_diagonal!(C, n)
     return C
@@ -209,11 +233,33 @@ end
 function weighted_copy!(W::AbstractMatrix{T}, d::AbstractVector, flag::OpFlag,
                         M::AbstractMatrix, k::Int, n::Int) where {T}
     @inbounds for j in 1:n, p in 1:k
-        b = convert(T, flag isa NoTrans ? M[p, j] : op_conj(flag, M[j, p]))
-        W[p, j] = scale(convert_weight(T, d[p]), b)
+        W[p, j] = weighted_element(T, d, flag, M, p, j)
     end
     return nothing
 end
+Base.@propagate_inbounds function weighted_element(::Type{T}, d::AbstractVector,
+                                                   flag::OpFlag, M::AbstractMatrix, p::Int,
+                                                   j::Int) where {T}
+    b = convert(T, flag isa NoTrans ? M[p, j] : op_conj(flag, M[j, p]))
+    return scale(convert_weight(T, d[p]), b)
+end
+
+# The weighted copy as a matrix whose elements are computed when they are
+# read, by `weighted_element`, for the packed drivers, which pack it element
+# by element: the packed blocks hold the elements of the copy, so the bits do
+# not change, and the copy is not made.
+struct WeightedOperand{T,F<:OpFlag,D<:AbstractVector,M<:AbstractMatrix} <: AbstractMatrix{T}
+    d::D
+    flag::F
+    M::M
+    k::Int
+    n::Int
+end
+WeightedOperand{T}(d::D, flag::F, M::X, k::Int, n::Int) where {T,F,D,X} =
+    WeightedOperand{T,F,D,X}(d, flag, M, k, n)
+Base.size(W::WeightedOperand) = (W.k, W.n)
+Base.@propagate_inbounds Base.getindex(W::WeightedOperand{T}, p::Int, j::Int) where {T} =
+    weighted_element(T, W.d, W.flag, W.M, p, j)
 @inline convert_weight(::Type{T}, w::Real) where {T} = convert(real(T), w)
 @inline convert_weight(::Type{T}, w::Complex) where {T} = convert(T, w)
 
@@ -225,7 +271,8 @@ The bytes of workspace of `gemmw!`, and of `syrkw!` and `herkw!`, in the
 compute type `T`: the weighted copy of `k n` elements of `T` at a 64-byte
 boundary, and after it the workspace of `gemm!` for `m × n` with inner
 dimension `k` (`gemm_workspace_size`), or of `gemmt!` for order `n` and
-inner dimension `k` (`gemmt_workspace_size`). `alg` defaults to the default
+inner dimension `k` (`gemmt_workspace_size`); for `Packed`, which forms no
+copy, the workspace of `gemm!` or `gemmt!` alone. `alg` defaults to the default
 algorithm for arrays of element type `T`. Negative dimensions, a byte count
 above `typemax(Int)` and an algorithm that the kernel rejects raise an
 `ArgumentError`.
@@ -234,6 +281,7 @@ function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_workspace_dims(:gemmw_workspace_size, m, n)
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
+    alg isa Packed && return gemm_workspace_size(T, m, n, k, alg)
     total = Int128(k) * n * sizeof(T) + 63 + gemm_workspace_size(T, m, n, k, alg)
     total <= typemax(Int) || throw_workspace_dims(:gemmw_workspace_size, m, n)
     return Int(total)
@@ -242,6 +290,7 @@ function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
     (n >= 0 && k >= 0) || throw_workspace_dims(:syrkw_workspace_size, n, k)
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
+    alg isa Packed && return gemmt_workspace_size(T, n, k, alg)
     total = Int128(k) * n * sizeof(T) + 63 + gemmt_workspace_size(T, n, k, alg)
     total <= typemax(Int) || throw_workspace_dims(:syrkw_workspace_size, n, k)
     return Int(total)

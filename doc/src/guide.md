@@ -219,7 +219,9 @@ and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
 bits. The weighted products `gemmw!`,
 `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
-once, and run `gemm!` or `gemmt!` on it; the weights may be negative.
+once, and run `gemm!` or `gemmt!` on it, or, where that product packs, pack
+the weighted elements directly with the same bits; the weights may be
+negative.
 `gemm3!` takes the association of its two calls of `gemm!` as its first
 argument, since the two orders round differently; `gemm3_order(m, p, q, n)`
 returns the order with fewer multiplications, a function of the dimensions

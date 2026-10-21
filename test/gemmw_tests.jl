@@ -12,8 +12,12 @@
                                                                        (40, 9, 30), (9, 40, 300))
         flags = T <: Complex ? ('N', 'T', 'C') : ('N', 'T')
         d0 = IB.default_algorithm(IB.gemm!, T)
+        # Packed and a BySize that packs every product fill the packed
+        # blocks with the weighted elements, with the bits of the copy.
+        z = IB.PackThreshold(0, 0, 0, 0)
+        packing = IB.BySize(d0.unpacked, d0.packed, z, z, z)
         for ta in flags, tb in flags, d in (test_randn(rng, real(T), k), test_randn(rng, T, k)),
-            alg in (IB.Reference(), d0)
+            alg in (IB.Reference(), d0, d0.packed, packing)
 
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
             B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
@@ -23,9 +27,11 @@
             opB = tb == 'N' ? B : tb == 'T' ? transpose(B) : adjoint(B)
             W = [IB.scale(d[p] isa Real ? real(T)(d[p]) : T(d[p]), T(opB[p, j]))
                  for p in 1:k, j in 1:n]
-            inner = zeros(UInt8, length(ws))
+            inner = zeros(UInt8, 1 << 22)
             expected = IB.gemm!(ta, 'N', T(0.5), A, W, T(-0.25), copy(C0), inner, alg)
             @test bits_equal(got, expected)
+            alg === d0.packed &&
+                @test length(ws) == IB.gemm_workspace_size(T, m, n, k, alg)
         end
     end
 end
@@ -41,7 +47,10 @@ end
 
         herm = f === IB.herkw! && T <: Complex
         d0 = IB.default_algorithm(IB.gemm!, T)
-        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d0)
+        z = IB.PackThreshold(0, 0, 0, 0)
+        packing = IB.BySize(d0.unpacked, d0.packed, z, z, z, IB.TrsmThreshold(z),
+                            IB.TrsmThreshold(z), z, z)
+        for trans in ('N', herm ? 'C' : 'T'), alg in (IB.Reference(), d0, d0.packed, packing)
             A = trans == 'N' ? test_randn(rng, T, n, k) : test_randn(rng, T, k, n)
             C0 = test_randn(rng, T, n, n)
             d = test_randn(rng, real(T), k)
@@ -51,7 +60,7 @@ end
             opA = trans == 'N' ? A : herm ? adjoint(A) : transpose(A)
             second = herm ? adjoint(opA) : transpose(opA)
             W = [IB.scale(real(T)(d[p]), T(second[p, j])) for p in 1:k, j in 1:n]
-            inner = zeros(UInt8, length(ws))
+            inner = zeros(UInt8, 1 << 22)
             ta = trans == 'N' ? 'N' : herm ? 'C' : 'T'
             expected = IB.gemmt!(uplo, ta, 'N', α, A, W, β, copy(C0), inner, alg)
             herm && for i in 1:n
