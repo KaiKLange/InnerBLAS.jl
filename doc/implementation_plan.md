@@ -114,9 +114,6 @@ items are measured with the harness before and after the change.
     diagonals rule it out for integer types.
   - Weighting while packing in `gemmw!`, `syrkw!` and `herkw!`, which
     would remove the weighted copy and keep the bits.
-  - The reduction of LAPACK in `sygst!` and `hegst!`, with `hemm!` and
-    `her2k!` on the triangle, which halves the multiplications; a separate
-    algorithm with its own bits.
 - Typed intermediates. The compositions keep their intermediates of the
   compute type in the byte workspace (`workspace_matrix`), which cannot hold
   a type with references, such as BigFloat; they raise an `ArgumentError`

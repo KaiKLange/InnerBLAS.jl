@@ -1,7 +1,8 @@
 # Tests of the generalized-eigenproblem reductions `sygst!` and `hegst!`:
 # comparison with the LAPACK `sygst` and `hegst` through libblastrampoline,
-# the bits of the composition of two calls of `trsm!` or `trmm!`, the
-# untouched other triangle, the real diagonal, the errors and allocation.
+# the bits of the composition of two calls of `trsm!` or `trmm!`, and of
+# the blocked reduction of LAPACK, the untouched other triangle, the real
+# diagonal, the errors and allocation.
 
 @testsetup module GeneralizedCases
 using LinearAlgebra
@@ -80,6 +81,124 @@ end
             err = maximum(abs.(triangle(got .- ref, uplo)))
             @test err <= 50 * n * eps(real(T)) * κ * maximum(abs.(triangle(ref, uplo)))
         end
+    end
+end
+
+@testitem "sygst!, hegst!: Blocked is the reduction of LAPACK by blocks" setup = [
+    TestUtils, GeneralizedCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    BLAS.set_num_threads(1)
+    rng = StableRNG(4902)
+    triangle(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
+                         for i in axes(C, 1), j in axes(C, 2)]
+    # The composition of LAPACK's hegst with the public kernels: the diagonal
+    # blocks by the reduction of the whole block, the blocks beside them by
+    # trsm! or trmm!, hemm! and her2k!.
+    function composition!(f, itype, uplo, A, F, nb, up, sv, ws)
+        n, T = size(A, 1), eltype(A)
+        herm = f === IB.hegst! && T <: Complex
+        t = herm ? 'C' : 'T'
+        product, rank_2k = herm ? (IB.hemm!, IB.her2k!) : (IB.symm!, IB.syr2k!)
+        p = itype == 1 || sv isa Union{IB.Reference,IB.Vectorized} ? sv :
+            IB.default_algorithm(IB.trmm!, T)
+        for k in 1:nb:n
+            kb = min(nb, n - k + 1)
+            K = k:(k + kb - 1)
+            AK, FK = view(A, K, K), view(F, K, K)
+            if itype == 1
+                f(1, uplo, AK, FK, ws, sv)
+                k + kb <= n || continue
+                R = (k + kb):n
+                if uplo == 'L'
+                    X, L = view(A, R, K), view(F, R, K)
+                    IB.trsm!('R', 'L', t, 'N', 1, FK, X, ws, sv)
+                    product('R', 'L', -0.5, AK, L, 1, X, ws, up)
+                    rank_2k('L', 'N', -1, X, L, 1, view(A, R, R), ws, up)
+                    product('R', 'L', -0.5, AK, L, 1, X, ws, up)
+                    IB.trsm!('L', 'L', 'N', 'N', 1, view(F, R, R), X, ws, sv)
+                else
+                    X, U = view(A, K, R), view(F, K, R)
+                    IB.trsm!('L', 'U', t, 'N', 1, FK, X, ws, sv)
+                    product('L', 'U', -0.5, AK, U, 1, X, ws, up)
+                    rank_2k('U', t, -1, X, U, 1, view(A, R, R), ws, up)
+                    product('L', 'U', -0.5, AK, U, 1, X, ws, up)
+                    IB.trsm!('R', 'U', 'N', 'N', 1, view(F, R, R), X, ws, sv)
+                end
+            else
+                if k > 1
+                    P = 1:(k - 1)
+                    if uplo == 'L'
+                        X, L = view(A, K, P), view(F, K, P)
+                        IB.trmm!('R', 'L', 'N', 'N', 1, view(F, P, P), X, p)
+                        product('L', 'L', 0.5, AK, L, 1, X, ws, up)
+                        rank_2k('L', t, 1, X, L, 1, view(A, P, P), ws, up)
+                        product('L', 'L', 0.5, AK, L, 1, X, ws, up)
+                        IB.trmm!('L', 'L', t, 'N', 1, FK, X, p)
+                    else
+                        X, U = view(A, P, K), view(F, P, K)
+                        IB.trmm!('L', 'U', 'N', 'N', 1, view(F, P, P), X, p)
+                        product('R', 'U', 0.5, AK, U, 1, X, ws, up)
+                        rank_2k('U', 'N', 1, X, U, 1, view(A, P, P), ws, up)
+                        product('R', 'U', 0.5, AK, U, 1, X, ws, up)
+                        IB.trmm!('R', 'U', t, 'N', 1, FK, X, p)
+                    end
+                end
+                f(itype, uplo, AK, FK, ws, sv)
+            end
+        end
+        return A
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 5, 17, 64, 150),
+        itype in 1:3, uplo in ('U', 'L'), nb in (1, 4, 16, 200)
+
+        (nb == 1 && n > 17) && continue
+        G = test_randn(rng, T, n, n)
+        Bm = G * G' / n + I
+        F = first(IB.potrf!(uplo, copy(Bm)))
+        H = test_randn(rng, T, n, n)
+        As = H + H'
+        A = copy(As)
+        n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
+        f = T <: Complex ? IB.hegst! : IB.sygst!
+        d = IB.default_algorithm(IB.gemm!, T)
+        for (up, sv) in ((IB.Reference(), IB.Reference()), (d, d))
+            alg = IB.Blocked(nb, up, sv)
+            ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, alg))
+            got = f(itype, uplo, copy(A), F, ws, alg)
+            other = uplo == 'U' ? 'L' : 'U'
+            strict(X) = triangle(X, other) - Diagonal(diag(X))
+            @test isequal(strict(got), strict(A))
+            @test all(i -> iszero(imag(got[i, i])), 1:n)
+            expected = composition!(f, itype, uplo, copy(A), F, nb, up, sv,
+                                    zeros(UInt8, 1 << 22))
+            @test bits_equal(triangle(got, uplo), triangle(expected, uplo))
+            # One block is the reduction of the whole matrix.
+            if nb >= n
+                whole = f(itype, uplo, copy(A), F, zeros(UInt8, 1 << 22), sv)
+                @test bits_equal(triangle(got, uplo), triangle(whole, uplo))
+            end
+            ref = lapack_gst!(itype, uplo, copy(As), copy(F))
+            κ = itype == 1 ? opnorm(inv(Bm)) : opnorm(Bm)
+            err = maximum(abs.(triangle(got .- ref, uplo)))
+            @test err <= 50 * n * eps(real(T)) * κ * maximum(abs.(triangle(ref, uplo)))
+            @test IB.rounding_depth(f, alg, T, itype, n) >= IB.rounding_depth(f, sv, T, itype, n) ÷ 2
+            n == 17 && @test_throws ArgumentError f(itype, uplo, copy(A), F, ws[1:(end - 1)], alg)
+        end
+    end
+    # Vectorized solves only the products; a Blocked solve is rejected.
+    Q = IB.Blocked(4, IB.Reference(), IB.Vectorized{4,2}())
+    @test_throws ArgumentError IB.hegst_workspace_size(Float64, 1, 8, Q)
+    @test IB.hegst_workspace_size(Float64, 2, 8, Q) >= 0
+    @test_throws ArgumentError IB.hegst_workspace_size(Float64, 1, 8,
+                                                       IB.Blocked(4, IB.Reference(), Q))
+    for T in (Float64, ComplexF32)
+        M, V = Matrix{T}, Vector{UInt8}
+        d = IB.default_algorithm(IB.gemm!, T)
+        @test isempty(allocations(IB.hegst!, Int, Char, M, M, V, typeof(IB.Blocked(16, d, d))))
+        @test isempty(allocations(IB.sygst!, Int, Char, M, M, V, typeof(IB.Blocked(16, d, d))))
     end
 end
 

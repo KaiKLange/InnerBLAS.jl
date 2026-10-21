@@ -41,6 +41,29 @@ workspace of `trsm!`; it is required and must be exclusive to the call.
 The depth is that of the two calls
 ([`rounding_depth`](@ref)`(hegst!, alg, T, itype, n)`).
 
+`alg = Blocked(nb, update, solve)` is the blocked reduction of LAPACK's
+`hegst`, an explicit choice with other bits, about half the
+multiplications and an intermediate of `nb × nb` elements: the triangle of
+`A` is taken in blocks of `nb` columns (`'L'`) or rows (`'U'`) in
+increasing order, each diagonal block reduced by the composition above with
+the algorithm `solve`, and the block beside it, for `itype == 1` the rows or
+columns after it, by [`trsm!`](@ref) with its diagonal block of the factor
+and `solve`, [`hemm!`](@ref) with `-1/2` and the reduced diagonal block,
+[`her2k!`](@ref) with `-1` into the trailing triangle, `hemm!` again and
+`trsm!` with the trailing factor, each with the algorithm `update` for
+`hemm!` and `her2k!`; for `itype == 2` and `3` the block's rows or columns
+before it take the products of LAPACK with [`trmm!`](@ref) and `1/2` before
+the reduction of the diagonal block. `sygst!` takes transposes, `symm!`
+and `syr2k!`. Every call works in place on `A`, so each of its stores
+rounds to the element type of `A`, and the bits are those of the
+composition; `panel` is ignored. The depth adds those of the calls along
+the path of an element, including one `her2k!` per block before it. On a
+Xeon W-2145 at order 1024, `Blocked(64, d, d)` with `d` the default of
+`gemm!` takes 0.2 to 0.5 times as long as the default: for `Float64` 26 to
+27 ms with `itype == 1`, as long as OpenBLAS, and 32 to 38 ms with
+`itype == 2`, 1.8 times as long; for `ComplexF64` 1.7 to 1.8 times as long
+as OpenBLAS. Blocks of 32 and 128 columns take up to 15 percent longer.
+
 Raises an `ArgumentError` for an `itype` other than 1, 2 or 3, an invalid
 flag or algorithm, or a workspace of fewer bytes than the query, a
 `DimensionMismatch` unless `A` and `B` are square of one order, and the
@@ -77,26 +100,107 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
     n == 0 && return A
     h = T <: Real ? Val(false) : herm
-    lower = uplo isa Lower
+    GC.@preserve ws begin
+        if alg isa Blocked
+            reduce_blocked!(T, solve, h, uplo isa Lower, A, B, ws, n, alg)
+        else
+            reduce_whole!(T, solve, h, uplo isa Lower, A, B, ws, n, alg)
+        end
+    end
+    return A
+end
+
+# The reduction of A of order n by the full matrix Y of its triangle in the
+# workspace, two solves or products with the algorithm `alg` on Y, and the
+# store of the triangle of Y.
+function reduce_whole!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::AbstractMatrix,
+                       B::AbstractMatrix, ws::Workspace, n::Int, alg::Algorithm) where {T}
     u = lower ? 'L' : 'U'
     t = h === Val(true) ? 'C' : 'T'
     o = one(real(T))
-    GC.@preserve ws begin
-        Y, rest = gemm3_buffers(T, ws, n, n)
-        full_triangle!(Y, A, lower, h, n)
-        if solve
-            # inv(L)*A*inv(Lᴴ) or inv(Uᴴ)*A*inv(U).
-            trsm!('L', u, lower ? 'N' : t, 'N', o, B, Y, rest, alg)
-            trsm!('R', u, lower ? t : 'N', 'N', o, B, Y, rest, alg)
-        else
-            # Lᴴ*A*L or U*A*Uᴴ.
-            p = generalized_product_algorithm(alg, T)
-            trmm!('R', u, lower ? 'N' : t, 'N', o, B, Y, p)
-            trmm!('L', u, lower ? t : 'N', 'N', o, B, Y, p)
-        end
-        store_triangle!(A, Y, lower, h, n)
+    Y, rest = gemm3_buffers(T, ws, n, n)
+    full_triangle!(Y, A, lower, h, n)
+    if solve
+        # inv(L)*A*inv(Lᴴ) or inv(Uᴴ)*A*inv(U).
+        trsm!('L', u, lower ? 'N' : t, 'N', o, B, Y, rest, alg)
+        trsm!('R', u, lower ? t : 'N', 'N', o, B, Y, rest, alg)
+    else
+        # Lᴴ*A*L or U*A*Uᴴ.
+        p = generalized_product_algorithm(alg, T)
+        trmm!('R', u, lower ? 'N' : t, 'N', o, B, Y, p)
+        trmm!('L', u, lower ? t : 'N', 'N', o, B, Y, p)
     end
-    return A
+    store_triangle!(A, Y, lower, h, n)
+    return nothing
+end
+
+# The blocked reduction of LAPACK's `hegst` in place on the triangle of A,
+# by blocks of `nb` columns (lower) or rows (upper) in increasing order. For
+# itype 1 and the lower triangle, with the block K and the rows R after it:
+# A[K, K] reduced by `reduce_whole!`, A[R, K] = A[R, K] inv(L[K, K])ᴴ,
+# A[R, K] -= A[K, K]-products of L[R, K] with -1/2 (`hemm!`), A[R, R] -=
+# A[R, K] L[R, K]ᴴ + L[R, K] A[R, K]ᴴ (`her2k!`), the `hemm!` again, and
+# A[R, K] = inv(L[R, R]) A[R, K]; the upper triangle takes the transposed
+# operations. For itype 2 and 3 the block takes the products with the
+# columns P before it first, with 1/2 and the `trmm!` of LAPACK, and then the
+# reduction of A[K, K]. `sygst!` takes transposes and `symm!` and `syr2k!`.
+function reduce_blocked!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::AbstractMatrix,
+                         B::AbstractMatrix, ws::Workspace, n::Int, alg::Blocked) where {T}
+    t = h === Val(true) ? 'C' : 'T'
+    product = h === Val(true) ? hemm! : symm!
+    rank_2k = h === Val(true) ? her2k! : syr2k!
+    o = one(real(T))
+    half = o / 2
+    up, sv = alg.update, alg.solve
+    p = solve ? sv : generalized_product_algorithm(sv, T)
+    for k in 1:alg.nb:n
+        kb = min(alg.nb, n - k + 1)
+        K = k:(k + kb - 1)
+        AK, BK = view(A, K, K), view(B, K, K)
+        if solve
+            reduce_whole!(T, true, h, lower, AK, BK, ws, kb, sv)
+            k + kb <= n || continue
+            R = (k + kb):n
+            BR = view(B, R, R)
+            if lower
+                X, L = view(A, R, K), view(B, R, K)
+                trsm!('R', 'L', t, 'N', o, BK, X, ws, sv)
+                product('R', 'L', -half, AK, L, o, X, ws, up)
+                rank_2k('L', 'N', -o, X, L, o, view(A, R, R), ws, up)
+                product('R', 'L', -half, AK, L, o, X, ws, up)
+                trsm!('L', 'L', 'N', 'N', o, BR, X, ws, sv)
+            else
+                X, U = view(A, K, R), view(B, K, R)
+                trsm!('L', 'U', t, 'N', o, BK, X, ws, sv)
+                product('L', 'U', -half, AK, U, o, X, ws, up)
+                rank_2k('U', t, -o, X, U, o, view(A, R, R), ws, up)
+                product('L', 'U', -half, AK, U, o, X, ws, up)
+                trsm!('R', 'U', 'N', 'N', o, BR, X, ws, sv)
+            end
+        else
+            if k > 1
+                P = 1:(k - 1)
+                BP = view(B, P, P)
+                if lower
+                    X, L = view(A, K, P), view(B, K, P)
+                    trmm!('R', 'L', 'N', 'N', o, BP, X, p)
+                    product('L', 'L', half, AK, L, o, X, ws, up)
+                    rank_2k('L', t, o, X, L, o, view(A, P, P), ws, up)
+                    product('L', 'L', half, AK, L, o, X, ws, up)
+                    trmm!('L', 'L', t, 'N', o, BK, X, p)
+                else
+                    X, U = view(A, P, K), view(B, P, K)
+                    trmm!('L', 'U', 'N', 'N', o, BP, X, p)
+                    product('R', 'U', half, AK, U, o, X, ws, up)
+                    rank_2k('U', 'N', o, X, U, o, view(A, P, P), ws, up)
+                    product('R', 'U', half, AK, U, o, X, ws, up)
+                    trmm!('R', 'U', t, 'N', o, BK, X, p)
+                end
+            end
+            reduce_whole!(T, false, h, lower, AK, BK, ws, kb, sv)
+        end
+    end
+    return nothing
 end
 
 # `true` for itype 1, the solves, and `false` for 2 and 3, the products.
@@ -120,6 +224,12 @@ function check_generalized_algorithm(kernel::Symbol, solve::Bool, alg::Vectorize
                                      arrays::AbstractArray...)
     solve && throw_algorithm(kernel, alg)
     return check_vectorized(kernel, arrays...)
+end
+function check_generalized_algorithm(kernel::Symbol, solve::Bool, alg::Blocked,
+                                     arrays::AbstractArray...)
+    check_generalized_algorithm(kernel, solve, alg.solve, arrays...)
+    alg.solve isa Blocked && throw_algorithm(kernel, alg.solve)
+    return check_congruence_algorithm(kernel, alg.update, arrays...)
 end
 check_generalized_algorithm(kernel::Symbol, ::Bool, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
@@ -167,6 +277,7 @@ Negative dimensions, a byte count above `typemax(Int)`, an invalid
 """
 function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
+    alg isa Blocked && return blocked_hegst_workspace_size(T, itype, n, alg)
     solve = check_itype(:hegst!, itype)
     n >= 0 || throw_workspace_dims(:hegst_workspace_size, n, n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
@@ -175,6 +286,23 @@ function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     total = Int128(n) * n * sizeof(T) + 63 + inner
     total <= typemax(Int) || throw_workspace_dims(:hegst_workspace_size, n, n)
     return Int(total)
+end
+
+# The blocked reduction: the largest of the workspaces of the diagonal blocks
+# and of the calls beside them, at the largest shapes, which bound the
+# others.
+function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
+                                      alg::Blocked) where {T}
+    solve = check_itype(:hegst!, itype)
+    n >= 0 || throw_workspace_dims(:hegst_workspace_size, n, n)
+    check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
+    nb = min(alg.nb, n)
+    bytes = hegst_workspace_size(T, itype, nb, alg.solve)
+    for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
+        solve && (bytes = max(bytes, trsm_workspace_size(T, s, r, c, alg.solve)))
+        bytes = max(bytes, symm_workspace_size(T, s, r, c, alg.update))
+    end
+    return max(bytes, gemmt_workspace_size(T, n, nb, alg.update))
 end
 
 default_algorithm(::GeneralizedKernel, ::AbstractMatrix, ::AbstractMatrix) = Reference()
@@ -188,6 +316,21 @@ function rounding_depth(::GeneralizedKernel, alg::Algorithm, ::Type{T}, itype::I
     solve = check_itype(:rounding_depth, itype)
     check_dims(n)
     n == 0 && return 0
+    alg isa Blocked && return blocked_hegst_depth(alg, T, itype, n)
     solve && return 2 * rounding_depth(trsm!, alg, T, n)
     return 2 * rounding_depth(trmm!, generalized_product_algorithm(alg, T), T, n)
+end
+
+# The blocked reduction: the depths of the calls along the path of an
+# element, the reduction of a diagonal block, the two solves or products and
+# the two `hemm!` of its block beside the diagonal, and the `her2k!` of every
+# block before it.
+function blocked_hegst_depth(alg::Blocked, ::Type{T}, itype::Integer, n::Integer) where {T}
+    solve = itype == 1
+    nb = min(alg.nb, n)
+    sv = solve ? alg.solve : generalized_product_algorithm(alg.solve, T)
+    side = solve ? rounding_depth(trsm!, sv, T, n) : rounding_depth(trmm!, sv, T, n)
+    return rounding_depth(hegst!, alg.solve, T, itype, nb) + 2 * side +
+           2 * rounding_depth(symm!, alg.update, T, n, nb, nb) +
+           cld(n, nb) * rounding_depth(syr2k!, alg.update, T, n, nb)
 end

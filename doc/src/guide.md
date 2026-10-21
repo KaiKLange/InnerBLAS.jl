@@ -434,6 +434,9 @@ whose bits do not depend on it, and overwrite `B`, a matrix of right-hand
 sides. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
 `trmm!` to the full matrix of `A` in their required workspace and store
 its triangle; this costs twice the multiplications of LAPACK's reduction.
+`Blocked(nb, update, solve)` is that reduction, an explicit choice with
+other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
+`update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
 For `geqrf!` the default composes the reference `nrm2` and `gemv!`
 with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
 faster explicit choices with other bits, and need a workspace to run

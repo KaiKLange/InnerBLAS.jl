@@ -540,7 +540,10 @@ algorithm `panel`, a `Reference` or [`Vectorized`](@ref), for the products
 with the inverse of the blocks computed before, and `trsm!` with the
 algorithm `solve`, and inverts the diagonal blocks with `panel`; it ignores
 `update`, the algorithm of the product of the inverse with its adjoint in
-`potri!`. `nb` is a positive `Int`. The association of
+`potri!`. `hegst!` and `sygst!` take blocks of `nb` columns or rows in
+place, with `trsm!` or `trmm!` by the algorithm `solve` and `hemm!` and
+`her2k!` (or `symm!` and `syr2k!`) by `update`, LAPACK's `hegst`, and
+ignore `panel`. `nb` is a positive `Int`. The association of
 the terms is that of the blocks: a different `nb` gives different bits,
 and `nb` at least the number of columns gives the bits of the panel
 alone, or of the reference for `potrf!` and `getrf!`. A record of a call stores `nb` and the inner algorithms. `Tuned()`
