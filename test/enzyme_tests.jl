@@ -340,3 +340,90 @@ end
         test_forward(IB.nrm2_batch!, Duplicated, (zeros(3), Duplicated), (Xn, Duplicated); rng)
     end
 end
+
+@testsetup module TripleRules
+using Enzyme, EnzymeTestUtils
+export both, ws
+ws() = zeros(UInt8, 1 << 18)
+# Both modes with the scalars Active in reverse and Duplicated forward.
+function both(f, ret, args...; rng)
+    test_reverse(f, ret, args...; rng)
+    test_forward(f, ret, map(a -> a[2] === Active ? (a[1], Duplicated) : a, args)...; rng)
+end
+end
+
+# One case per kernel, to bound the compilation of the rules: the
+# symmetric kernels on real arrays and the Hermitian ones, whose real case is
+# the symmetric one, on complex arrays.
+@testitem "Enzyme rules: the real triple products agree with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5210)
+    T = Float64
+    α, β = 0.6, 0.2
+    V, A, U = test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 4), test_randn(rng, T, 2, 4)
+    C = test_randn(rng, T, 2, 2)
+    both(IB.gemm3!, Duplicated, ('L', Const), ('N', Const), ('T', Const), (α, Active),
+         (V, Duplicated), (A, Duplicated), (U, Duplicated), (β, Active), (copy(C), Duplicated),
+         (ws(), Const); rng)
+    Ag, Bg, Cg = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 3)
+    both(IB.gemmw!, Duplicated, ('N', Const), ('T', Const), (α, Active), (Ag, Duplicated),
+         (test_randn(rng, T, 2), Duplicated), (Bg, Duplicated), (β, Active),
+         (copy(Cg), Duplicated), (ws(), Const); rng)
+    both(IB.syrkw!, Duplicated, ('L', Const), ('N', Const), (α, Active), (Ag, Duplicated),
+         (test_randn(rng, T, 2), Duplicated), (β, Active), (copy(Cg), Duplicated), (ws(), Const);
+         rng)
+    As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
+    both(IB.sycong!, Duplicated, ('U', Const), ('N', Const), ('L', Const), (α, Active),
+         (As, Duplicated), (Us, Duplicated), (β, Active), (copy(C), Duplicated), (ws(), Const);
+         rng)
+    both(IB.sy2cong!, Duplicated, ('L', Const), ('T', Const), ('U', Const), (α, Active),
+         (As, Duplicated), (copy(Us'), Duplicated), (Vs, Duplicated), (β, Active),
+         (copy(C), Duplicated), (ws(), Const); rng)
+    X = test_randn(rng, T, 3, 3)
+    F = IB.potrf!('U', X * X' + 3I)[1]
+    reduce!(A, B, w) = (IB.sygst!(2, 'U', A, B, w); nothing)
+    both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
+end
+
+@testitem "Enzyme rules: the complex triple products agree with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5211)
+    T = ComplexF64
+    α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
+    V, A, U = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 4), test_randn(rng, T, 4, 2)
+    C = test_randn(rng, T, 2, 2)
+    both(IB.gemm3!, Duplicated, ('R', Const), ('C', Const), ('N', Const), (α, Active),
+         (V, Duplicated), (A, Duplicated), (U, Duplicated), (β, Active), (copy(C), Duplicated),
+         (ws(), Const); rng)
+    Ag, Bg, Cg = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 3)
+    # Real weights with complex matrices take the real part of their cotangent.
+    dw = test_randn(rng, Float64, 2)
+    both(IB.gemmw!, Duplicated, ('N', Const), ('C', Const), (α, Active), (Ag, Duplicated),
+         (dw, Duplicated), (Bg, Duplicated), (β, Active), (copy(Cg), Duplicated), (ws(), Const);
+         rng)
+    both(IB.herkw!, Duplicated, ('U', Const), ('C', Const), (0.6, Active),
+         (copy(Ag'), Duplicated), (dw, Duplicated), (0.2, Active), (copy(Cg), Duplicated),
+         (ws(), Const); rng)
+    As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
+    both(IB.hecong!, Duplicated, ('L', Const), ('C', Const), ('U', Const), (0.6, Active),
+         (As, Duplicated), (copy(Us'), Duplicated), (0.2, Active), (copy(C), Duplicated),
+         (ws(), Const); rng)
+    both(IB.he2cong!, Duplicated, ('U', Const), ('N', Const), ('L', Const), (α, Active),
+         (As, Duplicated), (Us, Duplicated), (copy(Vs'), Duplicated), (0.2, Active),
+         (copy(C), Duplicated), (ws(), Const); rng)
+    X = test_randn(rng, T, 3, 3)
+    F = IB.potrf!('L', X * X' + T(3) * I)[1]
+    both(IB.pocong!, Duplicated, ('U', Const), ('L', Const), (-1.0, Active), (F, Duplicated),
+         (test_randn(rng, T, 3, 2), Duplicated), (0.5, Active), (copy(C), Duplicated),
+         (ws(), Const); rng)
+    reduce!(A, B, w) = (IB.hegst!(1, 'L', A, B, w); nothing)
+    both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
+end

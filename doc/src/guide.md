@@ -311,7 +311,9 @@ rules for the vector kernels (`dot`, `dotc`, `dotu`, `nrm2`, `asum`,
 batches (`gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!`,
 `nrm2_batch!`), the
 matrix kernels (`gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
-`syr2k!`, `her2k!`, `trsm!`, `trmm!`) and the factorizations (`potrf!`,
+`syr2k!`, `her2k!`, `trsm!`, `trmm!`), the triple products (`gemm3!`,
+`gemmw!`, `syrkw!`, `herkw!`, `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`,
+`pocong!`, `sygst!`, `hegst!`) and the factorizations (`potrf!`,
 `potrs!`, `getrf!`, `getrs!`, `trtri!`, `potri!`, `geqrf!`), in
 their flag forms, so that Enzyme does not differentiate the vectorized code,
 which it cannot: for a kernel without a rule, Enzyme fails to compile the
@@ -319,7 +321,9 @@ derivative or stops the process. `asum` takes the sign of each component as
 its derivative, zero at zero. The rules of the factorizations return the status with the
 factored array, and a caller may read either. The forward rules compute the tangents
 with the kernels, and the reverse rules the cotangents with the pullbacks
-above, including those of active scalars by the recipes above. The arrays
+above, including those of active scalars by the recipes above; those of
+the triple products apply the product rule to the factors with `gemm!`,
+so their bits do not depend on the association of the call. The arrays
 are `Const` or `Duplicated` and the scalars `Const`, `Active` or
 `Duplicated`, for a width of one. A reverse rule copies the inputs that the
 call or a later write would overwrite before its pullback reads them, such
