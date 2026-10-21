@@ -443,7 +443,7 @@ const CONTRACTS = Contract[
                          IB.getrf_pullback!(a.F, a.ipiv, a.Fbar, zeros(UInt8, 1 << 16)) :
                          IB.getrf_pullback!(a.F, a.ipiv, a.Fbar, zeros(UInt8, 1 << 16), alg),
              :Fbar, a -> IB.default_algorithm(IB.getrf_pullback!, a.F, a.ipiv, a.Fbar),
-             IB.BySize, (T, a) -> IB.getrf_pullback_workspace_size(T, 4),
+             IB.BySize, (T, a) -> IB.getrf_pullback_workspace_size(T, 4, 4),
              (a, ws) -> IB.getrf_pullback!(a.F, a.ipiv, a.Fbar, ws)),
     Contract(:getrs_pullback!,
              T -> (F=upper4(T), ipiv=[1, 2, 3, 4], X=mat4(T), Xbar=-mat4(T), Fbar=mat4(T)),

@@ -790,44 +790,67 @@ end
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(5110)
-    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 7, 30),
+    sizes = ((1, 1), (2, 2), (7, 7), (30, 30), (5, 3), (3, 5), (1, 4), (4, 1), (31, 12), (12, 31))
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in sizes,
         alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
 
-        A = test_randn(rng, T, n, n) + T(n) * I
-        F, ipiv = copy(A), zeros(Int, n)
+        k = min(m, n)
+        A = test_randn(rng, T, m, n)
+        A[1:k, 1:k] += T(k) * I
+        F, ipiv = copy(A), zeros(Int, k)
         @test IB.getrf!(F, ipiv)[3] == 0
-        F̄0 = test_randn(rng, T, n, n)
-        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, n, alg))
+        F̄0 = test_randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, m, n, alg))
         F̄ = IB.getrf_pullback!(F, ipiv, copy(F̄0), ws, alg)
         # The stated composition.
         p = alg isa IB.Reference ? alg : IB.default_algorithm(IB.trmm!, T)
-        W = [i <= j ? F̄0[i, j] : zero(T) for i in 1:n, j in 1:n]
-        IB.trmm!('R', 'U', 'C', 'N', 1, F, W, p)
-        V = [i > j ? F̄0[i, j] : zero(T) for i in 1:n, j in 1:n]
-        IB.trmm!('L', 'L', 'C', 'U', 1, F, V, p)
-        W = [i > j ? V[i, j] : W[i, j] for i in 1:n, j in 1:n]
         inner = zeros(UInt8, 1 << 20)
-        IB.trsm!('L', 'L', 'C', 'U', 1, F, W, inner, alg)
-        IB.trsm!('R', 'U', 'C', 'N', 1, F, W, inner, alg)
-        for j in n:-1:1
+        F1 = F[1:k, 1:k]
+        L2, U2 = F[(k + 1):m, 1:k], F[1:k, (k + 1):n]
+        B = m >= n ? F̄0[(k + 1):m, :] : F̄0[:, (k + 1):n]
+        W = [i <= j ? F̄0[i, j] : zero(T) for i in 1:k, j in 1:k]
+        IB.trmm!('R', 'U', 'C', 'N', 1, F1, W, p)
+        m < n && IB.gemm!('N', 'C', 1, B, U2, 1, W, inner, alg)
+        V = [i > j ? F̄0[i, j] : zero(T) for i in 1:k, j in 1:k]
+        IB.trmm!('L', 'L', 'C', 'U', 1, F1, V, p)
+        m > n && IB.gemm!('C', 'N', 1, L2, B, 1, V, inner, alg)
+        W = [i > j ? V[i, j] : W[i, j] for i in 1:k, j in 1:k]
+        if m >= n
+            m > n && IB.trsm!('R', 'U', 'C', 'N', 1, F1, B, inner, alg)
+            IB.trsm!('R', 'U', 'C', 'N', 1, F1, W, inner, alg)
+            m > n && IB.gemm!('C', 'N', -1, L2, B, 1, W, inner, alg)
+            IB.trsm!('L', 'L', 'C', 'U', 1, F1, W, inner, alg)
+            W = [W; B]
+        else
+            IB.trsm!('L', 'L', 'C', 'U', 1, F1, B, inner, alg)
+            IB.trsm!('L', 'L', 'C', 'U', 1, F1, W, inner, alg)
+            IB.gemm!('N', 'C', -1, B, U2, 1, W, inner, alg)
+            IB.trsm!('R', 'U', 'C', 'N', 1, F1, W, inner, alg)
+            W = [W B]
+        end
+        for j in k:-1:1
             W[[j, ipiv[j]], :] = W[[ipiv[j], j], :]
         end
         @test bits_equal(F̄, W)
-        # The cotangent: <L̄, dL> + <Ū, dU> = <Ā, dA> in a higher precision.
+        # The cotangent: <L̄, dL> + <Ū, dU> = <Ā, dA> in a higher precision,
+        # with the tangents of the trapezoidal factors from those of the
+        # leading block.
         R = reference_type(T)
         Fr = R.(F)
-        L, U = UnitLowerTriangular(Fr), UpperTriangular(Fr)
-        dA = R.(test_randn(rng, T, n, n))
+        L1, U1 = UnitLowerTriangular(Fr[1:k, 1:k]), UpperTriangular(Fr[1:k, 1:k])
+        dA = R.(test_randn(rng, T, m, n))
         PdA = copy(dA)
-        for j in 1:n
+        for j in 1:k
             PdA[[j, ipiv[j]], :] = PdA[[ipiv[j], j], :]
         end
-        Z = L \ PdA / U
-        dL, dU = L * tril(Z, -1), triu(Z) * U
+        Z = L1 \ PdA[1:k, 1:k] / U1
+        dL1, dU1 = L1 * tril(Z, -1), triu(Z) * U1
+        dL = [dL1; (PdA[(k + 1):m, 1:k] - Fr[(k + 1):m, 1:k] * dU1) / U1]
+        dU = [dU1 L1 \ (PdA[1:k, (k + 1):n] - dL1 * Fr[1:k, (k + 1):n])]
         F̄r = R.(F̄0)
-        lhs = real(dot(tril(F̄r, -1), dL)) + real(dot(triu(F̄r), dU))
+        lhs = real(dot(tril(F̄r, -1)[:, 1:k], dL)) + real(dot(triu(F̄r)[1:k, :], dU))
         rhs = real(dot(R.(F̄), dA))
-        @test abs(lhs - rhs) <= 64 * n * eps(real(T)) *
+        @test abs(lhs - rhs) <= 64 * (m + n) * eps(real(T)) *
                                 (norm(F̄r) * (norm(dL) + norm(dU)) + norm(R.(F̄)) * norm(dA))
     end
 end
@@ -840,30 +863,37 @@ end
     const IB = InnerBLAS
     rng = StableRNG(5111)
     struct GetrfTag end
-    for n in (1, 4, 11)
-        A = randn(rng, n, n) + n * I
-        dA = randn(rng, n, n)
-        Fd, ipiv = Dual{GetrfTag}.(A, dA), zeros(Int, n)
+    for (m, n) in ((1, 1), (4, 4), (11, 11), (7, 3), (3, 7))
+        A = randn(rng, m, n)
+        dA = randn(rng, m, n)
+        k = min(m, n)
+        Fd, ipiv = Dual{GetrfTag}.(A, dA), zeros(Int, k)
         @test IB.getrf!(Fd, ipiv, IB.Reference())[3] == 0
         F = map(x -> x.value, Fd)
         dF = map(x -> partials(x, 1), Fd)
-        F̄ = randn(rng, n, n)
-        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, n))
+        F̄ = randn(rng, m, n)
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, m, n))
         Ā = IB.getrf_pullback!(F, ipiv, copy(F̄), ws)
         # The tangent of the stored factors: the strictly lower part of dL
         # and the upper part of dU, in the layout of F.
         lhs, rhs = dot(F̄, dF), dot(Ā, dA)
-        @test abs(lhs - rhs) <= 256 * n * eps() * (norm(F̄) * norm(dF) + abs(lhs))
+        @test abs(lhs - rhs) <= 256 * (m + n) * eps() * (norm(F̄) * norm(dF) + abs(lhs))
     end
     ws = zeros(UInt8, 1 << 16)
     F̄ = ones(3, 3)
-    @test_throws ArgumentError IB.getrf_pullback!(ones(3, 2), [1, 2], ones(3, 2), ws)
+    @test_throws DimensionMismatch IB.getrf_pullback!(ones(3, 2), [1, 2], ones(2, 3), ws)
+    @test_throws DimensionMismatch IB.getrf_pullback!(ones(3, 2), [1, 2, 3], ones(3, 2), ws)
     @test_throws DimensionMismatch IB.getrf_pullback!(ones(3, 3), [1, 2], F̄, ws)
     @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), [1, 2, 4], F̄, ws)
+    @test_throws ArgumentError IB.getrf_pullback!(ones(2, 3), [1, 3], ones(2, 3), ws)
     @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), Int32[1, 2, 3], F̄, ws)
     @test_throws ArgumentError IB.getrf_pullback!(ones(3, 3), [1, 2, 3], F̄, UInt8[])
     @test F̄ == ones(3, 3)
-    @test_throws ArgumentError IB.getrf_pullback_workspace_size(Float64, -1)
+    for (m, n) in ((0, 0), (0, 3), (3, 0))
+        E = fill(NaN, m, n)
+        @test IB.getrf_pullback!(zeros(m, n), Int[], E, ws) === E
+    end
+    @test_throws ArgumentError IB.getrf_pullback_workspace_size(Float64, -1, 2)
     for T in (Float64, ComplexF32)
         M = Matrix{T}
         @test isempty(allocations(IB.getrf_pullback!, M, Vector{Int}, M, Vector{UInt8}))
@@ -1004,7 +1034,7 @@ end
         B̄ = IB.getrs_pullback!(tr, F, ipiv, X, copy(X̄), 0.0, F̄,
                                zeros(UInt8, IB.getrs_pullback_workspace_size(Float64, n, r)))
         M̄ = IB.getrf_pullback!(F, ipiv, F̄,
-                               zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, n)))
+                               zeros(UInt8, IB.getrf_pullback_workspace_size(Float64, n, n)))
         lhs, rhs = dot(X̄, dX), dot(M̄, dM) + dot(B̄, dB)
         @test abs(lhs - rhs) <= 1024 * n * eps() * (norm(X̄) * norm(dX) + abs(lhs))
     end

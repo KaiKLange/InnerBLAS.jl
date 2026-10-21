@@ -810,7 +810,7 @@ function EnzymeRules.reverse(config::RevConfig, ::Const{typeof(IB.getrf!)}, dret
         F = keepF === nothing ? A.val : keepF
         T = eltype(F)
         alg = IB.default_algorithm(IB.gemm!, T)
-        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, size(F, 1), alg))
+        ws = zeros(UInt8, IB.getrf_pullback_workspace_size(T, size(F, 1), size(F, 2), alg))
         IB.getrf_pullback!(F, keepP, A.dval, ws, alg)
     end
     return (nothing, nothing, map(_ -> nothing, rest)...)
