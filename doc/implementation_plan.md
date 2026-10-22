@@ -50,7 +50,7 @@ items are measured with the harness before and after the change.
   TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
   pack.
 - **SYMM and HEMM.** Without a workspace a Float64 product with `A` on the
-  left takes 1.6 times the packed time at order 200, the other triangle read
+  left takes 1.8 times the packed time at order 200, the other triangle read
   in transposed blocks; the complex left tile loads that triangle one element
   per lane, since complex row panels of 16-byte elements have no transposed
   blocks.

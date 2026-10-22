@@ -242,8 +242,10 @@ end
 
 # Steps p0, ..., p1 of the tile from the accumulators `accs`: `KU` steps per
 # iteration, and for a row panel of `KB` steps per block, its blocks
-# transposed in registers, as `gemm_tile_accumulate` takes them.
-@inline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+# transposed in registers, as `gemm_tile_accumulate` takes them. Not inlined,
+# so that each range compiles once per panel and form instead of once per
+# triangle in every tile: inlined, the ranges added 43 MB to the image.
+@noinline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
                              accs::Tuple, a, b, p0::Int, p1::Int, rows) where {W,R,NR,KU}
     p = p0
     while p + KU - 1 <= p1
@@ -258,8 +260,8 @@ end
     end
     return accs
 end
-@inline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
-                             accs::Tuple, a::RowPanel{T,KB}, b, p0::Int, p1::Int,
+@noinline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+                               accs::Tuple, a::RowPanel{T,KB}, b, p0::Int, p1::Int,
                              rows) where {W,R,NR,KU,T,KB}
     H = min(KB, W)
     p = p0

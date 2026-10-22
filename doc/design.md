@@ -1227,10 +1227,14 @@ product of order 200 took 1.0 ms (0.72 ms with `A` on the right) against
 every size, so `BySize` with a workspace runs its packed algorithm at
 every size: both drivers of `BySize` run the same blocks of `kc` steps, so
 the bits do not change. At order 200 a Float64 product took 0.25 ms packed
-and 0.41 ms unpacked with `A` on the left and 0.38 ms with `A` on the
+and 0.45 ms unpacked with `A` on the left and 0.42 ms with `A` on the
 right, against 0.63 and 1.24 ms with element loads in the other triangle,
 and 12 ms in the reference loops; a ComplexF64 product took 1.5 ms packed
-and 2.2 to 2.3 ms unpacked, about the time of the unpacked `gemm!`. The tiles of the panel on either side, in
+and 2.2 to 2.4 ms unpacked, about the time of the unpacked `gemm!`. Each
+range is a function of its own, not inlined into the tile: inlined, the
+ranges of both triangles in every tile added 43 MB to the package image
+(274 to 314 MB) for 10 percent at order 200 and 25 to 30 percent at order
+32. The tiles of the panel on either side, in
 the package image for the precompiled calls without a workspace, take
 19 MB of it (of 240 MB with bounds checks). The default is the `BySize` of GEMM, and
 `symm_workspace_size` is the query of GEMM for the product's shape with
