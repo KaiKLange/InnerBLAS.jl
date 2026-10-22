@@ -257,7 +257,7 @@ instrumentation outside kernels so it does not change the measured hot loop.
 
 `.github/workflows/CI.yml` defines the configurations. Pushes and pull requests
 run the correctness and allocation suite on Linux with the current Julia release
-and four threads, split on six independent runners, because one process
+and four threads, split on seven independent runners, because one process
 keeps the code it compiles for every item it runs, the products and the
 structured kernels together exceed the memory of one runner, and a job
 has 90 minutes: the matrix products (the items of `gemm`, `syrk`, `herk`
@@ -267,7 +267,8 @@ solves (the items of `symm`, `trmm`, `trsm`, the factorizations, `trtri`,
 congruences and the reductions), the Enzyme rules in two groups, those of the Cholesky and LU
 factorizations and of the triple products and the others (the items named
 `Enzyme rules`, which compile the rules and the differentiated test
-functions), and the remaining tests;
+functions), the contracts with the matrix layouts, the `Tuned`, batch and
+checked-integer items, and the remaining tests;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
 configuration uses the same complementary groups, so every default test item runs once.
