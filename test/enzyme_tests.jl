@@ -571,7 +571,7 @@ end
     @test only(autodiff(Forward, IB.nrm2, Duplicated(x, [1e300]))) == 1e300
     dx = [0.0]
     autodiff(Reverse, x -> 1e-100 * IB.nrm2(x), Active, Duplicated(x, dx))
-    @test dx == [1e-100]
+    @test dx ≈ [1e-100]
     X, dX = [1e300 1.0; 1e300 2.0], zeros(2, 2)
     r, dr = zeros(2), zeros(2)
     autodiff(Forward, IB.nrm2_batch!, Duplicated(r, dr), Duplicated(X, [1e300 0.0; 0.0 0.0]))
@@ -587,4 +587,50 @@ end
         @test B16[1] == Float16(1e-8 * 65504)
         @test dB16[1] == Float16(1e-8 * 65504)
     end
+end
+
+@testitem "Enzyme rules: compute-type solve tangents, real projections and norm ranges" setup = [
+    TestUtils,
+] begin
+    using Enzyme
+    using LinearAlgebra
+    const IB = InnerBLAS
+    # The tangent of a widened solve is assembled and solved in the compute
+    # type and rounded once: α dB overflows Float16, (α dB) / A does not, and
+    # α dB underflows it, (α dB) / A does not.
+    alg = IB.Widened{Float32}(IB.Reference())
+    B, dB = Float16[40000;;], Float16[40000;;]
+    autodiff(Forward, IB.trsm!, Const('L'), Const('U'), Const('N'), Const('N'), Const(2.0),
+             Const(Float16[2;;]), Duplicated(B, dB), Const(alg))
+    @test B[1] == 40000 && dB[1] == 40000
+    B, dB = Float16[1;;], Float16[1;;]
+    autodiff(Forward, IB.trsm!, Const('L'), Const('U'), Const('N'), Const('N'), Const(1e-8),
+             Const(Float16[2.0^-10;;]), Duplicated(B, dB), Const(alg))
+    # The result is subnormal in Float16, with steps of about 0.6 percent.
+    @test dB[1] ≈ 1e-8 * 2^10 rtol = 1e-2
+    # With the scalar and the matrix active: (dα B + α dB - dA X) / A.
+    B, dB = Float16[40000;;], Float16[40000;;]
+    autodiff(Forward, IB.trsm!, Const('L'), Const('U'), Const('N'), Const('N'),
+             Duplicated(2.0, 1.0), Duplicated(Float16[2;;], Float16[1;;]), Duplicated(B, dB),
+             Const(alg))
+    @test dB[1] == Float16((40000 + 2 * 40000 - 40000) / 2)
+    # The real input of a complex AXPY or GER takes the real part of its
+    # cotangent.
+    x, dx = [1.0], [0.0]
+    y, dy = ComplexF64[2 + 1im], ComplexF64[0]
+    f(x, y) = (IB.axpy!(1.0, x, y); real(y[1]) + imag(y[1]))
+    autodiff(Reverse, f, Active, Duplicated(x, dx), Duplicated(y, dy))
+    @test dx == [1.0]
+    x, dx = [1.0], [0.0]
+    g(x, y, A) = (IB.ger!(1.0, x, y, A); real(A[1]))
+    autodiff(Reverse, g, Active, Duplicated(x, dx), Const(ComplexF64[1 + 1im]),
+             Duplicated(ComplexF64[0;;], ComplexF64[0;;]))
+    @test dx == [1.0]
+    # Norm derivatives whose contributions are small beside the norm.
+    @test only(autodiff(Forward, IB.nrm2, Duplicated(Float16[60000, 0.001],
+                                                    Float16[0, 60000]))) ≈ 0.001 rtol = 1e-2
+    @test only(autodiff(Forward, IB.nrm2, Duplicated([1e300, 1e-100], [0, 1e300]))) ≈ 1e-100
+    x, dx = [1e300, 1e-100], [0.0, 0.0]
+    autodiff(Reverse, x -> 1e300 * IB.nrm2(x), Active, Duplicated(x, dx))
+    @test dx ≈ [1e300, 1e-100]
 end

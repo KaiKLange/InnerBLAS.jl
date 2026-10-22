@@ -1081,22 +1081,35 @@ for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
     end
 end
 
-# The derivatives of a norm r = ‖x‖ ≠ 0 with each element of x divided by r
-# first, so that neither its squares nor a quotient of the seed by r leave
-# the range in which the norm and its derivatives are representable:
-# dr = Σ Re(conj(xᵢ/r) dxᵢ), and x̄ᵢ += (xᵢ/r) r̄.
+# The derivatives of a norm r = ‖x‖ ≠ 0: dr = Σ Re(conj(xᵢ) dxᵢ) / r and
+# x̄ᵢ += xᵢ r̄ / r, each product of two components divided by r with their
+# exponents apart (`mul_div`), so that no intermediate leaves the range in
+# which the contribution is representable, for large and small elements alike.
 function norm_tangent(x::AbstractVector, dx::AbstractVector, r::Real)
     s = zero(r)
     for i in eachindex(x, dx)
-        s += real(conj(x[i] / r) * dx[i])
+        s += mul_div(real(x[i]), real(dx[i]), r) + mul_div(imag(x[i]), imag(dx[i]), r)
     end
     return s
 end
 function norm_cotangent!(x̄::AbstractVector, x::AbstractVector, r::Real, r̄::Real)
     for i in eachindex(x̄, x)
-        x̄[i] += project(eltype(x̄), (x[i] / r) * r̄)
+        q = x[i] isa Complex ? complex(mul_div(real(x[i]), r̄, r), mul_div(imag(x[i]), r̄, r)) :
+            mul_div(x[i], r̄, r)
+        x̄[i] += project(eltype(x̄), q)
     end
     return x̄
+end
+# a b / r for finite nonzero a, b and r, from the fractions and exponents of
+# the three, so that only the result can overflow or underflow; the plain
+# expression for zeros, infinities and NaN.
+function mul_div(a::Real, b::Real, r::Real)
+    (iszero(a) || iszero(b) || !isfinite(a) || !isfinite(b) || !isfinite(r)) &&
+        return a * b / r
+    fa, ea = frexp(a)
+    fb, eb = frexp(b)
+    fr, er = frexp(r)
+    return ldexp(fa * fb / fr, ea + eb - er)
 end
 
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.nrm2)}, ::Type, x,
