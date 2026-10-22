@@ -158,6 +158,124 @@ function symmetric_unpacked!(::Unpacked{W,R,NR,KU,KB}, kc::Int, left::Bool, fa::
 end
 symmetric_hermitian(::SymmetricView{T,H}) where {T,H} = H
 
+# The steps of a tile on a symmetric panel in three ranges, in their order:
+# the steps whose elements all lie in the stored triangle, read as a column
+# panel of the stored matrix; those whose elements all lie in the other
+# triangle, read as a row panel of the stored matrix, the stored rows in
+# blocks transposed in registers, conjugated for a Hermitian panel; and the
+# steps that cross the diagonal, read through the panel itself. Each range
+# continues the accumulators of the one before it, so every element receives
+# its steps in order with the values of the panel: the bits of the tile on the
+# panel. Side 'L' reads the panel as the vector operand `a`, whose rows are
+# the rows of the tile; side 'R' as the broadcast operand `b`, whose columns
+# are the columns of the tile.
+@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                      form::TileProduct, kc::Int, a::SymmetricPanel{T}, b,
+                                      rows::Union{Nothing,Int}) where {W,R,NR,KU,T}
+    # The steps p <= lo lie before the first row of the tile, p >= hi after
+    # its last one.
+    lo = clamp(a.i0 - a.j0, 0, kc)
+    hi = clamp(a.i0 + (rows === nothing ? R * W : rows) - a.j0 + 1, lo + 1, kc + 1)
+    stored = ColumnPanel{T}(stored_pointer(a, a.i0, a.j0), a.cs)
+    other = RowPanel{T,W}(stored_pointer(a, a.j0, a.i0), a.cs)
+    oform = T <: Complex && a.herm ? conj_vector(form) : form
+    accs = tile_zeros(Val(W), Val(R), Val(NR), T)
+    if a.upper
+        accs = symmetric_range(Val(W), Val(R), Val(NR), Val(KU), oform, form, accs, other, b,
+                               1, lo, rows)
+    else
+        accs = range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, stored, b, 1, lo,
+                           rows)
+    end
+    accs = range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, a, b, lo + 1, hi - 1, rows)
+    if a.upper
+        return range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, stored, b, hi, kc,
+                           rows)
+    end
+    return symmetric_range(Val(W), Val(R), Val(NR), Val(KU), oform, form, accs, other, b, hi,
+                           kc, rows)
+end
+@inline function gemm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                      form::TileProduct, kc::Int, a::ColumnPanel{T},
+                                      b::SymmetricPanel{T},
+                                      rows::Union{Nothing,Int}) where {W,R,NR,KU,T}
+    # The steps p <= lo lie before the first column of the tile, p >= hi
+    # after its last one.
+    lo = clamp(b.j0 - b.i0, 0, kc)
+    hi = clamp(b.j0 + NR - b.i0 + 1, lo + 1, kc + 1)
+    stored = ColumnPanel{T}(stored_pointer(b, b.i0, b.j0), b.cs)
+    other = RowPanel{T,1}(stored_pointer(b, b.j0, b.i0), b.cs)
+    accs = tile_zeros(Val(W), Val(R), Val(NR), T)
+    herm = T <: Complex && b.herm
+    if b.upper
+        accs = range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, a, stored, 1, lo,
+                           rows)
+    else
+        accs = mirrored_range(Val(W), Val(R), Val(NR), Val(KU), herm, form, accs, a, other, 1,
+                              lo, rows)
+    end
+    accs = range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, a, b, lo + 1, hi - 1, rows)
+    if b.upper
+        return mirrored_range(Val(W), Val(R), Val(NR), Val(KU), herm, form, accs, a, other, hi,
+                              kc, rows)
+    end
+    return range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, a, stored, hi, kc, rows)
+end
+# The range of the other triangle, with the form of its conjugation: for the
+# vector operand `oform`, for the broadcast operand the form that conjugates
+# it for a Hermitian panel. Functions of their own so that each form compiles
+# its range once.
+@inline symmetric_range(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, oform::TileProduct,
+                        form::TileProduct, accs::Tuple, other::RowPanel, b, p0::Int, p1::Int,
+                        rows) where {W,R,NR,KU} =
+    range_steps(Val(W), Val(R), Val(NR), Val(KU), oform, accs, other, b, p0, p1, rows)
+@inline function mirrored_range(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, herm::Bool,
+                                form::TileProduct, accs::Tuple, a, other::RowPanel, p0::Int,
+                                p1::Int, rows) where {W,R,NR,KU}
+    herm && return range_steps(Val(W), Val(R), Val(NR), Val(KU), conj_broadcast(form), accs,
+                               a, other, p0, p1, rows)
+    return range_steps(Val(W), Val(R), Val(NR), Val(KU), form, accs, a, other, p0, p1, rows)
+end
+@inline conj_vector(::TileProduct{CV,CU,SWAP}) where {CV,CU,SWAP} = TileProduct{!CV,CU,SWAP}()
+@inline conj_broadcast(::TileProduct{CV,CU,SWAP}) where {CV,CU,SWAP} =
+    TileProduct{CV,!CU,SWAP}()
+
+# Steps p0, ..., p1 of the tile from the accumulators `accs`: `KU` steps per
+# iteration, and for a row panel of `KB` steps per block, its blocks
+# transposed in registers, as `gemm_tile_accumulate` takes them.
+@inline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+                             accs::Tuple, a, b, p0::Int, p1::Int, rows) where {W,R,NR,KU}
+    p = p0
+    while p + KU - 1 <= p1
+        for q in 0:(KU - 1)
+            accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p + q, rows)
+        end
+        p += KU
+    end
+    while p <= p1
+        accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
+        p += 1
+    end
+    return accs
+end
+@inline function range_steps(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form::TileProduct,
+                             accs::Tuple, a::RowPanel{T,KB}, b, p0::Int, p1::Int,
+                             rows) where {W,R,NR,KU,T,KB}
+    H = min(KB, W)
+    p = p0
+    if !(H == 1 || (T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16)))
+        while p + H - 1 <= p1
+            accs = gemm_tile_block(Val(W), Val(H), Val(R), Val(NR), form, accs, a, b, p, rows)
+            p += H
+        end
+    end
+    while p <= p1
+        accs = gemm_tile_step(Val(W), Val(R), Val(NR), form, accs, a, b, p, rows)
+        p += 1
+    end
+    return accs
+end
+
 # The view in the storage type as an operand of the widened unpacked gemm!:
 # its stored matrix, read through a converted `SymmetricPanel`.
 @inline stored_operand(A::SymmetricView) = A.data

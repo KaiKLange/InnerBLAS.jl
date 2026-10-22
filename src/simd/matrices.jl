@@ -106,8 +106,11 @@ with the real part of the diagonal for `herm`, as `SymmetricView` gives it. A
 piece of a column loads as one vector within the stored triangle, one
 element per lane along a stored row within the other one, and one element
 at a time where it meets the diagonal, so the other triangle is never read.
-The unpacked `symm!` and `hemm!` read `A` through it; `herm` is a field,
-not a type parameter, so that both kernels share the compiled tiles.
+The unpacked `symm!` and `hemm!` read `A` through it; a tile of the compute
+type reads the steps entirely in either triangle as a column or a row panel
+of the stored matrix instead (`gemm_tile_accumulate` in
+`src/level3/symm.jl`). `herm` is a field, not a type parameter, so that both
+kernels share the compiled tiles.
 """
 struct SymmetricPanel{T}
     p::Ptr{T}

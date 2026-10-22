@@ -1194,10 +1194,18 @@ from the transposed positions with the packer of `'T'`, or of `'C'` for a
 Hermitian view, and the steps that cross the diagonal, packed through the
 view's element access; a stored matrix without unit-stride columns and a
 partial last micro-panel are packed through the view. The unpacked
-driver reads the view through `SymmetricPanel`, whose loads of a piece of a
-column take one vector in the stored triangle, one stored element per lane
-along a row in the other triangle, and single elements across the
-diagonal, for a stored matrix with unit-stride columns, of the compute
+driver reads the view through `SymmetricPanel`. A tile of the compute type
+splits its steps into three ranges in their order: the steps entirely in the
+stored triangle, read as a column panel of the stored matrix; those entirely
+in the other triangle, read as a row panel of the stored matrix, its rows in
+blocks transposed in registers (scalar row loads for complex elements of 16
+bytes), conjugated for a Hermitian view; and the few steps that cross the
+diagonal, read through the view element by element. Each range continues the
+accumulators of the one before it, so the bits are those of the tile on the
+view. A widened tile reads the view through `SymmetricPanel` alone, whose loads
+of a piece of a column take one vector in the stored triangle, one stored
+element per lane along a row in the other triangle, and single elements
+across the diagonal. This holds for a stored matrix with unit-stride columns, of the compute
 type or, for a widened algorithm, of the storage type through a
 `ConvertedPanel`, whose loads convert the stored elements exactly; other
 matrices take the reference loops. Without a workspace a widened Float16
@@ -1205,11 +1213,11 @@ product of order 200 took 1.0 ms (0.72 ms with `A` on the right) against
 0.24 ms packed and 15 ms in the widened reference loops. The packed driver is faster at
 every size, so `BySize` with a workspace runs its packed algorithm at
 every size: both drivers of `BySize` run the same blocks of `kc` steps, so
-the bits do not change. At order 32 a Float64 product took 1.8 μs packed,
-4.4 μs unpacked and 48 μs in the reference loops, and at order 200 0.25,
-0.63 and 12 ms; the unpacked product with `A` on the right, whose
-broadcast elements take the branch of the view one at a time, took twice
-as long as with `A` on the left. The tiles of the panel on either side, in
+the bits do not change. At order 200 a Float64 product took 0.25 ms packed
+and 0.41 ms unpacked with `A` on the left and 0.38 ms with `A` on the
+right, against 0.63 and 1.24 ms with element loads in the other triangle,
+and 12 ms in the reference loops; a ComplexF64 product took 1.5 ms packed
+and 2.2 to 2.3 ms unpacked, about the time of the unpacked `gemm!`. The tiles of the panel on either side, in
 the package image for the precompiled calls without a workspace, take
 19 MB of it (of 240 MB with bounds checks). The default is the `BySize` of GEMM, and
 `symm_workspace_size` is the query of GEMM for the product's shape with

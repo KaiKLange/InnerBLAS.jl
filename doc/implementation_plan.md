@@ -49,12 +49,11 @@ items are measured with the harness before and after the change.
   0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
   TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
   pack.
-- **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
-  element at a time, and its broadcast elements on the right take the branch
-  of the view one at a time: about 2.5 times the packed time on the left
-  and 5 times on the right at order 200. A loader that transposes blocks of
-  the stored rows in registers, as the transposed TRSM tiles do, would load
-  it by vectors.
+- **SYMM and HEMM.** Without a workspace a Float64 product with `A` on the
+  left takes 1.6 times the packed time at order 200, the other triangle read
+  in transposed blocks; the complex left tile loads that triangle one element
+  per lane, since complex row panels of 16-byte elements have no transposed
+  blocks.
 - **SYMV and HEMV.** Real `symv!` takes 1.15 to 1.9 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
