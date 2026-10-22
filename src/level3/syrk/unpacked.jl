@@ -46,12 +46,15 @@ rank_k_kernel!(alg::Unpacked, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag, fb
     rank_k_blocks!(alg, k, lay, herm, uplo isa Lower, fa, fb, α, A, B, β, C, n, k)
 
 # BySize: the packed driver with a workspace for the products that reach the
-# threshold of the flag of op(A), the unpacked driver on the same blocks of kc
-# steps otherwise, with the same bits.
+# threshold of the flag of op(A), and for operands without unit-stride
+# columns when the workspace holds the packed blocks, as `gemm!` takes them
+# (`packs_strided`); the unpacked driver on the same blocks of kc steps
+# otherwise, with the same bits.
 function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpFlag,
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
-    if ws !== nothing && rank_k_packs(alg, fa, n, k)
+    if ws !== nothing &&
+       (rank_k_packs(alg, fa, n, k) || packs_strided(alg, ws, A, B, C, n, n, k))
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
     else
         rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, fb, α, A,

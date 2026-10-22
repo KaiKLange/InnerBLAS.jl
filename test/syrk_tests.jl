@@ -379,3 +379,23 @@ end
     @test iterate(blocks, typemax(Int) - 2) == ((typemax(Int) - 1, 2, 1.0), typemax(Int))
     @test iterate(blocks, typemax(Int)) === nothing
 end
+
+@testitem "syrk!, herk!: strided operands pack with a workspace of the packed blocks" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2611)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (n, k) in ((1, 1), (7, 5), (17, 33)),
+        trans in ('N', T <: Complex ? 'C' : 'T'), uplo in ('U', 'L')
+        f = T <: Complex ? IB.herk! : IB.syrk!
+        P = test_randn(rng, T, 2 * max(n, k), 2 * max(n, k))
+        A = trans == 'N' ? view(P, 1:2:(2n), 1:2:(2k)) : view(P, 1:2:(2k), 1:2:(2n))
+        C = test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, IB.default_gemm(T).packed))
+        α, β = real(T)(0.5), real(T)(-1.5)
+        expected = f(uplo, trans, α, A, β, copy(C))
+        @test bits_equal(f(uplo, trans, α, A, β, copy(C), ws), expected)
+        @test bits_equal(f(uplo, trans, α, copy(A), β, copy(C), ws), expected)
+    end
+end
