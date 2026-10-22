@@ -46,12 +46,12 @@ trmm_diagonal_length(left::Bool) = left ? TRMM_DIAGONAL_LD * TRMM_DIAGONAL_ORDER
 
 # The bytes of the workspace of the packed driver: the packed blocks of
 # op(A) and B and, for side 'L', the copy of a diagonal block, each at a
-# 64-byte boundary.
+# 64-byte boundary; `typemax(Int128)` when the count overflows (`sat_mul`).
 function trmm_packed_bytes(::Type{T}, alg::Packed, left::Bool, m::Integer,
                            n::Integer) where {T}
     la, lb = packed_lengths(alg, m, n, left ? m : n)
-    total = (la + lb + trmm_diagonal_length(left)) * sizeof(T) + 3 * 63
-    return total
+    elements = sat_add(sat_add(la, lb), trmm_diagonal_length(left))
+    return sat_add(sat_mul(elements, sizeof(T)), 3 * 63)
 end
 
 @noinline function trmm_packed!(alg::Packed{W,R,NR,KU}, inner::Vectorized, left::Bool,

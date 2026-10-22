@@ -294,6 +294,11 @@ end
         @test IB.trmm_workspace_size(T, 'R', 1000, 256) == 0
         @test IB.trmm_workspace_size(T, 'R', 32, 257) > 0
         @test IB.trmm_workspace_size(T, 'L', 0, 0, alg) > 0
+        # A byte count beyond Int128 is rejected, not wrapped.
+        huge = IB.Packed{2,1,2,1}(1 << 62, 1 << 62, 1 << 62)
+        for side in ('L', 'R')
+            @test_throws ArgumentError IB.trmm_workspace_size(T, side, 1 << 62, 1 << 62, huge)
+        end
         @test IB.rounding_depth(IB.trmm!, alg, T, 70) ==
               IB.rounding_depth(IB.trmm!, IB.Reference(), T, 70)
         # Strided operands take the reference loops.
