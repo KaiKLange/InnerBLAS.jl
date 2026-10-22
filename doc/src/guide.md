@@ -236,8 +236,10 @@ data `syrk!` and `syr2k!` accept the flags `'N'` and `'T'` and `herk!` and
 they take. The matrix kernels accept a workspace before the algorithm,
 required by the triple products, which hold their intermediate in it, and
 optional for the others; with a workspace, large products copy their
-operands into packed blocks, which is faster. `trmm!` uses one only for its widened vectorized
-algorithm.
+operands into packed blocks, which is faster. With a workspace, the
+vectorized `trmm!` packs the large products whose bits packing keeps, on
+the left with `op(A) = A` and on the right, and its widened form holds
+copies of `A` and `B` in it.
 
 ```@example guide
 A = rand(100, 80)
@@ -579,7 +581,7 @@ chosen before the arrays exist.
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
 | `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!` | register tiles of `R*W` rows and `NR` columns on the operands as stored |
-| `Packed{W,R,NR,KU}(mc, kc, nc)` | the same | the same tiles on operands copied into packed blocks; needs a workspace |
+| `Packed{W,R,NR,KU}(mc, kc, nc)` | the same, and `trmm!` | the same tiles on operands copied into packed blocks; needs a workspace; `trmm!` gives the bits of `Reference()` for every flag |
 | `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
 | `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |

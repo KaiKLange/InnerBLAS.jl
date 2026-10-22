@@ -126,7 +126,8 @@ The default GEMM and rank-k algorithm is `BySize`, using inner blocks of 256
 steps. It uses the same blocks with or without workspace, so packing selection
 does not change results. Explicit `Unpacked` accumulates the entire inner
 dimension; `Packed` results depend on `kc`. TRSM preserves substitution order
-for all its tile and block sizes.
+for all its tile and block sizes, and `Packed` TRMM the reference order; the
+vectorized TRMM gives the same bits with or without a workspace.
 
 ## Profiles
 

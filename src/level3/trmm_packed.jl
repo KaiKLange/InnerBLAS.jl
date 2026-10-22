@@ -1,0 +1,487 @@
+# The packed driver of `trmm!` (doc/design.md, section 12): blocks of `kc`
+# steps of the triangle in the order of the terms of each element, the parts
+# off the diagonal by the update tiles of `trsm!` on packed operands, and the
+# diagonal blocks by the same driver with blocks of `TRMM_DIAGONAL_ORDER`
+# steps, whose diagonal blocks the register tiles of `trmm!` multiply.
+#
+# Evaluation: each element of the product is a sum from zero, the diagonal
+# term first and then the terms from the diagonal outward, the element of
+# `op(A)` the first factor: the order of the reference kernel. The blocks of
+# steps follow that order. Block `K` first adds its terms to the elements of
+# the rows (side 'L') or columns (side 'R') before it in that order, which
+# hold the sums of their own diagonal block and of the blocks between, and
+# then multiplies its own diagonal block in place. Every element thus
+# receives the operations of the reference kernel in its order: the bits are
+# those of `Reference` for every block size and tile. The inputs of block `K`
+# are read before block `K` is written, so the product runs in place. `α`
+# scales each element after its last term.
+#
+# The update tiles of `trsm!` subtract their products with the vector operand
+# negated; the packed broadcast operand is negated as well, so that each step
+# adds the product of the reference with its factors in their order: a
+# negation is exact, and two negations give the product itself, with the sign
+# of a zero. Side 'L' takes the columns of `op(A)` of the block as the vector
+# operand and the rows of `B` of the block as the broadcast operand; side 'R'
+# the columns of `B` of the block as the vector operand and the rows of
+# `op(A)` of the block as the broadcast operand, the first factor of the
+# reference, which the form of the complex tile states. Side 'L' multiplies a
+# diagonal block of `op(A)` transposed on a copy of its triangle in the
+# workspace, which the tiles read by columns; side 'R' multiplies the
+# diagonal blocks by the column form of the vectorized algorithm, whose bits
+# are those of the reference.
+
+"""
+    TRMM_DIAGONAL_ORDER
+
+The order of the diagonal blocks of the packed `trmm!` that the register
+tiles multiply, 64; the driver takes the blocks of `kc` steps in blocks of
+this order. It changes the speed and not the bits.
+"""
+const TRMM_DIAGONAL_ORDER = 64
+
+# The elements of the copy of a diagonal block of op(A) for side 'L', with
+# the padded leading dimension of the copies of `trsm!`.
+const TRMM_DIAGONAL_LD = cld(TRMM_DIAGONAL_ORDER, 8) * 8 + 8
+trmm_diagonal_length(left::Bool) = left ? TRMM_DIAGONAL_LD * TRMM_DIAGONAL_ORDER : 0
+
+# The bytes of the workspace of the packed driver: the packed blocks of
+# op(A) and B and, for side 'L', the copy of a diagonal block, each at a
+# 64-byte boundary.
+function trmm_packed_bytes(::Type{T}, alg::Packed, left::Bool, m::Integer,
+                           n::Integer) where {T}
+    la, lb = packed_lengths(alg, m, n, left ? m : n)
+    total = (la + lb + trmm_diagonal_length(left)) * sizeof(T) + 3 * 63
+    return total
+end
+
+@noinline function trmm_packed!(alg::Packed{W,R,NR,KU}, inner::Vectorized, left::Bool,
+                                upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                A::AbstractMatrix{T}, B::AbstractMatrix{T}, m::Int, n::Int,
+                                ws::Workspace) where {W,R,NR,KU,T}
+    la, lb = packed_lengths(alg, m, n, left ? m : n)
+    GC.@preserve A B ws begin
+        a, b, d = map(Ptr{T}, workspace_buffers(ws, Int(la) * sizeof(T), Int(lb) * sizeof(T)))
+        if left
+            lower = op_lower(upper, fa)
+            jc = 1
+            while jc <= n
+                nb = min(alg.nc, n - jc + 1)
+                trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, 1, m, jc, nb, alg.kc)
+                jc += nb
+            end
+        else
+            trmm_right_blocks!(alg, inner, upper, fa, unit, A, B, a, b, m, 1, n, alg.kc)
+        end
+    end
+    exact_one(α) || scale_columns!(inner, B, α, m, n)
+    return nothing
+end
+
+# Rows r0, ..., r1 of the columns jc, ..., jc + nb - 1 of B times the
+# diagonal block of op(A) on these rows, by blocks of kc steps.
+function trmm_left_blocks!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, unit::Bool,
+                           A::AbstractMatrix{T}, B::AbstractMatrix{T}, a::Ptr{T}, b::Ptr{T},
+                           d::Ptr{T}, r0::Int, r1::Int, jc::Int, nb::Int,
+                           kc::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    pb, ldb = first_address(B), stride(B, 2)
+    count = r1 - r0 + 1
+    for t in 1:cld(count, kc)
+        ps, pe, _ = trsm_block(t, kc, count, !lower)
+        ps, pe = ps + r0 - 1, pe + r0 - 1
+        kb = pe - ps + 1
+        # The rows before the block in the order of the terms.
+        qs, qe = lower ? (pe + 1, r1) : (r0, ps - 1)
+        if qs <= qe
+            steps = lower ? (pe:-1:ps) : (ps:1:pe)
+            pack_b!(Val(NR), NoTrans(), kernel_view(B, steps, jc:(jc + nb - 1)), b, 1, 1, kb,
+                    nb)
+            negate_packed!(b, block_elements(BRows(), nb, NR, kb))
+            opA = fa isa NoTrans ? kernel_view(A, :, steps) : kernel_view(A, steps, :)
+            ic = qs
+            while ic <= qe
+                mb = min(alg.mc, qe - ic + 1)
+                pack_a!(Val(MR), fa, opA, a, ic, 1, mb, kb)
+                trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU),
+                                   TileProduct{false,false,false}(), kb, a, b,
+                                   ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+                                                       sizeof(T), ldb), mb, nb)
+                ic += mb
+            end
+        end
+        if kb > TRMM_DIAGONAL_ORDER
+            trmm_left_blocks!(alg, lower, fa, unit, A, B, a, b, d, ps, pe, jc, nb,
+                              TRMM_DIAGONAL_ORDER)
+        else
+            trmm_left_diagonal!(RegisterTile{W,R,NR,KU}(), lower, fa, unit, A, B, d, ps, kb,
+                                jc, nb)
+        end
+    end
+    return nothing
+end
+
+function trmm_right_blocks!(alg::Packed{W,R,NR,KU}, inner::Vectorized, upper::Bool,
+                            fa::OpFlag, unit::Bool, A::AbstractMatrix{T},
+                            B::AbstractMatrix{T}, a::Ptr{T}, b::Ptr{T}, m::Int, c0::Int,
+                            c1::Int, kc::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    pb, ldb = first_address(B), stride(B, 2)
+    opupper = !op_lower(upper, fa)
+    form = T <: Complex ? TileProduct{false,false,true}() : TileProduct{false,false,false}()
+    count = c1 - c0 + 1
+    for t in 1:cld(count, kc)
+        ps, pe, _ = trsm_block(t, kc, count, !opupper)
+        ps, pe = ps + c0 - 1, pe + c0 - 1
+        kb = pe - ps + 1
+        # The columns before the block in the order of the terms.
+        qs, qe = opupper ? (pe + 1, c1) : (c0, ps - 1)
+        if qs <= qe
+            steps = opupper ? (pe:-1:ps) : (ps:1:pe)
+            opA = fa isa NoTrans ? kernel_view(A, steps, :) : kernel_view(A, :, steps)
+            X = kernel_view(B, :, steps)
+            jc = qs
+            while jc <= qe
+                nb = min(alg.nc, qe - jc + 1)
+                pack_b!(Val(NR), fa, opA, b, 1, jc, kb, nb)
+                negate_packed!(b, block_elements(BRows(), nb, NR, kb))
+                ic = 1
+                while ic <= m
+                    mb = min(alg.mc, m - ic + 1)
+                    pack_a!(Val(MR), NoTrans(), X, a, ic, 1, mb, kb)
+                    trmm_update_macro!(Val(W), Val(R), Val(NR), Val(KU), form, kb, a, b,
+                                       ColumnPanel{T}(pb + ((ic - 1) + (jc - 1) * ldb) *
+                                                           sizeof(T), ldb), mb, nb)
+                    ic += mb
+                end
+                jc += nb
+            end
+        end
+        if kb > TRMM_DIAGONAL_ORDER
+            trmm_right_blocks!(alg, inner, upper, fa, unit, A, B, a, b, m, ps, pe,
+                               TRMM_DIAGONAL_ORDER)
+        else
+            trmm_right!(inner, upper, fa, unit, one(real(T)), kernel_view(A, ps:pe, ps:pe),
+                        kernel_view(B, :, ps:pe), m, kb)
+        end
+    end
+    return nothing
+end
+
+# Negate the `count` elements of a packed block in place.
+@inline function negate_packed!(p::Ptr{T}, count::Integer) where {T}
+    q = Ptr{real(T)}(p)
+    @inbounds @simd for i in 1:(Int(count) * (T <: Complex ? 2 : 1))
+        unsafe_store!(q, -unsafe_load(q, i), i)
+    end
+    return nothing
+end
+
+# The micro-panels of a packed block, as `trsm_update_macro!`, with the form
+# of the products.
+@inline function trmm_update_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
+                                    form::TileProduct, kb::Int, a::Ptr{T}, b::Ptr{T},
+                                    c::ColumnPanel{T}, mb::Int, nb::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    α = tile_scalar(T, one(real(T)))
+    column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
+        bp = StridedPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR, 1)
+        ir = 1
+        while ir <= mb
+            ap = micro_panel(a_layout(T), a, ir, MR, kb)
+            rows = min(MR, mb - ir + 1)
+            trsm_tile_update!(tile, kb, α, ap, bp, panel_at(c, ir, jr), rows, form)
+            ir += MR
+        end
+    end
+    return nothing
+end
+
+# Rows ps, ..., ps + kb - 1 of the columns jc, ..., jc + nb - 1 of B times
+# the diagonal block of op(A) on these rows, by the tiles in the order of the
+# terms: on A itself for op(A) = A, and on the copy of the triangle of op(A)
+# in `d` otherwise.
+function trmm_left_diagonal!(tile::RegisterTile, lower::Bool, fa::OpFlag, unit::Bool,
+                             A::AbstractMatrix{T}, B::AbstractMatrix{T}, d::Ptr{T}, ps::Int,
+                             kb::Int, jc::Int, nb::Int) where {T}
+    b = ColumnAddress{T}(first_address(B) + ((ps - 1) + (jc - 1) * stride(B, 2)) * sizeof(T),
+                         1, stride(B, 2))
+    fa isa NoTrans || copy_op_triangle!(d, TRMM_DIAGONAL_LD, fa, lower, unit, A, ps, kb)
+    trmm_diagonal_groups!(tile, lower, unit, diagonal_address(fa, A, d, ps), b, kb, nb)
+    return nothing
+end
+# The address of the diagonal block of op(A) from row and column ps: in A
+# for op(A) = A, and in its copy otherwise.
+@inline function diagonal_address(::NoTrans, A::AbstractMatrix{T}, d::Ptr{T},
+                                  ps::Int) where {T}
+    lda = stride(A, 2)
+    return ColumnAddress{T}(first_address(A) + ((ps - 1) + (ps - 1) * lda) * sizeof(T), 1, lda)
+end
+@inline diagonal_address(::OpFlag, A::AbstractMatrix{T}, d::Ptr{T}, ps::Int) where {T} =
+    ColumnAddress{T}(d, 1, TRMM_DIAGONAL_LD)
+# The tiles of the diagonal block for the column groups of nb columns.
+function trmm_diagonal_groups!(tile::RegisterTile, lower::Bool, unit::Bool,
+                               a::ColumnAddress, b::ColumnAddress, kb::Int, nb::Int)
+    column_groups(tile, 1, nb) do t, j0
+        trmm_diagonal_tiles!(t, lower, unit, a, b, kb, j0)
+    end
+    return nothing
+end
+
+# The triangle of op(A) on rows and columns ps, ..., ps + kb - 1 into the
+# columns of `d`, ldd elements apart: the elements on and below the diagonal
+# of a lower op(A), and on and above it otherwise, without a unit diagonal,
+# which is not read. The other elements of `d` are not written.
+function copy_op_triangle!(d::Ptr{T}, ldd::Int, fa::OpFlag, lower::Bool, unit::Bool,
+                           A::AbstractMatrix{T}, ps::Int, kb::Int) where {T}
+    @inbounds for j in 1:kb
+        for i in (lower ? ((j + unit):kb) : (1:(j - unit)))
+            unsafe_store!(d, op_getindex(fa, A, ps + i - 1, ps + j - 1), i + (j - 1) * ldd)
+        end
+    end
+    return nothing
+end
+
+# The tiles of the rows 1, ..., kb of the columns j0, ... of the tile, in the
+# order of the terms: from the first row for an upper and from the last for a
+# lower triangle, a partial tile last.
+function trmm_diagonal_tiles!(tile::RegisterTile{W,R}, lower::Bool, unit::Bool,
+                              a::ColumnAddress, b::ColumnAddress, kb::Int,
+                              j0::Int) where {W,R}
+    MR = R * W
+    if lower
+        i1 = kb
+        while i1 >= 1
+            i0 = max(1, i1 - MR + 1)
+            trmm_tile!(tile, true, true, unit, a, b, i0, i1 - i0 + 1, j0, i1, 1)
+            i1 = i0 - 1
+        end
+    else
+        i0 = 1
+        while i0 <= kb
+            rows = min(MR, kb - i0 + 1)
+            trmm_tile!(tile, true, false, unit, a, b, i0, rows, j0, i0, kb)
+            i0 += MR
+        end
+    end
+    return nothing
+end
+
+# The register tile of `trmm!` with `op(A) = A` on the left: rows i0, ...,
+# i0 + R W - 1 of the columns j0, ..., j0 + NR - 1 of B, of which the first
+# `rows` exist, with the terms of the steps p from `first` to `last` in the
+# order of the terms (decreasing for a lower triangle), A loaded by vectors
+# of its columns and B broadcast by elements. With `diagonal`, each element
+# starts from zero and the first `rows` steps are the triangle of the tile:
+# each lane takes the steps from its own row on, its diagonal term first,
+# which a mask selects, so that lanes before their row neither read A nor
+# change; the elements are then stored over their rows of B, which the later
+# steps do not read. Without it, the tile continues the sums that B holds.
+# Every element thus receives the terms of the column form in its order.
+@noinline function trmm_tile!(::RegisterTile{W,R,NR,KU}, diagonal::Bool, lower::Bool,
+                              unit::Bool, a::ColumnAddress{T}, b::ColumnAddress{T}, i0::Int,
+                              rows::Int, j0::Int, p0::Int, p1::Int) where {W,R,NR,KU,T}
+    c = ColumnPanel{T}(pointer(b, i0, j0), b.cs)
+    full = rows >= R * W ? nothing : rows
+    step = lower ? -1 : 1
+    if diagonal
+        accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
+        for t in 0:(rows - 1)
+            accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b, i0,
+                                      i0 + rows - 1, j0, p0 + t * step)
+        end
+        p = p0 + rows * step
+    else
+        accs = trsm_tile_start(Val(W), Val(R), Val(NR), tile_scalar(T, one(real(T))), c,
+                               full)
+        p = p0
+    end
+    while lower ? p >= p1 : p <= p1
+        accs = trmm_tile_step(Val(W), Val(R), Val(NR), accs, a, b, i0, j0, p, full)
+        p += step
+    end
+    trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
+    return nothing
+end
+
+@inline trmm_tile_zero(::Val{W}, ::Val{R}, ::Val{NR}, ::Type{T}) where {W,R,NR,T<:Real} =
+    ntuple(@inline(_ -> ntuple(@inline(_ -> zero(Vec{W,T})), Val(R))), Val(NR))
+@inline function trmm_tile_zero(::Val{W}, ::Val{R}, ::Val{NR},
+                                ::Type{Complex{F}}) where {W,R,NR,F}
+    z = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(Vec{W,F})), Val(R))), Val(NR))
+    return (z, z)
+end
+
+# The rows of the vectors of a tile, and the lanes of step p of its
+# triangle: rows from p on for a lower triangle, up to the last row, and
+# rows up to p for an upper one.
+@inline tile_rows(::Val{W}, i::Int) where {W} = Vec{W,Int}(ntuple(@inline(l -> i + l - 1), Val(W)))
+@inline triangle_lanes(lower::Bool, rows::Vec, p::Int, i1::Int) =
+    lower ? (rows >= p) & (rows <= i1) : rows <= p
+
+@inline function trmm_triangle_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, lower::Bool,
+                                    unit::Bool, a::ColumnAddress{T}, b::ColumnAddress{T},
+                                    i0::Int, i1::Int, j0::Int,
+                                    p::Int) where {W,R,NR,T<:Real}
+    V = Vec{W,T}
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        rs = tile_rows(Val(W), i)
+        active = triangle_lanes(lower, rs, p, i1)
+        v = vload(V, pointer(a, i, p), unit ? active & (rs != p) : active)
+        return (unit ? vifelse(rs == p, one(V), v) : v, active)
+    end
+    return ntuple(Val(NR)) do j
+        @inline
+        u = V(unsafe_load(pointer(b, p, j0 + j - 1)))
+        return ntuple(@inline(r -> vifelse(as[r][2], fma(as[r][1], u, accs[j][r]),
+                                           accs[j][r])), Val(R))
+    end
+end
+@inline function trmm_triangle_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, lower::Bool,
+                                    unit::Bool, a::ColumnAddress{Complex{F}},
+                                    b::ColumnAddress{Complex{F}}, i0::Int, i1::Int,
+                                    j0::Int, p::Int) where {W,R,NR,F}
+    V = Vec{W,F}
+    res, ims = accs
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        rs = tile_rows(Val(W), i)
+        rs2 = Vec{2W,Int}(ntuple(@inline(k -> i + (k - 1) >> 1), Val(2W)))
+        active2 = triangle_lanes(lower, rs2, p, i1)
+        raw = vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), unit ? active2 & (rs2 != p) : active2)
+        ar, ai = deinterleave(raw)
+        return (ar, ai, triangle_lanes(lower, rs, p, i1), rs == p)
+    end
+    cols = ntuple(Val(NR)) do j
+        @inline
+        u = unsafe_load(pointer(b, p, j0 + j - 1))
+        ur, ui = V(real(u)), V(imag(u))
+        parts = ntuple(Val(R)) do r
+            @inline
+            ar, ai, active, diag = as[r]
+            sr, si = res[j][r], ims[j][r]
+            nr, ni = split_fma(Val(false), sr, si, ar, ai, ur, ui)
+            if unit
+                # The unit diagonal is the real 1 of the reference.
+                nr = vifelse(diag, fma(one(V), ur, sr), nr)
+                ni = vifelse(diag, fma(one(V), ui, si), ni)
+            end
+            return (vifelse(active, nr, sr), vifelse(active, ni, si))
+        end
+        return (map(first, parts), map(last, parts))
+    end
+    return (map(first, cols), map(last, cols))
+end
+
+# Step p of the rows of the tile: the vectors of column p of A, all rows or
+# the first `rows`, times the broadcast elements of row p of B.
+@inline function trmm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple,
+                                a::ColumnAddress{T}, b::ColumnAddress{T}, i0::Int, j0::Int,
+                                p::Int, rows) where {W,R,NR,T<:Real}
+    V = Vec{W,T}
+    c = ColumnPanel{T}(pointer(a, i0, p), a.cs)
+    as = ntuple(@inline(r -> trsm_column(V, c, (r - 1) * W + 1, 1, vector_rows(rows, r, W))),
+                Val(R))
+    return ntuple(@inline(j -> gemm_tile_column(accs[j], as,
+                                                V(unsafe_load(pointer(b, p, j0 + j - 1))))),
+                  Val(NR))
+end
+@inline function trmm_tile_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple,
+                                a::ColumnAddress{Complex{F}}, b::ColumnAddress{Complex{F}},
+                                i0::Int, j0::Int, p::Int, rows) where {W,R,NR,F}
+    V = Vec{W,F}
+    res, ims = accs
+    c = ColumnPanel{Complex{F}}(pointer(a, i0, p), a.cs)
+    as = ntuple(@inline(r -> trsm_parts(V, c, (r - 1) * W + 1, 1, vector_rows(rows, r, W))),
+                Val(R))
+    cols = ntuple(@inline(j -> begin
+                              u = unsafe_load(pointer(b, p, j0 + j - 1))
+                              gemm_tile_column(TileProduct{false,false,false}(), res[j],
+                                               ims[j], as, V(real(u)), V(imag(u)))
+                          end), Val(NR))
+    return (map(first, cols), map(last, cols))
+end
+
+
+# Whether the vectorized `trmm!` with a workspace runs the packed driver with
+# the blocks and the tile of the default `gemm!`, whose bits are those of the
+# vectorized algorithm for side 'R' and for `op(A) = A` on the left: for a
+# BLAS type, on the left for an order of A above `TRMM_DIAGONAL_ORDER`, and on
+# the right for an order above `TRMM_RIGHT_PACK_ORDER` and at least
+# `TRMM_RIGHT_PACK_ROWS` rows of B, or 32 rows for op(A) transposed, whose
+# columns the unpacked form reads along the rows of A. On a Xeon W-2145 the
+# unpacked form of the right side was faster for smaller B.
+@inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
+                            n::Integer) where {T}
+    T <: BlasFloat || return false
+    left && return fa isa NoTrans && m > TRMM_DIAGONAL_ORDER
+    return n > TRMM_RIGHT_PACK_ORDER && m >= (fa isa NoTrans ? TRMM_RIGHT_PACK_ROWS : 32)
+end
+# Whether it does for some flag of op(A): the calls that need a workspace.
+@inline trmm_packs_some(::Type{T}, left::Bool, m::Integer, n::Integer) where {T} =
+    trmm_packs(T, left, NoTrans(), m, n) || trmm_packs(T, left, Trans(), m, n)
+const TRMM_RIGHT_PACK_ORDER = 256
+const TRMM_RIGHT_PACK_ROWS = 128
+
+# Side 'L' with op(A) = A without a workspace: the blocks of the packed
+# driver, with the tiles reading A and B in place. Block `K` adds its terms to
+# the rows before it in blocks of `TRMM_TILE_ROWS` rows and all the columns,
+# so that the block of A stays in cache across the columns; the rows of B of
+# block `K` are read before the diagonal block writes them. The tile is that
+# of the unpacked default `gemm!`.
+function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool,
+                          a::ColumnAddress{T}, b::ColumnAddress{T}, r0::Int, r1::Int, n::Int,
+                          kc::Int) where {W,R,NR,KU,T}
+    count = r1 - r0 + 1
+    for t in 1:cld(count, kc)
+        ps, pe, _ = trsm_block(t, kc, count, !lower)
+        ps, pe = ps + r0 - 1, pe + r0 - 1
+        qs, qe = lower ? (pe + 1, r1) : (r0, ps - 1)
+        p0, p1 = lower ? (pe, ps) : (ps, pe)
+        for ic in qs:TRMM_TILE_ROWS:qe
+            trmm_update_groups!(tile, a, b, ic, min(ic + TRMM_TILE_ROWS - 1, qe), n, p0, p1)
+        end
+        if pe - ps + 1 > TRMM_DIAGONAL_ORDER
+            trmm_left_tiles!(tile, lower, unit, a, b, ps, pe, n, TRMM_DIAGONAL_ORDER)
+        else
+            trmm_diagonal_groups!(tile, lower, unit,
+                                  ColumnAddress{T}(pointer(a, ps, ps), 1, a.cs),
+                                  ColumnAddress{T}(pointer(b, ps, 1), 1, b.cs), pe - ps + 1,
+                                  n)
+        end
+    end
+    return nothing
+end
+# Rows ic, ..., ie of every column group; a function of its own, since a
+# closure over the loop's row would box it.
+function trmm_update_groups!(tile::RegisterTile, a::ColumnAddress, b::ColumnAddress, ic::Int,
+                             ie::Int, n::Int, p0::Int, p1::Int)
+    column_groups(tile, 1, n) do t, j0
+        trmm_update_tiles!(t, a, b, ic, ie, j0, p0, p1)
+    end
+    return nothing
+end
+function trmm_update_tiles!(tile::RegisterTile{W,R}, a::ColumnAddress, b::ColumnAddress,
+                            ic::Int, ie::Int, j0::Int, p0::Int, p1::Int) where {W,R}
+    i0 = ic
+    while i0 <= ie
+        rows = min(R * W, ie - i0 + 1)
+        trmm_tile!(tile, false, p0 > p1, false, a, b, i0, rows, j0, p0, p1)
+        i0 += R * W
+    end
+    return nothing
+end
+const TRMM_TILE_ROWS = 256
+
+# The steps of a block of the tiles without a workspace: as many columns of A
+# as span `TRMM_TILE_SPAN` bytes, a multiple of 16 from 16 to
+# `TRMM_DIAGONAL_ORDER`. On a Xeon W-2145, blocks of A whose columns spanned
+# 1 MiB or more at a power-of-two stride took up to twice as long.
+trmm_tile_steps(A::AbstractMatrix{T}) where {T} =
+    clamp(fld(TRMM_TILE_SPAN ÷ max(1, stride(A, 2) * sizeof(T)), 16) * 16, 16,
+          TRMM_DIAGONAL_ORDER)
+const TRMM_TILE_SPAN = 768 * 1024
+register_tile(::Union{Unpacked{W,R,NR,KU},Packed{W,R,NR,KU}}) where {W,R,NR,KU} =
+    RegisterTile{W,R,NR,KU}()

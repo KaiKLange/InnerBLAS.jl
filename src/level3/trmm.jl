@@ -19,13 +19,22 @@ For `side == 'R'`, each element `B[i, j]` is the inner product of row `i`
 of `B` with column `j` of `op(A)` from the diagonal outward, the element of
 `op(A)` first, accumulated from zero with `fma_dot` in the order of the
 reference `trmv!` on the row with the transposed flag, for every
-algorithm: the vectorized algorithms take the columns of `B` in the order
-that keeps the inputs of each column unread, so the product runs in place
-without a workspace. For `'C'` the element of `op(A)` is conjugated after
+algorithm: the vectorized algorithms take the elements of `B` in an order
+that keeps the inputs of each element unread, so the product runs in place.
+For `'C'` the element of `op(A)` is conjugated after
 its conversion, in every algorithm. Each sum is then scaled by `α` with
 `scale` in `T` and stored once into `B`, so that `α` is not converted again
 and an output narrower than `T` takes one rounding. An explicit
 [`Reference`](@ref) gives the reference order for every side and flag.
+
+With a workspace `ws` of [`trmm_workspace_size`](@ref) bytes, the
+vectorized algorithm multiplies large products with packed blocks of `A`
+and `B` (the blocks and the register tile of the default `gemm!`) where
+packing keeps its bits: on the left with `op(A) = A` and on the right. The
+explicit algorithm [`Packed`](@ref)`{W,R,NR,KU}(mc, kc, nc)` runs the
+packed driver for every side and flag with the bits of `Reference`, for
+every block size and tile, and requires the workspace; arrays without
+unit-stride columns take the reference loops.
 
 [`Widened{F}`](@ref Widened)`(Reference())` computes the reference order
 in `promote_type(F, T)` and stores each element once.
@@ -38,8 +47,8 @@ whose columns have unit stride, and stores each element of the copy of `B`
 into `B` once, so that `W` counts lanes of the compute type. Its bits are
 those of `Vectorized{W,U}` on unit-stride arrays of the converted values,
 rounded to the element type of `B`. A workspace given with another
-algorithm is not used. It must not alias `A` or `B` and must be exclusive
-to the call.
+algorithm is not used. A workspace must not alias `A` or `B` and must be
+exclusive to the call.
 
 With `α == 0` after conversion, `B` is overwritten with zeros without
 reading `A` or `B`. An empty `B` returns `B`. Raises a `DimensionMismatch`
@@ -48,8 +57,8 @@ if `A` is not square of the order of the rows or columns of `B`, and an
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when `T` is real, for a `B` that cannot hold values of `T`,
 for an algorithm that `trmv!` does not accept other than the widened
-vectorized one, and for a missing or short workspace of that algorithm,
-before `B` is written. `alg` defaults to
+vectorized one and `Packed`, and for a missing or short workspace of these
+two, or a short one of `Vectorized`, before `B` is written. `alg` defaults to
 [`default_algorithm(trmm!, A, B)`](@ref default_algorithm), that of
 `trmv!`.
 """
@@ -80,7 +89,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     T = compute_type(alg, A, B)
     check_result_type(:trmm!, T, B, :B)
     αT = convert_scalar(:trmm!, :α, T, α)
-    alg isa WidenedTriangular && ws === nothing &&
+    alg isa Union{WidenedTriangular,Packed} && ws === nothing &&
         throw_triangular_workspace(:trmm!, :trmm_workspace_size, alg)
     ws === nothing ||
         check_workspace(:trmm!, ws, trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
@@ -91,6 +100,19 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     end
     if alg isa WidenedTriangular
         trmm_widened!(alg, left, upper, fa, unit, αT, A, B, m, n, ws)
+    elseif alg isa Packed
+        if layout(A, B) isa UnitStride
+            trmm_packed!(alg, default_triangular(T), left, upper, fa, unit, αT, A, B, m, n,
+                         ws)
+        elseif left
+            trmm_left!(Reference(), upper, fa, unit, αT, A, B, m, n)
+        else
+            trmm_right!(Reference(), upper, fa, unit, αT, A, B, m, n)
+        end
+    elseif ws !== nothing && alg isa Vectorized && layout(A, B) isa UnitStride &&
+           trmm_packs(eltype(B), left, fa, m, n)
+        trmm_packed!(default_gemm(eltype(B)).packed, alg, left, upper, fa, unit, αT, A, B, m,
+                     n, ws)
     elseif left
         trmm_left!(alg, upper, fa, unit, αT, A, B, m, n)
     else
@@ -106,8 +128,11 @@ The number of bytes of workspace that `trmm!` with the algorithm `alg`
 needs for `B` of size `m × n` and element type `T`, with `A` of order `m`
 for `side = 'L'` and `n` for `side = 'R'`: for
 [`Widened{F}`](@ref Widened)`(Vectorized{W,U}())`, the copies of `A` and of
-`B` in the compute type `promote_type(F, T)`, each at a 64-byte boundary,
-and 0 for the other algorithms, which need none. `alg` defaults to the
+`B` in the compute type `promote_type(F, T)`, each at a 64-byte boundary;
+for [`Packed`](@ref), its packed blocks of `op(A)` and `B` and for
+`side = 'L'` a copy of a diagonal block of 64 columns; for `Vectorized`,
+those of the default `gemm!` for the products that it packs, and 0 for the
+others; and 0 for the other algorithms, which need none. `alg` defaults to the
 default algorithm for arrays of element type `T`. Negative dimensions, an
 invalid side, or a byte count that does not fit `Int` raise an
 `ArgumentError`, and an algorithm that `trmm!` rejects for arrays of
@@ -118,6 +143,12 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())
+    left = side_flag(side)
+    if alg isa Packed || (alg isa Vectorized && trmm_packs_some(T, left, m, n))
+        total = trmm_packed_bytes(T, alg isa Packed ? alg : default_gemm(T).packed, left, m, n)
+        total <= typemax(Int) || throw_trmm_workspace_dims(side, m, n)
+        return Int(total)
+    end
     alg isa WidenedTriangular || return 0
     S = widened(alg, T)
     total = 63 + cld(bytes_product(k, k, sizeof(S)), 64) * 64 + bytes_product(m, n, sizeof(S))
@@ -134,25 +165,29 @@ end
                             "$(sb[1]) × $(sb[2]); A must be square with the " *
                             (left ? "rows" : "columns") * " of B"))
 
-# Side 'L' with a vectorized algorithm: the vectorized trmv! on each column
-# of B, then the scaling by α with the kernel of scal!. The arrays have the
-# compute type, so the store of trmv! is exact and each element receives the
-# operations of the reference followed by the scaling. For op(A) = A and
-# arrays of unit stride, the column form of trmv! runs on `TRMM_COLUMNS`
-# columns of B at once (`trmm_columns!`), which load each vector of A once
-# for all of them: every element receives the terms of trmv! on its column
-# in the same order, so the bits are the same, and A is read once per group
-# of columns instead of once per column, which bounds the product by the
-# bandwidth of memory from an order of a few hundred. The reference kernels
-# of both sides are in src/reference/trmm.jl.
+# Side 'L' with a vectorized algorithm. For op(A) = A and arrays of unit
+# stride, the blocks and register tiles of the packed driver read A and B in
+# place (`trmm_left_tiles!`), with the tile of the unpacked default `gemm!`:
+# each element receives the terms of the reference order, as the column form
+# of trmv! gives them. Otherwise the vectorized trmv! on each column of B,
+# for a real type with op(A) transposed by groups of `TRMM_COLUMNS` columns
+# (`trmm_column_groups!`), which give each element the operations of trmv!
+# on its column; then the scaling by α with the kernel of scal!. The arrays
+# have the compute type, so the stores before the scaling are exact. The
+# reference kernels of both sides are in src/reference/trmm.jl.
 @noinline function trmm_left!(alg::Vectorized{W,U}, upper::Bool, fa::OpFlag, unit::Bool,
                               α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
                               n::Int) where {W,U}
     lower = op_lower(upper, fa)
     j = 1
-    if layout(A, B) isa UnitStride && (fa isa NoTrans || eltype(B) <: Real)
-        j = trmm_column_groups!(Val(W), Val(U), trmm_columns(eltype(B)), lower, unit, fa, A,
-                                B, m, n)
+    if layout(A, B) isa UnitStride && fa isa NoTrans
+        u = default_gemm(eltype(B)).unpacked
+        GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit, ColumnAddress(A),
+                                          ColumnAddress(B), 1, m, n, trmm_tile_steps(A))
+        exact_one(α) || scale_columns!(alg, B, α, m, n)
+        return nothing
+    elseif layout(A, B) isa UnitStride && eltype(B) <: Real
+        j = trmm_column_groups!(Val(W), trmm_columns(eltype(B)), lower, unit, fa, A, B, m, n)
         if !exact_one(α)
             for q in 1:(j - 1)
                 x = view(B, :, q)
@@ -171,32 +206,36 @@ end
 """
     TRMM_COLUMNS
 
-The columns of `B` that the vectorized `trmm!` on the left with `op(A) = A`
-multiplies at once, 4: their number changes the speed and not the bits. At
-order 1024 a Float64 product took 49 ms with 4 columns, 46 ms with 8 and
-168 ms with 1, and a ComplexF64 one 143, 221 (2 columns) and 411 ms, on a
-Xeon W-2145.
+The columns of `B` that the vectorized `trmm!` multiplies at once by the
+inner products of `trmv!` on the left with `op(A)` transposed, for a real
+type, and by the blocks of rows of the right side, 4: their number changes
+the speed and not the bits.
 """
 trmm_columns(::Type{T}) where {T} = Val(4)
 
-# The groups of NR columns of B, by the column form for op(A) = A and by the
-# inner products of trmv! otherwise; returns the first column after them.
-function trmm_column_groups!(::Val{W}, ::Val{U}, ::Val{NR}, lower::Bool, unit::Bool,
-                             fa::OpFlag, A::AbstractMatrix, B::AbstractMatrix{S}, m::Int,
-                             n::Int) where {W,U,NR,S}
-    j = 1
-    GC.@preserve A B while j + NR - 1 <= n
-        if fa isa NoTrans
-            trmm_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
-                          column_addresses(Val(NR), B, j), m)
-        else
-            trmm_dots!(Val(W), Val(1), S, lower, unit, fa, ColumnAddress(A),
-                       column_addresses(Val(NR), B, j), m)
+# The groups of NR columns of B by the inner products of trmv! with op(A)
+# transposed, in blocks of elements of the columns, each for all the groups,
+# so that the columns of A of a block stay in cache across the groups; returns
+# the first column after them.
+function trmm_column_groups!(::Val{W}, ::Val{NR}, lower::Bool, unit::Bool, fa::OpFlag,
+                             A::AbstractMatrix, B::AbstractMatrix{S}, m::Int,
+                             n::Int) where {W,NR,S}
+    groups = (n ÷ NR) * NR
+    rows = trmm_dot_rows(S, m)
+    GC.@preserve A B for s0 in 1:rows:m
+        s1 = min(s0 + rows - 1, m)
+        for j in 1:NR:groups
+            trmm_dots!(Val(W), Val(2), S, lower, unit, fa, ColumnAddress(A),
+                       column_addresses(Val(NR), B, j), m, s0, s1)
         end
-        j += NR
     end
-    return j
+    return groups + 1
 end
+
+# The elements of a block of the inner products: columns of A of at most
+# `TRMM_DOT_BYTES` together, at least 8.
+trmm_dot_rows(::Type{S}, m::Int) where {S} = max(8, TRMM_DOT_BYTES ÷ (max(m, 1) * sizeof(S)))
+const TRMM_DOT_BYTES = 512 * 1024
 
 # The inner products of trmv! with op(A) transposed on the columns `xs` of
 # B at once, for a real type: groups of C elements, as `trmv_dots!`, one per
@@ -207,13 +246,14 @@ end
 # trmv! on its column. At order 1024 a Float64 product took 55 ms against
 # 168 ms; a complex one took longer than one column at a time.
 @inline function trmm_dots!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
-                            fa::OpFlag, a::ColumnAddress, xs::Tuple, n::Int) where {W,C,S}
-    s = 1
-    while s + C - 1 <= n
+                            fa::OpFlag, a::ColumnAddress, xs::Tuple, n::Int, s0::Int,
+                            s1::Int) where {W,C,S}
+    s = s0
+    while s + C - 1 <= s1
         trmm_dot_group!(Val(W), Val(C), S, lower, unit, fa, a, xs, n, s)
         s += C
     end
-    while s <= n
+    while s <= s1
         trmm_dot_group!(Val(W), Val(1), S, lower, unit, fa, a, xs, n, s)
         s += 1
     end
@@ -303,51 +343,6 @@ end
 # since a closure over the loop's j would box it.
 @inline column_addresses(::Val{NR}, B::AbstractMatrix, j::Int) where {NR} =
     ntuple(@inline(r -> Contiguous(view(B, :, j + r - 1))), Val(NR))
-
-# The column form of trmv! for op(A) = A on the columns `xs` of B at once:
-# groups of C columns of A, increasing for an upper and decreasing for a
-# lower triangle, then single columns, as `trmv_columns!`.
-@inline function trmm_columns!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
-                               a::ColumnAddress, xs::Tuple, n::Int) where {W,C,S}
-    s = 1
-    while s + C - 1 <= n
-        trmm_columns_group!(Val(W), Val(C), S, lower, unit, a, xs, n, s)
-        s += C
-    end
-    while s <= n
-        trmm_columns_group!(Val(W), Val(1), S, lower, unit, a, xs, n, s)
-        s += 1
-    end
-    return nothing
-end
-
-# The group at positions s, ..., s + C - 1 for each column of `xs`, with the
-# operations of `trmv_columns_group!` on it.
-@inline function trmm_columns_group!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
-                                     a::ColumnAddress, xs::NTuple{NR,Any}, n::Int,
-                                     s::Int) where {W,C,S,NR}
-    F = real(S)
-    cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
-    vals = ntuple(@inline(r -> ntuple(@inline(q -> widen_to(F, @inbounds(xs[r][cols[q]]))),
-                                      Val(C))), Val(NR))
-    first, last = lower ? (cols[1] + 1, n) : (1, cols[1] - 1)
-    columns_update!(Val(W), a, vals, cols, xs, first, last)
-    for r in 1:NR
-        ys = ntuple(Val(C)) do q
-            @inline
-            c = cols[q]
-            t = fma_dot(zero(S), unit ? one(F) : widen_to(F, a[c, c]), vals[r][q])
-            for p in (q + 1):C
-                t = fma_dot(t, widen_to(F, a[c, cols[p]]), vals[r][p])
-            end
-            return t
-        end
-        for q in 1:C
-            @inbounds xs[r][cols[q]] = ys[q]
-        end
-    end
-    return nothing
-end
 
 # Rows first, ..., last of each column of `xs` plus the columns cols of A
 # times its values `vals`, as `columns_update!` for one column: each vector
@@ -517,19 +512,24 @@ end
 function trmm_right_groups!(::Val{W}, ::Val{NR}, opupper::Bool, fa::OpFlag, unit::Bool,
                             A::AbstractMatrix, B::AbstractMatrix{T}, m::Int,
                             n::Int) where {W,NR,T}
-    g = 0
-    GC.@preserve B while g + NR <= n
-        js = group_columns(Val(NR), opupper, n, g)
-        b = ColumnAddress(B)
-        if unit
-            trmm_right_group!(Val(W), Val(true), opupper, fa, A, b, m, js)
-        else
-            trmm_right_group!(Val(W), Val(false), opupper, fa, A, b, m, js)
+    groups = (n ÷ NR) * NR
+    GC.@preserve B for i0 in 1:TRMM_RIGHT_ROWS:m
+        i1 = min(i0 + TRMM_RIGHT_ROWS - 1, m)
+        for g in 0:NR:(groups - 1)
+            js = group_columns(Val(NR), opupper, n, g)
+            b = ColumnAddress(B)
+            if unit
+                trmm_right_group!(Val(W), Val(true), opupper, fa, A, b, i0, i1, js)
+            else
+                trmm_right_group!(Val(W), Val(false), opupper, fa, A, b, i0, i1, js)
+            end
         end
-        g += NR
     end
-    return g
+    return groups
 end
+# The rows of B that the groups take before the next rows: blocks of rows
+# stay in cache across the groups of columns.
+const TRMM_RIGHT_ROWS = 256
 @inline group_columns(::Val{NR}, opupper::Bool, n::Int, g::Int) where {NR} =
     ntuple(@inline(r -> opupper ? n - g - r + 1 : g + r), Val(NR))
 
@@ -540,22 +540,22 @@ end
 # operations of the column form, then the stores. A block of R vectors of
 # rows shares each element of op(A) among R vectors.
 @noinline function trmm_right_group!(::Val{W}, unit::Val, opupper::Bool, fa::OpFlag,
-                                     A::AbstractMatrix, b::ColumnAddress{T}, m::Int,
-                                     js::NTuple{NR,Int}) where {W,NR,T}
+                                     A::AbstractMatrix, b::ColumnAddress{T}, i0::Int,
+                                     i1::Int, js::NTuple{NR,Int}) where {W,NR,T}
     R = real(T)
     VR = trmm_right_vectors(T)
     ds = ntuple(@inline(r -> trmm_diagonal(unit, fa, R, A, js[r])), Val(NR))
     ps = opupper ? ((js[1] - 1):-1:1) : ((js[1] + 1):(size(A, 1)))
-    i = 1
-    while i + VR * W - 1 <= m
+    i = i0
+    while i + VR * W - 1 <= i1
         trmm_right_block!(Val(W), Val(VR), opupper, fa, A, b, i, ps, js, ds)
         i += VR * W
     end
-    while i + W - 1 <= m
+    while i + W - 1 <= i1
         trmm_right_block!(Val(W), Val(1), opupper, fa, A, b, i, ps, js, ds)
         i += W
     end
-    while i <= m
+    while i <= i1
         trmm_right_row!(opupper, fa, A, b, i, ps, js, ds)
         i += 1
     end
@@ -585,8 +585,14 @@ trmm_right_vectors(::Type{T}) where {T} = T <: Complex ? 2 : 4
                                    ps::AbstractRange, js::NTuple{NR,Int},
                                    ds::Tuple) where {W,VR,NR}
     accs = ntuple(@inline(s -> trmm_block_start(Val(W), b, i + (s - 1) * W, js, ds)), Val(VR))
-    for p in ps
-        accs = trmm_block_steps(Val(W), opupper, fa, A, b, i, p, js, accs)
+    # The first NR - 1 steps lack the terms of some columns of the group; the
+    # later ones have the terms of all.
+    head = min(NR - 1, length(ps))
+    for t in 1:head
+        accs = trmm_block_steps(Val(W), opupper, fa, A, b, i, ps[t], js, accs)
+    end
+    for t in (head + 1):length(ps)
+        accs = trmm_block_steps(Val(W), nothing, fa, A, b, i, ps[t], js, accs)
     end
     for s in 1:VR
         trmm_block_store!(b, i + (s - 1) * W, js, accs[s])
@@ -597,8 +603,10 @@ end
     one(R)
 @inline trmm_diagonal(::Val{false}, fa::OpFlag, ::Type{R}, A::AbstractMatrix, j::Int) where {R} =
     op_widened(fa, R, A, j, j)
-# Whether column j has the term of column p: p before j in the order.
+# Whether column j has the term of column p: p before j in the order, for
+# every column with `nothing`.
 @inline trmm_term(opupper::Bool, p::Int, j::Int) = opupper ? p < j : p > j
+@inline trmm_term(::Nothing, p::Int, j::Int) = true
 
 # The vectors of rows i, ..., i + W - 1 of the columns js: the diagonal
 # terms from zero, the terms of a step, and the stores. A step loads each
@@ -620,8 +628,9 @@ end
         return split_fma(Val(false), zero(V), zero(V), V(real(d)), V(imag(d)), xr, xi)
     end
 end
-@inline function trmm_block_steps(::Val{W}, opupper::Bool, fa::OpFlag, A::AbstractMatrix,
-                                  b::ColumnAddress{T}, i::Int, p::Int, js::NTuple{NR,Int},
+@inline function trmm_block_steps(::Val{W}, opupper::Union{Bool,Nothing}, fa::OpFlag,
+                                  A::AbstractMatrix, b::ColumnAddress{T}, i::Int, p::Int,
+                                  js::NTuple{NR,Int},
                                   accs::NTuple{VR,Tuple}) where {W,NR,VR,T<:Real}
     V = Vec{W,T}
     xs = ntuple(@inline(s -> aget(UnitStride(), V, b, i + (s - 1) * W, p)), Val(VR))
@@ -631,9 +640,9 @@ end
                                                    fma(as[r], xs[s], accs[s][r]) :
                                                    accs[s][r]), Val(NR))), Val(VR))
 end
-@inline function trmm_block_steps(::Val{W}, opupper::Bool, fa::OpFlag, A::AbstractMatrix,
-                                  b::ColumnAddress{Complex{F}}, i::Int, p::Int,
-                                  js::NTuple{NR,Int},
+@inline function trmm_block_steps(::Val{W}, opupper::Union{Bool,Nothing}, fa::OpFlag,
+                                  A::AbstractMatrix, b::ColumnAddress{Complex{F}}, i::Int,
+                                  p::Int, js::NTuple{NR,Int},
                                   accs::NTuple{VR,Tuple}) where {W,NR,VR,F}
     V = Vec{W,F}
     xs = ntuple(@inline(s -> asget(UnitStride(), V, b, i + (s - 1) * W, p)), Val(VR))
@@ -710,7 +719,12 @@ default_algorithm(::typeof(trmm!), A::AbstractMatrix{T},
                   B::AbstractMatrix{T}) where {T<:BlasFloat} = default_triangular(T)
 
 # The depth and the underflow weight: those of trmv! for the order of A,
-# plus the scaling by α, one rounding, which multiplies the earlier ones.
+# plus the scaling by α, one rounding, which multiplies the earlier ones;
+# `Packed` has the bits, and so the bounds, of `Reference`.
+rounding_depth(::typeof(trmm!), ::Packed, ::Type{T}, k::Integer) where {T<:Number} =
+    rounding_depth(trmm!, Reference(), T, k)
+underflow_weight(::typeof(trmm!), ::Packed, ::Type{T}, α::Number, k::Integer) where {T<:Number} =
+    underflow_weight(trmm!, Reference(), T, α, k)
 function rounding_depth(::typeof(trmm!), alg::Union{Reference,Vectorized}, ::Type{T},
                         k::Integer) where {T<:Number}
     check_dims(k)

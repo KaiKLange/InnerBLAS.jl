@@ -1341,22 +1341,55 @@ bits of TRMV with the same algorithm: the reference order for `'N'` and
 the inner products in lanes for the transposed flags. The right side is
 the reference order of TRMV on each row with the transposed flag, and for
 the conjugate transpose the row conjugated before and after a product
-with `'N'`, which gives the operations of the direct product with `A^H`;
-the vectorized algorithms run it as a column form, each column of the
-product accumulating the columns of `B` with the elements of the column
-of `op(A)` from the diagonal outward, in place, with `axpy!` for a real
-type, so the right side gives the reference bits for every algorithm.
-Then the scaling by `α`. For arrays of unit stride the vectorized
-algorithms run groups of `TRMM_COLUMNS = 4` columns of `B` at once, with
-the operations of the single columns: on the left with `op(A) = A`, the
-column form of TRMV on the 4 columns, which loads each vector of `A` once
-for all of them; with `op(A)` transposed and a real type, the inner
-products of TRMV on the 4 columns (a complex type takes one column at a
-time, which is faster); on the right, blocks of 4 vectors of rows (2 for a
-complex type) of 4 output columns accumulated in registers over all their
-terms in the order of the column form. TRMM takes the algorithms of TRMV,
-needs no workspace, and reads only the stored triangle. No form keeps a
-block of the triangle in cache across blocks of `B`.
+with `'N'`, which gives the operations of the direct product with `A^H`,
+for every algorithm. Then the scaling by `α`. In the reference order each
+element is a sum from zero, the diagonal term first, then the terms from
+the diagonal outward, the element of `op(A)` the first factor.
+
+For arrays of unit stride the vectorized algorithms run these forms:
+
+- Left with `op(A) = A`: blocks of steps in the order of the terms, of 16
+  to 64 steps, as many columns of `A` as span 768 KiB
+  (`trmm_tile_steps`; blocks of a power-of-two stride that spanned 1 MiB
+  took up to twice as long). Block `K` adds its terms to the rows before
+  it, in blocks of 256 rows across all columns, by register tiles that
+  continue the sums `B` holds, and then the tiles of its diagonal block
+  start each element from zero: in the first `R W` steps of a tile, each
+  lane takes the steps from its own row on, its diagonal term first,
+  which a mask selects, so that lanes before their row neither read `A`
+  nor change (`trmm_tile!`). The inputs of block `K` are read before it is
+  written, so the product runs in place. The tile is that of the unpacked
+  default `gemm!`.
+- Left with `op(A)` transposed and a real type: the inner products of TRMV
+  on groups of `TRMM_COLUMNS = 4` columns, 2 elements at a time, in blocks
+  of elements whose columns of `A` take 512 KiB, each block for all the
+  groups. A complex type takes one column at a time, which was faster.
+- Right: blocks of 4 vectors of rows (2 for a complex type) of 4 output
+  columns accumulated in registers over all their terms in the order of
+  the column form, the first 3 steps with the terms of only some columns of
+  the group, in blocks of 256 rows across the groups.
+
+With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
+the packed driver with the blocks and the tile of the default `gemm!` on
+the left with `op(A) = A` for an order above 64, and on the right for an
+order above 256 with at least 128 rows of `B`, or 32 rows with `op(A)`
+transposed; smaller right products were faster unpacked on the Xeon. The
+explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
+for every side and flag, with the bits of `Reference`, and the reference
+loops for other layouts. The packed driver (`src/level3/trmm_packed.jl`)
+takes blocks of `kc` steps in the order of the terms: block `K` adds its
+terms to the rows (left) or columns (right) before it by the update tiles
+of TRSM on packed operands, the broadcast operand negated so that the
+negated vector operand of the TRSM tiles gives the product itself, and its
+diagonal block takes blocks of 64 steps the same way, whose diagonal blocks
+the tiles above multiply, on a copy of the triangle of `op(A)` for a
+transposed flag, or, on the right, the column form. Every element thus
+receives the operations of the reference order, for every block size and
+tile, so `kc` does not change the bits. TRMM reads only the stored
+triangle. On a Xeon W-2145 a Float64 product of order 1024 takes 1.9 times
+as long as OpenBLAS with the workspace and the default tile and 1.2 times
+with the packed algorithm of the AVX-512 profile, and 2.6 to 4.3 times
+without a workspace.
 
 ## 13. Factorizations
 

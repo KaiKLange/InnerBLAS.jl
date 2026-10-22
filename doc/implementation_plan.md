@@ -42,15 +42,14 @@ items are measured with the harness before and after the change.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
-- **TRMM.** No form reuses a block of the triangle in cache across blocks
-  of `B`, as packing would, which requires blocks of the inner dimension and
-  so another order: at order 1024 a Float64 product takes 49 ms on the left
-  with `op(A) = A` and 57 ms on the right, where OpenBLAS takes 16 ms. The
-  transposed left form of a complex type reads `A` once per column of `B`,
-  since its inner products on 4 columns at once are slower than on one. The
-  blocked TRTRI spends most of its time in TRMM from order 512, and the
-  `Split` congruences, which save flops over the composition, are slower
-  than it for `Float64` because of TRMM.
+- **TRMM.** The vectorized left product with `op(A)` transposed keeps the
+  inner products in lanes of TRMV, one reduction per element: 1.8 to 6
+  times OpenBLAS for Float64 and up to 8 times for complex types at order
+  1024, where `Packed`, with the bits of the reference, takes 1.2 to 1.9
+  times. The default tile packs at 0.4 of the peak of the Xeon against
+  0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
+  TRTRI, POTRI, the congruences and SYGST call `trmm!` without a
+  workspace, so they do not pack.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch
   of the view one at a time: about 2.5 times the packed time on the left

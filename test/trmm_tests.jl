@@ -156,7 +156,7 @@ end
         @test_throws ArgumentError IB.trmm!(side, 'X', 'N', 'N', α, A, B1)
         @test_throws ArgumentError IB.trmm!(side, 'U', 'X', 'N', α, A, B1)
         @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'X', α, A, B1)
-        @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', α, A, B1, IB.Packed{8,1,6,1}(8, 8, 8))
+        @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', α, A, B1, IB.Unpacked{8,1,6,1}())
         @test_throws ArgumentError IB.trmm!(side, 'U', 'N', 'N', α, A, B1,
                                             IB.Widened{Float64}(IB.Vectorized{4,2}()))
         @test bits_equal(B1, B)
@@ -246,4 +246,65 @@ end
           IB.default_algorithm(IB.trmv!, zeros(Float64, 2, 2), zeros(Float64, 2))
     @test IB.default_algorithm(IB.trmm!, zeros(Float16, 2, 2), zeros(Float16, 2, 2)) ===
           IB.Reference()
+end
+
+@testitem "trmm!: packed and with a workspace" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2705)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.lanes_of(T, 64)
+        # The default blocks, and small blocks that split every operand.
+        packed = (IB.default_gemm(T).packed, IB.Packed{W,2,3,1}(2W + 1, 24, 7))
+        shapes = [(k, 5) for k in (1, 63, 64, 65, 97, 130)]
+        append!(shapes, [(5, k) for k in (1, 63, 64, 65, 130, 257, 300)])
+        append!(shapes, [(m, n) for (m, n) in zip(random_sizes(rng, 3, 20, 300),
+                                                  random_sizes(rng, 3, 20, 300))])
+        push!(shapes, (300, 140), (140, 300))
+        for (m, n) in shapes, side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+            diag in ('U', 'N')
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+            reference = IB.trmm!(side, uplo, trans, diag, α, A, copy(B), IB.Reference())
+            # Every packed algorithm gives the bits of the reference, with a
+            # workspace of any contents.
+            for alg in packed
+                ws = fill(0xff, IB.trmm_workspace_size(T, side, m, n, alg))
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
+                                 reference)
+            end
+            # The vectorized algorithm with its workspace gives its own bits.
+            alg = first(triangular_algorithms(T))
+            ws = fill(0xff, IB.trmm_workspace_size(T, side, m, n, alg))
+            @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
+                             IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg))
+        end
+        # Without a workspace or with a short one, before any write.
+        A, B = trmm_operands(rng, T, 'L', 'U', 'N', 70, 3)
+        B1 = copy(B)
+        alg = last(packed)
+        @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', 1, A, B1, alg)
+        short = zeros(UInt8, IB.trmm_workspace_size(T, 'L', 70, 3, alg) - 1)
+        @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', 1, A, B1, short, alg)
+        @test bits_equal(B1, B)
+        # Workspace sizes: none for the vectorized algorithm on small orders
+        # and the packed blocks otherwise.
+        @test IB.trmm_workspace_size(T, 'L', 64, 1000) == 0
+        @test IB.trmm_workspace_size(T, 'L', 65, 1) > 0
+        @test IB.trmm_workspace_size(T, 'R', 1000, 256) == 0
+        @test IB.trmm_workspace_size(T, 'R', 32, 257) > 0
+        @test IB.trmm_workspace_size(T, 'L', 0, 0, alg) > 0
+        @test IB.rounding_depth(IB.trmm!, alg, T, 70) ==
+              IB.rounding_depth(IB.trmm!, IB.Reference(), T, 70)
+        # Strided operands take the reference loops.
+        Av = view(zeros(T, 140, 140), 1:2:140, 1:2:140)
+        Av .= A
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', 70, 3, alg))
+        @test bits_equal(IB.trmm!('L', 'U', 'N', 'N', 1, Av, copy(B), ws, alg),
+                         IB.trmm!('L', 'U', 'N', 'N', 1, A, copy(B), IB.Reference()))
+        M = Matrix{T}
+        V = Vector{UInt8}
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, V, typeof(alg)))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, V))
+    end
 end

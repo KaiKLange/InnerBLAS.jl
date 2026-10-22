@@ -58,7 +58,7 @@ end
     @test_throws ArgumentError IB.trmm_workspace_size(Float16, 'L', -1, 3, WV)
     @test_throws ArgumentError IB.trmm_workspace_size(BigFloat, 'L', 4, 3, WV)
     @test_throws ArgumentError IB.trmm_workspace_size(Float64, 'L', 4, 3,
-                                                      IB.Packed{8,1,6,1}(8, 8, 8))
+                                                      IB.Unpacked{8,1,6,1}())
     # A missing or short workspace, mixed element types and a Float16
     # compute type are rejected before B is written.
     @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', 1, A, Bc, WV)
