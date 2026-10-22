@@ -220,6 +220,7 @@ end
 @inline function step_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                  form::TileProduct, kc::Int, a, b,
                                  rows::Union{Nothing,Int}) where {W,R,NR,KU}
+    b = broadcast_operand(Val(NR), b)
     accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
     p = 1
     while p + KU - 1 <= kc
@@ -234,6 +235,37 @@ end
     end
     return accs
 end
+
+# The broadcast operand of a tile: for a real column panel, the addresses of
+# its NR columns, computed once per tile, so that a step loads each element
+# from its column's address and the step index; recomputing the addresses
+# from the column stride at each step took more instructions per step than
+# the products (Float64 'N', 'N' at order 32 on a Xeon W-2145: 1.53 against
+# 1.26 us). The loads are the same. A complex column panel keeps its stride:
+# with the addresses, the edge tiles of a ComplexF64 product of order 16 took
+# about 900 times as long, for a cause not established, and the complex forms
+# took the same time as each other without them.
+struct ColumnBroadcasts{T,NR}
+    ps::NTuple{NR,Ptr{T}}
+end
+@inline Base.getindex(b::ColumnBroadcasts{T}, p::Integer, j::Integer) where {T} =
+    unsafe_load(b.ps[j], p)
+@inline broadcast_operand(::Val{NR}, b::ColumnPanel{T}) where {NR,T<:Real} =
+    ColumnBroadcasts{T,NR}(ntuple(@inline(j -> opaque_pointer(pointer(b, 1, j))), Val(NR)))
+# The address itself, through an empty assembly statement that the compiler
+# cannot see through: otherwise it derives the addresses of the columns from
+# one another again, at each step.
+@inline function opaque_pointer(p::Ptr{T}) where {T}
+    u = Base.llvmcall(("""
+        define i64 @entry(i64 %x) #0 {
+          %y = call i64 asm "", "=r,0"(i64 %x)
+          ret i64 %y
+        }
+        attributes #0 = { alwaysinline }
+        """, "entry"), UInt64, Tuple{UInt64}, UInt64(UInt(p)))
+    return Ptr{T}(UInt(u))
+end
+@inline broadcast_operand(::Val{NR}, b) where {NR} = b
 
 # RowPanel{T,KB} loads H = min(KB,W) consecutive steps from each row and
 # transposes H-row groups in registers. The resulting vectors receive the same
@@ -251,6 +283,7 @@ end
        (T <: Complex && (R > 1 || W * sizeof(T) > 64 || sizeof(T) >= 16))
         return step_accumulate(Val(W), Val(R), Val(NR), Val(KU), form, kc, a, b, rows)
     end
+    b = broadcast_operand(Val(NR), b)
     accs = tile_zeros(Val(W), Val(R), Val(NR), tile_eltype(typeof(a)))
     p = 1
     while p + H - 1 <= kc

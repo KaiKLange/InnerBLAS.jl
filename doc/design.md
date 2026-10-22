@@ -938,9 +938,11 @@ dimension before storing and gives the reference result for every tile.
 The four-parameter constructor sets `KB = W`.
 
 - With `op(A) = A`, vector loads read columns of A. B may be stored or
-  transposed. With the default tile the NN form takes longer than NT at
-  small and medium orders on x86 and AArch64; advancing column pointers and
-  row-first broadcast scheduling do not remove the difference.
+  transposed. A stored real B is broadcast from the addresses of its `NR`
+  columns, computed once per tile and kept opaque to the compiler, which
+  otherwise derives each from the one before at every step; the NN form then
+  takes the instructions per step of NT (Float64 at order 32 on the Xeon:
+  1.26 us against 1.53 us before, NT 1.13 us). A complex B keeps its stride.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped

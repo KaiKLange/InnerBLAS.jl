@@ -72,8 +72,6 @@ items are measured with the harness before and after the change.
 - **Rank-k diagonal tiles.** Packed crossings use one lane tile only for
   complex tiles of two vectors; real tiles and other row counts still run
   one-vector pieces. Re-measure the x86 rank-k thresholds afterwards.
-- **GEMM NN form.** With the default tile the NN form takes longer than NT at
-  small and medium orders on x86 and AArch64; the cause is not isolated.
 - **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
   time; a W×W register transpose, as TRSV uses, and a check of the AVX-512
   left row-solve spills.
