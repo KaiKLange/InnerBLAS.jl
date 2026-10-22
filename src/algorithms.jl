@@ -442,7 +442,9 @@ otherwise:
 It also runs `packed`, at every size, for an `A` or `B` without unit-stride
 columns and a strided `C` when the workspace holds the packed blocks,
 `gemm_workspace_size(T, m, n, k, packed)` bytes: `unpacked` reads such
-operands by the loops of `Reference`.
+operands by the loops of `Reference`. The rank-k products do the same, and
+`trsm!` on the left for an `A` without unit-stride columns and a `B` with
+them, with `trsm_workspace_size(T, 'L', m, n, packed)` bytes.
 
 Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
 the inner dimension, the first with `β` and the later ones with `β = 1`, as

@@ -138,8 +138,9 @@ end
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
     if ws !== nothing &&
-       trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
-                  columns_aligned(lay, B))
+       (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
+                   columns_aligned(lay, B)) ||
+        trsm_packs_strided(alg, T, flags, lay, B, m, n, ws))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
@@ -154,7 +155,7 @@ end
     check_vectorized(:trsm!, A, B)
     check_vectorized_length(:trsm!, m)
     check_vectorized_length(:trsm!, n)
-    if T <: BlasFloat && lay isa UnitStride
+    if T <: BlasFloat && packed_layout(lay, flags, B)
         GC.@preserve A B ws begin
             k = is_left(flags) ? m : n
             la, lb = packed_lengths(alg, m, n, k)
@@ -169,6 +170,22 @@ end
         trsm_kernel!(Reference(), lay, flags, fa, α, A, B, m, n)
     end
     return nothing
+end
+
+# Whether the packed driver runs on the layout: unit-stride columns of A and
+# B, or on the left of B alone, since the left driver reads A through the
+# copies of its diagonal blocks and the packing, which take any layout, and
+# solves and updates B in place.
+@inline packed_layout(lay::Layout, flags::TrsmFlags, B::AbstractMatrix) =
+    lay isa UnitStride || (is_left(flags) && layout(B) isa UnitStride)
+# Whether `BySize` packs a left solve with an `A` without unit-stride columns,
+# whose unpacked solve runs the reference loops: when the workspace holds the
+# packed blocks, as `gemm!` packs such operands (`packs_strided`).
+@inline function trsm_packs_strided(alg::BySize, ::Type{T}, flags::TrsmFlags, lay::Layout,
+                                    B::AbstractMatrix, m::Int, n::Int,
+                                    ws::Workspace) where {T}
+    (lay isa UnitStride || !packed_layout(lay, flags, B)) && return false
+    return length(ws) >= trsm_workspace_size(T, 'L', m, n, alg.packed)
 end
 
 # The leading dimension of the copy of a diagonal block of `rows` rows: a

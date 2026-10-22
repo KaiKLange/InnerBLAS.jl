@@ -63,10 +63,10 @@ items are measured with the harness before and after the change.
   were up to 1.3 times slower for ComplexF64 through a closure.
   TRSV with `op(A)` transposed and a strided `x` runs the reference loops,
   since the tiles of `trsm!` store `x` by its address.
-- **Strided operands of products.** The rank-k products and `trsm!` run
-  the reference loops on operands without unit-stride columns below their
-  packing thresholds, where the `BySize` of `gemm!` packs them with a
-  workspace at every size.
+- **Strided operands of products.** `trsm!` on the right with a strided `A`
+  and every solve with a `B` without unit-stride columns run the reference
+  loops, since the packed driver reads `A` on the right and solves `B` in
+  place by their addresses; a copy in the workspace would serve them.
 - **Small outputs with long inner dimensions.** One fused chain per element
   of `C` limits products whose output is smaller than a tile; overlapping the
   `kc` blocks would change the association and is a new algorithm.

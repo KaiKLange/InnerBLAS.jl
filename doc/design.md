@@ -1028,8 +1028,12 @@ rounding per block of `kc` steps (`storage_roundings`), beside the rounding
 depth of the compute type.
 
 `BySize` is the default for matching BLAS types. With workspace it packs when
-the threshold for the operand form is met; otherwise it applies the unpacked
-driver to the same blocks of `packed.kc` steps. Workspace presence and thresholds
+the threshold for the operand form is met, and at every size for an operand
+without unit-stride columns, which the unpacked driver reads by the reference
+loops, when the workspace holds the packed blocks; the rank-k products and the
+left `trsm!` with a strided `A` and a unit-stride `B` take the same rule (on
+the Xeon 2 to 25 times faster than the reference loops). Otherwise it applies
+the unpacked driver to the same blocks of `packed.kc` steps. Workspace presence and thresholds
 change speed only. The default `kc` is `PROFILE_KC = 256`; a product with
 `k <= 256` matches the single reference accumulation.
 

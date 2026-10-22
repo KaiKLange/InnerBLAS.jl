@@ -613,3 +613,21 @@ end
     end
     @test_throws ArgumentError IB.trsm_workspace_size(Float64, 'X', 1, 1, alg)
 end
+
+@testitem "trsm!: a strided A on the left packs with a workspace of the packed blocks" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2612)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((1, 1), (9, 4), (40, 23)),
+        uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+        P = test_randn(rng, T, 2m, 2m) + 4m * I
+        A = view(P, 1:2:(2m), 1:2:(2m))
+        B = test_randn(rng, T, m, n)
+        alg = IB.default_algorithm(IB.trsm!, A, B)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, alg.left.packed))
+        expected = IB.trsm!('L', uplo, trans, diag, T(0.75), A, copy(B), IB.Reference())
+        @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.75), A, copy(B), ws), expected)
+    end
+end
