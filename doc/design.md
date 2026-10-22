@@ -828,7 +828,13 @@ the dense matrix for every algorithm and layout. The vectorized path takes the s
 column: the rows of a column beside the diagonal update their accumulators
 as the column form of GEMV does, and the column's own element sums the
 products of the same rows one at a time, which keeps the order of the
-reference; a lane-grouped sum of that half would be another algorithm. The
+reference; a lane-grouped sum of that half would be another algorithm.
+The columns run in groups of `SYMV_COLUMNS = 8`, whose own sums are
+independent chains, each in its order, held in the lanes of one vector for
+a real type with unit-stride columns, the rows read in blocks of the width
+transposed in registers; the group updates the other rows column by column
+in order. On the Xeon this took Float64 from 3 to 8 times OpenBLAS to 1.15
+to 1.9 times, and ComplexF64 from about 2 times to 0.8 to 1.1 times. The
 accumulators are `y` when `β == 0`, `y` has unit stride and holds the
 compute type, and otherwise a `symv_workspace_size` buffer, without which
 the call runs the reference loops with the same bits. The depth and the

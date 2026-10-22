@@ -17,6 +17,10 @@
 # `gemv!('N')` on the dense matrix for every `W`, `U` and layout, except for
 # the sign and payload of NaN results. The sequential sum of a column keeps
 # the order of the reference; a lane-grouped sum would be another algorithm.
+# The columns run in groups of `SYMV_COLUMNS` (`symv_upper_group!` and
+# `symv_lower_group!`): the sums of their own elements run as independent
+# chains, each in its order, in the lanes of a vector for a real type, and
+# the group updates the other accumulators column by column in order.
 #
 # The accumulators are `y` itself when `β == 0`, `y` has unit stride and its
 # element type is the compute type; otherwise the workspace, and without
@@ -73,36 +77,158 @@ end
     return nothing
 end
 
-# The accumulators `acc`, zeroed, then the columns of the triangle.
+# The accumulators `acc`, zeroed, then the columns of the triangle in groups
+# of `SYMV_COLUMNS` (`symv_groups!`).
 @inline function symv_columns!(::Val{W}, ::Val{U}, alay::Layout, uplo::UpLo, herm::Val,
                                ::Type{S}, A::GemvMatrix, x, acc, n::Int) where {W,U,S}
     lay = UnitStride()
     foreach_vector(@inline((v, i) -> fill_step!(lay, v, zero(S), acc, i)), Vectorized{W,U}(),
                    n)
-    R = real(S)
-    upper = uplo isa Upper
-    @inbounds for j in 1:n
-        xj = widen_to(R, x[j])
-        d = widen_to(R, A[j, j])
-        herm === Val(true) && (d = complex(real(d), zero(R)))
+    symv_groups!(Val(W), SYMV_COLUMNS, alay, uplo isa Upper, herm, S, A, x, acc, n, 1)
+    return nothing
+end
+
+"""
+    SYMV_COLUMNS
+
+The columns of the stored triangle that the vectorized `symv!` and `hemv!`
+take at once, 8: the sums of their own elements run as independent chains,
+each in its order, and the columns update the other elements together. Their
+number changes the speed and not the bits.
+"""
+const SYMV_COLUMNS = Val(8)
+
+# Groups of C columns from column j, then of C ÷ 2, and so on to single
+# columns.
+@inline function symv_groups!(::Val{W}, ::Val{C}, alay::Layout, upper::Bool, herm::Val,
+                              ::Type{S}, A::GemvMatrix, x, acc, n::Int,
+                              j::Int) where {W,C,S}
+    while j + C - 1 <= n
         if upper
-            s = zero(S)
-            for i in 1:(j - 1)
-                s = fma_dot(s, hermitian_conj(herm, widen_to(R, A[i, j])), widen_to(R, x[i]))
-            end
-            acc[j] = fma_dot(s, d, xj)
-            j > 1 && gemv_columns_group!(Val(W), Val(1), lay, S, A, x, acc, j - 1, j)
+            symv_upper_group!(Val(W), Val(C), herm, S, A, x, acc, n, j)
         else
-            s = fma_dot(widen_to(R, acc[j]), d, xj)
-            for i in (j + 1):n
-                s = fma_dot(s, hermitian_conj(herm, widen_to(R, A[i, j])), widen_to(R, x[i]))
-            end
-            acc[j] = s
-            j < n && gemv_columns_group!(Val(W), Val(1), lay, S, below(alay, A, j),
-                                         x, Contiguous{S}(pointer(acc, j + 1)), n - j, j)
+            symv_lower_group!(Val(W), Val(C), alay, herm, S, A, x, acc, n, j)
         end
+        j += C
+    end
+    C > 1 && symv_groups!(Val(W), Val(C ÷ 2), alay, upper, herm, S, A, x, acc, n, j)
+    return nothing
+end
+
+# Columns j, ..., j + C - 1 of the upper triangle. The element of column
+# k = j + c - 1 sums `M[k, i] x[i]` over the rows i < k in increasing order
+# from zero, the stored `A[i, k]` conjugated for `hemv!`, the C sums in step
+# over the rows before the group, then each over the rows of the group
+# before it, then the diagonal term; the rows before the group take the
+# columns in order (`gemv_columns_group!`), and the rows of the group the
+# columns of the group after them, one at a time.
+@inline function symv_upper_group!(::Val{W}, ::Val{C}, herm::Val, ::Type{S}, A::GemvMatrix,
+                                   x, acc, n::Int, j::Int) where {W,C,S}
+    R = real(S)
+    sums = symv_row_sums(Val(W), herm, S, A, x, ntuple(_ -> zero(S), Val(C)), 1, j - 1, j)
+    @inbounds for c in 1:C
+        k = j + c - 1
+        t = sums[c]
+        for i in j:(k - 1)
+            t = fma_dot(t, hermitian_conj(herm, widen_to(R, A[i, k])), widen_to(R, x[i]))
+        end
+        acc[k] = fma_dot(t, symv_diagonal(herm, R, A, k), widen_to(R, x[k]))
+    end
+    j > 1 && gemv_columns_group!(Val(W), Val(C), UnitStride(), S, A, x, acc, j - 1, j)
+    @inbounds for i in j:(j + C - 2), k in (i + 1):(j + C - 1)
+        acc[i] = fma_dot(widen_to(R, acc[i]), widen_to(R, A[i, k]), widen_to(R, x[k]))
     end
     return nothing
+end
+
+# Columns j, ..., j + C - 1 of the lower triangle. The element of column
+# k = j + c - 1 continues its accumulator, which holds the terms of the
+# columns before the group, with the terms of the columns of the group
+# before it, as their updates would add them, the diagonal term, and the
+# rows i > k of its column in increasing order, `M[k, i]` the stored
+# `A[i, k]` conjugated for `hemv!`: each over the rows of the group after it,
+# then the C sums in step over the rows after the group; the rows after the
+# group take the columns in order (`gemv_columns_group!`).
+@inline function symv_lower_group!(::Val{W}, ::Val{C}, alay::Layout, herm::Val, ::Type{S},
+                                   A::GemvMatrix, x, acc, n::Int, j::Int) where {W,C,S}
+    R = real(S)
+    last = j + C - 1
+    sums = ntuple(Val(C)) do c
+        @inline
+        k = j + c - 1
+        t = widen_to(R, @inbounds(acc[k]))
+        for p in j:(k - 1)
+            t = fma_dot(t, widen_to(R, @inbounds(A[k, p])), widen_to(R, @inbounds(x[p])))
+        end
+        t = fma_dot(t, symv_diagonal(herm, R, A, k), widen_to(R, @inbounds(x[k])))
+        for i in (k + 1):last
+            t = fma_dot(t, hermitian_conj(herm, widen_to(R, @inbounds(A[i, k]))),
+                        widen_to(R, @inbounds(x[i])))
+        end
+        return t
+    end
+    sums = symv_row_sums(Val(W), herm, S, A, x, sums, last + 1, n, j)
+    @inbounds for c in 1:C
+        acc[j + c - 1] = sums[c]
+    end
+    last < n && gemv_columns_group!(Val(W), Val(C), UnitStride(), S, below(alay, A, last), x,
+                                    Contiguous{S}(pointer(acc, last + 1)), n - last, j)
+    return nothing
+end
+
+# Rows r0, ..., r1 of the C sums of the columns from j, in increasing order:
+# one row at a time for each sum, and for a real type with unit-stride
+# columns and C = W, the sums in the lanes of one vector, the rows in blocks
+# of W loaded as W parts of the columns and transposed in registers
+# (`transposed_block`), and the rows left one element per lane. A lane takes
+# the operations of its scalar sum.
+@inline function symv_row_sums(::Val{W}, herm::Val, ::Type{S}, A::GemvMatrix, x,
+                               sums::NTuple{C}, r0::Int, r1::Int, j::Int) where {W,S,C}
+    @inbounds for i in r0:r1
+        sums = symv_chain_step(herm, real(S), A, x, sums, i, j)
+    end
+    return sums
+end
+@inline function symv_row_sums(::Val{W}, herm::Val, ::Type{S},
+                               A::GemvMatrix{UnitStride,ColumnAddress{S}}, x,
+                               sums::NTuple{W,S}, r0::Int, r1::Int,
+                               j::Int) where {W,S<:Real}
+    V = Vec{W,S}
+    a = A.data
+    t = V(sums)
+    i = r0
+    while i + W - 1 <= r1
+        t = block_steps(t, transposed_block(Val(W), a, i, j), row_broadcasts(V, x, i))
+        i += W
+    end
+    while i <= r1
+        t = fma(row_lanes(V, a, i, j), V(widen_to(S, @inbounds(x[i]))), t)
+        i += 1
+    end
+    return vector_lanes(t)
+end
+@inline vector_lanes(t::Vec{W}) where {W} = ntuple(@inline(c -> t[c]), Val(W))
+# The broadcasts of x[i], ..., x[i + W - 1], and the W elements of row i from
+# column j; functions of their own, since a closure over the loop's i would
+# box it.
+@inline row_broadcasts(::Type{Vec{W,S}}, x, i::Int) where {W,S} =
+    ntuple(@inline(l -> Vec{W,S}(widen_to(S, @inbounds(x[i + l - 1])))), Val(W))
+@inline row_lanes(::Type{Vec{W,S}}, a::ColumnAddress{S}, i::Int, j::Int) where {W,S} =
+    Vec{W,S}(ntuple(@inline(c -> @inbounds(a[i, j + c - 1])), Val(W)))
+
+# Row i of the C sums of the columns from j: `M[k, i] x[i]` for each column k,
+# the stored `A[i, k]` conjugated for `hemv!`.
+@inline function symv_chain_step(herm::Val, ::Type{R}, A::GemvMatrix, x, sums::NTuple{C},
+                                 i::Int, j::Int) where {R,C}
+    xi = widen_to(R, @inbounds(x[i]))
+    return ntuple(@inline(c -> fma_dot(sums[c],
+                                       hermitian_conj(herm,
+                                                      widen_to(R, @inbounds(A[i, j + c - 1]))),
+                                       xi)), Val(C))
+end
+@inline function symv_diagonal(herm::Val, ::Type{R}, A::GemvMatrix, k::Int) where {R}
+    d = widen_to(R, @inbounds(A[k, k]))
+    return herm === Val(true) ? complex(real(d), zero(R)) : d
 end
 
 @inline hermitian_conj(::Val{true}, a) = conj(a)

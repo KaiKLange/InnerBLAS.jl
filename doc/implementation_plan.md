@@ -55,9 +55,9 @@ items are measured with the harness before and after the change.
   and 5 times on the right at order 200. A loader that transposes blocks of
   the stored rows in registers, as the transposed TRSM tiles do, would load
   it by vectors.
-- **SYMV and HEMV.** The sequential sum of each column's own element runs one
-  element at a time; a faster form must keep that order. Compare with `gemv!`
-  on a dense copy and check spills.
+- **SYMV and HEMV.** Real `symv!` takes 1.15 to 1.9 times as long as
+  OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
+  updates load and store the accumulators once per group of 8 columns.
 - **Level 2 remainders.** The leftover columns of column-streaming GEMV
   run one at a time; groups of halving width, as the transposed form takes,
   were up to 1.3 times slower for ComplexF64 through a closure.
