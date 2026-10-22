@@ -1040,6 +1040,9 @@ function add_scaled!(y::AbstractVector, a::Number, x::AbstractVector, c::Bool)
     end
     return y
 end
+# The cotangent ȳ += a v of an operand, projected onto its space: the real
+# part for a real operand of a complex computation.
+accumulate!(ȳ::AbstractVector, a::Number, v::AbstractVector) = add_scaled!(ȳ, a, v, false)
 
 for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
     @eval begin
@@ -1143,7 +1146,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy!)
         ȳ = y.dval
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
-        x isa Duplicated && IB.axpy!(conj(value(α)), ȳ, x.dval)
+        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
     end
     return (dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1192,7 +1195,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy_d
         ȳ = y.dval
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
-        x isa Duplicated && IB.axpy!(conj(value(α)), ȳ, x.dval)
+        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
     end
     return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1231,7 +1234,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpby!
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
         β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ)))
-        x isa Duplicated && IB.axpy!(conj(value(α)), ȳ, x.dval)
+        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
         IB.scal!(conj(value(β)), ȳ)
     end
     return (dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
@@ -1284,7 +1287,7 @@ end
 function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.copy!)}, dret, tape,
                              y::Annotation{<:AbstractVector}, x, rest::Annotation...)
     if y isa Duplicated
-        x isa Duplicated && IB.axpy!(one(real(eltype(y.dval))), y.dval, x.dval)
+        x isa Duplicated && accumulate!(x.dval, one(real(eltype(y.dval))), y.dval)
         fill!(y.dval, zero(eltype(y.dval)))
     end
     return (nothing, nothing, map(_ -> nothing, rest)...)
@@ -1381,10 +1384,10 @@ function rank_one_cotangents!(conj_y::Bool, α::Number, xv::AbstractVector, yv::
     yq = conj_y ? yv : conj.(yv)
     u = IB.gemv!('N', one(real(T)), Ā, convert(Vector{T}, yq), zero(real(T)),
                  zeros(T, length(xv)))
-    x̄ === nothing || IB.axpy!(conj(α), u, x̄)
+    x̄ === nothing || accumulate!(x̄, conj(α), u)
     if ȳ !== nothing
         w = IB.gemv!('C', α, Ā, convert(Vector{T}, xv), zero(real(T)), zeros(T, length(yv)))
-        conj_y ? IB.axpy!(one(real(T)), w, ȳ) : add_scaled!(ȳ, one(T), w, true)
+        conj_y ? accumulate!(ȳ, one(real(T)), w) : add_scaled!(ȳ, one(T), w, true)
     end
     return IB.dotc(xv, u)
 end
