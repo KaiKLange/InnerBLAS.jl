@@ -340,9 +340,9 @@ columns runs the loops of the reference kernel on the same blocks.
 `mc`, `kc` and `nc` must fit positive `Int`s; the tile parameters have the
 limits of [`Unpacked`](@ref). Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
-`syrk!`, `herk!` and `trsm!` accept it as well; other kernels do not.
-For `trsm!`, blocking preserves substitution order, so `kc` does not change
-the reference result.
+`syrk!`, `herk!`, `trsm!` and `trmm!` accept it as well; other kernels do
+not. For `trsm!`, blocking preserves substitution order, and for `trmm!` the
+reference order of each sum, so `kc` does not change the reference result.
 """
 struct Packed{W,R,NR,KU} <: Algorithm
     mc::Int

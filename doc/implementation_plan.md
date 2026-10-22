@@ -47,8 +47,8 @@ items are measured with the harness before and after the change.
   1024, where `Packed`, with the bits of the reference, takes 1.2 to 1.9
   times. The default tile packs at 0.4 of the peak of the Xeon against
   0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
-  TRTRI, POTRI, the congruences and SYGST call `trmm!` without a
-  workspace, so they do not pack.
+  TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
+  pack.
 - **SYMM and HEMM.** The unpacked tiles load the other triangle of `A` one
   element at a time, and its broadcast elements on the right take the branch
   of the view one at a time: about 2.5 times the packed time on the left
