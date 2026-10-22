@@ -103,8 +103,9 @@ end
 end
 
 # Interchange rows i and p over the n columns.
-@inline function swap_rows!(A::AbstractMatrix, i::Int, p::Int, n::Int)
-    @inbounds for c in 1:n
+@inline swap_rows!(A::AbstractMatrix, i::Int, p::Int, n::Int) = swap_rows!(A, i, p, 1, n)
+@inline function swap_rows!(A::AbstractMatrix, i::Int, p::Int, c0::Int, c1::Int)
+    @inbounds for c in c0:c1
         a = A[i, c]
         A[i, c] = A[p, c]
         A[p, c] = a

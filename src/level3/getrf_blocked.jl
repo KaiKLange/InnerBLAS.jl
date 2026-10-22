@@ -56,7 +56,7 @@ end
 @inline function getrf_block_panel!(A::AbstractMatrix{T}, ipiv::AbstractVector, m::Int,
                                     n::Int, j0::Int, j1::Int, info::Int) where {T}
     T <: BlasFloat && layout(A) isa UnitStride &&
-        return getrf_panel_vectors!(Val(default_width(T)), A, ipiv, m, n, j0, j1, info)
+        return getrf_panel_vectors!(Val(panel_width(T)), A, ipiv, m, n, j0, j1, info)
     return getrf_panel!(A, ipiv, m, n, j0, j1, info)
 end
 
@@ -72,29 +72,20 @@ end
     a = ColumnAddress(A)
     GC.@preserve A begin
         @inbounds for j in j0:j1
-            for p in j0:(j - 1)
-                t = a[p, j]
-                for q in j0:(p - 1)
-                    t = fma_dot(t, -a[p, q], a[q, j])
-                end
-                unsafe_store!(pointer(a, p, j), t)
-            end
+            getrf_panel_upper!(Val(W), a, j, j0)
             i = j
+            while i + PANEL_VECTORS * W - 1 <= m
+                getrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0)
+                i += PANEL_VECTORS * W
+            end
             while i + W - 1 <= m
-                getrf_panel_rows!(Val(W), a, i, j, j0)
+                getrf_panel_rows!(Val(W), Val(1), a, i, j, j0)
                 i += W
             end
-            while i <= m
-                t = a[i, j]
-                for q in j0:(j - 1)
-                    t = fma_dot(t, -a[i, q], a[q, j])
-                end
-                unsafe_store!(pointer(a, i, j), t)
-                i += 1
-            end
+            i <= m && getrf_panel_rows!(Val(W), Val(1), a, i, j, j0, m - i + 1)
             p = j - 1 + iamax(view(A, j:m, j))
             ipiv[j] = p
-            p == j || swap_rows!(A, j, p, n)
+            p == j || swap_rows!(A, j, p, j0, j1)
             pivot = a[j, j]
             if iszero(branch_value(pivot))
                 info == 0 && (info = j)
@@ -104,47 +95,130 @@ end
                     getrf_divide_rows!(Val(W), a, i, j, pivot)
                     i += W
                 end
-                while i <= m
-                    unsafe_store!(pointer(a, i, j), divide(a[i, j], pivot))
-                    i += 1
-                end
+                i <= m && getrf_divide_rows!(Val(W), a, i, j, pivot, m - i + 1)
             end
         end
+        swap_panel_rows!(A, ipiv, j0, j1, 1, j0 - 1)
+        swap_panel_rows!(A, ipiv, j0, j1, j1 + 1, n)
     end
     return info
 end
-@inline function getrf_panel_rows!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int,
-                                   j0::Int) where {W,T<:Real}
-    V = Vec{W,T}
-    t = aget(UnitStride(), V, a, i, j)
-    for q in j0:(j - 1)
-        t = fma(-aget(UnitStride(), V, a, i, q), V(@inbounds(a[q, j])), t)
+# The interchanges of rows of the panel of columns j0, ..., j1 in the
+# columns c0, ..., c1, column by column, in the order of the panel: the
+# moves of the reference, which swaps each pair of rows in every column when
+# the panel finds it, along the columns instead of the rows.
+function swap_panel_rows!(A::AbstractMatrix, ipiv::AbstractVector, j0::Int, j1::Int, c0::Int,
+                          c1::Int)
+    @inbounds for c in c0:c1, j in j0:j1
+        p = ipiv[j]
+        p == j && continue
+        x = A[j, c]
+        A[j, c] = A[p, c]
+        A[p, c] = x
     end
+    return nothing
+end
+# The elements above the diagonal of column j of the panel, the forward
+# substitution with the unit lower triangle, by the column form: once
+# element q is final, it is subtracted with column q of L from the elements
+# after it, by vectors of rows. Each element thus subtracts its terms in
+# increasing q with the operations of the scalar panel.
+@inline function getrf_panel_upper!(::Val{W}, a::ColumnAddress{T}, j::Int,
+                                    j0::Int) where {W,T}
+    V = Vec{W,real(T)}
+    for q in j0:(j - 2)
+        b = panel_broadcast(V, @inbounds(a[q, j]))
+        p = q + 1
+        while p + W - 1 <= j - 1
+            getrf_column_step!(Val(W), a, p, q, j, b, nothing)
+            p += W
+        end
+        p <= j - 1 && getrf_column_step!(Val(W), a, p, q, j, b, j - p)
+    end
+    return nothing
+end
+@inline function getrf_column_step!(::Val{W}, a::ColumnAddress{T}, p::Int, q::Int, j::Int, b,
+                                    count) where {W,T}
+    V = Vec{W,real(T)}
+    t = panel_rows_step(Val(W), (panel_load(V, a, p, j, count),), a, p, q, b, count)
+    panel_store!(a, p, j, t[1], count)
+    return nothing
+end
+
+# U vectors of W rows from row i, the first `count` rows of one vector with
+# an Int: U independent chains, each with the operations of one vector.
+@inline function getrf_panel_rows!(::Val{W}, ::Val{U}, a::ColumnAddress{T}, i::Int, j::Int,
+                                   j0::Int, count=nothing) where {W,U,T}
+    V = Vec{W,real(T)}
+    ts = ntuple(@inline(u -> panel_load(V, a, i + (u - 1) * W, j, count)), Val(U))
+    for q in j0:(j - 1)
+        ts = panel_rows_step(Val(W), ts, a, i, q, panel_broadcast(V, @inbounds(a[q, j])),
+                             count)
+    end
+    for u in 1:U
+        panel_store!(a, i + (u - 1) * W, j, ts[u], count)
+    end
+    return nothing
+end
+# Step q of the U chains: each subtracts its rows of column q of `a` times
+# the broadcast `b`, by `fma` on components with the negated element of `a`,
+# the operations of `fma_dot`.
+@inline panel_rows_step(::Val{W}, ts::NTuple{U,V}, a::ColumnAddress, i::Int, q::Int, b::V,
+                        count) where {W,U,V<:Vec} =
+    ntuple(@inline(u -> fma(-panel_load(V, a, i + (u - 1) * W, q, count), b, ts[u])), Val(U))
+@inline function panel_rows_step(::Val{W}, ts::NTuple{U,Tuple{V,V}}, a::ColumnAddress, i::Int,
+                                 q::Int, (br, bi)::Tuple{V,V}, count) where {W,U,V<:Vec}
+    return ntuple(Val(U)) do u
+        @inline
+        ar, ai = panel_load(V, a, i + (u - 1) * W, q, count)
+        return split_fma(Val(false), ts[u][1], ts[u][2], -ar, -ai, br, bi)
+    end
+end
+# The vector, or the vectors of parts, of W rows of column j from row i, all
+# rows or the first `count`, zeros after them; the store of the same rows;
+# and the broadcast of an element.
+@inline panel_load(::Type{V}, a::ColumnAddress{<:Real}, i::Int, j::Int, ::Nothing) where {V} =
+    aget(UnitStride(), V, a, i, j)
+@inline panel_load(::Type{Vec{W,T}}, a::ColumnAddress{T}, i::Int, j::Int,
+                   count::Int) where {W,T<:Real} =
+    aget_partial(Val(W), a, i, j, count)
+@inline panel_load(::Type{V}, a::ColumnAddress{<:Complex}, i::Int, j::Int,
+                   ::Nothing) where {V} =
+    asget(UnitStride(), V, a, i, j)
+@inline panel_load(::Type{Vec{W,F}}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
+                   count::Int) where {W,F} =
+    asget_partial(Val(W), a, i, j, count)
+@inline panel_store!(a::ColumnAddress{T}, i::Int, j::Int, t::Vec{W,T}, ::Nothing) where {W,T} =
     store_lanes(t, pointer(a, i, j))
-    return nothing
-end
-@inline function getrf_panel_rows!(::Val{W}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
-                                   j0::Int) where {W,F}
-    V = Vec{W,F}
-    tr, ti = asget(UnitStride(), V, a, i, j)
-    for q in j0:(j - 1)
-        ar, ai = asget(UnitStride(), V, a, i, q)
-        b = @inbounds a[q, j]
-        tr, ti = split_fma(Val(false), tr, ti, -ar, -ai, V(real(b)), V(imag(b)))
-    end
+@inline panel_store!(a::ColumnAddress{T}, i::Int, j::Int, t::Vec{W,T}, count::Int) where {W,T} =
+    vstore(t, pointer(a, i, j), lane_mask(Val(W), count))
+@inline panel_store!(a::ColumnAddress{Complex{F}}, i::Int, j::Int, (tr, ti)::Tuple{V,V},
+                     ::Nothing) where {F,V} =
     ysput!(UnitStride(), Contiguous{Complex{F}}(pointer(a, 1, j)), i, tr, ti)
-    return nothing
-end
-@inline function getrf_divide_rows!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int,
-                                    pivot::T) where {W,T<:Real}
+@inline panel_store!(a::ColumnAddress{Complex{F}}, i::Int, j::Int,
+                     (tr, ti)::Tuple{Vec{W,F},Vec{W,F}}, count::Int) where {W,F} =
+    vstore(interleave(tr, ti), Ptr{F}(pointer(a, i, j)), lane_mask(Val(2W), 2count))
+@inline panel_broadcast(::Type{V}, b::Real) where {V} = V(b)
+@inline panel_broadcast(::Type{V}, b::Complex) where {V} = (V(real(b)), V(imag(b)))
+
+# The vectors of rows that the vectorized panels of `getrf!` and `potrf!`
+# take at once: independent chains of `fma` that hide its latency. Their
+# number changes the speed and not the bits.
+const PANEL_VECTORS = 4
+
+# The W rows from row i of column j, or the first `count`, divided by the
+# pivot as `divide` divides.
+@inline function getrf_divide_rows!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int, pivot::T,
+                                    count=nothing) where {W,T<:Real}
     V = Vec{W,T}
-    store_lanes(aget(UnitStride(), V, a, i, j) / V(pivot), pointer(a, i, j))
+    panel_store!(a, i, j, panel_load(V, a, i, j, count) / V(pivot), count)
     return nothing
 end
 @inline function getrf_divide_rows!(::Val{W}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
-                                    pivot::Complex{F}) where {W,F}
+                                    pivot::Complex{F}, count=nothing) where {W,F}
     V = Vec{W,F}
-    tr, ti = left_divide(asget(UnitStride(), V, a, i, j)..., pivot)
-    ysput!(UnitStride(), Contiguous{Complex{F}}(pointer(a, 1, j)), i, tr, ti)
+    panel_store!(a, i, j, left_divide(panel_load(V, a, i, j, count)..., pivot), count)
     return nothing
 end
+# The lanes of the panels of `getrf!` and of the lower `potrf!`.
+panel_width(::Type{T}) where {T} = default_width(T)

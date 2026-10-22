@@ -1422,9 +1422,14 @@ the pivot. The upper triangle exchanges rows and columns. The `Blocked`
 algorithm factors the triangle by block columns of `nb` columns: the
 diagonal block in that order, by scalar loops except that, for a BLAS type
 with unit-stride columns, the elements below each pivot (lower) or to its
-right (upper) run by vectors with the same operations, the upper panel
-loading its terms along the rows one element per lane; the rows below it
-by `trsm!`
+right (upper) run by vectors with the same operations: the lower panel by
+4 vectors of rows at once, independent chains of `fma` that hide its
+latency, and the rows left by masked vectors; the upper panel loads its
+terms in blocks of rows of the width, each a square of columns transposed
+in registers, and the steps left along the rows one element per lane, with
+the width of `upper_width` per type, which leaves the fewest scalar
+elements. The panel is left-looking, so a pivot that fails leaves the later
+elements as the reference does. The rows below it by `trsm!`
 and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which
 subtracts each block's `nb` products as one term, so the association is
 that of the blocks; with `nb` within the `kc` of a packed
@@ -1454,14 +1459,20 @@ subtract the products of the earlier columns one at a time with
 `fma_dot`, the operations of the reference TRSM with a unit diagonal; the
 pivot row is the first row with the largest key of `iamax`, the first NaN
 included; rows are interchanged over all columns, recorded in `ipiv` as
-LAPACK records them; and the elements below the pivot are divided by it
+LAPACK records them, the blocked form interchanging the columns outside the
+panel after it, column by column, as LAPACK's `laswp`, since the panel
+does not read them; and the elements below the pivot are divided by it
 with `divide`. A zero pivot sets the status to its column, the first one,
 and the factorization completes with that column unscaled, as LAPACK
 does. The `Blocked` algorithm shares its form with POTRF: the panel of
 each column block by scalar loops over all its rows, except that, for a BLAS
 type with unit-stride columns, the elements on and below the diagonal of
 each column and their division by the pivot run by vectors of rows with
-the same operations, the rows of the block
+the same operations, 4 vectors at once and masked vectors for the rows
+left, and the elements above the diagonal by the column form of the
+substitution, each final element subtracted with its column of `L` from
+the later ones by vectors, which gives each element its terms in the same
+order; the rows of the block
 to the right by `trsm!` with the unit lower block, and the trailing matrix
 by `gemm!` with `α = -1` and `β = 1`, one term per block; the scalar
 `getrf_reference!` with the same

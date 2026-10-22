@@ -33,12 +33,11 @@ items are measured with the harness before and after the change.
 
 ## Performance
 
-- **Factorization panels.** At order 64 a lower Float64 `potrf!` takes
-  15 us and an upper one 22 us, where OpenBLAS takes 12 us; the upper panel
-  loads its terms along the rows one element per lane. In the panel of
-  `getrf!` the elements above the diagonal, a triangular solve of the block,
-  the pivot search and the row interchanges are scalar: at order 512 a
-  Float64 factorization takes 4.9 ms, where OpenBLAS takes 3.3 ms.
+- **Factorization panels.** The upper panel of a complex `potrf!` takes 1.3
+  to 1.9 times as long as OpenBLAS at orders 32 to 512 (Float64 and Float32
+  0.6 to 1.0), and a complex `getrf!` 1.1 to 1.6 times, mostly in the
+  updates by the default complex tile; the pivot sums of `potrf!` are
+  scalar chains.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.

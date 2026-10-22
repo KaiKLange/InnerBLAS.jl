@@ -40,7 +40,8 @@ end
 @inline function potrf_block_panel!(uplo::UpLo, A::AbstractMatrix{T}, j0::Int,
                                     j1::Int) where {T}
     T <: BlasFloat && layout(A) isa UnitStride &&
-        return potrf_panel_vectors!(Val(default_width(T)), uplo isa Lower, A, j0, j1)
+        return uplo isa Lower ? potrf_panel_vectors!(Val(panel_width(T)), true, A, j0, j1) :
+               potrf_panel_vectors!(Val(upper_width(T)), false, A, j0, j1)
     return potrf_panel!(uplo, A, j0, j1)
 end
 
@@ -70,13 +71,23 @@ end
             unsafe_store!(pointer(a, j, j), pivot)
             c = conj(pivot)
             i = j + 1
+            if lower
+                while i + PANEL_VECTORS * W - 1 <= j1
+                    potrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0, c)
+                    i += PANEL_VECTORS * W
+                end
+            end
             while i + W - 1 <= j1
                 if lower
-                    potrf_panel_rows!(Val(W), a, i, j, j0, c)
+                    potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c)
                 else
                     potrf_panel_columns!(Val(W), a, i, j, j0, c)
                 end
                 i += W
+            end
+            if lower && i <= j1
+                potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c, j1 - i + 1)
+                i = j1 + 1
             end
             while i <= j1
                 if lower
@@ -98,40 +109,44 @@ end
     end
     return 0
 end
-@inline function potrf_panel_rows!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int, j0::Int,
-                                   c::T) where {W,T<:Real}
-    V = Vec{W,T}
-    t = aget(UnitStride(), V, a, i, j)
+# U vectors of W rows from row i of the lower panel, the first `count` rows
+# of one vector with an Int, as U independent chains of the operations of
+# one vector (`panel_rows_step`), then divided by the conjugated pivot as
+# `divide` divides.
+@inline function potrf_panel_rows!(::Val{W}, ::Val{U}, a::ColumnAddress{T}, i::Int, j::Int,
+                                   j0::Int, c::T, count=nothing) where {W,U,T}
+    V = Vec{W,real(T)}
+    ts = ntuple(@inline(u -> panel_load(V, a, i + (u - 1) * W, j, count)), Val(U))
     for p in j0:(j - 1)
-        t = fma(-aget(UnitStride(), V, a, i, p), V(@inbounds(a[j, p])), t)
+        ts = panel_rows_step(Val(W), ts, a, i, p, panel_broadcast(V, conj(@inbounds(a[j, p]))),
+                             count)
     end
-    store_lanes(t / V(c), pointer(a, i, j))
+    for u in 1:U
+        panel_store!(a, i + (u - 1) * W, j, panel_divide(ts[u], c), count)
+    end
     return nothing
 end
-@inline function potrf_panel_rows!(::Val{W}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
-                                   j0::Int, c::Complex{F}) where {W,F}
-    V = Vec{W,F}
-    tr, ti = asget(UnitStride(), V, a, i, j)
-    for p in j0:(j - 1)
-        ar, ai = asget(UnitStride(), V, a, i, p)
-        b = conj(@inbounds(a[j, p]))
-        tr, ti = split_fma(Val(false), tr, ti, -ar, -ai, V(real(b)), V(imag(b)))
-    end
-    tr, ti = left_divide(tr, ti, c)
-    ysput!(UnitStride(), Contiguous{Complex{F}}(pointer(a, 1, j)), i, tr, ti)
-    return nothing
-end
+@inline panel_divide(t::Vec{W,T}, c::T) where {W,T<:Real} = t / Vec{W,T}(c)
+@inline panel_divide((tr, ti)::Tuple{V,V}, c::Complex) where {V<:Vec} = left_divide(tr, ti, c)
 
-# Elements j, i, ..., j, i + W - 1 of the upper panel, along row j: the
-# transposed address `at` gives their rows p, ..., one element per lane, and
-# each term's first factor is the broadcast `-conj(U[p, j])`.
+# Elements j, i, ..., j, i + W - 1 of the upper panel, along row j, each
+# term's first factor the broadcast `-conj(U[p, j])`: the rows p of the
+# terms in blocks of W, loaded as W parts of columns and transposed in
+# registers (`transposed_block`), and the steps left one element per lane
+# through the transposed address `at`.
 @inline function potrf_panel_columns!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int,
                                       j0::Int, c::T) where {W,T<:Real}
     V = Vec{W,T}
     at = transposed(a)
     t = aget(NonUnitStride(), V, at, i, j)
-    for p in j0:(j - 1)
+    p = j0
+    while p + W - 1 <= j - 1
+        t = block_steps(t, transposed_block(Val(W), a, p, i), block_factors(V, a, p, j))
+        p += W
+    end
+    while p <= j - 1
         t = fma(V(-@inbounds(a[p, j])), aget(NonUnitStride(), V, at, i, p), t)
+        p += 1
     end
     yput!(NonUnitStride(), Strided{T}(pointer(a, j, 1), a.cs), i, t / V(c))
     return nothing
@@ -140,15 +155,69 @@ end
                                       j0::Int, c::Complex{F}) where {W,F}
     V = Vec{W,F}
     at = transposed(a)
-    tr, ti = asget(NonUnitStride(), V, at, i, j)
-    for p in j0:(j - 1)
+    t = asget(NonUnitStride(), V, at, i, j)
+    p = j0
+    while p + W - 1 <= j - 1
+        t = block_steps(t, transposed_block(Val(W), a, p, i), block_factors(V, a, p, j))
+        p += W
+    end
+    while p <= j - 1
         x = -conj(@inbounds(a[p, j]))
         ar, ai = asget(NonUnitStride(), V, at, i, p)
-        tr, ti = split_fma(Val(false), tr, ti, V(real(x)), V(imag(x)), ar, ai)
+        t = split_fma(Val(false), t[1], t[2], V(real(x)), V(imag(x)), ar, ai)
+        p += 1
     end
-    tr, ti = left_divide(tr, ti, c)
+    tr, ti = left_divide(t[1], t[2], c)
     ysput!(NonUnitStride(), Strided{Complex{F}}(pointer(a, j, 1), a.cs), i, tr, ti)
     return nothing
+end
+# The broadcasts of `-conj(U[q, j])` for the W rows q of a block from p; a
+# function of its own, since a closure over the loop's p would box it.
+@inline block_factors(::Type{Vec{W,T}}, a::ColumnAddress{T}, p::Int,
+                      j::Int) where {W,T<:Real} =
+    ntuple(@inline(l -> Vec{W,T}(-@inbounds(a[p + l - 1, j]))), Val(W))
+@inline function block_factors(::Type{Vec{W,F}}, a::ColumnAddress{Complex{F}}, p::Int,
+                               j::Int) where {W,F}
+    return ntuple(Val(W)) do l
+        @inline
+        x = -conj(@inbounds(a[p + l - 1, j]))
+        return (Vec{W,F}(real(x)), Vec{W,F}(imag(x)))
+    end
+end
+
+# Rows p, ..., p + W - 1 of the columns i, ..., i + W - 1 of `a`, as W
+# vectors along the rows, or W pairs of vectors of parts: the columns loaded
+# as vectors and transposed in registers.
+@inline function transposed_block(::Val{W}, a::ColumnAddress{T}, p::Int,
+                                  i::Int) where {W,T<:Real}
+    cols = ntuple(@inline(k -> vload(Vec{W,T}, pointer(a, p, i + k - 1))), Val(W))
+    return transpose_square(Val(W), cols)
+end
+@inline function transposed_block(::Val{W}, a::ColumnAddress{Complex{F}}, p::Int,
+                                  i::Int) where {W,F}
+    cols = ntuple(@inline(k -> deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, p, i + k - 1))))),
+                  Val(W))
+    re = transpose_square(Val(W), map(first, cols))
+    im = transpose_square(Val(W), map(last, cols))
+    return map(tuple, re, im)
+end
+# The W steps of a block in order: the broadcast factors `xs` times the rows,
+# by `fma` on components, as `fma_dot`.
+@generated function block_steps(t, rows::NTuple{W,Any}, xs::NTuple{W,Any}) where {W}
+    body = Expr[]
+    for l in 1:W
+        if t <: Tuple
+            push!(body, :(t = split_fma(Val(false), t[1], t[2], xs[$l][1], xs[$l][2],
+                                        rows[$l][1], rows[$l][2])))
+        else
+            push!(body, :(t = fma(xs[$l], rows[$l], t)))
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
 end
 
 # The composed calls, with the workspace when the caller passed one. The
@@ -184,3 +253,12 @@ function default_potrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
     return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
 end
+
+# The lanes of the upper panel: the elements of a row that the chunks of
+# columns leave are scalar, so narrower vectors leave fewer. On a Xeon W-2145
+# these widths took the least time at orders 16 to 512. The width changes the
+# speed and not the bits.
+upper_width(::Type{Float64}) = 4
+upper_width(::Type{Float32}) = 8
+upper_width(::Type{ComplexF64}) = 8
+upper_width(::Type{ComplexF32}) = 4
