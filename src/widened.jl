@@ -45,7 +45,7 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     inner isa Union{Unpacked,Packed} || return trsm_workspace_size(S, side, m, n, inner)
     k = side_flag(side) ? m : n
     total = Int128(trsm_workspace_size(S, side, m, n, inner)) + 63 +
-            cld(Int128(k) * k * sizeof(S), 64) * 64 + Int128(m) * n * sizeof(S)
+            cld(bytes_product(k, k, sizeof(S)), 64) * 64 + bytes_product(m, n, sizeof(S))
     total <= typemax(Int) || throw_trsm_workspace_dims(side, m, n)
     return Int(total)
 end

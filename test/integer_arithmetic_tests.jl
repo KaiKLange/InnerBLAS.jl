@@ -164,6 +164,12 @@ end
         @test isempty(allocations(IB.gemv!, Char, Int, M, V, Int, V, A))
         @test isempty(allocations(IB.gemm!, Char, Char, Int, M, M, Int, M, A))
     end
+    # Real scalars convert by their value, as for Reference.
+    for alg in (IB.Checked(), IB.Saturating()), s in (2.0, 2 // 1)
+        @test IB.gemm!('N', 'N', s, [1 2; 3 4], [1 0; 0 1], s, ones(Int, 2, 2), alg) ==
+              IB.gemm!('N', 'N', 2, [1 2; 3 4], [1 0; 0 1], 2, ones(Int, 2, 2))
+        @test_throws InexactError IB.axpy!(2.5, [1], [1], alg)
+    end
     @test IB.dot(Int8[100], Int8[2], IB.Saturating()) === Int8(127)
     @test IB.dot(Int8[-100], Int8[2], IB.Saturating()) === Int8(-128)
     @test IB.dot(Int8[100], Int8[2]) === Int8(-56)

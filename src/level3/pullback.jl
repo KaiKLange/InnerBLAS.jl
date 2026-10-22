@@ -202,7 +202,7 @@ function gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Inte
     inner = max(gemm_workspace_size(T, m, k, n, alg), gemm_workspace_size(T, k, m, n, alg),
                 gemm_workspace_size(T, k, n, m, alg), gemm_workspace_size(T, n, k, m, alg))
     total = Int128(inner)
-    T <: Complex && (total += Int128(max(m, n)) * k * sizeof(T) + 63)
+    T <: Complex && (total += bytes_product(max(m, n), k, sizeof(T)) + 63)
     total <= typemax(Int) || throw_gemm_pullback_workspace_dims(m, n, k)
     return Int(total)
 end
@@ -654,7 +654,7 @@ function symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
     k, inner = left ? (m, n) : (n, m)
     kernels = max(gemm_workspace_size(T, k, k, inner, alg),
                   symm_workspace_size(T, side, m, n, alg))
-    total = Int128(max(Int128(k) * k, Int128(m) * n)) * sizeof(T) + 63 + kernels
+    total = max(bytes_product(k, k, sizeof(T)), bytes_product(m, n, sizeof(T))) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:symm_pullback_workspace_size, m, n)
     return Int(total)
 end
@@ -792,7 +792,7 @@ function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
     (n >= 0 && k >= 0) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
     check_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
     kernels = max(symm_workspace_size(T, 'L', n, k, alg), symm_workspace_size(T, 'R', k, n, alg))
-    total = Int128(n) * n * sizeof(T) + 63 + kernels
+    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
     return Int(total)
 end
@@ -1076,7 +1076,7 @@ function potrf_pullback_workspace_size(::Type{T}, n::Integer,
     n >= 0 || throw_workspace_dims(:potrf_pullback_workspace_size, n, 0)
     check_pullback_algorithm(:potrf_pullback!, alg, NoElements{T}())
     kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
-    total = Int128(n) * n * sizeof(T) + 63 + kernels
+    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:potrf_pullback_workspace_size, n, n)
     return Int(total)
 end
@@ -1194,7 +1194,7 @@ function potrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
     (n >= 0 && r >= 0) || throw_workspace_dims(:potrs_pullback_workspace_size, n, r)
     check_pullback_algorithm(:potrs_pullback!, alg, NoElements{T}())
     kernels = max(potrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg))
-    total = Int128(n) * r * sizeof(T) + 63 + kernels
+    total = bytes_product(n, r, sizeof(T)) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:potrs_pullback_workspace_size, n, r)
     return Int(total)
 end
@@ -1361,7 +1361,7 @@ function getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
     kernels = max(trsm_workspace_size(T, 'L', k, k, alg), trsm_workspace_size(T, 'R', k, k, alg),
                   trsm_workspace_size(T, m >= n ? 'R' : 'L', br, bc, alg),
                   gemm_workspace_size(T, k, k, m >= n ? br : bc, alg))
-    total = 2 * (Int128(k) * k * sizeof(T) + 63) + (Int128(br) * bc * sizeof(T) + 63) + kernels
+    total = 2 * (bytes_product(k, k, sizeof(T)) + 63) + (bytes_product(br, bc, sizeof(T)) + 63) + kernels
     total <= typemax(Int) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     return Int(total)
 end
@@ -1512,7 +1512,7 @@ function getrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
     (n >= 0 && r >= 0) || throw_workspace_dims(:getrs_pullback_workspace_size, n, r)
     check_pullback_algorithm(:getrs_pullback!, alg, NoElements{T}())
     kernels = max(getrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg))
-    total = 3 * (Int128(n) * r * sizeof(T) + 63) + kernels
+    total = 3 * (bytes_product(n, r, sizeof(T)) + 63) + kernels
     total <= typemax(Int) || throw_workspace_dims(:getrs_pullback_workspace_size, n, r)
     return Int(total)
 end
@@ -1632,7 +1632,7 @@ function trtri_pullback_workspace_size(::Type{T}, n::Integer,
                                        alg::Algorithm=default_gemm(T)) where {T}
     n >= 0 || throw_workspace_dims(:trtri_pullback_workspace_size, n, 0)
     check_pullback_algorithm(:trtri_pullback!, alg, NoElements{T}())
-    total = Int128(n) * n * sizeof(T) + 63
+    total = bytes_product(n, n, sizeof(T)) + 63
     total <= typemax(Int) || throw_workspace_dims(:trtri_pullback_workspace_size, n, n)
     return Int(total)
 end
@@ -1700,7 +1700,9 @@ function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMat
         # H = C̄ₜ + C̄ₜᴴ, with the real part of the diagonal doubled.
         @inbounds for j in 1:n, i in 1:n
             if i == j
-                c = real(C̄[i, i])
+                # Converted before the doubling, which can leave the range
+                # of a narrower storage type.
+                c = convert(real(T), real(C̄[i, i]))
                 W[i, i] = T(c + c)
             elseif lower ? i > j : i < j
                 W[i, j] = convert(T, C̄[i, j])
@@ -1738,7 +1740,7 @@ function potri_pullback_workspace_size(::Type{T}, n::Integer,
     n >= 0 || throw_workspace_dims(:potri_pullback_workspace_size, n, 0)
     check_pullback_algorithm(:potri_pullback!, alg, NoElements{T}())
     kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
-    total = Int128(n) * n * sizeof(T) + 63 + kernels
+    total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:potri_pullback_workspace_size, n, n)
     return Int(total)
 end
@@ -2103,7 +2105,7 @@ function geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
                                        alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
     check_geqrf_pullback_algorithm(alg, NoElements{T}())
-    total = 2 * (Int128(m) * n * sizeof(T) + 63) + (Int128(m) * sizeof(T) + 63) +
+    total = 2 * (bytes_product(m, n, sizeof(T)) + 63) + (Int128(m) * sizeof(T) + 63) +
             2 * (Int128(n) * sizeof(T) + 63)
     alg isa Blocked && (total += qr_block_bytes(T, Int(m), Int(n), alg))
     total <= typemax(Int) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)

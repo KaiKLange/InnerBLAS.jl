@@ -39,6 +39,25 @@ end
 end
 
 """
+    bytes_product(factors...) -> Int128
+
+The product of nonnegative integer factors of a byte count, capped at
+`2^63`, one more than `typemax(Int)`: each multiplication is checked, so a
+count of extreme dimensions exceeds `typemax(Int)`, which the queries reject,
+instead of wrapping around, and a sum of a few capped terms does not
+overflow `Int128`.
+"""
+@inline function bytes_product(a::Integer, b::Integer...)
+    cap = Int128(1) << 63
+    r = min(Int128(a), cap)
+    for x in b
+        r, o = Base.mul_with_overflow(r, Int128(x))
+        (o || r > cap) && return cap
+    end
+    return r
+end
+
+"""
     aligned_offset(p::UInt, align::Integer) -> Int
 
 The number of bytes from address `p` to the next multiple of `align`, which must

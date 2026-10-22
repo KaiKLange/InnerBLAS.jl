@@ -112,8 +112,7 @@ function congruence!(α::Number, A::SymmetricWrapper, U::AbstractMatrix, β::Num
                      C::SymmetricWrapper, ws::Workspace,
                      alg::Algorithm=default_algorithm(sycong!, parent(A), unwrap_basis(U),
                                                       parent(C)))
-    herm = A isa LinearAlgebra.Hermitian ||
-           (eltype(A) <: Real && C isa LinearAlgebra.Hermitian)
+    herm = eltype(A) <: Real ? C isa LinearAlgebra.Hermitian : A isa LinearAlgebra.Hermitian
     eltype(C) <: Complex && herm != (C isa LinearAlgebra.Hermitian) &&
         throw_congruence_kind(herm)
     V, trans = congruence_basis(U, Val(herm))
@@ -346,7 +345,7 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : b, left ? b : m, alg),
                 gemmt_workspace_size(T, b, m, alg),
                 gemm_workspace_size(T, left ? n : b, left ? b : n, m, alg))
-    total = Int128(m) * b * sizeof(T) + 63 + inner
+    total = bytes_product(m, b, sizeof(T)) + 63 + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)
 end
@@ -362,7 +361,7 @@ function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     p = generalized_product_algorithm(alg.inner, S)
     inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
                 gemmt_workspace_size(S, n, m, alg.inner))
-    total = (Int128(m) * m + Int128(m) * n) * sizeof(S) + 126 + inner
+    total = (bytes_product(m, m, sizeof(S)) + bytes_product(m, n, sizeof(S))) + 126 + inner
     total <= typemax(Int) || throw_workspace_dims(:sycong_workspace_size, m, n)
     return Int(total)
 end
@@ -384,7 +383,7 @@ function sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::I
     left = !(op_flag(trans, T) isa NoTrans)
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : n, left ? n : m, alg),
                 gemmt_workspace_size(T, n, m, alg))
-    total = Int128(m) * n * sizeof(T) + 63 + inner
+    total = bytes_product(m, n, sizeof(T)) + 63 + inner
     total <= typemax(Int) || throw_workspace_dims(:sy2cong_workspace_size, m, n)
     return Int(total)
 end
@@ -506,7 +505,7 @@ function pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
     check_congruence_algorithm(:pocong!, alg, NoElements{T}())
     inner = max(trsm_workspace_size(T, 'L', m, n, solve_algorithm(alg)),
                 syrk_workspace_size(T, n, m, alg))
-    total = Int128(m) * n * sizeof(T) + 63 + inner
+    total = bytes_product(m, n, sizeof(T)) + 63 + inner
     total <= typemax(Int) || throw_workspace_dims(:pocong_workspace_size, m, n)
     return Int(total)
 end

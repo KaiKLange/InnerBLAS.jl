@@ -120,7 +120,7 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())
     alg isa WidenedTriangular || return 0
     S = widened(alg, T)
-    total = 63 + cld(Int128(k) * k * sizeof(S), 64) * 64 + Int128(m) * n * sizeof(S)
+    total = 63 + cld(bytes_product(k, k, sizeof(S)), 64) * 64 + bytes_product(m, n, sizeof(S))
     total <= typemax(Int) || throw_trmm_workspace_dims(side, m, n)
     return Int(total)
 end

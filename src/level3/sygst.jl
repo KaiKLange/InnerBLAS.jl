@@ -56,7 +56,8 @@ before it take the products of LAPACK with [`trmm!`](@ref) and `1/2` before
 the reduction of the diagonal block. `sygst!` takes transposes, `symm!`
 and `syr2k!`. Every call works in place on `A`, so each of its stores
 rounds to the element type of `A`, and the bits are those of the
-composition; `panel` is ignored. The depth adds those of the calls along
+composition; `panel` is ignored. An integer compute type, which cannot hold
+the halves, raises an `ArgumentError` before any write. The depth adds those of the calls along
 the path of an element, including one `her2k!` per block before it. On a
 Xeon W-2145 at order 1024, `Blocked(64, d, d)` with `d` the default of
 `gemm!` takes 0.2 to 0.5 times as long as the default: for `Float64` 26 to
@@ -95,6 +96,7 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     (size(A) == (n, n) && size(B) == (n, n)) || throw_generalized_dims(kernel, size(A), size(B))
     check_generalized_algorithm(kernel, solve, alg, A, B)
     T = compute_type(alg, A, B)
+    alg isa Blocked && real(T) <: Union{Integer,ArithmeticInt} && throw_blocked_integer(kernel, T)
     check_result_type(kernel, T, A, :A)
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
     n == 0 && return A
@@ -209,6 +211,9 @@ function check_itype(kernel::Symbol, itype::Integer)
     throw_itype(kernel, itype)
 end
 
+@noinline throw_blocked_integer(kernel::Symbol, T::Type) =
+    throw(ArgumentError("$kernel: Blocked scales its blocks by 1/2, which the integer compute " *
+                        "type $T cannot hold; use the default composition"))
 @noinline throw_itype(kernel::Symbol, itype) =
     throw(ArgumentError("$kernel: itype must be 1, 2 or 3, got $itype"))
 @noinline throw_generalized_dims(kernel::Symbol, sa, sb) =
@@ -282,7 +287,7 @@ function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     inner = solve ? max(trsm_workspace_size(T, 'L', n, n, alg),
                         trsm_workspace_size(T, 'R', n, n, alg)) : 0
-    total = Int128(n) * n * sizeof(T) + 63 + inner
+    total = bytes_product(n, n, sizeof(T)) + 63 + inner
     total <= typemax(Int) || throw_workspace_dims(:hegst_workspace_size, n, n)
     return Int(total)
 end

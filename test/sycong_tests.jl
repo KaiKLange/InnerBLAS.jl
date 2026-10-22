@@ -133,6 +133,13 @@ end
         @test isempty(allocations(IB.hecong!, Char, Char, Char, real(T), M, M, real(T), M, V))
     end
     @test_throws ArgumentError IB.sycong_workspace_size(Float64, 'T', -1, 2)
+    # Byte counts of extreme dimensions raise instead of wrapping around.
+    for alg in (IB.Reference(), IB.Split(IB.Reference()))
+        @test_throws ArgumentError IB.sycong_workspace_size(Float64, 'T', 1 << 62, 1 << 62, alg)
+    end
+    @test_throws ArgumentError IB.sy2cong_workspace_size(ComplexF64, 'N', 1 << 62, 1 << 62)
+    @test_throws ArgumentError IB.gemmw_workspace_size(ComplexF64, 4, 1 << 62, 1 << 62,
+                                                       IB.Reference())
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
 
@@ -171,6 +178,13 @@ end
             @test bits_equal(C, expected)
         end
     end
+    # A real A takes the kind of C, also in a Hermitian wrapper.
+    Pr, Vc = [2.0 1; 1 3], ComplexF64[1 im; 1 2]
+    ws2 = zeros(UInt8, IB.sycong_workspace_size(ComplexF64, 'T', 2, 2))
+    Cs, Ch = zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
+    IB.congruence!(1.0, Hermitian(Pr), Vc, 0.0, Symmetric(Cs), ws2)
+    IB.congruence!(1.0, Symmetric(Pr), Vc, 0.0, Symmetric(Ch), ws2)
+    @test bits_equal(Cs, Ch) && Cs[1, 2] == 8 + 3im
     # A real A with a Hermitian complex C is the Hermitian update.
     P, V, C0 = randn(StableRNG(1), 5, 5), test_randn(rng, ComplexF64, 5, 3),
                test_randn(rng, ComplexF64, 3, 3)

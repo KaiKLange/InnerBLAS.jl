@@ -18,21 +18,23 @@ by their value.
 """
 struct CheckedInt{T<:Base.BitInteger} <: Real
     x::T
-    CheckedInt{T}(x::Integer) where {T<:Base.BitInteger} = new{T}(convert(T, x))
+    CheckedInt{T}(x::Real) where {T<:Base.BitInteger} = new{T}(convert(T, x))
 end
 struct SaturatingInt{T<:Base.BitInteger} <: Real
     x::T
-    SaturatingInt{T}(x::Integer) where {T<:Base.BitInteger} = new{T}(convert(T, x))
+    SaturatingInt{T}(x::Real) where {T<:Base.BitInteger} = new{T}(convert(T, x))
 end
 @doc (@doc CheckedInt) SaturatingInt
 
 const ArithmeticInt{T} = Union{CheckedInt{T},SaturatingInt{T}}
 
-CheckedInt{T}(a::CheckedInt) where {T} = CheckedInt{T}(a.x)
-SaturatingInt{T}(a::SaturatingInt) where {T} = SaturatingInt{T}(a.x)
+CheckedInt{T}(a::CheckedInt) where {T<:Base.BitInteger} = CheckedInt{T}(a.x)
+SaturatingInt{T}(a::SaturatingInt) where {T<:Base.BitInteger} = SaturatingInt{T}(a.x)
 (::Type{S})(a::ArithmeticInt) where {S<:Base.BitInteger} = S(a.x)
 Base.convert(::Type{S}, a::ArithmeticInt) where {S<:Integer} = convert(S, a.x)
-Base.convert(::Type{I}, a::Integer) where {I<:ArithmeticInt} = I(a)
+# A real number converts by its value, as to the integer type, so that a
+# scalar such as 2.0 or 2//1 is accepted and 2.5 raises an `InexactError`.
+Base.convert(::Type{I}, a::Real) where {I<:ArithmeticInt} = I(a)
 Base.convert(::Type{I}, a::I) where {I<:ArithmeticInt} = a
 Base.convert(::Type{CheckedInt{T}}, a::CheckedInt) where {T} = CheckedInt{T}(a.x)
 Base.convert(::Type{SaturatingInt{T}}, a::SaturatingInt) where {T} = SaturatingInt{T}(a.x)

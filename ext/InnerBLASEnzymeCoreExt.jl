@@ -60,6 +60,25 @@ function scale_matrix!(::Type{T}, s::Number, X::AbstractMatrix) where {T}
     end
     return X
 end
+# Run the pullback kernel `f!`, which accumulates the cotangent of the shadow
+# S in the compute type T: into S itself, or, for a real S of a complex
+# computation, into a complex zero array whose real part S then takes, the
+# projection of the cotangent onto the real input space.
+function pull_into!(f!, ::Type{T}, S::AbstractArray) where {T}
+    if eltype(S) <: Real && T <: Complex
+        G = zeros(T, size(S))
+        f!(G)
+        S .+= real.(G)
+    else
+        f!(S)
+    end
+    return S
+end
+# x projected onto the space of an element of type S: its real part for a
+# real S.
+project(::Type{S}, x::Number) where {S<:Real} = convert(S, real(x))
+project(::Type{S}, x::Number) where {S} = convert(S, x)
+
 # The cotangent of a scalar of the type of `x`: the real part for a real one.
 scalar_cotangent(x::Real, g::Number) = oftype(x, real(g))
 scalar_cotangent(x::Complex, g::Number) = oftype(x, g)
@@ -137,9 +156,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     β isa Active && (dβ = scalar_cotangent(β.val, inner(Cold, C̄)))
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
     A isa Duplicated &&
-        IB.gemm_pullback_a!(a, b, value(α), Bv, C̄, one(real(T)), A.dval, ws, alg)
+        pull_into!(Ā -> IB.gemm_pullback_a!(a, b, value(α), Bv, C̄, one(real(T)), Ā, ws, alg),
+                   T, A.dval)
     B isa Duplicated &&
-        IB.gemm_pullback_b!(a, b, value(α), Av, C̄, one(real(T)), B.dval, ws, alg)
+        pull_into!(B̄ -> IB.gemm_pullback_b!(a, b, value(α), Av, C̄, one(real(T)), B̄, ws, alg),
+                   T, B.dval)
     # The cotangent of the C before the call.
     scale_matrix!(T, conj(convert(T, value(β))), C̄)
     return (nothing, nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
@@ -165,7 +186,10 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         # dX = M⁻¹ (α dB + dα B - dM X) (left) or (α dB + dα B - X dM) M⁻¹
         # (right), with X the solution now in B.
         X, dX = B.val, B.dval
-        T = IB.compute_type(IB.Reference(), value(A), X)
+        # The algorithm of the call, which may widen, and its compute type
+        # for the tangent.
+        alg = derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest)
+        T = IB.compute_type(alg, value(A), X)
         scale_matrix!(T, convert(T, value(α)), dX)
         α isa Duplicated && (dX .+= α.dval .* Bold)
         if A isa Duplicated
@@ -175,7 +199,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
                          copyto!(similar(X, T), X))
             dX .-= W
         end
-        IB.trsm!(s, u, t, d, one(real(T)), value(A), dX)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, s, size(dX)..., alg))
+        IB.trsm!(s, u, t, d, one(real(T)), value(A), dX, ws, alg)
     end
     return forward_return(config, B)
 end
@@ -219,7 +244,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     k = s == 'L' || s == 'l' ? m : n
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, s, m, n, alg))
     Ā = A isa Duplicated ? A.dval : zeros(T, k, k)
-    IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), Ā, ws, alg)
+    pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws, alg),
+               T, Ā)
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
 
@@ -245,8 +271,12 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trmm!)
     if B isa Duplicated
         # dX = α M dB + α dM B + dα M B, with the B before the call.
         dX = B.dval
-        T = IB.compute_type(IB.Reference(), value(A), B.val)
-        IB.trmm!(s, u, t, d, value(α), value(A), dX)
+        # The algorithm of the call, which may widen, and its compute type
+        # for the tangent.
+        alg = derivative_algorithm(IB.default_algorithm(IB.trmm!, value(A), B.val), rest)
+        T = IB.compute_type(alg, value(A), B.val)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, s, size(dX)..., alg))
+        IB.trmm!(s, u, t, d, value(α), value(A), dX, ws, alg)
         if A isa Duplicated
             lower = u == 'L' || u == 'l'
             unit = d == 'U' || d == 'u'
@@ -297,7 +327,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
         alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bold, X̄), rest)
         alg isa IB.Vectorized && (alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄))
         ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, s, m, n, alg))
-        IB.trmm_pullback!(s, u, t, d, value(α), Av, Bold, X̄, one(real(T)), A.dval, ws, alg)
+        pull_into!(T, A.dval) do Ā
+            IB.trmm_pullback!(s, u, t, d, value(α), Av, Bold, X̄, one(real(T)), Ā, ws, alg)
+        end
     else
         trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄)
     end
@@ -380,9 +412,11 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             β isa Active && (dβ = scalar_cotangent(β.val, inner(Cold, C̄)))
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
             A isa Duplicated &&
-                IB.$fa(sd, u, value(α), Bv, C̄, one(real(T)), A.dval, ws, alg)
+                pull_into!(Ā -> IB.$fa(sd, u, value(α), Bv, C̄, one(real(T)), Ā, ws, alg), T,
+                           A.dval)
             B isa Duplicated &&
-                IB.$fb(sd, u, value(α), Av, C̄, one(real(T)), B.dval, ws, alg)
+                pull_into!(B̄ -> IB.$fb(sd, u, value(α), Av, C̄, one(real(T)), B̄, ws, alg), T,
+                           B.dval)
             scale_matrix!(T, conj(convert(T, value(β))), C̄)
             return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                     map(_ -> nothing, rest)...)
@@ -990,7 +1024,7 @@ shadow_or_zero(x) = nothing
 # y += a op(x) element by element, op the conjugate for `c`.
 function add_scaled!(y::AbstractVector, a::Number, x::AbstractVector, c::Bool)
     for i in eachindex(y, x)
-        y[i] += a * (c ? conj(x[i]) : x[i])
+        y[i] += project(eltype(y), a * (c ? conj(x[i]) : x[i]))
     end
     return y
 end
@@ -1032,10 +1066,28 @@ for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
     end
 end
 
+# The derivatives of a norm r = ‖x‖ ≠ 0 with each element of x divided by r
+# first, so that neither its squares nor a quotient of the seed by r leave
+# the range in which the norm and its derivatives are representable:
+# dr = Σ Re(conj(xᵢ/r) dxᵢ), and x̄ᵢ += (xᵢ/r) r̄.
+function norm_tangent(x::AbstractVector, dx::AbstractVector, r::Real)
+    s = zero(r)
+    for i in eachindex(x, dx)
+        s += real(conj(x[i] / r) * dx[i])
+    end
+    return s
+end
+function norm_cotangent!(x̄::AbstractVector, x::AbstractVector, r::Real, r̄::Real)
+    for i in eachindex(x̄, x)
+        x̄[i] += project(eltype(x̄), (x[i] / r) * r̄)
+    end
+    return x̄
+end
+
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.nrm2)}, ::Type, x,
                              rest::Annotation...)
     r = IB.nrm2(value(x), map(value, rest)...)
-    dr = x isa Duplicated && !iszero(r) ? real(IB.dotc(value(x), x.dval)) / r : zero(r)
+    dr = x isa Duplicated && !iszero(r) ? norm_tangent(value(x), x.dval, r) : zero(r)
     return scalar_return(config, r, dr)
 end
 function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.nrm2)}, ::Type, x,
@@ -1049,7 +1101,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.nrm2)}
     keepx, r = tape
     # x̄ += r̄ x / r; the norm has no derivative at zero, where it adds nothing.
     if x isa Duplicated && !iszero(r)
-        add_scaled!(x.dval, dret.val / r, keepx === nothing ? value(x) : keepx, false)
+        norm_cotangent!(x.dval, keepx === nothing ? value(x) : keepx, r, dret.val)
     end
     return (nothing, map(_ -> nothing, rest)...)
 end
@@ -1290,10 +1342,14 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
     if A isa Duplicated || x isa Duplicated
         alg = IB.Reference()
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, 1, n, alg))
-        A isa Duplicated && IB.gemm_pullback_a!(t, 'N', value(α), as_column(xv), as_column(ȳ),
-                                                one(real(T)), A.dval, ws, alg)
-        x isa Duplicated && IB.gemm_pullback_b!(t, 'N', value(α), Av, as_column(ȳ),
-                                                one(real(T)), as_column(x.dval), ws, alg)
+        A isa Duplicated && pull_into!(T, A.dval) do Ā
+            IB.gemm_pullback_a!(t, 'N', value(α), as_column(xv), as_column(ȳ), one(real(T)), Ā,
+                                ws, alg)
+        end
+        x isa Duplicated && pull_into!(T, x.dval) do x̄
+            IB.gemm_pullback_b!(t, 'N', value(α), Av, as_column(ȳ), one(real(T)),
+                                as_column(x̄), ws, alg)
+        end
     end
     IB.scal!(conj(convert(T, value(β))), ȳ)
     return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
@@ -1499,10 +1555,12 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
     if A isa Duplicated || X isa Duplicated
         alg = IB.Reference()
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, b, n, alg))
-        A isa Duplicated && IB.gemm_pullback_a!(t, 'N', value(α), Xv, Ȳ, one(real(T)), A.dval,
-                                                ws, alg)
-        X isa Duplicated && IB.gemm_pullback_b!(t, 'N', value(α), Av, Ȳ, one(real(T)), X.dval,
-                                                ws, alg)
+        A isa Duplicated && pull_into!(T, A.dval) do Ā
+            IB.gemm_pullback_a!(t, 'N', value(α), Xv, Ȳ, one(real(T)), Ā, ws, alg)
+        end
+        X isa Duplicated && pull_into!(T, X.dval) do X̄
+            IB.gemm_pullback_b!(t, 'N', value(α), Av, Ȳ, one(real(T)), X̄, ws, alg)
+        end
     end
     s = conj(convert(T, value(β)))
     for j in 1:b
@@ -1608,9 +1666,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsv_b
     alg = IB.Reference()
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))
     for i in axes(X.dval, 2)
-        IB.trsm_pullback!('L', uplo.val, trans.val, diag.val, one(real(T)), view(Av, :, :, i),
-                          view(Xv, :, i:i), view(X.dval, :, i:i), one(real(T)),
-                          view(Ā, :, :, i), ws, alg)
+        pull_into!(T, view(Ā, :, :, i)) do G
+            IB.trsm_pullback!('L', uplo.val, trans.val, diag.val, one(real(T)),
+                              view(Av, :, :, i), view(Xv, :, i:i), view(X.dval, :, i:i),
+                              one(real(T)), G, ws, alg)
+        end
     end
     return (nothing, nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1624,7 +1684,7 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.nrm2_b
         for j in eachindex(r.val)
             rj = r.val[j]
             r.dval[j] = X isa Duplicated && !iszero(rj) ?
-                        real(IB.dotc(view(value(X), :, j), view(X.dval, :, j))) / rj : zero(rj)
+                        norm_tangent(view(value(X), :, j), view(X.dval, :, j), rj) : zero(rj)
         end
     end
     return forward_return(config, r)
@@ -1649,7 +1709,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.nrm2_b
             # X̄[:, j] += r̄[j] X[:, j] / r[j], nothing where the norm is zero.
             for j in eachindex(keepr)
                 iszero(keepr[j]) && continue
-                add_scaled!(view(X.dval, :, j), r.dval[j] / keepr[j], view(Xv, :, j), false)
+                norm_cotangent!(view(X.dval, :, j), view(Xv, :, j), keepr[j], r.dval[j])
             end
         end
         fill!(r.dval, zero(eltype(r.dval)))
@@ -1698,12 +1758,16 @@ function rank_2k_cotangents!(f1::Char, f2::Char, α, α₂, Av, Bv, Ct, Ā, B̄,
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
     o = one(real(T))
     if Ā !== nothing
-        IB.gemm_pullback_a!(f1, f2, α, Bv, Ct, o, Ā, ws, alg)
-        IB.gemm_pullback_b!(f1, f2, α₂, Bv, Ct, o, Ā, ws, alg)
+        pull_into!(T, Ā) do G
+            IB.gemm_pullback_a!(f1, f2, α, Bv, Ct, o, G, ws, alg)
+            IB.gemm_pullback_b!(f1, f2, α₂, Bv, Ct, o, G, ws, alg)
+        end
     end
     if B̄ !== nothing
-        IB.gemm_pullback_b!(f1, f2, α, Av, Ct, o, B̄, ws, alg)
-        IB.gemm_pullback_a!(f1, f2, α₂, Av, Ct, o, B̄, ws, alg)
+        pull_into!(T, B̄) do G
+            IB.gemm_pullback_b!(f1, f2, α, Av, Ct, o, G, ws, alg)
+            IB.gemm_pullback_a!(f1, f2, α₂, Av, Ct, o, G, ws, alg)
+        end
     end
     return nothing
 end
@@ -1783,8 +1847,12 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemmt!
     m, n = size(Ct)
     k = a == 'N' || a == 'n' ? size(Av, 2) : size(Av, 1)
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
-    A isa Duplicated && IB.gemm_pullback_a!(a, b, value(α), Bv, Ct, one(real(T)), A.dval, ws, alg)
-    B isa Duplicated && IB.gemm_pullback_b!(a, b, value(α), Av, Ct, one(real(T)), B.dval, ws, alg)
+    A isa Duplicated &&
+        pull_into!(Ā -> IB.gemm_pullback_a!(a, b, value(α), Bv, Ct, one(real(T)), Ā, ws, alg),
+                   T, A.dval)
+    B isa Duplicated &&
+        pull_into!(B̄ -> IB.gemm_pullback_b!(a, b, value(α), Av, Ct, one(real(T)), B̄, ws, alg),
+                   T, B.dval)
     scale_triangle_cotangent!(T, value(β), C̄, lower, false)
     return (nothing, nothing, nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end

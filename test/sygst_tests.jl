@@ -205,6 +205,15 @@ end
 @testitem "sygst!, hegst!: errors and allocation" setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
+    # Blocked halves its blocks, which an integer type cannot hold: it
+    # raises before any write, where the default composition runs.
+    Ai, Bi = [2 1; 1 3], [2 1; 0 3]
+    blocked = IB.Blocked(1, IB.Reference(), IB.Reference())
+    wsi = zeros(UInt8, 1 << 12)
+    Ac = copy(Ai)
+    @test_throws ArgumentError IB.sygst!(2, 'U', Ac, Bi, wsi, blocked)
+    @test Ac == Ai
+    @test IB.sygst!(2, 'U', copy(Ai), Bi, wsi, IB.Reference())[1, :] == [15, 15]
     A, B = [2.0 1.0; 1.0 3.0], [2.0 0.5; 0.0 1.5]
     ws = zeros(UInt8, IB.hegst_workspace_size(Float64, 1, 2))
     @test IB.sygst!(1, 'U', zeros(0, 0), zeros(0, 0), ws) == zeros(0, 0)

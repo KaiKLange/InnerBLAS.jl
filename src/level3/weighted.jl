@@ -282,7 +282,7 @@ function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
     (m >= 0 && n >= 0 && k >= 0) || throw_workspace_dims(:gemmw_workspace_size, m, n)
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
     alg isa Packed && return gemm_workspace_size(T, m, n, k, alg)
-    total = Int128(k) * n * sizeof(T) + 63 + gemm_workspace_size(T, m, n, k, alg)
+    total = bytes_product(k, n, sizeof(T)) + 63 + gemm_workspace_size(T, m, n, k, alg)
     total <= typemax(Int) || throw_workspace_dims(:gemmw_workspace_size, m, n)
     return Int(total)
 end
@@ -291,7 +291,7 @@ function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
     (n >= 0 && k >= 0) || throw_workspace_dims(:syrkw_workspace_size, n, k)
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
     alg isa Packed && return gemmt_workspace_size(T, n, k, alg)
-    total = Int128(k) * n * sizeof(T) + 63 + gemmt_workspace_size(T, n, k, alg)
+    total = bytes_product(k, n, sizeof(T)) + 63 + gemmt_workspace_size(T, n, k, alg)
     total <= typemax(Int) || throw_workspace_dims(:syrkw_workspace_size, n, k)
     return Int(total)
 end

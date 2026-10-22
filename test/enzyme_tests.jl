@@ -504,3 +504,43 @@ end
                                                    zeros(4, 256)),
                                         Duplicated(zeros(4, 8), zeros(4, 8)))
 end
+
+@testitem "Enzyme rules: real inputs of complex calls, extreme norms and widened solves" setup = [
+    TestUtils,
+] begin
+    using Enzyme
+    using LinearAlgebra
+    const IB = InnerBLAS
+    # A real input of a complex computation takes the real part of its
+    # cotangent.
+    x, dx, y = [1.0], [0.0], ComplexF64[1 + 1im]
+    autodiff(Reverse, (x, y) -> real(IB.dotc(x, y)), Active, Duplicated(x, dx), Const(y))
+    @test dx == [1.0]
+    A, dA = [1.0 2.0; 3.0 4.0], zeros(2, 2)
+    B, C, dC = ComplexF64[1+2im 3; -1im 2-1im], zeros(ComplexF64, 2, 2), zeros(ComplexF64, 2, 2)
+    loss(A, B, C) = (IB.gemm!('N', 'N', 1.0, A, B, 0.0, C); real(sum(C)))
+    autodiff(Reverse, loss, Active, Duplicated(A, dA), Const(B), Duplicated(C, dC))
+    @test dA ≈ real.(ones(2, 2) * B')
+    # The derivatives of a norm whose squares overflow or whose seed
+    # divided by it underflows.
+    x = [1e300]
+    @test only(autodiff(Forward, IB.nrm2, Duplicated(x, [1e300]))) == 1e300
+    dx = [0.0]
+    autodiff(Reverse, x -> 1e-100 * IB.nrm2(x), Active, Duplicated(x, dx))
+    @test dx == [1e-100]
+    X, dX = [1e300 1.0; 1e300 2.0], zeros(2, 2)
+    r, dr = zeros(2), zeros(2)
+    autodiff(Forward, IB.nrm2_batch!, Duplicated(r, dr), Duplicated(X, [1e300 0.0; 0.0 0.0]))
+    @test dr[1] ≈ 1e300 / sqrt(2)
+    # The tangents of the triangular kernels compute in the type of a
+    # widening algorithm: 1e-8 is zero in Float16, its product with 65504
+    # is not.
+    alg = IB.Widened{Float32}(IB.Reference())
+    for f in (IB.trmm!, IB.trsm!)
+        A16, B16, dB16 = Float16[1;;], Float16[65504;;], Float16[65504;;]
+        autodiff(Forward, f, Const('L'), Const('U'), Const('N'), Const('N'), Const(1e-8),
+                 Const(A16), Duplicated(B16, dB16), Const(alg))
+        @test B16[1] == Float16(1e-8 * 65504)
+        @test dB16[1] == Float16(1e-8 * 65504)
+    end
+end
