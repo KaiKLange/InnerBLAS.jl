@@ -363,3 +363,24 @@ end
     @test IB.default_algorithm(IB.getrf!, zeros(Float16, 2, 2), zeros(Int, 2)) === IB.Reference()
     @test IB.default_algorithm(IB.getrf!, zeros(BigFloat, 2, 2), zeros(Int, 2)) === IB.Reference()
 end
+
+@testitem "getrf!: the vectorized panel at the boundaries of its vectors" setup = [
+    TestUtils, GetrfCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2502)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.panel_width(T)
+        for s in unique(filter(>(0), [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1])),
+            (m, n) in ((s, s), (s + 3, s), (s, s + 3))
+            A = test_randn(rng, T, m, n)
+            k = min(m, n)
+            expected = copy(A)
+            pivots = zeros(Int, k)
+            @test lu_oracle!(expected, pivots, IB.DEFAULT_FACTORIZATION_NB) == 0
+            r, ipiv, info = IB.getrf!(copy(A), zeros(Int, k))
+            @test info == 0 && bits_equal(r, expected) && ipiv == pivots
+        end
+    end
+end

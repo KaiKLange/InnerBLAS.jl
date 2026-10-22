@@ -336,3 +336,30 @@ end
     @test IB.default_algorithm(IB.potrf!, zeros(Float16, 2, 2)) === IB.Reference()
     @test IB.default_algorithm(IB.potrf!, zeros(BigFloat, 2, 2)) === IB.Reference()
 end
+
+@testitem "potrf!: the vectorized panel at the boundaries of its vectors" setup = [
+    TestUtils, PotrfCases,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2402)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('L', 'U')
+        # The widths of the lower panel, 4 vectors at once, and of the upper.
+        W = uplo == 'L' ? IB.panel_width(T) : IB.upper_width(T)
+        for n in unique(filter(>(0), [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1]))
+            A = spd_matrix(rng, T, uplo, n)
+            expected = copy(A)
+            @test cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB) == 0
+            @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
+            # A pivot that fails in the middle leaves the later elements as the
+            # scalar blocked form does.
+            j = cld(n, 2)
+            B = copy(A)
+            B[j, j] = -one(T)
+            scalar = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Reference(), IB.Reference())
+            r, info = IB.potrf!(uplo, copy(B))
+            s, sinfo = IB.potrf!(uplo, copy(B), scalar)
+            @test info == sinfo == j && bits_equal(r, s)
+        end
+    end
+end
