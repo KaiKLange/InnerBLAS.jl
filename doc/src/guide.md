@@ -345,9 +345,9 @@ the triple products apply the product rule to the factors with `gemm!`,
 so their bits do not depend on the association of the call. The arrays
 are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
 `Active`, `Duplicated` or `BatchDuplicated`. A width above one, several
-directions in one call, runs the rule of width one once per direction, with
-the arrays of the call restored between the runs, so it costs one call per
-direction. A call that no rule takes, such as one on a packed operand,
+directions in one call, calls the kernel once and computes the tangent or
+the cotangent of each direction with the rules of width one, so it costs
+one call and the derivatives of each direction. A call that no rule takes, such as one on a packed operand,
 raises an `ArgumentError`. A reverse rule copies the inputs that the
 call or a later write would overwrite before its pullback reads them, such
 as the `C` before the call when `β` is active, and allocates the workspaces

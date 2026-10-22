@@ -112,13 +112,6 @@ items are measured with the harness before and after the change.
     their chains of factors by the product rule with `gemm!`.
   - Pullbacks of the level 1 and level 2 kernels, short compositions, when
     a caller needs them outside Enzyme.
-  - Enzyme rules that take all directions of a width above one at once,
-    sharing the primal call, where the current rules run the rule of width
-    one per direction, with the inputs restored before each: in forward
-    mode at order 256, `gemm!` takes 9.0 ms at width 4, where the primal
-    call once and four tangents take 6.1 ms, and 2.0 ms at width 1. Every
-    rule needs a form that computes the tangent or the cotangent without
-    the primal call.
   - A rule for `sumsq`, which returns scaled accumulators whose derivative
     depends on the accumulator that takes each element, when a caller needs
     it.
