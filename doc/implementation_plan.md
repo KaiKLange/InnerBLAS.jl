@@ -58,8 +58,9 @@ items are measured with the harness before and after the change.
 - **SYMV and HEMV.** The sequential sum of each column's own element runs one
   element at a time; a faster form must keep that order. Compare with `gemv!`
   on a dense copy and check spills.
-- **Level 2 remainders.** The leftover columns of transposed and
-  column-streaming GEMV run one at a time; one group of `n mod U` columns.
+- **Level 2 remainders.** The leftover columns of column-streaming GEMV
+  run one at a time; groups of halving width, as the transposed form takes,
+  were up to 1.3 times slower for ComplexF64 through a closure.
   TRSV with `op(A)` transposed and a strided `x` runs the reference loops,
   since the tiles of `trsm!` store `x` by its address.
 - **Strided operands of products.** The rank-k products and `trsm!` run
@@ -93,7 +94,9 @@ items are measured with the harness before and after the change.
   direction, fewer narrow column tiles, and type parameters only for the
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
-  growth. Preferences that select the image contents are an option.
+  growth. Preferences that select the image contents are an option. The tiled `trmm!` and the
+  factorization panels added 9.7 MB (241.7 to 251.4 MB) and 19 s of
+  precompilation.
 
 ## Kernels and interfaces
 

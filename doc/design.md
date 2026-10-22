@@ -801,8 +801,9 @@ requirement in the compute type.
 
 Transposed GEMV computes dot products along stored columns, with explicit lane
 reduction. Width affects association; the algorithm's documentation states the
-tail order. Transposed and column-streaming GEMV process leftover columns
-one at a time.
+tail order. Transposed GEMV takes the columns after its groups of `U` in
+groups of halving width, each column an independent chain; column-streaming
+GEMV processes them one at a time. Neither changes a column's arithmetic.
 GEMV carries the matrix load layout separately from vector addressing, so
 strided vectors retain contiguous real matrix loads; ComplexF64 keeps
 two-component loads when the vector loop gathers. Automatic column streaming

@@ -1,19 +1,25 @@
 # The 'T' and 'C' forms of the Vectorized `gemv!`: a dot per column.
 
 # The 'T' and 'C' forms: groups of U columns of the stored matrix, then
-# single columns. The stored matrix has m rows, the length of x, and n
+# groups of halving width. The stored matrix has m rows, the length of x, and n
 # columns, the length of y.
 @inline function gemv_t!(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, flag::OpFlag,
                          α::Number, A, x, β::Number, y, m::Int, n::Int) where {W,U,S}
-    j = 1
-    while j + U - 1 <= n
-        gemv_t_group!(Val(W), Val(U), lay, S, flag, α, A, x, β, y, m, j)
-        j += U
+    gemv_t_groups!(Val(W), Val(U), lay, S, flag, α, A, x, β, y, m, n, 1)
+    return nothing
+end
+
+# Groups of C columns from column j, then groups of C ÷ 2, and so on to single
+# columns: the columns left after the groups of U take few groups of
+# independent chains rather than one each.
+@inline function gemv_t_groups!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag,
+                                α::Number, A, x, β::Number, y, m::Int, n::Int,
+                                j::Int) where {W,C,S}
+    while j + C - 1 <= n
+        gemv_t_group!(Val(W), Val(C), lay, S, flag, α, A, x, β, y, m, j)
+        j += C
     end
-    while j <= n
-        gemv_t_group!(Val(W), Val(1), lay, S, flag, α, A, x, β, y, m, j)
-        j += 1
-    end
+    C > 1 && gemv_t_groups!(Val(W), Val(C ÷ 2), lay, S, flag, α, A, x, β, y, m, n, j)
     return nothing
 end
 
