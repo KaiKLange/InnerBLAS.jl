@@ -57,12 +57,12 @@ element is subnormal, where it rounds in the compute type: a widened
 diagonal elements have no half, raises an `ArgumentError`. The depth is
 that of `trmm!` of order `m` and the rank-2k product with inner dimension
 `m`, in the bound of the composition, since `|H| + |H|ᴴ = |A|`; its
-workspace holds `H` and `Y`, `m² + mn` elements. On a Xeon W-2145 with the
-default of `gemm!` as `inner`, it takes 1.3 to 1.8 times as long as the
-composition for `Float64` at orders 256 to 1024 and, for `ComplexF64`, 0.8
-to 0.9 times as long for `m = 1024` and `n = 64` or `m = 256` and `n = 32`
-and up to 1.5 times as long otherwise: `trmm!` has no register tiles, and
-its flops take longer than those of the packed `symm!`.
+workspace holds `H` and `Y`, `m² + mn` elements, and the packed blocks of
+`trmm!` and of the rank-2k product. On a Xeon W-2145 with the default of
+`gemm!` as `inner`, it takes 1.15 to 1.45 times as long as the composition
+for `Float64` and 1.05 to 1.26 times for `ComplexF64` at `m = n` from 128
+to 1024: the flops of `trmm!` take longer than those of the packed
+`symm!`.
 
 A compute type that is not a bits type, such as `BigFloat`, whose
 arithmetic allocates on every operation, keeps the intermediate in an array
@@ -232,10 +232,10 @@ function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     o = one(real(T))
     rank_2k = h === Val(true) ? her2k! : syr2k!
     if left
-        trmm!('L', ua, 'N', 'N', o, H, Y, p)
+        trmm!('L', ua, 'N', 'N', o, H, Y, rest, p)
         rank_2k(uc, h === Val(true) ? 'C' : 'T', αT, U, Y, βT, C, rest, inner)
     else
-        trmm!('R', ua, 'N', 'N', o, H, Y, p)
+        trmm!('R', ua, 'N', 'N', o, H, Y, rest, p)
         rank_2k(uc, 'N', αT, Y, U, βT, C, rest, inner)
     end
     return nothing

@@ -1543,9 +1543,8 @@ and `Dy + 6` for a complex type, `Dy` that of the TRMV of order `n - 1`,
 and for a block column the sum of the depths of its TRMM and TRSM. The
 tests add the error of the scaling to the underflow weight, multiplied by
 the largest diagonal element. On a Xeon W-2145 a Float64 upper inverse
-takes 0.5 to 0.6 times as long as OpenBLAS from order 128 to 512 and 1.3
-times at order 1024, where TRMM does not keep blocks of the triangle in
-cache.
+takes 0.4 to 0.6 times as long as OpenBLAS from order 128 to 512 and 0.85
+times at order 1024.
 
 POTRI, the inverse of a Hermitian positive definite matrix from its
 Cholesky factor, composes TRTRI with the same algorithm and the product of
