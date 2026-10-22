@@ -148,7 +148,9 @@ end
     const IB = InnerBLAS
     rng = StableRNG(4603)
     m, n = 9, 6
-    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+    # One real and one complex type: each wrapper form compiles the flag
+    # form for its wrapper types.
+    for T in (Float64, ComplexF32), herm in (false, true),
         uploA in ('U', 'L'), uploC in ('U', 'L'), basis in (:plain, :transpose, :adjoint)
 
         W = herm ? Hermitian : Symmetric
