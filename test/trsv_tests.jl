@@ -189,6 +189,13 @@ end
                 f(uplo, trans, diag, Av, xv)
                 @test bits_equal(collect(xv), y)
             end
+            # A strided and a reversed x with a contiguous A: the vectorized
+            # kernels read x by its stride.
+            for (name, xv) in vector_variants(x)
+                name in ("stride 2", "reversed") || continue
+                f(uplo, trans, diag, A, xv)
+                @test bits_equal(collect(xv), y)
+            end
         end
     end
     # Zero diagonals follow scalar division, including Inf and NaN results.

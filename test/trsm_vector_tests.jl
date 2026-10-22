@@ -1,9 +1,8 @@
 # Tests of `trsm!` with one right-hand side: a `B` of one column on the left,
 # and of one row on the right, which the unpacked driver solves with the
-# kernel of `trsv!` for a column and for a row of unit stride, gives the
-# bits of the reference kernel for every triangle, flag, diagonal, scalar and
-# order, with and without a workspace; a strided row takes the tiles with
-# the same bits; two or more columns on the left, which take the column form
+# kernel of `trsv!` for a column and for a row of unit or other stride, gives
+# the bits of the reference kernel for every triangle, flag, diagonal, scalar
+# and order, with and without a workspace; two or more columns on the left, which take the column form
 # of `trsv!` from an order, give the bits of the reference on either side of
 # that order; allocation.
 

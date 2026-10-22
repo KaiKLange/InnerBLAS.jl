@@ -25,7 +25,7 @@
 # reference kernel, with the same bits.
 #
 # One right-hand side: a `B` of one column on the left, and a `B` of one row
-# with unit-stride elements on the right, is the vector of `trsv!`, whose
+# on the right, with its elements `ldb` apart, is the vector of `trsv!`, whose
 # elements receive the operations of `trsm!` for one column:
 # `x^T op(A) = α b^T` is `op(A)^T x = α b` with the terms of each element in
 # the same order. The vector is scaled by `α` (`scale`, the start of every
@@ -87,49 +87,56 @@ end
     if is_left(flags)
         n == 1 || return false
         trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit), fa, α, A,
-                           view(B, :, 1), m)
+                           view(B, :, 1), m, UnitStride())
     else
-        (m == 1 && stride(B, 2) == 1) || return false
+        m == 1 || return false
         # op(A)^T is lower triangular, a forward substitution, when op(A) is
         # upper triangular, as on the right side.
-        trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit),
-                           fa isa NoTrans ? Trans() : NoTrans(), α, A, view(B, 1, :), n,
-                           Val(fa isa ConjTrans))
+        f = TrsmFlags(Val(true), flags.forward, flags.unit)
+        ft = fa isa NoTrans ? Trans() : NoTrans()
+        x = view(B, 1, :)
+        if stride(B, 2) == 1
+            trsm_vector_solve!(f, ft, α, A, x, n, UnitStride(), Val(fa isa ConjTrans))
+        else
+            trsm_vector_solve!(f, ft, α, A, x, n, NonUnitStride(), Val(fa isa ConjTrans))
+        end
     end
     return true
 end
+# `lay` is the layout of `x`; `A` has unit stride.
 @noinline function trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number,
-                                      A::AbstractMatrix{T}, x::AbstractVector,
-                                      k::Int) where {T}
-    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, k)
-    trsv_kernel!(default_triangular(T), UnitStride(), flags, fa, A, x, k)
+                                      A::AbstractMatrix{T}, x::AbstractVector, k::Int,
+                                      lay::Layout) where {T}
+    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), lay, α, x, k)
+    trsv_kernel!(default_triangular(T), lay, flags, fa, A, x, k)
     return nothing
 end
 # A row on the right: `op(A)^T y = x` with `fa` the flag of `op(A)^T`, which
 # conjugates `A` with `Val(true)`, for `fa = NoTrans` only.
 @inline trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix{<:Real},
-                           x::AbstractVector, k::Int, ::Val) =
-    trsm_vector_solve!(flags, fa, α, A, x, k)
+                           x::AbstractVector, k::Int, lay::Layout, ::Val) =
+    trsm_vector_solve!(flags, fa, α, A, x, k, lay)
 @noinline function trsm_vector_solve!(flags::TrsmFlags, fa::OpFlag, α::Number,
                                       A::AbstractMatrix{T}, x::AbstractVector, k::Int,
-                                      ::Val{C}) where {T<:Complex,C}
-    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, k)
-    trsm_row_solve!(default_triangular(T), flags, fa, TileProduct{C,false,true}(), A, x, k)
+                                      lay::Layout, ::Val{C}) where {T<:Complex,C}
+    exact_one(α) || scal_kernel!(default_algorithm(scal!, x), lay, α, x, k)
+    trsm_row_solve!(default_triangular(T), lay, flags, fa, TileProduct{C,false,true}(), A, x,
+                    k)
     return nothing
 end
-@inline function trsm_row_solve!(::Vectorized{W,U}, flags::TrsmFlags, fa::OpFlag,
-                                 form::TileProduct, A::AbstractMatrix{T}, x::AbstractVector,
-                                 k::Int) where {W,U,T}
+@inline function trsm_row_solve!(::Vectorized{W,U}, lay::Layout, flags::TrsmFlags,
+                                 fa::OpFlag, form::TileProduct, A::AbstractMatrix{T},
+                                 x::AbstractVector, k::Int) where {W,U,T}
     GC.@preserve A x begin
         if fa isa NoTrans
             trsv_columns!(Val(W), Val(U), T, flags.forward, flags.unit, ColumnAddress(A),
-                          Contiguous(x), k, T, form)
+                          vector_address(lay, x), k, T, form)
         else
             # Blocks of one vector, as `trsv!` with op(A) transposed.
             trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1), flags.forward,
                        form, flags.unit, fa,
                        tile_scalar(T, one(real(T))), first_address(A), stride(A, 2),
-                       first_address(x), k, k, 1)
+                       first_address(x), k, k, 1, Nothing, row_stride(lay, x))
         end
     end
     return nothing
@@ -257,12 +264,15 @@ end
 # `S` is the storage type to which a widened solve rounds its unknowns, or
 # `Nothing` (`solve_panel`). `A` may have a narrower element type than `B`
 # only with `op(A)` transposed, whose panels the tiles read converted to the
-# element type of `B` (`read_as`), as the widened `trsv!` reads it.
+# element type of `B` (`read_as`), as the widened `trsv!` reads it. `rs` is
+# the row stride of `B`, `nothing` for unit stride; a `B` of other strides
+# is solved by one-column tiles (`lane_solve_panel`), for `S = Nothing`.
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                     unit::Bool, fa::OpFlag, α, pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int,
-                    m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
+                    m::Int, n::Int, ::Type{S}=Nothing,
+                    rs::Union{Nothing,Int}=nothing) where {W,R,NR,KU,T,S}
     column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
-        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S)
+        trsm_left_columns!(tile, fwd, form, unit, fa, α, pa, lda, pb, ldb, m, j, S, rs)
     end
     return nothing
 end
@@ -300,18 +310,21 @@ end
 @inline function trsm_left_columns!(tile::RegisterTile{W,R}, fwd::Bool,
                                     form::TileProduct, unit::Bool, fa::OpFlag, α,
                                     pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int, m::Int,
-                                    j0::Int, ::Type{S}=Nothing) where {W,R,T,S}
+                                    j0::Int, ::Type{S}=Nothing,
+                                    rs::Union{Nothing,Int}=nothing) where {W,R,T,S}
     RW = R * W
     blocks = cld(m, RW)
+    u = something(rs, 1)
     for t in 1:blocks
         i0 = ((fwd ? t : blocks - t + 1) - 1) * RW + 1
         i1 = min(i0 + RW - 1, m)
         k = fwd ? i0 - 1 : m - i1
         first, step = fwd ? (1, 1) : (m, -1)
         a = read_as(T, op_vector_panel(fa, pa, lda, i0, first, step))
-        b = StridedPanel{T}(pb + ((first - 1) + (j0 - 1) * ldb) * sizeof(T), step, ldb)
+        b = StridedPanel{T}(pb + ((first - 1) * u + (j0 - 1) * ldb) * sizeof(T), step * u,
+                            ldb)
         d = read_as(T, op_vector_panel(fa, pa, lda, i0, i0, 1))
-        c = solve_panel(S, pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), ldb)
+        c = lane_solve_panel(S, pb + ((i0 - 1) * u + (j0 - 1) * ldb) * sizeof(T), rs, ldb)
         trsm_tile_left!(tile, form, fwd, unit, k, α, a, b, d, c, i1 - i0 + 1)
     end
     return nothing

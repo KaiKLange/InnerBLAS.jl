@@ -11,7 +11,8 @@
 # prefetcher can follow.
 #
 # For `op(A)` transposed, blocks of one vector of `W` elements
-# (`TRANSPOSED_VECTORS`), with the tiles of `trsm!` for one column. `trsv!`
+# (`TRANSPOSED_VECTORS`), with the tiles of `trsm!` for one column, which
+# read and store a strided `x` one element at a time. `trsv!`
 # is the unpacked driver of `trsm!` on the left for one column
 # (`trsm_left!`): the operations of each element are those of the reference
 # kernel, and so are its bits.
@@ -48,12 +49,14 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
         GC.@preserve A x trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
                                        ColumnAddress(A), vector_address(lay, x), n,
                                        eltype(x))
-    elseif T <: BlasFloat && !(fa isa NoTrans) && lay isa UnitStride
-        # Blocks of one vector: see `TRANSPOSED_VECTORS`.
+    elseif T <: BlasFloat && strided_vector_of(lay, A, x)
+        # Blocks of one vector: see `TRANSPOSED_VECTORS`. A strided x is read
+        # and stored one element at a time.
         GC.@preserve A x trsm_left!(Val(W), Val(TRANSPOSED_VECTORS), Val(1), Val(1),
                                     flags.forward, tile_product(T, fa, NoTrans(), Val(false)),
                                     flags.unit, fa, tile_scalar(T, one(real(T))),
-                                    first_address(A), stride(A, 2), first_address(x), n, n, 1)
+                                    first_address(A), stride(A, 2), first_address(x), n, n, 1,
+                                    Nothing, row_stride(lay, x))
     else
         trsv_kernel!(Reference(), lay, flags, fa, A, x, n)
     end
@@ -93,6 +96,9 @@ end
 @inline strided_vector_of(::UnitStride, A::AbstractMatrix, x::AbstractVector) = true
 @inline strided_vector_of(::Layout, A::AbstractMatrix, x::AbstractVector) =
     storage_layout(A) isa UnitStride && storage_layout(x) isa NonUnitStride
+# The stride of `x` for the tiles of `trsm!`: `nothing` for unit stride.
+@inline row_stride(::UnitStride, x::AbstractVector) = nothing
+@inline row_stride(::Layout, x::AbstractVector) = stride(x, 1)
 @inline vector_address(::UnitStride, x::AbstractVector) = Contiguous(x)
 @inline vector_address(::Layout, x::AbstractVector) = Strided(x)
 

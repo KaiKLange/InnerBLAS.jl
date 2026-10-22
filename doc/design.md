@@ -864,6 +864,9 @@ two of its rank-one updates.
 TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
 the transposed path loads contiguous blocks and transposes them in registers.
+Both take `x` by its stride when `A` has unit stride: the transposed path
+loads and stores the elements of a strided `x` one at a time, at most 12
+percent slower than a contiguous one at orders 32 to 2048 on the Xeon.
 The defaults remain an exception to the nominal register budget: narrower
 column groups slow the untransposed solves, and narrower complex transposed
 tiles are an explicit option rather than a default.
@@ -1294,8 +1297,8 @@ triangle directly from A; a transposed copy of the diagonal triangle gave no
 gain. Alpha is applied on each element's first read. Other output layouts take
 the reference loops.
 
-One right-hand side, a `B` of one column on the left or of one row of unit
-stride on the right, takes the vectorized kernel of `trsv!` in the unpacked
+One right-hand side, a `B` of one column on the left or of one row on the
+right, its elements `ldb` apart, takes the vectorized kernel of `trsv!` in the unpacked
 driver: `trsv!` gives each element the operations of `trsm!` for one column,
 and a row solves `op(A)^T x = α b` with the same terms in the same order. The
 products of a complex row have the unknown as the first factor, which orders

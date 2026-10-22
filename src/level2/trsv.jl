@@ -38,8 +38,8 @@ the terms of the elements solved before it, reading blocks of `W` rows of
 `op(A)` as vectors along the columns of `A` and transposing them in
 registers, and then solves its own elements one lane at a time. The
 column form loads `A` with unit stride by vectors and `x` by its own
-layout, and the transposed form needs unit stride in both; other arrays run
-the loops of `Reference`. If `x` is empty,
+layout, and the transposed form reads such an `A` by vectors and a strided
+`x` one element at a time; other arrays run the loops of `Reference`. If `x` is empty,
 nothing is read or written. A zero on a diagonal that is read gives infinite
 or NaN elements, as division by zero does; it is not checked. `x` must not
 alias `A`.

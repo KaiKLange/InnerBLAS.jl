@@ -96,15 +96,25 @@ const SolvePanel{T} = Union{ColumnPanel{T},RoundingPanel{T}}
 # for `S = Nothing`, and a rounding panel to the storage type `S` otherwise.
 @inline solve_panel(::Type{Nothing}, p::Ptr{T}, ld::Int) where {T} = ColumnPanel{T}(p, ld)
 @inline solve_panel(::Type{S}, p::Ptr{T}, ld::Int) where {S,T} = RoundingPanel{T,S}(p, ld)
+# The panel of `B` from `p` with rows `rs` and columns `ld` elements apart:
+# `solve_panel` for `rs = nothing`, unit stride, and a `StridedPanel`
+# otherwise, which only one-column tiles solve (`trsm_left_lanes!`), loading
+# and storing one element at a time.
+@inline lane_solve_panel(::Type{S}, p::Ptr, ::Nothing, ld::Int) where {S} =
+    solve_panel(S, p, ld)
+@inline lane_solve_panel(::Type{Nothing}, p::Ptr{T}, rs::Int, ld::Int) where {T} =
+    StridedPanel{T}(p, rs, ld)
+# The panels of the unknowns of a tile that solves by lanes.
+const LanePanel{T} = Union{SolvePanel{T},StridedPanel{T}}
 
 """
     storage_round(c, x)
 
 A solved unknown `x`, a vector, a pair of vectors of parts or a scalar,
 rounded to the storage type of a `RoundingPanel` and converted back, which
-is exact; `x` itself for a `ColumnPanel`.
+is exact; `x` itself for a `ColumnPanel` or a `StridedPanel`.
 """
-@inline storage_round(::ColumnPanel, x) = x
+@inline storage_round(::Union{ColumnPanel,StridedPanel}, x) = x
 @inline storage_round(::RoundingPanel{T,S}, x::Vec{N,F}) where {T,S,N,F} =
     lanes(Vec{N,F}, lanes(Vec{N,real(S)}, x))
 @inline storage_round(::RoundingPanel{T,Core.BFloat16}, x::Vec{N,Float32}) where {T,N} =
@@ -135,7 +145,7 @@ loop over lanes to avoid quadratic growth of generated code.
 """
 @noinline function trsm_tile_left!(::RegisterTile{W,R,NR,KU}, form::TileProduct, fwd::Bool,
                                    unit::Bool, k::Int, α, a::TrsmPanel{T},
-                                   b::StridedPanel{T}, d::TrsmPanel{T}, c::SolvePanel{T},
+                                   b::StridedPanel{T}, d::TrsmPanel{T}, c::LanePanel{T},
                                    rows::Int) where {W,R,NR,KU,T}
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)
     trsm_solve_left!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
@@ -331,12 +341,18 @@ end
     end
 end
 
+# A strided `B`, solved by one-column tiles only.
+@inline trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{1}, fwd::Bool, form::TileProduct,
+                         unit::Bool, d::TrsmPanel, c::StridedPanel, accs::Tuple,
+                         rows::Int) where {W,R} =
+    trsm_left_lanes!(Val(W), Val(R), Val(1), fwd, form, unit, d, c, accs, rows)
+
 # One-column tiles solve by lanes: a row would hold just one element. Wide
 # custom tiles use this loop to keep generated code from growing quadratically
 # with the lane count. The arithmetic order is the same as the row solve.
 @inline function trsm_left_lanes!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool,
                                   form::TileProduct, unit::Bool, d::TrsmPanel,
-                                  c::SolvePanel, accs::Tuple, rows::Int) where {W,R,NR}
+                                  c::LanePanel, accs::Tuple, rows::Int) where {W,R,NR}
     for s in 1:rows
         g = fwd ? s : rows - s + 1
         accs = trsm_left_lane(Val(W), Val(R), Val(NR), g, fwd, form, unit, d, c, accs,
@@ -475,7 +491,7 @@ end
 
 # The accumulators at the start: α times the elements of the tile, with
 # zeros in the rows that do not exist.
-@inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::T, c::SolvePanel{T},
+@inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::T, c::LanePanel{T},
                                  rows) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     one_α = alpha_one(α)
@@ -486,7 +502,7 @@ end
                                               end), Val(R))), Val(NR))
 end
 @inline function trsm_tile_start(::Val{W}, ::Val{R}, ::Val{NR}, α::ScalarParts{F},
-                                 c::SolvePanel{Complex{F}}, rows) where {W,R,NR,F}
+                                 c::LanePanel{Complex{F}}, rows) where {W,R,NR,F}
     if alpha_one(α)
         return trsm_tile_start_parts(Val(W), Val(R), Val(NR), nothing, c, rows)
     elseif α.complex
@@ -497,7 +513,7 @@ end
     end
 end
 @inline function trsm_tile_start_parts(::Val{W}, ::Val{R}, ::Val{NR}, α,
-                                       c::SolvePanel{Complex{F}}, rows) where {W,R,NR,F}
+                                       c::LanePanel{Complex{F}}, rows) where {W,R,NR,F}
     V = Vec{W,F}
     cols = ntuple(@inline(q -> begin
                               parts = ntuple(@inline(r -> begin
@@ -669,7 +685,7 @@ end
 # rows before it are not used again.
 @inline function trsm_left_lane(::Val{W}, ::Val{R}, ::Val{NR}, g::Int, fwd::Bool,
                                 form::TileProduct, unit::Bool, d::TrsmPanel{T},
-                                c::SolvePanel{T}, accs::Tuple, rows::Int) where {W,R,NR,T<:Real}
+                                c::LanePanel{T}, accs::Tuple, rows::Int) where {W,R,NR,T<:Real}
     V = Vec{W,T}
     r, l = (g - 1) ÷ W + 1, (g - 1) % W + 1
     dg = unit ? zero(T) : d[g, g]
@@ -685,7 +701,7 @@ end
 end
 @inline function trsm_left_lane(::Val{W}, ::Val{R}, ::Val{NR}, g::Int, fwd::Bool,
                                 form::TileProduct, unit::Bool, d::TrsmPanel{Complex{F}},
-                                c::SolvePanel{Complex{F}}, accs::Tuple,
+                                c::LanePanel{Complex{F}}, accs::Tuple,
                                 rows::Int) where {W,R,NR,F}
     V = Vec{W,F}
     res, ims = accs
