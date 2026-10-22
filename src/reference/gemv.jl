@@ -74,3 +74,24 @@ function underflow_weight(::typeof(gemv!), ::Reference, ::Type{T}, α::Number, m
     end
     return add_up(mul_up(up(abs(αT)), up(k)), 2.0)
 end
+
+# Machine integers with `trans = 'N'`: wrapping arithmetic is exact modulo
+# 2^n, so every order of the terms gives the bits of the order above, and y
+# takes `β y` and then the columns of A scaled by `α x[j]`, which reads A
+# along its columns, as the integer `gemm!` does.
+function gemv_kernel!(::Reference, ::Layout, ::NoTrans, α::Number,
+                      A::AbstractMatrix{<:Base.BitInteger}, x::AbstractVector{<:Base.BitInteger},
+                      β::Number, y::AbstractVector{<:Base.BitInteger}, m::Int, n::Int)
+    S = accumulator_type(eltype(A), eltype(x), eltype(y))
+    a, b = convert(S, α), convert(S, β)
+    @inbounds for i in 1:m
+        y[i] = exact_zero(b) ? zero(S) : b * convert(S, y[i])
+    end
+    @inbounds for j in 1:n
+        t = a * convert(S, x[j])
+        for i in 1:m
+            y[i] = convert(S, y[i]) + convert(S, A[i, j]) * t
+        end
+    end
+    return y
+end

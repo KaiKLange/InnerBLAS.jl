@@ -438,8 +438,13 @@ classifies strided storage independently of its arithmetic. No default
 algorithm widens.
 
 Integer element types compute in the promoted machine integer type with its
-wrapping arithmetic: the products and updates run the reference kernels, and
-so do `asum` and `iamax`, whose keys are the absolute values of the promoted
+wrapping arithmetic: the products and updates run the reference kernels,
+except that `gemm!` with `op(A) = A` and `gemv!` with `'N'` read `A` along its
+columns, adding the columns of `A` scaled by `α op(B)[p, j]` or `α x[j]` to
+`β C` or `β y`; wrapping arithmetic is exact modulo `2^n`, so this order gives
+the bits of the reference order, about ten times as fast, as fast as the
+generic `mul!` of LinearAlgebra on the Xeon. `asum` and `iamax` run the
+reference kernels too, and their keys are the absolute values of the promoted
 type, where `abs(typemin)` wraps to a negative key; `nrm2` returns the
 floating-point norm. The solves need floating-point components, the
 widening algorithm takes a floating-point `F`, and a narrower integer output
@@ -458,7 +463,9 @@ the stores and the reductions return the integers, and `check_result_type`
 compares the stored integer type (`storage_of`). A saturated sum depends
 on its order, which is that of the reference. The kernels that need
 floating-point components reject the wrappers by their support predicates.
-No integer type has a SIMD path.
+`Checked` and `Saturating` keep the reference order in every kernel, since
+another order changes where a checked product overflows and what a
+saturated one gives.
 
 Dual numbers run the reference kernels, which apply their documented
 operations to the dual type; the rounding of the partials is that of the
