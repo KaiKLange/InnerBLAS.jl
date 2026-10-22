@@ -35,17 +35,18 @@ items are measured with the harness before and after the change.
 
 - **Factorization panels.** The upper panel of a complex `potrf!` takes 1.3
   to 1.9 times as long as OpenBLAS at orders 32 to 512 (Float64 and Float32
-  0.6 to 1.0), and a complex `getrf!` 1.1 to 1.6 times, mostly in the
+  0.6 to 1.0), the lower 1.3 to 1.4 times at order 512, and a complex
+  `getrf!` 1.0 to 1.6 times, mostly in the
   updates by the default complex tile; the pivot sums of `potrf!` are
   scalar chains.
 - **QR.** The blocked form is slower than the unblocked vectorized form below
   order 96; a size rule between them is an explicit algorithm, since their
   bits differ.
 - **TRMM.** The vectorized left product with `op(A)` transposed keeps the
-  inner products in lanes of TRMV, one reduction per element: 1.8 to 6
-  times OpenBLAS for Float64 and up to 8 times for complex types at order
-  1024, where `Packed`, with the bits of the reference, takes 1.2 to 1.9
-  times. The default tile packs at 0.4 of the peak of the Xeon against
+  inner products in lanes of TRMV, one reduction per element: 2.8 to 4.3
+  times OpenBLAS for Float64 and 6.3 to 7.7 times for complex types at
+  order 1024, where `Packed`, with the bits of the reference, takes 1.8 to
+  2.1 times with the default tile. The default tile packs at 0.4 of the peak of the Xeon against
   0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
   TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
   pack.
@@ -54,7 +55,7 @@ items are measured with the harness before and after the change.
   in transposed blocks; the complex left tile loads that triangle one element
   per lane, since complex row panels of 16-byte elements have no transposed
   blocks.
-- **SYMV and HEMV.** Real `symv!` takes 1.15 to 1.9 times as long as
+- **SYMV and HEMV.** Real `symv!` takes 1.1 to 2.0 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
 - **Strided operands of products.** `trsm!` on the right with a strided `A`
