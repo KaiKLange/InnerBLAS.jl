@@ -36,14 +36,18 @@ library, except as a test reference.
 
 ## Git policy
 
-Finished work may be committed and pushed directly to `main`. Before a commit,
-run the test items relevant to the change locally, on the exact tree to be
-committed; CI runs the correctness and allocation suite on Linux on every push
-that changes more than documentation (`doc/`, Markdown files and the license).
+Commit finished work locally to `main`. Never push: CI minutes are paid and
+limited, and every push that changes more than documentation (`doc/`,
+Markdown files and the license) runs the full CI suite. Push only when the
+user explicitly asks for a push in the current message, push exactly once
+for that request, and do not push follow-up commits (CI fixes included)
+without a new request; report a failing CI run and the local fix instead.
+Before a commit, run the test items relevant to the change locally, on the
+exact tree to be committed.
 Weekly Linux jobs cover the minimum Julia version, one thread, allocation
 checks with automatic bounds checks, the parameter sweeps and the harness
-smoke run. Fix a failing
-CI run before further changes. Keep separate changes in separate commits, and
+smoke run. Fix a failing CI run locally before further changes, and leave
+the push to the user. Keep separate changes in separate commits, and
 do not commit when a check fails.
 
 ## Design requirements
