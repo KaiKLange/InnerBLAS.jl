@@ -118,3 +118,93 @@ storage_of(::Type{Complex{I}}) where {T,I<:ArithmeticInt{T}} = Complex{T}
 integer_value(a) = a
 integer_value(a::ArithmeticInt) = a.x
 integer_value(a::Complex{<:ArithmeticInt}) = complex(real(a).x, imag(a).x)
+
+# The column operations of the integer gemm! and gemv!: c = b c, and
+# c = c + a t element by element in the arithmetic of the compute type S,
+# each term the product and then the sum.
+#
+# Wrapping arithmetic, for `Reference`, in the integer type, which the loops
+# vectorize.
+@inline function scale_column!(::Reference, ::Type{S}, c::AbstractVector, b, m::Int) where {S}
+    @inbounds for i in 1:m
+        c[i] = exact_zero(b) ? zero(S) : b * convert(S, c[i])
+    end
+    return c
+end
+@inline function update_column!(::Reference, ::Type{S}, c::AbstractVector, a::AbstractVector,
+                                t, m::Int) where {S}
+    @inbounds for i in 1:m
+        c[i] = convert(S, c[i]) + convert(S, a[i]) * t
+    end
+    return c
+end
+# The integers of at most 32 bits: a product and a sum of two of them are
+# exact in the type of twice the width, so the loops compute each in it and
+# check its range, or clamp it to the range, which they vectorize. A checked
+# step that leaves the range raises an `OverflowError` after the step, with
+# the column holding the wrapped values of that step.
+const NarrowInt = Union{Int8,Int16,Int32,UInt8,UInt16,UInt32}
+@inline function scale_column!(::IntegerArithmetic, ::Type{I}, c::AbstractVector, b,
+                               m::Int) where {T<:NarrowInt,I<:ArithmeticInt{T}}
+    exact_zero(b) && return fill!(c, zero(T))
+    return update_column!(nothing, I, c, c, b, m, true)
+end
+@inline update_column!(::IntegerArithmetic, ::Type{I}, c::AbstractVector, a::AbstractVector, t,
+                       m::Int) where {T<:NarrowInt,I<:ArithmeticInt{T}} =
+    update_column!(nothing, I, c, a, t, m, false)
+# c = a t (scale) or c = c + a t in the type of twice the width.
+@inline function update_column!(::Nothing, ::Type{I}, c::AbstractVector, a::AbstractVector, t,
+                                m::Int, scale::Bool) where {T,I<:ArithmeticInt{T}}
+    W = widen(T)
+    lo, hi = W(typemin(T)), W(typemax(T))
+    tw = W(t.x)
+    if I <: SaturatingInt
+        @inbounds @simd for i in 1:m
+            q = clamp(W(a[i]) * tw, lo, hi)
+            c[i] = (scale ? q : clamp(W(c[i]) + q, lo, hi)) % T
+        end
+    else
+        out = false
+        @inbounds @simd for i in 1:m
+            q = W(a[i]) * tw
+            s = scale ? q : W(c[i]) + q
+            out |= (q < lo) | (q > hi) | (s < lo) | (s > hi)
+            c[i] = s % T
+        end
+        out && throw_column_overflow(T)
+    end
+    return c
+end
+# Checked 64-bit integers: the overflow flags of the machine operations.
+@inline function update_column!(::Checked, ::Type{CheckedInt{T}}, c::AbstractVector,
+                                a::AbstractVector, t, m::Int) where {T<:Union{Int64,UInt64}}
+    tx = t.x
+    out = false
+    @inbounds for i in 1:m
+        q, o1 = Base.mul_with_overflow(T(a[i]), tx)
+        s, o2 = Base.add_with_overflow(T(c[i]), q)
+        out |= o1 | o2
+        c[i] = s
+    end
+    out && throw_column_overflow(T)
+    return c
+end
+# The other types, Int128 and UInt128, and Saturating 64-bit integers: the
+# operations of the compute type, element by element.
+@inline function scale_column!(::IntegerArithmetic, ::Type{S}, c::AbstractVector, b,
+                               m::Int) where {S}
+    @inbounds for i in 1:m
+        c[i] = exact_zero(b) ? zero(S) : b * convert(S, c[i])
+    end
+    return c
+end
+@inline function update_column!(::IntegerArithmetic, ::Type{S}, c::AbstractVector,
+                                a::AbstractVector, t, m::Int) where {S}
+    @inbounds for i in 1:m
+        c[i] = convert(S, c[i]) + convert(S, a[i]) * t
+    end
+    return c
+end
+
+@noinline throw_column_overflow(::Type{T}) where {T} =
+    throw(OverflowError("a product or a sum left the range of $T"))

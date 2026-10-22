@@ -463,9 +463,17 @@ the stores and the reductions return the integers, and `check_result_type`
 compares the stored integer type (`storage_of`). A saturated sum depends
 on its order, which is that of the reference. The kernels that need
 floating-point components reject the wrappers by their support predicates.
-`Checked` and `Saturating` keep the reference order in every kernel, since
-another order changes where a checked product overflows and what a
-saturated one gives.
+`Checked` and `Saturating` take the column order of `gemm!` and `gemv!` as
+well, and the reference order in the other kernels; the order decides where
+a checked product overflows and what a saturated one gives. On integers of
+at most 32 bits a product and a sum of two of them are exact in the type of
+twice the width, so the column operations compute each step in it and test
+or clamp its range, which vectorizes across the rows; checked 64-bit
+integers take the overflow flags of the machine operations, and the other
+types the operations of `CheckedInt` and `SaturatingInt`. On the Xeon at
+order 512, a checked `gemm!` takes 1.7 to 3.4 times as long as the wrapping
+one on `Int8` to `Int32` and 2.9 times on `Int64`, and a saturating one 1.0
+to 2.0 times on `Int8` to `Int32` and 3.8 times on `Int64`.
 
 Dual numbers run the reference kernels, which apply their documented
 operations to the dual type; the rounding of the partials is that of the

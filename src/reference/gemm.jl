@@ -48,33 +48,26 @@ function underflow_weight(::typeof(gemm!), alg::Reference, ::Type{T}, α::Number
     return underflow_weight(gemv!, alg, T, αT, m, k)
 end
 
-# Machine integers with `op(A) = A`: wrapping arithmetic is exact modulo 2^n,
-# so every order of the terms gives the bits of the order above, and the
-# columns of C take `β C` and then the columns of A scaled by `α op(B)[p, j]`,
-# which reads A along its columns. On a Xeon W-2145 this takes a tenth of the
+# Machine integers with `op(A) = A`: the columns of C take `β C` and then the
+# columns of A scaled by `α op(B)[p, j]` in increasing `p`, each term the
+# product and then the sum, which reads A along its columns (`scale_column!`,
+# `update_column!`). Wrapping arithmetic is exact modulo 2^n, so `Reference`
+# gives the bits of the order above; `Checked` and `Saturating` overflow and
+# saturate in this order. On a Xeon W-2145 `Reference` takes a tenth of the
 # time of the order above at orders 64 to 512, as long as the generic `mul!`
-# of LinearAlgebra. `Checked` and `Saturating`, whose results depend on the
-# order, keep the order above.
-function gemm_kernel!(::Reference, ::Layout, ::NoTrans, fb::OpFlag, α::Number,
-                      A::AbstractMatrix{<:Base.BitInteger}, B::AbstractMatrix{<:Base.BitInteger},
-                      β::Number, C::AbstractMatrix{<:Base.BitInteger}, m::Int, n::Int, k::Int)
-    S = accumulator_type(eltype(A), eltype(B), eltype(C))
+# of LinearAlgebra.
+function gemm_kernel!(alg::Union{Reference,IntegerArithmetic}, ::Layout, ::NoTrans,
+                      fb::OpFlag, α::Number, A::AbstractMatrix{<:Base.BitInteger},
+                      B::AbstractMatrix{<:Base.BitInteger}, β::Number,
+                      C::AbstractMatrix{<:Base.BitInteger}, m::Int, n::Int, k::Int)
+    S = widened(alg, accumulator_type(eltype(A), eltype(B), eltype(C)))
     a, b = convert(S, α), convert(S, β)
-    @inbounds for j in 1:n
-        if exact_zero(b)
-            for i in 1:m
-                C[i, j] = zero(S)
-            end
-        else
-            for i in 1:m
-                C[i, j] = b * convert(S, C[i, j])
-            end
-        end
+    for j in 1:n
+        c = view(C, :, j)
+        scale_column!(alg, S, c, b, m)
         for p in 1:k
-            t = a * convert(S, fb isa NoTrans ? B[p, j] : B[j, p])
-            for i in 1:m
-                C[i, j] = convert(S, C[i, j]) + convert(S, A[i, p]) * t
-            end
+            t = a * convert(S, @inbounds(fb isa NoTrans ? B[p, j] : B[j, p]))
+            update_column!(alg, S, c, view(A, :, p), t, m)
         end
     end
     return C

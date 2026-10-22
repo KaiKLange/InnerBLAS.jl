@@ -94,12 +94,18 @@ of machine integer types (`Base.BitInteger`) and their complex types: the
 kernels compute in [`CheckedInt`](@ref) or [`SaturatingInt`](@ref) of the
 promoted integer type, with the operations of [`Reference`](@ref) in its
 order, each multiply-add a product followed by a sum, and store the
-integers. Where `Reference` wraps around, `Checked` raises an
+integers; `gemm!` with `op(A) = A` and `gemv!` with `'N'` read `A` along its
+columns instead, each element of `C` or `y` taking `β C[i, j]` and then the
+terms `A[i, p] (α op(B)[p, j])` in increasing `p`, as the integer path of
+`Reference` does. Where `Reference` wraps around, `Checked` raises an
 `OverflowError` and `Saturating` gives the nearest of `typemin` and
 `typemax` of the compute type; without an overflow all three give the same
-result. The saturated value of a sum depends on its order, which is that of
-the reference. An `OverflowError` is raised when the arithmetic reaches it,
-so elements stored before it keep their new values. The reductions return
+result. Where a checked product overflows and the saturated value of a sum
+depend on that order. An `OverflowError` leaves the output with unspecified
+values: the elements stored before it keep their new values, and those of
+the step of a column of `gemm!` or `gemv!` that overflows hold the wrapped
+values of that step, since their loops on integers of at most 32 bits
+compute the step in the type of twice the width and test it at its end. The reductions return
 integers. Floating-point and other element types raise an `ArgumentError`,
 and so do the kernels that need floating-point components, the solves,
 `nrm2` and the factorizations. No default algorithm checks or saturates.

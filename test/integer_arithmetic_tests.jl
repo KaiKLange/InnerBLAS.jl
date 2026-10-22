@@ -108,21 +108,35 @@ end
         @test IB.asum(x, IB.Saturating()) ===
               foldl((s, a) -> sat(Int(s) + Int(sat(abs(Int(a))))), x; init=Int8(0))
     end
-    # gemm!: each element the saturated dot product of the reference, then
-    # α s + β C with the product and the sum saturated.
+    # gemm! with op(A) = A: each element starts from β C[i, j] and takes the
+    # terms A[i, p] (α B[p, j]) in increasing p, each product and each sum
+    # saturated; with op(A) transposed, the saturated dot product of the
+    # reference, then α s + β C.
+    column(c, a, b, α, β) = foldl((s, (x, y)) -> sat(Int(s) +
+                                                     Int(sat(Int(x) * Int(sat(α * Int(y)))))),
+                                  zip(a, b); init=sat(β * Int(c)))
     A = Int8.(rand(rng, -100:100, 7, 9))
     B = Int8.(rand(rng, -100:100, 9, 4))
     C = Int8.(rand(rng, -100:100, 7, 4))
     got = IB.gemm!('N', 'N', 2, A, B, 3, copy(C), IB.Saturating())
-    expected = [sat(Int(sat(3 * Int(C[i, j]))) + Int(sat(2 * Int(sdot(A[i, :], B[:, j])))))
-                for i in 1:7, j in 1:4]
-    @test got == expected
+    @test got == [column(C[i, j], A[i, :], B[:, j], 2, 3) for i in 1:7, j in 1:4]
+    At = permutedims(A)
+    got = IB.gemm!('T', 'N', 2, At, B, 3, copy(C), IB.Saturating())
+    @test got == [sat(Int(sat(3 * Int(C[i, j]))) + Int(sat(2 * Int(sdot(A[i, :], B[:, j])))))
+                  for i in 1:7, j in 1:4]
     @test_throws OverflowError IB.gemm!('N', 'N', 2, A, B, 3, copy(C), IB.Checked())
-    # gemv! and syrk! saturate as gemm! does on their elements.
+    # The order decides where a checked product overflows: the column order
+    # of op(A) = A adds β C first and forms 100 + 100, where the dot product
+    # of op(A) transposed forms 100 - 100 and then adds 100.
+    @test_throws OverflowError IB.gemm!('N', 'N', 1, Int8[100 -100], Int8[1; 1;;], 1,
+                                        Int8[100;;], IB.Checked())
+    @test IB.gemm!('T', 'N', 1, Int8[100; -100;;], Int8[1; 1;;], 1, Int8[100;;],
+                   IB.Checked()) == Int8[100;;]
+    # gemv! with 'N' takes the column order; syrk! the dot products.
     x = Int8.(rand(rng, -100:100, 9))
     y = Int8.(rand(rng, -100:100, 7))
     @test IB.gemv!('N', 1, A, x, 1, copy(y), IB.Saturating()) ==
-          [sat(Int(y[i]) + Int(sdot(A[i, :], x))) for i in 1:7]
+          [column(y[i], A[i, :], x, 1, 1) for i in 1:7]
     S = IB.syrk!('U', 'N', 1, A, 0, zeros(Int8, 7, 7), IB.Saturating())
     @test all(S[i, j] == sdot(A[i, :], A[j, :]) for j in 1:7 for i in 1:j)
     # The absolute value of typemin saturates; checked, it overflows.
@@ -140,6 +154,50 @@ end
     # A negative scalar for an unsigned type is a conversion error at the
     # entry, before any write.
     @test_throws InexactError IB.axpy!(-1, UInt8[5], UInt8[3], IB.Saturating())
+end
+
+@testitem "Checked, Saturating: the column order of gemm! and gemv! on every width" setup = [
+    TestUtils,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5102)
+    # The exact oracle of the column order: each element starts from β c and
+    # takes a (α b) for each term, each product and sum clamped (saturating)
+    # or tested (checked) in exact arithmetic.
+    function oracle(T, c, a, b, α, β, saturate)
+        lo, hi = BigInt(typemin(T)), BigInt(typemax(T))
+        out = false
+        step(v) = (lo <= v <= hi || (out = true); saturate ? clamp(v, lo, hi) : v)
+        s = step(BigInt(β) * c)
+        for (x, y) in zip(a, b)
+            t = step(BigInt(α) * y)
+            s = step(s + step(BigInt(x) * t))
+        end
+        return saturate ? T(s) : s % T, out
+    end
+    for T in (Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Int128), m in (1, 5, 33),
+        k in (1, 4, 9)
+
+        # Small values that rarely overflow and the full range, which often
+        # does.
+        for full in (false, true)
+            draw(dims...) = full ? rand(rng, T, dims...) :
+                            T.(rand(rng, (T <: Unsigned ? 0 : -3):3, dims...))
+            A, B, C = draw(m, k), draw(k, 2), draw(m, 2)
+            α, β = T(2), T(3)
+            for saturate in (true, false)
+                alg = saturate ? IB.Saturating() : IB.Checked()
+                exp = [oracle(T, C[i, j], A[i, :], B[:, j], α, β, saturate) for i in 1:m, j in 1:2]
+                if saturate || !any(last, exp)
+                    @test IB.gemm!('N', 'N', α, A, B, β, copy(C), alg) == first.(exp)
+                    @test IB.gemv!('N', α, A, B[:, 1], β, C[:, 1], alg) == first.(exp[:, 1])
+                else
+                    @test_throws OverflowError IB.gemm!('N', 'N', α, A, B, β, copy(C), alg)
+                end
+            end
+        end
+    end
 end
 
 @testitem "Checked, Saturating: rejected types, kernels and allocation" setup = [TestUtils] begin
