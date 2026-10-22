@@ -78,8 +78,9 @@ end
 end
 
 # The accumulators `acc`, zeroed, then the columns of the triangle in groups
-# of `SYMV_COLUMNS` (`symv_groups!`).
-@inline function symv_columns!(::Val{W}, ::Val{U}, alay::Layout, uplo::UpLo, herm::Val,
+# of `SYMV_COLUMNS` (`symv_groups!`). Not inlined: both stores of
+# `symv_layout_kernel!` call it, and its groups are most of the code.
+@noinline function symv_columns!(::Val{W}, ::Val{U}, alay::Layout, uplo::UpLo, herm::Val,
                                ::Type{S}, A::GemvMatrix, x, acc, n::Int) where {W,U,S}
     lay = UnitStride()
     foreach_vector(@inline((v, i) -> fill_step!(lay, v, zero(S), acc, i)), Vectorized{W,U}(),
