@@ -80,11 +80,11 @@ items are measured with the harness before and after the change.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
   set of lower bounds; compare a small shape rule, and partial packing only
   where it removes measured excess copying.
-- **Smaller candidates, measured first.** The GEMV column form over row panels
-  for tall `A`; lane-width masks in `rget_partial`; single loads in complex
-  gathers; a bound on the `nrm2_has_small` scan; the complex IAMAX shuffles;
-  shared B broadcasts for row-block tiles of several vectors; vectorized
-  tails of the TRSV and TRMV column forms.
+- **Smaller candidates, measured first.** Lane-width masks in
+  `rget_partial`; single loads in complex gathers; a bound on the
+  `nrm2_has_small` scan (Float64 `nrm2` of 16 elements takes 16.5 ns against
+  9.8 ns for OpenBLAS); shared B broadcasts for row-block tiles of several
+  vectors.
 - **Compile cost and image size.** The inferred code of the inline helpers,
   with `trsm_solve_left!` the largest group, dominates the image; candidates
   are fewer inline forwarders in the tile code, one generated substitution
