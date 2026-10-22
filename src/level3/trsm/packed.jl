@@ -125,9 +125,9 @@ end
            trsm_packs(alg, T, left, true, m, n, 0, false)
 end
 
-# The bytes between the columns of `B` for the layout `lay` of the call, and
-# whether its columns all start at a multiple of 64 bytes; other layouts than
-# `UnitStride` run `Reference` with either algorithm.
+# The bytes between the columns of `B` for its layout `lay`, and whether its
+# columns all start at a multiple of 64 bytes; for a `B` without unit-stride
+# columns, which runs `Reference` with either algorithm, 1 and `true`.
 @inline column_bytes(::UnitStride, B::AbstractMatrix) = stride(B, 2) * sizeof(eltype(B))
 @inline column_bytes(::Layout, B::AbstractMatrix) = 1
 @inline columns_aligned(lay::UnitStride, B::AbstractMatrix) =
@@ -138,9 +138,9 @@ end
                                 α::Number, A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                 n::Int, ws::Union{Workspace,Nothing}) where {T}
     if ws !== nothing &&
-       (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n, column_bytes(lay, B),
-                   columns_aligned(lay, B)) ||
-        trsm_packs_strided(alg, T, flags, lay, B, m, n, ws))
+       (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
+                   column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||
+        trsm_packs_strided(alg, T, flags, lay, A, B, m, n, ws))
         trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
@@ -155,7 +155,7 @@ end
     check_vectorized(:trsm!, A, B)
     check_vectorized_length(:trsm!, m)
     check_vectorized_length(:trsm!, n)
-    if T <: BlasFloat && packed_layout(lay, flags, B)
+    if T <: BlasFloat && packed_layout(lay, flags, A, B)
         GC.@preserve A B ws begin
             k = is_left(flags) ? m : n
             la, lb = packed_lengths(alg, m, n, k)
@@ -173,18 +173,27 @@ end
 end
 
 # Whether the packed driver runs on the layout: unit-stride columns of A and
-# B, or on the left of B alone, since the left driver reads A through the
+# B; on the left, of B alone, since the left driver reads A through the
 # copies of its diagonal blocks and the packing, which take any layout, and
-# solves and updates B in place.
-@inline packed_layout(lay::Layout, flags::TrsmFlags, B::AbstractMatrix) =
-    lay isa UnitStride || (is_left(flags) && layout(B) isa UnitStride)
-# Whether `BySize` packs a left solve with an `A` without unit-stride columns,
-# whose unpacked solve runs the reference loops: when the workspace holds the
-# packed blocks, as `gemm!` packs such operands (`packs_strided`).
+# solves and updates B in place; on the right, of B with a strided A, whose
+# elements the tiles read one at a time (`strided_right`).
+@inline packed_layout(lay::Layout, flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =
+    lay isa UnitStride || (is_left(flags) && layout(B) isa UnitStride) ||
+    strided_right(flags, A, B)
+# Whether a solve on the right has a strided A without unit stride and B with
+# unit-stride columns: the tiles of side 'R' read A by its strides.
+@inline strided_right(flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =
+    !is_left(flags) && layout(A) isa NonUnitStride && layout(B) isa UnitStride
+# Whether `BySize` packs a left solve with an `A` without unit-stride
+# columns, whose unpacked solve runs the reference loops: when the workspace
+# holds the packed blocks, as `gemm!` packs such operands (`packs_strided`).
+# A strided `A` on the right takes the tiles unpacked, and packs as an `A`
+# of unit stride does.
 @inline function trsm_packs_strided(alg::BySize, ::Type{T}, flags::TrsmFlags, lay::Layout,
-                                    B::AbstractMatrix, m::Int, n::Int,
+                                    A::AbstractMatrix, B::AbstractMatrix, m::Int, n::Int,
                                     ws::Workspace) where {T}
-    (lay isa UnitStride || !packed_layout(lay, flags, B)) && return false
+    (lay isa UnitStride || !is_left(flags) || !packed_layout(lay, flags, A, B)) &&
+        return false
     return length(ws) >= trsm_workspace_size(T, 'L', m, n, alg.packed)
 end
 
@@ -259,7 +268,7 @@ function trsm_packed_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag
                             b::Ptr{T}, d::Ptr{T}, m::Int, n::Int,
                             ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
     MR = R * W
-    pa, lda = first_address(A), stride(A, 2)
+    pa, ra, lda = first_address(A), stride(A, 1), stride(A, 2)
     pb, ldb = first_address(B), stride(B, 2)
     form = tile_product(T, NoTrans(), fa, Val(false))
     αfirst, αlater = tile_scalar(T, α), tile_scalar(T, one(real(T)))
@@ -273,8 +282,8 @@ function trsm_packed_right!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag
             ldd = trsm_diagonal_ld(mb)
             copy_block!(d, ldd, pb + ((ic - 1) + (ps - 1) * ldb) * sizeof(T), ldb, mb, kb)
             trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward, form, flags.unit, fa,
-                        αt, pa + ((ps - 1) + (ps - 1) * lda) * sizeof(T), lda, d, ldd, mb, kb,
-                        S)
+                        αt, pa + ((ps - 1) * ra + (ps - 1) * lda) * sizeof(T), lda, d, ldd,
+                        mb, kb, S, ra)
             copy_block!(pb + ((ic - 1) + (ps - 1) * ldb) * sizeof(T), ldb, d, ldd, mb, kb)
             ic += mb
         end

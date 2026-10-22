@@ -74,6 +74,12 @@ end
                             tile_scalar(T, α), pa, lda, pb, ldb, m, n)
             end
         end
+    elseif T <: BlasFloat && strided_right(flags, A, B)
+        GC.@preserve A B trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                                     tile_product(T, NoTrans(), fa, Val(false)), flags.unit,
+                                     fa, tile_scalar(T, α), first_address(A), stride(A, 2),
+                                     first_address(B), stride(B, 2), m, n, Nothing,
+                                     stride(A, 1))
     else
         trsm_kernel!(Reference(), lay, flags, fa, α, A, B, m, n)
     end
@@ -330,9 +336,11 @@ end
     return nothing
 end
 
+# `ra` is the row stride of `A`, whose elements the tiles of side 'R' read one
+# at a time (`op_panel`).
 function trsm_right!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                      unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int, pb::Ptr{T}, ldb::Int,
-                     m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
+                     m::Int, n::Int, ::Type{S}=Nothing, ra::Int=1) where {W,R,NR,KU,T,S}
     RW = R * W
     for i0 in 1:RW:m
         rows = min(RW, m - i0 + 1)
@@ -340,18 +348,18 @@ function trsm_right!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::
             s0 = 1
             while s0 + NR - 1 <= n
                 trsm_right_tile!(RegisterTile{W,R,NR,KU}(), fwd, form, unit, fa, α,
-                                 pa, lda, pb, ldb, n, i0, s0, rows, S)
+                                 pa, lda, pb, ldb, n, i0, s0, rows, S, ra)
                 s0 += NR
             end
             while s0 <= n
                 trsm_right_tile!(RegisterTile{W,R,1,KU}(), fwd, form, unit, fa, α,
-                                 pa, lda, pb, ldb, n, i0, s0, rows, S)
+                                 pa, lda, pb, ldb, n, i0, s0, rows, S, ra)
                 s0 += 1
             end
         else
             column_groups(RegisterTile{W,R,NR,KU}(), 1, n) do tile, j
                 trsm_right_tile!(tile, fwd, form, unit, fa, α, pa, lda, pb,
-                                 ldb, n, i0, j, rows, S)
+                                 ldb, n, i0, j, rows, S, ra)
             end
         end
     end
@@ -364,27 +372,29 @@ end
 @inline function trsm_right_tile!(tile::RegisterTile, fwd::Bool, form::TileProduct,
                                   unit::Bool, fa::OpFlag, α, pa::Ptr{T}, lda::Int,
                                   pb::Ptr{T}, ldb::Int, n::Int, i0::Int, s0::Int,
-                                  rows::Int, ::Type{S}=Nothing) where {T,S}
+                                  rows::Int, ::Type{S}=Nothing, ra::Int=1) where {T,S}
     step = fwd ? 1 : -1
     first = fwd ? 1 : n
     j0 = fwd ? s0 : n - s0 + 1
     a = ColumnPanel{T}(pb + ((i0 - 1) + (first - 1) * ldb) * sizeof(T), step * ldb)
-    b = op_panel(fa, pa, lda, first, j0, step, step)
-    d = op_panel(fa, pa, lda, j0, j0, step, step)
+    b = op_panel(fa, pa, lda, first, j0, step, step, ra)
+    d = op_panel(fa, pa, lda, j0, j0, step, step, ra)
     c = solve_panel(S, pb + ((i0 - 1) + (j0 - 1) * ldb) * sizeof(T), step * ldb)
     trsm_tile_right!(tile, form, unit, s0 - 1, α, a, b, d, c, rows)
     return nothing
 end
 
 # The panel whose element (i, j) is op(A)[u0 + si (i - 1), v0 + sj (j - 1)],
-# for A at `pa` with columns lda elements apart.
+# for A at `pa` with rows ra and columns lda elements apart.
 @inline function op_panel(::NoTrans, pa::Ptr{T}, lda::Int, u0::Int, v0::Int, si::Int,
-                          sj::Int) where {T}
-    return StridedPanel{T}(pa + ((u0 - 1) + (v0 - 1) * lda) * sizeof(T), si, sj * lda)
+                          sj::Int, ra::Int=1) where {T}
+    return StridedPanel{T}(pa + ((u0 - 1) * ra + (v0 - 1) * lda) * sizeof(T), si * ra,
+                           sj * lda)
 end
 @inline function op_panel(::Union{Trans,ConjTrans}, pa::Ptr{T}, lda::Int, u0::Int, v0::Int,
-                          si::Int, sj::Int) where {T}
-    return StridedPanel{T}(pa + ((v0 - 1) + (u0 - 1) * lda) * sizeof(T), si * lda, sj)
+                          si::Int, sj::Int, ra::Int=1) where {T}
+    return StridedPanel{T}(pa + ((v0 - 1) * ra + (u0 - 1) * lda) * sizeof(T), si * lda,
+                           sj * ra)
 end
 
 # The panel whose element (i, p) is op(A)[u0 + i - 1, v0 + sv (p - 1)], read

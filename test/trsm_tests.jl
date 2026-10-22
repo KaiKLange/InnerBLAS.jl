@@ -631,3 +631,34 @@ end
         @test bits_equal(IB.trsm!('L', uplo, trans, diag, T(0.75), A, copy(B), ws), expected)
     end
 end
+
+@testitem "trsm!: a strided A on the right takes the tiles by its strides" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2613)
+    # Row strides 2 and -2, without a workspace, with one, which packs from
+    # an order of A above kc, and with the explicit Unpacked and Packed.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (m, n) in ((1, 1), (9, 4), (40, 23), (64, 300)), uplo in ('U', 'L'),
+        trans in ('N', 'T', 'C'), diag in ('N', 'U')
+
+        A0 = test_randn(rng, T, n, n) ./ n + 2I
+        B = test_randn(rng, T, m, n)
+        alg = IB.default_algorithm(IB.trsm!, A0, B)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'R', m, n, alg.right.packed))
+        for rows in (1:2:(2n), (2n - 1):-2:1)
+            A = copyto!(view(zeros(T, 2n, n), rows, :), A0)
+            expected = IB.trsm!('R', uplo, trans, diag, T(0.75), A, copy(B), IB.Reference())
+            for call in (X -> IB.trsm!('R', uplo, trans, diag, T(0.75), A, X),
+                         X -> IB.trsm!('R', uplo, trans, diag, T(0.75), A, X, ws),
+                         X -> IB.trsm!('R', uplo, trans, diag, T(0.75), A, X,
+                                       alg.right.unpacked),
+                         X -> IB.trsm!('R', uplo, trans, diag, T(0.75), A, X, ws,
+                                       alg.right.packed))
+                @test bits_equal(call(copy(B)), expected)
+            end
+        end
+    end
+end

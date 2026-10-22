@@ -58,10 +58,9 @@ items are measured with the harness before and after the change.
 - **SYMV and HEMV.** Real `symv!` takes 1.1 to 2.0 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
-- **Strided operands of products.** `trsm!` on the right with a strided `A`
-  and every solve with a `B` without unit-stride columns run the reference
-  loops, since the packed driver reads `A` on the right and solves `B` in
-  place by their addresses; a copy in the workspace would serve them.
+- **Strided operands of products.** Every solve with a `B` without
+  unit-stride columns runs the reference loops, since the drivers solve `B`
+  in place by its address; a copy in the workspace would serve it.
 - **Small outputs with long inner dimensions.** One fused chain per element
   of `C` limits products whose output is smaller than a tile; overlapping the
   `kc` blocks would change the association and is a new algorithm.
