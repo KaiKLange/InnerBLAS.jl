@@ -148,14 +148,18 @@ end
                                   IB.GEMM_TILES[f].real)])
         @test length(seconds) == length(tiles)
         @test all(s -> 0 < s < Inf, last.(seconds))
-        (bytes, R, NR, KU) = tiles[argmin(last.(seconds))]
+        # The first tile within the margin of the fastest.
+        chosen = IB.within_margin(last.(seconds))
+        (bytes, R, NR, KU) = tiles[chosen]
         # The tile of the fastest, with the blocks of the rows of A of one of
         # the register files or of the default.
         W = bytes ÷ sizeof(real(T))
         steps = [clamp(IB.type_entry(IB.GEMM_ROW_BLOCK_BYTES[f], T) ÷ sizeof(T), 1, W)
                  for f in (files..., :default)]
         @test any(kb -> p.unpacked === IB.Unpacked{W,R,NR,KU,kb}(), steps)
-        @test first(seconds[argmin(last.(seconds))]) === IB.Unpacked{W,R,NR,KU}()
+        @test first(seconds[chosen]) === IB.Unpacked{W,R,NR,KU}()
+        @test all(s -> s > last(seconds[chosen]) / (1 + IB.PROFILE_MARGIN),
+                  last.(seconds[1:(chosen - 1)]))
         @test p.packed.kc == IB.PROFILE_KC
         @test p.packed isa IB.Packed{bytes ÷ sizeof(real(T)),R,NR,KU}
         # Tile selection is independent of the threshold family: AArch64 uses

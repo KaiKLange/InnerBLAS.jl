@@ -561,7 +561,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     tiles = unique([t for k in register_files
                     for t in (T <: Complex ? gemm_tiles(k).complex : gemm_tiles(k).real)])
     best = fastest_cases([TileCase(T, t) for t in tiles], rounds)
-    tile = tiles[argmin(best)]
+    tile = tiles[within_margin(best)]
     # Tile candidates remain independent of the threshold family: a wide
     # tile can win on NEON without selecting x86 packing thresholds.
     winner_file = first(k for k in register_files
@@ -571,7 +571,7 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
     # with the tile on a panel of rows.
     steps = profile_row_steps(T, tile, register_files)
     kb = length(steps) == 1 ? only(steps) :
-         steps[argmin(row_block_scores(T, tile, steps, shapes, rounds))]
+         steps[within_margin(row_block_scores(T, tile, steps, shapes, rounds))]
     unpacked, packed = profile_algorithms(T, tile, kb * sizeof(T))
     profile = GemmProfile(:measured, unpacked, packed, trsm_left_unpacked(T, file),
                           type_entry(GEMM_THRESHOLDS[file], T),
@@ -581,6 +581,19 @@ function measure_gemm_profile(::Type{T}; register_files=keys(GEMM_TILES),
                                       for (t, s) in zip(tiles, best)]
     return (profile, seconds)
 end
+
+"""
+    PROFILE_MARGIN
+
+The margin of `measure_gemm_profile`, 0.03: it takes the first candidate, in
+the order of the tables, whose time is within this fraction of the least
+time, so that a later candidate replaces an earlier one only when it is
+faster by more than the run-to-run variation of the measurement.
+"""
+const PROFILE_MARGIN = 0.03
+
+# The index of the first time within `PROFILE_MARGIN` of the least.
+within_margin(times) = findfirst(<=(minimum(times) * (1 + PROFILE_MARGIN)), times)
 
 # Shapes describe call frequencies, so their score uses seconds per complete
 # product rather than seconds per multiply-add. Scaling all weights is neutral.
@@ -662,8 +675,8 @@ end
 
 # A tile on its own panels: `A` packed as the packed driver packs it, by
 # columns of elements or, for a complex type, of separate parts, or for
-# `P > 0` by rows of `PROFILE_KC` elements, read in blocks of `P` steps
-# (`RowPanel{T,P}`); `B` by rows; `α = 1` and `β = 0`, so that repeated calls
+# `P > 0` by rows of `PROFILE_KC` elements, `PROFILE_ROW_STRIDE` elements
+# apart, read in blocks of `P` steps (`RowPanel{T,P}`); `B` by rows; `α = 1` and `β = 0`, so that repeated calls
 # keep `C` bounded. `reps` calls take about `TIMING_SECONDS`.
 mutable struct TileCase{T,K<:RegisterTile,P,A<:Vector}
     tile::K
@@ -674,6 +687,9 @@ mutable struct TileCase{T,K<:RegisterTile,P,A<:Vector}
 end
 
 const TIMING_SECONDS = 2e-4
+# The row stride of `A` by rows: not a power of two, whose rows would share
+# cache sets, as rows of an unpacked `A` usually do not.
+const PROFILE_ROW_STRIDE = PROFILE_KC + 8
 
 function TileCase(::Type{T}, (bytes, R, NR, KU), P::Int=0) where {T}
     F = real(T)
@@ -682,7 +698,8 @@ function TileCase(::Type{T}, (bytes, R, NR, KU), P::Int=0) where {T}
     parts = P == 0 ? components(a_layout(T)) : 1
     # Values in [0.5, 1), the same on every run.
     E = P == 0 ? F : T
-    a = [E(0.5 + 0.5 * ((7i) % 97) / 97) for i in 1:(parts * MR * PROFILE_KC)]
+    a = [E(0.5 + 0.5 * ((7i) % 97) / 97)
+         for i in 1:(parts * MR * (P == 0 ? PROFILE_KC : PROFILE_ROW_STRIDE))]
     b = [T(0.5 + 0.5 * ((5i) % 89) / 89) for i in 1:(NR * PROFILE_KC)]
     tile = RegisterTile{W,R,NR,KU}()
     case = TileCase{T,typeof(tile),P,typeof(a)}(tile, a, b, zeros(T, MR * NR), 1)
@@ -704,7 +721,7 @@ tile_seconds(case::TileCase{T,RegisterTile{W,R,NR,KU}}) where {T,W,R,NR,KU} =
     form = TileProduct{false,false,false}()
     α, β = tile_scalar(T, one(F)), tile_scalar(T, zero(F))
     GC.@preserve case begin
-        a = P > 0 ? RowPanel{T,P}(pointer(case.a), PROFILE_KC) :
+        a = P > 0 ? RowPanel{T,P}(pointer(case.a), PROFILE_ROW_STRIDE) :
             micro_panel(a_layout(T), Ptr{T}(pointer(case.a)), 1, MR, PROFILE_KC)
         b = RowPanel{T}(pointer(case.b), NR)
         c = ColumnPanel{T}(pointer(case.c), MR)

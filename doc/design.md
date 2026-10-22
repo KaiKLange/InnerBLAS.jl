@@ -1059,8 +1059,11 @@ thresholds from `GEMM_THRESHOLDS`, and triangular choices from
 entries of these tables for one element type and register file.
 
 `measure_gemm_profile(T; register_files, rounds)` times candidate tiles on packed
-panels, selects the fastest per multiply-add, then times distinct row-block
-settings from the requested register files and the portable default. It does
+panels, selects the first in table order whose time per multiply-add is within
+`PROFILE_MARGIN = 0.03` of the fastest, so that noise does not replace an
+earlier tile, then times distinct row-block settings from the requested
+register files and the portable default with the same margin, on rows of `A`
+`PROFILE_KC + 8` elements apart rather than a power of two. It does
 not sweep every possible KB, tune cache blocks, or measure packing thresholds.
 Equivalent ComplexF64 settings collapse to one candidate, which needs no
 row-panel timing. Full-tile timing does not distinguish the cost of ComplexF32

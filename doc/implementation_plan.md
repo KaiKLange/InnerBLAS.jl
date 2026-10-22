@@ -80,8 +80,6 @@ items are measured with the harness before and after the change.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
   set of lower bounds; compare a small shape rule, and partial packing only
   where it removes measured excess copying.
-- **Profile measurement.** `measure_gemm_profile` has no stability margin
-  that favors the earlier tile, and times row blocks at power-of-two strides.
 - **Smaller candidates, measured first.** The GEMV column form over row panels
   for tall `A`; lane-width masks in `rget_partial`; single loads in complex
   gathers; a bound on the `nrm2_has_small` scan; the complex IAMAX shuffles;
