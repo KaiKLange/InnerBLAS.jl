@@ -1136,10 +1136,15 @@ operand flags and algorithm, except for HERK's real diagonal rule. The unpacked
 driver visits groups of columns, using full GEMM tiles away from the diagonal
 and restricted stores across it. Small triangles use smaller column groups or
 one-column tiles according to panel layout. The packed driver skips tiles
-outside the triangle and uses padded panels for partial tiles. Crossing tiles
-use two-vector complex groups when the micro-panel has rows in both vectors; other crossings
-use one-vector pieces and skip pieces wholly outside the triangle; grouping
-every wide tile adds padded work and register pressure. Packed crossings and complete unpacked diagonal rows use plain input loads;
+outside the triangle and uses padded panels for partial tiles. A crossing
+takes the whole tile when its micro-panel has rows in its last vector: a
+real tile of several vectors, and a complex tile of two; other crossings use
+one-vector pieces and skip pieces wholly outside the triangle, since a tile
+mostly of padded rows, and complex tiles of more vectors on NEON, cost more
+than the pieces. On the Xeon whole real crossings took the Float64 products
+of the AVX-512 profile 4 to 12 percent less time, Float32 the same; the
+rank-k thresholds of that profile still separate the faster driver, within 6
+percent at the threshold itself. Packed crossings and complete unpacked diagonal rows use plain input loads;
 genuinely partial rows retain masks or row-panel edge handling. Output masks
 always restrict stores to the requested triangle.
 

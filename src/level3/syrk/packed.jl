@@ -15,9 +15,10 @@
 # column down for the lower triangle, and up to its last column for the upper
 # one. In the macro-kernel, a pair of micro-panels whose tile lies in the
 # triangle runs the traversal of the unpacked `gemm!`, a pair whose tile lies
-# outside it is skipped. Diagonal crossings use two-vector complex tiles when
-# both vectors contain rows; other crossings use one-vector pieces and skip
-# pieces wholly outside the triangle. Triangle masks restrict stores. Tiles read
+# outside it is skipped. A diagonal crossing takes the whole tile when its
+# last vector contains rows, for a real tile of several vectors and a complex
+# tile of two; other crossings use one-vector pieces and skip pieces wholly
+# outside the triangle. Triangle masks restrict stores. Tiles read
 # whole micro-panels, also the rows and columns after the last ones of a
 # partial micro-panel, which the workspace holds (`gemm_workspace_size`),
 # packing fills with zeros, and the masks of the store leave out of `C`. A
@@ -123,16 +124,20 @@ end
     return nothing
 end
 
-# Two-vector complex crossings reuse broadcast loads. Real tiles, complex tiles
-# with R != 2 and micro-panels of at most W rows use one-vector pieces: the M1 sweep finds extra padded work and
-# register pressure costly for a whole R-vector tile. Packed rows are padded,
-# so input loads need no mask; triangle masks still restrict output access.
+# A whole tile reuses the broadcast loads of B across its vectors. Real tiles
+# of several vectors and complex tiles of two take it when the rows reach its
+# last vector; the Float64 tile of four vectors of the AVX-512 profile then
+# took 4 to 12 percent less time on a Xeon W-2145. Tiles with fewer rows,
+# which would compute mostly padding, and complex tiles of more vectors, for
+# which an M1 sweep found the padded work and register pressure costly, use
+# one-vector pieces. Packed rows are padded, so input loads need no mask;
+# triangle masks still restrict output access.
 @inline function rank_k_micro_diagonal!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                         lower::Bool, form, kb::Int, α, ap, bp, β,
                                         c::Union{ColumnPanel,ColumnAddress}, i0::Int,
                                         i1::Int, j0::Int,
                                         j1::Int) where {W,R,NR,KU}
-    if R == 2 && ap isa SplitPanel && i1 - i0 + 1 > W
+    if (ap isa SplitPanel ? R == 2 : R > 1) && i1 - i0 + 1 > (R - 1) * W
         lanes = triangle_lanes(Val(NR), lower, j0, j0, j1, i0, i1, i0)
         gemm_tile_lanes!(RegisterTile{W,R,NR,KU}(), form, kb, α, ap, bp, β,
                          panel_at(c, i0, j0), lanes, nothing)

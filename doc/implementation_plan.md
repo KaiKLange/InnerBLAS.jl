@@ -69,9 +69,6 @@ items are measured with the harness before and after the change.
 - **Small outputs with long inner dimensions.** One fused chain per element
   of `C` limits products whose output is smaller than a tile; overlapping the
   `kc` blocks would change the association and is a new algorithm.
-- **Rank-k diagonal tiles.** Packed crossings use one lane tile only for
-  complex tiles of two vectors; real tiles and other row counts still run
-  one-vector pieces. Re-measure the x86 rank-k thresholds afterwards.
 - **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
   time; a W×W register transpose, as TRSV uses, and a check of the AVX-512
   left row-solve spills.
