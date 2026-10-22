@@ -60,7 +60,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
         return C
     end
     if alg isa Packed
-        gemm!(transA, 'N', αT, A, WeightedOperand{T}(d, fb, B, k, n), βT, C, ws, alg)
+        weighted_gemm!(T, fb, transA, αT, A, d, B, k, n, βT, C, ws, alg)
         return C
     end
     GC.@preserve ws begin
@@ -69,8 +69,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
            (packs(alg, fa, NoTrans(), m, n, k) || packs_strided(alg, rest, A, W, C, m, n, k))
             # The packed driver that gemm! would take on W packs the weighted
             # elements directly.
-            gemm!(transA, 'N', αT, A, WeightedOperand{T}(d, fb, B, k, n), βT, C, rest,
-                  alg.packed)
+            weighted_gemm!(T, fb, transA, αT, A, d, B, k, n, βT, C, rest, alg.packed)
         else
             weighted_copy!(W, d, fb, B, k, n)
             gemm!(transA, 'N', αT, A, W, βT, C, rest, alg)
@@ -163,15 +162,14 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     uc = uplo isa Upper ? 'U' : 'L'
     ta = fa isa NoTrans ? 'N' : (h === Val(true) ? 'C' : 'T')
     if alg isa Packed
-        gemmt!(uc, ta, 'N', αT, A, WeightedOperand{T}(d, fw, A, k, n), βT, C, ws, alg)
+        weighted_gemmt!(T, fw, uc, ta, αT, A, d, k, n, βT, C, ws, alg)
     else
         GC.@preserve ws begin
             W, rest = weighted_buffers(T, ws, k, n)
             if alg isa BySize && rank_k_packs(alg, fa, n, k)
                 # The packed driver that gemmt! would take on W packs the
                 # weighted elements directly.
-                gemmt!(uc, ta, 'N', αT, A, WeightedOperand{T}(d, fw, A, k, n), βT, C, rest,
-                       alg.packed)
+                weighted_gemmt!(T, fw, uc, ta, αT, A, d, k, n, βT, C, rest, alg.packed)
             else
                 weighted_copy!(W, d, fw, A, k, n)
                 gemmt!(uc, ta, 'N', αT, A, W, βT, C, rest, alg)
@@ -258,6 +256,17 @@ end
 WeightedOperand{T}(d::D, flag::F, M::X, k::Int, n::Int) where {T,F,D,X} =
     WeightedOperand{T,F,D,X}(d, flag, M, k, n)
 Base.size(W::WeightedOperand) = (W.k, W.n)
+# The products on the weighted operand, built here from a flag of a concrete
+# type: a caller whose flag is a union of flag types splits the call on it,
+# where a union of operands built before the call would be boxed.
+@noinline weighted_gemm!(::Type{T}, fb::OpFlag, transA::AbstractChar, α, A::AbstractMatrix,
+                         d::AbstractVector, B::AbstractMatrix, k::Int, n::Int, β,
+                         C::AbstractMatrix, ws::Workspace, alg::Algorithm) where {T} =
+    gemm!(transA, 'N', α, A, WeightedOperand{T}(d, fb, B, k, n), β, C, ws, alg)
+@noinline weighted_gemmt!(::Type{T}, fw::OpFlag, uc::Char, ta::Char, α, A::AbstractMatrix,
+                          d::AbstractVector, k::Int, n::Int, β, C::AbstractMatrix,
+                          ws::Workspace, alg::Algorithm) where {T} =
+    gemmt!(uc, ta, 'N', α, A, WeightedOperand{T}(d, fw, A, k, n), β, C, ws, alg)
 Base.@propagate_inbounds Base.getindex(W::WeightedOperand{T}, p::Int, j::Int) where {T} =
     weighted_element(T, W.d, W.flag, W.M, p, j)
 @inline convert_weight(::Type{T}, w::Real) where {T} = convert(real(T), w)
