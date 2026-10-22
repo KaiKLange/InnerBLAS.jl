@@ -192,17 +192,23 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         # for the tangent.
         alg = derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest)
         T = IB.compute_type(alg, value(A), X)
-        scale_matrix!(T, convert(T, value(α)), dX)
-        α isa Duplicated && (dX .+= α.dval .* Bold)
+        # The right-hand side and the solve in the compute type, stored into
+        # the shadow once: a narrower shadow would round, overflow or
+        # underflow the terms before the solve.
+        R = convert(Matrix{T}, dX)
+        R === dX && (R = copy(R))
+        scale_matrix!(T, convert(T, value(α)), R)
+        α isa Duplicated && (R .+= convert(T, α.dval) .* Bold)
         if A isa Duplicated
             lower = uplo.val == 'L' || uplo.val == 'l'
             unit = d == 'U' || d == 'u'
             W = IB.trmm!(s, u, t, 'N', one(real(T)), triangle_copy(A.dval, lower, unit),
                          copyto!(similar(X, T), X))
-            dX .-= W
+            R .-= W
         end
-        ws = zeros(UInt8, IB.trsm_workspace_size(T, s, size(dX)..., alg))
-        IB.trsm!(s, u, t, d, one(real(T)), value(A), dX, ws, alg)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, s, size(R)..., alg))
+        IB.trsm!(s, u, t, d, one(real(T)), value(A), R, ws, alg)
+        copyto!(dX, R)
     end
     return forward_return(config, B)
 end
