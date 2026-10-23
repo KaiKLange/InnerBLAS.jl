@@ -55,8 +55,11 @@ items are measured with the harness before and after the change.
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times
   packed; blocks of rows, which gain a third with `op(A)` transposed, gain
-  nothing there. `symm!` and `hemm!` without a workspace take 1.5 to 2.5
-  times their packed time on either side, as `gemm!` does.
+  nothing there, nor does a leading dimension off a power of two, and tiles
+  of 2 to 4 vectors gain at most a fifth: each tile reads 64 bytes of each
+  of the 256 columns of a block of `A`, which only packing removes. `symm!`
+  and `hemm!` without a workspace take 1.5 to 2.5 times their packed time
+  on either side, as `gemm!` does.
 - **SYMV and HEMV.** Real `symv!` takes 1.0 to 1.67 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
