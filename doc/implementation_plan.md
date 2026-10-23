@@ -58,9 +58,11 @@ items are measured with the harness before and after the change.
 - **Strided operands of products.** Every solve with a `B` without
   unit-stride columns runs the reference loops, since the drivers solve `B`
   in place by its address; a copy in the workspace would serve it.
-- **Small outputs with long inner dimensions.** One fused chain per element
-  of `C` limits products whose output is smaller than a tile; overlapping the
-  `kc` blocks would change the association and is a new algorithm.
+- **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
+  element of `C` in lanes, but reads `op(A)` once per column of `C` and
+  gathers the rows of `op(A) = A`: a register block of several columns of
+  `C`, and a rule in `BySize` that takes it for small outputs, a stated
+  input, would bring it to the default.
 - **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
   time; a W×W register transpose, as TRSV uses, and a check of the AVX-512
   left row-solve spills.

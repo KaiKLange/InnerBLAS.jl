@@ -92,6 +92,8 @@ end
 check_getrf_algorithm(::Reference, A::AbstractMatrix) = nothing
 function check_getrf_algorithm(alg::Blocked, A::AbstractMatrix)
     check_native(:getrf!, alg)
+    # The vectorized products sum without the blocks of the reference.
+    alg.update isa Vectorized && throw_algorithm(:getrf!, alg.update)
     check_gemm_algorithm(alg.update, A, A, A)
     check_solve_algorithm(alg.solve, A)
     kc = block_kc(alg.update)

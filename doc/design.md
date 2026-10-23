@@ -969,6 +969,26 @@ restricted stores when the input columns are available; narrow products use
 specialized smaller column counts. Edge loads must stay within the input or
 allocated padded panel. Edge tests check all remainders and guard regions.
 
+`Vectorized{W,U}` is another association, an explicit algorithm: each
+element of `C` is an element of the `'T'` or `'C'` form of the vectorized
+`gemv!`, the stored matrix of `gemv!` holding the rows of `op(A)` as its
+columns (`A` itself with `op(A)` transposed, its rows by their strides
+otherwise) and `x` column `j` of `op(B)`, over the whole inner dimension
+without blocks of `kc`. For `op(B) = Bᴴ` the element is the conjugate of the
+sum with the conjugation of `op(A)` exchanged, which is exact, since
+conjugation and the negation of a product commute with rounding. Its depth
+and underflow weight are those of `gemv!` with the same algorithm. Each
+element runs `W` independent chains where a tile runs one per element, so
+it suits outputs smaller than a tile with a long inner dimension; it reads
+`op(A)` once per column of `C`. On the Xeon, against OpenBLAS at `k = 256`
+to 4096 with `op(A)` transposed: Float64 and Float32 outputs of one element
+0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 and 4 × 4 elements 1.2
+to 2.3 times (the default 7 to 22 times); a single row of `A` with `op(A) =
+A` 0.1 to 0.2 times; ComplexF64 outputs up to 16 × 16 with `k` up to 1024
+0.08 to 0.9 times. Outputs of 8 × 8 elements or more with `op(A) = A` take
+5 to 29 times, and `getrf!`, whose updates take the blocks of the
+reference, rejects it.
+
 ## 8. Packing and workspace
 
 `Packed{W,R,NR,KU}(mc, kc, nc)` copies operands into caller-owned byte workspace.

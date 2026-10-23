@@ -57,6 +57,19 @@ micro-panels in a workspace that it requires and adds blocks of `kc` steps
 of the inner dimension to `C`, which gives the bits of the reference kernel
 applied block by block, and the reference kernel itself when `kc` is at
 least the inner dimension; it takes the tiles for every strided `C`.
+[`Vectorized{W,U}`](@ref Vectorized) computes each element as `gemv!` with
+`'T'` or `'C'` computes an element, with other bits: the inner product of
+row `i` of `op(A)` with column `j` of `op(B)` over the whole inner dimension
+in `W` lanes by `fma`, the lanes summed by a tree of halves (`hsum`), the
+steps after the last full vector added one at a time from zero to that sum,
+and `α*s + β*C[i,j]` stored as `gemv!` stores it; for `op(B) = Bᴴ` the
+conjugate of that sum with the conjugation of `op(A)` exchanged. `U`
+elements of a column take the lanes together, which changes the speed only.
+Each element runs `W` independent chains where the tiles run one, so it
+suits outputs smaller than a tile with a long inner dimension, most with
+`op(A)` transposed, whose rows are contiguous; on a Xeon W-2145 a Float64
+product of one element and `k = 4096` with `op(A)` transposed took about
+one seventh of the time of the default, and 4 × 4 elements one quarter.
 [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed` or `BySize` computes
 in `promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS
 type narrower than the compute type, converting the operands while it
@@ -216,7 +229,7 @@ end
 # BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
 check_gemm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
-check_gemm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
+check_gemm_algorithm(::Union{Vectorized,Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::WidenedTiled, arrays::AbstractArray...) =
     check_vectorized(:gemm!, compute_type(alg, arrays...), arrays...)

@@ -266,9 +266,7 @@ end
                                         ones(ComplexF64, 4, 2), 0.0,
                                         zeros(ComplexF64, 3, 2))
     # Unsupported algorithms raise an error before the quick paths.
-    for alg in (IB.Vectorized{8,2}(), IB.Streaming{8,2}(0))
-        @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, A, B, 0.0, C, alg)
-    end
+    @test_throws ArgumentError IB.gemm!('N', 'N', 0.0, A, B, 0.0, C, IB.Streaming{8,2}(0))
     @test_throws ArgumentError IB.gemm!('N', 'N', 1.0, Float32.(A), B, 0.0, C,
                                         IB.Unpacked{8,1,6,1}())
     @test_throws ArgumentError IB.Unpacked{3,1,6,1}()
