@@ -351,15 +351,17 @@ end
             expected = copy(A)
             @test cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB) == 0
             @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
-            # A pivot that fails in the middle leaves the later elements as the
-            # scalar blocked form does.
-            j = cld(n, 2)
-            B = copy(A)
-            B[j, j] = -one(T)
+            # A pivot that fails leaves the later elements as the scalar
+            # blocked form does: at the first, second and last row of a block
+            # of the upper panel, at the first of the next and in the middle.
             scalar = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Reference(), IB.Reference())
-            r, info = IB.potrf!(uplo, copy(B))
-            s, sinfo = IB.potrf!(uplo, copy(B), scalar)
-            @test info == sinfo == j && bits_equal(r, s)
+            for j in unique(filter(<=(n), [1, 2, W, W + 1, cld(n, 2), n]))
+                B = copy(A)
+                B[j, j] = -one(T)
+                r, info = IB.potrf!(uplo, copy(B))
+                s, sinfo = IB.potrf!(uplo, copy(B), scalar)
+                @test info == sinfo == j && bits_equal(r, s)
+            end
         end
     end
 end

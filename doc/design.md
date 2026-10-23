@@ -1502,12 +1502,20 @@ diagonal block in that order, by scalar loops except that, for a BLAS type
 with unit-stride columns, the elements below each pivot (lower) or to its
 right (upper) run by vectors with the same operations: the lower panel by
 4 vectors of rows at once, independent chains of `fma` that hide its
-latency, and the rows left by masked vectors; the upper panel loads its
-terms in blocks of rows of the width, each a square of columns transposed
-in registers, and the steps left along the rows one element per lane, with
-the width of `upper_width` per type, which leaves the fewest scalar
-elements. The panel is left-looking, so a pivot that fails leaves the later
-elements as the reference does. The rows below it by `trsm!`
+latency, and the rows left by masked vectors. The upper panel takes blocks
+of `upper_width` rows, 8: the terms of the earlier blocks enter the pivot
+sums and the elements of the diagonal block as vectors along its columns,
+in registers, with each earlier block transposed in registers once, and the
+terms of the block itself one element at a time; once the pivots of the
+block are positive, the rows of the block to the right of its diagonal
+block take the terms of each earlier block in place, by vectors along the
+columns, and their own terms and division by transposed squares of
+columns. At order 64 it took 0.27 to 0.46 times the time of the panel that
+transposed the earlier rows again for each row. The lower panel is
+left-looking, and the upper one stores the rows of a block only after the
+pivots of the block, completing the rows before a pivot that fails, so a
+pivot that fails leaves the later elements as the reference does. The rows
+below it by `trsm!`
 and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which
 subtracts each block's `nb` products as one term, so the association is
 that of the blocks; with `nb` within the `kc` of a packed

@@ -40,30 +40,27 @@ end
 @inline function potrf_block_panel!(uplo::UpLo, A::AbstractMatrix{T}, j0::Int,
                                     j1::Int) where {T}
     T <: BlasFloat && layout(A) isa UnitStride &&
-        return uplo isa Lower ? potrf_panel_vectors!(Val(panel_width(T)), true, A, j0, j1) :
-               potrf_panel_vectors!(Val(upper_width(T)), false, A, j0, j1)
+        return uplo isa Lower ? potrf_panel_vectors!(Val(panel_width(T)), A, j0, j1) :
+               potrf_upper_panel!(Val(upper_width(T)), A, j0, j1)
     return potrf_panel!(uplo, A, j0, j1)
 end
 
-# The scalar panel with the elements below each pivot (lower) or to its
-# right (upper) by vectors of W: each element starts from its value,
-# subtracts `L[i, p] conj(L[j, p])` (lower) or `conj(U[p, j]) U[p, i]`
-# (upper) for increasing p by `fma` on components, as `fma_dot`, and is
-# divided by the conjugated pivot as `divide` divides (`left_divide` for a
-# complex type), the operations of the scalar panel, so the bits are the
-# same. The lower panel loads its terms from the columns by vectors, the
-# upper one along the rows one element per lane. At order 64 a lower
-# Float64 factorization took 15 us against 39 us.
-@noinline function potrf_panel_vectors!(::Val{W}, lower::Bool, A::AbstractMatrix{T},
-                                        j0::Int, j1::Int) where {W,T}
+# The scalar panel with the elements below each pivot by vectors of W: each
+# element starts from its value, subtracts `L[i, p] conj(L[j, p])` for
+# increasing p by `fma` on components, as `fma_dot`, and is divided by the
+# conjugated pivot as `divide` divides (`left_divide` for a complex type),
+# the operations of the scalar panel, so the bits are the same. The terms
+# are loaded from the columns by vectors. At order 64 a lower Float64
+# factorization took 15 us against 39 us.
+@noinline function potrf_panel_vectors!(::Val{W}, A::AbstractMatrix{T}, j0::Int,
+                                        j1::Int) where {W,T}
     R = real(T)
     a = ColumnAddress(A)
     GC.@preserve A begin
         @inbounds for j in j0:j1
             s = zero(T)
             for p in j0:(j - 1)
-                s = lower ? fma_dot(s, a[j, p], conj(a[j, p])) :
-                    fma_dot(s, conj(a[p, j]), a[p, j])
+                s = fma_dot(s, a[j, p], conj(a[j, p]))
             end
             d = fma(-one(R), real(s), real(a[j, j]))
             branch_value(d) > 0 || return j
@@ -71,40 +68,15 @@ end
             unsafe_store!(pointer(a, j, j), pivot)
             c = conj(pivot)
             i = j + 1
-            if lower
-                while i + PANEL_VECTORS * W - 1 <= j1
-                    potrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0, c)
-                    i += PANEL_VECTORS * W
-                end
+            while i + PANEL_VECTORS * W - 1 <= j1
+                potrf_panel_rows!(Val(W), Val(PANEL_VECTORS), a, i, j, j0, c)
+                i += PANEL_VECTORS * W
             end
             while i + W - 1 <= j1
-                if lower
-                    potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c)
-                else
-                    potrf_panel_columns!(Val(W), a, i, j, j0, c)
-                end
+                potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c)
                 i += W
             end
-            if lower && i <= j1
-                potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c, j1 - i + 1)
-                i = j1 + 1
-            end
-            while i <= j1
-                if lower
-                    t = a[i, j]
-                    for p in j0:(j - 1)
-                        t = fma_dot(t, -a[i, p], conj(a[j, p]))
-                    end
-                    unsafe_store!(pointer(a, i, j), divide(t, c))
-                else
-                    t = a[j, i]
-                    for p in j0:(j - 1)
-                        t = fma_dot(t, -conj(a[p, j]), a[p, i])
-                    end
-                    unsafe_store!(pointer(a, j, i), divide(t, c))
-                end
-                i += 1
-            end
+            i <= j1 && potrf_panel_rows!(Val(W), Val(1), a, i, j, j0, c, j1 - i + 1)
         end
     end
     return 0
@@ -129,60 +101,276 @@ end
 @inline panel_divide(t::Vec{W,T}, c::T) where {W,T<:Real} = t / Vec{W,T}(c)
 @inline panel_divide((tr, ti)::Tuple{V,V}, c::Complex) where {V<:Vec} = left_divide(tr, ti, c)
 
-# Elements j, i, ..., j, i + W - 1 of the upper panel, along row j, each
-# term's first factor the broadcast `-conj(U[p, j])`: the rows p of the
-# terms in blocks of W, loaded as W parts of columns and transposed in
-# registers (`transposed_block`), and the steps left one element per lane
-# through the transposed address `at`.
-@inline function potrf_panel_columns!(::Val{W}, a::ColumnAddress{T}, i::Int, j::Int,
-                                      j0::Int, c::T) where {W,T<:Real}
-    V = Vec{W,T}
-    at = transposed(a)
-    t = aget(NonUnitStride(), V, at, i, j)
-    p = j0
-    while p + W - 1 <= j - 1
-        t = block_steps(t, transposed_block(Val(W), a, p, i), block_factors(V, a, p, j))
-        p += W
+# The upper panel by blocks of W rows, with the operations of the scalar
+# panel: each element `U[j, i]` starts from its value, subtracts
+# `conj(U[p, j]) U[p, i]` for increasing p by `fma` on components, as
+# `fma_dot`, and is divided by the conjugated pivot as `divide` divides. In
+# each block, the pivots and the elements of the diagonal block are taken by
+# rows as in the scalar panel. When a pivot is not positive, the rows of the
+# block before it are completed across the panel by the scalar operations
+# and the later elements keep their values, the state of the scalar panel.
+# Otherwise the rows of the block beyond its diagonal block take their terms
+# by vectors along the columns (`potrf_upper_rows!`). The terms of the
+# earlier blocks are subtracted from them in place, which the rows of the
+# block only hold until they are complete.
+@noinline function potrf_upper_panel!(::Val{W}, A::AbstractMatrix{T}, j0::Int,
+                                      j1::Int) where {W,T}
+    R = real(T)
+    a = ColumnAddress(A)
+    GC.@preserve A begin
+        b = j0
+        @inbounds while b <= j1
+            e = min(b + W - 1, j1)
+            if e - b + 1 == W
+                info = potrf_upper_diagonal!(Val(W), a, j0, b, j1)
+                info == 0 || return info
+                e < j1 && potrf_upper_rows!(Val(W), a, j0, b, j1)
+            else
+                # The last block, with fewer than W rows and no columns
+                # beyond it.
+                for j in b:e
+                    s = zero(T)
+                    for p in j0:(j - 1)
+                        s = fma_dot(s, conj(a[p, j]), a[p, j])
+                    end
+                    d = fma(-one(R), real(s), real(a[j, j]))
+                    branch_value(d) > 0 || return j
+                    pivot = T(sqrt(d))
+                    unsafe_store!(pointer(a, j, j), pivot)
+                    potrf_upper_scalar!(a, j0, j, j, j + 1, e)
+                end
+            end
+            b = e + 1
+        end
     end
-    while p <= j - 1
-        t = fma(V(-@inbounds(a[p, j])), aget(NonUnitStride(), V, at, i, p), t)
-        p += 1
+    return 0
+end
+
+# The pivots and the diagonal block of the W rows from b of the upper panel;
+# returns 0, or the index of a pivot that is not positive after the rows of
+# the block before it are completed across the panel. The pivot sums and the
+# elements of the block take the terms of the earlier blocks of rows as
+# vectors along the columns of the block, in registers, and the terms of
+# the block one element at a time, so that the block is stored only as its
+# rows complete.
+@inline function potrf_upper_diagonal!(::Val{W}, a::ColumnAddress{T}, j0::Int, b::Int,
+                                       j1::Int) where {W,T}
+    R = real(T)
+    s = zero_parts(Val(W), T)
+    ts = ntuple(@inline(m -> diagonal_column(Val(W), a, b, m)), Val(W))
+    for pb in j0:W:(b - 1)
+        us = transposed_block(Val(W), a, pb, b)
+        s = pivot_steps(s, us)
+        xs = map(negated_conj, us)
+        ts = diagonal_steps(ts, xs, a, pb, b)
     end
-    yput!(NonUnitStride(), Strided{T}(pointer(a, j, 1), a.cs), i, t / V(c))
+    @inbounds for k in 1:W
+        j = b + k - 1
+        sk = lane(s, k)
+        for p in b:(j - 1)
+            sk = fma_dot(sk, conj(a[p, j]), a[p, j])
+        end
+        d = fma(-one(R), real(sk), real(a[j, j]))
+        if !(branch_value(d) > 0)
+            potrf_upper_scalar!(a, j0, b, j - 1, b + W, j1)
+            return j
+        end
+        pivot = T(sqrt(d))
+        unsafe_store!(pointer(a, j, j), pivot)
+        c = conj(pivot)
+        for m in (k + 1):W
+            i = b + m - 1
+            t = lane(ts[m], k)
+            for p in b:(j - 1)
+                t = fma_dot(t, -conj(a[p, j]), a[p, i])
+            end
+            unsafe_store!(pointer(a, j, i), divide(t, c))
+        end
+    end
+    return 0
+end
+
+# The steps of the rows pb, ..., pb + W - 1 on the columns of the diagonal
+# block; a function of its own, since a closure over the loop's `ts` would
+# box it.
+@inline diagonal_steps(ts::NTuple{W,Any}, xs, a::ColumnAddress, pb::Int, b::Int) where {W} =
+    ntuple(@inline(m -> upper_column_steps(ts[m], xs, a, pb, b + m - 1)), Val(W))
+@inline zero_parts(::Val{W}, ::Type{T}) where {W,T<:Real} = zero(Vec{W,T})
+@inline zero_parts(::Val{W}, ::Type{Complex{F}}) where {W,F} = (zero(Vec{W,F}), zero(Vec{W,F}))
+# Lane k of a vector or of a pair of vectors of parts.
+@inline lane(v::Vec, k::Int) = @inbounds v[k]
+@inline lane((re, im)::Tuple{V,V}, k::Int) where {V<:Vec} = @inbounds complex(re[k], im[k])
+# The elements of column b + m - 1 in the rows b, ..., b + m - 2 of the
+# diagonal block, the upper triangle above its diagonal, with zeros in the
+# other lanes, which no element reads.
+@inline function diagonal_column(::Val{W}, a::ColumnAddress{T}, b::Int, m::Int) where {W,T}
+    i = b + m - 1
+    v = ntuple(@inline(k -> k < m ? @inbounds(a[b + k - 1, i]) : zero(T)), Val(W))
+    T <: Real && return Vec{W,T}(v)
+    return (Vec{W,real(T)}(map(real, v)), Vec{W,real(T)}(map(imag, v)))
+end
+# The W steps of the pivot sums of the columns of a block from the rows
+# `us` of a block of earlier rows: `conj(U[p, j]) U[p, j]` by `fma` on
+# components, as `fma_dot`.
+@generated function pivot_steps(s, us::NTuple{W,Any}) where {W}
+    body = Expr[]
+    for l in 1:W
+        if s <: Tuple
+            push!(body, :(s = split_fma(Val(false), s[1], s[2], us[$l][1], -us[$l][2],
+                                        us[$l][1], us[$l][2])))
+        else
+            push!(body, :(s = fma(us[$l], us[$l], s)))
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return s
+    end
+end
+
+# The elements of the rows j2, ..., j3 of the upper panel in the columns
+# i2, ..., i3 by the scalar operations, from their values, for rows whose
+# pivots are stored.
+@inline function potrf_upper_scalar!(a::ColumnAddress{T}, j0::Int, j2::Int, j3::Int, i2::Int,
+                                     i3::Int) where {T}
+    @inbounds for j in j2:j3
+        c = conj(a[j, j])
+        for i in i2:i3
+            t = a[j, i]
+            for p in j0:(j - 1)
+                t = fma_dot(t, -conj(a[p, j]), a[p, i])
+            end
+            unsafe_store!(pointer(a, j, i), divide(t, c))
+        end
+    end
     return nothing
 end
-@inline function potrf_panel_columns!(::Val{W}, a::ColumnAddress{Complex{F}}, i::Int, j::Int,
-                                      j0::Int, c::Complex{F}) where {W,F}
-    V = Vec{W,F}
-    at = transposed(a)
-    t = asget(NonUnitStride(), V, at, i, j)
-    p = j0
-    while p + W - 1 <= j - 1
-        t = block_steps(t, transposed_block(Val(W), a, p, i), block_factors(V, a, p, j))
-        p += W
+
+# The W rows from b of the upper panel in the columns from b + W to j1, whose
+# pivots and diagonal block are complete. The terms of each earlier block of
+# rows pb are subtracted from each column as a vector along the rows, with
+# the rows of `-conj(U[pb:pb+W-1, b:b+W-1])` transposed once per block and
+# the elements `U[p, i]` broadcast. The terms of the block itself and the
+# division take each block of W columns as W vectors along the rows, by the
+# transposes of `transposed_block`, and the columns left one element at a
+# time.
+@inline function potrf_upper_rows!(::Val{W}, a::ColumnAddress{T}, j0::Int, b::Int,
+                                   j1::Int) where {W,T}
+    i0 = b + W
+    for pb in j0:W:(b - 1)
+        xs = map(negated_conj, transposed_block(Val(W), a, pb, b))
+        for i in i0:j1
+            t = upper_column_steps(column_load(Val(W), a, b, i), xs, a, pb, i)
+            column_store!(a, b, i, t)
+        end
     end
-    while p <= j - 1
-        x = -conj(@inbounds(a[p, j]))
-        ar, ai = asget(NonUnitStride(), V, at, i, p)
-        t = split_fma(Val(false), t[1], t[2], V(real(x)), V(imag(x)), ar, ai)
-        p += 1
+    i = i0
+    while i + W - 1 <= j1
+        rows = transposed_block(Val(W), a, b, i)
+        solved = upper_block_solve(Val(W), rows, a, b)
+        columns_store!(Val(W), a, b, i, solved)
+        i += W
     end
-    tr, ti = left_divide(t[1], t[2], c)
-    ysput!(NonUnitStride(), Strided{Complex{F}}(pointer(a, j, 1), a.cs), i, tr, ti)
+    @inbounds for i in i:j1, j in b:(b + W - 1)
+        t = a[j, i]
+        for p in b:(j - 1)
+            t = fma_dot(t, -conj(a[p, j]), a[p, i])
+        end
+        unsafe_store!(pointer(a, j, i), divide(t, conj(a[j, j])))
+    end
     return nothing
 end
-# The broadcasts of `-conj(U[q, j])` for the W rows q of a block from p; a
-# function of its own, since a closure over the loop's p would box it.
-@inline block_factors(::Type{Vec{W,T}}, a::ColumnAddress{T}, p::Int,
-                      j::Int) where {W,T<:Real} =
-    ntuple(@inline(l -> Vec{W,T}(-@inbounds(a[p + l - 1, j]))), Val(W))
-@inline function block_factors(::Type{Vec{W,F}}, a::ColumnAddress{Complex{F}}, p::Int,
-                               j::Int) where {W,F}
-    return ntuple(Val(W)) do l
-        @inline
-        x = -conj(@inbounds(a[p + l - 1, j]))
-        return (Vec{W,F}(real(x)), Vec{W,F}(imag(x)))
+
+@inline negated_conj(x::Vec) = -x
+@inline negated_conj((re, im)::Tuple{V,V}) where {V<:Vec} = (-re, im)
+
+# Rows r, ..., r + W - 1 of column i, as a vector or a pair of vectors of
+# parts, and their store.
+@inline column_load(::Val{W}, a::ColumnAddress{T}, r::Int, i::Int) where {W,T<:Real} =
+    vload(Vec{W,T}, pointer(a, r, i))
+@inline column_load(::Val{W}, a::ColumnAddress{Complex{F}}, r::Int, i::Int) where {W,F} =
+    deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, r, i))))
+@inline column_store!(a::ColumnAddress{T}, r::Int, i::Int, t::Vec) where {T<:Real} =
+    vstore(t, pointer(a, r, i))
+@inline column_store!(a::ColumnAddress{Complex{F}}, r::Int, i::Int,
+                      (tr, ti)::Tuple{V,V}) where {F,V<:Vec} =
+    vstore(interleave(tr, ti), Ptr{F}(pointer(a, r, i)))
+
+# The W steps of the rows pb, ..., pb + W - 1 on column i: the vector factors
+# `xs` times the broadcasts of `U[p, i]`, by `fma` on components, as
+# `fma_dot`.
+@generated function upper_column_steps(t, xs::NTuple{W,Any}, a::ColumnAddress{T}, pb::Int,
+                                       i::Int) where {W,T}
+    body = Expr[]
+    for l in 1:W
+        y = :(@inbounds(a[pb + $(l - 1), i]))
+        if T <: Complex
+            push!(body, :(let y = $y, V = typeof(t[1])
+                              t = split_fma(Val(false), t[1], t[2], xs[$l][1], xs[$l][2],
+                                            V(real(y)), V(imag(y)))
+                          end))
+        else
+            push!(body, :(t = fma(xs[$l], typeof(t)($y), t)))
+        end
     end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
+end
+
+# The rows b, ..., b + W - 1 of a block of W columns, as vectors along the
+# rows: each subtracts the terms of the rows before it in the block, the
+# broadcasts of `-conj(U[p, j])` times the solved rows, and is divided by
+# its conjugated pivot.
+@generated function upper_block_solve(::Val{W}, rows::Tuple, a::ColumnAddress{T},
+                                      b::Int) where {W,T}
+    body = Expr[]
+    names = [Symbol(:u, k) for k in 1:W]
+    for k in 1:W
+        push!(body, :(t = rows[$k]))
+        for m in 1:(k - 1)
+            x = :(-conj(@inbounds(a[b + $(m - 1), b + $(k - 1)])))
+            if T <: Complex
+                push!(body, :(let x = $x, V = typeof(t[1])
+                                  t = split_fma(Val(false), t[1], t[2], V(real(x)),
+                                                V(imag(x)), $(names[m])[1], $(names[m])[2])
+                              end))
+            else
+                push!(body, :(t = fma(typeof(t)($x), $(names[m]), t)))
+            end
+        end
+        c = :(conj(@inbounds(a[b + $(k - 1), b + $(k - 1)])))
+        push!(body, T <: Complex ? :($(names[k]) = left_divide(t[1], t[2], $c)) :
+                    :($(names[k]) = t / typeof(t)($c)))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(names...),)
+    end
+end
+
+# The W rows `solved`, vectors along the columns i, ..., i + W - 1, stored in
+# these columns by transposes in registers.
+@inline function columns_store!(::Val{W}, a::ColumnAddress{T}, r::Int, i::Int,
+                                solved::Tuple) where {W,T<:Real}
+    cols = transpose_square(Val(W), solved)
+    for l in 1:W
+        vstore(cols[l], pointer(a, r, i + l - 1))
+    end
+    return nothing
+end
+@inline function columns_store!(::Val{W}, a::ColumnAddress{Complex{F}}, r::Int, i::Int,
+                                solved::Tuple) where {W,F}
+    re = transpose_square(Val(W), map(first, solved))
+    im = transpose_square(Val(W), map(last, solved))
+    for l in 1:W
+        vstore(interleave(re[l], im[l]), Ptr{F}(pointer(a, r, i + l - 1)))
+    end
+    return nothing
 end
 
 # Rows p, ..., p + W - 1 of the columns i, ..., i + W - 1 of `a`, as W
@@ -255,11 +443,9 @@ function default_potrf(::Type{T}) where {T}
     return Blocked(DEFAULT_FACTORIZATION_NB, default_gemm(T), default_trsm(T))
 end
 
-# The lanes of the upper panel: the elements of a row that the chunks of
-# columns leave are scalar, so narrower vectors leave fewer. On a Xeon W-2145
-# these widths took the least time at orders 16 to 512. The width changes the
-# speed and not the bits.
-upper_width(::Type{Float64}) = 4
-upper_width(::Type{Float32}) = 8
-upper_width(::Type{ComplexF64}) = 8
-upper_width(::Type{ComplexF32}) = 4
+# The rows of a block of the upper panel and the lanes of its vectors. On a
+# Xeon W-2145 with AVX-512 code, 8 took the least time for every BLAS type
+# at orders 32 to 64, and at most 1.1 times the least at order 16; 4 took up
+# to 1.6 times as long and 16 up to 1.6 times, 2.0 at order 16. The width
+# changes the speed and not the bits.
+upper_width(::Type{T}) where {T} = 8

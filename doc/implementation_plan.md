@@ -35,13 +35,14 @@ items are measured with the harness before and after the change.
 
 ## Performance
 
-- **Factorization panels.** The upper panel of a complex `potrf!` takes 1.3
-  to 1.9 times as long as OpenBLAS at orders 32 to 512 (Float64 and Float32
-  0.6 to 1.0), the lower 1.3 to 1.4 times at order 512, and a complex
-  `getrf!` 1.0 to 1.6 times, mostly in the updates by the default complex
-  tile, whose packed `gemm!` takes 1.8 to 2.2 times OpenBLAS from order 128
-  where the tile of the AVX-512 profile takes 0.85 to 1.0: `Blocked` with
-  `Tuned()` updates covers it. The pivot sums of `potrf!` are scalar chains.
+- **Factorization updates.** A complex `potrf!` takes 0.92 to 1.64 times as
+  long as OpenBLAS at orders 128 to 256 in either triangle (0.56 to 0.71
+  for the upper one and 0.62 to 1.05 for the lower one up to order 64), and
+  a complex `getrf!` 1.0 to 1.6 times, mostly in the updates by the default
+  complex tile, whose packed `gemm!` takes 1.8 to 2.2 times OpenBLAS from
+  order 128 where the tile of the AVX-512 profile takes 0.85 to 1.0:
+  `Blocked` with `Tuned()` updates covers it. The pivot sums of the lower
+  `potrf!` panel are scalar chains.
 - **TRMM.** The vectorized left product with `op(A)` transposed keeps the
   inner products in lanes of TRMV for a real type, one reduction per
   element: 2.8 to 4.3 times OpenBLAS for Float64 at order 1024, where
@@ -94,12 +95,13 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 264 MB with one partition (`bench/budget.jl`, 403 s of
+  takes 266 MB with one partition (`bench/budget.jl`, 416 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
   panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
   strided `x` of `trsv!` 2.4 MB, the transposed blocks of the
   multi-column `trsm!` tiles 6.9 MB, the complex transposed `trmm!`
-  tiles 2.0 MB and the strided `B` of `trsm!` 1.9 MB.
+  tiles 2.0 MB, the strided `B` of `trsm!` 1.9 MB and the blocks of the
+  upper `potrf!` panel 1.6 MB.
 
 ## Kernels and interfaces
 
