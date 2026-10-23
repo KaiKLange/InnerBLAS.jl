@@ -48,8 +48,9 @@ items are measured with the harness before and after the change.
   by W×W transposes, took up to 1.7 times the inner products from order 512
   for the real types. The default tile packs at 0.4 of the peak of the Xeon against
   0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
-  TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
-  pack.
+  TRTRI and POTRI, which call `trmm!` without a workspace, take 0.39 to 1.16
+  times LAPACK for Float64 at orders 128 to 1024 and 1.4 to 2.1 times for
+  ComplexF64 from order 512, the rate of the default complex tile.
 - **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times
