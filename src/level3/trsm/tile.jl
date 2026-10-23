@@ -42,10 +42,10 @@
 
 The address of `op(A)` transposed, read by rows: element `(i, p)` is at
 `p + ((i - 1) ld + (p - 1) step) sizeof(T)` with `step` 1 or -1, so that the
-steps of a row are contiguous, increasing or decreasing. A one-column tile
-over whole blocks of rows reads `W` steps of `W` rows as `W` vectors along the
-steps and transposes them in registers (`transposed_rows`); other tiles,
-partial blocks and leftover steps read one element at a time.
+steps of a row are contiguous, increasing or decreasing. A tile over whole
+blocks of rows reads `W` steps of `W` rows as `W` vectors along the steps and
+transposes them in registers (`transposed_rows`); partial blocks and leftover
+steps read one element at a time.
 """
 struct TransposedPanel{T}
     p::Ptr{T}
@@ -550,14 +550,15 @@ end
     return accs
 end
 
-# A one-column TransposedPanel tile loads W steps of W rows and transposes
-# them in registers, then handles remaining steps individually. Step order is
-# unchanged. Multi-column TRSM uses scalar row loads to limit generated code;
-# its BySize driver can pack larger problems when workspace is supplied.
-@inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{1}, ::Val{KU},
+# A TransposedPanel tile over whole blocks of rows loads W steps of W rows and
+# transposes them in registers, then handles remaining steps individually.
+# Step order is unchanged. For tiles of several columns this took Float64
+# and Float32 left solves with op(A) transposed and no workspace from 1.3 to
+# 1.6 times the time of op(A) = A to about the same at orders 128 to 512 on
+# a Xeon W-2145, for 6.9 MB of package image.
+@inline function trsm_tile_accumulate(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                       form::TileProduct, k::Int, a::TransposedRead, b,
-                                      accs, ::Nothing) where {W,R,KU}
-    NR = 1
+                                      accs, ::Nothing) where {W,R,NR,KU}
     p = 1
     while p + W - 1 <= k
         accs = trsm_transposed_steps(Val(W), Val(R), Val(NR), form, accs, a, b, p)

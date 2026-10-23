@@ -67,12 +67,7 @@ items are measured with the harness before and after the change.
   the rows of `A` and takes 1.5 to 15 times OpenBLAS (Float64 and Float32,
   2 × 2 to 64 × 64 elements); a transposed copy of a block of `A` would
   serve it.
-- **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
-  time: without a workspace a left solve with `op(A)` transposed takes 1.3
-  to 2.0 times the time of `op(A) = A` at orders 256 to 512 (Float64 and
-  Float32; with a workspace both pack and take 0.55 to 0.67 times
-  OpenBLAS); a W×W register transpose, as TRSV uses, and a check of the
-  AVX-512 left row-solve spills.
+- **TRSM.** A check of the AVX-512 left row-solve spills.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
   set of lower bounds; compare a small shape rule, and partial packing only
   where it removes measured excess copying.
@@ -88,10 +83,11 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 254 MB with one partition (`bench/budget.jl`, 398 s of
+  takes 261 MB with one partition (`bench/budget.jl`, 399 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
-  panels added 9.7 MB of it, the column groups of `symv!` 3 MB and the
-  strided `x` of `trsv!` 2.4 MB.
+  panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
+  strided `x` of `trsv!` 2.4 MB and the transposed blocks of the
+  multi-column `trsm!` tiles 6.9 MB.
 
 ## Kernels and interfaces
 

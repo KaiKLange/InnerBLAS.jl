@@ -1303,9 +1303,9 @@ Right solves advance by columns, with independent vectors of rows. Exact-width
 remainder groups are used except for Float32 NR=3 and complex NR>3, where
 single-column tails are faster on an Apple M1. Backward
 substitution uses panels with negative strides. Transposed left TRSM reads
-single row elements, except that a one-column tile over a whole block of rows
-uses TRSV's block transpose; its remaining steps and a partial last block read
-single elements.
+`W` steps of `W` rows as vectors along the columns of `A` and transposes them
+in registers, in tiles of every width over a whole block of rows, as TRSV
+does; the remaining steps and a partial last block read single elements.
 
 The unpacked driver specializes on `RegisterTile{W,R,NR,KU}`. It omits GEMM's
 row-load parameter KB, which TRSM does not use, so algorithms differing only

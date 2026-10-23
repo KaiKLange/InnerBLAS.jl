@@ -68,9 +68,8 @@ payload of NaN results: each subtracts the terms of every element one at a
 time in the order of the substitution. `Unpacked{W,R,NR,KU}` solves tiles of
 `R W` rows and `NR` columns of `B`, each of which subtracts the terms of the
 unknowns solved before it with the register tile of `gemm!` and then solves
-its own unknowns; with `op(A)` transposed on the left, a tile reads the rows
-of `A` one element at a time, except that a one-column tile over a whole block
-of rows reads `W` steps of `W` rows as vectors and transposes them in
+its own unknowns; with `op(A)` transposed on the left, a tile over a whole
+block of rows reads `W` steps of `W` rows as vectors and transposes them in
 registers, as `trsv!` does; its remaining steps and a partial last block read
 one element at a time. A `B` of one column on the left, and of one row on
 the right, takes the vectorized kernel of `trsv!` instead,
