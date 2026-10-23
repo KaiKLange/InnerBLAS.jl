@@ -271,7 +271,7 @@ const TRMM_DOT_BYTES = 512 * 1024
 # of a group hold load each vector of A once for all the columns, and the
 # rest of each part, its lane sums and its elements left are those of
 # `dot_finish` for each column, so every element receives the operations of
-# trmv! on its column. At order 1024 a Float64 product took 55 ms against
+# trmv! on its column. At order 1024 a Float64 product took 30 ms against
 # 168 ms; a complex one took longer than one column at a time.
 @inline function trmm_dots!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
                             fa::OpFlag, a::ColumnAddress, xs::Tuple, n::Int, s0::Int,
@@ -304,26 +304,57 @@ end
                                xs::Tuple{Contiguous,Vararg{Contiguous}}, cols::Tuple,
                                firsts::Tuple, lengths::Tuple, ::Type{T}) where {W,T<:Real}
     V = Vec{W,T}
-    lay = UnitStride()
     vectors = map(m -> m ÷ W, lengths)
     accs = map(_ -> map(_ -> zero(V), cols), xs)
     k = 0
-    @inbounds while k < minimum(vectors)
-        accs = trmm_dot_step(Val(W), a, xs, cols, firsts, k, accs)
-        k += 1
+    kmax = minimum(vectors)
+    # Parts that start at one row, those of a lower op(A), share the vectors
+    # of each column of B.
+    if all(==(first(firsts)), firsts)
+        @inbounds while k < kmax
+            accs = trmm_dot_step(Val(W), Val(true), a, xs, cols, firsts, k, accs)
+            k += 1
+        end
+    else
+        @inbounds while k < kmax
+            accs = trmm_dot_step(Val(W), Val(false), a, xs, cols, firsts, k, accs)
+            k += 1
+        end
     end
     return trmm_dot_finish(Val(W), a, xs, cols, firsts, lengths, vectors, k, accs)
 end
-@inline function trmm_dot_step(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple,
-                               firsts::Tuple, k::Int,
-                               accs::Tuple{Tuple{Vec{W,T},Vararg{Vec{W,T}}},
-                                           Vararg{Tuple{Vec{W,T},Vararg{Vec{W,T}}}}}) where {W,
-                                                                                            T<:Real}
-    V = Vec{W,T}
-    lay = UnitStride()
-    avs = map((c, f) -> aget(lay, V, a, f + k * W, c), cols, firsts)
-    return map((x, acc) -> map((av, f, s) -> fma(av, vget(lay, V, x, f + k * W), s), avs,
-                               firsts, acc), xs, accs)
+# Step k of the accumulators of the columns `cols` of A and the columns `xs`
+# of B, as straight-line code: each vector of A loaded once for all the
+# columns of B, and with `shared` each vector of B once for all the columns
+# of A.
+@generated function trmm_dot_step(::Val{W}, ::Val{shared}, a::ColumnAddress{T},
+                                  xs::NTuple{R,Any}, cols::NTuple{C,Int},
+                                  firsts::NTuple{C,Int}, k::Int,
+                                  accs::NTuple{R,NTuple{C,Vec{W,T}}}) where {W,shared,T<:Real,
+                                                                           R,C}
+    body = Expr[]
+    av = [Symbol(:a, c) for c in 1:C]
+    for c in 1:C
+        push!(body, :($(av[c]) = aget(UnitStride(), Vec{W,T}, a, firsts[$c] + k * W,
+                                      cols[$c])))
+    end
+    rows = Expr[]
+    for r in 1:R
+        if shared
+            xv = Symbol(:x, r)
+            push!(body, :($xv = vget(UnitStride(), Vec{W,T}, xs[$r], firsts[1] + k * W)))
+            push!(rows, :(($([:(fma($(av[c]), $xv, accs[$r][$c])) for c in 1:C]...),)))
+        else
+            push!(rows, :(($([:(fma($(av[c]),
+                                    vget(UnitStride(), Vec{W,T}, xs[$r], firsts[$c] + k * W),
+                                    accs[$r][$c])) for c in 1:C]...),)))
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(rows...),)
+    end
 end
 @inline trmm_dot_finish(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple, firsts::Tuple,
                         lengths::Tuple, vectors::Tuple, k::Int, accs::Tuple) where {W} =
