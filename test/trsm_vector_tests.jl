@@ -50,11 +50,13 @@ end
     # driver takes the column form, for each number of columns: groups of
     # four and a last group of one to three for five or more, and 13 columns;
     # B contiguous and with columns farther apart than its rows. Five or more
-    # columns take one flag form, since their orders are large.
-    for T in (Float32, Float64, ComplexF32, ComplexF64)
-        d = IB.default_algorithm(IB.trsm!, T)
+    # columns take one flag form, since their orders are large. The complex
+    # tiles of the AVX-512 profile take the orders of `wide`.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), wide in (false, true)
+        wide && !(T <: Complex) && continue
+        d = wide ? IB.gemm_profile(T, :avx512).trsm : IB.default_algorithm(IB.trsm!, T)
         α = T <: Complex ? T(0.25 - 0.5im) : T(0.5)
-        orders = IB.TRSM_COLUMN_ORDERS[Symbol(T)]
+        orders = (wide ? IB.TRSM_COLUMN_ORDERS.wide : IB.TRSM_COLUMN_ORDERS)[Symbol(T)]
         for n in (2, 3, 4, 5, 6, 7, 13)
             o = orders[min(n, 5) - 1]
             o == typemax(Int) && (o = 300)
@@ -66,12 +68,14 @@ end
                 A = test_randn(rng, T, k, k) ./ max(k, 1) + 2I
                 B0 = test_randn(rng, T, k, n)
                 expected = IB.trsm!('L', uplo, ta, diag, s, A, copy(B0), IB.Reference())
-                ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', k, n))
+                ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', k, n, d))
+                tiles = B -> IB.trsm!('L', uplo, ta, diag, s, A, B, d.left.unpacked)
+                calls = wide ? (B -> IB.trsm!('L', uplo, ta, diag, s, A, B, ws, d), tiles) :
+                        (B -> IB.trsm!('L', uplo, ta, diag, s, A, B),
+                         B -> IB.trsm!('L', uplo, ta, diag, s, A, B, ws), tiles)
                 for make in (() -> copy(B0),
                              () -> copyto!(view(fill(T(NaN), k + 3, n), 1:k, :), B0)),
-                    call in (B -> IB.trsm!('L', uplo, ta, diag, s, A, B),
-                             B -> IB.trsm!('L', uplo, ta, diag, s, A, B, ws),
-                             B -> IB.trsm!('L', uplo, ta, diag, s, A, B, d.left.unpacked))
+                    call in calls
 
                     B = make()
                     @test call(B) === B

@@ -60,7 +60,7 @@ end
     check_vectorized_length(:trsm!, n)
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
-        trsm_column_form!(flags, fa, α, A, B, m, n) && return nothing
+        trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
             pb, ldb = first_address(B), stride(B, 2)
@@ -189,21 +189,39 @@ orders it takes up to 1.9 times as long, most for four columns and for
 ComplexF32. Five or more Float32 columns take the tiles at every order: the
 column form gains at most a quarter from order 2048 and loses as much with
 five or six columns.
+
+The entries of `wide` replace those of a complex type for a tile of 64-byte
+vectors, the tiles of the `:avx512` profile ([`TRSM_LEFT_TILES`](@ref)),
+whose blocks of rows are twice as long: with AVX-512 code on the Xeon, below
+these orders the column form took up to 2.9 times as long as these tiles,
+and from them at most 1.05 times as long. Real tiles of every width take the
+entries of their type: the tiles of 16 columns of the `:avx512` profile gave
+orders within the measurement noise of those of the default tiles.
 """
 const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048, typemax(Int)),
                             Float64=(1, 320, 448, 2048), ComplexF32=(256, 128, 384, 512),
-                            ComplexF64=(1, 1, 96, 256))
+                            ComplexF64=(1, 1, 96, 256),
+                            wide=(ComplexF32=(1536, 512, 768, 1536),
+                                  ComplexF64=(1024, 256, 384, 1024)))
 
-# Whether the unpacked driver solves B of m × n elements of T on the left
-# with op(A) of the flag `fa` by the column form (`TRSM_COLUMN_ORDERS`).
-@inline column_form_applies(fa::OpFlag, ::Type{T}, m::Integer, n::Integer) where {T} =
-    fa isa NoTrans && n >= 2 && m >= type_entry(TRSM_COLUMN_ORDERS, T)[min(n, 5) - 1]
+# The orders of `TRSM_COLUMN_ORDERS` for a tile of vectors of W elements of
+# real(T).
+@inline column_orders(::Type{T}, ::Val{W}) where {T,W} =
+    T <: Complex && W * sizeof(real(T)) >= 64 ? type_entry(TRSM_COLUMN_ORDERS.wide, T) :
+    type_entry(TRSM_COLUMN_ORDERS, T)
+
+# Whether the unpacked driver with a tile of vectors of W elements of real(T)
+# solves B of m × n elements of T on the left with op(A) of the flag `fa` by
+# the column form (`TRSM_COLUMN_ORDERS`).
+@inline column_form_applies(::Val{W}, fa::OpFlag, ::Type{T}, m::Integer,
+                            n::Integer) where {W,T} =
+    fa isa NoTrans && n >= 2 && m >= column_orders(T, Val(W))[min(n, 5) - 1]
 
 # The solve by the column form; returns whether `B` is one.
-@inline function trsm_column_form!(flags::TrsmFlags, fa::OpFlag, α::Number,
+@inline function trsm_column_form!(::Val{W}, flags::TrsmFlags, fa::OpFlag, α::Number,
                                    A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
-                                   n::Int) where {T}
-    (is_left(flags) && column_form_applies(fa, T, m, n)) || return false
+                                   n::Int) where {W,T}
+    (is_left(flags) && column_form_applies(Val(W), fa, T, m, n)) || return false
     trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n)
     return true
 end

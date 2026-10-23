@@ -18,10 +18,10 @@ items are measured with the harness before and after the change.
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
   rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`,
   `TRSM_LEFT_ORDER_THRESHOLDS` and the portable left entries of
-  `TRSM_THRESHOLDS` come from one Xeon with the default tiles and depend on
-  the cache sizes; they need a check on AArch64 and with the tiles of the
-  AVX-512 and NEON profiles, which share `TRSM_LEFT_ORDER_THRESHOLDS`, and
-  could be fields of a profile. Extend the NEON
+  `TRSM_THRESHOLDS` come from one Xeon and depend on the cache sizes; they
+  need a check on AArch64 and with the tiles of the NEON profile, and
+  `TRSM_LEFT_ORDER_THRESHOLDS`, which the AVX-512 and NEON profiles share,
+  could be a field of a profile. Extend the NEON
   sweeps to strides, alignments, scalars and transpose variants, to a second
   AArch64 CPU and to concurrent callers. Validate caller-weighted ComplexF32
   row blocks on held-out shapes. A profile needs held-out shapes, numerical

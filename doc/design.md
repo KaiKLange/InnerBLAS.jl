@@ -1364,7 +1364,11 @@ unchanged. On the Xeon, from order 256, two to four ComplexF64 columns take
 1.0 to 2.0 times in the tiles, and 5 to 16 columns from order 1024 0.33 to
 0.49 times against 0.9 to 1.5 times; below the orders of the table the tiles
 are faster, most for three and four real columns and for ComplexF32, and
-five or more Float32 columns take the tiles at every order.
+five or more Float32 columns take the tiles at every order. The complex
+tiles of 64-byte vectors, those of the AVX-512 profile, take the later
+orders of the `wide` entries, 256 to 1536: they solve blocks of twice as
+many rows, and below those orders the column form took up to 2.9 times as
+long as them with AVX-512 code.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
