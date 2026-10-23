@@ -55,7 +55,7 @@ items are measured with the harness before and after the change.
   in transposed blocks; the complex left tile loads that triangle one element
   per lane, since complex row panels of 16-byte elements have no transposed
   blocks.
-- **SYMV and HEMV.** Real `symv!` takes 1.1 to 2.0 times as long as
+- **SYMV and HEMV.** Real `symv!` takes 1.0 to 1.67 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
 - **Strided operands of products.** Every solve with a `B` without
@@ -74,10 +74,10 @@ items are measured with the harness before and after the change.
   set of lower bounds; compare a small shape rule, and partial packing only
   where it removes measured excess copying.
 - **Smaller candidates, measured first.** Lane-width masks in
-  `rget_partial`; single loads in complex gathers; a bound on the
-  `nrm2_has_small` scan (Float64 `nrm2` of 16 elements takes 16.5 ns against
-  9.8 ns for OpenBLAS); shared B broadcasts for row-block tiles of several
-  vectors.
+  `rget_partial`; single loads in complex gathers; the short `nrm2` (8 to
+  32 elements take up to 6 ns more than OpenBLAS, 16 Float64 elements 16.0
+  ns against 9.8 ns; from 64 elements 0.2 to 0.7 times); shared B
+  broadcasts for row-block tiles of several vectors.
 - **Compile cost and image size.** The inferred code of the inline helpers,
   with `trsm_solve_left!` the largest group, dominates the image; candidates
   are fewer inline forwarders in the tile code, one generated substitution
