@@ -555,7 +555,7 @@ side_algorithm(::Algorithm) = false
 end
 
 """
-    Blocked(nb, update::Algorithm, solve::Algorithm[, panel::Algorithm]) <: Algorithm
+    Blocked(nb, update::Algorithm, solve::Algorithm[, panel::Algorithm]; crossover=0) <: Algorithm
 
 The algorithm of the blocked factorizations, by block columns of `nb`
 columns. `potrf!` and `getrf!` factor the panel of a block by scalar loops
@@ -581,7 +581,12 @@ place, with `trsm!` or `trmm!` by the algorithm `solve` and `hemm!` and
 ignore `panel`. `nb` is a positive `Int`. The association of
 the terms is that of the blocks: a different `nb` gives different bits,
 and `nb` at least the number of columns gives the bits of the panel
-alone, or of the reference for `potrf!` and `getrf!`. A record of a call stores `nb` and the inner algorithms. `Tuned()`
+alone, or of the reference for `potrf!` and `getrf!`. `crossover`, a
+nonnegative `Int`, is taken by `geqrf!` alone, LAPACK's `nx`: once at most
+`crossover` reflectors remain, the panel algorithm factors the whole
+trailing matrix, without the blocked form's triangular factor; the other
+kernels raise an `ArgumentError` for a nonzero one. A record of a call
+stores `nb`, `crossover` and the inner algorithms. `Tuned()`
 as an inner algorithm resolves to the profile's algorithm at the entry.
 """
 struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm
@@ -589,12 +594,17 @@ struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm
     update::U
     solve::S
     panel::P
+    crossover::Int
     function Blocked(nb::Integer, update::Algorithm, solve::Algorithm,
-                     panel::Algorithm=Reference())
+                     panel::Algorithm=Reference(); crossover::Integer=0)
         1 <= nb <= typemax(Int) || throw_block_width(nb)
-        return new{typeof(update),typeof(solve),typeof(panel)}(Int(nb), update, solve, panel)
+        0 <= crossover <= typemax(Int) || throw_crossover(crossover)
+        return new{typeof(update),typeof(solve),typeof(panel)}(Int(nb), update, solve, panel,
+                                                               Int(crossover))
     end
 end
+@noinline throw_crossover(c) =
+    throw(ArgumentError("Blocked needs a nonnegative Int crossover, got crossover = $c"))
 
 @noinline throw_block_width(nb) =
     throw(ArgumentError("Blocked needs a positive Int block width, got nb = $nb"))

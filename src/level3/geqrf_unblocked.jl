@@ -80,7 +80,9 @@ end
 The [`Blocked`](@ref) algorithm of `geqrf!` for the BLAS element type `T`:
 blocks of [`DEFAULT_QR_NB`](@ref) columns, the default algorithms of `gemm!`
 and `trmv!` for the compact representation of each block and its
-application, and the panel of [`vectorized_geqrf`](@ref)`(T)`. Its bits are
+application, the panel of [`vectorized_geqrf`](@ref)`(T)`, and the
+crossover [`DEFAULT_QR_CROSSOVER`](@ref), below which the panel factors the
+trailing matrix. Its bits are
 those of that composition, which differ from the reference and from the
 default; a call with it needs a workspace of `geqrf_workspace_size(T, m, n,
 blocked_geqrf(T))` bytes, without which the reference runs. The reference
@@ -89,5 +91,5 @@ for other element types.
 function blocked_geqrf(::Type{T}) where {T}
     is_blas_type(T) || return Reference()
     return Blocked(DEFAULT_QR_NB, default_gemm(T), default_triangular(T),
-                   vectorized_geqrf(T))
+                   vectorized_geqrf(T); crossover=DEFAULT_QR_CROSSOVER)
 end

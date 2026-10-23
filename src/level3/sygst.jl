@@ -231,6 +231,7 @@ function check_generalized_algorithm(kernel::Symbol, solve::Bool, alg::Vectorize
 end
 function check_generalized_algorithm(kernel::Symbol, solve::Bool, alg::Blocked,
                                      arrays::AbstractArray...)
+    check_crossover(kernel, alg)
     check_generalized_algorithm(kernel, solve, alg.solve, arrays...)
     alg.solve isa Blocked && throw_algorithm(kernel, alg.solve)
     return check_congruence_algorithm(kernel, alg.update, arrays...)

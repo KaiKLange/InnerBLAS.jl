@@ -178,10 +178,12 @@ limits of the defaults are structural:
   explicit inputs that fit a register file.
 - Products whose operands have generic layouts run the reference loops.
 - The masked edge loads cost more on NEON than on x86.
-- The panels of `potrf!` and `getrf!` are scalar loops, which dominate small
-  orders. The default `geqrf!` is the unblocked reference composition, whose
-  bits do not depend on the workspace; the explicit `vectorized_geqrf` and
-  `blocked_geqrf` are faster, the blocked form from order 96.
+- Complex `potrf!` and `getrf!` take 1.0 to 1.9 times as long as OpenBLAS
+  at orders 32 to 512, mostly in the updates by the complex tile. The
+  default `geqrf!` is the unblocked reference composition, whose bits do not
+  depend on the workspace, 2 to 15 times as long as LAPACK from order 64;
+  the explicit `blocked_geqrf`, which factors up to 64 columns by the
+  unblocked vectorized form, takes 0.5 to 1.1 times for Float64.
 - Complex `dot` and transposed `trsv!` keep their stated summation orders.
 
 Measure the current source before stating a speed. The harness compares the

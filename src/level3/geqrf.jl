@@ -57,7 +57,10 @@ of the last block for every `nb`, so their bits can differ from those of
 the panel even when one block covers all the columns. Without a workspace
 the reference runs, so its bits depend on the workspace, and it is an
 explicit choice: [`blocked_geqrf`](@ref)`(T)` gives the blocks of
-[`DEFAULT_QR_NB`](@ref) columns with the vectorized panel.
+[`DEFAULT_QR_NB`](@ref) columns with the vectorized panel and the
+crossover [`DEFAULT_QR_CROSSOVER`](@ref). With a crossover `nx`, once at
+most `nx` reflectors remain the panel factors the whole trailing matrix,
+whose bits are then those of the panel on it, as in LAPACK's `geqrf`.
 
 An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
 not have `min(m, n)` elements, and an `ArgumentError` for an unsupported
@@ -152,7 +155,7 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     k = min(Int(m), Int(n))
     bytes = Int128(0)
     j0 = 1
-    while j0 <= k
+    while j0 <= k && k - j0 + 1 > alg.crossover
         j1 = j0 - 1 + min(nb, k - j0 + 1)
         kb = j1 - j0 + 1
         rows, right = Int(m) - j0 + 1, Int(n) - j1
@@ -168,6 +171,11 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
         end
         bytes = max(bytes, total)
         j0 = j1 + 1
+    end
+    if j0 <= k
+        # The trailing matrix by the panel.
+        rows, cols = Int(m) - j0 + 1, Int(n) - j0 + 1
+        bytes = max(bytes, Int128(geqrf_workspace_size(T, rows, cols, alg.panel)))
     end
     bytes <= typemax(Int) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     return Int(bytes)
@@ -193,10 +201,20 @@ function geqrf_kernel! end
 """
     DEFAULT_QR_NB
 
-The block width of [`blocked_geqrf`](@ref), 16 columns on every machine:
-the triangular factor of a block costs the panel's work again, so narrow
-blocks keep that overhead small while the trailing products run as `gemm!`;
-in a sweep of 8 to 64 columns on a Xeon W-2145, 16 was the fastest at order
-256 for Float64 and ComplexF64.
+The block width of [`blocked_geqrf`](@ref), 32 columns on every machine.
+On a Xeon W-2145 32 columns took 0.85 times the time of 16 at order 1024
+for Float64 and 0.87 for ComplexF64, and up to 1.06 times at orders 192
+to 256 for Float64.
 """
-const DEFAULT_QR_NB = 16
+const DEFAULT_QR_NB = 32
+
+"""
+    DEFAULT_QR_CROSSOVER
+
+The crossover of [`blocked_geqrf`](@ref), 64 reflectors on every machine:
+the trailing matrix of at most 64 reflectors, and every matrix of at most
+64 rows or columns, is factored by the unblocked panel. On a Xeon W-2145
+it took 0.72 to 0.97 times the time without a crossover at orders 32 to
+128 (Float64 and ComplexF64), and the same from order 192.
+"""
+const DEFAULT_QR_CROSSOVER = 64

@@ -1552,10 +1552,16 @@ block to the columns to its right by `trmm!` with `solve` and `gemm!` with
 products in the workspace; its bits are those of the composition with
 the stated inner algorithms. Without a workspace the blocked form runs the
 reference, so it is an explicit choice and not the default:
-`blocked_geqrf(T)` gives blocks of `DEFAULT_QR_NB = 16` columns, the
-fastest of 8 to 64 columns at order 256 in a sweep on a Xeon W-2145, with
-the vectorized panel. Below order 96 the unblocked vectorized form is faster
-than every block width.
+`blocked_geqrf(T)` gives blocks of `DEFAULT_QR_NB = 32` columns with the
+vectorized panel and the crossover `DEFAULT_QR_CROSSOVER = 64`, LAPACK's
+`nx`: once at most 64 reflectors remain, the panel factors the whole
+trailing matrix, so a matrix of at most 64 rows or columns takes the
+unblocked vectorized form, which is faster there than every block width.
+`Blocked` takes the crossover as a keyword, for `geqrf!` alone. On a Xeon
+W-2145 `blocked_geqrf` takes 0.5 to 0.8 times as long as LAPACK at orders
+32 to 256 and 1.0 to 1.1 times at 512 to 1024 for Float64, and 0.6 to 1.5
+times for ComplexF64; the default, with the bits of the reference, takes
+2 to 15 times as long from order 64.
 
 TRTRI, the inverse of a triangular matrix, takes the order of LAPACK's
 `trti2`: for an upper triangle the columns in increasing order, the

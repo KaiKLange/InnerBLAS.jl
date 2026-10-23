@@ -39,9 +39,6 @@ items are measured with the harness before and after the change.
   `getrf!` 1.0 to 1.6 times, mostly in the
   updates by the default complex tile; the pivot sums of `potrf!` are
   scalar chains.
-- **QR.** The blocked form is slower than the unblocked vectorized form below
-  order 96; a size rule between them is an explicit algorithm, since their
-  bits differ.
 - **TRMM.** The vectorized left product with `op(A)` transposed keeps the
   inner products in lanes of TRMV, one reduction per element: 2.8 to 4.3
   times OpenBLAS for Float64 and 6.3 to 7.7 times for complex types at

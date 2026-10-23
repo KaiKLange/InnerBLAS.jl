@@ -118,8 +118,15 @@ check_native(kernel::Symbol, alg::Widened) = throw_widened_inner(kernel, alg)
 check_native(kernel::Symbol, alg::Sided) =
     (check_native(kernel, alg.left); check_native(kernel, alg.right))
 check_native(kernel::Symbol, alg::Blocked) =
-    (check_native(kernel, alg.update); check_native(kernel, alg.solve);
-     check_native(kernel, alg.panel))
+    (check_crossover(kernel, alg); check_native(kernel, alg.update);
+     check_native(kernel, alg.solve); check_native(kernel, alg.panel))
+# Only `geqrf!` takes a crossover (`Blocked`); the other kernels raise an
+# error for a nonzero one rather than ignore it.
+check_crossover(kernel::Symbol, alg::Blocked) =
+    kernel === :geqrf! || alg.crossover == 0 || throw_crossover_kernel(kernel, alg.crossover)
+@noinline throw_crossover_kernel(kernel::Symbol, c::Int) =
+    throw(ArgumentError("$kernel: Blocked takes no crossover, got crossover = $c; only " *
+                        "geqrf! factors a trailing matrix by its panel"))
 check_native(kernel::Symbol, alg::Unblocked) =
     (check_native(kernel, alg.norm); check_native(kernel, alg.product);
      check_native(kernel, alg.update))

@@ -17,6 +17,7 @@ geqrf_workspace_size
 vectorized_geqrf
 blocked_geqrf
 DEFAULT_QR_NB
+DEFAULT_QR_CROSSOVER
 trtri!
 trtri_workspace_size
 potri!

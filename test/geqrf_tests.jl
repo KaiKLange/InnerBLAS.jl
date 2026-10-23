@@ -92,15 +92,18 @@ geqrf_ws(::Type{T}, m, n, alg) where {T} = zeros(UInt8, IB.geqrf_workspace_size(
 # The composition of the blocked form written with the public kernels on
 # copies, as the docstring states it: the panel with the algorithm `panel`,
 # the triangular factor of the block by gemv!('C') and trmv!, and the
-# application by trmm! and gemm! with the algorithms `solve` and `update`.
-function qr_blocked_oracle!(A::AbstractMatrix{T}, tau, nb, update, solve, panel) where {T}
+# application by trmm! and gemm! with the algorithms `solve` and `update`;
+# once at most `crossover` reflectors remain, the panel on the trailing
+# matrix.
+function qr_blocked_oracle!(A::AbstractMatrix{T}, tau, nb, update, solve, panel,
+                            crossover=0) where {T}
     m, n = size(A)
     k = min(m, n)
     R = real(T)
     conjugate = T <: Complex ? 'C' : 'T'
     product = panel isa IB.Unblocked ? panel.product : IB.Reference()
     j0 = 1
-    while j0 <= k
+    while j0 <= k && k - j0 + 1 > crossover
         j1 = min(j0 + nb - 1, k)
         kb = j1 - j0 + 1
         P = A[j0:m, j0:j1]
@@ -148,6 +151,13 @@ function qr_blocked_oracle!(A::AbstractMatrix{T}, tau, nb, update, solve, panel)
             A[j0:j1, (j1 + 1):n] = C1
         end
         j0 = j1 + 1
+    end
+    if j0 <= k
+        P = A[j0:m, j0:n]
+        ptau = zeros(T, k - j0 + 1)
+        IB.geqrf!(P, ptau, geqrf_ws(T, m - j0 + 1, n - j0 + 1, panel), panel)
+        A[j0:m, j0:n] = P
+        tau[j0:k] = ptau
     end
     return nothing
 end
@@ -206,7 +216,7 @@ end
         b = IB.blocked_geqrf(T)
         wsb = geqrf_ws(T, m, n, b)
         bexp, bscal = copy(A), zeros(T, k)
-        qr_blocked_oracle!(bexp, bscal, b.nb, b.update, b.solve, b.panel)
+        qr_blocked_oracle!(bexp, bscal, b.nb, b.update, b.solve, b.panel, b.crossover)
         for (_, Av) in matrix_variants(A)
             r, tau = IB.geqrf!(Av, zeros(T, k), wsb, b)
             @test bits_equal(collect(r), bexp) && bits_equal(tau, bscal)
@@ -226,17 +236,19 @@ end
         # The blocked form: the bits of the composition written with the
         # public kernels for every block width and inner algorithm, and
         # the bits of the panel alone when one block covers the columns.
-        for nb in unique((1, 3, 8, max(k, 1))), (update, solve, panel) in blocked_algorithms(T)
-            alg = IB.Blocked(nb, update, solve, panel)
+        for nb in unique((1, 3, 8, max(k, 1))), (update, solve, panel) in blocked_algorithms(T),
+            crossover in (0, 5)
+
+            alg = IB.Blocked(nb, update, solve, panel; crossover)
             expected, scalars = copy(A), zeros(T, k)
-            qr_blocked_oracle!(expected, scalars, nb, update, solve, panel)
+            qr_blocked_oracle!(expected, scalars, nb, update, solve, panel, crossover)
             r, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
             @test bits_equal(r, expected) && bits_equal(tau, scalars)
             # One block over all the columns is the panel alone for n <= m;
             # with more columns than rows, as in the shapes (1, 5) with
             # nb = 8, the columns beyond the rows take the application of
             # the block, which the oracle above checks.
-            if nb >= n && n <= m
+            if crossover >= k || (nb >= n && n <= m)
                 p, ptau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, panel), panel)
                 @test bits_equal(r, p) && bits_equal(tau, ptau)
             end
@@ -353,17 +365,36 @@ end
         @test fast.product === IB.default_algorithm(IB.gemv!, A, tau, tau)
         @test fast.update === panel.update && IB.vectorized_geqrf(Float16) === IB.Reference()
         blocked = IB.blocked_geqrf(T)
-        @test blocked isa IB.Blocked && blocked.nb == IB.DEFAULT_QR_NB == 16
+        @test blocked isa IB.Blocked && blocked.nb == IB.DEFAULT_QR_NB == 32
+        @test blocked.crossover == IB.DEFAULT_QR_CROSSOVER == 64
         @test blocked.update === IB.default_algorithm(IB.gemm!, A, A, A)
         @test blocked.solve === IB.default_algorithm(IB.trmv!, A, tau)
         @test blocked.panel === fast && IB.blocked_geqrf(Float16) === IB.Reference()
         # The workspace: the queries, a short one rejected before any write.
         bytes = IB.geqrf_workspace_size(T, m, n)
         @test bytes == IB.geqrf_workspace_size(T, m, n, fast) == (n - 1) * sizeof(T) + 63
-        nb = blocked.nb
-        bbytes = IB.geqrf_workspace_size(T, m, n, blocked)
+        # Blocks of 16 columns without a crossover: the buffers of the first
+        # block; with the crossover of blocked_geqrf, which exceeds m, the
+        # panel's query on the whole matrix.
+        nb = 16
+        nocross = IB.Blocked(nb, blocked.update, blocked.solve, blocked.panel)
+        bbytes = IB.geqrf_workspace_size(T, m, n, nocross)
         @test bbytes >= IB.geqrf_workspace_size(T, m, nb, fast) + nb * nb * sizeof(T) +
                         (n - nb) * nb * sizeof(T)
+        @test IB.geqrf_workspace_size(T, m, n, blocked) == IB.geqrf_workspace_size(T, m, n, fast)
+        # A crossover is taken by geqrf! alone.
+        E3 = Matrix{T}(I, 3, 3)
+        @test_throws ArgumentError IB.Blocked(nb, blocked.update, blocked.solve; crossover=-1)
+        for (f, b) in ((IB.potrf!, IB.default_algorithm(IB.potrf!, E3)),
+                       (IB.getrf!, IB.default_algorithm(IB.getrf!, E3, zeros(Int, 3))))
+            crossed = IB.Blocked(b.nb, b.update, b.solve, b.panel; crossover=4)
+            err = try
+                f === IB.potrf! ? f('L', copy(E3), crossed) : f(copy(E3), zeros(Int, 3), crossed)
+            catch e
+                e
+            end
+            @test err isa ArgumentError && occursin("crossover", err.msg)
+        end
         @test IB.geqrf_workspace_size(T, m, n, IB.Reference()) == 0
         @test IB.geqrf_workspace_size(T, 0, 0, blocked) == 0
         @test IB.geqrf_workspace_size(T, 3, 1) == 63 && IB.geqrf_workspace_size(T, 0, 0) == 63
@@ -382,7 +413,8 @@ end
         end
         B = copy(A)
         @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bytes - 1))
-        @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, bbytes - 1), blocked)
+        short = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, blocked) - 1)
+        @test_throws ArgumentError IB.geqrf!(B, tau, short, blocked)
         @test bits_equal(B, A)
         # Errors before any write.
         @test_throws DimensionMismatch IB.geqrf!(B, zeros(T, m - 1))

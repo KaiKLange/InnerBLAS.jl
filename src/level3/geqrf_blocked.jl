@@ -39,7 +39,7 @@ function geqrf_kernel!(alg::Blocked, A::AbstractMatrix, tau::AbstractVector, m::
     k = min(m, n)
     GC.@preserve ws begin
         j0 = 1
-        while j0 <= k
+        while j0 <= k && k - j0 + 1 > alg.crossover
             j1 = min(j0 + nb - 1, k)
             kb = j1 - j0 + 1
             right = n - j1
@@ -53,6 +53,13 @@ function geqrf_kernel!(alg::Blocked, A::AbstractMatrix, tau::AbstractVector, m::
                 apply_block!(A, j0, j1, m, n, Tm, W, gemm_ws, alg)
             end
             j0 = j1 + 1
+        end
+        # The trailing matrix of at most `crossover` reflectors by the panel.
+        if j0 <= k
+            rows, cols = m - j0 + 1, n - j0 + 1
+            panel_ws = view(ws, 1:geqrf_workspace_size(T, rows, cols, alg.panel))
+            geqrf_kernel!(alg.panel, view(A, j0:m, j0:n), view(tau, j0:k), rows, cols,
+                          panel_ws)
         end
     end
     return nothing
