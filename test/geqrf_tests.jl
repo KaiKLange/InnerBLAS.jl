@@ -446,7 +446,8 @@ end
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Vectorized{4,2}())
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, blocked.update, blocked.solve,
                                                                  IB.Vectorized{4,2}()))
-        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, IB.Vectorized{4,2}(), blocked.solve))
+        @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, IB.Streaming{4,2}(0),
+                                                                 blocked.solve))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Blocked(8, blocked.update,
                                                                  IB.Packed{8,1,6,1}(8, 8, 8)))
         @test_throws ArgumentError IB.geqrf!(B, tau, IB.Widened{Float64}(IB.Reference()))

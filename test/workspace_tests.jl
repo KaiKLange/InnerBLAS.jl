@@ -189,7 +189,9 @@ end
     # the kernel's ArgumentError, also from a query that needs no workspace.
     err(kernel, alg) = ArgumentError("$kernel does not support the algorithm " *
                                      string(nameof(typeof(alg))))
-    @test_throws err(:gemm!, V) IB.gemm_workspace_size(Float64, 4, 4, 4, V)
+    S = IB.Streaming{4,2}(0)
+    @test_throws err(:gemm!, S) IB.gemm_workspace_size(Float64, 4, 4, 4, S)
+    @test IB.gemm_workspace_size(Float64, 4, 4, 4, V) == 0
     @test_throws err(:gemm!, IB.Widened{Float32}(V)) IB.gemm_workspace_size(Float16, 4, 4, 4,
                                                                             IB.Widened{Float32}(V))
     # gemm! widens the packed algorithm; its query counts the compute type.
@@ -358,7 +360,8 @@ end
                              first(IB.potrf!('U', copy(P), zeros(UInt8, IB.potrf_workspace_size(T, n, pk)), pk)))
         end
         # An algorithm that the kernel rejects raises its error.
-        @test_throws ArgumentError IB.gemm_workspace_size(T, IB.Vectorized{4,2}())
+        @test_throws ArgumentError IB.gemm_workspace_size(T, IB.Streaming{4,2}(0))
+        @test IB.gemm_workspace_size(T, IB.Vectorized{4,2}()) == 0
         @test_throws ArgumentError IB.trsm_workspace_size(T, IB.Vectorized{4,2}())
         @test_throws ArgumentError IB.potrf_workspace_size(T, IB.Vectorized{4,2}())
         @test_throws ArgumentError IB.potrs_workspace_size(T, IB.Widened{Float64}(IB.Reference()))
