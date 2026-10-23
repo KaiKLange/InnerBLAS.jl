@@ -634,7 +634,10 @@ end
                  (x, y, A) -> IB.axpby!(1e-8, x, 1.0, y, alg...),
                  (x, y, A) -> IB.axpy_dot!(1e-8, x, y, Float16[1], alg...),
                  (x, y, A) -> IB.ger!(1e-8, x, Float16[1], A, alg...),
-                 (x, y, A) -> IB.gerc!(1e-8, x, Float16[1], A, alg...))
+                 (x, y, A) -> IB.gerc!(1e-8, x, Float16[1], A, alg...),
+                 (x, y, A) -> IB.gemv!('N', 1e-8, Float16[1;;], x, 1.0, y, alg...),
+                 (x, y, A) -> IB.gemv_batch!('N', 1e-8, Float16[1;;], reshape(x, 1, 1), 1.0,
+                                             reshape(y, 1, 1), alg...))
         for call in calls
             h(x, y, A) = (call(x, y, A); 65504.0f0 * (Float32(y[1]) + Float32(A[1])))
             x, dx = Float16[1], Float16[0]
@@ -644,6 +647,20 @@ end
                 @test dx[1] == 0
             else
                 @test dx[1] ≈ 1e-8 * 65504 rtol = 1e-2
+            end
+        end
+        # The cotangent of the y before the call takes β as the primal does.
+        for call in ((A, y) -> IB.gemv!('N', 1.0, A, Float16[1], 1e-8, y, alg...),
+                     (A, y) -> IB.gemv_batch!('N', 1.0, A, Float16[1;;], 1e-8,
+                                              reshape(y, 1, 1), alg...))
+            k(A, y) = (call(A, y); 65504.0f0 * Float32(y[1]))
+            y, dy = Float16[1], Float16[0]
+            autodiff(Reverse, Const(k), Active, Duplicated(Float16[1;;], Float16[0;;]),
+                     Duplicated(y, dy))
+            if isempty(alg)
+                @test dy[1] == 0
+            else
+                @test dy[1] ≈ 1e-8 * 65504 rtol = 1e-2
             end
         end
     end

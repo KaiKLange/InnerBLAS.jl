@@ -1326,6 +1326,14 @@ end
 
 # The flags of gemv! as for a one-column gemm!, and the vectors as columns.
 as_column(v::AbstractVector) = reshape(v, length(v), 1)
+# The compute type T of a call of `f` with the algorithm in `rest` or its
+# default, and the algorithm of the gemm! pullbacks that computes in T: the
+# reference algorithm, widened to T when the call widens.
+function pullback_algorithm(f, arrays::Tuple, rest::Tuple)
+    alg = derivative_algorithm(IB.default_algorithm(f, arrays...), rest)
+    T = IB.compute_type(alg, arrays...)
+    return T, alg isa IB.Widened ? IB.Widened{real(T)}(IB.Reference()) : IB.Reference()
+end
 
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv!)}, ::Type,
                              trans::Const{<:AbstractChar}, α, A, x, β,
@@ -1379,7 +1387,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
     xv = keepx === nothing ? value(x) : keepx
     t = uppercase(trans.val)
     ȳ = y.dval
-    T = IB.compute_type(IB.Reference(), Av, xv, ȳ)
+    T, alg = pullback_algorithm(IB.gemv!, (Av, xv, y.val), rest)
     if α isa Active
         P = IB.gemv!(t, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)))
         dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
@@ -1388,7 +1396,6 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
     # The cotangents of A and x: those of gemm! with x and y as columns.
     m, n = length(ȳ), length(xv)
     if A isa Duplicated || x isa Duplicated
-        alg = IB.Reference()
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, 1, n, alg))
         A isa Duplicated && pull_into!(T, A.dval) do Ā
             IB.gemm_pullback_a!(t, 'N', value(α), as_column(xv), as_column(ȳ), one(real(T)), Ā,
@@ -1399,7 +1406,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
                                 as_column(x̄), ws, alg)
         end
     end
-    IB.scal!(conj(convert(T, value(β))), ȳ)
+    scale_matrix!(T, conj(convert(T, value(β))), as_column(ȳ))
     return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 
@@ -1602,7 +1609,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
     Xv = keepX === nothing ? value(X) : keepX
     t = uppercase(trans.val)
     Ȳ = Y.dval
-    T = IB.compute_type(IB.Reference(), Av, Xv, Ȳ)
+    T, alg = pullback_algorithm(IB.gemv_batch!, (Av, Xv, Y.val), rest)
     m, b = size(Ȳ)
     n = size(Xv, 1)
     if α isa Active
@@ -1611,7 +1618,6 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
     end
     β isa Active && (dβ = scalar_cotangent(β.val, inner(Yold, Ȳ)))
     if A isa Duplicated || X isa Duplicated
-        alg = IB.Reference()
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, b, n, alg))
         A isa Duplicated && pull_into!(T, A.dval) do Ā
             IB.gemm_pullback_a!(t, 'N', value(α), Xv, Ȳ, one(real(T)), Ā, ws, alg)
@@ -1620,10 +1626,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
             IB.gemm_pullback_b!(t, 'N', value(α), Av, Ȳ, one(real(T)), X̄, ws, alg)
         end
     end
-    s = conj(convert(T, value(β)))
-    for j in 1:b
-        IB.scal!(s, view(Ȳ, :, j))
-    end
+    scale_matrix!(T, conj(convert(T, value(β))), Ȳ)
     return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
 
