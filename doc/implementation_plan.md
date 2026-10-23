@@ -36,9 +36,10 @@ items are measured with the harness before and after the change.
 - **Factorization panels.** The upper panel of a complex `potrf!` takes 1.3
   to 1.9 times as long as OpenBLAS at orders 32 to 512 (Float64 and Float32
   0.6 to 1.0), the lower 1.3 to 1.4 times at order 512, and a complex
-  `getrf!` 1.0 to 1.6 times, mostly in the
-  updates by the default complex tile; the pivot sums of `potrf!` are
-  scalar chains.
+  `getrf!` 1.0 to 1.6 times, mostly in the updates by the default complex
+  tile, whose packed `gemm!` takes 1.8 to 2.2 times OpenBLAS from order 128
+  where the tile of the AVX-512 profile takes 0.85 to 1.0: `Blocked` with
+  `Tuned()` updates covers it. The pivot sums of `potrf!` are scalar chains.
 - **TRMM.** The vectorized left product with `op(A)` transposed keeps the
   inner products in lanes of TRMV, one reduction per element: 2.8 to 4.3
   times OpenBLAS for Float64 and 6.3 to 7.7 times for complex types at
@@ -67,8 +68,11 @@ items are measured with the harness before and after the change.
   2 × 2 to 64 × 64 elements); a transposed copy of a block of `A` would
   serve it.
 - **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
-  time; a W×W register transpose, as TRSV uses, and a check of the AVX-512
-  left row-solve spills.
+  time: without a workspace a left solve with `op(A)` transposed takes 1.3
+  to 2.0 times the time of `op(A) = A` at orders 256 to 512 (Float64 and
+  Float32; with a workspace both pack and take 0.55 to 0.67 times
+  OpenBLAS); a W×W register transpose, as TRSV uses, and a check of the
+  AVX-512 left row-solve spills.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
   set of lower bounds; compare a small shape rule, and partial packing only
   where it removes measured excess copying.
