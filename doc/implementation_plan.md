@@ -84,9 +84,10 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 262 MB with one partition (`bench/budget.jl`); the tiled `trmm!` and
-  the factorization panels added 9.7 MB of it and 19 s of precompilation,
-  the column groups of `symv!` 3 MB and the strided `x` of `trsv!` 2.4 MB.
+  takes 254 MB with one partition (`bench/budget.jl`, 398 s of
+  precompilation on the Xeon); the tiled `trmm!` and the factorization
+  panels added 9.7 MB of it, the column groups of `symv!` 3 MB and the
+  strided `x` of `trsv!` 2.4 MB.
 
 ## Kernels and interfaces
 
