@@ -1492,6 +1492,21 @@ end
     @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, -1, 2)
     @test_throws ArgumentError IB.geqrf_pullback_workspace_size(Float64, 2, 2,
                                                                 IB.default_gemm(Float64))
+    # A block wider than every factor: one block, as with the width min(m, n).
+    for (m, n) in ((1, 1), (5, 3), (3, 5)), crossover in (0, 2)
+        k = min(m, n)
+        A = [1.0 + i + 2j + (i == j) * 4 for i in 1:m, j in 1:n]
+        results = map((typemax(Int), k)) do nb
+            alg = IB.Blocked(nb, IB.Reference(), IB.Reference(); crossover)
+            F, tau = copy(A), zeros(k)
+            IB.geqrf!(F, tau, zeros(UInt8, IB.geqrf_workspace_size(Float64, m, n, alg)), alg)
+            F̄, τ̄ = ones(m, n), ones(k)
+            pws = zeros(UInt8, IB.geqrf_pullback_workspace_size(Float64, m, n, alg))
+            return (F, IB.geqrf_pullback!(F, tau, F̄, τ̄, pws, alg))
+        end
+        @test bits_equal(results[1][1], results[2][1])
+        @test bits_equal(results[1][2], results[2][2])
+    end
     for T in (Float64, ComplexF32)
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(IB.geqrf_pullback!, M, V, M, V, Vector{UInt8}))

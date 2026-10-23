@@ -1964,13 +1964,13 @@ function qr_reverse_blocks!(F::AbstractMatrix, tau::AbstractVector, τ̄::Abstra
     fc = adjoint_flag(T)
     one_ = one(real(T))
     # The trailing matrix that the panel factors below the crossover, from
-    # column jc, and then the blocks before it from the last.
-    jc = 1
+    # column jc, and then the blocks before it from the last, at jl.
+    jl, jc = 0, 1
     while jc <= k && k - jc + 1 > alg.crossover
-        jc += nb
+        jl, jc = jc, min(jc + nb - 1, k) + 1
     end
     jc <= k && qr_reverse_columns!(F, tau, τ̄, 0, S, G, u, z, y, k, jc, n, m, panel)
-    j0 = jc - nb
+    j0 = jl
     @inbounds while j0 >= 1
         j1 = min(j0 + nb - 1, k)
         kb, rows, right = j1 - j0 + 1, m - j0 + 1, n - j1
