@@ -626,6 +626,27 @@ end
     autodiff(Reverse, g, Active, Duplicated(x, dx), Const(ComplexF64[1 + 1im]),
              Duplicated(ComplexF64[0;;], ComplexF64[0;;]))
     @test dx == [1.0]
+    # The cotangent of x takes α as the primal computes with it: 1e-8 is zero
+    # in Float16, which leaves the output independent of x, and a Float32
+    # compute type keeps it.
+    for alg in ((), (IB.Widened{Float32}(IB.Reference()),))
+        calls = ((x, y, A) -> IB.axpy!(1e-8, x, y, alg...),
+                 (x, y, A) -> IB.axpby!(1e-8, x, 1.0, y, alg...),
+                 (x, y, A) -> IB.axpy_dot!(1e-8, x, y, Float16[1], alg...),
+                 (x, y, A) -> IB.ger!(1e-8, x, Float16[1], A, alg...),
+                 (x, y, A) -> IB.gerc!(1e-8, x, Float16[1], A, alg...))
+        for call in calls
+            h(x, y, A) = (call(x, y, A); 65504.0f0 * (Float32(y[1]) + Float32(A[1])))
+            x, dx = Float16[1], Float16[0]
+            autodiff(Reverse, Const(h), Active, Duplicated(x, dx),
+                     Duplicated(Float16[2], Float16[0]), Duplicated(Float16[2;;], Float16[0;;]))
+            if isempty(alg)
+                @test dx[1] == 0
+            else
+                @test dx[1] ≈ 1e-8 * 65504 rtol = 1e-2
+            end
+        end
+    end
     # Norm derivatives whose contributions are small beside the norm.
     @test only(autodiff(Forward, IB.nrm2, Duplicated(Float16[60000, 0.001],
                                                     Float16[0, 60000]))) ≈ 0.001 rtol = 1e-2

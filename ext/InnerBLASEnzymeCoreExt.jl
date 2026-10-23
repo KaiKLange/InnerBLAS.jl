@@ -1043,6 +1043,14 @@ end
 # The cotangent ȳ += a v of an operand, projected onto its space: the real
 # part for a real operand of a complex computation.
 accumulate!(ȳ::AbstractVector, a::Number, v::AbstractVector) = add_scaled!(ȳ, a, v, false)
+# The scalar `a` as the primal call of `f` computes with it: converted to the
+# compute type of its algorithm, the one in `rest` or the default for the
+# arrays `defaults`, and of the arrays `arrays`. A narrow compute type can
+# round it, even to zero, and a widened one keeps more of it.
+function primal_scalar(f, a::Number, arrays::Tuple, defaults::Tuple, rest::Tuple)
+    alg = isempty(rest) ? IB.default_algorithm(f, defaults...) : value(first(rest))
+    return IB.convert_scalar(nameof(f), :α, IB.compute_type(alg, arrays...), a)
+end
 
 for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
     @eval begin
@@ -1159,7 +1167,10 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy!)
         ȳ = y.dval
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
-        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
+        arrays = (value(x), y.val)
+        x isa Duplicated &&
+            accumulate!(x.dval, conj(primal_scalar(IB.axpy!, value(α), arrays, arrays, rest)),
+                        ȳ)
     end
     return (dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1208,7 +1219,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy_d
         ȳ = y.dval
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
-        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
+        αp = primal_scalar(IB.axpy_dot!, value(α), (value(x), y.val),
+                           (value(x), y.val, value(z)), rest)
+        x isa Duplicated && accumulate!(x.dval, conj(αp), ȳ)
     end
     return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1247,7 +1260,10 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpby!
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
         β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ)))
-        x isa Duplicated && accumulate!(x.dval, conj(value(α)), ȳ)
+        arrays = (value(x), y.val)
+        x isa Duplicated &&
+            accumulate!(x.dval, conj(primal_scalar(IB.axpby!, value(α), arrays, arrays, rest)),
+                        ȳ)
         IB.scal!(conj(value(β)), ȳ)
     end
     return (dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
@@ -1388,9 +1404,12 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
 end
 
 # The cotangents of A += α x op(y), op the conjugate for gerc!, for the
-# cotangent Ā: with q = op(y), x̄ += conj(α) Ā conj(q) and ȳ the cotangent of
-# y through q, for the shadows that are not `nothing`; returns
-# dotc(x, Ā conj(q)), the cotangent of α before its real part.
+# cotangent Ā and α as the primal computes with it (`primal_scalar`): with
+# q = op(y), x̄ += conj(α) Ā conj(q) and ȳ the cotangent of y through q,
+# α Āᴴ x for gerc! and its conjugate otherwise, for the shadows that are not
+# `nothing`; returns dotc(x, Ā conj(q)), the cotangent of α before its real
+# part. α scales the products of Ā after them, so that `gemv!` does not
+# convert it to a narrower type.
 function rank_one_cotangents!(conj_y::Bool, α::Number, xv::AbstractVector, yv::AbstractVector,
                               Ā::AbstractMatrix, x̄, ȳ)
     T = IB.compute_type(IB.Reference(), xv, yv, Ā)
@@ -1399,8 +1418,9 @@ function rank_one_cotangents!(conj_y::Bool, α::Number, xv::AbstractVector, yv::
                  zeros(T, length(xv)))
     x̄ === nothing || accumulate!(x̄, conj(α), u)
     if ȳ !== nothing
-        w = IB.gemv!('C', α, Ā, convert(Vector{T}, xv), zero(real(T)), zeros(T, length(yv)))
-        conj_y ? accumulate!(ȳ, one(real(T)), w) : add_scaled!(ȳ, one(T), w, true)
+        w = IB.gemv!('C', one(real(T)), Ā, convert(Vector{T}, xv), zero(real(T)),
+                     zeros(T, length(yv)))
+        conj_y ? accumulate!(ȳ, α, w) : add_scaled!(ȳ, conj(α), w, true)
     end
     return IB.dotc(xv, u)
 end
@@ -1441,7 +1461,9 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
                                         map(_ -> nothing, rest)...)
             xv = keepx === nothing ? value(x) : keepx
             yv = keepy === nothing ? value(y) : keepy
-            g = rank_one_cotangents!($conj_y, value(α), xv, yv, A.dval, shadow_or_zero(x),
+            arrays = (value(x), value(y), A.val)
+            αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
+            g = rank_one_cotangents!($conj_y, αp, xv, yv, A.dval, shadow_or_zero(x),
                                      shadow_or_zero(y))
             α isa Active && (dα = scalar_cotangent(α.val, g))
             return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
@@ -1643,10 +1665,12 @@ for (f, conj_y) in ((:ger_batch!, false), (:gerc_batch!, true))
             Xv = keepX === nothing ? value(X) : keepX
             Yv = keepY === nothing ? value(Y) : keepY
             g = zero(IB.compute_type(IB.Reference(), Xv, Yv, A.dval))
+            arrays = (value(X), value(Y), A.val)
+            αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
             for i in axes(A.dval, 3)
                 x̄ = X isa Duplicated ? view(X.dval, :, i) : nothing
                 ȳ = Y isa Duplicated ? view(Y.dval, :, i) : nothing
-                g += rank_one_cotangents!($conj_y, value(α), view(Xv, :, i), view(Yv, :, i),
+                g += rank_one_cotangents!($conj_y, αp, view(Xv, :, i), view(Yv, :, i),
                                           view(A.dval, :, :, i), x̄, ȳ)
             end
             α isa Active && (dα = scalar_cotangent(α.val, g))
