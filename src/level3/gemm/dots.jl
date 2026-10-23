@@ -117,9 +117,9 @@ end
     G > 1 && dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
     return nothing
 end
-@inline function dots_store!(conjb::Val, α::Number, β::Number, ys::NTuple{H},
-                             sums::NTuple{H,NTuple{G}}, i::Int) where {H,G}
-    @inbounds for q in 1:H, c in 1:G
+@inline function dots_store!(conjb::Val, α::Number, β::Number, ys::Tuple, sums::Tuple,
+                             i::Int)
+    @inbounds for q in 1:length(ys), c in 1:length(sums[1])
         s = conjb === Val(true) ? conj(sums[q][c]) : sums[q][c]
         ys[q][i + c - 1] = finish(α, β, s, ElementLoad(ys[q], i + c - 1))
     end
@@ -152,18 +152,19 @@ end
 end
 @inline lane_sums(acc::Tuple) = map(hsum, acc)
 @inline add_tuples(s::Tuple, t::Tuple) = map(+, s, t)
-@inline function dots_block_step(accs::NTuple{H,NTuple{G,V}}, xlay::Layout, a, xs, p::Int,
-                                 i::Int) where {H,G,V<:Vec}
-    avs = ntuple(@inline(c -> aget(xlay, V, a, p, i + c - 1)), Val(G))
-    return ntuple(@inline(q -> fma_column(avs, vget(xlay, V, xs[q], p), accs[q])), Val(H))
+@inline function dots_block_step(accs::Tuple, xlay::Layout, a, xs, p::Int, i::Int)
+    V = typeof(accs[1][1])
+    avs = ntuple(@inline(c -> aget(xlay, V, a, p, i + c - 1)), Val(length(accs[1])))
+    return ntuple(@inline(q -> fma_column(avs, vget(xlay, V, xs[q], p), accs[q])),
+                  Val(length(accs)))
 end
 @inline fma_column(avs::NTuple{G,V}, xv::V, acc::NTuple{G,V}) where {G,V} =
     ntuple(@inline(c -> fma(avs[c], xv, acc[c])), Val(G))
-@inline function dots_block_tail(tails::NTuple{H,NTuple{G,T}}, a, xs, p::Int,
-                                 i::Int) where {H,G,T}
-    as = ntuple(@inline(c -> widen_to(T, @inbounds(a[p, i + c - 1]))), Val(G))
+@inline function dots_block_tail(tails::Tuple, a, xs, p::Int, i::Int)
+    T = typeof(tails[1][1])
+    as = ntuple(@inline(c -> widen_to(T, @inbounds(a[p, i + c - 1]))), Val(length(tails[1])))
     return ntuple(@inline(q -> fma_tail(as, widen_to(T, @inbounds(xs[q][p])), tails[q])),
-                  Val(H))
+                  Val(length(tails)))
 end
 @inline fma_tail(as::NTuple{G,T}, x::T, t::NTuple{G,T}) where {G,T} =
     ntuple(@inline(c -> fma(as[c], x, t[c])), Val(G))
@@ -191,12 +192,12 @@ end
     end
     return map(add_tuples, sums, tails)
 end
-@inline function dots_block_step(conj_a::Val, res::NTuple{H,NTuple{G,V}},
-                                 ims::NTuple{H,NTuple{G,V}}, xlay::Layout, a, xs, p::Int,
-                                 i::Int) where {H,G,V<:Vec}
-    aps = ntuple(@inline(c -> asget(xlay, V, a, p, i + c - 1)), Val(G))
+@inline function dots_block_step(conj_a::Val, res::Tuple, ims::Tuple, xlay::Layout, a, xs,
+                                 p::Int, i::Int)
+    V = typeof(res[1][1])
+    aps = ntuple(@inline(c -> asget(xlay, V, a, p, i + c - 1)), Val(length(res[1])))
     cols = ntuple(@inline(q -> split_column(conj_a, aps, sget(xlay, V, xs[q], p), res[q],
-                                            ims[q])), Val(H))
+                                            ims[q])), Val(length(res)))
     return (map(first, cols), map(last, cols))
 end
 @inline function split_column(conj_a::Val, aps::NTuple{G}, (xr, xi)::Tuple{V,V},
@@ -205,15 +206,14 @@ end
                                           xi)), Val(G))
     return (map(first, pairs), map(last, pairs))
 end
-@inline function dots_block_tail(flag::OpFlag, tails::NTuple{H,NTuple{G,T}}, a, xs, p::Int,
-                                 i::Int) where {H,G,T}
-    F = real(T)
-    as = ntuple(@inline(c -> op_conj(flag, widen_to(F, @inbounds(a[p, i + c - 1])))), Val(G))
+@inline function dots_block_tail(flag::OpFlag, tails::Tuple, a, xs, p::Int, i::Int)
+    F = real(typeof(tails[1][1]))
+    as = ntuple(@inline(c -> op_conj(flag, widen_to(F, @inbounds(a[p, i + c - 1])))),
+                Val(length(tails[1])))
     return ntuple(@inline(q -> dot_tail(as, widen_to(F, @inbounds(xs[q][p])), tails[q])),
-                  Val(H))
+                  Val(length(tails)))
 end
-@inline dot_tail(as::NTuple{G}, x, t::NTuple{G,T}) where {G,T} =
-    ntuple(@inline(c -> fma_dot(t[c], as[c], x)), Val(G))
+@inline dot_tail(as::Tuple, x, t::Tuple) = map((a, s) -> fma_dot(s, a, x), as, t)
 
 rounding_depth(::typeof(gemm!), alg::Vectorized, ::Type{T}, m::Integer, n::Integer,
                k::Integer) where {T<:Number} = rounding_depth(gemv!, alg, T, m, k)
