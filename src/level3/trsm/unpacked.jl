@@ -12,8 +12,8 @@
 # substitution, the last one with fewer rows by masks. A tile reads the
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
-# `transpose(A)*B` in the unpacked `gemm!`, except that one-column tiles over
-# whole row blocks transpose `W × W` blocks in registers. Two or more columns
+# `transpose(A)*B` in the unpacked `gemm!`, except that tiles of every width
+# over whole row blocks transpose `W × W` blocks in registers. Two or more columns
 # with `op(A) = A` from the orders of `TRSM_COLUMN_ORDERS` take the column
 # form of `trsv!` on groups of up to four of them instead.
 # Side 'R': blocks of `R W` rows of `B`; in each, groups of `NR` columns in

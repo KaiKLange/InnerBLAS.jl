@@ -23,7 +23,8 @@ by indexing when they pack it, and the reference kernel of `gemm!` reads
 directly. The contract of `gemm!` holds in every other respect: the
 compute type, the scalars, `β == 0` without reading `C`, the empty and the
 zero quick paths, the tiles of the packed driver for a strided `C` whose
-rows are not contiguous, and the algorithms, with [`Packed`](@ref) and the
+rows are not contiguous, and the algorithms except
+[`Vectorized`](@ref), with [`Packed`](@ref) and the
 packed driver of [`BySize`](@ref) needing a workspace of
 [`symm_workspace_size`](@ref) bytes. The unpacked driver reads `M` through
 a panel that loads the stored triangle of `A` by vectors and the other
@@ -38,8 +39,8 @@ side or `B` and `C` differ in size, and an `ArgumentError` for an invalid
 `side` or `uplo`, for arrays with offset axes or with element types that
 are not concrete, for a complex scalar with a nonzero imaginary part when
 `T` is real, for a `C` that cannot hold values of `T`, for an algorithm
-that `gemm!` does not accept, and for a workspace of fewer bytes than the
-query. `alg` defaults to [`default_algorithm(symm!, A, B, C)`](@ref
+that `gemm!` does not accept and for `Vectorized`, and for a workspace of
+fewer bytes than the query. `alg` defaults to [`default_algorithm(symm!, A, B, C)`](@ref
 default_algorithm), that of `gemm!`.
 """
 function symm!(side::AbstractChar, uplo::AbstractChar, α::Number, A::AbstractMatrix,
@@ -476,8 +477,8 @@ symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
 @noinline throw_symm_workspace(kernel::Symbol, alg::Algorithm) =
     throw(ArgumentError("$kernel: $(nameof(typeof(alg))) needs a workspace of symm_workspace_size bytes"))
 
-# The algorithms of gemm!, checked under the kernel's name; `Tuned` resolves
-# in gemm!.
+# The algorithms of gemm! except `Vectorized`, checked under the kernel's
+# name; `Tuned` resolves in gemm!.
 check_symm_algorithm(::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                      arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
