@@ -55,7 +55,11 @@ function geqrf_kernel!(alg::Blocked, A::AbstractMatrix, tau::AbstractVector, m::
             j0 = j1 + 1
         end
         # The trailing matrix of at most `crossover` reflectors by the panel.
-        if j0 <= k
+        # The whole matrix, at most `crossover` reflectors, takes the panel on A
+        # itself, which a view would make slower.
+        if j0 == 1
+            geqrf_kernel!(alg.panel, A, tau, m, n, ws)
+        elseif j0 <= k
             rows, cols = m - j0 + 1, n - j0 + 1
             panel_ws = view(ws, 1:geqrf_workspace_size(T, rows, cols, alg.panel))
             geqrf_kernel!(alg.panel, view(A, j0:m, j0:n), view(tau, j0:k), rows, cols,

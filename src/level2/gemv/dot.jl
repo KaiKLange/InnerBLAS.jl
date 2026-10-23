@@ -23,11 +23,24 @@ end
     return nothing
 end
 
-# Columns j, ..., j + C - 1: the inner product of each with x by one vector
-# accumulator and a scalar tail, as `vdot` with U = 1, then the store.
+# Columns j, ..., j + C - 1: the inner product of each with x (`gemv_t_sums`),
+# then the store.
 @inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag,
-                               α::Real, A, x::VecLike{<:Real}, β::Real, y, m::Int,
+                               α::Number, A, x, β::Number, y, m::Int,
                                j::Int) where {W,C,S}
+    sums = gemv_t_sums(Val(W), Val(C), lay, S, flag, A, x, m, j)
+    @inbounds for c in 1:C
+        y[j + c - 1] = finish(α, β, sums[c], ElementLoad(y, j + c - 1))
+    end
+    return nothing
+end
+
+# The inner products of the columns j, ..., j + C - 1 of the m rows of A with
+# x, conjugated for 'C': each by one vector accumulator and a scalar tail, as
+# `vdot` with U = 1, the lanes summed by `hsum` and the tail, accumulated from
+# zero, added to that sum.
+@inline function gemv_t_sums(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag, A,
+                             x::VecLike{<:Real}, m::Int, j::Int) where {W,C,S}
     V = Vec{W,S}
     accs = ntuple(_ -> zero(V), Val(C))
     i = 1
@@ -42,12 +55,8 @@ end
             tails = gemv_t_tail(tails, A, widen_to(S, x[i]), i, j)
             i += 1
         end
-        for c in 1:C
-            s = sums[c] + tails[c]
-            y[j + c - 1] = finish(α, β, s, ElementLoad(y, j + c - 1))
-        end
     end
-    return nothing
+    return map(+, sums, tails)
 end
 @inline function gemv_t_step(accs::NTuple{C,V}, lay::Layout, A, xv::V, i::Int,
                              j::Int) where {C,V<:Vec}
@@ -57,9 +66,8 @@ end
     return ntuple(@inline(c -> fma(widen_to(T, @inbounds(A[i, j + c - 1])), xi, tails[c])),
                   Val(C))
 end
-@inline function gemv_t_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag,
-                               α::Number, A, x::VecLike{<:Complex}, β::Number, y, m::Int,
-                               j::Int) where {W,C,S}
+@inline function gemv_t_sums(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag, A,
+                             x::VecLike{<:Complex}, m::Int, j::Int) where {W,C,S}
     F = real(S)
     V = Vec{W,F}
     conj_a = Val(flag isa ConjTrans)
@@ -78,12 +86,8 @@ end
             tails = gemv_t_tail(flag, tails, A, widen_to(F, x[i]), i, j)
             i += 1
         end
-        for c in 1:C
-            s = sums[c] + tails[c]
-            y[j + c - 1] = finish(α, β, s, ElementLoad(y, j + c - 1))
-        end
     end
-    return nothing
+    return map(+, sums, tails)
 end
 # The lane sums of the accumulators as complex numbers. A function of its
 # own: a closure over the accumulators, which the loop reassigns, would box

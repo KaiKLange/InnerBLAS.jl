@@ -33,13 +33,14 @@ rescaled against underflow, unlike LAPACK's `larfg`.
 
 [`Unblocked`](@ref)`(norm, product, update)` composes `nrm2` with the
 algorithm `norm`, `scal!` and `gerc!` with `update`, and `gemv!('C')` with
-`product` on views of `A`, with the products `w` in a workspace of
-[`geqrf_workspace_size`](@ref) bytes; without one, the call runs the
-reference loops, with the bits of the reference. With reference inner
-algorithms the bits are those of the reference; the vectorized `nrm2` and
-`gemv!('C')` accumulate in lanes, so their bits differ, and the inner
-algorithms are stated inputs. [`vectorized_geqrf`](@ref)`(T)` is the
-vectorized composition.
+`product`, column by column without a workspace: each column to the right
+of a reflector takes its product `w` as an element of `gemv!('C')` with
+`product` computes it and then its update by the elements of `gerc!`,
+while it is in cache. With reference inner algorithms the bits are those
+of the reference; the vectorized `nrm2` and `gemv!('C')` accumulate in
+lanes, so their bits differ, and the inner algorithms are stated inputs.
+[`vectorized_geqrf`](@ref)`(T)` is the vectorized composition and the
+default.
 
 [`Blocked`](@ref)`(nb, update, solve, panel)` factors the columns by blocks
 of `nb`: the panel of a block with the algorithm `panel`, an `Unblocked`
@@ -68,9 +69,12 @@ element type, for a `tau` of another element type than `A`, for an
 algorithm other than [`Reference`](@ref), `Unblocked` or `Blocked`, for an
 inner algorithm that its kernel does not accept, and for a workspace of
 fewer bytes than the query. `alg` defaults to [`default_algorithm(geqrf!,
-A, tau)`](@ref default_algorithm), the `Unblocked` of the reference `nrm2`
-and `gemv!` and the default `gerc!`, whose bits are those of the reference
-with or without a workspace.
+A, tau)`](@ref default_algorithm), `vectorized_geqrf(T)` for the BLAS types
+and the reference otherwise, which use no workspace, so the bits of a
+default call do not depend on one. On a Xeon W-2145 the default takes 0.5
+to 0.7 times as long as LAPACK at orders 16 to 128 and 1.2 to 4.4 times at
+256 to 1024; `blocked_geqrf(T)` with a workspace takes 0.5 to 1.1 times for
+Float64 and 0.5 to 1.5 times for ComplexF64.
 """
 function geqrf!(A::AbstractMatrix, tau::AbstractVector,
                 alg::Algorithm=default_algorithm(geqrf!, A, tau))
@@ -131,13 +135,11 @@ check_geqrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:geqr
     geqrf_workspace_size(T, m, n[, alg]) -> Int
 
 The number of bytes of workspace that `geqrf!` with the algorithm `alg` can
-use for an `m × n` matrix of element type `T`: for [`Unblocked`](@ref), the
-products of a reflector with the columns to its right, `max(n - 1, 0)`
-elements of `T` at a 64-byte boundary, `max(n - 1, 0) * sizeof(T) + 63`
-bytes; for [`Blocked`](@ref), the maximum over the blocks of the panel's
-workspace, the triangular factor of the block, the products of the block
-with the columns to its right, each at a 64-byte boundary, and the
-workspace of `gemm!` for the products; and 0 for the reference algorithm.
+use for an `m × n` matrix of element type `T`: for [`Blocked`](@ref), the
+maximum over the blocks of the triangular factor of the block and the
+products of the block with the columns to its right, each at a 64-byte
+boundary, and the workspace of `gemm!` for the products; and 0 for
+[`Unblocked`](@ref) and the reference algorithm, which use none.
 The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
 `geqrf!`.
 """
@@ -145,11 +147,6 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     check_geqrf_algorithm(alg, NoElements{T}())
-    if alg isa Unblocked
-        len = max(Int(n) - 1, 0)
-        len <= (typemax(Int) - 63) ÷ sizeof(T) || throw_workspace_dims(:geqrf_workspace_size, m, n)
-        return len * sizeof(T) + 63
-    end
     alg isa Blocked || return 0
     nb = alg.nb
     k = min(Int(m), Int(n))

@@ -1342,7 +1342,14 @@ end
         product = panel isa IB.Unblocked ? panel.product : IB.Reference()
         update = panel isa IB.Unblocked ? panel.update : IB.Reference()
         fc = T <: Complex ? 'C' : 'T'
-        j0 = 1 + alg.nb * div(k - 1, alg.nb)
+        # The trailing matrix of the panel below the crossover, then the
+        # blocks before it from the last.
+        jc = 1
+        while jc <= k && k - jc + 1 > alg.crossover
+            jc += alg.nb
+        end
+        jc <= k && columns!(S, G, F, tau, τ̄, 0, k, jc, n, panel)
+        j0 = jc - alg.nb
         while j0 >= 1
             j1 = min(j0 + alg.nb - 1, k)
             kb, rows = j1 - j0 + 1, m - j0 + 1
@@ -1413,11 +1420,13 @@ end
     end
     # Blocked algorithms of narrow blocks, so that the sizes below have
     # several blocks, and one wider than every size.
-    blocked(T, nb) = (b = IB.blocked_geqrf(T); IB.Blocked(nb, b.update, b.solve, b.panel))
+    blocked(T, nb, crossover=0) =
+        (b = IB.blocked_geqrf(T); IB.Blocked(nb, b.update, b.solve, b.panel; crossover))
     sizes = ((1, 1), (1, 4), (4, 1), (2, 2), (3, 3), (5, 3), (3, 5), (8, 8), (13, 9), (9, 13))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in sizes,
         alg in (IB.Reference(), IB.default_algorithm(IB.geqrf!, zeros(T, 0, 0), T[]),
-                IB.vectorized_geqrf(T), blocked(T, 2), blocked(T, 3), blocked(T, 16))
+                IB.vectorized_geqrf(T), blocked(T, 2), blocked(T, 3), blocked(T, 16),
+                blocked(T, 2, 3), IB.blocked_geqrf(T))
 
         k = min(m, n)
         A = test_randn(rng, T, m, n)
@@ -1434,7 +1443,7 @@ end
             wp = zeros(UInt8, IB.geqrf_pullback_workspace_size(T, m, n, alg.panel))
             Āp = IB.geqrf_pullback!(F, tau, copy(F̄0), τ̄, wp, alg.panel)
             @test norm(Ā - Āp) <= 64 * (m + n) * eps(real(T)) * norm(Āp)
-            alg.nb >= n && m >= n && @test bits_equal(Ā, Āp)
+            (alg.nb >= n && m >= n || alg.crossover >= k) && @test bits_equal(Ā, Āp)
         end
         # The tangent of the factors from dual numbers in Float64 or
         # ComplexF64 at the same A: <F̄, dF> + <τ̄, dτ> = <Ā, dA>.

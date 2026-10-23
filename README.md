@@ -180,10 +180,10 @@ limits of the defaults are structural:
 - The masked edge loads cost more on NEON than on x86.
 - Complex `potrf!` and `getrf!` take 1.0 to 1.9 times as long as OpenBLAS
   at orders 32 to 512, mostly in the updates by the complex tile. The
-  default `geqrf!` is the unblocked reference composition, whose bits do not
-  depend on the workspace, 2 to 15 times as long as LAPACK from order 64;
-  the explicit `blocked_geqrf`, which factors up to 64 columns by the
-  unblocked vectorized form, takes 0.5 to 1.1 times for Float64.
+  default `geqrf!`, the unblocked vectorized form without a workspace,
+  takes 0.5 to 0.7 times as long as LAPACK up to order 128 and up to 4.4
+  times at order 1024; the explicit `blocked_geqrf` with a workspace takes
+  0.5 to 1.1 times for Float64.
 - Complex `dot` and transposed `trsv!` keep their stated summation orders.
 
 Measure the current source before stating a speed. The harness compares the

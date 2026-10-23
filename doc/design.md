@@ -53,7 +53,7 @@ The public operations are:
 | Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
-| Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the reference `nrm2` and `gemv!` and the default `gerc!` |
+| Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the defaults of `nrm2`, `gemv!` and `gerc!` |
 | Inverses and solves | `trtri!`, `potri!`, `potrs!`, `getrs!` | `Blocked` composing the defaults of `gemm!`, `trsm!` and `trmm!`; the default `Sided` of `trsm!` for the solves |
 | Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem |
 | Triple products | `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`, `pocong!`, `gemm3!`, `gemmw!`, `syrkw!`, `herkw!`, `sygst!`, `hegst!` | `BySize`, that of `gemm!`, for the composed kernels |
@@ -1532,13 +1532,17 @@ by a separate term; the leading one is never written into the reflector's
 storage. The `Unblocked(norm, product, update)` algorithm names the inner
 algorithms: with reference inner kernels the bits are those of the
 scalar reference, and the vectorized `nrm2` and `gemv!('C')` accumulate in
-lanes, so their bits differ. The default takes the reference `nrm2` and
-`gemv!` and the default `gerc!`, whose bits are those of its reference, so
-that a default call gives the bits of the reference with or without a
-workspace, as the cross-cutting rules require; `vectorized_geqrf(T)` is
-the vectorized composition, an explicit choice. The products of a
-reflector live in a workspace of `geqrf_workspace_size` bytes, without
-which the reference runs. The reflector scalars are an
+lanes, so their bits differ. The unblocked form runs column by column
+without a workspace: each column to the right of a reflector takes its
+product with the reflector as an element of `gemv!('C')` with `product`
+computes it, then its update by the elements of `gerc!`, while it is in
+cache, so every element receives the operations of the composition. A
+unit-stride matrix takes the products of groups of twice `ger_group(T)`
+columns, whose independent chains overlap, and their updates by the group
+kernel of the vectorized `ger!`. The default, `vectorized_geqrf(T)`, is
+the vectorized composition: it uses no workspace, so a default call gives
+the same bits with or without one, as the cross-cutting rules require.
+The reflector scalars are an
 output vector of the element type. The depth is a stated bound of the
 residual of the computed factors, `4 k (m + 4)` roundings for a real type
 and twice that for a complex one, which the tests check columnwise with
@@ -1559,9 +1563,11 @@ trailing matrix, so a matrix of at most 64 rows or columns takes the
 unblocked vectorized form, which is faster there than every block width.
 `Blocked` takes the crossover as a keyword, for `geqrf!` alone. On a Xeon
 W-2145 `blocked_geqrf` takes 0.5 to 0.8 times as long as LAPACK at orders
-32 to 256 and 1.0 to 1.1 times at 512 to 1024 for Float64, and 0.6 to 1.5
-times for ComplexF64; the default, with the bits of the reference, takes
-2 to 15 times as long from order 64.
+32 to 256 and 1.0 to 1.1 times at 512 to 1024 for Float64, and 0.5 to 1.5
+times for ComplexF64; the default takes 0.5 to 0.7 times at orders 16 to
+128 and 1.2 to 4.4 times at 256 to 1024, where one pass per reflector
+reads the trailing matrix from memory, and the reference loops 2 to 14
+times from order 64.
 
 TRTRI, the inverse of a triangular matrix, takes the order of LAPACK's
 `trti2`: for an upper triangle the columns in increasing order, the

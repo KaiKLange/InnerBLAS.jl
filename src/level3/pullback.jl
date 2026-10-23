@@ -1798,9 +1798,10 @@ products run with the algorithms of `alg`, the dot products with the
 reference `dotc`, and the scalar steps in the compute type, so the bits
 are those of this composition.
 
-With a [`Blocked`](@ref) algorithm of `geqrf!`, the steps run by blocks of
-`nb` columns from the last, `J = j0:j1`, the block that `geqrf!` with
-`Blocked(nb, ...)` factors: the block's reflectors act on the columns
+With a [`Blocked`](@ref) algorithm of `geqrf!`, the steps run first on the
+trailing matrix that the panel factors below the crossover, its columns to
+the right ending at `n`, and then by blocks of `nb` columns from the last,
+`J = j0:j1`, the block that `geqrf!` with `Blocked(nb, ...)` factors: the block's reflectors act on the columns
 `K = j1+1:n` as `Q = I - V T Vᴴ`, with `V` the unit lower trapezoidal
 matrix of the reflectors of rows `j0:m` and `T` their triangular factor,
 and the steps above run on the panel `J` alone, its columns to the right
@@ -1962,7 +1963,14 @@ function qr_reverse_blocks!(F::AbstractMatrix, tau::AbstractVector, τ̄::Abstra
     update = panel isa Unblocked ? panel.update : Reference()
     fc = adjoint_flag(T)
     one_ = one(real(T))
-    j0 = 1 + nb * div(k - 1, nb)
+    # The trailing matrix that the panel factors below the crossover, from
+    # column jc, and then the blocks before it from the last.
+    jc = 1
+    while jc <= k && k - jc + 1 > alg.crossover
+        jc += nb
+    end
+    jc <= k && qr_reverse_columns!(F, tau, τ̄, 0, S, G, u, z, y, k, jc, n, m, panel)
+    j0 = jc - nb
     @inbounds while j0 >= 1
         j1 = min(j0 + nb - 1, k)
         kb, rows, right = j1 - j0 + 1, m - j0 + 1, n - j1
@@ -2118,7 +2126,7 @@ function qr_block_bytes(::Type{T}, m::Int, n::Int, alg::Blocked) where {T}
     k = min(m, n)
     bytes = Int128(0)
     j0 = 1
-    while j0 <= k
+    while j0 <= k && k - j0 + 1 > alg.crossover
         j1 = min(j0 + alg.nb - 1, k)
         kb, rows, right = j1 - j0 + 1, m - j0 + 1, n - j1
         elements = 2 * Int128(rows) * kb + 2 * Int128(kb) * kb + 2 * Int128(right) * kb + 4kb

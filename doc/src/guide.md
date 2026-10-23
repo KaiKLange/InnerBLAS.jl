@@ -444,10 +444,10 @@ its triangle; this costs twice the multiplications of LAPACK's reduction.
 `Blocked(nb, update, solve)` is that reduction, an explicit choice with
 other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
 `update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
-For `geqrf!` the default composes the reference `nrm2` and `gemv!`
-with the default `gerc!`; `vectorized_geqrf(T)` and `blocked_geqrf(T)` are
-faster explicit choices with other bits, and need a workspace to run
-vectorized and blocked:
+For `geqrf!` the default, `vectorized_geqrf(T)`, composes the vectorized
+`nrm2`, `gemv!` and `gerc!` column by column without a workspace;
+`blocked_geqrf(T)` is the faster explicit choice for large matrices, with
+other bits, and needs a workspace to run blocked:
 
 ```@example guide
 A = rand(300, 300)
