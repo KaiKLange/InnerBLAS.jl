@@ -120,10 +120,10 @@ end
                            panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
                            c, m, n)
         elseif fb isa NoTrans
-            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                           tile_product(T, fa, fb, Val(false)), kb, αt,
-                           panel_at(transposed(a, Val(KB)), 1, pc),
-                           panel_at(b, pc, 1), βt, c, m, n)
+            gemm_row_blocks!(Val(W), Val(R), Val(NR), Val(KU), T,
+                             tile_product(T, fa, fb, Val(false)), kb, αt,
+                             panel_at(transposed(a, Val(KB)), 1, pc),
+                             panel_at(b, pc, 1), βt, c, m, n)
         else
             # transpose(C) = B*A: a tile of rows of B by columns of A,
             # stored into rows of C.
@@ -135,6 +135,33 @@ end
     end
     return nothing
 end
+
+# The rows in blocks whose part of the vector operand, `kb` steps of them,
+# spans at most `GEMM_ROW_BLOCK_SPAN` bytes, a multiple of the tile's rows:
+# each block takes all the columns while its part stays in cache. The tiles
+# are independent within a block of steps, so the order changes the speed
+# only. For `op(A)` transposed, whose rows the tiles read from the columns
+# of `A`: on a Xeon W-2145 a Float64 product took 0.67 to 0.71 times as long
+# at orders 512 to 1024 and Float32 0.8 to 0.88 times; with `op(A) = A`,
+# whose columns the hardware streams, the blocks gained nothing and a
+# ComplexF64 product of order 1024 took up to 1.5 times as long.
+@inline function gemm_row_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Type{T}, form,
+                                  kb::Int, α, a, b, β, c, m::Int,
+                                  n::Int) where {W,R,NR,KU,T}
+    MR = R * W
+    mb = max(MR, fld(GEMM_ROW_BLOCK_SPAN ÷ (kb * sizeof(T)), MR) * MR)
+    mb >= m && return gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, a, b, β,
+                                     c, m, n)
+    i = 1
+    while i <= m
+        rows = min(mb, m - i + 1)
+        gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, panel_at(a, i, 1), b,
+                       β, panel_at(c, i, 1), rows, n)
+        i += rows
+    end
+    return nothing
+end
+const GEMM_ROW_BLOCK_SPAN = 256 * 1024
 
 # The form of the tile's products for the flag of the vector operand, the
 # flag of the broadcast operand, and whether the broadcast operand is the
