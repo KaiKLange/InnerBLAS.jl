@@ -126,7 +126,9 @@ end
 @inline function symv_upper_group!(::Val{W}, ::Val{C}, herm::Val, ::Type{S}, A::GemvMatrix,
                                    x, acc, n::Int, j::Int) where {W,C,S}
     R = real(S)
-    sums = symv_row_sums(Val(W), herm, S, A, x, ntuple(_ -> zero(S), Val(C)), 1, j - 1, j)
+    # The sums over the rows before the group and their updates by the
+    # columns of the group; the rows of the group are not touched.
+    sums = symv_rows!(Val(W), herm, S, A, x, acc, ntuple(_ -> zero(S), Val(C)), 1, j - 1, j)
     @inbounds for c in 1:C
         k = j + c - 1
         t = sums[c]
@@ -135,7 +137,6 @@ end
         end
         acc[k] = fma_dot(t, symv_diagonal(herm, R, A, k), widen_to(R, x[k]))
     end
-    j > 1 && gemv_columns_group!(Val(W), Val(C), UnitStride(), S, A, x, acc, j - 1, j)
     @inbounds for i in j:(j + C - 2), k in (i + 1):(j + C - 1)
         acc[i] = fma_dot(widen_to(R, acc[i]), widen_to(R, A[i, k]), widen_to(R, x[k]))
     end
@@ -168,13 +169,67 @@ end
         end
         return t
     end
-    sums = symv_row_sums(Val(W), herm, S, A, x, sums, last + 1, n, j)
+    sums = symv_rows!(Val(W), herm, S, A, x, acc, sums, last + 1, n, j, alay)
     @inbounds for c in 1:C
         acc[j + c - 1] = sums[c]
     end
-    last < n && gemv_columns_group!(Val(W), Val(C), UnitStride(), S, below(alay, A, last), x,
-                                    Contiguous{S}(pointer(acc, last + 1)), n - last, j)
     return nothing
+end
+
+# The sums of the columns from j over the rows r0, ..., r1 (`symv_row_sums`)
+# and the updates of these rows of `acc` by the columns
+# (`gemv_columns_group!`): one after the other, and for a real type with
+# unit-stride columns and C = W in one pass, each block of W rows of the
+# columns loaded once for its update, the columns in order, and transposed
+# for the sums. The operations of each element are those of the two
+# passes.
+@inline function symv_rows!(::Val{W}, herm::Val, ::Type{S}, A::GemvMatrix, x, acc,
+                            sums::NTuple{C}, r0::Int, r1::Int, j::Int,
+                            alay::Layout=UnitStride()) where {W,S,C}
+    sums = symv_row_sums(Val(W), herm, S, A, x, sums, r0, r1, j)
+    r1 >= r0 || return sums
+    rows = r0 == 1 ? A : below(alay, A, r0 - 1)
+    gemv_columns_group!(Val(W), Val(C), UnitStride(), S, rows, x,
+                        Contiguous{S}(pointer(acc, r0)), r1 - r0 + 1, j)
+    return sums
+end
+@inline function symv_rows!(::Val{W}, herm::Val, ::Type{S},
+                            A::GemvMatrix{UnitStride,ColumnAddress{S}}, x, acc,
+                            sums::NTuple{W,S}, r0::Int, r1::Int, j::Int,
+                            alay::Layout=UnitStride()) where {W,S<:Real}
+    V = Vec{W,S}
+    a = A.data
+    xs = ntuple(@inline(c -> V(widen_to(S, @inbounds(x[j + c - 1])))), Val(W))
+    t = V(sums)
+    i = r0
+    @inbounds while i + W - 1 <= r1
+        cols = column_vectors(V, a, i, j)
+        vstore(column_update(vload(V, pointer(acc, i)), cols, xs), pointer(acc, i))
+        t = block_steps(t, transpose_square(Val(W), cols), row_broadcasts(V, x, i))
+        i += W
+    end
+    @inbounds while i <= r1
+        t = fma(row_lanes(V, a, i, j), V(widen_to(S, x[i])), t)
+        yi = widen_to(S, acc[i])
+        for c in 1:W
+            yi = fma_dot(yi, widen_to(S, a[i, j + c - 1]), widen_to(S, x[j + c - 1]))
+        end
+        acc[i] = yi
+        i += 1
+    end
+    return vector_lanes(t)
+end
+# Rows i, ..., i + W - 1 of the W columns from j; a function of its own,
+# since a closure over the loop's i would box it.
+@inline column_vectors(::Type{Vec{W,S}}, a::ColumnAddress{S}, i::Int, j::Int) where {W,S} =
+    ntuple(@inline(c -> vload(Vec{W,S}, pointer(a, i, j + c - 1))), Val(W))
+# A vector of rows of acc plus the columns times the broadcasts, the columns
+# in order, as `gemv_columns_step`.
+@inline function column_update(yv::V, cols::NTuple{C,V}, xs::NTuple{C,V}) where {C,V}
+    for c in 1:C
+        yv = fma(cols[c], xs[c], yv)
+    end
+    return yv
 end
 
 # Rows r0, ..., r1 of the C sums of the columns from j, in increasing order:
