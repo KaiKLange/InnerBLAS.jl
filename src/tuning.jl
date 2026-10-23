@@ -79,7 +79,11 @@ right solves, the 1x6 tile of the `:avx2` and `:neon` profiles is faster than
 
 `:avx2` and `:neon` use the portable left tile; `:avx512` uses 16 columns
 for real types and 8 for complex types, faster for left solves with AVX-512
-code. These are explicit profile settings, not CPU detection.
+code. These are explicit profile settings, not CPU detection. With AVX-512
+code the row solve of these tiles spills registers and their update loops do
+not; on a Xeon W-2145, tiles of 6, 8 or 12 columns took 0.98 to 1.74 times
+as long at orders 16 to 512 with 64 columns, so the spills cost less than
+the columns they serve.
 """
 const TRSM_LEFT_TILES = (avx2=(real=(64, 1, 6, 1), complex=(32, 1, 6, 1)),
                          avx512=(real=(64, 1, 16, 1), complex=(64, 1, 8, 1)),

@@ -71,7 +71,6 @@ items are measured with the harness before and after the change.
   the rows of `A` and takes 1.5 to 15 times OpenBLAS (Float64 and Float32,
   2 × 2 to 64 × 64 elements); a transposed copy of a block of `A` would
   serve it.
-- **TRSM.** A check of the AVX-512 left row-solve spills.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
   set of lower bounds. On the Xeon (Float64, default tile) the rows of `C`
   decide: with 16 rows packing took 1.2 to 1.57 times the unpacked time at
