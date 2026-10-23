@@ -20,6 +20,8 @@ end
 # the reference order for every algorithm.
 function trmm_expected(side, uplo, trans, diag, α, A, B, alg)
     side == 'R' && return trmm_reference(side, uplo, trans, diag, α, A, B)
+    # A complex type takes the reference order on the left for every flag.
+    eltype(B) <: Complex && return trmm_reference(side, uplo, trans, diag, α, A, B)
     R = copy(B)
     m, n = size(B)
     for j in 1:n
@@ -77,7 +79,7 @@ end
             A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
             expected = trmm_expected(side, uplo, trans, diag, α, A, B, alg)
             @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg), expected)
-            if alg isa IB.Reference || side == 'R'
+            if alg isa IB.Reference || side == 'R' || T <: Complex
                 @test bits_equal(expected, trmm_reference(side, uplo, trans, diag, α, A, B))
             end
             # Every layout of each operand, the other dense, at the shapes

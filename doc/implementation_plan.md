@@ -41,10 +41,12 @@ items are measured with the harness before and after the change.
   where the tile of the AVX-512 profile takes 0.85 to 1.0: `Blocked` with
   `Tuned()` updates covers it. The pivot sums of `potrf!` are scalar chains.
 - **TRMM.** The vectorized left product with `op(A)` transposed keeps the
-  inner products in lanes of TRMV, one reduction per element: 2.8 to 4.3
-  times OpenBLAS for Float64 and 6.3 to 7.7 times for complex types at
-  order 1024, where `Packed`, with the bits of the reference, takes 1.8 to
-  2.1 times with the default tile. The default tile packs at 0.4 of the peak of the Xeon against
+  inner products in lanes of TRMV for a real type, one reduction per
+  element: 2.8 to 4.3 times OpenBLAS for Float64 at order 1024, where
+  `Packed`, with the bits of the reference, takes 1.8 to 2.1 times with the
+  default tile; the in-place tiles of the complex types, which read `op(A)`
+  by W×W transposes, took up to 1.7 times the inner products from order 512
+  for the real types. The default tile packs at 0.4 of the peak of the Xeon against
   0.75 for the tile of the AVX-512 profile; `Tuned` does not cover `trmm!`.
   TRTRI, POTRI and SYGST call `trmm!` without a workspace, so they do not
   pack.
@@ -83,11 +85,12 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 261 MB with one partition (`bench/budget.jl`, 399 s of
+  takes 263 MB with one partition (`bench/budget.jl`, 403 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
   panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
-  strided `x` of `trsv!` 2.4 MB and the transposed blocks of the
-  multi-column `trsm!` tiles 6.9 MB.
+  strided `x` of `trsv!` 2.4 MB, the transposed blocks of the
+  multi-column `trsm!` tiles 6.9 MB and the complex transposed `trmm!`
+  tiles 2.0 MB.
 
 ## Kernels and interfaces
 

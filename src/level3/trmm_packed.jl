@@ -44,6 +44,26 @@ const TRMM_DIAGONAL_ORDER = 64
 const TRMM_DIAGONAL_LD = cld(TRMM_DIAGONAL_ORDER, 8) * 8 + 8
 trmm_diagonal_length(left::Bool) = left ? TRMM_DIAGONAL_LD * TRMM_DIAGONAL_ORDER : 0
 
+"""
+    TransposedA(a, fa)
+
+`op(A)` transposed, read from `A` in place at the address `a` of its
+unit-stride columns: element `(i, p)` of `op(A)` is `A[p, i]`, conjugated
+for `fa = ConjTrans()`.
+"""
+struct TransposedA{T,F<:OpFlag}
+    a::ColumnAddress{T}
+    fa::F
+end
+# The operand of the tiles of the left side: A for op(A) = A, or op(A)
+# transposed.
+const TrmmOperand{T} = Union{ColumnAddress{T},TransposedA{T}}
+# The address of the diagonal block from row and column ps.
+@inline diagonal_block(a::ColumnAddress{T}, ps::Int) where {T} =
+    ColumnAddress{T}(pointer(a, ps, ps), 1, a.cs)
+@inline diagonal_block(a::TransposedA{T}, ps::Int) where {T} =
+    TransposedA(ColumnAddress{T}(pointer(a.a, ps, ps), 1, a.a.cs), a.fa)
+
 # The bytes of the workspace of the packed driver: the packed blocks of
 # op(A) and B and, for side 'L', the copy of a diagonal block, each at a
 # 64-byte boundary; `typemax(Int128)` when the count overflows (`sat_mul`).
@@ -220,7 +240,7 @@ end
     ColumnAddress{T}(d, 1, TRMM_DIAGONAL_LD)
 # The tiles of the diagonal block for the column groups of nb columns.
 function trmm_diagonal_groups!(tile::RegisterTile, lower::Bool, unit::Bool,
-                               a::ColumnAddress, b::ColumnAddress, kb::Int, nb::Int)
+                               a::TrmmOperand, b::ColumnAddress, kb::Int, nb::Int)
     column_groups(tile, 1, nb) do t, j0
         trmm_diagonal_tiles!(t, lower, unit, a, b, kb, j0)
     end
@@ -245,7 +265,7 @@ end
 # order of the terms: from the first row for an upper and from the last for a
 # lower triangle, a partial tile last.
 function trmm_diagonal_tiles!(tile::RegisterTile{W,R}, lower::Bool, unit::Bool,
-                              a::ColumnAddress, b::ColumnAddress, kb::Int,
+                              a::TrmmOperand, b::ColumnAddress, kb::Int,
                               j0::Int) where {W,R}
     MR = R * W
     if lower
@@ -301,6 +321,116 @@ end
     end
     trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
     return nothing
+end
+
+# The tile of `trmm_tile!` with op(A) transposed. The triangle reads op(A)
+# one element per lane. The other steps run as those of the tiles of `trsm!`
+# (`trsm_tile_accumulate`), which read op(A) by transposed blocks over whole
+# blocks of rows, on the negated sums: `trsm!` subtracts each product with
+# its vector operand negated, `fma(-a, b, -s) = -fma(a, b, s)` exactly, so
+# each element receives the terms of the column form in its order, and the
+# sums are negated again, exactly, before the store.
+@noinline function trmm_tile!(::RegisterTile{W,R,NR,KU}, diagonal::Bool, lower::Bool,
+                              unit::Bool, a::TransposedA{T}, b::ColumnAddress{T}, i0::Int,
+                              rows::Int, j0::Int, p0::Int, p1::Int) where {W,R,NR,KU,T}
+    c = ColumnPanel{T}(pointer(b, i0, j0), b.cs)
+    full = rows >= R * W ? nothing : rows
+    step = lower ? -1 : 1
+    if diagonal
+        accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
+        for t in 0:(rows - 1)
+            accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b, i0,
+                                      i0 + rows - 1, j0, p0 + t * step)
+        end
+        p = p0 + rows * step
+        accs = negate_tile(accs)
+    else
+        accs = trsm_tile_start(Val(W), Val(R), Val(NR), tile_scalar(T, -one(real(T))), c,
+                               full)
+        p = p0
+    end
+    k = lower ? p - p1 + 1 : p1 - p + 1
+    if k > 0
+        ap = TransposedPanel{T}(pointer(a.a, p, i0), a.a.cs, step)
+        bp = StridedPanel{T}(pointer(b, p, j0), step, b.cs)
+        accs = trsm_tile_accumulate(Val(W), Val(R), Val(NR), Val(KU),
+                                    tile_product(T, a.fa, NoTrans(), Val(false)), k, ap, bp,
+                                    accs, full)
+    end
+    trsm_tile_store!(Val(W), Val(R), Val(NR), c, negate_tile(accs), rows)
+    return nothing
+end
+@inline negate_tile(accs::Tuple{Tuple{Vec,Vararg{Vec}},Vararg}) = map(negate_column, accs)
+@inline negate_tile((res, ims)::Tuple{Tuple{Tuple,Vararg},Tuple{Tuple,Vararg}}) =
+    (map(negate_column, res), map(negate_column, ims))
+@inline negate_column(col::Tuple) = map(-, col)
+
+# The lanes of step p of the triangle of a tile from row i of op(A)
+# transposed: A[p, i + l - 1] for the active lanes, conjugated for 'C',
+# without reading a unit diagonal, and zero in the others.
+@inline function transposed_lanes(::Type{Vec{W,F}}, a::TransposedA{T}, i::Int, p::Int,
+                                  lower::Bool, unit::Bool, i1::Int) where {W,F,T}
+    z = ntuple(Val(W)) do l
+        @inline
+        row = i + l - 1
+        active = lower ? (row >= p) & (row <= i1) : row <= p
+        active && !(unit && row == p) ? op_conj(a.fa, unsafe_load(pointer(a.a, p, row))) :
+        zero(T)
+    end
+    return T <: Complex ? (Vec{W,F}(map(real, z)), Vec{W,F}(map(imag, z))) : Vec{W,F}(z)
+end
+
+@inline function trmm_triangle_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, lower::Bool,
+                                    unit::Bool, a::TransposedA{T}, b::ColumnAddress{T},
+                                    i0::Int, i1::Int, j0::Int,
+                                    p::Int) where {W,R,NR,T<:Real}
+    V = Vec{W,T}
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        rs = tile_rows(Val(W), i)
+        v = transposed_lanes(V, a, i, p, lower, unit, i1)
+        return (unit ? vifelse(rs == p, one(V), v) : v, triangle_lanes(lower, rs, p, i1))
+    end
+    return ntuple(Val(NR)) do j
+        @inline
+        u = V(unsafe_load(pointer(b, p, j0 + j - 1)))
+        return ntuple(@inline(r -> vifelse(as[r][2], fma(as[r][1], u, accs[j][r]),
+                                           accs[j][r])), Val(R))
+    end
+end
+@inline function trmm_triangle_step(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, lower::Bool,
+                                    unit::Bool, a::TransposedA{Complex{F}},
+                                    b::ColumnAddress{Complex{F}}, i0::Int, i1::Int,
+                                    j0::Int, p::Int) where {W,R,NR,F}
+    V = Vec{W,F}
+    res, ims = accs
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        rs = tile_rows(Val(W), i)
+        ar, ai = transposed_lanes(V, a, i, p, lower, unit, i1)
+        return (ar, ai, triangle_lanes(lower, rs, p, i1), rs == p)
+    end
+    cols = ntuple(Val(NR)) do j
+        @inline
+        u = unsafe_load(pointer(b, p, j0 + j - 1))
+        ur, ui = V(real(u)), V(imag(u))
+        parts = ntuple(Val(R)) do r
+            @inline
+            ar, ai, active, diag = as[r]
+            sr, si = res[j][r], ims[j][r]
+            nr, ni = split_fma(Val(false), sr, si, ar, ai, ur, ui)
+            if unit
+                # The unit diagonal is the real 1 of the reference.
+                nr = vifelse(diag, fma(one(V), ur, sr), nr)
+                ni = vifelse(diag, fma(one(V), ui, si), ni)
+            end
+            return (vifelse(active, nr, sr), vifelse(active, ni, si))
+        end
+        return (map(first, parts), map(last, parts))
+    end
+    return (map(first, cols), map(last, cols))
 end
 
 @inline trmm_tile_zero(::Val{W}, ::Val{R}, ::Val{NR}, ::Type{T}) where {W,R,NR,T<:Real} =
@@ -407,8 +537,9 @@ end
 
 # Whether the vectorized `trmm!` with a workspace runs the packed driver with
 # the blocks and the tile of the default `gemm!`, whose bits are those of the
-# vectorized algorithm for side 'R' and for `op(A) = A` on the left: for a
-# BLAS type, on the left for an order of A above `TRMM_DIAGONAL_ORDER`, and on
+# vectorized algorithm for side 'R' and on the left for `op(A) = A` and, for
+# a complex type, every flag (`trmm_transposed_tiles`): for a BLAS type, on
+# the left for an order of A above `TRMM_DIAGONAL_ORDER`, and on
 # the right for an order above `TRMM_RIGHT_PACK_ORDER` and at least
 # `TRMM_RIGHT_PACK_ROWS` rows of B, or 32 rows for op(A) transposed, whose
 # columns the unpacked form reads along the rows of A. On a Xeon W-2145 the
@@ -416,7 +547,7 @@ end
 @inline function trmm_packs(::Type{T}, left::Bool, fa::OpFlag, m::Integer,
                             n::Integer) where {T}
     T <: BlasFloat || return false
-    left && return fa isa NoTrans && m > TRMM_DIAGONAL_ORDER
+    left && return (fa isa NoTrans || trmm_transposed_tiles(T)) && m > TRMM_DIAGONAL_ORDER
     return n > TRMM_RIGHT_PACK_ORDER && m >= (fa isa NoTrans ? TRMM_RIGHT_PACK_ROWS : 32)
 end
 # Whether it does for some flag of op(A): the calls that need a workspace.
@@ -432,7 +563,7 @@ const TRMM_RIGHT_PACK_ROWS = 128
 # block `K` are read before the diagonal block writes them. The tile is that
 # of the unpacked default `gemm!`.
 function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool,
-                          a::ColumnAddress{T}, b::ColumnAddress{T}, r0::Int, r1::Int, n::Int,
+                          a::TrmmOperand{T}, b::ColumnAddress{T}, r0::Int, r1::Int, n::Int,
                           kc::Int) where {W,R,NR,KU,T}
     count = r1 - r0 + 1
     for t in 1:cld(count, kc)
@@ -446,8 +577,7 @@ function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool
         if pe - ps + 1 > TRMM_DIAGONAL_ORDER
             trmm_left_tiles!(tile, lower, unit, a, b, ps, pe, n, TRMM_DIAGONAL_ORDER)
         else
-            trmm_diagonal_groups!(tile, lower, unit,
-                                  ColumnAddress{T}(pointer(a, ps, ps), 1, a.cs),
+            trmm_diagonal_groups!(tile, lower, unit, diagonal_block(a, ps),
                                   ColumnAddress{T}(pointer(b, ps, 1), 1, b.cs), pe - ps + 1,
                                   n)
         end
@@ -456,14 +586,14 @@ function trmm_left_tiles!(tile::RegisterTile{W,R,NR,KU}, lower::Bool, unit::Bool
 end
 # Rows ic, ..., ie of every column group; a function of its own, since a
 # closure over the loop's row would box it.
-function trmm_update_groups!(tile::RegisterTile, a::ColumnAddress, b::ColumnAddress, ic::Int,
+function trmm_update_groups!(tile::RegisterTile, a::TrmmOperand, b::ColumnAddress, ic::Int,
                              ie::Int, n::Int, p0::Int, p1::Int)
     column_groups(tile, 1, n) do t, j0
         trmm_update_tiles!(t, a, b, ic, ie, j0, p0, p1)
     end
     return nothing
 end
-function trmm_update_tiles!(tile::RegisterTile{W,R}, a::ColumnAddress, b::ColumnAddress,
+function trmm_update_tiles!(tile::RegisterTile{W,R}, a::TrmmOperand, b::ColumnAddress,
                             ic::Int, ie::Int, j0::Int, p0::Int, p1::Int) where {W,R}
     i0 = ic
     while i0 <= ie

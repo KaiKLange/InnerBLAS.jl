@@ -14,7 +14,10 @@ The kernel computes in `T`, the promotion of the element types of `A` and
 `side == 'L'` takes the product of [`trmv!`](@ref)`(uplo, transA, diag, A,
 column, alg)`: the bits of the reference order for `transA == 'N'`, the
 inner products from the diagonal outward, and for the transposed flags
-those of the algorithm's inner products in lanes, as `trmv!` states them.
+those of the algorithm's inner products in lanes, as `trmv!` states them,
+for a real type; a complex type takes the reference order for every flag,
+by the register tiles of the default `gemm!`, which read `op(A)`
+transposed from `A`.
 For `side == 'R'`, each element `B[i, j]` is the inner product of row `i`
 of `B` with column `j` of `op(A)` from the diagonal outward, the element of
 `op(A)` first, accumulated from zero with `fma_dot` in the order of the
@@ -30,7 +33,8 @@ and an output narrower than `T` takes one rounding. An explicit
 With a workspace `ws` of [`trmm_workspace_size`](@ref) bytes, the
 vectorized algorithm multiplies large products with packed blocks of `A`
 and `B` (the blocks and the register tile of the default `gemm!`) where
-packing keeps its bits: on the left with `op(A) = A` and on the right. The
+packing keeps its bits: on the left with `op(A) = A`, or every flag for a
+complex type, and on the right. The
 explicit algorithm [`Packed`](@ref)`{W,R,NR,KU}(mc, kc, nc)` runs the
 packed driver for every side and flag with the bits of `Reference`, for
 every block size and tile, and requires the workspace; arrays without
@@ -169,7 +173,10 @@ end
 # stride, the blocks and register tiles of the packed driver read A and B in
 # place (`trmm_left_tiles!`), with the tile of the unpacked default `gemm!`:
 # each element receives the terms of the reference order, as the column form
-# of trmv! gives them. Otherwise the vectorized trmv! on each column of B,
+# of trmv! gives them; for a complex type with op(A) transposed the same
+# tiles read op(A) from A (`TransposedA`), with the bits of the reference,
+# and other layouts run the reference loops. Otherwise the vectorized trmv!
+# on each column of B,
 # for a real type with op(A) transposed by groups of `TRMM_COLUMNS` columns
 # (`trmm_column_groups!`), which give each element the operations of trmv!
 # on its column; then the scaling by α with the kernel of scal!. The arrays
@@ -185,6 +192,18 @@ end
         GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit, ColumnAddress(A),
                                           ColumnAddress(B), 1, m, n, trmm_tile_steps(A))
         exact_one(α) || scale_columns!(alg, B, α, m, n)
+        return nothing
+    elseif trmm_transposed_tiles(eltype(B))
+        if layout(A, B) isa UnitStride
+            u = default_gemm(eltype(B)).unpacked
+            GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit,
+                                              TransposedA(ColumnAddress(A), fa),
+                                              ColumnAddress(B), 1, m, n, trmm_tile_steps(A))
+            exact_one(α) || scale_columns!(alg, B, α, m, n)
+        else
+            # Other layouts: the reference loops, with the bits of the tiles.
+            trmm_left!(Reference(), upper, fa, unit, α, A, B, m, n)
+        end
         return nothing
     elseif layout(A, B) isa UnitStride && eltype(B) <: Real
         j = trmm_column_groups!(Val(W), trmm_columns(eltype(B)), lower, unit, fa, A, B, m, n)
@@ -202,6 +221,15 @@ end
     end
     return nothing
 end
+
+# Whether op(A) transposed on the left takes the tiles of the packed driver
+# in place (`TransposedA`), with the bits of the reference: for a complex
+# type. On a Xeon W-2145 they took 0.5 times the time of the inner products
+# of trmv! at orders 32 to 1024 for ComplexF64, where for Float64 and Float32
+# they took 0.4 to 0.6 times at orders up to 128 and up to 1.7 times from
+# order 512, whose transposes of op(A) in registers cost as much as the
+# products.
+trmm_transposed_tiles(::Type{T}) where {T} = T <: Complex
 
 """
     TRMM_COLUMNS
