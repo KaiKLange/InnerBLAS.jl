@@ -127,7 +127,7 @@ end
 
 # The bytes between the columns of `B` for its layout `lay`, and whether its
 # columns all start at a multiple of 64 bytes; for a `B` without unit-stride
-# columns, which runs `Reference` with either algorithm, 1 and `true`.
+# columns, which `Packed` solves unpacked, 1 and `true`.
 @inline column_bytes(::UnitStride, B::AbstractMatrix) = stride(B, 2) * sizeof(eltype(B))
 @inline column_bytes(::Layout, B::AbstractMatrix) = 1
 @inline columns_aligned(lay::UnitStride, B::AbstractMatrix) =
@@ -166,6 +166,8 @@ end
                 trsm_packed_right!(alg, flags, fa, α, A, B, a, b, d, m, n)
             end
         end
+    elseif T <: BlasFloat && strided_rows(A, B)
+        trsm_unpacked!(RegisterTile{W,R,NR,KU}(), lay, flags, fa, α, A, B, m, n)
     else
         trsm_kernel!(Reference(), lay, flags, fa, α, A, B, m, n)
     end
@@ -180,6 +182,12 @@ end
 @inline packed_layout(lay::Layout, flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =
     lay isa UnitStride || (is_left(flags) && layout(B) isa UnitStride) ||
     strided_right(flags, A, B)
+# Whether `A` has unit-stride columns and `B` is strided without them: the
+# tiles of side 'L' solve the columns of `B` on the left, and its rows on the
+# right as the columns of `B^T`, loading and storing the unknowns one element
+# at a time.
+@inline strided_rows(A::AbstractMatrix, B::AbstractMatrix) =
+    layout(A) isa UnitStride && layout(B) isa NonUnitStride
 # Whether a solve on the right has a strided A without unit stride and B with
 # unit-stride columns: the tiles of side 'R' read A by its strides.
 @inline strided_right(flags::TrsmFlags, A::AbstractMatrix, B::AbstractMatrix) =

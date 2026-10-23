@@ -86,8 +86,12 @@ with the tiles of `gemm!` on operands copied into micro-panels, blocks of
 algorithms with an `A` of any layout on the left, with `Packed` (`BySize`
 with a workspace packs at every size, the unpacked solve running the loops
 of `Reference`), and with a strided `A` on the right, whose elements the
-tiles read one at a time in every case; other arrays run the loops of
-`Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`,
+tiles read one at a time in every case. A strided `B` without unit-stride
+columns takes the tiles of `Unpacked` with either algorithm when `A` has
+unit-stride columns, loading and storing its elements one at a time; on the
+right they solve the rows of `B` as the columns of `transpose(B)`, with the
+factors of each product in the order of `trsm!`. Other arrays run the loops
+of `Reference`. [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed`,
 `BySize` or a `Sided` of them solves copies of the triangle of `A` and of
 `B` in `promote_type(F, T)` in a workspace, required for `Unpacked` and
 `Packed`, and rounds each

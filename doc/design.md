@@ -1325,8 +1325,9 @@ order 2048), and `gemm!` on operands of leading dimension 4096 ran within
 4 percent of 4112 for every pair of flags at orders 512 and 1024. The left side copies
 the triangle, the right side copies a block of B and reads its diagonal
 triangle directly from A; a transposed copy of the diagonal triangle gave no
-gain. Alpha is applied on each element's first read. Other output layouts take
-the reference loops.
+gain. Alpha is applied on each element's first read. An output without
+unit-stride columns takes the unpacked tiles (below), and other layouts the
+reference loops.
 
 One right-hand side, a `B` of one column on the left or of one row on the
 right, its elements `ldb` apart, takes the vectorized kernel of `trsv!` in the unpacked
@@ -1340,6 +1341,16 @@ form (`TileProduct{CV,false,true}`, `CV` for `op(A) = Aᴴ`, whose `op(A)^T` is
 together, takes about twice as long as `trsv!` for one column at orders 64
 to 256, and for one complex row, which fills one row of each vector, 3 to 8
 times as long at orders 64 to 1024.
+
+A strided `B` without unit-stride columns takes the unpacked tiles when `A`
+has unit-stride columns, with either driver: the tiles load, solve and store
+its elements one at a time, by lanes, and read `A` as for a unit-stride `B`.
+On the right they solve the rows of `B` as the columns of `transpose(B)`,
+`op(A)^T X^T = α B^T`, with the swapped product form of a complex row. On
+the Xeon (orders 64 to 1024, rows two elements apart) a left solve takes
+1.1 to 2.4 times as long as with unit-stride columns and a right solve 1.3
+to 5 times, against 10 to 35 times in the reference loops. A
+`PermutedDimsArray` is not a strided array and takes the reference loops.
 
 Two or more columns on the left with `op(A) = A` take the column form of
 `trsv!` from the orders of `TRSM_COLUMN_ORDERS`, per element type and number

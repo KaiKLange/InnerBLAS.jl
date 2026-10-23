@@ -98,8 +98,8 @@ const SolvePanel{T} = Union{ColumnPanel{T},RoundingPanel{T}}
 @inline solve_panel(::Type{S}, p::Ptr{T}, ld::Int) where {S,T} = RoundingPanel{T,S}(p, ld)
 # The panel of `B` from `p` with rows `rs` and columns `ld` elements apart:
 # `solve_panel` for `rs = nothing`, unit stride, and a `StridedPanel`
-# otherwise, which only one-column tiles solve (`trsm_left_lanes!`), loading
-# and storing one element at a time.
+# otherwise, which the tiles solve by lanes (`trsm_left_lanes!`), loading and
+# storing one element at a time.
 @inline lane_solve_panel(::Type{S}, p::Ptr, ::Nothing, ld::Int) where {S} =
     solve_panel(S, p, ld)
 @inline lane_solve_panel(::Type{Nothing}, p::Ptr{T}, rs::Int, ld::Int) where {T} =
@@ -341,11 +341,11 @@ end
     end
 end
 
-# A strided `B`, solved by one-column tiles only.
-@inline trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{1}, fwd::Bool, form::TileProduct,
+# A strided `B`, solved by lanes.
+@inline trsm_solve_left!(::Val{W}, ::Val{R}, ::Val{NR}, fwd::Bool, form::TileProduct,
                          unit::Bool, d::TrsmPanel, c::StridedPanel, accs::Tuple,
-                         rows::Int) where {W,R} =
-    trsm_left_lanes!(Val(W), Val(R), Val(1), fwd, form, unit, d, c, accs, rows)
+                         rows::Int) where {W,R,NR} =
+    trsm_left_lanes!(Val(W), Val(R), Val(NR), fwd, form, unit, d, c, accs, rows)
 
 # One-column tiles solve by lanes: a row would hold just one element. Wide
 # custom tiles use this loop to keep generated code from growing quadratically

@@ -516,6 +516,7 @@ end
                                   IB.Unpacked{4,2,3,1,4}))
         Ws = Vector{UInt8}
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M, Ws))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, Ms, Ws))
         @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, T, M, M, Ws,
                                   IB.Packed{8,1,6,1}))
     end
@@ -658,6 +659,39 @@ end
                          X -> IB.trsm!('R', uplo, trans, diag, T(0.75), A, X, ws,
                                        alg.right.packed))
                 @test bits_equal(call(copy(B)), expected)
+            end
+        end
+    end
+end
+
+@testitem "trsm!: a strided B takes the tiles by its strides" setup = [TestUtils] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2614)
+    # Rows 2 and -2 elements apart, and rows 3 and columns 2 elements apart,
+    # on both sides, without a workspace, with one, which packs from an order
+    # of A above kc, and with the explicit Unpacked and Packed.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (m, n) in ((1, 1), (1, 5), (6, 1), (9, 4), (40, 23), (300, 70), (70, 300)),
+        side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+
+        k = side == 'L' ? m : n
+        A = test_randn(rng, T, k, k) ./ k + 2I
+        B0 = test_randn(rng, T, m, n)
+        alg = IB.default_algorithm(IB.trsm!, A, B0)
+        sided = side == 'L' ? alg.left : alg.right
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, sided.packed))
+        expected = IB.trsm!(side, uplo, trans, diag, T(0.75), A, copy(B0), IB.Reference())
+        for strided in (X -> view(X, 1:2:(2m), 1:n), X -> view(X, (2m - 1):-2:1, 1:n),
+                        X -> view(X, 1:3:(3m), 1:2:(2n)))
+            for call in (X -> IB.trsm!(side, uplo, trans, diag, T(0.75), A, X),
+                         X -> IB.trsm!(side, uplo, trans, diag, T(0.75), A, X, ws),
+                         X -> IB.trsm!(side, uplo, trans, diag, T(0.75), A, X,
+                                       sided.unpacked),
+                         X -> IB.trsm!(side, uplo, trans, diag, T(0.75), A, X, ws,
+                                       sided.packed))
+                B = copyto!(strided(zeros(T, 3m, 2n)), B0)
+                @test bits_equal(call(B), expected)
             end
         end
     end

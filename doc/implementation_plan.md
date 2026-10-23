@@ -63,9 +63,6 @@ items are measured with the harness before and after the change.
 - **SYMV and HEMV.** Real `symv!` takes 1.0 to 1.67 times as long as
   OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
   updates load and store the accumulators once per group of 8 columns.
-- **Strided operands of products.** Every solve with a `B` without
-  unit-stride columns runs the reference loops, since the drivers solve `B`
-  in place by its address; a copy in the workspace would serve it.
 - **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
   element of `C` in lanes; the default keeps the blocks of the reference,
   which `getrf!` and the other compositions state for their updates, so
@@ -96,12 +93,12 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 263 MB with one partition (`bench/budget.jl`, 403 s of
+  takes 264 MB with one partition (`bench/budget.jl`, 403 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
   panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
   strided `x` of `trsv!` 2.4 MB, the transposed blocks of the
-  multi-column `trsm!` tiles 6.9 MB and the complex transposed `trmm!`
-  tiles 2.0 MB.
+  multi-column `trsm!` tiles 6.9 MB, the complex transposed `trmm!`
+  tiles 2.0 MB and the strided `B` of `trsm!` 1.9 MB.
 
 ## Kernels and interfaces
 

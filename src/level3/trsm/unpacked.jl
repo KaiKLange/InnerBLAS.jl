@@ -74,6 +74,25 @@ end
                             tile_scalar(T, α), pa, lda, pb, ldb, m, n)
             end
         end
+    elseif T <: BlasFloat && strided_rows(A, B)
+        trsm_vector!(flags, fa, α, A, B, m, n, NonUnitStride()) && return nothing
+        GC.@preserve A B begin
+            pa, lda = first_address(A), stride(A, 2)
+            pb, rs, cs = first_address(B), stride(B, 1), stride(B, 2)
+            if is_left(flags)
+                trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                           tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
+                           tile_scalar(T, α), pa, lda, pb, cs, m, n, Nothing, rs)
+            else
+                # `X op(A) = α B` is `op(A)^T X^T = α B^T`, whose products
+                # have the unknown as their first factor (`trsm_vector!`).
+                trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
+                           tile_product(T, fa isa ConjTrans ? fa : NoTrans(), NoTrans(),
+                                        Val(true)),
+                           flags.unit, fa isa NoTrans ? Trans() : NoTrans(),
+                           tile_scalar(T, α), pa, lda, pb, rs, n, m, Nothing, cs)
+            end
+        end
     elseif T <: BlasFloat && strided_right(flags, A, B)
         GC.@preserve A B trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                                      tile_product(T, NoTrans(), fa, Val(false)), flags.unit,
@@ -88,12 +107,14 @@ end
 
 # The solve of one right-hand side by the kernel of `trsv!`; returns whether
 # `B` is one.
+# `lay` is the layout of the columns of `B`.
 @inline function trsm_vector!(flags::TrsmFlags, fa::OpFlag, α::Number, A::AbstractMatrix{T},
-                              B::AbstractMatrix, m::Int, n::Int) where {T}
+                              B::AbstractMatrix, m::Int, n::Int,
+                              lay::Layout=UnitStride()) where {T}
     if is_left(flags)
         n == 1 || return false
         trsm_vector_solve!(TrsmFlags(Val(true), flags.forward, flags.unit), fa, α, A,
-                           view(B, :, 1), m, UnitStride())
+                           view(B, :, 1), m, lay)
     else
         m == 1 || return false
         # op(A)^T is lower triangular, a forward substitution, when op(A) is
@@ -271,8 +292,8 @@ end
 # `Nothing` (`solve_panel`). `A` may have a narrower element type than `B`
 # only with `op(A)` transposed, whose panels the tiles read converted to the
 # element type of `B` (`read_as`), as the widened `trsv!` reads it. `rs` is
-# the row stride of `B`, `nothing` for unit stride; a `B` of other strides
-# is solved by one-column tiles (`lane_solve_panel`), for `S = Nothing`.
+# the row stride of `B`, `nothing` for unit stride; the tiles solve a `B` of
+# other strides by lanes (`lane_solve_panel`), for `S = Nothing`.
 function trsm_left!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, fwd::Bool, form::TileProduct,
                     unit::Bool, fa::OpFlag, α, pa::Ptr, lda::Int, pb::Ptr{T}, ldb::Int,
                     m::Int, n::Int, ::Type{S}=Nothing,
