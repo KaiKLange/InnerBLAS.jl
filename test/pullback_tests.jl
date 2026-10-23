@@ -107,7 +107,8 @@ end
 
         d0 = IB.default_algorithm(IB.gemm!, T)
         α = T <: Complex ? T(0.5 - 0.25im) : T(0.5)
-        for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'), alg in (IB.Reference(), d0, d0.unpacked),
+        for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'),
+            alg in (IB.Reference(), d0, d0.unpacked, IB.Vectorized{4,2}()),
             β in (zero(T), T(-0.25))
 
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
@@ -288,7 +289,7 @@ end
                                                        zeros(3, 5), ws)
     @test_throws ArgumentError IB.gemm_pullback_a!('X', 'N', 1, B, C̄, 0, Ā, ws)
     @test_throws ArgumentError IB.gemm_pullback_a!('N', 'N', 1, B, C̄, 0, Ā, ws,
-                                                   IB.Vectorized{4,1}())
+                                                   IB.Streaming{8,2}(0))
     @test_throws ArgumentError IB.gemm_pullback_workspace_size(Float64, -1, 2, 3)
     T = ComplexF64
     bytes = IB.gemm_pullback_workspace_size(T, 4, 5, 3)

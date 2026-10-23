@@ -61,7 +61,7 @@ The workspace `ws`, of at least [`gemm_pullback_workspace_size`](@ref)`(T,
 m, n, k, alg)` bytes, holds that copy and the workspace of `gemm!`; it is
 required, must be exclusive to the call and must not alias the arrays. `alg`
 is an algorithm of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`, and defaults to
+`Vectorized`, `Unpacked`, `Packed` or `BySize`, and defaults to
 [`default_algorithm(gemm_pullback_a!, B, C̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. The output must not alias the other arguments.
 
@@ -120,7 +120,7 @@ function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, α::Num
                         M::AbstractMatrix, C̄::AbstractMatrix, β::Number,
                         out::AbstractMatrix, m::Int, n::Int, k::Int, ws::Workspace,
                         alg::Algorithm)
-    check_pullback_algorithm(kernel, alg, M, C̄, out)
+    check_gemm_pullback_algorithm(kernel, alg, M, C̄, out)
     T = compute_type(alg, M, C̄, out)
     check_result_type(kernel, T, out, cot_a ? :Ā : :B̄)
     αT = convert_scalar(kernel, :α, T, α)
@@ -198,7 +198,7 @@ arrays of element type `T`. Negative dimensions, a byte count above
 function gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_pullback_workspace_dims(m, n, k)
-    check_pullback_algorithm(:gemm_pullback_a!, alg, NoElements{T}())
+    check_gemm_pullback_algorithm(:gemm_pullback_a!, alg, NoElements{T}())
     inner = max(gemm_workspace_size(T, m, k, n, alg), gemm_workspace_size(T, k, m, n, alg),
                 gemm_workspace_size(T, k, n, m, alg), gemm_workspace_size(T, n, k, m, alg))
     total = Int128(inner)
@@ -223,6 +223,11 @@ check_pullback_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
+# The pullbacks of `gemm!`, one call of `gemm!` each, also take `Vectorized`.
+check_gemm_pullback_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
+    check_vectorized(kernel, arrays...)
+check_gemm_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    check_pullback_algorithm(kernel, alg, arrays...)
 
 default_algorithm(::GemmPullbackKernel, ::AbstractMatrix, ::AbstractMatrix,
                   ::AbstractMatrix) = Reference()

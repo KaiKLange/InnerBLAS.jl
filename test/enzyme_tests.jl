@@ -17,7 +17,7 @@
         B = tb == 'N' ? test_randn(rng, T, k, n) : test_randn(rng, T, n, k)
         C = test_randn(rng, T, m, n)
         α, β = T <: Complex ? T(0.7 - 0.2im) : T(0.7), T(-0.4)
-        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Vectorized{2,2}()),
             (Tα, TA, TB, Tβ) in ((Active, Duplicated, Duplicated, Active),
                                  (Const, Duplicated, Const, Const))
 
