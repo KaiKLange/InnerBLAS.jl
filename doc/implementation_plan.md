@@ -72,8 +72,14 @@ items are measured with the harness before and after the change.
   serve it.
 - **TRSM.** A check of the AVX-512 left row-solve spills.
 - **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
-  set of lower bounds; compare a small shape rule, and partial packing only
-  where it removes measured excess copying.
+  set of lower bounds. On the Xeon (Float64, default tile) the rows of `C`
+  decide: with 16 rows packing took 1.2 to 1.57 times the unpacked time at
+  16 to 384 columns, with 24 to 32 rows it paid only from about 384 columns
+  (24 × 512 × 512: 0.83 times), and with 64 rows or more and 96 columns or
+  more it took at most 1.04 times; 32 × 32 × 32 to 64 × 64 × 64 and
+  64 × 64 × 1024 took 1.08 to 1.37 times packed. The portable entry,
+  16 rows and 32 columns, cannot express this; compare a small shape rule,
+  and partial packing only where it removes measured excess copying.
 - **Smaller candidates, measured first.** Lane-width masks in
   `rget_partial`; single loads in complex gathers; the short `nrm2` (8 to
   32 elements take up to 6 ns more than OpenBLAS, 16 Float64 elements 16.0
