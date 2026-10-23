@@ -59,10 +59,13 @@ items are measured with the harness before and after the change.
   unit-stride columns runs the reference loops, since the drivers solve `B`
   in place by its address; a copy in the workspace would serve it.
 - **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
-  element of `C` in lanes, but reads `op(A)` once per column of `C` and
-  gathers the rows of `op(A) = A`: a register block of several columns of
-  `C`, and a rule in `BySize` that takes it for small outputs, a stated
-  input, would bring it to the default.
+  element of `C` in lanes; the default keeps the blocks of the reference,
+  which `getrf!` and the other compositions state for their updates, so
+  a default for small outputs would be a rule of direct `gemm!` calls
+  alone, outside `BySize`. With `op(A) = A` and more than one row it gathers
+  the rows of `A` and takes 1.5 to 15 times OpenBLAS (Float64 and Float32,
+  2 × 2 to 64 × 64 elements); a transposed copy of a block of `A` would
+  serve it.
 - **TRSM.** Multi-column transposed left tiles read `op(A)` one element at a
   time; a W×W register transpose, as TRSV uses, and a check of the AVX-512
   left row-solve spills.

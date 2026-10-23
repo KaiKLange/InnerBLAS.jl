@@ -69,7 +69,7 @@ Each element runs `W` independent chains where the tiles run one, so it
 suits outputs smaller than a tile with a long inner dimension, most with
 `op(A)` transposed, whose rows are contiguous; on a Xeon W-2145 a Float64
 product of one element and `k = 4096` with `op(A)` transposed took about
-one seventh of the time of the default, and 4 × 4 elements one quarter.
+one seventh of the time of the default, and 4 × 4 elements one seventh.
 [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed` or `BySize` computes
 in `promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS
 type narrower than the compute type, converting the operands while it

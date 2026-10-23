@@ -980,14 +980,17 @@ conjugation and the negation of a product commute with rounding. Its depth
 and underflow weight are those of `gemv!` with the same algorithm. Each
 element runs `W` independent chains where a tile runs one per element, so
 it suits outputs smaller than a tile with a long inner dimension; it reads
-`op(A)` once per column of `C`. On the Xeon, against OpenBLAS at `k = 256`
-to 4096 with `op(A)` transposed: Float64 and Float32 outputs of one element
-0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 and 4 × 4 elements 1.2
-to 2.3 times (the default 7 to 22 times); a single row of `A` with `op(A) =
-A` 0.1 to 0.2 times; ComplexF64 outputs up to 16 × 16 with `k` up to 1024
-0.08 to 0.9 times. Outputs of 8 × 8 elements or more with `op(A) = A` take
-5 to 29 times, and `getrf!`, whose updates take the blocks of the
-reference, rejects it.
+`op(A)` once per block of `DOTS_COLUMNS = 2` columns of `C`, whose
+elements share each vector of `op(A)`. On the Xeon, against OpenBLAS at
+`k = 256` to 4096 with `op(A)` transposed: Float64 and Float32 outputs of
+one element 0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 to
+16 × 16 elements 1.0 to 1.5 times (the default 1.7 to 22 times); a single
+row of `A` with `op(A) = A` 0.1 to 0.2 times; ComplexF64 outputs up to
+64 × 64 0.1 to 1.9 times (the default 0.6 to 2.7). With `op(A) = A` and
+more rows it gathers the rows of `A`, 1.5 to 15 times. Four columns per
+block lost up to 3.5 times at `k = 256` for the real types. The default
+keeps the blocks of the reference, which compositions state for their
+updates; `getrf!` rejects `Vectorized` for its updates.
 
 ## 8. Packing and workspace
 

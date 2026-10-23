@@ -57,43 +57,163 @@ end
     return GemvMatrix(lay, matrix_address(lay, fa isa NoTrans ? transpose(A) : A))
 end
 
-# The columns of C: column j of op(B) by its layout.
+"""
+    DOTS_COLUMNS = 2
+
+The columns of `C` that the Vectorized `gemm!` takes at once: each vector
+of the rows of `op(A)` is loaded once for all of them. It changes the speed,
+not the bits.
+"""
+const DOTS_COLUMNS = 2
+
+# The columns of C in blocks of `DOTS_COLUMNS`, then one at a time; the
+# columns of op(B) of a block by their layout, which is the same for all.
 @noinline function gemm_dots!(::Val{W}, ::Val{U}, ::Type{S}, flag::OpFlag, conjb::Val,
                               fb::OpFlag, α::Number, a, B::AbstractMatrix, β::Number,
                               C::AbstractMatrix, m::Int, n::Int, k::Int) where {W,U,S}
-    for j in 1:n
-        xv = fb isa NoTrans ? view(B, :, j) : view(B, j, :)
-        y = view(C, :, j)
-        if layout(xv) isa UnitStride
-            gemm_dots_groups!(Val(W), Val(U), UnitStride(), S, flag, conjb, α, a,
-                              address(UnitStride(), xv), β, y, k, m, 1)
-        elseif layout(xv) isa NonUnitStride
-            gemm_dots_groups!(Val(W), Val(U), NonUnitStride(), S, flag, conjb, α, a,
-                              address(NonUnitStride(), xv), β, y, k, m, 1)
-        else
-            gemm_dots_groups!(Val(W), Val(U), GenericLayout(), S, flag, conjb, α, a, xv, β,
-                              y, k, m, 1)
-        end
+    j = 1
+    while j + DOTS_COLUMNS - 1 <= n
+        dots_columns!(Val(W), Val(U), Val(DOTS_COLUMNS), S, flag, conjb, fb, α, a, B, β, C,
+                      m, k, j)
+        j += DOTS_COLUMNS
+    end
+    while j <= n
+        dots_columns!(Val(W), Val(U), Val(1), S, flag, conjb, fb, α, a, B, β, C, m, k, j)
+        j += 1
     end
     return nothing
 end
 
-# Elements i, ... of column y of C in groups of C, then of C ÷ 2, and so on.
-@inline function gemm_dots_groups!(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
-                                   conjb::Val, α::Number, a, x, β::Number, y, k::Int,
-                                   m::Int, i::Int) where {W,G,S}
-    while i + G - 1 <= m
-        sums = gemv_t_sums(Val(W), Val(G), xlay, S, flag, a, x, k, i)
-        @inbounds for c in 1:G
-            s = conjb === Val(true) ? conj(sums[c]) : sums[c]
-            y[i + c - 1] = finish(α, β, s, ElementLoad(y, i + c - 1))
-        end
-        i += G
+@inline function dots_columns!(::Val{W}, ::Val{U}, ::Val{H}, ::Type{S}, flag::OpFlag,
+                               conjb::Val, fb::OpFlag, α::Number, a, B::AbstractMatrix,
+                               β::Number, C::AbstractMatrix, m::Int, k::Int,
+                               j::Int) where {W,U,H,S}
+    xvs = ntuple(q -> fb isa NoTrans ? view(B, :, j + q - 1) : view(B, j + q - 1, :), Val(H))
+    ys = ntuple(q -> view(C, :, j + q - 1), Val(H))
+    xlay = layout(xvs[1])
+    if xlay isa UnitStride
+        dots_groups!(Val(W), Val(U), UnitStride(), S, flag, conjb, α, a,
+                     map(x -> address(UnitStride(), x), xvs), β, ys, k, m, 1)
+    elseif xlay isa NonUnitStride
+        dots_groups!(Val(W), Val(U), NonUnitStride(), S, flag, conjb, α, a,
+                     map(x -> address(NonUnitStride(), x), xvs), β, ys, k, m, 1)
+    else
+        dots_groups!(Val(W), Val(U), GenericLayout(), S, flag, conjb, α, a, xvs, β, ys, k,
+                     m, 1)
     end
-    G > 1 && gemm_dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, x, β, y, k,
-                               m, i)
     return nothing
 end
+
+# Elements i, ... of the columns ys of C in groups of G, then of G ÷ 2, and
+# so on.
+@inline function dots_groups!(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
+                              conjb::Val, α::Number, a, xs::NTuple{H}, β::Number,
+                              ys::NTuple{H}, k::Int, m::Int, i::Int) where {W,G,H,S}
+    while i + G - 1 <= m
+        sums = dots_block_sums(Val(W), Val(G), xlay, S, flag, a, xs, k, i)
+        dots_store!(conjb, α, β, ys, sums, i)
+        i += G
+    end
+    G > 1 && dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
+    return nothing
+end
+@inline function dots_store!(conjb::Val, α::Number, β::Number, ys::NTuple{H},
+                             sums::NTuple{H,NTuple{G}}, i::Int) where {H,G}
+    @inbounds for q in 1:H, c in 1:G
+        s = conjb === Val(true) ? conj(sums[q][c]) : sums[q][c]
+        ys[q][i + c - 1] = finish(α, β, s, ElementLoad(ys[q], i + c - 1))
+    end
+    return nothing
+end
+
+# The inner products of the columns i, ..., i + G - 1 of the stored matrix
+# `a` with each vector of `xs`, the operations of `gemv_t_sums` for each
+# element: one vector accumulator from the first step, `hsum`, and the
+# steps after the last full vector added from zero to that sum.
+@inline function dots_block_sums(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
+                                 a, xs::NTuple{H,VecLike{<:Real}}, k::Int,
+                                 i::Int) where {W,G,H,S}
+    V = Vec{W,S}
+    accs = ntuple(_ -> ntuple(_ -> zero(V), Val(G)), Val(H))
+    p = 1
+    @inbounds begin
+        while p + W - 1 <= k
+            accs = dots_block_step(accs, xlay, a, xs, p, i)
+            p += W
+        end
+        sums = map(lane_sums, accs)
+        tails = ntuple(_ -> ntuple(_ -> zero(S), Val(G)), Val(H))
+        while p <= k
+            tails = dots_block_tail(tails, a, xs, p, i)
+            p += 1
+        end
+    end
+    return map(add_tuples, sums, tails)
+end
+@inline lane_sums(acc::Tuple) = map(hsum, acc)
+@inline add_tuples(s::Tuple, t::Tuple) = map(+, s, t)
+@inline function dots_block_step(accs::NTuple{H,NTuple{G,V}}, xlay::Layout, a, xs, p::Int,
+                                 i::Int) where {H,G,V<:Vec}
+    avs = ntuple(@inline(c -> aget(xlay, V, a, p, i + c - 1)), Val(G))
+    return ntuple(@inline(q -> fma_column(avs, vget(xlay, V, xs[q], p), accs[q])), Val(H))
+end
+@inline fma_column(avs::NTuple{G,V}, xv::V, acc::NTuple{G,V}) where {G,V} =
+    ntuple(@inline(c -> fma(avs[c], xv, acc[c])), Val(G))
+@inline function dots_block_tail(tails::NTuple{H,NTuple{G,T}}, a, xs, p::Int,
+                                 i::Int) where {H,G,T}
+    as = ntuple(@inline(c -> widen_to(T, @inbounds(a[p, i + c - 1]))), Val(G))
+    return ntuple(@inline(q -> fma_tail(as, widen_to(T, @inbounds(xs[q][p])), tails[q])),
+                  Val(H))
+end
+@inline fma_tail(as::NTuple{G,T}, x::T, t::NTuple{G,T}) where {G,T} =
+    ntuple(@inline(c -> fma(as[c], x, t[c])), Val(G))
+
+@inline function dots_block_sums(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
+                                 a, xs::NTuple{H,VecLike{<:Complex}}, k::Int,
+                                 i::Int) where {W,G,H,S}
+    F = real(S)
+    V = Vec{W,F}
+    conj_a = Val(flag isa ConjTrans)
+    res = ntuple(_ -> ntuple(_ -> zero(V), Val(G)), Val(H))
+    ims = res
+    p = 1
+    @inbounds begin
+        while p + W - 1 <= k
+            res, ims = dots_block_step(conj_a, res, ims, xlay, a, xs, p, i)
+            p += W
+        end
+        sums = map(complex_sums, res, ims)
+        tails = ntuple(_ -> ntuple(_ -> zero(S), Val(G)), Val(H))
+        while p <= k
+            tails = dots_block_tail(flag, tails, a, xs, p, i)
+            p += 1
+        end
+    end
+    return map(add_tuples, sums, tails)
+end
+@inline function dots_block_step(conj_a::Val, res::NTuple{H,NTuple{G,V}},
+                                 ims::NTuple{H,NTuple{G,V}}, xlay::Layout, a, xs, p::Int,
+                                 i::Int) where {H,G,V<:Vec}
+    aps = ntuple(@inline(c -> asget(xlay, V, a, p, i + c - 1)), Val(G))
+    cols = ntuple(@inline(q -> split_column(conj_a, aps, sget(xlay, V, xs[q], p), res[q],
+                                            ims[q])), Val(H))
+    return (map(first, cols), map(last, cols))
+end
+@inline function split_column(conj_a::Val, aps::NTuple{G}, (xr, xi)::Tuple{V,V},
+                              res::NTuple{G,V}, ims::NTuple{G,V}) where {G,V}
+    pairs = ntuple(@inline(c -> split_fma(conj_a, res[c], ims[c], aps[c][1], aps[c][2], xr,
+                                          xi)), Val(G))
+    return (map(first, pairs), map(last, pairs))
+end
+@inline function dots_block_tail(flag::OpFlag, tails::NTuple{H,NTuple{G,T}}, a, xs, p::Int,
+                                 i::Int) where {H,G,T}
+    F = real(T)
+    as = ntuple(@inline(c -> op_conj(flag, widen_to(F, @inbounds(a[p, i + c - 1])))), Val(G))
+    return ntuple(@inline(q -> dot_tail(as, widen_to(F, @inbounds(xs[q][p])), tails[q])),
+                  Val(H))
+end
+@inline dot_tail(as::NTuple{G}, x, t::NTuple{G,T}) where {G,T} =
+    ntuple(@inline(c -> fma_dot(t[c], as[c], x)), Val(G))
 
 rounding_depth(::typeof(gemm!), alg::Vectorized, ::Type{T}, m::Integer, n::Integer,
                k::Integer) where {T<:Number} = rounding_depth(gemv!, alg, T, m, k)
