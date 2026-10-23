@@ -1500,20 +1500,24 @@ the pivot. The upper triangle exchanges rows and columns. The `Blocked`
 algorithm factors the triangle by block columns of `nb` columns: the
 diagonal block in that order, by scalar loops except that, for a BLAS type
 with unit-stride columns, the elements below each pivot (lower) or to its
-right (upper) run by vectors with the same operations: the lower panel by
-4 vectors of rows at once, independent chains of `fma` that hide its
-latency, and the rows left by masked vectors. The upper panel takes blocks
-of `upper_width` rows, 8: the terms of the earlier blocks enter the pivot
-sums and the elements of the diagonal block as vectors along its columns,
-in registers, with each earlier block transposed in registers once, and the
-terms of the block itself one element at a time; once the pivots of the
-block are positive, the rows of the block to the right of its diagonal
-block take the terms of each earlier block in place, by vectors along the
-columns, and their own terms and division by transposed squares of
-columns. At order 64 it took 0.27 to 0.46 times the time of the panel that
-transposed the earlier rows again for each row. The lower panel is
-left-looking, and the upper one stores the rows of a block only after the
-pivots of the block, completing the rows before a pivot that fails, so a
+right (upper) run by vectors with the same operations, by blocks of
+`block_width` rows (upper) or columns (lower), 8. The terms of the earlier
+blocks enter the pivot sums and the elements of the diagonal block as
+vectors along the block, in registers, and the terms of the block itself
+one element at a time. Once the pivots of the block are positive, the
+lower panel takes the rows below the block by vectors of rows, with a chain
+of `fma` per column of the block through the earlier columns, then the
+terms of the block and the division; the upper panel takes the rows of the
+block to the right of its diagonal block, the terms of each earlier block
+in place by vectors along the columns, with that block transposed in
+registers once, and their own terms and division by transposed squares of
+columns. A lower panel of fewer than `LOWER_BLOCK_ORDER` columns, 32, and
+the last block of fewer than 8 columns take the columns one at a time, by 4
+vectors of rows at once and masked vectors for the rows left. At order 64
+the blocks took 0.27 to 0.46 times the time of the former upper panel, which
+transposed the earlier rows again for each row, and 0.54 to 0.7 times that
+of the lower panel by columns. Each block stores its elements only after
+its pivots, completing the rows or columns before a pivot that fails, so a
 pivot that fails leaves the later elements as the reference does. The rows
 below it by `trsm!`
 and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which

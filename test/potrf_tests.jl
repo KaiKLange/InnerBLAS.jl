@@ -344,16 +344,22 @@ end
     const IB = InnerBLAS
     rng = StableRNG(2402)
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('L', 'U')
-        # The widths of the lower panel, 4 vectors at once, and of the upper.
-        W = uplo == 'L' ? IB.panel_width(T) : IB.upper_width(T)
-        for n in unique(filter(>(0), [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1]))
+        # The blocks of both panels, from LOWER_BLOCK_ORDER columns for the
+        # lower one, and the vectors of the lower panel by columns, 4 at once.
+        W = IB.block_width(T)
+        V = IB.panel_width(T)
+        o = IB.LOWER_BLOCK_ORDER
+        sizes = [W - 1, W, W + 1, 4W - 1, 4W, 4W + 1, o - 1, o, o + 1, o + W - 1, o + W + 1]
+        uplo == 'L' && append!(sizes, [V - 1, V, V + 1, 4V - 1, 4V, 4V + 1])
+        for n in unique(filter(>(0), sizes))
             A = spd_matrix(rng, T, uplo, n)
             expected = copy(A)
             @test cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB) == 0
             @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
             # A pivot that fails leaves the later elements as the scalar
-            # blocked form does: at the first, second and last row of a block
-            # of the upper panel, at the first of the next and in the middle.
+            # blocked form does: at the first, second and last row or column
+            # of a block of the panel, at the first of the next and in the
+            # middle.
             scalar = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Reference(), IB.Reference())
             for j in unique(filter(<=(n), [1, 2, W, W + 1, cld(n, 2), n]))
                 B = copy(A)
