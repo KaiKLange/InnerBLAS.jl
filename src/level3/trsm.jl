@@ -53,15 +53,14 @@ default_algorithm): for arrays of one BLAS element type a [`Sided`](@ref) of
 two [`BySize`](@ref), on the left that of `gemm!` and on the right one with
 the same accumulators as 2 vectors of rows by 3 columns. Each runs its
 [`Packed`](@ref) algorithm with a workspace `ws` of
-[`trsm_workspace_size`](@ref) bytes when the order of `A` exceeds its `kc`,
-on the left only for `B` that reaches
-[`TRSM_LEFT_ORDER_THRESHOLDS`](@ref) and on the right only for `B` of at
-least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and for a
-`B` that
-reaches its [`TrsmThreshold`](@ref) for the flag of
-`op(A)`, by its size, by the stride of its columns or by their alignment,
-and its [`Unpacked`](@ref) tile otherwise; [`Reference`](@ref) for other
-arrays. A short workspace raises an `ArgumentError` before `B` is written.
+[`trsm_workspace_size`](@ref) bytes for a `B` that reaches its
+[`TrsmThreshold`](@ref) for the flag of `op(A)` ([`TRSM_THRESHOLDS`](@ref)):
+by its size, by the stride of its columns, by their alignment, or on the
+left by its size with an order of `A` above the `kc` of the packed
+algorithm. On the right it also runs it for an order of `A` above `kc` with
+`B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements.
+Other calls run its [`Unpacked`](@ref) tile; other arrays take
+[`Reference`](@ref). A short workspace raises an `ArgumentError` before `B` is written.
 
 Every algorithm gives the bits of `Reference`, except for the sign and
 payload of NaN results: each subtracts the terms of every element one at a

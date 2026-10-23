@@ -379,20 +379,24 @@ struct PackThreshold
 end
 
 """
-    TrsmThreshold(size, span, aliased[, unaligned])
-    TrsmThreshold(size)
+    TrsmThreshold(size, span, aliased[, unaligned]; large)
+    TrsmThreshold(size; large)
 
 The shapes of `B` for which the [`BySize`](@ref) algorithm of `trsm!` runs its
 packed algorithm for one flag of `op(A)`:
 `B` at least as large as the [`PackThreshold`](@ref) `size`; `B` at least
 as large as `aliased` for which the order of `A` times the largest power of
-two that divides the stride of its columns in bytes is at least `span`; and
+two that divides the stride of its columns in bytes is at least `span`;
 `B` at least as large as `unaligned` whose columns do not all start at a
 multiple of 64 bytes, because its first element or the stride of its
-columns in bytes is not one. The thresholds take the rows and columns of `B`
-as their rows and columns and the order of `A` as their `k`. `span` must be
-a positive `Int`; other values raise an `ArgumentError`. `unaligned`
-defaults to `PackThreshold(0, 0, 0, typemax(Int))`, and `TrsmThreshold(size)` packs by size only.
+columns in bytes is not one; and on the left `B` at least as large as
+`large` with an order of `A` above the `kc` of the packed algorithm, for
+which the packed blocks of `A` serve more than one block of rows. The
+thresholds take the rows and columns of `B` as their rows and columns and
+the order of `A` as their `k`. `span` must be a positive `Int`; other values
+raise an `ArgumentError`. `unaligned` and `large` default to
+`PackThreshold(0, 0, 0, typemax(Int))`, and `TrsmThreshold(size)` packs by
+size only.
 
 The unpacked tiles read the columns of a block of rows of `B` again for each
 group of columns that they solve. Columns `2^p` bytes apart fall into a part
@@ -409,17 +413,17 @@ struct TrsmThreshold
     span::Int
     aliased::PackThreshold
     unaligned::PackThreshold
+    large::PackThreshold
     function TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold,
-                           unaligned::PackThreshold)
+                           unaligned::PackThreshold=TRSM_NO_PACKING;
+                           large::PackThreshold=TRSM_NO_PACKING)
         1 <= span <= typemax(Int) ||
             throw(ArgumentError("TrsmThreshold needs a positive Int span, got $span"))
-        return new(size, Int(span), aliased, unaligned)
+        return new(size, Int(span), aliased, unaligned, large)
     end
 end
-TrsmThreshold(size::PackThreshold, span::Integer, aliased::PackThreshold) =
-    TrsmThreshold(size, span, aliased, TRSM_NO_PACKING)
-TrsmThreshold(size::PackThreshold) =
-    TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING)
+TrsmThreshold(size::PackThreshold; large::PackThreshold=TRSM_NO_PACKING) =
+    TrsmThreshold(size, typemax(Int), TRSM_NO_PACKING, TRSM_NO_PACKING; large)
 
 """
     BySize(unpacked::Unpacked, packed::Packed, a_columns, a_rows, both[, trsm,
@@ -465,12 +469,11 @@ them, they are `a_columns` and `a_rows`, the thresholds of the forms of
 `gemm!` that the products take.
 
 `trsm!` accepts it as well. A call with a workspace of
-[`trsm_workspace_size`](@ref) bytes runs `packed` for an order of `A` above
-`packed.kc`, on side 'L' only for `B` with more than `NR` columns of `packed`
-and on side 'R' only for `B` of at least 32 rows and
-[`TRSM_RIGHT_ORDER_ELEMENTS`](@ref) elements, and for `B` that reaches the
+[`trsm_workspace_size`](@ref) bytes runs `packed` for `B` that reaches the
 [`TrsmThreshold`](@ref) `trsm` for `op(A) = A` or `trsm_transposed` for
-`op(A)` transposed; every other call runs `unpacked`. All give the bits of
+`op(A)` transposed, and on side 'R' for an order of `A` above `packed.kc`
+with `B` of at least 32 rows and [`TRSM_RIGHT_ORDER_ELEMENTS`](@ref)
+elements; every other call runs `unpacked`. All give the bits of
 `Reference`. Without them, both are
 `TrsmThreshold(PackThreshold(0, 0, 0, 256^3 + 1))`, more than `256^3`
 multiply-adds whatever the stride of `B`.

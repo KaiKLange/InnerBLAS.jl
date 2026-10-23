@@ -1374,19 +1374,19 @@ The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
 complex profiles with NEON thresholds use 2x4 on the right. With workspace,
-BySize packs above order `kc` for left solves that reach the
-`PackThreshold` of `TRSM_LEFT_ORDER_THRESHOLDS` for the type and the flag
-of `op(A)`, and for right solves of `B` with at least 32 rows and 1 MiB of
-a real type or 16384 elements of a complex type, or when the appropriate
-`TrsmThreshold` matches. Narrower solves need a matching threshold, since
-packing them was slower in shape sweeps on both sides: on the Xeon, left
-solves of up to 12 columns took up to 2.7 times as long packed as
-unpacked, in the tiles or in the column form; packing pays from 12 to 24
-columns at order 2048 and from 32 to more than 64 at order 512, and below
-order `kc` only with `op(A)` transposed. With the thresholds, the measured
-left solves of orders 64 to 2048 take at most 1.19 times as long as the
-faster driver. A power-of-two column stride of B still packs by the stride
-threshold.
+BySize packs when the `TrsmThreshold` of the flag of `op(A)` matches, and
+above order `kc` for right solves of `B` with at least 32 rows and 1 MiB of
+a real type or 16384 elements of a complex type. The threshold `large` of a
+left solve applies above order `kc`, where the packed blocks of `A` serve
+several blocks of rows; it is an entry of `TRSM_THRESHOLDS` per profile,
+because the packed complex tiles of the AVX-512 profile run at about twice
+the rate of the default ones and pay from order 384 or 448 with 12
+columns. Narrower solves need a matching threshold, since packing them was
+slower in shape sweeps on both sides: on the Xeon, left solves of 5 to 12
+columns took up to 2.9 times as long packed as unpacked, in the tiles or in
+the column form; packing pays from 12 to 24 columns at order 2048 and from
+24 to 96 at order 512, and below order `kc` only with `op(A)` transposed.
+A power-of-two column stride of B still packs by the stride threshold.
 The threshold combines size, a stride-based cache-span estimate, and a condition
 for columns not aligned to 64 bytes. This constant is a selection heuristic,
 not a machine query. Without workspace the driver is unpacked.

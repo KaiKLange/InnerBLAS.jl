@@ -16,12 +16,14 @@ items are measured with the harness before and after the change.
   on an Apple M1, at one thread and with several callers, and restate the
   results in the README; no current record exists.
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
-  rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`,
-  `TRSM_LEFT_ORDER_THRESHOLDS` and the portable left entries of
-  `TRSM_THRESHOLDS` come from one Xeon and depend on the cache sizes; they
-  need a check on AArch64 and with the tiles of the NEON profile, and
-  `TRSM_LEFT_ORDER_THRESHOLDS`, which the AVX-512 and NEON profiles share,
-  could be a field of a profile. Extend the NEON
+  rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`
+  and the left entries of `TRSM_THRESHOLDS` come from one Xeon and depend
+  on the cache sizes; they need a check on AArch64 and with the tiles of
+  the NEON profile, which takes the portable entries. The thresholds
+  `large` with `op(A)` transposed predate the AVX-512 entries and were not
+  measured with its tiles, and Float64 left solves of 8 to 12 columns at
+  order 1536 take up to 1.3 times the packed time, which one more
+  threshold would cover. Extend the NEON
   sweeps to strides, alignments, scalars and transpose variants, to a second
   AArch64 CPU and to concurrent callers. Validate caller-weighted ComplexF32
   row blocks on held-out shapes. A profile needs held-out shapes, numerical

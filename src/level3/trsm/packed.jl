@@ -39,64 +39,33 @@
 # Whether `BySize` takes its packed algorithm for `B` of m × n elements of
 # `T` with columns `bytes` apart, `aligned` when they all start at a multiple
 # of 64 bytes, and op(A) of the flags `left` and `transposed`, in a call with a
-# workspace: for an order of A above kc with reuse of the packed blocks
-# (`trsm_large_order`), and for `B` that reaches the `TrsmThreshold` of `alg`
-# for the flag of op(A) (`TRSM_THRESHOLDS`). `bytes = 0` stands for a stride
-# that every power of two divides.
+# workspace: for `B` that reaches the `TrsmThreshold` of `alg` for the flag of
+# op(A) (`TRSM_THRESHOLDS`), and on the right for an order of A above kc with
+# reuse of the packed blocks (`trsm_large_order`). `bytes = 0` stands for a
+# stride that every power of two divides.
 @inline function trsm_packs(alg::BySize, ::Type{T}, left::Bool, transposed::Bool,
                             m::Integer, n::Integer, bytes::Integer,
                             aligned::Bool) where {T}
     (m == 0 || n == 0) && return false
     k = left ? m : n
     t = transposed ? alg.trsm_transposed : alg.trsm
-    return trsm_large_order(alg.packed, T, left, transposed, m, n) ||
+    return trsm_large_order(alg.packed, t, T, left, m, n) ||
            packs(t.size, m, n, k) ||
            (packs(t.aliased, m, n, k) && spans(k, bytes, t.span)) ||
            (!aligned && packs(t.unaligned, m, n, k))
 end
-# On the left an order of A above kc packs B that reaches the threshold of
-# `TRSM_LEFT_ORDER_THRESHOLDS` for its type and the flag of op(A). On the right
-# it packs for B of at least 32 rows and `TRSM_RIGHT_ORDER_ELEMENTS`: on the
-# Xeon, packed right solves of B with fewer rows or elements were slower than
-# unpacked ones, and with this rule a dense B runs close to the faster of the
-# two in every measured shape. Explicit thresholds remain alternatives,
-# including for a caller that wants such a solve packed, and B whose column
-# stride is a large power of two packs by the stride thresholds of
-# `TRSM_THRESHOLDS`.
-@inline function trsm_large_order(alg::Packed, ::Type{T}, left::Bool, transposed::Bool,
+# On the left an order of A above kc packs B of a BLAS type that reaches the
+# threshold `large` of `t`. On the right it packs for B of at least 32 rows
+# and `TRSM_RIGHT_ORDER_ELEMENTS`: on the Xeon, packed right solves of B with
+# fewer rows or elements were slower than unpacked ones, and with this rule a
+# dense B runs close to the faster of the two in every measured shape.
+# Explicit thresholds remain alternatives, including for a caller that wants
+# such a solve packed, and B whose column stride is a large power of two
+# packs by the stride thresholds of `TRSM_THRESHOLDS`.
+@inline function trsm_large_order(alg::Packed, t::TrsmThreshold, ::Type{T}, left::Bool,
                                   m::Integer, n::Integer) where {T}
-    if left
-        T <: BlasFloat || return false
-        t = type_entry(TRSM_LEFT_ORDER_THRESHOLDS, T)
-        return m > alg.kc && packs(transposed ? t.transposed : t.plain, m, n, m)
-    end
+    left && return T <: BlasFloat && m > alg.kc && packs(t.large, m, n, m)
     return n > alg.kc && m >= 32 && m >= cld(TRSM_RIGHT_ORDER_ELEMENTS(T), n)
-end
-
-"""
-    TRSM_LEFT_ORDER_THRESHOLDS
-
-The [`PackThreshold`](@ref)s from which the [`BySize`](@ref) algorithm of
-`trsm!` packs a left solve of `B` with `m` rows and `n` columns and an order
-of `A` above its `kc`, for each BLAS type as `(plain, transposed)`, for
-`op(A) = A` and for `op(A)` transposed: `m` rows, `n` columns and the work
-`m² n`, besides the [`TrsmThreshold`](@ref) of the algorithm. They change
-the speed only. On a Xeon W-2145 with the default tiles, packed left solves
-of up to 12 columns took up to 2.7 times as long as unpacked ones, which take
-the column form of `trsv!` for `op(A) = A` from the orders of
-[`TRSM_COLUMN_ORDERS`](@ref); packing pays from 12 to 24 columns at order
-2048 and from 32 to more than 64 at order 512, most for real types and least
-for complex types with `op(A)` transposed. With these thresholds and the
-default table, the measured left solves of orders 64 to 2048 and 8 to 256
-columns take at most 1.19 times as long as the faster of the two drivers.
-"""
-const TRSM_LEFT_ORDER_THRESHOLDS = let never = TRSM_NO_PACKING
-    (Float32=(plain=PackThreshold(0, 12, 0, 14 * 10^6), transposed=PackThreshold(0, 16, 0, 0)),
-     Float64=(plain=PackThreshold(512, 16, 0, 8 * 10^6), transposed=never),
-     ComplexF32=(plain=PackThreshold(0, 24, 0, 8 * 10^6),
-                 transposed=PackThreshold(0, 32, 0, 6 * 10^6)),
-     ComplexF64=(plain=PackThreshold(0, 16, 0, 20 * 10^6),
-                 transposed=PackThreshold(0, 8, 0, 128 * 10^6)))
 end
 
 """

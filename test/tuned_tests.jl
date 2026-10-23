@@ -41,7 +41,7 @@ end
         @test bits_equal(IB.herk!('L', 'N', α, A, β, copy(S0), tuned),
                          IB.herk!('L', 'N', α, A, β, copy(S0)))
         # trsm!, with a workspace that takes the packed driver: B reaches
-        # TRSM_LEFT_ORDER_THRESHOLDS for every type.
+        # the threshold `large` of TRSM_THRESHOLDS for every type.
         L = Matrix(LowerTriangular(test_randn(rng, T, 600, 600) ./ 600))
         foreach(i -> (L[i, i] = 1 + rand(rng)), 1:600)
         X0 = test_randn(rng, T, 600, 200)

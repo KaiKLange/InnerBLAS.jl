@@ -10,6 +10,5 @@ the public interface and can change in any release.
 ```@docs
 factorization_supported
 TRSM_COLUMN_ORDERS
-TRSM_LEFT_ORDER_THRESHOLDS
 TRSM_RIGHT_ORDER_ELEMENTS
 ```

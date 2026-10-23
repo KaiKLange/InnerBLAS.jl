@@ -365,27 +365,35 @@ end
     @test !IB.trsm_packs(t, Float64, false, true, 10^6, 256, 0, true)
     @test IB.spans(1, 2^62, typemax(Int)) && IB.spans(1, 0, typemax(Int))
     @test !IB.spans(0, 0, 1) && !IB.spans(2^20, 1, 2^20 + 1)
-    # Large orders pack automatically on the left for B that reaches the
-    # threshold of TRSM_LEFT_ORDER_THRESHOLDS for its type and the flag of
-    # op(A), and on the right for B of at least 32 rows and 1 MiB of a real
-    # type or 16384 elements of a complex type. Explicit thresholds can also
-    # select narrow solves.
+    # Large orders pack on the left for B of a BLAS type that reaches the
+    # threshold `large` for the flag of op(A), and on the right for B of at
+    # least 32 rows and 1 MiB of a real type or 16384 elements of a complex
+    # type. Explicit thresholds can also select narrow solves.
     disabled = IB.TrsmThreshold(IB.TRSM_NO_PACKING)
     narrow = IB.BySize(U, P, z, z, z, disabled, disabled)
+    l, lt = IB.PackThreshold(512, 16, 0, 8 * 10^6), IB.PackThreshold(0, 12, 0, 0)
+    @test IB.TrsmThreshold(z; large=l) ===
+          IB.TrsmThreshold(z, typemax(Int), IB.TRSM_NO_PACKING, IB.TRSM_NO_PACKING; large=l)
+    @test IB.TrsmThreshold(z, 2, z; large=l).large === l
+    large = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(IB.TRSM_NO_PACKING; large=l),
+                      IB.TrsmThreshold(IB.TRSM_NO_PACKING; large=lt))
     for T in (Float32, Float64, ComplexF32, ComplexF64), transposed in (false, true)
-        e = IB.TRSM_LEFT_ORDER_THRESHOLDS[Symbol(T)]
-        th = transposed ? e.transposed : e.plain
+        th = transposed ? lt : l
         for (m, n) in ((256, 4096), (257, 64), (511, 16), (512, 16), (1024, 12), (2048, 8),
                        (2048, 64))
-            @test IB.trsm_packs(narrow, T, true, transposed, m, n, 8, true) ==
+            @test IB.trsm_packs(large, T, true, transposed, m, n, 8, true) ==
                   (m > 256 && IB.packs(th, m, n, m))
+            @test !IB.trsm_packs(narrow, T, true, transposed, m, n, 8, true)
         end
     end
-    @test IB.trsm_packs(narrow, Float32, true, false, 2048, 12, 8, true)
-    @test !IB.trsm_packs(narrow, Float32, true, false, 1024, 12, 8, true)
-    @test !IB.trsm_packs(narrow, Float64, true, false, 511, 64, 8, true)
-    @test IB.trsm_packs(narrow, Float64, true, false, 512, 64, 8, true)
-    @test !IB.trsm_packs(narrow, Float64, true, true, 2048, 1000, 8, true)
+    @test !IB.trsm_packs(large, Float16, true, false, 2048, 64, 8, true)
+    # The default thresholds, from TRSM_THRESHOLDS.
+    f32, f64 = (IB.default_algorithm(IB.trsm!, T).left for T in (Float32, Float64))
+    @test IB.trsm_packs(f32, Float32, true, false, 2048, 12, 8, true)
+    @test !IB.trsm_packs(f32, Float32, true, false, 1024, 12, 8, true)
+    @test !IB.trsm_packs(f32, Float32, true, false, 448, 192, 8, true)
+    @test !IB.trsm_packs(f64, Float64, true, false, 447, 64, 8, true)
+    @test IB.trsm_packs(f64, Float64, true, false, 448, 64, 8, true)
     forced = IB.BySize(U, P, z, z, z, IB.TrsmThreshold(z), IB.TrsmThreshold(z))
     @test IB.trsm_packs(forced, Float64, true, true, 257, 1, 8, true)
     for k in (257, 600), n in 1:6

@@ -103,14 +103,22 @@ disables that packing condition for practical problem sizes.
 
 The portable and AVX-512 entries come from timings of shape, column stride
 and alignment on a Xeon W-2145. AVX2 and NEON use the portable entries;
-their TRSM thresholds are not independently tuned. The portable left
-entries come from the sweep of [`TRSM_LEFT_ORDER_THRESHOLDS`](@ref) at
-orders 64 to 2048: below the order `kc` packing pays only with `op(A)`
-transposed, from 32 columns of a real type and 64 of `ComplexF32`.
-The size, stride-span, and alignment conditions are alternatives, as defined
-by `TrsmThreshold`. Above the packed algorithm's `kc`, `BySize` also packs
-right-side solves of enough elements (`TRSM_RIGHT_ORDER_ELEMENTS`) and
-left-side solves that reach `TRSM_LEFT_ORDER_THRESHOLDS`.
+their TRSM thresholds are not independently tuned. On the left, below the
+order `kc` packing pays only with `op(A)` transposed, from 32 columns of a
+real type and 64 of `ComplexF32`, and the thresholds `large` set the solves
+of larger orders that pack: with `op(A) = A`, at orders 320 to 2048 and 5 to
+192 columns, packing paid for Float32 from order 512 and about `18 × 10^6`
+multiply-adds with either tile, and for Float64 from order 448 with the
+default tile and 384 with that of the AVX-512 profile. The packed complex
+tiles of the AVX-512 profile run at about twice the rate of the default ones:
+with them packing paid from order 384 for ComplexF64 and 448 for ComplexF32
+with 12 or more columns, and with the default tiles it gains at most about a
+quarter, with 24 or more columns. Packed left solves of 5 to 12 columns
+took up to 2.9 times as long as unpacked ones, which take the column form
+of `trsv!` for `op(A) = A` from the orders of [`TRSM_COLUMN_ORDERS`](@ref). The size, stride-span, alignment and order
+conditions are alternatives, as defined by `TrsmThreshold`. Above the packed
+algorithm's `kc`, `BySize` also packs right-side solves of enough elements
+(`TRSM_RIGHT_ORDER_ELEMENTS`).
 """
 const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     never = TrsmThreshold(TRSM_NO_PACKING), by_size = TrsmThreshold,
@@ -120,34 +128,51 @@ const TRSM_THRESHOLDS = let w = TrsmThreshold(TRSM_PACK_THRESHOLD),
     by_stride(bytes, k, t=TRSM_NO_PACKING, u=TRSM_NO_PACKING) =
         TrsmThreshold(t, bytes, PackThreshold(0, 0, k, 0), u),
     both(t) = (t, t),
+    # `t` that also packs a left solve of an order of A above kc from the
+    # size `l`.
+    large(t, l) = TrsmThreshold(t.size, t.span, t.aliased, t.unaligned; large=l),
     r = PackThreshold(256, 64, 64, 0),
     complex_right(u=TRSM_NO_PACKING) = by_stride(64 * 1024, 48, r, u),
     real_right(u) = by_stride(512 * 1024, 64, TRSM_NO_PACKING, u),
-    default = (Float32=(left=(never, by_size(PackThreshold(0, 32, 0, 32^3))),
+    f32_large = PackThreshold(512, 12, 0, 18 * 10^6),
+    f32_large_t = PackThreshold(0, 16, 0, 0),
+    c32_large_t = PackThreshold(0, 32, 0, 6 * 10^6),
+    c64_large_t = PackThreshold(0, 8, 0, 128 * 10^6),
+    default = (Float32=(left=(large(never, f32_large),
+                              large(by_size(PackThreshold(0, 32, 0, 32^3)), f32_large_t)),
                         right=both(by_stride(1024 * 1024, 64))),
-               Float64=(left=(never, by_size(PackThreshold(0, 32, 0, 32^3))),
+               Float64=(left=(large(never, PackThreshold(448, 16, 0, 6 * 10^6)),
+                              by_size(PackThreshold(0, 32, 0, 32^3))),
                         right=(real_right(PackThreshold(64, 96, 0, 0)),
                                real_right(PackThreshold(8, 128, 0, 0)))),
-               ComplexF32=(left=(never, by_size(PackThreshold(16, 64, 16, 0))),
+               ComplexF32=(left=(large(never, PackThreshold(0, 24, 0, 8 * 10^6)),
+                                 large(by_size(PackThreshold(16, 64, 16, 0)), c32_large_t)),
                            right=(complex_right(),
                                   complex_right(PackThreshold(0, 64, 0, 0)))),
-               ComplexF64=(left=(by_size(PackThreshold(224, 200, 224, 0)), never),
+               ComplexF64=(left=(large(by_size(PackThreshold(224, 200, 224, 0)),
+                                       PackThreshold(0, 16, 0, 20 * 10^6)),
+                                 large(never, c64_large_t)),
                            right=(complex_right(PackThreshold(0, 96, 0, 0)),
                                   complex_right()))),
     tuned_real = both(by_stride(1536 * 1024, 96)),
     tuned_complex(u=TRSM_NO_PACKING) = by_stride(1024 * 1024, 0, TRSM_NO_PACKING, u)
 
     (default=default, avx2=default,
-     avx512=(Float32=(left=(never, by_size(PackThreshold(160, 6, 0, 0))),
+     avx512=(Float32=(left=(large(never, f32_large),
+                            large(by_size(PackThreshold(160, 6, 0, 0)), f32_large_t)),
                       right=tuned_real),
-             Float64=(left=(by_size(PackThreshold(128, 128, 128, 0)),
+             Float64=(left=(large(by_size(PackThreshold(128, 128, 128, 0)),
+                                  PackThreshold(384, 16, 0, 6 * 10^6)),
                             by_size(PackThreshold(64, 0, 0, 64^3))),
                       right=tuned_real),
-             ComplexF32=(left=(never, by_size(PackThreshold(80, 64, 80, 96^3))),
+             ComplexF32=(left=(large(by_size(PackThreshold(448, 48, 448, 0)),
+                                     PackThreshold(512, 12, 0, 4_500_000)),
+                               large(by_size(PackThreshold(80, 64, 80, 96^3)), c32_large_t)),
                          right=(tuned_complex(),
                                 tuned_complex(PackThreshold(0, 0, 0, 160^3)))),
-             ComplexF64=(left=(by_size(PackThreshold(192, 0, 192, 160^3)),
-                               by_size(PackThreshold(48, 64, 48, 0))),
+             ComplexF64=(left=(large(by_size(PackThreshold(192, 0, 192, 160^3)),
+                                     PackThreshold(384, 12, 0, 0)),
+                               large(by_size(PackThreshold(48, 64, 48, 0)), c64_large_t)),
                          right=both(tuned_complex()))),
      neon=default)
 end
