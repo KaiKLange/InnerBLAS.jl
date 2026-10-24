@@ -1010,7 +1010,11 @@ the Xeon, so a block of `W` rows for 2 columns was bound by them. At
 2.0 times OpenBLAS and Float32 0.73 to 2.6 times, against 1.1 to 2.3 and
 2.1 to 4.8 times with square blocks for 2 columns and 2.7 to 5.1 and 2.4
 to 8.3 when every row gathered; with AVX2 code the blocks take 0.45 to
-0.92 times the square blocks. At 64 × 64 × 8192, where `A` streams from
+0.92 times the square blocks. The lanes of all the elements of a block
+are summed by one combined tree (`hsums`) with the additions of `hsum` for
+each element, which took 0.85 to 0.97 times the separate trees at
+`k = 64` to 256; the few columns of `gemv!` keep separate trees, since
+the combined tree took up to 1.14 times as long there. At 64 × 64 × 8192, where `A` streams from
 L3 for each block of columns, Float64 takes 4.4 times and Float32 8.6
 times. The complex types gather, at 0.5 to 4.0 times: with AVX2 code
 their transposed blocks took up to 1.3 times as long. The default

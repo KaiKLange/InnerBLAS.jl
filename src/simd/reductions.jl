@@ -15,6 +15,75 @@ remains. For `W = 4` this is `(v1 + v3) + (v2 + v4)`.
 end
 
 """
+    hsums(vs::NTuple{N,Vec{W,T}}) -> NTuple{N,T}
+
+The lane sums of the vectors `vs`, each by the tree of `hsum`, with
+the same additions in the same order. Two vectors of `L` lanes whose elements
+have partial sums of `w` lanes each combine into one: two shuffles gather
+the lower and the upper halves of every partial sum and one addition adds
+them, so that a level costs about half the shuffles and additions of
+separate trees. A vector without a partner at its width halves alone, as in
+`hsum`.
+"""
+@generated function hsums(vs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T}
+    N = fieldcount(vs)
+    body = Expr[]
+    # Each item: the name of a vector, its lanes, the lanes of the partial
+    # sum of each of its elements, and the indices of these elements.
+    items = [(Symbol(:v_, j), W, W, [j]) for j in 1:N]
+    append!(body, [:($(Symbol(:v_, j)) = vs[$j]) for j in 1:N])
+    count = 0
+    w = W
+    while w > 1
+        h = w ÷ 2
+        next = []
+        used = falses(length(items))
+        for a in eachindex(items)
+            used[a] && continue
+            used[a] = true
+            name, L, _, elements = items[a]
+            b = findfirst(q -> !used[q] && items[q][2] == L, eachindex(items))
+            count += 1
+            lo, hi, sum = Symbol(:lo_, count), Symbol(:hi_, count), Symbol(:s_, count)
+            parts = 0:(L ÷ w - 1)
+            if b === nothing
+                push!(body, :($lo = shufflevector($name,
+                                                 Val($(Tuple(p * w + t for p in parts
+                                                             for t in 0:(h - 1)))))))
+                push!(body, :($hi = shufflevector($name,
+                                                 Val($(Tuple(p * w + h + t for p in parts
+                                                             for t in 0:(h - 1)))))))
+                push!(next, (sum, L ÷ 2, h, elements))
+            else
+                used[b] = true
+                other = items[b]
+                push!(body, :($lo = shufflevector($name, $(other[1]),
+                                                 Val($(Tuple(o + p * w + t for o in (0, L)
+                                                             for p in parts
+                                                             for t in 0:(h - 1)))))))
+                push!(body, :($hi = shufflevector($name, $(other[1]),
+                                                 Val($(Tuple(o + p * w + h + t
+                                                             for o in (0, L) for p in parts
+                                                             for t in 0:(h - 1)))))))
+                push!(next, (sum, L, h, [elements; other[4]]))
+            end
+            push!(body, :($sum = $lo + $hi))
+        end
+        items = next
+        w = h
+    end
+    lanes = Vector{Any}(undef, N)
+    for (name, _, _, elements) in items, (l, e) in enumerate(elements)
+        lanes[e] = :($name[$l])
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(lanes...),)
+    end
+end
+
+"""
     hmax(v::Vec) -> element
     hmin(v::Vec) -> element
 

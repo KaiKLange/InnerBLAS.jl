@@ -222,6 +222,12 @@ end
         v = Vec{W,T}(Tuple(lanes))
         @test IB.hsum(v) === tree_reference(lanes)
     end
+    # The combined tree of several vectors has the bits of `hsum` of each.
+    for (T, widths) in WIDTHS, W in widths, N in 1:21
+        vs = ntuple(_ -> Vec{W,T}(Tuple(test_randn(rng, T, W) .* T(2) .^ rand(rng, -30:30, W))),
+                    N)
+        @test all(map(===, IB.hsums(vs), map(IB.hsum, vs)))
+    end
     a, b, c, d = (1.0, 1e-16, -1.0, 1e-16)
     @test IB.hsum(Vec{4,Float64}((a, b, c, d))) === (a + c) + (b + d)
     @test IB.hsum(Vec{1,Float64}((3.0,))) === 3.0

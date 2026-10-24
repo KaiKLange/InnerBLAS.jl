@@ -78,9 +78,8 @@ items are measured with the harness before and after the change.
   OpenBLAS and Float32 up to 2.6 times at `k` up to 4096, and 4.4 and 8.6
   times at 64 × 64 × 8192, where `A` streams from L3 for each block of
   columns: blocks of the inner dimension would keep the `W` lane sums of
-  each element in a workspace. Each element sums its lanes by its own
-  `hsum`, which dominates at `k = 128` (Float32 4.4 times); a combined tree
-  over the elements of a block would keep the order of each. The complex
+  each element in a workspace. The lane sums of each element dominate at
+  `k = 128` (Float32 4.1 times). The complex
   types gather the rows, 0.5 to 4.0 times, since their transposed blocks
   exceed the registers of AVX2.
 - **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one

@@ -197,7 +197,7 @@ end
             accs = dots_block_step(accs, xlay, a, xs, p, i)
             p += W
         end
-        sums = map(lane_sums, accs)
+        sums = nested_sums(accs)
         tails = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(S)), Val(G))), Val(H))
         while p <= k
             tails = dots_block_tail(tails, a, xs, p, i)
@@ -206,7 +206,17 @@ end
     end
     return map(add_tuples, sums, tails)
 end
-@inline lane_sums(acc::Tuple) = map(hsum, acc)
+# The lane sums of the accumulators of every column, by one `hsums`: at
+# k = 64 to 256 on the Xeon these products took 0.85 to 0.97 times as long
+# as with one `hsum` per element. For the few columns of `gemv!` the
+# separate trees were faster.
+@inline function nested_sums(accs::NTuple{H,NTuple{G,V}}) where {H,G,V<:Vec}
+    sums = hsums(flatten_tuples(accs))
+    return ntuple(@inline(q -> ntuple(@inline(c -> sums[(q - 1) * G + c]), Val(G))), Val(H))
+end
+@inline flatten_tuples(t::Tuple{Tuple}) = t[1]
+@inline flatten_tuples(t::Tuple{Tuple,Tuple,Vararg{Tuple}}) =
+    (t[1]..., flatten_tuples(Base.tail(t))...)
 @inline add_tuples(s::Tuple, t::Tuple) = map(+, s, t)
 @inline function dots_block_step(accs::Tuple, xlay::Layout, a, xs, p::Int, i::Int)
     V = typeof(accs[1][1])
@@ -259,7 +269,7 @@ end
             res, ims = dots_block_step(conj_a, res, ims, xlay, a, xs, p, i)
             p += W
         end
-        sums = map(complex_sums, res, ims)
+        sums = nested_complex_sums(res, ims)
         tails = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(S)), Val(G))), Val(H))
         while p <= k
             tails = dots_block_tail(flag, tails, a, xs, p, i)
@@ -267,6 +277,13 @@ end
         end
     end
     return map(add_tuples, sums, tails)
+end
+@inline function nested_complex_sums(res::NTuple{H,NTuple{G,V}},
+                                     ims::NTuple{H,NTuple{G,V}}) where {H,G,V<:Vec}
+    sums = hsums((flatten_tuples(res)..., flatten_tuples(ims)...))
+    return ntuple(@inline(q -> ntuple(@inline(c -> complex(sums[(q - 1) * G + c],
+                                                           sums[(H + q - 1) * G + c])),
+                                      Val(G))), Val(H))
 end
 @inline function dots_block_step(conj_a::Val, res::Tuple, ims::Tuple, xlay::Layout, a, xs,
                                  p::Int, i::Int)
