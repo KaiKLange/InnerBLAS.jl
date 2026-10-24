@@ -246,7 +246,7 @@ end
                     IB.Blocked(8, IB.Widened{Float64}(IB.Reference()), default.solve,
                                default.panel),
                     IB.Blocked(8, IB.Vectorized{4,2}(), default.solve, default.panel),
-                    IB.Blocked(8, default.update, default.solve, default.update))
+                    IB.Blocked(8, default.update, default.solve, default.update.packed))
             @test_throws ArgumentError IB.potri!(uplo, B, alg)
         end
         @test bits_equal(B, F)
@@ -256,11 +256,14 @@ end
             @test_throws ArgumentError IB.potri!(uplo, W)
             @test W == before
         end
-        # The blocks of the tuned profile give the bits of the default.
-        tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned(), default.panel)
-        ws = zeros(UInt8, IB.potri_workspace_size(T, n, IB.resolve_tuned(tuned, T)))
-        @test bits_equal(first(IB.potri!(uplo, copy(F), ws, tuned)),
-                         first(IB.potri!(uplo, copy(F))))
+        # The blocks of the tuned profile give the bits of the default, and
+        # so do panels of a BySize or Tuned(), which trmm! takes.
+        for panel in (default.panel, IB.Tuned(), IB.gemm_profile(T, :avx512).bysize)
+            tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned(), panel)
+            ws = zeros(UInt8, IB.potri_workspace_size(T, n, tuned))
+            @test bits_equal(first(IB.potri!(uplo, copy(F), ws, tuned)),
+                             first(IB.potri!(uplo, copy(F))))
+        end
     end
 end
 

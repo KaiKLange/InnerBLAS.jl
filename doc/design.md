@@ -1667,9 +1667,14 @@ solves": the left residual `X A - I` at the depth `max(Dy, 2)` for a real
 and `Dy + 6` for a complex type, `Dy` that of the TRMV of order `n - 1`,
 and for a block column the sum of the depths of its TRMM and TRSM. The
 tests add the error of the scaling to the underflow weight, multiplied by
-the largest diagonal element. On a Xeon W-2145 a Float64 upper inverse
-takes 0.4 to 0.6 times as long as OpenBLAS from order 128 to 512 and 0.85
-times at order 1024.
+the largest diagonal element. A `panel` that is a `BySize` of GEMM, or
+`Tuned()` for that of the profile, takes its tile in the products of TRMM,
+with the bits of the default, and inverts the diagonal blocks with the
+default `Vectorized`. On a Xeon W-2145 a Float64 upper inverse takes 0.4 to
+0.6 times as long as OpenBLAS from order 128 to 512 and 0.85 times at order
+1024; with `Tuned()` as panel, update and solve the inverses of order 1024
+take 0.44 to 0.52 times for the real types and 0.92 to 1.21 times for the
+complex ones, which took 1.5 to 2.1 times with the default.
 
 POTRI, the inverse of a Hermitian positive definite matrix from its
 Cholesky factor, composes TRTRI with the same algorithm and the product of

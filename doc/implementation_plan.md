@@ -51,11 +51,10 @@ items are measured with the harness before and after the change.
   sums cannot be blocked along the inner dimension, so the columns of `A`
   and `B` stream from L2; tiles of 4 × 6 inner products gained 0.75 times at
   order 1024 with AVX-512 code but hold 24 accumulators, too many for AVX2
-  and NEON. TRTRI and POTRI, which call `trmm!` without a workspace and
-  restrict its algorithm to `Reference` or `Vectorized`, take 0.39 to 1.16
-  times LAPACK for Float64 at orders 128 to 1024 and 1.4 to 2.1 times for
-  ComplexF64 from order 512, the rate of the default complex tile; the
-  `BySize` of `trmm!` and `Tuned()` would serve them.
+  and NEON. TRTRI with the default algorithm takes 1.4 to 2.1 times LAPACK
+  for ComplexF64 from order 512, the rate of the default complex tile, and
+  0.82 to 1.21 times with `Tuned()` for its panel, update and solve; its
+  products by `trmm!` take no workspace, which would let them pack.
 - **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times

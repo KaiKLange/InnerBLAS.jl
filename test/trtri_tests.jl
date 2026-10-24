@@ -235,7 +235,7 @@ end
         for alg in (default.update, IB.Widened{Float64}(IB.Reference()),
                     IB.Blocked(8, default.update, IB.Widened{Float64}(IB.Reference()),
                                IB.Reference()),
-                    IB.Blocked(8, default.update, default.solve, default.update),
+                    IB.Blocked(8, default.update, default.solve, default.update.packed),
                     IB.Blocked(8, default.update, IB.Vectorized{4,2}(), default.panel))
             @test_throws ArgumentError IB.trtri!(uplo, 'N', B, alg)
         end
@@ -246,11 +246,22 @@ end
             @test_throws ArgumentError IB.trtri!(uplo, 'N', W)
             @test W == before
         end
-        # The blocks of the tuned profile give the bits of the default.
-        tuned = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Tuned(), IB.Tuned(), default.panel)
-        ws = zeros(UInt8, IB.trtri_workspace_size(T, n, IB.resolve_tuned(tuned, T)))
-        @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), ws, tuned)),
-                         first(IB.trtri!(uplo, 'N', copy(A))))
+        # The blocks of the tuned profile give the bits of the default, and
+        # so do panels of a BySize or Tuned(), which trmm! takes.
+        nb = IB.DEFAULT_FACTORIZATION_NB
+        for panel in (default.panel, IB.Tuned(), IB.default_gemm(T),
+                      IB.gemm_profile(T, :avx512).bysize)
+            tuned = IB.Blocked(nb, IB.Tuned(), IB.Tuned(), panel)
+            ws = zeros(UInt8, IB.trtri_workspace_size(T, n, tuned))
+            @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), ws, tuned)),
+                             first(IB.trtri!(uplo, 'N', copy(A))))
+            @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), IB.Blocked(nb, default.update,
+                                                                             default.solve,
+                                                                             panel))),
+                             first(IB.trtri!(uplo, 'N', copy(A))))
+            panel isa IB.Tuned || @test IB.rounding_depth(IB.trtri!, tuned, T, n) ==
+                                        IB.rounding_depth(IB.trtri!, default, T, n)
+        end
     end
 end
 

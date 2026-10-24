@@ -28,7 +28,8 @@ The blocked algorithm [`Blocked`](@ref)`(nb, update, solve, panel)` takes
 `trtri!` with the same algorithm and then the block columns of `nb`
 columns in increasing order: for `'U'`, the block column above the
 diagonal block is multiplied by the adjoint of the diagonal block of `X`
-from the right by [`trmm!`](@ref) with the algorithm `panel`, the diagonal
+from the right by [`trmm!`](@ref) with the algorithm `panel`, which may be
+a `BySize` or `Tuned()` as for `trtri!`, the diagonal
 block becomes the reference product of its block, and with the columns to
 the right of the block the product of their rows above the diagonal block
 with the adjoint of their rows of the block is added to the block column
@@ -71,7 +72,7 @@ function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     n = check_square(:potri!, A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:potri!, T)
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     check_potri_algorithm(alg, A)
     ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potri!, alg)
     ws === nothing || check_workspace(:potri!, ws, potri_workspace_size(T, n, alg))
@@ -106,7 +107,7 @@ right of the block, and 0 for the reference algorithm. The rules of
 """
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:potri_workspace_size, n, n)
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     bytes = trtri_workspace_size(T, n, alg)

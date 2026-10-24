@@ -32,8 +32,12 @@ the product of the inverse of the leading block with it, by
 [`trmm!`](@ref) with `α = 1` and the algorithm `panel`, and then the
 solution of `X * A22 = -W` with the diagonal block `A22`, by
 [`trsm!`](@ref) with `α = -1` and the algorithm `solve`; the diagonal
-block is then inverted in the order above with `panel`. A lower `A` takes
-the block columns from the last, with the trailing block. `update` is not
+block is then inverted in the order above with `panel`. A `panel` that is a
+[`BySize`](@ref) of `gemm!`, or [`Tuned`](@ref)`()`, which stands for the
+`BySize` of [`tuned_profile`](@ref), serves the products of `trmm!` with its
+tile, with the bits of the default `Vectorized`, and the diagonal blocks are
+inverted by that `Vectorized`. A lower `A` takes the block columns from the
+last, with the trailing block. `update` is not
 used; it is the algorithm of the product of [`potri!`](@ref), which takes
 the same `Blocked`. The bits are those of the composition: every algorithm
 of `trsm!` gives the bits of its reference, and those of `trmm!` and
@@ -68,7 +72,7 @@ function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
     n = check_square(:trtri!, A)
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:trtri!, T)
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     check_trtri_algorithm(:trtri!, alg, A)
     ws === nothing && trtri_needs_workspace(alg) &&
         throw_factorization_workspace(:trtri!, alg)
@@ -101,10 +105,25 @@ check_trtri_algorithm(kernel::Symbol, alg::Vectorized, A::AbstractMatrix) =
 function check_trtri_algorithm(kernel::Symbol, alg::Blocked, A::AbstractMatrix)
     check_native(kernel, alg)
     check_solve_algorithm(alg.solve, A)
-    alg.panel isa Union{Reference,Vectorized} || throw_algorithm(kernel, alg.panel)
-    check_trtri_algorithm(kernel, alg.panel, A)
+    if alg.panel isa BySize
+        check_vectorized(kernel, A)
+    else
+        alg.panel isa Union{Reference,Vectorized} || throw_algorithm(kernel, alg.panel)
+        check_trtri_algorithm(kernel, alg.panel, A)
+    end
     return nothing
 end
+
+# A `BySize` panel of `trtri!` and `potri!` serves the products of `trmm!`,
+# which it gives the bits of the default `Vectorized`; the diagonal blocks
+# are inverted by that `Vectorized`. A `Tuned()` panel stands for the
+# `BySize` of the profile.
+inversion_panel(alg::BySize, ::Type{T}) where {T} = default_triangular(T)
+inversion_panel(alg::Algorithm, ::Type) = alg
+resolve_tuned_panel(alg::Algorithm, ::Type) = alg
+resolve_tuned_panel(alg::Blocked, ::Type{T}) where {T} =
+    alg.panel isa Tuned ?
+    Blocked(alg.nb, alg.update, alg.solve, tuned_algorithm(T); crossover=alg.crossover) : alg
 check_trtri_algorithm(kernel::Symbol, alg::Algorithm, A::AbstractMatrix) =
     throw_algorithm(kernel, alg)
 
@@ -123,7 +142,7 @@ with the checks of `trtri!`.
 """
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:trtri_workspace_size, n, n)
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
     n <= typemax(Int) || throw_workspace_dims(:trtri_workspace_size, n, n)
@@ -181,7 +200,7 @@ function trtri_kernel!(alg::Blocked, lower::Bool, unit::Bool, A::AbstractMatrix,
             trmm!('L', lower ? 'L' : 'U', 'N', d, one(real(T)), X, W, alg.panel)
             compose_trtri_solve!(lower ? 'L' : 'U', d, D, W, ws, alg.solve)
         end
-        trtri_kernel!(alg.panel, lower, unit, D, j1 - j0 + 1, nothing)
+        trtri_kernel!(inversion_panel(alg.panel, T), lower, unit, D, j1 - j0 + 1, nothing)
     end
     return nothing
 end
@@ -227,6 +246,13 @@ function rounding_depth(::typeof(trtri!), alg::Union{Reference,Vectorized}, ::Ty
     Dy = rounding_depth(trmv!, alg, T, Int(n) - 1)
     return T <: Complex ? Dy + 6 : max(Dy, 2)
 end
+# A `BySize` or `Tuned()` panel inverts the diagonal blocks with the default
+# `Vectorized`, or the reference for other element types.
+panel_inversion(::Type{T}) where {T} = is_blas_type(T) ? default_triangular(T) : Reference()
+rounding_depth(f::typeof(trtri!), ::Union{BySize,Tuned}, ::Type{T},
+               n::Integer) where {T<:Number} = rounding_depth(f, panel_inversion(T), T, n)
+underflow_weight(f::typeof(trtri!), ::Union{BySize,Tuned}, ::Type{T},
+                 n::Integer) where {T<:Number} = underflow_weight(f, panel_inversion(T), T, n)
 function rounding_depth(::typeof(trtri!), alg::Blocked, ::Type{T}, n::Integer) where {T<:Number}
     check_dims(n)
     D = 0
