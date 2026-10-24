@@ -998,7 +998,15 @@ one element 0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 to
 16 × 16 elements 1.0 to 1.5 times (the default 1.7 to 22 times); a single
 row of `A` with `op(A) = A` 0.1 to 0.2 times; ComplexF64 outputs up to
 64 × 64 0.1 to 1.9 times (the default 0.6 to 2.7). With `op(A) = A` and
-more rows it gathers the rows of `A`, 1.5 to 15 times. Four columns per
+unit-stride columns, blocks of `W` rows load each vector of the rows of `A`
+from a `W × W` block of its columns transposed in registers, with the same
+elements in each lane, and the rows left gather their elements: at
+`k = 256` to 8192 and 8 × 8 to 64 × 64 elements this took Float64 1.25 to
+2.3 times OpenBLAS, against 2.7 to 5.1 when every row gathered, and the
+complex types 0.9 to 3.3 times; Float32, whose 16 lanes need 32
+accumulators and 16 transposed vectors per block, 2.3 to 4 times, against
+2.4 to 8.3.
+Four columns per
 block lost up to 3.5 times at `k = 256` for the real types. The default
 keeps the blocks of the reference, which compositions state for their
 updates; `getrf!` rejects `Vectorized` for its updates.

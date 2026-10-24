@@ -41,11 +41,24 @@
             a = GemvMatrix(NonUnitStride(),
                            ColumnAddress{eltype(A)}(first_address(A), stride(A, 2),
                                                     stride(A, 1)))
+            layout(A) isa UnitStride && m >= W && S === eltype(A) &&
+                (a = TransposedRows(a, ColumnAddress(A)))
             gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, a, B, β, C, m, n, k)
         end
     end
     return nothing
 end
+
+# The rows of an A of unit-stride columns as the columns of the stored matrix
+# of gemv!: the strided view `rows`, from which single elements and the
+# groups of fewer than W rows are loaded, and the columns of A, whose blocks
+# of W rows and W columns, transposed in registers, give W vectors of rows
+# at once with the elements of the strided loads in each lane.
+struct TransposedRows{M,T}
+    rows::M
+    cols::ColumnAddress{T}
+end
+@inline Base.getindex(a::TransposedRows, p::Int, i::Int) = @inbounds a.rows[p, i]
 
 @inline exchange_conj(::Trans) = ConjTrans()
 @inline exchange_conj(::ConjTrans) = Trans()
@@ -117,6 +130,19 @@ end
     G > 1 && dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
     return nothing
 end
+# Groups of W rows by transposed blocks, then the rows left as above.
+@inline function dots_groups!(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
+                              conjb::Val, α::Number, a::TransposedRows, xs::NTuple{H},
+                              β::Number, ys::NTuple{H}, k::Int, m::Int,
+                              i::Int) where {W,G,H,S}
+    while i + W - 1 <= m
+        sums = dots_block_sums(Val(W), Val(W), xlay, S, flag, a, xs, k, i)
+        dots_store!(conjb, α, β, ys, sums, i)
+        i += W
+    end
+    dots_groups!(Val(W), Val(G), xlay, S, flag, conjb, α, a.rows, xs, β, ys, k, m, i)
+    return nothing
+end
 @inline function dots_store!(conjb::Val, α::Number, β::Number, ys::Tuple, sums::Tuple,
                              i::Int)
     @inbounds for q in 1:length(ys), c in 1:length(sums[1])
@@ -158,6 +184,14 @@ end
     return ntuple(@inline(q -> fma_column(avs, vget(xlay, V, xs[q], p), accs[q])),
                   Val(length(accs)))
 end
+@inline function dots_block_step(accs::Tuple{Tuple{Vec{W,T},Vararg{Vec{W,T}}},
+                                             Vararg{Tuple{Vec{W,T},Vararg{Vec{W,T}}}}},
+                                 xlay::Layout, a::TransposedRows, xs, p::Int,
+                                 i::Int) where {W,T}
+    V = Vec{W,T}
+    avs = transposed_block(Val(W), a.cols, i, p)
+    return map(@inline((x, acc) -> fma_column(avs, vget(xlay, V, x, p), acc)), xs, accs)
+end
 @inline fma_column(avs::NTuple{G,V}, xv::V, acc::NTuple{G,V}) where {G,V} =
     ntuple(@inline(c -> fma(avs[c], xv, acc[c])), Val(G))
 @inline function dots_block_tail(tails::Tuple, a, xs, p::Int, i::Int)
@@ -198,6 +232,17 @@ end
     aps = ntuple(@inline(c -> asget(xlay, V, a, p, i + c - 1)), Val(length(res[1])))
     cols = ntuple(@inline(q -> split_column(conj_a, aps, sget(xlay, V, xs[q], p), res[q],
                                             ims[q])), Val(length(res)))
+    return (map(first, cols), map(last, cols))
+end
+@inline function dots_block_step(conj_a::Val,
+                                 res::Tuple{Tuple{Vec{W,F},Vararg{Vec{W,F}}},
+                                            Vararg{Tuple{Vec{W,F},Vararg{Vec{W,F}}}}},
+                                 ims::Tuple, xlay::Layout, a::TransposedRows, xs, p::Int,
+                                 i::Int) where {W,F}
+    V = Vec{W,F}
+    aps = transposed_block(Val(W), a.cols, i, p)
+    cols = map(@inline((x, r, m) -> split_column(conj_a, aps, sget(xlay, V, x, p), r, m)), xs,
+               res, ims)
     return (map(first, cols), map(last, cols))
 end
 @inline function split_column(conj_a::Val, aps::NTuple{G}, (xr, xi)::Tuple{V,V},
