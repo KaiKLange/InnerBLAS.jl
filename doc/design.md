@@ -52,7 +52,7 @@ The public operations are:
 | Matrix–vector operations | `gemv!`, `symv!`, `hemv!`, `ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`, `trsv!`, `trmv!` | `Vectorized` |
 | Matrix products | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!` | `BySize` |
 | Triangular matrix solve | `trsm!` | `Sided` containing two `BySize` algorithms |
-| Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!` |
+| Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!`; `BySize` and `Tuned()` with its bits |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the defaults of `nrm2`, `gemv!` and `gerc!` |
 | Inverses and solves | `trtri!`, `potri!`, `potrs!`, `getrs!` | `Blocked` composing the defaults of `gemm!`, `trsm!` and `trmm!`; the default `Sided` of `trsm!` for the solves |
 | Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem |
@@ -1468,6 +1468,18 @@ triangle. On a Xeon W-2145 a Float64 product of order 1024 takes 1.9 times
 as long as OpenBLAS with the workspace and the default tile and 1.2 times
 with the packed algorithm of the AVX-512 profile, and 2.6 to 4.3 times
 without a workspace.
+
+A `BySize` of `gemm!` gives the bits of the default `Vectorized`: the same
+inner products and orders, with its unpacked tile for the left products with
+`op(A) = A` and its packed algorithm for the products that pack with a
+workspace; the complex left products with `op(A)` transposed keep the tile
+of the default `gemm!`, which was faster up to order 128. `Tuned()` stands
+for the `BySize` of the profile. With the AVX-512 profile on the Xeon at
+orders 512 and 1024, the products with a workspace took 0.49 to 0.81 times
+the time of the default, the complex ones 0.71 to 1.08 times that of
+OpenBLAS and the real ones 1.03 to 1.39 times, and the left products with
+`op(A) = A` without a workspace 0.55 to 0.64 times the time of the
+default.
 
 ## 13. Factorizations
 

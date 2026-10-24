@@ -75,12 +75,20 @@ end
                                        zeros(ComplexF64, 2, 2), IB.Tuned())
     # The compute type alone does not reveal mixed input types, which use Reference.
     for (f, dims) in ((IB.gemm!, (2, 3, 600)), (IB.syrk!, (3, 600)),
-                     (IB.herk!, (3, 600)))
+                     (IB.herk!, (3, 600)), (IB.trmm!, (600,)))
         @test IB.rounding_depth(f, IB.Tuned(), Float64, dims...) >=
               IB.rounding_depth(f, IB.Reference(), Float64, dims...)
         @test IB.underflow_weight(f, IB.Tuned(), Float64, 0.5, dims...) >=
               IB.underflow_weight(f, IB.Reference(), Float64, 0.5, dims...)
     end
+    # trmm! stands for the default lanes of trmv!.
+    v = IB.default_triangular(Float64)
+    @test IB.rounding_depth(IB.trmm!, IB.Tuned(), Float64, 600) >=
+          IB.rounding_depth(IB.trmm!, v, Float64, 600)
+    @test IB.underflow_weight(IB.trmm!, IB.Tuned(), Float64, 0.5, 600) >=
+          IB.underflow_weight(IB.trmm!, v, Float64, 0.5, 600)
+    @test_throws DimensionMismatch IB.trmm!('L', 'U', 'N', 'N', 1.0, zeros(3, 3), zeros(2, 2),
+                                            IB.Tuned())
     for (f, dims) in ((IB.gemm!, (2, 3, 4)), (IB.syrk!, (3, 4)),
                        (IB.herk!, (3, 4)), (IB.trsm!, (4,)))
         alg = f === IB.trsm! ? IB.default_trsm(Float64) : IB.default_gemm(Float64)

@@ -121,6 +121,22 @@ end
                                  expected)
             end
         end
+        # trmm!, with orders that the workspace packs on either side.
+        for (side, rows, cols) in (('L', 65, n), ('R', 130, 257))
+            wsm = zeros(UInt8, IB.trmm_workspace_size(T, side, rows, cols, tuned))
+            @test length(wsm) ==
+                  IB.trmm_workspace_size(T, side, rows, cols, IB.tuned_profile(T).bysize)
+            order = side == 'L' ? rows : cols
+            for uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+                A = test_randn(rng, T, order, order)
+                B = test_randn(rng, T, rows, cols)
+                expected = IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B))
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B), tuned),
+                                 expected)
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, alpha, A, copy(B), wsm, tuned),
+                                 expected)
+            end
+        end
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         Base.invokelatest(check_type, T)

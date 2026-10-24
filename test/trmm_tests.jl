@@ -250,6 +250,50 @@ end
           IB.Reference()
 end
 
+@testitem "trmm!: BySize gives the bits of the default" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2707)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        # The default tile and that of the AVX-512 profile, whose products
+        # differ in their tiles and packed blocks.
+        algs = (IB.default_gemm(T), IB.gemm_profile(T, :avx512).bysize)
+        shapes = [(1, 1), (7, 13), (64, 9), (65, 9), (97, 70), (9, 257), (130, 257)]
+        for (m, n) in shapes, side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'),
+            diag in ('U', 'N')
+            α = rand(rng, trmm_scalars(T))
+            A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+            expected = IB.trmm!(side, uplo, trans, diag, α, A, copy(B))
+            wd = zeros(UInt8, IB.trmm_workspace_size(T, side, m, n))
+            @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), wd), expected)
+            for alg in algs
+                ws = fill(0xff, IB.trmm_workspace_size(T, side, m, n, alg))
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), alg), expected)
+                @test bits_equal(IB.trmm!(side, uplo, trans, diag, α, A, copy(B), ws, alg),
+                                 expected)
+            end
+        end
+        p = last(algs)
+        @test IB.trmm_workspace_size(T, 'L', 65, 9, p) > 0
+        @test IB.trmm_workspace_size(T, 'L', 64, 9, p) == 0
+        @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', one(T), zeros(T, 65, 65),
+                                            zeros(T, 65, 9), UInt8[], p)
+        @test IB.rounding_depth(IB.trmm!, p, T, 70) ==
+              IB.rounding_depth(IB.trmm!, IB.default_triangular(T), T, 70)
+        @test IB.underflow_weight(IB.trmm!, p, T, 2, 70) ==
+              IB.underflow_weight(IB.trmm!, IB.default_triangular(T), T, 2, 70)
+        M = Matrix{T}
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, typeof(p)))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, Vector{UInt8},
+                                  typeof(p)))
+        # Only trmm! takes it among the triangular kernels.
+        @test_throws ArgumentError IB.trmv!('U', 'N', 'N', zeros(T, 2, 2), zeros(T, 2), p)
+        @test_throws ArgumentError IB.trsv!('U', 'N', 'N', zeros(T, 2, 2), zeros(T, 2), p)
+    end
+    @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', 1, zeros(Float16, 2, 2),
+                                        zeros(Float16, 2, 2), IB.default_gemm(Float64))
+end
+
 @testitem "trmm!: packed and with a workspace" setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

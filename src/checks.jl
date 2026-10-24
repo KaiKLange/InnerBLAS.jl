@@ -80,7 +80,8 @@ check_triangular_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray
     check_algorithm(kernel, alg, arrays...)
 check_triangular_algorithm(kernel::Symbol, alg::WidenedTriangular, arrays::AbstractArray...) =
     check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
-check_triangular_algorithm(kernel::Symbol, alg::Packed, arrays::AbstractArray...) =
+check_triangular_algorithm(kernel::Symbol, alg::Union{Packed,BySize},
+                           arrays::AbstractArray...) =
     kernel === :trmm! ? check_vectorized(kernel, arrays...) : throw_algorithm(kernel, alg)
 
 @noinline throw_triangular_workspace(kernel::Symbol, query::Symbol, alg::Algorithm) =

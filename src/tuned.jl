@@ -13,8 +13,8 @@
     Tuned() <: Algorithm
 
 The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
-`gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!` and their workspace
-sizes: the entry point replaces
+`gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!` and their
+workspace sizes: the entry point replaces
 it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
 `trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
@@ -187,18 +187,43 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     return trsm_workspace_size(T, side, m, n, tuned_trsm(T))
 end
 
+# trmm! takes the `BySize` algorithm of the profile: its tile and packed
+# blocks, with the inner products of the default.
+function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, ::Tuned)
+    left = side isa Bool ? side : side === Val(true)
+    check_arrays(:trmm!, A, B)
+    k = size(B, left ? 1 : 2)
+    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    ws === nothing || check_workspace(:trmm!, ws, 0)
+    return trmm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_algorithm(A, B))
+end
+function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             ::Tuned) where {T}
+    side_flag(side)
+    (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
+    return trmm_workspace_size(T, side, m, n, tuned_algorithm(T))
+end
+
+# The default algorithm of a kernel that `Tuned` stands for, which gives its
+# bits.
+tuned_default(::typeof(trsm!), ::Type{T}) where {T} = default_trsm(T)
+tuned_default(::typeof(trmm!), ::Type{T}) where {T} = default_triangular(T)
+tuned_default(::Any, ::Type{T}) where {T} = default_gemm(T)
+
 # Measurement does not alter kc. Bounds also cover the Reference fallback for
 # mixed array types, which a compute type alone cannot distinguish.
-for f in (gemm!, gemmt!, syrk!, herk!, syr2k!, her2k!, trsm!)
+for f in (gemm!, gemmt!, syrk!, herk!, syr2k!, her2k!, trsm!, trmm!)
     @eval function rounding_depth(f::typeof($f), ::Tuned, ::Type{T},
                                   dims::Integer...) where {T<:Number}
-        alg = f === trsm! ? default_trsm(T) : default_gemm(T)
+        alg = tuned_default(f, T)
         return max(rounding_depth(f, alg, T, dims...),
                    rounding_depth(f, Reference(), T, dims...))
     end
     @eval function underflow_weight(f::typeof($f), ::Tuned, ::Type{T}, α::Number,
                                     dims::Integer...) where {T<:Number}
-        alg = f === trsm! ? default_trsm(T) : default_gemm(T)
+        alg = tuned_default(f, T)
         return max(underflow_weight(f, alg, T, α, dims...),
                    underflow_weight(f, Reference(), T, α, dims...))
     end

@@ -38,7 +38,12 @@ complex type, and on the right. The
 explicit algorithm [`Packed`](@ref)`{W,R,NR,KU}(mc, kc, nc)` runs the
 packed driver for every side and flag with the bits of `Reference`, for
 every block size and tile, and requires the workspace; arrays without
-unit-stride columns take the reference loops.
+unit-stride columns take the reference loops. A [`BySize`](@ref) algorithm
+of `gemm!` gives the bits of the default `Vectorized`: its inner products
+and orders, with the register tile of its unpacked algorithm on the left
+with `op(A) = A` and its packed algorithm for the products that pack with a
+workspace, and [`Tuned`](@ref)`()` stands for the `BySize` of
+[`tuned_profile`](@ref), whose tile and blocks change the speed only.
 
 [`Widened{F}`](@ref Widened)`(Reference())` computes the reference order
 in `promote_type(F, T)` and stores each element once.
@@ -61,8 +66,9 @@ if `A` is not square of the order of the rows or columns of `B`, and an
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when `T` is real, for a `B` that cannot hold values of `T`,
 for an algorithm that `trmv!` does not accept other than the widened
-vectorized one and `Packed`, and for a missing or short workspace of these
-two, or a short one of `Vectorized`, before `B` is written. `alg` defaults to
+vectorized one, `Packed`, `BySize` and `Tuned`, and for a missing or short
+workspace of the first two, or a short one of the others, before `B` is
+written. `alg` defaults to
 [`default_algorithm(trmm!, A, B)`](@ref default_algorithm), that of
 `trmv!`.
 """
@@ -113,10 +119,10 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
         else
             trmm_right!(Reference(), upper, fa, unit, αT, A, B, m, n)
         end
-    elseif ws !== nothing && alg isa Vectorized && layout(A, B) isa UnitStride &&
+    elseif ws !== nothing && alg isa Union{Vectorized,BySize} && layout(A, B) isa UnitStride &&
            trmm_packs(eltype(B), left, fa, m, n)
-        trmm_packed!(default_gemm(eltype(B)).packed, alg, left, upper, fa, unit, αT, A, B, m,
-                     n, ws)
+        trmm_packed!(trmm_gemm(alg, eltype(B)).packed, trmm_lanes(alg, eltype(B)), left, upper,
+                     fa, unit, αT, A, B, m, n, ws)
     elseif left
         trmm_left!(alg, upper, fa, unit, αT, A, B, m, n)
     else
@@ -148,8 +154,8 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     (m >= 0 && n >= 0) || throw_trmm_workspace_dims(side, m, n)
     check_triangular_algorithm(:trmm!, alg, NoElements{T}())
     left = side_flag(side)
-    if alg isa Packed || (alg isa Vectorized && trmm_packs_some(T, left, m, n))
-        total = trmm_packed_bytes(T, alg isa Packed ? alg : default_gemm(T).packed, left, m, n)
+    if alg isa Packed || (alg isa Union{Vectorized,BySize} && trmm_packs_some(T, left, m, n))
+        total = trmm_packed_bytes(T, alg isa Packed ? alg : trmm_gemm(alg, T).packed, left, m, n)
         total <= typemax(Int) || throw_trmm_workspace_dims(side, m, n)
         return Int(total)
     end
@@ -184,11 +190,11 @@ end
 # reference kernels of both sides are in src/reference/trmm.jl.
 @noinline function trmm_left!(alg::Vectorized{W,U}, upper::Bool, fa::OpFlag, unit::Bool,
                               α::Number, A::AbstractMatrix, B::AbstractMatrix, m::Int,
-                              n::Int) where {W,U}
+                              n::Int,
+                              u::Unpacked=default_gemm(eltype(B)).unpacked) where {W,U}
     lower = op_lower(upper, fa)
     j = 1
     if layout(A, B) isa UnitStride && fa isa NoTrans
-        u = default_gemm(eltype(B)).unpacked
         GC.@preserve A B trmm_left_tiles!(register_tile(u), lower, unit, ColumnAddress(A),
                                           ColumnAddress(B), 1, m, n, trmm_tile_steps(A))
         exact_one(α) || scale_columns!(alg, B, α, m, n)
@@ -221,6 +227,24 @@ end
     end
     return nothing
 end
+
+# `BySize`: the products of the default `Vectorized`, with the tile of its
+# unpacked algorithm for op(A) = A and its packed algorithm for the products
+# that pack. The complex products with op(A) transposed keep the tile of the
+# default `gemm!`: on a Xeon W-2145 the tile of the AVX-512 profile took 0.81
+# to 0.91 times as long from order 512 and up to 1.39 times at order 128.
+trmm_left!(alg::BySize, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
+           B::AbstractMatrix, m::Int, n::Int) =
+    trmm_left!(trmm_lanes(alg, eltype(B)), upper, fa, unit, α, A, B, m, n, alg.unpacked)
+trmm_right!(alg::BySize, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
+            B::AbstractMatrix, m::Int, n::Int) =
+    trmm_right!(trmm_lanes(alg, eltype(B)), upper, fa, unit, α, A, B, m, n)
+# The lanes of the inner products and the algorithm of `gemm!` whose tile and
+# packed blocks a vectorized product takes.
+trmm_lanes(alg::Vectorized, ::Type) = alg
+trmm_lanes(::BySize, ::Type{T}) where {T} = default_triangular(T)
+trmm_gemm(::Vectorized, ::Type{T}) where {T} = default_gemm(T)
+trmm_gemm(alg::BySize, ::Type) = alg
 
 # Whether op(A) transposed on the left takes the tiles of the packed driver
 # in place (`TransposedA`), with the bits of the reference: for a complex
@@ -784,6 +808,11 @@ rounding_depth(::typeof(trmm!), ::Packed, ::Type{T}, k::Integer) where {T<:Numbe
     rounding_depth(trmm!, Reference(), T, k)
 underflow_weight(::typeof(trmm!), ::Packed, ::Type{T}, α::Number, k::Integer) where {T<:Number} =
     underflow_weight(trmm!, Reference(), T, α, k)
+rounding_depth(::typeof(trmm!), ::BySize, ::Type{T}, k::Integer) where {T<:Number} =
+    rounding_depth(trmm!, default_triangular(T), T, k)
+underflow_weight(::typeof(trmm!), ::BySize, ::Type{T}, α::Number,
+                 k::Integer) where {T<:Number} =
+    underflow_weight(trmm!, default_triangular(T), T, α, k)
 function rounding_depth(::typeof(trmm!), alg::Union{Reference,Vectorized}, ::Type{T},
                         k::Integer) where {T<:Number}
     check_dims(k)
