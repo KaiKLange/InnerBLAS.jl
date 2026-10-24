@@ -354,9 +354,23 @@ end
 @inline function dot_finish(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,
                             lengths::Tuple, vectors::Tuple, k::Int,
                             accs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T<:Real}
+    sums = dot_lane_sums(Val(W), lay, a, x, cols, firsts, vectors, k, accs)
+    return ntuple(Val(length(cols))) do q
+        @inline
+        c, f = cols[q], firsts[q]
+        t = zero(T)
+        @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
+            t = fma(widen_to(T, a[i, c]), widen_to(T, x[i]), t)
+        end
+        return sums[q] + t
+    end
+end
+# The vectors of each part from k on and the lane sums.
+@inline function dot_lane_sums(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,
+                               vectors::Tuple, k::Int,
+                               accs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T<:Real}
     V = Vec{W,T}
-    C = length(cols)
-    return ntuple(Val(C)) do q
+    return ntuple(Val(length(cols))) do q
         @inline
         acc = accs[q]
         c, f = cols[q], firsts[q]
@@ -364,11 +378,7 @@ end
             i = f + kk * W
             acc = fma(aget(lay, V, a, i, c), vget(address_layout(x), V, x, i), acc)
         end
-        t = zero(T)
-        @inbounds for i in (f + vectors[q] * W):(f + lengths[q] - 1)
-            t = fma(widen_to(T, a[i, c]), widen_to(T, x[i]), t)
-        end
-        return hsum(acc) + t
+        return hsum(acc)
     end
 end
 @inline function dot_vectors_step(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,

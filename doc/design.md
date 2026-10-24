@@ -1470,7 +1470,15 @@ For arrays of unit stride the vectorized algorithms run these forms:
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
   on groups of `TRMM_COLUMNS = 4` columns, 2 elements at a time, in blocks
   of elements whose columns of `A` take 512 KiB, each block for all the
-  groups. A complex type takes one column at a time, which was faster.
+  groups. The elements after the last full vector of the 8 elements of a
+  group are summed in the lanes of one chain: their parts are loaded by
+  masked vectors, those of `A` padded with `-0.0`, whose products leave
+  each sum unchanged, and transposed in registers, so that each step is one
+  `fma` for all the elements in the order of the scalar loop of TRMV. The
+  scalar loops, whose lengths change from element to element, took half
+  the time at order 128; the lanes take 0.70 to 0.95 times the time of
+  the scalar loops with AVX-512 code and 0.87 to 1.0 with AVX2 code. A
+  complex type takes one column at a time, which was faster.
 - Right: blocks of 4 vectors of rows (2 for a complex type) of 4 output
   columns accumulated in registers over all their terms in the order of
   the column form, the first 3 steps with the terms of only some columns of

@@ -380,10 +380,68 @@ end
         return ($(rows...),)
     end
 end
-@inline trmm_dot_finish(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple, firsts::Tuple,
-                        lengths::Tuple, vectors::Tuple, k::Int, accs::Tuple) where {W} =
-    map((x, acc) -> dot_finish(Val(W), UnitStride(), a, x, cols, firsts, lengths, vectors, k,
-                               acc), xs, accs)
+# The rest of each element as `dot_finish`: the vectors from k on and the
+# lane sums of each, and the elements after the last full vector, of all the
+# elements in the lanes of one chain (`trmm_dot_tails`). One `hsums` over
+# all the elements took up to 1.07 times as long.
+@inline function trmm_dot_finish(::Val{W}, a::ColumnAddress, xs::Tuple, cols::Tuple,
+                                 firsts::Tuple, lengths::Tuple, vectors::Tuple, k::Int,
+                                 accs::Tuple) where {W}
+    if tail_lanes(Val(length(xs) * length(cols))) > W
+        return map((x, acc) -> dot_finish(Val(W), UnitStride(), a, x, cols, firsts, lengths,
+                                          vectors, k, acc), xs, accs)
+    end
+    sums = map((x, acc) -> dot_lane_sums(Val(W), UnitStride(), a, x, cols, firsts, vectors,
+                                         k, acc), xs, accs)
+    tails = trmm_dot_tails(Val(W), a, xs, cols, firsts, lengths, vectors)
+    return map((s, t) -> map(+, s, t), sums, tails)
+end
+# The sums from zero of the elements after the last full vector of each part
+# of each column of B, in increasing order, as the scalar loop of
+# `dot_finish`: the parts of the E elements loaded by masked vectors, those
+# of A padded with -0.0, and transposed in registers, so that step s of
+# every element is one lane of one `fma`. A padded step adds the product
+# -0.0, which leaves every sum unchanged, -0.0 included. At order 128 the
+# scalar loops, whose lengths change from element to element, took half the
+# time of the product.
+@inline function trmm_dot_tails(::Val{W}, a::ColumnAddress{T}, xs::NTuple{R,Contiguous},
+                                cols::NTuple{C,Int}, firsts::NTuple{C,Int},
+                                lengths::NTuple{C,Int},
+                                vectors::NTuple{C,Int}) where {W,T,R,C}
+    E = tail_lanes(Val(R * C))
+    V = Vec{W,T}
+    lanes = Vec{W,Int}(ntuple(identity, Val(W)))
+    parts = ntuple(Val(E)) do e
+        @inline
+        e > R * C && return (V(-zero(T)), zero(V))
+        r, q = (e - 1) ÷ C + 1, (e - 1) % C + 1
+        i = firsts[q] + vectors[q] * W
+        mask = lanes <= lengths[q] - vectors[q] * W
+        av = vload(V, pointer(a, i, cols[q]), mask)
+        return (vifelse(mask, av, V(-zero(T))), vload(V, pointer(xs[r], i), mask))
+    end
+    t = tail_chain(Val(W), transpose_square(Val(E), map(first, parts)),
+                   transpose_square(Val(E), map(last, parts)))
+    return ntuple(@inline(r -> ntuple(@inline(q -> t[(r - 1) * C + q]), Val(C))), Val(R))
+end
+@inline tail_lanes(::Val{E}) where {E} = nextpow(2, E)
+# The W - 1 steps of the transposed parts: step s = j + E b in lanes
+# E b, ..., E b + E - 1 of vector j + 1.
+@generated function tail_chain(::Val{W}, as::NTuple{E,Vec{W,T}},
+                               xs::NTuple{E,Vec{W,T}}) where {W,E,T}
+    body = Expr[:(t = zero(Vec{$E,$T}))]
+    for s in 0:(W - 2)
+        j, b = s % E, s ÷ E
+        lanes = Tuple((b * E):(b * E + E - 1))
+        push!(body, :(t = fma(shufflevector(as[$(j + 1)], Val($lanes)),
+                              shufflevector(xs[$(j + 1)], Val($lanes)), t)))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
+end
 @inline function trmm_dot_sums(::Val{W}, fa::OpFlag, a::ColumnAddress,
                                xs::Tuple{Contiguous,Vararg{Contiguous}}, cols::Tuple,
                                firsts::Tuple, lengths::Tuple, ::Type{Complex{F}}) where {W,F}
