@@ -210,7 +210,9 @@ end
 # k = 64 to 256 on the Xeon these products took 0.85 to 0.97 times as long
 # as with one `hsum` per element. For the few columns of `gemv!` the
 # separate trees were faster.
-@inline function nested_sums(accs::NTuple{H,NTuple{G,V}}) where {H,G,V<:Vec}
+@inline function nested_sums(accs::Tuple{Tuple{V,Vararg{V}},
+                                         Vararg{Tuple{V,Vararg{V}}}}) where {V<:Vec}
+    H, G = length(accs), length(accs[1])
     sums = hsums(flatten_tuples(accs))
     return ntuple(@inline(q -> ntuple(@inline(c -> sums[(q - 1) * G + c]), Val(G))), Val(H))
 end
@@ -278,8 +280,11 @@ end
     end
     return map(add_tuples, sums, tails)
 end
-@inline function nested_complex_sums(res::NTuple{H,NTuple{G,V}},
-                                     ims::NTuple{H,NTuple{G,V}}) where {H,G,V<:Vec}
+@inline function nested_complex_sums(res::Tuple{Tuple{V,Vararg{V}},
+                                                Vararg{Tuple{V,Vararg{V}}}},
+                                     ims::Tuple{Tuple{V,Vararg{V}},
+                                                Vararg{Tuple{V,Vararg{V}}}}) where {V<:Vec}
+    H, G = length(res), length(res[1])
     sums = hsums((flatten_tuples(res)..., flatten_tuples(ims)...))
     return ntuple(@inline(q -> ntuple(@inline(c -> complex(sums[(q - 1) * G + c],
                                                            sums[(H + q - 1) * G + c])),

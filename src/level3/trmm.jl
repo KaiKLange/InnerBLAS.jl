@@ -427,8 +427,9 @@ end
 @inline tail_lanes(::Val{E}) where {E} = nextpow(2, E)
 # The W - 1 steps of the transposed parts: step s = j + E b in lanes
 # E b, ..., E b + E - 1 of vector j + 1.
-@generated function tail_chain(::Val{W}, as::NTuple{E,Vec{W,T}},
-                               xs::NTuple{E,Vec{W,T}}) where {W,E,T}
+@generated function tail_chain(::Val{W}, as::Tuple{Vec{W,T},Vararg{Vec{W,T}}},
+                               xs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T}
+    E = fieldcount(as)
     body = Expr[:(t = zero(Vec{$E,$T}))]
     for s in 0:(W - 2)
         j, b = s % E, s ÷ E
