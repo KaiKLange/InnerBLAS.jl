@@ -92,7 +92,8 @@ end
     lay = UnitStride()
     foreach_vector(@inline((v, i) -> fill_step!(lay, v, zero(S), acc, i)), Vectorized{W,U}(),
                    n)
-    symv_groups!(Val(W), SYMV_COLUMNS, alay, uplo isa Upper, herm, S, A, x, acc, n, 1)
+    L = symv_lanes(Val(W))
+    symv_groups!(L, L, alay, uplo isa Upper, herm, S, A, x, acc, n, 1)
     return nothing
 end
 
@@ -100,11 +101,16 @@ end
     SYMV_COLUMNS
 
 The columns of the stored triangle that the vectorized `symv!` and `hemv!`
-take at once, 8: the sums of their own elements run as independent chains,
-each in its order, and the columns update the other elements together. Their
-number changes the speed and not the bits.
+take at once, at most 8, and the lanes of the vectors of the columns: the
+sums of their own elements run as independent chains, each in its order,
+held in the lanes of a vector with the rows read in blocks transposed in
+registers, and the columns update the other elements together. A width `W`
+of the algorithm above 8 takes 8. Their number changes the speed and not the
+bits: on a Xeon W-2145, groups of 8 columns with vectors of 16 lanes, which
+read the sums one element at a time, took 4 to 5 times as long for Float32.
 """
 const SYMV_COLUMNS = Val(8)
+@inline symv_lanes(::Val{W}) where {W} = Val(min(W, 8))
 
 # Groups of C columns from column j, then of C ÷ 2, and so on to single
 # columns.
@@ -270,6 +276,36 @@ end
     end
     return vector_lanes(t)
 end
+@inline function symv_row_sums(::Val{W}, herm::Val, ::Type{S},
+                               A::GemvMatrix{UnitStride,ColumnAddress{S}}, x,
+                               sums::NTuple{W,S}, r0::Int, r1::Int,
+                               j::Int) where {W,S<:Complex}
+    V = Vec{W,real(S)}
+    a = A.data
+    t = (V(map(real, sums)), V(map(imag, sums)))
+    i = r0
+    while i + W - 1 <= r1
+        rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, i, j))
+        t = symv_steps(t, rows, x, i)
+        i += W
+    end
+    while i <= r1
+        t = symv_step(t, row_parts(Val(W), herm, a, i, j), @inbounds(x[i]))
+        i += 1
+    end
+    return complex_lanes(t)
+end
+# Row i of the columns j, ..., j + W - 1 conjugated for `hemv!`, as vectors of
+# parts, and the lanes of a pair of vectors of parts as complex numbers;
+# functions of their own, since a closure over the loop's i or t would box
+# it.
+@inline function row_parts(::Val{W}, herm::Val, a::ColumnAddress{S}, i::Int,
+                           j::Int) where {W,S}
+    row = ntuple(@inline(c -> hermitian_conj(herm, @inbounds(a[i, j + c - 1]))), Val(W))
+    return (Vec{W,real(S)}(map(real, row)), Vec{W,real(S)}(map(imag, row)))
+end
+@inline complex_lanes((re, im)::Tuple{Vec{W},Vec{W}}) where {W} =
+    ntuple(@inline(c -> complex(re[c], im[c])), Val(W))
 @inline vector_lanes(t::Vec{W}) where {W} = ntuple(@inline(c -> t[c]), Val(W))
 # The broadcasts of x[i], ..., x[i + W - 1], and the W elements of row i from
 # column j; functions of their own, since a closure over the loop's i would
@@ -432,7 +468,7 @@ end
     ntuple(@inline(v -> symv_step(accs[v], symv_gathered(Val(W), upper, herm, a,
                                                          r + (v - 1) * W, j),
                                   @inbounds(x[j]))), Val(V))
-@generated function symv_steps(t, rows::NTuple{W,Any}, x::AbstractVector, jb::Int) where {W}
+@generated function symv_steps(t, rows::NTuple{W,Any}, x, jb::Int) where {W}
     body = [:(t = symv_step(t, rows[$l], @inbounds(x[jb + $(l - 1)]))) for l in 1:W]
     return quote
         $(Expr(:meta, :inline))

@@ -829,12 +829,15 @@ column: the rows of a column beside the diagonal update their accumulators
 as the column form of GEMV does, and the column's own element sums the
 products of the same rows one at a time, which keeps the order of the
 reference; a lane-grouped sum of that half would be another algorithm.
-The columns run in groups of `SYMV_COLUMNS = 8`, whose own sums are
-independent chains, each in its order, held in the lanes of one vector for
-a real type with unit-stride columns, the rows read in blocks of the width
-transposed in registers; the group updates the other rows column by column
-in order. On the Xeon this took Float64 from 3 to 8 times OpenBLAS to 1.15
-to 1.9 times, and ComplexF64 from about 2 times to 0.8 to 1.1 times. The
+The columns run in groups of `SYMV_COLUMNS = 8`, or of the width when it
+is smaller, whose own sums are independent chains, each in its order, held
+in the lanes of one vector, or a pair of vectors of parts, for unit-stride
+columns, the rows read in blocks of the width transposed in registers; the
+group updates the other rows column by column in order, and vectors of
+wider algorithms take 8 lanes. On the Xeon at orders 8 to 2048 this takes
+Float64 1.1 to 1.75 times OpenBLAS, Float32 1.05 to 2.2 times, ComplexF64
+0.52 to 1.25 times and ComplexF32 0.86 to 1.7 times; with 16 lanes, whose
+sums ran one element at a time, Float32 and ComplexF32 took 5 to 12 times. The
 accumulators are `y` when `β == 0`, `y` has unit stride and holds the
 compute type, and otherwise a `symv_workspace_size` buffer. Without one, an
 `A` of unit stride takes blocks of `SYMV_ROW_VECTORS = 4` vectors of rows,

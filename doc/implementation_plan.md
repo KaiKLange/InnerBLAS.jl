@@ -65,9 +65,11 @@ items are measured with the harness before and after the change.
   of the 256 columns of a block of `A`, which only packing removes. `symm!`
   and `hemm!` without a workspace take 1.5 to 2.5 times their packed time
   on either side, as `gemm!` does.
-- **SYMV and HEMV.** Real `symv!` takes 1.0 to 1.67 times as long as
-  OpenBLAS (Float64, orders 32 to 2048), most at small orders; the column
-  updates load and store the accumulators once per group of 8 columns.
+- **SYMV and HEMV.** The column form takes 1.1 to 1.75 times OpenBLAS for
+  Float64 and up to 2.2 times for Float32 at orders 32 to 512, and the
+  blocks of rows without a workspace up to 3 times, which read each stored
+  element twice; the column updates load and store the accumulators once
+  per group of 8 columns.
 - **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
   element of `C` in lanes; the default keeps the blocks of the reference,
   which `getrf!` and the other compositions state for their updates, so
