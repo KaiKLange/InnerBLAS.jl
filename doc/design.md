@@ -836,8 +836,16 @@ transposed in registers; the group updates the other rows column by column
 in order. On the Xeon this took Float64 from 3 to 8 times OpenBLAS to 1.15
 to 1.9 times, and ComplexF64 from about 2 times to 0.8 to 1.1 times. The
 accumulators are `y` when `β == 0`, `y` has unit stride and holds the
-compute type, and otherwise a `symv_workspace_size` buffer, without which
-the call runs the reference loops with the same bits. The depth and the
+compute type, and otherwise a `symv_workspace_size` buffer. Without one, an
+`A` of unit stride takes blocks of `SYMV_ROW_VECTORS = 4` vectors of rows,
+whose sums run over the columns of the dense matrix in increasing order in
+registers and are stored at the end of the block: a block of W columns on
+the stored side of a vector of rows is W columns of `A`, one on the other
+side a block of rows transposed in registers, and the diagonal block of the
+vector is read one element per lane, so each stored element is read twice.
+Other layouts run the reference loops. On the Xeon, with `β != 0`, the
+blocks took 0.74 to 3.0 times OpenBLAS at orders 8 to 2048, where the
+reference loops took 10 to 25 times. The depth and the
 underflow weight are those of the reference GEMV with `n` columns.
 
 SYR and HER update one stored triangle of a square matrix with the rank-one

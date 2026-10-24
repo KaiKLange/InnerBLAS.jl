@@ -29,8 +29,11 @@ accumulators of those rows as the column form of `gemv!` does, and the
 column's own element accumulates the products of the same rows one at a
 time. The accumulators are `y` itself when `β == 0`, `y` has unit stride
 and the element type of `y` is the compute type, and otherwise a workspace
-of [`symv_workspace_size`](@ref) bytes; without one, the call runs the
-reference loops, with the same bits.
+of [`symv_workspace_size`](@ref) bytes. Without one, an `A` of unit stride
+takes blocks of [`SYMV_ROW_VECTORS`](@ref) vectors of rows, whose sums run
+over the columns of the dense matrix in registers, and reads each stored
+element twice; other layouts run the reference loops. Both give the same
+bits.
 
 With `β == 0`, `y` is not read. An empty `A` returns `y` unchanged; with
 `α == 0` after conversion, `y` is scaled by `β` without reading `A` or `x`.

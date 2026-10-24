@@ -23,8 +23,10 @@
 # the group updates the other accumulators column by column in order.
 #
 # The accumulators are `y` itself when `β == 0`, `y` has unit stride and its
-# element type is the compute type; otherwise the workspace, and without
-# one the call runs the reference kernel. `A` is loaded by its own layout,
+# element type is the compute type; otherwise the workspace, and without one
+# blocks of rows hold them in registers for `A` of unit stride
+# (`symv_row_blocks!`), and the call runs the reference kernel for other
+# layouts. `A` is loaded by its own layout,
 # `x` read one element at a time, and `y` stored by its layout. The default
 # algorithm is that of `gemv!`.
 
@@ -38,7 +40,12 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
     S = compute_type(alg, A, x, y)
     ylay = layout(y)
     if !(exact_zero(β) && ylay isa UnitStride && S === eltype(y)) && ws === nothing
-        symv_kernel!(Reference(), lay, uplo, herm, α, A, x, β, y, n, ws)
+        if layout(A) isa UnitStride && loop_algorithm(alg) isa Vectorized
+            check_vectorized(:symv!, A, x, y)
+            symv_row_blocks!(loop_algorithm(alg), uplo isa Upper, herm, α, A, x, β, y, n)
+        else
+            symv_kernel!(Reference(), lay, uplo, herm, α, A, x, β, y, n, ws)
+        end
         return nothing
     end
     symv_layout_kernel!(loop_algorithm(alg), layout(A), layout(x), ylay, uplo, herm, α, A, x,
@@ -301,3 +308,153 @@ end
 # The query of the Streaming algorithm, as for gemv!.
 rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(f, loop_algorithm(alg), T, n)
+
+# Without a workspace: blocks of SYMV_ROW_VECTORS vectors of W rows, then
+# single vectors, then the rows left one at a time. Each block sums the
+# terms of its rows over the columns of the dense matrix in increasing order
+# from zero, in registers (`symv_block_sums`), and stores its elements as
+# `finish` does, so every element receives the operations of the column
+# form. The sums take the conjugation of `hemv!` as a run-time flag and do
+# not depend on the scalars, so that one method serves every call of an
+# element type: as a type parameter the conjugation took 0.85 to 0.92 times
+# as long for the complex types on the Xeon, for twice their code.
+@noinline function symv_row_blocks!(::Vectorized{W}, upper::Bool, herm::Val, α::Number,
+                                    A::AbstractMatrix{T}, x::AbstractVector, β::Number,
+                                    y::AbstractVector, n::Int) where {W,T}
+    a = ColumnAddress(A)
+    h = herm === Val(true)
+    V = SYMV_ROW_VECTORS
+    GC.@preserve A begin
+        r = 1
+        while r + V * W - 1 <= n
+            symv_block_store!(symv_block_sums(Val(W), Val(V), upper, h, a, x, n, r), α, β, y, r)
+            r += V * W
+        end
+        while r + W - 1 <= n
+            symv_block_store!(symv_block_sums(Val(W), Val(1), upper, h, a, x, n, r), α, β, y, r)
+            r += W
+        end
+        @inbounds for i in r:n
+            s = zero(T)
+            for j in 1:n
+                s = fma_dot(s, dense_element(upper, h, a, i, j), x[j])
+            end
+            y[i] = finish(α, β, s, ElementLoad(y, i))
+        end
+    end
+    return nothing
+end
+
+"""
+    SYMV_ROW_VECTORS
+
+The vectors of rows that the vectorized `symv!` and `hemv!` sum at once
+without a workspace, when `y` cannot hold the sums: independent chains, one
+per vector. Their number changes the speed and not the bits.
+"""
+const SYMV_ROW_VECTORS = 4
+
+@inline function symv_block_store!(accs::NTuple{V,Any}, α::Number, β::Number,
+                                   y::AbstractVector, r::Int) where {V}
+    W = lanes_of(first(accs))
+    for v in 1:V, l in 1:W
+        i = r + (v - 1) * W + l - 1
+        @inbounds y[i] = finish(α, β, lane(accs[v], l), ElementLoad(y, i))
+    end
+    return nothing
+end
+@inline lanes_of(::Vec{W}) where {W} = W
+@inline lanes_of(::Tuple{Vec{W},Vec{W}}) where {W} = W
+
+# The element M[i, j] of the dense symmetric or Hermitian (`herm`) matrix from
+# the stored triangle, the diagonal of a Hermitian one its real part with a
+# zero imaginary part.
+@inline function dense_element(upper::Bool, herm, a::ColumnAddress{T}, i::Int,
+                               j::Int) where {T}
+    if i == j
+        d = @inbounds(a[i, i])
+        return is_herm(herm) ? T(complex(real(d), zero(real(d)))) : d
+    end
+    (i < j) == upper && return @inbounds(a[i, j])
+    e = @inbounds(a[j, i])
+    return is_herm(herm) ? conj(e) : e
+end
+
+# The sums of the V vectors of W rows from row r over the columns of the
+# dense matrix: the columns in blocks of W, which are disjoint from the rows
+# of a vector or its diagonal block, then the columns left. A block before
+# the rows of a vector (upper) or after them (lower) is a block of rows of
+# the stored triangle, transposed in registers and conjugated for `hemv!`;
+# one on the other side is W columns of it; and the diagonal block of a
+# vector, and the columns left, take their elements one per lane.
+@noinline function symv_block_sums(::Val{W}, ::Val{V}, upper::Bool, herm,
+                                   a::ColumnAddress{T}, x::AbstractVector, n::Int,
+                                   r::Int) where {W,V,T}
+    accs = ntuple(_ -> zero_parts(Val(W), T), Val(V))
+    jb = 1
+    while jb + W - 1 <= n
+        accs = symv_block_steps(Val(W), upper, herm, a, x, accs, jb, r)
+        jb += W
+    end
+    for j in jb:n
+        accs = symv_gathered_step(Val(W), upper, herm, a, x, accs, j, r)
+    end
+    return accs
+end
+
+# The W columns from jb on each vector of rows of a block from r.
+@inline symv_block_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
+                         x::AbstractVector, accs::NTuple{V,Any}, jb::Int,
+                         r::Int) where {W,T,V} =
+    ntuple(@inline(v -> symv_vector_steps(Val(W), upper, herm, a, x, accs[v], jb,
+                                          r + (v - 1) * W)), Val(V))
+@inline function symv_vector_steps(::Val{W}, upper::Bool, herm, a::ColumnAddress{T},
+                                   x::AbstractVector, t, jb::Int, rv::Int) where {W,T}
+    if jb == rv
+        for j in jb:(jb + W - 1)
+            t = symv_step(t, symv_gathered(Val(W), upper, herm, a, rv, j), @inbounds(x[j]))
+        end
+        return t
+    elseif (jb < rv) == upper
+        rows = map(u -> hermitian_parts(herm, u), transposed_block(Val(W), a, jb, rv))
+        return symv_steps(t, rows, x, jb)
+    else
+        return symv_steps(t, ntuple(@inline(l -> column_load(Val(W), a, rv, jb + l - 1)),
+                                    Val(W)), x, jb)
+    end
+end
+
+# The step of column j, its elements of the rows of the block one per lane;
+# a function of its own, since a closure over the loop's `accs` would box it.
+@inline symv_gathered_step(::Val{W}, upper::Bool, herm, a::ColumnAddress,
+                           x::AbstractVector, accs::NTuple{V,Any}, j::Int,
+                           r::Int) where {W,V} =
+    ntuple(@inline(v -> symv_step(accs[v], symv_gathered(Val(W), upper, herm, a,
+                                                         r + (v - 1) * W, j),
+                                  @inbounds(x[j]))), Val(V))
+@generated function symv_steps(t, rows::NTuple{W,Any}, x::AbstractVector, jb::Int) where {W}
+    body = [:(t = symv_step(t, rows[$l], @inbounds(x[jb + $(l - 1)]))) for l in 1:W]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return t
+    end
+end
+@inline hermitian_parts(herm, u::Vec) = u
+@inline hermitian_parts(herm, (re, im)::Tuple{V,V}) where {V<:Vec} =
+    (re, is_herm(herm) ? -im : im)
+@inline is_herm(h::Bool) = h
+@inline is_herm(::Val{H}) where {H} = H
+# The elements M[i, j] of the rows i = r, ..., r + W - 1, one per lane.
+@inline function symv_gathered(::Val{W}, upper::Bool, herm, a::ColumnAddress{T}, r::Int,
+                               j::Int) where {W,T}
+    v = ntuple(@inline(l -> dense_element(upper, herm, a, r + l - 1, j)), Val(W))
+    T <: Real && return Vec{W,T}(v)
+    return (Vec{W,real(T)}(map(real, v)), Vec{W,real(T)}(map(imag, v)))
+end
+# One term `M[i, j] x[j]` on the accumulators of a vector of rows, by `fma` on
+# components, as `fma_dot`.
+@inline symv_step(t::Vec, col::Vec, xj::Real) = fma(col, typeof(t)(xj), t)
+@inline function symv_step(t::Tuple{V,V}, col::Tuple{V,V}, xj::Complex) where {V<:Vec}
+    return split_fma(Val(false), t[1], t[2], col[1], col[2], V(real(xj)), V(imag(xj)))
+end
