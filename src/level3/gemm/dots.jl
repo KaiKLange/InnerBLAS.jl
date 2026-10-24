@@ -41,7 +41,7 @@
             a = GemvMatrix(NonUnitStride(),
                            ColumnAddress{eltype(A)}(first_address(A), stride(A, 2),
                                                     stride(A, 1)))
-            layout(A) isa UnitStride && m >= W && S === eltype(A) &&
+            layout(A) isa UnitStride && m >= W && S === eltype(A) && S <: Real &&
                 (a = TransposedRows(a, ColumnAddress(A)))
             gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, a, B, β, C, m, n, k)
         end
@@ -49,11 +49,14 @@
     return nothing
 end
 
-# The rows of an A of unit-stride columns as the columns of the stored matrix
-# of gemv!: the strided view `rows`, from which single elements and the
-# groups of fewer than W rows are loaded, and the columns of A, whose blocks
-# of W rows and W columns, transposed in registers, give W vectors of rows
-# at once with the elements of the strided loads in each lane.
+# The rows of a real A of unit-stride columns as the columns of the stored
+# matrix of gemv!: the strided view `rows`, from which single elements and
+# the groups of fewer than W rows are loaded, and the columns of A, whose
+# blocks of W rows and W columns, transposed in registers, give W vectors of
+# rows at once with the elements of the strided loads in each lane. Complex
+# types keep the strided loads: with AVX2 code on the Xeon their transposed
+# blocks took up to 1.3 times as long, the vectors of parts of W rows and the
+# accumulators exceeding the registers.
 struct TransposedRows{M,T}
     rows::M
     cols::ColumnAddress{T}
@@ -232,17 +235,6 @@ end
     aps = ntuple(@inline(c -> asget(xlay, V, a, p, i + c - 1)), Val(length(res[1])))
     cols = ntuple(@inline(q -> split_column(conj_a, aps, sget(xlay, V, xs[q], p), res[q],
                                             ims[q])), Val(length(res)))
-    return (map(first, cols), map(last, cols))
-end
-@inline function dots_block_step(conj_a::Val,
-                                 res::Tuple{Tuple{Vec{W,F},Vararg{Vec{W,F}}},
-                                            Vararg{Tuple{Vec{W,F},Vararg{Vec{W,F}}}}},
-                                 ims::Tuple, xlay::Layout, a::TransposedRows, xs, p::Int,
-                                 i::Int) where {W,F}
-    V = Vec{W,F}
-    aps = transposed_block(Val(W), a.cols, i, p)
-    cols = map(@inline((x, r, m) -> split_column(conj_a, aps, sget(xlay, V, x, p), r, m)), xs,
-               res, ims)
     return (map(first, cols), map(last, cols))
 end
 @inline function split_column(conj_a::Val, aps::NTuple{G}, (xr, xi)::Tuple{V,V},

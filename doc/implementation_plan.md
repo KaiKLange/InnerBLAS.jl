@@ -75,10 +75,11 @@ items are measured with the harness before and after the change.
   which `getrf!` and the other compositions state for their updates, so
   a default for small outputs would be a rule of direct `gemm!` calls
   alone, outside `BySize`. With `op(A) = A` the blocks of `W` rows transpose
-  `W × W` blocks of `A` in registers, each for 2 columns of `B`: Float32
-  takes 2.3 to 4 times OpenBLAS (8 × 8 to 64 × 64 elements), where its 16
-  lanes exceed the registers; blocks of 8 rows by rectangular transposes
-  would fit them.
+  `W × W` blocks of a real `A` in registers, each for 2 columns of `B`:
+  Float32 takes 2.3 to 4 times OpenBLAS (8 × 8 to 64 × 64 elements), where
+  its 16 lanes exceed the registers; blocks of 8 rows by rectangular
+  transposes would fit them. The complex types gather the rows, 0.9 to 4.6
+  times, since their transposed blocks exceed the registers of AVX2.
 - **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one
   lower bound of rows and of columns of `C`. Float64 products of 16 to 24
   rows pack from about 1024 columns, where the bound of 32 rows leaves them

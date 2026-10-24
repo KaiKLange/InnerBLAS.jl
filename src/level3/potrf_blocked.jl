@@ -626,6 +626,8 @@ end
 # one, and the lanes of their vectors. On a Xeon W-2145 with AVX-512 code, 8
 # took the least time for every BLAS type at orders 32 to 64 in either
 # triangle, and at most 1.1 times the least at order 16 for the upper one; 4
-# took up to 1.6 times as long and 16 up to 1.6 times, 2.0 at order 16. The
-# width changes the speed and not the bits.
+# took up to 1.6 times as long and 16 up to 1.6 times, 2.0 at order 16. With
+# AVX2 code, 8 took at most 1.15 times the time of 4 at orders 32 to 64, and
+# 1.22 times for the lower Float64 panel at order 32, less than the panels by
+# columns. The width changes the speed and not the bits.
 block_width(::Type{T}) where {T} = 8
