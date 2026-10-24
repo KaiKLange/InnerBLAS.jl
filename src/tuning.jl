@@ -225,35 +225,43 @@ reductions.
 
 Finite work cutoffs retain packing beyond the measured shape range. A single
 set of lower bounds can still select a slower path for individual shapes,
-especially both-transposed products. These tables are not measured by
-`measure_gemm_profile`.
+especially both-transposed products, for which the rows of `C` decide: the
+portable and AVX-512 `both` entries come from a sweep of 8 to 256 rows, 16
+to 1024 columns and inner dimensions of 32 to 1024 and a held-out set of
+other shapes, over which the call with a workspace took at most 1.61 times
+the faster driver with the default tiles, for wide Float64 products of 16
+to 24 rows, which pack only from 1024 columns, and with the AVX-512 profile
+1.49 times for the real types and up to 2.1 times for the complex ones,
+whose packed tiles pay from 8 rows (ComplexF64) or for rows in multiples
+of 32 (ComplexF32); the former entries took up to 2.1 and 5.7 times.
+These tables are not measured by `measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 12, 0, 12^3),
-                        both=t(0, 32, 0, 0), rank_k=t(64, 0, 128, 0),
+                        both=t(192, 32, 0, 0), rank_k=t(64, 0, 128, 0),
                         rank_k_transposed=t(24, 0, 0, 24^3)),
                Float64=(a_columns=t(24, 16, 0, 64^3), a_rows=t(12, 8, 0, 16^3),
-                        both=t(32, 16, 0, 0), rank_k=t(0, 0, 0, 160^3),
+                        both=t(192, 32, 0, 0), rank_k=t(0, 0, 0, 160^3),
                         rank_k_transposed=t(48, 0, 6, 0)),
                ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(6, 24, 0, 0),
-                           both=t(12, 6, 0, 8^3), rank_k=t(24, 0, 8, 0),
+                           both=t(32, 6, 0, 0), rank_k=t(24, 0, 8, 0),
                            rank_k_transposed=t(32, 0, 3, 32^3)),
                ComplexF64=(a_columns=t(16, 6, 6, 24^3), a_rows=t(8, 8, 6, 0),
-                           both=t(24, 6, 0, 0), rank_k=t(24, 0, 6, 0),
+                           both=t(48, 6, 0, 0), rank_k=t(24, 0, 6, 0),
                            rank_k_transposed=t(16, 4, 8, 0)))
 
     (default=default, avx2=default,
      avx512=(Float32=(a_columns=t(0, 0, 0, 128^3), a_rows=t(12, 12, 0, 0),
-                      both=t(0, 48, 0, 0), rank_k=t(0, 0, 0, 256^3),
+                      both=t(192, 64, 0, 0), rank_k=t(0, 0, 0, 256^3),
                       rank_k_transposed=t(64, 0, 3, 0)),
              Float64=(a_columns=t(128, 0, 0, 96^3), a_rows=t(12, 6, 0, 0),
-                      both=t(32, 32, 1, 0), rank_k=t(0, 0, 0, 256^3),
+                      both=t(256, 32, 0, 0), rank_k=t(0, 0, 0, 256^3),
                       rank_k_transposed=t(48, 0, 4, 48^3)),
              ComplexF32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 24, 0, 0),
-                         both=t(0, 32, 0, 0), rank_k=t(0, 0, 0, 192^3),
+                         both=t(32, 32, 0, 0), rank_k=t(0, 0, 0, 192^3),
                          rank_k_transposed=t(32, 0, 0, 32^3)),
              ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
-                         both=t(32, 16, 1, 0), rank_k=t(128, 0, 8, 0),
+                         both=t(128, 16, 0, 0), rank_k=t(128, 0, 8, 0),
                          rank_k_transposed=t(96, 0, 6, 0))),
      neon=(Float32=(a_columns=t(0, 0, 0, 192^3), a_rows=t(128, 32, 0, 0),
                      both=t(0, 48, 0, 8^3), rank_k=t(0, 0, 0, 384^3),

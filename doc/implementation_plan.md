@@ -77,15 +77,12 @@ items are measured with the harness before and after the change.
   the rows of `A` and takes 1.5 to 15 times OpenBLAS (Float64 and Float32,
   2 × 2 to 64 × 64 elements); a transposed copy of a block of `A` would
   serve it.
-- **Packing selection.** Both-transposed GEMM shapes are poorly modeled by one
-  set of lower bounds. On the Xeon (Float64, default tile) the rows of `C`
-  decide: with 16 rows packing took 1.2 to 1.57 times the unpacked time at
-  16 to 384 columns, with 24 to 32 rows it paid only from about 384 columns
-  (24 × 512 × 512: 0.83 times), and with 64 rows or more and 96 columns or
-  more it took at most 1.04 times; 32 × 32 × 32 to 64 × 64 × 64 and
-  64 × 64 × 1024 took 1.08 to 1.37 times packed. The portable entry,
-  16 rows and 32 columns, cannot express this; compare a small shape rule,
-  and partial packing only where it removes measured excess copying.
+- **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one
+  lower bound of rows and of columns of `C`. Float64 products of 16 to 24
+  rows pack from about 1024 columns, where the bound of 32 rows leaves them
+  unpacked at up to 1.61 times the packed time, and ComplexF32 products of
+  the AVX-512 profile pack for rows in multiples of 32; a rule of two
+  alternatives would cover them. The NEON entries were not swept again.
 - **Smaller candidates, measured first.** Lane-width masks in
   `rget_partial`; single loads in complex gathers; the short `nrm2` (8 to
   32 elements take up to 6 ns more than OpenBLAS, 16 Float64 elements 16.0
