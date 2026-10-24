@@ -146,11 +146,20 @@ end
     dots_groups!(Val(W), Val(G), xlay, S, flag, conjb, α, a.rows, xs, β, ys, k, m, i)
     return nothing
 end
+# Unrolled over the columns and the elements: a loop over the tuple `ys`
+# rebuilt the tuple of views for each element.
 @inline function dots_store!(conjb::Val, α::Number, β::Number, ys::Tuple, sums::Tuple,
                              i::Int)
-    @inbounds for q in 1:length(ys), c in 1:length(sums[1])
-        s = conjb === Val(true) ? conj(sums[q][c]) : sums[q][c]
-        ys[q][i + c - 1] = finish(α, β, s, ElementLoad(ys[q], i + c - 1))
+    map(@inline((y, s) -> dots_store_column!(conjb, α, β, y, s, i)), ys, sums)
+    return nothing
+end
+@inline function dots_store_column!(conjb::Val, α::Number, β::Number, y, sums::NTuple{G},
+                                    i::Int) where {G}
+    ntuple(Val(G)) do c
+        @inline
+        s = conjb === Val(true) ? conj(sums[c]) : sums[c]
+        @inbounds y[i + c - 1] = finish(α, β, s, ElementLoad(y, i + c - 1))
+        return nothing
     end
     return nothing
 end
@@ -163,7 +172,7 @@ end
                                  a, xs::NTuple{H,VecLike{<:Real}}, k::Int,
                                  i::Int) where {W,G,H,S}
     V = Vec{W,S}
-    accs = ntuple(_ -> ntuple(_ -> zero(V), Val(G)), Val(H))
+    accs = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(V)), Val(G))), Val(H))
     p = 1
     @inbounds begin
         while p + W - 1 <= k
@@ -171,7 +180,7 @@ end
             p += W
         end
         sums = map(lane_sums, accs)
-        tails = ntuple(_ -> ntuple(_ -> zero(S), Val(G)), Val(H))
+        tails = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(S)), Val(G))), Val(H))
         while p <= k
             tails = dots_block_tail(tails, a, xs, p, i)
             p += 1
@@ -212,7 +221,7 @@ end
     F = real(S)
     V = Vec{W,F}
     conj_a = Val(flag isa ConjTrans)
-    res = ntuple(_ -> ntuple(_ -> zero(V), Val(G)), Val(H))
+    res = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(V)), Val(G))), Val(H))
     ims = res
     p = 1
     @inbounds begin
@@ -221,7 +230,7 @@ end
             p += W
         end
         sums = map(complex_sums, res, ims)
-        tails = ntuple(_ -> ntuple(_ -> zero(S), Val(G)), Val(H))
+        tails = ntuple(@inline(_ -> ntuple(@inline(_ -> zero(S)), Val(G))), Val(H))
         while p <= k
             tails = dots_block_tail(flag, tails, a, xs, p, i)
             p += 1
