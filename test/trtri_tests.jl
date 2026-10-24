@@ -255,6 +255,12 @@ end
             ws = zeros(UInt8, IB.trtri_workspace_size(T, n, tuned))
             @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), ws, tuned)),
                              first(IB.trtri!(uplo, 'N', copy(A))))
+            # A workspace that holds the packed blocks of trmm! packs the
+            # products.
+            p = panel isa IB.Tuned ? IB.tuned_profile(T).bysize : panel
+            big = zeros(UInt8, max(length(ws), IB.trmm_workspace_size(T, 'L', n, nb, p)))
+            @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), big, tuned)),
+                             first(IB.trtri!(uplo, 'N', copy(A))))
             @test bits_equal(first(IB.trtri!(uplo, 'N', copy(A), IB.Blocked(nb, default.update,
                                                                              default.solve,
                                                                              panel))),

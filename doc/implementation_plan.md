@@ -53,8 +53,9 @@ items are measured with the harness before and after the change.
   order 1024 with AVX-512 code but hold 24 accumulators, too many for AVX2
   and NEON. TRTRI with the default algorithm takes 1.4 to 2.1 times LAPACK
   for ComplexF64 from order 512, the rate of the default complex tile, and
-  0.82 to 1.21 times with `Tuned()` for its panel, update and solve; its
-  products by `trmm!` take no workspace, which would let them pack.
+  0.72 to 0.9 times with `Tuned()` for its panel, update and solve and a
+  workspace that holds the packed blocks of `trmm!`, whose size the
+  dimension-free query of `trtri_workspace_size` does not bound.
 - **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times
