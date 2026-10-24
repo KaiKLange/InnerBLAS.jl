@@ -41,7 +41,8 @@
             a = GemvMatrix(NonUnitStride(),
                            ColumnAddress{eltype(A)}(first_address(A), stride(A, 2),
                                                     stride(A, 1)))
-            layout(A) isa UnitStride && m >= W && S === eltype(A) && S <: Real &&
+            layout(A) isa UnitStride && m >= transposed_rows(Val(W)) && S === eltype(A) &&
+                S <: Real &&
                 (a = TransposedRows(a, ColumnAddress(A)))
             gemm_dots!(Val(W), Val(U), S, flag, conjb, fb, α, a, B, β, C, m, n, k)
         end
@@ -51,9 +52,10 @@ end
 
 # The rows of a real A of unit-stride columns as the columns of the stored
 # matrix of gemv!: the strided view `rows`, from which single elements and
-# the groups of fewer than W rows are loaded, and the columns of A, whose
-# blocks of W rows and W columns, transposed in registers, give W vectors of
-# rows at once with the elements of the strided loads in each lane. Complex
+# the groups of fewer than DOTS_ROWS rows are loaded, and the columns of A,
+# whose blocks of DOTS_ROWS rows and W columns, transposed in registers, give
+# DOTS_ROWS vectors of rows at once with the elements of the strided loads in
+# each lane. Complex
 # types keep the strided loads: with AVX2 code on the Xeon their transposed
 # blocks took up to 1.3 times as long, the vectors of parts of W rows and the
 # accumulators exceeding the registers.
@@ -82,21 +84,36 @@ not the bits.
 """
 const DOTS_COLUMNS = 2
 
-# The columns of C in blocks of `DOTS_COLUMNS`, then one at a time; the
-# columns of op(B) of a block by their layout, which is the same for all.
+# The rows and the columns of a block of the transposed rows of A: a block of
+# DOTS_ROWS rows and W steps, transposed in registers, serves DOTS_ROW_COLUMNS
+# columns of C. On the Xeon with AVX-512 code, 4 rows and 5 columns took 0.6
+# to 0.8 times the time of square blocks of W rows for 2 columns, whose
+# shuffles, on the port of half the FMAs, exceeded the FMAs.
+const DOTS_ROWS = 4
+const DOTS_ROW_COLUMNS = 5
+@inline transposed_rows(::Val{W}) where {W} = min(W, DOTS_ROWS)
+@inline dots_block_columns(a) = Val(DOTS_COLUMNS)
+@inline dots_block_columns(::TransposedRows) = Val(DOTS_ROW_COLUMNS)
+
+# The columns of C in blocks of H, then of H ÷ 2, and so on; the columns of
+# op(B) of a block by their layout, which is the same for all.
 @noinline function gemm_dots!(::Val{W}, ::Val{U}, ::Type{S}, flag::OpFlag, conjb::Val,
                               fb::OpFlag, α::Number, a, B::AbstractMatrix, β::Number,
                               C::AbstractMatrix, m::Int, n::Int, k::Int) where {W,U,S}
-    j = 1
-    while j + DOTS_COLUMNS - 1 <= n
-        dots_columns!(Val(W), Val(U), Val(DOTS_COLUMNS), S, flag, conjb, fb, α, a, B, β, C,
-                      m, k, j)
-        j += DOTS_COLUMNS
+    dots_column_blocks!(Val(W), Val(U), dots_block_columns(a), S, flag, conjb, fb, α, a, B,
+                        β, C, m, n, k, 1)
+    return nothing
+end
+@inline function dots_column_blocks!(::Val{W}, ::Val{U}, ::Val{H}, ::Type{S}, flag::OpFlag,
+                                     conjb::Val, fb::OpFlag, α::Number, a,
+                                     B::AbstractMatrix, β::Number, C::AbstractMatrix,
+                                     m::Int, n::Int, k::Int, j::Int) where {W,U,H,S}
+    while j + H - 1 <= n
+        dots_columns!(Val(W), Val(U), Val(H), S, flag, conjb, fb, α, a, B, β, C, m, k, j)
+        j += H
     end
-    while j <= n
-        dots_columns!(Val(W), Val(U), Val(1), S, flag, conjb, fb, α, a, B, β, C, m, k, j)
-        j += 1
-    end
+    H > 1 && dots_column_blocks!(Val(W), Val(U), Val(H ÷ 2), S, flag, conjb, fb, α, a, B, β,
+                                 C, m, n, k, j)
     return nothing
 end
 
@@ -133,15 +150,16 @@ end
     G > 1 && dots_groups!(Val(W), Val(G ÷ 2), xlay, S, flag, conjb, α, a, xs, β, ys, k, m, i)
     return nothing
 end
-# Groups of W rows by transposed blocks, then the rows left as above.
+# Groups of rows by transposed blocks, then the rows left as above.
 @inline function dots_groups!(::Val{W}, ::Val{G}, xlay::Layout, ::Type{S}, flag::OpFlag,
                               conjb::Val, α::Number, a::TransposedRows, xs::NTuple{H},
                               β::Number, ys::NTuple{H}, k::Int, m::Int,
                               i::Int) where {W,G,H,S}
-    while i + W - 1 <= m
-        sums = dots_block_sums(Val(W), Val(W), xlay, S, flag, a, xs, k, i)
+    R = transposed_rows(Val(W))
+    while i + R - 1 <= m
+        sums = dots_block_sums(Val(W), Val(R), xlay, S, flag, a, xs, k, i)
         dots_store!(conjb, α, β, ys, sums, i)
-        i += W
+        i += R
     end
     dots_groups!(Val(W), Val(G), xlay, S, flag, conjb, α, a.rows, xs, β, ys, k, m, i)
     return nothing
@@ -201,8 +219,20 @@ end
                                  xlay::Layout, a::TransposedRows, xs, p::Int,
                                  i::Int) where {W,T}
     V = Vec{W,T}
-    avs = transposed_block(Val(W), a.cols, i, p)
+    avs = transposed_rows(Val(W), Val(length(accs[1])), a.cols, i, p)
     return map(@inline((x, acc) -> fma_column(avs, vget(xlay, V, x, p), acc)), xs, accs)
+end
+# Rows i, ..., i + R - 1 of the columns p, ..., p + W - 1 of `a`, as R vectors
+# along the rows: the W columns loaded as vectors of R rows, concatenated W ÷ R
+# at a time, and the R × R blocks of each vector transposed in registers.
+@inline function transposed_rows(::Val{W}, ::Val{R}, a::ColumnAddress{T}, i::Int,
+                                 p::Int) where {W,R,T}
+    cols = ntuple(Val(R)) do l
+        @inline
+        concat_tree(ntuple(@inline(b -> vload(Vec{R,T}, pointer(a, i, p + l - 1 + (b - 1) * R))),
+                           Val(W ÷ R)))
+    end
+    return transpose_square(Val(R), cols)
 end
 @inline fma_column(avs::NTuple{G,V}, xv::V, acc::NTuple{G,V}) where {G,V} =
     ntuple(@inline(c -> fma(avs[c], xv, acc[c])), Val(G))

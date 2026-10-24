@@ -49,9 +49,12 @@ end
         R = real(T)
         scalars = T <: Complex ? ((R(0.7), zero(R)), (T(0.3 - 1.1im), T(-0.5 + 0.9im))) :
                   ((R(0.7), zero(R)), (R(-1.3), R(0.4)))
-        # Every number of rows up to three groups, every inner dimension up
+        # Every number of rows up to three groups, every number of columns
+        # up to three blocks of the transposed rows, every inner dimension up
         # to three vectors, and a long one.
+        H = IB.DOTS_ROW_COLUMNS
         shapes = [[(m, 2, 2W + 3) for m in 0:(3U + 1)]; [(3, n, 9) for n in 0:3];
+                  [(2IB.DOTS_ROWS + 1, n, W + 3) for n in 0:(3H + 1)];
                   [(2, 3, k) for k in 0:(3W + 1)]; [(5, 2, 1000)]]
         for (m, n, k) in shapes, ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'),
             (α, β) in scalars

@@ -997,18 +997,23 @@ elements share each vector of `op(A)`. On the Xeon, against OpenBLAS at
 one element 0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 to
 16 × 16 elements 1.0 to 1.5 times (the default 1.7 to 22 times); a single
 row of `A` with `op(A) = A` 0.1 to 0.2 times; ComplexF64 outputs up to
-64 × 64 0.1 to 1.9 times (the default 0.6 to 2.7). With `op(A) = A` and
-unit-stride columns, blocks of `W` rows of a real type load each vector of
-the rows of `A` from a `W × W` block of its columns transposed in
-registers, with the same elements in each lane, and the rows left gather
-their elements: at `k = 256` to 8192 and 8 × 8 to 64 × 64 elements this
-took Float64 1.25 to 2.3 times OpenBLAS, against 2.7 to 5.1 when every row
-gathered (0.6 to 0.7 times the gathers with AVX2 code), and Float32, whose
-16 lanes need 32 accumulators and 16 transposed vectors per block, 2.3 to 4
-times, against 2.4 to 8.3. The complex types gather, at 0.9 to 4.6 times:
-with AVX2 code their transposed blocks took up to 1.3 times as long.
-Four columns per
-block lost up to 3.5 times at `k = 256` for the real types. The default
+64 × 64 0.1 to 1.9 times (the default 0.6 to 2.7). Four columns per
+block of these row loads lost up to 3.5 times at `k = 256` for the real
+types. With `op(A) = A` and unit-stride columns, blocks of
+`DOTS_ROWS = 4` rows of a real type load the vectors of the rows of `A`
+from blocks of 4 rows and `W` columns, the 4 × 4 blocks of each vector
+transposed in registers, with the same elements in each lane, for
+`DOTS_ROW_COLUMNS = 5` columns of `C`, and the rows left gather their
+elements. The shuffles of a transpose run on the port of half the FMAs of
+the Xeon, so a block of `W` rows for 2 columns was bound by them. At
+`k = 256` to 4096 and 4 × 4 to 64 × 64 elements this takes Float64 0.46 to
+2.0 times OpenBLAS and Float32 0.73 to 2.6 times, against 1.1 to 2.3 and
+2.1 to 4.8 times with square blocks for 2 columns and 2.7 to 5.1 and 2.4
+to 8.3 when every row gathered; with AVX2 code the blocks take 0.45 to
+0.92 times the square blocks. At 64 × 64 × 8192, where `A` streams from
+L3 for each block of columns, Float64 takes 4.4 times and Float32 8.6
+times. The complex types gather, at 0.5 to 4.0 times: with AVX2 code
+their transposed blocks took up to 1.3 times as long. The default
 keeps the blocks of the reference, which compositions state for their
 updates; `getrf!` rejects `Vectorized` for its updates.
 

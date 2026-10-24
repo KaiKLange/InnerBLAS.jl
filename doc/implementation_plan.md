@@ -74,12 +74,15 @@ items are measured with the harness before and after the change.
   element of `C` in lanes; the default keeps the blocks of the reference,
   which `getrf!` and the other compositions state for their updates, so
   a default for small outputs would be a rule of direct `gemm!` calls
-  alone, outside `BySize`. With `op(A) = A` the blocks of `W` rows transpose
-  `W × W` blocks of a real `A` in registers, each for 2 columns of `B`:
-  Float32 takes 2.3 to 4 times OpenBLAS (8 × 8 to 64 × 64 elements), where
-  its 16 lanes exceed the registers; blocks of 8 rows by rectangular
-  transposes would fit them. The complex types gather the rows, 0.9 to 4.6
-  times, since their transposed blocks exceed the registers of AVX2.
+  alone, outside `BySize`. With `op(A) = A`, Float64 takes up to 2.0 times
+  OpenBLAS and Float32 up to 2.6 times at `k` up to 4096, and 4.4 and 8.6
+  times at 64 × 64 × 8192, where `A` streams from L3 for each block of
+  columns: blocks of the inner dimension would keep the `W` lane sums of
+  each element in a workspace. Each element sums its lanes by its own
+  `hsum`, which dominates at `k = 128` (Float32 4.4 times); a combined tree
+  over the elements of a block would keep the order of each. The complex
+  types gather the rows, 0.5 to 4.0 times, since their transposed blocks
+  exceed the registers of AVX2.
 - **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one
   lower bound of rows and of columns of `C`. Float64 products of 16 to 24
   rows pack from about 1024 columns, where the bound of 32 rows leaves them
@@ -98,14 +101,15 @@ items are measured with the harness before and after the change.
   costly forms. Profile first-call latency is open, and `bench/budget.jl` has
   no case per flag pair of a profile, no committed baseline and no failure on
   growth. Preferences that select the image contents are an option. The image
-  takes 274 MB with one partition (`bench/budget.jl`, 426 s of
+  takes 277 MB with one partition (`bench/budget.jl`, 426 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
   panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
   strided `x` of `trsv!` 2.4 MB, the transposed blocks of the
   multi-column `trsm!` tiles 6.9 MB, the complex transposed `trmm!`
   tiles 2.0 MB, the strided `B` of `trsm!` 1.9 MB, the blocks of the
   `potrf!` panels 3.7 MB and the blocks of rows of `symv!` without a
-  workspace 5.7 MB.
+  workspace 5.7 MB, and the stores and blocks of rows of `Vectorized`
+  `gemm!` 2.9 MB.
 
 ## Kernels and interfaces
 

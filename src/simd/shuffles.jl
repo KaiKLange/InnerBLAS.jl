@@ -55,23 +55,26 @@ end
 # The transpose of the PW × PW matrix whose columns are `v`: log2(PW) stages,
 # each of which exchanges the off-diagonal h × h blocks of the 2h × 2h blocks
 # on the diagonal, for h = PW/2, ..., 1. With `Val(E)`, an element is E
-# adjacent lanes, such as the interleaved parts of a complex number.
+# adjacent lanes, such as the interleaved parts of a complex number. Vectors
+# of more than PW × E lanes hold several such matrices, one after the other,
+# each transposed on its own.
 @inline transpose_square(::Val{PW}, v::Tuple) where {PW} = transpose_square(Val(PW), Val(1), v)
 @generated function transpose_square(::Val{PW}, ::Val{E}, v::Tuple) where {PW,E}
     names = [:(v[$j]) for j in 1:PW]
     body = Expr[]
     h = PW ÷ 2
     stage = 0
-    lane(l, e, second) = l * E + e + (second ? PW * E : 0)
+    N = fieldtype(v, 1).parameters[1]
+    lane(b, l, e, second) = b * PW * E + l * E + e + (second ? N : 0)
     while h >= 1
         stage += 1
         next = Vector{Symbol}(undef, PW)
         for j in 0:(PW - 1)
             j & h == 0 || continue
-            lo = Tuple(l & h == 0 ? lane(l, e, false) : lane(l - h, e, true)
-                       for l in 0:(PW - 1) for e in 0:(E - 1))
-            hi = Tuple(l & h == 0 ? lane(l + h, e, false) : lane(l, e, true)
-                       for l in 0:(PW - 1) for e in 0:(E - 1))
+            lo = Tuple(l & h == 0 ? lane(b, l, e, false) : lane(b, l - h, e, true)
+                       for b in 0:(N ÷ (PW * E) - 1) for l in 0:(PW - 1) for e in 0:(E - 1))
+            hi = Tuple(l & h == 0 ? lane(b, l + h, e, false) : lane(b, l, e, true)
+                       for b in 0:(N ÷ (PW * E) - 1) for l in 0:(PW - 1) for e in 0:(E - 1))
             next[j + 1] = Symbol(:t, stage, :_, j)
             next[j + h + 1] = Symbol(:t, stage, :_, j + h)
             a, b = names[j + 1], names[j + h + 1]
