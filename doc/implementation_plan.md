@@ -69,7 +69,9 @@ items are measured with the harness before and after the change.
   Float64 and up to 2.2 times for Float32 at orders 32 to 512, and the
   blocks of rows without a workspace up to 3 times, which read each stored
   element twice; the column updates load and store the accumulators once
-  per group of 8 columns.
+  per group of 8 columns. Groups of 16 columns, whose sums ran as two
+  chains of 8 lanes, and vectors of 16 lanes for Float32 took 1.1 to 1.6
+  times as long: the elements inside a group run one at a time.
 - **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
   element of `C` in lanes; the default keeps the blocks of the reference,
   which `getrf!` and the other compositions state for their updates, so
