@@ -461,6 +461,8 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                                      rest::Annotation...)
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, value(A), value(A),
                                                             C.val), rest)
+            # Tangents use rank-2k; resolve the policy before that composition.
+            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, value(A), C.val))
             u, t = uplo.val, trans.val
             lower = u == 'L' || u == 'l'
             if C isa Duplicated
@@ -522,6 +524,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             C̄ = C.dval
             hc = $herm && eltype(C̄) <: Complex
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Av, C.val), rest)
+            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, C.val))
             T = IB.compute_type(alg, Av, C.val)
             n = size(C̄, 1)
             k = t == 'N' || t == 'n' ? size(Av, 2) : size(Av, 1)

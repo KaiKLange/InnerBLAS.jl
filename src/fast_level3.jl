@@ -46,3 +46,18 @@ symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                      ::Fast) where {T} = symm_workspace_size(T, side, m, n, default_gemm(T))
 symm_workspace_size(::Type{T}, ::Fast) where {T} =
     symm_workspace_size(T, default_gemm(T))
+
+function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
+                 A::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                 ws::Union{Workspace,Nothing}, alg::Fast)
+    n, k, T = rank_k_entry(kernel, herm, fa, alpha, A, beta, C, nothing)
+    ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
+    f = herm === Val(true) ? herk! : syrk!
+    return rank_k!(kernel, herm, uplo, fa, alpha, A, beta, C, ws,
+                   default_algorithm(f, A, C))
+end
+
+syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
+    syrk_workspace_size(T, n, k, default_gemm(T))
+syrk_workspace_size(::Type{T}, ::Fast) where {T} =
+    syrk_workspace_size(T, default_gemm(T))

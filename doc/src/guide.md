@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `symm!`, `hemm!`, `geqrf!` and `trmm!` calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `geqrf!` and `trmm!` calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -628,6 +628,13 @@ supplied. Both forms of `symm_workspace_size` accept the policy; its query
 must be met even for mixed-type reference fallbacks. Accuracy queries cover
 both paths. Their Enzyme rules accept the primal policy and resolve the
 existing default for reverse compositions.
+
+`syrk!` and `herk!` accept `Fast()` with their existing rank-k packing
+thresholds, untouched opposite triangle and real Hermitian diagonal. Both
+forms of `syrk_workspace_size` accept the policy and bound the default and
+reference paths; a supplied buffer must satisfy the query. Their accuracy
+queries bound both paths too. Enzyme resolves the default for the rank-2k
+tangent and explicit pullback compositions.
 
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM

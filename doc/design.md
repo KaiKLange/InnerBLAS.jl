@@ -1737,7 +1737,7 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, SYMM, HEMM, QR and TRMM calls,
+`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, SYMM, HEMM, SYRK, HERK, QR and TRMM calls,
 implemented in `src/fast.jl`, `src/fast_level2.jl` and `src/fast_level3.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
 and scalar conversion. Their accuracy queries cover both default and reference
@@ -1755,7 +1755,10 @@ composition. SYMM and HEMM resolve before creating their structured view,
 retaining packing at every size with workspace and their triangle access
 contracts. Their own workspace query covers this packing even when the GEMM
 query at the same dimensions would return zero. Their Enzyme reverse rules
-resolve the default before the pullback composition too. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
+resolve the default before the pullback composition too. SYRK and HERK keep
+their rank-k thresholds and triangle rules; their workspace query and accuracy
+bounds cover both the default and reference paths. Enzyme resolves the default
+for their rank-2k tangents and pullbacks. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

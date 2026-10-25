@@ -123,3 +123,21 @@ end
         test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast SYRK HERK differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261031)
+    A = [1.0 2.0; 3.0 4.0]
+    for f in (IB.syrk!, IB.herk!), trans in ('N', f === IB.herk! ? 'C' : 'T')
+        tangent = ForwardDiff.derivative(0.0) do a
+            sum(f('U', trans, a, A, 0, zeros(typeof(a), 2, 2), IB.Fast()))
+        end
+        @test tangent ≈ sum(f('U', trans, 1, A, 0, zeros(2, 2)))
+        T = f === IB.herk! ? ComplexF64 : Float64
+        args = (('L', Const), (trans, Const), (0.7, Const), (T.(A), Duplicated),
+                (0.2, Const), (zeros(T, 2, 2), Duplicated))
+        test_forward(f, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end
