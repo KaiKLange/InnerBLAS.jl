@@ -1052,7 +1052,7 @@ end
     const IB = InnerBLAS
     rng = StableRNG(5114)
     for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 9, 27), uplo in ('L', 'U'),
-        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast())
 
         lower = uplo == 'L'
         full = triangle_mask(n, uplo, false)

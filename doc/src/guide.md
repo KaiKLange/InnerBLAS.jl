@@ -712,7 +712,7 @@ same selection as the primal: the ordinary default without workspace and
 the policy's blocked algorithm and crossover with workspace. Its pullback
 workspace is sized for that selected schedule.
 The direct GEMM, SYMM/HEMM, SYRK/HERK, TRMM/TRSM, POTRF/GETRF and
-POTRS/GETRS pullbacks accept `Fast()`,
+POTRS/GETRS and TRTRI/POTRI pullbacks accept `Fast()`,
 selecting their existing defaults from the derivative operands. Their workspace
 queries bound the default and reference compositions, including transpose
 buffers and structured projections. Mixed and generic operands retain reference

@@ -77,3 +77,13 @@ for query in (:getrf_pullback_workspace_size, :potrs_pullback_workspace_size,
     @eval $query(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
         $query(T, m, n, default_gemm(T))
 end
+
+trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
+                Xbar::AbstractMatrix, ws::Workspace, ::Fast) =
+    trtri_pullback!(uplo, diag, X, Xbar, ws, default_algorithm(trtri_pullback!, X, Xbar))
+potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, Cbar::AbstractMatrix,
+                ws::Workspace, ::Fast) =
+    potri_pullback!(uplo, F, Cbar, ws, default_algorithm(potri_pullback!, F, Cbar))
+for query in (:trtri_pullback_workspace_size, :potri_pullback_workspace_size)
+    @eval $query(::Type{T}, n::Integer, ::Fast) where {T} = $query(T, n, default_gemm(T))
+end

@@ -1793,7 +1793,7 @@ with workspace envelopes, depth bounds and existing Enzyme rules. TRTRI and
 POTRI select their default inverse composition for execution, workspace and
 accuracy queries, preserving zero-diagonal preflight and unit-diagonal rules.
 Their existing Enzyme rules accept the primal policy. Direct GEMM, SYMM/HEMM,
-SYRK/HERK, TRMM/TRSM, POTRF/GETRF and POTRS/GETRS pullbacks select
+SYRK/HERK, TRMM/TRSM, POTRF/GETRF and POTRS/GETRS and TRTRI/POTRI pullbacks select
 their existing default from the derivative operands, with type-only workspace bounds that include
 reference fallbacks. Remaining direct pullbacks and prepacked GEMM remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
