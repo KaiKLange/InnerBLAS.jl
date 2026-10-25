@@ -747,8 +747,13 @@ composition of `sycong!` and `hecong!`, resolving its inner algorithm to the
 existing default (or the reference fallback for mixed types). Its workspace
 query reserves the default split workspace; its rounding depth bounds both
 choices. The Fast TRMM thresholds do not change this composition.
-Factorization compositions and widening wrappers do not
-accept nested Fast policies.
+`Widened{F}(Fast())` is supported by `dot`, `dotc` and `dotu`. It selects
+the default SIMD parameters of the widened compute type for supported
+storage types, and the widened reference for mixed or generic operands.
+Results and forward derivative reductions retain the compute precision.
+Depth and underflow queries bound both choices in the widened type; reductions
+have no storage rounding. Other widening and factorization composition
+wrappers do not yet accept nested Fast policies.
 
 ```@example guide
 policy = IB.Fast()

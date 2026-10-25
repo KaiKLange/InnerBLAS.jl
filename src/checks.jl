@@ -371,13 +371,15 @@ function check_vectorized(kernel::Symbol, arrays::AbstractArray...)
         return nothing
     return throw_vectorized_type(kernel, arrays...)
 end
-function check_vectorized(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) where {S}
+function vectorized_supported(::Type{S}, arrays::AbstractArray...) where {S}
     T = eltype(first(arrays))
-    (T <: Union{Float16,ComplexF16,BlasFloat} && isconcretetype(T) && S <: BlasFloat &&
-     isconcretetype(S) && (T <: Complex) == (S <: Complex) &&
-     all(a -> eltype(a) === T, arrays)) && return nothing
-    (T === Core.BFloat16 && S === Float32 && all(a -> eltype(a) === T, arrays)) &&
-        return nothing
+    return (T <: Union{Float16,ComplexF16,BlasFloat} && isconcretetype(T) &&
+            S <: BlasFloat && isconcretetype(S) && (T <: Complex) == (S <: Complex) &&
+            all(a -> eltype(a) === T, arrays)) ||
+           (T === Core.BFloat16 && S === Float32 && all(a -> eltype(a) === T, arrays))
+end
+function check_vectorized(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) where {S}
+    vectorized_supported(S, arrays...) && return nothing
     return throw_vectorized_type(kernel, S, arrays...)
 end
 

@@ -1069,8 +1069,11 @@ for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
                                      rest::Annotation...)
             r = primal_call(() -> IB.$f(value(x), value(y), map(value, rest)...))
             dr = zero(r)
-            x isa Duplicated && (dr += IB.$f(x.dval, value(y)))
-            y isa Duplicated && (dr += IB.$f(value(x), y.dval))
+            # Tangent reductions retain the primal's explicit compute precision.
+            policy = !isempty(rest) && value(last(rest)) isa IB.Widened ?
+                     (value(last(rest)),) : ()
+            x isa Duplicated && (dr += IB.$f(x.dval, value(y), policy...))
+            y isa Duplicated && (dr += IB.$f(value(x), y.dval, policy...))
             return scalar_return(config, r, dr)
         end
         function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
