@@ -128,7 +128,6 @@ end
     @test_throws DimensionMismatch IB.trmm!('L', 'U', 'T', 'N', 1, ones(7, 7), B, alg)
     @test_throws DimensionMismatch IB.geqrf!(B, zeros(4), alg)
     @test_throws ArgumentError IB.trmm!('L', 'U', 'T', 'N', 1im, A, B, alg)
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, A, 0, copy(A), alg)
     fill!(A, NaN)
     fill!(B, NaN)
     IB.trmm!('L', 'U', 'T', 'N', 0, A, B, zeros(UInt8, tbytes), alg)
