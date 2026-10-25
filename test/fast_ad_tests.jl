@@ -141,3 +141,22 @@ end
         test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast SYR2K HER2K differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261101)
+    A, B = [1.0 2.0; 3.0 4.0], [2.0 3.0; 4.0 5.0]
+    for f in (IB.syr2k!, IB.her2k!), trans in ('N', f === IB.her2k! ? 'C' : 'T')
+        tangent = ForwardDiff.derivative(0.0) do a
+            sum(f('U', trans, a, A, B, 0, zeros(typeof(a), 2, 2), IB.Fast()))
+        end
+        @test tangent ≈ sum(f('U', trans, 1, A, B, 0, zeros(2, 2)))
+        T = f === IB.her2k! ? ComplexF64 : Float64
+        alpha = T <: Complex ? T(0.7 + 0.2im) : T(0.7)
+        args = (('L', Const), (trans, Const), (alpha, Const), (T.(A), Duplicated),
+                (T.(B), Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))
+        test_forward(f, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end

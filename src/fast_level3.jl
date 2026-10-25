@@ -61,3 +61,30 @@ syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
     syrk_workspace_size(T, n, k, default_gemm(T))
 syrk_workspace_size(::Type{T}, ::Fast) where {T} =
     syrk_workspace_size(T, default_gemm(T))
+
+function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
+                  A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                  ws::Union{Workspace,Nothing}, alg::Fast)
+    n, k, T = rank_2k_entry(kernel, herm, fa, alpha, A, B, beta, C, nothing)
+    ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
+    f = herm === Val(true) ? her2k! : syr2k!
+    return rank_2k!(kernel, herm, uplo, fa, alpha, A, B, beta, C, ws,
+                    default_algorithm(f, A, B, C))
+end
+
+gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
+    gemmt_workspace_size(T, n, k, default_gemm(T))
+gemmt_workspace_size(::Type{T}, ::Fast) where {T} =
+    gemmt_workspace_size(T, default_gemm(T))
+
+# Bound the entire two-product composition, including stores after each block.
+function rounding_depth(f::Rank2kKernel, ::Fast, ::Type{T}, n::Integer,
+                        k::Integer) where {T<:Number}
+    return max(rounding_depth(f, default_gemm(T), T, n, k),
+               rounding_depth(f, Reference(), T, n, k))
+end
+function underflow_weight(f::Rank2kKernel, ::Fast, ::Type{T}, alpha::Number,
+                          n::Integer, k::Integer) where {T<:Number}
+    return max(underflow_weight(f, default_gemm(T), T, alpha, n, k),
+               underflow_weight(f, Reference(), T, alpha, n, k))
+end

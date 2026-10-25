@@ -4,8 +4,7 @@
 
 An explicit performance policy for the level 1 and level 2 kernels and their
 batches, [`gemm!`](@ref), [`symm!`](@ref), [`hemm!`](@ref), [`syrk!`](@ref),
-[`herk!`](@ref), [`geqrf!`](@ref)
-and [`trmm!`](@ref).
+[`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref), [`geqrf!`](@ref) and [`trmm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -21,7 +20,10 @@ the default and reference paths. SYMM and HEMM also use their existing defaults,
 including packing at every size with workspace. Use `symm_workspace_size`,
 which supports both forms with this policy, for their workspace. SYRK and HERK
 retain their default rank-k packing thresholds and triangle updates; both
-forms of `syrk_workspace_size` accept the policy.
+forms of `syrk_workspace_size` accept the policy. SYR2K and HER2K use their
+existing two-product composition and `gemmt_workspace_size` with this policy.
+Their accuracy queries include the stores of both products. Direct `gemmt!`
+calls do not yet accept the policy.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.
