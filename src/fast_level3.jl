@@ -151,3 +151,22 @@ gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Fast) wher
     gemmw_workspace_size(T, m, n, k, default_gemm(T))
 syrkw_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
     syrkw_workspace_size(T, n, k, default_gemm(T))
+
+function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
+                alpha::Number, V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix,
+                beta::Number, C::AbstractMatrix, ws::Workspace, alg::Fast)
+    order_flag(order)
+    check_arrays(:gemm3!, V, A, U, C)
+    m, p = op_size(op_flag(transV, eltype(V)), V)
+    q, n = op_size(op_flag(transU, eltype(U)), U)
+    (size(A) == (p, q) && size(C) == (m, n)) ||
+        throw_gemm3_dims((m, p), size(A), (q, n), size(C))
+    T = compute_type(V, A, U, C)
+    check_workspace(:gemm3!, ws, gemm3_workspace_size(T, order, m, p, q, n, alg))
+    return gemm3!(order, transV, transU, alpha, V, A, U, beta, C, ws,
+                  default_algorithm(gemm3!, V, A, U, C))
+end
+
+gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
+                       q::Integer, n::Integer, ::Fast) where {T} =
+    gemm3_workspace_size(T, order, m, p, q, n, default_gemm(T))

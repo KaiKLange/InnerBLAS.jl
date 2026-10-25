@@ -300,3 +300,19 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: Fast triple product differentiation" begin
+    using Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261107)
+    # Scratch bytes are not part of the differentiated result.
+    triple_fast(args...) = IB.gemm3!(args..., zeros(UInt8, 1 << 14), IB.Fast())
+    for T in (Float64, ComplexF64), order in ('L', 'R')
+        args = ((order, Const), ('C', Const), ('N', Const), (0.7, Const),
+                (randn(rng, T, 2, 2), Duplicated), (randn(rng, T, 2, 2), Duplicated),
+                (randn(rng, T, 2, 2), Duplicated), (0.2, Const),
+                (randn(rng, T, 2, 2), Duplicated))
+        test_forward(triple_fast, Duplicated, args...; rng)
+        test_reverse(triple_fast, Duplicated, args...; rng)
+    end
+end

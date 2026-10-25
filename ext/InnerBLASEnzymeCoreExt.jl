@@ -2669,7 +2669,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             chains, region = triple_chains(IB.$f, flags, arrays)
             dα, dβ = triple_cotangents!(region, chains, vals, Cold, α, β, C)
             return ntuple(i -> i == $nflags + 1 ? dα : i == $nflags + 2 + $narrays ? dβ : nothing,
-                          length(args))
+                          Val(length(args)))
         end
     end
 end
