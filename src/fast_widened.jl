@@ -60,3 +60,33 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
                                fast_widened_gemv(alg, A, X, Y))
 end
+
+function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
+                             flag::OpFlag, unit::Bool, A::AbstractMatrix,
+                             x::AbstractVector, ws::Union{Workspace,Nothing},
+                             alg::Widened{F,Fast}) where {F}
+    kernel = f === trsv! ? :trsv! : :trmv!
+    check_arrays(kernel, A, x)
+    n = vector_length(x)
+    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    T = compute_type(alg, A, x)
+    ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
+    inner = ws !== nothing && vectorized_supported(T, A, x) ?
+            default_triangular(T) : Reference()
+    return triangular_checked!(f, upper, flag, unit, A, x, ws, Widened{F}(inner))
+end
+function trsv_workspace_size(::Type{T}, n::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return trsv_workspace_size(S, n, Widened{F}(default_triangular(S)))
+end
+for f in (:trsv!, :trmv!)
+    @eval begin
+        rounding_depth(f::typeof($f), alg::Widened{F,Fast}, ::Type{T},
+                       n::Integer) where {F<:AbstractFloat,T<:Number} =
+            rounding_depth(f, alg.inner, widened(alg, T), n)
+        underflow_weight(f::typeof($f), alg::Widened{F,Fast}, ::Type{T},
+                         n::Integer) where {F<:AbstractFloat,T<:Number} =
+            underflow_weight(f, alg.inner, widened(alg, T), n)
+    end
+end

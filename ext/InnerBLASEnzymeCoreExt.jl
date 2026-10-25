@@ -1506,20 +1506,21 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             primal_call(() -> IB.$f(u, t, d, value(A), x.val, map(value, rest)...))
             if x isa Duplicated
                 dx = x.dval
-                T = IB.compute_type(IB.Reference(), value(A), x.val)
+                T, tangent_alg = pullback_algorithm(IB.$f, (value(A), x.val), rest)
+                policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
                 lower, unit = is_lower(u), d == 'U' || d == 'u'
                 if $(f === :trsv!)
                     # dx = op(A)⁻¹ (dx - op(dA) x).
                     A isa Duplicated &&
                         (dx .-= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
-                                         convert(Vector{T}, copy(x.val))))
-                    IB.trsv!(u, t, d, value(A), dx)
+                                         convert(Vector{T}, copy(x.val)), policy...))
+                    IB.trsv!(u, t, d, value(A), dx, policy...)
                 else
                     # dx = op(A) dx + op(dA) x, with the x before the call.
-                    IB.trmv!(u, t, d, value(A), dx)
+                    IB.trmv!(u, t, d, value(A), dx, policy...)
                     A isa Duplicated &&
                         (dx .+= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
-                                         convert(Vector{T}, xold)))
+                                         convert(Vector{T}, xold), policy...))
                 end
             end
             return forward_return(config, x)
@@ -1550,10 +1551,9 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             x isa Duplicated || return (nothing, nothing, nothing, nothing, nothing,
                                         map(_ -> nothing, rest)...)
             Av = keepA === nothing ? value(A) : keepA
-            T = IB.compute_type(IB.Reference(), Av, x.dval)
+            T, alg = pullback_algorithm(IB.$f, (Av, x.dval), rest)
             n = length(x.dval)
             Ā = A isa Duplicated ? A.dval : zeros(T, n, n)
-            alg = IB.Reference()
             if $(f === :trsv!)
                 X = as_column(xsol === nothing ? x.val : xsol)
                 ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))

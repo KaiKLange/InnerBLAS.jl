@@ -747,7 +747,8 @@ composition of `sycong!` and `hecong!`, resolving its inner algorithm to the
 existing default (or the reference fallback for mixed types). Its workspace
 query reserves the default split workspace; its rounding depth bounds both
 choices. The Fast TRMM thresholds do not change this composition.
-`Widened{F}(Fast())` is supported by `dot`, `dotc`, `dotu`, `gemv!` and `gemv_batch!`. It selects
+`Widened{F}(Fast())` is supported by `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`,
+`trsv!` and `trmv!`. It selects
 the default SIMD parameters of the widened compute type for supported
 storage types, and the widened reference for mixed or generic operands.
 Results and forward derivative reductions retain the compute precision.
@@ -756,6 +757,10 @@ have no storage rounding. GEMV rounds each output once, and its workspace
 query reserves compute-type accumulators even when mixed operands take the
 reference fallback. Both flag and matrix-wrapper calls accept the policy. Shared-matrix batches
 resolve it once and reuse the same workspace and per-column accuracy queries.
+Widened Fast triangular-vector calls use the existing SIMD implementation with
+a workspace and the widened reference without one. `trsv_workspace_size`
+reserves the compute-type vector copy for either triangular operation; mixed
+operands retain the reference fallback.
 Other widening and factorization composition
 wrappers do not yet accept nested Fast policies.
 
