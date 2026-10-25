@@ -1353,24 +1353,26 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv!)
                              trans::Const{<:AbstractChar}, α, A, x, β,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     t = trans.val
+    _, tangent_alg = pullback_algorithm(IB.gemv!, (value(A), value(x), y.val), rest)
+    policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
     if y isa Duplicated
         dy = y.dval
         yold = β isa Duplicated ? copy(y.val) : nothing
         s = value(β)
         if A isa Duplicated
-            IB.gemv!(t, value(α), A.dval, value(x), s, dy)
+            IB.gemv!(t, value(α), A.dval, value(x), s, dy, policy...)
             s = one(s)
         end
         if x isa Duplicated
-            IB.gemv!(t, value(α), value(A), x.dval, s, dy)
+            IB.gemv!(t, value(α), value(A), x.dval, s, dy, policy...)
             s = one(s)
         end
         if α isa Duplicated
-            IB.gemv!(t, α.dval, value(A), value(x), s, dy)
+            IB.gemv!(t, α.dval, value(A), value(x), s, dy, policy...)
             s = one(s)
         end
-        s === value(β) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy)
-        β isa Duplicated && IB.axpy!(β.dval, yold, dy)
+        s === value(β) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
+        β isa Duplicated && IB.axpy!(β.dval, yold, dy, policy...)
     end
     primal_call() do
         IB.gemv!(t, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)

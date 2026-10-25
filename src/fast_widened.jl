@@ -19,3 +19,29 @@ for f in (:dot, :dotc, :dotu)
             underflow_weight(f, alg.inner, widened(alg, T), n)
     end
 end
+
+function fast_widened_gemv(alg::Widened{F,Fast}, arrays::AbstractArray...) where {F}
+    S = compute_type(alg, arrays...)
+    inner = vectorized_supported(S, arrays...) ? default_gemv(S) : Reference()
+    return Widened{F}(inner)
+end
+function gemv_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
+                       x::AbstractVector, beta::Number, y::AbstractVector,
+                       ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    check_arrays(:gemv!, A, x, y)
+    m, n = check_gemv_dims(flag, A, x, y)
+    T = compute_type(alg, A, x, y)
+    ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
+    return gemv_checked!(flag, alpha, A, x, beta, y, ws, fast_widened_gemv(alg, A, x, y))
+end
+function gemv_workspace_size(::Type{T}, m::Integer, n::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return gemv_workspace_size(S, m, n, default_gemv(S))
+end
+rounding_depth(f::typeof(gemv!), alg::Widened{F,Fast}, ::Type{T},
+               m::Integer, n::Integer) where {F<:AbstractFloat,T<:Number} =
+    rounding_depth(f, alg.inner, widened(alg, T), m, n)
+underflow_weight(f::typeof(gemv!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
+                 m::Integer, n::Integer) where {F<:AbstractFloat,T<:Number} =
+    underflow_weight(f, alg.inner, widened(alg, T), alpha, m, n)
