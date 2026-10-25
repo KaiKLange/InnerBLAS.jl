@@ -1425,7 +1425,10 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
         P = IB.gemv!(t, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)))
         dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
     end
-    β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ)))
+    if β isa Active
+        beta_inner = alg isa IB.Widened ? IB.dotc(yold, ȳ, alg) : IB.dotc(yold, ȳ)
+        dβ = scalar_cotangent(β.val, beta_inner)
+    end
     # The cotangents of A and x: those of gemm! with x and y as columns.
     m, n = length(ȳ), length(xv)
     if A isa Duplicated || x isa Duplicated
@@ -1659,7 +1662,10 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
         P = IB.gemv_batch!(t, one(real(T)), Av, Xv, zero(real(T)), zeros(T, m, b))
         dα = scalar_cotangent(α.val, inner(P, Ȳ))
     end
-    β isa Active && (dβ = scalar_cotangent(β.val, inner(Yold, Ȳ)))
+    if β isa Active
+        beta_inner = alg isa IB.Widened ? IB.dotc(vec(Yold), vec(Ȳ), alg) : inner(Yold, Ȳ)
+        dβ = scalar_cotangent(β.val, beta_inner)
+    end
     if A isa Duplicated || X isa Duplicated
         ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, b, n, alg))
         A isa Duplicated && pull_into!(T, A.dval) do Ā
