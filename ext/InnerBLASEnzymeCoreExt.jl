@@ -984,6 +984,10 @@ end
 # Reference, Unblocked or Blocked algorithm, and the default otherwise.
 function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
     alg = derivative_algorithm(IB.default_geqrf(T), rest)
+    if alg isa IB.Fast
+        ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
+        return IB.fast_qr(T, ws, alg)
+    end
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
 

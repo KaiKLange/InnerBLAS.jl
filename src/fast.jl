@@ -131,9 +131,12 @@ function fast_qr(::Type{T}, alg::Fast) where {T}
     return Blocked(b.nb, b.update, b.solve, b.panel; crossover=alg.qr_crossover)
 end
 
+fast_qr(::Type{T}, ::Nothing, ::Fast) where {T} = default_geqrf(T)
+fast_qr(::Type{T}, ::Workspace, alg::Fast) where {T} = fast_qr(T, alg)
+
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector,
                         ws::Union{Workspace,Nothing}, alg::Fast)
-    inner = ws === nothing ? default_geqrf(eltype(A)) : fast_qr(eltype(A), alg)
+    inner = fast_qr(eltype(A), ws, alg)
     return geqrf_checked!(A, tau, ws, inner)
 end
 

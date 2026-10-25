@@ -1775,7 +1775,9 @@ it, QR uses the default. Eligible real transposed left TRMM calls use packing,
 and complex transposed left calls within the stated dimensions avoid it.
 TRMM Enzyme forward keeps the policy for its tangent product. Reverse resolves
 the existing default product algorithm before the explicit pullback
-composition, which does not accept `Fast` directly.
+composition, which does not accept `Fast` directly. QR reverse shares the
+primal selection helper, preserving workspace availability and the policy's
+crossover; its pullback workspace is queried with that selected algorithm.
 Those choices may differ from the default's arithmetic order, but do not
 change its precision, zero-scalar rules or treatment of ignored triangles.
 Accuracy queries bound all selected paths. There is no host detection or

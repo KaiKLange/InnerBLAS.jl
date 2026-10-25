@@ -224,3 +224,58 @@ end
     test_reverse(IB.trmm!, Duplicated, args..., (0.7, Const), (A, Const),
                  (B, Duplicated), (IB.Fast(), Const); rng)
 end
+
+@testitem "Enzyme rules: Fast QR schedule and differentiation" begin
+    using Enzyme, EnzymeTestUtils, StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    const Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
+    rng = StableRNG(20261105)
+    for T in (Float64, ComplexF64, Float16), crossover in (0, 2, 64)
+        policy = IB.Fast(qr_crossover=crossover)
+        @test Ext.qr_pullback_algorithm(T, (Const(policy),)) === IB.default_geqrf(T)
+        for ws in (UInt8[], Memory{UInt8}(undef, 0), view(zeros(UInt8, 3), 2:1))
+            @test Ext.qr_pullback_algorithm(T, (Const(ws), Const(policy))) ===
+                  IB.fast_qr(T, policy)
+        end
+    end
+    for T in (Float64, ComplexF64), workspace in (false, true)
+        A = randn(rng, T, 4, 3)
+        policy = IB.Fast(qr_crossover=0)
+        ws = zeros(UInt8, IB.geqrf_workspace_size(T, 4, 3, policy))
+        rest = workspace ? ((ws, Const), (policy, Const)) : ((policy, Const),)
+        test_forward(IB.geqrf!, Duplicated, (A, Duplicated), (zeros(T, 3), Duplicated),
+                     rest...; rng)
+        test_reverse(IB.geqrf!, Duplicated, (A, Duplicated), (zeros(T, 3), Duplicated),
+                     rest...; rng)
+    end
+    # More than one panel: compare the actual reverse rule with the explicit
+    # selected pullback, including cotangents of the stored reflectors and tau.
+    for crossover in (0, 2, 64)
+        m, n = 35, 34
+        A = randn(rng, m, n)
+        G, dtau = randn(rng, m, n), randn(rng, n)
+        policy = IB.Fast(qr_crossover=crossover)
+        ws = zeros(UInt8, IB.geqrf_workspace_size(Float64, m, n, policy))
+        F, tau = IB.geqrf!(copy(A), zeros(n), ws, policy)
+        inner = IB.fast_qr(Float64, policy)
+        pws = zeros(UInt8, IB.geqrf_pullback_workspace_size(Float64, m, n, inner))
+        expected = IB.geqrf_pullback!(F, tau, copy(G), copy(dtau), pws, inner)
+        loss(A, tau, ws, policy, G, dtau) = begin
+            IB.geqrf!(A, tau, ws, policy)
+            sum(A .* G) + sum(tau .* dtau)
+        end
+        dA, dinputtau = zeros(m, n), zeros(n)
+        autodiff(Reverse, loss, Active, Duplicated(copy(A), dA),
+                 Duplicated(zeros(n), dinputtau), Const(ws), Const(policy), Const(G), Const(dtau))
+        @test isequal(dA, expected)
+        @test iszero(dinputtau)
+        # The norm of R is the norm of the original matrix, independently of schedule.
+        normloss(A, ws, policy) = begin
+            factored = first(IB.geqrf!(A, zeros(size(A, 2)), ws, policy))
+            sum(abs2, UpperTriangular(view(factored, 1:size(A, 2), :)))
+        end
+        fill!(dA, 0)
+        autodiff(Reverse, normloss, Active, Duplicated(copy(A), dA), Const(ws), Const(policy))
+        @test dA ≈ 2A rtol=1e-10 atol=1e-10
+    end
+end
