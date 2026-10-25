@@ -81,7 +81,11 @@ and uses the widened reference for every column, without a workspace. Widened
 Fast `trmm!` selects the existing widened SIMD path with a workspace, whose
 size query covers compute-type copies of `A` and `B`, and the widened reference
 without one or for mixed and generic operands. Native Fast packing thresholds
-do not apply to widened TRMM.
+do not apply to widened TRMM. Widened Fast `trsm!` resolves the compute-type
+left and right defaults, using widened tiled solves with a workspace and the
+widened reference without one or for mixed and generic operands. Its workspace
+query requires dimensions for tiled compute types because both matrix copies
+grow with the problem size.
 Other algorithms raise an
 `ArgumentError` at the entry point. `default_algorithm` never returns a
 `Widened` algorithm, so a default call computes in `T` on every machine

@@ -160,3 +160,41 @@ rounding_depth(f::typeof(trmm!), alg::Widened{F,Fast}, ::Type{T},
 underflow_weight(f::typeof(trmm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
                  k::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, alg.inner, widened(alg, T), alpha, k)
+
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    left = side isa Bool ? side : side === Val(true)
+    reference = Widened{F}(Reference())
+    m, n, T, _ = trsm_entry(left, alpha, A, B, reference)
+    ws === nothing || check_workspace(:trsm!, ws,
+        trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+    inner = vectorized_supported(T, A, B) ? default_trsm(T) : Reference()
+    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, Widened{F}(inner))
+end
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    inner = default_trsm(S)
+    if inner isa Sided
+        # Keep the two query calls separate: merging the algorithms can box
+        # the result when the side is known only at run time.
+        if side_flag(side)
+            return trsm_workspace_size(S, side, m, n, Widened{F}(inner.left))
+        else
+            return trsm_workspace_size(S, side, m, n, Widened{F}(inner.right))
+        end
+    end
+    return trsm_workspace_size(S, side, m, n, Widened{F}(inner))
+end
+function trsm_side_bound(::Type{T}, side::Char,
+                          alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return trsm_side_bound(S, side, Widened{F}(default_trsm(S)))
+end
+rounding_depth(f::typeof(trsm!), alg::Widened{F,Fast}, ::Type{T},
+               k::Integer) where {F<:AbstractFloat,T<:Number} =
+    rounding_depth(f, alg.inner, widened(alg, T), k)
+underflow_weight(f::typeof(trsm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
+                 k::Integer) where {F<:AbstractFloat,T<:Number} =
+    underflow_weight(f, alg.inner, widened(alg, T), alpha, k)
