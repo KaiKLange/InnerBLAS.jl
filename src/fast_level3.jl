@@ -212,3 +212,17 @@ rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) wher
     rounding_depth(getrf!, default_getrf(T), T, m, n)
 underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
     underflow_weight(getrf!, default_getrf(T), T, m, n)
+
+trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
+                ws::Union{Workspace,Nothing}, ::Fast) =
+    trtri_checked!(uplo, unit, A, ws, default_algorithm(trtri!, A))
+potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, ::Fast) =
+    potri_checked!(uplo, A, ws, default_algorithm(potri!, A))
+trtri_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
+    trtri_workspace_size(T, n, default_trtri(T))
+potri_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
+    potri_workspace_size(T, n, default_trtri(T))
+rounding_depth(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
+                n::Integer) where {T<:Number} = rounding_depth(f, default_trtri(T), T, n)
+underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
+                  n::Integer) where {T<:Number} = underflow_weight(f, default_trtri(T), T, n)

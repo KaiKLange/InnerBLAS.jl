@@ -693,6 +693,12 @@ existing whole-matrix composition and reference fallbacks. Workspace queries
 cover the selected solve or product paths; depth queries cover the default and
 reference compositions. Their existing Enzyme rules support this policy.
 
+`trtri!` and `potri!` accept `Fast()` by selecting their existing defaults,
+including reference fallbacks. Execution, workspace and accuracy queries use
+the same blocked composition. Zero-diagonal preflight and unit-diagonal
+semantics are preserved. Their existing Enzyme rules support the primal policy.
+The QR/TRMM policy thresholds do not alter these inverse compositions.
+
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM
 on the left can use packing instead of inner products accumulated in lanes;

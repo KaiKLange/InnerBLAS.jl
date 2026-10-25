@@ -57,6 +57,8 @@ inner algorithms that the composed kernels do not accept, and for a
 workspace of fewer bytes than the query. `alg` defaults to
 [`default_algorithm(potri!, A)`](@ref default_algorithm), that of
 `trtri!`.
+[`Fast`](@ref) selects this default, retaining its singularity preflight,
+workspace requirements and arithmetic.
 """
 function potri!(uplo::AbstractChar, A::AbstractMatrix, alg::Algorithm=default_algorithm(potri!, A))
     return potri_checked!(uplo_flag(uplo), A, nothing, alg)

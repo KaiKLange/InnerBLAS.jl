@@ -40,10 +40,6 @@ items are measured with the harness before and after the change.
   structural contracts, and the guarantees of existing algorithms. The
   [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
   existing selections, new schedule candidates and composition requirements.
-- Extend Fast to `trtri!` and `potri!` using existing drivers and generic
-  fallbacks. Preserve singularity preflight, partial-output contracts and
-  derivative branch rules. Share selection between execution, workspace and
-  accuracy queries; resolve each stage for its actual shape.
 - Extend the remaining wrappers, prepacked plans and supported precision
   policies to Fast without changing their storage or precision contracts.
 - Extend Fast to direct derivative APIs. Test derivative support with each

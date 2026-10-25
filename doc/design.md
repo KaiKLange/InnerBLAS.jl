@@ -1737,7 +1737,7 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM, POTRS, GETRS, POTRF, GETRF, weighted product, GEMM3, congruence and generalized reduction calls,
+`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM, POTRS, GETRS, POTRF, GETRF, TRTRI, POTRI, weighted product, GEMM3, congruence and generalized reduction calls,
 implemented in `src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl` and
 `src/fast_congruence.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
@@ -1789,7 +1789,10 @@ workspace envelopes and composed depth bounds. The wrapper form preserves
 the stored triangles and basis-wrapper interpretation. The flag forms retain
 their Enzyme chain rules. Generalized reductions retain their default
 whole-matrix composition and reference fallbacks for all problem types,
-with workspace envelopes, depth bounds and existing Enzyme rules. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
+with workspace envelopes, depth bounds and existing Enzyme rules. TRTRI and
+POTRI select their default inverse composition for execution, workspace and
+accuracy queries, preserving zero-diagonal preflight and unit-diagonal rules.
+Their existing Enzyme rules accept the primal policy. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

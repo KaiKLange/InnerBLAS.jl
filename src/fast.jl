@@ -10,7 +10,8 @@ batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
 weighted products [`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref),
 and the congruences [`sycong!`](@ref), [`hecong!`](@ref), [`sy2cong!`](@ref),
 [`he2cong!`](@ref), [`pocong!`](@ref), [`congruence!`](@ref), and the
-generalized reductions [`sygst!`](@ref) and [`hegst!`](@ref).
+generalized reductions [`sygst!`](@ref) and [`hegst!`](@ref), and inverses
+[`trtri!`](@ref) and [`potri!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -38,6 +39,9 @@ with native precision, supported factorization types and their workspace queries
 `potrf!` and `getrf!` resolve the existing blocked or reference default, retaining
 panel widths, pivot and positivity rules, failure reporting and partial outputs.
 Their workspace and accuracy queries resolve the same default.
+`trtri!` and `potri!` likewise retain their default inverse composition,
+singularity preflight and unit-diagonal rules, with matching workspace and
+accuracy queries. Their existing Enzyme rules accept the primal policy.
 Weighted products select their existing default using matrix and weight types;
 their workspace queries include the weighted intermediate and selected packing.
 `gemm3!` retains its explicit association and selects each GEMM by its stage

@@ -62,6 +62,8 @@ an unsupported element type, for an algorithm other than these, for
 inner algorithms that `trsm!` or `trmm!` do not accept, and for a
 workspace of fewer bytes than the query. `alg` defaults to
 [`default_algorithm(trtri!, A)`](@ref default_algorithm).
+[`Fast`](@ref) selects this default, retaining its singularity preflight,
+workspace requirements and arithmetic.
 """
 function trtri!(uplo::AbstractChar, diag::AbstractChar, A::AbstractMatrix,
                 alg::Algorithm=default_algorithm(trtri!, A))
