@@ -9,6 +9,7 @@ The algorithm types that select an implementation and carry its parameters, the 
 ```@docs
 Algorithm
 Reference
+Fast
 Vectorized
 Nrm2Sequential
 Streaming

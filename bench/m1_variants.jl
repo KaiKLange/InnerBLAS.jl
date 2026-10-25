@@ -89,23 +89,29 @@ function variant_cases()
     return list
 end
 
-function variants_main()
+function variants_main(list=variant_cases(); suite="m1-variants", prewarm=false)
     check_measurement_settings()
     BLAS.set_num_threads(1)
     source = measurement_source_state()
-    list = variant_cases()
     rows = Dict{String,Any}[]
     validations = Dict{Tuple{Int,String},Dict{String,Any}}()
+    if prewarm
+        println("Compile and warm each variant before calibration"); flush(stdout)
+        for (index, (c, bs)) in enumerate(list), b in bs
+            o = variant_operands(b, c, index)
+            time_case(b, c, o; seconds=0.001)
+        end
+    end
     buffers = calibration_buffers(; callers=1)
     println("Full calibration before variants"); flush(stdout)
     before = calibrate(; callers=[1], buffers)
-    header = record_header(; suite="m1-variants", backend="innerblas-variants",
+    header = record_header(; suite, backend="innerblas-variants",
         backend_version=backend_version(InnerBLASBackend()), backend_config="explicit algorithms",
         callers=1, t_min=Machine(before).t_min, input_seed=1, order_seed=12,
         calibration_before=before, source_state=source,
         extra=Dict("complete" => false, "disturbed" => true, "seconds_budget" => 0.08,
-                   "quick" => false, "passes" => 3))
-    path = record_path("m1-variants", "innerblas", 1, header["run_id"])
+                   "quick" => false, "passes" => 3, "prewarmed" => prewarm))
+    path = record_path(suite, "innerblas", 1, header["run_id"])
     println("Record: ", path); flush(stdout)
     try
         for pass in 1:3

@@ -34,7 +34,7 @@ using LinearAlgebra: LinearAlgebra, Adjoint, Transpose
 using PrecompileTools: @compile_workload, @setup_workload
 using SIMD: SIMD, Vec, shufflevector, vifelse, vload, vstore, vstorent
 
-public Algorithm, Reference, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
+public Algorithm, Reference, Fast, Vectorized, Nrm2Sequential, Streaming, Unpacked, Packed, BySize, Blocked,
        Unblocked, Sided, Widened, Split, Checked, Saturating, CheckedInt, SaturatingInt
 public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
@@ -189,6 +189,7 @@ include("level3/pullback.jl")
 
 include("level3/workspace_bounds.jl")
 include("defaults.jl")
+include("fast.jl")
 include("level2/batch.jl")
 include("precompile.jl")
 

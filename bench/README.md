@@ -30,6 +30,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
+| `bench/fast_policy.jl` | Compare `Fast()` with defaults and manual selections for square and rectangular QR and TRMM |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
@@ -38,6 +39,14 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 Each command's header lists its options. `bench/tune_gemm.jl` raises an explicit
 error; it is reserved for a sweep of the cache blocks. Measurement-specific
 scripts are separate from the general harness.
+
+Run the policy comparison with
+`julia --startup-file=no --check-bounds=auto --project=bench bench/fast_policy.jl`.
+It uses one caller and one BLAS thread, three shuffled passes, restored inputs,
+numerical and allocation checks, and calibration before and after the run.
+The record includes each algorithm and whether workspace was supplied. Each
+variant is compiled and warmed before the first calibration; use
+`bench/budget.jl` separately for compile costs.
 
 From the repository root, for example:
 

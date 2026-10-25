@@ -577,6 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
+| `Fast(; ...)` | direct `geqrf!` and `trmm!` calls | explicit selection of existing algorithms by shape and workspace; may change the default's accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -596,6 +597,35 @@ another `W` or `U` changes the bits of a reduction, `Packed` with another
 `kc` changes the bits of a product, and `Blocked` with another `nb` changes
 the bits of a factorization. Tile shapes and the other cache blocks change
 the speed only.
+
+`Fast()` is an opt-in policy for QR and triangular products. With a workspace,
+QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM
+on the left can use packing instead of inner products accumulated in lanes;
+smaller complex transposed left products avoid packing. The thresholds are
+fields of the policy, not values detected from the host. Without workspace,
+both kernels use their ordinary defaults. Other kernels, nested compositions,
+widening wrappers and derivative entry points do not accept this policy.
+
+```@example guide
+policy = IB.Fast()
+A = randn(96, 80)
+tau = zeros(80)
+ws = Vector{UInt8}(undef, IB.geqrf_workspace_size(Float64, 96, 80, policy))
+IB.geqrf!(A, tau, ws, policy);
+```
+
+The policy changes algorithm selection, not the compute precision or the
+handling of zero scalars and ignored triangles. Its result can differ from
+the default's trailing bits and can depend on workspace availability. Keep
+the policy and its fields with a recorded call. The starting thresholds were
+measured on an M1 with Float64 and ComplexF64; measure the relevant shapes on
+other machines before assuming a speedup.
+
+For repeated symmetric or Hermitian matrix-vector products with nonzero
+`beta`, reuse a workspace from `symv_workspace_size(T, n, alg)` as well.
+That selects the column-accumulation path and avoids the extra matrix reads
+of the no-workspace path. These kernels use their existing algorithms;
+`Fast()` is not needed.
 
 `Vectorized(T; bytes, unroll)` and `Streaming(T; bytes, unroll, min_bytes)`
 give the lanes from the bytes of a vector for the element type `T`, and

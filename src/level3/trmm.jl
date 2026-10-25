@@ -59,6 +59,11 @@ rounded to the element type of `B`. A workspace given with another
 algorithm is not used. A workspace must not alias `A` or `B` and must be
 exclusive to the call.
 
+The explicit [`Fast`](@ref) policy can select packing for
+large real transposed left products, changing their accumulation order, and
+skip it for smaller complex transposed left products. Its thresholds are
+stated inputs and its bounds cover both workspace and no-workspace paths.
+
 With `α == 0` after conversion, `B` is overwritten with zeros without
 reading `A` or `B`. An empty `B` returns `B`. Raises a `DimensionMismatch`
 if `A` is not square of the order of the rows or columns of `B`, and an
@@ -66,7 +71,7 @@ if `A` is not square of the order of the rows or columns of `B`, and an
 element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when `T` is real, for a `B` that cannot hold values of `T`,
 for an algorithm that `trmv!` does not accept other than the widened
-vectorized one, `Packed`, `BySize` and `Tuned`, and for a missing or short
+vectorized one, `Packed`, `BySize`, `Tuned` and `Fast`, and for a missing or short
 workspace of the first two, or a short one of the others, before `B` is
 written. `alg` defaults to
 [`default_algorithm(trmm!, A, B)`](@ref default_algorithm), that of
@@ -142,7 +147,9 @@ for `side = 'L'` and `n` for `side = 'R'`: for
 for [`Packed`](@ref), its packed blocks of `op(A)` and `B` and for
 `side = 'L'` a copy of a diagonal block of 64 columns; for `Vectorized`,
 those of the default `gemm!` for the products that it packs, and 0 for the
-others; and 0 for the other algorithms, which need none. `alg` defaults to the
+others. For [`Fast`](@ref), the query covers every path that its thresholds
+can select at these dimensions, including paths for other transpose flags
+or layouts. Other algorithms need no workspace. `alg` defaults to the
 default algorithm for arrays of element type `T`. Negative dimensions, an
 invalid side, or a byte count that does not fit `Int` raise an
 `ArgumentError`, and an algorithm that `trmm!` rejects for arrays of

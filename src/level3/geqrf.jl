@@ -63,10 +63,14 @@ crossover [`DEFAULT_QR_CROSSOVER`](@ref). With a crossover `nx`, once at
 most `nx` reflectors remain the panel factors the whole trailing matrix,
 whose bits are then those of the panel on it, as in LAPACK's `geqrf`.
 
+[`Fast`](@ref) explicitly selects the blocked algorithm with workspace
+and the default without it, with its stated
+crossover and bounds covering both paths.
+
 An empty `A` returns `(A, tau)`. Raises a `DimensionMismatch` if `tau` does
 not have `min(m, n)` elements, and an `ArgumentError` for an unsupported
 element type, for a `tau` of another element type than `A`, for an
-algorithm other than [`Reference`](@ref), `Unblocked` or `Blocked`, for an
+algorithm other than [`Reference`](@ref), `Unblocked`, `Blocked` or `Fast`, for an
 inner algorithm that its kernel does not accept, and for a workspace of
 fewer bytes than the query. `alg` defaults to [`default_algorithm(geqrf!,
 A, tau)`](@ref default_algorithm), `vectorized_geqrf(T)` for the BLAS types
@@ -140,6 +144,8 @@ maximum over the blocks of the triangular factor of the block and the
 products of the block with the columns to its right, each at a 64-byte
 boundary, and the workspace of `gemm!` for the products; and 0 for
 [`Unblocked`](@ref) and the reference algorithm, which use none.
+For [`Fast`](@ref), the query covers the blocked algorithm selected by
+the policy for a call with workspace.
 The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
 `geqrf!`.
 """

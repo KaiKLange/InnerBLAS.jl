@@ -1,0 +1,167 @@
+@testitem "Fast: QR residuals, crossover and layouts" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261025)
+    alg = IB.Fast(qr_crossover=7)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        shapes = [(n, n + 2) for n in 0:25]
+        append!(shapes, [(35, 17), (17, 35), (65, 65)])
+        for (m, n) in shapes
+            A = test_randn(rng, T, m, n)
+            ws = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
+            for supplied in (false, true)
+                F, tau = copy(A), zeros(T, min(m, n))
+                supplied ? IB.geqrf!(F, tau, ws, alg) : IB.geqrf!(F, tau, alg)
+                R = T <: Complex ? ComplexF64 : Float64
+                err, scale = qr_residuals(R, A, F, tau)
+                @test all(err .<= 50max(m, n, 1) * eps(real(T)) .* max.(scale, 1))
+                if !supplied || min(m, n) <= alg.qr_crossover
+                    E, et = copy(A), similar(tau)
+                    IB.geqrf!(E, et, IB.vectorized_geqrf(T))
+                    # Wide matrices have a trailing update in a blocked call
+                    # only when the crossover does not select the whole panel.
+                    @test bits_equal(F, E)
+                    @test bits_equal(tau, et)
+                end
+            end
+        end
+        A = test_randn(rng, T, 19, 11)
+        for (_, F) in matrix_variants(A)
+            tau = zeros(T, 11)
+            ws = zeros(UInt8, IB.geqrf_workspace_size(T, 19, 11, alg))
+            IB.geqrf!(F, tau, ws, alg)
+            R = T <: Complex ? ComplexF64 : Float64
+            err, scale = qr_residuals(R, A, F, tau)
+            @test all(err .<= 1000eps(real(T)) .* max.(scale, 1))
+        end
+    end
+end
+
+@testitem "Fast: TRMM flags, thresholds and layouts" setup = [TestUtils, TrmmCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261026)
+    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4, trmm_unpacked_max=9)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), m in 0:25,
+        side in ('L', 'R'), uplo in ('L', 'U'), trans in ('N', 'T', 'C'), diag in ('N', 'U')
+        n = 5
+        A, B = trmm_operands(rng, T, side, uplo, diag, m, n)
+        alpha = T <: Complex ? T(0.7, -0.2) : T(0.7)
+        M = op_triangle(T, A, uplo, trans, diag)
+        expected = alpha * (side == 'L' ? M * B : B * M)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, side, m, n, alg))
+        for supplied in (false, true)
+            out = copy(B)
+            supplied ? IB.trmm!(side, uplo, trans, diag, alpha, A, out, ws, alg) :
+                       IB.trmm!(side, uplo, trans, diag, alpha, A, out, alg)
+            @test isapprox(out, expected; rtol=50max(m, n) * eps(real(T)),
+                           atol=50max(m, n) * eps(real(T)) * max(norm(expected), 1))
+        end
+    end
+    for T in (Float64, ComplexF64), operand in (:A, :B), trans in ('N', 'T', 'C')
+        A, B = trmm_operands(rng, T, 'L', 'U', 'N', 11, 7)
+        expected = op_triangle(T, A, 'U', trans, 'N') * B
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', 11, 7, alg))
+        for (_, v) in matrix_variants(operand === :A ? A : B)
+            a, b = operand === :A ? (v, copy(B)) : (A, v)
+            IB.trmm!('L', 'U', trans, 'N', 1, a, b, ws, alg)
+            @test isapprox(b, expected; rtol=1000eps(real(T)), atol=1000eps(real(T)))
+        end
+    end
+end
+
+@testitem "Fast: selected arithmetic and conservative bounds" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261027)
+    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4, trmm_unpacked_max=9)
+    for T in (Float64, ComplexF64), n in (3, 4, 5, 9, 10)
+        A, B = test_randn(rng, T, n, n), test_randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, n, alg))
+        result = IB.trmm!('L', 'U', 'C', 'U', 0.7, A, copy(B), ws, alg)
+        inner = T <: Real && n >= 4 ? IB.gemm_profile(T, :default).packed :
+                IB.default_algorithm(IB.trmm!, T)
+        expected = T <: Complex && n <= 9 ?
+            IB.trmm!('L', 'U', 'C', 'U', 0.7, A, copy(B), inner) :
+            IB.trmm!('L', 'U', 'C', 'U', 0.7, A, copy(B), ws, inner)
+        @test bits_equal(result, expected)
+        for inner in (IB.Reference(), IB.default_algorithm(IB.trmm!, T))
+            @test IB.rounding_depth(IB.trmm!, alg, T, n) >=
+                  IB.rounding_depth(IB.trmm!, inner, T, n)
+            @test IB.underflow_weight(IB.trmm!, alg, T, 0.7, n) >=
+                  IB.underflow_weight(IB.trmm!, inner, T, 0.7, n)
+        end
+    end
+    for T in (Float64, ComplexF64), n in (0, 7, 65)
+        for inner in (IB.vectorized_geqrf(T), IB.blocked_geqrf(T))
+            @test IB.rounding_depth(IB.geqrf!, IB.Fast(), T, n, n) >=
+                  IB.rounding_depth(IB.geqrf!, inner, T, n, n)
+            @test IB.underflow_weight(IB.geqrf!, IB.Fast(), T, n, n) >=
+                  IB.underflow_weight(IB.geqrf!, inner, T, n, n)
+        end
+    end
+end
+
+@testitem "Fast: validation, fallback types and zero scalars" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :trmm_unpacked_max)
+        @test_throws ArgumentError IB.Fast(; (field => -1,)...)
+        @test_throws ArgumentError IB.Fast(; (field => big(typemax(Int)) + 1,)...)
+    end
+    alg = IB.Fast(qr_crossover=0, trmm_pack_order=1, trmm_pack_columns=1)
+    A = ones(8, 8)
+    B = ones(8, 5)
+    tau = zeros(5)
+    for (f, args) in ((IB.geqrf_workspace_size, (Float64, -1, 5)),
+                      (IB.trmm_workspace_size, (Float64, 'L', 8, -1)),
+                      (IB.trmm_workspace_size, (Float64, 'X', 8, 5)))
+        @test_throws ArgumentError f(args..., alg)
+    end
+    qbytes = IB.geqrf_workspace_size(Float64, 8, 5, alg)
+    tbytes = IB.trmm_workspace_size(Float64, 'L', 8, 5, alg)
+    @test qbytes > 0 && tbytes > 0
+    @test_throws ArgumentError IB.geqrf!(B, tau, zeros(UInt8, qbytes - 1), alg)
+    @test B == ones(8, 5) && tau == zeros(5)
+    @test_throws ArgumentError IB.trmm!('L', 'U', 'T', 'N', 1, A, B,
+                                       zeros(UInt8, tbytes - 1), alg)
+    @test B == ones(8, 5)
+    @test_throws DimensionMismatch IB.trmm!('L', 'U', 'T', 'N', 1, ones(7, 7), B, alg)
+    @test_throws DimensionMismatch IB.geqrf!(B, zeros(4), alg)
+    @test_throws ArgumentError IB.trmm!('L', 'U', 'T', 'N', 1im, A, B, alg)
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, A, 0, copy(A), alg)
+    fill!(A, NaN)
+    fill!(B, NaN)
+    IB.trmm!('L', 'U', 'T', 'N', 0, A, B, zeros(UInt8, tbytes), alg)
+    @test all(iszero, B)
+    for (TA, TB) in ((Float32, Float64), (Int, Int), (Float16, Float16))
+        A, B = ones(TA, 4, 4), ones(TB, 4, 3)
+        T = promote_type(TA, TB)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', 4, 3, alg))
+        @test IB.trmm!('L', 'U', 'T', 'N', 1, A, B, ws, alg) ==
+              [TB(i) for i in 1:4, j in 1:3]
+    end
+    @test IB.geqrf_workspace_size(Float16, 4, 3, alg) == 0
+    F, tau = ones(Float16, 4, 3), zeros(Float16, 3)
+    E, et = copy(F), copy(tau)
+    IB.geqrf!(F, tau, UInt8[], alg)
+    IB.geqrf!(E, et)
+    @test bits_equal(F, E) && bits_equal(tau, et)
+end
+
+@testitem "Fast: allocation and concurrent calls" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        M, V, W = Matrix{T}, Vector{T}, Vector{UInt8}
+        @test isempty(allocations(IB.geqrf!, M, V, IB.Fast))
+        @test isempty(allocations(IB.geqrf!, M, V, W, IB.Fast))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Fast))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, W, IB.Fast))
+    end
+    rng = StableRNG(20261028)
+    alg = IB.Fast(qr_crossover=4, trmm_pack_order=4, trmm_pack_columns=4)
+    A, B = test_randn(rng, Float64, 17, 17), test_randn(rng, Float64, 17, 11)
+    bytes = IB.trmm_workspace_size(Float64, 'L', 17, 11, alg)
+    call(out) = IB.trmm!('L', 'U', 'T', 'N', 0.7, A, copyto!(out.B, B), out.ws, alg)
+    @test concurrent_results_match(call, () -> (; B=copy(B), ws=zeros(UInt8, bytes)), (A, B))
+end

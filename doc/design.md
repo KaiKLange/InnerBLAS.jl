@@ -1737,6 +1737,18 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
+`Fast` is an explicit policy for direct QR and TRMM calls, implemented in
+`src/fast.jl`. It selects existing algorithms with the policy's threshold
+fields, shape, type, layout and workspace availability. With workspace, QR
+uses the blocked composition and its stated trailing-panel crossover; without
+it, QR uses the default. Eligible real transposed left TRMM calls use packing,
+and complex transposed left calls within the stated dimensions avoid it.
+Those choices may differ from the default's arithmetic order, but do not
+change its precision, zero-scalar rules or treatment of ignored triangles.
+Accuracy queries bound all selected paths. There is no host detection or
+workspace allocation in the policy. It is not an inner algorithm of other
+compositions or a derivative algorithm.
+
 The design uses explicit algorithms, fixed portable defaults, caller-owned
 workspace and separate setup-time tuning. A change keeps these boundaries and
 the following rules.
