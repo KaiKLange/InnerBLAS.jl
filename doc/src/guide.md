@@ -742,7 +742,12 @@ remain those of the existing packed interfaces.
 
 `Sided` accepts `Fast()` for either side of `trsm!`. Execution and both
 workspace queries resolve the default for that side; the other side keeps its
-explicit algorithm. Factorization compositions and widening wrappers do not
+explicit algorithm. `Split(Fast())` retains the half-diagonal triangle
+composition of `sycong!` and `hecong!`, resolving its inner algorithm to the
+existing default (or the reference fallback for mixed types). Its workspace
+query reserves the default split workspace; its rounding depth bounds both
+choices. The Fast TRMM thresholds do not change this composition.
+Factorization compositions and widening wrappers do not
 accept nested Fast policies.
 
 ```@example guide

@@ -23,3 +23,18 @@
         test_reverse(fast_congruence, Duplicated, args...; rng)
     end
 end
+
+@testitem "Enzyme rules: Split Fast congruence differentiation" begin
+    using Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261025)
+    split_fast(f, args...) = f(args..., zeros(UInt8, 1 << 15), IB.Split(IB.Fast()))
+    for T in (Float64, ComplexF64), f in (IB.sycong!, IB.hecong!)
+        A, U = randn(rng, T, 2, 2), randn(rng, T, 2, 2)
+        args = ((f, Const), ('L', Const), (f === IB.hecong! ? 'C' : 'T', Const),
+                ('U', Const), (0.7, Const), (A, Duplicated), (U, Duplicated),
+                (0.2, Const), (zeros(T, 2, 2), Duplicated))
+        test_forward(split_fast, Duplicated, args...; rng)
+        test_reverse(split_fast, Duplicated, args...; rng)
+    end
+end

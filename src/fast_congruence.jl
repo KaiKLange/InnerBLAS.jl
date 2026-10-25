@@ -70,3 +70,28 @@ function rounding_depth(f::GeneralizedKernel, ::Fast, ::Type{T}, itype::Integer,
     return max(rounding_depth(f, default_gemm(T), T, itype, n),
                rounding_depth(f, Reference(), T, itype, n))
 end
+
+function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
+                            uploA::UpLo, alpha::Number, A::AbstractMatrix, U::AbstractMatrix,
+                            beta::Number, C::AbstractMatrix, ws::Workspace, alg::Split{Fast})
+    check_arrays(kernel, A, U, C)
+    m, n = size(A, 1), size(C, 1)
+    left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
+    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) ||
+        throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    T = compute_type(A, U, C)
+    check_split_type(kernel, T)
+    check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
+    f = herm === Val(true) ? hecong! : sycong!
+    return congruence_update!(kernel, herm, uploC, trans, uploA, alpha, A, U, beta, C, ws,
+                              Split(default_algorithm(f, A, U, C)))
+end
+
+sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
+                       ::Split{Fast}) where {T} =
+    sycong_workspace_size(T, trans, m, n, Split(default_gemm(T)))
+function rounding_depth(f::CongruenceKernel, ::Split{Fast}, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    return max(rounding_depth(f, Split(default_gemm(T)), T, m, n),
+               rounding_depth(f, Split(Reference()), T, m, n))
+end
