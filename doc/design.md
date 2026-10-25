@@ -1795,7 +1795,11 @@ accuracy queries, preserving zero-diagonal preflight and unit-diagonal rules.
 Their existing Enzyme rules accept the primal policy. Direct GEMM, SYMM/HEMM,
 SYRK/HERK, TRMM/TRSM, POTRF/GETRF and POTRS/GETRS and TRTRI/POTRI pullbacks select
 their existing default from the derivative operands, with type-only workspace bounds that include
-reference fallbacks. Remaining direct pullbacks and prepacked GEMM remain separate. For QR and TRMM it selects
+reference fallbacks. The direct QR pullback requires an explicit `primal_workspace` Boolean with
+Fast, shared with its workspace query; factors and cotangents must have one
+element type. It uses the same policy crossover and the primal workspace
+choice rather than inferring a schedule from the factor values. Prepacked GEMM
+remains separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

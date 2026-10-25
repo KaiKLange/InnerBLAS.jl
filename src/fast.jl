@@ -19,7 +19,10 @@ The direct GEMM, SYMM/HEMM, SYRK/HERK, TRMM/TRSM, POTRF/GETRF and
 POTRS/GETRS and TRTRI/POTRI pullbacks also accept it,
 selecting the default derivative composition from the derivative operands.
 Their workspace queries cover that composition and its reference fallback.
-Other kernels and compositions do not accept it. Level 1 and level 2 calls
+The direct QR pullback also accepts it with the required keyword
+`primal_workspace=true` or `false`, matching whether the primal had workspace.
+Its factors and cotangents must have the same element type. Other kernels and
+compositions do not accept it. Level 1 and level 2 calls
 select their existing default implementation, including reference fallbacks for mixed or
 generic element types. This provides policy coverage without changing their
 arithmetic or claiming a speedup. Batches resolve their default once before the

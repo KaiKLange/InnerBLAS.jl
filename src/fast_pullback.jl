@@ -87,3 +87,21 @@ potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, Cbar::AbstractMatrix,
 for query in (:trtri_pullback_workspace_size, :potri_pullback_workspace_size)
     @eval $query(::Type{T}, n::Integer, ::Fast) where {T} = $query(T, n, default_gemm(T))
 end
+
+function fast_qr_pullback(::Type{T}, alg::Fast, primal_workspace::Union{Bool,Nothing}) where {T}
+    primal_workspace === nothing && throw(ArgumentError(
+        "Fast QR pullback: specify primal_workspace=true or false to match the primal call"))
+    return primal_workspace ? fast_qr(T, alg) : fast_qr(T, nothing, alg)
+end
+function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, Fbar::AbstractMatrix,
+                         taubar::AbstractVector, ws::Workspace, alg::Fast;
+                         primal_workspace::Union{Bool,Nothing}=nothing)
+    T = eltype(F)
+    (eltype(tau) === T && eltype(Fbar) === T && eltype(taubar) === T) ||
+        throw(ArgumentError("Fast QR pullback: factors and cotangents must have the same element type"))
+    return geqrf_pullback!(F, tau, Fbar, taubar, ws,
+                           fast_qr_pullback(T, alg, primal_workspace))
+end
+geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast;
+                               primal_workspace::Union{Bool,Nothing}=nothing) where {T} =
+    geqrf_pullback_workspace_size(T, m, n, fast_qr_pullback(T, alg, primal_workspace))

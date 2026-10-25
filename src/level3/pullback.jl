@@ -1840,7 +1840,12 @@ the arrays. `alg` is `Reference()`, for the reference `gemv!` and `gerc!`,
 an [`Unblocked`](@ref) algorithm of `geqrf!`, whose `product` runs `gemv!`
 and whose `update` runs `gerc!`, or a `Blocked` algorithm of `geqrf!`; it
 defaults to `default_algorithm(geqrf!, F, tau)`. `F̄` must not alias `F`,
-`tau` or `τ̄`.
+`tau` or `τ̄`. With [`Fast`](@ref), specify `primal_workspace=true` if
+the primal `geqrf!` call received workspace, or `false` otherwise. The same
+keyword is required for `geqrf_pullback_workspace_size`. Use the same Fast
+policy as the primal, including its crossover; all factors and cotangents
+must have the same element type. The pullback workspace itself is always
+required and does not reveal the primal schedule.
 
 Raises a `DimensionMismatch` unless `F̄` has the size of `F` and `tau` and
 `τ̄` have `min(m, n)` elements, and an `ArgumentError` for a compute type

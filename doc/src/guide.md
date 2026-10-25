@@ -721,8 +721,14 @@ unchanged. Factorization pullbacks retain the stored pivots and their existing
 branch rules. Factor-solve pullbacks retain their same-element-type requirement.
 The QR/TRMM thresholds do not affect these derivative compositions.
 
-Nested compositions, widening wrappers and the remaining direct derivative
-entry points do not accept this policy.
+The direct QR pullback and its workspace query accept `Fast()` with the
+required keyword `primal_workspace=true` or `false`, matching whether the
+primal call received workspace. Pass the same policy, including its crossover.
+Factors, `tau` and their cotangents must have the same element type. The
+pullback always needs workspace; its presence does not identify the primal
+schedule. Enzyme retains this information automatically.
+
+Nested compositions and widening wrappers do not accept this policy.
 
 ```@example guide
 policy = IB.Fast()
