@@ -335,7 +335,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
     end
     if A isa Duplicated
         alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bold, X̄), rest)
-        alg isa IB.Vectorized && (alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄))
+        alg isa Union{IB.Vectorized,IB.Fast} &&
+            (alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄))
         ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, s, m, n, alg))
         pull_into!(T, A.dval) do Ā
             IB.trmm_pullback!(s, u, t, d, value(α), Av, Bold, X̄, one(real(T)), Ā, ws, alg)

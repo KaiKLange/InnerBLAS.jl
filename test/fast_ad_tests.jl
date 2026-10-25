@@ -195,3 +195,32 @@ end
         test_reverse(IB.trsm!, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast TRMM differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261104)
+    A, B = [4.0 0.2; 0.3 5.0], [2.0 3.0; 4.0 5.0]
+    tangent = ForwardDiff.derivative(0.0) do a
+        sum(IB.trmm!('L', 'U', 'N', 'N', a, A, zero(a) .+ B, IB.Fast()))
+    end
+    @test tangent ≈ sum(IB.trmm!('L', 'U', 'N', 'N', 1, A, copy(B)))
+    for T in (Float64, ComplexF64), side in ('L', 'R')
+        # The real left call packs even this small problem. Complex left
+        # calls exercise Fast's workspace-validated unpacked selection.
+        alg = IB.Fast(trmm_pack_order=0, trmm_pack_columns=0)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, side, 2, 2, alg))
+        args = ((side, Const), ('L', Const), ('C', Const), ('U', Const),
+                (0.7, Const), (T.(A), Duplicated), (T.(B), Duplicated))
+        test_forward(IB.trmm!, Duplicated, args..., (ws, Const), (alg, Const); rng)
+        test_reverse(IB.trmm!, Duplicated, args..., (ws, Const), (alg, Const); rng)
+    end
+    args = (('L', Const), ('U', Const), ('N', Const), ('N', Const))
+    test_forward(IB.trmm!, Duplicated, args..., (0.7, Duplicated), (A, Duplicated),
+                 (B, Duplicated), (IB.Fast(), Const); rng)
+    test_reverse(IB.trmm!, Duplicated, args..., (0.7, Active), (A, Duplicated),
+                 (B, Duplicated), (IB.Fast(), Const); rng)
+    # B-only activity uses a separate reverse path from the A pullback.
+    test_reverse(IB.trmm!, Duplicated, args..., (0.7, Const), (A, Const),
+                 (B, Duplicated), (IB.Fast(), Const); rng)
+end

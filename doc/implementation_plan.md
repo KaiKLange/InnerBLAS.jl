@@ -45,8 +45,7 @@ items are measured with the harness before and after the change.
   accuracy queries; resolve each stage of a composition for its actual shape.
   Include wrappers, prepacked plans and supported precision policies.
 - Resolve Fast consistently in derivative APIs and Enzyme rules. QR reverse
-  needs the selected primal schedule; TRMM reverse must not pass Fast into a
-  pullback query that rejects it. Test derivative support with each family.
+  needs the selected primal schedule. Test derivative support with each family.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.

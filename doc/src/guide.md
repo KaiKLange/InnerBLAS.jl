@@ -659,7 +659,11 @@ QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM
 on the left can use packing instead of inner products accumulated in lanes;
 smaller complex transposed left products avoid packing. The thresholds are
 fields of the policy, not values detected from the host. Without workspace,
-both kernels use their ordinary defaults. Other level 3 kernels, nested compositions,
+both kernels use their ordinary defaults. TRMM Enzyme rules accept the primal
+policy: forward keeps it for the tangent product, while reverse resolves the
+default product algorithm for the explicit pullback composition. Direct
+TRMM pullback entry points do not yet accept `Fast()`.
+Other level 3 kernels, nested compositions,
 widening wrappers and derivative entry points do not accept this policy.
 
 ```@example guide
