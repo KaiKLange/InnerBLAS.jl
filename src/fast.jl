@@ -2,11 +2,15 @@
     Fast(; qr_crossover=64, trmm_pack_order=128, trmm_pack_columns=128,
          trmm_unpacked_max=512) <: Algorithm
 
-An explicit performance policy for [`geqrf!`](@ref) and [`trmm!`](@ref).
+An explicit performance policy for the level 1 kernels, [`geqrf!`](@ref)
+and [`trmm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
-Other kernels and compositions do not accept it.
+Other kernels and compositions do not accept it. Level 1 calls select their
+existing default implementation, including reference fallbacks for mixed or
+generic element types. This provides policy coverage without changing their
+arithmetic or claiming a speedup. The QR/TRMM thresholds do not affect them.
 
 For QR of a BLAS element type, a call with workspace uses [`blocked_geqrf`](@ref)
 with the stated `qr_crossover`: at most that many remaining reflectors use the
@@ -49,6 +53,56 @@ struct Fast <: Algorithm
         return new(Int(qr_crossover), Int(trmm_pack_order), Int(trmm_pack_columns),
                    Int(trmm_unpacked_max))
     end
+end
+
+# Resolve at the public boundary, retaining the selected implementation's
+# validation, scalar conversion and alias handling. No arithmetic is duplicated.
+for f in (:dot, :dotc, :dotu, :copy!, :swap!)
+    @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
+        $f(x, y, default_algorithm($f, x, y))
+end
+for f in (:asum, :iamax, :nrm2, :sumsq)
+    @eval $f(x::AbstractVector, ::Fast) = $f(x, default_algorithm($f, x))
+end
+axpy!(alpha::Number, x::AbstractVector, y::AbstractVector, ::Fast) =
+    axpy!(alpha, x, y, default_algorithm(axpy!, x, y))
+scal!(alpha::Number, x::AbstractVector, ::Fast) =
+    scal!(alpha, x, default_algorithm(scal!, x))
+fill!(x::AbstractVector, a::Number, ::Fast) =
+    fill!(x, a, default_algorithm(fill!, x))
+axpby!(alpha::Number, x::AbstractVector, beta::Number, y::AbstractVector, ::Fast) =
+    axpby!(alpha, x, beta, y, default_algorithm(axpby!, x, y))
+rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number, ::Fast) =
+    rot!(x, y, c, s, default_algorithm(rot!, x, y))
+rotg(a::Number, b::Number, ::Fast) = rotg(a, b, default_algorithm(rotg, a, b))
+axpy_dot!(alpha::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector, ::Fast) =
+    axpy_dot!(alpha, x, y, z, default_algorithm(axpy_dot!, x, y, z))
+
+# A query knows the compute type, not whether mixed operands selected Reference.
+# Cover both paths without inspecting arrays or introducing a new bound.
+const FastLevel1BoundKernel = Union{DotKernel,typeof(asum),typeof(nrm2),
+                                   typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!)}
+function rounding_depth(f::FastLevel1BoundKernel, ::Fast, ::Type{T},
+                        n::Integer) where {T<:Number}
+    return max(rounding_depth(f, default_algorithm(f, T), T, n),
+               rounding_depth(f, Reference(), T, n))
+end
+function underflow_weight(f::Union{DotKernel,typeof(nrm2)}, ::Fast,
+                          ::Type{T}, n::Integer) where {T<:Number}
+    return max(underflow_weight(f, default_algorithm(f, T), T, n),
+               underflow_weight(f, Reference(), T, n))
+end
+underflow_weight(f::typeof(asum), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(f, Reference(), T, n)
+function underflow_weight(f::Union{typeof(axpy!),typeof(scal!)}, ::Fast,
+                          ::Type{T}, alpha::Number, n::Integer) where {T<:Number}
+    return max(underflow_weight(f, default_algorithm(f, T), T, alpha, n),
+               underflow_weight(f, Reference(), T, alpha, n))
+end
+function underflow_weight(f::Union{typeof(axpby!),typeof(rot!)}, ::Fast,
+                          ::Type{T}, a::Number, b::Number, n::Integer) where {T<:Number}
+    return max(underflow_weight(f, default_algorithm(f, T), T, a, b, n),
+               underflow_weight(f, Reference(), T, a, b, n))
 end
 
 function fast_qr(::Type{T}, alg::Fast) where {T}

@@ -40,8 +40,8 @@ items are measured with the harness before and after the change.
   structural contracts, and the guarantees of existing algorithms. The
   [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
   existing selections, new schedule candidates and composition requirements.
-- Extend Fast through the kernel families using existing implementations and
-  generic fallbacks first. Share selection between execution, workspace and
+- Extend Fast through the remaining level 2/3 families using existing
+  implementations and generic fallbacks first. Share selection between execution, workspace and
   accuracy queries; resolve each stage of a composition for its actual shape.
   Include batches, wrappers, prepacked plans and supported precision policies.
 - Resolve Fast consistently in derivative APIs and Enzyme rules. QR reverse

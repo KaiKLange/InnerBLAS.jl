@@ -103,7 +103,8 @@ real data the rule for `a == 0`. Otherwise a NaN or an infinite input gives
 NaN in at least one result. Unlike `drotg`,
 `rotg` does not return the value `z` from which the BLAS reconstructs `c` and
 `s`. Raises an `ArgumentError` for an algorithm other than
-[`Reference`](@ref), or if promotion and `float` do not yield a type with
+[`Reference`](@ref) or [`Fast`](@ref), which selects Reference, or if
+promotion and `float` do not yield a type with
 `AbstractFloat` components.
 """
 @inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))

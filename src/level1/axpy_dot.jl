@@ -27,7 +27,7 @@ element types that are not concrete, for a complex `α` with a nonzero
 imaginary part when `T` is real, and for a `y` that cannot hold values of
 `T`. `alg` is `Reference()`, `Widened{F}(Reference())`, which widens both
 the update and the inner product, or `Vectorized{W,U}()` for vectors of one
-BLAS element type. `alg` defaults to
+BLAS element type. [`Fast`](@ref) selects the default algorithm. `alg` defaults to
 [`default_algorithm(axpy_dot!, x, y, z)`](@ref default_algorithm), the
 default of `dotc` for vectors of one element type and `Reference()`
 otherwise, so that the default call gives the bits of `axpy!` followed by
