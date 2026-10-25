@@ -110,7 +110,16 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)
         end
         # Nothing added yet: β dC, without reading the operands.
         s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, alg)
-        β isa Duplicated && (dC .+= β.dval .* Cold)
+        if β isa Duplicated
+            if alg isa IB.Widened
+                _, update_alg = pullback_algorithm(IB.gemm!, (value(A), value(B), C.val), rest)
+                for j in axes(dC, 2)
+                    IB.axpy!(β.dval, view(Cold, :, j), view(dC, :, j), update_alg)
+                end
+            else
+                dC .+= β.dval .* Cold
+            end
+        end
     end
     primal_call() do
         IB.gemm!(a, b, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
@@ -150,6 +159,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
     # Resolve the primal policy before entering the explicit pullback composition.
     alg isa IB.Fast && (alg = IB.default_algorithm(IB.gemm!, Av, Bv, C.val))
+    if alg isa IB.Widened && alg.inner isa IB.Fast
+        _, alg = pullback_algorithm(IB.gemm!, (Av, Bv, C.val), rest)
+    end
     T = IB.compute_type(alg, Av, Bv, C.val)
     m, n = size(C̄)
     k = size(Av, a == 'N' || a == 'n' ? 2 : 1)
@@ -157,7 +169,12 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
         P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), alg)
         dα = scalar_cotangent(α.val, inner(P, C̄))
     end
-    β isa Active && (dβ = scalar_cotangent(β.val, inner(Cold, C̄)))
+    if β isa Active
+        beta_inner = alg isa IB.Widened ?
+                     IB.dotc(vec(Cold), vec(C̄), IB.Widened{real(T)}(IB.Reference())) :
+                     inner(Cold, C̄)
+        dβ = scalar_cotangent(β.val, beta_inner)
+    end
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
     A isa Duplicated &&
         pull_into!(Ā -> IB.gemm_pullback_a!(a, b, value(α), Bv, C̄, one(real(T)), Ā, ws, alg),

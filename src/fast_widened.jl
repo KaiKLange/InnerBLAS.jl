@@ -90,3 +90,40 @@ for f in (:trsv!, :trmv!)
             underflow_weight(f, alg.inner, widened(alg, T), n)
     end
 end
+
+function fast_widened_gemm(alg::Widened{F,Fast}, arrays::AbstractArray...) where {F}
+    S = compute_type(alg, arrays...)
+    inner = vectorized_supported(S, arrays...) ? default_gemm(S) : Reference()
+    return Widened{F}(inner)
+end
+function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
+                       B::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    check_arrays(:gemm!, A, B, C)
+    m, n, k = check_gemm_dims(fa, fb, A, B, C)
+    T = compute_type(alg, A, B, C)
+    ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
+    return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws, fast_widened_gemm(alg, A, B, C))
+end
+function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return gemm_workspace_size(S, m, n, k, default_gemm(S))
+end
+function gemm_workspace_size(::Type{T}, alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return gemm_workspace_size(S, default_gemm(S))
+end
+rounding_depth(f::typeof(gemm!), alg::Widened{F,Fast}, ::Type{T}, m::Integer,
+               n::Integer, k::Integer) where {F<:AbstractFloat,T<:Number} =
+    rounding_depth(f, alg.inner, widened(alg, T), m, n, k)
+underflow_weight(f::typeof(gemm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
+                 m::Integer, n::Integer, k::Integer) where {F<:AbstractFloat,T<:Number} =
+    underflow_weight(f, alg.inner, widened(alg, T), alpha, m, n, k)
+function storage_roundings(::typeof(gemm!), ::Widened{F,Fast}, m::Integer,
+                            n::Integer, k::Integer) where {F<:AbstractFloat}
+    check_dims(m, n, k)
+    # This query has no element type: bound every native default and Reference.
+    return max(1, map(T -> storage_blocks(default_gemm(T), k),
+                      (Float32, Float64, ComplexF32, ComplexF64))...)
+end
