@@ -711,12 +711,15 @@ composition independently of the primal policy thresholds. QR reverse uses the
 same selection as the primal: the ordinary default without workspace and
 the policy's blocked algorithm and crossover with workspace. Its pullback
 workspace is sized for that selected schedule.
-The direct GEMM, SYMM/HEMM, SYRK/HERK and TRMM/TRSM pullbacks accept `Fast()`,
+The direct GEMM, SYMM/HEMM, SYRK/HERK, TRMM/TRSM, POTRF/GETRF and
+POTRS/GETRS pullbacks accept `Fast()`,
 selecting their existing defaults from the derivative operands. Their workspace
 queries bound the default and reference compositions, including transpose
 buffers and structured projections. Mixed and generic operands retain reference
 fallbacks. Precision, cotangent accumulation and the selected triangles are
-unchanged. The QR/TRMM thresholds do not affect these derivative compositions.
+unchanged. Factorization pullbacks retain the stored pivots and their existing
+branch rules. Factor-solve pullbacks retain their same-element-type requirement.
+The QR/TRMM thresholds do not affect these derivative compositions.
 
 Nested compositions, widening wrappers and the remaining direct derivative
 entry points do not accept this policy.

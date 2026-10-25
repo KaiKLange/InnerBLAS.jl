@@ -15,7 +15,8 @@ generalized reductions [`sygst!`](@ref) and [`hegst!`](@ref), and inverses
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
-The direct GEMM, SYMM/HEMM, SYRK/HERK and TRMM/TRSM pullbacks also accept it,
+The direct GEMM, SYMM/HEMM, SYRK/HERK, TRMM/TRSM, POTRF/GETRF and
+POTRS/GETRS pullbacks also accept it,
 selecting the default derivative composition from the derivative operands.
 Their workspace queries cover that composition and its reference fallback.
 Other kernels and compositions do not accept it. Level 1 and level 2 calls

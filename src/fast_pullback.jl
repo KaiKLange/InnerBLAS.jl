@@ -53,3 +53,27 @@ trsm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
 trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               ::Fast) where {T} =
     trmm_pullback_workspace_size(T, side, m, n, default_gemm(T))
+
+potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, Fbar::AbstractMatrix,
+                ws::Workspace, ::Fast) =
+    potrf_pullback!(uplo, F, Fbar, ws, default_algorithm(potrf_pullback!, F, Fbar))
+getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, Fbar::AbstractMatrix,
+                ws::Workspace, ::Fast) =
+    getrf_pullback!(F, ipiv, Fbar, ws, default_algorithm(getrf_pullback!, F, ipiv, Fbar))
+potrs_pullback!(uplo::AbstractChar, F::AbstractMatrix, X::AbstractMatrix,
+                Xbar::AbstractMatrix, beta::Number, Fbar::AbstractMatrix,
+                ws::Workspace, ::Fast) =
+    potrs_pullback!(uplo, F, X, Xbar, beta, Fbar, ws,
+                    default_algorithm(potrs_pullback!, F, X, Xbar, Fbar))
+getrs_pullback!(trans::AbstractChar, F::AbstractMatrix, ipiv::AbstractVector,
+                X::AbstractMatrix, Xbar::AbstractMatrix, beta::Number,
+                Fbar::AbstractMatrix, ws::Workspace, ::Fast) =
+    getrs_pullback!(trans, F, ipiv, X, Xbar, beta, Fbar, ws,
+                    default_algorithm(getrs_pullback!, F, ipiv, X, Xbar, Fbar))
+potrf_pullback_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
+    potrf_pullback_workspace_size(T, n, default_gemm(T))
+for query in (:getrf_pullback_workspace_size, :potrs_pullback_workspace_size,
+              :getrs_pullback_workspace_size)
+    @eval $query(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
+        $query(T, m, n, default_gemm(T))
+end

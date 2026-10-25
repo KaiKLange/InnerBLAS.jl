@@ -618,7 +618,7 @@ end
     const IB = InnerBLAS
     rng = StableRNG(5107)
     for T in (Float32, Float64, ComplexF32, ComplexF64), n in (1, 2, 7, 30), uplo in ('L', 'U'),
-        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast())
 
         X = test_randn(rng, T, n, n)
         A = X * X' + T(n) * I
@@ -721,7 +721,7 @@ end
     const IB = InnerBLAS
     rng = StableRNG(5109)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (6, 2), (23, 9)),
-        uplo in ('L', 'U'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        uplo in ('L', 'U'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
         β in (zero(T), T(0.5))
 
         Y = test_randn(rng, T, n, n)
@@ -797,7 +797,7 @@ end
     rng = StableRNG(5110)
     sizes = ((1, 1), (2, 2), (7, 7), (30, 30), (5, 3), (3, 5), (1, 4), (4, 1), (31, 12), (12, 31))
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in sizes,
-        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T))
+        alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast())
 
         k = min(m, n)
         A = test_randn(rng, T, m, n)
@@ -912,7 +912,7 @@ end
     const IB = InnerBLAS
     rng = StableRNG(5112)
     for T in (Float32, Float64, ComplexF32, ComplexF64), (n, r) in ((1, 1), (5, 2), (21, 8)),
-        tr in ('N', 'T', 'C'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        tr in ('N', 'T', 'C'), alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
         β in (zero(T), T(0.5))
 
         M = test_randn(rng, T, n, n) + T(n) * I
