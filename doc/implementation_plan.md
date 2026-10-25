@@ -33,6 +33,28 @@ items are measured with the harness before and after the change.
   explicit because it changes the association. Report image size and
   first-call compilation alongside throughput.
 
+## Fast policy coverage
+
+- Define a Fast-only exception to portable bit identity before adding schedules
+  that need it. Preserve precision, robust arithmetic, exceptional-value and
+  structural contracts, and the guarantees of existing algorithms. The
+  [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
+  existing selections, new schedule candidates and composition requirements.
+- Extend Fast through the kernel families using existing implementations and
+  generic fallbacks first. Share selection between execution, workspace and
+  accuracy queries; resolve each stage of a composition for its actual shape.
+  Include batches, wrappers, prepacked plans and supported precision policies.
+- Resolve Fast consistently in derivative APIs and Enzyme rules. QR reverse
+  needs the selected primal schedule; TRMM reverse must not pass Fast into a
+  pullback query that rejects it. Test derivative support with each family.
+- Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
+  unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
+  Use held-out shapes and bounded regressions before adding thresholds.
+- Measure separate prototypes for GEMM trailing updates in TRSM, fused rank-2k
+  and lane-grouped SYMV/HEMV. Reuse access, arithmetic and tile code; give new
+  schedules valid accuracy bounds and record their compilation cost before
+  extending the specialization grid.
+
 ## Performance
 
 - **Factorization updates.** A complex `potrf!` takes 0.92 to 1.54 times as
