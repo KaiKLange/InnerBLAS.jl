@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!` and `trmm!` calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!` and `trmm!` calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -642,7 +642,10 @@ calls, with the same conservative buffer requirement for mixed operands.
 Their accuracy queries bound the whole composition, including the stores
 of the second product. Their existing Enzyme rules accept the primal policy;
 tangent and cotangent products use their existing defaults. Direct `gemmt!`
-calls do not yet accept `Fast()`.
+calls also accept `Fast()`, preserving the untouched opposite triangle and
+the default packing choices. Its workspace and accuracy queries cover both
+the default and reference paths, and its existing Enzyme rules accept the
+primal policy.
 
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM

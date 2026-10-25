@@ -88,3 +88,12 @@ function underflow_weight(f::Rank2kKernel, ::Fast, ::Type{T}, alpha::Number,
     return max(underflow_weight(f, default_gemm(T), T, alpha, n, k),
                underflow_weight(f, Reference(), T, alpha, n, k))
 end
+
+function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
+                        A::AbstractMatrix, B::AbstractMatrix, beta::Number,
+                        C::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast)
+    n, k, T = gemmt_entry(fa, fb, alpha, A, B, beta, C, nothing)
+    ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
+    return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws,
+                          default_algorithm(gemmt!, A, B, C))
+end

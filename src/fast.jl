@@ -3,7 +3,7 @@
          trmm_unpacked_max=512) <: Algorithm
 
 An explicit performance policy for the level 1 and level 2 kernels and their
-batches, [`gemm!`](@ref), [`symm!`](@ref), [`hemm!`](@ref), [`syrk!`](@ref),
+batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref), [`syrk!`](@ref),
 [`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref), [`geqrf!`](@ref) and [`trmm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
@@ -23,7 +23,8 @@ retain their default rank-k packing thresholds and triangle updates; both
 forms of `syrk_workspace_size` accept the policy. SYR2K and HER2K use their
 existing two-product composition and `gemmt_workspace_size` with this policy.
 Their accuracy queries include the stores of both products. Direct `gemmt!`
-calls do not yet accept the policy.
+calls also accept the policy, retaining the triangle drivers and the same
+workspace and accuracy query envelopes.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.
