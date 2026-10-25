@@ -6,7 +6,7 @@ An explicit performance policy for the level 1 and level 2 kernels and their
 batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
 [`syrk!`](@ref), [`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref),
 [`geqrf!`](@ref), [`trmm!`](@ref), [`trsm!`](@ref), [`potrs!`](@ref),
-[`getrs!`](@ref), [`gemm3!`](@ref) and the
+[`getrs!`](@ref), [`potrf!`](@ref), [`getrf!`](@ref), [`gemm3!`](@ref) and the
 weighted products [`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref),
 and the congruences [`sycong!`](@ref), [`hecong!`](@ref), [`sy2cong!`](@ref),
 [`he2cong!`](@ref), [`pocong!`](@ref) and [`congruence!`](@ref).
@@ -34,6 +34,9 @@ defaults and reference fallback, with both forms of `trsm_workspace_size`.
 Its substitution order and accuracy bounds are those of the reference solve.
 `potrs!` and `getrs!` retain their existing solve compositions and pivot order,
 with native precision, supported factorization types and their workspace queries.
+`potrf!` and `getrf!` resolve the existing blocked or reference default, retaining
+panel widths, pivot and positivity rules, failure reporting and partial outputs.
+Their workspace and accuracy queries resolve the same default.
 Weighted products select their existing default using matrix and weight types;
 their workspace queries include the weighted intermediate and selected packing.
 `gemm3!` retains its explicit association and selects each GEMM by its stage

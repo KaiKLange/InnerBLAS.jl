@@ -46,7 +46,7 @@ The workspace holds the buffers of the composed kernels,
 such as [`Packed`](@ref), raises an `ArgumentError` without it. An empty
 `A` returns `(A, 0)`. Raises a `DimensionMismatch` if `A` is not square,
 and an `ArgumentError` for an invalid `uplo`, for an unsupported element
-type, for an algorithm other than [`Reference`](@ref) or `Blocked`, for an
+type, for an algorithm other than [`Reference`](@ref), `Blocked` or `Fast()`, for an
 `nb` above the `kc` of a packed `update`, and for a workspace of fewer
 bytes than the query. `alg` defaults to [`default_algorithm(potrf!, A)`](@ref
 default_algorithm), a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with

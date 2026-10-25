@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, weighted product, `gemm3!` and congruence calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, weighted product, `gemm3!` and congruence calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -653,6 +653,11 @@ and supplied buffers must satisfy the query even for mixed operands.
 The selected solves retain the reference substitution order and accuracy
 bounds. Enzyme forward uses the policy for its tangent solve; reverse
 resolves the existing product algorithm for the pullback composition.
+
+`potrf!` and `getrf!` accept `Fast()` with their existing blocked defaults and
+reference fallbacks. Panel widths, pivot and positivity rules, failure indices
+and partial outputs are unchanged. Workspace and accuracy queries resolve the
+same default; the existing Enzyme rules support the primal policy.
 
 `potrs!` and `getrs!` accept `Fast()` with or without workspace, using their
 existing solve compositions. The policy preserves supported element types,

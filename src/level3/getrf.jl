@@ -51,7 +51,7 @@ such as [`Packed`](@ref), raises an `ArgumentError` without it. An empty
 `A` returns `(A, ipiv, 0)`. Raises a `DimensionMismatch` if `ipiv` does not
 have `min(m, n)` elements, and an `ArgumentError` for an unsupported
 element type of `A` or `ipiv`, for an algorithm other than
-[`Reference`](@ref) or `Blocked`, for an `nb` above the `kc` of a packed
+[`Reference`](@ref), `Blocked` or `Fast()`, for an `nb` above the `kc` of a packed
 `update`, and for a workspace of fewer bytes than the query. `alg`
 defaults to [`default_algorithm(getrf!, A, ipiv)`](@ref default_algorithm),
 a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with the default

@@ -195,3 +195,20 @@ potrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
     potrs_workspace_size(T, n, m, default_trsm(T))
 getrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
     getrs_workspace_size(T, n, m, default_trsm(T))
+
+potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, ::Fast) =
+    potrf_checked!(uplo, A, ws, default_algorithm(potrf!, A))
+getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing}, ::Fast) =
+    getrf_checked!(A, ipiv, ws, default_algorithm(getrf!, A, ipiv))
+potrf_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
+    potrf_workspace_size(T, n, default_potrf(T))
+getrf_workspace_size(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
+    getrf_workspace_size(T, m, n, default_getrf(T))
+rounding_depth(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
+    rounding_depth(potrf!, default_potrf(T), T, n)
+underflow_weight(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(potrf!, default_potrf(T), T, n)
+rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
+    rounding_depth(getrf!, default_getrf(T), T, m, n)
+underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
+    underflow_weight(getrf!, default_getrf(T), T, m, n)
