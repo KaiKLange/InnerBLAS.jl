@@ -93,7 +93,7 @@ end
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
     bytes = trmm_workspace_size(T, side, m, n, default_triangular(T))
-    if side == 'L' && is_blas_type(T) && T <: Real &&
+    if side_flag(side) && is_blas_type(T) && T <: Real &&
        m >= alg.trmm_pack_order && n >= alg.trmm_pack_columns
         bytes = max(bytes, trmm_workspace_size(T, side, m, n, default_gemm(T).packed))
     end

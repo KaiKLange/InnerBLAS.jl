@@ -148,6 +148,21 @@ end
     @test bits_equal(F, E) && bits_equal(tau, et)
 end
 
+@testitem "Fast: lowercase workspace flags" begin
+    const IB = InnerBLAS
+    alg = IB.Fast(trmm_pack_order=4, trmm_pack_columns=4)
+    m, n = 8, 5
+    @test IB.trmm_workspace_size(Float64, 'L', m, n, alg) > 0
+    for side in ('L', 'R')
+        bytes = IB.trmm_workspace_size(Float64, lowercase(side), m, n, alg)
+        @test bytes == IB.trmm_workspace_size(Float64, side, m, n, alg)
+        k = side == 'L' ? m : n
+        A, B = ones(k, k), ones(m, n)
+        IB.trmm!(lowercase(side), 'U', 'T', 'N', 1, A, B, zeros(UInt8, bytes), alg)
+        @test B == [Float64(side == 'L' ? i : n - j + 1) for i in 1:m, j in 1:n]
+    end
+end
+
 @testitem "Fast: allocation and concurrent calls" setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
