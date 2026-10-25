@@ -748,7 +748,7 @@ existing default (or the reference fallback for mixed types). Its workspace
 query reserves the default split workspace; its rounding depth bounds both
 choices. The Fast TRMM thresholds do not change this composition.
 `Widened{F}(Fast())` is supported by `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`,
-`trsv!`, `trmv!`, `trsv_batch!` and `gemm!`. It selects
+`trsv!`, `trmv!`, `trsv_batch!`, `trmm!` and `gemm!`. It selects
 the default SIMD parameters of the widened compute type for supported
 storage types, and the widened reference for mixed or generic operands.
 Results and forward derivative reductions retain the compute precision.
@@ -764,6 +764,12 @@ operands retain the reference fallback. Triangular solve batches have no
 workspace argument and use the widened reference for each column, with the
 accuracy queries of `trsv!`. Their forward and reverse derivatives retain the
 widened compute type.
+Widened Fast TRMM uses the existing widened SIMD path with a workspace and
+supported storage, and the widened reference otherwise. Its workspace query
+reserves compute-type copies of the triangle and output matrix, including for
+mixed-type calls. Each output is rounded once; the native Fast packing
+thresholds do not apply to this widened path. Reverse differentiation uses the
+widened reference composition.
 Widened Fast GEMM retains the default compute-type packing choices and block
 boundaries, with the widened reference for mixed or generic operands. Both GEMM
 workspace queries cover the default and fallback. Its `storage_roundings` query

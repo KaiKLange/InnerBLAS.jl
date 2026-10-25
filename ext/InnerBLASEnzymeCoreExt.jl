@@ -280,10 +280,10 @@ end
 
 # The cotangent of B of trmm!, X̄ = conj(α) op(A)ᴴ X̄, the second step of
 # trmm_pullback!, for a constant A.
-function trmm_cotangent_b!(::Type{T}, s, u, t, d, α, A, X̄) where {T}
+function trmm_cotangent_b!(::Type{T}, s, u, t, d, α, A, X̄, policy...) where {T}
     tconj = T <: Complex && (t == 'T' || t == 't')
     tconj && (X̄ .= conj.(X̄))
-    IB.trmm!(s, u, tconj || !(t == 'N' || t == 'n') ? 'N' : 'C', d, one(real(T)), A, X̄)
+    IB.trmm!(s, u, tconj || !(t == 'N' || t == 'n') ? 'N' : 'C', d, one(real(T)), A, X̄, policy...)
     tconj && (X̄ .= conj.(X̄))
     IB.exact_one(α) || scale_matrix!(T, conj(convert(T, α)), X̄)
     return X̄
@@ -344,7 +344,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
     Av = keepA === nothing ? value(A) : keepA
     X̄ = B.dval
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    T = IB.compute_type(IB.Reference(), Av, X̄)
+    T, precision_alg = pullback_algorithm(IB.trmm!, (Av, X̄), rest)
+    policy = precision_alg isa IB.Widened ? (precision_alg,) : ()
     m, n = size(X̄)
     if α isa Active
         P = IB.trmm!(s, u, t, d, one(real(T)), Av, copyto!(similar(Bold, T), Bold))
@@ -352,14 +353,17 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
     end
     if A isa Duplicated
         alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bold, X̄), rest)
-        alg isa Union{IB.Vectorized,IB.Fast} &&
-            (alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄))
+        if alg isa IB.Widened
+            alg = precision_alg
+        elseif alg isa Union{IB.Vectorized,IB.Fast}
+            alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄)
+        end
         ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, s, m, n, alg))
         pull_into!(T, A.dval) do Ā
             IB.trmm_pullback!(s, u, t, d, value(α), Av, Bold, X̄, one(real(T)), Ā, ws, alg)
         end
     else
-        trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄)
+        trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄, policy...)
     end
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
 end

@@ -133,3 +133,30 @@ trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
             A::AbstractArray{<:Any,3}, X::AbstractMatrix,
             ::Widened{F,Fast}) where {F} =
     trsv_batch!(uplo, trans, diag, A, X, Widened{F}(Reference()))
+
+function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    left = side isa Bool ? side : side === Val(true)
+    check_arrays(:trmm!, A, B)
+    m, n = size(B)
+    k = left ? m : n
+    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    T = compute_type(alg, A, B)
+    ws === nothing || check_workspace(:trmm!, ws,
+        trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+    inner = ws !== nothing && vectorized_supported(T, A, B) ?
+            default_triangular(T) : Reference()
+    return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, Widened{F}(inner))
+end
+function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return trmm_workspace_size(S, side, m, n, Widened{F}(default_triangular(S)))
+end
+rounding_depth(f::typeof(trmm!), alg::Widened{F,Fast}, ::Type{T},
+               k::Integer) where {F<:AbstractFloat,T<:Number} =
+    rounding_depth(f, alg.inner, widened(alg, T), k)
+underflow_weight(f::typeof(trmm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
+                 k::Integer) where {F<:AbstractFloat,T<:Number} =
+    underflow_weight(f, alg.inner, widened(alg, T), alpha, k)

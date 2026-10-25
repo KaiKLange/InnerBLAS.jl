@@ -77,7 +77,11 @@ as the inner algorithm selects those compute-type SIMD parameters for
 supported storage, or the widened reference for mixed and generic operands.
 Widened Fast triangular-vector calls use SIMD only with a workspace; without
 one they use the widened reference. `trsv_batch!` also accepts widened Fast
-and uses the widened reference for every column, without a workspace.
+and uses the widened reference for every column, without a workspace. Widened
+Fast `trmm!` selects the existing widened SIMD path with a workspace, whose
+size query covers compute-type copies of `A` and `B`, and the widened reference
+without one or for mixed and generic operands. Native Fast packing thresholds
+do not apply to widened TRMM.
 Other algorithms raise an
 `ArgumentError` at the entry point. `default_algorithm` never returns a
 `Widened` algorithm, so a default call computes in `T` on every machine

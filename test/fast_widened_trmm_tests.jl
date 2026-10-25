@@ -1,0 +1,81 @@
+@testitem "Widened Fast TRMM: workspace, structure and allocation" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261103)
+    alg = IB.Widened{Float64}(IB.Fast())
+    ref = IB.Widened{Float64}(IB.Reference())
+    for T in (Float16, Float64, ComplexF16, ComplexF64), k in ((0:24)..., 65),
+        side in ('L', 'R'), u in ('U', 'L'), t in ('N', 'T', 'C'), d in ('N', 'U')
+        m, n = side == 'L' ? (k, 3) : (3, k)
+        A, B = randn(rng, T, k, k), randn(rng, T, m, n)
+        for j in 1:k, i in 1:k
+            if (u == 'U' ? i > j : i < j) || (i == j && d == 'U')
+                A[i, j] = T(NaN)
+            end
+        end
+        S = promote_type(Float64, T)
+        concrete = IB.Widened{Float64}(IB.default_algorithm(IB.trmm!, S))
+        bytes = IB.trmm_workspace_size(T, side, m, n, alg)
+        @test bytes == IB.trmm_workspace_size(T, side, m, n, concrete)
+        ws = zeros(UInt8, bytes)
+        @test isequal(IB.trmm!(side, u, t, d, 0.7, A, copy(B), alg),
+                      IB.trmm!(side, u, t, d, 0.7, A, copy(B), ref))
+        @test isequal(IB.trmm!(side, u, t, d, 0.7, A, copy(B), ws, alg),
+                      IB.trmm!(side, u, t, d, 0.7, A, copy(B), ws, concrete))
+        @test IB.rounding_depth(IB.trmm!, alg, T, k) >=
+              IB.rounding_depth(IB.trmm!, concrete, S, k)
+        @test IB.underflow_weight(IB.trmm!, alg, T, 0.7, k) >=
+              IB.underflow_weight(IB.trmm!, concrete, S, 0.7, k)
+        @test IB.storage_roundings(IB.trmm!, alg, k) == 1
+    end
+    A, B = Float16[3 1; NaN 4], ones(Float32, 2, 3)
+    bytes = IB.trmm_workspace_size(Float32, 'L', 2, 3, alg)
+    ws = zeros(UInt8, bytes)
+    @test IB.trmm!('L', 'U', 'C', 'N', 1, A, copy(B), ws, alg) ==
+          IB.trmm!('L', 'U', 'C', 'N', 1, A, copy(B), ref)
+    strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+    @test IB.trmm!('L', 'U', 'C', 'N', 1, strided(A), strided(copy(B)), ws, alg) ==
+          IB.trmm!('L', 'U', 'C', 'N', 1, A, copy(B), ref)
+    out = copy(B)
+    @test_throws ArgumentError IB.trmm!('L', 'U', 'N', 'N', 1, A, out,
+                                       zeros(UInt8, bytes - 1), alg)
+    @test out == B
+    @test_throws DimensionMismatch IB.trmm!('R', 'U', 'N', 'N', 1, A, out, alg)
+    @test out == B
+    @test IB.trmm!('L', 'U', 'N', 'N', 0, fill(NaN32, 2, 2), fill(NaN32, 2, 3),
+                   ws, alg) == zeros(Float32, 2, 3)
+    @test_throws ArgumentError IB.trmm_workspace_size(Float16, 'L', -1, 3, alg)
+    @test_throws ArgumentError IB.trmm_workspace_size(Float16, 'Q', 2, 3, alg)
+    for T in (Float16, Float64, ComplexF16, ComplexF64)
+        M = Matrix{T}
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, Int, M, M, typeof(alg)))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, Int, M, M,
+                                 Vector{UInt8}, typeof(alg)))
+    end
+end
+
+@testitem "Enzyme rules: widened Fast TRMM precision" begin
+    using Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261104)
+    for alg in (IB.Widened{Float64}(IB.Fast()), IB.Widened{Float64}(IB.Reference()))
+        A = Float32[1e8 1 -1e8; 0 1 0; 0 0 1]
+        B, dB = ones(Float32, 3, 1), ones(Float32, 3, 1)
+        autodiff(Forward, IB.trmm!, Const('L'), Const('U'), Const('N'), Const('N'),
+                 Const(1), Const(A), Duplicated(B, dB), Const(alg))
+        @test B == dB == ones(Float32, 3, 1)
+        B, dB = ones(Float32, 3, 1), ones(Float32, 3, 1)
+        autodiff(Reverse, IB.trmm!, Const, Const('L'), Const('U'), Const('T'), Const('N'),
+                 Const(1), Const(A), Duplicated(B, dB), Const(alg))
+        @test dB == ones(Float32, 3, 1)
+        for T in (Float64, ComplexF64), side in ('L', 'R'), t in ('N', 'T', 'C')
+            A, B = T[3 1; 0.2 4], T[2 3; 4 5]
+            test_forward(IB.trmm!, Duplicated, (side, Const), ('U', Const), (t, Const),
+                         ('N', Const), (0.7, Duplicated), (A, Duplicated), (B, Duplicated),
+                         (alg, Const); rng)
+            test_reverse(IB.trmm!, Duplicated, (side, Const), ('U', Const), (t, Const),
+                         ('N', Const), (0.7, Active), (A, Duplicated), (B, Duplicated),
+                         (alg, Const); rng)
+        end
+    end
+end
