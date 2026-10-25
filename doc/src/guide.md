@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, weighted product and `gemm3!` calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, weighted product, `gemm3!` and congruence calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -666,6 +666,17 @@ Each GEMM uses its stage dimensions with the existing default selection; mixed
 and generic element types retain the reference composition. The workspace
 query covers the intermediate and both stages, and the depth query sums their
 bounds. The existing Enzyme chain rules support this policy.
+
+`sycong!`, `hecong!`, `sy2cong!`, `he2cong!` and `pocong!` accept `Fast()`
+using their existing structured compositions and reference fallbacks. The
+ordinary congruences retain their panel boundaries; the paired updates retain
+rank-2k updates, and `pocong!` retains its solve followed by a rank-k update.
+Their workspace and depth queries accept the policy. `congruence!` also accepts
+it with `Symmetric` and `Hermitian` wrappers, preserving the selected triangles
+and basis-wrapper interpretation. Query workspace with the resulting flag: a
+matching transpose or adjoint basis wrapper uses `'N'`, while an ordinary basis
+uses `'T'` or `'C'`. These workspace sizes can differ. Enzyme supports the
+flag-form primal policy.
 
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM

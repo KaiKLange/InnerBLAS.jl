@@ -34,7 +34,7 @@ the triangle of the panel, with the same bits, and the workspace of the
 kernels; it is required, must be exclusive to the
 call and must not alias `A`, `U` or `C`. `alg` is an algorithm of `symm!`
 and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Unpacked`,
-`Packed` or `BySize`; it defaults to
+`Packed`, `BySize` or `Fast()`; it defaults to
 [`default_algorithm(sycong!, A, U, C)`](@ref default_algorithm), that of
 `gemm!`.
 
@@ -102,8 +102,10 @@ the two kinds are the same update.
 
 The call is that of the flag form on `parent(A)`, `U` or `V`, and
 `parent(C)`, with the triangles of the wrappers, and gives its bits. Its
-workspace is that of the flag form ([`sycong_workspace_size`](@ref)), and
-`alg` defaults to its default. Another wrapper of `U` is an ordinary matrix
+workspace is that of the flag form ([`sycong_workspace_size`](@ref)). For a
+basis wrapper reduced to the flag `'N'`, use `'N'` in that query as well;
+the two orientations can require different workspace sizes. `alg` defaults
+to the default of the flag form. Another wrapper of `U` is an ordinary matrix
 of the flag form, read through its own indexing. Raises an `ArgumentError`
 when a complex `C` is of the other kind than `A`, and the errors of the flag
 form.
@@ -436,8 +438,8 @@ With `β == 0`, `C` is not read; with `α == 0` or `m == 0`, the triangle is
 [`pocong_workspace_size`](@ref)`(T, m, n, alg)` bytes, holds `Y` and the
 workspaces of the two kernels; it is required and must be exclusive to the
 call. `alg` is an algorithm of `herk!` and of `trsm!` with the same
-parameters: `Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`
-or `BySize`, and defaults to [`default_algorithm(pocong!, F, U, C)`](@ref
+parameters: `Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`,
+`BySize` or `Fast()`, and defaults to [`default_algorithm(pocong!, F, U, C)`](@ref
 default_algorithm), that of `gemm!`. The depth is that of the solve plus
 that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).
 

@@ -192,6 +192,7 @@ include("defaults.jl")
 include("fast.jl")
 include("fast_level2.jl")
 include("fast_level3.jl")
+include("fast_congruence.jl")
 include("level2/batch.jl")
 include("precompile.jl")
 

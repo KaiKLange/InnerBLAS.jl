@@ -6,7 +6,9 @@ An explicit performance policy for the level 1 and level 2 kernels and their
 batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
 [`syrk!`](@ref), [`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref),
 [`geqrf!`](@ref), [`trmm!`](@ref), [`trsm!`](@ref), [`gemm3!`](@ref) and the
-weighted products [`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref).
+weighted products [`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref),
+and the congruences [`sycong!`](@ref), [`hecong!`](@ref), [`sy2cong!`](@ref),
+[`he2cong!`](@ref), [`pocong!`](@ref) and [`congruence!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -33,6 +35,9 @@ Weighted products select their existing default using matrix and weight types;
 their workspace queries include the weighted intermediate and selected packing.
 `gemm3!` retains its explicit association and selects each GEMM by its stage
 dimensions, with a reference fallback for mixed or generic element types.
+Congruences retain their existing structured drivers, panel boundaries and
+reference fallbacks. Their workspace and depth queries compose the stage
+requirements; `congruence!` keeps its wrapper and triangle semantics.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.

@@ -40,10 +40,13 @@ items are measured with the harness before and after the change.
   structural contracts, and the guarantees of existing algorithms. The
   [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
   existing selections, new schedule candidates and composition requirements.
-- Extend Fast through the remaining level 3 families using existing
-  implementations and generic fallbacks first. Share selection between execution, workspace and
-  accuracy queries; resolve each stage of a composition for its actual shape.
-  Include wrappers, prepacked plans and supported precision policies.
+- Extend Fast to `potrf!`, `getrf!`, `potrs!`, `getrs!`, `trtri!`, `potri!`,
+  `sygst!` and `hegst!` using existing drivers and generic fallbacks. Preserve
+  pivot, positivity and singularity checks, partial-output contracts and
+  derivative branch rules. Share selection between execution, workspace and
+  accuracy queries; resolve each stage for its actual shape.
+- Extend the remaining wrappers, prepacked plans and supported precision
+  policies to Fast without changing their storage or precision contracts.
 - Extend Fast to direct derivative APIs. Test derivative support with each
   additional family and preserve its selected primal schedule where required.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
