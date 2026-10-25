@@ -243,7 +243,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     X̄ = B.dval
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, X, X̄), rest)
-    alg isa IB.Sided && (alg = IB.default_algorithm(IB.gemm!, Av, X, X̄))
+    alg isa Union{IB.Sided,IB.Fast} && (alg = IB.default_algorithm(IB.gemm!, Av, X, X̄))
     T = IB.compute_type(IB.Reference(), Av, X, X̄)
     m, n = size(X̄)
     if α isa Active

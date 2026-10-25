@@ -178,3 +178,20 @@ end
         test_reverse(IB.gemmt!, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast TRSM differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261103)
+    A, B = [4.0 0.2; 0.3 5.0], [2.0 3.0; 4.0 5.0]
+    tangent = ForwardDiff.derivative(0.0) do a
+        sum(IB.trsm!('L', 'U', 'N', 'N', a, A, zero(a) .+ B, IB.Fast()))
+    end
+    @test tangent ≈ sum(IB.trsm!('L', 'U', 'N', 'N', 1, A, copy(B)))
+    for T in (Float64, ComplexF64), side in ('L', 'R')
+        args = ((side, Const), ('L', Const), ('C', Const), ('N', Const),
+                (0.7, Const), (T.(A), Duplicated), (T.(B), Duplicated))
+        test_forward(IB.trsm!, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(IB.trsm!, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end

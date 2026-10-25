@@ -3,8 +3,9 @@
          trmm_unpacked_max=512) <: Algorithm
 
 An explicit performance policy for the level 1 and level 2 kernels and their
-batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref), [`syrk!`](@ref),
-[`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref), [`geqrf!`](@ref) and [`trmm!`](@ref).
+batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
+[`syrk!`](@ref), [`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref),
+[`geqrf!`](@ref), [`trmm!`](@ref) and [`trsm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -24,7 +25,9 @@ forms of `syrk_workspace_size` accept the policy. SYR2K and HER2K use their
 existing two-product composition and `gemmt_workspace_size` with this policy.
 Their accuracy queries include the stores of both products. Direct `gemmt!`
 calls also accept the policy, retaining the triangle drivers and the same
-workspace and accuracy query envelopes.
+workspace and accuracy query envelopes. TRSM retains its existing side-specific
+defaults and reference fallback, with both forms of `trsm_workspace_size`.
+Its substitution order and accuracy bounds are those of the reference solve.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.

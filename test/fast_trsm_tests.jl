@@ -1,0 +1,76 @@
+@testitem "Fast TRSM: selection and triangular contracts" begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261103)
+    function compare_call(args...)
+        a, b = deepcopy(args), deepcopy(args)
+        @test isequal(IB.trsm!(a..., IB.Fast()), IB.trsm!(b...))
+        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
+        @test isequal(a[1:last_operand], b[1:last_operand])
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
+        side in ('L', 'R'), uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+        k in ((0:49)..., 65)
+        m, n = side == 'L' ? (k, 7) : (7, k)
+        A = randn(rng, T, k, k) ./ max(k, 1)
+        for j in 1:k, i in 1:k
+            if (uplo == 'U' ? i > j : i < j) || (i == j && diag == 'U')
+                A[i, j] = T(NaN)
+            elseif i == j
+                A[i, j] += 3
+            end
+        end
+        B = randn(rng, T, m, n)
+        compare_call(side, uplo, trans, diag, 0.7, A, B)
+        bytes = IB.trsm_workspace_size(T, side, m, n, IB.Fast())
+        @test bytes <= IB.trsm_workspace_size(T, IB.Fast())
+        compare_call(side, uplo, trans, diag, 0.7, A, B, zeros(UInt8, bytes))
+        @test all(isfinite, IB.trsm!(side, uplo, trans, diag, 0.7, A, copy(B), IB.Fast()))
+    end
+    strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+    for T in (Float64, ComplexF64), side in ('l', 'r')
+        A, B = randn(rng, T, 7, 7), randn(rng, T, 7, 7)
+        for i in 1:7
+            A[i, i] += 10
+        end
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, side, 7, 7, IB.Fast()))
+        compare_call(side, 'l', 'c', 'n', 0.7, strided(A), strided(B), ws)
+        compare_call(side, 'u', 't', 'n', 0.7, strided(A), strided(B))
+    end
+    # A larger right solve exercises the packing query and its mixed fallback.
+    k = 257
+    A = zeros(Float32, k, k)
+    for i in 1:k
+        A[i, i] = 2
+    end
+    B = ones(65, k)
+    bytes = IB.trsm_workspace_size(Float64, 'R', 65, k, IB.Fast())
+    @test bytes > 0
+    @test_throws ArgumentError IB.trsm!('R', 'U', 'N', 'N', 1, A, B,
+                                       zeros(UInt8, bytes - 1), IB.Fast())
+    @test B == ones(65, k)
+    compare_call('R', 'U', 'N', 'N', 1, A, B, zeros(UInt8, bytes))
+    compare_call('R', 'U', 'N', 'N', 1, Float64.(A), B, zeros(UInt8, bytes))
+    compare_call('L', 'U', 'N', 'N', 1, BigFloat[2 1; 0 3], ones(BigFloat, 2, 3))
+    compare_call('L', 'U', 'N', 'N', 0, fill(NaN, 3, 3), fill(NaN, 3, 2))
+    @test_throws ArgumentError IB.trsm!('L', 'U', 'N', 'N', 1, ones(Int, 2, 2),
+                                      ones(Int, 2, 3), IB.Fast())
+    @test_throws DimensionMismatch IB.trsm!('L', 'U', 'N', 'N', 1, A, B, IB.Fast())
+    @test_throws ArgumentError IB.trsm!('X', 'U', 'N', 'N', 1, A, B, IB.Fast())
+end
+
+@testitem "Fast TRSM: accuracy queries and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF64)
+        for k in (0, 7, 257), alg in (IB.default_algorithm(IB.trsm!, T), IB.Reference())
+            @test IB.rounding_depth(IB.trsm!, IB.Fast(), T, k) ==
+                  IB.rounding_depth(IB.trsm!, alg, T, k)
+            @test IB.underflow_weight(IB.trsm!, IB.Fast(), T, 0.7, k) ==
+                  IB.underflow_weight(IB.trsm!, alg, T, 0.7, k)
+        end
+        M = Matrix{T}
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, Int, M, M, IB.Fast))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, Int, M, M,
+                                 Vector{UInt8}, IB.Fast))
+    end
+end

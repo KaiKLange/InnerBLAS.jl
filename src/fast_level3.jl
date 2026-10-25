@@ -97,3 +97,24 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
     return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws,
                           default_algorithm(gemmt!, A, B, C))
 end
+
+function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Fast)
+    left = side isa Bool ? side : side === Val(true)
+    m, n, T = trsm_entry(left, alpha, A, B, nothing)
+    ws === nothing ||
+        check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws,
+                         default_algorithm(trsm!, A, B))
+end
+
+trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                     ::Fast) where {T} = trsm_workspace_size(T, side, m, n, default_trsm(T))
+trsm_workspace_size(::Type{T}, ::Fast) where {T} = trsm_workspace_size(T, default_trsm(T))
+
+# Every selected solve retains the reference substitution order and bound.
+rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number} =
+    rounding_depth(f, Reference(), T, k)
+underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
+                  k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, alpha, k)
