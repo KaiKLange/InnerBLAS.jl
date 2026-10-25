@@ -72,7 +72,7 @@ width `W` of the inner algorithm counts lanes of the compute type, so the
 width of the policy at `DEFAULT_VECTOR_BYTES` is `default_width(F)`, 16 for
 `Float32`, and its default parameters are those of the default algorithm of
 the compute type, `Widened{Float32}(default_algorithm(dot, x32, y32))` for
-`Float32` vectors `x32` and `y32`. For `dot`, `dotc`, `dotu` and `gemv!`, `Fast()`
+`Float32` vectors `x32` and `y32`. For `dot`, `dotc`, `dotu`, `gemv!` and `gemv_batch!`, `Fast()`
 as the inner algorithm selects those compute-type SIMD parameters for
 supported storage, or the widened reference for mixed and generic operands.
 Other algorithms raise an

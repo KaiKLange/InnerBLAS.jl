@@ -45,3 +45,18 @@ rounding_depth(f::typeof(gemv!), alg::Widened{F,Fast}, ::Type{T},
 underflow_weight(f::typeof(gemv!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
                  m::Integer, n::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, alg.inner, widened(alg, T), alpha, m, n)
+
+function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
+                             X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
+                             ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    check_arrays(:gemv_batch!, A, X, Y)
+    m, n = op_size(flag, A)
+    b = size(X, 2)
+    (size(X, 1) == n && size(Y) == (m, b)) ||
+        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
+                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    T = compute_type(alg, A, X, Y)
+    ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
+    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
+                               fast_widened_gemv(alg, A, X, Y))
+end

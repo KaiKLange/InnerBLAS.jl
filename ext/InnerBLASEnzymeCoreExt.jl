@@ -1576,24 +1576,34 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv_b
                              trans::Const{<:AbstractChar}, α, A, X, β,
                              Y::Annotation{<:AbstractMatrix}, rest::Annotation...)
     t = trans.val
+    _, tangent_alg = pullback_algorithm(IB.gemv_batch!, (value(A), value(X), Y.val), rest)
+    policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
     if Y isa Duplicated
         dY = Y.dval
         Yold = β isa Duplicated ? copy(Y.val) : nothing
         s = value(β)
         if A isa Duplicated
-            IB.gemv_batch!(t, value(α), A.dval, value(X), s, dY)
+            IB.gemv_batch!(t, value(α), A.dval, value(X), s, dY, policy...)
             s = one(s)
         end
         if X isa Duplicated
-            IB.gemv_batch!(t, value(α), value(A), X.dval, s, dY)
+            IB.gemv_batch!(t, value(α), value(A), X.dval, s, dY, policy...)
             s = one(s)
         end
         if α isa Duplicated
-            IB.gemv_batch!(t, α.dval, value(A), value(X), s, dY)
+            IB.gemv_batch!(t, α.dval, value(A), value(X), s, dY, policy...)
             s = one(s)
         end
-        s === value(β) && IB.gemv_batch!(t, zero(value(α)), value(A), value(X), s, dY)
-        β isa Duplicated && (dY .+= β.dval .* Yold)
+        s === value(β) && IB.gemv_batch!(t, zero(value(α)), value(A), value(X), s, dY, policy...)
+        if β isa Duplicated
+            if isempty(policy)
+                dY .+= β.dval .* Yold
+            else
+                for j in axes(dY, 2)
+                    IB.axpy!(β.dval, view(Yold, :, j), view(dY, :, j), policy...)
+                end
+            end
+        end
     end
     primal_call() do
         IB.gemv_batch!(t, value(α), value(A), value(X), value(β), Y.val, map(value, rest)...)
