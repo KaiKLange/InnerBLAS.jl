@@ -15,7 +15,7 @@ generalized reductions [`sygst!`](@ref) and [`hegst!`](@ref), and inverses
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
-The direct GEMM, SYMM/HEMM and SYRK/HERK pullbacks also accept it,
+The direct GEMM, SYMM/HEMM, SYRK/HERK and TRMM/TRSM pullbacks also accept it,
 selecting the default derivative composition from the derivative operands.
 Their workspace queries cover that composition and its reference fallback.
 Other kernels and compositions do not accept it. Level 1 and level 2 calls
@@ -56,7 +56,7 @@ Generalized reductions retain the default whole-matrix composition and its
 reference fallback; their queries cover the selected solve or product stages.
 
 Workspace queries for these kernels cover the selected default and reference paths.
-The direct product pullbacks validate workspace against the selected composition;
+The direct pullbacks validate workspace against the selected composition;
 their type-only queries may reserve more for mixed operands.
 
 For QR of a BLAS element type, a call with workspace uses [`blocked_geqrf`](@ref)

@@ -706,11 +706,12 @@ fields of the policy, not values detected from the host. Without workspace,
 both kernels use their ordinary defaults. TRMM Enzyme rules accept the primal
 policy: forward keeps it for the tangent product, while reverse resolves the
 default product algorithm for the explicit pullback composition. Direct
-TRMM pullback entry points do not yet accept `Fast()`. QR reverse uses the
+TRMM and TRSM pullbacks also accept `Fast()`, selecting the existing derivative
+composition independently of the primal policy thresholds. QR reverse uses the
 same selection as the primal: the ordinary default without workspace and
 the policy's blocked algorithm and crossover with workspace. Its pullback
 workspace is sized for that selected schedule.
-The direct GEMM, SYMM/HEMM and SYRK/HERK pullbacks accept `Fast()`,
+The direct GEMM, SYMM/HEMM, SYRK/HERK and TRMM/TRSM pullbacks accept `Fast()`,
 selecting their existing defaults from the derivative operands. Their workspace
 queries bound the default and reference compositions, including transpose
 buffers and structured projections. Mixed and generic operands retain reference

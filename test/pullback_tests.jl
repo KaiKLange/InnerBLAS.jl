@@ -176,7 +176,7 @@ end
         k = side == 'L' ? m : n
         d0 = IB.default_algorithm(IB.gemm!, T)
         for uplo in ('U', 'L'), ta in ('N', 'T', 'C'), diag in ('N', 'U'),
-            alg in (IB.Reference(), d0), α in (one(T), T <: Complex ? T(0.5 + 0.25im) : T(-1.5)),
+            alg in (IB.Reference(), d0, IB.Fast()), α in (one(T), T <: Complex ? T(0.5 + 0.25im) : T(-1.5)),
             β in (zero(T), T(0.5))
 
             unit = diag == 'U'
@@ -519,7 +519,7 @@ end
 
         k = side == 'L' ? m : n
         for uplo in ('U', 'L'), ta in ('N', 'T', 'C'), diag in ('N', 'U'),
-            alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)), β in (zero(T), T(0.5))
+            alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()), β in (zero(T), T(0.5))
 
             unit = diag == 'U'
             mask = triangle_mask(k, uplo, unit)

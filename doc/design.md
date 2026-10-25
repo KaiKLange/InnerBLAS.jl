@@ -1792,7 +1792,8 @@ whole-matrix composition and reference fallbacks for all problem types,
 with workspace envelopes, depth bounds and existing Enzyme rules. TRTRI and
 POTRI select their default inverse composition for execution, workspace and
 accuracy queries, preserving zero-diagonal preflight and unit-diagonal rules.
-Their existing Enzyme rules accept the primal policy. Direct GEMM, SYMM/HEMM and SYRK/HERK pullbacks select their existing default
+Their existing Enzyme rules accept the primal policy. Direct GEMM, SYMM/HEMM,
+SYRK/HERK and TRMM/TRSM pullbacks select their existing default
 from the derivative operands, with type-only workspace bounds that include
 reference fallbacks. Remaining direct pullbacks and prepacked GEMM remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
@@ -1802,7 +1803,8 @@ it, QR uses the default. Eligible real transposed left TRMM calls use packing,
 and complex transposed left calls within the stated dimensions avoid it.
 TRMM Enzyme forward keeps the policy for its tangent product. Reverse resolves
 the existing default product algorithm before the explicit pullback
-composition, which does not accept `Fast` directly. QR reverse shares the
+composition. Direct TRMM/TRSM pullbacks use the same default selection and
+retain their existing solve order and triangle projections. QR reverse shares the
 primal selection helper, preserving workspace availability and the policy's
 crossover; its pullback workspace is queried with that selected algorithm.
 Those choices may differ from the default's arithmetic order, but do not

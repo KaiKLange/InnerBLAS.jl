@@ -37,3 +37,19 @@ symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     symm_pullback_workspace_size(T, side, m, n, default_gemm(T))
 syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
     syrk_pullback_workspace_size(T, n, k, default_gemm(T))
+
+for f in (:trsm_pullback!, :trmm_pullback!)
+    @eval function $f(side::AbstractChar, uplo::AbstractChar, trans::AbstractChar,
+                     diag::AbstractChar, alpha::Number, A::AbstractMatrix,
+                     B::AbstractMatrix, Xbar::AbstractMatrix, beta::Number,
+                     Abar::AbstractMatrix, ws::Workspace, ::Fast)
+        return $f(side, uplo, trans, diag, alpha, A, B, Xbar, beta, Abar, ws,
+                  default_algorithm($f, A, B, Xbar, Abar))
+    end
+end
+trsm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              ::Fast) where {T} =
+    trsm_pullback_workspace_size(T, side, m, n, default_gemm(T))
+trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              ::Fast) where {T} =
+    trmm_pullback_workspace_size(T, side, m, n, default_gemm(T))
