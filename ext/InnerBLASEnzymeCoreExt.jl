@@ -403,7 +403,17 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                     s = one(s)
                 end
                 s === value(β) && IB.$f(sd, u, zero(value(α)), value(A), value(B), s, dC, alg)
-                β isa Duplicated && (dC .+= β.dval .* Cold)
+                if β isa Duplicated
+                    if alg isa IB.Widened
+                        _, update_alg = pullback_algorithm(IB.$f,
+                            (value(A), value(B), C.val), rest)
+                        for j in axes(dC, 2)
+                            IB.axpy!(β.dval, view(Cold, :, j), view(dC, :, j), update_alg)
+                        end
+                    else
+                        dC .+= β.dval .* Cold
+                    end
+                end
             end
             primal_call() do
                 IB.$f(sd, u, value(α), value(A), value(B), value(β), C.val, map(value, rest)...)
@@ -441,14 +451,21 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             sd, u = side.val, uplo.val
             C̄ = C.dval
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
-            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, Bv, C.val))
             T = IB.compute_type(alg, Av, Bv, C.val)
+            if alg isa IB.Widened
+                alg = IB.Widened{real(T)}(IB.Reference())
+            elseif alg isa IB.Fast
+                alg = IB.default_algorithm(IB.$f, Av, Bv, C.val)
+            end
             m, n = size(C̄)
             if α isa Active
                 P = IB.$f(sd, u, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), alg)
                 dα = scalar_cotangent(α.val, inner(P, C̄))
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, inner(Cold, C̄)))
+            if β isa Active
+                beta_inner = alg isa IB.Widened ? IB.dotc(vec(Cold), vec(C̄), alg) : inner(Cold, C̄)
+                dβ = scalar_cotangent(β.val, beta_inner)
+            end
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
             A isa Duplicated &&
                 pull_into!(Ā -> IB.$fa(sd, u, value(α), Bv, C̄, one(real(T)), Ā, ws, alg), T,

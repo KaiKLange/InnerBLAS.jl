@@ -198,3 +198,27 @@ rounding_depth(f::typeof(trsm!), alg::Widened{F,Fast}, ::Type{T},
 underflow_weight(f::typeof(trsm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
                  k::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, alg.inner, widened(alg, T), alpha, k)
+
+function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha::Number,
+                       A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
+    check_arrays(kernel, A, B, C)
+    m, n = size(C)
+    k = left ? m : n
+    (size(A) == (k, k) && size(B) == (m, n)) ||
+        throw_symm_dims(kernel, left, size(A), size(B), size(C))
+    T = compute_type(alg, A, B, C)
+    ws === nothing || check_workspace(kernel, ws,
+        symm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+    return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
+                         fast_widened_gemm(alg, A, B, C))
+end
+function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return symm_workspace_size(S, side, m, n, default_gemm(S))
+end
+function symm_workspace_size(::Type{T}, alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
+    S = widened(alg, T)
+    return symm_workspace_size(S, default_gemm(S))
+end

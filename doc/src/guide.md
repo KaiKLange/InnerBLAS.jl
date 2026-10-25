@@ -748,7 +748,7 @@ existing default (or the reference fallback for mixed types). Its workspace
 query reserves the default split workspace; its rounding depth bounds both
 choices. The Fast TRMM thresholds do not change this composition.
 `Widened{F}(Fast())` is supported by `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`,
-`trsv!`, `trmv!`, `trsv_batch!`, `trmm!`, `trsm!` and `gemm!`. It selects
+`trsv!`, `trmv!`, `trsv_batch!`, `trmm!`, `trsm!`, `gemm!`, `symm!` and `hemm!`. It selects
 the default SIMD parameters of the widened compute type for supported
 storage types, and the widened reference for mixed or generic operands.
 Results and forward derivative reductions retain the compute precision.
@@ -783,6 +783,13 @@ reference. Each unknown rounds to storage once before later unknowns read it.
 Its dimensioned workspace query includes the compute-type copies of both
 matrices; the query without dimensions raises an error for tiled compute types.
 Reverse differentiation uses the widened reference composition.
+Widened Fast SYMM/HEMM use the same compute-type GEMM selection, with the
+existing structured packers whenever a workspace is supplied. Their workspace
+queries cover those packed buffers, including the mixed-type reference fallback.
+Depth, underflow and storage-rounding bounds follow GEMM with the order of the
+structured matrix as its inner dimension. Only the selected triangle is read;
+Hermitian diagonal imaginary parts are ignored. Reverse differentiation uses the widened reference
+composition, including the reduction for the beta cotangent.
 Other widening and factorization composition
 wrappers do not yet accept nested Fast policies.
 

@@ -85,7 +85,10 @@ do not apply to widened TRMM. Widened Fast `trsm!` resolves the compute-type
 left and right defaults, using widened tiled solves with a workspace and the
 widened reference without one or for mixed and generic operands. Its workspace
 query requires dimensions for tiled compute types because both matrix copies
-grow with the problem size.
+grow with the problem size. Widened Fast `symm!` and `hemm!` reuse the GEMM
+selection and storage-rounding bound, using their structured packed path with
+a workspace and supported storage, and the widened reference for mixed and
+generic operands. Their workspace queries cover the structured packed buffers.
 Other algorithms raise an
 `ArgumentError` at the entry point. `default_algorithm` never returns a
 `Widened` algorithm, so a default call computes in `T` on every machine
