@@ -42,8 +42,9 @@ items are measured with the harness before and after the change.
   existing selections, new schedule candidates and composition requirements.
 - Extend the remaining wrappers, prepacked plans and supported precision
   policies to Fast without changing their storage or precision contracts.
-- Extend Fast to direct derivative APIs. Test derivative support with each
-  additional family and preserve its selected primal schedule where required.
+- Extend Fast to the remaining direct derivative APIs (triangular products and
+  solves, factorizations, factor solves, inverses and QR). Test derivative support
+  with each additional family and preserve its selected primal schedule where required.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.

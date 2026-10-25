@@ -108,7 +108,7 @@ end
         d0 = IB.default_algorithm(IB.gemm!, T)
         α = T <: Complex ? T(0.5 - 0.25im) : T(0.5)
         for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C'),
-            alg in (IB.Reference(), d0, d0.unpacked, IB.Vectorized{4,2}()),
+            alg in (IB.Reference(), d0, d0.unpacked, IB.Vectorized{4,2}(), IB.Fast()),
             β in (zero(T), T(-0.25))
 
             A = ta == 'N' ? test_randn(rng, T, m, k) : test_randn(rng, T, k, m)
@@ -337,7 +337,7 @@ end
         fa = herm ? IB.hemm_pullback_a! : IB.symm_pullback_a!
         fb = herm ? IB.hemm_pullback_b! : IB.symm_pullback_b!
         mask = [(uplo == 'U' ? i <= j : i >= j) for i in 1:k, j in 1:k]
-        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        for alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
             β in (zero(T), T(0.5))
 
             α = T <: Complex ? T(0.75 - 0.5im) : T(0.75)
@@ -406,7 +406,7 @@ end
         f = herm ? IB.herk_pullback! : IB.syrk_pullback!
         flags = T <: Complex ? ('N', herm ? 'C' : 'T') : ('N', 'T', 'C')
         mask = [(uplo == 'U' ? i <= j : i >= j) for i in 1:n, j in 1:n]
-        for trans in flags, alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T)),
+        for trans in flags, alg in (IB.Reference(), IB.default_algorithm(IB.gemm!, T), IB.Fast()),
             β in (zero(T), T(-0.5))
 
             α = h ? real(T)(0.75) : T(0.75 + 0.25im)
@@ -447,8 +447,12 @@ end
             lhs = real(dot(Cm, dC))
             g = iszero(β) ? R.(Ā) : R.(Ā) - β * R.(Ā0)
             rhs = real(dot(g, R.(dA)))
+            # Recovering the increment from the rounded beta update also carries
+            # rounding proportional to the initial cotangent, even when g is small.
+            accumulation = iszero(β) ? zero(real(R)) :
+                2 * eps(real(T)) * abs(β) * norm(R.(Ā0)) * norm(R.(dA))
             @test abs(lhs - rhs) <= 8 * (n + k) * eps(real(T)) *
-                                    (norm(Cm) * norm(dC) + norm(g) * norm(dA))
+                                    (norm(Cm) * norm(dC) + norm(g) * norm(dA)) + accumulation
         end
     end
 end

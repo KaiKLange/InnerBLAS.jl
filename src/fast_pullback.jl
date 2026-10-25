@@ -1,0 +1,39 @@
+# Resolve the derivative composition using its operands, independently of the primal.
+function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, alpha::Number,
+                        M::AbstractMatrix, Cbar::AbstractMatrix, beta::Number,
+                        out::AbstractMatrix, m::Int, n::Int, k::Int, ws::Workspace, ::Fast)
+    f = cot_a ? gemm_pullback_a! : gemm_pullback_b!
+    return gemm_pullback!(kernel, cot_a, ta, tb, alpha, M, Cbar, beta, out, m, n, k, ws,
+                          default_algorithm(f, M, Cbar, out))
+end
+function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar,
+                                  uplo::AbstractChar, alpha::Number, B::AbstractMatrix,
+                                  Cbar::AbstractMatrix, beta::Number, out::AbstractMatrix,
+                                  ws::Workspace, ::Fast)
+    f = herm ? hemm_pullback_a! : symm_pullback_a!
+    return symm_pullback_a_checked!(kernel, herm, side, uplo, alpha, B, Cbar, beta, out, ws,
+                                    default_algorithm(f, B, Cbar, out))
+end
+function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar,
+                                  uplo::AbstractChar, alpha::Number, A::AbstractMatrix,
+                                  Cbar::AbstractMatrix, beta::Number, out::AbstractMatrix,
+                                  ws::Workspace, ::Fast)
+    f = herm ? hemm_pullback_b! : symm_pullback_b!
+    return symm_pullback_b_checked!(kernel, herm, side, uplo, alpha, A, Cbar, beta, out, ws,
+                                    default_algorithm(f, A, Cbar, out))
+end
+function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::AbstractChar,
+                          alpha::Number, A::AbstractMatrix, Cbar::AbstractMatrix, beta::Number,
+                          out::AbstractMatrix, ws::Workspace, ::Fast)
+    f = herm === Val(true) ? herk_pullback! : syrk_pullback!
+    return rank_k_pullback!(kernel, herm, uplo, trans, alpha, A, Cbar, beta, out, ws,
+                            default_algorithm(f, A, Cbar, out))
+end
+
+gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Fast) where {T} =
+    gemm_pullback_workspace_size(T, m, n, k, default_gemm(T))
+symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                              ::Fast) where {T} =
+    symm_pullback_workspace_size(T, side, m, n, default_gemm(T))
+syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
+    syrk_pullback_workspace_size(T, n, k, default_gemm(T))

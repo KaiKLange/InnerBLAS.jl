@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, weighted product, `gemm3!`, congruence and generalized reduction calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, product pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -619,8 +619,7 @@ fallbacks. Both forms of `gemm_workspace_size` accept the policy; supplied
 workspace must satisfy the type-only query even for mixed operands. Accuracy
 queries bound the default and reference paths. Enzyme forward and reverse
 rules accept the primal policy; reverse resolves the default before entering
-the explicit pullback composition. Prepacked operands and direct pullback
-entry points do not yet accept `Fast()`.
+the explicit pullback composition. Prepacked operands do not yet accept `Fast()`.
 
 `symm!` and `hemm!` also accept `Fast()`. They retain structured triangle
 access and the default driver's packing at every size when workspace is
@@ -711,8 +710,15 @@ TRMM pullback entry points do not yet accept `Fast()`. QR reverse uses the
 same selection as the primal: the ordinary default without workspace and
 the policy's blocked algorithm and crossover with workspace. Its pullback
 workspace is sized for that selected schedule.
-Other level 3 kernels, nested compositions,
-widening wrappers and derivative entry points do not accept this policy.
+The direct GEMM, SYMM/HEMM and SYRK/HERK pullbacks accept `Fast()`,
+selecting their existing defaults from the derivative operands. Their workspace
+queries bound the default and reference compositions, including transpose
+buffers and structured projections. Mixed and generic operands retain reference
+fallbacks. Precision, cotangent accumulation and the selected triangles are
+unchanged. The QR/TRMM thresholds do not affect these derivative compositions.
+
+Nested compositions, widening wrappers and the remaining direct derivative
+entry points do not accept this policy.
 
 ```@example guide
 policy = IB.Fast()
