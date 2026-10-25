@@ -30,7 +30,10 @@ and 0 for the others. The same forms without dimensions are defined for
 `potrs_workspace_size` and `getrs_workspace_size`, each the largest value of
 its query over the dimensions; the queries of `gemv!`, `symv!`, `geqrf!`,
 `trsv!` and `trmm!` grow with the dimensions and have none. An algorithm that the kernel
-rejects raises its `ArgumentError`, as in the query with dimensions.
+rejects raises its `ArgumentError`, as in the query with dimensions. Widened
+tiled `trsm!` also requires dimensions: its compute-type copies grow with the
+matrix sizes, so its dimension-free query raises an `ArgumentError`. This
+applies to a `Sided` algorithm with either side using such copies.
 """
 function gemm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
     check_gemm_algorithm(alg, NoElements{T}())
@@ -68,8 +71,15 @@ trsm_side_bound(::Type{T}, side::Char, alg::Sided) where {T} =
     trsm_side_bound(T, side, side == 'L' ? alg.left : alg.right)
 trsm_side_bound(::Type{T}, side::Char, ::Tuned) where {T} =
     trsm_side_bound(T, side, tuned_trsm(T))
-trsm_side_bound(::Type{T}, side::Char, alg::Widened) where {T} =
-    (check_trsm_algorithm(alg, NoElements{T}()); trsm_side_bound(widened(alg, T), side, alg.inner))
+function trsm_side_bound(::Type{T}, side::Char, alg::Widened) where {T}
+    alg.inner isa Sided && return trsm_side_bound(T, side, widened_sides(alg))
+    check_trsm_algorithm(alg, NoElements{T}())
+    alg.inner isa Union{Unpacked,Packed,BySize} && throw_trsm_unbounded_workspace()
+    return trsm_side_bound(widened(alg, T), side, alg.inner)
+end
+@noinline throw_trsm_unbounded_workspace() =
+    throw(ArgumentError("trsm_workspace_size: widened matrix copies require dimensions; " *
+                        "use trsm_workspace_size(T, side, m, n, alg)"))
 function trsm_side_bound(::Type{T}, side::Char, alg::Algorithm) where {T}
     check_trsm_algorithm(alg, NoElements{T}())
     p = bounding_packed(alg)
