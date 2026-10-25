@@ -1737,7 +1737,7 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM, weighted product, GEMM3 and congruence calls,
+`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM, POTRS, GETRS, weighted product, GEMM3 and congruence calls,
 implemented in `src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl` and
 `src/fast_congruence.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
@@ -1769,6 +1769,9 @@ retains its side-specific default selection and reference fallback, bounded
 by both forms of its workspace query. The substitution order and accuracy
 bounds remain those of the reference solve. Enzyme keeps the policy for
 tangent solves and resolves the default product algorithm for reverse.
+POTRS and GETRS resolve their existing solve defaults, retaining native
+precision, type checks and permutation order. Their queries and existing
+Enzyme compositions support the policy.
 Weighted products resolve using matrix and weight types before their existing
 packing or weighted-copy paths. Their policy workspace queries bound those
 paths and the reference fallback; depth queries include the weighting step.

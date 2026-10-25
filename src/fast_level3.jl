@@ -170,3 +170,28 @@ end
 gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
                        q::Integer, n::Integer, ::Fast) where {T} =
     gemm3_workspace_size(T, order, m, p, q, n, default_gemm(T))
+
+function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
+                        ws::Union{Workspace,Nothing}, alg::Fast)
+    check_arrays(:potrs!, A, B)
+    n = check_square(:potrs!, A)
+    size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
+    T = check_solve_types(:potrs!, A, B)
+    ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
+    return potrs_checked!(uplo, A, B, ws, default_algorithm(potrs!, A, B))
+end
+
+function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
+                        B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast)
+    check_arrays(:getrs!, A, ipiv, B)
+    n = check_square(:getrs!, A)
+    size(B, 1) == n || throw_solve_dims(:getrs!, size(A), size(B))
+    T = check_solve_types(:getrs!, A, B)
+    ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
+    return getrs_checked!(trans, A, ipiv, B, ws, default_algorithm(getrs!, A, ipiv, B))
+end
+
+potrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
+    potrs_workspace_size(T, n, m, default_trsm(T))
+getrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
+    getrs_workspace_size(T, n, m, default_trsm(T))

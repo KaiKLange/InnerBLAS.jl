@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, weighted product, `gemm3!` and congruence calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, weighted product, `gemm3!` and congruence calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -653,6 +653,11 @@ and supplied buffers must satisfy the query even for mixed operands.
 The selected solves retain the reference substitution order and accuracy
 bounds. Enzyme forward uses the policy for its tangent solve; reverse
 resolves the existing product algorithm for the pullback composition.
+
+`potrs!` and `getrs!` accept `Fast()` with or without workspace, using their
+existing solve compositions. The policy preserves supported element types,
+native precision, pivot validation and permutation order. Their workspace and
+accuracy queries accept the policy, and their existing Enzyme rules support it.
 
 `gemmw!`, `syrkw!` and `herkw!` accept `Fast()` using their existing weighted
 packing or explicit weighted intermediate. Selection includes the weight type,
