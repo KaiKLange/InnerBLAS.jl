@@ -9,7 +9,8 @@ batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
 [`getrs!`](@ref), [`potrf!`](@ref), [`getrf!`](@ref), [`gemm3!`](@ref) and the
 weighted products [`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref),
 and the congruences [`sycong!`](@ref), [`hecong!`](@ref), [`sy2cong!`](@ref),
-[`he2cong!`](@ref), [`pocong!`](@ref) and [`congruence!`](@ref).
+[`he2cong!`](@ref), [`pocong!`](@ref), [`congruence!`](@ref), and the
+generalized reductions [`sygst!`](@ref) and [`hegst!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -44,6 +45,8 @@ dimensions, with a reference fallback for mixed or generic element types.
 Congruences retain their existing structured drivers, panel boundaries and
 reference fallbacks. Their workspace and depth queries compose the stage
 requirements; `congruence!` keeps its wrapper and triangle semantics.
+Generalized reductions retain the default whole-matrix composition and its
+reference fallback; their queries cover the selected solve or product stages.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.

@@ -50,3 +50,23 @@ sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                         ::Fast) where {T} = sy2cong_workspace_size(T, trans, m, n, default_gemm(T))
 pocong_workspace_size(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
     pocong_workspace_size(T, m, n, default_gemm(T))
+
+function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::UpLo,
+                             A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, alg::Fast)
+    check_itype(kernel, itype)
+    check_arrays(kernel, A, B)
+    n = size(A, 1)
+    (size(A) == (n, n) && size(B) == (n, n)) || throw_generalized_dims(kernel, size(A), size(B))
+    T = compute_type(A, B)
+    check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
+    f = herm === Val(true) ? hegst! : sygst!
+    return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws, default_algorithm(f, A, B))
+end
+
+hegst_workspace_size(::Type{T}, itype::Integer, n::Integer, ::Fast) where {T} =
+    hegst_workspace_size(T, itype, n, default_gemm(T))
+function rounding_depth(f::GeneralizedKernel, ::Fast, ::Type{T}, itype::Integer,
+                        n::Integer) where {T<:Number}
+    return max(rounding_depth(f, default_gemm(T), T, itype, n),
+               rounding_depth(f, Reference(), T, itype, n))
+end

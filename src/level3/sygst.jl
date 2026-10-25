@@ -33,7 +33,8 @@ parameters of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
 `Unpacked`, `Packed` or `BySize`; for `itype == 2` and `3`, an algorithm
 of `trmm!`, `Reference()`, `Widened{F}(Reference())` or `Vectorized`,
 where `Unpacked`, `Packed` and `BySize` select the default algorithm of
-`trmm!` for the compute type. `alg` defaults to
+`trmm!` for the compute type. `Fast()` resolves the existing default for
+the array types for every `itype`. `alg` defaults to
 [`default_algorithm(hegst!, A, B)`](@ref default_algorithm), that of
 `gemm!`. The workspace, of at least
 [`hegst_workspace_size`](@ref)`(T, itype, n, alg)` bytes, holds `Y` and the
