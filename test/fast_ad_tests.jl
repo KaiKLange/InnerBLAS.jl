@@ -188,11 +188,13 @@ end
         sum(IB.trsm!('L', 'U', 'N', 'N', a, A, zero(a) .+ B, IB.Fast()))
     end
     @test tangent ≈ sum(IB.trsm!('L', 'U', 'N', 'N', 1, A, copy(B)))
-    for T in (Float64, ComplexF64), side in ('L', 'R')
+    for T in (Float64, ComplexF64), side in ('L', 'R'),
+        policy in (IB.Fast(), IB.Sided(IB.Fast(), IB.Reference()),
+                   IB.Sided(IB.Reference(), IB.Fast()))
         args = ((side, Const), ('L', Const), ('C', Const), ('N', Const),
                 (0.7, Const), (T.(A), Duplicated), (T.(B), Duplicated))
-        test_forward(IB.trsm!, Duplicated, args..., (IB.Fast(), Const); rng)
-        test_reverse(IB.trsm!, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_forward(IB.trsm!, Duplicated, args..., (policy, Const); rng)
+        test_reverse(IB.trsm!, Duplicated, args..., (policy, Const); rng)
     end
 end
 

@@ -740,7 +740,10 @@ The policy thresholds do not change these packing parameters. Supported types,
 precision, immutable reuse and the exclusion of packing from differentiation
 remain those of the existing packed interfaces.
 
-Nested compositions and widening wrappers do not accept this policy.
+`Sided` accepts `Fast()` for either side of `trsm!`. Execution and both
+workspace queries resolve the default for that side; the other side keeps its
+explicit algorithm. Factorization compositions and widening wrappers do not
+accept nested Fast policies.
 
 ```@example guide
 policy = IB.Fast()

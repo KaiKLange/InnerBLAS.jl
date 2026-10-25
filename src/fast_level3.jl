@@ -226,3 +226,8 @@ rounding_depth(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
                 n::Integer) where {T<:Number} = rounding_depth(f, default_trtri(T), T, n)
 underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
                   n::Integer) where {T<:Number} = underflow_weight(f, default_trtri(T), T, n)
+
+# Resolve the selected side before querying its dimension-independent bound.
+side_algorithm(::Fast) = true
+trsm_side_bound(::Type{T}, side::Char, ::Fast) where {T} =
+    trsm_side_bound(T, side, default_trsm(T))

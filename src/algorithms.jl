@@ -527,9 +527,10 @@ The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `'R'`, each an algorithm that `trsm!` accepts, with the workspace that
 [`trsm_workspace_size`](@ref) gives for that side. The constructor raises an
 `ArgumentError` for an algorithm of a type that `trsm!` does not accept:
-`Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, `Widened{F}` of any
-of them and `Tuned` are accepted; the element types are checked by the
-call. A `Sided` algorithm of a
+`Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, supported `Widened{F}`
+policies and `Tuned` are accepted; the element types are checked by the
+call. `Fast` is accepted for `trsm!`, including nested `Sided` choices, but
+not inside a widening policy or a factorization composition. A `Sided` algorithm of a
 side runs its own algorithm for that side, and `Tuned()` that of the
 profile. Every algorithm of `trsm!`
 gives the bits of [`Reference`](@ref), so the choice per side changes the
