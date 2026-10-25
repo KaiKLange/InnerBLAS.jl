@@ -21,8 +21,12 @@ selecting the default derivative composition from the derivative operands.
 Their workspace queries cover that composition and its reference fallback.
 The direct QR pullback also accepts it with the required keyword
 `primal_workspace=true` or `false`, matching whether the primal had workspace.
-Its factors and cotangents must have the same element type. Other kernels and
-compositions do not accept it. Level 1 and level 2 calls
+Its factors and cotangents must have the same element type. Prepacking with
+`pack_b` and `pack_triangle` and their size queries also accepts Fast, resolving
+the existing packed default once and storing it in the packed operand.
+Fast triangle packing takes `Val('L')` or `Val('R')` to keep its returned
+plan type concrete; its size query also accepts a character side.
+Other kernels and compositions do not accept it. Level 1 and level 2 calls
 select their existing default implementation, including reference fallbacks for mixed or
 generic element types. This provides policy coverage without changing their
 arithmetic or claiming a speedup. Batches resolve their default once before the

@@ -153,6 +153,13 @@ The packed triangle holds `buffer`, not `A`: later changes of `A` do not
 reach it, and it is valid while `buffer` is not written, by the caller or
 as the workspace or output of another call. Solves only read it, so any
 number of them, on any threads, can share it.
+
+With [`Fast`](@ref), pass `Val('L')` or `Val('R')` for `side`. It selects
+the existing packed default for that side and stores the concrete algorithm
+in the plan. The typed side avoids boxing two different plan types. A
+character side with Fast raises an `ArgumentError`; an explicit `Packed`
+algorithm retains the character-side interface. The size query with Fast
+accepts either a character side or the corresponding `Val`.
 """
 function pack_triangle(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
                        diag::AbstractChar, A::AbstractMatrix, buffer::Workspace,

@@ -619,7 +619,7 @@ fallbacks. Both forms of `gemm_workspace_size` accept the policy; supplied
 workspace must satisfy the type-only query even for mixed operands. Accuracy
 queries bound the default and reference paths. Enzyme forward and reverse
 rules accept the primal policy; reverse resolves the default before entering
-the explicit pullback composition. Prepacked operands do not yet accept `Fast()`.
+the explicit pullback composition. Prepacked operands retain the concrete algorithm selected when they are packed.
 
 `symm!` and `hemm!` also accept `Fast()`. They retain structured triangle
 access and the default driver's packing at every size when workspace is
@@ -727,6 +727,18 @@ primal call received workspace. Pass the same policy, including its crossover.
 Factors, `tau` and their cotangents must have the same element type. The
 pullback always needs workspace; its presence does not identify the primal
 schedule. Enzyme retains this information automatically.
+
+`pack_b`, `pack_triangle`, `packed_b_size` and `packed_triangle_size` accept
+`Fast()`. They resolve the existing packed default for the type (and the side
+for triangles). Fast triangle packing requires `Val('L')` or `Val('R')` as
+the side: the two sides use different plan types, so stating the side in its
+type avoids boxing the result. Its size query accepts either that form or a
+character. With Fast, a character side in `pack_triangle` is rejected; an
+explicit `Packed` algorithm retains that interface. The packed operand stores that concrete algorithm; execution
+and its workspace query use the stored choice without a trailing Fast argument.
+The policy thresholds do not change these packing parameters. Supported types,
+precision, immutable reuse and the exclusion of packing from differentiation
+remain those of the existing packed interfaces.
 
 Nested compositions and widening wrappers do not accept this policy.
 

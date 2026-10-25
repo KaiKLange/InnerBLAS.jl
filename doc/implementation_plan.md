@@ -40,7 +40,7 @@ items are measured with the harness before and after the change.
   structural contracts, and the guarantees of existing algorithms. The
   [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
   existing selections, new schedule candidates and composition requirements.
-- Extend the remaining wrappers, prepacked plans and supported precision
+- Extend the remaining wrappers and supported precision
   policies to Fast without changing their storage or precision contracts.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.

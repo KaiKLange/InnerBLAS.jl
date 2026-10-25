@@ -91,7 +91,9 @@ conjugates the elements for `'C'`, which is exact. `buffer` is a
 [`packed_b_size`](@ref)`(T, k, n, alg)` bytes, which an `ArgumentError`
 requires before anything is written. `alg` defaults to the packed algorithm
 of the default of `gemm!` for the element type `T` of `B`, which must be
-one of the four BLAS types.
+one of the four BLAS types. [`Fast`](@ref) selects the same packed default
+once, including in `packed_b_size`, and the returned operand retains it
+for every execution.
 
 The packed operand holds `buffer`, not `B`: later changes of `B` do not
 reach it, and it is valid while `buffer` is not written, by the caller or

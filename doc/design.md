@@ -1798,8 +1798,12 @@ their existing default from the derivative operands, with type-only workspace bo
 reference fallbacks. The direct QR pullback requires an explicit `primal_workspace` Boolean with
 Fast, shared with its workspace query; factors and cotangents must have one
 element type. It uses the same policy crossover and the primal workspace
-choice rather than inferring a schedule from the factor values. Prepacked GEMM
-remains separate. For QR and TRMM it selects
+choice rather than inferring a schedule from the factor values. Prepacking resolves Fast once to the existing packed default for the type and,
+for triangles, the side. Packed operands store that concrete algorithm; their
+execution and workspace queries retain it on every reuse. Fast triangle packing
+takes a `Val` side to avoid boxing the two side-specific plan types. Its size
+query can take a character side. Packing keeps its
+existing type and differentiation restrictions. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without
