@@ -60,3 +60,31 @@ end
         test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast batch differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261028)
+    A = [4.0 0.2; 0.3 5.0]
+    X, Y = [1.0 2.0; 3.0 4.0], [2.0 3.0; 4.0 5.0]
+    As = cat(A, A; dims=3)
+    tangent = ForwardDiff.derivative(0.0) do a
+        out = zero(a) .+ Y
+        IB.gemv_batch!('N', a, A, X, 0, out, IB.Fast())
+        sum(out)
+    end
+    @test tangent ≈ sum(A * X)
+    for (f, args) in (
+        (IB.gemv_batch!, (('T', Const), (0.7, Const), (A, Duplicated),
+                          (X, Duplicated), (0.2, Const), (copy(Y), Duplicated))),
+        (IB.ger_batch!, ((0.7, Const), (X, Duplicated), (Y, Duplicated),
+                         (copy(As), Duplicated))),
+        (IB.gerc_batch!, ((0.7, Const), (complex.(X), Duplicated),
+                          (complex.(Y), Duplicated), (complex.(As), Duplicated))),
+        (IB.trsv_batch!, (('L', Const), ('T', Const), ('N', Const),
+                          (As, Duplicated), (copy(X), Duplicated))),
+        (IB.nrm2_batch!, ((zeros(2), Duplicated), (X, Duplicated))))
+        test_forward(f, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end

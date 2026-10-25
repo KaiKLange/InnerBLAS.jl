@@ -171,7 +171,10 @@ the real result type of `nrm2`, or a floating-point type to which the
 results are rounded. `alg` defaults to the default of `nrm2` for the
 element type of `X` when `r` has its real type, and to `Reference()`
 otherwise, [`default_algorithm(nrm2_batch!, r, X)`](@ref
-default_algorithm).
+default_algorithm). With `Fast()`, the batch selects that default once;
+the single-column bit comparison uses the selected algorithm. In particular,
+a different output type selects `Reference()` even if standalone
+`nrm2(x, Fast())` would select a vector algorithm.
 
 Raises the errors of `nrm2`, with a `DimensionMismatch` unless the length
 of `r` is the number of columns of `X`, and an `ArgumentError` for an `r`

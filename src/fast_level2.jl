@@ -78,3 +78,30 @@ function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{
 end
 # SYMV/HEMV already use a common reference bound for every algorithm. The
 # rank-1/2 bounds delegate to GER, whose Fast methods cover both selections.
+
+# Resolve once for the whole batch, including the output type of batched norms.
+for f in (:ger_batch!, :gerc_batch!)
+    @eval $f(alpha::Number, X::AbstractMatrix, Y::AbstractMatrix,
+             A::AbstractArray{<:Any,3}, ::Fast) =
+        $f(alpha, X, Y, A, default_algorithm($f, X, Y, A))
+end
+trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+            A::AbstractArray{<:Any,3}, X::AbstractMatrix, ::Fast) =
+    trsv_batch!(uplo, trans, diag, A, X, default_algorithm(trsv_batch!, A, X))
+nrm2_batch!(r::AbstractVector, X::AbstractMatrix, ::Fast) =
+    nrm2_batch!(r, X, default_algorithm(nrm2_batch!, r, X))
+
+function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
+                             X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
+                             ws::Union{Workspace,Nothing}, alg::Fast)
+    check_arrays(:gemv_batch!, A, X, Y)
+    m, n = op_size(flag, A)
+    b = size(X, 2)
+    (size(X, 1) == n && size(Y) == (m, b)) ||
+        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
+                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    T = promote_type(eltype(A), eltype(X), eltype(Y))
+    ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
+    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
+                               default_algorithm(gemv_batch!, A, X, Y))
+end

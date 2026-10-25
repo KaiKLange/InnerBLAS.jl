@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | unbatched level 1/2, direct `geqrf!` and `trmm!` calls | existing defaults for level 1/2; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `geqrf!` and `trmm!` calls | existing defaults for level 1/2; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -598,7 +598,7 @@ another `W` or `U` changes the bits of a reduction, `Packed` with another
 the bits of a factorization. Tile shapes and the other cache blocks change
 the speed only.
 
-`Fast()` accepts every unbatched level 1 and level 2 kernel, including `sumsq`, `axpy_dot!` and
+`Fast()` accepts every level 1 and level 2 kernel and their batches, including `sumsq`, `axpy_dot!` and
 `rotg`. These calls select their existing defaults, with reference fallbacks
 for mixed and generic types. This supplies a common policy argument without
 changing their arithmetic or promising a speedup. Reduction and update accuracy
@@ -607,13 +607,18 @@ cover both paths as well, and a supplied buffer must meet the query even when
 the mixed-type reference fallback needs no scratch. Flag and wrapper forms use
 the same selection. Use the `nrm2` queries for
 `sumsq` and the `dotc` queries for the dot result of `axpy_dot!`, as usual.
+Batches select their existing batch default once before the loop and use the
+accuracy queries of the constituent kernel. For `nrm2_batch!`, a different
+output element type selects the reference path, even when standalone
+`nrm2(x, Fast())` would select a vector path. The existing Enzyme rules support
+these level 1, level 2 and batch calls with `Fast()` as the primal policy.
 
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM
 on the left can use packing instead of inner products accumulated in lanes;
 smaller complex transposed left products avoid packing. The thresholds are
 fields of the policy, not values detected from the host. Without workspace,
-both kernels use their ordinary defaults. Batches, other level 3 kernels, nested compositions,
+both kernels use their ordinary defaults. Other level 3 kernels, nested compositions,
 widening wrappers and derivative entry points do not accept this policy.
 
 ```@example guide

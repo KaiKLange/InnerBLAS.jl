@@ -1737,12 +1737,15 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for unbatched level 1/2 and direct QR and TRMM calls,
+`Fast` is an explicit policy for level 1/2, their batches and direct QR and TRMM calls,
 implemented in `src/fast.jl` and `src/fast_level2.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
 and scalar conversion. Their accuracy queries cover both default and reference
 paths because a compute type does not identify mixed operands. This selection
-adds no new arithmetic or performance thresholds. Level 2 flag and wrapper
+adds no new arithmetic or performance thresholds. Batches resolve their batch
+default once before the loop; batched norms include the output type in that
+selection. Their workspace and accuracy queries use the constituent kernel.
+Level 2 flag and wrapper
 forms share the checked entries. Workspace queries cover the homogeneous
 default and the no-scratch reference fallback; supplied buffers must satisfy
 the query before either path runs. For QR and TRMM it selects
