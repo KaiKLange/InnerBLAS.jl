@@ -1737,8 +1737,8 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct QR and TRMM calls,
-implemented in `src/fast.jl` and `src/fast_level2.jl`. Level 1/2 calls forward to their existing defaults,
+`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, QR and TRMM calls,
+implemented in `src/fast.jl`, `src/fast_level2.jl` and `src/fast_level3.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
 and scalar conversion. Their accuracy queries cover both default and reference
 paths because a compute type does not identify mixed operands. This selection
@@ -1748,7 +1748,10 @@ selection. Their workspace and accuracy queries use the constituent kernel.
 Level 2 flag and wrapper
 forms share the checked entries. Workspace queries cover the homogeneous
 default and the no-scratch reference fallback; supplied buffers must satisfy
-the query before either path runs. For QR and TRMM it selects
+the query before either path runs. GEMM keeps its default driver and its packing
+decisions, with conservative workspace and accuracy queries for mixed operands.
+The Enzyme reverse rule resolves the default before the explicit pullback
+composition. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

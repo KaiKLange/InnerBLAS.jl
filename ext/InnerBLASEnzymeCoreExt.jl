@@ -148,6 +148,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     a, b = tA.val, tB.val
     C̄ = C.dval
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
+    # Resolve the primal policy before entering the explicit pullback composition.
+    alg isa IB.Fast && (alg = IB.default_algorithm(IB.gemm!, Av, Bv, C.val))
     T = IB.compute_type(alg, Av, Bv, C.val)
     m, n = size(C̄)
     k = size(Av, a == 'N' || a == 'n' ? 2 : 1)

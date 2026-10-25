@@ -1,0 +1,67 @@
+@testitem "Fast GEMM: selection, layouts and contracts" begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(20261029)
+    function compare_call(args...)
+        a, b = deepcopy(args), deepcopy(args)
+        @test isequal(IB.gemm!(a..., IB.Fast()), IB.gemm!(b...))
+        last_operand = args[end] isa Vector{UInt8} ? length(args) - 1 : length(args)
+        @test isequal(a[1:last_operand], b[1:last_operand])
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
+        (m, n, k) in ((0, 3, 4), (3, 0, 4), (3, 4, 0),
+                      ((i, 7, i + 1) for i in 1:49)..., (65, 67, 257)),
+        ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+        A = randn(rng, T, ta == 'N' ? (m, k) : (k, m))
+        B = randn(rng, T, tb == 'N' ? (k, n) : (n, k))
+        C = fill(T(NaN), m, n)
+        compare_call(ta, tb, 0.7, A, B, 0, C)
+        bytes = IB.gemm_workspace_size(T, m, n, k, IB.Fast())
+        @test bytes <= IB.gemm_workspace_size(T, IB.Fast())
+        compare_call(ta, tb, 0.7, A, B, 0, C, zeros(UInt8, bytes))
+    end
+    for T in (Float64, ComplexF64)
+        A, B, C = randn(rng, T, 9, 7), randn(rng, T, 9, 5), randn(rng, T, 7, 5)
+        compare_call(0.7, adjoint(A), B, 0.2, C)
+        strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, IB.Fast()))
+        compare_call('C', 'N', 0.7, strided(A), strided(B), 0.2, strided(C), ws)
+        compare_call('N', 'T', 0.7, strided(C), strided(B), 0.2, strided(copy(transpose(A))))
+    end
+    # The type-only workspace query is enforced for the mixed reference path too.
+    m, n, k = 65, 67, 257
+    A, B, C = ones(Float32, m, k), ones(k, n), zeros(m, n)
+    bytes = IB.gemm_workspace_size(Float64, m, n, k, IB.Fast())
+    @test bytes > 0
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, C,
+                                       zeros(UInt8, bytes - 1), IB.Fast())
+    @test iszero(C)
+    compare_call('N', 'N', 1, A, B, 0, C, zeros(UInt8, bytes))
+    for T in (Int, BigFloat)
+        compare_call('N', 'N', 1, ones(T, 3, 4), ones(T, 4, 2), 0, zeros(T, 3, 2))
+    end
+    compare_call('N', 'N', 0, fill(NaN, 3, 4), fill(NaN, 4, 2), 0, fill(NaN, 3, 2))
+    @test_throws ArgumentError IB.gemm!('X', 'N', 1, A, B, 0, C, IB.Fast())
+    @test_throws DimensionMismatch IB.gemm!('N', 'N', 1, A, B, 0, zeros(2, 2), IB.Fast())
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1im, A, B, 0, C, IB.Fast())
+    @test_throws ArgumentError IB.gemm_workspace_size(Float64, -1, 2, 3, IB.Fast())
+end
+
+@testitem "Fast GEMM: accuracy queries and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    for T in (Float64, ComplexF64)
+        for (m, n, k) in ((0, 2, 3), (3, 4, 0), (7, 9, 11), (65, 67, 257))
+            for alg in (IB.default_algorithm(IB.gemm!, T), IB.Reference())
+                @test IB.rounding_depth(IB.gemm!, IB.Fast(), T, m, n, k) >=
+                      IB.rounding_depth(IB.gemm!, alg, T, m, n, k)
+                @test IB.underflow_weight(IB.gemm!, IB.Fast(), T, 0.7, m, n, k) >=
+                      IB.underflow_weight(IB.gemm!, alg, T, 0.7, m, n, k)
+            end
+        end
+        A = ones(T, 7, 7)
+        @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
+                                 Int, typeof(A), IB.Fast))
+        @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
+                                 Int, typeof(A), Vector{UInt8}, IB.Fast))
+    end
+end

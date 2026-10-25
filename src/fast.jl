@@ -12,7 +12,12 @@ select their existing default implementation, including reference fallbacks for 
 generic element types. This provides policy coverage without changing their
 arithmetic or claiming a speedup. Batches resolve their default once before the
 loop. The QR/TRMM thresholds do not affect them.
-Level 2 workspace queries cover the selected default and reference paths;
+GEMM uses its existing default, including its packing decisions when workspace
+is available, and reference fallbacks for mixed or generic operands. Both
+forms of `gemm_workspace_size` accept the policy. GEMM accuracy queries bound
+the default and reference paths.
+
+Level 2 and GEMM workspace queries cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.
 
 For QR of a BLAS element type, a call with workspace uses [`blocked_geqrf`](@ref)

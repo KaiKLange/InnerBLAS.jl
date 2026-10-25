@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `geqrf!` and `trmm!` calls | existing defaults for level 1/2; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `geqrf!` and `trmm!` calls | existing defaults for level 1/2 and GEMM; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -612,6 +612,15 @@ accuracy queries of the constituent kernel. For `nrm2_batch!`, a different
 output element type selects the reference path, even when standalone
 `nrm2(x, Fast())` would select a vector path. The existing Enzyme rules support
 these level 1, level 2 and batch calls with `Fast()` as the primal policy.
+
+`Fast()` also accepts ordinary `gemm!` calls, including transpose and adjoint
+wrappers. It preserves the default driver's packing choices and reference
+fallbacks. Both forms of `gemm_workspace_size` accept the policy; supplied
+workspace must satisfy the type-only query even for mixed operands. Accuracy
+queries bound the default and reference paths. Enzyme forward and reverse
+rules accept the primal policy; reverse resolves the default before entering
+the explicit pullback composition. Prepacked operands and direct pullback
+entry points do not yet accept `Fast()`.
 
 For QR and triangular products, with a workspace,
 QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM

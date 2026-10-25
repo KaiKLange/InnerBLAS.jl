@@ -88,3 +88,20 @@ end
         test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
     end
 end
+
+@testitem "Enzyme rules: Fast GEMM differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261029)
+    A, B, C = [1.0 2.0; 3.0 4.0], [2.0 3.0; 4.0 5.0], zeros(2, 2)
+    tangent = ForwardDiff.derivative(0.0) do a
+        IB.gemm!('N', 'N', a, A, B, 0, zero(a) .+ C, IB.Fast()) |> sum
+    end
+    @test tangent ≈ sum(A * B)
+    for T in (Float64, ComplexF64), ta in ('N', 'C'), tb in ('N', 'T')
+        args = ((ta, Const), (tb, Const), (0.7, Const), (T.(A), Duplicated),
+                (T.(B), Duplicated), (0.2, Const), (T.(C), Duplicated))
+        test_forward(IB.gemm!, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(IB.gemm!, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end
