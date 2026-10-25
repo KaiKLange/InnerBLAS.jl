@@ -279,3 +279,24 @@ end
         @test dA ≈ 2A rtol=1e-10 atol=1e-10
     end
 end
+
+@testitem "Enzyme rules: Fast weighted product differentiation" begin
+    using Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261106)
+    # Scratch contents are unspecified and depend on the buffer alignment.
+    weighted_fast(f, args...) = f(args..., zeros(UInt8, 1 << 14), IB.Fast())
+    for T in (Float64, ComplexF64)
+        A, B, d = T[1 2; 3 4], T[2 3; 4 5], [0.7, -0.2]
+        for (f, args) in (
+            (IB.gemmw!, (('C', Const), ('N', Const), (0.7, Const), (A, Duplicated),
+                         (d, Duplicated), (B, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))),
+            (IB.syrkw!, (('U', Const), ('T', Const), (0.7, Const), (A, Duplicated),
+                         (d, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))),
+            (IB.herkw!, (('L', Const), ('C', Const), (0.7, Const), (A, Duplicated),
+                         (d, Duplicated), (0.2, Const), (zeros(T, 2, 2), Duplicated))))
+            test_forward(weighted_fast, Duplicated, (f, Const), args...; rng)
+            test_reverse(weighted_fast, Duplicated, (f, Const), args...; rng)
+        end
+    end
+end

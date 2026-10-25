@@ -5,7 +5,8 @@
 An explicit performance policy for the level 1 and level 2 kernels and their
 batches, [`gemm!`](@ref), [`gemmt!`](@ref), [`symm!`](@ref), [`hemm!`](@ref),
 [`syrk!`](@ref), [`herk!`](@ref), [`syr2k!`](@ref), [`her2k!`](@ref),
-[`geqrf!`](@ref), [`trmm!`](@ref) and [`trsm!`](@ref).
+[`geqrf!`](@ref), [`trmm!`](@ref), [`trsm!`](@ref) and the weighted products
+[`gemmw!`](@ref), [`syrkw!`](@ref) and [`herkw!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -28,6 +29,8 @@ calls also accept the policy, retaining the triangle drivers and the same
 workspace and accuracy query envelopes. TRSM retains its existing side-specific
 defaults and reference fallback, with both forms of `trsm_workspace_size`.
 Its substitution order and accuracy bounds are those of the reference solve.
+Weighted products select their existing default using matrix and weight types;
+their workspace queries include the weighted intermediate and selected packing.
 
 Workspace queries for these kernels cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.

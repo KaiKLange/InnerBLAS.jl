@@ -1737,7 +1737,7 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM and TRSM calls,
+`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM and weighted product calls,
 implemented in `src/fast.jl`, `src/fast_level2.jl` and `src/fast_level3.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
 and scalar conversion. Their accuracy queries cover both default and reference
@@ -1767,7 +1767,11 @@ same workspace and accuracy envelopes and existing Enzyme rules. TRSM
 retains its side-specific default selection and reference fallback, bounded
 by both forms of its workspace query. The substitution order and accuracy
 bounds remain those of the reference solve. Enzyme keeps the policy for
-tangent solves and resolves the default product algorithm for reverse. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
+tangent solves and resolves the default product algorithm for reverse.
+Weighted products resolve using matrix and weight types before their existing
+packing or weighted-copy paths. Their policy workspace queries bound those
+paths and the reference fallback; depth queries include the weighting step.
+Their existing Enzyme chain rules retain their tangent and cotangent products. Prepacked GEMM and direct pullback entry points remain separate. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

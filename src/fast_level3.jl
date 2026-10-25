@@ -118,3 +118,36 @@ rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number
     rounding_depth(f, Reference(), T, k)
 underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
                   k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, alpha, k)
+
+function gemmw!(transA::AbstractChar, transB::AbstractChar, alpha::Number, A::AbstractMatrix,
+                d::AbstractVector, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                ws::Workspace, alg::Fast)
+    check_arrays(:gemmw!, A, d, B, C)
+    m, k = op_size(op_flag(transA, eltype(A)), A)
+    kb, n = op_size(op_flag(transB, eltype(B)), B)
+    (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
+        throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
+    T = compute_type(A, d, B, C)
+    check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
+    return gemmw!(transA, transB, alpha, A, d, B, beta, C, ws,
+                   default_algorithm(gemmw!, A, d, B, C))
+end
+
+function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::AbstractChar,
+                          alpha::Number, A::AbstractMatrix, d::AbstractVector, beta::Number,
+                          C::AbstractMatrix, ws::Workspace, alg::Fast)
+    check_arrays(kernel, A, d, C)
+    n, k = op_size(rank_k_flag(kernel, herm, trans, eltype(A)), A)
+    (vector_length(d) == k && size(C) == (n, n)) ||
+        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    T = compute_type(A, d, C)
+    check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
+    f = herm === Val(true) ? herkw! : syrkw!
+    return weighted_rank_k!(kernel, herm, uplo, trans, alpha, A, d, beta, C, ws,
+                            default_algorithm(f, A, d, C))
+end
+
+gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Fast) where {T} =
+    gemmw_workspace_size(T, m, n, k, default_gemm(T))
+syrkw_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
+    syrkw_workspace_size(T, n, k, default_gemm(T))
