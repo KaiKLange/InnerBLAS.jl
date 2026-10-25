@@ -577,7 +577,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1, direct `geqrf!` and `trmm!` calls | existing defaults for level 1; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | unbatched level 1/2, direct `geqrf!` and `trmm!` calls | existing defaults for level 1/2; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
 | `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -598,11 +598,14 @@ another `W` or `U` changes the bits of a reduction, `Packed` with another
 the bits of a factorization. Tile shapes and the other cache blocks change
 the speed only.
 
-`Fast()` accepts every level 1 kernel, including `sumsq`, `axpy_dot!` and
+`Fast()` accepts every unbatched level 1 and level 2 kernel, including `sumsq`, `axpy_dot!` and
 `rotg`. These calls select their existing defaults, with reference fallbacks
 for mixed and generic types. This supplies a common policy argument without
 changing their arithmetic or promising a speedup. Reduction and update accuracy
-queries cover both the default and reference paths; use the `nrm2` queries for
+queries cover both the default and reference paths. Level 2 workspace queries
+cover both paths as well, and a supplied buffer must meet the query even when
+the mixed-type reference fallback needs no scratch. Flag and wrapper forms use
+the same selection. Use the `nrm2` queries for
 `sumsq` and the `dotc` queries for the dot result of `axpy_dot!`, as usual.
 
 For QR and triangular products, with a workspace,
@@ -610,7 +613,7 @@ QR uses blocked updates and an unblocked trailing panel. Real transposed TRMM
 on the left can use packing instead of inner products accumulated in lanes;
 smaller complex transposed left products avoid packing. The thresholds are
 fields of the policy, not values detected from the host. Without workspace,
-both kernels use their ordinary defaults. Other level 2/3 kernels, nested compositions,
+both kernels use their ordinary defaults. Batches, other level 3 kernels, nested compositions,
 widening wrappers and derivative entry points do not accept this policy.
 
 ```@example guide

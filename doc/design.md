@@ -1737,12 +1737,15 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1 and direct QR and TRMM calls,
-implemented in `src/fast.jl`. Level 1 calls forward to their existing defaults,
+`Fast` is an explicit policy for unbatched level 1/2 and direct QR and TRMM calls,
+implemented in `src/fast.jl` and `src/fast_level2.jl`. Level 1/2 calls forward to their existing defaults,
 including reference fallbacks for mixed and generic types, before validation
 and scalar conversion. Their accuracy queries cover both default and reference
 paths because a compute type does not identify mixed operands. This selection
-adds no new arithmetic or performance thresholds. For QR and TRMM it selects
+adds no new arithmetic or performance thresholds. Level 2 flag and wrapper
+forms share the checked entries. Workspace queries cover the homogeneous
+default and the no-scratch reference fallback; supplied buffers must satisfy
+the query before either path runs. For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

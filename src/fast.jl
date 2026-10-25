@@ -2,15 +2,17 @@
     Fast(; qr_crossover=64, trmm_pack_order=128, trmm_pack_columns=128,
          trmm_unpacked_max=512) <: Algorithm
 
-An explicit performance policy for the level 1 kernels, [`geqrf!`](@ref)
+An explicit performance policy for the unbatched level 1 and level 2 kernels, [`geqrf!`](@ref)
 and [`trmm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
-Other kernels and compositions do not accept it. Level 1 calls select their
+Other kernels, batches and compositions do not accept it. Level 1 and level 2 calls select their
 existing default implementation, including reference fallbacks for mixed or
 generic element types. This provides policy coverage without changing their
 arithmetic or claiming a speedup. The QR/TRMM thresholds do not affect them.
+Level 2 workspace queries cover the selected default and reference paths;
+supplied workspace must meet that query even when the selected path needs none.
 
 For QR of a BLAS element type, a call with workspace uses [`blocked_geqrf`](@ref)
 with the stated `qr_crossover`: at most that many remaining reflectors use the

@@ -24,3 +24,39 @@
     test_reverse(IB.axpy_dot!, Active, (0.7, Active), (x, Duplicated),
                  (copy(y), Duplicated), (copy(x), Duplicated), (IB.Fast(), Const); rng)
 end
+
+@testitem "Enzyme rules: Fast level 2 differentiation" begin
+    using ForwardDiff, Enzyme, EnzymeTestUtils, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261027)
+    A = [4.0 0.2 0.3; 0.2 5.0 0.1; 0.3 0.1 6.0]
+    x, y = [1.0, 2.0, 3.0], [4.0, 5.0, 6.0]
+    J = ForwardDiff.jacobian(x) do v
+        IB.gemv!('N', 1, A, v, 0, zeros(eltype(v), 3), IB.Fast())
+    end
+    @test J == A
+    for (f, args) in (
+        (IB.gemv!, (('T', Const), (0.7, Const), (A, Duplicated), (x, Duplicated),
+                    (0.2, Const), (copy(y), Duplicated))),
+        (IB.symv!, (('L', Const), (0.7, Const), (A, Duplicated), (x, Duplicated),
+                    (0.2, Const), (copy(y), Duplicated))),
+        (IB.hemv!, (('U', Const), (0.7, Const), (complex.(A), Duplicated),
+                    (complex.(x), Duplicated), (0.2, Const), (complex.(y), Duplicated))),
+        (IB.ger!, ((0.7, Const), (x, Duplicated), (y, Duplicated), (copy(A), Duplicated))),
+        (IB.gerc!, ((0.7, Const), (complex.(x), Duplicated), (complex.(y), Duplicated),
+                    (complex.(A), Duplicated))),
+        (IB.syr!, (('L', Const), (0.7, Const), (x, Duplicated), (copy(A), Duplicated))),
+        (IB.her!, (('U', Const), (0.7, Const), (complex.(x), Duplicated),
+                   (complex.(A), Duplicated))),
+        (IB.syr2!, (('L', Const), (0.7, Const), (x, Duplicated), (y, Duplicated),
+                    (copy(A), Duplicated))),
+        (IB.her2!, (('U', Const), (0.7, Const), (complex.(x), Duplicated),
+                    (complex.(y), Duplicated), (complex.(A), Duplicated))),
+        (IB.trsv!, (('L', Const), ('T', Const), ('N', Const), (A, Duplicated),
+                    (copy(x), Duplicated))),
+        (IB.trmv!, (('U', Const), ('C', Const), ('N', Const), (complex.(A), Duplicated),
+                    (complex.(x), Duplicated))))
+        test_forward(f, Duplicated, args..., (IB.Fast(), Const); rng)
+        test_reverse(f, Duplicated, args..., (IB.Fast(), Const); rng)
+    end
+end
