@@ -1739,15 +1739,16 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsv_b
     u, t, d = uplo.val, trans.val, diag.val
     primal_call(() -> IB.trsv_batch!(u, t, d, value(A), X.val, map(value, rest)...))
     if X isa Duplicated
-        T = IB.compute_type(IB.Reference(), value(A), X.val)
+        T, tangent_alg = pullback_algorithm(IB.trsv_batch!, (value(A), X.val), rest)
+        policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
         lower, unit = is_lower(u), d == 'U' || d == 'u'
         for i in axes(X.val, 2)
             dx = view(X.dval, :, i)
             # dx = op(A)⁻¹ (dx - op(dA) x).
             A isa Duplicated &&
                 (dx .-= IB.trmv!(u, t, 'N', triangle_copy(view(A.dval, :, :, i), lower, unit),
-                                 convert(Vector{T}, X.val[:, i])))
-            IB.trsv!(u, t, d, view(value(A), :, :, i), dx)
+                                 convert(Vector{T}, X.val[:, i]), policy...))
+            IB.trsv!(u, t, d, view(value(A), :, :, i), dx, policy...)
         end
     end
     return forward_return(config, X)
@@ -1774,10 +1775,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsv_b
                                 map(_ -> nothing, rest)...)
     Av = keepA === nothing ? value(A) : keepA
     Xv = Xsol === nothing ? X.val : Xsol
-    T = IB.compute_type(IB.Reference(), Av, X.dval)
+    T, alg = pullback_algorithm(IB.trsv_batch!, (Av, X.dval), rest)
     n = size(X.dval, 1)
     Ā = A isa Duplicated ? A.dval : zeros(T, n, n, size(X.dval, 2))
-    alg = IB.Reference()
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))
     for i in axes(X.dval, 2)
         pull_into!(T, view(Ā, :, :, i)) do G

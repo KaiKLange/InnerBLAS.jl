@@ -127,3 +127,9 @@ function storage_roundings(::typeof(gemm!), ::Widened{F,Fast}, m::Integer,
     return max(1, map(T -> storage_blocks(default_gemm(T), k),
                       (Float32, Float64, ComplexF32, ComplexF64))...)
 end
+
+# The batch interface has no workspace, matching standalone workspace-free solves.
+trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
+            A::AbstractArray{<:Any,3}, X::AbstractMatrix,
+            ::Widened{F,Fast}) where {F} =
+    trsv_batch!(uplo, trans, diag, A, X, Widened{F}(Reference()))
