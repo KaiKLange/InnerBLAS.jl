@@ -415,6 +415,7 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             sd, u = side.val, uplo.val
             C̄ = C.dval
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
+            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, Bv, C.val))
             T = IB.compute_type(alg, Av, Bv, C.val)
             m, n = size(C̄)
             if α isa Active

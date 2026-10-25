@@ -3,7 +3,8 @@
          trmm_unpacked_max=512) <: Algorithm
 
 An explicit performance policy for the level 1 and level 2 kernels and their
-batches, [`geqrf!`](@ref) and [`trmm!`](@ref).
+batches, [`gemm!`](@ref), [`symm!`](@ref), [`hemm!`](@ref), [`geqrf!`](@ref)
+and [`trmm!`](@ref).
 It selects existing algorithms by dimensions, element types, layout and
 workspace availability. It does not detect the machine, allocate workspace,
 change the compute precision or enable compiler fast-math transformations.
@@ -15,9 +16,11 @@ loop. The QR/TRMM thresholds do not affect them.
 GEMM uses its existing default, including its packing decisions when workspace
 is available, and reference fallbacks for mixed or generic operands. Both
 forms of `gemm_workspace_size` accept the policy. GEMM accuracy queries bound
-the default and reference paths.
+the default and reference paths. SYMM and HEMM also use their existing defaults,
+including packing at every size with workspace. Use `symm_workspace_size`,
+which supports both forms with this policy, for their workspace.
 
-Level 2 and GEMM workspace queries cover the selected default and reference paths;
+Level 2, GEMM, SYMM and HEMM workspace queries cover the selected default and reference paths;
 supplied workspace must meet that query even when the selected path needs none.
 
 For QR of a BLAS element type, a call with workspace uses [`blocked_geqrf`](@ref)

@@ -24,3 +24,25 @@ function underflow_weight(f::typeof(gemm!), ::Fast, ::Type{T}, alpha::Number,
     return max(underflow_weight(f, default_gemm(T), T, alpha, m, n, k),
                underflow_weight(f, Reference(), T, alpha, m, n, k))
 end
+
+function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha::Number,
+                       A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
+                       ws::Union{Workspace,Nothing}, alg::Fast)
+    check_arrays(kernel, A, B, C)
+    m, n = size(C)
+    k = left ? m : n
+    (size(A) == (k, k) && size(B) == (m, n)) ||
+        throw_symm_dims(kernel, left, size(A), size(B), size(C))
+    T = compute_type(A, B, C)
+    ws === nothing ||
+        check_workspace(kernel, ws, symm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+    f = herm === Val(true) ? hemm! : symm!
+    return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
+                         default_algorithm(f, A, B, C))
+end
+
+# Structured products pack at every size with workspace; keep their own query.
+symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                     ::Fast) where {T} = symm_workspace_size(T, side, m, n, default_gemm(T))
+symm_workspace_size(::Type{T}, ::Fast) where {T} =
+    symm_workspace_size(T, default_gemm(T))
