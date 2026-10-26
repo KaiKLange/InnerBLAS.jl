@@ -223,7 +223,7 @@ function symm_workspace_size(::Type{T}, alg::Widened{F,Fast}) where {T,F<:Abstra
     return symm_workspace_size(S, default_gemm(S))
 end
 
-# These families currently support widening through their reference arithmetic.
+# These families support widening through their reference arithmetic.
 # Resolve before validation so execution and type-only queries use one policy.
 fast_reference(::Widened{F,Fast}) where {F} = Widened{F}(Reference())
 for f in (:asum, :iamax, :nrm2, :sumsq)

@@ -1,61 +1,13 @@
-# Explicit QR and TRMM performance policy
+# M1 QR and TRMM policy measurements, 2026-10-24
 
-`Fast()` selects existing QR and TRMM algorithms using explicit thresholds,
-dimensions, element types, layout and workspace availability. Ordinary
-defaults are unchanged. The policy introduces no new arithmetic kernel,
-machine detection, workspace allocation or compiler fast-math transformation.
+This record measures the initial QR/TRMM policy at its October 24 revision.
+The current policy also covers other kernel families and derivatives; its
+contract is documented in the [guide](../../doc/src/guide.md) and
+[docstring](../../src/fast.jl). These historical timings do not establish
+performance of later revisions.
 
-With workspace, QR uses `blocked_geqrf(T)` with the policy's trailing-panel
-crossover, initially 64. Without workspace it uses the ordinary default.
-For real transposed left TRMM with unit-stride operands of the same BLAS type,
-packing is selected from order 128 and 128 output columns. For complex
-transposed left TRMM, packing is skipped when both dimensions are at most 512.
-Other cases retain the default selection. Generic element types retain their
-default implementations.
-
-These thresholds follow the exploratory M1 measurements in
-[`2026-10-24_m1_performance.md`](2026-10-24_m1_performance.md). They are fields
-of the algorithm and can be changed by the caller. They are not claimed to
-be optimal on other machines or for every shape. `Fast()` currently applies
-only to direct QR and TRMM calls, not to other compositions or derivatives.
-
-The policy can change the default accumulation order. Its accuracy queries
-cover every selected path, including calls without workspace. Workspace size
-queries take the policy; the TRMM query conservatively covers all transpose
-flags and layouts for the given dimensions. Supplied workspace is checked
-before a path elects not to use it.
-
-## Validation
-
-All five focused test items passed on Julia 1.13.0 on the M1: 5,701 checks
-with bounds checks forced on, including all 16 static allocation checks.
-The run used one Julia thread: the task-isolation check passed, but it did
-not exercise simultaneous execution on several cores.
-The runner took 14.3 minutes and peaked at 1,242 MiB resident memory under
-heavy host memory pressure. Most test time was compilation; this is not a
-measurement of incremental `Fast()` compile cost. Tests used the resolved
-`Pkg.test` environment, normal optimization and `--compiled-modules=existing`
-to avoid rebuilding the whole package image.
-The Documenter build also passed, including guide examples, public-name
-coverage and cross-references.
-
-The focused tests cover all four BLAS element types, zero and remainder
-sizes, tall and wide QR, both TRMM sides, all transpose and triangle flags,
-unit diagonals, strided and generic layouts, mixed and fallback types,
-zero-scalar handling, errors before mutation, accuracy bounds, static
-allocation checks and concurrent-call isolation.
-
-Run them with:
-
-```julia
-using Pkg
-Pkg.test(; test_args=["^Fast:"], julia_args=["--check-bounds=yes"])
-```
-
-`bench/fast_policy.jl` compares the policy with defaults and the manually
-selected algorithms. It includes square and rectangular shapes, three
-shuffled passes, numerical and allocation checks, and calibration before and
-after timing. Run it separately from tests:
+Reproduce the workload from the repository root with the benchmark environment
+instantiated:
 
 ```sh
 julia --startup-file=no --check-bounds=auto --project=bench bench/fast_policy.jl
@@ -120,3 +72,6 @@ The prewarmed record names base commit
 `e12062fb8f7f1991dc91fe4924cb376f9684ee70` plus the local policy changes,
 with source-diff hash
 `35ce106075e9ed7dc27c93291e920be9ccd5abff99efee6e93c6113abbb5ab28`.
+
+Open measurement and optimization work is tracked in the
+[implementation plan](../../doc/implementation_plan.md).

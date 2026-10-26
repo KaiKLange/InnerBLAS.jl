@@ -10,11 +10,81 @@ an item that changes association is a new explicit algorithm with its own
 reference, depth bound and tests (`doc/design.md`, section 14). Performance
 items are measured with the harness before and after the change.
 
+## Correctness and validation priorities
+
+1. **Resolve Tuned inverse panels in dimension-free workspace queries.**
+   `src/level3/workspace_bounds.jl` resolves `Tuned` updates and solves but
+   omits `resolve_tuned_panel` for TRTRI/POTRI. The dimensioned queries and
+   execution accept the same configuration. Both examples below return zero
+   with dimensions and throw `ArgumentError` without them. Apply the same
+   panel resolution before validation and add both query forms to regression
+   coverage. Float16 avoids setup-time profile measurement:
+
+   ```julia
+   using InnerBLAS
+   alg = InnerBLAS.Blocked(4, InnerBLAS.Reference(), InnerBLAS.Reference(), InnerBLAS.Tuned())
+   InnerBLAS.trtri_workspace_size(Float16, 9, alg) # 0
+   InnerBLAS.trtri_workspace_size(Float16, alg)    # throws
+   InnerBLAS.potri_workspace_size(Float16, 9, alg) # 0
+   InnerBLAS.potri_workspace_size(Float16, alg)    # throws
+   ```
+
+2. **Preserve native mixed-type precision in AXPBY derivative scaling.**
+   The reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` scales the output
+   cotangent through SCAL, which derives its native compute type from the
+   shadow alone. With Float32 `x`, Float16 `y` and `ybar = [65504]`, and
+   `beta = 1e-8`, the primal computes a representable nonzero result but the
+   reverse beta contribution becomes zero. Explicit Float32 widening already
+   fixes this example. Resolve the primal compute type and converted beta
+   before scaling, and audit the analogous forward rule and other vector
+   scalar contributions. This direct-rule reproduction requires EnzymeCore
+   in the active test environment:
+
+   ```julia
+   using InnerBLAS, EnzymeCore
+   ER = EnzymeCore.EnzymeRules
+   y = Duplicated(Float16[65504], Float16[65504])
+   args = (Const(0.0), Const(Float32[1]), Const(1e-8), y, Const(InnerBLAS.Reference()))
+   cfg = ER.RevConfig{true,false,1,ntuple(_ -> false, length(args) + 1),false,false}()
+   aug = ER.augmented_primal(cfg, Const(InnerBLAS.axpby!), Duplicated{Vector{Float16}}, args...)
+   ER.reverse(cfg, Const(InnerBLAS.axpby!), Duplicated{Vector{Float16}}, aug.tape, args...)
+   # y.val[1] == Float16(0.000655); y.dval[1] == 0
+   # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
+   ```
+
+3. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
+   The panel-boundary item in `test/potrf_tests.jl` compares failed partial
+   outputs with `Blocked(..., Reference(), Reference())`, whose panel still
+   selects the optimized implementation. Use `cholesky_oracle!` or
+   `potrf_reference!` for the entire partial output and failure index. Keep
+   the existing vector/block boundary grid and both triangles.
+
+## Organization and derivative coverage
+
+- Split `ext/InnerBLASEnzymeCoreExt.jl` and `src/level3/pullback.jl` by kernel
+  family, retaining common compute-type, scalar-conversion, projection,
+  saved-state and buffer helpers. Move `workspace_matrix` from
+  `geqrf_blocked.jl` to the shared workspace layer, and move/rename the
+  cross-family `generalized_product_algorithm` adapter beside algorithm
+  capability resolution. Preserve arithmetic and dispatch behavior.
+- Replace dense diagonal matrices and explicit triangular inverses in the
+  triple-product derivative chain (`factor_matrix`) with weighting and solve
+  operations. Retain the dense chain as a correctness oracle, reuse repeated
+  factors, and measure memory and time on tall/narrow shapes.
+- Extend derivative boundary coverage across native mixed types, shadow
+  types, inactive inputs, batch directions and extreme finite magnitudes.
+  Use independent directional derivatives and adjoint identities alongside
+  exact-composition tests. Test the documented QR zero-reflector branch
+  separately from finite differences across its discontinuity.
+
 ## Measurements to repeat
 
 - Compare every kernel with OpenBLAS and MKL on an x86 host and with OpenBLAS
   on an Apple M1, at one thread and with several callers, and restate the
-  results in the README; no current record exists.
+  results with their revision and calibration limits. The exploratory M1
+  [baseline](../bench/results/2026-10-24_m1_performance.md) and
+  [QR/TRMM policy](../bench/results/2026-10-24_fast_policy.md) samples exceeded
+  the drift gate; they do not establish a current-source cross-platform baseline.
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
   rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`
   and the left entries of `TRSM_THRESHOLDS` come from one Xeon and depend
@@ -33,13 +103,15 @@ items are measured with the harness before and after the change.
   explicit because it changes the association. Report image size and
   first-call compilation alongside throughput.
 
-## Fast policy coverage
+## Fast policy performance
 
 - Define a Fast-only exception to portable bit identity before adding schedules
   that need it. Preserve precision, robust arithmetic, exceptional-value and
-  structural contracts, and the guarantees of existing algorithms. The
-  [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
-  existing selections, new schedule candidates and composition requirements.
+  structural contracts, and the guarantees of existing algorithms. Permit
+  trailing-bit differences between targets, layouts and package versions only
+  under that explicit exception. Do not infer permission for lower precision,
+  approximate division, ignored NaNs, flushed subnormals or unscaled norms.
+  Integer overflow and dual-number tangent/branch rules are separate contracts.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.
@@ -47,6 +119,21 @@ items are measured with the harness before and after the change.
   and lane-grouped SYMV/HEMV. Reuse access, arithmetic and tile code; give new
   schedules valid accuracy bounds and record their compilation cost before
   extending the specialization grid.
+- Measure alignment peeling and short/long reduction selection, additional
+  accumulators for transposed GEMV, cross-batch SIMD, fused rank-2 updates,
+  and long-inner-dimension triangle/Gram dot products. Keep first-index IAMAX
+  ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
+  and unit-diagonal rules. New schedules must preserve supported generic
+  fallbacks and share execution, workspace and accuracy selection.
+- Compare Split congruences and whole-matrix compositions on tall/narrow
+  shapes, including M1, before choosing Split automatically. Compare
+  packing/setup separately from repeated packed-operand reuse. No general
+  crossover is established by the current square-matrix measurements.
+- Before adding tile specializations, record a parent-tree baseline for
+  first-call time, image/code size and peak compilation memory, and state an
+  incremental budget. Validate selected thresholds on held-out shapes, all
+  four BLAS types, relevant flags and independent callers, with a bounded
+  worst-case regression.
 
 ## Performance
 
@@ -108,6 +195,11 @@ items are measured with the harness before and after the change.
   unpacked at up to 1.61 times the packed time, and ComplexF32 products of
   the AVX-512 profile pack for rows in multiples of 32; a rule of two
   alternatives would cover them. The NEON entries were not swept again.
+- **Per-operand access.** Measure transposed GEMV with contiguous `x` and
+  strided `y`, and GER with contiguous `A` and generic `y`, before extending
+  layout selection. Reuse the existing per-operand access helpers and preserve
+  the selected driver's arithmetic; a layout label alone is not evidence of
+  a speedup.
 - **Smaller candidates, measured first.** Lane-width masks in
   `rget_partial`; single loads in complex gathers; the short `nrm2` (8 to
   32 elements take up to 6 ns more than OpenBLAS, 16 Float64 elements 16.0
@@ -171,7 +263,7 @@ items are measured with the harness before and after the change.
 - A static check that default and table tiles fit the register budget or are
   listed exceptions.
 - One table of precompiled calls that the workload and its reuse test share;
-  a check of documentation links.
+  an automated check of local documentation links outside the Documenter site.
 - A shorter push suite: a pinned profile in the per-push `Tuned` items and
   reduced tile grids on push, the full grids weekly.
 
@@ -191,11 +283,14 @@ items are measured with the harness before and after the change.
   operation.
 - CI jobs for the codegen items with named targets, an AArch64 tier, and a
   weekly run against the lower compatibility bounds of the dependencies.
+  Complete a current-source M1 codegen, package-image inspection and allowance
+  run; record Julia/LLVM and CPU target so host-dependent limits are testable.
 
 ## Documentation and release
 
-- The README states the supported platforms, the CI coverage and the
-  floating-point environment rule.
+- Split the large derivative and matrix reference pages by family to keep
+  their generated HTML below Documenter's 100 KiB warning threshold, while
+  preserving public-name coverage and cross-references.
 - Deployment of the Documenter site: the Docs workflow deploys to the
   gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
   that branch.

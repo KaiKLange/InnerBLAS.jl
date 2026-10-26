@@ -34,8 +34,9 @@ Code that must not allocate, such as a loop of small calls on several threads,
 fetches the algorithm once, `alg = tuned_profile(T).bysize` (`.trsm` for
 `trsm!`), and passes it across a function barrier to a worker specialized on
 its concrete type. Warm each kernel and flag combination before timing.
-Other kernels do not accept `Tuned()`; it is not in the
-precompile workload, whose package image holds the default tiles only.
+Supported inner roles of [`Blocked`](@ref), including inverse panels, also
+resolve `Tuned()` at entry. Other kernels do not accept it directly. The
+precompile workload holds default tiles and does not run profile measurement.
 """
 struct Tuned <: Algorithm end
 

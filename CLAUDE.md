@@ -109,13 +109,18 @@ do not commit when a check fails.
   converted value. A complex scalar with a nonzero imaginary part for a real
   `T`, or a complex `T` with a real output, raises an `ArgumentError`. The
   one exception is the explicit algorithm `Widened{F}(inner)`, which
-  computes in `promote_type(F, T)` and rounds each result once into the
-  output: over `Reference()` for every kernel except the factorizations;
+  computes in `promote_type(F, T)` and rounds each output store to its
+  storage type. Rank-2k products store twice and blocked products store once
+  per inner block; compositions can also round intermediates. Widening is
+  supported over `Reference()` where the kernel accepts it; it is not
+  supported by `rotg`, primal factorizations and inverses, factor solves and
+  their pullbacks, or the QR pullback. It is also supported
   over `Vectorized{W,U}()` for the dot products, `gemv!`, `trsv!`, `trmv!`
-  and `trmm!`, whose width `W` counts lanes of the compute type, so that the
-  width of the policy is `default_width(F)`; and over the tiled algorithms
-  for `gemm!`, `symm!`, `hemm!`, the rank-k products and `trsm!`. No
-  default algorithm widens.
+  and `trmm!`, whose width `W` counts lanes of the resolved compute type,
+  with kernel-specific default widths; and over the tiled algorithms
+  for `gemm!`, `symm!`, `hemm!`, triangle and rank-k products and `trsm!`.
+  `Widened{F}(Fast())` selects existing widened implementations where
+  supported. No default algorithm widens.
 - Arguments that alias each other are unsupported unless a kernel's docstring
   states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are

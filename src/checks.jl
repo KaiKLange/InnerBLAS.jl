@@ -57,9 +57,9 @@ run `alg` on `arrays`: `Reference` and `Widened{F}(Reference())` always,
 `Vectorized` for arrays of one element type among the BLAS types
 (`check_vectorized`), `Widened{F}(Vectorized{W,U}())` for the kernels of
 `WIDENED_VECTORIZED_KERNELS` and `Widened{F}(Streaming{W,U}(bytes))` for
-`gemv!` and `gemv_batch!`, on arrays of one element type among the BLAS types and `Float16`
-and `ComplexF16`, computed in a BLAS type (`check_vectorized` with the
-compute type), and no other algorithm. An entry point calls it before its quick paths, so that an
+`gemv!` and `gemv_batch!`, on arrays of one supported storage type (the BLAS
+types, Float16, ComplexF16 or supported BFloat16 storage), computed in a BLAS
+type (`check_vectorized` with the compute type), and no other algorithm. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
 check_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing

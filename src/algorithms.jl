@@ -38,17 +38,19 @@ other structure of `T` is kept. The entry point resolves the compute type
 once (`compute_type(alg, arrays...)`), converts the scalars to it, and
 each store of a result into the output rounds once to the element type of
 the output, which `check_result_type` allows between floating-point types.
-Every kernel stores each result once, except `syr2k!` and `her2k!`, which
-store each element after each of their two products, so that the second
-product is added to the first after it is rounded to the output type. A
-reduction returns the compute type. `rounding_depth` and
+Storage rounding follows the selected driver. Reference products store once
+per result; `syr2k!` and `her2k!` store after each of their two products.
+Blocked matrix products store after each inner block, and compositions can
+round their intermediates. Value reductions return the compute type; `iamax`
+returns an index using keys evaluated in that type. `rounding_depth` and
 `underflow_weight` are those of `inner` in the compute type, and
 `storage_roundings` counts the roundings of the stores. `inner` is
-[`Reference`](@ref) for every kernel, [`Vectorized`](@ref) for `dot`,
-`dotc`, `dotu` and `gemv!`, [`Streaming`](@ref) for `gemv!`, and
+[`Reference`](@ref) for kernels that support widening, [`Vectorized`](@ref)
+for `dot`, `dotc`, `dotu`, `gemv!`, `trsv!`, `trmv!` and `trmm!`,
+[`Streaming`](@ref) for `gemv!`, and
 [`Unpacked`](@ref), [`Packed`](@ref) and [`BySize`](@ref) for `gemm!`,
 `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`, and
-`Packed`, `BySize` and [`Sided`](@ref) of them for `trsm!`, whose
+`Unpacked`, `Packed`, `BySize` and [`Sided`](@ref) of them for `trsm!`, whose
 vectorized bodies
 compute in the compute type: the loads convert Float16 and ComplexF16
 elements exactly to it, the lanes and the scalar tails compute in it, and
@@ -59,19 +61,20 @@ results are those of `Widened{F}(Reference())` applied block by block, with
 one rounding per block, and the symmetric and rank-k products run its
 loops. `Unpacked` reads `A` and `B` with unit-stride columns through
 panels whose loads convert the stored elements and stores as the packed
-driver does, the widened reference for one block; other layouts, and the
-symmetric view, run the widened reference. `BySize` takes the packed driver
+driver does, the widened reference for one block. Structured products use
+symmetric or Hermitian panel access; unsupported layouts use the widened
+reference. `BySize` takes the packed driver
 for a product that packs in a call with a workspace and the unpacked tiles
 on the same blocks otherwise. The packed `trsm!` solves copies of `A` and
 `B` in the compute type in its workspace and rounds each unknown to the
 storage type of `B` as it solves it, so that the later terms read it as the
 widened reference reads it from `B`: its bits are those of
-`Widened{F}(Reference())`, and its `BySize` runs that reference when it
-does not pack. The
-width `W` of the inner algorithm counts lanes of the compute type, so the
-width of the policy at `DEFAULT_VECTOR_BYTES` is `default_width(F)`, 16 for
-`Float32`, and its default parameters are those of the default algorithm of
-the compute type, `Widened{Float32}(default_algorithm(dot, x32, y32))` for
+`Widened{F}(Reference())`. With workspace, `BySize` can use the unpacked or
+packed solve; without workspace it uses the widened reference. The
+width `W` counts lanes of the resolved compute type, not the storage type:
+a 64-byte vector has 16 Float32 lanes or 8 Float64 lanes. Kernel defaults
+can select a narrower width. Choose parameters from the default algorithm of
+the compute type, for example `Widened{Float32}(default_algorithm(dot, x32, y32))` for
 `Float32` vectors `x32` and `y32`. For `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`, `trsv!`, `trmv!` and `gemm!`, `Fast()`
 as the inner algorithm selects those compute-type SIMD parameters for
 supported storage, or the widened reference for mixed and generic operands.
@@ -98,8 +101,7 @@ queries count compute-type intermediates. Widening remains unsupported by
 and the QR pullback. Native factorization inner algorithms cannot widen.
 Other algorithms raise an
 `ArgumentError` at the entry point. `default_algorithm` never returns a
-`Widened` algorithm, so a default call computes in `T` on every machine
-(CLAUDE.md, 'Design requirements').
+`Widened` algorithm, so a default call computes in `T` on every machine.
 """
 struct Widened{F<:AbstractFloat,A<:Algorithm} <: Algorithm
     inner::A

@@ -13,6 +13,13 @@ Two rules apply to every measurement:
    tests with `--check-bounds=yes`. Measure before optimizing and record
    compilation costs as well as steady-state time.
 
+Dated evidence is kept in [results/2026-10-24_m1_performance.md](results/2026-10-24_m1_performance.md)
+and [results/2026-10-24_fast_policy.md](results/2026-10-24_fast_policy.md),
+with CSV summaries beside them. Both experiments exceeded the calibration
+drift limit; their ratios are exploratory and do not establish current-source
+performance. Unresolved measurement and optimization work belongs in
+[the implementation plan](../doc/implementation_plan.md).
+
 ## 1. The harness
 
 ### 1.1 Layout

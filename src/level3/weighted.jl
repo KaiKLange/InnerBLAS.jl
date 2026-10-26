@@ -24,7 +24,8 @@ and the bits do not change. The workspace `ws`, of at least
 [`gemmw_workspace_size`](@ref)`(T, m, n, k, alg)` bytes, holds `W` and the
 workspace of `gemm!`; it is required, must be exclusive to the call and
 must not alias the arrays. `alg` is an algorithm of `gemm!`: `Reference()`,
-`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, and defaults
+`Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
+`Packed`, `BySize` or [`Fast`](@ref), and defaults
 to [`default_algorithm(gemmw!, A, d, B, C)`](@ref default_algorithm); the
 tiled algorithms compute in the element type of the matrices and raise an
 `ArgumentError` for weights whose type would widen it.

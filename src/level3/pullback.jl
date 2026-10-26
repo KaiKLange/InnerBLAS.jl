@@ -283,8 +283,8 @@ The workspace `ws`, of at least [`trsm_pullback_workspace_size`](@ref)`(T,
 side, m, n, alg)` bytes, holds the workspaces of `trsm!` and `gemmt!`; it
 is required, must be exclusive to the call and must not alias the arrays.
 `alg` is an algorithm of `trsm!` and `gemmt!` with the same parameters, as
-for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`, and defaults to
+for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), and defaults to
 [`default_algorithm(trsm_pullback!, A, X, X̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. Every algorithm of `trsm!` gives the bits of its
 reference, so only the association of `gemmt!` depends on `alg`. `X̄` and
@@ -500,7 +500,8 @@ The workspace `ws`, of at least
 `G` or the copy of `C̄` and the workspace of the kernels; it is required,
 must be exclusive to the call and must not alias the arrays. `alg` is an
 algorithm of `gemm!` and `symm!`: `Reference()`,
-`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, and defaults
+`Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
+`Packed`, `BySize` or [`Fast`](@ref), and defaults
 to that of `gemm!`. With `α == 0` the operands are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
@@ -712,7 +713,8 @@ The workspace `ws`, of at least
 [`syrk_pullback_workspace_size`](@ref)`(T, n, k, alg)` bytes, holds the copy
 and the workspace of `symm!`; it is required, must be exclusive to the call
 and must not alias the arrays. `alg` is an algorithm of `symm!`:
-`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`,
+`Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
+`Packed`, `BySize` or [`Fast`](@ref),
 and defaults to that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
@@ -867,8 +869,8 @@ kernels of the steps run `Widened{real(T)}(Reference())`, as for
 The workspace `ws`, of at least [`trmm_pullback_workspace_size`](@ref)`(T,
 side, m, n, alg)` bytes, holds the workspace of `gemmt!`; it is required,
 must be exclusive to the call and must not alias the arrays. `alg` is the
-algorithm of `gemmt!`: `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`; `trmm!`
+algorithm of `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
 runs `alg` itself for a reference algorithm and its default algorithm for
 the compute type otherwise, as [`sygst!`](@ref) does. `X̄` and `Ā` must not
 alias each other or the other arrays.
@@ -1011,8 +1013,8 @@ factorization, `info == 0`; it does not check `F`.
 The workspace `ws`, of at least [`potrf_pullback_workspace_size`](@ref)`(T,
 n, alg)` bytes, holds `W` and the workspaces of the kernels; it is required,
 must be exclusive to the call and must not alias `F` or `F̄`. `alg` is the
-algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`; `trmm!`
+algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
 runs `alg` itself for a reference algorithm and its default algorithm
 otherwise, as [`sygst!`](@ref) does. `F̄` must not alias `F`.
 
@@ -1137,7 +1139,7 @@ The workspace `ws`, of at least [`potrs_pullback_workspace_size`](@ref)`(T,
 n, r, alg)` bytes, holds `V` and the workspaces of the kernels; it is
 required, must be exclusive to the call and must not alias the arrays.
 `alg` is the algorithm of `trsm!` and `gemmt!`: `Reference()`,
-`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`; `trmm!`
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
 runs `alg` itself for the reference algorithm and its default algorithm
 otherwise. As `potrs!`, the pullback takes arrays of one element type,
 which `potrs!` accepts, and computes in it; it does not widen. `X̄` and `F̄`
@@ -1267,7 +1269,8 @@ The workspace `ws`, of at least [`getrf_pullback_workspace_size`](@ref)`(T,
 m, n, alg)` bytes, holds `W`, `V`, `B` and the workspaces of the kernels;
 it is required, must be exclusive to the call and must not alias the
 arrays. `alg` is the algorithm of `trsm!` and `gemm!`: `Reference()`,
-`Widened{F}(Reference())`, `Unpacked`, `Packed` or `BySize`, defaulting to
+`Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
+`Packed`, `BySize` or [`Fast`](@ref), defaulting to
 that of `gemm!`; `trmm!` runs `alg` itself for a reference algorithm and
 its default algorithm otherwise. `F̄` must not alias `F` or `ipiv`.
 
@@ -1430,7 +1433,7 @@ The workspace `ws`, of at least [`getrs_pullback_workspace_size`](@ref)`(T,
 n, r, alg)` bytes, holds `V`, `Y`, the conjugate of `X` and the workspaces
 of the kernels; it is required, must be exclusive to the call and must not
 alias the arrays. `alg` is the algorithm of `trsm!` and `gemmt!`:
-`Reference()`, `Unpacked`, `Packed` or `BySize`, defaulting to that of
+`Reference()`, `Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of
 `gemm!`; `trmm!` runs `alg` itself for the reference algorithm and its
 default algorithm otherwise. As `getrs!`, the pullback takes arrays of one
 element type, which `getrs!` accepts, and computes in it; it does not
@@ -1587,8 +1590,10 @@ The workspace `ws`, of at least [`trtri_pullback_workspace_size`](@ref)`(T,
 n)` bytes, holds `W`; it is required, must be exclusive to the call and
 must not alias `X` or `X̄`. `alg` selects the algorithm of `trmm!` as for
 [`trmm_pullback!`](@ref): `Reference()` and `Widened{F}(Reference())` run
-themselves, and `Unpacked`, `Packed` and `BySize` the default algorithm of
-`trmm!` for the compute type; it defaults to that of `gemm!`. `X̄` must not
+themselves, and `Unpacked`, `Packed` and `BySize` select the default algorithm
+of `trmm!` for the compute type. `Fast()` selects the existing derivative
+composition; `Widened{F}(Fast())` selects its widened reference form.
+The default is that of `gemm!`. `X̄` must not
 alias `X`.
 
 Raises a `DimensionMismatch` unless `X` and `X̄` are square of one order,
@@ -1681,8 +1686,8 @@ a factor with a nonzero diagonal, `info == 0`; it does not check `F`.
 The workspace `ws`, of at least [`potri_pullback_workspace_size`](@ref)`(T,
 n, alg)` bytes, holds `W` and the workspace of `trsm!`; it is required,
 must be exclusive to the call and must not alias `F` or `C̄`. `alg` is the
-algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`,
-`Unpacked`, `Packed` or `BySize`, defaulting to that of `gemm!`. `C̄` must
+algorithm of `trsm!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`. `C̄` must
 not alias `F`.
 
 Raises a `DimensionMismatch` unless `F` and `C̄` are square of one order,

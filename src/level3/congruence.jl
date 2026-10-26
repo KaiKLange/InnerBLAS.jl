@@ -33,7 +33,7 @@ the call computes and applies panel by panel with [`gemm!`](@ref) beside
 the triangle of the panel, with the same bits, and the workspace of the
 kernels; it is required, must be exclusive to the
 call and must not alias `A`, `U` or `C`. `alg` is an algorithm of `symm!`
-and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Unpacked`,
+and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
 `Packed`, `BySize` or `Fast()`; it defaults to
 [`default_algorithm(sycong!, A, U, C)`](@ref default_algorithm), that of
 `gemm!`.
@@ -439,7 +439,7 @@ With `β == 0`, `C` is not read; with `α == 0` or `m == 0`, the triangle is
 [`pocong_workspace_size`](@ref)`(T, m, n, alg)` bytes, holds `Y` and the
 workspaces of the two kernels; it is required and must be exclusive to the
 call. `alg` is an algorithm of `herk!` and of `trsm!` with the same
-parameters: `Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`,
+parameters: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`, `Packed`,
 `BySize` or `Fast()`, and defaults to [`default_algorithm(pocong!, F, U, C)`](@ref
 default_algorithm), that of `gemm!`. The depth is that of the solve plus
 that of the product ([`rounding_depth`](@ref)`(pocong!, alg, T, m, n)`).

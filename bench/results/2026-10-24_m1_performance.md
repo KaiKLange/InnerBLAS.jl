@@ -46,7 +46,7 @@ and maximum of those three medians, not confidence intervals. Comparisons in
 the recommendations use the same variant run, rather than mixing its quieter
 timings with the baseline.
 
-## Prioritized improvements
+## Observations at the measured revision
 
 ### 1. Make blocked QR the easy performance choice for larger matrices
 
@@ -63,8 +63,8 @@ At order 512, the real ranges were 14.496–15.423 ms unblocked and
 NEON GEMM profile inside blocked QR did not produce a convincing additional gain.
 
 Use `blocked_geqrf(T)` with its queried workspace for larger current workloads.
-For a future `Fast()` policy, support a size-dependent blocked/unblocked choice
-and tune the panel width and crossover on rectangular as well as square inputs.
+`Fast()` now provides this blocked/unblocked choice. Further threshold and
+rectangular-shape measurements are tracked in the implementation plan.
 There is no need to make blocked QR match the unblocked default's trailing bits.
 Keep the existing algorithms available as explicit choices.
 
@@ -91,8 +91,7 @@ For real transposed TRMM at 512, explicit packing is **1.93x faster** than
 the default without workspace. Its pass range was 4.309–4.421 ms, against
 8.015–8.638 ms. The workspace default does not select packing for this real
 transposed path because it retains its lane-summed order; explicit Packed uses
-the reference order instead. This is a concrete candidate for `Fast()` to
-choose without requiring equality with the other algorithm's bits.
+the reference order instead. `Fast()` now selects this path above explicit thresholds.
 
 Conversely, the current automatic packing decision for complex transposed
 TRMM costs about 28% at 128 and 12% at 512 relative to the no-workspace path.
@@ -185,15 +184,18 @@ depot. No kernel tuning parameters were read from the environment. The scripts
 record the Julia, package, source, backend, power and calibration metadata and
 the algorithms of every variant. Repeat on AC power without competing work.
 
-- [Baseline driver](../../bench/m1_focus.jl)
-- [Variant driver](../../bench/m1_variants.jl)
+- [Baseline driver](../m1_focus.jl)
+- [Variant driver](../m1_variants.jl)
 - [Baseline medians and ranges](2026-10-24_m1_baseline.csv)
 - [Variant medians and ranges](2026-10-24_m1_variants.csv)
-- [Baseline raw record](../measurements/m1-focus_apple-m1_20261024_paired_c1_55163ee8.toml)
-- [Variant raw record](../measurements/m1-variants_apple-m1_20261024_innerblas_c1_21ef1cbe.toml)
+- [Baseline raw record](../../doc/measurements/m1-focus_apple-m1_20261024_paired_c1_55163ee8.toml)
+- [Variant raw record](../../doc/measurements/m1-variants_apple-m1_20261024_innerblas_c1_21ef1cbe.toml)
 
 Raw records are local generated files under the repository's ignored
 `doc/measurements/` directory. The CSV summaries and this report preserve the
 main evidence in version control. Coverage is Float64 and ComplexF64 only;
 Float32, narrow/dual/integer types, generic strided layouts, triple products and
 derivatives require separate measurements.
+
+Open measurement and optimization work is tracked in the
+[implementation plan](../../doc/implementation_plan.md).

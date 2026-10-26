@@ -12,7 +12,8 @@ a matrix operand either with a BLAS character flag (`'N'`, `'T'`, `'C'`) or as a
 [`Algorithm`](@ref), that selects the implementation and carries its parameters.
 
 An arithmetic kernel computes in `T`, the promotion of the element types of
-its array arguments. Scalars `α` and `β` are converted at entry: a real scalar to
+its array arguments, unless an explicit [`Widened`](@ref) policy selects
+`promote_type(F, T)`. Scalars `α` and `β` are converted at entry: a real scalar to
 `real(T)` and a complex scalar to `T`, and the kernel computes with the
 converted value. An unrepresentable scalar raises the conversion error before
 writing output. Boolean compute types are unsupported for arithmetic outputs.

@@ -91,7 +91,11 @@ Within this contract, the result depends on the input values, element types
 and parameters. Layout paths preserve the arithmetic of the selected algorithm,
 including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
 different algorithm can change the order, as for transposed \code{trmv!}
-with \code{Reference} instead of \code{Vectorized}. The tests check that a repeated call gives the same bits,
+with \code{Reference} instead of \code{Vectorized}. The explicit \code{Fast} policy selects existing drivers using its fields,
+shape, type, layout and workspace availability. It can therefore change the
+selected arithmetic when those inputs change, as in blocked QR, while keeping
+the portable sequence of the selected driver. It does not enable compiler
+fast math or change compute precision. The tests check that a repeated call gives the same bits,
 a call with the workspace at every byte offset gives the same bits, and calls
 from many concurrent tasks give the same bits as a call made alone.
 

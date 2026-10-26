@@ -19,8 +19,8 @@ read `C`, and `α == 0`, `p == 0` or `q == 0` reads neither `V`, `A` nor
 [`gemm3_workspace_size`](@ref)`(T, order, m, p, q, n, alg)` bytes, holds
 `Y` and the workspace of `gemm!`; it is required, must be exclusive to the
 call and must not alias the arrays. `alg` is an algorithm of `gemm!`:
-`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed` or
-`BySize` or `Fast()`, and defaults to
+`Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
+`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), and defaults to
 [`default_algorithm(gemm3!, V, A, U, C)`](@ref default_algorithm).
 
 Raises an `ArgumentError` for an order other than `'L'` or `'R'`, a

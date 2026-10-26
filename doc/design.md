@@ -19,7 +19,8 @@ saturation bounds, first-NaN IAMAX selection, and storage rounding in
 mixed-precision triangular solves. Complex triangular division can overflow
 internally for extreme divisors. A statement about speed needs a measurement
 of the current source with the harness; records describe the revision they
-measured and are not kept in the repository. The structural limits of the
+measured. Raw records are ignored by Git; selected dated summaries are
+kept under `bench/results/`. The structural limits of the
 defaults are the portable register tile of large GEMM, SYRK and TRSM
 products, the generic matrix layouts, the NEON edge masks, and the scalar
 parts of the factorization panels.
@@ -41,6 +42,19 @@ selected by `'N'`, `'T'`, or `'C'`. Dimensions refer to `op(A)` unless stated
 otherwise. Use bytes for storage, elements for dimensions, seconds per call
 for latency, and a stated ratio of times for comparisons. A ratio below one
 means that the numerator takes less time. KiB and MiB mean powers of two.
+
+The imaginary-alpha contribution is evaluated first in complex `fma_axpy`.
+This is a fixed arithmetic convention shared by its scalar and SIMD forms,
+not a claim that the order is faster on every target.
+
+Use **storage type** for an array's element type and **compute type** for the
+resolved arithmetic type. **Native precision** means promotion of array element
+types without an explicit widening policy. A **store** converts a computed
+value to its destination type; it does not imply one store per final result.
+Use **workspace** for caller-owned scratch bytes and **packed operand** for
+reusable preprocessed input. `Packed` is a computation algorithm, not BLAS
+packed-triangle storage. A **tangent** is a forward directional derivative;
+a **cotangent** is a reverse contribution in the real inner-product convention.
 
 The public operations are:
 
@@ -393,18 +407,22 @@ Copy and fill convert directly to the destination type. The explicit algorithm
 `Widened{F}(inner)` is the one exception: it computes in
 `promote_type(F, T)`, which keeps a complex `T` complex, converts the scalars
 to that type, returns it from a reduction, and rounds each store of a result
-once into the output; every kernel stores each result once, except `syr2k!`
-and `her2k!`, which store each element after each of their two products,
-and the blocked `gemm!`, which stores each block of `kc` steps, and
-`storage_roundings` counts these roundings beside `rounding_depth`. Value reductions return the compute type, complex for the
-complex dot products and real for ASUM and NRM2; IAMAX returns an index whose
-keys are computed in the compute type, so that a key that overflows or ties in
-the storage type can select another index. The inner algorithm is `Reference` for every kernel,
-`Vectorized` for `dot`, `dotc`, `dotu`, `gemv!`, `trsv!`, `trmv!` and
-`trmm!`, `Streaming` for
-`gemv!`, and `Packed` and `BySize` for `gemm!`, `symm!`, `hemm!` and the rank-k products, whose vectorized bodies take the compute type: the loads convert Float16 and
-ComplexF16 elements exactly to it, the lanes and the scalar tails compute in
-it, no arithmetic runs on `Vec{N,Float16}`, and the store rounds once. The
+once into the output. Storage rounding depends on the driver: reference
+products store once per result, rank-2k products store once per constituent
+product, and blocked products store once per inner block. Compositions can
+also round intermediates. `storage_roundings` counts output roundings beside
+`rounding_depth`. Value reductions return the compute type, complex for the
+complex dot products and real for ASUM and NRM2. IAMAX returns an index whose
+keys use the compute type, so widening can change an overflow or tie.
+
+Widening is available over `Reference` for supported kernels, `Vectorized`
+for dot products, GEMV and triangular vector and matrix products, `Streaming`
+for GEMV, and tiled algorithms for matrix products and TRSM. `Fast` resolves
+to one of these implementations or the widened reference. It does not extend
+widening to `rotg`, primal factorizations and inverses, factor solves and their
+pullbacks, or QR pullbacks. The `Widened` docstring lists the supported forms.
+SIMD loads convert storage to the compute type before arithmetic, including
+Float16 and ComplexF16 storage; no arithmetic runs on `Vec{N,Float16}`. The
 packed `gemm!` converts while it packs `op(A)` and `op(B)`, one element at a
 time, and its tiles convert the elements of `C` they read and round their
 stores, so each block of `kc` steps is the widened reference on the block;
@@ -426,9 +444,10 @@ Float64 1.5 to 2.5 ms against 15 to 16 ms. The widened vectorized `trsv!`
 and `trmv!` copy only `x` into their workspace and read `A` by loads that
 convert its elements, since a copy of `A` costs as much as the product: the
 column form of `trsv!` rounds each unknown to the element type of `x` as
-it solves it, so that its bits are those of the widened reference, which
-the transposed `trsv!` and the column forms with an `A` without unit stride
-run instead. At order 2000 a Float16 `trmv!` took 0.17 to 0.19 ms and the
+it solves it, so that its bits are those of the widened reference. Column
+forms with an `A` without unit stride use that reference. The transposed
+solve reuses TRSM tiles on the compute-type vector copy. At order 2000 a
+Float16 `trmv!` took 0.17 to 0.19 ms and the
 column form of `trsv!` 0.18 ms against 6.5 ms in the widened reference;
 with a copy of `A` they took 3.7 ms. A 256-cube Float16 product computed in Float32
 took 0.43 ms packed against 18 ms in the widened reference on a Xeon
@@ -1737,98 +1756,55 @@ of the factorization it bounds the residual against the matrix.
 
 ## 14. Rules for changing a kernel
 
-`Fast` is an explicit policy for level 1/2, their batches and direct GEMM, GEMMT, SYMM, HEMM, SYRK, HERK, SYR2K, HER2K, QR, TRMM, TRSM, POTRS, GETRS, POTRF, GETRF, TRTRI, POTRI, weighted product, GEMM3, congruence and generalized reduction calls,
-implemented in `src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl` and
-`src/fast_congruence.jl`. Level 1/2 calls forward to their existing defaults,
-including reference fallbacks for mixed and generic types, before validation
-and scalar conversion. Their accuracy queries cover both default and reference
-paths because a compute type does not identify mixed operands. This selection
-adds no new arithmetic or performance thresholds. Batches resolve their batch
-default once before the loop; batched norms include the output type in that
-selection. Their workspace and accuracy queries use the constituent kernel.
-Level 2 flag and wrapper
-forms share the checked entries. Workspace queries cover the homogeneous
-default and the no-scratch reference fallback; supplied buffers must satisfy
-the query before either path runs. GEMM keeps its default driver and its packing
-decisions, with conservative workspace and accuracy queries for mixed operands.
-The Enzyme reverse rule resolves the default before the explicit pullback
-composition. SYMM and HEMM resolve before creating their structured view,
-retaining packing at every size with workspace and their triangle access
-contracts. Their own workspace query covers this packing even when the GEMM
-query at the same dimensions would return zero. Their Enzyme reverse rules
-resolve the default before the pullback composition too. SYRK and HERK keep
-their rank-k thresholds and triangle rules; their workspace query and accuracy
-bounds cover both the default and reference paths. Enzyme resolves the default
-for their rank-2k tangents and pullbacks. SYR2K and HER2K retain the existing
-two-product composition and use `gemmt_workspace_size`; their accuracy queries
-bound the complete default and reference compositions, including both stores.
-Their existing Enzyme rules keep the default tangent and cotangent products.
-Direct GEMMT calls resolve before entering the triangle drivers, using the
-same workspace and accuracy envelopes and existing Enzyme rules. TRSM
-retains its side-specific default selection and reference fallback, bounded
-by both forms of its workspace query. The substitution order and accuracy
-bounds remain those of the reference solve. Enzyme keeps the policy for
-tangent solves and resolves the default product algorithm for reverse.
-POTRS and GETRS resolve their existing solve defaults, retaining native
-precision, type checks and permutation order. Their queries and existing
-Enzyme compositions support the policy. POTRF and GETRF resolve the existing
-blocked or reference default before validation, retaining its panel widths,
-pivot and positivity rules, failure indices and partial outputs. Their policy
-workspace and accuracy queries resolve that same default; the existing
-Enzyme rules support the primal policy.
-Weighted products resolve using matrix and weight types before their existing
-packing or weighted-copy paths. Their policy workspace queries bound those
-paths and the reference fallback; depth queries include the weighting step.
-Their existing Enzyme chain rules retain their tangent and cotangent products.
-GEMM3 retains its explicit association and selects the existing GEMM defaults
-by stage dimensions, with the reference composition for mixed and generic
-types. Its workspace bounds the intermediate and both stages; its depth is
-the sum of the stage bounds. Its existing Enzyme chain rules support Fast. Congruences retain the existing
-structured drivers, panel boundaries and reference fallbacks, with policy
-workspace envelopes and composed depth bounds. The wrapper form preserves
-the stored triangles and basis-wrapper interpretation. The flag forms retain
-their Enzyme chain rules. Generalized reductions retain their default
-whole-matrix composition and reference fallbacks for all problem types,
-with workspace envelopes, depth bounds and existing Enzyme rules. TRTRI and
-POTRI select their default inverse composition for execution, workspace and
-accuracy queries, preserving zero-diagonal preflight and unit-diagonal rules.
-Their existing Enzyme rules accept the primal policy. Direct GEMM, SYMM/HEMM,
-SYRK/HERK, TRMM/TRSM, POTRF/GETRF and POTRS/GETRS and TRTRI/POTRI pullbacks select
-their existing default from the derivative operands, with type-only workspace bounds that include
-reference fallbacks. The direct QR pullback requires an explicit `primal_workspace` Boolean with
-Fast, shared with its workspace query; factors and cotangents must have one
-element type. It uses the same policy crossover and the primal workspace
-choice rather than inferring a schedule from the factor values. Prepacking resolves Fast once to the existing packed default for the type and,
-for triangles, the side. Packed operands store that concrete algorithm; their
-execution and workspace queries retain it on every reuse. Fast triangle packing
-takes a `Val` side to avoid boxing the two side-specific plan types. Its size
-query can take a character side. Packing keeps its
-existing type and differentiation restrictions. Supported `Blocked` and QR
-`Unblocked` inner roles resolve Fast to their existing type-specific defaults
-before validation and workspace sizing. The outer block size and crossover
-remain explicit. Widened Fast uses the existing compute-type vector and tiled
-implementations where supported, and the widened reference implementation for
-remaining kernels and compositions. Reference compositions size their
-intermediates in the compute type; their derivative rules keep that precision
-in products and reductions. Existing restrictions on widening factorizations,
-inverses, factor solves and QR pullbacks remain in force.
-For QR and TRMM it selects
-existing algorithms with the policy's threshold
-fields, shape, type, layout and workspace availability. With workspace, QR
-uses the blocked composition and its stated trailing-panel crossover; without
-it, QR uses the default. Eligible real transposed left TRMM calls use packing,
-and complex transposed left calls within the stated dimensions avoid it.
-TRMM Enzyme forward keeps the policy for its tangent product. Reverse resolves
-the existing default product algorithm before the explicit pullback
-composition. Direct TRMM/TRSM pullbacks use the same default selection and
-retain their existing solve order and triangle projections. QR reverse shares the
-primal selection helper, preserving workspace availability and the policy's
-crossover; its pullback workspace is queried with that selected algorithm.
-Those choices may differ from the default's arithmetic order, but do not
-change its precision, zero-scalar rules or treatment of ignored triangles.
-Accuracy queries bound all selected paths. There is no host detection or
-workspace allocation in the policy. It is not an inner algorithm of other
-compositions or a derivative algorithm.
+### Policy resolution
+
+`Fast` covers the kernel families, supported wrappers, compositions and
+derivatives by selecting existing implementations. The guide and the Fast
+and Widened docstrings list the public combinations. Implementation lives in
+`src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl` and
+`src/fast_congruence.jl`; `src/fast_widened.jl` and `src/fast_wrappers.jl`
+resolve precision and inner roles.
+
+Selection must agree across execution, workspace sizing and accuracy queries.
+A type-only query cannot distinguish homogeneous operands from mixed operands
+with the same promoted type, so it bounds both the optimized driver and the
+reference fallback. A supplied workspace must satisfy the query even if a
+fallback uses fewer bytes. Batches resolve their constituent policy once
+outside the loop; batched norms include the output type in that decision.
+
+Most native Fast calls use the existing default. QR and TRMM also use explicit
+thresholds, shape, type, layout and workspace availability. Workspace-backed
+QR selects blocked QR with the policy's crossover. Eligible real transposed
+left TRMM calls pack; complex transposed left calls within the policy's
+limits avoid packing. These choices may change the default accumulation order,
+but preserve precision, robust arithmetic, zero-scalar behavior and structure.
+Fixed selection inputs retain a portable arithmetic sequence. No host detection,
+compiler fast math or workspace allocation is introduced by the policy.
+
+Compositions resolve inner Fast roles before validation and sizing. The outer
+block size, crossover, GEMM3 association, congruence panel boundaries and
+factorization branch rules remain explicit. `Split(Fast())` retains the split
+composition. Prepacking resolves once and stores the concrete algorithm in
+the packed operand; subsequent calls reuse it. Triangle packing takes a `Val`
+side to keep its returned plan type concrete, while its size query also
+accepts a character.
+
+Widened Fast selects existing compute-type vector or tiled implementations,
+with widened reference fallbacks. Reference compositions size intermediates
+in the compute type. TRSM compute-type matrix copies require dimensions in
+the workspace query. Widening remains unsupported for `rotg`, primal
+factorizations and inverses, factor solves and their pullbacks, and QR
+pullbacks; native factorization inner roles cannot widen.
+
+Derivative products need their own supported algorithm while retaining the
+primal precision policy. QR reverse uses the primal's actual blocked or
+unblocked schedule, including workspace availability and crossover; a direct
+Fast QR pullback requires the `primal_workspace` keyword. Factors and
+cotangents in that pullback have the same element type. Packing retains its
+existing type restrictions and has no Enzyme rules. Unresolved derivative
+and query defects belong in the implementation plan.
+
+### Change requirements
 
 The design uses explicit algorithms, fixed portable defaults, caller-owned
 workspace and separate setup-time tuning. A change keeps these boundaries and

@@ -8,11 +8,19 @@ level 3 on matrices.
 
 \section{Scalars, vectors and matrices}
 
-The element type $T$ of a kernel is a real type ($\F \subset \R$) or a complex
+For the floating-point analysis in this document, $T$ is a real type ($\F \subset \R$) or a complex
 type whose real and imaginary parts are floating-point numbers of the same real
 type. The four standard types are \code{Float32}, \code{Float64},
 \code{ComplexF32} and \code{ComplexF64}. Chapter~\ref{ch:floating-point}
-describes the numbers in these types.
+describes the numbers in these types. The implementation also supports generic
+reference arithmetic, including narrow floats, integers and supported dual
+numbers; floating-point bounds do not apply unchanged to integer or tangent
+arithmetic. Array element types are promoted to a compute type. An explicit
+\code{Widened} policy promotes that type with its requested floating-point
+type; scalar arguments convert at entry and output stores convert back to
+storage precision. Blocked products and compositions can make several such
+stores. The API documentation specifies the supported policies and rounding
+counts for each kernel.
 
 For a complex number $z = a + \mathrm{i} b$ we write $\bar z = a - \mathrm{i}b$
 for the conjugate, $\re z = a$, $\im z = b$, and $\abs{z} = \sqrt{a^2+b^2}$ for

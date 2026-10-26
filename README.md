@@ -87,9 +87,11 @@ An optional final argument selects an explicit algorithm:
 | Algorithm | Behavior |
 | --- | --- |
 | `Reference()` | Plain loops with a stated arithmetic order |
+| `Fast(; ...)` | Existing kernels selected by explicit policy fields, shape, type and workspace; supports vectors, matrices, compositions and derivatives, with generic fallbacks |
+| `Widened{F}(Fast())` | Existing widened implementations for supported kernels; precision is independent of the speed policy |
 | `Widened{F}(Reference())` | The reference loops computing in at least the precision of `F`, with one rounding into the output per store: one store per result, two for `syr2k!` and `her2k!` |
 | `Widened{F}(Vectorized{W,U}())` | For `dot`, `gemv!`, `trsv!`, `trmv!` and `trmm!`: the vectorized loops computing in at least the precision of `F` on Float16, ComplexF16, BFloat16 (computed in Float32, with BFloat16s.jl loaded) or BLAS storage, with `W` lanes of the compute type and one rounding into the output; `trsv!` and `trmv!` copy `x` and `trmm!` copies `A` and `B` into a workspace |
-| `Widened{F}(Unpacked/Packed/BySize/Sided)` | For `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!` and `trsm!`: the tiles computing in at least the precision of `F`, on operands converted as they are loaded or packed |
+| `Widened{F}(Unpacked/Packed/BySize/Sided)` | For `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!` and `trsm!`: the tiles computing in at least the precision of `F`, on operands converted as they are loaded or packed |
 | `Vectorized{W,U}()` | W-lane vectors, U vectors per iteration; reductions use U accumulators |
 | `Streaming{W,U}(min_bytes)` | Copy/fill non-temporal stores or GEMV column streaming above a size threshold |
 | `Nrm2Sequential{W,U}()` | NRM2 load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -99,6 +101,8 @@ An optional final argument selects an explicit algorithm:
 | `Sided(left,right)` | Separate algorithms for the two sides of TRSM |
 | `Blocked(nb,update,solve[,panel])` | Factorization by blocks of `nb` columns with stated inner algorithms |
 | `Unblocked(norm,product,update)` | QR composed of NRM2, GEMV and GERC with stated algorithms |
+| `Split(inner)` | Symmetric or Hermitian congruence through half-diagonal triangles and rank-2k products |
+| `Checked()` / `Saturating()` | Explicit checked or saturating integer arithmetic for supported kernels |
 
 The reference kernels accept the dual numbers of ForwardDiff through a
 package extension, which loads with `using ForwardDiff`: the products,
@@ -108,9 +112,9 @@ cannot hold is rejected before any write.
 
 The four-parameter `Unpacked` constructor uses `KB = W`. Tile dimensions are
 `R*W` rows by `NR` columns, and `KU` unrolls inner steps. Level 1 and level 2
-kernels accept `Reference` and `Vectorized`, except `rotg`, which accepts
-`Reference`. `copy!`, `fill!`, and `gemv!` also accept `Streaming`; `nrm2` also
-accepts `Nrm2Sequential`. Matrix kernel docstrings specify their tile, packing,
+kernels accept `Reference` and `Vectorized`, except `rotg`, which uses
+`Reference`. All also accept `Fast()`, which resolves an existing implementation.
+`copy!`, `fill!`, and `gemv!` also accept `Streaming`; `nrm2` also accepts `Nrm2Sequential`. Matrix kernel docstrings specify their tile, packing,
 and profile options.
 
 Workspace is written during a call and must be exclusive to that call. It must
@@ -120,7 +124,13 @@ Defaults depend on element types, never on the host CPU. For fixed inputs,
 algorithm parameters, and floating-point environment, results repeat
 bit for bit across supported targets, except arithmetic NaN signs and payloads.
 Different algorithms, reduction widths, or accumulator counts can change results.
-Layout paths preserve the arithmetic of the selected algorithm. See the theory for the floating-point assumptions.
+Layout paths preserve the arithmetic of an explicitly selected driver.
+`Fast()` can select a different driver according to layout and workspace
+availability; record those inputs as well as its fields. It does not enable
+compiler fast math or relax precision, zero-scalar or structural contracts.
+The required environment is round-to-nearest, ties-to-even with gradual
+underflow on each calling thread. `check_environment()` checks it without
+changing it; see the theory for the assumptions.
 
 The default GEMM and rank-k algorithm is `BySize`, using inner blocks of 256
 steps. It uses the same blocks with or without workspace, so packing selection
@@ -148,7 +158,8 @@ those thresholds. All supplied profiles share `kc = 256`, preserving the
 default GEMM/rank-k arithmetic. Their `trsm` field supplies a Sided algorithm.
 
 `tuned_profile(T)` caches a measured profile once per process and element type.
-`Tuned()` resolves it at a GEMM, SYRK, HERK, or TRSM entry point. This convenience
+`Tuned()` resolves it for GEMM, triangle and rank-k products, TRSM and TRMM,
+and in supported factorization roles. This convenience
 layer can allocate and dispatch dynamically. For allocation-sensitive loops,
 resolve the algorithm at setup and pass it through a function barrier. Warm the
 actual call signatures when first-call compilation matters. Loading the package
@@ -178,12 +189,9 @@ limits of the defaults are structural:
   explicit inputs that fit a register file.
 - Products whose operands have generic layouts run the reference loops.
 - The masked edge loads cost more on NEON than on x86.
-- Complex `potrf!` and `getrf!` take 1.0 to 1.9 times as long as OpenBLAS
-  at orders 32 to 512, mostly in the updates by the complex tile. The
-  default `geqrf!`, the unblocked vectorized form without a workspace,
-  takes 0.5 to 0.7 times as long as LAPACK up to order 128 and up to 4.4
-  times at order 1024; the explicit `blocked_geqrf` with a workspace takes
-  0.5 to 1.1 times for Float64.
+- Factorization performance depends on panel size and the selected update
+  kernels. Blocked QR can reduce time for larger matrices when workspace is
+  supplied; `Fast()` makes this an explicit policy choice.
 - Complex `dot` and transposed `trsv!` keep their stated summation orders.
 
 Measure the current source before stating a speed. The harness compares the
@@ -196,15 +204,23 @@ julia --startup-file=no --project=bench bench/report.jl /tmp/records
 ```
 
 The [harness description](bench/README.md) describes the suites and the
-calibration, and the [open work](doc/implementation_plan.md) lists the open
-performance work. Numerical conventions include
+calibration. Dated [M1 measurements](bench/results/2026-10-24_m1_performance.md)
+retain their source revisions and calibration limits; they are exploratory,
+not a current performance guarantee. The [open work](doc/implementation_plan.md)
+lists unresolved performance experiments. Numerical conventions include
 the first NaN key for `iamax`, algorithm-dependent saturation bounds for
 `nrm2`, and storage rounding when a triangular solve writes a narrower output
 type. Complex triangular division is not fully scaled for extreme divisors.
 
 ## Tests and measurements
 
-Julia 1.13 or later is required. From the repository root:
+Julia 1.13 or later is required. The implementation targets x86-64 and
+AArch64; CI runs on Linux x86-64, and Apple M1 validation is local. Push and
+pull-request jobs check correctness and allocation; weekly and manual jobs
+also cover the minimum Julia version, one-thread execution, parameter sweeps
+and harness smoke tests. Native-code quality checks are opt-in.
+
+From the repository root:
 
 ```sh
 julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(julia_args=["--check-bounds=yes"])'
@@ -226,7 +242,8 @@ Benchmark scripts use `--project=bench` and document their options in their head
   implementation, and the rules for changing a kernel.
 - [Measurement harness](bench/README.md): calibration, timing, records,
   comparisons with other libraries and CI.
-- [Open work](doc/implementation_plan.md): what is not implemented yet.
+- [Open work](doc/implementation_plan.md): unresolved defects, validation,
+  performance experiments and new functionality.
 - [Theory](doc/theory/theory.tex): arithmetic bounds, machine models, and kernel design.
 
 Build the theory with `cd doc/theory && latexmk`; the PDF is written to
