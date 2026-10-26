@@ -89,6 +89,13 @@ grow with the problem size. Widened Fast `symm!` and `hemm!` reuse the GEMM
 selection and storage-rounding bound, using their structured packed path with
 a workspace and supported storage, and the widened reference for mixed and
 generic operands. Their workspace queries cover the structured packed buffers.
+The rank-k, rank-2k and GEMMT paths use the same compute-type selection and
+triangle queries. Other kernels and compositions that accept widened
+Reference accept widened Fast by selecting that reference implementation,
+including supported direct pullbacks and `Split` congruences. Their workspace
+queries count compute-type intermediates. Widening remains unsupported by
+`rotg`, primal factorizations and inverses, factor solves and their pullbacks,
+and the QR pullback. Native factorization inner algorithms cannot widen.
 Other algorithms raise an
 `ArgumentError` at the entry point. `default_algorithm` never returns a
 `Widened` algorithm, so a default call computes in `T` on every machine
@@ -607,7 +614,11 @@ nonnegative `Int`, is taken by `geqrf!` alone, LAPACK's `nx`: once at most
 `crossover` reflectors remain, the panel algorithm factors the whole
 trailing matrix, without the blocked form's triangular factor; the other
 kernels raise an `ArgumentError` for a nonzero one. A record of a call
-stores `nb`, `crossover` and the inner algorithms. `Tuned()`
+stores `nb`, `crossover` and the inner algorithms. `Fast()` in an inner role
+resolves to that kernel's existing default before validation and workspace
+sizing. A Fast QR panel selects the unblocked default, and a Fast inverse
+panel selects the triangular default. Inner Fast thresholds do not replace
+`nb` or `crossover`. `Tuned()`
 as an inner algorithm resolves to the profile's algorithm at the entry.
 """
 struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm
@@ -661,8 +672,8 @@ for their update. The leading one of a reflector is a separate term of
 the stated order, never written into its storage. With reference inner
 algorithms the bits are those of [`Reference`](@ref); the vectorized
 algorithms of `nrm2` and `gemv!('C')` accumulate in lanes, so their bits
-differ, and the three inner algorithms are stated inputs. A blocked form
-waits for `trmm!`.
+differ, and the three inner algorithms are stated inputs. `Fast()` in each
+role selects the corresponding existing default for the factor element type.
 """
 struct Unblocked{N<:Algorithm,P<:Algorithm,U<:Algorithm} <: Algorithm
     norm::N
@@ -784,3 +795,9 @@ doc/design.md, section 3. Like `default_width`, this value is the same
 on every target.
 """
 narrow_width(::Type{T}) where {T<:Number} = (DEFAULT_VECTOR_BYTES ÷ 2) ÷ sizeof(real(T))
+
+# Compositions with reference-only widening resolve precision policies at entry.
+reference_precision(alg::Algorithm) = alg
+reference_precision(alg::Split) = Split(reference_precision(alg.inner))
+
+resolve_factorization(f, alg::Algorithm, ::Type) = alg

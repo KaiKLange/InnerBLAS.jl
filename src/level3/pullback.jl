@@ -120,6 +120,7 @@ function gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, α::Num
                         M::AbstractMatrix, C̄::AbstractMatrix, β::Number,
                         out::AbstractMatrix, m::Int, n::Int, k::Int, ws::Workspace,
                         alg::Algorithm)
+    alg = reference_precision(alg)
     check_gemm_pullback_algorithm(kernel, alg, M, C̄, out)
     T = compute_type(alg, M, C̄, out)
     check_result_type(kernel, T, out, cot_a ? :Ā : :B̄)
@@ -299,6 +300,7 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
                         diag::AbstractChar, α::Number, A::AbstractMatrix, X::AbstractMatrix,
                         X̄::AbstractMatrix, β::Number, Ā::AbstractMatrix, ws::Workspace,
                         alg::Algorithm=default_algorithm(trsm_pullback!, A, X, X̄, Ā))
+    alg = reference_precision(alg)
     kernel = :trsm_pullback!
     left = side_flag(side)
     lower = uplo_flag(uplo) isa Lower
@@ -549,6 +551,7 @@ function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
                                   uplo::AbstractChar, α::Number, B::AbstractMatrix,
                                   C̄::AbstractMatrix, β::Number, Ā::AbstractMatrix,
                                   ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
     left = side_flag(side)
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, B, C̄, Ā)
@@ -579,6 +582,7 @@ function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
                                   uplo::AbstractChar, α::Number, A::AbstractMatrix,
                                   C̄::AbstractMatrix, β::Number, B̄::AbstractMatrix,
                                   ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
     left = side_flag(side)
     u = uplo_flag(uplo) isa Lower ? 'L' : 'U'
     check_arrays(kernel, A, C̄, B̄)
@@ -740,6 +744,7 @@ const RankKPullbackKernel = Union{typeof(syrk_pullback!),typeof(herk_pullback!)}
 function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::AbstractChar,
                           α::Number, A::AbstractMatrix, C̄::AbstractMatrix, β::Number,
                           Ā::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, A, C̄, Ā)
     fa = rank_k_flag(kernel, herm, trans, eltype(A))
@@ -877,6 +882,7 @@ function trmm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
                         diag::AbstractChar, α::Number, A::AbstractMatrix, B::AbstractMatrix,
                         X̄::AbstractMatrix, β::Number, Ā::AbstractMatrix, ws::Workspace,
                         alg::Algorithm=default_algorithm(trmm_pullback!, A, B, X̄, Ā))
+    alg = reference_precision(alg)
     kernel = :trmm_pullback!
     left = side_flag(side)
     lower = uplo_flag(uplo) isa Lower
@@ -1022,6 +1028,7 @@ before any write.
 """
 function potrf_pullback!(uplo::AbstractChar, F::AbstractMatrix, F̄::AbstractMatrix,
                          ws::Workspace, alg::Algorithm=default_algorithm(potrf_pullback!, F, F̄))
+    alg = reference_precision(alg)
     kernel = :potrf_pullback!
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, F, F̄)
@@ -1277,6 +1284,7 @@ before any write.
 function getrf_pullback!(F::AbstractMatrix, ipiv::AbstractVector, F̄::AbstractMatrix,
                          ws::Workspace,
                          alg::Algorithm=default_algorithm(getrf_pullback!, F, ipiv, F̄))
+    alg = reference_precision(alg)
     kernel = :getrf_pullback!
     check_arrays(kernel, F, ipiv, F̄)
     m, n = size(F)
@@ -1595,6 +1603,7 @@ before any write.
 function trtri_pullback!(uplo::AbstractChar, diag::AbstractChar, X::AbstractMatrix,
                          X̄::AbstractMatrix, ws::Workspace,
                          alg::Algorithm=default_algorithm(trtri_pullback!, X, X̄))
+    alg = reference_precision(alg)
     kernel = :trtri_pullback!
     lower = uplo_flag(uplo) isa Lower
     unit = diag_flag(diag)
@@ -1687,6 +1696,7 @@ before any write.
 """
 function potri_pullback!(uplo::AbstractChar, F::AbstractMatrix, C̄::AbstractMatrix,
                          ws::Workspace, alg::Algorithm=default_algorithm(potri_pullback!, F, C̄))
+    alg = reference_precision(alg)
     kernel = :potri_pullback!
     lower = uplo_flag(uplo) isa Lower
     check_arrays(kernel, F, C̄)
@@ -1863,6 +1873,7 @@ function geqrf_pullback!(F::AbstractMatrix, tau::AbstractVector, F̄::AbstractMa
         throw_geqrf_pullback_dims(size(F), vector_length(tau), size(F̄), vector_length(τ̄))
     T = compute_type(F, tau, F̄, τ̄)
     (factorization_supported(T) && norm_supported(T)) || throw_factorization_type(kernel, T)
+    alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_pullback_algorithm(alg, NoElements{T}())
     check_result_type(kernel, T, F̄, :F̄)
     check_workspace(kernel, ws, geqrf_pullback_workspace_size(T, m, n, alg))
@@ -2122,6 +2133,7 @@ apply, with the algorithms of `geqrf_pullback!`.
 function geqrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
                                        alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_pullback_workspace_size, m, n)
+    alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_pullback_algorithm(alg, NoElements{T}())
     total = 2 * (bytes_product(m, n, sizeof(T)) + 63) + (Int128(m) * sizeof(T) + 63) +
             2 * (Int128(n) * sizeof(T) + 63)

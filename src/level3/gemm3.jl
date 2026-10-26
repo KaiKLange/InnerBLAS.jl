@@ -35,6 +35,7 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
                 V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix, β::Number,
                 C::AbstractMatrix, ws::Workspace,
                 alg::Algorithm=default_algorithm(gemm3!, V, A, U, C))
+    alg = reference_precision(alg)
     left = order_flag(order)
     check_arrays(:gemm3!, V, A, U, C)
     fv = op_flag(transV, eltype(V))

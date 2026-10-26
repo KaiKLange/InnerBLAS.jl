@@ -748,7 +748,8 @@ existing default (or the reference fallback for mixed types). Its workspace
 query reserves the default split workspace; its rounding depth bounds both
 choices. The Fast TRMM thresholds do not change this composition.
 `Widened{F}(Fast())` is supported by `dot`, `dotc`, `dotu`, `gemv!`, `gemv_batch!`,
-`trsv!`, `trmv!`, `trsv_batch!`, `trmm!`, `trsm!`, `gemm!`, `symm!` and `hemm!`. It selects
+`trsv!`, `trmv!`, `trsv_batch!`, `trmm!`, `trsm!`, `gemm!`, `symm!`, `hemm!`,
+`gemmt!` and the rank-k and rank-2k products. In these families it selects
 the default SIMD parameters of the widened compute type for supported
 storage types, and the widened reference for mixed or generic operands.
 Results and forward derivative reductions retain the compute precision.
@@ -790,8 +791,33 @@ Depth, underflow and storage-rounding bounds follow GEMM with the order of the
 structured matrix as its inner dimension. Only the selected triangle is read;
 Hermitian diagonal imaginary parts are ignored. Reverse differentiation uses the widened reference
 composition, including the reduction for the beta cotangent.
-Other widening and factorization composition
-wrappers do not yet accept nested Fast policies.
+Widened Fast rank-k, rank-2k and GEMMT use the same compute-type matrix
+selection, their own triangle workspace queries, and conservative storage
+counts across compute types. Rank-2k retains its two-product composition.
+The remaining level-1/2 operations and batches that accept widened Reference
+also accept widened Fast and select that reference implementation.
+
+Weighted products, triple products, congruences (including
+`Split(Widened{F}(Fast()))`), generalized reductions and direct pullbacks that
+support widened Reference select the same reference composition under widened
+Fast. Query workspace with the storage type and policy: the returned size
+includes intermediates in the compute type. Derivative rules retain that
+precision in tangent products and scalar cotangent reductions.
+
+`Blocked` and QR's `Unblocked` accept Fast in their supported inner roles.
+Each role resolves to its kernel's existing type-specific default before
+validation, sizing and execution. QR's Fast panel resolves to the unblocked
+default; an inverse's Fast panel resolves to the triangular default. The
+outer block size and crossover remain the caller's choices, and inner Fast
+threshold fields do not override them. `Sided` Fast solves also work inside
+factorization and solve compositions. Factorization workspace bounds without
+dimensions accept top-level Fast as well.
+
+These policies retain the existing precision restrictions: `rotg`, primal
+factorizations and inverses, `potrs!`/`getrs!` and their direct pullbacks, and
+the QR pullback do not gain widened arithmetic. A native factorization still
+rejects a widening policy in any inner role. Packing retains its existing
+native-type restrictions.
 
 ```@example guide
 policy = IB.Fast()

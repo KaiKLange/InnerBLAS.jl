@@ -91,10 +91,12 @@ const GeneralizedKernel = Union{typeof(sygst!),typeof(hegst!)}
 function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::UpLo,
                              A::AbstractMatrix, B::AbstractMatrix, ws::Workspace,
                              alg::Algorithm)
+    alg = reference_precision(alg)
     solve = check_itype(kernel, itype)
     check_arrays(kernel, A, B)
     n = size(A, 1)
     (size(A) == (n, n) && size(B) == (n, n)) || throw_generalized_dims(kernel, size(A), size(B))
+    alg = resolve_factorization(hegst!, alg, compute_type(alg, A, B))
     check_generalized_algorithm(kernel, solve, alg, A, B)
     T = compute_type(alg, A, B)
     alg isa Blocked && real(T) <: Union{Integer,ArithmeticInt} && throw_blocked_integer(kernel, T)
@@ -283,6 +285,7 @@ Negative dimensions, a byte count above `typemax(Int)`, an invalid
 """
 function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
+    alg = resolve_factorization(hegst!, alg, T)
     alg isa Blocked && return blocked_hegst_workspace_size(T, itype, n, alg)
     solve = check_itype(:hegst!, itype)
     n >= 0 || throw_workspace_dims(:hegst_workspace_size, n, n)
@@ -322,6 +325,7 @@ function rounding_depth(::GeneralizedKernel, alg::Algorithm, ::Type{T}, itype::I
     solve = check_itype(:rounding_depth, itype)
     check_dims(n)
     n == 0 && return 0
+    alg = resolve_factorization(hegst!, alg, T)
     alg isa Blocked && return blocked_hegst_depth(alg, T, itype, n)
     solve && return 2 * rounding_depth(trsm!, alg, T, n)
     return 2 * rounding_depth(trmm!, generalized_product_algorithm(alg, T), T, n)

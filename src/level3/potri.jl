@@ -75,6 +75,7 @@ function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:potri!, T)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, A)
     ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potri!, alg)
     ws === nothing || check_workspace(:potri!, ws, potri_workspace_size(T, n, alg))
@@ -110,6 +111,7 @@ right of the block, and 0 for the reference algorithm. The rules of
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:potri_workspace_size, n, n)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     bytes = trtri_workspace_size(T, n, alg)
@@ -208,6 +210,7 @@ function rounding_depth(::typeof(potri!), alg::Reference, ::Type{T}, n::Integer)
     return rounding_depth(trmv!, Reference(), T, n)
 end
 function rounding_depth(::typeof(potri!), alg::Blocked, ::Type{T}, n::Integer) where {T<:Number}
+    alg = resolve_factorization(potri!, alg, T)
     check_dims(n)
     D = 0
     j0 = 1
@@ -229,6 +232,7 @@ function underflow_weight(::typeof(potri!), alg::Reference, ::Type{T},
 end
 function underflow_weight(::typeof(potri!), alg::Blocked, ::Type{T},
                           n::Integer) where {T<:Number}
+    alg = resolve_factorization(potri!, alg, T)
     check_dims(n)
     o = one(real(T))
     μ = 0.0

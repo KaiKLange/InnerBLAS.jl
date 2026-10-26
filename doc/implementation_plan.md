@@ -40,10 +40,6 @@ items are measured with the harness before and after the change.
   structural contracts, and the guarantees of existing algorithms. The
   [coverage proposal](reviews/2026-10-24_fast_coverage.md) maps every family to
   existing selections, new schedule candidates and composition requirements.
-- Extend Fast inside factorization composition wrappers and complete the
-  remaining supported widening families: structured matrix products, remaining
-  level-1/2 operations and compositions. Share execution, workspace, accuracy
-  and derivative policy selection without changing storage or precision contracts.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.

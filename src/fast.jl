@@ -26,7 +26,11 @@ Its factors and cotangents must have the same element type. Prepacking with
 the existing packed default once and storing it in the packed operand.
 Fast triangle packing takes `Val('L')` or `Val('R')` to keep its returned
 plan type concrete; its size query also accepts a character side.
-Other kernels and compositions do not accept it. Level 1 and level 2 calls
+Supported inner roles of `Blocked` and QR's `Unblocked` also accept Fast;
+they resolve the existing default for that role, retaining the outer block
+size and crossover. `Widened{F}(Fast())` covers the kernels and compositions
+that support explicit widening, using existing widened implementations.
+Unsupported precision combinations remain errors. Level 1 and level 2 calls
 select their existing default implementation, including reference fallbacks for mixed or
 generic element types. This provides policy coverage without changing their
 arithmetic or claiming a speedup. Batches resolve their default once before the

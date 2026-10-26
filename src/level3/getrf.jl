@@ -76,6 +76,7 @@ function getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Works
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:getrf!, T)
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, A)
     ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:getrf!, alg)
     ws === nothing || check_workspace(:getrf!, ws, getrf_workspace_size(T, m, n, alg))
@@ -117,6 +118,7 @@ function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_getrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_workspace_size, m, n)
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     nb = alg.nb

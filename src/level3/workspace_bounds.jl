@@ -90,12 +90,14 @@ end
 
 function potrs_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T}
     alg = alg isa Tuned ? tuned_trsm(T) : alg
+    alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, NoElements{T}())
     return trsm_side_bound(T, 'L', alg)
 end
 function getrs_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T}
     alg = alg isa Tuned ? tuned_trsm(T) : alg
+    alg = resolve_factorization(getrs!, alg, T)
     check_native(:getrs!, alg)
     check_solve_algorithm(alg, NoElements{T}())
     return trsm_side_bound(T, 'L', alg)
@@ -103,24 +105,28 @@ end
 
 function potrf_workspace_size(::Type{T}, alg::Algorithm=default_potrf(T)) where {T}
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trsm_workspace_size(T, alg.solve), syrk_workspace_size(T, alg.update))
 end
 function getrf_workspace_size(::Type{T}, alg::Algorithm=default_getrf(T)) where {T}
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trsm_side_bound(T, 'L', alg.solve), gemm_workspace_size(T, alg.update))
 end
 function trtri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
     return trsm_side_bound(T, 'R', alg.solve)
 end
 function potri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     return max(trtri_workspace_size(T, alg), gemm_workspace_size(T, alg.update),

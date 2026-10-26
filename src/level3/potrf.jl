@@ -78,6 +78,7 @@ function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:potrf!, T)
     alg = resolve_tuned(alg, T)   # `src/level3/potrf_blocked.jl`, after `Tuned`
+    alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, A)
     ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potrf!, alg)
     ws === nothing || check_workspace(:potrf!, ws, potrf_workspace_size(T, n, alg))
@@ -170,6 +171,7 @@ function potrf_workspace_size(::Type{T}, n::Integer,
                               alg::Algorithm=default_potrf(T)) where {T}
     n >= 0 || throw_workspace_dims(:potrf_workspace_size, n, n)
     alg = resolve_tuned(alg, T)
+    alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     nb = alg.nb

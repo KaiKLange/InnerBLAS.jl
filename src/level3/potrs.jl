@@ -53,6 +53,7 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
     T = check_solve_types(:potrs!, A, B)
     alg = alg isa Tuned ? tuned_trsm(T) : alg
+    alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, A)
     ws === nothing && needs_workspace(left_algorithm(alg)) &&
@@ -112,6 +113,7 @@ function potrs_workspace_size(::Type{T}, n::Integer, m::Integer,
                               alg::Algorithm=default_trsm(T)) where {T}
     (n >= 0 && m >= 0) || throw_workspace_dims(:potrs_workspace_size, n, m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg
+    alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, NoElements{T}())
     return trsm_workspace_size(T, 'L', n, m, alg)

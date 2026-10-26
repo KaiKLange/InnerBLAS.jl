@@ -1803,7 +1803,16 @@ for triangles, the side. Packed operands store that concrete algorithm; their
 execution and workspace queries retain it on every reuse. Fast triangle packing
 takes a `Val` side to avoid boxing the two side-specific plan types. Its size
 query can take a character side. Packing keeps its
-existing type and differentiation restrictions. For QR and TRMM it selects
+existing type and differentiation restrictions. Supported `Blocked` and QR
+`Unblocked` inner roles resolve Fast to their existing type-specific defaults
+before validation and workspace sizing. The outer block size and crossover
+remain explicit. Widened Fast uses the existing compute-type vector and tiled
+implementations where supported, and the widened reference implementation for
+remaining kernels and compositions. Reference compositions size their
+intermediates in the compute type; their derivative rules keep that precision
+in products and reductions. Existing restrictions on widening factorizations,
+inverses, factor solves and QR pullbacks remain in force.
+For QR and TRMM it selects
 existing algorithms with the policy's threshold
 fields, shape, type, layout and workspace availability. With workspace, QR
 uses the blocked composition and its stated trailing-panel crossover; without

@@ -98,6 +98,7 @@ function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Union{Worksp
     T = eltype(A)
     (factorization_supported(T) && norm_supported(T)) || throw_qr_type(T)
     eltype(tau) === T || throw_tau_type(T, eltype(tau))
+    alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, A)
     ws === nothing || check_workspace(:geqrf!, ws, geqrf_workspace_size(T, m, n, alg))
     k == 0 && return (A, tau)
@@ -152,6 +153,7 @@ The rules of [`gemv_workspace_size`](@ref) apply, with the checks of
 function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
                               alg::Algorithm=default_geqrf(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:geqrf_workspace_size, m, n)
+    alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
     nb = alg.nb

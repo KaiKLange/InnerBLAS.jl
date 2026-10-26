@@ -39,6 +39,7 @@ that the call allocates, since the byte workspace holds bits types only.
 function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
                 d::AbstractVector, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                 ws::Workspace, alg::Algorithm=default_algorithm(gemmw!, A, d, B, C))
+    alg = reference_precision(alg)
     check_arrays(:gemmw!, A, d, B, C)
     fa = op_flag(transA, eltype(A))
     fb = op_flag(transB, eltype(B))
@@ -134,6 +135,7 @@ const WeightedRankKKernel = Union{typeof(syrkw!),typeof(herkw!)}
 function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::AbstractChar,
                           α::Number, A::AbstractMatrix, d::AbstractVector, β::Number,
                           C::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
     check_arrays(kernel, A, d, C)
     fa = rank_k_flag(kernel, herm, trans, eltype(A))
     n, k = op_size(fa, A)

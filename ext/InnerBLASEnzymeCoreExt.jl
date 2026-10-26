@@ -31,6 +31,15 @@ derivative_algorithm(default, rest::Tuple{}) = default
 derivative_algorithm(default, rest::Tuple) =
     last(rest).val isa IB.Algorithm ? last(rest).val : default
 
+# Derivative compositions need the primal compute precision, but may use a
+# reference schedule with mixed storage and compute-type temporaries.
+precision_algorithm(rest::Tuple) = precision_algorithm_value(derivative_algorithm(IB.Reference(), rest))
+precision_algorithm_value(alg::IB.Widened{F}) where {F} = IB.Widened{F}(IB.Reference())
+precision_algorithm_value(alg::IB.Split) = precision_algorithm_value(alg.inner)
+precision_algorithm_value(::IB.Algorithm) = IB.Reference()
+precision_policy(rest::Tuple) = precision_algorithm(rest) isa IB.Widened ?
+                               (precision_algorithm(rest),) : ()
+
 @noinline throw_no_rule(f) =
     throw(ArgumentError("InnerBLAS: $f has no Enzyme rule for this form of the call; " *
                         "the calls on packed operands have none"))
@@ -486,11 +495,13 @@ end
 triangle_rows(lower::Bool, j::Int, n::Int) = lower ? (j:n) : (1:j)
 # Σ conj(P[i, j]) Q[i, j] over the triangle, with the real parts of a
 # Hermitian diagonal, which herk! reads and writes as real.
-function triangle_inner(P, Q, lower::Bool, herm::Bool)
+function triangle_inner(P, Q, lower::Bool, herm::Bool,
+                        ::Type{T}=promote_type(eltype(P), eltype(Q))) where {T}
     n = size(Q, 1)
-    t = zero(promote_type(eltype(P), eltype(Q)))
+    t = zero(T)
     for j in 1:n, i in triangle_rows(lower, j, n)
-        t += herm && i == j ? real(P[i, i]) * real(Q[i, i]) : conj(P[i, j]) * Q[i, j]
+        t += herm && i == j ? real(convert(T, P[i, i])) * real(convert(T, Q[i, i])) :
+             conj(convert(T, P[i, j])) * convert(T, Q[i, j])
     end
     return t
 end
@@ -506,6 +517,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                                                             C.val), rest)
             # Tangents use rank-2k; resolve the policy before that composition.
             alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, value(A), C.val))
+            alg isa IB.Widened && (alg = precision_algorithm(rest))
             u, t = uplo.val, trans.val
             lower = u == 'L' || u == 'l'
             if C isa Duplicated
@@ -527,7 +539,8 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                     n = size(dC, 1)
                     for j in 1:n, i in triangle_rows(lower, j, n)
                         c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
-                        dC[i, j] += β.dval * c
+                        T = IB.compute_type(alg, value(A), C.val)
+                        dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
                     end
                 end
             end
@@ -568,6 +581,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             hc = $herm && eltype(C̄) <: Complex
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Av, C.val), rest)
             alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, C.val))
+            alg isa IB.Widened && (alg = precision_algorithm(rest))
             T = IB.compute_type(alg, Av, C.val)
             n = size(C̄, 1)
             k = t == 'N' || t == 'n' ? size(Av, 2) : size(Av, 1)
@@ -575,7 +589,7 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 P = IB.$f(u, t, one(real(T)), Av, zero(real(T)), zeros(T, n, n), alg)
                 dα = scalar_cotangent(α.val, triangle_inner(P, C̄, lower, hc))
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc)))
+            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
             if A isa Duplicated
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
                 IB.$fp(u, t, value(α), Av, C̄, one(real(T)), A.dval, ws, alg)
@@ -1096,6 +1110,17 @@ end
 # The cotangent ȳ += a v of an operand, projected onto its space: the real
 # part for a real operand of a complex computation.
 accumulate!(ȳ::AbstractVector, a::Number, v::AbstractVector) = add_scaled!(ȳ, a, v, false)
+add_scaled!(y, a, x, c, ::IB.Reference) = add_scaled!(y, a, x, c)
+function add_scaled!(y, a, x, c, alg::IB.Widened)
+    T = IB.compute_type(alg, y, x)
+    for i in eachindex(y, x)
+        v = convert(T, x[i])
+        y[i] = project(eltype(y), convert(T, y[i]) + convert(T, a) * (c ? conj(v) : v))
+    end
+    return y
+end
+accumulate!(y, a, x, alg) = add_scaled!(y, a, x, false, alg)
+
 # The scalar `a` as the primal call of `f` computes with it: converted to the
 # compute type of its algorithm, the one in `rest` or the default for the
 # arrays `defaults`, and of the arrays `arrays`. A narrow compute type can
@@ -1134,11 +1159,11 @@ for (f, conj_first) in ((:dot, true), (:dotc, true), (:dotu, false))
             r̄ = dret.val
             # dotc: x̄ += conj(r̄) y, ȳ += r̄ x; dotu: x̄ += r̄ conj(y), ȳ += r̄ conj(x).
             if $conj_first
-                x isa Duplicated && add_scaled!(x.dval, conj(r̄), yv, false)
-                y isa Duplicated && add_scaled!(y.dval, r̄, xv, false)
+                x isa Duplicated && add_scaled!(x.dval, conj(r̄), yv, false, precision_algorithm(rest))
+                y isa Duplicated && add_scaled!(y.dval, r̄, xv, false, precision_algorithm(rest))
             else
-                x isa Duplicated && add_scaled!(x.dval, r̄, yv, true)
-                y isa Duplicated && add_scaled!(y.dval, r̄, xv, true)
+                x isa Duplicated && add_scaled!(x.dval, r̄, yv, true, precision_algorithm(rest))
+                y isa Duplicated && add_scaled!(y.dval, r̄, xv, true, precision_algorithm(rest))
             end
             return (nothing, nothing, map(_ -> nothing, rest)...)
         end
@@ -1160,7 +1185,8 @@ function norm_cotangent!(x̄::AbstractVector, x::AbstractVector, r::Real, r̄::R
     for i in eachindex(x̄, x)
         q = x[i] isa Complex ? complex(mul_div(real(x[i]), r̄, r), mul_div(imag(x[i]), r̄, r)) :
             mul_div(x[i], r̄, r)
-        x̄[i] += project(eltype(x̄), q)
+        S = promote_type(eltype(x̄), typeof(q))
+        x̄[i] = project(eltype(x̄), convert(S, x̄[i]) + q)
     end
     return x̄
 end
@@ -1170,6 +1196,7 @@ end
 function mul_div(a::Real, b::Real, r::Real)
     (iszero(a) || iszero(b) || !isfinite(a) || !isfinite(b) || !isfinite(r)) &&
         return a * b / r
+    a, b, r = promote(a, b, r)
     fa, ea = frexp(a)
     fb, eb = frexp(b)
     fr, er = frexp(r)
@@ -1202,8 +1229,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.axpy!)
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     if y isa Duplicated
         # dy += dα x + α dx.
-        x isa Duplicated && IB.axpy!(value(α), x.dval, y.dval)
-        α isa Duplicated && IB.axpy!(α.dval, value(x), y.dval)
+        x isa Duplicated && IB.axpy!(value(α), x.dval, y.dval, precision_policy(rest)...)
+        α isa Duplicated && IB.axpy!(α.dval, value(x), y.dval, precision_policy(rest)...)
     end
     primal_call(() -> IB.axpy!(value(α), value(x), y.val, map(value, rest)...))
     return forward_return(config, y)
@@ -1222,11 +1249,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy!)
     if y isa Duplicated
         ȳ = y.dval
         α isa Active &&
-            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
+            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ, precision_policy(rest)...)))
         arrays = (value(x), y.val)
         x isa Duplicated &&
             accumulate!(x.dval, conj(primal_scalar(IB.axpy!, value(α), arrays, arrays, rest)),
-                        ȳ)
+                        ȳ, precision_algorithm(rest))
     end
     return (dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1236,16 +1263,16 @@ end
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.axpy_dot!)}, ::Type, α, x,
                              y::Annotation{<:AbstractVector}, z, rest::Annotation...)
     if y isa Duplicated
-        x isa Duplicated && IB.axpy!(value(α), x.dval, y.dval)
-        α isa Duplicated && IB.axpy!(α.dval, value(x), y.dval)
+        x isa Duplicated && IB.axpy!(value(α), x.dval, y.dval, precision_policy(rest)...)
+        α isa Duplicated && IB.axpy!(α.dval, value(x), y.dval, precision_policy(rest)...)
     end
     r = primal_call() do
         IB.axpy_dot!(value(α), value(x), y.val, value(z), map(value, rest)...)
     end
     # dr = dotc(dz, y) + dotc(z, dy) on the updated y and its tangent.
     dr = zero(r)
-    z isa Duplicated && (dr += IB.dotc(z.dval, y.val))
-    y isa Duplicated && (dr += IB.dotc(value(z), y.dval))
+    z isa Duplicated && (dr += IB.dotc(z.dval, y.val, precision_policy(rest)...))
+    y isa Duplicated && (dr += IB.dotc(value(z), y.dval, precision_policy(rest)...))
     return scalar_return(config, r, dr)
 end
 function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy_dot!)}, ::Type,
@@ -1266,18 +1293,18 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpy_d
     # The inner product: z̄ += conj(r̄) y and ȳ += r̄ z, with y updated.
     if dret isa Active
         r̄ = dret.val
-        z isa Duplicated && add_scaled!(z.dval, conj(r̄), yv, false)
-        y isa Duplicated && add_scaled!(y.dval, r̄, zv, false)
+        z isa Duplicated && add_scaled!(z.dval, conj(r̄), yv, false, precision_algorithm(rest))
+        y isa Duplicated && add_scaled!(y.dval, r̄, zv, false, precision_algorithm(rest))
     end
     # The update, as for axpy!.
     dα = α isa Active ? zero(α.val) : nothing
     if y isa Duplicated
         ȳ = y.dval
         α isa Active &&
-            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
+            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ, precision_policy(rest)...)))
         αp = primal_scalar(IB.axpy_dot!, value(α), (value(x), y.val),
                            (value(x), y.val, value(z)), rest)
-        x isa Duplicated && accumulate!(x.dval, conj(αp), ȳ)
+        x isa Duplicated && accumulate!(x.dval, conj(αp), ȳ, precision_algorithm(rest))
     end
     return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -1288,10 +1315,10 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.axpby!
         # dy = β dy + dβ y + α dx + dα x.
         yold = β isa Duplicated ? copy(y.val) : nothing
         dy = y.dval
-        IB.scal!(value(β), dy)
-        β isa Duplicated && IB.axpy!(β.dval, yold, dy)
-        x isa Duplicated && IB.axpy!(value(α), x.dval, dy)
-        α isa Duplicated && IB.axpy!(α.dval, value(x), dy)
+        IB.scal!(value(β), dy, precision_policy(rest)...)
+        β isa Duplicated && IB.axpy!(β.dval, yold, dy, precision_policy(rest)...)
+        x isa Duplicated && IB.axpy!(value(α), x.dval, dy, precision_policy(rest)...)
+        α isa Duplicated && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
     end
     primal_call(() -> IB.axpby!(value(α), value(x), value(β), y.val, map(value, rest)...))
     return forward_return(config, y)
@@ -1314,13 +1341,13 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpby!
     if y isa Duplicated
         ȳ = y.dval
         α isa Active &&
-            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ)))
-        β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ)))
+            (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ, precision_policy(rest)...)))
+        β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, precision_policy(rest)...)))
         arrays = (value(x), y.val)
         x isa Duplicated &&
             accumulate!(x.dval, conj(primal_scalar(IB.axpby!, value(α), arrays, arrays, rest)),
-                        ȳ)
-        IB.scal!(conj(value(β)), ȳ)
+                        ȳ, precision_algorithm(rest))
+        IB.scal!(conj(value(β)), ȳ, precision_policy(rest)...)
     end
     return (dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
@@ -1330,8 +1357,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.scal!)
     if x isa Duplicated
         # dx = α dx + dα x.
         α isa Duplicated && (xold = copy(x.val))
-        IB.scal!(value(α), x.dval)
-        α isa Duplicated && IB.axpy!(α.dval, xold, x.dval)
+        IB.scal!(value(α), x.dval, precision_policy(rest)...)
+        α isa Duplicated && IB.axpy!(α.dval, xold, x.dval, precision_policy(rest)...)
     end
     primal_call(() -> IB.scal!(value(α), x.val, map(value, rest)...))
     return forward_return(config, x)
@@ -1348,8 +1375,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.scal!)
                              x::Annotation{<:AbstractVector}, rest::Annotation...)
     dα = α isa Active ? zero(α.val) : nothing
     if x isa Duplicated
-        α isa Active && (dα = scalar_cotangent(α.val, IB.dotc(xold, x.dval)))
-        IB.scal!(conj(value(α)), x.dval)
+        α isa Active && (dα = scalar_cotangent(α.val, IB.dotc(xold, x.dval, precision_policy(rest)...)))
+        IB.scal!(conj(value(α)), x.dval, precision_policy(rest)...)
     end
     return (dα, nothing, map(_ -> nothing, rest)...)
 end
@@ -1372,7 +1399,7 @@ end
 function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.copy!)}, dret, tape,
                              y::Annotation{<:AbstractVector}, x, rest::Annotation...)
     if y isa Duplicated
-        x isa Duplicated && accumulate!(x.dval, one(real(eltype(y.dval))), y.dval)
+        x isa Duplicated && accumulate!(x.dval, one(real(eltype(y.dval))), y.dval, precision_algorithm(rest))
         fill!(y.dval, zero(eltype(y.dval)))
     end
     return (nothing, nothing, map(_ -> nothing, rest)...)
@@ -1479,18 +1506,19 @@ end
 # part. α scales the products of Ā after them, so that `gemv!` does not
 # convert it to a narrower type.
 function rank_one_cotangents!(conj_y::Bool, α::Number, xv::AbstractVector, yv::AbstractVector,
-                              Ā::AbstractMatrix, x̄, ȳ)
-    T = IB.compute_type(IB.Reference(), xv, yv, Ā)
+                              Ā::AbstractMatrix, x̄, ȳ, alg::IB.Algorithm=IB.Reference())
+    T = IB.compute_type(alg, xv, yv, Ā)
+    policy = alg isa IB.Widened ? (alg,) : ()
     yq = conj_y ? yv : conj.(yv)
     u = IB.gemv!('N', one(real(T)), Ā, convert(Vector{T}, yq), zero(real(T)),
-                 zeros(T, length(xv)))
-    x̄ === nothing || accumulate!(x̄, conj(α), u)
+                 zeros(T, length(xv)), policy...)
+    x̄ === nothing || accumulate!(x̄, conj(α), u, alg)
     if ȳ !== nothing
         w = IB.gemv!('C', one(real(T)), Ā, convert(Vector{T}, xv), zero(real(T)),
-                     zeros(T, length(yv)))
-        conj_y ? accumulate!(ȳ, α, w) : add_scaled!(ȳ, conj(α), w, true)
+                     zeros(T, length(yv)), policy...)
+        conj_y ? accumulate!(ȳ, α, w, alg) : add_scaled!(ȳ, conj(α), w, true, alg)
     end
-    return IB.dotc(xv, u)
+    return IB.dotc(xv, u, policy...)
 end
 
 for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
@@ -1499,9 +1527,9 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
                                      y, A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             if A isa Duplicated
                 # dA += dα x op(y) + α dx op(y) + α x op(dy).
-                x isa Duplicated && IB.$f(value(α), x.dval, value(y), A.dval)
-                y isa Duplicated && IB.$f(value(α), value(x), y.dval, A.dval)
-                α isa Duplicated && IB.$f(α.dval, value(x), value(y), A.dval)
+                x isa Duplicated && IB.$f(value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
+                y isa Duplicated && IB.$f(value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$f(α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
             end
             primal_call() do
                 IB.$f(value(α), value(x), value(y), A.val, map(value, rest)...)
@@ -1532,7 +1560,7 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
             arrays = (value(x), value(y), A.val)
             αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
             g = rank_one_cotangents!($conj_y, αp, xv, yv, A.dval, shadow_or_zero(x),
-                                     shadow_or_zero(y))
+                                     shadow_or_zero(y), precision_algorithm(rest))
             α isa Active && (dα = scalar_cotangent(α.val, g))
             return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
         end
@@ -1711,9 +1739,9 @@ for (f, conj_y) in ((:ger_batch!, false), (:gerc_batch!, true))
                                      Y, A::Annotation{<:AbstractArray{<:Any,3}},
                                      rest::Annotation...)
             if A isa Duplicated
-                X isa Duplicated && IB.$f(value(α), X.dval, value(Y), A.dval)
-                Y isa Duplicated && IB.$f(value(α), value(X), Y.dval, A.dval)
-                α isa Duplicated && IB.$f(α.dval, value(X), value(Y), A.dval)
+                X isa Duplicated && IB.$f(value(α), X.dval, value(Y), A.dval, precision_policy(rest)...)
+                Y isa Duplicated && IB.$f(value(α), value(X), Y.dval, A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$f(α.dval, value(X), value(Y), A.dval, precision_policy(rest)...)
             end
             primal_call() do
                 IB.$f(value(α), value(X), value(Y), A.val, map(value, rest)...)
@@ -1741,14 +1769,14 @@ for (f, conj_y) in ((:ger_batch!, false), (:gerc_batch!, true))
                                         map(_ -> nothing, rest)...)
             Xv = keepX === nothing ? value(X) : keepX
             Yv = keepY === nothing ? value(Y) : keepY
-            g = zero(IB.compute_type(IB.Reference(), Xv, Yv, A.dval))
+            g = zero(IB.compute_type(precision_algorithm(rest), Xv, Yv, A.dval))
             arrays = (value(X), value(Y), A.val)
             αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
             for i in axes(A.dval, 3)
                 x̄ = X isa Duplicated ? view(X.dval, :, i) : nothing
                 ȳ = Y isa Duplicated ? view(Y.dval, :, i) : nothing
                 g += rank_one_cotangents!($conj_y, αp, view(Xv, :, i), view(Yv, :, i),
-                                          view(A.dval, :, :, i), x̄, ȳ)
+                                          view(A.dval, :, :, i), x̄, ȳ, precision_algorithm(rest))
             end
             α isa Active && (dα = scalar_cotangent(α.val, g))
             return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
@@ -1821,7 +1849,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.nrm2_b
     primal_call(() -> IB.nrm2_batch!(r.val, value(X), map(value, rest)...))
     if r isa Duplicated
         for j in eachindex(r.val)
-            rj = r.val[j]
+            rj = precision_algorithm(rest) isa IB.Widened ?
+                 IB.nrm2(view(value(X), :, j), precision_algorithm(rest)) : r.val[j]
             r.dval[j] = X isa Duplicated && !iszero(rj) ?
                         norm_tangent(view(value(X), :, j), view(X.dval, :, j), rj) : zero(rj)
         end
@@ -1834,7 +1863,9 @@ function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(
     IB.nrm2_batch!(r.val, value(X), map(value, rest)...)
     active = r isa Duplicated && X isa Duplicated
     keepX = overwritten(config)[3] && active ? copy(value(X)) : nothing
-    keepr = active ? copy(r.val) : nothing
+    keepr = active ? (precision_algorithm(rest) isa IB.Widened ?
+            [IB.nrm2(view(value(X), :, j), precision_algorithm(rest)) for j in eachindex(r.val)] :
+            copy(r.val)) : nothing
     primal = needs_primal(config) ? r.val : nothing
     shadow = needs_shadow(config) && r isa Duplicated ? r.dval : nothing
     return AugmentedReturn(primal, shadow, (keepX, keepr))
@@ -1925,22 +1956,23 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemmt!
         Cold = β isa Duplicated ? copy(C.val) : nothing
         s = value(β)
         if A isa Duplicated
-            IB.gemmt!(u, a, b, value(α), A.dval, value(B), s, dC)
+            IB.gemmt!(u, a, b, value(α), A.dval, value(B), s, dC, precision_policy(rest)...)
             s = one(s)
         end
         if B isa Duplicated
-            IB.gemmt!(u, a, b, value(α), value(A), B.dval, s, dC)
+            IB.gemmt!(u, a, b, value(α), value(A), B.dval, s, dC, precision_policy(rest)...)
             s = one(s)
         end
         if α isa Duplicated
-            IB.gemmt!(u, a, b, α.dval, value(A), value(B), s, dC)
+            IB.gemmt!(u, a, b, α.dval, value(A), value(B), s, dC, precision_policy(rest)...)
             s = one(s)
         end
-        s === value(β) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC)
+        s === value(β) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
         if β isa Duplicated
             n = size(dC, 1)
             for j in 1:n, i in triangle_rows(lower, j, n)
-                dC[i, j] += β.dval * Cold[i, j]
+                T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
+                dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, Cold[i, j])
             end
         end
     end
@@ -1977,14 +2009,14 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemmt!
     u, a, b = uplo.val, tA.val, tB.val
     lower = is_lower(u)
     C̄ = C.dval
-    T = IB.compute_type(IB.Reference(), Av, Bv, C̄)
+    T = IB.compute_type(precision_algorithm(rest), Av, Bv, C̄)
     Ct = triangle_cotangent(T, C̄, lower, false)
-    alg = IB.default_algorithm(IB.gemm!, T)
+    alg = isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, T) : precision_algorithm(rest)
     if α isa Active
-        P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, size(C̄)))
+        P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, size(C̄)), precision_policy(rest)...)
         dα = scalar_cotangent(α.val, inner(P, Ct))
     end
-    β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, false)))
+    β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, false, T)))
     m, n = size(Ct)
     k = a == 'N' || a == 'n' ? size(Av, 2) : size(Av, 1)
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
@@ -2011,22 +2043,24 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
                 Cold = β isa Duplicated ? copy(C.val) : nothing
                 s = value(β)
                 if A isa Duplicated
-                    IB.$f(u, t, value(α), A.dval, value(B), s, dC)
+                    IB.$f(u, t, value(α), A.dval, value(B), s, dC, precision_policy(rest)...)
                     s = one(s)
                 end
                 if B isa Duplicated
-                    IB.$f(u, t, value(α), value(A), B.dval, s, dC)
+                    IB.$f(u, t, value(α), value(A), B.dval, s, dC, precision_policy(rest)...)
                     s = one(s)
                 end
                 if α isa Duplicated
-                    IB.$f(u, t, α.dval, value(A), value(B), s, dC)
+                    IB.$f(u, t, α.dval, value(A), value(B), s, dC, precision_policy(rest)...)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), value(B), s, dC)
+                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
                 if β isa Duplicated
                     n = size(dC, 1)
                     for j in 1:n, i in triangle_rows(lower, j, n)
-                        dC[i, j] += β.dval * ($herm && i == j ? real(Cold[i, i]) : Cold[i, j])
+                        T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
+                        c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
+                        dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
                     end
                 end
             end
@@ -2064,23 +2098,23 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
             u = uplo.val
             lower = is_lower(u)
             C̄ = C.dval
-            T = IB.compute_type(IB.Reference(), Av, Bv, C̄)
+            T = IB.compute_type(precision_algorithm(rest), Av, Bv, C̄)
             hc = $herm && T <: Complex
             Ct = triangle_cotangent(T, C̄, lower, hc)
             f1, f2 = rank_2k_flags(trans.val, hc)
             αv = convert(T, value(α))
             α₂ = hc ? conj(αv) : αv
             if α isa Active
-                P1 = IB.gemm!(f1, f2, one(real(T)), Av, Bv, zero(real(T)), zeros(T, size(C̄)))
-                P2 = IB.gemm!(f1, f2, one(real(T)), Bv, Av, zero(real(T)), zeros(T, size(C̄)))
+                P1 = IB.gemm!(f1, f2, one(real(T)), Av, Bv, zero(real(T)), zeros(T, size(C̄)), precision_policy(rest)...)
+                P2 = IB.gemm!(f1, f2, one(real(T)), Bv, Av, zero(real(T)), zeros(T, size(C̄)), precision_policy(rest)...)
                 g = hc ? inner(P1, Ct) + conj(inner(P2, Ct)) : inner(P1, Ct) + inner(P2, Ct)
                 dα = scalar_cotangent(α.val, g)
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc)))
+            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
             rank_2k_cotangents!(f1, f2, αv, α₂, Av, Bv, Ct,
                                 A isa Duplicated ? A.dval : nothing,
                                 B isa Duplicated ? B.dval : nothing,
-                                IB.default_algorithm(IB.gemm!, T))
+                                (isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, T) : precision_algorithm(rest)))
             scale_triangle_cotangent!(T, value(β), C̄, lower, hc)
             return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                     map(_ -> nothing, rest)...)
@@ -2112,19 +2146,19 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 yold = β isa Duplicated ? copy(y.val) : nothing
                 s = value(β)
                 if A isa Duplicated
-                    IB.$f(u, value(α), A.dval, value(x), s, dy)
+                    IB.$f(u, value(α), A.dval, value(x), s, dy, precision_policy(rest)...)
                     s = one(s)
                 end
                 if x isa Duplicated
-                    IB.$f(u, value(α), value(A), x.dval, s, dy)
+                    IB.$f(u, value(α), value(A), x.dval, s, dy, precision_policy(rest)...)
                     s = one(s)
                 end
                 if α isa Duplicated
-                    IB.$f(u, α.dval, value(A), value(x), s, dy)
+                    IB.$f(u, α.dval, value(A), value(x), s, dy, precision_policy(rest)...)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy)
-                β isa Duplicated && IB.axpy!(β.dval, yold, dy)
+                s === value(β) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy, precision_policy(rest)...)
+                β isa Duplicated && IB.axpy!(β.dval, yold, dy, precision_policy(rest)...)
             end
             primal_call() do
                 IB.$f(u, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
@@ -2156,20 +2190,20 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             xv = keepx === nothing ? value(x) : keepx
             u = uplo.val
             ȳ = y.dval
-            T = IB.compute_type(IB.Reference(), Av, xv, ȳ)
+            T = IB.compute_type(precision_algorithm(rest), Av, xv, ȳ)
             if α isa Active
-                P = IB.$f(u, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)))
-                dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
+                P = IB.$f(u, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)), precision_policy(rest)...)
+                dα = scalar_cotangent(α.val, IB.dotc(P, ȳ, precision_policy(rest)...))
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ)))
+            β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, precision_policy(rest)...)))
             n = length(ȳ)
-            alg = IB.Reference()
+            alg = precision_algorithm(rest)
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
             A isa Duplicated && IB.$fa('L', u, value(α), as_column(xv), as_column(ȳ),
                                        one(real(T)), A.dval, ws, alg)
             x isa Duplicated && IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)),
                                        as_column(x.dval), ws, alg)
-            IB.scal!(conj(convert(T, value(β))), ȳ)
+            IB.scal!(conj(convert(T, value(β))), ȳ, precision_policy(rest)...)
             return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
 
@@ -2180,8 +2214,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             u = uplo.val
             if A isa Duplicated
                 # dA += α (dx op(x) + x op(dx)) + dα x op(x) on the triangle.
-                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(x), A.dval)
-                α isa Duplicated && IB.$fr(u, α.dval, value(x), A.dval)
+                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(x), A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$fr(u, α.dval, value(x), A.dval, precision_policy(rest)...)
                 $herm && real_diagonal!(A.dval)
             end
             primal_call(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
@@ -2206,16 +2240,16 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             u = uplo.val
             lower = is_lower(u)
             Ā = A.dval
-            T = IB.compute_type(IB.Reference(), xv, Ā)
+            T = IB.compute_type(precision_algorithm(rest), xv, Ā)
             hc = $herm && T <: Complex
             n = length(xv)
             if α isa Active
                 P = zeros(T, n, n)
-                IB.$fr(u, one(real(T)), convert(Vector{T}, xv), P)
+                IB.$fr(u, one(real(T)), convert(Vector{T}, xv), P, precision_policy(rest)...)
                 dα = scalar_cotangent(α.val, triangle_inner(P, Ā, lower, hc))
             end
             if x isa Duplicated
-                alg = IB.Reference()
+                alg = precision_algorithm(rest)
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, 1, alg))
                 pb = hc ? IB.herk_pullback! : IB.syrk_pullback!
                 pb(u, 'N', value(α), as_column(xv), Ā, one(real(T)), as_column(x.dval), ws, alg)
@@ -2232,9 +2266,9 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                      A::Annotation{<:AbstractMatrix}, rest::Annotation...)
             u = uplo.val
             if A isa Duplicated
-                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(y), A.dval)
-                y isa Duplicated && IB.$fr2(u, value(α), value(x), y.dval, A.dval)
-                α isa Duplicated && IB.$fr2(u, α.dval, value(x), value(y), A.dval)
+                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
+                y isa Duplicated && IB.$fr2(u, value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$fr2(u, α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
                 $herm && real_diagonal!(A.dval)
             end
             primal_call() do
@@ -2265,7 +2299,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             yv = keepy === nothing ? value(y) : keepy
             lower = is_lower(uplo.val)
             Ā = A.dval
-            T = IB.compute_type(IB.Reference(), xv, yv, Ā)
+            T = IB.compute_type(precision_algorithm(rest), xv, yv, Ā)
             hc = $herm && T <: Complex
             Ct = triangle_cotangent(T, Ā, lower, hc)
             f1, f2 = rank_2k_flags('N', hc)
@@ -2273,14 +2307,14 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             α₂ = hc ? conj(αv) : αv
             X, Y = as_column(convert(Vector{T}, xv)), as_column(convert(Vector{T}, yv))
             if α isa Active
-                P1 = IB.gemm!(f1, f2, one(real(T)), X, Y, zero(real(T)), zeros(T, size(Ā)))
-                P2 = IB.gemm!(f1, f2, one(real(T)), Y, X, zero(real(T)), zeros(T, size(Ā)))
+                P1 = IB.gemm!(f1, f2, one(real(T)), X, Y, zero(real(T)), zeros(T, size(Ā)), precision_policy(rest)...)
+                P2 = IB.gemm!(f1, f2, one(real(T)), Y, X, zero(real(T)), zeros(T, size(Ā)), precision_policy(rest)...)
                 g = hc ? inner(P1, Ct) + conj(inner(P2, Ct)) : inner(P1, Ct) + inner(P2, Ct)
                 dα = scalar_cotangent(α.val, g)
             end
             rank_2k_cotangents!(f1, f2, αv, α₂, X, Y, Ct,
                                 x isa Duplicated ? as_column(x.dval) : nothing,
-                                y isa Duplicated ? as_column(y.dval) : nothing, IB.Reference())
+                                y isa Duplicated ? as_column(y.dval) : nothing, precision_algorithm(rest))
             hc && real_diagonal!(Ā)
             return (nothing, dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
         end
@@ -2353,7 +2387,19 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.fill!)
                              x::Annotation{<:AbstractVector}, a, rest::Annotation...)
     da = a isa Active ? zero(a.val) : nothing
     if x isa Duplicated
-        a isa Active && (da = scalar_cotangent(a.val, sum(x.dval)))
+        if a isa Active
+            alg = precision_algorithm(rest)
+            if alg isa IB.Widened
+                T = IB.compute_type(alg, x.val)
+                total = zero(T)
+                for v in x.dval
+                    total += convert(T, v)
+                end
+            else
+                total = sum(x.dval)
+            end
+            da = scalar_cotangent(a.val, total)
+        end
         fill!(x.dval, zero(eltype(x.dval)))
     end
     return (nothing, da, map(_ -> nothing, rest)...)
@@ -2365,7 +2411,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.asum)}
     dr = zero(r)
     if x isa Duplicated
         for (v, d) in zip(value(x), x.dval)
-            dr += sign(real(v)) * real(d) + sign(imag(v)) * imag(d)
+            dr += sign(real(v)) * convert(typeof(r), real(d)) +
+                  sign(imag(v)) * convert(typeof(r), imag(d))
         end
     end
     return scalar_return(config, r, dr)
@@ -2401,9 +2448,10 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.rot!)}
         # dx' = dc x + c dx + ds y + s dy, dy' = dc y + c dy - conj(ds) x - conj(s) dx.
         dx = x isa Duplicated ? x.dval : zero(xo)
         dy = y isa Duplicated ? y.dval : zero(yo)
-        cv, sv = value(c), value(s)
-        dc = c isa Duplicated ? c.dval : zero(cv)
-        ds = s isa Duplicated ? s.dval : zero(sv)
+        T = IB.compute_type(precision_algorithm(rest), xo, yo)
+        cv, sv = convert(real(T), value(c)), convert(T, value(s))
+        dc = c isa Duplicated ? convert(real(T), c.dval) : zero(cv)
+        ds = s isa Duplicated ? convert(T, s.dval) : zero(sv)
         nx = @. dc * xo + cv * dx + ds * yo + sv * dy
         ny = @. dc * yo + cv * dy - conj(ds) * xo - conj(sv) * dx
         x isa Duplicated && copyto!(x.dval, nx)
@@ -2426,11 +2474,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.rot!)}
     ȳ = y isa Duplicated ? y.dval : zeros(T, length(value(y)))
     if keep !== nothing
         xo, yo = keep
-        c isa Active && (dc = scalar_cotangent(c.val, real(IB.dotc(x̄, xo) + IB.dotc(ȳ, yo))))
-        s isa Active && (ds = scalar_cotangent(s.val, IB.dotc(yo, x̄) - IB.dotc(ȳ, xo)))
+        c isa Active && (dc = scalar_cotangent(c.val, real(IB.dotc(x̄, xo, precision_policy(rest)...) + IB.dotc(ȳ, yo, precision_policy(rest)...))))
+        s isa Active && (ds = scalar_cotangent(s.val, IB.dotc(yo, x̄, precision_policy(rest)...) - IB.dotc(ȳ, xo, precision_policy(rest)...)))
     end
     # x̄ = c x̄' - s ȳ', ȳ = conj(s) x̄' + c ȳ': the rotation with -s.
-    IB.rot!(x̄, ȳ, value(c), -value(s))
+    IB.rot!(x̄, ȳ, value(c), -value(s), precision_policy(rest)...)
     return (nothing, nothing, dc, ds, map(_ -> nothing, rest)...)
 end
 
@@ -2590,9 +2638,9 @@ end
 
 # The tangent of the region of C: Σ (dsᵢ Pᵢ + sᵢ dPᵢ) + dβ C₀ + β dC₀, before
 # the call writes C.
-function triple_tangent!(region::Region, chains, α, β, C)
+function triple_tangent!(region::Region, chains, α, β, C, alg=IB.Reference())
     C isa Duplicated || return nothing
-    T = chain_type(chains, C)
+    T = IB.widened(alg, chain_type(chains, C))
     vals = chain_values(T, chains)
     out = zeros(T, size(C.val))
     for (c, (kind, fs)) in enumerate(chains)
@@ -2609,11 +2657,11 @@ end
 
 # The cotangents of a triple product from that of the region of C, with the
 # dense factor matrices and the C before the call that the forward pass saved.
-function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C)
+function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C, alg=IB.Reference())
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
     C isa Duplicated || return (dα, dβ)
-    T = chain_type(chains, C)
+    T = IB.widened(alg, chain_type(chains, C))
     Ḡ = region_matrix(T, region, C.dval)
     if α isa Active
         g = zero(T)
@@ -2705,7 +2753,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
-            triple_tangent!(region, chains, α, β, C)
+            triple_tangent!(region, chains, α, β, C, precision_algorithm(args))
             primal_call(() -> IB.$f(map(value, args)...))
             return forward_return(config, C)
         end
@@ -2716,7 +2764,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, _ = triple_chains(IB.$f, flags, arrays)
             active = C isa Duplicated
-            vals = active ? chain_values(chain_type(chains, C), chains) : nothing
+            vals = active ? chain_values(IB.widened(precision_algorithm(args), chain_type(chains, C)), chains) : nothing
             Cold = active && β isa Active ? copy(C.val) : nothing
             IB.$f(map(value, args)...)
             primal = needs_primal(config) ? C.val : nothing
@@ -2730,7 +2778,7 @@ for (f, nflags, narrays) in ((:gemm3!, 3, 3), (:gemmw!, 2, 3), (:syrkw!, 2, 2),
             arrays = args[($nflags + 2):($nflags + 1 + $narrays)]
             β, C = args[$nflags + 2 + $narrays], args[$nflags + 3 + $narrays]
             chains, region = triple_chains(IB.$f, flags, arrays)
-            dα, dβ = triple_cotangents!(region, chains, vals, Cold, α, β, C)
+            dα, dβ = triple_cotangents!(region, chains, vals, Cold, α, β, C, precision_algorithm(args))
             return ntuple(i -> i == $nflags + 1 ? dα : i == $nflags + 2 + $narrays ? dβ : nothing,
                           Val(length(args)))
         end
@@ -2764,7 +2812,7 @@ for (f, herm) in ((:sygst!, false), (:hegst!, true))
             chains, region = reduction_chains($herm, Int(itype.val), u, A, B)
             dA = nothing
             if A isa Duplicated
-                T = chain_type(chains, A)
+                T = IB.widened(precision_algorithm(rest), chain_type(chains, A))
                 vals = chain_values(T, chains)
                 dA = chain_tangent(T, vals[1], chains[1][2])
             end
@@ -2781,7 +2829,7 @@ for (f, herm) in ((:sygst!, false), (:hegst!, true))
                                               rest::Annotation...)
             u = uppercase(uplo.val)
             chains, _ = reduction_chains($herm, Int(itype.val), u, A, B)
-            vals = A isa Duplicated ? chain_values(chain_type(chains, A), chains) : nothing
+            vals = A isa Duplicated ? chain_values(IB.widened(precision_algorithm(rest), chain_type(chains, A)), chains) : nothing
             IB.$f(itype.val, uplo.val, A.val, value(B), map(value, rest)...)
             primal = needs_primal(config) ? A.val : nothing
             shadow = needs_shadow(config) && A isa Duplicated ? A.dval : nothing
@@ -2793,7 +2841,7 @@ for (f, herm) in ((:sygst!, false), (:hegst!, true))
             if A isa Duplicated
                 u = uppercase(uplo.val)
                 chains, region = reduction_chains($herm, Int(itype.val), u, A, B)
-                T = chain_type(chains, A)
+                T = IB.widened(precision_algorithm(rest), chain_type(chains, A))
                 Ḡ = region_matrix(T, region, A.dval)
                 # The triangle of A was overwritten: its cotangent before the
                 # call is that through the factor of A alone.

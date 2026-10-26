@@ -158,6 +158,7 @@ end
 function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
                             uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
                             β::Number, C::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
     check_arrays(kernel, A, U, C)
     m = size(A, 1)
     n = size(C, 1)
@@ -453,6 +454,7 @@ that the call allocates, since the byte workspace holds bits types only.
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::AbstractMatrix,
                  U::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
                  alg::Algorithm=default_algorithm(pocong!, F, U, C))
+    alg = reference_precision(alg)
     lowerC = uplo_flag(uploC) isa Lower
     lowerF = uplo_flag(uploF) isa Lower
     check_arrays(:pocong!, F, U, C)
@@ -574,6 +576,7 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             uploA::UpLo, α::Number, A::AbstractMatrix, U::AbstractMatrix,
                             V::AbstractMatrix, β::Number, C::AbstractMatrix, ws::Workspace,
                             alg::Algorithm)
+    alg = reference_precision(alg)
     check_arrays(kernel, A, U, V, C)
     m = size(A, 1)
     n = size(C, 1)

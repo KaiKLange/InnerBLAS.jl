@@ -81,6 +81,7 @@ function trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
     T = eltype(A)
     factorization_supported(T) || throw_factorization_type(:trtri!, T)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, A)
     ws === nothing && trtri_needs_workspace(alg) &&
         throw_factorization_workspace(:trtri!, alg)
@@ -151,6 +152,7 @@ with the checks of `trtri!`.
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
     n >= 0 || throw_workspace_dims(:trtri_workspace_size, n, n)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
+    alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
     n <= typemax(Int) || throw_workspace_dims(:trtri_workspace_size, n, n)
@@ -273,6 +275,7 @@ rounding_depth(f::typeof(trtri!), ::Union{BySize,Tuned}, ::Type{T},
 underflow_weight(f::typeof(trtri!), ::Union{BySize,Tuned}, ::Type{T},
                  n::Integer) where {T<:Number} = underflow_weight(f, panel_inversion(T), T, n)
 function rounding_depth(::typeof(trtri!), alg::Blocked, ::Type{T}, n::Integer) where {T<:Number}
+    alg = resolve_factorization(trtri!, alg, T)
     check_dims(n)
     D = 0
     j0 = 1
@@ -297,6 +300,7 @@ function underflow_weight(::typeof(trtri!), alg::Union{Reference,Vectorized}, ::
 end
 function underflow_weight(::typeof(trtri!), alg::Blocked, ::Type{T},
                           n::Integer) where {T<:Number}
+    alg = resolve_factorization(trtri!, alg, T)
     check_dims(n)
     μ = 0.0
     j0 = 1
