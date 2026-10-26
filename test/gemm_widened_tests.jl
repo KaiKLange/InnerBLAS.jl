@@ -148,7 +148,8 @@ end
     Cc = copy(C)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, Cc, WP)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, B, 0, Cc, ws[1:(end - 1)], WP)
-    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, Float32.(B), 0, Cc, ws, WP)
+    # Two storage types; an operand of the compute type is accepted.
+    @test_throws ArgumentError IB.gemm!('N', 'N', 1, A, BFloat16.(B), 0, Cc, ws, WP)
     @test_throws ArgumentError IB.gemm!('N', 'N', 1, Int8.(A), Int8.(B), 0, Int8.(Cc), WB)
     @test Cc == C
     # The quick paths scale C in the compute type and round once.

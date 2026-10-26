@@ -232,7 +232,7 @@ check_gemm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
 check_gemm_algorithm(::Union{Vectorized,Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::WidenedTiled, arrays::AbstractArray...) =
-    check_vectorized(:gemm!, compute_type(alg, arrays...), arrays...)
+    check_tiled(:gemm!, compute_type(alg, arrays...), arrays...)
 check_gemm_algorithm(alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(:gemm!, alg)
 

@@ -57,7 +57,8 @@ end
     A, B, C = Float16.(ones(4, 4)), Float16.(ones(4, 3)), Float16.(ones(4, 3))
     Cc = copy(C)
     @test_throws ArgumentError IB.symm!('L', 'U', 1, A, B, 0, Cc, WP)
-    @test_throws ArgumentError IB.symm!('L', 'U', 1, A, Float32.(B), 0, Cc, WB)
+    # Two storage types; an operand of the compute type is accepted.
+    @test_throws ArgumentError IB.symm!('L', 'U', 1, A, BFloat16.(B), 0, Cc, WB)
     @test Cc == C
     for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}

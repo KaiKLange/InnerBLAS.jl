@@ -3,9 +3,9 @@
     const IB = InnerBLAS
     rng = StableRNG(20261110)
     alg, ref = IB.Widened{Float64}(IB.Fast()), IB.Widened{Float64}(IB.Reference())
-    function compare(f, args...)
+    function compare(f, args...; expected=ref)
         a, b = deepcopy(args), deepcopy(args)
-        @test isequal(f(a..., alg), f(b..., ref))
+        @test isequal(f(a..., alg), f(b..., expected))
         @test isequal(a[1:end-1], b[1:end-1])
     end
     for T in (Float16, Float32, ComplexF32), n in (0, 1, 3, 9, 25), u in ('U', 'L')
@@ -57,9 +57,14 @@
             (IB.getrf_pullback!,IB.getrf_pullback_workspace_size,(n,n),(F,collect(1:n),copy(A))),
             (IB.trtri_pullback!,IB.trtri_pullback_workspace_size,(n,),(u,'N',F,copy(A))),
             (IB.potri_pullback!,IB.potri_pullback_workspace_size,(n,),(u,F,copy(A)))]
+            # The product pullbacks take the widened tiled algorithm for arrays
+            # of one storage type, the factorizations the widened reference.
+            product = q in (IB.gemm_pullback_workspace_size, IB.symm_pullback_workspace_size,
+                            IB.syrk_pullback_workspace_size)
+            inner = product ? IB.Widened{Float64}(IB.default_algorithm(IB.gemm!, S)) : ref
             bytes=q(T,dims...,alg)
-            @test bytes==q(S,dims...,ref)
-            compare(f,args...,zeros(UInt8,bytes))
+            @test bytes==q(S,dims...,inner)>=q(S,dims...,ref)
+            compare(f,args...,zeros(UInt8,bytes); expected=inner)
             n==3 && @test isempty(allocations(f,map(typeof,args)...,Vector{UInt8},typeof(alg)))
         end
     end
@@ -172,16 +177,20 @@ end
     alg = IB.Widened{Float64}(IB.Fast())
     ref = IB.Widened{Float64}(IB.Reference())
     for T in (Float32, ComplexF32), side in ('L', 'R')
+        S = promote_type(Float64, T)
+        # Arrays of one storage type take the widened tiled algorithm, whose
+        # query bounds that of the reference.
+        tiled = IB.Widened{Float64}(IB.default_algorithm(IB.gemm!, S))
         F = Matrix{T}(I, 3, 3)
         B = ones(T, 3, 3)
         for (f, query) in ((IB.trmm_pullback!, IB.trmm_pullback_workspace_size),
                            (IB.trsm_pullback!, IB.trsm_pullback_workspace_size))
             bytes = query(T, side, 3, 3, alg)
-            @test bytes == query(promote_type(Float64, T), side, 3, 3, ref)
+            @test bytes == query(S, side, 3, 3, tiled) >= query(S, side, 3, 3, ref)
             G, H = zeros(T, 3, 3), zeros(T, 3, 3)
             f(side, 'U', 'N', 'N', 0.7, F, B, copy(B), 0, G, zeros(UInt8, bytes), alg)
-            f(side, 'U', 'N', 'N', 0.7, F, B, copy(B), 0, H, zeros(UInt8, bytes), ref)
-            @test G == H
+            f(side, 'U', 'N', 'N', 0.7, F, B, copy(B), 0, H, zeros(UInt8, bytes), tiled)
+            @test bits_equal(G, H)
             @test isempty(allocations(f, Char, Char, Char, Char, Float64,
                                       Matrix{T}, Matrix{T}, Matrix{T}, Int,
                                       Matrix{T}, Vector{UInt8}, typeof(alg)))

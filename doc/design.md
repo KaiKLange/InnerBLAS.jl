@@ -421,6 +421,17 @@ for GEMV, and tiled algorithms for matrix products and TRSM. `Fast` resolves
 to one of these implementations or the widened reference. It does not extend
 widening to `rotg`, primal factorizations and inverses, factor solves and their
 pullbacks, or QR pullbacks. The `Widened` docstring lists the supported forms.
+The tiled `gemm!`, `symm!`, `hemm!` and rank-k products take arrays of one
+storage type and, beside them, arrays of the compute type: the packers and
+converted panels convert each array from its own element type, and a store
+into the compute type does not round. The pullbacks of these products, of
+`trsm!` and of `trmm!` take the widened tiled algorithms on arrays of one
+storage type and keep their intermediates in the compute type this way;
+`trmm_pullback!` runs the widened vectorized `trmm!` of the compute type in
+its workspace for the product of its second step. `Widened{F}(Fast())`
+selects these pullbacks for arrays of one storage type of a BLAS compute
+type, and the Enzyme rules of the products, TRSM and TRMM take them for a
+widened primal other than the widened reference.
 SIMD loads convert storage to the compute type before arithmetic, including
 Float16 and ComplexF16 storage; no arithmetic runs on `Vec{N,Float16}`. The
 packed `gemm!` converts while it packs `op(A)` and `op(B)`, one element at a
@@ -1790,8 +1801,10 @@ side to keep its returned plan type concrete, while its size query also
 accepts a character.
 
 Widened Fast selects existing compute-type vector or tiled implementations,
-with widened reference fallbacks. Reference compositions size intermediates
-in the compute type. TRSM compute-type matrix copies require dimensions in
+with widened reference fallbacks. The tiled products also select the tiled
+algorithm when some arrays have the compute type; the product pullbacks
+select it for arrays of one storage type. Reference compositions size
+intermediates in the compute type. TRSM compute-type matrix copies require dimensions in
 the workspace query. Widening remains unsupported for `rotg`, primal
 factorizations and inverses, factor solves and their pullbacks, and QR
 pullbacks; native factorization inner roles cannot widen.

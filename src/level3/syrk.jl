@@ -164,7 +164,7 @@ check_rank_k_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArr
 check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                        arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
-    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
+    check_tiled(kernel, compute_type(alg, arrays...), arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 

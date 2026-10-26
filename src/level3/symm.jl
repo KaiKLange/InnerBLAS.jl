@@ -483,7 +483,7 @@ check_symm_algorithm(::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) =
 check_symm_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                      arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_symm_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
-    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
+    check_tiled(kernel, compute_type(alg, arrays...), arrays...)
 check_symm_algorithm(::Symbol, ::Tuned, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)

@@ -94,7 +94,8 @@ end
     A, C = Float16.(ones(4, 5)), Float16.(ones(4, 4))
     Cc = copy(C)
     @test_throws ArgumentError IB.syrk!('U', 'N', 1, A, 0, Cc, WP)
-    @test_throws ArgumentError IB.gemmt!('U', 'N', 'T', 1, A, Float32.(A), 0, Cc, WB)
+    # Two storage types; an operand of the compute type is accepted.
+    @test_throws ArgumentError IB.gemmt!('U', 'N', 'T', 1, A, BFloat16.(A), 0, Cc, WB)
     @test Cc == C
     for T in (Float16, BFloat16, ComplexF16)
         M, V = Matrix{T}, Vector{UInt8}

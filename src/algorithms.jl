@@ -65,7 +65,9 @@ driver does, the widened reference for one block. Structured products use
 symmetric or Hermitian panel access; unsupported layouts use the widened
 reference. `BySize` takes the packed driver
 for a product that packs in a call with a workspace and the unpacked tiles
-on the same blocks otherwise. The packed `trsm!` solves copies of `A` and
+on the same blocks otherwise. The tiled products take arrays of one storage
+type and, beside them, arrays of the compute type, which they read without
+conversion and store without rounding (`check_tiled`). The packed `trsm!` solves copies of `A` and
 `B` in the compute type in its workspace and rounds each unknown to the
 storage type of `B` as it solves it, so that the later terms read it as the
 widened reference reads it from `B`: its bits are those of
@@ -93,9 +95,12 @@ selection and storage-rounding bound, using their structured packed path with
 a workspace and supported storage, and the widened reference for mixed and
 generic operands. Their workspace queries cover the structured packed buffers.
 The rank-k, rank-2k and GEMMT paths use the same compute-type selection and
-triangle queries. Other kernels and compositions that accept widened
+triangle queries. The pullbacks of `gemm!`, `symm!`, `hemm!`, `syrk!`,
+`herk!`, `trsm!` and `trmm!` take the widened tiled algorithms on arrays of
+one storage type, and widened Fast selects them there and the widened
+reference for other arrays. Other kernels and compositions that accept widened
 Reference accept widened Fast by selecting that reference implementation,
-including supported direct pullbacks and `Split` congruences. Their workspace
+including the other direct pullbacks and `Split` congruences. Their workspace
 queries count compute-type intermediates. Widening remains unsupported by
 `rotg`, primal factorizations and inverses, factor solves and their pullbacks,
 and the QR pullback. Native factorization inner algorithms cannot widen.

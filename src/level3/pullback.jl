@@ -61,7 +61,7 @@ The workspace `ws`, of at least [`gemm_pullback_workspace_size`](@ref)`(T,
 m, n, k, alg)` bytes, holds that copy and the workspace of `gemm!`; it is
 required, must be exclusive to the call and must not alias the arrays. `alg`
 is an algorithm of `gemm!`: `Reference()`, `Widened{F}(Reference())`,
-`Vectorized`, `Unpacked`, `Packed` or `BySize`, and defaults to
+`Vectorized`, `Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to
 [`default_algorithm(gemm_pullback_a!, B, C̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. The output must not alias the other arguments.
 
@@ -224,11 +224,19 @@ check_pullback_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
+# The pullbacks of the products (`gemm!`, `symm!`, `hemm!`, the rank-k
+# products, `trsm!` and `trmm!`) also take the widened tiled algorithms, on
+# arrays of one storage type; the intermediates of their compositions are in
+# the compute type (`check_tiled`).
+check_product_pullback_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
+    check_vectorized(kernel, compute_type(alg, arrays...), arrays...)
+check_product_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
+    check_pullback_algorithm(kernel, alg, arrays...)
 # The pullbacks of `gemm!`, one call of `gemm!` each, also take `Vectorized`.
 check_gemm_pullback_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 check_gemm_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
-    check_pullback_algorithm(kernel, alg, arrays...)
+    check_product_pullback_algorithm(kernel, alg, arrays...)
 
 default_algorithm(::GemmPullbackKernel, ::AbstractMatrix, ::AbstractMatrix,
                   ::AbstractMatrix) = Reference()
@@ -283,8 +291,8 @@ The workspace `ws`, of at least [`trsm_pullback_workspace_size`](@ref)`(T,
 side, m, n, alg)` bytes, holds the workspaces of `trsm!` and `gemmt!`; it
 is required, must be exclusive to the call and must not alias the arrays.
 `alg` is an algorithm of `trsm!` and `gemmt!` with the same parameters, as
-for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
-`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), and defaults to
+for [`pocong!`](@ref): `Reference()`, `Widened{F}(Reference())`,
+`Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to
 [`default_algorithm(trsm_pullback!, A, X, X̄, Ā)`](@ref default_algorithm),
 that of `gemm!`. Every algorithm of `trsm!` gives the bits of its
 reference, so only the association of `gemmt!` depends on `alg`. `X̄` and
@@ -311,7 +319,7 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
     k = left ? m : n
     (size(X̄) == (m, n) && size(A) == (k, k) && size(Ā) == (k, k)) ||
         throw_trsm_pullback_dims(size(A), size(X), size(X̄), size(Ā), left)
-    check_pullback_algorithm(kernel, alg, A, X, X̄, Ā)
+    check_product_pullback_algorithm(kernel, alg, A, X, X̄, Ā)
     T = compute_type(alg, A, X, X̄, Ā)
     solve_supported(T) || throw_solve_type(kernel, T)
     check_result_type(kernel, T, X̄, :X̄)
@@ -442,7 +450,7 @@ function trsm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
                                       n::Integer, alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     (m >= 0 && n >= 0) || throw_workspace_dims(:trsm_pullback_workspace_size, m, n)
-    check_pullback_algorithm(:trsm_pullback!, alg, NoElements{T}())
+    check_product_pullback_algorithm(:trsm_pullback!, alg, NoElements{T}())
     return max(trsm_workspace_size(T, side, m, n, alg),
                gemmt_workspace_size(T, left ? m : n, left ? n : m, alg))
 end
@@ -500,8 +508,7 @@ The workspace `ws`, of at least
 `G` or the copy of `C̄` and the workspace of the kernels; it is required,
 must be exclusive to the call and must not alias the arrays. `alg` is an
 algorithm of `gemm!` and `symm!`: `Reference()`,
-`Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize` or [`Fast`](@ref), and defaults
+`Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`, `Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults
 to that of `gemm!`. With `α == 0` the operands are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
@@ -560,7 +567,7 @@ function symm_pullback_a_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     k = left ? m : n
     (size(B) == (m, n) && size(Ā) == (k, k)) ||
         throw_symm_pullback_dims(kernel, left, size(B), size(C̄), :Ā, size(Ā))
-    check_pullback_algorithm(kernel, alg, B, C̄, Ā)
+    check_product_pullback_algorithm(kernel, alg, B, C̄, Ā)
     T = compute_type(alg, B, C̄, Ā)
     check_result_type(kernel, T, Ā, :Ā)
     αT = convert_scalar(kernel, :α, T, α)
@@ -591,7 +598,7 @@ function symm_pullback_b_checked!(kernel::Symbol, herm::Bool, side::AbstractChar
     k = left ? m : n
     (size(A) == (k, k) && size(B̄) == (m, n)) ||
         throw_symm_pullback_dims(kernel, left, size(A), size(C̄), :B̄, size(B̄))
-    check_pullback_algorithm(kernel, alg, A, C̄, B̄)
+    check_product_pullback_algorithm(kernel, alg, A, C̄, B̄)
     T = compute_type(alg, A, C̄, B̄)
     check_result_type(kernel, T, B̄, :B̄)
     αT = convert_scalar(kernel, :α, T, α)
@@ -660,7 +667,7 @@ function symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     (m >= 0 && n >= 0) || throw_workspace_dims(:symm_pullback_workspace_size, m, n)
-    check_pullback_algorithm(:symm_pullback_a!, alg, NoElements{T}())
+    check_product_pullback_algorithm(:symm_pullback_a!, alg, NoElements{T}())
     k, inner = left ? (m, n) : (n, m)
     kernels = max(gemm_workspace_size(T, k, k, inner, alg),
                   symm_workspace_size(T, side, m, n, alg))
@@ -713,9 +720,8 @@ The workspace `ws`, of at least
 [`syrk_pullback_workspace_size`](@ref)`(T, n, k, alg)` bytes, holds the copy
 and the workspace of `symm!`; it is required, must be exclusive to the call
 and must not alias the arrays. `alg` is an algorithm of `symm!`:
-`Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize` or [`Fast`](@ref),
-and defaults to that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
+`Reference()`, `Widened{F}(Reference())`, `Unpacked`, `Packed`, `BySize`,
+`Widened{F}` of the last three on arrays of one storage type, whose intermediates are in the compute type, [`Fast`](@ref) or `Widened{F}(Fast())`, which selects that widened tiled algorithm, or the widened reference for other arrays, and defaults to that of `gemm!`. With `α == 0`, `A` and `C̄` are not read.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
 invalid flag, a complex `α` of `herk_pullback!`, an algorithm that the
@@ -753,7 +759,7 @@ function rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::
     n, k = op_size(fa, A)
     (size(C̄) == (n, n) && size(Ā) == size(A)) ||
         throw_rank_k_pullback_dims(kernel, (n, k), size(C̄), size(Ā), size(A))
-    check_pullback_algorithm(kernel, alg, A, C̄, Ā)
+    check_product_pullback_algorithm(kernel, alg, A, C̄, Ā)
     T = compute_type(alg, A, C̄, Ā)
     check_result_type(kernel, T, Ā, :Ā)
     h = herm === Val(true) || T <: Real
@@ -802,7 +808,7 @@ of [`gemm_pullback_workspace_size`](@ref) apply.
 function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
     (n >= 0 && k >= 0) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
-    check_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
+    check_product_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
     kernels = max(symm_workspace_size(T, 'L', n, k, alg), symm_workspace_size(T, 'R', k, n, alg))
     total = bytes_product(n, n, sizeof(T)) + 63 + kernels
     total <= typemax(Int) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
@@ -867,12 +873,16 @@ kernels of the steps run `Widened{real(T)}(Reference())`, as for
 [`trsm_pullback!`](@ref).
 
 The workspace `ws`, of at least [`trmm_pullback_workspace_size`](@ref)`(T,
-side, m, n, alg)` bytes, holds the workspace of `gemmt!`; it is required,
+side, m, n, alg)` bytes, holds the workspace of `gemmt!`, and for a widened
+tiled algorithm also that of the widened `trmm!`; it is required,
 must be exclusive to the call and must not alias the arrays. `alg` is the
-algorithm of `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`,
-`Unpacked`, `Packed`, `BySize` or [`Fast`](@ref), defaulting to that of `gemm!`; `trmm!`
-runs `alg` itself for a reference algorithm and its default algorithm for
-the compute type otherwise, as [`sygst!`](@ref) does. `X̄` and `Ā` must not
+algorithm of `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Unpacked`,
+`Packed`, `BySize`, `Widened{F}` of the last three, [`Fast`](@ref) or
+`Widened{F}(Fast())`, defaulting to that of `gemm!`; `trmm!`
+runs `alg` itself for a reference algorithm, `Widened{real(T)}` of the
+default algorithm of `trmm!` for the compute type with the workspace for a
+widened tiled algorithm, and the default algorithm for the compute type
+otherwise, as [`sygst!`](@ref) does. `X̄` and `Ā` must not
 alias each other or the other arrays.
 
 Raises a `DimensionMismatch` unless the sizes fit, an `ArgumentError` for an
@@ -895,7 +905,7 @@ function trmm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
     k = left ? m : n
     (size(X̄) == (m, n) && size(A) == (k, k) && size(Ā) == (k, k)) ||
         throw_triangular_pullback_dims(kernel, size(A), size(B), size(X̄), size(Ā), left)
-    check_pullback_algorithm(kernel, alg, A, B, X̄, Ā)
+    check_product_pullback_algorithm(kernel, alg, A, B, X̄, Ā)
     T = compute_type(alg, A, B, X̄, Ā)
     check_result_type(kernel, T, X̄, :X̄)
     check_result_type(kernel, T, Ā, :Ā)
@@ -924,14 +934,15 @@ function trmm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
         pullback_triangle!(u, lower, unit, 'C', 'N', αT, X̄, B, βT, Ā, k, ws, sa, tconj)
     end
     # 2. The cotangent of B: op(A)ᴴ X̄, then times conj(α) in the compute type.
-    p = generalized_product_algorithm(sa, T)
+    p = pullback_product_algorithm(sa, T)
+    pw = p isa WidenedTriangular ? (ws,) : ()
     s, d = left ? 'L' : 'R', unit ? 'U' : 'N'
     if tconj
         conj_matrix!(X̄, m, n)
-        trmm!(s, u, 'N', d, one(real(T)), A, X̄, p)
+        trmm!(s, u, 'N', d, one(real(T)), A, X̄, pw..., p)
         conj_matrix!(X̄, m, n)
     else
-        trmm!(s, u, ta == 'N' ? 'C' : 'N', d, one(real(T)), A, X̄, p)
+        trmm!(s, u, ta == 'N' ? 'C' : 'N', d, one(real(T)), A, X̄, pw..., p)
     end
     exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
     return X̄
@@ -950,9 +961,21 @@ function trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     (m >= 0 && n >= 0) || throw_workspace_dims(:trmm_pullback_workspace_size, m, n)
-    check_pullback_algorithm(:trmm_pullback!, alg, NoElements{T}())
-    return gemmt_workspace_size(T, left ? m : n, left ? n : m, alg)
+    check_product_pullback_algorithm(:trmm_pullback!, alg, NoElements{T}())
+    bytes = gemmt_workspace_size(T, left ? m : n, left ? n : m, alg)
+    p = pullback_product_algorithm(alg, T)
+    p isa WidenedTriangular && (bytes = max(bytes, trmm_workspace_size(T, side, m, n, p)))
+    return bytes
 end
+
+# The algorithm of the product of step 2 of `trmm_pullback!`: that of
+# `sygst!` (`generalized_product_algorithm`), and for a widened tiled
+# algorithm the widened vectorized `trmm!` of the compute type, which copies
+# `A` and `X̄` into the workspace after the step that used it for `gemmt!`.
+pullback_product_algorithm(alg::Algorithm, ::Type{T}) where {T} =
+    generalized_product_algorithm(alg, T)
+pullback_product_algorithm(::WidenedTiled, ::Type{T}) where {T} =
+    Widened{real(T)}(default_triangular(T))
 
 @noinline throw_triangular_pullback_dims(kernel::Symbol, sa, sb, sxb, sab, left::Bool) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *

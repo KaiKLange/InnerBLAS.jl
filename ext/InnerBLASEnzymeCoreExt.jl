@@ -39,6 +39,13 @@ precision_algorithm_value(alg::IB.Split) = precision_algorithm_value(alg.inner)
 precision_algorithm_value(::IB.Algorithm) = IB.Reference()
 precision_policy(rest::Tuple) = precision_algorithm(rest) isa IB.Widened ?
                                (precision_algorithm(rest),) : ()
+# The algorithm of the derivative products of a widened primal in the compute
+# type T: the widened reference for a widened reference primal, and otherwise
+# `Widened{real(T)}(Fast())`, which takes the tiled or vectorized kernels of
+# the compute type for operands of one storage type.
+widened_derivative(::IB.Widened{<:AbstractFloat,IB.Reference}, ::Type{T}) where {T} =
+    IB.Widened{real(T)}(IB.Reference())
+widened_derivative(::IB.Widened, ::Type{T}) where {T} = IB.Widened{real(T)}(IB.Fast())
 
 @noinline throw_no_rule(f) =
     throw(ArgumentError("InnerBLAS: $f has no Enzyme rule for this form of the call; " *
@@ -167,15 +174,17 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     C̄ = C.dval
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
     # Resolve the primal policy before entering the explicit pullback composition.
+    # A widened Fast policy resolves in the pullbacks, which take the widened
+    # tiled algorithm for operands of one storage type.
     alg isa IB.Fast && (alg = IB.default_algorithm(IB.gemm!, Av, Bv, C.val))
-    if alg isa IB.Widened && alg.inner isa IB.Fast
-        _, alg = pullback_algorithm(IB.gemm!, (Av, Bv, C.val), rest)
-    end
     T = IB.compute_type(alg, Av, Bv, C.val)
     m, n = size(C̄)
     k = size(Av, a == 'N' || a == 'n' ? 2 : 1)
     if α isa Active
-        P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), alg)
+        # The product in the compute type, with the workspace that a packed
+        # algorithm requires.
+        wsP = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+        P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
         dα = scalar_cotangent(α.val, inner(P, C̄))
     end
     if β isa Active
@@ -270,8 +279,11 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, X, X̄), rest)
     T = IB.compute_type(alg, Av, X, X̄)
+    # The pullback composes trsm! and gemmt! with one algorithm: a widened
+    # primal other than the widened reference resolves its widened tiled
+    # algorithm by the operands (`Widened{F}(Fast())`).
     if alg isa IB.Widened
-        alg = IB.Widened{real(T)}(IB.Reference())
+        alg = widened_derivative(alg, T)
     elseif alg isa Union{IB.Sided,IB.Fast}
         alg = IB.default_algorithm(IB.gemm!, Av, X, X̄)
     end
@@ -283,7 +295,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     end
     k = s == 'L' || s == 'l' ? m : n
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, s, m, n, alg))
-    Ā = A isa Duplicated ? A.dval : zeros(T, k, k)
+    # The cotangent of a constant A is discarded; the storage type of X̄ keeps
+    # the operands of one type for the tiled algorithms.
+    Ā = A isa Duplicated ? A.dval : zeros(eltype(Av) === eltype(X̄) ? eltype(X̄) : T, k, k)
     pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws, alg),
                T, Ā)
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
@@ -357,8 +371,8 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
     Av = keepA === nothing ? value(A) : keepA
     X̄ = B.dval
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    T, precision_alg = pullback_algorithm(IB.trmm!, (Av, X̄), rest)
-    policy = precision_alg isa IB.Widened ? (precision_alg,) : ()
+    T, _ = pullback_algorithm(IB.trmm!, (Av, X̄), rest)
+    primal_alg = derivative_algorithm(IB.Reference(), rest)
     m, n = size(X̄)
     if α isa Active
         P = IB.trmm!(s, u, t, d, one(real(T)), Av, copyto!(similar(Bold, T), Bold))
@@ -367,7 +381,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
     if A isa Duplicated
         alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bold, X̄), rest)
         if alg isa IB.Widened
-            alg = precision_alg
+            alg = widened_derivative(alg, T)
         elseif alg isa Union{IB.Vectorized,IB.Fast}
             alg = IB.default_algorithm(IB.gemm!, Av, Bold, X̄)
         end
@@ -375,8 +389,12 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trmm!)
         pull_into!(T, A.dval) do Ā
             IB.trmm_pullback!(s, u, t, d, value(α), Av, Bold, X̄, one(real(T)), Ā, ws, alg)
         end
+    elseif primal_alg isa IB.Widened
+        p = widened_derivative(primal_alg, T)
+        trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄,
+                          zeros(UInt8, IB.trmm_workspace_size(T, s, m, n, p)), p)
     else
-        trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄, policy...)
+        trmm_cotangent_b!(T, s, u, t, d, value(α), Av, X̄)
     end
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
@@ -462,17 +480,20 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
             T = IB.compute_type(alg, Av, Bv, C.val)
             if alg isa IB.Widened
-                alg = IB.Widened{real(T)}(IB.Reference())
+                alg = widened_derivative(alg, T)
             elseif alg isa IB.Fast
                 alg = IB.default_algorithm(IB.$f, Av, Bv, C.val)
             end
             m, n = size(C̄)
             if α isa Active
-                P = IB.$f(sd, u, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), alg)
+                wsP = zeros(UInt8, IB.symm_workspace_size(T, sd, m, n, alg))
+                P = IB.$f(sd, u, one(real(T)), Av, Bv, zero(real(T)), zeros(T, m, n), wsP, alg)
                 dα = scalar_cotangent(α.val, inner(P, C̄))
             end
             if β isa Active
-                beta_inner = alg isa IB.Widened ? IB.dotc(vec(Cold), vec(C̄), alg) : inner(Cold, C̄)
+                beta_inner = alg isa IB.Widened ?
+                             IB.dotc(vec(Cold), vec(C̄), IB.Widened{real(T)}(IB.Reference())) :
+                             inner(Cold, C̄)
                 dβ = scalar_cotangent(β.val, beta_inner)
             end
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
@@ -581,12 +602,13 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             hc = $herm && eltype(C̄) <: Complex
             alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Av, C.val), rest)
             alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, C.val))
-            alg isa IB.Widened && (alg = precision_algorithm(rest))
             T = IB.compute_type(alg, Av, C.val)
+            alg isa IB.Widened && (alg = widened_derivative(alg, T))
             n = size(C̄, 1)
             k = t == 'N' || t == 'n' ? size(Av, 2) : size(Av, 1)
             if α isa Active
-                P = IB.$f(u, t, one(real(T)), Av, zero(real(T)), zeros(T, n, n), alg)
+                wsP = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+                P = IB.$f(u, t, one(real(T)), Av, zero(real(T)), zeros(T, n, n), wsP, alg)
                 dα = scalar_cotangent(α.val, triangle_inner(P, C̄, lower, hc))
             end
             β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))

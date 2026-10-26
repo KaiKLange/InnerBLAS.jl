@@ -20,7 +20,7 @@
                                 B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix,
                                 m::Int, n::Int, k::Int, ws::Workspace) where {F}
     S = compute_type(alg, A, B, C)
-    check_vectorized(:gemm!, S, A, B, C)
+    check_tiled(:gemm!, S, A, B, C)
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
@@ -81,7 +81,7 @@ gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
                                           C::AbstractMatrix, m::Int, n::Int,
                                           k::Int) where {F,W,R,NR,KU,KB}
     S = compute_type(alg, A, B, C)
-    check_vectorized(:gemm!, S, A, B, C)
+    check_tiled(:gemm!, S, A, B, C)
     check_vectorized_length(:gemm!, m)
     check_vectorized_length(:gemm!, n)
     check_vectorized_length(:gemm!, k)
@@ -132,7 +132,7 @@ end
                                    C::AbstractMatrix, n::Int, k::Int,
                                    ws::Workspace) where {F}
     S = compute_type(alg, A, B, C)
-    check_vectorized(:syrk!, S, A, B, C)
+    check_tiled(:syrk!, S, A, B, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
     lc = storage_layout(C)
@@ -184,7 +184,7 @@ rank_k_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, herm::Val, uplo::UpLo, f
                                             C::AbstractMatrix, n::Int,
                                             k::Int) where {F,W,R,NR,KU,KB}
     S = compute_type(alg, A, B, C)
-    check_vectorized(:syrk!, S, A, B, C)
+    check_tiled(:syrk!, S, A, B, C)
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
     lc = storage_layout(C)

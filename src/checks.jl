@@ -383,6 +383,40 @@ function check_vectorized(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) w
     return throw_vectorized_type(kernel, S, arrays...)
 end
 
+"""
+    check_tiled(kernel::Symbol, S, arrays...)
+
+Raise an `ArgumentError` unless the arrays of a widened tiled matrix product
+(`gemm!`, `symm!`, `hemm!` and the rank-k products) computed in `S` are those
+of `check_vectorized` with the
+compute type, except that any of them may have the element type `S` itself.
+The packers and the converted panels convert each array from its own element
+type, and a store into an array of type `S` does not round. The pullbacks
+keep their intermediates in `S` this way.
+"""
+function check_tiled(kernel::Symbol, ::Type{S}, arrays::AbstractArray...) where {S}
+    tiled_supported(S, arrays...) && return nothing
+    return throw_tiled_type(kernel, S, arrays...)
+end
+function tiled_supported(::Type{S}, arrays::AbstractArray...) where {S}
+    T = stored_eltype(S, arrays...)
+    return all(a -> eltype(a) === T || eltype(a) === S, arrays) &&
+           vectorized_supported(S, NoElements{T}())
+end
+# The element type of the first array not of the compute type `S`, or `S`.
+@inline stored_eltype(::Type{S}) where {S} = S
+@inline stored_eltype(::Type{S}, a::AbstractArray, rest::AbstractArray...) where {S} =
+    eltype(a) === S ? stored_eltype(S, rest...) : eltype(a)
+
+@noinline function throw_tiled_type(kernel::Symbol, S::Type, arrays::AbstractArray...)
+    throw(ArgumentError("$kernel: this widened algorithm needs arrays of one element type " *
+                        "among Float16, Float32, Float64 and their complex types, computed " *
+                        "in a BLAS type of the same structure, or BFloat16 computed in " *
+                        "Float32, with any array of the compute type, got " *
+                        join(map(a -> string(eltype(a)), arrays), ", ") *
+                        " computed in $S"))
+end
+
 @noinline function throw_vectorized_type(kernel::Symbol, arrays::AbstractArray...)
     throw(ArgumentError("$kernel: this algorithm needs arrays of one element type among " *
                         "Float32, Float64, ComplexF32 and ComplexF64, got " *
