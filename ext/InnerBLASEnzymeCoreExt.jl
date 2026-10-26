@@ -558,9 +558,9 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
                 s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, alg)
                 if β isa Duplicated
                     n = size(dC, 1)
+                    T = IB.compute_type(alg, value(A), C.val)
                     for j in 1:n, i in triangle_rows(lower, j, n)
                         c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
-                        T = IB.compute_type(alg, value(A), C.val)
                         dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
                     end
                 end
@@ -1992,8 +1992,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemmt!
         s === value(β) && IB.gemmt!(u, a, b, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
         if β isa Duplicated
             n = size(dC, 1)
+            T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
             for j in 1:n, i in triangle_rows(lower, j, n)
-                T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
                 dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, Cold[i, j])
             end
         end
@@ -2079,8 +2079,8 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
                 s === value(β) && IB.$f(u, t, zero(value(α)), value(A), value(B), s, dC, precision_policy(rest)...)
                 if β isa Duplicated
                     n = size(dC, 1)
+                    T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
                     for j in 1:n, i in triangle_rows(lower, j, n)
-                        T = IB.compute_type(precision_algorithm(rest), value(A), value(B), C.val)
                         c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
                         dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
                     end

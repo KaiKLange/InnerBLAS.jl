@@ -160,12 +160,9 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             β::Number, C::AbstractMatrix, ws::Workspace, alg::Algorithm)
     alg = reference_precision(alg)
     check_arrays(kernel, A, U, C)
-    m = size(A, 1)
-    n = size(C, 1)
     fu = congruence_flag(kernel, herm, trans, eltype(U))
     left = !(fu isa NoTrans)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) ||
-        throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    m, n = check_congruence_dims(kernel, left, A, U, C)
     check_congruence_algorithm(kernel, inner_algorithm(alg), A, U, C)
     T = compute_type(alg, A, U, C)
     alg isa Split && check_split_type(kernel, T)
@@ -296,6 +293,15 @@ neither the inner dimension nor its blocks, so the bits do not depend on it.
 """
 const CONGRUENCE_PANEL = 256
 
+# The orders m of A and n of C, with U of m × n (left) or n × m and a second
+# basis V of the size of U.
+function check_congruence_dims(kernel::Symbol, left::Bool, A::AbstractMatrix,
+                               U::AbstractMatrix, C::AbstractMatrix, V::AbstractMatrix=U)
+    m, n = size(A, 1), size(C, 1)
+    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m)) &&
+     size(V) == size(U)) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    return m, n
+end
 @noinline throw_congruence_dims(kernel::Symbol, sa, su, sc, left::Bool) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), U has size " *
                             "$(su[1]) × $(su[2]), C has size $(sc[1]) × $(sc[2]); A and C " *
@@ -458,9 +464,7 @@ function pocong!(uploC::AbstractChar, uploF::AbstractChar, α::Number, F::Abstra
     lowerC = uplo_flag(uploC) isa Lower
     lowerF = uplo_flag(uploF) isa Lower
     check_arrays(:pocong!, F, U, C)
-    m, n = size(U)
-    (size(F) == (m, m) && size(C) == (n, n)) ||
-        throw_congruence_dims(:pocong!, size(F), size(U), size(C), true)
+    m, n = check_congruence_dims(:pocong!, true, F, U, C)
     check_congruence_algorithm(:pocong!, alg, F, U, C)
     T = compute_type(alg, F, U, C)
     solve_supported(T) || throw_solve_type(:pocong!, T)
@@ -578,12 +582,9 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             alg::Algorithm)
     alg = reference_precision(alg)
     check_arrays(kernel, A, U, V, C)
-    m = size(A, 1)
-    n = size(C, 1)
     fu = congruence_flag(kernel, herm, trans, eltype(U))
     left = !(fu isa NoTrans)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m)) &&
-     size(V) == size(U)) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    m, n = check_congruence_dims(kernel, left, A, U, C, V)
     check_congruence_algorithm(kernel, alg, A, U, V, C)
     T = compute_type(alg, A, U, V, C)
     check_result_type(kernel, T, C, :C)

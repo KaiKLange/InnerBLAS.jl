@@ -26,8 +26,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
                              x::AbstractVector, ws::Union{Workspace,Nothing}, alg::Fast)
     kernel = f === trsv! ? :trsv! : :trmv!
     check_arrays(kernel, A, x)
-    n = vector_length(x)
-    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    n = check_triangular_dims(kernel, A, x)
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     return triangular_checked!(f, upper, flag, unit, A, x, ws, default_algorithm(f, A, x))
@@ -95,11 +94,7 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
                              X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
                              ws::Union{Workspace,Nothing}, alg::Fast)
     check_arrays(:gemv_batch!, A, X, Y)
-    m, n = op_size(flag, A)
-    b = size(X, 2)
-    (size(X, 1) == n && size(Y) == (m, b)) ||
-        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
-                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    m, n, _ = check_gemv_batch_dims(flag, A, X, Y)
     T = promote_type(eltype(A), eltype(X), eltype(Y))
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
     return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,

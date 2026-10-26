@@ -131,15 +131,22 @@ function gemv_batch!(trans::AbstractChar, α::Number, A::AbstractMatrix, X::Abst
     return gemv_batch_checked!(op_flag(trans, eltype(A)), α, A, X, β, Y, ws, alg)
 end
 
-function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::AbstractMatrix,
-                             β::Number, Y::AbstractMatrix, ws::Union{Workspace,Nothing},
-                             alg::Algorithm)
-    check_arrays(:gemv_batch!, A, X, Y)
+# The dimensions of op(A) and the number of columns, checked against X and Y.
+function check_gemv_batch_dims(flag::OpFlag, A::AbstractMatrix, X::AbstractMatrix,
+                               Y::AbstractMatrix)
     m, n = op_size(flag, A)
     b = size(X, 2)
     (size(X, 1) == n && size(Y) == (m, b)) ||
         throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
                                        "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    return m, n, b
+end
+
+function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::AbstractMatrix,
+                             β::Number, Y::AbstractMatrix, ws::Union{Workspace,Nothing},
+                             alg::Algorithm)
+    check_arrays(:gemv_batch!, A, X, Y)
+    m, n, b = check_gemv_batch_dims(flag, A, X, Y)
     check_algorithm(:gemv_batch!, loop_algorithm(alg), A, X, Y)
     T = compute_type(alg, A, X, Y)
     check_result_type(:gemv_batch!, T, Y)

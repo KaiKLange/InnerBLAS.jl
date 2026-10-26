@@ -44,10 +44,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
     check_arrays(:gemmw!, A, d, B, C)
     fa = op_flag(transA, eltype(A))
     fb = op_flag(transB, eltype(B))
-    m, k = op_size(fa, A)
-    kb, n = op_size(fb, B)
-    (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
-        throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
+    m, n, k = check_gemmw_dims(fa, fb, A, d, B, C)
     check_weighted_algorithm(:gemmw!, alg, A, B, C)
     T = compute_type(alg, A, d, B, C)
     check_weight_type(:gemmw!, alg, T, A, d)
@@ -139,9 +136,7 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     alg = reference_precision(alg)
     check_arrays(kernel, A, d, C)
     fa = rank_k_flag(kernel, herm, trans, eltype(A))
-    n, k = op_size(fa, A)
-    (vector_length(d) == k && size(C) == (n, n)) ||
-        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    n, k = check_weighted_rank_k_dims(kernel, fa, A, d, C)
     herm === Val(true) && eltype(d) <: Complex && throw_complex_weights(kernel)
     check_weighted_algorithm(kernel, alg, A, C)
     T = compute_type(alg, A, d, C)
@@ -183,6 +178,22 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     return C
 end
 
+# The dimensions of the weighted products, checked.
+function check_gemmw_dims(fa::OpFlag, fb::OpFlag, A::AbstractMatrix, d::AbstractVector,
+                          B::AbstractMatrix, C::AbstractMatrix)
+    m, k = op_size(fa, A)
+    kb, n = op_size(fb, B)
+    (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
+        throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
+    return m, n, k
+end
+function check_weighted_rank_k_dims(kernel::Symbol, fa::OpFlag, A::AbstractMatrix,
+                                    d::AbstractVector, C::AbstractMatrix)
+    n, k = op_size(fa, A)
+    (vector_length(d) == k && size(C) == (n, n)) ||
+        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    return n, k
+end
 @noinline throw_weighted_dims(kernel::Symbol, sa, nd, sb, sc) =
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), d has length " *
                             "$nd, op(B) has size $(sb[1]) × $(sb[2]), C has size " *

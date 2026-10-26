@@ -427,9 +427,8 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
                        A::AbstractMatrix, B::AbstractMatrix, β::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(kernel, A, B, C)
-    m, n = size(C)
+    m, n = check_symm_dims(kernel, left, A, B, C)
     k = left ? m : n
-    (size(A) == (k, k) && size(B) == (m, n)) || throw_symm_dims(kernel, left, size(A), size(B), size(C))
     check_symm_algorithm(kernel, alg, A, B, C)
     T = compute_type(alg, A, B, C)
     check_result_type(kernel, T, C, :C)
@@ -469,6 +468,15 @@ symm_packed(::Tuned, ::Type{T}) where {T} = symm_packed(tuned_algorithm(T), T)
 symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
     symm_packed(tuned_algorithm(A, B, C), A, B, C)
 
+# The size of C, with B of that size and A square of the order of the side.
+function check_symm_dims(kernel::Symbol, left::Bool, A::AbstractMatrix, B::AbstractMatrix,
+                         C::AbstractMatrix)
+    m, n = size(C)
+    k = left ? m : n
+    (size(A) == (k, k) && size(B) == (m, n)) ||
+        throw_symm_dims(kernel, left, size(A), size(B), size(C))
+    return m, n
+end
 @noinline throw_symm_dims(kernel::Symbol, left::Bool, sa, sb, sc) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *
                             "$(sb[1]) × $(sb[2]), C has size $(sc[1]) × $(sc[2]); A must be " *

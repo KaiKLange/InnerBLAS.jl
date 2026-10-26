@@ -95,8 +95,7 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     alg = reference_precision(alg)
     solve = check_itype(kernel, itype)
     check_arrays(kernel, A, B)
-    n = size(A, 1)
-    (size(A) == (n, n) && size(B) == (n, n)) || throw_generalized_dims(kernel, size(A), size(B))
+    n = check_generalized_dims(kernel, A, B)
     alg = resolve_factorization(hegst!, alg, compute_type(alg, A, B))
     check_generalized_algorithm(kernel, solve, alg, A, B)
     T = compute_type(alg, A, B)
@@ -220,6 +219,13 @@ end
                         "type $T cannot hold; use the default composition"))
 @noinline throw_itype(kernel::Symbol, itype) =
     throw(ArgumentError("$kernel: itype must be 1, 2 or 3, got $itype"))
+# The order of the square A and B.
+function check_generalized_dims(kernel::Symbol, A::AbstractMatrix, B::AbstractMatrix)
+    n = size(A, 1)
+    (size(A) == (n, n) && size(B) == (n, n)) ||
+        throw_generalized_dims(kernel, size(A), size(B))
+    return n
+end
 @noinline throw_generalized_dims(kernel::Symbol, sa, sb) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *
                             "$(sb[1]) × $(sb[2]); both must be square of one order"))

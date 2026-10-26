@@ -50,11 +50,7 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
                              X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
                              ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
     check_arrays(:gemv_batch!, A, X, Y)
-    m, n = op_size(flag, A)
-    b = size(X, 2)
-    (size(X, 1) == n && size(Y) == (m, b)) ||
-        throw_batch_dims(:gemv_batch!, "op(A) has size $m × $n, X has size $(size(X, 1)) " *
-                                       "× $b, Y has size $(size(Y, 1)) × $(size(Y, 2))")
+    m, n, _ = check_gemv_batch_dims(flag, A, X, Y)
     T = compute_type(alg, A, X, Y)
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
     return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
@@ -67,8 +63,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
                              alg::Widened{F,Fast}) where {F}
     kernel = f === trsv! ? :trsv! : :trmv!
     check_arrays(kernel, A, x)
-    n = vector_length(x)
-    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    n = check_triangular_dims(kernel, A, x)
     T = compute_type(alg, A, x)
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     inner = ws !== nothing && vectorized_supported(T, A, x) ?
@@ -121,13 +116,6 @@ rounding_depth(f::typeof(gemm!), alg::Widened{F,Fast}, ::Type{T}, m::Integer,
 underflow_weight(f::typeof(gemm!), alg::Widened{F,Fast}, ::Type{T}, alpha::Number,
                  m::Integer, n::Integer, k::Integer) where {F<:AbstractFloat,T<:Number} =
     underflow_weight(f, alg.inner, widened(alg, T), alpha, m, n, k)
-function storage_roundings(::typeof(gemm!), ::Widened{F,Fast}, m::Integer,
-                            n::Integer, k::Integer) where {F<:AbstractFloat}
-    check_dims(m, n, k)
-    # This query has no element type: bound every native default and Reference.
-    return max(1, map(T -> storage_blocks(default_gemm(T), k),
-                      (Float32, Float64, ComplexF32, ComplexF64))...)
-end
 
 # The batch interface has no workspace, matching standalone workspace-free solves.
 trsv_batch!(uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
@@ -140,9 +128,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
     left = side isa Bool ? side : side === Val(true)
     check_arrays(:trmm!, A, B)
-    m, n = size(B)
-    k = left ? m : n
-    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    m, n = check_trmm_dims(left, A, B)
     T = compute_type(alg, A, B)
     ws === nothing || check_workspace(:trmm!, ws,
         trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
@@ -204,10 +190,7 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
                        A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
     check_arrays(kernel, A, B, C)
-    m, n = size(C)
-    k = left ? m : n
-    (size(A) == (k, k) && size(B) == (m, n)) ||
-        throw_symm_dims(kernel, left, size(A), size(B), size(C))
+    m, n = check_symm_dims(kernel, left, A, B, C)
     T = compute_type(alg, A, B, C)
     ws === nothing || check_workspace(kernel, ws,
         symm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
@@ -339,34 +322,6 @@ underflow_weight(f::Rank2kKernel, alg::Widened{F,Fast}, ::Type{T}, a::Number,
 
 reference_precision(alg::Widened{F,Fast}) where {F} = fast_reference(alg)
 
-gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    gemmw_workspace_size(widened(alg, T), m, n, k, fast_reference(alg))
-
-syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    syrkw_workspace_size(widened(alg, T), n, k, fast_reference(alg))
-
-gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer, q::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    gemm3_workspace_size(widened(alg, T), order, m, p, q, n, fast_reference(alg))
-
-sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    sycong_workspace_size(widened(alg, T), trans, m, n, fast_reference(alg))
-
-sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    sy2cong_workspace_size(widened(alg, T), trans, m, n, fast_reference(alg))
-
-pocong_workspace_size(::Type{T}, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    pocong_workspace_size(widened(alg, T), m, n, fast_reference(alg))
-
-hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    hegst_workspace_size(widened(alg, T), itype, n, fast_reference(alg))
-
 # The product pullbacks take the widened tiled algorithm of the compute type
 # for arrays of one storage type and the widened reference otherwise; their
 # queries take the tiled algorithm, whose workspace bounds the reference's.
@@ -376,9 +331,9 @@ function fast_widened_pullback(alg::Widened{F,Fast}, arrays::AbstractArray...) w
 end
 fast_pullback_bound(alg::Widened{F,Fast}, ::Type{T}) where {F,T} =
     Widened{F}(default_gemm(widened(alg, T)))
-gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, a::Number, M::AbstractMatrix,
-               Cbar::AbstractMatrix, b::Number, out::AbstractMatrix, m::Int, n::Int, k::Int,
-               ws::Workspace, alg::Widened{F,Fast}) where {F} =
+gemm_pullback!(kernel::Symbol, cot_a::Bool, ta::Char, tb::Char, a::Number,
+               M::AbstractMatrix, Cbar::AbstractMatrix, b::Number, out::AbstractMatrix,
+               m::Int, n::Int, k::Int, ws::Workspace, alg::Widened{F,Fast}) where {F} =
     gemm_pullback!(kernel, cot_a, ta, tb, a, M, Cbar, b, out, m, n, k, ws,
                    fast_widened_pullback(alg, M, Cbar, out))
 for f in (:symm_pullback_a_checked!, :symm_pullback_b_checked!)
@@ -388,54 +343,48 @@ for f in (:symm_pullback_a_checked!, :symm_pullback_b_checked!)
         $f(kernel, herm, side, uplo, a, M, Cbar, b, out, ws,
            fast_widened_pullback(alg, M, Cbar, out))
 end
-rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::AbstractChar, a::Number,
-                 A::AbstractMatrix, Cbar::AbstractMatrix, b::Number, Abar::AbstractMatrix,
-                 ws::Workspace, alg::Widened{F,Fast}) where {F} =
+rank_k_pullback!(kernel::Symbol, herm::Val, uplo::AbstractChar, trans::AbstractChar,
+                 a::Number, A::AbstractMatrix, Cbar::AbstractMatrix, b::Number,
+                 Abar::AbstractMatrix, ws::Workspace, alg::Widened{F,Fast}) where {F} =
     rank_k_pullback!(kernel, herm, uplo, trans, a, A, Cbar, b, Abar, ws,
                      fast_widened_pullback(alg, A, Cbar, Abar))
 for f in (:trsm_pullback!, :trmm_pullback!)
-    @eval $f(side::AbstractChar, uplo::AbstractChar, trans::AbstractChar, diag::AbstractChar,
-             a::Number, A::AbstractMatrix, B::AbstractMatrix, Xbar::AbstractMatrix, b::Number,
-             Abar::AbstractMatrix, ws::Workspace, alg::Widened{F,Fast}) where {F} =
+    @eval $f(side::AbstractChar, uplo::AbstractChar, trans::AbstractChar,
+             diag::AbstractChar, a::Number, A::AbstractMatrix, B::AbstractMatrix,
+             Xbar::AbstractMatrix, b::Number, Abar::AbstractMatrix, ws::Workspace,
+             alg::Widened{F,Fast}) where {F} =
         $f(side, uplo, trans, diag, a, A, B, Xbar, b, Abar, ws,
            fast_widened_pullback(alg, A, B, Xbar, Abar))
 end
 
-gemm_pullback_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    gemm_pullback_workspace_size(widened(alg, T), m, n, k, fast_pullback_bound(alg, T))
-
-symm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    symm_pullback_workspace_size(widened(alg, T), side, m, n, fast_pullback_bound(alg, T))
-
-syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    syrk_pullback_workspace_size(widened(alg, T), n, k, fast_pullback_bound(alg, T))
-
-trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    trmm_pullback_workspace_size(widened(alg, T), side, m, n, fast_pullback_bound(alg, T))
-
-trsm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    trsm_pullback_workspace_size(widened(alg, T), side, m, n, fast_pullback_bound(alg, T))
-
-potrf_pullback_workspace_size(::Type{T}, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    potrf_pullback_workspace_size(widened(alg, T), n, fast_reference(alg))
-
-getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    getrf_pullback_workspace_size(widened(alg, T), m, n, fast_reference(alg))
-
-trtri_pullback_workspace_size(::Type{T}, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    trtri_pullback_workspace_size(widened(alg, T), n, fast_reference(alg))
-
-potri_pullback_workspace_size(::Type{T}, n::Integer,
-    alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
-    potri_pullback_workspace_size(widened(alg, T), n, fast_reference(alg))
+# The workspace queries of widened Fast compositions and pullbacks: those of
+# the algorithm that the call selects, in the compute type, with the flags and
+# dimensions of each query. The product pullbacks bound their tiled algorithm,
+# the others take the widened reference.
+fast_reference(alg::Widened{F,Fast}, ::Type) where {F} = fast_reference(alg)
+for (query, args, resolve) in (
+        (:gemmw_workspace_size, (:m, :n, :k), :fast_reference),
+        (:syrkw_workspace_size, (:n, :k), :fast_reference),
+        (:gemm3_workspace_size, (:order, :m, :p, :q, :n), :fast_reference),
+        (:sycong_workspace_size, (:trans, :m, :n), :fast_reference),
+        (:sy2cong_workspace_size, (:trans, :m, :n), :fast_reference),
+        (:pocong_workspace_size, (:m, :n), :fast_reference),
+        (:hegst_workspace_size, (:itype, :n), :fast_reference),
+        (:gemm_pullback_workspace_size, (:m, :n, :k), :fast_pullback_bound),
+        (:symm_pullback_workspace_size, (:side, :m, :n), :fast_pullback_bound),
+        (:syrk_pullback_workspace_size, (:n, :k), :fast_pullback_bound),
+        (:trmm_pullback_workspace_size, (:side, :m, :n), :fast_pullback_bound),
+        (:trsm_pullback_workspace_size, (:side, :m, :n), :fast_pullback_bound),
+        (:potrf_pullback_workspace_size, (:n,), :fast_reference),
+        (:getrf_pullback_workspace_size, (:m, :n), :fast_reference),
+        (:trtri_pullback_workspace_size, (:n,), :fast_reference),
+        (:potri_pullback_workspace_size, (:n,), :fast_reference),
+    )
+    params = map(a -> a in (:order, :trans, :side) ? :($a::AbstractChar) :
+                      :($a::Integer), args)
+    @eval $query(::Type{T}, $(params...), alg::Widened{F,Fast}) where {T,F<:AbstractFloat} =
+        $query(widened(alg, T), $(args...), $resolve(alg, T))
+end
 
 sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
                        alg::Split{<:Widened{<:AbstractFloat,Fast}}) where {T} =

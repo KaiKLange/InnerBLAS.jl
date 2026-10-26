@@ -3,10 +3,8 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             uploA::UpLo, alpha::Number, A::AbstractMatrix, U::AbstractMatrix,
                             beta::Number, C::AbstractMatrix, ws::Workspace, alg::Fast)
     check_arrays(kernel, A, U, C)
-    m, n = size(A, 1), size(C, 1)
     left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) ||
-        throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    m, n = check_congruence_dims(kernel, left, A, U, C)
     T = compute_type(A, U, C)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     f = herm === Val(true) ? hecong! : sycong!
@@ -19,10 +17,8 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             V::AbstractMatrix, beta::Number, C::AbstractMatrix, ws::Workspace,
                             alg::Fast)
     check_arrays(kernel, A, U, V, C)
-    m, n = size(A, 1), size(C, 1)
     left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m)) &&
-     size(V) == size(U)) || throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    m, n = check_congruence_dims(kernel, left, A, U, C, V)
     T = compute_type(A, U, V, C)
     check_workspace(kernel, ws, sy2cong_workspace_size(T, trans, m, n, alg))
     f = herm === Val(true) ? he2cong! : sy2cong!
@@ -35,9 +31,7 @@ function pocong!(uploC::AbstractChar, uploF::AbstractChar, alpha::Number, F::Abs
     uplo_flag(uploC)
     uplo_flag(uploF)
     check_arrays(:pocong!, F, U, C)
-    m, n = size(U)
-    (size(F) == (m, m) && size(C) == (n, n)) ||
-        throw_congruence_dims(:pocong!, size(F), size(U), size(C), true)
+    m, n = check_congruence_dims(:pocong!, true, F, U, C)
     T = compute_type(F, U, C)
     check_workspace(:pocong!, ws, pocong_workspace_size(T, m, n, alg))
     return pocong!(uploC, uploF, alpha, F, U, beta, C, ws,
@@ -55,8 +49,7 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
                              A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, alg::Fast)
     check_itype(kernel, itype)
     check_arrays(kernel, A, B)
-    n = size(A, 1)
-    (size(A) == (n, n) && size(B) == (n, n)) || throw_generalized_dims(kernel, size(A), size(B))
+    n = check_generalized_dims(kernel, A, B)
     T = compute_type(A, B)
     check_workspace(kernel, ws, hegst_workspace_size(T, itype, n, alg))
     f = herm === Val(true) ? hegst! : sygst!
@@ -75,10 +68,8 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             uploA::UpLo, alpha::Number, A::AbstractMatrix, U::AbstractMatrix,
                             beta::Number, C::AbstractMatrix, ws::Workspace, alg::Split{Fast})
     check_arrays(kernel, A, U, C)
-    m, n = size(A, 1), size(C, 1)
     left = !(congruence_flag(kernel, herm, trans, eltype(U)) isa NoTrans)
-    (size(A) == (m, m) && size(C) == (n, n) && size(U) == (left ? (m, n) : (n, m))) ||
-        throw_congruence_dims(kernel, size(A), size(U), size(C), left)
+    m, n = check_congruence_dims(kernel, left, A, U, C)
     T = compute_type(A, U, C)
     check_split_type(kernel, T)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))

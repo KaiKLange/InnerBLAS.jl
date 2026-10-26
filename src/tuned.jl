@@ -195,8 +195,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, ::Tuned)
     left = side isa Bool ? side : side === Val(true)
     check_arrays(:trmm!, A, B)
-    k = size(B, left ? 1 : 2)
-    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    check_trmm_dims(left, A, B)
     ws === nothing || check_workspace(:trmm!, ws, 0)
     return trmm_checked!(side, upper, fa, unit, α, A, B, ws, tuned_algorithm(A, B))
 end

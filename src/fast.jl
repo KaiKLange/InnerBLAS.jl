@@ -1,5 +1,5 @@
 """
-    Fast(; qr_crossover=64, trmm_pack_order=16, trmm_pack_columns=128,
+    Fast(; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16, trmm_pack_columns=128,
          trmm_unpacked_max=0) <: Algorithm
 
 Select existing implementations for vector, matrix–vector, matrix and batch
@@ -85,7 +85,7 @@ struct Fast <: Algorithm
     trmm_pack_order::Int
     trmm_pack_columns::Int
     trmm_unpacked_max::Int
-    function Fast(; qr_crossover::Integer=64, trmm_pack_order::Integer=16,
+    function Fast(; qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
                   trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0)
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
@@ -168,9 +168,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Fast)
     check_arrays(:trmm!, A, B)
     left = side isa Bool ? side : side === Val(true)
-    m, n = size(B)
-    k = left ? m : n
-    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    m, n = check_trmm_dims(left, A, B)
     T = promote_type(eltype(A), eltype(B))
     ws === nothing || check_workspace(:trmm!, ws,
         trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))

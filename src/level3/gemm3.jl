@@ -40,10 +40,7 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
     check_arrays(:gemm3!, V, A, U, C)
     fv = op_flag(transV, eltype(V))
     fu = op_flag(transU, eltype(U))
-    m, p = op_size(fv, V)
-    q, n = op_size(fu, U)
-    (size(A) == (p, q) && size(C) == (m, n)) ||
-        throw_gemm3_dims(op_size(fv, V), size(A), op_size(fu, U), size(C))
+    m, p, q, n = check_gemm3_dims(fv, fu, V, A, U, C)
     check_congruence_algorithm(:gemm3!, alg, V, A, U, C)
     T = compute_type(alg, V, A, U, C)
     check_result_type(:gemm3!, T, C, :C)
@@ -80,6 +77,15 @@ end
 
 @noinline throw_order_flag(c::AbstractChar) =
     throw(ArgumentError("gemm3!: the order must be 'L' or 'R', got $(repr(c))"))
+# The dimensions m × p of op(V), p × q of A and q × n of op(U), checked.
+function check_gemm3_dims(fv::OpFlag, fu::OpFlag, V::AbstractMatrix, A::AbstractMatrix,
+                          U::AbstractMatrix, C::AbstractMatrix)
+    m, p = op_size(fv, V)
+    q, n = op_size(fu, U)
+    (size(A) == (p, q) && size(C) == (m, n)) ||
+        throw_gemm3_dims(op_size(fv, V), size(A), op_size(fu, U), size(C))
+    return m, p, q, n
+end
 @noinline throw_gemm3_dims(sv, sa, su, sc) =
     throw(DimensionMismatch("gemm3!: op(V) has size $(sv[1]) × $(sv[2]), A has size " *
                             "$(sa[1]) × $(sa[2]), op(U) has size $(su[1]) × $(su[2]), C " *

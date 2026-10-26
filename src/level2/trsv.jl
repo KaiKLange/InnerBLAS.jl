@@ -155,8 +155,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
                              ws::Union{Workspace,Nothing}, alg::Algorithm)
     kernel = f === trsv! ? :trsv! : :trmv!
     check_arrays(kernel, A, x)
-    n = vector_length(x)
-    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    n = check_triangular_dims(kernel, A, x)
     check_triangular_algorithm(kernel, alg, A, x)
     T = compute_type(alg, A, x)
     f === trsv! && !solve_supported(T) && throw_solve_type(kernel, T)
@@ -257,6 +256,12 @@ end
     return nothing
 end
 
+# The order of a square A of the length of x.
+function check_triangular_dims(kernel::Symbol, A::AbstractMatrix, x::AbstractVector)
+    n = vector_length(x)
+    size(A) == (n, n) || throw_triangular_dims(kernel, size(A), n)
+    return n
+end
 @noinline throw_triangular_dims(kernel::Symbol, sa, n) =
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), x has length $n; " *
                             "A must be square with the length of x"))

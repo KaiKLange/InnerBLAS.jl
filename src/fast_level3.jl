@@ -29,10 +29,7 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
                        A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     check_arrays(kernel, A, B, C)
-    m, n = size(C)
-    k = left ? m : n
-    (size(A) == (k, k) && size(B) == (m, n)) ||
-        throw_symm_dims(kernel, left, size(A), size(B), size(C))
+    m, n = check_symm_dims(kernel, left, A, B, C)
     T = compute_type(A, B, C)
     ws === nothing ||
         check_workspace(kernel, ws, symm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
@@ -123,10 +120,8 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, alpha::Number, A::Ab
                 d::AbstractVector, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                 ws::Workspace, alg::Fast)
     check_arrays(:gemmw!, A, d, B, C)
-    m, k = op_size(op_flag(transA, eltype(A)), A)
-    kb, n = op_size(op_flag(transB, eltype(B)), B)
-    (kb == k && vector_length(d) == k && size(C) == (m, n)) ||
-        throw_weighted_dims(:gemmw!, (m, k), vector_length(d), (kb, n), size(C))
+    m, n, k = check_gemmw_dims(op_flag(transA, eltype(A)), op_flag(transB, eltype(B)),
+                               A, d, B, C)
     T = compute_type(A, d, B, C)
     check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
     return gemmw!(transA, transB, alpha, A, d, B, beta, C, ws,
@@ -137,9 +132,8 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
                           alpha::Number, A::AbstractMatrix, d::AbstractVector, beta::Number,
                           C::AbstractMatrix, ws::Workspace, alg::Fast)
     check_arrays(kernel, A, d, C)
-    n, k = op_size(rank_k_flag(kernel, herm, trans, eltype(A)), A)
-    (vector_length(d) == k && size(C) == (n, n)) ||
-        throw_weighted_dims(kernel, (n, k), vector_length(d), (k, n), size(C))
+    fa = rank_k_flag(kernel, herm, trans, eltype(A))
+    n, k = check_weighted_rank_k_dims(kernel, fa, A, d, C)
     T = compute_type(A, d, C)
     check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
     f = herm === Val(true) ? herkw! : syrkw!
@@ -157,10 +151,8 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
                 beta::Number, C::AbstractMatrix, ws::Workspace, alg::Fast)
     order_flag(order)
     check_arrays(:gemm3!, V, A, U, C)
-    m, p = op_size(op_flag(transV, eltype(V)), V)
-    q, n = op_size(op_flag(transU, eltype(U)), U)
-    (size(A) == (p, q) && size(C) == (m, n)) ||
-        throw_gemm3_dims((m, p), size(A), (q, n), size(C))
+    m, p, q, n = check_gemm3_dims(op_flag(transV, eltype(V)), op_flag(transU, eltype(U)), V,
+                                  A, U, C)
     T = compute_type(V, A, U, C)
     check_workspace(:gemm3!, ws, gemm3_workspace_size(T, order, m, p, q, n, alg))
     return gemm3!(order, transV, transU, alpha, V, A, U, beta, C, ws,

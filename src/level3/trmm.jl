@@ -97,9 +97,7 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     left = side isa Bool ? side : side === Val(true)
     check_arrays(:trmm!, A, B)
-    m, n = size(B)
-    k = left ? m : n
-    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    m, n = check_trmm_dims(left, A, B)
     check_triangular_algorithm(:trmm!, alg, A, B)
     T = compute_type(alg, A, B)
     check_result_type(:trmm!, T, B, :B)
@@ -177,6 +175,13 @@ end
     throw(ArgumentError("trmm_workspace_size: dimensions must be nonnegative and the byte " *
                         "count must fit Int; got side=$side, m=$m, n=$n"))
 
+# The size of B, with A square of the order of its rows (left) or columns.
+function check_trmm_dims(left::Bool, A::AbstractMatrix, B::AbstractMatrix)
+    m, n = size(B)
+    k = left ? m : n
+    size(A) == (k, k) || throw_trmm_dims(left, size(A), size(B))
+    return m, n
+end
 @noinline throw_trmm_dims(left::Bool, sa, sb) =
     throw(DimensionMismatch("trmm!: A has size $(sa[1]) × $(sa[2]), B has size " *
                             "$(sb[1]) × $(sb[2]); A must be square with the " *
