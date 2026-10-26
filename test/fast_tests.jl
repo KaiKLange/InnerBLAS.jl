@@ -179,3 +179,19 @@ end
     call(out) = IB.trmm!('L', 'U', 'T', 'N', 0.7, A, copyto!(out.B, B), out.ws, alg)
     @test concurrent_results_match(call, () -> (; B=copy(B), ws=zeros(UInt8, bytes)), (A, B))
 end
+
+@testitem "Fast: complex transposed TRMM packs by default" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261029)
+    @test IB.Fast().trmm_unpacked_max == 0
+    for T in (ComplexF32, ComplexF64), n in (9, 130), trans in ('T', 'C')
+        A, B = test_randn(rng, T, n, n), test_randn(rng, T, n, 7)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, 7, IB.Fast()))
+        @test bits_equal(IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws, IB.Fast()),
+                         IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws))
+        old = IB.Fast(trmm_unpacked_max=512)
+        @test bits_equal(IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B), ws, old),
+                         IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B)))
+    end
+end

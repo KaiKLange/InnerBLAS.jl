@@ -1787,7 +1787,7 @@ Most native Fast calls use the existing default. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
-limits avoid packing. These choices may change the default accumulation order,
+limits avoid packing, a limit of zero by default. These choices may change the default accumulation order,
 but preserve precision, robust arithmetic, zero-scalar behavior and structure.
 Fixed selection inputs retain a portable arithmetic sequence. No host detection,
 compiler fast math or workspace allocation is introduced by the policy.

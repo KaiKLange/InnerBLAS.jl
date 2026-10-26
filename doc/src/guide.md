@@ -613,7 +613,7 @@ Coverage does not imply a speedup for each call.
 | Level 1, level 2 and serial batches | Existing defaults; batches resolve once outside the loop. `sumsq` uses the default norm schedule, and `nrm2_batch!` includes the output type in promotion. |
 | GEMM, structured matrix products and TRSM | Existing defaults, including their packing, triangle access, substitution order and generic fallbacks. SYMM/HEMM pack at every size when eligible and workspace is supplied. |
 | QR | With workspace and a BLAS element type, `blocked_geqrf(T)` with `qr_crossover`; without workspace, the unblocked default. |
-| TRMM | Eligible real transposed left products pack above the stated order and column thresholds. Complex transposed left products avoid packing within `trmm_unpacked_max`. Other calls retain the default choice. |
+| TRMM | Eligible real transposed left products pack above the stated order and column thresholds. Complex transposed left products avoid packing within `trmm_unpacked_max`, which is 0 (off) by default. Other calls retain the default choice. |
 | Other factorizations, inverses and factor solves | Existing defaults; pivot, positivity, singularity and partial-output rules remain unchanged. |
 | Weighted, triple and congruence products; generalized reductions | Existing compositions, explicit GEMM3 association and panel boundaries. `Split(Fast())` keeps the split-triangle composition. |
 | Direct pullbacks | Existing derivative compositions. The QR pullback requires `primal_workspace=true` or `false` to reproduce the primal selection; factors and cotangents must have the same element type. |
@@ -671,7 +671,9 @@ handling of zero scalars and ignored triangles. Its result can differ from
 the default's trailing bits and can depend on workspace availability. Keep
 the policy and its fields with a recorded call. The starting thresholds were
 measured on an M1 with Float64 and ComplexF64; measure the relevant shapes on
-other machines before assuming a speedup.
+other machines before assuming a speedup. The complex TRMM preference is off
+by default because it was slower than packing on a Xeon with AVX-512 code;
+`Fast(trmm_unpacked_max=512)` restores the M1 choice.
 
 For repeated symmetric or Hermitian matrix-vector products with nonzero
 `beta`, reuse a workspace from `symv_workspace_size(T, n, alg)` as well.

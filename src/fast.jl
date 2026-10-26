@@ -1,6 +1,6 @@
 """
     Fast(; qr_crossover=64, trmm_pack_order=128, trmm_pack_columns=128,
-         trmm_unpacked_max=512) <: Algorithm
+         trmm_unpacked_max=0) <: Algorithm
 
 Select existing implementations for vector, matrix–vector, matrix and batch
 kernels, factorizations, inverses, factor solves, weighted and triple products,
@@ -53,15 +53,20 @@ unit-stride columns, a call with workspace uses the default [`Packed`](@ref)
 algorithm when the order is at least `trmm_pack_order` and the number of output
 columns at least `trmm_pack_columns`. For left TRMM with transposed complex BLAS
 operands of the same type, packing is skipped when both output dimensions are
-at most `trmm_unpacked_max`. Other cases use the default algorithm and its
+at most `trmm_unpacked_max`, which is 0 by default, so that these calls keep
+the default decision. Other cases use the default algorithm and its
 workspace decision. The workspace query covers every flag combination for the
 given side and dimensions, including calls that do not use all those bytes.
 
-The defaults come from exploratory M1 measurements of Float64 and ComplexF64;
-they are performance choices, not a guarantee of a speedup on every machine or
-shape. All thresholds are nonnegative `Int` values. A zero
-`trmm_unpacked_max` disables the complex unpacked preference for nonempty
-outputs. A crossover of `typemax(Int)` disables the corresponding selection
+The QR crossover and the real TRMM thresholds come from exploratory Apple M1
+measurements of Float64 and ComplexF64; they are performance choices, not a
+guarantee of a speedup on every machine or shape. Skipping the packing of
+complex transposed products saved time on the M1 up to order 512
+(`trmm_unpacked_max=512`), and took 1.2 to 1.6 times as long as the default
+with the same workspace on a Xeon W-2145 with AVX-512 code from order 128 to
+512, so the portable default leaves it off. All thresholds are nonnegative
+`Int` values. A zero `trmm_unpacked_max` disables the complex unpacked
+preference for nonempty outputs. A crossover of `typemax(Int)` disables the corresponding selection
 below that size.
 
 Results need not match the default algorithm's bits. In particular, blocked QR
@@ -76,7 +81,7 @@ struct Fast <: Algorithm
     trmm_pack_columns::Int
     trmm_unpacked_max::Int
     function Fast(; qr_crossover::Integer=64, trmm_pack_order::Integer=128,
-                  trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=512)
+                  trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0)
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
