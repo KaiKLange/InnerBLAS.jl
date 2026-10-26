@@ -195,3 +195,22 @@ end
                          IB.trmm!('L', 'U', trans, 'N', 0.7, A, copy(B)))
     end
 end
+
+@testitem "Fast: the real transposed TRMM packing rule" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261030)
+    alg = IB.Fast()
+    @test (alg.trmm_pack_order, alg.trmm_pack_columns) == (16, 128)
+    for T in (Float32, Float64), (m, n) in ((15, 64), (16, 4), (16, 3), (64, 16), (64, 15),
+                                            (512, 127), (512, 128), (600, 128), (100, 24))
+        A, B = test_randn(rng, T, m, m), test_randn(rng, T, m, n)
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, 'L', m, n, alg))
+        packs = m >= 16 && n >= min(128, m ÷ 4)
+        inner = packs ? IB.gemm_profile(T, :default).packed : IB.default_algorithm(IB.trmm!, T)
+        for uplo in ('U', 'L')
+            @test bits_equal(IB.trmm!('L', uplo, 'T', 'N', 0.7, A, copy(B), ws, alg),
+                             IB.trmm!('L', uplo, 'T', 'N', 0.7, A, copy(B), ws, inner))
+        end
+    end
+end

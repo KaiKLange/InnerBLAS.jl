@@ -13,11 +13,12 @@ Two rules apply to every measurement:
    tests with `--check-bounds=yes`. Measure before optimizing and record
    compilation costs as well as steady-state time.
 
-Dated evidence is kept in [results/2026-10-24_m1_performance.md](results/2026-10-24_m1_performance.md)
-and [results/2026-10-24_fast_policy.md](results/2026-10-24_fast_policy.md),
-with CSV summaries beside them. Both experiments exceeded the calibration
-drift limit; their ratios are exploratory and do not establish current-source
-performance. Unresolved measurement and optimization work belongs in
+Dated evidence is kept in [results/2026-10-24_m1_performance.md](results/2026-10-24_m1_performance.md),
+[results/2026-10-24_fast_policy.md](results/2026-10-24_fast_policy.md) and
+[results/2026-10-26_xeon_fast_policy.md](results/2026-10-26_xeon_fast_policy.md),
+with CSV summaries beside them. The two M1 experiments exceeded the calibration
+drift limit, and their ratios are exploratory; the Xeon records are within it.
+None of them establishes the performance of a later source revision. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
@@ -37,7 +38,8 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
-| `bench/fast_policy.jl` | Compare `Fast()` with defaults and manual selections for square and rectangular QR and TRMM |
+| `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
+| `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
