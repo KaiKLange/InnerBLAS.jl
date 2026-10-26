@@ -112,6 +112,12 @@ items are measured with the harness before and after the change.
   under that explicit exception. Do not infer permission for lower precision,
   approximate division, ignored NaNs, flushed subnormals or unscaled norms.
   Integer overflow and dual-number tangent/branch rules are separate contracts.
+- Run `bench/trmm_pack.jl` and `bench/fast_policy.jl` on an Apple M1 to check
+  the real TRMM packing rule of `Fast` (from order 16 with at least
+  `min(128, order ÷ 4)` columns) and its complex default
+  (`trmm_unpacked_max = 0`), which come from the Xeon records of
+  [2026-10-26](../bench/results/2026-10-26_xeon_fast_policy.md); the M1 has
+  packed TRMM data at orders 128 and 512 only.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.
