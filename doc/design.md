@@ -1759,7 +1759,19 @@ the adjoint order. A zero diagonal element of the factor returns its index
 before any write. The blocked product is LAPACK's: per block column, TRMM
 with the adjoint of the diagonal block and the algorithm `panel`, the
 reference product of the diagonal block, and GEMM and HERK with `β = 1`
-and the algorithm `update` for the columns beyond the block. Its bits are
+and the algorithm `update` for the columns beyond the block. For a BLAS
+type with unit-stride columns the product of the diagonal block runs by
+vectors with the operations of the reference, so its bits are the same:
+the upper triangle by groups of 8 columns (4 for a complex type), each by
+vectors of the rows that end at the group's last column, and the lower one
+by groups of rows, each by vectors of columns, which read the rows of `X`
+by transposed blocks. The vector whose lanes are the indices of the group
+is taken last, since the others read those elements, and no vector reads
+the other triangle. At order 64 on a Xeon W-2145 the upper
+product took 0.05 to 0.1 times as long as the scalar one and the lower
+product 0.15 to 0.21 times; `potri!` took 0.25 to 0.4 times as long at
+orders 32 to 64, 0.4 to 0.65 times at order 128 and 0.55 to 0.85 times at
+order 256. Its bits are
 those of the composition: they depend on `nb`, on the `kc` of `update` and
 for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
 from the left accumulates in lanes. The bound is the forward bound of the

@@ -154,7 +154,7 @@ function lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
         D = view(A, block, block)
         if lower
             j0 > 1 && trmm!('L', 'L', t, 'N', o, D, view(A, block, before), alg.panel)
-            lauum_kernel!(Reference(), true, D, j1 - j0 + 1, nothing)
+            lauum_block!(true, D, j1 - j0 + 1)
             if j1 < n
                 P = view(A, after, block)
                 j0 > 1 && compose_product!(t, 'N', P, view(A, after, before),
@@ -163,7 +163,7 @@ function lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
             end
         else
             j0 > 1 && trmm!('R', 'U', t, 'N', o, D, view(A, before, block), alg.panel)
-            lauum_kernel!(Reference(), false, D, j1 - j0 + 1, nothing)
+            lauum_block!(false, D, j1 - j0 + 1)
             if j1 < n
                 P = view(A, block, after)
                 j0 > 1 && compose_product!('N', t, view(A, before, after), P,
@@ -174,6 +174,228 @@ function lauum_kernel!(alg::Blocked, lower::Bool, A::AbstractMatrix, n::Int,
         j0 = j1 + 1
     end
     return nothing
+end
+
+# The reference product of a diagonal block. For a matrix of a BLAS type with
+# unit-stride columns, by vectors with the same operations
+# (`lauum_upper_vectors!`, `lauum_lower_vectors!`); otherwise the scalar
+# reference.
+@inline function lauum_block!(lower::Bool, A::AbstractMatrix{T}, n::Int) where {T}
+    if T <: BlasFloat && layout(A) isa UnitStride
+        lower && return lauum_lower_vectors!(Val(lauum_lower_width(T)), Val(lauum_group(T)),
+                                             A, n)
+        return lauum_upper_vectors!(Val(panel_width(T)), Val(lauum_group(T)), A, n)
+    end
+    return lauum_kernel!(Reference(), lower, A, n, nothing)
+end
+# The columns that a step of the vector product takes at once: independent
+# chains of `fma` that hide its latency. They change the speed and not the
+# bits.
+lauum_group(::Type{T}) where {T} = T <: Complex ? 4 : 8
+# The lanes of the lower product: those of the panels for a real type and 8
+# for a complex one, whose transposed blocks of 16 lanes took 1.25 times as
+# long for ComplexF32 at order 64 on a Xeon W-2145.
+lauum_lower_width(::Type{T}) where {T} = T <: Complex ? 8 : panel_width(T)
+
+# The upper reference product by groups of G columns, each group by vectors
+# of W rows: element (i, j) is the lane of row i in the chain of column j,
+# which takes the terms `X[i, p] conj(X[j, p])` for increasing p from j by
+# `fma` on components, as `fma_dot`, from zero, and stores the real part on
+# the diagonal. The vectors of a group end at its last column, so the
+# vector that holds the rows of the group, which every vector of the group
+# reads, is the last one taken and stored. A vector reads the columns of
+# the group and beyond, which the earlier groups do not write, and rows of
+# the upper triangle only. The columns after the last full group are taken
+# one at a time.
+@noinline function lauum_upper_vectors!(::Val{W}, ::Val{G}, A::AbstractMatrix{T},
+                                        n::Int) where {W,G,T}
+    a = ColumnAddress(A)
+    GC.@preserve A begin
+        j = 1
+        while j <= n
+            if j + G - 1 <= n
+                lauum_upper_group!(Val(W), Val(G), a, j, n)
+                j += G
+            else
+                lauum_upper_group!(Val(W), Val(1), a, j, n)
+                j += 1
+            end
+        end
+    end
+    return nothing
+end
+@inline function lauum_upper_group!(::Val{W}, ::Val{G}, a::ColumnAddress, j::Int,
+                                    n::Int) where {W,G}
+    e = j + G - 1
+    top = (e - 1) % W + 1
+    top < W && lauum_upper_rows!(Val(W), Val(G), a, 1, top, j, n)
+    i = top < W ? top + 1 : 1
+    while i <= e
+        lauum_upper_rows!(Val(W), Val(G), a, i, nothing, j, n)
+        i += W
+    end
+    return nothing
+end
+# The W rows from row i, or the first `count`, of the G columns from j.
+@inline function lauum_upper_rows!(::Val{W}, ::Val{G}, a::ColumnAddress{T}, i::Int, count,
+                                   j::Int, n::Int) where {W,G,T}
+    V = Vec{W,real(T)}
+    ts = ntuple(@inline(_ -> zero_parts(Val(W), T)), Val(G))
+    rows = count === nothing ? W : count
+    # Column j + k - 1 takes the steps from p = j + k - 1, and step p reads
+    # the rows up to p.
+    for p in j:(j + G - 2)
+        x = panel_load(V, a, i, p, min(rows, p - i + 1))
+        ts = lauum_steps(Val(G), ts, x, a, j, p, p - j + 1)
+    end
+    for p in (j + G - 1):n
+        ts = lauum_steps(Val(G), ts, panel_load(V, a, i, p, count), a, j, p, G)
+    end
+    for k in 1:G
+        c = j + k - 1
+        m = min(rows, c - i + 1)
+        m > 0 && panel_store!(a, i, c, lauum_diagonal(Val(W), ts[k], c - i + 1),
+                              m == W ? nothing : m)
+    end
+    return nothing
+end
+# Step p of the chains of the first `active` columns of the group.
+@inline lauum_steps(::Val{G}, ts::Tuple, x, a::ColumnAddress, j::Int, p::Int,
+                    active::Int) where {G} =
+    ntuple(Val(G)) do k
+        @inline
+        k <= active || return ts[k]
+        return lauum_step(ts[k], x, panel_broadcast(typeof(first_part(x)),
+                                                    conj(@inbounds(a[j + k - 1, p]))))
+    end
+@inline lauum_step(t::V, x::V, b::V) where {V<:Vec} = fma(x, b, t)
+@inline lauum_step((tr, ti)::Tuple{V,V}, (xr, xi)::Tuple{V,V}, (br, bi)::Tuple{V,V}) where {V<:Vec} =
+    split_fma(Val(false), tr, ti, xr, xi, br, bi)
+@inline first_part(x::Vec) = x
+@inline first_part(x::Tuple) = x[1]
+
+# The lower reference product by groups of G rows, each group by vectors of
+# W columns: element (i, j) is the lane of column j in the chain of row i,
+# which takes the terms `conj(X[p, i]) X[p, j]` for increasing p from i by
+# `fma` on components, as `fma_dot`, from zero, and stores the real part on
+# the diagonal. The rows of `X` are read by transposed blocks of W rows,
+# and one element at a time in the first steps, which read the lower
+# triangle only, and after the last full block. The vectors of a group end
+# at its last row, as in the upper product, and are stored one element at a
+# time.
+@noinline function lauum_lower_vectors!(::Val{W}, ::Val{G}, A::AbstractMatrix{T},
+                                        n::Int) where {W,G,T}
+    a = ColumnAddress(A)
+    GC.@preserve A begin
+        i = 1
+        while i <= n
+            if i + G - 1 <= n
+                lauum_lower_group!(Val(W), Val(G), a, i, n)
+                i += G
+            else
+                lauum_lower_group!(Val(W), Val(1), a, i, n)
+                i += 1
+            end
+        end
+    end
+    return nothing
+end
+@inline function lauum_lower_group!(::Val{W}, ::Val{G}, a::ColumnAddress, i::Int,
+                                    n::Int) where {W,G}
+    e = i + G - 1
+    top = (e - 1) % W + 1
+    top < W && lauum_lower_columns!(Val(W), Val(G), a, 1, top, i, n)
+    j = top < W ? top + 1 : 1
+    while j <= e
+        lauum_lower_columns!(Val(W), Val(G), a, j, W, i, n)
+        j += W
+    end
+    return nothing
+end
+# The W columns from column j, or the first `cols`, of the G rows from i.
+@inline function lauum_lower_columns!(::Val{W}, ::Val{G}, a::ColumnAddress{T}, j::Int,
+                                      cols::Int, i::Int, n::Int) where {W,G,T}
+    V = Vec{W,real(T)}
+    ts = ntuple(@inline(_ -> zero_parts(Val(W), T)), Val(G))
+    e = i + G - 1
+    # Row i + k - 1 takes the steps from p = i + k - 1, and step p reads the
+    # columns up to p.
+    for p in i:(e - 1)
+        x = lauum_row(V, a, p, j, min(cols, p - j + 1))
+        ts = lauum_row_steps(Val(G), ts, x, a, i, p, p - i + 1)
+    end
+    p = e
+    while p + W - 1 <= n
+        ts = lauum_block_steps(Val(G), ts, lauum_transposed(Val(W), a, p, j, cols), a, i, p)
+        p += W
+    end
+    while p <= n
+        ts = lauum_row_steps(Val(G), ts, lauum_row(V, a, p, j, cols), a, i, p, G)
+        p += 1
+    end
+    @inbounds for k in 1:G
+        r = i + k - 1
+        for l in 1:min(cols, r - j + 1)
+            v = lane(ts[k], l)
+            unsafe_store!(pointer(a, r, j + l - 1), j + l - 1 == r ? T(real(v)) : v)
+        end
+    end
+    return nothing
+end
+# Step p of the chains of the first `active` rows of the group, with the
+# row `x` of `X`.
+@inline lauum_row_steps(::Val{G}, ts::Tuple, x, a::ColumnAddress, i::Int, p::Int,
+                        active::Int) where {G} =
+    ntuple(Val(G)) do k
+        @inline
+        k <= active || return ts[k]
+        return lauum_lower_step(ts[k], panel_broadcast(typeof(first_part(x)),
+                                                       conj(@inbounds(a[p, i + k - 1]))), x)
+    end
+@inline lauum_lower_step(t::V, b::V, x::V) where {V<:Vec} = fma(b, x, t)
+@inline lauum_lower_step((tr, ti)::Tuple{V,V}, (br, bi)::Tuple{V,V},
+                         (xr, xi)::Tuple{V,V}) where {V<:Vec} =
+    split_fma(Val(false), tr, ti, br, bi, xr, xi)
+# The W steps of the rows of a transposed block from p, in order.
+@generated function lauum_block_steps(::Val{G}, ts, rows::NTuple{W,Any}, a::ColumnAddress,
+                                      i::Int, p::Int) where {G,W}
+    body = [:(ts = lauum_row_steps(Val(G), ts, rows[$l], a, i, p + $(l - 1), G)) for l in 1:W]
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ts
+    end
+end
+# The first `m` elements of row p from column j, zeros after them.
+@inline function lauum_row(::Type{Vec{W,F}}, a::ColumnAddress{T}, p::Int, j::Int,
+                           m::Int) where {W,F,T}
+    v = ntuple(@inline(l -> l <= m ? @inbounds(a[p, j + l - 1]) : zero(T)), Val(W))
+    T <: Real && return Vec{W,F}(v)
+    return (Vec{W,F}(map(real, v)), Vec{W,F}(map(imag, v)))
+end
+# Rows p, ..., p + W - 1 of the first `cols` columns from j as W vectors
+# along the rows, zeros in the lanes of the other columns.
+@inline function lauum_transposed(::Val{W}, a::ColumnAddress{T}, p::Int, j::Int,
+                                  cols::Int) where {W,T<:Real}
+    V = Vec{W,T}
+    cs = ntuple(@inline(l -> l <= cols ? vload(V, pointer(a, p, j + l - 1)) : zero(V)), Val(W))
+    return transpose_square(Val(W), cs)
+end
+@inline function lauum_transposed(::Val{W}, a::ColumnAddress{Complex{F}}, p::Int, j::Int,
+                                  cols::Int) where {W,F}
+    V = Vec{W,F}
+    cs = ntuple(Val(W)) do l
+        @inline
+        l <= cols || return (zero(V), zero(V))
+        return deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, p, j + l - 1))))
+    end
+    return map(tuple, transpose_square(Val(W), map(first, cs)),
+               transpose_square(Val(W), map(last, cs)))
+end
+# The real part of the sum in lane d, the diagonal, of a complex chain.
+@inline lauum_diagonal(::Val{W}, t::Vec, d::Int) where {W} = t
+@inline function lauum_diagonal(::Val{W}, (tr, ti)::Tuple{V,V}, d::Int) where {W,V<:Vec}
+    return (tr, vifelse(Vec{W,Int}(ntuple(identity, Val(W))) == d, zero(V), ti))
 end
 
 # The composed calls with α = 1 and β = 1, with the workspace when the

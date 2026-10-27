@@ -89,7 +89,7 @@ end
         return Z
     end
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'),
-        n in [0:24; random_sizes(rng, 2, 25, 90)]
+        n in [0:24; 31:33; 47:49; 63:65; random_sizes(rng, 2, 25, 90)]
 
         F = cholesky_factor(rng, T, uplo, n)
         X = first(IB.trtri!(uplo, 'N', copy(F), IB.Reference()))
