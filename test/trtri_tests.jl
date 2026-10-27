@@ -209,11 +209,15 @@ end
         @test default.update === IB.default_algorithm(IB.gemm!, A, A, A)
         @test default.solve === IB.default_algorithm(IB.trsm!, A, A)
         @test default.panel === IB.default_algorithm(IB.trmm!, A, A)
-        # The workspace: the largest query of the solves over the block
-        # columns; a short one is rejected before any write.
+        # The workspace: the largest query of the solves and of the products
+        # over the block columns; a short one is rejected before any write.
         @test IB.trtri_workspace_size(T, n) ==
-              maximum(IB.trsm_workspace_size(T, 'R', r, b, default.solve)
-                      for (r, b) in ((86, 64), (64, 64), (128, 22)))
+              max(maximum(IB.trsm_workspace_size(T, 'R', r, b, default.solve)
+                          for (r, b) in ((86, 64), (64, 64), (128, 22))),
+                  maximum(IB.trmm_workspace_size(T, 'L', r, b, default.panel)
+                          for (r, b) in ((86, 64), (64, 64), (22, 64), (128, 22))))
+        @test IB.trtri_workspace_size(T, n) >=
+              IB.trmm_workspace_size(T, 'L', 86, 64, default.panel) > 0
         @test IB.trtri_workspace_size(T, n, IB.Reference()) == 0
         @test IB.trtri_workspace_size(T, n, IB.Vectorized{4,2}()) == 0
         @test IB.trtri_workspace_size(T, 0) == 0

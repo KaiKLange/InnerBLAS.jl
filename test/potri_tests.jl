@@ -231,7 +231,8 @@ end
         two_blocks = IB.Blocked(typemax(Int) - 1, d.update, d.solve, d.panel)
         @test IB.trtri_workspace_size(T, typemax(Int), two_blocks) ==
               max(IB.trsm_workspace_size(T, 'R', 1, typemax(Int) - 1, d.solve),
-                  IB.trsm_workspace_size(T, 'R', typemax(Int) - 1, 1, d.solve))
+                  IB.trsm_workspace_size(T, 'R', typemax(Int) - 1, 1, d.solve),
+                  IB.trmm_workspace_size(T, 'L', typemax(Int) - 1, 1, d.panel))
         @test IB.potri_workspace_size(T, typemax(Int), two_blocks) >= 0
         packed = IB.Blocked(16, default.update.packed, default.solve, default.panel)
         pbytes = IB.potri_workspace_size(T, n, packed)

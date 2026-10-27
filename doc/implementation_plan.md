@@ -162,11 +162,11 @@ items are measured with the harness before and after the change.
   and `B` stream from L2; blocks of 2 to 4 columns of `A` and 4 to 8 of `B`
   took within a tenth of the time of 2 × 4 with AVX-512 code, larger blocks
   holding too many accumulators for AVX2
-  and NEON. TRTRI with the default algorithm takes 1.4 to 2.1 times LAPACK
-  for ComplexF64 from order 512, the rate of the default complex tile, and
-  0.72 to 0.9 times with `Tuned()` for its panel, update and solve and a
-  workspace that holds the packed blocks of `trmm!`, whose size the
-  dimension-free query of `trtri_workspace_size` does not bound.
+  and NEON. TRTRI with the default algorithm and its workspace, which holds
+  the packed blocks of `trmm!`, takes 1.2 to 1.6 times OpenBLAS's LAPACK for
+  ComplexF64 at orders 512 to 1024, the rate of the default complex tile,
+  and 0.7 to 0.9 times with `Tuned()` for its panel, update and solve, where
+  MKL takes 0.85 times that at order 1024.
 - **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times

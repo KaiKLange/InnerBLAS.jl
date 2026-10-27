@@ -1718,6 +1718,10 @@ product of POTRI. Since TRSM gives the bits of its reference and TRMM and
 TRMV with `'N'` the reference order, the bits depend on `nb` only, and the
 default is `Blocked` with `DEFAULT_FACTORIZATION_NB` and the defaults of
 GEMM, TRSM and TRMM, with the same bits with and without a workspace. The
+query `trtri_workspace_size` includes the packed blocks of the products by
+TRMM, which a call takes when its workspace holds them, with the same bits;
+on a Xeon W-2145 they took 0.91 and 0.82 times as long at orders 512 and
+1024 for Float64 and 0.82 and 0.74 times for ComplexF64. The
 bound is that of the theory, chapter "Factorizations, inverses and
 solves": the left residual `X A - I` at the depth `max(Dy, 2)` for a real
 and `Dy + 6` for a complex type, `Dy` that of the TRMV of order `n - 1`,

@@ -145,8 +145,10 @@ trtri_needs_workspace(::Algorithm) = false
 The number of bytes of workspace that `trtri!` with the algorithm `alg` can
 use for `A` of order `n` and element type `T`: the maximum over the block
 columns of the [`Blocked`](@ref) algorithm of [`trsm_workspace_size`](@ref)
-for the solve from the right with the diagonal block, and 0 for the
-unblocked algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
+for the solve from the right with the diagonal block and of
+[`trmm_workspace_size`](@ref) for the product from the left with the inverse
+beside it, whose packed blocks give the same bits, and 0 for the unblocked
+algorithms. The rules of [`gemm_workspace_size`](@ref) apply,
 with the checks of `trtri!`.
 """
 function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
@@ -162,8 +164,12 @@ function trtri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtr
     while j0 <= n
         j1 = block_end(j0, alg.nb, n)
         rows = max(j0 - 1, n - j1)
-        rows == 0 || (bytes = max(bytes, trsm_workspace_size(T, 'R', rows, j1 - j0 + 1,
-                                                             alg.solve)))
+        if rows > 0
+            b = j1 - j0 + 1
+            bytes = max(bytes, trsm_workspace_size(T, 'R', rows, b, alg.solve),
+                        trmm_workspace_size(T, 'L', j0 - 1, b, alg.panel),
+                        trmm_workspace_size(T, 'L', n - j1, b, alg.panel))
+        end
         j1 == n && break
         j0 = j1 + 1
     end
