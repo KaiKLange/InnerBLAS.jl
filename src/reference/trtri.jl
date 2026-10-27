@@ -13,7 +13,8 @@
 # scaling is a negation, which is exact.
 #
 # `Vectorized` takes the vectorized trmv! for the product and scal! for the
-# scaling, which give the bits of these loops.
+# scaling, which give the bits of these loops; for a BLAS type with
+# unit-stride columns, by groups of columns (`trtri_groups!`).
 
 function trtri_kernel!(::Reference, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
                        ::Union{Workspace,Nothing})
@@ -37,6 +38,8 @@ end
 
 function trtri_kernel!(alg::Vectorized, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
                        ::Union{Workspace,Nothing})
+    eltype(A) <: BlasFloat && layout(A) isa UnitStride &&
+        return trtri_groups!(alg, lower, unit, A, n)
     @inbounds for s in 1:n
         j = lower ? n - s + 1 : s
         a = trtri_diagonal!(A, j, unit)

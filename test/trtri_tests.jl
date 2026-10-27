@@ -76,7 +76,7 @@ end
     end
 
     for T in (Float32, Float64, ComplexF32, ComplexF64), uplo in ('U', 'L'), diag in ('N', 'U'),
-        n in [0:24; random_sizes(rng, 2, 25, 90)]
+        n in [0:24; 31:33; 47:49; 63:65; random_sizes(rng, 2, 25, 90)]
 
         A = triangular_matrix(rng, T, uplo, diag, n)
         expected = trtri_oracle(A, uplo, diag)

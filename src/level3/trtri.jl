@@ -221,6 +221,185 @@ function trtri_kernel!(alg::Blocked, lower::Bool, unit::Bool, A::AbstractMatrix,
     return nothing
 end
 
+# The vectorized inverse by groups of TRTRI_GROUP columns in the order of
+# the columns, then the columns left one at a time, with the operations of
+# trmv! and scal! on each column (`trtri_group!`), by vectors of W rows.
+@noinline function trtri_groups!(::Vectorized{W}, lower::Bool, unit::Bool,
+                                 A::AbstractMatrix{T}, n::Int) where {W,T}
+    G = TRTRI_GROUP
+    a = ColumnAddress(A)
+    GC.@preserve A begin
+        s = 1
+        while s <= n
+            if s + G - 1 <= n
+                trtri_group!(Val(W), Val(G), lower, unit, a, n, s)
+                s += G
+            else
+                trtri_group!(Val(W), Val(1), lower, unit, a, n, s)
+                s += 1
+            end
+        end
+    end
+    return nothing
+end
+# The columns of a group. On a Xeon W-2145 groups of 8 columns took up to
+# 1.3 times as long at order 64 for a real type and groups of 2 columns 1.2
+# to 1.4 times. The number changes the speed and not the bits.
+const TRTRI_GROUP = 4
+
+# The G columns from position s of the order of the columns. Their diagonal
+# elements are inverted first; each column then reads the inverted diagonal
+# elements of the columns before it only. The rows beyond the group take
+# vectors of W rows, in the order in which trmv! writes them (upper:
+# increasing, lower: decreasing), each in registers for all the columns:
+# the terms of the columns before the group, from the diagonal term of the
+# row on, then for each column in turn the terms of the group's columns
+# before it, from their finished elements, and the scaling, as `scale`.
+# A vector reads only its own rows of the inverse and the rows of the
+# columns of the group from its own on, which no earlier vector writes. The
+# rows of the group then take their elements one at a time, in that order,
+# from the original elements of their columns.
+@inline function trtri_group!(::Val{W}, ::Val{G}, lower::Bool, unit::Bool,
+                              a::ColumnAddress{T}, n::Int, s::Int) where {W,G,T}
+    cs = ntuple(@inline(k -> lower ? n - s - k + 2 : s + k - 1), Val(G))
+    unit && return trtri_group!(Val(W), lower, true, a, n, cs,
+                                ntuple(@inline(_ -> -one(real(T))), Val(G)))
+    return trtri_group!(Val(W), lower, false, a, n, cs,
+                        ntuple(@inline(k -> trtri_pivot!(a, cs[k])), Val(G)))
+end
+@inline function trtri_group!(::Val{W}, lower::Bool, unit::Bool, a::ColumnAddress{T},
+                              n::Int, cs::NTuple{G,Int}, as::Tuple) where {W,G,T}
+    if lower
+        i1 = n
+        while i1 > cs[1]
+            i = max(cs[1] + 1, i1 - W + 1)
+            trtri_group_rows!(Val(W), Val(G), true, unit, a, i, i1 - i + 1, cs, as)
+            i1 = i - 1
+        end
+    else
+        i = 1
+        while i < cs[1]
+            rows = min(W, cs[1] - i)
+            trtri_group_rows!(Val(W), Val(G), false, unit, a, i, rows, cs, as)
+            i += rows
+        end
+    end
+    R = real(T)
+    @inbounds for k in 2:G
+        c = cs[k]
+        for q in 1:(k - 1)
+            i = cs[q]
+            acc = zero(T)
+            for p in (lower ? (i:-1:(c + 1)) : (i:(c - 1)))
+                x = p == i && unit ? one(R) : a[i, p]
+                acc = fma_dot(acc, x, a[p, c])
+            end
+            unsafe_store!(pointer(a, i, c), scale(as[k], acc))
+        end
+    end
+    return nothing
+end
+# The reciprocal of diagonal element j, stored, and the scalar of its
+# column, as `trtri_diagonal!` for a diagonal that is not unit.
+@inline function trtri_pivot!(a::ColumnAddress{T}, j::Int) where {T}
+    x = divide(one(T), @inbounds(a[j, j]))
+    unsafe_store!(pointer(a, j, j), x)
+    return -x
+end
+# The `rows` rows from row i beyond the group, rows <= W, as one vector per
+# column.
+@inline function trtri_group_rows!(::Val{W}, ::Val{G}, lower::Bool, unit::Bool,
+                                   a::ColumnAddress{T}, i::Int, rows::Int,
+                                   cs::NTuple{G,Int}, as::Tuple) where {W,G,T}
+    V = Vec{W,real(T)}
+    count = rows == W ? nothing : rows
+    ts = ntuple(@inline(_ -> zero_parts(Val(W), T)), Val(G))
+    # The steps of the rows of the vector: lane l takes the steps from its
+    # own row on.
+    for q in 1:rows
+        p = lower ? i + rows - q : i + q - 1
+        x = trtri_triangle_load(V, a, i, p, rows, lower, unit)
+        active = lower ? lane_rows(Val(W), i) >= p : lane_rows(Val(W), i) <= p
+        ts = trtri_masked_steps(ts, x, a, p, cs, active)
+    end
+    # The steps of the columns before the group beyond the vector.
+    ps = lower ? ((i - 1):-1:(cs[1] + 1)) : ((i + rows):(cs[1] - 1))
+    for p in ps
+        ts = trtri_full_steps(ts, panel_load(V, a, i, p, count), a, p, cs)
+    end
+    fins = trtri_group_finish(ts, as, a, cs)
+    for k in 1:G
+        panel_store!(a, i, cs[k], fins[k], count)
+    end
+    return nothing
+end
+@inline lane_rows(::Val{W}, i::Int) where {W} =
+    Vec{W,Int}(ntuple(@inline(l -> i + l - 1), Val(W)))
+# Column p of the vector's rows from row p on (lower) or up to row p
+# (upper), zeros in the other lanes, with 1 on the diagonal for a unit
+# triangle.
+@inline function trtri_triangle_load(::Type{Vec{W,F}}, a::ColumnAddress{T}, i::Int, p::Int,
+                                     rows::Int, lower::Bool, unit::Bool) where {W,F,T}
+    rs = lane_rows(Val(W), i)
+    ins = (rs <= i + rows - 1) & (lower ? rs >= p : rs <= p)
+    unit && (ins &= rs != p)
+    if T <: Real
+        x = vload(Vec{W,T}, pointer(a, i, p), ins)
+        return unit ? vifelse(rs == p, one(Vec{W,T}), x) : x
+    end
+    rs2 = Vec{2W,Int}(ntuple(@inline(k -> i + (k - 1) >> 1), Val(2W)))
+    ins2 = (rs2 <= i + rows - 1) & (lower ? rs2 >= p : rs2 <= p)
+    unit && (ins2 &= rs2 != p)
+    xr, xi = deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), ins2))
+    return unit ? (vifelse(rs == p, one(Vec{W,F}), xr), xi) : (xr, xi)
+end
+# Step p of the chains of all columns, the lanes of `active` only.
+@inline trtri_masked_steps(ts::NTuple{G,Any}, x, a::ColumnAddress, p::Int,
+                           cs::NTuple{G,Int}, active) where {G} =
+    ntuple(Val(G)) do k
+        @inline
+        b = panel_broadcast(typeof(first_part(x)), @inbounds(a[p, cs[k]]))
+        return trtri_select(active, trtri_step(ts[k], x, b), ts[k])
+    end
+@inline trtri_full_steps(ts::NTuple{G,Any}, x, a::ColumnAddress, p::Int,
+                         cs::NTuple{G,Int}) where {G} =
+    ntuple(@inline(k -> trtri_step(ts[k], x, panel_broadcast(typeof(first_part(x)),
+                                                             @inbounds(a[p, cs[k]])))),
+           Val(G))
+@inline trtri_select(m, t::V, s::V) where {V<:Vec} = vifelse(m, t, s)
+@inline trtri_select(m, (tr, ti)::Tuple{V,V}, (sr, si)::Tuple{V,V}) where {V<:Vec} =
+    (vifelse(m, tr, sr), vifelse(m, ti, si))
+@inline trtri_step(t::V, x::V, b::V) where {V<:Vec} = fma(x, b, t)
+@inline trtri_step((tr, ti)::Tuple{V,V}, (xr, xi)::Tuple{V,V},
+                    (br, bi)::Tuple{V,V}) where {V<:Vec} =
+    split_fma(Val(false), tr, ti, xr, xi, br, bi)
+# The columns of the group in turn: the terms of the finished columns before
+# it, then the scaling.
+@generated function trtri_group_finish(ts::NTuple{G,Any}, as::Tuple, a::ColumnAddress,
+                                       cs::NTuple{G,Int}) where {G}
+    body = Expr[]
+    names = [Symbol(:t, k) for k in 1:G]
+    fins = [Symbol(:f, k) for k in 1:G]
+    for k in 1:G
+        push!(body, :($(names[k]) = ts[$k]))
+    end
+    for k in 1:G
+        push!(body, :($(fins[k]) = trtri_scale(as[$k], $(names[k]))))
+        for m in (k + 1):G
+            b = :(panel_broadcast(typeof(first_part($(fins[k]))),
+                                  @inbounds(a[cs[$k], cs[$m]])))
+            push!(body, :($(names[m]) = trtri_step($(names[m]), $(fins[k]), $b)))
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return ($(fins...),)
+    end
+end
+@inline trtri_scale(β::Real, t::V) where {V<:Vec} = V(β) * t
+@inline trtri_scale(β::Number, (tr, ti)::Tuple{V,V}) where {V<:Vec} = split_scale(β, tr, ti)
+
 # The product of the block column by the inverse of the blocks beside it,
 # with the workspace when it holds the packed blocks of `trmm!`, which give
 # the same bits.
