@@ -304,11 +304,7 @@ end
     full = rows >= R * W ? nothing : rows
     step = lower ? -1 : 1
     if diagonal
-        accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
-        for t in 0:(rows - 1)
-            accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b, i0,
-                                      i0 + rows - 1, j0, p0 + t * step)
-        end
+        accs = trmm_triangle(Val(W), Val(R), Val(NR), lower, unit, a, b, i0, rows, j0, p0)
         p = p0 + rows * step
     else
         accs = trsm_tile_start(Val(W), Val(R), Val(NR), tile_scalar(T, one(real(T))), c,
@@ -321,6 +317,98 @@ end
     end
     trsm_tile_store!(Val(W), Val(R), Val(NR), c, accs, rows)
     return nothing
+end
+
+# The steps of the triangle of a tile from zero, `rows` steps from `p0` in
+# the order of the terms.
+@inline function trmm_triangle(::Val{W}, ::Val{R}, ::Val{NR}, lower::Bool, unit::Bool,
+                               a::TrmmOperand{T}, b::ColumnAddress{T}, i0::Int, rows::Int,
+                               j0::Int, p0::Int) where {W,R,NR,T}
+    accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
+    step = lower ? -1 : 1
+    for t in 0:(rows - 1)
+        accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b, i0,
+                                  i0 + rows - 1, j0, p0 + t * step)
+    end
+    return accs
+end
+# For a real type with op(A) = A, by the vectors of the tile: the steps on
+# the rows of vector `Q` change the lanes of that vector from the row of the
+# step on (lower) or up to it (upper), all lanes of the vectors after it
+# (lower) or before it (upper) that exist, and no lane of the others, which
+# these steps skip. Each lane thus takes the steps of `trmm_triangle_step`
+# that change it, in the same order.
+@inline function trmm_triangle(::Val{W}, ::Val{R}, ::Val{NR}, lower::Bool, unit::Bool,
+                               a::ColumnAddress{T}, b::ColumnAddress{T}, i0::Int, rows::Int,
+                               j0::Int, p0::Int) where {W,R,NR,T<:Real}
+    accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
+    i1 = i0 + rows - 1
+    if lower
+        rows == R * W && return trmm_triangle_phases(Val(W), Val(R), Val(NR), Val(true),
+                                                     Val(true), accs, unit, a, b, i0, i1, j0)
+        return trmm_triangle_phases(Val(W), Val(R), Val(NR), Val(true), Val(false), accs,
+                                    unit, a, b, i0, i1, j0)
+    end
+    return trmm_triangle_phases(Val(W), Val(R), Val(NR), Val(false), Val(true), accs, unit,
+                                a, b, i0, i1, j0)
+end
+# The steps of the vectors Q in the order of the terms, from the last vector
+# for a lower triangle (`L`) and from the first otherwise, unrolled.
+@generated function trmm_triangle_phases(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{L}, ::Val{F},
+                                         accs::Tuple, unit::Bool, a::ColumnAddress{T},
+                                         b::ColumnAddress{T}, i0::Int, i1::Int,
+                                         j0::Int) where {W,R,NR,L,F,T}
+    phases = map(L ? (R:-1:1) : (1:R)) do Q
+        range = L ? :(min(lo + $(W - 1), i1):-1:lo) : :(lo:min(lo + $(W - 1), i1))
+        quote
+            lo = i0 + $((Q - 1) * W)
+            for p in $range
+                accs = trmm_phase_step(Val($W), Val($R), Val($NR), Val($Q), Val($L), Val($F),
+                                       accs, unit, a, b, i0, i1, j0, p)
+            end
+        end
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(phases...)
+        return accs
+    end
+end
+# Step p on the rows of vector Q; `F` states that every row of the tile
+# exists.
+@inline function trmm_phase_step(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{Q}, ::Val{L}, ::Val{F},
+                                 accs::Tuple, unit::Bool, a::ColumnAddress{T},
+                                 b::ColumnAddress{T}, i0::Int, i1::Int, j0::Int,
+                                 p::Int) where {W,R,NR,Q,L,F,T}
+    V = Vec{W,T}
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        if r == Q
+            rs = tile_rows(Val(W), i)
+            active = triangle_lanes(L, rs, p, i1)
+            v = vload(V, pointer(a, i, p), unit ? active & (rs != p) : active)
+            return (unit ? vifelse(rs == p, one(V), v) : v, active)
+        elseif (r > Q) == L
+            if F
+                return (vload(V, pointer(a, i, p)), Vec{W,Bool}(true))
+            end
+            active = tile_rows(Val(W), i) <= i1
+            return (vload(V, pointer(a, i, p), active), active)
+        end
+        return (zero(V), Vec{W,Bool}(false))
+    end
+    return ntuple(Val(NR)) do j
+        @inline
+        u = V(unsafe_load(pointer(b, p, j0 + j - 1)))
+        return ntuple(Val(R)) do r
+            @inline
+            r == Q && return vifelse(as[r][2], fma(as[r][1], u, accs[j][r]), accs[j][r])
+            (r > Q) == L || return accs[j][r]
+            F && return fma(as[r][1], u, accs[j][r])
+            return vifelse(as[r][2], fma(as[r][1], u, accs[j][r]), accs[j][r])
+        end
+    end
 end
 
 # The tile of `trmm_tile!` with op(A) transposed. The triangle reads op(A)

@@ -1500,7 +1500,12 @@ For arrays of unit stride the vectorized algorithms run these forms:
   start each element from zero: in the first `R W` steps of a tile, each
   lane takes the steps from its own row on, its diagonal term first,
   which a mask selects, so that lanes before their row neither read `A`
-  nor change (`trmm_tile!`). The inputs of block `K` are read before it is
+  nor change (`trmm_tile!`). For a real type the steps run vector by
+  vector: a step on the rows of one vector of the tile masks that vector
+  only, takes the vectors on the side of the triangle whole and skips the
+  others, which it would not change; with the 4 × 6 tile of the AVX-512
+  profile this took 0.35 to 0.8 times as long at orders 32 to 128 and
+  0.75 to 0.95 times from order 256. The inputs of block `K` are read before it is
   written, so the product runs in place. The tile is that of the unpacked
   default `gemm!`.
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
