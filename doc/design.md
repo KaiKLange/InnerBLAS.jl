@@ -1773,11 +1773,11 @@ vectors with the operations of the reference, so its bits are the same:
 the upper triangle by groups of 8 columns (4 for a complex type), each by
 vectors of the rows that end at the group's last column, and the lower one
 by groups of rows, each by vectors of columns, which read the rows of `X`
-by transposed blocks. The vector whose lanes are the indices of the group
-is taken last, since the others read those elements, and no vector reads
-the other triangle. At order 64 on a Xeon W-2145 the upper
-product took 0.05 to 0.1 times as long as the scalar one and the lower
-product 0.15 to 0.21 times; `potri!` took 0.25 to 0.4 times as long at
+by transposed blocks and are transposed back into columns for the stores.
+The vector whose lanes are the indices of the group is taken last, since
+the others read those elements, and no vector reads the other triangle. At
+order 64 on a Xeon W-2145 the upper product took 0.05 to 0.1 times as long
+as the scalar one and the lower product 0.1 to 0.11 times; `potri!` took 0.25 to 0.4 times as long at
 orders 32 to 64, 0.4 to 0.65 times at order 128 and 0.55 to 0.85 times at
 order 256. Its bits are
 those of the composition: they depend on `nb`, on the `kc` of `update` and
