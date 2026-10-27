@@ -351,6 +351,14 @@ end
               IB.trtri_workspace_size(T, dt)
         @test maximum(IB.potri_workspace_size(T, n, dt) for n in dims) <=
               IB.potri_workspace_size(T, dt)
+        # A Tuned() panel resolves as in the queries with dimensions.
+        for inv in (IB.Blocked(4, IB.Reference(), IB.Reference(), IB.Tuned()),
+                    IB.Blocked(16, IB.Tuned(), IB.Tuned(), IB.Tuned()))
+            @test maximum(IB.trtri_workspace_size(T, n, inv) for n in dims) <=
+                  IB.trtri_workspace_size(T, inv)
+            @test maximum(IB.potri_workspace_size(T, n, inv) for n in dims) <=
+                  IB.potri_workspace_size(T, inv)
+        end
         @test IB.potrf_workspace_size(T, IB.Reference()) == IB.trtri_workspace_size(T, IB.Reference()) == 0
         ws = zeros(UInt8, IB.potrf_workspace_size(T, pk))
         for n in (3, 40, 130)
@@ -368,4 +376,10 @@ end
     end
     @test IB.gemm_workspace_size(Float16, IB.Widened{Float32}(IB.Reference())) == 0
     @test_throws ArgumentError IB.gemm_workspace_size(BigFloat, IB.Packed{4,1,3,1}(8, 4, 6))
+    # A Tuned() inverse panel of a type without a profile measurement.
+    tuned_panel = IB.Blocked(4, IB.Reference(), IB.Reference(), IB.Tuned())
+    @test IB.trtri_workspace_size(Float16, tuned_panel) ==
+          IB.trtri_workspace_size(Float16, 9, tuned_panel) == 0
+    @test IB.potri_workspace_size(Float16, tuned_panel) ==
+          IB.potri_workspace_size(Float16, 9, tuned_panel) == 0
 end

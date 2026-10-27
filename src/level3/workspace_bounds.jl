@@ -118,7 +118,7 @@ function getrf_workspace_size(::Type{T}, alg::Algorithm=default_getrf(T)) where 
     return max(trsm_side_bound(T, 'L', alg.solve), gemm_workspace_size(T, alg.update))
 end
 function trtri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(trtri!, alg, T)
     check_trtri_algorithm(:trtri!, alg, NoElements{T}())
     alg isa Blocked || return 0
@@ -133,7 +133,7 @@ function trmm_left_bound(::Type{T}, alg::Algorithm) where {T}
     return trmm_workspace_size(T, 'L', d, d, alg)
 end
 function potri_workspace_size(::Type{T}, alg::Algorithm=default_trtri(T)) where {T}
-    alg = resolve_tuned(alg, T)
+    alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0

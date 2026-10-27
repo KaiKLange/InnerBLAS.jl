@@ -12,24 +12,7 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Resolve Tuned inverse panels in dimension-free workspace queries.**
-   `src/level3/workspace_bounds.jl` resolves `Tuned` updates and solves but
-   omits `resolve_tuned_panel` for TRTRI/POTRI. The dimensioned queries and
-   execution accept the same configuration. Both examples below return zero
-   with dimensions and throw `ArgumentError` without them. Apply the same
-   panel resolution before validation and add both query forms to regression
-   coverage. Float16 avoids setup-time profile measurement:
-
-   ```julia
-   using InnerBLAS
-   alg = InnerBLAS.Blocked(4, InnerBLAS.Reference(), InnerBLAS.Reference(), InnerBLAS.Tuned())
-   InnerBLAS.trtri_workspace_size(Float16, 9, alg) # 0
-   InnerBLAS.trtri_workspace_size(Float16, alg)    # throws
-   InnerBLAS.potri_workspace_size(Float16, 9, alg) # 0
-   InnerBLAS.potri_workspace_size(Float16, alg)    # throws
-   ```
-
-2. **Preserve native mixed-type precision in AXPBY derivative scaling.**
+1. **Preserve native mixed-type precision in AXPBY derivative scaling.**
    The reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` scales the output
    cotangent through SCAL, which derives its native compute type from the
    shadow alone. With Float32 `x`, Float16 `y` and `ybar = [65504]`, and
@@ -52,7 +35,7 @@ items are measured with the harness before and after the change.
    # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
    ```
 
-3. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
+2. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
    The panel-boundary item in `test/potrf_tests.jl` compares failed partial
    outputs with `Blocked(..., Reference(), Reference())`, whose panel still
    selects the optimized implementation. Use `cholesky_oracle!` or
