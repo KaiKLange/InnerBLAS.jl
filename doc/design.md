@@ -864,7 +864,13 @@ is smaller, whose own sums are independent chains, each in its order, held
 in the lanes of one vector, or a pair of vectors of parts, for unit-stride
 columns, the rows read in blocks of the width transposed in registers; the
 group updates the other rows column by column in order, and vectors of
-wider algorithms take 8 lanes. On the Xeon at orders 8 to 2048 this takes
+wider algorithms take 8 lanes. For a real type with unit-stride columns
+and a dense matrix of at most `SYMV_PAIR_BYTES = 2^21` bytes, two groups
+run at once over the rows that both take, so that the passes hold two
+independent chains of sums; each element keeps its operations and their
+order. On the Xeon this takes 0.81 to 0.97 times the single groups at
+orders 32 to 512 and gains nothing on larger matrices, which stream from
+the L3 cache. On the Xeon at orders 8 to 2048 the groups take
 Float64 1.1 to 1.75 times OpenBLAS, Float32 1.05 to 2.2 times, ComplexF64
 0.52 to 1.25 times and ComplexF32 0.86 to 1.7 times; with 16 lanes, whose
 sums ran one element at a time, Float32 and ComplexF32 took 5 to 12 times. The

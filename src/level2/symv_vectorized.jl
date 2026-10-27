@@ -117,6 +117,16 @@ const SYMV_COLUMNS = Val(8)
 @inline function symv_groups!(::Val{W}, ::Val{C}, alay::Layout, upper::Bool, herm::Val,
                               ::Type{S}, A::GemvMatrix, x, acc, n::Int,
                               j::Int) where {W,C,S}
+    if symv_pairs(Val(W), Val(C), S, A) && n * n * sizeof(S) <= SYMV_PAIR_BYTES
+        while j + 2C - 1 <= n
+            if upper
+                symv_upper_pair!(Val(W), herm, S, A, x, acc, n, j)
+            else
+                symv_lower_pair!(Val(W), alay, herm, S, A, x, acc, n, j)
+            end
+            j += 2C
+        end
+    end
     while j + C - 1 <= n
         if upper
             symv_upper_group!(Val(W), Val(C), herm, S, A, x, acc, n, j)
@@ -138,10 +148,19 @@ end
 # columns of the group after them, one at a time.
 @inline function symv_upper_group!(::Val{W}, ::Val{C}, herm::Val, ::Type{S}, A::GemvMatrix,
                                    x, acc, n::Int, j::Int) where {W,C,S}
-    R = real(S)
     # The sums over the rows before the group and their updates by the
     # columns of the group; the rows of the group are not touched.
     sums = symv_rows!(Val(W), herm, S, A, x, acc, ntuple(_ -> zero(S), Val(C)), 1, j - 1, j)
+    symv_upper_rest!(herm, S, A, x, acc, sums, j)
+    return nothing
+end
+# The rows of the group of columns from j, after the sums over the rows
+# before the group: the sums go on over the rows of the group before each
+# column, then take the diagonal term, and the rows of the group take the
+# columns of the group after them.
+@inline function symv_upper_rest!(herm::Val, ::Type{S}, A::GemvMatrix, x, acc,
+                                  sums::NTuple{C}, j::Int) where {S,C}
+    R = real(S)
     @inbounds for c in 1:C
         k = j + c - 1
         t = sums[c]
@@ -166,9 +185,22 @@ end
 # group take the columns in order (`gemv_columns_group!`).
 @inline function symv_lower_group!(::Val{W}, ::Val{C}, alay::Layout, herm::Val, ::Type{S},
                                    A::GemvMatrix, x, acc, n::Int, j::Int) where {W,C,S}
+    last = j + C - 1
+    sums = symv_lower_start(Val(C), herm, S, A, x, acc, j)
+    sums = symv_rows!(Val(W), herm, S, A, x, acc, sums, last + 1, n, j, alay)
+    @inbounds for c in 1:C
+        acc[j + c - 1] = sums[c]
+    end
+    return nothing
+end
+# The sums of the group of columns from j over its rows: the accumulators,
+# the terms of the columns of the group before each element, the diagonal
+# term and the rows of the group after it.
+@inline function symv_lower_start(::Val{C}, herm::Val, ::Type{S}, A::GemvMatrix, x, acc,
+                                  j::Int) where {C,S}
     R = real(S)
     last = j + C - 1
-    sums = ntuple(Val(C)) do c
+    return ntuple(Val(C)) do c
         @inline
         k = j + c - 1
         t = widen_to(R, @inbounds(acc[k]))
@@ -182,11 +214,93 @@ end
         end
         return t
     end
-    sums = symv_rows!(Val(W), herm, S, A, x, acc, sums, last + 1, n, j, alay)
-    @inbounds for c in 1:C
-        acc[j + c - 1] = sums[c]
+end
+
+"""
+    SYMV_PAIR_BYTES
+
+The largest dense matrix, in bytes, for which the vectorized `symv!` takes
+two groups of `SYMV_COLUMNS` columns at once for a real type with
+unit-stride columns: the rows that both groups take run in one pass, whose
+two chains of sums are independent, so that the latency of one chain does
+not bound the pass. The operations of each element and their order are those
+of the two groups one after the other, so the bound changes the speed and not
+the bits. On a Xeon W-2145 with AVX-512 code the pairs took 0.81 to 0.95
+times as long at orders 32 to 512 for Float32 and 0.90 to 0.97 for Float64
+up to order 384, and 0.98 to 1.07 times from 2 MiB, where the matrix streams
+from the L3 cache.
+"""
+const SYMV_PAIR_BYTES = 2^21
+@inline symv_pairs(::Val{W}, ::Val{C}, ::Type{S}, A::GemvMatrix) where {W,C,S} = false
+@inline symv_pairs(::Val{W}, ::Val{W}, ::Type{S},
+                   A::GemvMatrix{UnitStride,ColumnAddress{S}}) where {W,S<:Real} = true
+
+# Columns j, ..., j + 2W - 1 of the upper triangle: the rows before the
+# first group for both groups, the rest of the first group, then the rows of
+# the first group and the rest of the second.
+@inline function symv_upper_pair!(::Val{W}, herm::Val, ::Type{S}, A::GemvMatrix, x, acc,
+                                  n::Int, j::Int) where {W,S}
+    z = ntuple(_ -> zero(S), Val(W))
+    s1, s2 = symv_rows_pair!(Val(W), S, A, x, acc, z, z, 1, j - 1, j)
+    symv_upper_rest!(herm, S, A, x, acc, s1, j)
+    s2 = symv_rows!(Val(W), herm, S, A, x, acc, s2, j, j + W - 1, j + W)
+    symv_upper_rest!(herm, S, A, x, acc, s2, j + W)
+    return nothing
+end
+
+# Columns j, ..., j + 2W - 1 of the lower triangle: the first group over its
+# rows and those of the second group, which updates the accumulators of the
+# second, the second group over its rows, then the rows after both groups
+# for both.
+@inline function symv_lower_pair!(::Val{W}, alay::Layout, herm::Val, ::Type{S},
+                                  A::GemvMatrix, x, acc, n::Int, j::Int) where {W,S}
+    s1 = symv_lower_start(Val(W), herm, S, A, x, acc, j)
+    s1 = symv_rows!(Val(W), herm, S, A, x, acc, s1, j + W, j + 2W - 1, j, alay)
+    s2 = symv_lower_start(Val(W), herm, S, A, x, acc, j + W)
+    s1, s2 = symv_rows_pair!(Val(W), S, A, x, acc, s1, s2, j + 2W, n, j)
+    @inbounds for c in 1:W
+        acc[j + c - 1] = s1[c]
+        acc[j + W + c - 1] = s2[c]
     end
     return nothing
+end
+
+# Rows r0, ..., r1 of the 2W columns from j: the sums of the two groups of W
+# columns in two vectors, and the updates of these rows of `acc` by the 2W
+# columns in order, as two calls of `symv_rows!` would give them.
+@inline function symv_rows_pair!(::Val{W}, ::Type{S},
+                                 A::GemvMatrix{UnitStride,ColumnAddress{S}}, x, acc,
+                                 s1::NTuple{W,S}, s2::NTuple{W,S}, r0::Int, r1::Int,
+                                 j::Int) where {W,S<:Real}
+    V = Vec{W,S}
+    a = A.data
+    xs1 = ntuple(@inline(c -> V(widen_to(S, @inbounds(x[j + c - 1])))), Val(W))
+    xs2 = ntuple(@inline(c -> V(widen_to(S, @inbounds(x[j + W + c - 1])))), Val(W))
+    t1 = V(s1)
+    t2 = V(s2)
+    i = r0
+    @inbounds while i + W - 1 <= r1
+        b = row_broadcasts(V, x, i)
+        cols = column_vectors(V, a, i, j)
+        yv = column_update(vload(V, pointer(acc, i)), cols, xs1)
+        t1 = block_steps(t1, transpose_square(Val(W), cols), b)
+        cols = column_vectors(V, a, i, j + W)
+        vstore(column_update(yv, cols, xs2), pointer(acc, i))
+        t2 = block_steps(t2, transpose_square(Val(W), cols), b)
+        i += W
+    end
+    @inbounds while i <= r1
+        xi = V(widen_to(S, x[i]))
+        t1 = fma(row_lanes(V, a, i, j), xi, t1)
+        t2 = fma(row_lanes(V, a, i, j + W), xi, t2)
+        yi = widen_to(S, acc[i])
+        for c in 1:(2W)
+            yi = fma_dot(yi, widen_to(S, a[i, j + c - 1]), widen_to(S, x[j + c - 1]))
+        end
+        acc[i] = yi
+        i += 1
+    end
+    return vector_lanes(t1), vector_lanes(t2)
 end
 
 # The sums of the columns from j over the rows r0, ..., r1 (`symv_row_sums`)

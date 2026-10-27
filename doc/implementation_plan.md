@@ -159,13 +159,16 @@ items are measured with the harness before and after the change.
   of the 256 columns of a block of `A`, which only packing removes. `symm!`
   and `hemm!` without a workspace take 1.5 to 2.5 times their packed time
   on either side, as `gemm!` does.
-- **SYMV and HEMV.** The column form takes 1.1 to 1.75 times OpenBLAS for
-  Float64 and up to 2.2 times for Float32 at orders 32 to 512, and the
-  blocks of rows without a workspace up to 3 times, which read each stored
-  element twice; the column updates load and store the accumulators once
-  per group of 8 columns. Groups of 16 columns, whose sums ran as two
-  chains of 8 lanes, and vectors of 16 lanes for Float32 took 1.1 to 1.6
-  times as long: the elements inside a group run one at a time.
+- **SYMV and HEMV.** The column form takes 1.2 to 1.85 times OpenBLAS for
+  Float64 and up to 2.1 times for Float32 at orders 16 to 512, 2 to 3.8
+  times MKL at orders 32 to 512, and the blocks of rows without a workspace
+  up to 3 times OpenBLAS, which read each stored element twice. With
+  AVX-512 code the passes of two groups of 8 columns spend 48 shuffles of
+  the transposes in registers per 128 elements on one port; the sums of
+  each element in the order of the reference rule out the lane sums of the
+  libraries. Groups of 16 columns, whose elements inside a group ran one at
+  a time, and vectors of 16 lanes for Float32 took 1.1 to 1.6 times as
+  long. The complex types do not take the pairs of groups.
 - **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
   element of `C` in lanes; the default keeps the blocks of the reference,
   which `getrf!` and the other compositions state for their updates, so
