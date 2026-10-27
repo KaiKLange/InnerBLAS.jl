@@ -12,7 +12,8 @@
 #
 # Traversal: groups of `NR` columns of `C`, then the columns left by a tile of
 # `NR` columns over the group before them, or, for `n < NR`, tiles of `n`
-# columns (`gemm_narrow!`). In a group, tiles of `R` vectors of `W` rows
+# columns (`gemm_narrow!`), over all rows or over blocks of rows
+# (`gemm_row_blocks!`, `column_block_rows`). In a group, tiles of `R` vectors of `W` rows
 # while they fit, then the remaining rows: for `A` by columns one tile of as
 # many vectors as they need, masked to them; for `A` by rows tiles of
 # `R ÷ 2, R ÷ 4, ..., 1` vectors as many as fit and single vectors of halving
@@ -114,11 +115,17 @@ end
         # Steps pc, ..., pc + kb - 1: the columns of the vector
         # operand and the rows of the broadcast operand from pc on.
         if fa isa NoTrans
-            gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
-                           tile_product(T, fa, fb, Val(false)), kb, αt,
-                           panel_at(a, 1, pc),
-                           panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
-                           c, m, n)
+            mb = column_block_rows(Val(W), Val(R), T, kb, m)
+            i = 1
+            while i <= m
+                rows = min(mb, m - i + 1)
+                gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU),
+                               tile_product(T, fa, fb, Val(false)), kb, αt,
+                               panel_at(a, i, pc),
+                               panel_at(fb isa NoTrans ? b : transposed(b), pc, 1), βt,
+                               panel_at(c, i, 1), rows, n)
+                i += rows
+            end
         elseif fb isa NoTrans
             gemm_row_blocks!(Val(W), Val(R), Val(NR), Val(KU), T,
                              tile_product(T, fa, fb, Val(false)), kb, αt,
@@ -142,14 +149,11 @@ end
 # are independent within a block of steps, so the order changes the speed
 # only. For `op(A)` transposed, whose rows the tiles read from the columns
 # of `A`: on a Xeon W-2145 a Float64 product took 0.67 to 0.71 times as long
-# at orders 512 to 1024 and Float32 0.8 to 0.88 times; with `op(A) = A`,
-# whose columns the hardware streams, the blocks gained nothing and a
-# ComplexF64 product of order 1024 took up to 1.5 times as long.
+# at orders 512 to 1024 and Float32 0.8 to 0.88 times.
 @inline function gemm_row_blocks!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, ::Type{T}, form,
                                   kb::Int, α, a, b, β, c, m::Int,
                                   n::Int) where {W,R,NR,KU,T}
-    MR = R * W
-    mb = max(MR, fld(GEMM_ROW_BLOCK_SPAN ÷ (kb * sizeof(T)), MR) * MR)
+    mb = row_block_rows(Val(W), Val(R), T, kb)
     mb >= m && return gemm_unpacked!(Val(W), Val(R), Val(NR), Val(KU), form, kb, α, a, b, β,
                                      c, m, n)
     i = 1
@@ -162,6 +166,18 @@ end
     return nothing
 end
 const GEMM_ROW_BLOCK_SPAN = 256 * 1024
+@inline row_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int) where {W,R,T} =
+    max(R * W, fld(GEMM_ROW_BLOCK_SPAN ÷ (kb * sizeof(T)), R * W) * R * W)
+# The rows of the blocks of the same kind for `op(A) = A`, whose columns the
+# hardware streams: all the rows while the `kb` columns of `A` span less
+# than `GEMM_COLUMN_BLOCK_SPAN` bytes. On a Xeon W-2145, whose level 2 cache
+# holds 1 MiB, products whose columns of `A` spanned 1 MiB or more took 0.3
+# to 0.95 times as long with the blocks, such as Float64 2048 × 64 × 64 0.46
+# to 0.77 times and 2048 × 1024 × 128 0.43 times, and square products 0.83
+# to 1.07 times; spans of 512 KiB took up to 1.08 times as long.
+@inline column_block_rows(::Val{W}, ::Val{R}, ::Type{T}, kb::Int, m::Int) where {W,R,T} =
+    m * kb * sizeof(T) < GEMM_COLUMN_BLOCK_SPAN ? m : row_block_rows(Val(W), Val(R), T, kb)
+const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
 
 # The form of the tile's products for the flag of the vector operand, the
 # flag of the broadcast operand, and whether the broadcast operand is the

@@ -145,7 +145,9 @@ items are measured with the harness before and after the change.
   and `B` stream from L2; blocks of 2 to 4 columns of `A` and 4 to 8 of `B`
   took within a tenth of the time of 2 × 4 with AVX-512 code, larger blocks
   holding too many accumulators for AVX2
-  and NEON. TRTRI with the default algorithm and its workspace, which holds
+  and NEON. The lower `potri!` takes this product with each diagonal block
+  of 64 columns: at order 512, Float32 spent 1.0 ms of 1.7 ms there, against
+  0.1 ms for the right product of the upper triangle. TRTRI with the default algorithm and its workspace, which holds
   the packed blocks of `trmm!`, takes 1.2 to 1.6 times OpenBLAS's LAPACK for
   ComplexF64 at orders 512 to 1024, the rate of the default complex tile,
   and 0.7 to 0.9 times with `Tuned()` for its panel, update and solve, where
@@ -153,8 +155,10 @@ items are measured with the harness before and after the change.
 - **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
   times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
   transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times
-  packed; blocks of rows, which gain a third with `op(A)` transposed, gain
-  nothing there, nor does a leading dimension off a power of two, and tiles
+  packed; blocks of rows, which gain a third with `op(A)` transposed and
+  take the products whose columns of `A` span 1 MiB or more with
+  `op(A) = A`, gain nothing at these square orders, nor does a leading
+  dimension off a power of two, and tiles
   of 2 to 4 vectors gain at most a fifth: each tile reads 64 bytes of each
   of the 256 columns of a block of `A`, which only packing removes. `symm!`
   and `hemm!` without a workspace take 1.5 to 2.5 times their packed time
@@ -186,7 +190,11 @@ items are measured with the harness before and after the change.
   rows pack from about 1024 columns, where the bound of 32 rows leaves them
   unpacked at up to 1.61 times the packed time, and ComplexF32 products of
   the AVX-512 profile pack for rows in multiples of 32; a rule of two
-  alternatives would cover them. The NEON entries were not swept again.
+  alternatives would cover them. With the blocks of rows of `op(A) = A`,
+  the unpacked driver is faster than the packed one for some thin products
+  that the `a_columns` entries pack: Float64 4096 × 16 × 16 with the AVX-512
+  profile took 43 to 48 us unpacked against 51 to 71 us packed. The NEON
+  entries were not swept again.
 - **Per-operand access.** Measure transposed GEMV with contiguous `x` and
   strided `y`, and GER with contiguous `A` and generic `y`, before extending
   layout selection. Reuse the existing per-operand access helpers and preserve

@@ -993,6 +993,12 @@ The four-parameter constructor sets `KB = W`.
   otherwise derives each from the one before at every step; the NN form then
   takes the instructions per step of NT (Float64 at order 32 on the Xeon:
   1.26 us against 1.53 us before, NT 1.13 us). A complex B keeps its stride.
+  The tiles take the groups of `NR` columns over all rows while the columns
+  of A in a block of steps span less than 1 MiB, the level 2 cache of the
+  Xeon, and otherwise blocks of rows of 256 KiB of A, each for all the
+  groups (`GEMM_COLUMN_BLOCK_SPAN`), which keeps the block in cache: on the
+  Xeon such products took 0.3 to 0.95 times as long, square ones 0.83 to
+  1.07 times. The order changes the speed and not the bits.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped
