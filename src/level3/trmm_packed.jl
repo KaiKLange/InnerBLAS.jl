@@ -332,7 +332,7 @@ end
     end
     return accs
 end
-# For a real type with op(A) = A, by the vectors of the tile: the steps on
+# With op(A) = A, by the vectors of the tile: the steps on
 # the rows of vector `Q` change the lanes of that vector from the row of the
 # step on (lower) or up to it (upper), all lanes of the vectors after it
 # (lower) or before it (upper) that exist, and no lane of the others, which
@@ -340,7 +340,7 @@ end
 # that change it, in the same order.
 @inline function trmm_triangle(::Val{W}, ::Val{R}, ::Val{NR}, lower::Bool, unit::Bool,
                                a::ColumnAddress{T}, b::ColumnAddress{T}, i0::Int, rows::Int,
-                               j0::Int, p0::Int) where {W,R,NR,T<:Real}
+                               j0::Int, p0::Int) where {W,R,NR,T}
     accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
     i1 = i0 + rows - 1
     if lower
@@ -409,6 +409,59 @@ end
             return vifelse(as[r][2], fma(as[r][1], u, accs[j][r]), accs[j][r])
         end
     end
+end
+
+# The same for a complex type, with the parts of `A` loaded as in
+# `trmm_triangle_step`.
+@inline function trmm_phase_step(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{Q}, ::Val{L}, ::Val{F},
+                                 accs::Tuple, unit::Bool, a::ColumnAddress{Complex{X}},
+                                 b::ColumnAddress{Complex{X}}, i0::Int, i1::Int, j0::Int,
+                                 p::Int) where {W,R,NR,Q,L,F,X}
+    V = Vec{W,X}
+    res, ims = accs
+    none = Vec{W,Bool}(false)
+    as = ntuple(Val(R)) do r
+        @inline
+        i = i0 + (r - 1) * W
+        rs2 = Vec{2W,Int}(ntuple(@inline(k -> i + (k - 1) >> 1), Val(2W)))
+        if r == Q
+            rs = tile_rows(Val(W), i)
+            active2 = triangle_lanes(L, rs2, p, i1)
+            raw = vload(Vec{2W,X}, Ptr{X}(pointer(a, i, p)),
+                        unit ? active2 & (rs2 != p) : active2)
+            ar, ai = deinterleave(raw)
+            return (ar, ai, triangle_lanes(L, rs, p, i1), rs == p)
+        elseif (r > Q) == L
+            if F
+                ar, ai = deinterleave(vload(Vec{2W,X}, Ptr{X}(pointer(a, i, p))))
+                return (ar, ai, Vec{W,Bool}(true), none)
+            end
+            ar, ai = deinterleave(vload(Vec{2W,X}, Ptr{X}(pointer(a, i, p)), rs2 <= i1))
+            return (ar, ai, tile_rows(Val(W), i) <= i1, none)
+        end
+        return (zero(V), zero(V), none, none)
+    end
+    cols = ntuple(Val(NR)) do j
+        @inline
+        u = unsafe_load(pointer(b, p, j0 + j - 1))
+        ur, ui = V(real(u)), V(imag(u))
+        parts = ntuple(Val(R)) do r
+            @inline
+            ar, ai, active, diag = as[r]
+            sr, si = res[j][r], ims[j][r]
+            (r == Q || (r > Q) == L) || return (sr, si)
+            nr, ni = split_fma(Val(false), sr, si, ar, ai, ur, ui)
+            if r == Q && unit
+                # The unit diagonal is the real 1 of the reference.
+                nr = vifelse(diag, fma(one(V), ur, sr), nr)
+                ni = vifelse(diag, fma(one(V), ui, si), ni)
+            end
+            (r != Q && F) && return (nr, ni)
+            return (vifelse(active, nr, sr), vifelse(active, ni, si))
+        end
+        return (map(first, parts), map(last, parts))
+    end
+    return (map(first, cols), map(last, cols))
 end
 
 # The tile of `trmm_tile!` with op(A) transposed. The triangle reads op(A)
