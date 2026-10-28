@@ -12,12 +12,21 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Diagnose the CI startup failure.**
-   [Push run 40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
-   for `593e171` completed with `startup_failure` and no jobs or check-run
-   annotations. It provides no test validation. Determine the startup
-   error before treating CI as a check of the current changes; the workflow
-   files were unchanged in `c1a8181..593e171`.
+1. **Restore the CI runs.** The push runs
+   [40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
+   (`593e171`) and 40730379359 (`d492a9b`) ended with `startup_failure`
+   before GitHub read a workflow file: they belong to a placeholder workflow
+   named `BuildFailed`, with no jobs and no check runs, and the second push,
+   which changes `doc/` only and which the `paths-ignore` of `CI.yml` skips,
+   failed in the same way. Actions are enabled for all actions, and the
+   workflow files are those of the runs of 2026-10-24 and 2026-10-26, which
+   started their jobs. This points to the account level, such as
+   the Actions billing or spending limit of the private repository, which
+   the token of the `gh` CLI cannot read without the `user` scope. Check the
+   billing settings of the account, then run CI on the current `main`
+   before treating CI as a check of `593e171` and later commits. The
+   weekly run of 2026-10-26 failed only in the parameter sweeps, whose runner
+   received a shutdown signal during the second test item.
 
 ## Organization and derivative coverage
 
