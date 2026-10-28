@@ -242,13 +242,20 @@ to 24 rows, which pack only from 1024 columns, and with the AVX-512 profile
 1.49 times for the real types and up to 2.1 times for the complex ones,
 whose packed tiles pay from 8 rows (ComplexF64) or for rows in multiples
 of 32 (ComplexF32); the former entries took up to 2.1 and 5.7 times.
-These tables are not measured by `measure_gemm_profile`.
+The `a_columns` entries of the real types and of the AVX-512 ComplexF32
+come from a sweep of products with stored A and B of 64 to 4096 rows, 4 to
+256 columns and inner dimensions of 8 to 512, with the blocks of rows of
+the unpacked driver, and 71 squares and other products of 32 to 2048 with
+stored and transposed B, half of them held out: the calls took at most
+1.17 to 1.27 times the faster driver on the first set, where the former
+entries took up to 2.3 times, and at most 1.18 to 1.42 times on the
+held-out shapes. These tables are not measured by `measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
-    default = (Float32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 12, 0, 12^3),
+    default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(6, 12, 0, 12^3),
                         both=t(192, 32, 0, 0), rank_k=t(64, 0, 128, 0),
                         rank_k_transposed=t(24, 0, 0, 24^3)),
-               Float64=(a_columns=t(24, 16, 0, 64^3), a_rows=t(12, 8, 0, 16^3),
+               Float64=(a_columns=t(0, 6, 12, 96^3), a_rows=t(12, 8, 0, 16^3),
                         both=t(192, 32, 0, 0), rank_k=t(0, 0, 0, 160^3),
                         rank_k_transposed=t(48, 0, 6, 0)),
                ComplexF32=(a_columns=t(16, 6, 0, 24^3), a_rows=t(6, 24, 0, 0),
@@ -259,13 +266,13 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
                            rank_k_transposed=t(16, 4, 8, 0)))
 
     (default=default, avx2=default,
-     avx512=(Float32=(a_columns=t(0, 0, 0, 128^3), a_rows=t(12, 12, 0, 0),
+     avx512=(Float32=(a_columns=t(128, 6, 48, 192^3), a_rows=t(12, 12, 0, 0),
                       both=t(192, 64, 0, 0), rank_k=t(0, 0, 0, 256^3),
                       rank_k_transposed=t(64, 0, 3, 0)),
-             Float64=(a_columns=t(128, 0, 0, 96^3), a_rows=t(12, 6, 0, 0),
+             Float64=(a_columns=t(96, 6, 24, 160^3), a_rows=t(12, 6, 0, 0),
                       both=t(256, 32, 0, 0), rank_k=t(0, 0, 0, 256^3),
                       rank_k_transposed=t(48, 0, 4, 48^3)),
-             ComplexF32=(a_columns=t(64, 16, 16, 64^3), a_rows=t(6, 24, 0, 0),
+             ComplexF32=(a_columns=t(96, 6, 12, 96^3), a_rows=t(6, 24, 0, 0),
                          both=t(32, 32, 0, 0), rank_k=t(0, 0, 0, 192^3),
                          rank_k_transposed=t(32, 0, 0, 32^3)),
              ComplexF64=(a_columns=t(48, 6, 0, 96^3), a_rows=t(24, 24, 4, 0),
