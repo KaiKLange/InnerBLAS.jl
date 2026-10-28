@@ -166,8 +166,8 @@ first `rows` rows of `A`: by masked loads of the last vector from a column
 panel, and from a row panel by loading row `rows` of a vector again in the
 lanes after them. Each stored element receives the operations of
 `gemm_tile!`, so the bits are the same.
-`gemm!` stores the last columns of `C` with it from a tile that overlaps the
-columns before them or reads the zeros of a partial micro-panel, and `syrk!`
+`gemm!` stores the last columns of `C` with it from a tile that reads the
+zeros of a partial micro-panel, and `syrk!`
 the diagonal blocks of a triangle, whose columns start or end at different
 rows.
 """

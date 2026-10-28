@@ -187,12 +187,13 @@ const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
 @inline tile_product(::Type{T}, fv::OpFlag, fu::OpFlag, ::Val{S}) where {T<:Complex,S} =
     TileProduct{fv isa ConjTrans,fu isa ConjTrans,S}()
 
-# Groups of NR columns, then the columns left: with `n >= NR`, or with
-# `padded`, which states that NR columns of `b` can be read from every
-# group, by tiles of NR columns that store only those columns
-# (`gemm_rows_last!`): ending at column n, over columns of the group before
-# them, or reading the zeros of a padded micro-panel. Otherwise, for
-# `n < NR`, by tiles of n columns (`gemm_narrow!`).
+# Groups of NR columns, then the columns left: with `padded`, which states
+# that NR columns of `b` can be read from every group, by tiles of NR
+# columns that read the zeros of a padded micro-panel and store only those
+# columns (`gemm_rows_last!`), and otherwise by tiles of their number of
+# columns (`gemm_narrow!`). On a Xeon W-2145 the narrow tiles took 0.5 to
+# 0.95 times as long as tiles of NR columns ending at column n, such as
+# Float64 4096 × 8 × 8 0.6 times; the tiles change the speed only.
 @inline function gemm_unpacked!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, form, k::Int, α,
                                 a, b, β, c, m::Int, n::Int,
                                 padded::Bool=false) where {W,R,NR,KU}
@@ -201,12 +202,12 @@ const GEMM_COLUMN_BLOCK_SPAN = 1024 * 1024
         gemm_rows!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, j)
         j += NR
     end
-    if j <= n && (padded || n >= NR)
-        g = padded ? j : n - NR + 1
-        gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, g, j,
+    if j <= n && padded
+        gemm_rows_last!(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, β, c, m, j, j,
                         n)
     elseif j <= n
-        gemm_narrow!(Val(W), Val(R), Val(NR - 1), Val(KU), form, k, α, a, b, β, c, m, n)
+        gemm_narrow!(Val(W), Val(R), Val(NR - 1), Val(KU), form, k, α, a, panel_at(b, 1, j),
+                     β, panel_at(c, 1, j), m, n - j + 1)
     end
     return nothing
 end
