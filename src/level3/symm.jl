@@ -32,7 +32,12 @@ triangle by elements, for an `A` with unit-stride columns, of the compute
 type or, for a widened algorithm, of its storage type with each element
 converted exactly, and runs the reference loops otherwise; the packed driver is the
 faster one at every size, so `BySize` with a workspace runs its packed
-algorithm at every size, with the same bits.
+algorithm at every size, with the same bits. For a small order, a `BySize`
+call with a workspace that also holds the dense matrix of `M`, as the
+query gives it, copies the stored triangle and its transpose into it and
+runs `gemm!` with the `BySize` on it, again with the same bits; this
+holds for an `A` of a BLAS type equal to the compute type with unit-stride
+columns.
 
 Raises a `DimensionMismatch` if `A` is not square of the order of the
 side or `B` and `C` differ in size, and an `ArgumentError` for an invalid
@@ -432,18 +437,27 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     check_symm_algorithm(kernel, alg, A, B, C)
     T = compute_type(alg, A, B, C)
     check_result_type(kernel, T, C, :C)
-    convert_scalar(kernel, :α, T, α)
+    αT = convert_scalar(kernel, :α, T, α)
     convert_scalar(kernel, :β, T, β)
     requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing ||
         check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, symm_packed(alg, T)))
-    # With a workspace, BySize runs its packed algorithm at every size.
-    p = ws === nothing ? alg : symm_packed(alg, A, B, C)
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
     # algorithm takes the view in the storage type, whose floating-point
     # conjugation is exact, and converts its elements while it packs them.
     h = eltype(A) <: Real ? Val(false) : herm
+    # With a workspace that holds it, a small order takes the dense matrix of
+    # the view; otherwise BySize runs its packed algorithm at every size.
+    if ws !== nothing && m > 0 && n > 0 && !exact_zero(αT)
+        d = symm_dense_algorithm(alg, A, B, C)
+        if d !== nothing && symm_dense(T, A, k, d) &&
+           length(ws) >= symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d)
+            symm_dense!(h, left, uplo isa Upper, α, A, B, β, C, ws, d, k)
+            return C
+        end
+    end
+    p = ws === nothing ? alg : symm_packed(alg, A, B, C)
     V = p isa WidenedTiled ? eltype(A) : T
     M = SymmetricView{V,h === Val(true)}(A, uplo isa Upper)
     if left
@@ -467,6 +481,151 @@ symm_packed(alg::Widened{F,<:BySize}, arrays...) where {F} = Widened{F}(alg.inne
 symm_packed(::Tuned, ::Type{T}) where {T} = symm_packed(tuned_algorithm(T), T)
 symm_packed(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
     symm_packed(tuned_algorithm(A, B, C), A, B, C)
+
+# The dense matrix of the view: for a plain `BySize`, or the `BySize` of
+# `Tuned`, a BLAS type, an `A` of the compute type with unit-stride columns
+# and an order of at most `SYMM_DENSE_PANELS` times the rows of the
+# micro-panel of the packed tile, 4 for a real type and 2 for a complex one,
+# whose dense matrix takes at most `SYMM_DENSE_BYTES`, the product is that
+# of `gemm!` with `BySize` on the dense matrix in the workspace, which gives
+# the bits of the packed driver: packing copies values. The packers of the
+# view take the steps of each micro-panel that cross the diagonal one
+# element at a time, all of them for an order of at most the rows of the
+# micro-panel, while the dense matrix takes blocks by vectors, and `BySize`
+# then chooses its driver by its thresholds. On a Xeon W-2145, with 64
+# columns of `B`, these orders took 0.34 to 0.95 times as long, the least
+# for the tiles of 32 and 64 rows of the AVX-512 profile; beyond them the
+# copy cost more than the steps across the diagonal, by up to a fifth, and
+# the default complex tiles of 4 and 8 rows gained nothing.
+const SYMM_DENSE_BYTES = 256 * 1024
+const SYMM_DENSE_PANELS = (real=4, complex=2)
+symm_dense_algorithm(alg::BySize, arrays...) = alg
+symm_dense_algorithm(::Tuned, A::AbstractMatrix, B::AbstractMatrix, C::AbstractMatrix) =
+    symm_dense_algorithm(tuned_algorithm(A, B, C), A, B, C)
+symm_dense_algorithm(::Tuned, ::Type{T}) where {T} = symm_dense_algorithm(tuned_algorithm(T), T)
+symm_dense_algorithm(::Algorithm, arrays...) = nothing
+@inline symm_dense(::Type{T}, A::AbstractMatrix, k::Int, alg::BySize) where {T} =
+    T <: BlasFloat && eltype(A) === T && layout(A) isa UnitStride && symm_dense_order(T, k, alg)
+@inline symm_dense_order(::Type{T}, k::Integer, alg::BySize) where {T} =
+    is_blas_type(T) && 0 < k <= symm_dense_max_order(T, alg)
+symm_dense_max_order(::Type{T}, alg::BySize) where {T} =
+    min((T <: Complex ? SYMM_DENSE_PANELS.complex : SYMM_DENSE_PANELS.real) *
+        panel_rows(alg.packed), isqrt(SYMM_DENSE_BYTES ÷ sizeof(T)))
+panel_rows(::Packed{W,R}) where {W,R} = W * R
+# The dense matrix at a 64-byte boundary.
+symm_dense_bytes(::Type{T}, k::Integer) where {T} = Int(k) * Int(k) * sizeof(T) + 63
+
+@noinline function symm_dense!(::Val{H}, left::Bool, upper::Bool, α::Number,
+                               A::AbstractMatrix{T}, B::AbstractMatrix, β::Number,
+                               C::AbstractMatrix, ws::Workspace, alg::BySize,
+                               k::Int) where {H,T}
+    D, rest = weighted_buffers(T, ws, k, k)
+    GC.@preserve ws A begin
+        symm_mirror!(Val(H), upper, ColumnAddress(D), ColumnAddress(A), k)
+    end
+    if left
+        gemm_checked!(NoTrans(), NoTrans(), α, D, B, β, C, rest, alg)
+    else
+        gemm_checked!(NoTrans(), NoTrans(), α, B, D, β, C, rest, alg)
+    end
+    return nothing
+end
+
+# D = the matrix of `SymmetricView{T,H}` of the triangle of `a` of order k,
+# by blocks of P × P elements, P of `DEFAULT_VECTOR_BYTES`: each block of
+# the stored triangle is copied and its transpose, conjugated for a
+# Hermitian view, stored at the transposed position; a diagonal block takes
+# the stored lanes of its columns and the others from its transpose, with
+# the real part of the diagonal for a Hermitian view. The loads are masked
+# to the stored triangle and the order, so the other triangle is not read.
+function symm_mirror!(::Val{H}, upper::Bool, d::ColumnAddress{T}, a::ColumnAddress{T},
+                      k::Int) where {H,T}
+    P = DEFAULT_VECTOR_BYTES ÷ sizeof(T)
+    symm_mirror!(Val(P), Val(H), upper, d, a, k)
+    return nothing
+end
+function symm_mirror!(::Val{P}, ::Val{H}, upper::Bool, d::ColumnAddress{T},
+                      a::ColumnAddress{T}, k::Int) where {P,H,T}
+    jb = 1
+    while jb <= k
+        nj = min(P, k - jb + 1)
+        symm_mirror_diagonal!(Val(P), Val(H), upper, d, a, jb, nj)
+        ib = upper ? 1 : jb + P
+        while upper ? ib < jb : ib <= k
+            ni = min(P, k - ib + 1)
+            symm_mirror_block!(Val(P), Val(H), d, a, ib, jb, ni, nj)
+            ib += P
+        end
+        jb += P
+    end
+    return nothing
+end
+# The block of rows ib, ... and columns jb, ... of the stored triangle, ni ×
+# nj, and its transpose at the transposed position.
+@inline function symm_mirror_block!(::Val{P}, ::Val{H}, d::ColumnAddress{T},
+                                    a::ColumnAddress{T}, ib::Int, jb::Int, ni::Int,
+                                    nj::Int) where {P,H,T}
+    rows = mirror_lanes(Val(P), T) < ni
+    cols = ntuple(Val(P)) do c
+        @inline
+        mirror_load(Val(P), a, ib, jb + c - 1, mirror_if(c <= nj, rows))
+    end
+    for c in 1:nj
+        mirror_store!(Val(P), d, cols[c], ib, jb + c - 1, rows)
+    end
+    ts = mirror_transpose(Val(P), cols)
+    lanes = mirror_lanes(Val(P), T) < nj
+    for r in 1:ni
+        mirror_store!(Val(P), d, mirror_conj(Val(H), ts[r]), jb, ib + r - 1, lanes)
+    end
+    return nothing
+end
+# The diagonal block from row and column jb, nj × nj.
+@inline function symm_mirror_diagonal!(::Val{P}, ::Val{H}, upper::Bool, d::ColumnAddress{T},
+                                       a::ColumnAddress{T}, jb::Int, nj::Int) where {P,H,T}
+    ls = mirror_lanes(Val(P), T)
+    rows = ls < nj
+    cols = ntuple(Val(P)) do c
+        @inline
+        stored = upper ? ls <= c - 1 : ls >= c - 1
+        mirror_load(Val(P), a, jb, jb + c - 1, mirror_if(c <= nj, rows & stored))
+    end
+    ts = mirror_transpose(Val(P), cols)
+    for c in 1:nj
+        stored = upper ? ls <= c - 1 : ls >= c - 1
+        v = vifelse(stored, cols[c], mirror_conj(Val(H), ts[c]))
+        mirror_store!(Val(P), d, mirror_real_diagonal(Val(H), v, ls == c - 1), jb,
+                      jb + c - 1, rows)
+    end
+    return nothing
+end
+@inline mirror_if(b::Bool, m::Vec{N,Bool}) where {N} = b ? m : Vec{N,Bool}(false)
+# The element index of each lane, 0-based: a complex element takes two lanes.
+@inline mirror_lanes(::Val{P}, ::Type{T}) where {P,T<:Real} =
+    Vec{P,Int}(ntuple(@inline(l -> l - 1), Val(P)))
+@inline mirror_lanes(::Val{P}, ::Type{Complex{F}}) where {P,F} =
+    Vec{2P,Int}(ntuple(@inline(l -> (l - 1) >> 1), Val(2P)))
+@inline mirror_load(::Val{P}, a::ColumnAddress{T}, i::Int, j::Int, m) where {P,T<:Real} =
+    vload(Vec{P,T}, pointer(a, i, j), m)
+@inline mirror_load(::Val{P}, a::ColumnAddress{Complex{F}}, i::Int, j::Int, m) where {P,F} =
+    vload(Vec{2P,F}, Ptr{F}(pointer(a, i, j)), m)
+@inline mirror_store!(::Val{P}, d::ColumnAddress{T}, v, i::Int, j::Int, m) where {P,T<:Real} =
+    vstore(v, pointer(d, i, j), m)
+@inline mirror_store!(::Val{P}, d::ColumnAddress{Complex{F}}, v, i::Int, j::Int,
+                      m) where {P,F} = vstore(v, Ptr{F}(pointer(d, i, j)), m)
+@inline mirror_transpose(::Val{P}, cols::NTuple{P,Vec{P,T}}) where {P,T} =
+    transpose_square(Val(P), cols)
+@inline mirror_transpose(::Val{P}, cols::NTuple{P,Vec{N,F}}) where {P,N,F} =
+    transpose_square(Val(P), Val(2), cols)
+# The conjugate for a Hermitian view: the negated imaginary lanes.
+@inline mirror_conj(::Val{false}, v::Vec) = v
+@inline mirror_conj(::Val{true}, v::Vec{N,F}) where {N,F} =
+    vifelse(Vec{N,Bool}(ntuple(iseven, Val(N))), -v, v)
+# The real part of the diagonal element of a Hermitian view, in the lanes
+# of `m`: a zero imaginary lane.
+@inline mirror_real_diagonal(::Val{false}, v::Vec, m) = v
+@inline mirror_real_diagonal(::Val{true}, v::Vec{N,F}, m) where {N,F} =
+    vifelse(m & Vec{N,Bool}(ntuple(iseven, Val(N))), zero(v), v)
 
 # The size of C, with B of that size and A square of the order of the side.
 function check_symm_dims(kernel::Symbol, left::Bool, A::AbstractMatrix, B::AbstractMatrix,
@@ -505,13 +664,20 @@ order of the side `'L'` or `'R'` in the compute type `T`:
 [`gemm_workspace_size`](@ref)`(T, m, n, k, alg)` with `k` the order of `A`,
 whose rules apply with the checks of `symm!`, except that for a
 [`BySize`](@ref) it is that of its packed algorithm at every size, which
-the kernels run when they have a workspace.
+the kernels run when they have a workspace, and for a small order also
+covers the dense matrix of `A` with the workspace of `gemm!` on it, which
+the kernels use when the workspace holds them. The packed algorithm's
+size is the least a call accepts.
 """
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
-    return gemm_workspace_size(T, m, n, left ? m : n, symm_packed(alg, T))
+    k = left ? m : n
+    bytes = gemm_workspace_size(T, m, n, k, symm_packed(alg, T))
+    d = symm_dense_algorithm(alg, T)
+    (d === nothing || m == 0 || n == 0 || !symm_dense_order(T, k, d)) && return bytes
+    return max(bytes, symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d))
 end
 
 default_algorithm(::SymmKernel, ::AbstractMatrix, ::AbstractMatrix, ::AbstractMatrix) =

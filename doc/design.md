@@ -1328,7 +1328,21 @@ the bits do not change. At order 200 a Float64 product took 0.25 ms packed
 and 0.45 ms unpacked with `A` on the left and 0.42 ms with `A` on the
 right, against 0.63 and 1.24 ms with element loads in the other triangle,
 and 12 ms in the reference loops; a ComplexF64 product took 1.5 ms packed
-and 2.2 to 2.4 ms unpacked, about the time of the unpacked `gemm!`. Each
+and 2.2 to 2.4 ms unpacked, about the time of the unpacked `gemm!`. For a
+small order, a `BySize` call whose workspace also holds the dense matrix,
+as `symm_workspace_size` gives it, copies the stored triangle and the
+transposes of its blocks into it and runs `gemm!` with the `BySize` on it,
+with the same bits: the packers of the view take the steps that cross the
+diagonal one element at a time, all of them for an order of at most the
+rows of the micro-panel, while the copy takes blocks of 64 bytes per
+column, transposed in registers, with loads masked to the stored triangle.
+It applies to an `A` of a BLAS type equal to the compute type with
+unit-stride columns, up to 4 times the rows of the micro-panel of the
+packed tile for a real type and 2 times for a complex one and up to 256
+KiB of dense matrix; on a Xeon W-2145 these products took 0.34 to 0.95
+times as long, the least with the tiles of the AVX-512 profile (Float32
+0.34 to 0.81 up to order 256), and the default complex tiles gained
+nothing. Each
 range is a function of its own, not inlined into the tile: inlined, the
 ranges of both triangles in every tile added 43 MB to the package image
 (274 to 314 MB) for 10 percent at order 200 and 25 to 30 percent at order

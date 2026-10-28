@@ -46,9 +46,14 @@ gemm_workspace_size(::Type{T}, alg::Widened) where {T} =
     (check_gemm_algorithm(alg, NoElements{T}()); gemm_workspace_size(widened(alg, T), alg.inner))
 gemm_workspace_size(::Type{T}, ::Tuned) where {T} = gemm_workspace_size(T, tuned_algorithm(T))
 
+# The products of small orders also hold the dense matrix of the view.
 function symm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}
     check_symm_algorithm(:symm!, alg, NoElements{T}())
-    return gemm_workspace_size(T, alg isa Tuned ? tuned_algorithm(T) : alg)
+    a = alg isa Tuned ? tuned_algorithm(T) : alg
+    bytes = gemm_workspace_size(T, a)
+    d = symm_dense_algorithm(a, T)
+    (d === nothing || !is_blas_type(T)) && return bytes
+    return symm_dense_bytes(T, symm_dense_max_order(T, d)) + bytes
 end
 
 function syrk_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}

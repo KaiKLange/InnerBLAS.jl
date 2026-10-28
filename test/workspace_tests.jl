@@ -316,10 +316,14 @@ end
                   IB.block_bound(IB.bounding_packed(alg)) : 1
             @test IB.gemm_workspace_size(T, big, big, big, alg) == bound
             @test IB.syrk_workspace_size(T, alg) == IB.gemmt_workspace_size(T, alg) == bound
-            @test IB.symm_workspace_size(T, alg) == bound
             @test maximum(IB.syrk_workspace_size(T, n, k, alg) for n in dims, k in dims) <= bound
+            # A BySize product of symm! of a small order also holds the dense
+            # matrix of the largest such order.
+            sbound = alg isa IB.BySize ?
+                     bound + IB.symm_dense_bytes(T, IB.symm_dense_max_order(T, alg)) : bound
+            @test IB.symm_workspace_size(T, alg) == sbound
             @test maximum(IB.symm_workspace_size(T, s, m, n, alg) for s in ('L', 'R'),
-                          m in dims, n in (1, 9, 300)) <= bound
+                          m in dims, n in (1, 9, 300)) <= sbound
         end
         @test IB.gemm_workspace_size(T) == IB.gemm_workspace_size(T, d)
         @test IB.gemm_workspace_size(T, IB.Reference()) == 0

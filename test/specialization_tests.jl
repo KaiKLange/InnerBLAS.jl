@@ -99,14 +99,15 @@
         # the matrices: the trailing updates of potrf! on the lower and the
         # upper triangle of the four types for the rank-k drivers, and
         # those of getrf! for the product drivers, which also count the
-        # symmetric views of the symm! and hemm! workload on either side and
-        # the two products of each block of the blocked geqrf!, on views of
+        # symmetric views of the symm! and hemm! workload on either side, the
+        # dense matrices in the workspace of its small orders on either side,
+        # and the two products of each block of the blocked geqrf!, on views of
         # A and on a matrix in the workspace, for each of its two panels. The
         # rank-k drivers, the masked tiles and their stores also count the
         # nine flag pairs of gemmt! in the package image, which syr2k! and
         # her2k! share, and the tiles count the symmetric panels of the
         # unpacked symm! and hemm! on either side.
-        bounds = Dict("gemm_unpacked_blocks!" => 88, "gemm_kernel!" => 88,
+        bounds = Dict("gemm_unpacked_blocks!" => 112, "gemm_kernel!" => 112,
                       "rank_k_blocks!" => 38, "rank_k_packed!" => 38, "gemm_tile!" => 274,
                       "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 340,
                       "gemm_tile_store!" => 660)

@@ -75,6 +75,39 @@ end
     end
 end
 
+@testitem "symm!, hemm!: the dense matrix of a small order" setup = [
+    TestUtils, SymmCases,
+] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2805)
+    # With a workspace of the query, BySize multiplies by the dense matrix of
+    # the view for small orders, from the blocks of the stored triangle and
+    # their transposes; the bits are those of its packed algorithm, which
+    # packs the view, and of gemm! on the dense matrix. The orders cross the
+    # blocks of the copy and the order limit of each tile.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), profile in (:default, :avx512)
+        alg = profile === :default ? IB.default_gemm(T) : IB.gemm_profile(T, profile).bysize
+        P = 64 ÷ sizeof(T)
+        limit = IB.symm_dense_max_order(T, alg)
+        orders = filter(<=(limit + 1), unique([1:(P + 2); 2P - 1; 2P; 2P + 1; 3P + 2;
+                                                limit - 1; limit; limit + 1]))
+        for k in orders, side in ('L', 'R'), uplo in ('U', 'L'), f in (IB.symm!, IB.hemm!)
+            herm = f === IB.hemm! && T <: Complex
+            m, n = side == 'L' ? (k, 5) : (3, k)
+            A = symmetric_matrix(rng, T, uplo, k)
+            B, C = test_randn(rng, T, m, n), test_randn(rng, T, m, n)
+            α, β = T <: Complex ? (T(0.3, -1.1), T(-0.5, 0.25)) : (T(0.7), T(-0.5))
+            ws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg))
+            pws = zeros(UInt8, IB.symm_workspace_size(T, side, m, n, alg.packed))
+            expected = f(side, uplo, α, A, B, β, copy(C), pws, alg.packed)
+            @test bits_equal(f(side, uplo, α, A, B, β, copy(C), ws, alg), expected)
+            M = op_symmetric(T, A, uplo, herm)
+            @test bits_equal(dense_product(side, M, α, B, β, C, ws, alg), expected)
+        end
+    end
+end
+
 @testitem "symm!, hemm!: accuracy" setup = [TestUtils, SymmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
@@ -136,15 +169,19 @@ end
         @test f(side, 'U', zero(T), nan_filled(T, k, k), nan_filled(T, m, n), T(2), copy(C)) ==
               2 .* C
         @test all(isfinite, f(side, 'U', α, A, B, zero(T), nan_filled(T, m, n)))
-        # The workspace: the query is that of the packed algorithm of the
-        # default BySize, which runs with a workspace at every size, a short
-        # one is rejected before any write, and the bits with one are those
-        # without.
+        # The workspace: the call needs that of the packed algorithm of the
+        # default BySize, which runs with a workspace at every size, and the
+        # query also covers the dense matrix of a small order; a short one is
+        # rejected before any write, and the bits with one are those without.
         default = IB.default_algorithm(f, A, B, C)
         @test default isa IB.BySize && default === IB.default_algorithm(IB.gemm!, A, B, C)
         bytes = IB.symm_workspace_size(T, side, m, n)
-        @test bytes == IB.gemm_workspace_size(T, m, n, k, default.packed) > 0
-        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), copy(C), zeros(UInt8, bytes - 1))
+        packed_bytes = IB.gemm_workspace_size(T, m, n, k, default.packed)
+        @test bytes >= packed_bytes > 0
+        @test_throws ArgumentError f(side, 'U', α, A, B, one(T), copy(C),
+                                     zeros(UInt8, packed_bytes - 1))
+        @test bits_equal(f(side, 'U', α, A, B, T(-0.5), copy(C), zeros(UInt8, packed_bytes)),
+                         f(side, 'U', α, A, B, T(-0.5), copy(C)))
         @test IB.symm_workspace_size(T, side, m, n, IB.Reference()) == 0
         @test_throws ArgumentError IB.symm_workspace_size(T, 'X', m, n)
         packed = default.packed

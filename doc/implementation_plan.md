@@ -206,8 +206,8 @@ items are measured with the harness before and after the change.
   tiles 2.0 MB, the strided `B` of `trsm!` 1.9 MB, the blocks of the
   `potrf!` panels 3.7 MB and the blocks of rows of `symv!` without a
   workspace 5.7 MB, and the stores and blocks of rows of `Vectorized`
-  `gemm!` 2.9 MB and the tails of the `trmm!` inner products in lanes
-  0.7 MB.
+  `gemm!` 2.9 MB, the tails of the `trmm!` inner products in lanes
+  0.7 MB and the dense matrices of small `symm!` orders 4.0 MB.
 
 ## Kernels and interfaces
 
