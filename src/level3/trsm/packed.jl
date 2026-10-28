@@ -110,17 +110,28 @@ end
        (trsm_packs(alg, T, is_left(flags), !(fa isa NoTrans), m, n,
                    column_bytes(layout(B), B), columns_aligned(layout(B), B)) ||
         trsm_packs_strided(alg, T, flags, lay, A, B, m, n, ws))
-        trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws)
+        trsm_kernel!(alg.packed, lay, flags, fa, α, A, B, m, n, ws,
+                     trsm_diagonal_tile(alg, T))
     else
         trsm_kernel!(alg.unpacked, lay, flags, fa, α, A, B, m, n)
     end
     return nothing
 end
+# The tile that solves the diagonal blocks of a packed left solve of
+# `BySize`: that of its unpacked algorithm for a complex type, whose
+# divisions lengthen the chains of the row solves, and that of its packed
+# one otherwise. The tile changes the speed only. On a
+# Xeon W-2145 the left tile of the AVX-512 profile took 0.78 to 0.92 times
+# as long for ComplexF32 from order 256 and 0.9 to 1.0 times for
+# ComplexF64; for Float64 its 16 columns took up to 1.28 times as long.
+@inline trsm_diagonal_tile(alg::BySize, ::Type{T}) where {T} =
+    register_tile(T <: Complex ? alg.unpacked : alg.packed)
 
 @noinline function trsm_kernel!(alg::Packed{W,R,NR,KU}, lay::Layout, flags::TrsmFlags,
                                 fa::OpFlag, α::Number, A::AbstractMatrix{T},
-                                B::AbstractMatrix, m::Int, n::Int,
-                                ws::Workspace) where {W,R,NR,KU,T}
+                                B::AbstractMatrix, m::Int, n::Int, ws::Workspace,
+                                diagonal::RegisterTile=RegisterTile{W,R,NR,KU}()
+                                ) where {W,R,NR,KU,T}
     check_vectorized(:trsm!, A, B)
     check_vectorized_length(:trsm!, m)
     check_vectorized_length(:trsm!, n)
@@ -130,7 +141,7 @@ end
             la, lb = packed_lengths(alg, m, n, k)
             a, b, d = map(Ptr{T}, workspace_buffers(ws, Int(la) * sizeof(T), Int(lb) * sizeof(T)))
             if is_left(flags)
-                trsm_packed_left!(alg, flags, fa, α, A, B, a, b, d, m, n)
+                trsm_packed_left!(alg, flags, fa, α, A, B, a, b, d, m, n, Nothing, diagonal)
             else
                 trsm_packed_right!(alg, flags, fa, α, A, B, a, b, d, m, n)
             end
@@ -200,9 +211,12 @@ trsm_diagonal_bytes(::Type{T}, alg::Packed, left::Bool, m::Integer, n::Integer) 
     return first, last, forward ? (first:1:last) : (last:-1:first)
 end
 
+# The last argument is the tile of the solves of the diagonal blocks.
 function trsm_packed_left!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag, α,
                            A::AbstractMatrix{T}, B::AbstractMatrix{T}, a::Ptr{T}, b::Ptr{T},
-                           d::Ptr{T}, m::Int, n::Int, ::Type{S}=Nothing) where {W,R,NR,KU,T,S}
+                           d::Ptr{T}, m::Int, n::Int, ::Type{S}=Nothing,
+                           ::RegisterTile{DW,DR,DNR,DKU}=RegisterTile{W,R,NR,KU}()
+                           ) where {W,R,NR,KU,T,S,DW,DR,DNR,DKU}
     MR = R * W
     pb, ldb = first_address(B), stride(B, 2)
     # The copy of the diagonal block holds op(A) itself.
@@ -217,7 +231,7 @@ function trsm_packed_left!(alg::Packed{W,R,NR,KU}, flags::TrsmFlags, fa::OpFlag,
             αt = t == 1 ? αfirst : αlater
             ldd = trsm_diagonal_ld(kb)
             copy_triangle!(d, ldd, fa, flags, A, ps, kb)
-            trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward, form, flags.unit,
+            trsm_left!(Val(DW), Val(DR), Val(DNR), Val(DKU), flags.forward, form, flags.unit,
                        NoTrans(), αt, d, ldd, pb + ((ps - 1) + (jc - 1) * ldb) * sizeof(T),
                        ldb, kb, nb, S)
             # The rows after the block in the order of the substitution.

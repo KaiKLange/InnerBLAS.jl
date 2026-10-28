@@ -1444,7 +1444,9 @@ long as them with AVX-512 code.
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
 uses `TRSM_LEFT_TILES` on the left and its GEMM tile on the right, except that
-complex profiles with NEON thresholds use 2x4 on the right. With workspace,
+complex profiles with NEON thresholds use 2x4 on the right. A packed left
+solve of a complex type solves its diagonal blocks with the left tile of the
+BySize, and of a real type with its packed tile. With workspace,
 BySize packs when the `TrsmThreshold` of the flag of `op(A)` matches, and
 above order `kc` for right solves of `B` with at least 32 rows and 1 MiB of
 a real type or 16384 elements of a complex type. The threshold `large` of a
