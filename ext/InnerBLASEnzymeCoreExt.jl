@@ -39,6 +39,18 @@ precision_algorithm_value(alg::IB.Split) = precision_algorithm_value(alg.inner)
 precision_algorithm_value(::IB.Algorithm) = IB.Reference()
 precision_policy(rest::Tuple) = precision_algorithm(rest) isa IB.Widened ?
                                (precision_algorithm(rest),) : ()
+# The policy of a derivative kernel on `arrays` that computes in the primal
+# compute type T: that of `precision_policy`, or the reference widened to T
+# when the arrays alone give a narrower type, as the shadow of a narrow
+# output does for a wider operand.
+function compute_policy(::Type{T}, rest::Tuple, arrays::AbstractArray...) where {T}
+    p = precision_policy(rest)
+    IB.compute_type(isempty(p) ? IB.Reference() : only(p), arrays...) === T && return p
+    return (IB.Widened{real(T)}(IB.Reference()),)
+end
+# The compute type of the primal call of `f` on `arrays`.
+primal_type(f, arrays::Tuple, rest::Tuple) =
+    IB.compute_type(derivative_algorithm(IB.default_algorithm(f, arrays...), rest), arrays...)
 # The algorithm of the derivative products of a widened primal in the compute
 # type T: the widened reference for a widened reference primal, and otherwise
 # `Widened{real(T)}(Fast())`, which takes the tiled or vectorized kernels of
@@ -193,9 +205,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
         dα = scalar_cotangent(α.val, inner(P, C̄))
     end
     if β isa Active
-        beta_inner = alg isa IB.Widened ?
-                     IB.dotc(vec(Cold), vec(C̄), IB.Widened{real(T)}(IB.Reference())) :
-                     inner(Cold, C̄)
+        beta_inner = IB.dotc(vec(Cold), vec(C̄), compute_policy(T, rest, Cold, C̄)...)
         dβ = scalar_cotangent(β.val, beta_inner)
     end
     ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, n, k, alg))
@@ -496,9 +506,7 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                 dα = scalar_cotangent(α.val, inner(P, C̄))
             end
             if β isa Active
-                beta_inner = alg isa IB.Widened ?
-                             IB.dotc(vec(Cold), vec(C̄), IB.Widened{real(T)}(IB.Reference())) :
-                             inner(Cold, C̄)
+                beta_inner = IB.dotc(vec(Cold), vec(C̄), compute_policy(T, rest, Cold, C̄)...)
                 dβ = scalar_cotangent(β.val, beta_inner)
             end
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, sd, m, n, alg))
@@ -1339,11 +1347,13 @@ end
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.axpby!)}, ::Type, α, x, β,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     if y isa Duplicated
-        # dy = β dy + dβ y + α dx + dα x.
+        # dy = β dy + dβ y + α dx + dα x, the terms of y in the compute type
+        # of the primal.
         yold = β isa Duplicated ? copy(y.val) : nothing
         dy = y.dval
-        IB.scal!(value(β), dy, precision_policy(rest)...)
-        β isa Duplicated && IB.axpy!(β.dval, yold, dy, precision_policy(rest)...)
+        T = primal_type(IB.axpby!, (value(x), y.val), rest)
+        IB.scal!(value(β), dy, compute_policy(T, rest, dy)...)
+        β isa Duplicated && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
         x isa Duplicated && IB.axpy!(value(α), x.dval, dy, precision_policy(rest)...)
         α isa Duplicated && IB.axpy!(α.dval, value(x), dy, precision_policy(rest)...)
     end
@@ -1369,12 +1379,16 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.axpby!
         ȳ = y.dval
         α isa Active &&
             (dα = scalar_cotangent(α.val, IB.dotc(keepx === nothing ? value(x) : keepx, ȳ, precision_policy(rest)...)))
-        β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, precision_policy(rest)...)))
         arrays = (value(x), y.val)
+        T = primal_type(IB.axpby!, arrays, rest)
+        β isa Active &&
+            (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
         x isa Duplicated &&
             accumulate!(x.dval, conj(primal_scalar(IB.axpby!, value(α), arrays, arrays, rest)),
                         ȳ, precision_algorithm(rest))
-        IB.scal!(conj(value(β)), ȳ, precision_policy(rest)...)
+        # The cotangent of the y before the call, with β in T, as the primal
+        # scales it.
+        IB.scal!(conj(value(β)), ȳ, compute_policy(T, rest, ȳ)...)
     end
     return (dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
 end
@@ -1449,7 +1463,7 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv!)
                              trans::Const{<:AbstractChar}, α, A, x, β,
                              y::Annotation{<:AbstractVector}, rest::Annotation...)
     t = trans.val
-    _, tangent_alg = pullback_algorithm(IB.gemv!, (value(A), value(x), y.val), rest)
+    T, tangent_alg = pullback_algorithm(IB.gemv!, (value(A), value(x), y.val), rest)
     policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
     if y isa Duplicated
         dy = y.dval
@@ -1468,7 +1482,7 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv!)
             s = one(s)
         end
         s === value(β) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
-        β isa Duplicated && IB.axpy!(β.dval, yold, dy, policy...)
+        β isa Duplicated && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
     end
     primal_call() do
         IB.gemv!(t, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
@@ -1505,7 +1519,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)
         dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
     end
     if β isa Active
-        beta_inner = alg isa IB.Widened ? IB.dotc(yold, ȳ, alg) : IB.dotc(yold, ȳ)
+        beta_inner = IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)
         dβ = scalar_cotangent(β.val, beta_inner)
     end
     # The cotangents of A and x: those of gemm! with x and y as columns.
@@ -1743,7 +1757,7 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv_b
         dα = scalar_cotangent(α.val, inner(P, Ȳ))
     end
     if β isa Active
-        beta_inner = alg isa IB.Widened ? IB.dotc(vec(Yold), vec(Ȳ), alg) : inner(Yold, Ȳ)
+        beta_inner = IB.dotc(vec(Yold), vec(Ȳ), compute_policy(T, rest, Yold, Ȳ)...)
         dβ = scalar_cotangent(β.val, beta_inner)
     end
     if A isa Duplicated || X isa Duplicated
@@ -2185,7 +2199,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                     s = one(s)
                 end
                 s === value(β) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy, precision_policy(rest)...)
-                β isa Duplicated && IB.axpy!(β.dval, yold, dy, precision_policy(rest)...)
+                T = IB.compute_type(precision_algorithm(rest), value(A), value(x), y.val)
+                β isa Duplicated && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
             end
             primal_call() do
                 IB.$f(u, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
@@ -2222,7 +2237,8 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 P = IB.$f(u, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)), precision_policy(rest)...)
                 dα = scalar_cotangent(α.val, IB.dotc(P, ȳ, precision_policy(rest)...))
             end
-            β isa Active && (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, precision_policy(rest)...)))
+            β isa Active &&
+                (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
             n = length(ȳ)
             alg = precision_algorithm(rest)
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
@@ -2230,7 +2246,7 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                                        one(real(T)), A.dval, ws, alg)
             x isa Duplicated && IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)),
                                        as_column(x.dval), ws, alg)
-            IB.scal!(conj(convert(T, value(β))), ȳ, precision_policy(rest)...)
+            IB.scal!(conj(convert(T, value(β))), ȳ, compute_policy(T, rest, ȳ)...)
             return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
 

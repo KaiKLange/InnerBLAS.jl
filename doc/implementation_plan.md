@@ -12,30 +12,7 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Preserve native mixed-type precision in AXPBY derivative scaling.**
-   The reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` scales the output
-   cotangent through SCAL, which derives its native compute type from the
-   shadow alone. With Float32 `x`, Float16 `y` and `ybar = [65504]`, and
-   `beta = 1e-8`, the primal computes a representable nonzero result but the
-   reverse beta contribution becomes zero. Explicit Float32 widening already
-   fixes this example. Resolve the primal compute type and converted beta
-   before scaling, and audit the analogous forward rule and other vector
-   scalar contributions. This direct-rule reproduction requires EnzymeCore
-   in the active test environment:
-
-   ```julia
-   using InnerBLAS, EnzymeCore
-   ER = EnzymeCore.EnzymeRules
-   y = Duplicated(Float16[65504], Float16[65504])
-   args = (Const(0.0), Const(Float32[1]), Const(1e-8), y, Const(InnerBLAS.Reference()))
-   cfg = ER.RevConfig{true,false,1,ntuple(_ -> false, length(args) + 1),false,false}()
-   aug = ER.augmented_primal(cfg, Const(InnerBLAS.axpby!), Duplicated{Vector{Float16}}, args...)
-   ER.reverse(cfg, Const(InnerBLAS.axpby!), Duplicated{Vector{Float16}}, aug.tape, args...)
-   # y.val[1] == Float16(0.000655); y.dval[1] == 0
-   # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
-   ```
-
-2. **Diagnose the CI startup failure.**
+1. **Diagnose the CI startup failure.**
    [Push run 40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
    for `593e171` completed with `startup_failure` and no jobs or check-run
    annotations. It provides no test validation. Determine the startup

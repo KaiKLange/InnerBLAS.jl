@@ -672,3 +672,34 @@ end
     autodiff(Reverse, x -> 1e300 * IB.nrm2(x), Active, Duplicated(x, dx))
     @test dx ≈ [1e300, 1e-100]
 end
+
+@testitem "Enzyme rules: β terms in the compute type of mixed native types" begin
+    using Enzyme
+    const IB = InnerBLAS
+    # A Float32 operand makes Float32 the compute type of a Float16 output,
+    # and the terms of β and of the y before the call take it: 1e-8 is zero
+    # in Float16, its product with 65504 is not, and 2 * 65504 overflows
+    # Float16 only.
+    expected = Float16(1.0f-8 * 65504.0f0)
+    x, A = Float32[1], Float32[1;;]
+    calls = ((β, y) -> IB.axpby!(0.0, x, β, y),
+             (β, y) -> IB.gemv!('N', 0.0, A, x, β, y),
+             (β, y) -> IB.gemv_batch!('N', 0.0, A, A, β, reshape(y, 1, 1)),
+             (β, y) -> IB.symv!('U', 0.0, A, x, β, y),
+             (β, y) -> IB.hemv!('U', 0.0, A, x, β, y),
+             (β, y) -> IB.gemm!('N', 'N', 0.0, A, A, β, reshape(y, 1, 1)),
+             (β, y) -> IB.symm!('L', 'U', 0.0, A, A, β, reshape(y, 1, 1)))
+    for call in calls
+        k(β, y) = (call(β, y); 65504.0f0 * Float32(y[1]))
+        y, dy = Float16[2], Float16[0]
+        dβ = only(autodiff(Reverse, Const(k), Active, Active(1e-8), Duplicated(y, dy)))[1]
+        @test dy[1] == expected
+        @test dβ == 2 * 65504
+        y, dy = Float16[1], Float16[65504]
+        autodiff(Forward, Const(call), Const(1e-8), Duplicated(y, dy))
+        @test dy[1] == expected
+        y, dy = Float16[65504], Float16[0]
+        autodiff(Forward, Const(call), Duplicated(1e-8, 1e-8), Duplicated(y, dy))
+        @test dy[1] == expected
+    end
+end
