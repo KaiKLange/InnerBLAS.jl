@@ -150,20 +150,22 @@ end
                       bits_equal(r[p, p:n], factor[p, p:n])
             end
             for nb in (1, 3, 8)
-                ref = IB.potrf!(uplo, copy(B), IB.Blocked(nb, IB.Reference(), IB.Reference()))
-                @test ref[2] == j
+                # The scalar loops of the blocked form, whose panel is not
+                # the vectorized one of `Blocked(nb, Reference(), Reference())`.
+                scalar = copy(B)
+                @test IB.potrf_reference!(IB.uplo_flag(uplo), scalar, n, nb) == j
                 # The blocks before the one of column j hold the factor of
                 # the same blocks.
                 blocked = copy(A)
                 cholesky_oracle!(blocked, uplo, nb)
                 for p in 1:(nb * ((j - 1) ÷ nb))
-                    @test uplo == 'L' ? bits_equal(ref[1][p:n, p], blocked[p:n, p]) :
-                          bits_equal(ref[1][p, p:n], blocked[p, p:n])
+                    @test uplo == 'L' ? bits_equal(scalar[p:n, p], blocked[p:n, p]) :
+                          bits_equal(scalar[p, p:n], blocked[p, p:n])
                 end
-                for (update, solve) in potrf_inner(T)[2:end]
+                for (update, solve) in potrf_inner(T)
                     alg = IB.Blocked(nb, update, solve)
                     r, info = IB.potrf!(uplo, copy(B), potrf_ws(T, n, alg), alg)
-                    @test info == j && bits_equal(r, ref[1])
+                    @test info == j && bits_equal(r, scalar)
                 end
             end
         end
@@ -357,15 +359,16 @@ end
             @test cholesky_oracle!(expected, uplo, IB.DEFAULT_FACTORIZATION_NB) == 0
             @test bits_equal(first(IB.potrf!(uplo, copy(A))), expected)
             # A pivot that fails leaves the later elements as the scalar
-            # blocked form does: at the first, second and last row or column
-            # of a block of the panel, at the first of the next and in the
-            # middle.
-            scalar = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, IB.Reference(), IB.Reference())
+            # loops of the blocked form do: at the first, second and last row
+            # or column of a block of the panel, at the first of the next and
+            # in the middle.
             for j in unique(filter(<=(n), [1, 2, W, W + 1, cld(n, 2), n]))
                 B = copy(A)
                 B[j, j] = -one(T)
                 r, info = IB.potrf!(uplo, copy(B))
-                s, sinfo = IB.potrf!(uplo, copy(B), scalar)
+                s = copy(B)
+                sinfo = IB.potrf_reference!(IB.uplo_flag(uplo), s, n,
+                                            IB.DEFAULT_FACTORIZATION_NB)
                 @test info == sinfo == j && bits_equal(r, s)
             end
         end

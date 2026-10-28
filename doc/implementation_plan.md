@@ -64,14 +64,7 @@ items are measured with the harness before and after the change.
    # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
    ```
 
-3. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
-   The panel-boundary item in `test/potrf_tests.jl` compares failed partial
-   outputs with `Blocked(..., Reference(), Reference())`, whose panel still
-   selects the optimized implementation. Use `cholesky_oracle!` or
-   `potrf_reference!` for the entire partial output and failure index. Keep
-   the existing vector/block boundary grid and both triangles.
-
-4. **Diagnose the CI startup failure.**
+3. **Diagnose the CI startup failure.**
    [Push run 40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
    for `593e171` completed with `startup_failure` and no jobs or check-run
    annotations. It provides no test validation. Determine the startup
