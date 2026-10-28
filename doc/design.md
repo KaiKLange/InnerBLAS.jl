@@ -1527,8 +1527,16 @@ For arrays of unit stride the vectorized algorithms run these forms:
   `fma` for all the elements in the order of the scalar loop of TRMV. The
   scalar loops, whose lengths change from element to element, took half
   the time at order 128; the lanes take 0.70 to 0.95 times the time of
-  the scalar loops with AVX-512 code and 0.87 to 1.0 with AVX2 code. A
-  complex type takes one column at a time, which was faster.
+  the scalar loops with AVX-512 code and 0.87 to 1.0 with AVX2 code.
+- Left with `op(A)` transposed and a complex type: the blocks and tiles of
+  `op(A) = A`, which read `op(A)` from `A` (`TransposedA`), with the bits
+  of the reference order. The triangle of a full tile loads the elements of
+  each row of `op(A)` from a column of `A` by vectors masked to the stored
+  triangle, without a unit diagonal, and transposes them in registers; that
+  of a partial tile loads one element per lane. The other steps read `op(A)`
+  by the transposed blocks of the TRSM tiles. On the Xeon the masked loads
+  took 0.6 to 0.85 times the time of the loads per lane for ComplexF32 and
+  0.85 to 0.95 times for ComplexF64 at orders 16 to 64.
 - Right: blocks of 4 vectors of rows (2 for a complex type) of 4 output
   columns accumulated in registers over all their terms in the order of
   the column form, the first 3 steps with the terms of only some columns of

@@ -464,8 +464,10 @@ end
     return (map(first, cols), map(last, cols))
 end
 
-# The tile of `trmm_tile!` with op(A) transposed. The triangle reads op(A)
-# one element per lane. The other steps run as those of the tiles of `trsm!`
+# The tile of `trmm_tile!` with op(A) transposed. The triangle of a full
+# complex tile reads op(A) by blocks of its rows transposed in registers, and
+# that of a partial tile one element per lane. The other steps run as those
+# of the tiles of `trsm!`
 # (`trsm_tile_accumulate`), which read op(A) by transposed blocks over whole
 # blocks of rows, on the negated sums: `trsm!` subtracts each product with
 # its vector operand negated, `fma(-a, b, -s) = -fma(a, b, s)` exactly, so
@@ -479,9 +481,16 @@ end
     step = lower ? -1 : 1
     if diagonal
         accs = trmm_tile_zero(Val(W), Val(R), Val(NR), T)
-        for t in 0:(rows - 1)
-            accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b, i0,
-                                      i0 + rows - 1, j0, p0 + t * step)
+        if T <: Complex && full === nothing
+            for s in 1:R
+                accs = trmm_triangle_block(Val(W), Val(R), Val(NR), accs, unit, a, b, i0, j0,
+                                           p0, step, s)
+            end
+        else
+            for t in 0:(rows - 1)
+                accs = trmm_triangle_step(Val(W), Val(R), Val(NR), accs, lower, unit, a, b,
+                                          i0, i0 + rows - 1, j0, p0 + t * step)
+            end
         end
         p = p0 + rows * step
         accs = negate_tile(accs)
@@ -545,12 +554,71 @@ end
                                     b::ColumnAddress{Complex{F}}, i0::Int, i1::Int,
                                     j0::Int, p::Int) where {W,R,NR,F}
     V = Vec{W,F}
+    lanes = ntuple(@inline(r -> transposed_lanes(V, a, i0 + (r - 1) * W, p, lower, unit, i1)),
+                   Val(R))
+    return trmm_triangle_parts(Val(W), Val(R), Val(NR), accs, lower, unit, lanes, b, i0, i1,
+                               j0, p)
+end
+
+# Block s of W steps of the triangle of a full complex tile: for each row of
+# a vector, the W elements of A along the steps at increasing addresses, by a
+# load masked to the elements of the triangle without a unit diagonal, which
+# reads only the stored triangle and gives zeros in the other lanes, as
+# `transposed_lanes`; then transposed in registers into the steps, in their
+# order, and conjugated for 'C'.
+@inline function trmm_triangle_block(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple,
+                                     unit::Bool, a::TransposedA{Complex{F}},
+                                     b::ColumnAddress{Complex{F}}, i0::Int, j0::Int, p0::Int,
+                                     step::Int, s::Int) where {W,R,NR,F}
+    q0 = (s - 1) * W + 1
+    lower = step < 0
+    base = lower ? p0 - q0 - W + 2 : p0 + q0 - 1
+    ps = Vec{2W,Int}(ntuple(@inline(k -> base + (k - 1) >> 1), Val(2W)))
+    blocks = ntuple(Val(R)) do r
+        @inline
+        cols = ntuple(Val(W)) do c
+            @inline
+            row = i0 + (r - 1) * W + c - 1
+            mask = lower ? ps <= row : ps >= row
+            mask = unit ? mask & (ps != row) : mask
+            return deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a.a, base, row)), mask))
+        end
+        re = transpose_square(Val(W), tuple_map(first, cols))
+        im = transpose_square(Val(W), tuple_map(last, cols))
+        re, im = lower ? (reverse(re), reverse(im)) : (re, im)
+        return (re, a.fa isa ConjTrans ? map(-, im) : im)
+    end
+    return trmm_block_steps(Val(W), Val(R), Val(NR), accs, lower, unit, blocks, b, i0,
+                            i0 + R * W - 1, j0, p0 + (q0 - 1) * step, step)
+end
+@generated function trmm_block_steps(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple,
+                                     lower::Bool, unit::Bool, blocks::Tuple, b, i0::Int,
+                                     i1::Int, j0::Int, p::Int, step::Int) where {W,R,NR}
+    body = Expr[]
+    for q in 1:W
+        lanes = Expr(:tuple, (:((blocks[$r][1][$q], blocks[$r][2][$q])) for r in 1:R)...)
+        push!(body,
+              :(accs = trmm_triangle_parts(Val(W), Val(R), Val(NR), accs, lower, unit,
+                                           $lanes, b, i0, i1, j0, p + $(q - 1) * step)))
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        $(body...)
+        return accs
+    end
+end
+
+# Step p of the triangle from the parts of op(A) of each vector, of which the
+# masks use the lanes of the triangle, without its unit diagonal.
+@inline function trmm_triangle_parts(::Val{W}, ::Val{R}, ::Val{NR}, accs::Tuple, lower::Bool,
+                                     unit::Bool, lanes::Tuple, b::ColumnAddress{Complex{F}},
+                                     i0::Int, i1::Int, j0::Int, p::Int) where {W,R,NR,F}
+    V = Vec{W,F}
     res, ims = accs
     as = ntuple(Val(R)) do r
         @inline
-        i = i0 + (r - 1) * W
-        rs = tile_rows(Val(W), i)
-        ar, ai = transposed_lanes(V, a, i, p, lower, unit, i1)
+        rs = tile_rows(Val(W), i0 + (r - 1) * W)
+        ar, ai = lanes[r]
         return (ar, ai, triangle_lanes(lower, rs, p, i1), rs == p)
     end
     cols = ntuple(Val(NR)) do j
