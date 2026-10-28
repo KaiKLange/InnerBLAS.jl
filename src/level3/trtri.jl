@@ -319,8 +319,10 @@ end
     for q in 1:rows
         p = lower ? i + rows - q : i + q - 1
         x = trtri_triangle_load(V, a, i, p, rows, lower, unit)
-        active = lower ? lane_rows(Val(W), i) >= p : lane_rows(Val(W), i) <= p
-        ts = trtri_masked_steps(ts, x, a, p, cs, active)
+        rs = lane_rows(Val(W), i)
+        active = lower ? rs >= p : rs <= p
+        # Row p's lane holds a unit diagonal element; no lane is row 0.
+        ts = trtri_masked_steps(ts, x, a, p, cs, active, rs == ifelse(unit, p, 0))
     end
     # The steps of the columns before the group beyond the vector.
     ps = lower ? ((i - 1):-1:(cs[1] + 1)) : ((i + rows):(cs[1] - 1))
@@ -353,13 +355,14 @@ end
     xr, xi = deinterleave(vload(Vec{2W,F}, Ptr{F}(pointer(a, i, p)), ins2))
     return unit ? (vifelse(rs == p, one(Vec{W,F}), xr), xi) : (xr, xi)
 end
-# Step p of the chains of all columns, the lanes of `active` only.
+# Step p of the chains of all columns, the lanes of `active` only. The lane
+# of a unit diagonal element, `diagonal`, takes the real 1 of the reference.
 @inline trtri_masked_steps(ts::NTuple{G,Any}, x, a::ColumnAddress, p::Int,
-                           cs::NTuple{G,Int}, active) where {G} =
+                           cs::NTuple{G,Int}, active, diagonal) where {G} =
     ntuple(Val(G)) do k
         @inline
         b = panel_broadcast(typeof(first_part(x)), @inbounds(a[p, cs[k]]))
-        return trtri_select(active, trtri_step(ts[k], x, b), ts[k])
+        return trtri_select(active, trtri_step(ts[k], x, b, diagonal), ts[k])
     end
 @inline trtri_full_steps(ts::NTuple{G,Any}, x, a::ColumnAddress, p::Int,
                          cs::NTuple{G,Int}) where {G} =
@@ -373,6 +376,14 @@ end
 @inline trtri_step((tr, ti)::Tuple{V,V}, (xr, xi)::Tuple{V,V},
                     (br, bi)::Tuple{V,V}) where {V<:Vec} =
     split_fma(Val(false), tr, ti, xr, xi, br, bi)
+@inline trtri_step(t::V, x::V, b::V, diagonal) where {V<:Vec} = trtri_step(t, x, b)
+# One FMA per component in the lanes of `diagonal`, where `xr` holds 1:
+# the product of the zero imaginary part would turn an infinite `b` into NaN.
+@inline function trtri_step((tr, ti)::Tuple{V,V}, (xr, xi)::Tuple{V,V},
+                            (br, bi)::Tuple{V,V}, diagonal) where {V<:Vec}
+    sr, si = trtri_step((tr, ti), (xr, xi), (br, bi))
+    return (vifelse(diagonal, fma(xr, br, tr), sr), vifelse(diagonal, fma(xr, bi, ti), si))
+end
 # The columns of the group in turn: the terms of the finished columns before
 # it, then the scaling.
 @generated function trtri_group_finish(ts::NTuple{G,Any}, as::Tuple, a::ColumnAddress,

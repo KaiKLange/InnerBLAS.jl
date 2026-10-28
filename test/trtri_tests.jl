@@ -111,6 +111,39 @@ end
     end
 end
 
+@testitem "trtri!: infinite elements with a complex unit diagonal" setup = [
+    TestUtils, TrtriCases,
+] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2507)
+    # The real unit diagonal of the reference contributes one product per
+    # component: an infinite element yields no NaN in the other component.
+    # Every strictly triangular position takes the infinity, at orders that
+    # cross the vectors and the groups of columns.
+    for T in (ComplexF32, ComplexF64), uplo in ('U', 'L'), n in 2:13,
+        inf in (complex(Inf, 0), complex(0, -Inf))
+
+        A0 = triangular_matrix(rng, T, uplo, 'U', n)
+        for j in 1:n, i in (uplo == 'U' ? (1:(j - 1)) : ((j + 1):n))
+            A = copy(A0)
+            A[i, j] = inf
+            expected = first(IB.trtri!(uplo, 'U', copy(A), IB.Reference()))
+            for alg in (IB.Vectorized{2,1}(), IB.Vectorized{4,2}(), IB.Vectorized{8,1}())
+                @test bits_equal(first(IB.trtri!(uplo, 'U', copy(A), alg)), expected;
+                                 nan_bits=false)
+            end
+            default = IB.default_algorithm(IB.trtri!, A)
+            for nb in unique((2, 5, default.nb))
+                composed = trtri_composed!(copy(A), uplo, 'U', nb)
+                alg = IB.Blocked(nb, default.update, default.solve, default.panel)
+                r = first(IB.trtri!(uplo, 'U', copy(A), trtri_ws(T, n, alg), alg))
+                @test bits_equal(r, composed; nan_bits=false)
+            end
+        end
+    end
+end
+
 @testitem "trtri!: a zero diagonal element" setup = [TestUtils, TrtriCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS

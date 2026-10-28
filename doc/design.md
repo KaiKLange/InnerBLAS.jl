@@ -1737,7 +1737,9 @@ triangle takes the columns in decreasing order. A zero diagonal element
 returns its index as the status before any write, as LAPACK does. The
 vectorized algorithm computes the products with the vectorized TRMV and the
 scaling with SCAL, which keep these bits; for a BLAS type with unit-stride
-columns, by groups of 4 columns with the same operations: the rows beyond a
+columns, by groups of 4 columns with the same operations, a unit diagonal
+element as the real 1 of the reference, one product per component of a
+complex type: the rows beyond a
 group by vectors in registers for all its columns, which take the terms of
 the earlier columns, then for each column in turn those of the group's
 columns before it and the scaling, and the rows of the group one element
