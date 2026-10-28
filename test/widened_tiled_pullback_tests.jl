@@ -182,3 +182,41 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: widened tiled GEMM with mixed storage" begin
+    using Enzyme, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4911)
+    ref = IB.Widened{Float64}(IB.Reference())
+    # The primal of an explicit widened tiled algorithm takes either operand
+    # or the output in the compute type; the cotangents are those of the
+    # widened reference.
+    for (T, S) in ((Float32, Float64), (ComplexF32, ComplexF64))
+        d = IB.default_algorithm(IB.gemm!, S)
+        tiled = (d, d.unpacked, d.packed)
+        α, β = T <: Complex ? (complex(0.7, 0.2), complex(0.3, -0.1)) : (0.7, 0.3)
+        flags = T <: Complex ? (('N', 'N'), ('C', 'T'), ('T', 'C')) : (('N', 'T'), ('T', 'N'))
+        for (ta, tb) in flags, (TA, TB, TC) in ((T, S, T), (S, T, T), (T, T, S))
+            m, n, k = 5, 4, 6
+            A = randn(rng, TA, ta == 'N' ? (m, k) : (k, m))
+            B = randn(rng, TB, tb == 'N' ? (k, n) : (n, k))
+            C, C̄ = randn(rng, TC, m, n), randn(rng, TC, m, n)
+            # The packed algorithm takes a workspace.
+            function cotangents(alg, ws...)
+                dA, dB, dC = zero(A), zero(B), copy(C̄)
+                g = autodiff(Reverse, IB.gemm!, Const, Const(ta), Const(tb), Active(α),
+                             Duplicated(copy(A), dA), Duplicated(copy(B), dB), Active(β),
+                             Duplicated(copy(C), dC), map(Const, ws)..., Const(alg))[1]
+                return (g[3], g[6], dA, dB, dC)
+            end
+            expected = cotangents(ref)
+            for alg in IB.Widened{Float64}.(tiled)
+                ws = alg.inner isa IB.Packed ?
+                     (zeros(UInt8, IB.gemm_workspace_size(S, m, n, k, alg)),) : ()
+                for (x, y) in zip(cotangents(alg, ws...), expected)
+                    @test isapprox(x, y; rtol=1e-5)
+                end
+            end
+        end
+    end
+end

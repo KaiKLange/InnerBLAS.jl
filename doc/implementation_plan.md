@@ -12,36 +12,7 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Resolve widened GEMM reverse dispatch for mixed storage (P2).**
-   The GEMM reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` passes an
-   explicit widened tiled primal algorithm directly to the public
-   pullbacks. The primal accepts a storage type mixed with its compute
-   type, but those pullbacks require homogeneous storage. Consequently,
-   the reverse pass raises an `ArgumentError` for a valid primal call.
-   Resolve the derivative policy for the operands, as the SYMM and TRSM
-   rules do, retaining the primal compute precision. This direct-rule
-   reproduction requires EnzymeCore in the active test environment:
-
-   ```julia
-   using InnerBLAS, EnzymeCore
-   ER = EnzymeCore.EnzymeRules
-   alg = InnerBLAS.Widened{Float64}(InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64))
-   A = Duplicated(ones(Float32, 2, 2), zeros(Float32, 2, 2))
-   B = Const(fill(2.0, 2, 2))
-   C = Duplicated(zeros(Float32, 2, 2), ones(Float32, 2, 2))
-   args = (Const('N'), Const('N'), Const(1.0), A, B, Const(0.0), C, Const(alg))
-   cfg = ER.RevConfig{true,false,1,ntuple(_ -> false, length(args) + 1),false,false}()
-   aug = ER.augmented_primal(cfg, Const(InnerBLAS.gemm!), Duplicated{Matrix{Float32}}, args...)
-   ER.reverse(cfg, Const(InnerBLAS.gemm!), Duplicated{Matrix{Float32}}, aug.tape, args...)
-   # The primal fills C.val with 4; reverse throws instead of filling A.dval with 4.
-   ```
-
-   Widened `Fast()` and `Reference()` succeed on this example. Add actual
-   Enzyme reverse tests for the explicit tiled algorithms, with either
-   operand in the compute type, a compute-type output, active scalars and
-   transpose/conjugation variants.
-
-2. **Preserve native mixed-type precision in AXPBY derivative scaling.**
+1. **Preserve native mixed-type precision in AXPBY derivative scaling.**
    The reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` scales the output
    cotangent through SCAL, which derives its native compute type from the
    shadow alone. With Float32 `x`, Float16 `y` and `ybar = [65504]`, and
@@ -64,7 +35,7 @@ items are measured with the harness before and after the change.
    # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
    ```
 
-3. **Diagnose the CI startup failure.**
+2. **Diagnose the CI startup failure.**
    [Push run 40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
    for `593e171` completed with `startup_failure` and no jobs or check-run
    annotations. It provides no test validation. Determine the startup

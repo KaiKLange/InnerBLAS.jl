@@ -173,11 +173,16 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemm!)
     a, b = tA.val, tB.val
     C̄ = C.dval
     alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Bv, C.val), rest)
-    # Resolve the primal policy before entering the explicit pullback composition.
-    # A widened Fast policy resolves in the pullbacks, which take the widened
-    # tiled algorithm for operands of one storage type.
-    alg isa IB.Fast && (alg = IB.default_algorithm(IB.gemm!, Av, Bv, C.val))
     T = IB.compute_type(alg, Av, Bv, C.val)
+    # The pullbacks of a widened tiled algorithm take operands of one storage
+    # type, while the primal also takes a storage type mixed with the compute
+    # type: a widened primal resolves its derivative algorithm in T by the
+    # operands, as `widened_derivative` states.
+    if alg isa IB.Widened
+        alg = widened_derivative(alg, T)
+    elseif alg isa IB.Fast
+        alg = IB.default_algorithm(IB.gemm!, Av, Bv, C.val)
+    end
     m, n = size(C̄)
     k = size(Av, a == 'N' || a == 'n' ? 2 : 1)
     if α isa Active
