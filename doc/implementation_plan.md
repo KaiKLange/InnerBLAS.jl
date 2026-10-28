@@ -12,7 +12,58 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Preserve native mixed-type precision in AXPBY derivative scaling.**
+1. **Preserve real unit-diagonal arithmetic in grouped TRTRI (P2).**
+   In `src/level3/trtri.jl`, `trtri_triangle_load` represents the unit
+   diagonal as complex `1 + 0im`, and `trtri_masked_steps` passes it to
+   `split_fma`. The extra imaginary product `0 * Inf` produces a NaN where
+   the reference's real unit diagonal gives a zero imaginary component.
+   This affects the vectorized inverse and the default blocked inverse
+   with unit-stride complex columns. A minimal example is:
+
+   ```julia
+   using InnerBLAS
+   A = zeros(ComplexF64, 5, 5)
+   A[4, 5] = Inf
+   r = first(InnerBLAS.trtri!('U', 'U', copy(A), InnerBLAS.Reference()))
+   v = first(InnerBLAS.trtri!('U', 'U', copy(A), InnerBLAS.Vectorized{4,1}()))
+   # r[4, 5] == -Inf - 0.0im; v[4, 5] has a NaN imaginary component.
+   ```
+
+   Use one real FMA per component on the unit diagonal, as the reference
+   and packed TRMM do. Cover both complex BLAS types, both triangles
+   (the lower example has `A[2, 1] = Inf`), vector/group boundaries and
+   both infinite components. Keep the unused diagonal unread.
+
+2. **Resolve widened GEMM reverse dispatch for mixed storage (P2).**
+   The GEMM reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` passes an
+   explicit widened tiled primal algorithm directly to the public
+   pullbacks. The primal accepts a storage type mixed with its compute
+   type, but those pullbacks require homogeneous storage. Consequently,
+   the reverse pass raises an `ArgumentError` for a valid primal call.
+   Resolve the derivative policy for the operands, as the SYMM and TRSM
+   rules do, retaining the primal compute precision. This direct-rule
+   reproduction requires EnzymeCore in the active test environment:
+
+   ```julia
+   using InnerBLAS, EnzymeCore
+   ER = EnzymeCore.EnzymeRules
+   alg = InnerBLAS.Widened{Float64}(InnerBLAS.default_algorithm(InnerBLAS.gemm!, Float64))
+   A = Duplicated(ones(Float32, 2, 2), zeros(Float32, 2, 2))
+   B = Const(fill(2.0, 2, 2))
+   C = Duplicated(zeros(Float32, 2, 2), ones(Float32, 2, 2))
+   args = (Const('N'), Const('N'), Const(1.0), A, B, Const(0.0), C, Const(alg))
+   cfg = ER.RevConfig{true,false,1,ntuple(_ -> false, length(args) + 1),false,false}()
+   aug = ER.augmented_primal(cfg, Const(InnerBLAS.gemm!), Duplicated{Matrix{Float32}}, args...)
+   ER.reverse(cfg, Const(InnerBLAS.gemm!), Duplicated{Matrix{Float32}}, aug.tape, args...)
+   # The primal fills C.val with 4; reverse throws instead of filling A.dval with 4.
+   ```
+
+   Widened `Fast()` and `Reference()` succeed on this example. Add actual
+   Enzyme reverse tests for the explicit tiled algorithms, with either
+   operand in the compute type, a compute-type output, active scalars and
+   transpose/conjugation variants.
+
+3. **Preserve native mixed-type precision in AXPBY derivative scaling.**
    The reverse rule in `ext/InnerBLASEnzymeCoreExt.jl` scales the output
    cotangent through SCAL, which derives its native compute type from the
    shadow alone. With Float32 `x`, Float16 `y` and `ybar = [65504]`, and
@@ -35,12 +86,19 @@ items are measured with the harness before and after the change.
    # Expected cotangent: Float16(Float32(1e-8) * Float32(65504))
    ```
 
-2. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
+4. **Use an independent failed-pivot oracle for optimized Cholesky panels.**
    The panel-boundary item in `test/potrf_tests.jl` compares failed partial
    outputs with `Blocked(..., Reference(), Reference())`, whose panel still
    selects the optimized implementation. Use `cholesky_oracle!` or
    `potrf_reference!` for the entire partial output and failure index. Keep
    the existing vector/block boundary grid and both triangles.
+
+5. **Diagnose the CI startup failure.**
+   [Push run 40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
+   for `593e171` completed with `startup_failure` and no jobs or check-run
+   annotations. It provides no test validation. Determine the startup
+   error before treating CI as a check of the current changes; the workflow
+   files were unchanged in `c1a8181..593e171`.
 
 ## Organization and derivative coverage
 
