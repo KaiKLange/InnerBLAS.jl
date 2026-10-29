@@ -427,3 +427,35 @@ This needs that commit in the local Git history; it loads only its private
 chain helpers in a separate module. The
 [M1 measurements](results/2026-10-29_m1_derivative_chains.md) record the shapes,
 protocol and limits.
+
+### 2.7 Compilation phases and budgets
+
+The core call descriptions in `src/precompile/workloads.jl` are shared by
+package-image construction, the fresh-process reuse test and the core Fast
+budget probes. The other budget probes are optional first-use measurements;
+`--kernels` selects measurements, not the package's compiled coverage.
+
+`budget.jl` records setup wall time and compilation, then first- and second-call
+wall time and compilation. A `profile_resolution` row measures tuning alone;
+`selection_and_kernel` includes cold `Tuned()` selection; a prepared profile
+moves selection into the separately reported setup. These are public-call
+latencies, not warmed throughput measurements.
+
+Limits are optional and explicit: `--max-image-mib`,
+`--max-precompile-seconds`, `--max-load-seconds` and
+`--max-first-call-seconds`. Zero disables a limit. The image limit sums regular
+cache files excluding debug bundles. The load limit applies to the minimum
+of the requested fresh-process samples. First-call limits apply to every
+selected type/case. A failed limit saves a record with `budget_pass = false`
+and the violations, then raises an error. Derive limits from comparable
+measurements, rather than applying a time from another machine.
+
+Run `bench/compilation_ad.jl` separately in an environment containing InnerBLAS
+and Enzyme, with `--check-bounds=auto`. It prints a TOML record of package and
+AD loading, primal preparation and two differentiated dot calls. Enzyme is not
+added to the ordinary benchmark environment. Its LLVM work is included in wall
+time but not necessarily in Julia's cumulative compilation counter. This small
+probe does not characterize differentiation of every matrix kernel or caller.
+
+The [M1 catalogue comparison](results/2026-10-29_m1_compilation.md) records
+image-build time and cache size before and after sharing the core workload.

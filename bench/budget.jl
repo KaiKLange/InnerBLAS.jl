@@ -29,75 +29,73 @@ include("common.jl")
 const DEFAULTS = Dict{String,Any}("repeats" => 3, "image-threads" => 1,
                                   "eltypes" => ["Float32", "Float64", "ComplexF32", "ComplexF64"],
                                   "kernels" => ".*",
+                                  "max-image-mib" => 0.0,
+                                  "max-precompile-seconds" => 0.0,
+                                  "max-load-seconds" => 0.0,
+                                  "max-first-call-seconds" => 0.0,
                                   "out" => MEASUREMENT_DIR)
 
-# The first calls: a name and the call on the operands of `SETUP`.
-const SMALL_CALLS = (("dotc", "InnerBLAS.dotc(x, y)"), ("dotu", "InnerBLAS.dotu(x, y)"),
-               ("dot", "InnerBLAS.dot(x, y)"), ("axpy!", "InnerBLAS.axpy!(α, x, y)"),
-               ("axpby!", "InnerBLAS.axpby!(α, x, β, y)"),
-               ("scal!", "InnerBLAS.scal!(α, x)"),
-               ("copy!", "InnerBLAS.copy!(y, x)"), ("swap!", "InnerBLAS.swap!(x, y)"),
-               ("fill!", "InnerBLAS.fill!(x, α)"), ("asum", "InnerBLAS.asum(x)"),
-               ("iamax", "InnerBLAS.iamax(x)"), ("nrm2", "InnerBLAS.nrm2(x)"),
-               ("rot!", "InnerBLAS.rot!(x, y, α, β)"),
-               ("gemv! character", "InnerBLAS.gemv!('N', α, A, x, β, y)"),
-               ("gemv! wrapper", "InnerBLAS.gemv!(α, transpose(A), x, β, y)"),
-               ("ger!", "InnerBLAS.ger!(α, x, y, A)"),
-               ("gerc!", "InnerBLAS.gerc!(α, x, y, A)"),
-               ("gemm! character", "InnerBLAS.gemm!('N', 'T', α, A, A, β, C)"),
-               ("gemm! wrapper", "InnerBLAS.gemm!(α, transpose(A), A, β, C)"),
-               ("trsm!", "InnerBLAS.trsm!('L', 'L', 'N', 'N', α, A, C)"))
-
-const SETUP = "x = randn(T, 8); y = randn(T, 8); A = randn(T, 8, 8); " *
-              "C = randn(T, 8, 8); α = real(T)(0.5); β = real(T)(0.25)"
-
-# Preserve the small default workload; added matrix cases use order 64.
-const MATRIX_SETUP = "x = fill(T(0.01), 64); y = copy(x); " *
-    "A = fill(T(0.01), 64, 64); A[diagind(A)] .= T(2); C = copy(A); " *
-    "α = real(T)(0.5); β = real(T)(0.25)"
-const PROFILE_SETUP = "profile = InnerBLAS.gemm_profile(T, :neon); "
-
-function matrix_budget_calls()
-    cases = Tuple{String,String,String}[
-        ("geru!", "InnerBLAS.geru!(α, x, y, A)", MATRIX_SETUP),
-        ("trsv!", "InnerBLAS.trsv!('L', 'N', 'N', A, x)", MATRIX_SETUP),
-        ("trmv!", "InnerBLAS.trmv!('L', 'N', 'N', A, x)", MATRIX_SETUP),
-        ("gemv! workspace streaming", "InnerBLAS.gemv!('N', α, A, x, β, y, ws, alg)",
-         MATRIX_SETUP * "; alg = InnerBLAS.Streaming{div(64, sizeof(T)),1}(0); " *
-         "ws = Vector{UInt8}(undef, InnerBLAS.gemv_workspace_size(T, 64, 64, alg))"),
-    ]
-    for (kernel, args, sizecall) in (
-        ("gemm!", "'N', 'N', α, A, A, β, C", "gemm_workspace_size(T, 64, 64, 64, alg)"),
-        ("syrk!", "'L', 'N', α, A, β, C", "syrk_workspace_size(T, 64, 64, alg)"),
-        ("herk!", "'L', 'N', α, A, β, C", "syrk_workspace_size(T, 64, 64, alg)"),
-        ("trsm!", "'L', 'L', 'N', 'N', α, A, C", "trsm_workspace_size(T, 'L', 64, 64, alg)"),
-    )
-        push!(cases, ("$kernel default 64", "InnerBLAS.$kernel($args)", MATRIX_SETUP))
-        field = kernel == "trsm!" ? "trsm" : "unpacked"
-        push!(cases, ("$kernel profile neon", "InnerBLAS.$kernel($args, alg)",
-                      MATRIX_SETUP * "; " * PROFILE_SETUP * "alg = profile.$field"))
-        # Force packing at this size rather than relying on BySize thresholds.
-        push!(cases, ("$kernel workspace neon packed", "InnerBLAS.$kernel($args, ws, alg)",
-                      MATRIX_SETUP * "; " * PROFILE_SETUP * "alg = profile.packed; " *
-                      "ws = Vector{UInt8}(undef, InnerBLAS.$sizecall)"))
-        # Do not resolve a profile or query Tuned workspace sizes before timing.
-        push!(cases, ("$kernel Tuned cold", "InnerBLAS.$kernel($args, alg)",
-                      MATRIX_SETUP * "; alg = InnerBLAS.Tuned()"))
-    end
-    return Tuple(cases)
-end
-
-const CALLS = (map(case -> (case..., SETUP), SMALL_CALLS)..., matrix_budget_calls()...)
+include(joinpath(@__DIR__, "..", "src", "precompile", "workloads.jl"))
+const CALLS = CompilationWorkloads.budget_probes()
+matrix_budget_calls() = CompilationWorkloads.matrix_budget_calls()
 
 function budget_first_call_code(T, case)
     _, call, setup = case
-    return "using InnerBLAS, LinearAlgebra, Random; Random.seed!(0); T = $T; $setup; " *
-           "t1 = @elapsed $call; t2 = @elapsed $call; print(t1, \" \", t2)"
+    return """
+    using InnerBLAS, LinearAlgebra, Random, TOML
+    Random.seed!(0)
+    T = $T
+    include($(repr(joinpath(@__DIR__, "compilation_timing.jl"))))
+    Base.cumulative_compile_timing(true)
+    compilation_stamp() # Compile the clock reader before the measured intervals.
+    start = compilation_stamp()
+    $setup
+    stop = compilation_stamp()
+    ts, cs = compilation_seconds(start, stop)
+    start = compilation_stamp()
+    $call
+    stop = compilation_stamp()
+    t1, c1 = compilation_seconds(start, stop)
+    start = compilation_stamp()
+    $call
+    stop = compilation_stamp()
+    t2, c2 = compilation_seconds(start, stop)
+    TOML.print(stdout, Dict("seconds_setup"=>ts, "compile_seconds_setup"=>cs,
+        "seconds_first"=>t1, "compile_seconds_first"=>c1,
+        "seconds_second"=>t2, "compile_seconds_second"=>c2))
+    """
+end
+
+# Limits are explicit inputs. Zero disables a limit; no machine-independent
+# time threshold is inferred from a record measured on another host.
+function budget_violations(rows, opts)
+    violations = String[]
+    bytes = sum((r["bytes"] for r in rows if r["quantity"] == "image"); init=0)
+    limit = opts["max-image-mib"]
+    limit > 0 && bytes > limit * 2^20 && push!(violations, "image exceeds $limit MiB")
+    for (quantity,key,option) in (("precompile","seconds","max-precompile-seconds"),
+                                 ("load","seconds_min","max-load-seconds"),
+                                 ("first_call","seconds_first","max-first-call-seconds"))
+        limit = opts[option]
+        limit == 0 && continue
+        for row in rows
+            row["quantity"] == quantity || continue
+            row[key] > limit || continue
+            label = get(row,"kernel",quantity)
+            push!(violations,"$label exceeds $option=$limit")
+        end
+    end
+    return violations
 end
 
 function budget_calls(opts)
     opts["repeats"] >= 1 || error("--repeats must be at least 1")
     opts["image-threads"] >= 1 || error("--image-threads must be at least 1")
+    for key in ("max-image-mib", "max-precompile-seconds", "max-load-seconds",
+                "max-first-call-seconds")
+        v = opts[key]
+        isfinite(v) && v >= 0 || error("--$key must be finite and nonnegative")
+    end
     pattern = Regex(opts["kernels"])
     calls = filter(case -> occursin(pattern, first(case)), CALLS)
     isempty(calls) && error("--kernels must match at least one first-call case")
@@ -238,10 +236,10 @@ function main(args)
         for T in eltypes, case in calls
             name, call, setup = case
             code = budget_first_call_code(T, case)
-            t1, t2 = parse.(Float64, split(run_fresh(code, depot)))
-            push!(rows, Dict{String,Any}("quantity" => "first_call", "kernel" => name,
-                                         "eltype" => T, "seconds_first" => t1,
-                                         "seconds_second" => t2))
+            timing = TOML.parse(run_fresh(code, depot))
+            t1, t2 = timing["seconds_first"], timing["seconds_second"]
+            push!(rows, merge(Dict{String,Any}("quantity" => "first_call", "kernel" => name,
+                "eltype" => T, "phase" => CompilationWorkloads.probe_phase(name)), timing))
             println(rpad("first call $name, $T:", 40), round(1e3 * t1; digits=2),
                     " ms, then ", round(1e6 * t2; digits=2), " µs")
         end
@@ -268,6 +266,7 @@ function main(args)
         source["source_check_error"] = join(split(sprint(showerror, err)), " ")
         source["disturbed"] = true
     end
+    violations = budget_violations(rows, opts)
     header = record_header(; suite="budget", backend="innerblas",
                            backend_version=string(pkgversion_innerblas()),
                            backend_config="",
@@ -283,11 +282,15 @@ function main(args)
                                                   "image_threads_verified" => observed_image_threads > 0 && observed_image_threads == image_threads,
                                                   "image_size_scope" => "regular_files_excluding_debug_bundles_v1",
                                                   "eltypes" => eltypes,
-                                                  "first_call_workload" => "default8_matrix64_v2",
+                                                  "first_call_workload" => CompilationWorkloads.CATALOGUE_VERSION * "_probes_v1",
+                                                  "budget_pass" => isempty(violations),
+                                                  "budget_violations" => violations,
+                                                  "budget_limits" => Dict(k=>v for (k,v) in opts if startswith(k,"max-")),
                                                   "first_call_cases" => collect(first.(calls))))
     path = write_record(record_path("budget", "innerblas", 1, header["run_id"];
                                     dir=opts["out"]), header, rows)
     println("record: ", path)
+    isempty(violations) || error("Compilation budget exceeded; record: $path; " * join(violations,"; "))
     return path
 end
 

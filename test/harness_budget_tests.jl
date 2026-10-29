@@ -41,7 +41,7 @@ end
         name, call, setup = case
         code = B.budget_first_call_code("Float64", case)
         @test Meta.parseall(code) isa Expr
-        @test occursin("t1 = @elapsed " * call, code)
+        @test occursin("start = compilation_stamp()\n" * call * "\nstop = compilation_stamp()", code)
         if occursin("Tuned cold", name)
             @test !occursin("tuned_profile", setup)
             @test !occursin("workspace_size", setup)
@@ -109,4 +109,36 @@ end
         failed = only(B.image_sections(depot; find_tool=_ -> "size", read_output=_ -> error("failure")))
         @test failed["status"] == "unknown" && failed["reason"] == "size tool failed"
     end
+end
+
+@testitem "harness: compilation catalogue and explicit limits" setup = [BudgetHarness] begin
+    const B = BudgetHarness
+    const CW = B.CompilationWorkloads
+    for T in CW.ELEMENT_TYPES
+        calls = CW.core_calls(T)
+        @test allunique(calls)
+        @test any(c -> occursin("InnerBLAS.Fast()",c), calls)
+        prepared = CW.prepared_call.((calls...,CW.queries()...,CW.zero_calls()...))
+        @test all(p -> Meta.parseall(p[1]) isa Expr && Meta.parse(p[2]) isa Expr, prepared)
+        @test all(p -> !occursin("copy(S)",p[2]) && !occursin("copy(Y)",p[2]), prepared)
+        @test Meta.parseall(CW.core_setup()) isa Expr
+        @test Meta.parseall(CW.core_setup(;reuse=true)) isa Expr
+    end
+    @test CW.probe_phase("profile resolution") == "profile_resolution"
+    @test CW.probe_phase("gemm! Tuned cold") == "selection_and_kernel"
+    @test CW.probe_phase("prepared profile gemm") == "kernel"
+    rows = [Dict("quantity"=>"image","bytes"=>2^20),
+            Dict("quantity"=>"precompile","seconds"=>2.0),
+            Dict("quantity"=>"load","seconds_min"=>0.2),
+            Dict("quantity"=>"first_call","kernel"=>"gemm","seconds_first"=>0.5)]
+    @test isempty(B.budget_violations(rows,B.DEFAULTS))
+    limits = B.parse_args(["--max-image-mib=1", "--max-first-call-seconds=0.5"],
+                          String[], B.DEFAULTS)
+    @test limits["max-image-mib"] == 1.0
+    @test isempty(B.budget_violations(rows,limits))
+    opts = merge(B.DEFAULTS,Dict("max-image-mib"=>0.5,"max-precompile-seconds"=>1.0,
+                               "max-load-seconds"=>0.1,"max-first-call-seconds"=>0.4))
+    @test length(B.budget_violations(rows,opts)) == 4
+    @test_throws ErrorException B.budget_calls(merge(B.DEFAULTS,Dict("max-image-mib"=>NaN)))
+    @test_throws ErrorException B.budget_calls(merge(B.DEFAULTS,Dict("max-load-seconds"=>-1.0)))
 end

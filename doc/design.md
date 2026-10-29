@@ -539,9 +539,12 @@ Accumulator tuple maps and replacements expand fixed positions, including
 tuples longer than 32 entries, to keep their result types inferred and avoid
 allocations. Replacements preserve the element type and validate the index.
 
-`src/precompile.jl` covers common default calls for the four BLAS element types
-on vectors and matrices. Explicit profiles and other argument types can compile
-on first use. `bench/budget.jl` measures package-image size, compilation, loading,
+`src/precompile.jl` executes the core catalogue in `src/precompile/workloads.jl`
+for the four BLAS element types on vectors and matrices. The same catalogue
+drives fresh-process reuse tests and bounded Fast probes. Operand preparation
+is outside the compiled calls; optional profile, precision and composition
+probes are not part of the package image. Explicit profiles and other argument
+types can compile on first use. `bench/budget.jl` measures package-image size, compilation, loading,
 and first-call costs in fresh processes. Native section records use the
 platform size tool, with explicit unknown status if it is unavailable or
 ambiguous. Section sizes can include zero-fill memory and omit file metadata;
@@ -573,8 +576,8 @@ method source, object headers, referenced constants/types, other compiler
 caches, native code and unreachable instances; it is not an image-size breakdown.
 This is not a native-code census or an attribution of external scalar-only
 instances. The count includes image-loaded instances; compare counts only between
-records with the same `scope` value. Workload
-`default8_matrix64_v2` holds order-eight default cases and order-64 geru!,
+records with the same `scope` value. The legacy probes retain order-eight default
+cases and order-64 geru!,
 triangular-vector, GEMV column-form workspace, and level-3 cases. Each of
 GEMM, SYRK, HERK and TRSM has separate default, explicit `:neon` profile,
 forced-packed workspace and cold `Tuned()` cases. The order-64 level-3 cases
@@ -583,7 +586,11 @@ threshold so the small matrix exercises the column form. Setup allocates
 operands and workspaces and constructs explicit profiles before timing; cold
 `Tuned()` cases resolve their profile inside the first call. The second call
 reuses that profile. These are top-level call timings, including dynamic
-dispatch, rather than steady-state kernel benchmarks. The retained-instance
+dispatch, rather than steady-state kernel benchmarks. Records separate setup,
+first and second calls and their Julia compilation counters, and label profile
+resolution and combined selection/execution. Explicit time and image-byte
+limits can fail a run after it saves its record. `doc/src/compilation.md`
+describes the lifecycle and application preparation. The retained-instance
 workload shares a process and therefore resolves each tuned type only once.
 
 For an explicit non-default GEMM algorithm, run-time character flags can infer

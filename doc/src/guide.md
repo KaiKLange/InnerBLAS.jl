@@ -893,3 +893,6 @@ anything:
 A failed check leaves every argument unchanged. Arithmetic that raises an
 error itself, such as the checked arithmetic of `Rational`, can leave a
 partial output.
+
+See [Compilation and startup](compilation.md) for cached call coverage, explicit
+setup and warming, CPU targets, and compilation measurements.

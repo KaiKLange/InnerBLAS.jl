@@ -202,9 +202,9 @@ items are measured with the harness before and after the change.
   with `trsm_solve_left!` the largest group, dominates the image; candidates
   are fewer inline forwarders in the tile code, one generated substitution
   direction, fewer narrow column tiles, and type parameters only for the
-  costly forms. Profile first-call latency is open, and `bench/budget.jl` has
-  no case per flag pair of a profile, no committed baseline and no failure on
-  growth. Preferences that select the image contents are an option. The image
+  costly forms. Measure profile first-call latency for every flag pair, and
+  choose target-specific CI limits from repeated budget records. Preferences
+  that select additional image contents are an option. The image
   takes 278 MB with one partition (`bench/budget.jl`, 426 s of
   precompilation on the Xeon); the tiled `trmm!` and the factorization
   panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
@@ -256,8 +256,7 @@ items are measured with the harness before and after the change.
 - Projection checks of large products in the tests and the harness.
 - A static check that default and table tiles fit the register budget or are
   listed exceptions.
-- One table of precompiled calls that the workload and its reuse test share;
-  an automated check of local documentation links outside the Documenter site.
+- An automated check of local documentation links outside the Documenter site.
 - A shorter push suite: a pinned profile in the per-push `Tuned` items and
   reduced tile grids on push, the full grids weekly.
 
