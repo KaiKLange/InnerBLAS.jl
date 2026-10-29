@@ -87,7 +87,10 @@ gemm_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, fa::OpFlag, fb::OpFlag,
     check_vectorized_length(:gemm!, k)
     lc = storage_layout(C)
     PA, PB = stored_operand(A), stored_operand(B)
-    if !(storage_layout(PA, PB) isa UnitStride) || lc isa GenericLayout
+    # Each operand has a converted panel of its own, so A and B can have
+    # different storage types.
+    if !(storage_layout(PA) isa UnitStride && storage_layout(PB) isa UnitStride) ||
+       lc isa GenericLayout
         reference_blocks!(kc, lay, fa, fb, α, A, B, β, C, m, n, k, Widened{F}(Reference()))
         return nothing
     end
@@ -188,7 +191,8 @@ rank_k_kernel!(alg::Widened{F,<:Unpacked}, lay::Layout, herm::Val, uplo::UpLo, f
     check_vectorized_length(:syrk!, n)
     check_vectorized_length(:syrk!, k)
     lc = storage_layout(C)
-    if !(storage_layout(A, B) isa UnitStride) || lc isa GenericLayout
+    if !(storage_layout(A) isa UnitStride && storage_layout(B) isa UnitStride) ||
+       lc isa GenericLayout
         rank_k_blocks_reference!(kc, lay, herm, lower ? Lower() : Upper(), fa, fb, α, A, B, β,
                                  C, n, k, Widened{F}(Reference()))
         return nothing

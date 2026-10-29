@@ -98,10 +98,30 @@ end
     @test bits_equal(IB.gemm!('N', 'N', 1, Av, B, 0.5, copy(C), W),
                      IB.gemm!('N', 'N', 1, A, B, 0.5, copy(C),
                               IB.Widened{Float32}(IB.Reference())))
+    # Operands of two storage types take the tiles, each through its own
+    # converted panel, with the bits of the widened reference; so do the
+    # products on a triangle.
+    R = IB.Widened{Float32}(IB.Reference())
+    D = IB.Widened{Float32}(IB.default_algorithm(IB.gemm!, Float32))
+    for (fa, fb) in (('N', 'N'), ('T', 'N'), ('N', 'T'))
+        A = fa == 'N' ? Float16.(randn(rng, 17, 40)) : Float16.(randn(rng, 40, 17))
+        B = fb == 'N' ? randn(rng, Float32, 40, 13) : randn(rng, Float32, 13, 40)
+        C = randn(rng, Float32, 17, 13)
+        @test bits_equal(IB.gemm!(fa, fb, 0.5, A, B, -0.25, copy(C), W),
+                         IB.gemm!(fa, fb, 0.5, A, B, -0.25, copy(C), R))
+        A = fa == 'N' ? Float16.(randn(rng, 17, 40)) : Float16.(randn(rng, 40, 17))
+        B = fa == 'N' ? randn(rng, Float32, 17, 40) : randn(rng, Float32, 40, 17)
+        t = fa == 'N' ? 'T' : 'N'
+        C = randn(rng, Float32, 17, 17)
+        @test bits_equal(IB.gemmt!('L', fa, t, 0.5, A, B, -0.25, copy(C), D),
+                         IB.gemmt!('L', fa, t, 0.5, A, B, -0.25, copy(C), R))
+    end
     for T in (Float16, BFloat16, ComplexF16)
         M = Matrix{T}
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(W)))
     end
+    M16, M32 = Matrix{Float16}, Matrix{Float32}
+    @test isempty(allocations(IB.gemm!, Char, Char, Float32, M16, M32, Float32, M32, typeof(W)))
 end
 
 @testitem "gemm!: widened packed products within the bound of the stores" setup = [
