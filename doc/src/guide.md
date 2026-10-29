@@ -497,7 +497,11 @@ given dimensions and algorithm:
 `T` is the compute type. A query checks the algorithm as its kernel does for
 arrays of element type `T`, and raises the kernel's `ArgumentError` for one
 that the kernel rejects. The size includes the alignment slack, so a buffer
-of that length at any address works. A buffer that is too short raises an
+of that length at any address works. GEMM and SYMM queries can include
+optional copies used for speed; these kernels also accept a buffer that
+holds only their mandatory packed blocks, including with Fast. Widened
+SYMM does not reserve the optional dense copy. A buffer below the mandatory
+minimum raises an
 `ArgumentError` before the output changes; a longer buffer is accepted. The
 workspace is written during the call and must not be shared with another
 active call or alias an operand.
@@ -520,7 +524,7 @@ nothing # hide
 ```
 
 A query without dimensions, such as `gemm_workspace_size(T[, alg])`, returns
-the largest size over all dimensions, so that one workspace per task serves
+a sufficient upper bound over all dimensions, so that one workspace per task serves
 every call: the packed algorithms copy blocks of a fixed size. The queries of
 the products, `trsm!` and the factorizations except `geqrf!` have this form;
 those of `gemv!`, `symv!` and `geqrf!` grow with the dimensions.

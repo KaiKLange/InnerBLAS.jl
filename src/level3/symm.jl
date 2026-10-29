@@ -441,7 +441,7 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     convert_scalar(kernel, :β, T, β)
     requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing ||
-        check_workspace(kernel, ws, gemm_workspace_size(T, m, n, k, symm_packed(alg, T)))
+        check_workspace(kernel, ws, symm_minimum_workspace(T, left ? 'L' : 'R', m, n, alg))
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
     # algorithm takes the view in the storage type, whose floating-point
@@ -630,6 +630,10 @@ check_symm_algorithm(::Symbol, ::Tuned, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
+symm_minimum_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                       alg::Algorithm) where {T} =
+    gemm_workspace_size(T, m, n, side_flag(side) ? m : n, symm_packed(alg, T))
+
 """
     symm_workspace_size(T, side, m, n[, alg]) -> Int
 
@@ -642,14 +646,15 @@ whose rules apply with the checks of `symm!`, except that for a
 the kernels run when they have a workspace, and for a small order also
 covers the dense matrix of `A` with the workspace of `gemm!` on it, which
 the kernels use when the workspace holds them. The packed algorithm's
-size is the least a call accepts.
+size is the least a call accepts, including with `Fast()`. Widened calls
+use the packed or reference driver and do not reserve the optional dense copy.
 """
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
     k = left ? m : n
-    bytes = gemm_workspace_size(T, m, n, k, symm_packed(alg, T))
+    bytes = symm_minimum_workspace(T, side, m, n, alg)
     d = symm_dense_algorithm(alg, T)
     (d === nothing || m == 0 || n == 0 || !symm_dense_order(T, k, d)) && return bytes
     return max(bytes, symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d))

@@ -1861,8 +1861,11 @@ resolve precision and inner roles.
 Selection must agree across execution, workspace sizing and accuracy queries.
 A type-only query cannot distinguish homogeneous operands from mixed operands
 with the same promoted type, so it bounds both the optimized driver and the
-reference fallback. A supplied workspace must satisfy the query even if a
-fallback uses fewer bytes. Batches resolve their constituent policy once
+reference fallback. A supplied workspace must hold the mandatory scratch even if a
+fallback uses fewer bytes. GEMM and SYMM size queries also include optional
+copies used for speed; a smaller buffer that holds their mandatory packed
+blocks is accepted. Dimension-free queries are sufficient upper bounds, not
+necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
 Most native Fast calls use the existing default. QR and TRMM also use explicit

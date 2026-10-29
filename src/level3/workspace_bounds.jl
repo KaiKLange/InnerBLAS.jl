@@ -1,5 +1,5 @@
 # The workspace queries without dimensions: the largest size that the query
-# with dimensions returns for any dimensions, for a caller that sizes one
+# with dimensions needs for any dimensions, for a caller that sizes one
 # workspace per task. The packed algorithms copy blocks of at most `mc`
 # rows, `kc` steps and `nc` columns, and each query grows with the
 # dimensions up to these blocks, so the query at dimensions of at least the
@@ -18,7 +18,7 @@ block_bound(p::Packed) = max(p.mc, p.kc, p.nc)
 """
     gemm_workspace_size(T[, alg]) -> Int
 
-The largest number of bytes that [`gemm_workspace_size`](@ref)`(T, m, n, k,
+An upper bound on the number of bytes that [`gemm_workspace_size`](@ref)`(T, m, n, k,
 alg)` returns for any `m`, `n` and `k`, so that one workspace of this size
 serves every call of `gemm!` with `alg` and element type `T`: that of the
 packed blocks of `mc` rows, `kc` steps and `nc` columns of a
@@ -28,7 +28,7 @@ for the others. The same forms without dimensions are defined for
 `symm_workspace_size`, `syrk_workspace_size`, `gemmt_workspace_size`,
 `trsm_workspace_size` (over both sides), `potrf_workspace_size`,
 `getrf_workspace_size`, `trtri_workspace_size`, `potri_workspace_size`,
-`potrs_workspace_size` and `getrs_workspace_size`, each the largest value of
+`potrs_workspace_size` and `getrs_workspace_size`, each a sufficient bound on
 its query over the dimensions; the queries of `gemv!`, `symv!`, `geqrf!`,
 `trsv!` and `trmm!` grow with the dimensions and have none. An algorithm that the kernel
 rejects raises its `ArgumentError`, as in the query with dimensions. Widened
@@ -58,6 +58,12 @@ function symm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T
     d = symm_dense_algorithm(a, T)
     (d === nothing || !is_blas_type(T)) && return bytes
     return symm_dense_bytes(T, symm_dense_max_order(T, d)) + bytes
+end
+
+function symm_workspace_size(::Type{T}, alg::Widened) where {T}
+    check_symm_algorithm(:symm!, alg, NoElements{T}())
+    C = widened(alg, T)
+    return gemm_workspace_size(C, symm_packed(alg.inner, C))
 end
 
 function syrk_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T}

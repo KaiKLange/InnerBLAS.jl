@@ -51,6 +51,17 @@ end
 # The compute type of the primal call of `f` on `arrays`.
 primal_type(f, arrays::Tuple, rest::Tuple) =
     IB.compute_type(derivative_algorithm(IB.default_algorithm(f, arrays...), rest), arrays...)
+# Accumulate a scalar tangent in the primal precision even when both arrays
+# use narrower storage.
+function scalar_tangent!(f, arrays::Tuple, rest::Tuple, scalar, old, tangent)
+    T = primal_type(f, arrays, rest)
+    policy = compute_policy(T, rest, old, tangent)
+    for j in axes(tangent, 2)
+        IB.axpy!(scalar, view(old, :, j), view(tangent, :, j), policy...)
+    end
+    return tangent
+end
+
 # The algorithm of the derivative products of a widened primal in the compute
 # type T: the widened reference for a widened reference primal, and otherwise
 # `Widened{real(T)}(Fast())`, which takes the tiled or vectorized kernels of
@@ -139,14 +150,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)
         # Nothing added yet: β dC, without reading the operands.
         s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, alg)
         if β isa Duplicated
-            if alg isa IB.Widened
-                _, update_alg = pullback_algorithm(IB.gemm!, (value(A), value(B), C.val), rest)
-                for j in axes(dC, 2)
-                    IB.axpy!(β.dval, view(Cold, :, j), view(dC, :, j), update_alg)
-                end
-            else
-                dC .+= β.dval .* Cold
-            end
+            scalar_tangent!(IB.gemm!, (value(A), value(B), C.val), rest,
+                            β.dval, Cold, dC)
         end
     end
     primal_call() do
@@ -446,15 +451,8 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
                 end
                 s === value(β) && IB.$f(sd, u, zero(value(α)), value(A), value(B), s, dC, alg)
                 if β isa Duplicated
-                    if alg isa IB.Widened
-                        _, update_alg = pullback_algorithm(IB.$f,
-                            (value(A), value(B), C.val), rest)
-                        for j in axes(dC, 2)
-                            IB.axpy!(β.dval, view(Cold, :, j), view(dC, :, j), update_alg)
-                        end
-                    else
-                        dC .+= β.dval .* Cold
-                    end
+                    scalar_tangent!(IB.$f, (value(A), value(B), C.val), rest,
+                                    β.dval, Cold, dC)
                 end
             end
             primal_call() do
@@ -1710,13 +1708,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv_b
         end
         s === value(β) && IB.gemv_batch!(t, zero(value(α)), value(A), value(X), s, dY, policy...)
         if β isa Duplicated
-            if isempty(policy)
-                dY .+= β.dval .* Yold
-            else
-                for j in axes(dY, 2)
-                    IB.axpy!(β.dval, view(Yold, :, j), view(dY, :, j), policy...)
-                end
-            end
+            scalar_tangent!(IB.gemv_batch!, (value(A), value(X), Y.val), rest,
+                            β.dval, Yold, dY)
         end
     end
     primal_call() do

@@ -12,54 +12,7 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Finish the native mixed-type beta tangent correction.** The forward
-   rules of `gemm!`, `symm!`, `hemm!` and `gemv_batch!` still update the beta
-   contribution with `dC .+= dβ .* C_old` for a native primal. With Float32
-   operands, Float16 output and Float16 beta, this executes in Float16 even
-   though the primal compute type is Float32. For `C_old = 65504`,
-   `dC = -65504`, `β = 1` and `dβ = 2`, the tangent should be the finite
-   Float16 value 65504; all four rules return `Inf`. The corresponding
-   GEMV, SYMV, HEMV and AXPBY rules return the finite result. Apply
-   `compute_policy` to these forward updates too and test narrow scalar
-   tangents with cancellation, not only Float64 scalar tangents. A direct
-   rule reproduction, after loading `InnerBLAS` and `EnzymeCore`, is:
-
-   ```julia
-   using InnerBLAS, EnzymeCore
-   using EnzymeCore: Const, Duplicated
-   ER = EnzymeCore.EnzymeRules
-   cfg = ER.FwdConfig{true,true,1,false,false}()
-   A = ones(Float32, 1, 1)
-   C, dC = fill(Float16(65504), 1, 1), fill(Float16(-65504), 1, 1)
-   ER.forward(cfg, Const(InnerBLAS.gemm!), Duplicated{typeof(C)},
-              Const('N'), Const('N'), Const(0f0), Const(A), Const(A),
-              Duplicated(Float16(1), Float16(2)), Duplicated(C, dC))
-   # dC[1] is Inf; the derivative in the primal compute type is 65504.
-   ```
-
-2. **Make the widened SYMM workspace bounds agree.** The dimensioned
-   `symm_workspace_size` for `Widened` unwraps to the inner algorithm in the
-   compute type and now includes its optional dense copy. The dimension-free
-   method keeps the wrapper, so `symm_dense_algorithm` returns `nothing`
-   and omits that allowance. For the accepted parameters below the query
-   returns 131135 bytes without dimensions and 262151 bytes with dimensions.
-   The current widened kernel does not use the dense-copy optimization and
-   accepts the smaller buffer; this is a query-contract defect, not an
-   observed out-of-bounds write. Either omit the unused optimization in both
-   widened queries or include it consistently. Cover custom block sizes as
-   well as shipped profiles in the bound tests.
-
-   ```julia
-   IB = InnerBLAS
-   t = IB.PackThreshold(typemax(Int), typemax(Int), typemax(Int), 0)
-   d = IB.BySize(IB.Unpacked{64,1,1,1}(),
-                 IB.Packed{64,1,1,1}(64, 1, 1), t, t, t)
-   w = IB.Widened{Float64}(d)
-   IB.symm_workspace_size(Float32, w)                 # 131135
-   IB.symm_workspace_size(Float32, 'L', 181, 1, w)    # 262151
-   ```
-
-3. **Restore the CI runs.** The push runs
+1. **Restore the CI runs.** The push runs
    [40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
    (`593e171`) and 40730379359 (`d492a9b`) ended with `startup_failure`
    before GitHub read a workflow file: they belong to a placeholder workflow

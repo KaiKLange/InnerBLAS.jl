@@ -19,8 +19,8 @@ and TRMM thresholds below affect their direct selections.
 
 Pass the same policy to execution and its workspace query. Queries cover
 selected drivers and their reference fallbacks, so mixed operands can use
-fewer bytes than the query reserves. A supplied workspace must still meet
-the query. Accuracy queries bound all selected paths. Direct pullbacks select
+fewer bytes than the query reserves. A supplied workspace must meet the
+mandatory minimum; GEMM and SYMM queries also reserve optional copies. Accuracy queries bound all selected paths. Direct pullbacks select
 their existing derivative compositions. The direct QR pullback additionally
 requires `primal_workspace=true` or `false`, matching the primal call, and
 factors and cotangents of one element type.

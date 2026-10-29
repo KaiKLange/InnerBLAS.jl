@@ -702,9 +702,13 @@ end
              (β, y) -> IB.symv!('U', 0.0, A, x, β, y),
              (β, y) -> IB.hemv!('U', 0.0, A, x, β, y),
              (β, y) -> IB.gemm!('N', 'N', 0.0, A, A, β, reshape(y, 1, 1)),
-             (β, y) -> IB.symm!('L', 'U', 0.0, A, A, β, reshape(y, 1, 1)))
+             (β, y) -> IB.symm!('L', 'U', 0.0, A, A, β, reshape(y, 1, 1)),
+             (β, y) -> IB.hemm!('L', 'U', 0.0, A, A, β, reshape(y, 1, 1)))
     for call in calls
         k(β, y) = (call(β, y); 65504.0f0 * Float32(y[1]))
+        y, dy = Float16[65504], Float16[-65504]
+        autodiff(Forward, Const(call), Duplicated(Float16(1), Float16(2)), Duplicated(y, dy))
+        @test dy[1] == Float16(65504)
         y, dy = Float16[2], Float16[0]
         dβ = only(autodiff(Reverse, Const(k), Active, Active(1e-8), Duplicated(y, dy)))[1]
         @test dy[1] == expected
