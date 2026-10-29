@@ -417,6 +417,20 @@ end
     both(IB.herkw!, Duplicated, ('U', Const), ('C', Const), (0.6, Active),
          (copy(Ag'), Duplicated), (dw, Duplicated), (0.2, Active), (copy(Cg), Duplicated),
          (ws(), Const); rng)
+end
+
+# The congruences and the reduction, in an item of their own: with the
+# products above, one item took close to the 30-minute limit of an item.
+@testitem "Enzyme rules: the complex triple products of the congruences agree with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5213)
+    T = ComplexF64
+    α = T(0.6 - 0.3im)
+    C = test_randn(rng, T, 2, 2)
     As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
     both(IB.hecong!, Duplicated, ('L', Const), ('C', Const), ('U', Const), (0.6, Active),
          (As, Duplicated), (copy(Us'), Duplicated), (0.2, Active), (copy(C), Duplicated),
