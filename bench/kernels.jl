@@ -937,13 +937,14 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         return (; flops=(cx ? 8 : 2) * m * n * order, bytes, modeled_bytes=bytes,
                 footprint=(order * order + 2 * m * n) * s, kind="sum", terms=order + 1)
     elseif k isa TrmmKernel
-        # The stored triangle of A is read once per column of B (side 'L')
-        # or row (side 'R'); each of its elements takes one multiply-add
-        # per vector.
+        # The stored triangle of A read once and B read and written once, as
+        # the useful bytes of every kernel count them (bench/README.md,
+        # section 1.4); each element of the triangle takes one multiply-add
+        # per column of B (side 'L') or row (side 'R').
         order = k.side == 'L' ? m : n
         vectors = k.side == 'L' ? n : m
         tri = order * (order + 1) ÷ 2
-        bytes = (tri * vectors + 2 * m * n) * s
+        bytes = (tri + 2 * m * n) * s
         return (; flops=(cx ? 8 : 2) * tri * vectors, bytes, modeled_bytes=bytes,
                 footprint=(order * order + m * n) * s, kind="sum", terms=order)
     elseif k isa GeqrfKernel

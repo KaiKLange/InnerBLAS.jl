@@ -104,21 +104,36 @@ function case_label(row)
                "α=$alpha β=$(row["beta"])"
     elseif k in ("ger!", "gerc!")
         return "$(row["m"])×$(row["n"]) α=$alpha"
+    elseif k in ("symm!", "hemm!")
+        return "$(row["side"])$(row["uplo"]) $(row["m"])×$(row["n"]) " *
+               "α=$alpha β=$(row["beta"])"
+    elseif k == "trmm!"
+        return "$(row["side"])$(row["uplo"])$(row["trans"])$(row["diag"]) " *
+               "$(row["m"])×$(row["n"]) α=$alpha"
     elseif k == "composed"
         return "$(row["m"])×$(row["n"]) L=$(row["chunk"])"
     end
+    # The remaining kernels: their flags, such as the triangle of potrf! or
+    # the operations of gemmt!, the dimensions, with the inner one where a
+    # kernel has it, and the scalars of a matrix kernel, whose m is nonzero.
+    flags = join(get(row, f, "") for f in ("uplo", "trans", "transA", "transB", "diag"))
     layout = row["stride"] == 1 ? "" : " stride $(row["stride"])"
     row["offset"] == 0 || (layout *= " offset $(row["offset"])")
     scalars = k in ("axpy!", "axpby!", "scal!", "fill!") ? " α=$alpha" : ""
     k == "axpby!" && (scalars *= " β=$(row["beta"])")
     k == "rot!" && (scalars = " c=$alpha s=$(row["beta"])")
-    return "n=$(row["n"])$layout$scalars"
+    dims = row["m"] == 0 ? "n=$(row["n"])" : "$(row["m"])×$(row["n"])"
+    haskey(row, "k") && (dims *= "×$(row["k"])")
+    row["m"] == 0 || (scalars = " α=$alpha β=$(row["beta"])")
+    return (isempty(flags) ? "" : flags * " ") * dims * layout * scalars
 end
 
-case_key(row) = (row["m"], row["n"], row["stride"], row["offset"], get(row, "trans", ""),
-                 get(row, "alpha", ""), row["beta"], get(row, "chunk", 0),
-                 get(row, "transA", ""), get(row, "transB", ""), get(row, "k", 0),
-                 get(row, "uplo", ""))
+# The fields of a row that identify its case within the table of its kernel
+# and element type: every field that `case_fields` (bench/kernels.jl) writes,
+# with the sizes first, which order the rows of a table.
+const CASE_FIELDS = ("m", "n", "stride", "offset", "trans", "alpha", "beta", "chunk", "transA",
+                     "transB", "k", "uplo", "side", "diag")
+case_key(row) = Tuple(get(row, f, "") for f in CASE_FIELDS)
 
 function headline(row)
     haskey(row, "error") && return "error: $(row["error"]) ✗"

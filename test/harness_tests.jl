@@ -709,6 +709,43 @@ end
     @test Report.headline(row) == "1.5 GB/s – modeled 3.0 GB/s"
 end
 
+@testitem "harness: the cases of every suite have distinct keys and labels" setup = [
+    Harness, Report,
+] begin
+    const H = Harness
+    # A report table holds the rows of one kernel and element type: the
+    # fields that a case records must tell its cases apart, or the table
+    # rejects them as duplicates.
+    for file in readdir(joinpath(H.BENCH, "suites"))
+        suite = Module()
+        for symbol in names(H; all=true)
+            (symbol === :Case || endswith(string(symbol), "Kernel")) || continue
+            Core.eval(suite, :(const $symbol = $(getfield(H, symbol))))
+        end
+        Base.include(suite, joinpath(H.BENCH, "suites", file))
+        make_cases = Base.invokelatest(getfield, suite, :cases)
+        for quick in (true, false)
+            rows = [H.case_fields(c) for c in Base.invokelatest(make_cases; quick,
+                                                                 eltypes=[Float64, ComplexF64])]
+            groups = Dict{Tuple{String,String},Vector{Dict{String,Any}}}()
+            for r in rows
+                push!(get!(groups, (r["kernel"], r["eltype"]), Dict{String,Any}[]), r)
+            end
+            for group in values(groups)
+                @test allunique(Report.case_key.(group))
+                @test allunique(Report.case_label.(group))
+            end
+        end
+    end
+    # The useful bytes of trmm! read the triangle once, so the intensity of
+    # a square product grows with its order, as that of gemm! does.
+    intensity(n) = (k = H.counts(H.Case(H.TrmmKernel('L', 'U', 'N', 'N'), Float64, n, n));
+                    k.flops / k.bytes)
+    @test intensity(512) > 4 * intensity(64)
+    k = H.counts(H.Case(H.TrmmKernel('R', 'L', 'T', 'U'), Float64, 3, 5))
+    @test k.bytes == (15 + 2 * 15) * 8
+end
+
 @testitem "harness: calibration" setup = [Harness] begin
     using .Harness, SIMD
     # The ring is a single cycle through every node, one node per cache line.
