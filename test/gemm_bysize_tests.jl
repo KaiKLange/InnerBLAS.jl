@@ -43,6 +43,45 @@
     end
 end
 
+@testitem "gemm!: BySize copies a small transposed A" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(131)
+    # A product with op(A) transposed, B stored and a wide C copies op(A),
+    # conjugated for 'C', by blocks transposed in registers into a workspace
+    # that holds it, and runs the unpacked driver of op(A) = A on it: the
+    # bits are those of both drivers of op(A) transposed. The shapes cross
+    # the blocks of the copy, the rows of a vector and the limits of the rule.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), profile in (:default, :avx512)
+        alg = profile === :default ? IB.default_gemm(T) : IB.gemm_profile(T, profile).bysize
+        P = 64 ÷ sizeof(T)
+        V = 64 ÷ sizeof(real(T))
+        for m in unique([V - 1, V, V + 1, P + 3, 2V + 1, 33]), n in (4m - 1, 4m, 128, 131),
+            k in (1, P - 1, P, P + 1, 2P + 3), ta in ('T', 'C')
+
+            A, B = test_randn(rng, T, k, m), test_randn(rng, T, k, n)
+            C = nan_filled(T, m, n)
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+            fa = ta == 'T' ? IB.Trans() : IB.ConjTrans()
+            copied = IB.copies_a(alg, IB.layout(A, B, C), fa, IB.NoTrans(), A, m, n, k, ws)
+            @test copied == (n >= 128 && n >= 4m && m >= V &&
+                             !IB.packs(alg.a_columns, m, n, k))
+            got = IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), ws, alg)
+            pws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg.packed))
+            @test bits_equal(got, IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), pws,
+                                           alg.packed))
+            @test bits_equal(got, IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C),
+                                           alg.unpacked))
+            # The least workspace that the call accepts, which need not hold
+            # the copy.
+            least = zeros(UInt8, IB.gemm_minimum_workspace(T, m, n, k, alg))
+            @test bits_equal(got, IB.gemm!(ta, 'N', T(0.7), A, B, zero(T), copy(C), least, alg))
+            length(least) > 0 && @test_throws ArgumentError IB.gemm!(
+                ta, 'N', T(0.7), A, B, zero(T), copy(C), zeros(UInt8, length(least) - 1), alg)
+        end
+    end
+end
+
 @testitem "gemm!: BySize chooses the packed driver by shape" setup = [TestUtils] begin
     using StableRNGs
     rng = StableRNG(131)

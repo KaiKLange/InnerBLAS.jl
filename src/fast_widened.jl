@@ -98,7 +98,9 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     check_arrays(:gemm!, A, B, C)
     m, n, k = check_gemm_dims(fa, fb, A, B, C)
     T = compute_type(alg, A, B, C)
-    ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
+    S = widened(alg, T)
+    ws === nothing ||
+        check_workspace(:gemm!, ws, gemm_minimum_workspace(S, m, n, k, default_gemm(S)))
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws, fast_widened_gemm(alg, A, B, C))
 end
 function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,

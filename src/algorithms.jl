@@ -479,16 +479,22 @@ columns and a strided `C` when the workspace holds the packed blocks,
 `gemm_workspace_size(T, m, n, k, packed)` bytes: `unpacked` reads such
 operands by the loops of `Reference`. The rank-k products do the same, and
 `trsm!` on the left for an `A` without unit-stride columns and a `B` with
-them, with `trsm_workspace_size(T, 'L', m, n, packed)` bytes.
+them, with `trsm_workspace_size(T, 'L', m, n, packed)` bytes. A product of a
+BLAS type with unit-stride columns, `op(A)` transposed and `op(B) = B`,
+with at least 128 columns of `C` and 4 per row, at least one vector of 64
+bytes of the real type of rows, an `op(A)` of at most 128 KiB and no
+packing by `a_columns`, copies `op(A)` into a workspace that holds it and
+runs `unpacked` on the copy as for `op(A) = A`.
 
 Every other call runs `unpacked` on the same blocks of `packed.kc` steps of
 the inner dimension, the first with `β` and the later ones with `β = 1`, as
 `packed` adds them to `C`. Both give the bits of [`Reference`](@ref)
 applied to these blocks one after the other, so the shape, the thresholds and
 the presence of a workspace change only the speed; for `k <= packed.kc`
-they are the bits of `Reference` itself. `gemm_workspace_size` is the size
-of `packed`'s workspace for a product that takes it with some pair of flags,
-and 0 otherwise. The tiles and block sizes are those of `unpacked` and
+they are the bits of `Reference` itself; the copy of `op(A)` changes no
+value. `gemm_workspace_size` is the size of `packed`'s workspace for a
+product that takes it with some pair of flags, and 0 otherwise, or that of
+the copy of `op(A)` when it is larger. The tiles and block sizes are those of `unpacked` and
 `packed`.
 
 `syrk!` and `herk!` accept it. A call with a workspace of

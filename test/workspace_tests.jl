@@ -311,10 +311,14 @@ end
             sizes = [IB.gemm_workspace_size(T, m, n, k, alg) for m in dims, n in (1, 7, 300),
                      k in (1, 5, 300)]
             @test maximum(sizes) <= bound
-            # The bound is the query at dimensions beyond every block.
+            # The bound is the query at dimensions beyond every block, or for
+            # a BySize the largest copy of op(A), if larger.
             big = alg isa IB.Algorithm && IB.bounding_packed(alg) !== nothing ?
                   IB.block_bound(IB.bounding_packed(alg)) : 1
-            @test IB.gemm_workspace_size(T, big, big, big, alg) == bound
+            @test bound == (alg isa IB.BySize ?
+                            max(IB.gemm_workspace_size(T, big, big, big, alg),
+                                IB.GEMM_COPY_A_BYTES + 63) :
+                            IB.gemm_workspace_size(T, big, big, big, alg))
             @test IB.syrk_workspace_size(T, alg) == IB.gemmt_workspace_size(T, alg) == bound
             @test maximum(IB.syrk_workspace_size(T, n, k, alg) for n in dims, k in dims) <= bound
             # A BySize product of symm! of a small order also holds the dense

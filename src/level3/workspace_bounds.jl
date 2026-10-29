@@ -23,7 +23,8 @@ alg)` returns for any `m`, `n` and `k`, so that one workspace of this size
 serves every call of `gemm!` with `alg` and element type `T`: that of the
 packed blocks of `mc` rows, `kc` steps and `nc` columns of a
 [`Packed`](@ref) algorithm or of the packed algorithm of a [`BySize`](@ref),
-and 0 for the others. The same forms without dimensions are defined for
+at least the largest copy of `op(A)` of a `BySize` for a BLAS type, and 0
+for the others. The same forms without dimensions are defined for
 `symm_workspace_size`, `syrk_workspace_size`, `gemmt_workspace_size`,
 `trsm_workspace_size` (over both sides), `potrf_workspace_size`,
 `getrf_workspace_size`, `trtri_workspace_size`, `potri_workspace_size`,
@@ -40,7 +41,10 @@ function gemm_workspace_size(::Type{T}, alg::Algorithm=default_gemm(T)) where {T
     p = bounding_packed(alg)
     p === nothing && return 0
     d = block_bound(p)
-    return gemm_workspace_size(T, d, d, d, p)
+    bytes = gemm_workspace_size(T, d, d, d, p)
+    # A BySize product also copies an op(A) of up to GEMM_COPY_A_BYTES.
+    alg isa BySize && is_blas_type(T) && return max(bytes, GEMM_COPY_A_BYTES + 63)
+    return bytes
 end
 gemm_workspace_size(::Type{T}, alg::Widened) where {T} =
     (check_gemm_algorithm(alg, NoElements{T}()); gemm_workspace_size(widened(alg, T), alg.inner))

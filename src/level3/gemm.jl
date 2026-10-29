@@ -131,7 +131,7 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, α::Number, A::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Algorithm)
     m, n, k, T, αT, βT = gemm_entry(fa, fb, α, A, B, β, C, alg)
     requires_workspace(alg) && ws === nothing && throw_no_workspace(alg)
-    ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
+    ws === nothing || check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)
@@ -161,7 +161,9 @@ columns, and the packed block of `op(B)`, `min(kc, k)` rows by `min(nc, n)`
 columns rounded up to a multiple of `NR`, each at a 64-byte boundary, so
 with 63 bytes of slack each. For [`BySize`](@ref), that of its packed
 algorithm for a product that takes it with some pair of flags, and 0
-otherwise; 0 for the reference and the unpacked algorithms. `alg` defaults
+otherwise, or the copy of `op(A)` with 63 bytes of slack when that is
+larger and a product with `op(A)` transposed and `op(B) = B` copies it
+([`BySize`](@ref)); 0 for the reference and the unpacked algorithms. `alg` defaults
 to the default algorithm of `gemm!` for arrays of element type `T`. A call
 with a smaller workspace raises an `ArgumentError`. Negative dimensions
 raise an `ArgumentError`, as does a size that exceeds `typemax(Int)`, and
@@ -172,8 +174,21 @@ function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0 && k >= 0) || throw_gemm_workspace_dims(m, n, k)
     check_gemm_algorithm(alg, NoElements{T}())
-    return product_workspace_size(:gemm_workspace_size, T, m, n, k, alg)
+    bytes = product_workspace_size(:gemm_workspace_size, T, m, n, k, alg)
+    alg isa BySize && return max(bytes, copy_a_bytes(alg, T, m, n, k))
+    return bytes
 end
+
+# The least workspace that a call of `gemm!` with `alg` accepts, that of the
+# packed driver for the products that take it: a `BySize` call also copies a
+# small transposed `op(A)` when the workspace holds it, which the query
+# includes.
+gemm_minimum_workspace(::Type{T}, m::Integer, n::Integer, k::Integer,
+                       alg::Algorithm) where {T} =
+    product_workspace_size(:gemm!, T, m, n, k, alg)
+gemm_minimum_workspace(::Type{T}, m::Integer, n::Integer, k::Integer,
+                       alg::Widened) where {T} =
+    gemm_minimum_workspace(widened(alg, T), m, n, k, alg.inner)
 
 # The caller checks its own dimensions and supplies its public name for errors.
 function product_workspace_size(kernel::Symbol, ::Type{T}, m::Integer, n::Integer,

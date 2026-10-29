@@ -532,9 +532,9 @@ symm_dense_bytes(::Type{T}, k::Integer) where {T} = Int(k) * Int(k) * sizeof(T) 
 end
 
 # D = the matrix of `SymmetricView{T,H}` of the triangle of `a` of order k,
-# by blocks of P × P elements, P of `DEFAULT_VECTOR_BYTES`: each block of
-# the stored triangle is copied and its transpose, conjugated for a
-# Hermitian view, stored at the transposed position; a diagonal block takes
+# by the blocks of `copy_transposed!`: each block of the stored triangle is
+# copied and its transpose, conjugated for a Hermitian view, stored at the
+# transposed position; a diagonal block takes
 # the stored lanes of its columns and the others from its transpose, with
 # the real part of the diagonal for a Hermitian view. The loads are masked
 # to the stored triangle and the order, so the other triangle is not read.
@@ -565,62 +565,37 @@ end
 @inline function symm_mirror_block!(::Val{P}, ::Val{H}, d::ColumnAddress{T},
                                     a::ColumnAddress{T}, ib::Int, jb::Int, ni::Int,
                                     nj::Int) where {P,H,T}
-    rows = mirror_lanes(Val(P), T) < ni
-    cols = ntuple(Val(P)) do c
-        @inline
-        mirror_load(Val(P), a, ib, jb + c - 1, mirror_if(c <= nj, rows))
-    end
+    cols = block_columns(Val(P), a, ib, jb, ni, nj)
+    rows = block_lanes(Val(P), T) < ni
     for c in 1:nj
-        mirror_store!(Val(P), d, cols[c], ib, jb + c - 1, rows)
+        block_store!(Val(P), d, cols[c], ib, jb + c - 1, rows)
     end
-    ts = mirror_transpose(Val(P), cols)
-    lanes = mirror_lanes(Val(P), T) < nj
+    ts = block_transpose(Val(P), cols)
+    lanes = block_lanes(Val(P), T) < nj
     for r in 1:ni
-        mirror_store!(Val(P), d, mirror_conj(Val(H), ts[r]), jb, ib + r - 1, lanes)
+        block_store!(Val(P), d, block_conj(Val(H), ts[r]), jb, ib + r - 1, lanes)
     end
     return nothing
 end
 # The diagonal block from row and column jb, nj × nj.
 @inline function symm_mirror_diagonal!(::Val{P}, ::Val{H}, upper::Bool, d::ColumnAddress{T},
                                        a::ColumnAddress{T}, jb::Int, nj::Int) where {P,H,T}
-    ls = mirror_lanes(Val(P), T)
+    ls = block_lanes(Val(P), T)
     rows = ls < nj
     cols = ntuple(Val(P)) do c
         @inline
         stored = upper ? ls <= c - 1 : ls >= c - 1
-        mirror_load(Val(P), a, jb, jb + c - 1, mirror_if(c <= nj, rows & stored))
+        block_load(Val(P), a, jb, jb + c - 1, block_mask(c <= nj, rows & stored))
     end
-    ts = mirror_transpose(Val(P), cols)
+    ts = block_transpose(Val(P), cols)
     for c in 1:nj
         stored = upper ? ls <= c - 1 : ls >= c - 1
-        v = vifelse(stored, cols[c], mirror_conj(Val(H), ts[c]))
-        mirror_store!(Val(P), d, mirror_real_diagonal(Val(H), v, ls == c - 1), jb,
-                      jb + c - 1, rows)
+        v = vifelse(stored, cols[c], block_conj(Val(H), ts[c]))
+        block_store!(Val(P), d, mirror_real_diagonal(Val(H), v, ls == c - 1), jb, jb + c - 1,
+                     rows)
     end
     return nothing
 end
-@inline mirror_if(b::Bool, m::Vec{N,Bool}) where {N} = b ? m : Vec{N,Bool}(false)
-# The element index of each lane, 0-based: a complex element takes two lanes.
-@inline mirror_lanes(::Val{P}, ::Type{T}) where {P,T<:Real} =
-    Vec{P,Int}(ntuple(@inline(l -> l - 1), Val(P)))
-@inline mirror_lanes(::Val{P}, ::Type{Complex{F}}) where {P,F} =
-    Vec{2P,Int}(ntuple(@inline(l -> (l - 1) >> 1), Val(2P)))
-@inline mirror_load(::Val{P}, a::ColumnAddress{T}, i::Int, j::Int, m) where {P,T<:Real} =
-    vload(Vec{P,T}, pointer(a, i, j), m)
-@inline mirror_load(::Val{P}, a::ColumnAddress{Complex{F}}, i::Int, j::Int, m) where {P,F} =
-    vload(Vec{2P,F}, Ptr{F}(pointer(a, i, j)), m)
-@inline mirror_store!(::Val{P}, d::ColumnAddress{T}, v, i::Int, j::Int, m) where {P,T<:Real} =
-    vstore(v, pointer(d, i, j), m)
-@inline mirror_store!(::Val{P}, d::ColumnAddress{Complex{F}}, v, i::Int, j::Int,
-                      m) where {P,F} = vstore(v, Ptr{F}(pointer(d, i, j)), m)
-@inline mirror_transpose(::Val{P}, cols::NTuple{P,Vec{P,T}}) where {P,T} =
-    transpose_square(Val(P), cols)
-@inline mirror_transpose(::Val{P}, cols::NTuple{P,Vec{N,F}}) where {P,N,F} =
-    transpose_square(Val(P), Val(2), cols)
-# The conjugate for a Hermitian view: the negated imaginary lanes.
-@inline mirror_conj(::Val{false}, v::Vec) = v
-@inline mirror_conj(::Val{true}, v::Vec{N,F}) where {N,F} =
-    vifelse(Vec{N,Bool}(ntuple(iseven, Val(N))), -v, v)
 # The real part of the diagonal element of a Hermitian view, in the lanes
 # of `m`: a zero imaginary lane.
 @inline mirror_real_diagonal(::Val{false}, v::Vec, m) = v

@@ -3,7 +3,8 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     m, n, k, T = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
-    ws === nothing || check_workspace(:gemm!, ws, gemm_workspace_size(T, m, n, k, alg))
+    ws === nothing ||
+        check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, default_gemm(T)))
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                          default_algorithm(gemm!, A, B, C))
 end

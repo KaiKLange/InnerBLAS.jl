@@ -1135,7 +1135,21 @@ the Xeon 2 to 25 times faster than the reference loops). On the right the
 tiles read the elements of `A` one at a time by its strides, so a strided
 `A` takes the unpacked and packed drivers by the thresholds of a unit-stride
 one, at 1.0 to 1.4 times its time (Float64 and ComplexF64, orders 16 to
-1024, against 9 to 120 times in the reference loops). Otherwise it applies
+1024, against 9 to 120 times in the reference loops). A product with
+`op(A)` transposed and a stored `B`, with at least 128 columns of `C` and 4
+per row, at least one 64-byte vector of the real type of rows, an `op(A)`
+of at most 128 KiB (`GEMM_COPY_A_BYTES`) and no packing by `a_columns`,
+copies `op(A)`, conjugated for `'C'`, into a workspace that holds it, by
+blocks transposed in registers, and runs the unpacked driver of `op(A) = A`
+on the copy: the packed driver copies all of `op(B)` for few rows of `C`
+and the unpacked driver of `op(A)` transposed loads the rows of `A` by
+transposes, while the copy costs the `m k` elements of `op(A)` and the
+unpacked driver of `op(A) = A` streams the columns of `B`. On a Xeon W-2145
+these products of 8 to 128 rows took 0.33 to 1.07 times as long, 0.67 to
+0.98 times on the geometric mean of each type and profile; narrower ones,
+and fewer rows, took up to 4 times as long with the copy. The query covers
+the copy, and the least workspace that a call accepts is still that of the
+packed driver. Otherwise it applies
 the unpacked driver to the same blocks of `packed.kc` steps. Workspace presence and thresholds
 change speed only. The default `kc` is `PROFILE_KC = 256`; a product with
 `k <= 256` matches the single reference accumulation.
