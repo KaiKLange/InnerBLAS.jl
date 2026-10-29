@@ -32,18 +32,24 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             if C isa Duplicated
                 dC = C.dval
                 Cold = β isa Duplicated ? copy(C.val) : nothing
+                n = size(dC, 1)
+                k = size(value(A), t == 'N' || t == 'n' ? 2 : 1)
+                Tc = IB.compute_type(alg, value(A), C.val)
+                # One workspace for the rank-2k and the rank-k tangents.
+                ws = tangent_workspace(alg, () -> max(IB.gemmt_workspace_size(Tc, n, k, alg),
+                                                      IB.syrk_workspace_size(Tc, n, k, alg)))
                 # On the triangle: dC = β dC + α (op(dA) op(A)ᵀ + op(A) op(dA)ᵀ)
                 # + dα op(A) op(A)ᵀ + dβ C, with adjoints for herk!.
                 s = value(β)
                 if A isa Duplicated
-                    IB.$f2(u, t, value(α), A.dval, value(A), s, dC, alg)
+                    IB.$f2(u, t, value(α), A.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
                 if α isa Duplicated
-                    IB.$f(u, t, α.dval, value(A), s, dC, alg)
+                    IB.$f(u, t, α.dval, value(A), s, dC, ws..., alg)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, alg)
+                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, ws..., alg)
                 if β isa Duplicated
                     n = size(dC, 1)
                     T = IB.compute_type(alg, value(A), C.val)
@@ -102,7 +108,9 @@ for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
             β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
             if A isa Duplicated
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
-                IB.$fp(u, t, value(α), Av, C̄, one(real(T)), A.dval, ws, alg)
+                pull_into!(T, A.dval) do Ā
+                    IB.$fp(u, t, value(α), Av, C̄, one(real(T)), Ā, ws, alg)
+                end
             end
             # The cotangent of the triangle of the C before the call; herk! reads
             # the real part of its diagonal.

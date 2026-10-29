@@ -629,8 +629,9 @@ Coverage does not imply a speedup for each call.
 Use the policy in both execution and the matching workspace query. Queries
 cover the selected implementation and its fallback; a type-only query can
 reserve more than a mixed-type call uses. Accuracy queries conservatively
-cover the selected paths. Enzyme rules accept Fast as the primal policy and
-resolve supported derivative algorithms separately. Packing retains its
+cover the selected paths. Enzyme rules accept Fast and Tuned as the primal
+policy and resolve supported derivative algorithms separately; with Tuned
+the derivative kernels take the default algorithms. Packing retains its
 native-type restrictions and has no Enzyme rules.
 
 `Blocked` and QR's `Unblocked` accept Fast in supported inner roles. Each role

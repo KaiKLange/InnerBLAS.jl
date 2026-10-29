@@ -219,16 +219,21 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             Av = keepA === nothing ? value(A) : keepA
             T, alg = pullback_algorithm(IB.$f, (Av, x.dval), rest)
             n = length(x.dval)
-            Ā = A isa Duplicated ? A.dval : zeros(T, n, n)
+            u, t, d = uplo.val, trans.val, diag.val
+            x̄ = as_column(x.dval)
             if $(f === :trsv!)
-                X = as_column(xsol === nothing ? x.val : xsol)
                 ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))
             else
-                X = as_column(xold === nothing ? x.val : xold)
                 ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, 'L', n, 1, alg))
             end
-            IB.$pb('L', uplo.val, trans.val, diag.val, one(real(T)), Av, X, as_column(x.dval),
-                   one(real(T)), Ā, ws, alg)
+            # trmv! reads the x before the call, trsv! the solution.
+            X = as_column($(f === :trsv!) ? (xsol === nothing ? x.val : xsol) :
+                          (xold === nothing ? x.val : xold))
+            # The cotangent of a constant A is discarded.
+            Ā = A isa Duplicated ? A.dval : zeros(T, n, n)
+            pull_into!(T, Ā) do G
+                IB.$pb('L', u, t, d, one(real(T)), Av, X, x̄, one(real(T)), G, ws, alg)
+            end
             return (nothing, nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
         end
     end

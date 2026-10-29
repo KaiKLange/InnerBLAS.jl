@@ -77,10 +77,12 @@ for (f, fm, fa, fb, fr, fr2, herm) in
             n = length(ȳ)
             alg = precision_algorithm(rest)
             ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
-            A isa Duplicated && IB.$fa('L', u, value(α), as_column(xv), as_column(ȳ),
-                                       one(real(T)), A.dval, ws, alg)
-            x isa Duplicated && IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)),
-                                       as_column(x.dval), ws, alg)
+            A isa Duplicated && pull_into!(T, A.dval) do Ā
+                IB.$fa('L', u, value(α), as_column(xv), as_column(ȳ), one(real(T)), Ā, ws, alg)
+            end
+            x isa Duplicated && pull_into!(T, as_column(x.dval)) do X̄
+                IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)), X̄, ws, alg)
+            end
             IB.scal!(conj(convert(T, value(β))), ȳ, compute_policy(T, rest, ȳ)...)
             return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
         end
@@ -130,7 +132,9 @@ for (f, fm, fa, fb, fr, fr2, herm) in
                 alg = precision_algorithm(rest)
                 ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, 1, alg))
                 pb = hc ? IB.herk_pullback! : IB.syrk_pullback!
-                pb(u, 'N', value(α), as_column(xv), Ā, one(real(T)), as_column(x.dval), ws, alg)
+                pull_into!(T, as_column(x.dval)) do X̄
+                    pb(u, 'N', value(α), as_column(xv), Ā, one(real(T)), X̄, ws, alg)
+                end
             end
             # The update reads the real part of a Hermitian diagonal.
             hc && real_diagonal!(Ā)

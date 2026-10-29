@@ -8,22 +8,26 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemm!)
     if C isa Duplicated
         dC = C.dval
         Cold = β isa Duplicated ? copy(C.val) : nothing
+        m, n = size(dC)
+        k = size(value(A), a == 'N' || a == 'n' ? 2 : 1)
+        T = IB.compute_type(alg, value(A), value(B), C.val)
+        ws = tangent_workspace(alg, () -> IB.gemm_workspace_size(T, m, n, k, alg))
         # dC = β dC + α (op(dA) op(B) + op(A) op(dB)) + dα op(A) op(B) + dβ C.
         s = value(β)
         if A isa Duplicated
-            IB.gemm!(a, b, value(α), A.dval, value(B), s, dC, alg)
+            IB.gemm!(a, b, value(α), A.dval, value(B), s, dC, ws..., alg)
             s = one(s)
         end
         if B isa Duplicated
-            IB.gemm!(a, b, value(α), value(A), B.dval, s, dC, alg)
+            IB.gemm!(a, b, value(α), value(A), B.dval, s, dC, ws..., alg)
             s = one(s)
         end
         if α isa Duplicated
-            IB.gemm!(a, b, α.dval, value(A), value(B), s, dC, alg)
+            IB.gemm!(a, b, α.dval, value(A), value(B), s, dC, ws..., alg)
             s = one(s)
         end
         # Nothing added yet: β dC, without reading the operands.
-        s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, alg)
+        s === value(β) && IB.gemm!(a, b, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
         if β isa Duplicated
             scalar_tangent!(IB.gemm!, (value(A), value(B), C.val), rest,
                             β.dval, Cold, dC)

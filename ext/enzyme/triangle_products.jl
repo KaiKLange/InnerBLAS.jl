@@ -116,7 +116,9 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemmt!
     C̄ = C.dval
     T = IB.compute_type(precision_algorithm(rest), Av, Bv, C̄)
     Ct = triangle_cotangent(T, C̄, lower, false)
-    alg = isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, T) : precision_algorithm(rest)
+    # The default of the arrays, which is the reference for mixed storage.
+    alg = isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, Av, Bv, Ct) :
+          precision_algorithm(rest)
     if α isa Active
         P = IB.gemm!(a, b, one(real(T)), Av, Bv, zero(real(T)), zeros(T, size(C̄)), precision_policy(rest)...)
         dα = scalar_cotangent(α.val, inner(P, Ct))
@@ -216,10 +218,11 @@ for (f, herm) in ((:syr2k!, false), (:her2k!, true))
                 dα = scalar_cotangent(α.val, g)
             end
             β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
+            alg = isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, Av, Bv, Ct) :
+                  precision_algorithm(rest)
             rank_2k_cotangents!(f1, f2, αv, α₂, Av, Bv, Ct,
                                 A isa Duplicated ? A.dval : nothing,
-                                B isa Duplicated ? B.dval : nothing,
-                                (isempty(precision_policy(rest)) ? IB.default_algorithm(IB.gemm!, T) : precision_algorithm(rest)))
+                                B isa Duplicated ? B.dval : nothing, alg)
             scale_triangle_cotangent!(T, value(β), C̄, lower, hc)
             return (nothing, nothing, dα, nothing, nothing, dβ, nothing,
                     map(_ -> nothing, rest)...)

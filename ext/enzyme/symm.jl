@@ -13,22 +13,25 @@ for (f, fa, fb) in ((:symm!, :symm_pullback_a!, :symm_pullback_b!),
             if C isa Duplicated
                 dC = C.dval
                 Cold = β isa Duplicated ? copy(C.val) : nothing
+                T = IB.compute_type(alg, value(A), value(B), C.val)
+                ws = tangent_workspace(alg, () -> IB.symm_workspace_size(T, sd, size(dC)..., alg))
                 # dC = β dC + α (dM B + M dB) + dα M B + dβ C, dM the matrix of the
                 # triangle of dA.
                 s = value(β)
                 if A isa Duplicated
-                    IB.$f(sd, u, value(α), A.dval, value(B), s, dC, alg)
+                    IB.$f(sd, u, value(α), A.dval, value(B), s, dC, ws..., alg)
                     s = one(s)
                 end
                 if B isa Duplicated
-                    IB.$f(sd, u, value(α), value(A), B.dval, s, dC, alg)
+                    IB.$f(sd, u, value(α), value(A), B.dval, s, dC, ws..., alg)
                     s = one(s)
                 end
                 if α isa Duplicated
-                    IB.$f(sd, u, α.dval, value(A), value(B), s, dC, alg)
+                    IB.$f(sd, u, α.dval, value(A), value(B), s, dC, ws..., alg)
                     s = one(s)
                 end
-                s === value(β) && IB.$f(sd, u, zero(value(α)), value(A), value(B), s, dC, alg)
+                s === value(β) &&
+                    IB.$f(sd, u, zero(value(α)), value(A), value(B), s, dC, ws..., alg)
                 if β isa Duplicated
                     scalar_tangent!(IB.$f, (value(A), value(B), C.val), rest,
                                     β.dval, Cold, dC)

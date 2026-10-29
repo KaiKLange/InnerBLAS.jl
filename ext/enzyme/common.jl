@@ -1,8 +1,13 @@
 # The algorithm of a call: the last argument when it is one, and the
-# default otherwise; the derivative kernels run with it.
+# default otherwise; the derivative kernels run with it. `Tuned()` stands
+# for a schedule of the primal call that the pullbacks do not take: the
+# derivative kernels run the default, which computes in the same type.
 derivative_algorithm(default, rest::Tuple{}) = default
-derivative_algorithm(default, rest::Tuple) =
-    last(rest).val isa IB.Algorithm ? last(rest).val : default
+function derivative_algorithm(default, rest::Tuple)
+    alg = last(rest).val
+    alg isa IB.Algorithm || return default
+    return alg isa IB.Tuned ? default : alg
+end
 
 # Derivative compositions need the primal compute precision, but may use a
 # reference schedule with mixed storage and compute-type temporaries.
@@ -42,6 +47,11 @@ end
 widened_derivative(::IB.Widened{<:AbstractFloat,IB.Reference}, ::Type{T}) where {T} =
     IB.Widened{real(T)}(IB.Reference())
 widened_derivative(::IB.Widened, ::Type{T}) where {T} = IB.Widened{real(T)}(IB.Fast())
+
+# The workspace argument of the tangent calls of a forward rule: a new
+# workspace of `bytes()` bytes when the algorithm of the call requires one,
+# and none otherwise.
+tangent_workspace(alg, bytes) = IB.requires_workspace(alg) ? (zeros(UInt8, bytes()),) : ()
 
 @noinline throw_no_rule(f) =
     throw(ArgumentError("InnerBLAS: $f has no Enzyme rule for this form of the call; " *
