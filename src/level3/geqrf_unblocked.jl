@@ -1,5 +1,5 @@
-# The Unblocked kernel of `geqrf!`: the composition of nrm2, scal!,
-# gemv!('C') and gerc! with the inner algorithms, column by column. For each
+# The Unblocked kernel of `geqrf!`: the composition of nrm2, the kernel of
+# scal!, gemv!('C') and gerc! with the inner algorithms, column by column. For each
 # reflector, each column c to its right takes its product with the
 # reflector, `w = conj(A[j, c])` plus the inner product of the rows below j
 # with the reflector by the `product` algorithm, as an element of
@@ -23,7 +23,9 @@ function geqrf_kernel!(alg::Unblocked, A::AbstractMatrix, tau::AbstractVector, m
         beta, t, s = householder(A[j, j], xnorm)
         tau[j] = t
         iszero(t) && continue
-        m > j && scal!(s, tail, alg.update)
+        # The kernel of scal!, without its quick paths, multiplies every
+        # element as the reference does, also for s == 0 or s == 1.
+        m > j && scal_kernel!(alg.update, layout(tail), s, tail, m - j)
         A[j, j] = beta
         j < n && reflect_columns!(loop_algorithm(alg.product), alg.update, layout(A), A, j,
                                   m, n, -conj(t))

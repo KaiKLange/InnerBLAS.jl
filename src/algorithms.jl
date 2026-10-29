@@ -680,8 +680,9 @@ end
 
 The algorithm of the unblocked Householder QR factorization `geqrf!`: one
 reflector per column, composed of [`nrm2`](@ref) with the algorithm `norm`
-for the norm of the column below the diagonal, [`scal!`](@ref) with the
-algorithm `update` for the scaling of the reflector, [`gemv!`](@ref) with
+for the norm of the column below the diagonal, the kernel of
+[`scal!`](@ref) with the algorithm `update`, without its quick paths, for
+the scaling of the reflector, [`gemv!`](@ref) with
 `'C'` and the algorithm `product` for the products of the reflector with
 the columns to its right, and [`gerc!`](@ref) with the algorithm `update`
 for their update. The leading one of a reflector is a separate term of

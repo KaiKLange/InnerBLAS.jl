@@ -319,6 +319,28 @@ end
     end
 end
 
+@testitem "geqrf!: infinite and overflowing columns" setup = [TestUtils, GeqrfCases] begin
+    const IB = InnerBLAS
+    # An infinite element or an overflow of alpha - beta makes the scalar of
+    # the reflector zero, and one alpha - beta can make it one; the
+    # composition with reference inner algorithms multiplies every element
+    # of the tail, as the reference does, and gives its bits.
+    composed = IB.Unblocked(IB.Reference(), IB.Reference(), IB.Reference())
+    # The sign and payload of a NaN are unspecified.
+    same(a, b) = bits_equal(a, b; nan_bits=false)
+    for T in (Float64, ComplexF64), A in ([1 1; Inf 2; 3 1], [1e308 1; -1e308 2; 3 1],
+                                          [0.375 1; 0.5 2])
+        A = T.(A)
+        expected, scalars = IB.geqrf!(copy(A), zeros(T, 2), IB.Reference())
+        r, tau = IB.geqrf!(copy(A), zeros(T, 2), composed)
+        @test same(r, expected) && same(tau, scalars)
+        # One block covers the columns, so Blocked gives the bits of its panel.
+        B = IB.Blocked(2, IB.Reference(), IB.Reference(), composed)
+        r, tau = IB.geqrf!(copy(A), zeros(T, 2), geqrf_ws(T, size(A)..., B), B)
+        @test same(r, expected) && same(tau, scalars)
+    end
+end
+
 @testitem "geqrf!: accuracy" setup = [TestUtils, GeqrfCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
