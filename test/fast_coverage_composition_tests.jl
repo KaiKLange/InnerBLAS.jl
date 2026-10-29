@@ -1,4 +1,4 @@
-@testitem "Fast coverage: widened compositions and pullbacks" setup = [TestUtils] begin
+@testitem "Fast coverage: widened compositions and pullbacks, and allocation" setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261110)
@@ -70,7 +70,7 @@
     end
 end
 
-@testitem "Fast coverage: factorization wrappers" setup = [TestUtils] begin
+@testitem "Fast coverage: factorization wrappers, and allocation" setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng=StableRNG(20261111)
@@ -113,7 +113,7 @@ end
     @test_throws ArgumentError IB.rotg(1f0,2f0,IB.Widened{Float64}(IB.Fast()))
 end
 
-@testitem "Fast coverage: nested sides, queries and generic fallbacks" setup = [TestUtils] begin
+@testitem "Fast coverage: nested sides, queries and generic fallbacks, and allocation" setup = [TestUtils] begin
     using LinearAlgebra
     const IB=InnerBLAS
     alg=IB.Widened{Float64}(IB.Fast()); ref=IB.Widened{Float64}(IB.Reference())
@@ -171,7 +171,7 @@ end
     @test isempty(allocations(IB.nrm2_batch!,V,M,P))
 end
 
-@testitem "Fast coverage: widened triangular pullbacks" setup = [TestUtils] begin
+@testitem "Fast coverage: widened triangular pullbacks, and allocation" setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
     alg = IB.Widened{Float64}(IB.Fast())

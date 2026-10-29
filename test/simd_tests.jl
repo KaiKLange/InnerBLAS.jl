@@ -170,7 +170,7 @@ end
     @test IB.layout(A) === IB.GenericLayout()
 end
 
-@testitem "SIMD: strided addresses" setup = [SIMDCases, TestUtils] begin
+@testitem "SIMD: strided addresses, and allocation" setup = [SIMDCases, TestUtils] begin
     using Random, StableRNGs, SIMD, InteractiveUtils
     using AllocCheck: check_allocs
     const IB = InnerBLAS

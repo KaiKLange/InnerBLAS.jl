@@ -65,7 +65,7 @@ end
     end
 end
 
-@testitem "gemm!: widened unpacked products have the bits of the widened reference" setup = [
+@testitem "gemm!: widened unpacked products have the bits of the widened reference, and allocation" setup = [
     TestUtils,
 ] begin
     using BFloat16s

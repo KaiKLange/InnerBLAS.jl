@@ -107,7 +107,7 @@ end
     end
 end
 
-@testitem "Widened Fast SYMM HEMM: beta tangents and Float32 compute" setup = [TestUtils] begin
+@testitem "Widened Fast SYMM HEMM: beta tangents and Float32 compute, and allocation" setup = [TestUtils] begin
     using Enzyme
     const IB = InnerBLAS
     for inner in (IB.Fast(), IB.Reference()), f in (IB.symm!, IB.hemm!),

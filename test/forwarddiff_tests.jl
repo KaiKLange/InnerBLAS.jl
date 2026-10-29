@@ -313,7 +313,7 @@ end
     @test info == 0 && bits_equal(tril(vals(vals(Fn))), tril(first(IB.potrf!('L', Float64.(M16)))))
 end
 
-@testitem "ForwardDiff: the branches of the factorizations read the value" setup = [
+@testitem "ForwardDiff: the branches of the factorizations read the value, and allocation" setup = [
     TestUtils, ForwardDiffCases,
 ] begin
     using LinearAlgebra

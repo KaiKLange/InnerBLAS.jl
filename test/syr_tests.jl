@@ -205,7 +205,7 @@ end
     end
 end
 
-@testitem "syr2!, her2!: accuracy, quick paths, layouts and errors" setup = [
+@testitem "syr2!, her2!: accuracy, quick paths, layouts, errors and allocation" setup = [
     TestUtils, SyrCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

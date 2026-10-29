@@ -179,7 +179,7 @@ end
     end
 end
 
-@testitem "workspace: the queries check the algorithm as the kernel does" setup = [TestUtils] begin
+@testitem "workspace: the queries check the algorithm as the kernel does, and allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     ref = IB.Reference()
     V = IB.Vectorized{4,2}()
@@ -232,7 +232,7 @@ end
     @test isempty(allocations(IB.potrf_workspace_size, Type{Float64}, Int))
 end
 
-@testitem "workspace: Memory{UInt8} and its views" setup = [TestUtils] begin
+@testitem "workspace: Memory{UInt8} and its views, and allocation" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(905)

@@ -250,7 +250,7 @@ end
           IB.Reference()
 end
 
-@testitem "trmm!: BySize gives the bits of the default" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: BySize gives the bits of the default, and allocation" setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2707)
@@ -294,7 +294,7 @@ end
                                         zeros(Float16, 2, 2), IB.default_gemm(Float64))
 end
 
-@testitem "trmm!: packed and with a workspace" setup = [TestUtils, TrmmCases] begin
+@testitem "trmm!: packed and with a workspace, and allocation" setup = [TestUtils, TrmmCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2705)

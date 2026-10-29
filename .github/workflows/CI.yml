@@ -189,9 +189,10 @@ jobs:
     timeout-minutes: 90
     # The package image that users load is built with automatic bounds
     # checks; the other jobs force them on. The items whose names mention
-    # allocation run here against that image, in one worker process that
-    # restarts when the memory in use exceeds 75 percent: in one process
-    # their compiled code exhausted the memory of the runner.
+    # allocation, as the name of every item that checks allocation does
+    # (test/item_names_tests.jl), run here against that image, in one worker
+    # process that restarts when the memory in use exceeds 75 percent: in one
+    # process their compiled code exhausted the memory of the runner.
     env:
       JULIA_NUM_THREADS: 4
       OPENBLAS_NUM_THREADS: 1

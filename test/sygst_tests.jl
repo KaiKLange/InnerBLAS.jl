@@ -84,7 +84,7 @@ end
     end
 end
 
-@testitem "sygst!, hegst!: Blocked is the reduction of LAPACK by blocks" setup = [
+@testitem "sygst!, hegst!: Blocked is the reduction of LAPACK by blocks, and allocation" setup = [
     TestUtils, GeneralizedCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

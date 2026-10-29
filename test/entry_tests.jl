@@ -103,7 +103,7 @@ end
     end
 end
 
-@testitem "scale_output!" setup = [TestUtils] begin
+@testitem "scale_output!: zero, scaling, one and allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     for alg in (IB.Reference(), IB.Vectorized{8,2}())
         y = nan_filled(Float64, 4)

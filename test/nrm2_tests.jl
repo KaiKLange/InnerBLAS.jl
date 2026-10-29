@@ -309,7 +309,7 @@ end
     @test concurrent_results_match(_ -> IB.nrm2(x), () -> nothing, (x,))
 end
 
-@testitem "nrm2: sequential vector groups" setup = [TestUtils] begin
+@testitem "nrm2: sequential vector groups, and allocation" setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()

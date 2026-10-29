@@ -208,7 +208,7 @@ end
     end
 end
 
-@testitem "gemv!: Vectorized follows its documented order" setup = [
+@testitem "gemv!: Vectorized follows its documented order, and allocation" setup = [
     TestUtils, GemvCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -310,7 +310,7 @@ end
     end
 end
 
-@testitem "gemv!: workspace" setup = [TestUtils, GemvCases] begin
+@testitem "gemv!: workspace, and allocation" setup = [TestUtils, GemvCases] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -486,7 +486,7 @@ end
     end
 end
 
-@testitem "gemv!: independent matrix and vector layouts" setup = [TestUtils] begin
+@testitem "gemv!: independent matrix and vector layouts, and allocation" setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(929)

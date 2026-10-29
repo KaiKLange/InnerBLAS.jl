@@ -88,7 +88,7 @@ end
     @test occursin("gemv!", err.msg) && occursin("β", err.msg)
 end
 
-@testitem "scale_output! evaluation" setup = [TestUtils] begin
+@testitem "scale_output! evaluation and allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     # A complex β on complex data uses the fixed fma form of `scale`.
     β = 0.3 - 0.7im

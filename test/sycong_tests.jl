@@ -143,7 +143,7 @@ end
     @test IB.sycong_workspace_size(Float64, 'N', 0, 0) >= 0
 end
 
-@testitem "congruence!: the bits of the flag form of the wrappers" setup = [TestUtils] begin
+@testitem "congruence!: the bits of the flag form of the wrappers, and allocation" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(4603)
@@ -199,7 +199,7 @@ end
                               Symmetric{Float64,M}, Vb))
 end
 
-@testitem "pocong!: the bits of trsm! and herk!, and accuracy" setup = [TestUtils] begin
+@testitem "pocong!: the bits of trsm! and herk!, accuracy and allocation" setup = [TestUtils] begin
     using LinearAlgebra, Random, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -251,7 +251,7 @@ end
     @test isempty(allocations(IB.pocong!, Char, Char, Float64, M, M, Float64, M, V))
 end
 
-@testitem "sy2cong!, he2cong!: the bits of symm! followed by syr2k!, and accuracy" setup = [
+@testitem "sy2cong!, he2cong!: the bits of symm! followed by syr2k!, accuracy and allocation" setup = [
     TestUtils, CongruenceCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs
@@ -318,7 +318,7 @@ end
                               MC, V))
 end
 
-@testitem "sycong!, hecong!: Split is trmm! and a rank-2k product" setup = [
+@testitem "sycong!, hecong!: Split is trmm! and a rank-2k product, and allocation" setup = [
     TestUtils, CongruenceCases,
 ] begin
     using LinearAlgebra, Random, StableRNGs

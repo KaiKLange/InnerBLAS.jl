@@ -475,7 +475,7 @@ end
     report(worst, "Vectorized nrm2")
 end
 
-@testitem "Vectorized: realigned loads of misaligned operands give the same bits" setup = [
+@testitem "Vectorized: realigned loads of misaligned operands give the same bits, and allocation" setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs

@@ -1,4 +1,4 @@
-@testitem "Widened Fast remaining vectors and triangle products" setup = [TestUtils] begin
+@testitem "Widened Fast remaining vectors, triangle products and allocation" setup = [TestUtils] begin
     using StableRNGs, LinearAlgebra
     const IB = InnerBLAS
     rng = StableRNG(20261109)

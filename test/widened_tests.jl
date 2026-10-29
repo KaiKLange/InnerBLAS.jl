@@ -171,7 +171,7 @@ end
     report(worst, "widened")
 end
 
-@testitem "widened: the compute type, the rejections and the defaults" setup = [
+@testitem "widened: the compute type, the rejections and the defaults, and allocation" setup = [
     TestUtils, WidenedCases,
 ] begin
     using LinearAlgebra
