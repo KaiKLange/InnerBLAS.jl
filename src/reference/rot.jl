@@ -40,6 +40,29 @@ function rot_kernel!(::ReferenceAlgorithm, ::Layout, c::Real, s::Number, x::Abst
     return nothing
 end
 
+# Integer arithmetic subtracts the products with `s` from `c*yi` instead of
+# negating `s`, which leaves the range of an unsigned type (src/integers.jl).
+# The terms keep the order of `fma_axpy(-conj(s), xi, scale(c, yi))`.
+function rot_kernel!(::IntegerArithmetic, ::Layout, c::Real, s::Number, x::AbstractVector,
+                     y::AbstractVector, n::Int)
+    @inbounds for i in 1:n
+        xi = x[i]
+        yi = y[i]
+        x[i] = fma_axpy(s, yi, scale(c, xi))
+        y[i] = rot_difference(c, s, xi, yi)
+    end
+    return nothing
+end
+
+@inline rot_difference(c, s::Real, xi::Real, yi::Real) = scale(c, yi) - s * xi
+@inline rot_difference(c, s::Real, xi::Complex, yi::Complex) =
+    complex(c * real(yi) - s * real(xi), c * imag(yi) - s * imag(xi))
+@inline function rot_difference(c, s::Complex, xi::Complex, yi::Complex)
+    sr, si = reim(s)
+    xr, xim = reim(xi)
+    return complex((c * real(yi) - si * xim) - sr * xr, (c * imag(yi) + si * xr) - sr * xim)
+end
+
 function rounding_depth(::typeof(rot!), ::Reference, ::Type{T},
                         n::Integer) where {T<:Number}
     check_dims(n)

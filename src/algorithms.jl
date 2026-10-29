@@ -132,7 +132,10 @@ terms `A[i, p] (α op(B)[p, j])` in increasing `p`, as the integer path of
 `OverflowError` and `Saturating` gives the nearest of `typemin` and
 `typemax` of the compute type; without an overflow all three give the same
 result. Where a checked product overflows and the saturated value of a sum
-depend on that order. An `OverflowError` leaves the output with unspecified
+depend on that order. A complex product subtracts the product of the
+imaginary parts and negates no factor, while a conjugation negates the
+imaginary part, which leaves the range of an unsigned type for a nonzero part
+and of a signed type for `typemin`. An `OverflowError` leaves the output with unspecified
 values: the elements stored before it keep their new values, and those of
 the step of a column of `gemm!` or `gemv!` that overflows hold the wrapped
 values of that step, since their loops on integers of at most 32 bits

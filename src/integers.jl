@@ -93,6 +93,34 @@ Base.abs(a::SaturatingInt{T}) where {T} = a.x < zero(T) ? -a : a
 @inline fma(a::I, b::I, c::I) where {I<:ArithmeticInt} = a * b + c
 @inline fma(a::Complex{I}, b::Complex{I}, c::Complex{I}) where {I<:ArithmeticInt} = a * b + c
 
+# The complex forms subtract the product of the imaginary parts where the
+# floating-point forms (src/arithmetic.jl) negate a factor: a negation is an
+# operation of its own, which leaves the range of an unsigned type for every
+# nonzero value and of a signed type for `typemin`. The order of the terms is
+# that of the floating-point forms, and without an overflow the result is the
+# exact one. The first argument has the compute type; the others can hold the
+# stored integers.
+const IntegerComponent = Union{ArithmeticInt,Base.BitInteger}
+@inline function fma_dot(s::Complex{<:ArithmeticInt}, a::Complex{<:IntegerComponent},
+                         b::Complex{<:IntegerComponent})
+    sr, si = reim(s)
+    ar, ai = reim(a)
+    br, bi = reim(b)
+    return complex(fma(ar, br, sr) - ai * bi, fma(ai, br, fma(ar, bi, si)))
+end
+@inline function fma_axpy(α::Complex{<:ArithmeticInt}, x::Complex{<:IntegerComponent},
+                          y::Complex{<:IntegerComponent})
+    αr, αi = reim(α)
+    xr, xi = reim(x)
+    yr, yi = reim(y)
+    return complex(fma(αr, xr, yr - αi * xi), fma(αr, xi, fma(αi, xr, yi)))
+end
+@inline function scale(β::Complex{<:ArithmeticInt}, y::Complex{<:IntegerComponent})
+    βr, βi = reim(β)
+    yr, yi = reim(y)
+    return complex(βr * yr - βi * yi, fma(βi, yr, βr * yi))
+end
+
 
 # The compute type of the integer arithmetic for the promoted type T: the
 # wrapper of a machine integer and of its complex type; a wrapper is its own.

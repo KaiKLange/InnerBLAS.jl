@@ -29,6 +29,8 @@
             "scal!" => alg -> IB.scal!(T(-2), v(9), alg),
             "axpy_dot!" => alg -> IB.axpy_dot!(T(2), v(9), v(9), reverse(v(9)), alg),
             "rot!" => alg -> IB.rot!(v(9), reverse(v(9)), 2, 3, alg),
+            "rot! s" => alg -> IB.rot!(v(9), reverse(v(9)), 2,
+                                       T <: Complex ? 3 - 2im : -3, alg),
             "gemv! N" => alg -> IB.gemv!('N', T(2), M(5, 4), v(4), T(-1), v(5), alg),
             "gemv! C" => alg -> IB.gemv!('C', T(2), M(5, 4), v(5), 0, v(4), alg),
             "symv!" => alg -> IB.symv!('U', T(2), M(4, 4), v(4), T(1), v(4), alg),
@@ -151,6 +153,27 @@ end
     u = Complex{UInt8}[1 + 2im]
     @test_throws OverflowError IB.dotu(u, u, IB.Checked())
     @test IB.dotu(u, u, IB.Saturating()) isa Complex{UInt8}
+    # A product in range subtracts the product of the imaginary parts and
+    # negates no factor, so an unsigned or a typemin imaginary part gives
+    # the exact result.
+    u = Complex{UInt8}[3 + 1im]
+    for alg in (IB.Checked(), IB.Saturating())
+        @test IB.dotu(u, u, alg) === Complex{UInt8}(8 + 6im)
+        @test IB.scal!(2 + 1im, copy(u), alg) == Complex{UInt8}[5 + 5im]
+        @test IB.axpy!(2 + 1im, u, Complex{UInt8}[10 + 10im], alg) == Complex{UInt8}[15 + 15im]
+        @test IB.axpby!(2 + 1im, u, 1 + 1im, Complex{UInt8}[10 + 3im], alg) ==
+              Complex{UInt8}[12 + 18im]
+        @test IB.gemv!('N', 2 + 1im, reshape(u, 1, 1), u, 1 + 1im,
+                       Complex{UInt8}[10 + 3im], alg) == Complex{UInt8}[17 + 33im]
+        @test IB.gemm!('N', 'N', 2 + 1im, reshape(u, 1, 1), reshape(u, 1, 1), 1 + 1im,
+                       Complex{UInt8}[10 + 3im;;], alg) == Complex{UInt8}[17 + 33im;;]
+        @test IB.dotu(Complex{Int8}[1 - 128im], Complex{Int8}[1 + 0im], alg) ===
+              Complex{Int8}(1 - 128im)
+        # rot! subtracts the products with s in y.
+        @test IB.rot!(UInt8[1], UInt8[2], 1, 1, alg) == (UInt8[3], UInt8[1])
+        @test IB.rot!(Complex{UInt8}[1 + 1im], Complex{UInt8}[9 + 9im], 9, 1 + 1im, alg) ==
+              (Complex{UInt8}[9 + 27im], Complex{UInt8}[79 + 81im])
+    end
     # A negative scalar for an unsigned type is a conversion error at the
     # entry, before any write.
     @test_throws InexactError IB.axpy!(-1, UInt8[5], UInt8[3], IB.Saturating())
