@@ -11,10 +11,12 @@
 # on the right the columns of `op(A)` after the block in its rows, in blocks
 # of `nc` columns packed as `pack_b!` packs them. Each region starts at a
 # multiple of 64 bytes from the first one, which starts at the first 64-byte
-# boundary of the bytes. Both sides hold `op(A)`, conjugated for `'C'`, which
-# the solves then read with the plain form of the tiles, as the left side of
-# the packed driver reads its copy of the diagonal block; the values and so
-# the bits are those of the packed driver, which are those of the reference.
+# boundary of the bytes when they are packed; the operand stores that offset,
+# as `PackedB` does (src/level3/gemm/packed_b.jl). Both sides hold `op(A)`,
+# conjugated for `'C'`, which the solves then read with the plain form of the
+# tiles, as the left side of the packed driver reads its copy of the diagonal
+# block; the values and so the bits are those of the packed driver, which are
+# those of the reference.
 
 """
     PackedTriangle
@@ -28,13 +30,14 @@ flags.
 struct PackedTriangle{T,P<:Packed,S<:Workspace}
     alg::P
     buffer::S
+    offset::Int
     left::Bool
     forward::Bool
     unit::Bool
     k::Int
-    PackedTriangle{T}(alg::P, buffer::S, left::Bool, forward::Bool, unit::Bool,
-                      k::Int) where {T,P<:Packed,S<:Workspace} =
-        new{T,P,S}(alg, buffer, left, forward, unit, k)
+    PackedTriangle{T}(alg::P, buffer::S, offset::Int, left::Bool, forward::Bool,
+                      unit::Bool, k::Int) where {T,P<:Packed,S<:Workspace} =
+        new{T,P,S}(alg, buffer, offset, left, forward, unit, k)
 end
 
 Base.eltype(::Type{<:PackedTriangle{T}}) where {T} = T
@@ -152,7 +155,9 @@ type `T` of `A`, which must be one of the four BLAS types.
 The packed triangle holds `buffer`, not `A`: later changes of `A` do not
 reach it, and it is valid while `buffer` is not written, by the caller or
 as the workspace or output of another call. Solves only read it, so any
-number of them, on any threads, can share it.
+number of them, on any threads, can share it. It records the offset of the
+blocks in `buffer`, so a copy, such as one by `deepcopy`, is valid at any
+address.
 
 With [`Fast`](@ref), pass `Val('L')` or `Val('R')` for `side`. It selects
 the existing packed default for that side and stores the concrete algorithm
@@ -175,9 +180,10 @@ function pack_triangle(side::AbstractChar, uplo::AbstractChar, transA::AbstractC
     check_vectorized_length(:pack_triangle, k)
     check_workspace(:pack_triangle, buffer, packed_triangle_size(T, side, k, alg))
     forward = op_lower(upper, fa) == left
+    offset = packed_offset(buffer)
     GC.@preserve A buffer pack_triangle_blocks!(alg, left, forward, unit, fa, A,
-                                                packed_b_pointer(T, buffer), k)
-    return PackedTriangle{T}(alg, buffer, left, forward, unit, k)
+                                                packed_pointer(T, buffer, offset), k)
+    return PackedTriangle{T}(alg, buffer, offset, left, forward, unit, k)
 end
 
 function pack_triangle_blocks!(alg::Packed{W,R,NR}, left::Bool, forward::Bool, unit::Bool,
@@ -267,8 +273,9 @@ takes the loops of the reference kernel, reading `PA` element by element.
 Raises a `DimensionMismatch` unless `B` has `k` rows (side `'L'`) or
 columns (side `'R'`) for the order `k` of `PA`, and an `ArgumentError` for
 `B` with offset axes or another element type than that of `PA`, for a
-complex `α` with a nonzero imaginary part when `T` is real, and for a
-workspace of fewer bytes than the query.
+complex `α` with a nonzero imaginary part when `T` is real, for a
+workspace of fewer bytes than the query, and for a buffer of `PA` of fewer
+bytes than [`packed_triangle_size`](@ref).
 """
 function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspace) where {T}
     check_arrays(:trsm!, B)
@@ -281,6 +288,8 @@ function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspac
                             "element type $T of the packed triangle"))
     αT = convert_scalar(:trsm!, :α, T, α)
     check_workspace(:trsm!, ws, trsm_workspace_size(A, A.left ? n : m))
+    check_packed_buffer(:trsm!, A.buffer,
+                        packed_triangle_size(T, A.left ? 'L' : 'R', A.k, A.alg))
     (m == 0 || n == 0) && return B
     if exact_zero(αT)
         scale_columns!(A.alg, B, αT, m, n)
@@ -288,7 +297,7 @@ function trsm!(α::Number, A::PackedTriangle{T}, B::AbstractMatrix, ws::Workspac
     end
     flags = TrsmFlags(A.left, A.forward, A.unit)
     GC.@preserve A B ws begin
-        p = packed_b_pointer(T, A.buffer)
+        p = packed_pointer(T, A.buffer, A.offset)
         if layout(B) isa UnitStride
             la, _ = packed_triangle_workspace(A, A.left ? n : m)
             w, d = map(Ptr{T}, workspace_buffers(ws, Int(la)))

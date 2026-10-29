@@ -82,6 +82,25 @@ end
         @test bits_equal(IB.gemm!('N', T(1), A, PB, T(0), zeros(T, 9, n),
                                   zeros(UInt8, IB.gemm_workspace_size(PB, 9))), before)
         B .= Bc
+        # A copy of the bytes at another offset from a 64-byte boundary, as
+        # by deepcopy or serialization, reads the blocks at the stored offset.
+        ws9 = zeros(UInt8, IB.gemm_workspace_size(PB, 9))
+        len = length(PB.buffer)
+        for shift in (0, 8, 16, 40)
+            base = zeros(UInt8, len + 128)
+            s = shift + IB.aligned_offset(UInt(pointer(base)), 64)
+            moved = view(base, (s + 1):(s + len))
+            copyto!(moved, PB.buffer)
+            PM = IB.PackedB{T}(PB.alg, moved, PB.offset, k, n)
+            @test bits_equal(IB.gemm!('N', T(1), A, PM, T(0), zeros(T, 9, n), ws9), before)
+        end
+        @test bits_equal(IB.gemm!('N', T(1), A, deepcopy(PB), T(0), zeros(T, 9, n), ws9),
+                         before)
+        # A buffer that shrank after the packing raises before any write.
+        short = IB.PackedB{T}(PB.alg, PB.buffer[1:(end - 64)], PB.offset, k, n)
+        Cs = fill(T(7), 9, n)
+        @test_throws ArgumentError IB.gemm!('N', T(1), A, short, T(0), Cs, ws9)
+        @test all(==(T(7)), Cs)
         # Concurrent calls share the packed operand, each with its own C and
         # workspace.
         m = 40

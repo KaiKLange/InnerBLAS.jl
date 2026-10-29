@@ -89,6 +89,25 @@ end
             A .= 0
             @test bits_equal(IB.trsm!(1, PA, copy(B), ws), before)
             A .= Ac
+            # A copy of the bytes at another offset from a 64-byte boundary
+            # reads the blocks at the stored offset.
+            len = length(PA.buffer)
+            for shift in (0, 8, 16, 40)
+                base = zeros(UInt8, len + 128)
+                s = shift + IB.aligned_offset(UInt(pointer(base)), 64)
+                moved = view(base, (s + 1):(s + len))
+                copyto!(moved, PA.buffer)
+                PM = IB.PackedTriangle{T}(PA.alg, moved, PA.offset, PA.left, PA.forward,
+                                          PA.unit, k)
+                @test bits_equal(IB.trsm!(1, PM, copy(B), ws), before)
+            end
+            @test bits_equal(IB.trsm!(1, deepcopy(PA), copy(B), ws), before)
+            # A buffer that shrank after the packing raises before any write.
+            short = IB.PackedTriangle{T}(PA.alg, PA.buffer[1:(end - 64)], PA.offset, PA.left,
+                                         PA.forward, PA.unit, k)
+            Bs = copy(B)
+            @test_throws ArgumentError IB.trsm!(1, short, Bs, ws)
+            @test bits_equal(Bs, B)
             # Concurrent calls share the packed triangle, each with its own B
             # and workspace.
             call(out) = IB.trsm!(1, PA, copyto!(out.B, B), out.ws)

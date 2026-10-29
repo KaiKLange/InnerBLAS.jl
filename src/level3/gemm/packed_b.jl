@@ -8,7 +8,10 @@
 # steps holds `kb` rows of `cld(nb, NR) NR` elements, the micro-panels of `NR`
 # columns stored by rows with zeros in the missing columns, exactly as
 # `pack_b!` writes them into the workspace of a call. The first block starts
-# at the first 64-byte boundary of the bytes.
+# at the first 64-byte boundary of the bytes when they are packed; the
+# operand stores that offset, so a copy of the bytes at another address, such
+# as one by `deepcopy`, reads the blocks at the same offset. The tiles load
+# the blocks without alignment requirements.
 
 """
     PackedB
@@ -22,10 +25,12 @@ element type is that of `B`.
 struct PackedB{T,P<:Packed,S<:Workspace}
     alg::P
     buffer::S
+    offset::Int
     k::Int
     n::Int
-    PackedB{T}(alg::P, buffer::S, k::Int, n::Int) where {T,P<:Packed,S<:Workspace} =
-        new{T,P,S}(alg, buffer, k, n)
+    PackedB{T}(alg::P, buffer::S, offset::Int, k::Int,
+               n::Int) where {T,P<:Packed,S<:Workspace} =
+        new{T,P,S}(alg, buffer, offset, k, n)
 end
 
 Base.eltype(::Type{<:PackedB{T}}) where {T} = T
@@ -76,8 +81,21 @@ end
     return fld(jc - 1, alg.nc) * k * (cld(alg.nc, NR) * NR) + (pc - 1) * (cld(nb, NR) * NR)
 end
 
-@inline packed_b_pointer(::Type{T}, buffer::Workspace) where {T} =
-    Ptr{T}(first(workspace_buffers(buffer)))
+# The byte offset of the first block of a packed operand in `buffer`, the
+# first 64-byte boundary, and the address of the block at a stored offset.
+@inline packed_offset(buffer::Workspace) = aligned_offset(UInt(pointer(buffer)), 64)
+@inline packed_pointer(::Type{T}, buffer::Workspace, offset::Int) where {T} =
+    Ptr{T}(pointer(buffer) + offset)
+
+# The bytes of a packed operand must still hold its blocks: a buffer that
+# shrank after the packing raises an `ArgumentError`.
+function check_packed_buffer(kernel::Symbol, buffer::Workspace, required::Int)
+    length(buffer) >= required && return nothing
+    throw_packed_buffer(kernel, length(buffer), required)
+end
+@noinline throw_packed_buffer(kernel::Symbol, available::Int, required::Int) =
+    throw(ArgumentError("$kernel: the buffer of the packed operand has $available bytes, " *
+                        "$required are required"))
 
 """
     InnerBLAS.pack_b(transB, B, buffer[, alg]) -> PackedB
@@ -98,7 +116,9 @@ for every execution.
 The packed operand holds `buffer`, not `B`: later changes of `B` do not
 reach it, and it is valid while `buffer` is not written, by the caller or
 as the workspace or output of another call. Calls of `gemm!` only read it,
-so any number of them, on any threads, can share it.
+so any number of them, on any threads, can share it. It records the offset
+of the blocks in `buffer`, so a copy, such as one by `deepcopy`, is valid
+at any address.
 """
 function pack_b(transB::AbstractChar, B::AbstractMatrix, buffer::Workspace,
                 alg::Packed=default_packed(:pack_b, eltype(B)))
@@ -110,8 +130,9 @@ function pack_b(transB::AbstractChar, B::AbstractMatrix, buffer::Workspace,
     check_vectorized_length(:pack_b, k)
     check_vectorized_length(:pack_b, n)
     check_workspace(:pack_b, buffer, packed_b_size(T, k, n, alg))
-    GC.@preserve B buffer pack_b_blocks!(alg, fb, B, packed_b_pointer(T, buffer), k, n)
-    return PackedB{T}(alg, buffer, k, n)
+    offset = packed_offset(buffer)
+    GC.@preserve B buffer pack_b_blocks!(alg, fb, B, packed_pointer(T, buffer, offset), k, n)
+    return PackedB{T}(alg, buffer, offset, k, n)
 end
 
 function pack_b_blocks!(alg::Packed{W,R,NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T},
@@ -168,7 +189,8 @@ Raises a `DimensionMismatch` unless `op(A)` is `m × k` and `C` is `m × n`
 for the `k × n` operand of `PB`, and an `ArgumentError` for an invalid
 flag, for arrays with offset axes, for an element type of `A` or `C` other
 than that of `PB`, for a complex scalar with a nonzero imaginary part when
-`T` is real, and for a workspace of fewer bytes than the query.
+`T` is real, for a workspace of fewer bytes than the query, and for a
+buffer of `PB` of fewer bytes than [`packed_b_size`](@ref).
 """
 function gemm!(transA::AbstractChar, α::Number, A::AbstractMatrix, B::PackedB, β::Number,
                C::AbstractMatrix, ws::Workspace)
@@ -186,6 +208,7 @@ function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::Pa
     βT = convert_scalar(:gemm!, :β, T, β)
     alg = B.alg
     check_workspace(:gemm!, ws, gemm_workspace_size(B, m))
+    check_packed_buffer(:gemm!, B.buffer, packed_b_size(T, B.k, n, alg))
     (m == 0 || n == 0) && return C
     if k == 0 || exact_zero(αT)
         scale_columns!(alg, C, βT, m, n)
@@ -193,7 +216,7 @@ function gemm_packed_b_checked!(fa::OpFlag, α::Number, A::AbstractMatrix, B::Pa
     end
     αd, βd = driver_scalar(alg, T, αT), driver_scalar(alg, T, βT)
     GC.@preserve A B C ws begin
-        b = packed_b_pointer(T, B.buffer)
+        b = packed_pointer(T, B.buffer, B.offset)
         lc = layout(C)
         if lc isa UnitStride
             a = Ptr{T}(first(workspace_buffers(ws)))
