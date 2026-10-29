@@ -188,6 +188,14 @@ end
             n == 17 && @test_throws ArgumentError f(itype, uplo, copy(A), F, ws[1:(end - 1)], alg)
         end
     end
+    # The products multiply by the diagonal block only, so the query of
+    # itype 2 and 3, which solve nothing, stays below the workspace of a
+    # product with a matrix of the order n.
+    for T in (Float64, ComplexF64), itype in 2:3
+        d = IB.default_algorithm(IB.gemm!, T)
+        @test IB.hegst_workspace_size(T, itype, 1024, IB.Blocked(64, d, d)) <
+              IB.symm_workspace_size(T, 'R', 64, 1024, d)
+    end
     # Vectorized solves only the products; a Blocked solve is rejected.
     Q = IB.Blocked(4, IB.Reference(), IB.Vectorized{4,2}())
     @test_throws ArgumentError IB.hegst_workspace_size(Float64, 1, 8, Q)

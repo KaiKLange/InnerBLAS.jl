@@ -309,10 +309,15 @@ function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     nb = min(alg.nb, n)
     bytes = hegst_workspace_size(T, itype, nb, alg.solve)
-    for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
-        solve && (bytes = max(bytes, trsm_workspace_size(T, s, r, c, alg.solve)))
-        bytes = max(bytes, symm_workspace_size(T, s, r, c, alg.update))
+    if solve
+        for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
+            bytes = max(bytes, trsm_workspace_size(T, s, r, c, alg.solve))
+        end
     end
+    # The products multiply by the diagonal block, of order nb at most: an
+    # nb × n block from the left and an n × nb block from the right.
+    bytes = max(bytes, symm_workspace_size(T, 'L', nb, n, alg.update),
+                symm_workspace_size(T, 'R', n, nb, alg.update))
     return max(bytes, gemmt_workspace_size(T, n, nb, alg.update))
 end
 
