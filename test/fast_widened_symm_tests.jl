@@ -39,6 +39,22 @@
         @test IB.storage_roundings(f, alg, m, n, k) >=
               IB.storage_roundings(f, concrete, m, n, k)
     end
+    # A small order with many columns, which a native call copies into a
+    # dense matrix: the queries and the check are those of the selected
+    # widened algorithm, which makes no dense copy.
+    a32 = IB.Widened{Float32}(IB.Fast())
+    concrete = IB.Widened{Float32}(IB.default_algorithm(IB.gemm!, Float32))
+    @test IB.symm_workspace_size(Float16, a32) == IB.symm_workspace_size(Float16, concrete)
+    for side in ('L', 'R')
+        m, n = side == 'L' ? (64, 512) : (512, 64)
+        bytes = IB.symm_workspace_size(Float16, side, m, n, concrete)
+        @test IB.symm_workspace_size(Float16, side, m, n, a32) == bytes
+        A, B = randn(rng, Float16, 64, 64), randn(rng, Float16, m, n)
+        @test isequal(IB.symm!(side, 'L', 1, A, B, 0, zeros(Float16, m, n),
+                               zeros(UInt8, bytes), a32),
+                      IB.symm!(side, 'L', 1, A, B, 0, zeros(Float16, m, n),
+                               zeros(UInt8, bytes), concrete))
+    end
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
     for f in (IB.symm!, IB.hemm!)
         A, B, C = Float16[3 1; NaN 4], ones(Float32, 2, 3), ones(Float32, 2, 3)

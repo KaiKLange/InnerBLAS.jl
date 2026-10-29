@@ -199,14 +199,14 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
     return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
                          fast_widened_gemm(alg, A, B, C))
 end
+# The queries of the widened tiled algorithm that the call selects, which
+# reserve no dense copy of a small order, as for every widened algorithm.
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
-    S = widened(alg, T)
-    return symm_workspace_size(S, side, m, n, default_gemm(S))
+    return symm_workspace_size(T, side, m, n, Widened{F}(default_gemm(widened(alg, T))))
 end
 function symm_workspace_size(::Type{T}, alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
-    S = widened(alg, T)
-    return symm_workspace_size(S, default_gemm(S))
+    return symm_workspace_size(T, Widened{F}(default_gemm(widened(alg, T))))
 end
 
 # These families support widening through their reference arithmetic.
