@@ -12,7 +12,54 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Restore the CI runs.** The push runs
+1. **Finish the native mixed-type beta tangent correction.** The forward
+   rules of `gemm!`, `symm!`, `hemm!` and `gemv_batch!` still update the beta
+   contribution with `dC .+= dβ .* C_old` for a native primal. With Float32
+   operands, Float16 output and Float16 beta, this executes in Float16 even
+   though the primal compute type is Float32. For `C_old = 65504`,
+   `dC = -65504`, `β = 1` and `dβ = 2`, the tangent should be the finite
+   Float16 value 65504; all four rules return `Inf`. The corresponding
+   GEMV, SYMV, HEMV and AXPBY rules return the finite result. Apply
+   `compute_policy` to these forward updates too and test narrow scalar
+   tangents with cancellation, not only Float64 scalar tangents. A direct
+   rule reproduction, after loading `InnerBLAS` and `EnzymeCore`, is:
+
+   ```julia
+   using InnerBLAS, EnzymeCore
+   using EnzymeCore: Const, Duplicated
+   ER = EnzymeCore.EnzymeRules
+   cfg = ER.FwdConfig{true,true,1,false,false}()
+   A = ones(Float32, 1, 1)
+   C, dC = fill(Float16(65504), 1, 1), fill(Float16(-65504), 1, 1)
+   ER.forward(cfg, Const(InnerBLAS.gemm!), Duplicated{typeof(C)},
+              Const('N'), Const('N'), Const(0f0), Const(A), Const(A),
+              Duplicated(Float16(1), Float16(2)), Duplicated(C, dC))
+   # dC[1] is Inf; the derivative in the primal compute type is 65504.
+   ```
+
+2. **Make the widened SYMM workspace bounds agree.** The dimensioned
+   `symm_workspace_size` for `Widened` unwraps to the inner algorithm in the
+   compute type and now includes its optional dense copy. The dimension-free
+   method keeps the wrapper, so `symm_dense_algorithm` returns `nothing`
+   and omits that allowance. For the accepted parameters below the query
+   returns 131135 bytes without dimensions and 262151 bytes with dimensions.
+   The current widened kernel does not use the dense-copy optimization and
+   accepts the smaller buffer; this is a query-contract defect, not an
+   observed out-of-bounds write. Either omit the unused optimization in both
+   widened queries or include it consistently. Cover custom block sizes as
+   well as shipped profiles in the bound tests.
+
+   ```julia
+   IB = InnerBLAS
+   t = IB.PackThreshold(typemax(Int), typemax(Int), typemax(Int), 0)
+   d = IB.BySize(IB.Unpacked{64,1,1,1}(),
+                 IB.Packed{64,1,1,1}(64, 1, 1), t, t, t)
+   w = IB.Widened{Float64}(d)
+   IB.symm_workspace_size(Float32, w)                 # 131135
+   IB.symm_workspace_size(Float32, 'L', 181, 1, w)    # 262151
+   ```
+
+3. **Restore the CI runs.** The push runs
    [40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
    (`593e171`) and 40730379359 (`d492a9b`) ended with `startup_failure`
    before GitHub read a workflow file: they belong to a placeholder workflow
@@ -24,18 +71,60 @@ items are measured with the harness before and after the change.
    the Actions billing or spending limit of the private repository, which
    the token of the `gh` CLI cannot read without the `user` scope. Check the
    billing settings of the account, then run CI on the current `main`
-   before treating CI as a check of `593e171` and later commits. The
-   weekly run of 2026-10-26 failed only in the parameter sweeps, whose runner
+   before treating CI as a check of `593e171` and later commits. The run of
+   `a42424e`, [40870539866](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40870539866),
+   also ended with `startup_failure` and no jobs. The weekly run of 2026-10-26
+   failed only in the parameter sweeps, whose runner
    received a shutdown signal during the second test item.
 
 ## Organization and derivative coverage
 
+- Share policy resolution at the entry points. Separate the resolved compute
+  type and scalar kinds, the supported schedule, and each operand's access
+  capability. Execution, workspace queries, accuracy queries and derivative
+  compositions must use the same decisions. Start with the GEMM/SYMM and
+  widened derivative helpers; retain the public algorithm wrappers and avoid
+  adding policy parameters to every tile type. A type-only query must still
+  cover the cases that only an array-aware entry can distinguish.
+- Define one workspace vocabulary for mandatory storage, optional storage
+  used for speed, and dimension-free upper bounds. GEMM and SYMM now accept
+  less storage than their queries recommend in some forms. Apply the chosen
+  semantics to Fast, Widened, Tuned and compositions; test zero workspace,
+  the mandatory minimum, the recommended size, offsets and guards. Distinguish
+  a sufficient upper bound from an exact maximum in the public descriptions.
+  Move `workspace_matrix` and the general buffer-partition operation currently
+  named `weighted_buffers` into the shared workspace layer. Keep one checked
+  size calculation beside each buffer layout.
 - Split `ext/InnerBLASEnzymeCoreExt.jl` and `src/level3/pullback.jl` by kernel
   family, retaining common compute-type, scalar-conversion, projection,
-  saved-state and buffer helpers. Move `workspace_matrix` from
-  `geqrf_blocked.jl` to the shared workspace layer, and move/rename the
-  cross-family `generalized_product_algorithm` adapter beside algorithm
-  capability resolution. Preserve arithmetic and dispatch behavior.
+  saved-state and buffer helpers. Resolve derivative arithmetic from the
+  primal compute type even when an individual derivative term contains only
+  narrow arrays. Move/rename the cross-family
+  `generalized_product_algorithm` adapter beside algorithm capability
+  resolution. Preserve arithmetic and dispatch behavior.
+- Make the access/arithmetic boundary easier to follow without replacing it.
+  Group reusable masked block loads, stores and transposes, including
+  `level3/transposed_copy.jl`, beside the matrix access helpers. Keep triangle
+  selection, Hermitian diagonals and unit diagonals in structural access,
+  passing real/unit-diagonal information to arithmetic so it can avoid
+  spurious complex `0 * Inf` terms. Keep `ProductBlocks` and substitution
+  order in the drivers; keep `TileProduct`, FMA and output finishing in arithmetic. Share concrete
+  operations where callers already need them, without forcing all kernel
+  families through a universal driver. Keep the `layout` gate and extend
+  per-operand access only after the measurements listed below.
+- For future vectorized dual arithmetic, specify the value/partial register
+  representation and load/store conversions before adding a kernel. Preserve
+  all-component scalar quick-path tests and value-based branches. Continue
+  using the scalar extension as the oracle. Keep integer overflow policy
+  separate from floating-point precision and reassociation: checked and
+  saturating operations cannot inherit floating-point Fast transformations.
+- Stage organization changes separately from arithmetic and selection changes.
+  Record first-call, allocation and image-size baselines for the affected
+  families before adding specializations. Consider a scoped replacement for
+  section 14's whole-repository identical-assembly gate for mechanical moves:
+  arithmetic/output checks, allocation checks and reviewed code-generation
+  differences on affected paths, with broad cross-target checks at milestones.
+  Change the documented gate before relying on the replacement.
 - Replace dense diagonal matrices and explicit triangular inverses in the
   triple-product derivative chain (`factor_matrix`) with weighting and solve
   operations. Retain the dense chain as a correctness oracle, reuse repeated
@@ -81,6 +170,12 @@ items are measured with the harness before and after the change.
   under that explicit exception. Do not infer permission for lower precision,
   approximate division, ignored NaNs, flushed subnormals or unscaled norms.
   Integer overflow and dual-number tangent/branch rules are separate contracts.
+  Prioritize this contract before optimizing SYMV or triangular updates around
+  an unnecessarily fixed sum order. Validate Fast with numerical error bounds,
+  residuals, derivative identities, access guards and allocation checks;
+  reserve exact comparisons for paths that explicitly promise the same
+  schedule. Existing reproducible algorithms remain available as the oracles
+  and the caller's explicit reproducibility choice.
 - Run `bench/trmm_pack.jl` and `bench/fast_policy.jl` on an Apple M1 to check
   the real TRMM packing rule of `Fast` (from order 16 with at least
   `min(128, order ÷ 4)` columns) and its complex default
