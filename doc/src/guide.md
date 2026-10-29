@@ -342,7 +342,9 @@ code, which Enzyme differentiates without a rule. `asum` takes the sign of
 each component as its derivative, zero at zero. The rules of the factorizations return the status with the
 factored array, and a caller may read either. The forward rules compute the tangents
 with the kernels, and the reverse rules the cotangents with the pullbacks
-above, including those of active scalars by the recipes above; those of
+above, including those of active scalars by the recipes above; with a
+constant triangle, the rules of `trsm!`, `trmm!`, `trsv!`, `trmv!` and
+`trsv_batch!` compute the cotangent of the right-hand side alone; those of
 the triple products apply the product rule with matrix products, diagonal
 weighting and triangular solves. They save diagonal vectors and triangular
 factors rather than dense diagonal matrices or explicit inverses, and share

@@ -1,6 +1,7 @@
 # Tests of the algorithm and argument forms of the Enzyme rules: Tuned() and
-# packed algorithms, real operands of complex calls and mixed storage types
-# of the products on a triangle.
+# packed algorithms, real operands of complex calls, mixed storage types of
+# the products on a triangle, and the cotangents of the solves with a
+# constant triangle.
 
 @testitem "Enzyme rules: Tuned in reverse and Packed in forward" setup = [TestUtils] begin
     using Enzyme
@@ -46,7 +47,7 @@
     @test all(dC[i, j] ≈ E[i, j] for j in 1:3 for i in 1:j)
 end
 
-@testitem "Enzyme rules: real operands and mixed storage" setup = [
+@testitem "Enzyme rules: real operands, mixed storage and constant triangles" setup = [
     TestUtils,
 ] begin
     using Enzyme
@@ -92,4 +93,29 @@ end
         autodiff(Reverse, loss, Active, Duplicated(Float64.(A32), d64), Const(Float64.(B32)))
         @test d32 ≈ d64
     end
+    # A constant triangle gives the cotangent of B, x or X the bits of the
+    # call that also differentiates the triangle.
+    U = ComplexF64[2+1im 1 -1im; 0 3 0.5; 0 0 4-1im]
+    W = ComplexF64[1 2im; -1 1; 1im 3]
+    function solve_cotangents(f, Y, args...)
+        dY1, dY2 = zero(Y), zero(Y)
+        autodiff(Reverse, f, Active, Const(U), Duplicated(copy(Y), dY1), Const.(args)...)
+        autodiff(Reverse, f, Active, Duplicated(copy(U), zero(U)), Duplicated(copy(Y), dY2),
+                 Const.(args)...)
+        return bits_equal(dY1, dY2)
+    end
+    trsm_loss(U, B, t) = (IB.trsm!('L', 'U', t, 'N', 2 - 1im, U, B); real(sum(B .* (1 + 1im))))
+    trsv_c_loss(U, y, t) = (IB.trsv!('U', t, 'N', U, y); real(sum(y .* (1 + 1im))))
+    trmv_c_loss(U, y, t) = (IB.trmv!('U', t, 'U', U, y); real(sum(y .* (1 + 1im))))
+    for t in ('N', 'T', 'C')
+        @test solve_cotangents(trsm_loss, W, t)
+        @test solve_cotangents(trsv_c_loss, W[:, 1], t)
+        @test solve_cotangents(trmv_c_loss, W[:, 1], t)
+    end
+    dX1, dX2 = zero(W[:, 1:2]), zero(W[:, 1:2])
+    U3 = repeat(U, 1, 1, 2)
+    batch(A, X) = (IB.trsv_batch!('U', 'T', 'N', A, X); real(sum(X .* (1 + 1im))))
+    autodiff(Reverse, batch, Active, Const(U3), Duplicated(W[:, 1:2], dX1))
+    autodiff(Reverse, batch, Active, Duplicated(copy(U3), zero(U3)), Duplicated(W[:, 1:2], dX2))
+    @test bits_equal(dX1, dX2)
 end

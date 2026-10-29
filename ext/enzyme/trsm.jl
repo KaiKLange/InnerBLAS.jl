@@ -79,13 +79,15 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
         Z = IB.trsm!(s, u, t, d, one(real(T)), Av, copyto!(similar(Bold, T), Bold))
         dα = scalar_cotangent(α.val, inner(Z, X̄))
     end
-    k = s == 'L' || s == 'l' ? m : n
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, s, m, n, alg))
-    # The cotangent of a constant A is discarded; the storage type of X̄ keeps
-    # the operands of one type for the tiled algorithms.
-    Ā = A isa Duplicated ? A.dval : zeros(eltype(Av) === eltype(X̄) ? eltype(X̄) : T, k, k)
-    pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws, alg),
-               T, Ā)
+    if A isa Duplicated
+        pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws,
+                                          alg), T, A.dval)
+    else
+        # A constant A takes the cotangent of B alone, with the bits that the
+        # pullback gives it.
+        IB.trsm_cotangent_b!(s, u, t, d, value(α), Av, X̄, ws, alg)
+    end
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
 

@@ -226,13 +226,19 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
             else
                 ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, 'L', n, 1, alg))
             end
-            # trmv! reads the x before the call, trsv! the solution.
-            X = as_column($(f === :trsv!) ? (xsol === nothing ? x.val : xsol) :
-                          (xold === nothing ? x.val : xold))
-            # The cotangent of a constant A is discarded.
-            Ā = A isa Duplicated ? A.dval : zeros(T, n, n)
-            pull_into!(T, Ā) do G
-                IB.$pb('L', u, t, d, one(real(T)), Av, X, x̄, one(real(T)), G, ws, alg)
+            if A isa Duplicated
+                # trmv! reads the x before the call, trsv! the solution.
+                X = as_column($(f === :trsv!) ? (xsol === nothing ? x.val : xsol) :
+                              (xold === nothing ? x.val : xold))
+                pull_into!(T, A.dval) do Ā
+                    IB.$pb('L', u, t, d, one(real(T)), Av, X, x̄, one(real(T)), Ā, ws, alg)
+                end
+            elseif $(f === :trsv!)
+                # A constant A takes the cotangent of x alone.
+                IB.trsm_cotangent_b!('L', u, t, d, one(real(T)), Av, x̄, ws, alg)
+            else
+                trmm_cotangent_b!(T, 'L', u, t, d, one(real(T)), Av, x̄,
+                                  zeros(UInt8, IB.trmm_workspace_size(T, 'L', n, 1, alg)), alg)
             end
             return (nothing, nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
         end

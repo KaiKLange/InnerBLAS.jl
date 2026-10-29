@@ -358,6 +358,11 @@ for f in (:trsm_pullback!, :trmm_pullback!)
         $f(side, uplo, trans, diag, a, A, B, Xbar, b, Abar, ws,
            fast_widened_pullback(alg, A, B, Xbar, Abar))
 end
+trsm_cotangent_b!(side::AbstractChar, uplo::AbstractChar, trans::AbstractChar,
+                  diag::AbstractChar, a::Number, A::AbstractMatrix, Xbar::AbstractMatrix,
+                  ws::Workspace, alg::Widened{F,Fast}) where {F} =
+    trsm_cotangent_b!(side, uplo, trans, diag, a, A, Xbar, ws,
+                      fast_widened_pullback(alg, A, Xbar))
 
 # The workspace queries of widened Fast compositions and pullbacks: those of
 # the algorithm that the call selects, in the compute type, with the flags and

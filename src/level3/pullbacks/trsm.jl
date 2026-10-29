@@ -91,9 +91,7 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
     end
     sa = step_algorithm(alg, T, A, X, X̄, Ā)
     # 1. Y, or Z = conj(Y), on X̄.
-    tconj && conj_matrix!(X̄, m, n)
-    trsm!(left ? 'L' : 'R', u, ta == 'N' ? 'C' : 'N', unit ? 'U' : 'N', one(real(T)), A, X̄, ws,
-          sa)
+    cotangent_solve!(T, left, lower, unit, ta, A, X̄, ws, sa, m, n)
     # 2. The triangle of Ā.
     q = tconj ? 'T' : 'C'
     if left
@@ -110,9 +108,59 @@ function trsm_pullback!(side::AbstractChar, uplo::AbstractChar, transA::Abstract
                            tconj)
     end
     # 3. The cotangent of B, conj(α) Y in the compute type.
-    tconj && conj_matrix!(X̄, m, n)
-    exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
+    cotangent_scale!(T, ta, αT, X̄, m, n)
     return X̄
+end
+
+# The cotangent of B alone, for a constant A: steps 1 and 3 of
+# `trsm_pullback!` with its arguments other than X, β and Ā, which give X̄
+# the bits of the pullback without the products of step 2. The Enzyme rules
+# call it for the arrays of a primal call.
+function trsm_cotangent_b!(side::AbstractChar, uplo::AbstractChar, transA::AbstractChar,
+                           diag::AbstractChar, α::Number, A::AbstractMatrix,
+                           X̄::AbstractMatrix, ws::Workspace, alg::Algorithm)
+    alg = reference_precision(alg)
+    kernel = :trsm_pullback!
+    left = side_flag(side)
+    lower = uplo_flag(uplo) isa Lower
+    unit = diag_flag(diag)
+    ta = pullback_flag(transA)
+    check_arrays(kernel, A, X̄)
+    m, n = size(X̄)
+    k = left ? m : n
+    size(A) == (k, k) || throw_trsm_pullback_dims(size(A), size(X̄), size(X̄), size(A), left)
+    check_product_pullback_algorithm(kernel, alg, A, X̄)
+    T = compute_type(alg, A, X̄)
+    solve_supported(T) || throw_solve_type(kernel, T)
+    check_result_type(kernel, T, X̄, :X̄)
+    αT = convert_scalar(kernel, :α, T, α)
+    check_workspace(kernel, ws, trsm_pullback_workspace_size(T, side, m, n, alg))
+    k == 0 && return X̄
+    if exact_zero(αT)
+        fill_zero!(X̄, m, n)
+        return X̄
+    end
+    cotangent_solve!(T, left, lower, unit, ta, A, X̄, ws, step_algorithm(alg, T, A, X̄), m, n)
+    cotangent_scale!(T, ta, αT, X̄, m, n)
+    return X̄
+end
+
+# Step 1: Y = op(A)⁻ᴴ X̄ (left) or X̄ op(A)⁻ᴴ (right) on X̄, or Z = conj(Y)
+# for a complex type with transA = 'T'.
+function cotangent_solve!(::Type{T}, left::Bool, lower::Bool, unit::Bool, ta::Char,
+                          A::AbstractMatrix, X̄::AbstractMatrix, ws::Workspace,
+                          sa::Algorithm, m::Int, n::Int) where {T}
+    T <: Complex && ta == 'T' && conj_matrix!(X̄, m, n)
+    trsm!(left ? 'L' : 'R', lower ? 'L' : 'U', ta == 'N' ? 'C' : 'N', unit ? 'U' : 'N',
+          one(real(T)), A, X̄, ws, sa)
+    return nothing
+end
+# Step 3: X̄ = conj(α) Y from Y or Z on X̄.
+function cotangent_scale!(::Type{T}, ta::Char, αT::Number, X̄::AbstractMatrix, m::Int,
+                          n::Int) where {T}
+    T <: Complex && ta == 'T' && conj_matrix!(X̄, m, n)
+    exact_one(αT) || scale_into!(T, conj(αT), X̄, m, n)
+    return nothing
 end
 
 # The triangle `u` of Ā, or its strict triangle for a unit diagonal, plus

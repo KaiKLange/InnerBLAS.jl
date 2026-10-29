@@ -182,13 +182,19 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsv_b
     Xv = Xsol === nothing ? X.val : Xsol
     T, alg = pullback_algorithm(IB.trsv_batch!, (Av, X.dval), rest)
     n = size(X.dval, 1)
-    Ā = A isa Duplicated ? A.dval : zeros(T, n, n, size(X.dval, 2))
     ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))
     for i in axes(X.dval, 2)
-        pull_into!(T, view(Ā, :, :, i)) do G
-            IB.trsm_pullback!('L', uplo.val, trans.val, diag.val, one(real(T)),
-                              view(Av, :, :, i), view(Xv, :, i:i), view(X.dval, :, i:i),
-                              one(real(T)), G, ws, alg)
+        x̄ = view(X.dval, :, i:i)
+        if A isa Duplicated
+            pull_into!(T, view(A.dval, :, :, i)) do G
+                IB.trsm_pullback!('L', uplo.val, trans.val, diag.val, one(real(T)),
+                                  view(Av, :, :, i), view(Xv, :, i:i), x̄, one(real(T)), G,
+                                  ws, alg)
+            end
+        else
+            # A constant A takes the cotangent of x alone.
+            IB.trsm_cotangent_b!('L', uplo.val, trans.val, diag.val, one(real(T)),
+                                 view(Av, :, :, i), x̄, ws, alg)
         end
     end
     return (nothing, nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)

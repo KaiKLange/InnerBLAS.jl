@@ -47,6 +47,11 @@ for f in (:trsm_pullback!, :trmm_pullback!)
                   default_algorithm($f, A, B, Xbar, Abar))
     end
 end
+trsm_cotangent_b!(side::AbstractChar, uplo::AbstractChar, trans::AbstractChar,
+                  diag::AbstractChar, alpha::Number, A::AbstractMatrix, Xbar::AbstractMatrix,
+                  ws::Workspace, ::Fast) =
+    trsm_cotangent_b!(side, uplo, trans, diag, alpha, A, Xbar, ws,
+                      default_algorithm(trsm_pullback!, A, Xbar, Xbar, A))
 trsm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               ::Fast) where {T} =
     trsm_pullback_workspace_size(T, side, m, n, default_gemm(T))
