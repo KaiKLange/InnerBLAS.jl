@@ -1,0 +1,236 @@
+# ---- level 2 ----
+
+# The flags of gemv! as for a one-column gemm!, and the vectors as columns.
+as_column(v::AbstractVector) = reshape(v, length(v), 1)
+# The compute type T of a call of `f` with the algorithm in `rest` or its
+# default, and the algorithm of the gemm! pullbacks that computes in T: the
+# reference algorithm, widened to T when the call widens.
+function pullback_algorithm(f, arrays::Tuple, rest::Tuple)
+    alg = derivative_algorithm(IB.default_algorithm(f, arrays...), rest)
+    T = IB.compute_type(alg, arrays...)
+    return T, alg isa IB.Widened ? IB.Widened{real(T)}(IB.Reference()) : IB.Reference()
+end
+
+function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.gemv!)}, ::Type,
+                             trans::Const{<:AbstractChar}, α, A, x, β,
+                             y::Annotation{<:AbstractVector}, rest::Annotation...)
+    t = trans.val
+    T, tangent_alg = pullback_algorithm(IB.gemv!, (value(A), value(x), y.val), rest)
+    policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
+    if y isa Duplicated
+        dy = y.dval
+        yold = β isa Duplicated ? copy(y.val) : nothing
+        s = value(β)
+        if A isa Duplicated
+            IB.gemv!(t, value(α), A.dval, value(x), s, dy, policy...)
+            s = one(s)
+        end
+        if x isa Duplicated
+            IB.gemv!(t, value(α), value(A), x.dval, s, dy, policy...)
+            s = one(s)
+        end
+        if α isa Duplicated
+            IB.gemv!(t, α.dval, value(A), value(x), s, dy, policy...)
+            s = one(s)
+        end
+        s === value(β) && IB.gemv!(t, zero(value(α)), value(A), value(x), s, dy, policy...)
+        β isa Duplicated && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
+    end
+    primal_call() do
+        IB.gemv!(t, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
+    end
+    return forward_return(config, y)
+end
+function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)}, ::Type,
+                                      trans::Const{<:AbstractChar}, α, A, x, β,
+                                      y::Annotation{<:AbstractVector}, rest::Annotation...)
+    ow = overwritten(config)
+    keepA = ow[4] && (active_array(x) || α isa Active) ? copy(value(A)) : nothing
+    keepx = ow[5] && (active_array(A) || α isa Active) ? copy(value(x)) : nothing
+    yold = β isa Active && y isa Duplicated ? copy(y.val) : nothing
+    IB.gemv!(trans.val, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
+    primal = needs_primal(config) ? y.val : nothing
+    shadow = needs_shadow(config) && y isa Duplicated ? y.dval : nothing
+    return AugmentedReturn(primal, shadow, (keepA, keepx, yold))
+end
+function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.gemv!)}, dret, tape,
+                             trans::Const{<:AbstractChar}, α, A, x, β,
+                             y::Annotation{<:AbstractVector}, rest::Annotation...)
+    keepA, keepx, yold = tape
+    dα = α isa Active ? zero(α.val) : nothing
+    dβ = β isa Active ? zero(β.val) : nothing
+    y isa Duplicated || return (nothing, dα, nothing, nothing, dβ, nothing,
+                                map(_ -> nothing, rest)...)
+    Av = keepA === nothing ? value(A) : keepA
+    xv = keepx === nothing ? value(x) : keepx
+    t = uppercase(trans.val)
+    ȳ = y.dval
+    T, alg = pullback_algorithm(IB.gemv!, (Av, xv, y.val), rest)
+    if α isa Active
+        P = IB.gemv!(t, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)))
+        dα = scalar_cotangent(α.val, IB.dotc(P, ȳ))
+    end
+    if β isa Active
+        beta_inner = IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)
+        dβ = scalar_cotangent(β.val, beta_inner)
+    end
+    # The cotangents of A and x: those of gemm! with x and y as columns.
+    m, n = length(ȳ), length(xv)
+    if A isa Duplicated || x isa Duplicated
+        ws = zeros(UInt8, IB.gemm_pullback_workspace_size(T, m, 1, n, alg))
+        A isa Duplicated && pull_into!(T, A.dval) do Ā
+            IB.gemm_pullback_a!(t, 'N', value(α), as_column(xv), as_column(ȳ), one(real(T)), Ā,
+                                ws, alg)
+        end
+        x isa Duplicated && pull_into!(T, x.dval) do x̄
+            IB.gemm_pullback_b!(t, 'N', value(α), Av, as_column(ȳ), one(real(T)),
+                                as_column(x̄), ws, alg)
+        end
+    end
+    scale_matrix!(T, conj(convert(T, value(β))), as_column(ȳ))
+    return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
+end
+
+# The cotangents of A += α x op(y), op the conjugate for gerc!, for the
+# cotangent Ā and α as the primal computes with it (`primal_scalar`): with
+# q = op(y), x̄ += conj(α) Ā conj(q) and ȳ the cotangent of y through q,
+# α Āᴴ x for gerc! and its conjugate otherwise, for the shadows that are not
+# `nothing`; returns dotc(x, Ā conj(q)), the cotangent of α before its real
+# part. α scales the products of Ā after them, so that `gemv!` does not
+# convert it to a narrower type.
+function rank_one_cotangents!(conj_y::Bool, α::Number, xv::AbstractVector, yv::AbstractVector,
+                              Ā::AbstractMatrix, x̄, ȳ, alg::IB.Algorithm=IB.Reference())
+    T = IB.compute_type(alg, xv, yv, Ā)
+    policy = alg isa IB.Widened ? (alg,) : ()
+    yq = conj_y ? yv : conj.(yv)
+    u = IB.gemv!('N', one(real(T)), Ā, convert(Vector{T}, yq), zero(real(T)),
+                 zeros(T, length(xv)), policy...)
+    x̄ === nothing || accumulate!(x̄, conj(α), u, alg)
+    if ȳ !== nothing
+        w = IB.gemv!('C', one(real(T)), Ā, convert(Vector{T}, xv), zero(real(T)),
+                     zeros(T, length(yv)), policy...)
+        conj_y ? accumulate!(ȳ, α, w, alg) : add_scaled!(ȳ, conj(α), w, true, alg)
+    end
+    return IB.dotc(xv, u, policy...)
+end
+
+for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
+    @eval begin
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type, α, x,
+                                     y, A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+            if A isa Duplicated
+                # dA += dα x op(y) + α dx op(y) + α x op(dy).
+                x isa Duplicated && IB.$f(value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
+                y isa Duplicated && IB.$f(value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$f(α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
+            end
+            primal_call() do
+                IB.$f(value(α), value(x), value(y), A.val, map(value, rest)...)
+            end
+            return forward_return(config, A)
+        end
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+                                              ::Type, α, x, y,
+                                              A::Annotation{<:AbstractMatrix},
+                                              rest::Annotation...)
+            ow = overwritten(config)
+            keepx = ow[3] && (active_array(y) || α isa Active) ? copy(value(x)) : nothing
+            keepy = ow[4] && (active_array(x) || α isa Active) ? copy(value(y)) : nothing
+            IB.$f(value(α), value(x), value(y), A.val, map(value, rest)...)
+            primal = needs_primal(config) ? A.val : nothing
+            shadow = needs_shadow(config) && A isa Duplicated ? A.dval : nothing
+            return AugmentedReturn(primal, shadow, (keepx, keepy))
+        end
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape, α,
+                                     x, y, A::Annotation{<:AbstractMatrix},
+                                     rest::Annotation...)
+            keepx, keepy = tape
+            dα = α isa Active ? zero(α.val) : nothing
+            A isa Duplicated || return (dα, nothing, nothing, nothing,
+                                        map(_ -> nothing, rest)...)
+            xv = keepx === nothing ? value(x) : keepx
+            yv = keepy === nothing ? value(y) : keepy
+            arrays = (value(x), value(y), A.val)
+            αp = primal_scalar(IB.$f, value(α), arrays, arrays, rest)
+            g = rank_one_cotangents!($conj_y, αp, xv, yv, A.dval, shadow_or_zero(x),
+                                     shadow_or_zero(y), precision_algorithm(rest))
+            α isa Active && (dα = scalar_cotangent(α.val, g))
+            return (dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+        end
+    end
+end
+
+for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pullback!))
+    @eval begin
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+                                     uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
+                                     diag::Const{<:AbstractChar}, A,
+                                     x::Annotation{<:AbstractVector}, rest::Annotation...)
+            u, t, d = uplo.val, trans.val, diag.val
+            xold = $(f === :trmv!) && x isa Duplicated && A isa Duplicated ? copy(x.val) :
+                   nothing
+            primal_call(() -> IB.$f(u, t, d, value(A), x.val, map(value, rest)...))
+            if x isa Duplicated
+                dx = x.dval
+                T, tangent_alg = pullback_algorithm(IB.$f, (value(A), x.val), rest)
+                policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
+                lower, unit = is_lower(u), d == 'U' || d == 'u'
+                if $(f === :trsv!)
+                    # dx = op(A)⁻¹ (dx - op(dA) x).
+                    A isa Duplicated &&
+                        (dx .-= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
+                                         convert(Vector{T}, copy(x.val)), policy...))
+                    IB.trsv!(u, t, d, value(A), dx, policy...)
+                else
+                    # dx = op(A) dx + op(dA) x, with the x before the call.
+                    IB.trmv!(u, t, d, value(A), dx, policy...)
+                    A isa Duplicated &&
+                        (dx .+= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
+                                         convert(Vector{T}, xold), policy...))
+                end
+            end
+            return forward_return(config, x)
+        end
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+                                              ::Type, uplo::Const{<:AbstractChar},
+                                              trans::Const{<:AbstractChar},
+                                              diag::Const{<:AbstractChar}, A,
+                                              x::Annotation{<:AbstractVector},
+                                              rest::Annotation...)
+            ow = overwritten(config)
+            keepA = ow[5] && x isa Duplicated ? copy(value(A)) : nothing
+            # trmv! reads the x before the call, trsv! the solution.
+            xold = $(f === :trmv!) && A isa Duplicated && x isa Duplicated ? copy(x.val) :
+                   nothing
+            IB.$f(uplo.val, trans.val, diag.val, value(A), x.val, map(value, rest)...)
+            xsol = $(f === :trsv!) && ow[6] && A isa Duplicated && x isa Duplicated ?
+                   copy(x.val) : nothing
+            primal = needs_primal(config) ? x.val : nothing
+            shadow = needs_shadow(config) && x isa Duplicated ? x.dval : nothing
+            return AugmentedReturn(primal, shadow, (keepA, xold, xsol))
+        end
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
+                                     uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
+                                     diag::Const{<:AbstractChar}, A,
+                                     x::Annotation{<:AbstractVector}, rest::Annotation...)
+            keepA, xold, xsol = tape
+            x isa Duplicated || return (nothing, nothing, nothing, nothing, nothing,
+                                        map(_ -> nothing, rest)...)
+            Av = keepA === nothing ? value(A) : keepA
+            T, alg = pullback_algorithm(IB.$f, (Av, x.dval), rest)
+            n = length(x.dval)
+            Ā = A isa Duplicated ? A.dval : zeros(T, n, n)
+            if $(f === :trsv!)
+                X = as_column(xsol === nothing ? x.val : xsol)
+                ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, 'L', n, 1, alg))
+            else
+                X = as_column(xold === nothing ? x.val : xold)
+                ws = zeros(UInt8, IB.trmm_pullback_workspace_size(T, 'L', n, 1, alg))
+            end
+            IB.$pb('L', uplo.val, trans.val, diag.val, one(real(T)), Av, X, as_column(x.dval),
+                   one(real(T)), Ā, ws, alg)
+            return (nothing, nothing, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+        end
+    end
+end
+

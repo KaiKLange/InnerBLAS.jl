@@ -1,0 +1,91 @@
+# ---- trsm! ----
+
+function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)}, ::Type,
+                             side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
+                             tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
+                             B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    s, u, t, d = side.val, uplo.val, tA.val, diag.val
+    Bold = B isa Duplicated && α isa Duplicated ? copy(B.val) : nothing
+    primal_call(() -> IB.trsm!(s, u, t, d, value(α), value(A), B.val, map(value, rest)...))
+    if B isa Duplicated
+        # dX = M⁻¹ (α dB + dα B - dM X) (left) or (α dB + dα B - X dM) M⁻¹
+        # (right), with X the solution now in B.
+        X, dX = B.val, B.dval
+        # The algorithm of the call, which may widen, and its compute type
+        # for the tangent.
+        alg = derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest)
+        T = IB.compute_type(alg, value(A), X)
+        # The right-hand side and the solve in the compute type, stored into
+        # the shadow once: a narrower shadow would round, overflow or
+        # underflow the terms before the solve.
+        R = convert(Matrix{T}, dX)
+        R === dX && (R = copy(R))
+        scale_matrix!(T, convert(T, value(α)), R)
+        α isa Duplicated && (R .+= convert(T, α.dval) .* Bold)
+        if A isa Duplicated
+            lower = uplo.val == 'L' || uplo.val == 'l'
+            unit = d == 'U' || d == 'u'
+            W = IB.trmm!(s, u, t, 'N', one(real(T)), triangle_copy(A.dval, lower, unit),
+                         copyto!(similar(X, T), X))
+            R .-= W
+        end
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, s, size(R)..., alg))
+        IB.trsm!(s, u, t, d, one(real(T)), value(A), R, ws, alg)
+        copyto!(dX, R)
+    end
+    return forward_return(config, B)
+end
+
+function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)}, ::Type,
+                                      side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
+                                      tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar},
+                                      α, A, B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    ow = overwritten(config)
+    Bold = α isa Active && B isa Duplicated ? copy(B.val) : nothing
+    keepA = ow[7] && B isa Duplicated ? copy(value(A)) : nothing
+    IB.trsm!(side.val, uplo.val, tA.val, diag.val, value(α), value(A), B.val, map(value, rest)...)
+    # The solution, read by the cotangent of A.
+    keepX = ow[8] && active_array(A) && B isa Duplicated ? copy(B.val) : nothing
+    primal = needs_primal(config) ? B.val : nothing
+    shadow = needs_shadow(config) && B isa Duplicated ? B.dval : nothing
+    return AugmentedReturn(primal, shadow, (keepA, keepX, Bold))
+end
+
+function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)}, dret, tape,
+                             side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
+                             tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
+                             B::Annotation{<:AbstractMatrix}, rest::Annotation...)
+    keepA, keepX, Bold = tape
+    dα = α isa Active ? zero(α.val) : nothing
+    B isa Duplicated || return (nothing, nothing, nothing, nothing, dα, nothing, nothing,
+                                map(_ -> nothing, rest)...)
+    Av = keepA === nothing ? value(A) : keepA
+    X = keepX === nothing ? B.val : keepX
+    X̄ = B.dval
+    s, u, t, d = side.val, uplo.val, tA.val, diag.val
+    alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, X, X̄), rest)
+    T = IB.compute_type(alg, Av, X, X̄)
+    # The pullback composes trsm! and gemmt! with one algorithm: a widened
+    # primal other than the widened reference resolves its widened tiled
+    # algorithm by the operands (`Widened{F}(Fast())`).
+    if alg isa IB.Widened
+        alg = widened_derivative(alg, T)
+    elseif alg isa Union{IB.Sided,IB.Fast}
+        alg = IB.default_algorithm(IB.gemm!, Av, X, X̄)
+    end
+    m, n = size(X̄)
+    if α isa Active
+        # The solution with α = 1, from the B before the call.
+        Z = IB.trsm!(s, u, t, d, one(real(T)), Av, copyto!(similar(Bold, T), Bold))
+        dα = scalar_cotangent(α.val, inner(Z, X̄))
+    end
+    k = s == 'L' || s == 'l' ? m : n
+    ws = zeros(UInt8, IB.trsm_pullback_workspace_size(T, s, m, n, alg))
+    # The cotangent of a constant A is discarded; the storage type of X̄ keeps
+    # the operands of one type for the tiled algorithms.
+    Ā = A isa Duplicated ? A.dval : zeros(eltype(Av) === eltype(X̄) ? eltype(X̄) : T, k, k)
+    pull_into!(G -> IB.trsm_pullback!(s, u, t, d, value(α), Av, X, X̄, one(real(T)), G, ws, alg),
+               T, Ā)
+    return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
+end
+

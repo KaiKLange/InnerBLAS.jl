@@ -519,7 +519,7 @@ symm_dense_bytes(::Type{T}, k::Integer) where {T} = Int(k) * Int(k) * sizeof(T) 
                                A::AbstractMatrix{T}, B::AbstractMatrix, β::Number,
                                C::AbstractMatrix, ws::Workspace, alg::BySize,
                                k::Int) where {H,T}
-    D, rest = weighted_buffers(T, ws, k, k)
+    D, rest = workspace_buffer(T, ws, k, k)
     GC.@preserve ws A begin
         symm_mirror!(Val(H), upper, ColumnAddress(D), ColumnAddress(A), k)
     end

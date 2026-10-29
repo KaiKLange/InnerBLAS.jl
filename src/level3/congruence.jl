@@ -228,7 +228,7 @@ function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     end
     ua = lower ? 'L' : 'U'
     uc = uploC isa Upper ? 'U' : 'L'
-    p = generalized_product_algorithm(inner, T)
+    p = triangular_product_algorithm(inner, T)
     o = one(real(T))
     rank_2k = h === Val(true) ? her2k! : syr2k!
     if left
@@ -367,7 +367,7 @@ function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Int
     check_congruence_algorithm(:sycong!, alg.inner, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
     S = widened(alg, T)
-    p = generalized_product_algorithm(alg.inner, S)
+    p = triangular_product_algorithm(alg.inner, S)
     inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
                 gemmt_workspace_size(S, n, m, alg.inner))
     total = (bytes_product(m, m, sizeof(S)) + bytes_product(m, n, sizeof(S))) + 126 + inner
@@ -420,7 +420,7 @@ function rounding_depth(::CongruenceKernel, alg::Split, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
-    p = generalized_product_algorithm(alg.inner, T)
+    p = triangular_product_algorithm(alg.inner, T)
     return rounding_depth(trmm!, p, T, m) + rounding_depth(syr2k!, alg.inner, T, n, m)
 end
 

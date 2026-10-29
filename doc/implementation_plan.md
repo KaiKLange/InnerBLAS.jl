@@ -45,26 +45,10 @@ items are measured with the harness before and after the change.
   semantics to Fast, Widened, Tuned and compositions; test zero workspace,
   the mandatory minimum, the recommended size, offsets and guards. Distinguish
   a sufficient upper bound from an exact maximum in the public descriptions.
-  Move `workspace_matrix` and the general buffer-partition operation currently
-  named `weighted_buffers` into the shared workspace layer. Keep one checked
-  size calculation beside each buffer layout.
-- Split `ext/InnerBLASEnzymeCoreExt.jl` and `src/level3/pullback.jl` by kernel
-  family, retaining common compute-type, scalar-conversion, projection,
-  saved-state and buffer helpers. Resolve derivative arithmetic from the
-  primal compute type even when an individual derivative term contains only
-  narrow arrays. Move/rename the cross-family
-  `generalized_product_algorithm` adapter beside algorithm capability
-  resolution. Preserve arithmetic and dispatch behavior.
-- Make the access/arithmetic boundary easier to follow without replacing it.
-  Group reusable masked block loads, stores and transposes, including
-  `level3/transposed_copy.jl`, beside the matrix access helpers. Keep triangle
-  selection, Hermitian diagonals and unit diagonals in structural access,
-  passing real/unit-diagonal information to arithmetic so it can avoid
-  spurious complex `0 * Inf` terms. Keep `ProductBlocks` and substitution
-  order in the drivers; keep `TileProduct`, FMA and output finishing in arithmetic. Share concrete
-  operations where callers already need them, without forcing all kernel
-  families through a universal driver. Keep the `layout` gate and extend
-  per-operand access only after the measurements listed below.
+  Keep one checked size calculation beside each buffer layout.
+- Extend per-operand access only after the measurements listed below. Keep
+  triangle selection and real/unit diagonal information in structural access,
+  arithmetic in the tile primitives, and substitution order in the drivers.
 - For future vectorized dual arithmetic, specify the value/partial register
   representation and load/store conversions before adding a kernel. Preserve
   all-component scalar quick-path tests and value-based branches. Continue

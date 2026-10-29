@@ -75,6 +75,7 @@ public GemmProfile, GEMM_TILES, GEMM_ROW_BLOCK_BYTES, GEMM_THRESHOLDS, TRSM_LEFT
 public copy!, swap!, fill!, scal!, axpby!, asum, iamax, rot!, rotg
 
 include("algorithms.jl")
+include("algorithm_roles.jl")
 include("arithmetic.jl")
 include("integers.jl")
 include("flags.jl")
@@ -155,7 +156,6 @@ include("level2/symv_vectorized.jl")
 include("level3/scalars.jl")
 include("level3/blocks.jl")
 include("level3/packing.jl")
-include("level3/transposed_copy.jl")
 include("level3/gemm/tile.jl")
 include("level3/gemm/unpacked.jl")
 include("level3/gemm/packed.jl")

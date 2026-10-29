@@ -130,7 +130,7 @@ function reduce_whole!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::AbstractM
         trsm!('R', u, lower ? t : 'N', 'N', o, B, Y, rest, alg)
     else
         # Lᴴ*A*L or U*A*Uᴴ.
-        p = generalized_product_algorithm(alg, T)
+        p = triangular_product_algorithm(alg, T)
         trmm!('R', u, lower ? 'N' : t, 'N', o, B, Y, p)
         trmm!('L', u, lower ? t : 'N', 'N', o, B, Y, p)
     end
@@ -156,7 +156,7 @@ function reduce_blocked!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::Abstrac
     o = one(real(T))
     half = o / 2
     up, sv = alg.update, alg.solve
-    p = solve ? sv : generalized_product_algorithm(sv, T)
+    p = solve ? sv : triangular_product_algorithm(sv, T)
     for k in 1:alg.nb:n
         kb = min(alg.nb, n - k + 1)
         K = k:(k + kb - 1)
@@ -249,11 +249,6 @@ end
 check_generalized_algorithm(kernel::Symbol, ::Bool, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
-# The algorithm of trmm! for itype 2 and 3.
-generalized_product_algorithm(alg::Union{ReferenceAlgorithm,Vectorized}, ::Type) = alg
-generalized_product_algorithm(::Union{Unpacked,Packed,BySize}, ::Type{T}) where {T} =
-    default_triangular(T)
-
 # Y = the full matrix of the triangle of A, Hermitian with a real diagonal
 # for Val(true) and symmetric otherwise, converted to the compute type.
 function full_triangle!(Y::AbstractMatrix{T}, A::AbstractMatrix, lower::Bool, herm::Val,
@@ -335,7 +330,7 @@ function rounding_depth(::GeneralizedKernel, alg::Algorithm, ::Type{T}, itype::I
     alg = resolve_factorization(hegst!, alg, T)
     alg isa Blocked && return blocked_hegst_depth(alg, T, itype, n)
     solve && return 2 * rounding_depth(trsm!, alg, T, n)
-    return 2 * rounding_depth(trmm!, generalized_product_algorithm(alg, T), T, n)
+    return 2 * rounding_depth(trmm!, triangular_product_algorithm(alg, T), T, n)
 end
 
 # The blocked reduction: the depths of the calls along the path of an
@@ -345,7 +340,7 @@ end
 function blocked_hegst_depth(alg::Blocked, ::Type{T}, itype::Integer, n::Integer) where {T}
     solve = itype == 1
     nb = min(alg.nb, n)
-    sv = solve ? alg.solve : generalized_product_algorithm(alg.solve, T)
+    sv = solve ? alg.solve : triangular_product_algorithm(alg.solve, T)
     side = solve ? rounding_depth(trsm!, sv, T, n) : rounding_depth(trmm!, sv, T, n)
     return rounding_depth(hegst!, alg.solve, T, itype, nb) + 2 * side +
            2 * rounding_depth(symm!, alg.update, T, n, nb, nb) +

@@ -1,0 +1,201 @@
+# ---- the symmetric and Hermitian matrix-vector kernels ----
+
+# The diagonal of a complex matrix made real; a real matrix is unchanged.
+function real_diagonal!(M::AbstractMatrix)
+    eltype(M) <: Complex || return M
+    for i in 1:minimum(size(M))
+        M[i, i] = real(M[i, i])
+    end
+    return M
+end
+
+for (f, fm, fa, fb, fr, fr2, herm) in
+    ((:symv!, :symm!, :symm_pullback_a!, :symm_pullback_b!, :syr!, :syr2!, false),
+     (:hemv!, :hemm!, :hemm_pullback_a!, :hemm_pullback_b!, :her!, :her2!, true))
+    @eval begin
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+                                     uplo::Const{<:AbstractChar}, α, A, x, β,
+                                     y::Annotation{<:AbstractVector}, rest::Annotation...)
+            u = uplo.val
+            if y isa Duplicated
+                dy = y.dval
+                yold = β isa Duplicated ? copy(y.val) : nothing
+                s = value(β)
+                if A isa Duplicated
+                    IB.$f(u, value(α), A.dval, value(x), s, dy, precision_policy(rest)...)
+                    s = one(s)
+                end
+                if x isa Duplicated
+                    IB.$f(u, value(α), value(A), x.dval, s, dy, precision_policy(rest)...)
+                    s = one(s)
+                end
+                if α isa Duplicated
+                    IB.$f(u, α.dval, value(A), value(x), s, dy, precision_policy(rest)...)
+                    s = one(s)
+                end
+                s === value(β) && IB.$f(u, zero(value(α)), value(A), value(x), s, dy, precision_policy(rest)...)
+                T = IB.compute_type(precision_algorithm(rest), value(A), value(x), y.val)
+                β isa Duplicated && IB.axpy!(β.dval, yold, dy, compute_policy(T, rest, yold, dy)...)
+            end
+            primal_call() do
+                IB.$f(u, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
+            end
+            return forward_return(config, y)
+        end
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+                                              ::Type, uplo::Const{<:AbstractChar}, α, A, x, β,
+                                              y::Annotation{<:AbstractVector},
+                                              rest::Annotation...)
+            ow = overwritten(config)
+            keepA = ow[4] && (active_array(x) || α isa Active) ? copy(value(A)) : nothing
+            keepx = ow[5] && (active_array(A) || α isa Active) ? copy(value(x)) : nothing
+            yold = β isa Active && y isa Duplicated ? copy(y.val) : nothing
+            IB.$f(uplo.val, value(α), value(A), value(x), value(β), y.val, map(value, rest)...)
+            primal = needs_primal(config) ? y.val : nothing
+            shadow = needs_shadow(config) && y isa Duplicated ? y.dval : nothing
+            return AugmentedReturn(primal, shadow, (keepA, keepx, yold))
+        end
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
+                                     uplo::Const{<:AbstractChar}, α, A, x, β,
+                                     y::Annotation{<:AbstractVector}, rest::Annotation...)
+            keepA, keepx, yold = tape
+            dα = α isa Active ? zero(α.val) : nothing
+            dβ = β isa Active ? zero(β.val) : nothing
+            y isa Duplicated || return (nothing, dα, nothing, nothing, dβ, nothing,
+                                        map(_ -> nothing, rest)...)
+            Av = keepA === nothing ? value(A) : keepA
+            xv = keepx === nothing ? value(x) : keepx
+            u = uplo.val
+            ȳ = y.dval
+            T = IB.compute_type(precision_algorithm(rest), Av, xv, ȳ)
+            if α isa Active
+                P = IB.$f(u, one(real(T)), Av, xv, zero(real(T)), zeros(T, length(ȳ)), precision_policy(rest)...)
+                dα = scalar_cotangent(α.val, IB.dotc(P, ȳ, precision_policy(rest)...))
+            end
+            β isa Active &&
+                (dβ = scalar_cotangent(β.val, IB.dotc(yold, ȳ, compute_policy(T, rest, yold, ȳ)...)))
+            n = length(ȳ)
+            alg = precision_algorithm(rest)
+            ws = zeros(UInt8, IB.symm_pullback_workspace_size(T, 'L', n, 1, alg))
+            A isa Duplicated && IB.$fa('L', u, value(α), as_column(xv), as_column(ȳ),
+                                       one(real(T)), A.dval, ws, alg)
+            x isa Duplicated && IB.$fb('L', u, value(α), Av, as_column(ȳ), one(real(T)),
+                                       as_column(x.dval), ws, alg)
+            IB.scal!(conj(convert(T, value(β))), ȳ, compute_policy(T, rest, ȳ)...)
+            return (nothing, dα, nothing, nothing, dβ, nothing, map(_ -> nothing, rest)...)
+        end
+
+        # The rank-one update of a triangle: syr!/her!, as syrk!/herk! of one column.
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$fr)}, ::Type,
+                                     uplo::Const{<:AbstractChar}, α, x,
+                                     A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+            u = uplo.val
+            if A isa Duplicated
+                # dA += α (dx op(x) + x op(dx)) + dα x op(x) on the triangle.
+                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(x), A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$fr(u, α.dval, value(x), A.dval, precision_policy(rest)...)
+                $herm && real_diagonal!(A.dval)
+            end
+            primal_call(() -> IB.$fr(u, value(α), value(x), A.val, map(value, rest)...))
+            return forward_return(config, A)
+        end
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$fr)},
+                                              ::Type, uplo::Const{<:AbstractChar}, α, x,
+                                              A::Annotation{<:AbstractMatrix},
+                                              rest::Annotation...)
+            keepx = overwritten(config)[4] ? copy(value(x)) : nothing
+            IB.$fr(uplo.val, value(α), value(x), A.val, map(value, rest)...)
+            primal = needs_primal(config) ? A.val : nothing
+            shadow = needs_shadow(config) && A isa Duplicated ? A.dval : nothing
+            return AugmentedReturn(primal, shadow, keepx)
+        end
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$fr)}, dret, keepx,
+                                     uplo::Const{<:AbstractChar}, α, x,
+                                     A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+            dα = α isa Active ? zero(α.val) : nothing
+            A isa Duplicated || return (nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
+            xv = keepx === nothing ? value(x) : keepx
+            u = uplo.val
+            lower = is_lower(u)
+            Ā = A.dval
+            T = IB.compute_type(precision_algorithm(rest), xv, Ā)
+            hc = $herm && T <: Complex
+            n = length(xv)
+            if α isa Active
+                P = zeros(T, n, n)
+                IB.$fr(u, one(real(T)), convert(Vector{T}, xv), P, precision_policy(rest)...)
+                dα = scalar_cotangent(α.val, triangle_inner(P, Ā, lower, hc))
+            end
+            if x isa Duplicated
+                alg = precision_algorithm(rest)
+                ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, 1, alg))
+                pb = hc ? IB.herk_pullback! : IB.syrk_pullback!
+                pb(u, 'N', value(α), as_column(xv), Ā, one(real(T)), as_column(x.dval), ws, alg)
+            end
+            # The update reads the real part of a Hermitian diagonal.
+            hc && real_diagonal!(Ā)
+            return (nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
+        end
+
+        # The rank-two update of a triangle: syr2!/her2!, as syr2k!/her2k! of
+        # one column each.
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$fr2)}, ::Type,
+                                     uplo::Const{<:AbstractChar}, α, x, y,
+                                     A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+            u = uplo.val
+            if A isa Duplicated
+                x isa Duplicated && IB.$fr2(u, value(α), x.dval, value(y), A.dval, precision_policy(rest)...)
+                y isa Duplicated && IB.$fr2(u, value(α), value(x), y.dval, A.dval, precision_policy(rest)...)
+                α isa Duplicated && IB.$fr2(u, α.dval, value(x), value(y), A.dval, precision_policy(rest)...)
+                $herm && real_diagonal!(A.dval)
+            end
+            primal_call() do
+                IB.$fr2(u, value(α), value(x), value(y), A.val, map(value, rest)...)
+            end
+            return forward_return(config, A)
+        end
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$fr2)},
+                                              ::Type, uplo::Const{<:AbstractChar}, α, x, y,
+                                              A::Annotation{<:AbstractMatrix},
+                                              rest::Annotation...)
+            ow = overwritten(config)
+            keepx = ow[4] ? copy(value(x)) : nothing
+            keepy = ow[5] ? copy(value(y)) : nothing
+            IB.$fr2(uplo.val, value(α), value(x), value(y), A.val, map(value, rest)...)
+            primal = needs_primal(config) ? A.val : nothing
+            shadow = needs_shadow(config) && A isa Duplicated ? A.dval : nothing
+            return AugmentedReturn(primal, shadow, (keepx, keepy))
+        end
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$fr2)}, dret, tape,
+                                     uplo::Const{<:AbstractChar}, α, x, y,
+                                     A::Annotation{<:AbstractMatrix}, rest::Annotation...)
+            keepx, keepy = tape
+            dα = α isa Active ? zero(α.val) : nothing
+            A isa Duplicated || return (nothing, dα, nothing, nothing, nothing,
+                                        map(_ -> nothing, rest)...)
+            xv = keepx === nothing ? value(x) : keepx
+            yv = keepy === nothing ? value(y) : keepy
+            lower = is_lower(uplo.val)
+            Ā = A.dval
+            T = IB.compute_type(precision_algorithm(rest), xv, yv, Ā)
+            hc = $herm && T <: Complex
+            Ct = triangle_cotangent(T, Ā, lower, hc)
+            f1, f2 = rank_2k_flags('N', hc)
+            αv = convert(T, value(α))
+            α₂ = hc ? conj(αv) : αv
+            X, Y = as_column(convert(Vector{T}, xv)), as_column(convert(Vector{T}, yv))
+            if α isa Active
+                P1 = IB.gemm!(f1, f2, one(real(T)), X, Y, zero(real(T)), zeros(T, size(Ā)), precision_policy(rest)...)
+                P2 = IB.gemm!(f1, f2, one(real(T)), Y, X, zero(real(T)), zeros(T, size(Ā)), precision_policy(rest)...)
+                g = hc ? inner(P1, Ct) + conj(inner(P2, Ct)) : inner(P1, Ct) + inner(P2, Ct)
+                dα = scalar_cotangent(α.val, g)
+            end
+            rank_2k_cotangents!(f1, f2, αv, α₂, X, Y, Ct,
+                                x isa Duplicated ? as_column(x.dval) : nothing,
+                                y isa Duplicated ? as_column(y.dval) : nothing, precision_algorithm(rest))
+            hc && real_diagonal!(Ā)
+            return (nothing, dα, nothing, nothing, nothing, map(_ -> nothing, rest)...)
+        end
+    end
+end
+

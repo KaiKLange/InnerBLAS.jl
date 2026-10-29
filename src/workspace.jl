@@ -1,8 +1,9 @@
 # Caller-owned scratch memory. A kernel that needs scratch memory takes a
 # unit-stride vector of bytes and has a companion function
-# `<kernel>_workspace_size(T, dims..., params)` that returns the required length
-# in bytes. The required length includes `align - 1` bytes per buffer, so any
-# buffer of that length works at any address.
+# `<kernel>_workspace_size(T, dims..., params)` that returns a sufficient length
+# in bytes, including optional copies where documented. The mandatory length
+# is checked before use. Sizes include `align - 1` bytes per aligned buffer,
+# so a buffer of the queried length works at any address.
 
 """
     Workspace
@@ -66,5 +67,26 @@ be a power of two. The result is between `0` and `align - 1`.
 function aligned_offset(p::UInt, align::Integer)
     ispow2(align) || throw(ArgumentError("alignment must be a power of two, got $align"))
     return Int((-p) & UInt(align - 1))
+end
+
+
+# The `m × n` matrix of `T` on the bytes of the workspace from `offset`, as
+# a strided matrix.
+@inline function workspace_matrix(::Type{T}, ws::Workspace, offset::Int, m::Int,
+                                  n::Int) where {T}
+    # The byte workspace holds bits types only; another type, such as
+    # BigFloat, whose arithmetic allocates on every operation, takes an
+    # array of its own.
+    isbitstype(T) || return zeros(T, m, n)
+    bytes = view(ws, (offset + 1):(offset + m * n * sizeof(T)))
+    return reshape(reinterpret(T, bytes), m, n)
+end
+
+# A matrix W, k × n of the compute type, at the first 64-byte
+# boundary of the workspace, and the rest of the workspace after it.
+@inline function workspace_buffer(::Type{T}, ws::Workspace, k::Int, n::Int) where {T}
+    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
+    W = workspace_matrix(T, ws, offset, k, n)
+    return (W, view(ws, (offset + k * n * sizeof(T) + 1):lastindex(ws)))
 end
 

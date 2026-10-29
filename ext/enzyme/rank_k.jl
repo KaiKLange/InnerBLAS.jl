@@ -1,0 +1,121 @@
+# ---- syrk! and herk! ----
+
+# The rows of the triangle of column j of an n × n matrix.
+triangle_rows(lower::Bool, j::Int, n::Int) = lower ? (j:n) : (1:j)
+# Σ conj(P[i, j]) Q[i, j] over the triangle, with the real parts of a
+# Hermitian diagonal, which herk! reads and writes as real.
+function triangle_inner(P, Q, lower::Bool, herm::Bool,
+                        ::Type{T}=promote_type(eltype(P), eltype(Q))) where {T}
+    n = size(Q, 1)
+    t = zero(T)
+    for j in 1:n, i in triangle_rows(lower, j, n)
+        t += herm && i == j ? real(convert(T, P[i, i])) * real(convert(T, Q[i, i])) :
+             conj(convert(T, P[i, j])) * convert(T, Q[i, j])
+    end
+    return t
+end
+
+for (f, f2, fp, herm) in ((:syrk!, :syr2k!, :syrk_pullback!, false),
+                          (:herk!, :her2k!, :herk_pullback!, true))
+    @eval begin
+        function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
+                                     uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
+                                     α, A, β, C::Annotation{<:AbstractMatrix},
+                                     rest::Annotation...)
+            alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, value(A), value(A),
+                                                            C.val), rest)
+            # Tangents use rank-2k; resolve the policy before that composition.
+            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, value(A), C.val))
+            alg isa IB.Widened && (alg = precision_algorithm(rest))
+            u, t = uplo.val, trans.val
+            lower = u == 'L' || u == 'l'
+            if C isa Duplicated
+                dC = C.dval
+                Cold = β isa Duplicated ? copy(C.val) : nothing
+                # On the triangle: dC = β dC + α (op(dA) op(A)ᵀ + op(A) op(dA)ᵀ)
+                # + dα op(A) op(A)ᵀ + dβ C, with adjoints for herk!.
+                s = value(β)
+                if A isa Duplicated
+                    IB.$f2(u, t, value(α), A.dval, value(A), s, dC, alg)
+                    s = one(s)
+                end
+                if α isa Duplicated
+                    IB.$f(u, t, α.dval, value(A), s, dC, alg)
+                    s = one(s)
+                end
+                s === value(β) && IB.$f(u, t, zero(value(α)), value(A), s, dC, alg)
+                if β isa Duplicated
+                    n = size(dC, 1)
+                    T = IB.compute_type(alg, value(A), C.val)
+                    for j in 1:n, i in triangle_rows(lower, j, n)
+                        c = $herm && i == j ? real(Cold[i, i]) : Cold[i, j]
+                        dC[i, j] = convert(T, dC[i, j]) + convert(T, β.dval) * convert(T, c)
+                    end
+                end
+            end
+            primal_call() do
+                IB.$f(u, t, value(α), value(A), value(β), C.val, map(value, rest)...)
+            end
+            return forward_return(config, C)
+        end
+
+        function EnzymeRules.augmented_primal(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)},
+                                              ::Type, uplo::Const{<:AbstractChar},
+                                              trans::Const{<:AbstractChar}, α, A, β,
+                                              C::Annotation{<:AbstractMatrix},
+                                              rest::Annotation...)
+            ow = overwritten(config)
+            keepA = ow[5] && (active_array(A) || α isa Active) ? copy(value(A)) : nothing
+            Cold = β isa Active && C isa Duplicated ? copy(C.val) : nothing
+            IB.$f(uplo.val, trans.val, value(α), value(A), value(β), C.val,
+                  map(value, rest)...)
+            primal = needs_primal(config) ? C.val : nothing
+            shadow = needs_shadow(config) && C isa Duplicated ? C.dval : nothing
+            return AugmentedReturn(primal, shadow, (keepA, Cold))
+        end
+
+        function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.$f)}, dret, tape,
+                                     uplo::Const{<:AbstractChar}, trans::Const{<:AbstractChar},
+                                     α, A, β, C::Annotation{<:AbstractMatrix},
+                                     rest::Annotation...)
+            keepA, Cold = tape
+            Av = keepA === nothing ? value(A) : keepA
+            dα = α isa Active ? zero(α.val) : nothing
+            dβ = β isa Active ? zero(β.val) : nothing
+            C isa Duplicated || return (nothing, nothing, dα, nothing, dβ, nothing,
+                                        map(_ -> nothing, rest)...)
+            u, t = uplo.val, trans.val
+            lower = u == 'L' || u == 'l'
+            C̄ = C.dval
+            hc = $herm && eltype(C̄) <: Complex
+            alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, Av, C.val), rest)
+            alg isa IB.Fast && (alg = IB.default_algorithm(IB.$f, Av, C.val))
+            T = IB.compute_type(alg, Av, C.val)
+            alg isa IB.Widened && (alg = widened_derivative(alg, T))
+            n = size(C̄, 1)
+            k = t == 'N' || t == 'n' ? size(Av, 2) : size(Av, 1)
+            if α isa Active
+                wsP = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+                P = IB.$f(u, t, one(real(T)), Av, zero(real(T)), zeros(T, n, n), wsP, alg)
+                dα = scalar_cotangent(α.val, triangle_inner(P, C̄, lower, hc))
+            end
+            β isa Active && (dβ = scalar_cotangent(β.val, triangle_inner(Cold, C̄, lower, hc, T)))
+            if A isa Duplicated
+                ws = zeros(UInt8, IB.syrk_pullback_workspace_size(T, n, k, alg))
+                IB.$fp(u, t, value(α), Av, C̄, one(real(T)), A.dval, ws, alg)
+            end
+            # The cotangent of the triangle of the C before the call; herk! reads
+            # the real part of its diagonal.
+            b = conj(convert(T, value(β)))
+            for j in 1:n, i in triangle_rows(lower, j, n)
+                if hc && i == j
+                    C̄[i, i] = real(b) * real(C̄[i, i])
+                else
+                    C̄[i, j] = IB.exact_zero(b) ? zero(T) : IB.scale(b, convert(T, C̄[i, j]))
+                end
+            end
+            return (nothing, nothing, dα, nothing, dβ, nothing, map(_ -> nothing, rest)...)
+        end
+    end
+end
+

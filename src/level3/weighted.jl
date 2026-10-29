@@ -63,7 +63,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, α::Number, A::Abstr
         return C
     end
     GC.@preserve ws begin
-        W, rest = weighted_buffers(T, ws, k, n)
+        W, rest = workspace_buffer(T, ws, k, n)
         if alg isa BySize &&
            (packs(alg, fa, NoTrans(), m, n, k) || packs_strided(alg, rest, A, W, C, m, n, k))
             # The packed driver that gemm! would take on W packs the weighted
@@ -163,7 +163,7 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
         weighted_gemmt!(T, fw, uc, ta, αT, A, d, k, n, βT, C, ws, alg)
     else
         GC.@preserve ws begin
-            W, rest = weighted_buffers(T, ws, k, n)
+            W, rest = workspace_buffer(T, ws, k, n)
             if alg isa BySize && rank_k_packs(alg, fa, n, k)
                 # The packed driver that gemmt! would take on W packs the
                 # weighted elements directly.
@@ -231,14 +231,6 @@ check_weighted_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_weighted_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
-
-# The weighted copy W, k × n of the compute type, at the first 64-byte
-# boundary of the workspace, and the rest of the workspace after it.
-@inline function weighted_buffers(::Type{T}, ws::Workspace, k::Int, n::Int) where {T}
-    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-    W = workspace_matrix(T, ws, offset, k, n)
-    return (W, view(ws, (offset + k * n * sizeof(T) + 1):lastindex(ws)))
-end
 
 # W[p, j] = d[p] * op(M)[p, j], op of the flag, each in the compute type of W
 # and rounded once by `scale`.

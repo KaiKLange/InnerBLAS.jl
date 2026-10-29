@@ -94,7 +94,7 @@ end
                                   A::AbstractMatrix{T}, B::AbstractMatrix,
                                   β::DriverScalar, C::AbstractMatrix, m::Int, n::Int, k::Int,
                                   ws::Workspace) where {T}
-    D, _ = weighted_buffers(T, ws, m, k)
+    D, _ = workspace_buffer(T, ws, m, k)
     GC.@preserve ws A begin
         copy_transposed!(Val(T <: Complex && fa isa ConjTrans), ColumnAddress(D),
                          ColumnAddress(A), m, k)

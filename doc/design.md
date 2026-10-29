@@ -1908,6 +1908,21 @@ cotangents in that pullback have the same element type. Packing retains its
 existing type restrictions and has no Enzyme rules. Unresolved derivative
 and query defects belong in the implementation plan.
 
+### Shared implementation layers
+
+`src/workspace.jl` owns scratch-matrix views and buffer partitioning.
+`src/algorithm_roles.jl` resolves the triangular-product role shared by
+congruences and pullbacks. `src/simd/block_access.jl` groups masked block
+loads, stores, transposes and conjugation beside the matrix access types.
+Drivers retain blocking and substitution order; access carries triangle and
+diagonal semantics into arithmetic.
+
+Direct pullbacks are grouped by family in `src/level3/pullbacks/`, with
+common precision and capability helpers in `common.jl`. Enzyme rules are
+grouped in `ext/enzyme/`; their `common.jl` resolves primal compute types,
+derivative precision, scalar tangents and return values. The extension entry
+file loads these families and the wrapper and batch-direction adapters.
+
 ### Change requirements
 
 The design uses explicit algorithms, fixed portable defaults, caller-owned
