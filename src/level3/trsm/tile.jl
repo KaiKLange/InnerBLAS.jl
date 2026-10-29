@@ -399,7 +399,8 @@ the plain form.
 """
 @noinline function trsm_tile_update!(::RegisterTile{W,R,NR,KU}, k::Int, α,
                                      a::Union{ColumnPanel{T},SplitPanel},
-                                     b::StridedPanel{T}, c::ColumnPanel{T}, rows::Int,
+                                     b::Union{StridedPanel{T},RowPanel{T}},
+                                     c::ColumnPanel{T}, rows::Int,
                                      form::TileProduct=TileProduct{false,false,false}()
                                      ) where {W,R,NR,KU,T}
     accs = trsm_tile_sum(Val(W), Val(R), Val(NR), Val(KU), form, k, α, a, b, c, rows)

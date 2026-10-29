@@ -114,8 +114,12 @@ function trmm_left_blocks!(alg::Packed{W,R,NR,KU}, lower::Bool, fa::OpFlag, unit
         qs, qe = lower ? (pe + 1, r1) : (r0, ps - 1)
         if qs <= qe
             steps = lower ? (pe:-1:ps) : (ps:1:pe)
-            pack_b!(Val(NR), NoTrans(), kernel_view(B, steps, jc:(jc + nb - 1)), b, 1, 1, kb,
-                    nb)
+            if lower
+                pack_b_reversed!(Val(NR), B, b, ps, pe, jc, nb)
+            else
+                pack_b!(Val(NR), NoTrans(), kernel_view(B, steps, jc:(jc + nb - 1)), b, 1, 1,
+                        kb, nb)
+            end
             negate_packed!(b, block_elements(BRows(), nb, NR, kb))
             opA = fa isa NoTrans ? kernel_view(A, :, steps) : kernel_view(A, steps, :)
             ic = qs
@@ -187,6 +191,47 @@ function trmm_right_blocks!(alg::Packed{W,R,NR,KU}, inner::Vectorized, upper::Bo
     return nothing
 end
 
+# The rows pe, pe - 1, ..., ps of the columns jc, ..., jc + nb - 1 of B into
+# the micro-panels of `pack_b!`, the rows in that order: for a B of the
+# element type with unit-stride columns, by the transposes of `pack_b!` of
+# PW rows read in increasing order, whose rows are stored from the last, and
+# the steps after the last full transpose and a partial last micro-panel one
+# element at a time; otherwise by `pack_b!` on the view of the rows in that
+# order, which packs it element by element.
+function pack_b_reversed!(::Val{NR}, B::AbstractMatrix, b::Ptr{T}, ps::Int, pe::Int, jc::Int,
+                          nb::Int) where {NR,T}
+    kb = pe - ps + 1
+    if !(eltype(B) === T && layout(B) isa UnitStride)
+        pack_b!(Val(NR), NoTrans(), kernel_view(B, pe:-1:ps, jc:(jc + nb - 1)), b, 1, 1, kb,
+                nb)
+        return nothing
+    end
+    PW = pack_lanes(real(T))
+    s, q = stride(B, 2), first_address(B)
+    kv = kb - kb % PW
+    jr = 0
+    @inbounds while jr < nb
+        nr = min(NR, nb - jr)
+        base = b + jr * kb * sizeof(T)
+        p = 0
+        if nr == NR
+            # Packed rows p, ..., p + PW - 1 hold the rows pe - p, ..., pe - p - PW + 1.
+            while p < kv
+                src = q + ((pe - p - PW) + (jc + jr - 1) * s) * sizeof(T)
+                transpose_columns!(Val(PW), Val(NR), src, s,
+                                   base + (p + PW - 1) * NR * sizeof(T), -NR)
+                p += PW
+            end
+        end
+        for j in 0:(nr - 1), r in p:(kb - 1)
+            unsafe_store!(base, B[pe - r, jc + jr + j], r * NR + j + 1)
+        end
+        nr < NR && pad_b!(Val(NR), base, nr, kb)
+        jr += NR
+    end
+    return nothing
+end
+
 # Negate the `count` elements of a packed block in place.
 @inline function negate_packed!(p::Ptr{T}, count::Integer) where {T}
     q = Ptr{real(T)}(p)
@@ -197,14 +242,15 @@ end
 end
 
 # The micro-panels of a packed block, as `trsm_update_macro!`, with the form
-# of the products.
+# of the products; the packed `op(B)` as a `RowPanel`, whose unit column
+# stride gives the broadcasts of a step constant offsets.
 @inline function trmm_update_macro!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU},
                                     form::TileProduct, kb::Int, a::Ptr{T}, b::Ptr{T},
                                     c::ColumnPanel{T}, mb::Int, nb::Int) where {W,R,NR,KU,T}
     MR = R * W
     α = tile_scalar(T, one(real(T)))
     column_groups(RegisterTile{W,R,NR,KU}(), 1, nb) do tile, jr
-        bp = StridedPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR, 1)
+        bp = RowPanel{T}(micro_panel_pointer(BRows(), b, jr, kb), NR)
         ir = 1
         while ir <= mb
             ap = micro_panel(a_layout(T), a, ir, MR, kb)
