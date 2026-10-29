@@ -74,7 +74,15 @@ end
 # uses the same converted element operation as the weighted primal kernels.
 function chain_multiply(fa::Char, A::AbstractMatrix, fb::Char, B::AbstractMatrix)
     T = promote_type(eltype(A), eltype(B))
-    if A isa InverseTriangle
+    if A isa InverseTriangle && B isa InverseTriangle
+        # Two inverse factors have no elements to read: the solve of B on the
+        # identity gives op(B), then the solve of A.
+        E = zeros(T, size(B))
+        for i in axes(E, 1)
+            E[i, i] = one(T)
+        end
+        return inverse_apply!('L', A, fa, inverse_apply!('L', B, fb, E))
+    elseif A isa InverseTriangle
         return inverse_apply!('L', A, fa, Matrix{T}(op_view(fb, B)))
     elseif B isa InverseTriangle
         return inverse_apply!('R', B, fb, Matrix{T}(op_view(fa, A)))
