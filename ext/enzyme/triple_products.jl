@@ -7,8 +7,9 @@
 # the symmetric and Hermitian matrices of its triangle, :diag the diagonal
 # matrix of a vector, :tri its triangle and :invtri the inverse of its
 # triangle. A chain carries α or, for he2cong!, conj(α). The rules form
-# the dense matrices of the factors with the kernels and differentiate the
-# chains by the product rule; their bits do not depend on the association
+# snapshots of the factors, retaining diagonals and triangular inverses as
+# weighting and solve operations, and differentiate the chains by the
+# product rule; their bits do not depend on the association
 # of the triple product, which a derivative does not need to reproduce.
 struct ChainFactor{A}
     op::Char
@@ -30,20 +31,67 @@ function symmetric_of(::Type{T}, M::AbstractMatrix, lower::Bool) where {T}
             for i in 1:n, j in 1:n]
 end
 
-# The dense matrix of a factor of kind `kind` for the array M.
+# An inverse is saved as its triangular factor and applied by a solve.
+# No element access is defined: products must use chain_multiply.
+struct InverseTriangle{T,M<:AbstractMatrix{T}} <: AbstractMatrix{T}
+    matrix::M
+    lower::Bool
+    op::Char
+end
+Base.size(V::InverseTriangle) = size(V.matrix)
+Base.size(V::InverseTriangle, d::Integer) = size(V.matrix, d)
+
 function factor_matrix(::Type{T}, kind::Symbol, M, lower::Bool) where {T}
     kind === :plain && return Matrix{T}(M)
     kind === :sym && return symmetric_of(T, M, lower)
     kind === :herm && return hermitian_of(T, M, lower)
-    if kind === :diag
-        k = length(M)
-        return [i == j ? convert(T, M[i]) : zero(T) for i in 1:k, j in 1:k]
-    end
+    kind === :diag && return Diagonal(Vector{T}(M))
     W = Matrix{T}(triangle_copy(M, lower, false))
-    kind === :tri && return W
-    n = size(W, 1)
-    X = [i == j ? one(T) : zero(T) for i in 1:n, j in 1:n]
-    return IB.trsm!('L', lower ? 'L' : 'U', 'N', 'N', one(real(T)), W, X)
+    return kind === :tri ? W : InverseTriangle(W, lower, 'N')
+end
+
+# Transpose and conjugation commute; XOR composes their two flags.
+operation_bits(op::Char) = op == 'N' ? 0 : op == 'T' ? 1 : op == 'C' ? 3 : 2
+compose_operation(a::Char, b::Char) =
+    ('N', 'T', 'J', 'C')[xor(operation_bits(a), operation_bits(b)) + 1]
+op_copy(op::Char, V::InverseTriangle) =
+    InverseTriangle(V.matrix, V.lower, compose_operation(op, V.op))
+op_copy(op::Char, D::Diagonal) = Diagonal(op == 'C' ? conj.(D.diag) : copy(D.diag))
+op_view(op::Char, M::AbstractMatrix) =
+    op == 'N' ? M : op == 'T' ? transpose(M) : adjoint(M)
+
+function inverse_apply!(side::Char, V::InverseTriangle, op::Char, X::AbstractMatrix)
+    flag = compose_operation(op, V.op)
+    # A conjugate-only solve is conjugate(solve(A, conjugate(X))).
+    flag == 'J' && (X .= conj.(X))
+    IB.trsm!(side, V.lower ? 'L' : 'U', flag == 'J' ? 'N' : flag,
+             'N', one(real(eltype(X))), V.matrix, X)
+    flag == 'J' && (X .= conj.(X))
+    return X
+end
+
+# Retain structure until a product needs a dense result. Diagonal weighting
+# uses the same converted element operation as the weighted primal kernels.
+function chain_multiply(fa::Char, A::AbstractMatrix, fb::Char, B::AbstractMatrix)
+    T = promote_type(eltype(A), eltype(B))
+    if A isa InverseTriangle
+        return inverse_apply!('L', A, fa, Matrix{T}(op_view(fb, B)))
+    elseif B isa InverseTriangle
+        return inverse_apply!('R', B, fb, Matrix{T}(op_view(fa, A)))
+    elseif A isa Diagonal
+        d = fa == 'C' ? conj.(A.diag) : A.diag
+        V = op_view(fb, B)
+        P = Matrix{T}(undef, size(V))
+        IB.weighted_copy!(P, d, IB.NoTrans(), V, size(P, 1), size(P, 2))
+        return P
+    elseif B isa Diagonal
+        d = fb == 'C' ? conj.(B.diag) : B.diag
+        V = op_view(fa, A)
+        P = Matrix{T}(undef, size(V))
+        IB.weighted_copy!(transpose(P), d, IB.Trans(), V, size(P, 2), size(P, 1))
+        return P
+    end
+    return ibmul(fa, A, fb, B)
 end
 
 # The tangent of the matrix V of a factor for the tangent dM of its array.
@@ -53,14 +101,13 @@ function factor_tangent(::Type{T}, f::ChainFactor, V::AbstractMatrix) where {T}
     f.kind === :invtri || return factor_matrix(T, f.kind, dM, f.lower)
     # d(W⁻¹) = -W⁻¹ dW W⁻¹.
     dW = factor_matrix(T, :tri, dM, f.lower)
-    return -ibmul('N', ibmul('N', V, 'N', dW), 'N', V)
+    return -chain_multiply('N', chain_multiply('N', V, 'N', dW), 'N', V)
 end
 
 # Add x to S[i] in the element type of S, its real part for a real S.
 add_to!(S::AbstractArray, i, x) = (S[i] += eltype(S) <: Real ? real(x) : x; S)
 
-# Add the cotangent of a factor whose dense matrix V has the cotangent M̄
-# to the shadow of its array.
+# Add the cotangent M̄ of the factor represented by V to its array shadow.
 function factor_pullback!(f::ChainFactor, V::AbstractMatrix, M̄::AbstractMatrix)
     f.src isa Duplicated || return nothing
     S = f.src.dval
@@ -74,7 +121,7 @@ function factor_pullback!(f::ChainFactor, V::AbstractMatrix, M̄::AbstractMatrix
             add_to!(S, p, M̄[p, p])
         end
     else
-        G = k === :invtri ? -ibmul('N', ibmul('C', V, 'N', M̄), 'C', V) : M̄
+        G = k === :invtri ? -chain_multiply('N', chain_multiply('C', V, 'N', M̄), 'C', V) : M̄
         n = size(G, 1)
         for j in 1:n, i in triangle_rows(f.lower, j, n)
             g = G[i, j]
@@ -93,11 +140,12 @@ end
 op_copy(op::Char, M::AbstractMatrix) =
     op == 'N' ? copy(M) : op == 'T' ? Matrix(transpose(M)) : Matrix(adjoint(M))
 
-# The product of the factors lo:hi of a chain under their flags.
+# The product of factors lo:hi under their flags. A single structured
+# factor stays structured until another multiplication needs its values.
 function chain_product(vals, fs, lo::Int, hi::Int)
     P = op_copy(fs[lo].op, vals[lo])
     for k in (lo + 1):hi
-        P = ibmul('N', P, fs[k].op, vals[k])
+        P = chain_multiply('N', P, fs[k].op, vals[k])
     end
     return P
 end
@@ -105,9 +153,22 @@ chain_product(vals, fs) = chain_product(vals, fs, 1, length(fs))
 
 # The tangent of a chain, the sum over its factors of the chain with the
 # tangent of that factor, or nothing for constant factors.
-function chain_tangent(::Type{T}, vals, fs) where {T}
+function chain_tangent(::Type{T}, vals, fs, product=nothing) where {T}
     dP = nothing
     for k in eachindex(fs)
+        f = fs[k]
+        # For Y = W⁻¹ R, dY = -W⁻¹ dW Y; the right endpoint is analogous.
+        if f.src isa Duplicated && f.kind === :invtri && (k == 1 || k == length(fs))
+            product === nothing && (product = chain_product(vals, fs))
+            dW = op_copy(f.op, factor_matrix(T, :tri, f.src.dval, f.lower))
+            term = if k == 1
+                -chain_multiply(f.op, vals[k], 'N', ibmul('N', dW, 'N', product))
+            else
+                -chain_multiply('N', ibmul('N', product, 'N', dW), f.op, vals[k])
+            end
+            dP === nothing ? (dP = term) : (dP .+= term)
+            continue
+        end
         dV = factor_tangent(T, fs[k], vals[k])
         dV === nothing && continue
         tv = Any[vals...]
@@ -118,15 +179,49 @@ function chain_tangent(::Type{T}, vals, fs) where {T}
     return dP
 end
 
+# Specialize the row loop on the saved matrices, whose types differ across
+# factors in a chain. The arithmetic is the diagonal of Lᴴ G Rᴴ.
+function diagonal_chain_pullback!(S, op::Char, R, H)
+    for p in eachindex(S)
+        g = IB.dotc(view(R, p, :), view(H, p, :))
+        add_to!(S, p, op == 'C' ? conj(g) : g)
+    end
+    return nothing
+end
+
 # Add the cotangents of the factors of a chain whose product has the
 # cotangent G: that of op_k(V_k) is Lᴴ G Rᴴ, with L and R the products of
 # the factors before and after it, mapped back through op_k.
-function chain_pullback!(vals, fs, G::AbstractMatrix)
+function chain_pullback!(vals, fs, G::AbstractMatrix, product=nothing)
     n = length(fs)
     for k in 1:n
         fs[k].src isa Duplicated || continue
-        X = k == 1 ? copy(G) : ibmul('C', chain_product(vals, fs, 1, k - 1), 'N', G)
-        k == n || (X = ibmul('N', X, 'C', chain_product(vals, fs, k + 1, n)))
+        f = fs[k]
+        # For Y = W⁻¹ R, W̄ = -W⁻ᴴ G Yᴴ; reuse Y for both endpoints.
+        if f.kind === :invtri && (k == 1 || k == n)
+            product === nothing && (product = chain_product(vals, fs))
+            V = op_copy(f.op, vals[k])
+            X = if k == 1
+                -ibmul('N', chain_multiply('C', V, 'N', G), 'C', product)
+            else
+                -chain_multiply('N', ibmul('C', product, 'N', G), 'C', V)
+            end
+            X = f.op == 'N' ? X : f.op == 'T' ? Matrix(transpose(X)) : Matrix(adjoint(X))
+            factor_pullback!(ChainFactor('N', :tri, f.src, f.lower), vals[k], X)
+            continue
+        end
+        if fs[k].kind === :diag && 1 < k < n
+            # Only the diagonal of Lᴴ G Rᴴ is needed. Avoid its k × k
+            # matrix: each diagonal entry is a dot of two rows.
+            L = chain_product(vals, fs, 1, k - 1)
+            R = chain_product(vals, fs, k + 1, n)
+            H = chain_multiply('C', L, 'N', G)
+            diagonal_chain_pullback!(fs[k].src.dval, fs[k].op, R, H)
+            continue
+        end
+
+        X = k == 1 ? copy(G) : chain_multiply('C', chain_product(vals, fs, 1, k - 1), 'N', G)
+        k == n || (X = chain_multiply('N', X, 'C', chain_product(vals, fs, k + 1, n)))
         factor_pullback!(fs[k], vals[k], fs[k].op == 'N' ? X :
                                           fs[k].op == 'T' ? Matrix(transpose(X)) :
                                           Matrix(adjoint(X)))
@@ -138,8 +233,23 @@ chain_scalar(kind::Symbol, a) = kind === :alpha ? a : conj(a)
 chain_type(chains, C) =
     promote_type(eltype(value(C)),
                  (eltype(value(f.src)) for (_, fs) in chains for f in fs)...)
-chain_values(::Type{T}, chains) where {T} =
-    [[factor_matrix(T, f.kind, value(f.src), f.lower) for f in fs] for (_, fs) in chains]
+# Repeated factors share one read-only snapshot within this rule invocation.
+# Identity, structure and triangle all matter; equal data in distinct arrays
+# are still distinct inputs.
+function chain_values(::Type{T}, chains) where {T}
+    saved = Tuple{Any,Symbol,Bool,Any}[]
+    return [[begin
+        source = value(f.src)
+        match = findfirst(x -> x[1] === source && x[2] === f.kind && x[3] == f.lower, saved)
+        if match === nothing
+            V = factor_matrix(T, f.kind, source, f.lower)
+            push!(saved, (source, f.kind, f.lower, V))
+            V
+        else
+            saved[match][4]
+        end
+    end for f in fs] for (_, fs) in chains]
+end
 
 # The region of M as a dense matrix of T with zeros elsewhere, the real part
 # on a Hermitian diagonal.
@@ -159,9 +269,10 @@ function triple_tangent!(region::Region, chains, α, β, C, alg=IB.Reference())
     vals = chain_values(T, chains)
     out = zeros(T, size(C.val))
     for (c, (kind, fs)) in enumerate(chains)
-        dP = chain_tangent(T, vals[c], fs)
+        P = α isa Duplicated ? chain_product(vals[c], fs) : nothing
+        dP = chain_tangent(T, vals[c], fs, P)
         dP === nothing || (out .+= chain_scalar(kind, value(α)) .* dP)
-        α isa Duplicated && (out .+= chain_scalar(kind, α.dval) .* chain_product(vals[c], fs))
+        α isa Duplicated && (out .+= chain_scalar(kind, α.dval) .* P)
     end
     b = value(β)
     IB.exact_zero(b) || (out .+= b .* region_matrix(T, region, C.dval))
@@ -171,24 +282,26 @@ function triple_tangent!(region::Region, chains, α, β, C, alg=IB.Reference())
 end
 
 # The cotangents of a triple product from that of the region of C, with the
-# dense factor matrices and the C before the call that the forward pass saved.
+# saved factors and the C before the call that the forward pass saved.
 function triple_cotangents!(region::Region, chains, vals, Cold, α, β, C, alg=IB.Reference())
     dα = α isa Active ? zero(α.val) : nothing
     dβ = β isa Active ? zero(β.val) : nothing
     C isa Duplicated || return (dα, dβ)
     T = IB.widened(alg, chain_type(chains, C))
     Ḡ = region_matrix(T, region, C.dval)
+    products = α isa Active ? [chain_product(vals[c], fs) for (c, (_, fs)) in enumerate(chains)] : nothing
     if α isa Active
         g = zero(T)
         for (c, (kind, fs)) in enumerate(chains)
-            P = chain_product(vals[c], fs)
+            P = products[c]
             g += kind === :alpha ? inner(P, Ḡ) : inner(Ḡ, P)
         end
         dα = scalar_cotangent(α.val, g)
     end
     β isa Active && (dβ = scalar_cotangent(β.val, inner(region_matrix(T, region, Cold), Ḡ)))
     for (c, (kind, fs)) in enumerate(chains)
-        chain_pullback!(vals[c], fs, conj(chain_scalar(kind, value(α))) .* Ḡ)
+        chain_pullback!(vals[c], fs, conj(chain_scalar(kind, value(α))) .* Ḡ,
+                        products === nothing ? nothing : products[c])
     end
     b = value(β)
     if region.full

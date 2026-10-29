@@ -1,6 +1,7 @@
 [deps]
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+EnzymeCore = "f151be2c-9106-41f4-ab19-57ee4f262869"
 InnerBLAS = "d522fac0-8683-41d7-a386-117235532a7f"
 InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"

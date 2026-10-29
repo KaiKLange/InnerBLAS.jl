@@ -16,6 +16,7 @@
 module InnerBLASEnzymeCoreExt
 
 using InnerBLAS
+using LinearAlgebra: Diagonal
 using EnzymeCore
 using EnzymeCore: Annotation, Const, Active, Duplicated
 using EnzymeCore: BatchDuplicated, BatchDuplicatedNoNeed, DuplicatedNoNeed

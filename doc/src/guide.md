@@ -343,8 +343,11 @@ each component as its derivative, zero at zero. The rules of the factorizations 
 factored array, and a caller may read either. The forward rules compute the tangents
 with the kernels, and the reverse rules the cotangents with the pullbacks
 above, including those of active scalars by the recipes above; those of
-the triple products apply the product rule to the factors with `gemm!`,
-so their bits do not depend on the association of the call. The arrays
+the triple products apply the product rule with matrix products, diagonal
+weighting and triangular solves. They save diagonal vectors and triangular
+factors rather than dense diagonal matrices or explicit inverses, and share
+repeated factor snapshots within a call. Their arithmetic does not depend on
+the association of the primal call. The arrays
 are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
 `Active`, `Duplicated` or `BatchDuplicated`. A width above one, several
 directions in one call, calls the kernel once and computes the tangent or

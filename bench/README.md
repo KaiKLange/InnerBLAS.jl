@@ -409,3 +409,21 @@ roofline fractions, calibration, accuracy flags, and geometric-mean time ratios.
 Failed checks, allocations, unjustified or undefined bounds, disturbed records
 and different timing protocols exclude pairs from performance summaries. The report counts exclusions and flags pass drift.
 Do not average ratios across incompatible sources, machines, or input seeds.
+
+### 2.6 Derivative chains
+
+Run `julia --check-bounds=yes --project=bench bench/derivative_chains.jl`
+to measure the triple-product rules' saved factors, tangents and cotangents.
+The fixed seeded cases use a 192 × 64 weighted operand with eight output
+columns and an inverse congruence of order 64, for Float64 and ComplexF64.
+The script reports allocated bytes and the minimum of 25 warm timings
+after two warmup calls and a garbage collection. These allocations belong to the derivative rules
+above the kernels. The cases are exploratory measurements of those shapes;
+they do not replace the calibrated comparison suites.
+
+For a paired comparison with the dense-chain implementation at `61b4fca`,
+run `julia --check-bounds=yes --project=bench bench/compare_derivative_chains.jl`.
+This needs that commit in the local Git history; it loads only its private
+chain helpers in a separate module. The
+[M1 measurements](results/2026-10-29_m1_derivative_chains.md) record the shapes,
+protocol and limits.

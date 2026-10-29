@@ -1923,6 +1923,13 @@ grouped in `ext/enzyme/`; their `common.jl` resolves primal compute types,
 derivative precision, scalar tangents and return values. The extension entry
 file loads these families and the wrapper and batch-direction adapters.
 
+Triple-product rules retain diagonal weights and inverse triangular factors
+as structured operands. Weighting uses the primal weighted-copy primitive;
+inverse factors act through `trsm!`. Endpoint inverse derivatives reuse the
+full chain product, and diagonal cotangents compute only the needed row dots.
+Repeated factors share a snapshot within one rule invocation. Dense products,
+finite differences and adjoint identities provide independent test oracles.
+
 ### Change requirements
 
 The design uses explicit algorithms, fixed portable defaults, caller-owned

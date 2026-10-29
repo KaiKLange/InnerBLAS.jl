@@ -5,9 +5,9 @@ kernels and `bench/README.md` the harness. When an item is done, it is
 deleted here and its description goes into those documents, the docstrings
 or the guide; the document is empty when no work is open.
 
-Each item keeps the bits of the existing algorithms unless it says otherwise;
-an item that changes association is a new explicit algorithm with its own
-reference, depth bound and tests (`doc/design.md`, section 14). Performance
+Changes preserve the bits of existing reproducible algorithms. A different
+association needs a new explicit algorithm, or selection through `Fast`, with
+a reference, depth bound and tests (`doc/design.md`, section 14). Performance
 items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
@@ -30,22 +30,21 @@ items are measured with the harness before and after the change.
    failed only in the parameter sweeps, whose runner
    received a shutdown signal during the second test item.
 
+2. **Complete the complex Enzyme triple-product integration checks.** Run the
+   product and congruence finite-difference items with a bounded test runner
+   and a prepared Enzyme environment. The local product item exceeded its
+   30-minute budget without a result; direct chain tests cover the algebra
+   but do not replace compiler integration.
+
 ## Organization and derivative coverage
 
 - Share policy resolution at the entry points. Separate the resolved compute
   type and scalar kinds, the supported schedule, and each operand's access
   capability. Execution, workspace queries, accuracy queries and derivative
-  compositions must use the same decisions. Start with the GEMM/SYMM and
-  widened derivative helpers; retain the public algorithm wrappers and avoid
-  adding policy parameters to every tile type. A type-only query must still
+  compositions must use the same decisions. Extend the shared GEMM/SYMM and
+  derivative helpers to other families; retain the public algorithm wrappers
+  and avoid adding policy parameters to every tile type. A type-only query must still
   cover the cases that only an array-aware entry can distinguish.
-- Define one workspace vocabulary for mandatory storage, optional storage
-  used for speed, and dimension-free upper bounds. GEMM and SYMM now accept
-  less storage than their queries recommend in some forms. Apply the chosen
-  semantics to Fast, Widened, Tuned and compositions; test zero workspace,
-  the mandatory minimum, the recommended size, offsets and guards. Distinguish
-  a sufficient upper bound from an exact maximum in the public descriptions.
-  Keep one checked size calculation beside each buffer layout.
 - Extend per-operand access only after the measurements listed below. Keep
   triangle selection and real/unit diagonal information in structural access,
   arithmetic in the tile primitives, and substitution order in the drivers.
@@ -55,14 +54,6 @@ items are measured with the harness before and after the change.
   using the scalar extension as the oracle. Keep integer overflow policy
   separate from floating-point precision and reassociation: checked and
   saturating operations cannot inherit floating-point Fast transformations.
-- Stage organization changes separately from arithmetic and selection changes.
-  Record first-call, allocation and image-size baselines for the affected
-  families before adding specializations. Use the scoped mechanical-refactor
-  checks of design section 14, with broad cross-target checks at milestones.
-- Replace dense diagonal matrices and explicit triangular inverses in the
-  triple-product derivative chain (`factor_matrix`) with weighting and solve
-  operations. Retain the dense chain as a correctness oracle, reuse repeated
-  factors, and measure memory and time on tall/narrow shapes.
 - Extend derivative boundary coverage across native mixed types, shadow
   types, inactive inputs, batch directions and extreme finite magnitudes.
   Use independent directional derivatives and adjoint identities alongside
