@@ -259,11 +259,12 @@ rows, where the former entries took up to 3.9 times, and at most 1.07 to
 times. The `rank_k` entries of the default real types and of the AVX-512
 types other than ComplexF64, and the AVX-512 ComplexF64 `rank_k_transposed`,
 come from a sweep of `syrk!` and `herk!` of orders 8 to 512 and inner
-dimensions of 8 to 1024 and 56 other shapes of orders 12 to 384, held out:
-the calls took at most 1.02 to 1.21 times the faster driver on the first
-set, where the former entries took up to 1.73 times, and at most 1.01 to
-1.14 times on the held-out shapes, where they took up to 1.74 times. These
-tables are not measured by `measure_gemm_profile`.
+dimensions of 8 to 1024 on both triangles and 56 other shapes of orders 12
+to 384, held out: on an idle machine the calls took at most 1.08 to 1.39
+times the faster driver on the first set, where the former entries took up
+to 1.70 times, and at most 1.01 to 1.14 times on the held-out shapes, where
+they took up to 1.74 times. These tables are not measured by
+`measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(32, 12, 0, 0),
@@ -284,7 +285,7 @@ const GEMM_THRESHOLDS = let t = PackThreshold,
                       both=t(192, 64, 0, 0), rank_k=t(192, 0, 24, 160^3),
                       rank_k_transposed=t(64, 0, 3, 0)),
              Float64=(a_columns=t(96, 6, 24, 160^3), a_rows=t(32, 12, 0, 0),
-                      both=t(256, 32, 0, 0), rank_k=t(128, 0, 12, 128^3),
+                      both=t(256, 32, 0, 0), rank_k=t(192, 0, 12, 128^3),
                       rank_k_transposed=t(48, 0, 4, 48^3)),
              ComplexF32=(a_columns=t(96, 6, 12, 96^3), a_rows=t(28, 8, 0, 32^3),
                          both=t(32, 32, 0, 0), rank_k=t(64, 0, 0, 64^3),
