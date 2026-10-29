@@ -73,11 +73,8 @@ items are measured with the harness before and after the change.
   saturating operations cannot inherit floating-point Fast transformations.
 - Stage organization changes separately from arithmetic and selection changes.
   Record first-call, allocation and image-size baselines for the affected
-  families before adding specializations. Consider a scoped replacement for
-  section 14's whole-repository identical-assembly gate for mechanical moves:
-  arithmetic/output checks, allocation checks and reviewed code-generation
-  differences on affected paths, with broad cross-target checks at milestones.
-  Change the documented gate before relying on the replacement.
+  families before adding specializations. Use the scoped mechanical-refactor
+  checks of design section 14, with broad cross-target checks at milestones.
 - Replace dense diagonal matrices and explicit triangular inverses in the
   triple-product derivative chain (`factor_matrix`) with weighting and solve
   operations. Retain the dense chain as a correctness oracle, reuse repeated
@@ -116,19 +113,6 @@ items are measured with the harness before and after the change.
 
 ## Fast policy performance
 
-- Define a Fast-only exception to portable bit identity before adding schedules
-  that need it. Preserve precision, robust arithmetic, exceptional-value and
-  structural contracts, and the guarantees of existing algorithms. Permit
-  trailing-bit differences between targets, layouts and package versions only
-  under that explicit exception. Do not infer permission for lower precision,
-  approximate division, ignored NaNs, flushed subnormals or unscaled norms.
-  Integer overflow and dual-number tangent/branch rules are separate contracts.
-  Prioritize this contract before optimizing SYMV or triangular updates around
-  an unnecessarily fixed sum order. Validate Fast with numerical error bounds,
-  residuals, derivative identities, access guards and allocation checks;
-  reserve exact comparisons for paths that explicitly promise the same
-  schedule. Existing reproducible algorithms remain available as the oracles
-  and the caller's explicit reproducibility choice.
 - Run `bench/trmm_pack.jl` and `bench/fast_policy.jl` on an Apple M1 to check
   the real TRMM packing rule of `Fast` (from order 16 with at least
   `min(128, order ÷ 4)` columns) and its complex default

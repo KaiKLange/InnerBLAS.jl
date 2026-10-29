@@ -747,11 +747,20 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 ## Reproducibility
 
 For the same inputs, the same algorithm and parameters, and the same
-floating-point environment, a kernel returns the same bits on every call
+floating-point environment, an algorithm that does not contain Fast returns the same bits on every call
 and on every machine, including x86 and AArch64, with or without hardware
 fused multiply-add. The only exception is the sign and payload of a NaN that
 arithmetic produces. The default parameters are the same on every machine,
 so a default call gives the same bits everywhere.
+
+Fast permits reassociation and trailing-bit differences across targets,
+layouts, workspace choices and package versions. This exception also applies
+to Fast inside a precision wrapper or a composition. It does not permit lower
+compute precision, approximate division, ignored NaNs, flushed subnormals or
+unscaled norms. Structural, zero-scalar, pivot and partial-output contracts
+still apply; integer overflow and dual-number branches keep their own rules.
+Accuracy bounds, residuals and derivative identities test Fast correctness.
+Choose an explicit reproducible algorithm when portable bits are required.
 
 The floating-point environment means round-to-nearest and gradual
 underflow on every thread that calls a kernel. Julia uses this environment

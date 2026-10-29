@@ -73,7 +73,12 @@ do not commit when a check fails.
   unroll width or an accumulator count, is a stated input. For fixed inputs and
   parameters and floating-point environment, a kernel returns bitwise identical
   results on every call and on every machine, except that the sign and payload
-  of an arithmetic NaN are unspecified.
+  of an arithmetic NaN are unspecified. Fast, including inside a wrapper or
+  composition, is an explicit exception: it permits reassociation and trailing-bit
+  differences across targets, layouts, workspace choices and package versions.
+  It preserves compute precision, robust arithmetic, exceptional-value and
+  zero-scalar handling, structure, pivot rules and partial-output behavior.
+  Integer overflow and dual-number branch rules remain separate contracts.
 - Default parameters are the same on every machine, so a default call gives
   the same bits everywhere, and no kernel detects the machine. The vector
   width is fixed in bytes, 64 (`DEFAULT_VECTOR_BYTES`), or 32 (`narrow_width`)

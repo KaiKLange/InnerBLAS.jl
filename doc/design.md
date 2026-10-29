@@ -91,7 +91,8 @@ reference implementations by default. Public names are qualified, as in
 3. Parameters that affect arithmetic are explicit inputs. Defaults are the
    same on every machine. Reproducibility assumes the same inputs, algorithm
    parameters, and floating-point environment; arithmetic NaN signs and
-   payloads are unspecified.
+   payloads are unspecified. Fast, also inside wrappers and compositions,
+   permits trailing-bit differences under the limits in section 14.
 
 ## 1. Common test requirements
 
@@ -1874,8 +1875,13 @@ QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
 limits avoid packing, a limit of zero by default. These choices may change the default accumulation order,
 but preserve precision, robust arithmetic, zero-scalar behavior and structure.
-Fixed selection inputs retain a portable arithmetic sequence. No host detection,
-compiler fast math or workspace allocation is introduced by the policy.
+Fast permits reassociation and trailing-bit differences across targets, layouts,
+workspace choices and package versions, including inside wrappers and inner
+roles. It has no portable bit-identity guarantee. Compute precision, robust
+division and norms, exceptional values, zero-scalar access, structure, pivot
+rules and partial-output behavior remain required. Integer overflow and dual
+branches retain their own contracts. The current policy introduces no host
+detection, compiler fast math or workspace allocation.
 
 Compositions resolve inner Fast roles before validation and sizing. The outer
 block size, crossover, GEMM3 association, congruence panel boundaries and
@@ -1908,10 +1914,14 @@ The design uses explicit algorithms, fixed portable defaults, caller-owned
 workspace and separate setup-time tuning. A change keeps these boundaries and
 the following rules.
 
-1. Every existing algorithm gives the same bits for every input, except the
+1. Every existing algorithm that does not contain Fast gives the same bits for every input, except the
    sign and payload of NaN results. A change of bits is a new explicit
    algorithm or parameter that states its association, its depth bound and
    its reproducibility limits, with a reference implementation and tests.
+   Fast schedules may change bits within the contract above; validate them
+   with error bounds, residuals, derivative identities, access guards and
+   allocation checks. Exact comparisons apply only where the selected path
+   explicitly promises the same schedule.
 2. `default_algorithm` and `Tuned()` never return a widening algorithm or
    another algorithm whose bits differ from the documented default, and a
    call with the queried workspace gives the bits of the call without one.
@@ -1931,12 +1941,16 @@ the following rules.
 6. Internal names that `test/`, `dev/` or `bench/` use keep their names and
    signatures, or change in the same commit as every user.
 
-A change that must keep the arithmetic, such as a move of code or a new
-caller of existing kernels, shows identical normalized listings of every
-public kernel and of the internal kernels (`dev/asm.jl --normalize all all`
-on the two checkouts, compared file by file) and identical output hashes
-(`dev/hash_outputs.jl`). Two listings can differ only in the numbering of the
-GC-root slots of a kernel that roots two views, with the same instructions.
+A mechanical refactor preserves the affected arithmetic and dispatch.
+Compare outputs on affected paths, run their correctness and allocation
+checks, and inspect representative normalized code with
+`dev/asm.jl --normalize`. Review any instruction changes for altered
+association, accesses, allocation or runtime dispatch; symbol names, source
+locations and register numbering need not match. A pure move can additionally
+be checked by comparing the moved definitions byte for byte. Broad output
+hashes (`dev/hash_outputs.jl`) and cross-target code checks belong at
+milestones and before changing shared arithmetic, rather than blocking every
+file move on identical whole-repository assembly.
 A new kernel joins the listing tool (`KERNELS` and `kernel_code` in
 `dev/asm.jl`), the precompile workload and its test, the kernel contract
 table, a harness suite, and the tables of this document, the README and the

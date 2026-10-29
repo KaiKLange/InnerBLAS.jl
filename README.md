@@ -121,12 +121,15 @@ Workspace is written during a call and must be exclusive to that call. It must
 not alias an operand or storage used by another active call.
 
 Defaults depend on element types, never on the host CPU. For fixed inputs,
-algorithm parameters, and floating-point environment, results repeat
+algorithm parameters, and floating-point environment, algorithms without Fast repeat
 bit for bit across supported targets, except arithmetic NaN signs and payloads.
 Different algorithms, reduction widths, or accumulator counts can change results.
 Layout paths preserve the arithmetic of an explicitly selected driver.
 `Fast()` can select a different driver according to layout and workspace
-availability; record those inputs as well as its fields. It does not enable
+availability and permits trailing-bit differences across targets, layouts and
+package versions. This exception includes Fast inside wrappers and compositions.
+Choose an explicit reproducible algorithm when matching bits is required.
+Fast does not enable
 compiler fast math or relax precision, zero-scalar or structural contracts.
 The required environment is round-to-nearest, ties-to-even with gradual
 underflow on each calling thread. `check_environment()` checks it without

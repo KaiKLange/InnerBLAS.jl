@@ -74,11 +74,15 @@ with the same workspace on a Xeon W-2145 with AVX-512 code from order 128 to
 preference for nonempty outputs. A crossover of `typemax(Int)` disables the corresponding selection
 below that size.
 
-Results need not match the default algorithm's bits. In particular, blocked QR
-and packed real transposed TRMM change the accumulation order. Fixed inputs,
-policy fields and workspace availability select the same arithmetic on every
-machine. The accuracy queries cover both workspace and no-workspace paths.
-The usual argument, zero-scalar, aliasing and allocation contracts still apply.
+Fast permits reassociation and trailing-bit differences between targets,
+layouts, workspace choices and package versions. It does not promise portable
+bit identity. The current implementation selects existing kernels without
+host detection. Accuracy queries must cover every selected path. Compute
+precision, robust division and norms, exceptional-value handling, zero-scalar
+access rules, structure, pivot rules and partial-output behavior remain
+required. Integer overflow and dual-number branch rules are unchanged.
+Use an explicit reproducible algorithm when matching bits is required.
+The usual argument, aliasing and allocation contracts still apply.
 """
 struct Fast <: Algorithm
     qr_crossover::Int
