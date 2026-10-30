@@ -8,10 +8,11 @@ InnerBLAS is a pure-Julia package of dense linear-algebra kernels for code
 that runs its own threads. Each kernel runs on the calling thread, allocates
 nothing for element types whose arithmetic does not allocate, and keeps no
 global mutable state. For fixed inputs, algorithm selection and floating-point
-environment, kernels return the same bits across supported targets, except
-for the sign and payload of arithmetic NaNs. `Fast()` selection can depend
-on layout and workspace availability; setup-time `Tuned()` caches profiles
-outside the kernels.
+environment, algorithms without `Fast` return the same bits across supported
+targets, except for arithmetic NaN signs and payloads. `Fast` permits
+reassociation and trailing-bit differences while preserving precision,
+exceptional-value handling and structure. Setup-time `Tuned()` caches profiles
+outside the kernels; allocation-sensitive calls pass a resolved algorithm.
 
 - The [User guide](@ref) explains the conventions, the kernels by family,
   workspace, algorithms, profiles, reproducibility, element types, threaded

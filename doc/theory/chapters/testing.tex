@@ -161,10 +161,11 @@ Some properties are exact and are checked exactly.
     results. A buffer one byte shorter raises an error and leaves the output
     unchanged. The bytes around the workspace hold a guard pattern that must be
     unchanged after the call.
-  \item \textbf{Reproducibility and concurrency.} A repeated call gives the same
-    bits, and calls from many concurrent tasks, each with its own output and
+  \item \textbf{Reproducibility and concurrency.} For a reproducible algorithm,
+    a repeated call gives the same bits, and calls from many concurrent tasks, each with its own output and
     workspace, give the same bits as a call made alone and leave the shared
-    inputs unchanged (\cref{ch:reproducibility}).
+    inputs unchanged (\cref{ch:reproducibility}). Fast paths use their stated
+    numerical and structural checks rather than a portable bit-identity promise.
   \item \textbf{Allocation.} A static check proves that the compiled kernel
     contains no allocation, for the element types whose arithmetic does not
     allocate. Arithmetic on \code{BigFloat} allocates in any implementation,

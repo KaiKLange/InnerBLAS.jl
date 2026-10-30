@@ -1,8 +1,9 @@
 # M1 compilation catalogue measurement, 2026-10-29
 
-This compares the package image at `9bd2b10` with the shared-catalogue change
-containing this report. It adds bounded Fast entry coverage and moves operand
-preparation outside compiled calls. It does not change numerical kernels.
+This compares the package image at `9bd2b10` with the shared-catalogue
+configuration recorded here. The latter includes bounded Fast entry coverage
+and prepares operands outside compiled calls. Both configurations use the
+same numerical kernels.
 
 | Measurement | Before | After |
 |:--|--:|--:|

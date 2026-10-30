@@ -75,7 +75,7 @@ function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{
     return max(underflow_weight(f, default_algorithm(f, T), T, n),
                underflow_weight(f, Reference(), T, n))
 end
-# SYMV/HEMV already use a common reference bound for every algorithm. The
+# SYMV/HEMV use a common reference bound for every algorithm. The
 # rank-1/2 bounds delegate to GER, whose Fast methods cover both selections.
 
 # Resolve once for the whole batch, including the output type of batched norms.

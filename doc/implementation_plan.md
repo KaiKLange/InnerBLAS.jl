@@ -12,23 +12,16 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Restore the CI runs.** The push runs
-   [40712249929](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40712249929)
-   (`593e171`) and 40730379359 (`d492a9b`) ended with `startup_failure`
-   before GitHub read a workflow file: they belong to a placeholder workflow
-   named `BuildFailed`, with no jobs and no check runs, and the second push,
-   which changes `doc/` only and which the `paths-ignore` of `CI.yml` skips,
-   failed in the same way. Actions are enabled for all actions, and the
-   workflow files are those of the runs of 2026-10-24 and 2026-10-26, which
-   started their jobs. This points to the account level, such as
-   the Actions billing or spending limit of the private repository, which
-   the token of the `gh` CLI cannot read without the `user` scope. Check the
-   billing settings of the account, then run CI on the current `main`
-   before treating CI as a check of `593e171` and later commits. The run of
-   `a42424e`, [40870539866](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40870539866),
-   also ended with `startup_failure` and no jobs. The weekly run of 2026-10-26
-   failed only in the parameter sweeps, whose runner
-   received a shutdown signal during the second test item.
+1. **Restore CI execution.** Investigate the account or runner restriction
+   behind `startup_failure` before jobs launch, then validate the current
+   main branch. The latest recorded example is revision `36c1e8b`, run
+   [40979361409](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40979361409),
+   with no jobs. This is not a passing run or evidence of a test failure.
+   Check Actions billing/spending limits with an appropriately authorized
+   account; the available CLI token could not inspect those settings. Also
+   complete the parameter sweep interrupted by a runner shutdown signal in
+   the October 26 weekly run. Pushes and manual CI triggers still require
+   explicit authorization under the repository Git policy.
 
 2. **Complete the complex Enzyme triple-product integration checks.** Run the
    product and congruence finite-difference items with a bounded test runner
@@ -56,6 +49,8 @@ items are measured with the harness before and after the change.
   saturating operations cannot inherit floating-point Fast transformations.
 - Extend derivative boundary coverage across native mixed types, shadow
   types, inactive inputs, batch directions and extreme finite magnitudes.
+  Extend rule-level derivative-chain measurements to small and rectangular
+  shapes, other machines and complete Enzyme calls, including first use.
   Use independent directional derivatives and adjoint identities alongside
   exact-composition tests. Test the documented QR zero-reflector branch
   separately from finite differences across its discontinuity.
@@ -144,105 +139,40 @@ items are measured with the harness before and after the change.
   four BLAS types, relevant flags and independent callers, with a bounded
   worst-case regression.
 
-## Performance
+## Performance experiments
 
-- **Factorization updates.** A complex `potrf!` takes 0.92 to 1.54 times as
-  long as OpenBLAS at orders 128 to 256 in either triangle (0.52 to 0.87 at
-  orders 16 to 64), and a complex `getrf!` 1.0 to 1.6 times, mostly in the
-  updates by the default complex tile, whose packed `gemm!` takes 1.8 to 2.2
-  times OpenBLAS from order 128 where the tile of the AVX-512 profile takes
-  0.85 to 1.0: `Blocked` with `Tuned()` updates covers it.
-- **TRMM.** The vectorized left product with `op(A)` transposed keeps the
-  inner products in lanes of TRMV for a real type, one reduction per
-  element: with 240 columns of `B`, 1.8 to 4.2 times OpenBLAS at orders 512
-  to 1024 (Float64 and Float32) and 3.2 to 11 times at orders 64 to 128,
-  where the lane sums and the vectors left of each element take most of
-  the time; `Packed`, with the bits of the reference, takes 1.8 to 2.1
-  times with the default tile; the in-place tiles of the complex types,
-  which read `op(A)` by W×W transposes, took up to 1.7 times the inner
-  products from order 512 for the real types. Without a workspace the lane
-  sums cannot be blocked along the inner dimension, so the columns of `A`
-  and `B` stream from L2; blocks of 2 to 4 columns of `A` and 4 to 8 of `B`
-  took within a tenth of the time of 2 × 4 with AVX-512 code, larger blocks
-  holding too many accumulators for AVX2
-  and NEON. The lower `potri!` takes this product with each diagonal block
-  of 64 columns: at order 512, Float32 spent 1.0 ms of 1.7 ms there, against
-  0.1 ms for the right product of the upper triangle. TRTRI with the default algorithm and its workspace, which holds
-  the packed blocks of `trmm!`, takes 1.2 to 1.6 times OpenBLAS's LAPACK for
-  ComplexF64 at orders 512 to 1024, the rate of the default complex tile,
-  and 0.7 to 0.9 times with `Tuned()` for its panel, update and solve, where
-  MKL takes 0.85 times that at order 1024.
-- **Unpacked products.** Without a workspace `gemm!` takes 2.7 to 5.6
-  times OpenBLAS at orders 512 to 1024 with `op(A) = A` or `op(B)`
-  transposed (Float64, Float32, ComplexF64), against 1.3 to 2.2 times
-  packed; blocks of rows, which gain a third with `op(A)` transposed and
-  take the products whose columns of `A` span 1 MiB or more with
-  `op(A) = A`, gain nothing at these square orders, nor does a leading
-  dimension off a power of two, and tiles
-  of 2 to 4 vectors gain at most a fifth: each tile reads 64 bytes of each
-  of the 256 columns of a block of `A`, which only packing removes. `symm!`
-  and `hemm!` without a workspace take 1.5 to 2.5 times their packed time
-  on either side, as `gemm!` does.
-- **SYMV and HEMV.** The column form takes 1.2 to 1.85 times OpenBLAS for
-  Float64 and up to 2.1 times for Float32 at orders 16 to 512, 2 to 3.8
-  times MKL at orders 32 to 512, and the blocks of rows without a workspace
-  up to 3 times OpenBLAS, which read each stored element twice. With
-  AVX-512 code the passes of two groups of 8 columns spend 48 shuffles of
-  the transposes in registers per 128 elements on one port; the sums of
-  each element in the order of the reference rule out the lane sums of the
-  libraries. Groups of 16 columns, whose elements inside a group ran one at
-  a time, and vectors of 16 lanes for Float32 took 1.1 to 1.6 times as
-  long. The complex types do not take the pairs of groups.
-- **Small outputs with long inner dimensions.** `Vectorized{W,U}` runs each
-  element of `C` in lanes; the default keeps the blocks of the reference,
-  which `getrf!` and the other compositions state for their updates, so
-  a default for small outputs would be a rule of direct `gemm!` calls
-  alone, outside `BySize`. With `op(A) = A`, Float64 takes up to 2.0 times
-  OpenBLAS and Float32 up to 2.6 times at `k` up to 4096, and 4.4 and 8.6
-  times at 64 × 64 × 8192, where `A` streams from L3 for each block of
-  columns: blocks of the inner dimension would keep the `W` lane sums of
-  each element in a workspace. The lane sums of each element dominate at
-  `k = 128` (Float32 4.1 times). The complex
-  types gather the rows, 0.5 to 4.0 times, since their transposed blocks
-  exceed the registers of AVX2.
-- **Packing selection.** The `both` entries of `GEMM_THRESHOLDS` take one
-  lower bound of rows and of columns of `C`. Float64 products of 16 to 24
-  rows pack from about 1024 columns, where the bound of 32 rows leaves them
-  unpacked at up to 1.61 times the packed time, and ComplexF32 products of
-  the AVX-512 profile pack for rows in multiples of 32; a rule of two
-  alternatives would cover them. With the blocks of rows of `op(A) = A`,
-  the unpacked driver is faster than the packed one for some thin products
-  that the `a_columns` entries pack: Float64 4096 × 16 × 16 with the AVX-512
-  profile took 43 to 48 us unpacked against 51 to 71 us packed. The NEON
-  entries were not swept again.
-- **Per-operand access.** Measure transposed GEMV with contiguous `x` and
-  strided `y`, and GER with contiguous `A` and generic `y`, before extending
-  layout selection. Reuse the existing per-operand access helpers and preserve
-  the selected driver's arithmetic; a layout label alone is not evidence of
-  a speedup.
-- **Smaller candidates, measured first.** Lane-width masks in
-  `rget_partial`; single loads in complex gathers; the short `nrm2` (8 to
-  32 elements take up to 6 ns more than OpenBLAS, 16 Float64 elements 16.0
-  ns against 9.8 ns; from 64 elements 0.2 to 0.7 times); shared B
-  broadcasts for row-block tiles of several vectors.
-- **Compile cost and image size.** The inferred code of the inline helpers,
-  with `trsm_solve_left!` the largest group, dominates the image; candidates
-  are fewer inline forwarders in the tile code, one generated substitution
-  direction, fewer narrow column tiles, and type parameters only for the
-  costly forms. Measure profile first-call latency for every flag pair, and
-  choose target-specific CI limits from repeated budget records. Preferences
-  that select additional image contents are an option. The image
-  takes 278 MB with one partition (`bench/budget.jl`, 426 s of
-  precompilation on the Xeon); the tiled `trmm!` and the factorization
-  panels added 9.7 MB of it, the column groups of `symv!` 3 MB, the
-  strided `x` of `trsv!` 2.4 MB, the transposed blocks of the
-  multi-column `trsm!` tiles 6.9 MB, the complex transposed `trmm!`
-  tiles 2.0 MB, the strided `B` of `trsm!` 1.9 MB, the blocks of the
-  `potrf!` panels 3.7 MB and the blocks of rows of `symv!` without a
-  workspace 5.7 MB, and the stores and blocks of rows of `Vectorized`
-  `gemm!` 2.9 MB, the tails of the `trmm!` inner products in lanes
-  0.7 MB, the dense matrices of small `symm!` orders 4.0 MB and the copies
-  of a small transposed `op(A)` of `BySize` 2.5 MB.
+The [historical profile observations](../bench/results/historical_profile_observations.md)
+preserve earlier timings and their provenance limits. Use them as hypotheses,
+not as current baselines.
+
+- Compare explicit update tiles in complex POTRF/GETRF and solve/update/panel
+  choices in TRTRI/POTRI. Measure complete factorizations as well as their
+  constituent products.
+- Measure real transposed left TRMM with narrow and wide right-hand sides,
+  with and without workspace. Include the lower-POTRI use case and bounded
+  register blocks; do not infer a crossover from square products alone.
+- Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
+  square orders. Compare against packing while preserving the chosen schedule.
+- Profile real SYMV's column-group width, transposes, loads and accumulator
+  traffic. Compare workspace and no-workspace paths for nonzero beta.
+- Measure small-output GEMM with long inner dimensions and both stored and
+  transposed operands. Account for lane reductions and repeated matrix reads;
+  keep a different association explicit or inside Fast.
+- Evaluate packing thresholds with more than one shape alternative for thin
+  products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
+  of 32, and the row-block path for stored A.
+- Measure transposed GEMV with contiguous x and strided y, and GER with
+  contiguous A and generic y, before extending per-operand access selection.
+- Measure lane-width masks in `rget_partial`, single loads in complex gathers,
+  short NRM2 schedules and shared B broadcasts across row-block tiles.
+- Measure fewer inline tile forwarders, substitution-direction specialization,
+  narrow column tiles and additional image preferences against compilation
+  time, retained code size and steady-state performance. Preserve explicit
+  algorithm semantics and the bounded specialization grid.
+- Extend [first-use probes](../bench/results/2026-10-30_m1_choice_latency.md)
+  to flag pairs, views, wrappers and derivative callers, and record both
+  setup and per-caller workspace capacity. Choose target-specific CI budgets
+  from repeated comparable records rather than one machine's observation.
 
 ## Kernels and interfaces
 
@@ -280,7 +210,9 @@ items are measured with the harness before and after the change.
 - More layouts in the test catalogue: complex reinterpretations of real
   matrices, `Memory`, read-only arrays, reversed and zero strides, with an
   allocation check per kernel over the variants.
-- Projection checks of large products in the tests and the harness.
+- Projection checks of large products in the tests and the harness. Retain
+  deterministic interior tile-edge checks: sampled high-precision rows and
+  columns in `bench/check.jl` do not exhaustively cover those edges.
 - A static check that default and table tiles fit the register budget or are
   listed exceptions.
 - An automated check of local documentation links outside the Documenter site.
@@ -289,15 +221,17 @@ items are measured with the harness before and after the change.
 
 ## Harness and CI
 
-- Suites for `trsm!`, `trsv!` and `trmv!`: both sides, all flags, narrow and
-  wide `B`, power-of-two and odd leading dimensions.
+- Integrate TRSM into the standard suite catalogue; its residual checker,
+  backend adapters and focused profile/caller harness already exist. Add
+  TRSV/TRMV suites and cover applicable sides and flags, narrow and wide B,
+  and power-of-two and odd leading dimensions.
 - The weekly smoke run of the `symm`, `triangular` and `factorization`
   suites, uploaded records and reports, and a budget gate.
 - One declared output per benchmark kernel instead of per-method overloads
   of `output_bytes`; a record schema version with a validator and an
-  end-to-end test of `bench/run.jl`; the stream kernels of
-  `bench/calibration.jl` take pointers inside `GC.@preserve`; the library
-  backend scales a complex vector by a real scalar with `zdscal`/`csscal`.
+  end-to-end test of `bench/run.jl`. Move pointer acquisition inside
+  `GC.@preserve` in the stream kernels of `bench/calibration.jl`. Use
+  `zdscal`/`csscal` for complex vectors with real scaling in the library backend.
 - Cold-cache operand rings, and further backends (Accelerate, BLIS,
   Octavian, StaticArrays) in isolated processes with verified one-thread
   operation.
@@ -318,8 +252,8 @@ items are measured with the harness before and after the change.
 
 ## Research directions
 
-Distinct arithmetic contracts (dot-form GEMM, compensated and binned sums,
-an optional relaxed algorithm), each with its association, depth bound and
+Additional arithmetic contracts beyond the existing dot-form GEMM and Fast
+policies (compensated and binned sums), each with its association, depth bound and
 reproducibility limits stated and without changing the defaults; a
 deterministic threading layer as a separate package; a per-caller
 cache-blocking planner; machine-checked depth counts; a scaled complex

@@ -195,7 +195,7 @@ function rounds_summary(times::AbstractMatrix)
             calls_per_second=median(callers ./ slowest))
 end
 
-# Legacy rounds lack the minimum round maximum; do not substitute a caller's
+# Records without the minimum round maximum cannot use a caller's
 # minimum latency for a synchronized round's time.
 function row_seconds(row)
     get(row, "policy", "") == "rounds" && return get(row, "seconds_slowest_min", NaN)

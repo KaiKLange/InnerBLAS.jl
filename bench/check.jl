@@ -304,7 +304,7 @@ end
 # precision: all of them up to `GEMM_CHECK_LINES`, and otherwise that many,
 # evenly spaced from the first to the last. A product of m n k terms in BigFloat
 # would take minutes at n = 1024; the sample keeps the first and last rows
-# and columns. Interior edge-tile rows need separate deterministic tests.
+# and columns. It does not exhaustively check interior tile edges.
 const GEMM_CHECK_LINES = 24
 function check_lines(len::Integer)
     len <= GEMM_CHECK_LINES && return collect(1:len)

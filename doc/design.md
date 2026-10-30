@@ -25,6 +25,41 @@ defaults are the portable register tile of large GEMM, SYRK and TRSM
 products, the generic matrix layouts, the NEON edge masks, and the scalar
 parts of the factorization panels.
 
+## From a call to arithmetic
+
+A numerical call combines four independent choices: the mathematical operation,
+the storage of its operands, the compute precision, and the order of arithmetic.
+The public entry validates shapes, flags, element types and scalar conversions
+before writing output. An algorithm argument supplies the schedule and any
+blocking parameters; workspace availability and supported access patterns
+select an implementation of that algorithm.
+
+The implementation separates these responsibilities:
+
+| Layer | Responsibility | Main definitions |
+|:--|:--|:--|
+| Precision and scalar arithmetic | Resolve compute types, conversions, fusion and robust division | `arithmetic.jl`, `widened.jl`, `integers.jl`, `simd/arithmetic.jl` |
+| Storage access | Classify each operand, form addresses and perform masked loads/stores | `layout.jl`, `slices.jl`, `simd/addresses.jl`, `simd/loads.jl`, `simd/block_access.jl` |
+| Structure | Interpret transpose, triangle and real or unit diagonal semantics | `flags.jl` and the family-specific access views |
+| Arithmetic schedule | Visit reduction terms, register tiles, blocks or substitution steps | `reference/`, `level1/`, `level2/`, `level3/` |
+| Policy resolution | Map defaults, Fast and inner roles to supported algorithms | `defaults.jl`, `fast*.jl`, `algorithm_roles.jl` |
+| Scratch storage | Partition caller-owned bytes into aligned buffers and views | `workspace.jl` and family workspace queries |
+| Machine-specific setup | Supply named tables or measured parameters outside kernels | `tuning.jl`, `tuned.jl` |
+
+A layout label describes access, not precision or permission to reassociate.
+`layout` gates native BLAS arithmetic paths; `storage_layout` also describes
+narrow and integer storage for paths that convert on load. Kernel-specific
+capability checks decide which combinations are supported. A generic fallback
+uses indexing and preserves the selected arithmetic contract.
+
+Drivers own blocking and dependency order. Tiles own local arithmetic; access
+helpers carry the stored triangle and diagonal rules to those tiles. A
+composition passes explicit inner algorithms and partitions its workspace
+before invoking kernels. Workspace and accuracy queries must cover the same
+resolved choices as execution, including fallbacks that a type-only query
+cannot distinguish. Derivative rules reuse these choices while applying their
+own product, solve and structural projection formulas.
+
 ## Conventions and scope
 
 Use **kernel** for the numerical operation, **driver** for the loops that
@@ -86,8 +121,10 @@ reference implementations by default. Public names are qualified, as in
    and read no mutable process state. Scratch memory belongs to
    the caller. The `Tuned()` convenience layer resolves process state before
    entering a kernel; allocation-sensitive callers pass its resolved algorithm.
-2. Each operation has a plain-loop reference in `src/reference/`. Explicit
-   real operations fix complex arithmetic, fusion, and summation order.
+2. Each operation has a reference implementation: a plain loop or a composition
+   of reference kernels. Primitive loops live in `src/reference/`; compositions
+   live with their public family. Explicit real operations fix complex
+   arithmetic, fusion, and summation order.
 3. Parameters that affect arithmetic are explicit inputs. Defaults are the
    same on every machine. Reproducibility assumes the same inputs, algorithm
    parameters, and floating-point environment; arithmetic NaN signs and
@@ -131,7 +168,7 @@ are built from alternating real-component draws. This fixes input generation
 independently of Julia's complex sampler. Matrix stride, workspace and
 concurrency tests, profile-edge sweeps and randomized Tuned checks use the
 same convention. Scalar, Float16 arithmetic, SIMD, vectorized and tuning tests also use stable seeds,
-with explicit real components for complex samples. Review regression inputs are
+with explicit real components for complex samples. Contract regression inputs are
 pinned, and structural layout, wrapper and argument-error fixtures are deterministic. Harness fixtures also use StableRNG and explicit real components.
 A local seed alone is not a cross-version stability claim; the RNG and component
 sampling convention are part of the fixture.
@@ -576,7 +613,7 @@ method source, object headers, referenced constants/types, other compiler
 caches, native code and unreachable instances; it is not an image-size breakdown.
 This is not a native-code census or an attribution of external scalar-only
 instances. The count includes image-loaded instances; compare counts only between
-records with the same `scope` value. The legacy probes retain order-eight default
+records with the same `scope` value. The small-call probes use order-eight default
 cases and order-64 geru!,
 triangular-vector, GEMV column-form workspace, and level-3 cases. Each of
 GEMM, SYRK, HERK and TRSM has separate default, explicit `:neon` profile,

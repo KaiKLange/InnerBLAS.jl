@@ -13,45 +13,24 @@ Two rules apply to every measurement:
    tests with `--check-bounds=yes`. Measure before optimizing and record
    compilation costs as well as steady-state time.
 
-Dated evidence is kept in [results/2026-10-24_m1_performance.md](results/2026-10-24_m1_performance.md),
-[results/2026-10-24_fast_policy.md](results/2026-10-24_fast_policy.md) and
-[results/2026-10-26_xeon_fast_policy.md](results/2026-10-26_xeon_fast_policy.md),
-with CSV summaries beside them. The two M1 experiments exceeded the calibration
-drift limit, and their ratios are exploratory; the Xeon records are within it.
-The [2026-10-29 M1 policy and threshold runs](results/2026-10-29_m1_policy.md)
-pass the drift gate and record QR/TRMM results after the later fixes, including
-an explicit 32-column packing candidate validated on held-out shapes. The
-[concurrent and layout follow-up](results/2026-10-29_m1_trmm_callers.md) records
-the candidate with one, two and four callers and actual matrix views. These
-measurements do not establish performance for other kernels or later source
-revisions. The [current GEMM profile samples](results/2026-10-29_m1_gemm_profiles.md)
-show why a broad preference for the NEON profile is not justified.
-The [held-out long-inner samples](results/2026-10-29_m1_gemm_heldout.md) confirm
-transpose-dependent regressions and record the normal Float64 calibration limit.
-The [TRSM profile comparison](results/2026-10-29_m1_trsm_profiles.md) records
-distinct candidates for real and complex right-side solves.
-Their [held-out validation](results/2026-10-30_m1_trsm_heldout.md) retains the
-precision-specific distinction. The [caller and layout validation](results/2026-10-30_m1_trsm_callers.md)
-records gains and the remaining calibration gaps.
-The [32-bit TRSM comparison](results/2026-10-30_m1_trsm_32.md) shows why the
-complex choice must distinguish ComplexF32 from ComplexF64. The
-[32-bit caller/layout validation](results/2026-10-30_m1_trsm_callers_32.md)
-records where those gains survive and where they do not. The
-[flag validation](results/2026-10-30_m1_trsm_flags.md) covers upper triangles,
-unit diagonals and complex conjugation with one dense caller.
-[Four-caller 32-bit checks](results/2026-10-30_m1_trsm_four32.md) retain Float32
-gains but leave ComplexF32 calibration unresolved.
-[Combined flag/view checks](results/2026-10-30_m1_trsm_flagviews.md) cover
-two callers on upper-unit transposed or conjugated solves and expose a
-ComplexF64 strided-A regression.
-The [packing diagnostic](results/2026-10-30_m1_trsm_packing_diagnostic.md)
-compares existing alternatives at the regressing order and records workspace
-costs; it supports retaining size-dependent selection.
-Unresolved measurement and optimization work belongs in
-[the implementation plan](../doc/implementation_plan.md).
+## Recorded evidence
 
-The [M1 summary](results/2026-10-30_m1_summary.md) collects the explicit choices,
-their supported workloads and the limits on broader adoption.
+Reports describe the source revision, workload and environment actually
+measured. Calibration failures are limits on timing claims, even when numerical
+and allocation checks pass. Reproduction commands and raw-record identifiers
+remain with each report.
+
+| Evidence | Scope |
+|:--|:--|
+| [M1 summary, October 30](results/2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
+| [M1 baseline, October 24](results/2026-10-24_m1_performance.md) and [Fast policy](results/2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |
+| [Xeon Fast policy](results/2026-10-26_xeon_fast_policy.md) | Calibrated QR/TRMM comparisons on a Xeon W-2145 |
+| [M1 derivative chains](results/2026-10-29_m1_derivative_chains.md) | Rule-level timings and allocations for dense and structured chain representations |
+| [M1 compilation](results/2026-10-29_m1_compilation.md) and [first-use probes](results/2026-10-30_m1_choice_latency.md) | Image construction and cached-image first-use observations, with separate measurement boundaries |
+| [Historical profile observations](results/historical_profile_observations.md) | Preserved measurements with incomplete source or calibration metadata; not current performance guarantees |
+
+Unresolved validation, experiments and implementation work are listed only in
+[the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
 

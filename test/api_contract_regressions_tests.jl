@@ -1,4 +1,4 @@
-@testitem "review regressions: API validation" begin
+@testitem "API contracts: API validation" begin
     const IB = InnerBLAS
     for T in (Union{Float32,Float64}, Union{Float64,ComplexF64})
         x, y, A, B, C = T[1.0, 2.0], T[3.0, 4.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0], T[1.0 0.0; 0.0 1.0]
@@ -47,7 +47,7 @@
     end
 end
 
-@testitem "review regressions: retryable profile setup and threshold family" begin
+@testitem "API contracts: retryable profile setup and threshold family" begin
     const IB = InnerBLAS
     slot = IB.ProfileSlot()
     calls = Ref(0)
@@ -99,7 +99,7 @@ end
     end
 end
 
-@testitem "review regressions: long register tuples and indexed slices" setup = [TestUtils] begin
+@testitem "API contracts: long register tuples and indexed slices" setup = [TestUtils] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(909)
@@ -135,7 +135,7 @@ end
     @test A[2, 1] == 7
 end
 
-@testitem "review regressions: explicit errors and public parameters" begin
+@testitem "API contracts: explicit errors and public parameters" begin
     const IB = InnerBLAS
     struct NonFloatingReal <: Real
         value::Float64
@@ -175,7 +175,7 @@ end
     @test length(sprint(showerror, err)) < 100
 end
 
-@testitem "review regressions: wide TRSM tiles use bounded solve code" tags = [:sweep] setup = [
+@testitem "API contracts: wide TRSM tiles use bounded solve code" tags = [:sweep] setup = [
     TestUtils,
 ] begin
     using Random, StableRNGs

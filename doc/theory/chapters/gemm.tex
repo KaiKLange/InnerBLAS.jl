@@ -217,7 +217,10 @@ allocated zero padding. Every edge size is covered by correctness tests.
 
 A \emph{dot-form} microkernel accumulates along the inner index in lanes and
 reduces horizontally. Its association differs from the serial outer-product
-form, so it needs a separate explicit algorithm; the package has none.
+form. InnerBLAS exposes this schedule through \code{Vectorized\{W,U\}}
+for GEMM: inner products use explicit lanes and accumulator trees. It is
+separate from the serial outer-product tiles of \code{Unpacked} and
+\code{Packed}, with its own rounding depth.
 
 The unpacked driver avoids the copying and workspace setup needed for packing,
 so it is a useful candidate for small matrices. For large matrices, strided

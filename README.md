@@ -190,7 +190,8 @@ limits of the defaults are structural:
 - The portable register tile of large `gemm!`, `syrk!` and `trsm!` products is
   the same on every machine. The tiles of `gemm_profile` and `Tuned()` are
   explicit inputs that fit a register file.
-- Products whose operands have generic layouts run the reference loops.
+- Unsupported access patterns use generic reference loops. Some strided
+  operands retain tiled or packing paths; eligibility is kernel-specific.
 - The masked edge loads cost more on NEON than on x86.
 - Factorization performance depends on panel size and the selected update
   kernels. Blocked QR can reduce time for larger matrices when workspace is

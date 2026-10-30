@@ -1,5 +1,5 @@
-# Follow-up comparisons of existing public algorithms. No source changes are
-# needed between candidates. Inputs, restoration and checks use the harness.
+# Compare explicit public algorithms on identical seeded inputs. The harness
+# supplies input restoration, calibration, numerical and allocation checks.
 include("run.jl")
 const IB = InnerBLAS
 

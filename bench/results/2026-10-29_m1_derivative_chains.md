@@ -3,8 +3,8 @@
 Exploratory measurements on an Apple M1 with Julia 1.13.0 and bounds checks
 enabled. The baseline is the derivative implementation at `61b4fca`; the
 comparison uses structured factor snapshots, weighting and triangular solves.
-The old private chain helpers and the new helpers were measured in the same
-process, before then after for each case, using
+The dense-chain and structured-chain helpers were measured in the same
+process, dense then structured for each case, using
 [`compare_derivative_chains.jl`](../compare_derivative_chains.jl).
 The current implementation can also be measured on its own with
 [`derivative_chains.jl`](../derivative_chains.jl).
@@ -15,7 +15,7 @@ warmup calls, a garbage collection, an allocation measurement and 25 timed calls
 the table shows the minimum time. Tangents and cotangents reuse the saved factors, so their
 rows exclude snapshot creation. Cotangent calls reset the shadows.
 
-| Type | Case | Phase | Before µs | After µs | Before KiB | After KiB |
+| Type | Case | Phase | Dense µs | Structured µs | Dense KiB | Structured KiB |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Float64 | weighted | values | 9.00 | 4.92 | 133.12 | 102.11 |
 | Float64 | weighted | tangent | 268.00 | 151.38 | 747.39 | 716.41 |
@@ -34,4 +34,5 @@ The allocation counts apply to these rule-level operations; the kernels
 retain their non-allocating contract. These short samples are not a calibrated
 whole-workload speedup claim. They exclude Enzyme compilation and the rest of
 the public automatic-differentiation call. Small shapes, other aspect ratios,
-first-call costs and other machines need separate measurements.
+first-call costs and other machines are outside this measurement. Open
+validation is listed in the [implementation plan](../../doc/implementation_plan.md).

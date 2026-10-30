@@ -16,8 +16,10 @@ abstract type Algorithm end
 
 The reference implementation uses scalar loops for every supported element
 type, stride, transpose and conjugation. Products accumulate in index order;
-triangular kernels follow their documented substitution or traversal order. Its order of operations is fixed in its source file under
-`src/reference/`, and its rounding depth is stated by
+triangular kernels follow their documented substitution or traversal order.
+Compositions use these reference operations with stated intermediate stores.
+Primitive loops live in `src/reference/`, and compositions live with their
+public family. Their rounding depth is stated by
 [`rounding_depth`](@ref).
 
 The reference kernels are generic over the element type, so the tests run them

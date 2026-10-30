@@ -48,7 +48,7 @@ timings with the baseline.
 
 ## Observations at the measured revision
 
-### 1. Make blocked QR the easy performance choice for larger matrices
+### 1. Blocked and unblocked QR
 
 | Square QR | Public unblocked default | Explicit blocked | Speedup |
 |---|---:|---:|---:|
@@ -62,18 +62,16 @@ At order 512, the real ranges were 14.496–15.423 ms unblocked and
 21.788–22.545 ms. These are well-separated despite host noise. Substituting the
 NEON GEMM profile inside blocked QR did not produce a convincing additional gain.
 
-Use `blocked_geqrf(T)` with its queried workspace for larger current workloads.
-`Fast()` now provides this blocked/unblocked choice. Further threshold and
-rectangular-shape measurements are tracked in the implementation plan.
-There is no need to make blocked QR match the unblocked default's trailing bits.
-Keep the existing algorithms available as explicit choices.
+`blocked_geqrf(T)` takes caller-owned workspace and has a different arithmetic
+schedule from unblocked QR. The explicit Fast policy permits that difference;
+this disturbed dataset does not establish a portable crossover.
 
 Relevant code: [the two QR algorithms](../../src/level3/geqrf_unblocked.jl) and
 [the block application](../../src/level3/geqrf_blocked.jl). The standard harness
 already benchmarks explicit blocked QR, so its baseline results alone would
 hide this opportunity in the public default.
 
-### 2. Tune TRMM packing by type, operation and shape
+### 2. TRMM packing by type, operation and shape
 
 All these cases use a lower triangle, left multiplication, a non-unit diagonal,
 and a square output. `T` means transpose, without conjugation.
@@ -91,21 +89,20 @@ For real transposed TRMM at 512, explicit packing is **1.93x faster** than
 the default without workspace. Its pass range was 4.309–4.421 ms, against
 8.015–8.638 ms. The workspace default does not select packing for this real
 transposed path because it retains its lane-summed order; explicit Packed uses
-the reference order instead. `Fast()` now selects this path above explicit thresholds.
+the reference order instead. Fast expresses packing thresholds as policy inputs.
 
-Conversely, the current automatic packing decision for complex transposed
+Conversely, the automatic packing decision at the measured revision for complex transposed
 TRMM costs about 28% at 128 and 12% at 512 relative to the no-workspace path.
 The [packing predicate](../../src/level3/trmm_packed.jl) uses the order cutoff
-64 for eligible left-side calls. An M1 profile should distinguish real/complex
-and transposed/stored operands, and account for the number of right-hand sides.
-Sweep narrow rectangular outputs before changing a cutoff; these measurements
-do not cover them, right-side multiplication, upper triangles, or adjoints.
+64 for eligible left-side calls. These measurements do not cover narrow
+rectangular outputs, right-side multiplication, upper triangles or adjoints.
+Their differences are specific to the sampled types, flags and shapes.
 
 The explicit default and NEON packed GEMM algorithms have identical parameters
 for the two measured types. Their TRMM timing differences here are repeat noise,
 not evidence for different register tiles.
 
-### 3. Reuse workspace for repeated SYMV/HEMV with nonzero beta
+### 3. Workspace in SYMV/HEMV with nonzero beta
 
 | Lower-triangle matrix-vector product | No workspace | Workspace | Speedup |
 |---|---:|---:|---:|
@@ -121,11 +118,10 @@ improvement. These ratios do not apply to beta zero, where a suitable output
 already serves as the accumulator.
 
 Even with workspace, real SYMV took 1.3–1.7x OpenBLAS's baseline time; complex
-HEMV was faster than OpenBLAS. Profile the real column-group loop next, including
-group width, loads and accumulator traffic. The present data does not identify
-which instruction or loop change would close that remaining gap.
+HEMV was faster than OpenBLAS. The data does not attribute the real gap to
+group width, loads, accumulator traffic or a particular instruction.
 
-### 4. Refresh selected GEMM thresholds, not the entire kernel family
+### 4. GEMM profile and packing choices
 
 - Float64 NN with output 32x32 and k=2048: default 137.00 us; NEON BySize
   111.58 us; explicit Unpacked 108.58 us. NEON's choice is about 1.23x faster
@@ -140,10 +136,8 @@ which instruction or loop change would close that remaining gap.
   are already the same; the policies and, for real Unpacked, row-load blocking
   differ.
 
-Use these as seed cases for a focused sweep of
-[the NEON thresholds](../../src/tuning.jl), with held-out shapes and a quieter
-repeat. Do not adopt the profile blindly or change portable defaults from this
-single-host sample.
+These disturbed single-host samples do not establish a general preference
+for [the NEON thresholds](../../src/tuning.jl).
 
 The tested `Vectorized(T; unroll=2)` GEMM is not an M1 shortcut for stored NN
 operands: with output 8x8 and k=2048, it took 17.08 us versus 8.96 us for the
@@ -160,9 +154,8 @@ disturbed run, differences close to parity should not determine priorities.
 GEMV consistently favored InnerBLAS in this sample. Cholesky and explicit
 blocked QR were broadly competitive, with some clear small-matrix wins.
 
-For `Fast()`, prioritize the measured algorithm choices above before building
-new microkernels. This experiment shows gains from changing QR/TRMM algorithms;
-it does not measure the general cost of reproducibility or prove that relaxing
+The largest observed QR/TRMM differences are between algorithm choices;
+this comparison does not measure the general cost of reproducibility or prove that relaxing
 every kernel's association would help.
 
 ## Reproduction and artifacts

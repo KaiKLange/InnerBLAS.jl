@@ -2,7 +2,7 @@
     Fast(; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16, trmm_pack_columns=128,
          trmm_unpacked_max=0) <: Algorithm
 
-Select existing implementations for vector, matrix–vector, matrix and batch
+Select implementations for vector, matrix–vector, matrix and batch
 kernels, factorizations, inverses, factor solves, weighted and triple products,
 congruences, generalized reductions and direct pullbacks. Selection depends
 on explicit policy fields, dimensions, element types, layout and workspace
@@ -10,8 +10,8 @@ availability. Generic and mixed-type fallbacks remain supported. The policy
 does not detect the machine, allocate workspace, change compute precision or
 enable compiler fast math. Coverage does not imply a speedup for every call.
 
-Most calls use their existing defaults. Batches resolve once before the loop.
-Matrix products retain their existing packing and triangle rules; TRSM and
+Most calls resolve to their type-specific defaults. Batches resolve once
+before the loop. Matrix products use their packing and triangle rules; TRSM and
 factor solves retain substitution and pivot order. Factorizations retain
 panel widths, branch rules, failure indices and partial-output behavior.
 Compositions retain their stated association and panel boundaries. The QR
@@ -21,7 +21,7 @@ Pass the same policy to execution and its workspace query. Queries cover
 selected drivers and their reference fallbacks, so mixed operands can use
 fewer bytes than the query reserves. A supplied workspace must meet the
 mandatory minimum; GEMM and SYMM queries also reserve optional copies. Accuracy queries bound all selected paths. Direct pullbacks select
-their existing derivative compositions. The direct QR pullback additionally
+their supported derivative compositions. The direct QR pullback additionally
 requires `primal_workspace=true` or `false`, matching the primal call, and
 factors and cotangents of one element type.
 
@@ -32,12 +32,12 @@ also accepts a character side. Packing retains its native-type restrictions
 and has no Enzyme rules.
 
 Supported inner roles of [`Blocked`](@ref), QR's [`Unblocked`](@ref) and
-[`Sided`](@ref) resolve Fast to their existing type-specific defaults before
+[`Sided`](@ref) resolve Fast to their type-specific defaults before
 validation and sizing. Outer block sizes and crossovers remain explicit;
 inner Fast threshold fields do not override them. [`Split`](@ref) retains
 its split-triangle composition.
 
-`Widened{F}(Fast())` selects existing widened implementations where supported,
+`Widened{F}(Fast())` selects widened implementations where supported,
 including reference fallbacks and compute-type composition intermediates.
 See [`Widened`](@ref) for supported families, storage rounding and workspace
 requirements. Unsupported precision combinations remain errors.
@@ -123,7 +123,7 @@ axpy_dot!(alpha::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector
     axpy_dot!(alpha, x, y, z, default_algorithm(axpy_dot!, x, y, z))
 
 # A query knows the compute type, not whether mixed operands selected Reference.
-# Cover both paths without inspecting arrays or introducing a new bound.
+# The bound covers both selections because the query cannot inspect arrays.
 const FastLevel1BoundKernel = Union{DotKernel,typeof(asum),typeof(nrm2),
                                    typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!)}
 function rounding_depth(f::FastLevel1BoundKernel, ::Fast, ::Type{T},

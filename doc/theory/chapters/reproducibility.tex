@@ -57,7 +57,8 @@ the caller.
 
 \section{Reproducibility by design}
 
-The design fixes the operation sequence within the required environment.
+Algorithms without \code{Fast} fix the operation sequence within the required
+environment. The following rules describe that reproducible contract.
 \begin{itemize}
   \item Kernels run on the calling thread and never divide work among threads.
   \item Every choice that changes the order of operations is an input: the
@@ -93,11 +94,15 @@ including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
 different algorithm can change the order, as for transposed \code{trmv!}
 with \code{Reference} instead of \code{Vectorized}. The explicit \code{Fast} policy selects existing drivers using its fields,
 shape, type, layout and workspace availability. It can therefore change the
-selected arithmetic when those inputs change, as in blocked QR, while keeping
-the portable sequence of the selected driver. It does not enable compiler
-fast math or change compute precision. The tests check that a repeated call gives the same bits,
-a call with the workspace at every byte offset gives the same bits, and calls
-from many concurrent tasks give the same bits as a call made alone.
+selected arithmetic when those inputs change, as in blocked QR, and permits reassociation and trailing-bit differences across targets, layouts,
+workspace choices and package versions. This exception also applies inside
+wrappers and compositions. It preserves compute precision, robust division
+and norms, exceptional-value handling, zero-scalar access, structure, pivot
+rules and partial-output behavior. It does not enable compiler fast math.
+Reproducible paths are tested bitwise across repeated calls, workspace offsets
+and independent callers. Fast paths are checked against numerical bounds,
+residuals and structural contracts; bitwise comparisons apply only to paths
+that explicitly retain a reproducible schedule.
 
 \section{The cost of the rules}
 \label{sec:reproducibility-cost}

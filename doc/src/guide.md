@@ -5,9 +5,13 @@ CurrentModule = InnerBLAS
 ```
 
 InnerBLAS provides dense linear-algebra kernels for code that runs its own
-threads. Each call runs on the calling thread, allocates nothing for the
-usual element types, keeps no global state, and gives the same bits for the
-same inputs on every machine. This guide explains how to call the kernels,
+threads. Kernels run on the calling thread and use caller-owned scratch memory.
+They allocate nothing when element arithmetic does not allocate. Algorithms
+without `Fast` reproduce the same bits for fixed inputs, parameters and
+floating-point environment, except arithmetic NaN signs and payloads. `Fast`
+permits reassociation within the precision and structural contracts. The
+`Tuned()` convenience layer resolves a cached profile outside the kernels.
+This guide explains how to call the kernels,
 how to supply workspace, how to choose an algorithm, and how to use the
 kernels from threaded code. The docstrings state the exact contract of each
 kernel and are collected in the reference pages; the
@@ -74,7 +78,8 @@ docstring says so. Aliasing is not checked.
 
 **Layouts.** Kernels accept dense arrays, strided views, reversed views and
 other `AbstractArray`s. Contiguous columns take the fast paths; other
-layouts take slower paths with the same arithmetic.
+layouts use strided or generic paths. Reproducible algorithms preserve their
+stated arithmetic across layouts; `Fast` may select a different schedule.
 
 ## Vector kernels
 
@@ -679,11 +684,12 @@ IB.geqrf!(A, tau, ws, policy);
 The policy changes algorithm selection, not the compute precision or the
 handling of zero scalars and ignored triangles. Its result can differ from
 the default's trailing bits and can depend on workspace availability. Keep
-the policy and its fields with a recorded call. The starting thresholds were
-measured on an M1 with Float64 and ComplexF64; measure the relevant shapes on
-other machines before assuming a speedup. The complex TRMM preference is off
-by default because it was slower than packing on a Xeon with AVX-512 code;
-`Fast(trmm_unpacked_max=512)` restores the M1 choice.
+the policy and its fields with a recorded call. Its thresholds are explicit
+inputs, not machine detection. The complex unpacked TRMM preference is off
+by default; `Fast(trmm_unpacked_max=512)` enables that preference up to its
+size limit. Performance depends on element type, shape, layout and target;
+a measured advantage for one configuration does not establish a general
+crossover.
 
 For repeated symmetric or Hermitian matrix-vector products with nonzero
 `beta`, reuse a workspace from `symv_workspace_size(T, n, alg)` as well.

@@ -8,7 +8,7 @@ repeat failed the drift gate. Portable defaults are unchanged.
 
 ## Method and limits
 
-These runs measure `cf2d12b` with the new caller benchmark and its test
+These runs measure `cf2d12b` with the caller benchmark and its test
 uncommitted (diff hash
 `26224488f25cb0bd2303da849243ce9a22713d3fbffde60d8a90b5d7efed3bfd`).
 No source changed during measurement. The machine was an Apple M1 on AC power,

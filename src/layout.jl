@@ -86,7 +86,7 @@ element type: `UnitStride()` or `NonUnitStride()` for a strided array with
 a concrete element type in [`StorageType`](@ref) and aligned components
 ([`components_aligned`](@ref)), and `GenericLayout()` otherwise. [`layout`](@ref)
 is this layout for the four BLAS types and `GenericLayout()` for every other
-type, and remains the gate of the vector paths; a path that computes in a
+type, and gates native vector paths; a path that computes in a
 type other than the element type selects its storage access with
 `storage_layout`.
 """

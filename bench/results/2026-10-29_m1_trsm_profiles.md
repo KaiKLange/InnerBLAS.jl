@@ -52,8 +52,8 @@ only six cases at orders 191 and 767; all other groups include nine cases.
 
 These results do not justify a broad NEON preference across element types or
 operations. Forcing packing can be substantially slower even within one
-family. The right-side candidates need held-out dimensions, multiple callers
-and layout validation before wider use. Upper triangles, conjugation, unit
+family. Held-out dimensions, multiple callers and layouts have separate
+[measurement reports](2026-10-30_m1_summary.md). Upper triangles, conjugation, unit
 diagonals, other precisions, other machines and compilation costs are outside
 this timing grid, although the harness tests cover the solve flags and
 zero-scalar behavior.

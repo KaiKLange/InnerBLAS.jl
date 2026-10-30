@@ -49,9 +49,9 @@ portable size-selected algorithm. Ranges cover inner dimensions 1536 and 3072.
 | ComplexF64 | TT | 48 | 1.037–1.042 | 1.041–1.045 |
 
 The NEON choice can help normal complex products near orders 31/33 while
-hurting order 48. A future rule needs transpose-sensitive evidence and a
-bounded worst-case regression, including concurrent callers and other layouts.
-This finite grid does not establish such a rule. The apparent normal Float64
+hurting order 48. This finite single-caller grid does not establish a
+threshold with bounded regressions across transposes and layouts. Open
+measurement work is in the [implementation plan](../../doc/implementation_plan.md). The apparent normal Float64
 benefits are not included in the table because their runs were disturbed.
 
 The [CSV](2026-10-29_m1_gemm_heldout.csv) retains all measurements, including
