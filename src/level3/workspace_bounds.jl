@@ -83,11 +83,14 @@ trsm_workspace_size(::Type{T}, alg::Algorithm=default_trsm(T)) where {T} =
 
 # The bound of the query of one side.
 trsm_side_bound(::Type{T}, side::Char, alg::Sided) where {T} =
-    trsm_side_bound(T, side, side == 'L' ? alg.left : alg.right)
+    trsm_side_bound(T, side, side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                                        trsm_side_algorithm(alg, Val(false)))
 trsm_side_bound(::Type{T}, side::Char, ::Tuned) where {T} =
     trsm_side_bound(T, side, tuned_trsm(T))
 function trsm_side_bound(::Type{T}, side::Char, alg::Widened) where {T}
-    alg.inner isa Sided && return trsm_side_bound(T, side, widened_sides(alg))
+    alg.inner isa Sided && return trsm_side_bound(T, side,
+        side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                          trsm_side_algorithm(alg, Val(false)))
     check_trsm_algorithm(alg, NoElements{T}())
     alg.inner isa Union{Unpacked,Packed,BySize} && throw_trsm_unbounded_workspace()
     return trsm_side_bound(widened(alg, T), side, alg.inner)

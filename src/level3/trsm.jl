@@ -144,7 +144,9 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     k = side_flag(side) ? m : n
     (m >= 0 && n >= 0) || throw_trsm_workspace_dims(side, m, n)
     alg isa Sided &&
-        return trsm_workspace_size(T, side, m, n, side_flag(side) ? alg.left : alg.right)
+        return trsm_workspace_size(T, side, m, n,
+            side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                              trsm_side_algorithm(alg, Val(false)))
     check_trsm_algorithm(alg, NoElements{T}())
     alg isa BySize &&
         return trsm_packs_some(alg, T, side_flag(side), m, n) ?
@@ -159,24 +161,15 @@ end
 # A `Sided` algorithm runs the algorithm of the side of the call, with the
 # side as a type; its algorithm for that side may itself be a `Sided` one, or
 # `Tuned` (`src/tuned.jl`), which resolve the same way before the checks.
+const SidedSolve = Union{Sided,Widened{F,<:Sided} where F}
 trsm_checked!(left::Bool, upper::Bool, fa::OpFlag, unit::Bool, α::Number, A::AbstractMatrix,
-              B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Sided) =
-    left ? trsm_checked!(Val(true), upper, fa, unit, α, A, B, ws, alg.left) :
-    trsm_checked!(Val(false), upper, fa, unit, α, A, B, ws, alg.right)
-trsm_checked!(side::Val{true}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
-              A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
-              alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.left)
-trsm_checked!(side::Val{false}, upper::Bool, fa::OpFlag, unit::Bool, α::Number,
-              A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
-              alg::Sided) = trsm_checked!(side, upper, fa, unit, α, A, B, ws, alg.right)
-
-# A widened `Sided` algorithm widens the algorithm of each side.
-trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag, unit::Bool,
+              B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::SidedSolve) =
+    left ? trsm_checked!(Val(true), upper, fa, unit, α, A, B, ws, alg) :
+           trsm_checked!(Val(false), upper, fa, unit, α, A, B, ws, alg)
+trsm_checked!(side::Union{Val{true},Val{false}}, upper::Bool, fa::OpFlag, unit::Bool,
               α::Number, A::AbstractMatrix, B::AbstractMatrix, ws::Union{Workspace,Nothing},
-              alg::Widened{F,<:Sided}) where {F} =
-    trsm_checked!(side, upper, fa, unit, α, A, B, ws, widened_sides(alg))
-@inline widened_sides(alg::Widened{F,<:Sided}) where {F} =
-    Sided(Widened{F}(alg.inner.left), Widened{F}(alg.inner.right))
+              alg::SidedSolve) =
+    trsm_checked!(side, upper, fa, unit, α, A, B, ws, trsm_side_algorithm(alg, side))
 
 # The checks of the entry point before the workspace, as `gemm_entry`, with
 # the support of the solve by the compute type (`solve_supported`).

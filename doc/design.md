@@ -1935,6 +1935,11 @@ and Widened docstrings list the public combinations. Implementation lives in
 roles.
 
 Selection must agree across execution, workspace sizing and accuracy queries.
+TRSM execution, workspace sizing, storage-rounding queries and Enzyme rules share
+`trsm_side_algorithm`, which resolves nested `Sided` choices and preserves
+widening on the selected side. The side remains a type at execution boundaries
+to avoid boxing heterogeneous algorithm choices.
+
 A type-only query cannot distinguish homogeneous operands from mixed operands
 with the same promoted type, so it bounds both the optimized driver and the
 reference fallback. A supplied workspace must hold the mandatory scratch even if a

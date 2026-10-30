@@ -34,7 +34,9 @@ end
 # unpacked algorithm otherwise.
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Widened{F}) where {T,F}
-    alg.inner isa Sided && return trsm_workspace_size(T, side, m, n, widened_sides(alg))
+    alg.inner isa Sided && return trsm_workspace_size(T, side, m, n,
+            side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                              trsm_side_algorithm(alg, Val(false)))
     check_trsm_algorithm(alg, NoElements{T}())
     S = widened(alg, T)
     inner = alg.inner
@@ -92,7 +94,8 @@ test utilities. The dimensions are those of `rounding_depth`, with the side
 of `trsm!` before them. A triangular solve reuses each stored unknown; the
 count covers the store of each unknown, 1 for every algorithm of `trsm!`,
 whose widened blocked drivers keep the partial sums in the compute type,
-not the propagation of its rounding through later unknowns. For `Widened`
+not the propagation of its rounding through later unknowns. `Sided` resolves
+the selected side recursively, including widening policies. For `Widened`
 it raises an `ArgumentError` for a kernel whose count it does not give: the
 batches, the compositions, the triple and weighted products and the
 pullbacks, whose intermediates can also round.
@@ -117,6 +120,10 @@ storage_roundings(::Union{typeof(syr2k!),typeof(her2k!)}, alg::Widened, n::Integ
                   k::Integer) = 2 * storage_blocks(alg.inner, k)
 # The widened trsm! keeps the partial sums of B in the compute type and
 # rounds each unknown once, when it is solved, for every inner algorithm.
+storage_roundings(f::typeof(trsm!), alg::Sided, side::AbstractChar, m::Integer,
+                  n::Integer) = storage_roundings(f,
+    side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                      trsm_side_algorithm(alg, Val(false)), side, m, n)
 storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
                   n::Integer) = 1
 

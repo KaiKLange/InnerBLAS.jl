@@ -585,9 +585,10 @@ The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `Widened{F}` policies, `Widened{F}(Fast())` and `Tuned` are accepted; the
 element types are checked by the call. A `Sided` algorithm of a side runs
 its own algorithm for that side, `Fast` the default choice for that side,
-and `Tuned()` that of the profile. Every algorithm of `trsm!`
-gives the bits of [`Reference`](@ref), so the choice per side changes the
-speed only. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
+and `Tuned()` that of the profile. Native-precision reproducible algorithms
+give the bits of [`Reference`](@ref), so choosing among them changes speed
+only. `Widened` keeps the selected side's precision policy, and `Fast` retains
+its reassociation allowance. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
 solves of the two sides favor different shapes of the register tile.
 `potrs!`, `getrs!` and the solve roles of the factorization compositions
 accept it for their `trsm!` calls; other kernels do not accept it.

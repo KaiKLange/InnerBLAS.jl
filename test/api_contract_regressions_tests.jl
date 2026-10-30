@@ -222,3 +222,36 @@ end
     @test_throws ArgumentError IB.storage_roundings(IB.gemv_batch!, W, 3, 4)
     @test_throws ArgumentError IB.storage_roundings(IB.sycong!, W, 3, 4)
 end
+
+@testitem "API contracts: sided solve precision and queries" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    R = IB.Reference()
+    W = IB.Widened{Float64}(R)
+    # The unused side must not affect precision or query results.
+    pairs = ((IB.Sided(W, R), W, R),
+             (IB.Sided(R, W), R, W),
+             (IB.Sided(IB.Sided(W, R), IB.Sided(R, W)), W, W),
+             (IB.Widened{Float64}(IB.Sided(R, IB.Sided(R, R))), W, W))
+    A = Float32[3 0 0; 1 7 0; 2 1 11]
+    B = reshape(Float32.(1:9), 3, 3)
+    for (alg, left, right) in pairs, side in ('L', 'R')
+        selected = side == 'L' ? left : right
+        @test IB.storage_roundings(IB.trsm!, alg, side, 3, 3) ==
+              (selected isa IB.Widened ? 1 : 0)
+        @test IB.trsm_workspace_size(Float32, side, 3, 3, alg) ==
+              IB.trsm_workspace_size(Float32, side, 3, 3, selected)
+        @test IB.trsm_workspace_size(Float32, alg) == 0
+        @test bits_equal(IB.trsm!(side, 'L', 'N', 'N', 0.7f0, A, copy(B), alg),
+                         IB.trsm!(side, 'L', 'N', 'N', 0.7f0, A, copy(B), selected))
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, Float32,
+                                 Matrix{Float32}, Matrix{Float32}, typeof(alg)))
+    end
+    @test_throws ArgumentError IB.storage_roundings(IB.trsm!, IB.Sided(W, R), 'X', 3, 3)
+    # A packed side's workspace includes the compute-type copies.
+    P = IB.Widened{Float64}(IB.Packed{2,1,2,1}(4, 4, 4))
+    alg = IB.Sided(IB.Sided(P, R), R)
+    @test IB.trsm_workspace_size(Float32, 'L', 3, 3, alg) ==
+          IB.trsm_workspace_size(Float32, 'L', 3, 3, P)
+    @test IB.trsm_workspace_size(Float32, 'R', 3, 3, alg) == 0
+    @test_throws ArgumentError IB.trsm_workspace_size(Float32, alg)
+end

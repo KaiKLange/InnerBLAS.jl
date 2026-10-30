@@ -84,3 +84,39 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: sided TRSM retains selected precision" begin
+    using Enzyme, LinearAlgebra
+    const IB = InnerBLAS
+    R = IB.Reference()
+    W = IB.Widened{Float64}(R)
+    for side in ('L', 'R')
+        selected = side == 'L' ? IB.Sided(W, R) : IB.Sided(R, W)
+        nested = IB.Sided(selected, selected)
+        for alg in (selected, nested, IB.Widened{Float64}(IB.Sided(R, R)))
+            A = Float32[1 0 0 0; 0 1 0 0; 0 0 1 0; 1e8 1 -1e8 1]
+            B = reshape(Float32[1, 1, 1, 0], 4, 1)
+            expected = reshape(Float32[1, 1, 1, -1], 4, 1)
+            if side == 'R'
+                A, B, expected = copy(transpose(A)), copy(transpose(B)), copy(transpose(expected))
+            end
+            u = side == 'L' ? 'L' : 'U'
+            dB = copy(B)
+            autodiff(Forward, IB.trsm!, Const(side), Const(u), Const('N'), Const('N'),
+                     Const(1), Const(A), Duplicated(B, dB), Const(alg))
+            @test B == dB == expected
+            fill!(B, 0)
+            dB .= side == 'L' ? reshape(Float32[1, 1, 1, 0], 4, 1) :
+                               reshape(Float32[1, 1, 1, 0], 1, 4)
+            autodiff(Reverse, IB.trsm!, Const, Const(side), Const(u), Const('T'), Const('N'),
+                     Const(1), Const(A), Duplicated(B, dB), Const(alg))
+            @test dB == expected
+            # Forming dB + dα*B - dA*X in storage precision loses the 1.
+            M, dM = ones(Float32, 1, 1), ones(Float32, 1, 1)
+            V, dV = fill(1f8, 1, 1), ones(Float32, 1, 1)
+            autodiff(Forward, IB.trsm!, Const(side), Const(u), Const('N'), Const('N'),
+                     Duplicated(1f0, 1f0), Duplicated(M, dM), Duplicated(V, dV), Const(alg))
+            @test dV == ones(Float32, 1, 1)
+        end
+    end
+end

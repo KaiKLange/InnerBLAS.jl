@@ -1,5 +1,11 @@
 # ---- trsm! ----
 
+# Match execution before resolving derivative precision or product schedules.
+function trsm_derivative_algorithm(alg::IB.Algorithm, side::AbstractChar)
+    return IB.side_flag(side) ? IB.trsm_side_algorithm(alg, Val(true)) :
+                               IB.trsm_side_algorithm(alg, Val(false))
+end
+
 function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)}, ::Type,
                              side::Const{<:AbstractChar}, uplo::Const{<:AbstractChar},
                              tA::Const{<:AbstractChar}, diag::Const{<:AbstractChar}, α, A,
@@ -13,7 +19,8 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         X, dX = B.val, B.dval
         # The algorithm of the call, which may widen, and its compute type
         # for the tangent.
-        alg = derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest)
+        alg = trsm_derivative_algorithm(
+            derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest), s)
         T = IB.compute_type(alg, value(A), X)
         # The right-hand side and the solve in the compute type, stored into
         # the shadow once: a narrower shadow would round, overflow or
@@ -63,14 +70,15 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     X = keepX === nothing ? B.val : keepX
     X̄ = B.dval
     s, u, t, d = side.val, uplo.val, tA.val, diag.val
-    alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, X, X̄), rest)
+    primal_alg = derivative_algorithm(IB.default_algorithm(IB.gemm!, Av, X, X̄), rest)
+    alg = trsm_derivative_algorithm(primal_alg, s)
     T = IB.compute_type(alg, Av, X, X̄)
     # The pullback composes trsm! and gemmt! with one algorithm: a widened
     # primal other than the widened reference resolves its widened tiled
     # algorithm by the operands (`Widened{F}(Fast())`).
     if alg isa IB.Widened
         alg = widened_derivative(alg, T)
-    elseif alg isa Union{IB.Sided,IB.Fast}
+    elseif primal_alg isa Union{IB.Sided,IB.Fast}
         alg = IB.default_algorithm(IB.gemm!, Av, X, X̄)
     end
     m, n = size(X̄)
