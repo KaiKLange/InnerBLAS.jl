@@ -495,6 +495,9 @@ probe does not characterize differentiation of every matrix kernel or caller.
 
 The [M1 catalogue comparison](results/2026-10-29_m1_compilation.md) records
 image-build time and cache size before and after sharing the core workload.
+The [explicit-choice first-use probes](results/2026-10-30_m1_choice_latency.md)
+separate setup and call compilation for the measured TRSM and TRMM choices
+with the existing image cached.
 
 ### TRSM profile batches
 
