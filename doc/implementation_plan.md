@@ -89,7 +89,9 @@ items are measured with the harness before and after the change.
   favor NEON for right-side Float32 and ComplexF32. Their
   [one/two-caller layout checks](../bench/results/2026-10-30_m1_trsm_callers_32.md)
   passed calibration, with layout-dependent gains and a small strided-A
-  ComplexF32 transposed regression; four callers remain unvalidated. Extend the
+  ComplexF32 transposed regression. The [four-caller checks](../bench/results/2026-10-30_m1_trsm_four32.md)
+  retain the Float32 gains, but ComplexF32 remains unvalidated after failed
+  calibration of originals and smaller repeats. Extend the
   [single-caller flag checks](../bench/results/2026-10-30_m1_trsm_flags.md)
   for upper triangles, unit diagonals and conjugation to concurrent callers
   and strided operands before broadening the claim.
