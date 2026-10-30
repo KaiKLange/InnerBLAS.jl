@@ -88,12 +88,11 @@ items are measured with the harness before and after the change.
 
 ## Fast policy performance
 
-- Run `bench/trmm_pack.jl` and `bench/fast_policy.jl` on an Apple M1 to check
-  the real TRMM packing rule of `Fast` (from order 16 with at least
-  `min(128, order ÷ 4)` columns) and its complex default
-  (`trmm_unpacked_max = 0`), which come from the Xeon records of
-  [2026-10-26](../bench/results/2026-10-26_xeon_fast_policy.md); the M1 has
-  packed TRMM data at orders 128 and 512 only.
+- Validate the explicit M1 `Fast(trmm_pack_columns=32)` candidate with
+  concurrent callers and additional layouts before adopting it in a broader
+  profile. The [single-caller measurements](../bench/results/2026-10-29_m1_policy.md)
+  pass calibration and improve all changed held-out dense real TRMM cases;
+  they do not justify changing portable defaults or the complex preference.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.
