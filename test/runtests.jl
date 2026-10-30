@@ -40,6 +40,14 @@ assert_fp_environment()
 # initialization asserts, and with one BLAS thread. CI runs one worker per
 # job with the thread count of the job, which ReTestItems restarts when the
 # memory in use exceeds the fraction in RETESTITEMS_MEMORY_THRESHOLD.
+# Pkg.test prepares the dependencies for both this parent and its children.
+# Isolated profile items always run serially, one fresh process per item.
+if "--isolate-profiles" in ARGS
+    "--sweep" in ARGS || error("--isolate-profiles requires --sweep")
+    include(joinpath(@__DIR__, "..", "dev", "run_profile_sweeps.jl"))
+    exit(main(filter(a -> a ∉ ("--sweep", "--isolate-profiles"), ARGS)))
+end
+
 codegen = "--codegen" in ARGS
 sweep = "--sweep" in ARGS
 group = codegen ? :codegen : sweep ? :sweep : nothing

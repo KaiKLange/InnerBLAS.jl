@@ -21,12 +21,10 @@ items are measured with the harness before and after the change.
   structured, enzyme and other groups of push run 40323361150. Pushes and
   manual CI triggers require explicit authorization under the repository
   Git policy.
-- Split the shipped-profile sweeps into independently selectable type/profile
-  batches so serial runs can release compilation memory between them. A combined
-  TRSM sweep exceeds a practical memory budget on an 8 GB M1; preserve the same
-  dimensions, flags and reference comparisons in the smaller items. Complete
-  the ComplexF32 AVX-512 TRSM profile check on a host with more memory; splitting
-  by side still leaves compiler GC pressure on the 8 GB M1.
+- Complete the ComplexF32 AVX-512 TRSM profile check on a host with more
+  memory; even one solve side leaves compiler GC pressure on the 8 GB M1.
+  Extend independently selectable sweep items to the rank-k and stride grids
+  where their compilation memory warrants process isolation.
 
 ## Organization and derivative coverage
 

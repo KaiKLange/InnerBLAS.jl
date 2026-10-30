@@ -322,6 +322,29 @@ load. Another weekly and manual job runs the parameter sweeps
 test process, which includes compiling the test code and kernel
 specializations outside the package image.
 
+GEMM/TRSM profile and candidate sweeps have separate items for each element
+type and algorithm, and each solve side. On memory-limited hosts, run them in
+fresh serial processes with one Julia test thread and a per-item timeout.
+Children retain the parent's CPU target, compiler/bounds flags and heap-size
+hint, and do not load a startup file:
+
+```julia
+using Pkg
+Pkg.test(test_args=["--sweep", "--isolate-profiles", "--timeout=900",
+                    "--log-dir=/tmp/innerblas-sweeps", "^trsm!: profile edges Float64"])
+```
+
+Use `--list` with the same arguments to list matching items without running
+them. Name patterns are regular expressions; multiple patterns are combined
+with OR. A failure or timeout stops the runner and leaves its log. This mode
+covers the GEMM/TRSM profile catalogue only; ordinary `--sweep` also includes
+the other families. Regenerate the literal test items after changing tuning
+tables with `julia --project=. dev/generate_profile_items.jl`; a default test
+checks that the generated file matches the catalogue. All numerical grids,
+flags and workspace variants remain in the individual items. Process
+isolation bounds accumulated compilation memory, but a single wide-vector
+candidate may still require a larger host.
+
 The weekly/manual harness job runs `level1`, `level2`, `gemm`, `syrk`, and `composed` with
 `--quick`, InnerBLAS and OpenBLAS, and one and two callers. It runs the standalone
 calibration command with two callers, measures the specialization budget and
