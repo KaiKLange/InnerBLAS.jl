@@ -55,6 +55,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
+| `bench/trsm_callers.jl` | Validate right-solve candidates with concurrent callers and dense, padded or row-strided matrices |
 | `bench/trsm_profiles.jl` | Compare portable, NEON, packed and unpacked TRSM algorithms, one type/side/transpose batch per process |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
@@ -497,3 +498,14 @@ as the other external-library numerical checks assume an arithmetic model.
 The operation count is the conventional order-squared count per right-hand
 side, multiplied by four for complex arithmetic; it is an estimate rather
 than a count of instructions in robust complex division.
+
+`bench/trsm_callers.jl 2 padded Float64 N`, run with `--threads=2`, compares
+portable TRSM with NEON for Float64 and portable unpacked for ComplexF64 on
+right solves of orders 255/513 and row counts 7/16/48. Its four arguments are
+caller count, layout, element type and transpose flag N or T. Layouts are
+`dense`, `padded`, `strided-a`, `strided-b` and `strided-ab`.
+It shares the matrix caller runner with `trmm_callers.jl`: every worker owns
+its inputs, output and algorithm-sized workspace, and every worker's residual
+and allocation status is checked on every pass. Three shuffled passes use
+30 synchronized rounds; actual strides and slowest-worker timing are recorded.
+Run one configuration per process and retain the calibration gate.
