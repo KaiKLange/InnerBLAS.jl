@@ -96,7 +96,11 @@ items are measured with the harness before and after the change.
   beyond the [two-caller upper-unit T/C view grid](../bench/results/2026-10-30_m1_trsm_flagviews.md)
   before broadening the claim. That grid shows a 17.8% worst slowdown for
   ComplexF64 unpacked with strided A; keep explicit choices bounded by layout
-  and flags rather than adopting a blanket unpacked preference.
+  and flags rather than adopting a blanket unpacked preference. The
+  [packing diagnostic](../bench/results/2026-10-30_m1_trsm_packing_diagnostic.md)
+  reproduces that regression at 48 right-hand sides while forced packing
+  regresses at seven; evaluate both time and per-caller workspace capacity
+  when extending the selection policy.
   Left-normal Float64 order 384 also lacks calibrated single-caller evidence.
 - Implement the reserved cache-block sweep of `bench/tune_gemm.jl` for `mc`,
   `kc`, `nc` and the thresholds, with several caller counts; `kc` stays

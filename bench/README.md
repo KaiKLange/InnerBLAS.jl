@@ -44,6 +44,9 @@ gains but leave ComplexF32 calibration unresolved.
 [Combined flag/view checks](results/2026-10-30_m1_trsm_flagviews.md) cover
 two callers on upper-unit transposed or conjugated solves and expose a
 ComplexF64 strided-A regression.
+The [packing diagnostic](results/2026-10-30_m1_trsm_packing_diagnostic.md)
+compares existing alternatives at the regressing order and records workspace
+costs; it supports retaining size-dependent selection.
 Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
