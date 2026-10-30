@@ -163,7 +163,8 @@ end
     public_kernels = filter(n -> n !== :rotg && getfield(InnerBLAS, n) isa Function &&
                                  !(n in (:default_algorithm, :default_width,
                                          :narrow_width, :rounding_depth,
-                                         :underflow_weight, :gemv_workspace_size,
+                                         :underflow_weight, :storage_roundings,
+                                         :gemv_workspace_size,
                                          :gemm_workspace_size, :gemm_profile,
                                          :measure_gemm_profile,
                                          :syrk_workspace_size, :trsm_workspace_size,

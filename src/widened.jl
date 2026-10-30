@@ -92,10 +92,19 @@ test utilities. The dimensions are those of `rounding_depth`, with the side
 of `trsm!` before them. A triangular solve reuses each stored unknown; the
 count covers the store of each unknown, 1 for every algorithm of `trsm!`,
 whose widened blocked drivers keep the partial sums in the compute type,
-not the propagation of its rounding through later unknowns.
+not the propagation of its rounding through later unknowns. For `Widened`
+it raises an `ArgumentError` for a kernel whose count it does not give: the
+batches, the compositions, the triple and weighted products and the
+pullbacks, whose intermediates can also round.
 """
 storage_roundings(::Any, ::Algorithm, dims...) = 0
+storage_roundings(kernel, alg::Widened, dims...) = throw_storage_roundings(kernel, alg)
+@noinline throw_storage_roundings(kernel, alg) =
+    throw(ArgumentError("storage_roundings has no count for $kernel with $alg"))
+storage_roundings(::Union{DotKernel,typeof(asum),typeof(nrm2),typeof(iamax),typeof(sumsq)},
+                  ::Widened, dims::Integer...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
+                          typeof(axpy_dot!),
                           typeof(gemv!),SymvKernel,GerKernel,SyrKernel,Syr2Kernel,
                           typeof(trsv!),typeof(trmv!),typeof(trmm!)},
                   ::Widened, dims::Integer...) = 1

@@ -8,7 +8,8 @@ The kernels use BLAS names and are not exported; call them qualified, as in
 `InnerBLAS.gemv!('N', α, A, x, β, y)`, so that they do not clash with the
 exported names of `LinearAlgebra`. The `gemv!` and `gemm!` entry points accept
 a matrix operand either with a BLAS character flag (`'N'`, `'T'`, `'C'`) or as a `LinearAlgebra` `transpose` or
-`adjoint` wrapper. Every kernel takes an optional last argument, an
+`adjoint` wrapper, and the triangular kernels `trsv!`, `trmv!`, `trsm!` and
+`trmm!` also accept the triangular wrappers of `LinearAlgebra`. Every kernel takes an optional last argument, an
 [`Algorithm`](@ref), that selects the implementation and carries its parameters.
 
 An arithmetic kernel computes in `T`, the promotion of the element types of
@@ -40,7 +41,7 @@ public Algorithm, Reference, Fast, Vectorized, Nrm2Sequential, Streaming, Unpack
 public PackThreshold, TrsmThreshold
 public DEFAULT_STREAMING_BYTES, DEFAULT_VECTOR_BYTES, default_width, narrow_width
 public default_algorithm
-public rounding_depth, underflow_weight, check_environment
+public rounding_depth, underflow_weight, storage_roundings, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public SumOfSquares, sumsq, axpy_dot!
 public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size

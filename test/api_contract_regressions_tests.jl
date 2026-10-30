@@ -208,3 +208,17 @@ end
         @test allocation_count(A, B, alpha, alg) == 0
     end
 end
+
+@testitem "API contracts: storage roundings of widening algorithms" begin
+    const IB = InnerBLAS
+    W = IB.Widened{Float64}(IB.Reference())
+    # A reduction returns the compute type; an update stores once.
+    @test IB.storage_roundings(IB.dot, W, 5) == 0
+    @test IB.storage_roundings(IB.sumsq, W, 5) == 0
+    @test IB.storage_roundings(IB.axpy_dot!, W, 5) == 1
+    @test IB.storage_roundings(IB.gemv!, W, 3, 4) == 1
+    @test IB.storage_roundings(IB.gemm!, IB.Reference(), 3, 4, 5) == 0
+    # Kernels without a count raise rather than return 0.
+    @test_throws ArgumentError IB.storage_roundings(IB.gemv_batch!, W, 3, 4)
+    @test_throws ArgumentError IB.storage_roundings(IB.sycong!, W, 3, 4)
+end
