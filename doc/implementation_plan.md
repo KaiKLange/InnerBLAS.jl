@@ -82,7 +82,8 @@ items are measured with the harness before and after the change.
   row blocks on held-out shapes. A profile needs held-out shapes, numerical
   checks and a bounded worst-case slowdown.
 - Validate the [M1 TRSM candidates](../bench/results/2026-10-29_m1_trsm_profiles.md)
-  on held-out shapes, concurrent callers and layouts: NEON for right-side
+  with concurrent callers and layouts after the calibrated
+  [held-out checks](../bench/results/2026-10-30_m1_trsm_heldout.md): NEON for right-side
   Float64 and portable unpacked for right-side ComplexF64. Obtain calibrated
   left-normal Float64 order-384 measurements before revising its thresholds;
   its original and smaller repeat both failed the drift gate.

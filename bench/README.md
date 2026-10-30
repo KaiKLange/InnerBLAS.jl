@@ -29,7 +29,9 @@ show why a broad preference for the NEON profile is not justified.
 The [held-out long-inner samples](results/2026-10-29_m1_gemm_heldout.md) confirm
 transpose-dependent regressions and record the normal Float64 calibration limit.
 The [TRSM profile comparison](results/2026-10-29_m1_trsm_profiles.md) records
-distinct candidates for real and complex right-side solves. Unresolved measurement and optimization work belongs in
+distinct candidates for real and complex right-side solves.
+Their [held-out validation](results/2026-10-30_m1_trsm_heldout.md) retains the
+precision-specific distinction. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
