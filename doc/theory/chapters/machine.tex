@@ -278,6 +278,32 @@ of concurrent callers.
 Bandwidths per level are not listed. They are measured on the machine for one
 caller and for several (\cref{ch:measurement}).
 
+\section{Portable logical vectors}
+
+InnerBLAS defaults use 64-byte logical vectors, or 32-byte vectors where the
+register model calls for a narrower width. One 64-byte real vector occupies
+one AVX-512 register, two AVX2 registers or four 128-bit NEON registers.
+Splitting a logical vector changes its instruction count without changing
+any lane's arithmetic. Complex split vectors need separate real and imaginary
+registers; interleaved vectors contain twice as many real components as
+complex elements.
+
+The nominal register budget is 384 bytes, three quarters of the AVX2 or NEON
+register file. This is a heuristic with explicit exceptions: ComplexF64 dot
+uses 512 bytes; complex GEMV and TRSV use two accumulator groups, and TRSV's
+transposed register block also exceeds the budget; the ComplexF64 IAMAX
+search loop has an estimated 448-byte live set. With its broadcasts counted
+at full logical width, complex AXPY exceeds the budget, and complex SCAL
+reaches it and exceeds it only when the swapped input is also counted.
+GEMM's budget counts accumulators rather than all live operands. Its real
+default has six logical accumulator chains. On a core with eight chains
+needed to hide FMA latency, six do not saturate the arithmetic pipelines;
+on a narrower core, splitting supplies more hardware chains. This explains
+why one portable default cannot maximize throughput on every target.
+Caller-selected profiles use measured tiles without changing the default
+arithmetic. Broadcast costs and compiler temporaries still require native
+code inspection and timings, not register counts alone.
+
 \section*{Exercises}
 \addcontentsline{toc}{section}{Exercises}
 
@@ -307,28 +333,3 @@ caller and for several (\cref{ch:measurement}).
   dimensions of a \code{Float64} matrix map a whole row to a single set? What
   happens with $\mathrm{ld}A = 513$?
 \end{exercise}
-
-\section{Portable logical vectors}
-
-InnerBLAS defaults use 64-byte logical vectors, or 32-byte vectors where the
-register model calls for a narrower width. One 64-byte real vector occupies
-one AVX-512 register, two AVX2 registers or four 128-bit NEON registers.
-Splitting a logical vector changes its instruction count without changing
-any lane's arithmetic. Complex split vectors need separate real and imaginary
-registers; interleaved vectors contain twice as many real components as
-complex elements.
-
-The nominal register budget is 384 bytes, three quarters of the AVX2 or NEON
-register file. This is a heuristic with explicit exceptions: ComplexF64 dot
-uses 512 bytes; complex GEMV and TRSV use two accumulator groups, and TRSV's
-transposed register block also exceeds the budget; the ComplexF64 IAMAX
-search loop has an estimated 448-byte live set; and complex AXPY and SCAL
-exceed the budget if their broadcasts are counted at full logical width.
-GEMM's budget counts accumulators rather than all live operands. Its real
-default has six logical accumulator chains. On a core with eight chains
-needed to hide FMA latency, six do not saturate the arithmetic pipelines;
-on a narrower core, splitting supplies more hardware chains. This explains
-why one portable default cannot maximize throughput on every target.
-Caller-selected profiles use measured tiles without changing the default
-arithmetic. Broadcast costs and compiler temporaries still require native
-code inspection and timings, not register counts alone.

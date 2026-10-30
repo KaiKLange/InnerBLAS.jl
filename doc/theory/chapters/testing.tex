@@ -78,11 +78,11 @@ as inconclusive, because the stated bound is undefined. The probabilistic bound 
 alone do not justify its assumptions. Smaller cases with useful bounds remain
 necessary.
 
-\paragraph{Projection check.} The harness samples output entries; random
-projections check all of them at a lower cost. Checking every element of a
-large product in
-\code{BigFloat} costs $O(mnk)$ operations in slow arithmetic. A cheaper check
-multiplies by a random vector $x$ and compares $\hat Cx$ with
+\paragraph{Projection check.} The harness samples output entries and does not
+use projections. A projection check covers all entries at a lower cost.
+Checking every element of a large product in \code{BigFloat} costs $O(mnk)$
+operations in slow arithmetic. A projection check instead multiplies by a
+random vector $x$ and compares $\hat Cx$ with
 $\alpha\op(A)(\op(B)x) + \beta C_0x$, computed in higher precision in $O(mk +
 kn + mn)$ operations. If every element satisfies \eqref{eq:test-criterion}, then
 \[
@@ -96,12 +96,19 @@ the idea of Freivalds' algorithm \cite{freivalds1977}. The check detects a
 large error reliably; an error close to the bound can cancel in $Ex$, so the
 check complements, not replaces, the elementwise checks on smaller sizes.
 
-\paragraph{Triangular solves.} For real arithmetic without underflow, check
-$\abs{b - L\hat x}\le\gamma_d\abs L\abs{\hat x}$ in higher precision, with $d$
-derived for the evaluation order (\cref{thm:trsv-backward}). Complex tests without underflow or overflow use the global bound
-$2\gamma_{2k+4}(\abs{L}\abs{\hat x}+\abs{\alpha b})$ derived from
-\cref{lem:smith-division}; real tests include the local underflow allowances
-of \cref{sec:trsv-error}. The BLAS comparison assumes residual depths $k+3$
+\paragraph{Triangular solves.} For $\alpha = 1$ and real arithmetic without
+underflow, \cref{thm:trsv-backward} gives $\abs{b - L\hat x}\le\gamma_k\abs
+L\abs{\hat x}$ for order $k$. The real tests of \code{trsv!} and \code{trsm!}
+check the residual $\alpha b - \op(L)\hat x$, computed in higher precision,
+against \eqref{eq:test-criterion} with
+$S = \abs{\op(L)}\abs{\hat x} + \abs{\alpha b}$ and, for the reference
+algorithm, $D = k + 1$: the depth also counts the rounding of the scaled
+start $\alpha b_i$. Its underflow weight $\mu$ is $k$, for the start and the $k-1$ terms of the last element
+(\cref{prop:underflow}), plus $\max_i\abs{l_{ii}}$ for the rounding of the
+division, by the local bound $F_i\le\urd\abs{\hat s_i/l_{ii}}+\etamin/2$
+of \cref{sec:trsv-error}. Complex tests without underflow or overflow use the
+global bound $2\gamma_{2k+4}(\abs{L}\abs{\hat x}+\abs{\alpha b})$ derived
+from \cref{lem:smith-division}. The BLAS comparison assumes residual depths $k+3$
 for real and $2k+6$ for complex arithmetic, reserving two extra roundings
 for reciprocal-and-multiply evaluation. This is a library test model, not
 a guarantee for every backend. Tests check the library residual directly
