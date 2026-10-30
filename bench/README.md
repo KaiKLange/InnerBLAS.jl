@@ -20,7 +20,9 @@ with CSV summaries beside them. The two M1 experiments exceeded the calibration
 drift limit, and their ratios are exploratory; the Xeon records are within it.
 The [2026-10-29 M1 policy and threshold runs](results/2026-10-29_m1_policy.md)
 pass the drift gate and record QR/TRMM results after the later fixes, including
-an explicit 32-column packing candidate validated on held-out shapes. These
+an explicit 32-column packing candidate validated on held-out shapes. The
+[concurrent and layout follow-up](results/2026-10-29_m1_trmm_callers.md) records
+the candidate with one, two and four callers and actual matrix views. These
 measurements do not establish performance for other kernels or later source
 revisions. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
@@ -45,6 +47,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
+| `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |

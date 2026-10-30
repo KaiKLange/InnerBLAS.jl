@@ -88,11 +88,12 @@ items are measured with the harness before and after the change.
 
 ## Fast policy performance
 
-- Validate the explicit M1 `Fast(trmm_pack_columns=32)` candidate with
-  concurrent callers and additional layouts before adopting it in a broader
-  profile. The [single-caller measurements](../bench/results/2026-10-29_m1_policy.md)
-  pass calibration and improve all changed held-out dense real TRMM cases;
-  they do not justify changing portable defaults or the complex preference.
+- Establish stable four-caller Float64 evidence before adopting the explicit
+  M1 `Fast(trmm_pack_columns=32)` candidate in a broader profile. The
+  [concurrent and layout measurements](../bench/results/2026-10-29_m1_trmm_callers.md)
+  support dense and padded real TRMM, but the four-caller Float64 repeat
+  exceeded calibration limits. Cross-machine validation remains open; these
+  results do not justify changing portable defaults or the complex preference.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.
