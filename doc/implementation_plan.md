@@ -94,6 +94,10 @@ items are measured with the harness before and after the change.
   support dense and padded real TRMM, but the four-caller Float64 repeat
   exceeded calibration limits. Cross-machine validation remains open; these
   results do not justify changing portable defaults or the complex preference.
+- Validate unpacked GEMM on held-out shapes near 32 × 32 × 2048 and check
+  transpose-dependent NEON packing decisions. The calibrated
+  [M1 GEMM samples](../bench/results/2026-10-29_m1_gemm_profiles.md) show both
+  gains and regressions; they do not establish a new threshold.
 - Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
   unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
   Use held-out shapes and bounded regressions before adding thresholds.

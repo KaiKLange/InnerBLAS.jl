@@ -24,7 +24,8 @@ an explicit 32-column packing candidate validated on held-out shapes. The
 [concurrent and layout follow-up](results/2026-10-29_m1_trmm_callers.md) records
 the candidate with one, two and four callers and actual matrix views. These
 measurements do not establish performance for other kernels or later source
-revisions. Unresolved measurement and optimization work belongs in
+revisions. The [current GEMM profile samples](results/2026-10-29_m1_gemm_profiles.md)
+show why a broad preference for the NEON profile is not justified. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
