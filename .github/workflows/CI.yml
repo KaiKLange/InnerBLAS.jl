@@ -127,7 +127,7 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Runs every suite of the benchmark harness at its smallest sizes, with one
+    # Runs five of the eight harness suites at their smallest sizes, with one
     # sample per case, a quick calibration, InnerBLAS and OpenBLAS, and one and
     # two callers, measures the specialization budget, then prints the report.
     # It checks that the harness works; its timings on shared runners support

@@ -1,6 +1,7 @@
-# Reserved command for a `gemm!` parameter sweep of the tiles and block sizes
-# of `Unpacked` and `Packed`; it raises an error. The open work of
-# doc/implementation_plan.md states the sweep and its measurement criteria.
+# Reserved command for a `gemm!` sweep of the cache blocks `mc`, `kc` and `nc`
+# and the thresholds; the sweep is not implemented and the command raises an
+# error. The open work of doc/implementation_plan.md states the sweep and its
+# measurement criteria.
 #
 # Usage: julia --project=bench bench/tune_gemm.jl
 

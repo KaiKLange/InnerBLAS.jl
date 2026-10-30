@@ -1,9 +1,12 @@
 # M1 compilation catalogue measurement, 2026-10-29
 
-This compares the package image at `9bd2b10` with the shared-catalogue
-configuration recorded here. The latter includes bounded Fast entry coverage
-and prepares operands outside compiled calls. Both configurations use the
-same numerical kernels.
+This compares the package image at `9bd2b10` (Before) with the
+shared-catalogue configuration (After), which includes bounded Fast entry
+coverage and prepares operands outside compiled calls. The After run measured
+the shared-catalogue source that commit `56ae5b8` (parent `9bd2b10`) added
+together with this report. The run recorded no commit or diff hash, so it is
+not verified that the measured tree equals the source of `56ae5b8`. Both configurations use
+the same numerical kernels.
 
 | Measurement | Before | After |
 |:--|--:|--:|

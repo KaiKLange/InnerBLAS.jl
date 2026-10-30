@@ -101,5 +101,6 @@ matrix_callers_main(["2", layout, string(T)]; make_cases,
 
 Use Float32, Float64, ComplexF32 and ComplexF64 with each of `padded`,
 `strided-a` and `strided-b`. For smaller padded ComplexF64 repeats, use
-`orders=(255,)` and `(513,)` in separate processes. Run heavy jobs serially,
+`orders=(255,)` and `(513,)` in separate processes, with
+`suite="trsm-flagviews-small-C-255"` and `"trsm-flagviews-small-C-513"`. Run heavy jobs serially,
 prevent idle sleep only while jobs run, and retain the calibration gate.

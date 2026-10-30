@@ -1,5 +1,5 @@
 # Compare the private chain helpers with the dense implementation in Git.
-# Run with: julia --check-bounds=yes --project=bench bench/compare_derivative_chains.jl
+# Run with: julia --project=bench bench/compare_derivative_chains.jl
 # The baseline imports unchanged common helpers but registers no Enzyme rules.
 using InnerBLAS, EnzymeCore, Random, LinearAlgebra
 using EnzymeCore: Duplicated

@@ -95,7 +95,9 @@ variants_main(list; suite="trsm-flags-$(T)-$(trans)", prewarm=true)
 ```
 
 Use a separate process for each type/transpose pair. For the smaller repeats,
-set `pairs` to one of `(('U', 'N'),)`, `(('L', 'U'),)` or `(('U', 'U'),)`.
+set `pairs` to one of `(('U', 'N'),)`, `(('L', 'U'),)` or `(('U', 'U'),)`, and
+`suite` to `"trsm-flags-small-$(T)-$(trans)-$(uplo)-$(diag)"` with that pair,
+for example `"trsm-flags-small-ComplexF32-T-L-U"`.
 Run heavy jobs serially and prevent idle sleep only while they run. Inspect
 record completeness, source stability, calibration, numerical checks and
 allocations: the variant runner records row errors without failing the process.

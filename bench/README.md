@@ -55,13 +55,18 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
 | `bench/trsm_callers.jl` | Validate right-solve candidates with concurrent callers and dense, padded or row-strided matrices |
 | `bench/trsm_profiles.jl` | Compare portable, NEON, packed and unpacked TRSM algorithms, one type/side/transpose batch per process |
+| `bench/m1_focus.jl` | Default algorithms on a fixed single-caller set of GEMM, GEMV, SYMV, POTRF, GEQRF, SYRK and TRMM cases |
+| `bench/m1_variants.jl` | Explicit public algorithms (GEMM profiles, SYMV and TRMM with and without workspace, blocked GEQRF) on identical inputs; its runner is shared by the policy, TRMM and TRSM scripts |
+| `bench/derivative_chains.jl`, `bench/compare_derivative_chains.jl` | Warm timings and allocations of the Enzyme triple-product chains (section 2.6) |
+| `bench/compilation_ad.jl` | Package and Enzyme loading and the first differentiated dot calls, in an environment with Enzyme (section 2.7) |
 | `bench/suites/` | `level1`, `level2`, `gemm`, `syrk`, `symm`, `triangular`, `factorization`, and `composed` case grids |
 | `dev/asm.jl` | LLVM and native-code inspection |
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
 | `doc/measurements/` | Default output directory of records; ignored by git |
 
 Each command's header lists its options. `bench/tune_gemm.jl` raises an explicit
-error; it is reserved for a sweep of the cache blocks. Measurement-specific
+error; it is reserved for a `gemm!` sweep of the cache blocks `mc`, `kc` and
+`nc` and the thresholds, which is not implemented. Measurement-specific
 scripts are separate from the general harness.
 
 Run the policy comparison with
@@ -312,7 +317,8 @@ Every run also starts a one-thread job on a generic x86 target with
 reuse and the package checks without forced bounds checks. A weekly and
 manual job runs the items whose names mention allocation with
 `--check-bounds=auto` and four threads, against the package image that users
-load. The test runner prints the duration and the peak resident memory of the
+load. Another weekly and manual job runs the parameter sweeps
+(`test_args=["--sweep"]`) with four threads in one worker process. The test runner prints the duration and the peak resident memory of the
 test process, which includes compiling the test code and kernel
 specializations outside the package image.
 
@@ -398,6 +404,8 @@ The suite source files are the executable definitions of the grids:
   order 7, 96 and 384 also cover `β = 0`; complex SYRK additionally uses
   nonreal alpha/beta. HERK scalars remain real. GEMMT takes every pair of
   flags with both triangles on squares of order 7, 64, 96, 256 and 1024.
+  SYR2K, and HER2K for the complex types, take the lower triangle and every
+  supported transpose flag on the same orders, with `α = 1, β = 0.5`.
 - `symm`: SYMM for every type and HEMM for the complex ones, both sides and
   both triangles, on squares from 1 to 64 and multiples of 32 through 1024
   and 2048, with `α = 1, β = 0.5`; orders 7 and 96 also cover `β = 0` and,
@@ -405,9 +413,12 @@ The suite source files are the executable definitions of the grids:
 - `triangular`: TRMM on squares of the same orders with both sides, both
   triangles, every transpose flag and both diagonals.
 - `factorization`: POTRF with both triangles on Hermitian positive definite
-  matrices `B B^H / n + I`, and GETRF and GEQRF on normal matrices, on the
-  same orders. The InnerBLAS backend passes the blocked GEQRF with the
-  vectorized panel and records it.
+  matrices `B B^H / n + I`; GETRF and GEQRF on normal matrices; TRTRI of
+  both triangles with a stored diagonal; POTRI from both Cholesky factors;
+  POTRS with both factors and GETRS with every flag, for one right-hand side
+  and as many as the order. The orders are those of `symm` with 1536 added.
+  The InnerBLAS backend passes the blocked GEQRF with the vectorized panel
+  and records it.
 - `composed`: `h = V'*x`, `y = x - V*h`, followed by `dot(y,y)` and `nrm2(y)`.
   Matrix sizes use `n` in {1024, 16384}, `k` in {4, 16}, and row chunks in
   {64, 256}. Chunk norms combine through another `nrm2`, and partial sums
@@ -427,7 +438,7 @@ Do not average ratios across incompatible sources, machines, or input seeds.
 
 ### 2.6 Derivative chains
 
-Run `julia --check-bounds=yes --project=bench bench/derivative_chains.jl`
+Run `julia --project=bench bench/derivative_chains.jl`
 to measure the triple-product rules' saved factors, tangents and cotangents.
 The fixed seeded cases use a 192 × 64 weighted operand with eight output
 columns and an inverse congruence of order 64, for Float64 and ComplexF64.
@@ -437,7 +448,7 @@ above the kernels. The cases are exploratory measurements of those shapes;
 they do not replace the calibrated comparison suites.
 
 For a paired comparison with the dense-chain implementation at `61b4fca`,
-run `julia --check-bounds=yes --project=bench bench/compare_derivative_chains.jl`.
+run `julia --project=bench bench/compare_derivative_chains.jl`.
 This needs that commit in the local Git history; it loads only its private
 chain helpers in a separate module. The
 [M1 measurements](results/2026-10-29_m1_derivative_chains.md) record the shapes,

@@ -8,6 +8,11 @@
 #
 # Usage: julia --project=bench bench/budget.jl [--repeats=3] [--image-threads=1]
 #                 [--eltypes=Float64,ComplexF64] [--kernels=regex] [--out=dir]
+#                 [--max-image-mib=0] [--max-precompile-seconds=0]
+#                 [--max-load-seconds=0] [--max-first-call-seconds=0]
+#
+# A positive `--max-*` value is a limit that fails the run when exceeded; zero
+# disables it (bench/README.md, section 2.7).
 #
 # The image requests `--image-threads` partitions (`JULIA_IMAGE_THREADS`,
 # bench/README.md, section 1.5), 1 by default, so that its size and code do not

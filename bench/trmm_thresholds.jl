@@ -1,6 +1,7 @@
 # Validate the explicit 32-column Fast packing candidate on shapes excluded
 # from trmm_pack.jl, including odd orders and the threshold boundary. The
-# candidate is motivated by the M1 sweep of 2026-10-29; no default is changed.
+# candidate comes from the M1 packing sweep of bench/results/2026-10-29_m1_policy.md
+# (2026-10-29_m1_trmm_pack.csv); no default is changed.
 # Run with --project=bench and --check-bounds=auto. Uses three shuffled passes,
 # prewarming, numerical/allocation checks and full before/after calibration.
 include("m1_variants.jl")

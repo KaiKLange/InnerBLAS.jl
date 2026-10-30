@@ -118,6 +118,8 @@ matrix_callers_main(["2", ARGS[1], "ComplexF64"]; make_cases, make_variants,
 ```
 
 For the smaller padded repeats, replace `(7, 16, 48)` with `(7,)`, `(16,)`
-or `(48,)`, one fresh process each. Run heavy jobs serially and prevent idle
+or `(48,)`, one fresh process each, and set `suite` to
+`"trsm-diagnostic-small-C-$(width)"` with that width, for example
+`"trsm-diagnostic-small-C-7"`. Run heavy jobs serially and prevent idle
 sleep only while jobs run. Inspect record checks and calibration before using
 timings.

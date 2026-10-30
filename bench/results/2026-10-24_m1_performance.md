@@ -181,8 +181,8 @@ the algorithms of every variant. Repeat on AC power without competing work.
 - [Variant driver](../m1_variants.jl)
 - [Baseline medians and ranges](2026-10-24_m1_baseline.csv)
 - [Variant medians and ranges](2026-10-24_m1_variants.csv)
-- [Baseline raw record](../../doc/measurements/m1-focus_apple-m1_20261024_paired_c1_55163ee8.toml)
-- [Variant raw record](../../doc/measurements/m1-variants_apple-m1_20261024_innerblas_c1_21ef1cbe.toml)
+- Baseline raw record: `m1-focus_apple-m1_20261024_paired_c1_55163ee8.toml`
+- Variant raw record: `m1-variants_apple-m1_20261024_innerblas_c1_21ef1cbe.toml`
 
 Raw records are local generated files under the repository's ignored
 `doc/measurements/` directory. The CSV summaries and this report preserve the

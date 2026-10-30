@@ -36,9 +36,9 @@ Skipping the packing of left products with `op(A)` transposed,
 `Fast(trmm_unpacked_max=512)`, took 1.36 to 1.63 times the default with the
 same workspace for ComplexF32 and 1.00 to 1.29 times for ComplexF64 (512 ×
 512: 10.9 ms against 6.7 ms and 18.1 ms against 14.1 ms). The M1 records of
-2026-10-24 showed a gain for the same choice. `Fast()` now keeps the
-default decision (`trmm_unpacked_max = 0`) and takes 0.98 to 1.03 times the
-default.
+2026-10-24 showed a gain for the same choice. From the measured commit
+`09c106e`, which made this change, `Fast()` keeps the default decision
+(`trmm_unpacked_max = 0`); it took 0.98 to 1.03 times the default.
 
 ## Real TRMM
 

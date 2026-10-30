@@ -101,3 +101,7 @@ list = [(Case(GemmKernel(flag, flag, k), T, m, m; alpha=0.75, beta=0.5), variant
         for m in (24, 31, 33, 48) for k in inners]
 variants_main(list; suite="m1-gemm-heldout-$(T)-$(flag)", prewarm=true)
 ```
+
+For the smaller repeats, set `suite` to `"m1-gemm-heldout-$(T)-$(flag)-k$(k)"`
+with the single inner dimension `k`, for example
+`"m1-gemm-heldout-Float64-T-k1536"`.
