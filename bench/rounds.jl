@@ -22,7 +22,7 @@ output_bytes(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,GetrfKern
                             TrtriKernel,PotriKernel}},
              ops) =
     storage_bytes(ops.A)
-output_bytes(::Case{<:Union{TrmmKernel,PotrsKernel,GetrsKernel}}, ops) = storage_bytes(ops.B)
+output_bytes(::Case{<:Union{TrmmKernel,TrsmKernel,PotrsKernel,GetrsKernel}}, ops) = storage_bytes(ops.B)
 output_bytes(::Case{<:Union{SwapKernel,RotKernel}}, ops) =
     output_bytes(ops) + storage_bytes(ops.x)
 

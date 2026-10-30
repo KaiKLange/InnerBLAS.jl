@@ -1155,3 +1155,47 @@ function check_results(b::Backend, c::Case{ComposedKernel,T}, ops, results::Abst
     D = max(Dh, Dy, Ds, Dr)
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms, 1)
 end
+
+# Check the solve residual, not the forward error, which also depends on the
+# condition of the triangle. Division underflow reaches the residual through
+# the diagonal, as in the TRSM accuracy tests.
+function check_results(b::Backend, c::Case{TrsmKernel,T}, ops, results::AbstractVector;
+                       λ::Real=6.0) where {T}
+    check_result_axes(results, ops.B)
+    if iszero(c.alpha)
+        exact = all(result -> all(iszero, result), results) ? 0.0 : Inf
+        return finish(0, true, eps(real(T)) / 2, exact, exact, 0, length(results))
+    end
+    R = reference_type(T)
+    k = c.kernel
+    left = k.side == 'L'
+    order = left ? c.m : c.n
+    fa = InnerBLAS.op_flag(k.trans, T)
+    function opa(i, j)
+        r, s = fa isa InnerBLAS.NoTrans ? (i, j) : (j, i)
+        (r == s || (k.uplo == 'U') == (r < s)) || return zero(R)
+        r == s && k.diag == 'U' && return one(R)
+        return InnerBLAS.op_conj(fa, R(ops.A[r, s]))
+    end
+    D, μ, justified = depth_weight(b, :trsm!, T, c.alpha, order)
+    diagonal = maximum(i -> Float64(abs(opa(i, i))), 1:order; init=0.0)
+    bound, pbound = bounds(T, D, T <: Complex ? 2 : 1, μ + diagonal, λ)
+    α = R(c.alpha)
+    worst = worst_prob = 0.0
+    for result in results, j in check_lines(c.n), i in check_lines(c.m)
+        rhs = α * R(ops.B0[i, j])
+        residual = -rhs
+        magnitude = abs(rhs)
+        for p in 1:order
+            a = left ? opa(i, p) : opa(p, j)
+            iszero(a) && continue
+            x = R(left ? result[p, j] : result[i, p])
+            residual += a * x
+            magnitude += abs(a) * abs(x)
+        end
+        worst = max_ratio(worst, ratio(abs(residual), bound(magnitude)))
+        worst_prob = max_ratio(worst_prob, ratio(abs(residual), pbound(magnitude)))
+    end
+    return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
+                  length(results))
+end

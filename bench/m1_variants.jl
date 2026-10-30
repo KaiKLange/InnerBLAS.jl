@@ -34,6 +34,10 @@ function call!(b::FocusVariant, c::Case{TrmmKernel}, o)
     return b.workspace ? IB.trmm!(k.side, k.uplo, k.trans, k.diag, c.alpha, o.A, o.B, o.ws, b.alg) :
                          IB.trmm!(k.side, k.uplo, k.trans, k.diag, c.alpha, o.A, o.B, b.alg)
 end
+function call!(b::FocusVariant, c::Case{TrsmKernel}, o)
+    k = c.kernel
+    return IB.trsm!(k.side, k.uplo, k.trans, k.diag, c.alpha, o.A, o.B, o.ws, b.alg)
+end
 call!(b::FocusVariant, c::Case{GeqrfKernel}, o) = IB.geqrf!(o.A, o.tau, o.ws, b.alg)
 
 function variant_operands(b::FocusVariant, c, index)
@@ -42,6 +46,7 @@ function variant_operands(b::FocusVariant, c, index)
     k = c.kernel
     bytes = k isa GemmKernel ? IB.gemm_workspace_size(T, c.m, c.n, k.k, b.alg) :
             k isa SymvKernel ? IB.symv_workspace_size(T, c.n, b.alg) :
+            k isa TrsmKernel ? IB.trsm_workspace_size(T, k.side, c.m, c.n, b.alg) :
             k isa TrmmKernel ? IB.trmm_workspace_size(T, k.side, c.m, c.n, b.alg) :
             IB.geqrf_workspace_size(T, c.m, c.n, b.alg)
     return merge(o, (; ws=Vector{UInt8}(undef, bytes)))

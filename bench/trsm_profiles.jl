@@ -1,0 +1,31 @@
+# Compare existing portable and NEON solve algorithms in bounded batches.
+# Usage: julia --project=bench bench/trsm_profiles.jl Float64 L N
+include("m1_variants.jl")
+
+function trsm_profile_cases(T, side, trans; orders=(191, 384, 767), widths=(8, 32, 96))
+    portable = IB.gemm_profile(T, :default).trsm
+    neon = IB.gemm_profile(T, :neon).trsm
+    inner = side == 'L' ? portable.left : portable.right
+    variants = FocusVariant[
+        FocusVariant("default", portable, true),
+        FocusVariant("neon", neon, true),
+        FocusVariant("default-packed", inner.packed, true),
+        FocusVariant("default-unpacked", inner.unpacked, true),
+    ]
+    return [(Case(TrsmKernel(side, 'L', trans, 'N'), T,
+                   side == 'L' ? order : width, side == 'L' ? width : order;
+                   alpha=0.75), variants) for order in orders for width in widths]
+end
+
+function trsm_profiles_main(args)
+    length(args) == 3 || error("expected Float64 or ComplexF64, side L or R, transpose N or T")
+    args[1] in ("Float64", "ComplexF64") || error("expected Float64 or ComplexF64")
+    args[2] in ("L", "R") || error("expected side L or R")
+    args[3] in ("N", "T") || error("expected transpose N or T")
+    T = args[1] == "Float64" ? Float64 : ComplexF64
+    side, trans = only(args[2]), only(args[3])
+    return variants_main(trsm_profile_cases(T, side, trans);
+                         suite="trsm-profiles-$(T)-$(side)-$(trans)", prewarm=true)
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && trsm_profiles_main(ARGS)

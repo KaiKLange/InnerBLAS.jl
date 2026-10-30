@@ -101,6 +101,16 @@ struct TrmmKernel <: BenchKernel
     diag::Char
 end
 """
+Triangular solve `op(A) B = α B₀` (side 'L') or `B op(A) = α B₀`
+(side 'R'), overwriting the `m × n` right-hand side.
+"""
+struct TrsmKernel <: BenchKernel
+    side::Char
+    uplo::Char
+    trans::Char
+    diag::Char
+end
+"""
 Symmetric or Hermitian matrix product `C = α A B + β C` (side 'L') or
 `α B A + β C` (side 'R') on the triangle `uplo` of `A`; `C` is `m × n`.
 """
@@ -237,6 +247,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa PotrsKernel && return "potrs!"
     k isa GetrsKernel && return "getrs!"
     k isa TrmmKernel && return "trmm!"
+    k isa TrsmKernel && return "trsm!"
     k isa SymmKernel && return k.herm ? "hemm!" : "symm!"
     k isa GerKernel && return k.conj ? "gerc!" : "ger!"
     k isa SyrKernel && return k.herm ? "her!" : "syr!"
@@ -285,7 +296,7 @@ function case_fields(c::Case{K,T}) where {K,T}
         d["side"] = string(c.kernel.side)
         d["uplo"] = string(c.kernel.uplo)
     end
-    if c.kernel isa TrmmKernel
+    if c.kernel isa Union{TrmmKernel,TrsmKernel}
         d["side"] = string(c.kernel.side)
         d["uplo"] = string(c.kernel.uplo)
         d["trans"] = string(c.kernel.trans)
@@ -547,6 +558,18 @@ function make_operands(c::Case{TrmmKernel,T}, rng::AbstractRNG;
     B = stable_randn(rng, T, c.m, c.n)
     return (; A, B, B0=copy(B))
 end
+function make_operands(c::Case{TrsmKernel,T}, rng::AbstractRNG;
+                       callers::Integer=1) where {T}
+    k = c.kernel.side == 'L' ? c.m : c.n
+    A = stable_randn(rng, T, k, k) ./ max(k, 1)
+    # Small off-diagonal entries keep unit and non-unit solves well conditioned.
+    for i in 1:k
+        A[i, i] = T(2)
+    end
+    B = stable_randn(rng, T, c.m, c.n)
+    ws = Vector{UInt8}(undef, InnerBLAS.trsm_workspace_size(T, c.kernel.side, c.m, c.n))
+    return (; A, B, B0=copy(B), ws)
+end
 function make_operands(c::Case{SymvKernel,T}, rng::AbstractRNG;
                        callers::Integer=1) where {T}
     A = stable_randn(rng, T, c.n, c.n)
@@ -591,7 +614,7 @@ reads_output(c::Case{AxpbyKernel}) = !iszero(c.beta)
 reads_output(c::Case{<:Union{GemvKernel,SymvKernel,GemmKernel,SyrkKernel,GemmtKernel,
                              Syr2kKernel,SymmKernel}}) = !iszero(c.beta)
 reads_output(::Case{<:Union{PotrfKernel,GetrfKernel,GeqrfKernel,TrtriKernel,PotriKernel,
-                             TrmmKernel,PotrsKernel,GetrsKernel}}) = true
+                             TrmmKernel,TrsmKernel,PotrsKernel,GetrsKernel}}) = true
 reads_output(::Case{GerKernel}) = true
 reads_output(::Case{<:Union{SyrKernel,Syr2Kernel}}) = true
 reads_output(::Case{ComposedKernel}) = false
@@ -609,7 +632,7 @@ function restore!(::Case{<:Union{AxpyKernel,AxpbyKernel,ScalKernel,GemvKernel,Sy
     restore_output!(ops.y, ops.y0)
     return ops
 end
-function restore!(::Case{<:Union{TrmmKernel,PotrsKernel,GetrsKernel}}, ops)
+function restore!(::Case{<:Union{TrmmKernel,TrsmKernel,PotrsKernel,GetrsKernel}}, ops)
     restore_output!(ops.B, ops.B0)
     return ops
 end
@@ -652,7 +675,7 @@ with_output_copy(::Case{<:Union{GerKernel,SyrKernel,Syr2Kernel,PotrfKernel,Trtri
     merge(ops, (; A=layout_copy(ops.A)))
 with_output_copy(::Case{GetrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), ipiv=copy(ops.ipiv)))
-with_output_copy(::Case{<:Union{TrmmKernel,PotrsKernel,GetrsKernel}}, ops) =
+with_output_copy(::Case{<:Union{TrmmKernel,TrsmKernel,PotrsKernel,GetrsKernel}}, ops) =
     merge(ops, (; B=layout_copy(ops.B)))
 with_output_copy(::Case{GeqrfKernel}, ops) =
     merge(ops, (; A=layout_copy(ops.A), tau=copy(ops.tau), work=copy(ops.work)))
@@ -715,6 +738,10 @@ end
 function call!(b::Backend, c::Case{TrmmKernel}, ops)
     k = c.kernel
     return bl_trmm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B)
+end
+function call!(b::Backend, c::Case{TrsmKernel}, ops)
+    k = c.kernel
+    return bl_trsm!(b, k.side, k.uplo, k.trans, k.diag, c.alpha, ops.A, ops.B, ops.ws)
 end
 call!(b::Backend, c::Case{SymvKernel}, ops) =
     bl_symv!(b, c.kernel.herm, c.kernel.uplo, c.alpha, ops.A, ops.x, c.beta, ops.y, ops.ws)
@@ -946,6 +973,16 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
         tri = order * (order + 1) ÷ 2
         bytes = (tri + 2 * m * n) * s
         return (; flops=(cx ? 8 : 2) * tri * vectors, bytes, modeled_bytes=bytes,
+                footprint=(order * order + m * n) * s, kind="sum", terms=order)
+    elseif k isa TrsmKernel
+        order = k.side == 'L' ? m : n
+        vectors = k.side == 'L' ? n : m
+        tri = order * (order + 1) ÷ 2
+        bytes = (tri + 2 * m * n) * s
+        # Conventional real solve count includes diagonal divisions; complex
+        # solves use the corresponding four-times real operation estimate.
+        flops = (cx ? 4 : 1) * order * order * vectors
+        return (; flops, bytes, modeled_bytes=bytes,
                 footprint=(order * order + m * n) * s, kind="sum", terms=order)
     elseif k isa GeqrfKernel
         # The matrix is read and written; 2 (m n^2 - n^3 / 3) multiply-adds
