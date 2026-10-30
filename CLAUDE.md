@@ -27,7 +27,9 @@ library, except as a test reference.
 - Native-code quality checks are opt-in: use `test_args=["--codegen"]` and
   `julia_args=["--check-bounds=auto"]`. Other test arguments filter names in
   the selected group. Default runs retain correctness and allocation checks.
-- CI runs the tests with bounds checks forced on. `Pkg.test` inherits the
+- CI runs the tests with bounds checks forced on, except the generic-x86
+  job and the weekly allocation job, which use automatic bounds checks.
+  `Pkg.test` inherits the
   setting of the session; pass `julia_args=["--check-bounds=yes"]` to run the
   tests as CI does.
 - Tests use ReTestItems. Test files must end in `_tests.jl` and contain

@@ -22,6 +22,7 @@ outside the kernels; allocation-sensitive calls pass a resolved algorithm.
   [matrix–vector kernels](reference/level2.md), the
   [matrix kernels](reference/level3.md), the
   [factorizations](reference/factorizations.md), the
+  [derivatives](reference/derivatives.md), the
   [algorithms](reference/algorithms.md), the
   [profiles](reference/profiles.md) and the
   [accuracy queries](reference/accuracy.md).

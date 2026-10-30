@@ -43,8 +43,9 @@ IB.gemv!('N', 1.0, A, v, 0.0, w)   # w == [3.0, 7.0]
 
 Kernels whose names end in `!` overwrite their output in place, as in the
 BLAS, and return it: one array for most of them, both vectors for `swap!`
-and `rot!`, and the matrix with a status for the factorizations. The other
-kernels return a value.
+and `rot!`, the matrix with a status for `potrf!`, `getrf!`, `trtri!` and
+`potri!`, and the factor with `tau` for `geqrf!` (the table of the
+factorizations below). The other kernels return a value.
 
 ## Conventions
 
@@ -370,9 +371,10 @@ used for derivative products. Supported explicit widening is retained, often
 through a widened reference composition. Matrix-product and triangular rules
 adapt the selected algorithm to their pullbacks; vector rules use default
 kernels or the explicit precision policy. QR reverse reconstructs the selected
-`Unblocked` or `Blocked` schedule, including Fast workspace availability and
-crossover. Mixed-type scalar propagation has a known AXPBY beta limitation;
-unresolved defects are tracked in `doc/implementation_plan.md`.
+`Unblocked` or `Blocked` schedule, including workspace availability and the
+Fast crossover: a `Blocked` call without a workspace runs, and is
+differentiated as, the reference. Unresolved defects are tracked in
+`doc/implementation_plan.md`.
 
 ```@example guide
 A = rand(4, 3)
@@ -449,8 +451,8 @@ algorithm `panel` and solves with the diagonal block by `trsm!`. The
 residual of the inverse, `X*A - I`, has the bound of the theory; the
 difference from the exact inverse grows with the condition of `A`.
 `potri!` takes the same `Blocked` and forms the product of the inverse
-with its adjoint with `trmm!`, `gemm!` and `herk!` and the algorithm
-`update`. The solves `potrs!` and `getrs!` take the algorithm of `trsm!`,
+with its adjoint with `trmm!` and the algorithm `panel` and with `gemm!`
+and `herk!` and the algorithm `update`. The solves `potrs!` and `getrs!` take the algorithm of `trsm!`,
 whose bits do not depend on it, and overwrite `B`, a matrix of right-hand
 sides. `hegst!` and `sygst!` apply two calls of `trsm!` (`itype` 1) or of
 `trmm!` to the full matrix of `A` in their required workspace and store
@@ -536,8 +538,10 @@ nothing # hide
 A query without dimensions, such as `gemm_workspace_size(T[, alg])`, returns
 a sufficient upper bound over all dimensions, so that one workspace per task serves
 every call: the packed algorithms copy blocks of a fixed size. The queries of
-the products, `trsm!` and the factorizations except `geqrf!` have this form;
-those of `gemv!`, `symv!` and `geqrf!` grow with the dimensions.
+`gemm!`, `symm!`, `syrk!`, `gemmt!`, `trsm!`, `potrf!`, `getrf!`, `trtri!`,
+`potri!`, `potrs!` and `getrs!` have this form, except that of a widened
+tiled `trsm!`; those of `gemv!`, `symv!`, `trsv!`, `trmm!`, `geqrf!`,
+`hegst!`, the triple products and the pullbacks need the dimensions.
 
 A `B` that many products share can be packed once: `pack_b(transB, B,
 buffer[, alg])` copies `op(B)` into caller-owned bytes, `packed_b_size(T, k,
@@ -595,18 +599,18 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, product pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | existing defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, direct pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | the type-specific defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
-| `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes |
-| `Nrm2Sequential{W,U}()` | `nrm2` | another load schedule with the arithmetic of `Vectorized{W,U}` |
-| `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!` | register tiles of `R*W` rows and `NR` columns on the operands as stored |
+| `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!`, `gemv_batch!`, `symv!`, `hemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes; `symv!` and `hemv!` run as with `Vectorized{W,U}()` |
+| `Nrm2Sequential{W,U}()` | `nrm2`, `sumsq`, `nrm2_batch!` | another load schedule with the arithmetic of `Vectorized{W,U}` |
+| `Unpacked{W,R,NR,KU,KB}()` | `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!`, the weighted products | register tiles of `R*W` rows and `NR` columns on the operands as stored |
 | `Packed{W,R,NR,KU}(mc, kc, nc)` | the same, and `trmm!` | the same tiles on operands copied into packed blocks; needs a workspace; `trmm!` gives the bits of `Reference()` for every flag |
 | `BySize(...)` | the same | the packed or the unpacked driver, by size and by the presence of a workspace; the default |
 | `Sided(left, right)` | `trsm!`, `potrs!`, `getrs!` | separate algorithms for the two sides; the default of `trsm!` |
-| `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!` | factorization by blocks of `nb` columns with the stated inner algorithms |
+| `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!`, `hegst!`, `sygst!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
 | `Widened{F}(inner)` | supported reference, vector and tiled kernels; see [`Widened`](@ref) for combinations and exclusions | compute in `promote_type(F, T)` and round each output store to storage precision; blocks, rank-2k products and compositions can introduce multiple stores |
-| `Tuned()` | `gemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, and supported inner roles of `Blocked` | the measured profile of the machine (see below) |
+| `Tuned()` | `gemm!`, `symm!`, `hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrs!`, `getrs!`, and supported inner roles of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different
 algorithms can give different bits; the docstrings state which parameters
@@ -642,11 +646,12 @@ the derivative kernels take the default algorithms. Packing retains its
 native-type restrictions and has no Enzyme rules.
 
 `Blocked` and QR's `Unblocked` accept Fast in supported inner roles. Each role
-resolves to its existing type-specific default before checking and sizing.
+resolves to its type-specific default before checking and sizing.
 A QR panel resolves to the unblocked default; an inverse panel resolves to
 the triangular default. The outer block size and crossover remain explicit;
 inner Fast threshold fields do not override them. `Sided` resolves the policy
-for each side of TRSM, including in supported compositions.
+for each side of TRSM, including `Fast` and `Widened{F}(Fast())` sides and
+in supported compositions.
 
 ### Widened Fast policy
 
@@ -663,7 +668,7 @@ pullbacks. Native factorization inner roles cannot widen.
 | TRSV and TRMV | SIMD with workspace, widened reference otherwise. `trsv_workspace_size` includes the compute-type vector copy. TRSV rounds each solved unknown before later unknowns use it. |
 | TRSV batches | Widened reference per column, with no workspace argument. |
 | TRMM | SIMD with compute-type copies of A and B in workspace, widened reference otherwise. Each output is stored once; native Fast packing thresholds do not apply. |
-| GEMM, SYMM/HEMM, rank-k, rank-2k and GEMMT | Compute-type matrix selection and block boundaries, also when some arrays already have the compute type. Storage rounding occurs per inner block, and rank-2k includes both products. Query `storage_roundings` for the conservative count. |
+| GEMM, SYMM/HEMM, rank-k, rank-2k and GEMMT | Compute-type matrix selection and block boundaries, also when some arrays already have the compute type. Storage rounding occurs per inner block, and rank-2k includes both products. Query [`storage_roundings`](@ref) for the conservative count. |
 | TRSM | Compute-type sided tiled solve with workspace, widened reference otherwise. Matrix copies require a dimensioned workspace query. Each solved unknown rounds to storage before later unknowns use it. |
 | Pullbacks of GEMM, SYMM/HEMM, SYRK/HERK, TRSM and TRMM | The widened tiled algorithm for arrays of one storage type, with intermediates in the compute type; the widened reference for other arrays. Their workspace queries bound both. |
 | Other supported kernels, compositions and pullbacks | Widened reference arithmetic, including `Split(Widened{F}(Fast()))`. Queries include compute-type intermediates. |
@@ -861,8 +866,9 @@ larger problem across tasks is up to the caller; for example, the rows of
 a product can be split into blocks, each computed by `gemm!` on views, and
 the bits of each element do not depend on the split.
 
-The package image precompiles the default calls for the four BLAS types on
-`Vector` and `Matrix` arguments. Other argument types and explicit
+The package image precompiles a declared core set of default calls for the
+four BLAS types on `Vector` and `Matrix` arguments (see
+[Compilation and startup](compilation.md)). Other argument types and explicit
 algorithms compile at their first call; call them once at setup when
 first-call latency matters.
 

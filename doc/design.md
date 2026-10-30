@@ -104,7 +104,7 @@ The public operations are:
 | Triangular matrix product | `trmm!` | `Vectorized`, that of `trmv!`; `BySize` and `Tuned()` with its bits |
 | Factorizations | `potrf!`, `getrf!`, `geqrf!` | `Blocked` composing the defaults of `herk!` or `gemm!` and `trsm!`; `Unblocked` composing the defaults of `nrm2`, `gemv!` and `gerc!` |
 | Inverses and solves | `trtri!`, `potri!`, `potrs!`, `getrs!` | `Blocked` composing the defaults of `gemm!`, `trsm!` and `trmm!`; the default `Sided` of `trsm!` for the solves |
-| Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem |
+| Batches | `nrm2_batch!`, `gemv_batch!`, `ger_batch!`, `gerc_batch!`, `trsv_batch!` | the default of the kernel of one problem; `nrm2_batch!` with an `r` whose element type is not the real type of `X` takes `Reference()` |
 | Triple products | `sycong!`, `hecong!`, `sy2cong!`, `he2cong!`, `pocong!`, `gemm3!`, `gemmw!`, `syrkw!`, `herkw!`, `sygst!`, `hegst!` | `BySize`, that of `gemm!`, for the composed kernels |
 | Pullbacks | `gemm_pullback_a!`, `gemm_pullback_b!`, `trsm_pullback!`, `trmm_pullback!`, `symm_pullback_a!`, `symm_pullback_b!`, `hemm_pullback_a!`, `hemm_pullback_b!`, `syrk_pullback!`, `herk_pullback!`, `potrf_pullback!`, `potrs_pullback!`, `getrf_pullback!`, `getrs_pullback!`, `trtri_pullback!`, `potri_pullback!`, `geqrf_pullback!` | that of `gemm!`; `Unblocked`, that of `geqrf!`, for `geqrf_pullback!`, which also takes `Blocked` |
 
@@ -200,8 +200,8 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
   the scalars of the kernel: `α` for `axpy!`, `scal!` and `gemv!`, `α` and
   `β` for `axpby!`, `c` and `s` for `rot!`, none for the reductions. `K` depends only
   on `T`, `α` and `β` (below), so the test utilities compute it. The tests
-  take `D` and `μ` from these functions, and the harness writes `D` into every
-  row (`bench/README.md`, section 1.5). The tests report the largest ratio of error to bound: a
+  take `D` and `μ` from these functions, and the harness writes `D` into the
+  `depth` field of the accuracy result of every row (`bench/check.jl`). The tests report the largest ratio of error to bound: a
   depth formula that is too loose shows as a small ratio, and one that is
   wrong as a ratio above one.
 - Compare with `LinearAlgebra.BLAS` using `K (γ(D) + γ(D')) S` on inputs
@@ -384,14 +384,19 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
 - A query without dimensions, `<kernel>_workspace_size(T[, params])`, returns
   the largest size of the query over all dimensions, for a caller that sizes
   one workspace per task: the query at dimensions beyond every block of the
-  packed algorithm. The products, `trsm!` and the factorizations composed of
-  them have it; the queries of `gemv!`, `symv!` and `geqrf!` grow with the
-  dimensions and have none.
+  packed algorithm. The queries of `gemm!`, `symm!`, `syrk!`, `gemmt!`,
+  `trsm!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, `potrs!` and `getrs!` have
+  it (`src/level3/workspace_bounds.jl`), except those of a widened tiled
+  `trsm!`; the queries of `gemv!`, `symv!`, `trsv!`, `trmm!`, `geqrf!`, the
+  triple products, `hegst!` and the pullbacks grow with the dimensions or
+  are not bounded this way and have none.
 - The size covers every buffer at its padded size and the worst-case alignment
   slack. For `gemm`: a packed `A` block of `cld(min(mc, m), mr) * mr` rows by
   `min(kc, k)` columns, a packed `B` block of `min(kc, k)` rows by
   `cld(min(nc, n), nr) * nr` columns, and `align - 1` bytes per buffer, where
-  `align = 64` is the alignment of a packed buffer, independent of the host cache line. The size does
+  `align = 64` is the alignment of a packed buffer, independent of the host cache line. For
+  `BySize` it is the larger of that and the copy of a small transposed
+  `op(A)` that the unpacked driver can take (`copy_a_bytes`). The size does
   not depend on the address of the workspace, so any buffer of that length
   works.
 - The kernel checks workspace axes, stride, and length before it writes anything,
@@ -500,7 +505,10 @@ Float16 `trmv!` took 0.17 to 0.19 ms and the
 column form of `trsv!` 0.18 ms against 6.5 ms in the widened reference;
 with a copy of `A` they took 3.7 ms. A 256-cube Float16 product computed in Float32
 took 0.43 ms packed against 18 ms in the widened reference on a Xeon
-W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. The
+W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. These times
+were measured on that Xeon at the commits that added the drivers
+(`d6c1594`, `a163270`, `14d8c33`) without a stored record; they show the
+size of the difference, not a current baseline. The
 entry point then reads the storage of the arrays by `storage_layout`, which
 classifies strided storage independently of its arithmetic. No default
 algorithm widens.
@@ -541,10 +549,16 @@ integers take the overflow flags of the machine operations, and the other
 types the operations of `CheckedInt` and `SaturatingInt`. On the Xeon at
 order 512, a checked `gemm!` takes 1.7 to 3.4 times as long as the wrapping
 one on `Int8` to `Int32` and 2.9 times on `Int64`, and a saturating one 1.0
-to 2.0 times on `Int8` to `Int32` and 3.8 times on `Int64`.
+to 2.0 times on `Int8` to `Int32` and 3.8 times on `Int64`. These ratios
+and the factor of ten of the column order were measured at the commits
+that added the column orders (`f7f31de`, `dbe8af3`) without a stored
+record.
 
 Dual numbers run the reference kernels, which apply their documented
-operations to the dual type; the rounding of the partials is that of the
+operations to the dual type, with the scalar extension as the oracle; a
+vectorized dual kernel would first need a stated register representation of
+the value and the partials and its load and store conversions, and would
+keep the quick-path tests of every component and the branches on the value; the rounding of the partials is that of the
 scalar operations of the type, in the order of the reference kernels. A
 kernel tests a scalar with `exact_zero` and `exact_one`, which read every
 field of a dual, so that a scalar with a zero value and nonzero partials
@@ -843,13 +857,16 @@ transposed forms of `gemv!`, whose elements have the bits of
 `Vectorized{W,1}` dot products.
 `rotg` constructs a safe scalar rotation; `rot!` applies it to vectors.
 
-`Streaming{W,U}(min_bytes)` is accepted by copy and fill and by GEMV. For copy
+`Streaming{W,U}(min_bytes)` is accepted by copy and fill, by GEMV and its
+batch, and by SYMV and HEMV, which run as with `Vectorized{W,U}()` and do
+not use `min_bytes`. For copy
 and fill it selects non-temporal stores when all relevant arrays are unit-stride
 and their combined size reaches the threshold. The default is 16 MiB. Ordinary
 stores handle the alignment head; a final store fence preserves ordinary caller
 synchronization semantics. Cache bypass and write-allocation savings depend on
 the target instruction set and its lowering of non-temporal stores.
-Other kernels reject this algorithm; `Nrm2Sequential` is specific to NRM2.
+Other kernels reject this algorithm. `Nrm2Sequential` is accepted by NRM2,
+`sumsq` and `nrm2_batch!`.
 
 Performance criteria distinguish short-call latency from sustained bandwidth.
 Compare reduction throughput with the load-port limit as well as FMA peak.
@@ -857,6 +874,10 @@ Changes to reduction defaults require measurements across x86 and AArch64 and
 an explicit acknowledgement that the default arithmetic changes.
 
 ## 5. Level 2 kernels
+
+The timings in this section were measured on a Xeon W-2145 at the commits
+that added each path, without stored records; they show the size of a
+difference, not a current baseline.
 
 GEMV without transpose accumulates each output in reference order. Small and
 medium matrices use register blocks of rows. A unit-stride remainder whose
@@ -1037,11 +1058,13 @@ The four-parameter constructor sets `KB = W`.
   columns, computed once per tile and kept opaque to the compiler, which
   otherwise derives each from the one before at every step; the NN form then
   takes the instructions per step of NT (Float64 at order 32 on the Xeon:
-  1.26 us against 1.53 us before, NT 1.13 us). A complex B keeps its stride.
+  1.26 us against 1.53 us with addresses derived from the column stride at
+  each step, NT 1.13 us). A complex B keeps its stride.
   The tiles take the groups of `NR` columns over all rows while the columns
   of A in a block of steps span less than 1 MiB, the level 2 cache of the
-  Xeon, and otherwise blocks of rows of 256 KiB of A, each for all the
-  groups (`GEMM_COLUMN_BLOCK_SPAN`), which keeps the block in cache: on the
+  Xeon (`GEMM_COLUMN_BLOCK_SPAN`), and otherwise blocks of rows of 256 KiB
+  of A (`GEMM_ROW_BLOCK_SPAN`), each for all the groups, which keeps the
+  block in cache: on the
   Xeon such products took 0.3 to 0.95 times as long, square ones 0.83 to
   1.07 times. The order changes the speed and not the bits.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
@@ -1263,7 +1286,9 @@ using a process-local slot initialized by `Base.OncePerProcess` and a lock
 that serializes measurements. Only a successful measurement fills the slot;
 failed or interrupted initialization can be retried. Loading the package
 performs no measurement. `Tuned()` resolves to the profile's BySize
-algorithm for GEMM/rank-k and its Sided algorithm for TRSM. The slot stores
+algorithm for `gemm!`, `symm!`, `hemm!`, `gemmt!`, the rank-k and rank-2k
+products and `trmm!`, to its Sided algorithm for `trsm!`, `potrs!` and
+`getrs!`, and to these algorithms in the inner roles of `Blocked`. The slot stores
 both algorithms already boxed, so repeated calls reuse those boxes. This
 convenience layer can still allocate small scalar boxes and dispatch dynamically. Allocation-sensitive code resolves
 and passes the concrete algorithm through a function barrier outside its loop.
@@ -1311,9 +1336,9 @@ always restrict stores to the requested triangle.
 GEMM and rank-k share the `ProductBlocks` reduction schedule: identical block
 extents, beta for the first block, and real one for later blocks. This includes
 the generic reference fallback. HERK's quick scaling and product paths share
-real-diagonal handling. Named-profile thresholds remain inputs. NEON's
-Float32 transposed rank-k threshold is `PackThreshold(64, 0, 0, 96^3)`; its
-row floor limits extrapolation to tiny triangles with long reductions.
+real-diagonal handling. Named-profile thresholds remain inputs. The row
+floor of NEON's Float32 transposed rank-k threshold (`GEMM_THRESHOLDS`)
+limits extrapolation to tiny triangles with long reductions.
 
 `BySize` uses `rank_k` and `rank_k_transposed` thresholds. Without workspace it
 still applies the same inner blocks as the packed algorithm, with the same
@@ -1409,7 +1434,8 @@ ranges of both triangles in every tile added 43 MB to the package image
 the package image for the precompiled calls without a workspace, take
 19 MB of it (of 240 MB with bounds checks). The default is the `BySize` of GEMM, and
 `symm_workspace_size` is the query of GEMM for the product's shape with
-the packed algorithm of a `BySize`.
+the packed algorithm of a `BySize` or, for a small order of a BLAS type,
+the dense matrix and the `gemm!` workspace on it when that is larger.
 
 ## 12. `trsm` and `trmm`
 
@@ -1427,9 +1453,9 @@ An update that first sums a block and then subtracts it would violate this rule.
 TRSV and TRSM store each solved unknown in the output element type before
 later unknowns read it, with every algorithm: a widening algorithm rounds
 each unknown to the storage type at its store and reads the rounded value
-for the later unknowns, and the packed driver also stores each element of
-`B` after each block of `kc` solved unknowns has been subtracted, so an
-element takes one storage rounding per block (`storage_roundings`). If the
+for the later unknowns. The widened unpacked and packed drivers keep the
+partial sums of `B` in a compute-type copy, so each element takes one
+storage rounding, when it is solved (`storage_roundings` is 1). If the
 output is narrower than the promoted compute type, those stores add rounding
 that a compute-type-only error bound does not cover, and their propagation
 through later unknowns is not counted. Use an output of the compute type
@@ -1561,8 +1587,9 @@ generated straight-line code. The inferred code of the inline helpers, with
 
 TRMM, the triangular matrix product `B = α op(A) B` or `α B op(A)`, is
 the product of TRMV on each column of `B` for the left side, with the
-bits of TRMV with the same algorithm: the reference order for `'N'` and
-the inner products in lanes for the transposed flags. The right side is
+bits of TRMV with the same algorithm for a real type: the reference order
+for `'N'` and the inner products in lanes for the transposed flags; a
+complex type takes the reference order for every flag. The right side is
 the reference order of TRMV on each row with the transposed flag, and for
 the conjugate transpose the row conjugated before and after a product
 with `'N'`, which gives the operations of the direct product with `A^H`,
@@ -1591,7 +1618,7 @@ For arrays of unit stride the vectorized algorithms run these forms:
   written, so the product runs in place. The tile is that of the unpacked
   default `gemm!`.
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
-  on groups of `TRMM_COLUMNS = 4` columns, 2 elements at a time, in blocks
+  on groups of `trmm_columns(T)`, 4, columns, 2 elements at a time, in blocks
   of elements whose columns of `A` take 512 KiB, each block for all the
   groups. The elements after the last full vector of the 8 elements of a
   group are summed in the lanes of one chain: their parts are loaded by
@@ -1617,7 +1644,8 @@ For arrays of unit stride the vectorized algorithms run these forms:
 
 With a workspace of `trmm_workspace_size`, the vectorized algorithm runs
 the packed driver with the blocks and the tile of the default `gemm!` on
-the left with `op(A) = A` for an order above 64, and on the right for an
+the left with `op(A) = A`, or every flag for a complex type, for an order
+above 64, and on the right for an
 order above 256 with at least 128 rows of `B`, or 32 rows with `op(A)`
 transposed; smaller right products were faster unpacked on the Xeon. The
 explicit algorithm `Packed{W,R,NR,KU}(mc, kc, nc)` runs the packed driver
@@ -1694,13 +1722,14 @@ registers once, and their own terms and division by transposed squares of
 columns. A lower panel of fewer than `LOWER_BLOCK_ORDER` columns, 32, and
 the last block of fewer than 8 columns take the columns one at a time, by 4
 vectors of rows at once and masked vectors for the rows left. At order 64
-the blocks took 0.27 to 0.46 times the time of the former upper panel, which
-transposed the earlier rows again for each row, and 0.54 to 0.7 times that
+the blocks took 0.27 to 0.46 times the time of an upper panel that
+transposes the earlier rows again for each row, and 0.54 to 0.7 times that
 of the lower panel by columns. Each block stores its elements only after
 its pivots, completing the rows or columns before a pivot that fails, so a
-pivot that fails leaves the later elements as the reference does. The rows
-below it by `trsm!`
-and the trailing triangle by `herk!` with `α = -1` and `β = 1`, which
+pivot that fails leaves the later elements as the reference does. The
+`Blocked` algorithm then takes the rows below the diagonal block (the
+columns to its right for the upper triangle) by `trsm!` and the trailing
+triangle by `herk!` with `α = -1` and `β = 1`, which
 subtracts each block's `nb` products as one term, so the association is
 that of the blocks; with `nb` within the `kc` of a packed
 update, every accepted inner algorithm gives the bits of the reference
@@ -1709,7 +1738,8 @@ same `nb` reproduces, and `nb >= n` gives the bits of the reference. The
 element types are the four BLAS types, Float16 and ComplexF16
 (`factorization_supported`). A Float16 matrix is factored in Float16 in the
 same order: every intermediate store rounds to the storage type, and the
-inner algorithms are the reference, since widening inner algorithms are
+inner algorithms are the reference, since the tiled and vectorized
+algorithms take only the four BLAS types and widening inner algorithms are
 rejected; the bounds hold with the unit roundoff of Float16 while `D u < 1`.
 Real dual numbers of ForwardDiff over these types are factored with the
 reference inner algorithms, and every data-dependent branch, the pivot tests
@@ -1897,11 +1927,12 @@ of the factorization it bounds the residual against the matrix.
 ### Policy resolution
 
 `Fast` covers the kernel families, supported wrappers, compositions and
-derivatives by selecting existing implementations. The guide and the Fast
+derivatives by selecting implementations. The guide and the Fast
 and Widened docstrings list the public combinations. Implementation lives in
-`src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl` and
-`src/fast_congruence.jl`; `src/fast_widened.jl` and `src/fast_wrappers.jl`
-resolve precision and inner roles.
+`src/fast.jl`, `src/fast_level2.jl`, `src/fast_level3.jl`,
+`src/fast_congruence.jl`, `src/fast_packed.jl` and `src/fast_pullback.jl`;
+`src/fast_widened.jl` and `src/fast_wrappers.jl` resolve precision and inner
+roles.
 
 Selection must agree across execution, workspace sizing and accuracy queries.
 A type-only query cannot distinguish homogeneous operands from mixed operands
@@ -1913,7 +1944,7 @@ blocks is accepted. Dimension-free queries are sufficient upper bounds, not
 necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
-Most native Fast calls use the existing default. QR and TRMM also use explicit
+Most native Fast calls use their type-specific default. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
@@ -1935,7 +1966,7 @@ the packed operand; subsequent calls reuse it. Triangle packing takes a `Val`
 side to keep its returned plan type concrete, while its size query also
 accepts a character.
 
-Widened Fast selects existing compute-type vector or tiled implementations,
+Widened Fast selects compute-type vector or tiled implementations,
 with widened reference fallbacks. The tiled products also select the tiled
 algorithm when some arrays have the compute type; the product pullbacks
 select it for arrays of one storage type. Reference compositions size
@@ -1946,10 +1977,11 @@ pullbacks; native factorization inner roles cannot widen.
 
 Derivative products need their own supported algorithm while retaining the
 primal precision policy. QR reverse uses the primal's actual blocked or
-unblocked schedule, including workspace availability and crossover; a direct
-Fast QR pullback requires the `primal_workspace` keyword. Factors and
-cotangents in that pullback have the same element type. Packing retains its
-existing type restrictions and has no Enzyme rules. Unresolved derivative
+unblocked schedule, including workspace availability and crossover: a
+`Blocked` call without a workspace runs the reference and is differentiated
+as the reference; a direct Fast QR pullback requires the `primal_workspace`
+keyword. Factors and cotangents in that pullback have the same element type.
+Packing retains its type restrictions and has no Enzyme rules. Unresolved derivative
 and query defects belong in the implementation plan.
 
 ### Shared implementation layers
@@ -2003,9 +2035,18 @@ the following rules.
 5. The package image and the first-call compilation do not grow without a
    measured gain. `test/specialization_tests.jl` bounds the specializations
    of the product drivers and tiles, and `bench/budget.jl` measures the
-   image, the loading and the first calls.
+   image, the loading and the first calls. Before adding tile
+   specializations, record a baseline of the parent tree for first-call
+   time, image and code size and peak compilation memory, and state an
+   incremental budget; validate selected thresholds on held-out shapes, all
+   four BLAS types, the relevant flags and independent callers, with a
+   bounded worst-case regression.
 6. Internal names that `test/`, `dev/` or `bench/` use keep their names and
    signatures, or change in the same commit as every user.
+7. Per-operand access selection keeps triangle selection and real or unit
+   diagonal information in the structural access, the arithmetic in the
+   tile primitives and the substitution order in the drivers. A new access
+   path follows a measurement that shows its gain.
 
 A mechanical refactor preserves the affected arithmetic and dispatch.
 Compare outputs on affected paths, run their correctness and allocation

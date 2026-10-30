@@ -30,7 +30,8 @@ remain supported for correctness, with the allocation costs of their arithmetic.
 - Derivatives: pullbacks for reverse mode of the matrix products, the
   factorizations, their solves and the inverses (`gemm_pullback_a!` and
   the others in the guide), and Enzyme rules for the kernels, except
-  `sumsq` and the calls on packed operands, through a package extension
+  `sumsq`, `rotg` (scalar code that Enzyme differentiates without a rule)
+  and the calls on packed operands, through a package extension
   that loads with Enzyme.
 
 Every operation has a reference implementation and numerical tests. SIMD.jl
@@ -75,8 +76,9 @@ the operation's docstring names: usually the operation's name with
 and a shared one for a family: `symv_workspace_size` for SYMV and HEMV,
 `symm_workspace_size` for SYMM and HEMM, `syrk_workspace_size` for SYRK and
 HERK, `gemmt_workspace_size` for GEMMT, SYR2K and HER2K,
-`trsv_workspace_size` for TRSV and TRMV, `sycong_workspace_size` for SYCONG,
-HECONG, SY2CONG and HE2CONG, `syrkw_workspace_size` for SYRKW and HERKW, and
+`trsv_workspace_size` for TRSV and TRMV, `sycong_workspace_size` for SYCONG
+and HECONG, `sy2cong_workspace_size` for SY2CONG and HE2CONG,
+`syrkw_workspace_size` for SYRKW and HERKW, and
 `hegst_workspace_size` for SYGST and HEGST. The pullbacks have queries of
 their own.
 
@@ -161,8 +163,8 @@ those thresholds. All supplied profiles share `kc = 256`, preserving the
 default GEMM/rank-k arithmetic. Their `trsm` field supplies a Sided algorithm.
 
 `tuned_profile(T)` caches a measured profile once per process and element type.
-`Tuned()` resolves it for GEMM, triangle and rank-k products, TRSM and TRMM,
-and in supported factorization roles. This convenience
+`Tuned()` resolves it for GEMM, SYMM and HEMM, triangle and rank-k products,
+TRSM, TRMM and the factor solves, and in supported factorization roles. This convenience
 layer can allocate and dispatch dynamically. For allocation-sensitive loops,
 resolve the algorithm at setup and pass it through a function barrier. Warm the
 actual call signatures when first-call compilation matters. Loading the package
@@ -208,9 +210,11 @@ julia --startup-file=no --project=bench bench/report.jl /tmp/records
 ```
 
 The [harness description](bench/README.md) describes the suites and the
-calibration. Dated [M1 measurements](bench/results/2026-10-24_m1_performance.md)
-retain their source revisions and calibration limits; they are exploratory,
-not a current performance guarantee. The [open work](doc/implementation_plan.md)
+calibration, and its [recorded evidence](bench/README.md#recorded-evidence)
+lists the dated reports, such as the exploratory
+[M1 measurements](bench/results/2026-10-24_m1_performance.md). The reports
+retain their source revisions and calibration limits; they are not a current
+performance guarantee. The [open work](doc/implementation_plan.md)
 lists unresolved performance experiments. Numerical conventions include
 the first NaN key for `iamax`, algorithm-dependent saturation bounds for
 `nrm2`, and storage rounding when a triangular solve writes a narrower output
