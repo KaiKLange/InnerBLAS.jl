@@ -93,8 +93,10 @@ items are measured with the harness before and after the change.
   retain the Float32 gains, but ComplexF32 remains unvalidated after failed
   calibration of originals and smaller repeats. Extend the
   [single-caller flag checks](../bench/results/2026-10-30_m1_trsm_flags.md)
-  for upper triangles, unit diagonals and conjugation to concurrent callers
-  and strided operands before broadening the claim.
+  beyond the [two-caller upper-unit T/C view grid](../bench/results/2026-10-30_m1_trsm_flagviews.md)
+  before broadening the claim. That grid shows a 17.8% worst slowdown for
+  ComplexF64 unpacked with strided A; keep explicit choices bounded by layout
+  and flags rather than adopting a blanket unpacked preference.
   Left-normal Float64 order 384 also lacks calibrated single-caller evidence.
 - Implement the reserved cache-block sweep of `bench/tune_gemm.jl` for `mc`,
   `kc`, `nc` and the thresholds, with several caller counts; `kc` stays

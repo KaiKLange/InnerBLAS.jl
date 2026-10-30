@@ -41,6 +41,9 @@ records where those gains survive and where they do not. The
 unit diagonals and complex conjugation with one dense caller.
 [Four-caller 32-bit checks](results/2026-10-30_m1_trsm_four32.md) retain Float32
 gains but leave ComplexF32 calibration unresolved.
+[Combined flag/view checks](results/2026-10-30_m1_trsm_flagviews.md) cover
+two callers on upper-unit transposed or conjugated solves and expose a
+ComplexF64 strided-A regression.
 Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
