@@ -12,36 +12,32 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-1. **Restore CI execution.** Investigate the account or runner restriction
-   behind `startup_failure` before jobs launch, then validate the current
-   main branch. The latest recorded example is revision `d259d5e`, run
-   [41060249992](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/41060249992),
-   with no jobs; every push from `36c1e8b` on ended the same way. This is
-   not a passing run or evidence of a test failure. Check Actions
-   billing/spending limits with an appropriately authorized account; the
-   available CLI token could not inspect those settings. Also complete the
-   parameter sweep interrupted by a runner shutdown signal in the October 26
-   weekly run, and bring the jobs under the 90-minute limit that cancelled
-   three `structured` jobs of that weekly run (run 40321224053) and the
-   4-thread products, structured, enzyme and other groups of push run
-   40323361150. Pushes and manual CI triggers still require explicit
-   authorization under the repository Git policy.
-
-2. **Complete the complex Enzyme triple-product integration checks.** Run the
-   product and congruence finite-difference items with a bounded test runner
-   and a prepared Enzyme environment. The local product item exceeded its
-   30-minute budget without a result; direct chain tests cover the algebra
-   but do not replace compiler integration.
+- **Resume CI when usage is available.** The account's CI allowance is
+  exhausted. Validate the current main branch after usage is restored;
+  startup failures with no jobs are not test results. Complete the parameter
+  sweep interrupted by a runner shutdown signal in the October 26 weekly
+  run, and bring the jobs under the 90-minute limit that cancelled three
+  `structured` jobs of weekly run 40321224053 and the 4-thread products,
+  structured, enzyme and other groups of push run 40323361150. Pushes and
+  manual CI triggers require explicit authorization under the repository
+  Git policy.
+- Split the shipped-profile sweeps into independently selectable type/profile
+  batches so serial runs can release compilation memory between them. A combined
+  TRSM sweep exceeds a practical memory budget on an 8 GB M1; preserve the same
+  dimensions, flags and reference comparisons in the smaller items. Complete
+  the ComplexF32 AVX-512 TRSM profile check on a host with more memory; splitting
+  by side still leaves compiler GC pressure on the 8 GB M1.
 
 ## Organization and derivative coverage
 
 - Share policy resolution at the entry points. Separate the resolved compute
   type and scalar kinds, the supported schedule, and each operand's access
   capability. Execution, workspace queries, accuracy queries and derivative
-  compositions must use the same decisions. Extend the shared GEMM/SYMM and
-  derivative helpers to other families; retain the public algorithm wrappers
-  and avoid adding policy parameters to every tile type. A type-only query must still
-  cover the cases that only an array-aware entry can distinguish.
+  compositions must use the same decisions. Extend the shared GEMM/SYMM,
+  TRSM side-selection and derivative helpers to other families; retain the
+  public algorithm wrappers and avoid adding policy parameters to every tile
+  type. A type-only query must still cover the cases that only an array-aware
+  entry can distinguish.
 - Extend derivative boundary coverage to shadow types and inactive inputs;
   mixed native types, batch directions and extreme norms have items. Extend
   the rule-level derivative-chain measurements of `bench/derivative_chains.jl`,

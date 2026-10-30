@@ -404,7 +404,9 @@ end
     both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
 end
 
-@testitem "Enzyme rules: the complex triple products agree with finite differences" setup = [
+# Separate kernels so each compiler integration check has its own timeout
+# and failure report. Each item checks forward and reverse finite differences.
+@testitem "Enzyme rules: complex triple gemm3! agrees with finite differences" setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -418,20 +420,47 @@ end
     both(IB.gemm3!, Duplicated, ('R', Const), ('C', Const), ('N', Const), (α, Active),
          (V, Duplicated), (A, Duplicated), (U, Duplicated), (β, Active), (copy(C), Duplicated),
          (ws(), Const); rng)
+end
+
+@testitem "Enzyme rules: complex triple gemmw! agrees with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5211)
+    T = ComplexF64
+    α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
+    V, A, U = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 4), test_randn(rng, T, 4, 2)
+    C = test_randn(rng, T, 2, 2)
     Ag, Bg, Cg = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 3)
     # Real weights with complex matrices take the real part of their cotangent.
     dw = test_randn(rng, Float64, 2)
     both(IB.gemmw!, Duplicated, ('N', Const), ('C', Const), (α, Active), (Ag, Duplicated),
          (dw, Duplicated), (Bg, Duplicated), (β, Active), (copy(Cg), Duplicated), (ws(), Const);
          rng)
+end
+
+@testitem "Enzyme rules: complex triple herkw! agrees with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5211)
+    T = ComplexF64
+    α, β = T(0.6 - 0.3im), T(0.2 + 0.4im)
+    V, A, U = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 4), test_randn(rng, T, 4, 2)
+    C = test_randn(rng, T, 2, 2)
+    Ag, Bg, Cg = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 3)
+    # Real weights with complex matrices take the real part of their cotangent.
+    dw = test_randn(rng, Float64, 2)
     both(IB.herkw!, Duplicated, ('U', Const), ('C', Const), (0.6, Active),
          (copy(Ag'), Duplicated), (dw, Duplicated), (0.2, Active), (copy(Cg), Duplicated),
          (ws(), Const); rng)
 end
 
-# The congruences and the reduction, in an item of their own: with the
-# products above, one item took close to the 30-minute limit of an item.
-@testitem "Enzyme rules: the complex triple products of the congruences agree with finite differences" setup = [
+@testitem "Enzyme rules: complex triple hecong! agrees with finite differences" setup = [
     TestUtils, TripleRules,
 ] begin
     using Enzyme, EnzymeTestUtils
@@ -445,14 +474,55 @@ end
     both(IB.hecong!, Duplicated, ('L', Const), ('C', Const), ('U', Const), (0.6, Active),
          (As, Duplicated), (copy(Us'), Duplicated), (0.2, Active), (copy(C), Duplicated),
          (ws(), Const); rng)
+end
+
+@testitem "Enzyme rules: complex triple he2cong! agrees with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5213)
+    T = ComplexF64
+    α = T(0.6 - 0.3im)
+    C = test_randn(rng, T, 2, 2)
+    As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
     both(IB.he2cong!, Duplicated, ('U', Const), ('N', Const), ('L', Const), (α, Active),
          (As, Duplicated), (Us, Duplicated), (copy(Vs'), Duplicated), (0.2, Active),
          (copy(C), Duplicated), (ws(), Const); rng)
+end
+
+@testitem "Enzyme rules: complex triple pocong! agrees with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5213)
+    T = ComplexF64
+    α = T(0.6 - 0.3im)
+    C = test_randn(rng, T, 2, 2)
+    As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
     X = test_randn(rng, T, 3, 3)
     F = IB.potrf!('L', X * X' + T(3) * I)[1]
     both(IB.pocong!, Duplicated, ('U', Const), ('L', Const), (-1.0, Active), (F, Duplicated),
          (test_randn(rng, T, 3, 2), Duplicated), (0.5, Active), (copy(C), Duplicated),
          (ws(), Const); rng)
+end
+
+@testitem "Enzyme rules: complex triple hegst! agrees with finite differences" setup = [
+    TestUtils, TripleRules,
+] begin
+    using Enzyme, EnzymeTestUtils
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5213)
+    T = ComplexF64
+    α = T(0.6 - 0.3im)
+    C = test_randn(rng, T, 2, 2)
+    As, Us, Vs = test_randn(rng, T, 3, 3), test_randn(rng, T, 2, 3), test_randn(rng, T, 3, 2)
+    X = test_randn(rng, T, 3, 3)
+    F = IB.potrf!('L', X * X' + T(3) * I)[1]
     reduce!(A, B, w) = (IB.hegst!(1, 'L', A, B, w); nothing)
     both(reduce!, Const, (copy(As), Duplicated), (F, Duplicated), (ws(), Const); rng)
 end
