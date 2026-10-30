@@ -42,6 +42,9 @@ unit diagonals and complex conjugation with one dense caller.
 Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
+The [M1 summary](results/2026-10-30_m1_summary.md) collects the explicit choices,
+their supported workloads and the limits on broader adoption.
+
 ## 1. The harness
 
 ### 1.1 Layout
