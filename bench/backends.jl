@@ -235,6 +235,25 @@ function bl_axpby!(::LibraryBackend, α, x::AbstractVector{T}, β, y) where {T}
     return BLAS.axpby!(T(α), x, T(β), y)
 end
 bl_scal!(::LibraryBackend, α, y::AbstractVector{T}) where {T} = BLAS.scal!(T(α), y)
+
+# Use the real-scalar complex-vector routines; Julia's complex scal!
+# wrapper instead calls zscal/cscal.
+for (fname, T, R) in ((:zdscal_, :ComplexF64, :Float64), (:csscal_, :ComplexF32, :Float32))
+    @eval function bl_scal!(::LibraryBackend, α::Real, y::AbstractVector{$T})
+        inc = stride(y, 1)
+        iszero(inc) && throw(ArgumentError("destination vector must have nonzero stride"))
+        isempty(y) && return y
+        a = $R(α)
+        GC.@preserve y begin
+            p = pointer(y, inc < 0 ? length(y) : 1)
+            ccall((BLAS.@blasfunc($fname), BLAS.libblastrampoline), Cvoid,
+                  (Ref{BLAS.BlasInt}, Ref{$R}, Ptr{$T}, Ref{BLAS.BlasInt}),
+                  length(y), a, p, abs(inc))
+        end
+        return y
+    end
+end
+
 function bl_copy!(::LibraryBackend, y, x)
     return BLAS.blascopy!(length(x), x, stride(x, 1), y, stride(y, 1))
 end

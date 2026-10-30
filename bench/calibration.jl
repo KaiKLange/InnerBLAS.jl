@@ -369,8 +369,8 @@ end
 function stream_sum(a::Vector{Float64}, n::Int)
     V = Vec{8,UInt64}
     s1 = s2 = s3 = s4 = zero(V)
-    p = Ptr{UInt64}(pointer(a))
     GC.@preserve a begin
+        p = Ptr{UInt64}(pointer(a))
         i = 0
         while i + 32 <= n
             s1 += vload(V, p + 8i)
@@ -384,9 +384,9 @@ function stream_sum(a::Vector{Float64}, n::Int)
 end
 function stream_copy(dst::Vector{Float64}, src::Vector{Float64}, n::Int)
     V = Vec{8,Float64}
-    pd = pointer(dst)
-    ps = pointer(src)
     GC.@preserve dst src begin
+        pd = pointer(dst)
+        ps = pointer(src)
         i = 0
         while i + 32 <= n
             v1 = vload(V, ps + 8i)
@@ -404,10 +404,10 @@ function stream_copy(dst::Vector{Float64}, src::Vector{Float64}, n::Int)
 end
 function stream_update(a::Vector{Float64}, b::Vector{Float64}, n::Int)
     V = Vec{8,Float64}
-    pa = pointer(a)
-    pb = pointer(b)
     h = V(0.5)
     GC.@preserve a b begin
+        pa = pointer(a)
+        pb = pointer(b)
         i = 0
         while i + 32 <= n
             for k in 0:8:24
@@ -421,9 +421,9 @@ function stream_update(a::Vector{Float64}, b::Vector{Float64}, n::Int)
 end
 function stream_scale(a::Vector{Float64}, n::Int)
     V = Vec{8,Float64}
-    pa = pointer(a)
     h = V(-1.0)
     GC.@preserve a begin
+        pa = pointer(a)
         i = 0
         while i + 32 <= n
             for k in 0:8:24
@@ -436,8 +436,8 @@ function stream_scale(a::Vector{Float64}, n::Int)
 end
 function stream_fill(a::Vector{Float64}, n::Int)
     v = Vec{8,Float64}(0.25)
-    pa = pointer(a)
     GC.@preserve a begin
+        pa = pointer(a)
         i = 0
         while i + 32 <= n
             for k in 0:8:24

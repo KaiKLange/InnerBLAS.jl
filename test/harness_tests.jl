@@ -1200,3 +1200,42 @@ end
         @test H.time_composed_rounds(b, c, ops; rounds=2).samples == 2
     end
 end
+
+@testitem "harness: stream kernels preserve outputs and tails" setup = [Harness] begin
+    const H = Harness
+    x = Float64.(1:96)
+    n = 64
+    @test H.stream_sum(x, n) == sum(reinterpret(UInt64, x[1:n]))
+    y = fill(-3.0, 96)
+    H.stream_copy(y, x, n)
+    @test y == vcat(x[1:n], fill(-3.0, 32))
+    H.stream_update(y, x, n)
+    @test y == vcat(1.5 .* x[1:n], fill(-3.0, 32))
+    H.stream_scale(y, n)
+    @test y == vcat(-1.5 .* x[1:n], fill(-3.0, 32))
+    H.stream_fill(y, n)
+    @test y == vcat(fill(0.25, n), fill(-3.0, 32))
+end
+
+@testitem "harness: real scaling of complex library operands" setup = [Harness] begin
+    const H = Harness
+    backend = H.OpenBLASBackend()
+    for T in (ComplexF32, ComplexF64), step in (1, 2, -1, -2), alpha in (0.0, -2.0)
+        values = T[1 + 2im, -7 + 3im, 4 - 11im, 13 + 5im]
+        parent = fill(T(17), 12)
+        indices = step > 0 ? (2:step:(2 + 3step)) : (10:step:(10 + 3step))
+        y = view(parent, indices)
+        y .= values
+        expected = copy(parent)
+        a = real(T)(alpha)
+        expected[indices] .= [T(a * real(v), a * imag(v)) for v in values]
+        @test H.bl_scal!(backend, alpha, y) === y
+        @test parent == expected
+    end
+    for T in (ComplexF32, ComplexF64)
+        empty = T[]
+        @test H.bl_scal!(backend, 2, empty) === empty
+        y = T[1 + 2im, 3 - 4im]
+        @test H.bl_scal!(backend, T(2 + 3im), y) ≈ T(2 + 3im) .* T[1 + 2im, 3 - 4im]
+    end
+end

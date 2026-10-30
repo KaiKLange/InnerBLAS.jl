@@ -386,7 +386,10 @@ controls and calibration.
 The general harness implements `innerblas`, `openblas`, and `mkl` (x86 only)
 in `bench/backends.jl`. Library backends run with one BLAS thread. Reference
 kernels provide higher-precision correctness results, not a separate selectable
-backend. Measurement-specific scripts do not imply general harness support.
+backend. Real scaling of complex vectors uses `csscal`/`zdscal`; complex
+scalars use `cscal`/`zscal`. The adapter preserves the library's arithmetic,
+including its exceptional-value behavior. Measurement-specific scripts do
+not imply general harness support.
 
 ### 2.2 Process isolation
 

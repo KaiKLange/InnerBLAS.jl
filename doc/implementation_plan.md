@@ -222,9 +222,7 @@ not as current baselines.
   suites, uploaded records and reports, and a budget gate.
 - One declared output per benchmark kernel instead of per-method overloads
   of `output_bytes`; a record schema version with a validator and an
-  end-to-end test of `bench/run.jl`. Move pointer acquisition inside
-  `GC.@preserve` in the stream kernels of `bench/calibration.jl`. Use
-  `zdscal`/`csscal` for complex vectors with real scaling in the library backend.
+  end-to-end test of `bench/run.jl`.
 - Cold-cache operand rings, and further backends (Accelerate, BLIS,
   Octavian, StaticArrays) in isolated processes with verified one-thread
   operation.
