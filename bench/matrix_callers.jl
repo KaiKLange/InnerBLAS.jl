@@ -19,15 +19,16 @@ function caller_operands(b, c, index, layout)
 end
 
 function matrix_callers_main(args; make_cases, make_variants, suite)
-    length(args) == 3 || error("expected callers, layout and Float32, Float64 or ComplexF64")
+    length(args) == 3 || error("expected callers, layout and Float32, Float64, ComplexF32 or ComplexF64")
     callers = parse(Int, args[1])
     1 <= callers <= Threads.nthreads() || error("callers must fit the Julia thread count")
     layout = args[2]
     layout in ("dense", "padded", "strided-a", "strided-b", "strided-ab") ||
         error("unknown matrix layout: $layout")
-    args[3] in ("Float32", "Float64", "ComplexF64") ||
-        error("expected Float32, Float64 or ComplexF64")
-    T = args[3] == "Float32" ? Float32 : args[3] == "Float64" ? Float64 : ComplexF64
+    args[3] in ("Float32", "Float64", "ComplexF32", "ComplexF64") ||
+        error("expected Float32, Float64, ComplexF32 or ComplexF64")
+    T = args[3] == "Float32" ? Float32 : args[3] == "Float64" ? Float64 :
+        args[3] == "ComplexF32" ? ComplexF32 : ComplexF64
     check_measurement_settings()
     BLAS.set_num_threads(1)
     source = measurement_source_state()

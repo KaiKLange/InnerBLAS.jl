@@ -503,7 +503,8 @@ side, multiplied by four for complex arithmetic; it is an estimate rather
 than a count of instructions in robust complex division.
 
 `bench/trsm_callers.jl 2 padded Float64 N`, run with `--threads=2`, compares
-portable TRSM with NEON for Float64 and portable unpacked for ComplexF64 on
+portable TRSM with NEON for Float32, Float64 and ComplexF32, and portable
+unpacked for ComplexF64 on
 right solves of orders 255/513 and row counts 7/16/48. Its four arguments are
 caller count, layout, element type and transpose flag N or T. Layouts are
 `dense`, `padded`, `strided-a`, `strided-b` and `strided-ab`.

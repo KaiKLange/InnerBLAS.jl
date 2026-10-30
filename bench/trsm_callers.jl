@@ -8,12 +8,13 @@ function trsm_caller_cases(T, trans)
 end
 function trsm_caller_variants(T)
     portable = IB.gemm_profile(T, :default).trsm
-    candidate = T <: Complex ? portable.right.unpacked : IB.gemm_profile(T, :neon).trsm
+    candidate = T === ComplexF64 ? portable.right.unpacked : IB.gemm_profile(T, :neon).trsm
     return (FocusVariant("default", portable, true), FocusVariant("candidate", candidate, true))
 end
 function trsm_callers_main(args)
-    length(args) == 4 || error("expected callers, layout, Float64 or ComplexF64, and N or T")
-    args[3] in ("Float64", "ComplexF64") || error("expected Float64 or ComplexF64")
+    length(args) == 4 || error("expected callers, layout, a BLAS element type, and N or T")
+    args[3] in ("Float32", "Float64", "ComplexF32", "ComplexF64") ||
+        error("expected Float32, Float64, ComplexF32 or ComplexF64")
     args[4] in ("N", "T") || error("expected transpose N or T")
     trans = only(args[4])
     return matrix_callers_main(args[1:3]; make_cases=T -> trsm_caller_cases(T, trans),

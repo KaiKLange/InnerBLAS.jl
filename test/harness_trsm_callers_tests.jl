@@ -4,7 +4,7 @@ end
 
 @testitem "harness: TRSM caller views and candidate allocation" setup = [TrsmCallerHarness] begin
     const H = TrsmCallerHarness
-    for T in (Float64, ComplexF64), trans in ('N', 'T'),
+    for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T'),
         layout in ("dense", "padded", "strided-a", "strided-b", "strided-ab")
         c = H.Case(H.TrsmKernel('R', 'L', trans, 'N'), T, 7, 17; alpha=0.75)
         for b in H.trsm_caller_variants(T)
