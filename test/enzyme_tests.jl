@@ -279,6 +279,16 @@ end
     dA = zeros(6, 4)
     autodiff(Reverse, g, Active, Duplicated(copy(A0), dA))
     @test dA ≈ 2A0
+    # Without a workspace the blocked call runs the reference, and its
+    # cotangent has the bits of the reference call's.
+    function h(A, alg)
+        F, _ = IB.geqrf!(A, zeros(4), alg)
+        return sum(abs2, UpperTriangular(view(F, 1:4, :)))
+    end
+    dB, dR = zeros(6, 4), zeros(6, 4)
+    autodiff(Reverse, h, Active, Duplicated(copy(A0), dB), Const(alg))
+    autodiff(Reverse, h, Active, Duplicated(copy(A0), dR), Const(IB.Reference()))
+    @test bits_equal(dB, dR)
 end
 
 @testitem "Enzyme rules: axpy_dot! agrees with finite differences" setup = [TestUtils] begin

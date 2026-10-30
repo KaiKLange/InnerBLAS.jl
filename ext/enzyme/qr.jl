@@ -40,13 +40,14 @@ function qr_tangent!(dA::AbstractMatrix, S::AbstractMatrix, F::AbstractMatrix,
 end
 
 # The algorithm of geqrf_pullback! for the call's algorithm: the call's
-# Reference, Unblocked or Blocked algorithm, and the default otherwise.
+# Reference, Unblocked or Blocked algorithm, and the default otherwise. A
+# Blocked call without a workspace runs the reference, and so does its
+# pullback.
 function qr_pullback_algorithm(::Type{T}, rest::Tuple) where {T}
     alg = derivative_algorithm(IB.default_geqrf(T), rest)
-    if alg isa IB.Fast
-        ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
-        return IB.fast_qr(T, ws, alg)
-    end
+    ws = !isempty(rest) && first(rest).val isa IB.Workspace ? first(rest).val : nothing
+    alg isa IB.Fast && return IB.fast_qr(T, ws, alg)
+    alg isa IB.Blocked && ws === nothing && return IB.Reference()
     return alg isa Union{IB.Reference,IB.Unblocked,IB.Blocked} ? alg : IB.default_geqrf(T)
 end
 
