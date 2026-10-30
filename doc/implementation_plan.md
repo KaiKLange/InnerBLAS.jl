@@ -81,12 +81,13 @@ items are measured with the harness before and after the change.
   AArch64 CPU and to concurrent callers. Validate caller-weighted ComplexF32
   row blocks on held-out shapes. A profile needs held-out shapes, numerical
   checks and a bounded worst-case slowdown.
-- Validate the [M1 TRSM candidates](../bench/results/2026-10-29_m1_trsm_profiles.md)
-  with concurrent callers and layouts after the calibrated
-  [held-out checks](../bench/results/2026-10-30_m1_trsm_heldout.md): NEON for right-side
-  Float64 and portable unpacked for right-side ComplexF64. Obtain calibrated
-  left-normal Float64 order-384 measurements before revising its thresholds;
-  its original and smaller repeat both failed the drift gate.
+- Resolve the remaining [M1 TRSM caller calibration gaps](../bench/results/2026-10-30_m1_trsm_callers.md)
+  before broader profile adoption: four-caller Float64 normal solves,
+  four-caller ComplexF64 solves and padded two-caller Float64 normal solves
+  at order 255. One/two dense callers and most view configurations passed;
+  gains depend on precision and layout. Extend to other precisions, upper
+  triangles, unit diagonals and conjugation before broadening the claim.
+  Left-normal Float64 order 384 also lacks calibrated single-caller evidence.
 - Implement the reserved cache-block sweep of `bench/tune_gemm.jl` for `mc`,
   `kc`, `nc` and the thresholds, with several caller counts; `kc` stays
   explicit because it changes the association. Report image size and
