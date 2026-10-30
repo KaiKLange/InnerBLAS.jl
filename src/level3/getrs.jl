@@ -40,7 +40,8 @@ element types that differ or are not supported, for pivots that are not
 that widens the arithmetic, and for a workspace of fewer bytes than the
 query, before any write. `B` must not alias `A` or `ipiv`. `alg` defaults
 to [`default_algorithm(getrs!, A, ipiv, B)`](@ref default_algorithm), that
-of `trsm!`.
+of `trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the
+profile.
 """
 function getrs!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector, B::AbstractMatrix,
                 alg::Algorithm=default_algorithm(getrs!, A, ipiv, B))

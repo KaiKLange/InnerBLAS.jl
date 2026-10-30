@@ -39,8 +39,9 @@ bits of the reference kernel, and [`Packed`](@ref) requires a workspace.
 The drivers are those of `gemm!` restricted to the triangle: the tiles of
 `gemm!` compute the blocks of rows outside the diagonal, and tiles that store
 only the elements of the triangle compute the diagonal blocks: tiles of one
-vector, or in the packed driver a two-vector complex tile when the micro-panel
-has rows in both vectors; the packed driver skips the micro-tiles outside the
+vector, or in the packed driver the whole tile when its last vector has rows
+of the micro-panel, for a complex tile of two vectors and a real tile of
+several; the packed driver skips the micro-tiles outside the
 triangle.
 
 Raises a `DimensionMismatch` if `C` is not square or `op(A)` does not have

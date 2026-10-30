@@ -35,7 +35,7 @@ element types that differ or are not supported, for an algorithm that
 of fewer bytes than the query.
 `B` must not alias `A`. `alg` defaults to
 [`default_algorithm(potrs!, A, B)`](@ref default_algorithm), that of
-`trsm!`.
+`trsm!`; [`Tuned`](@ref)`()` stands for the `trsm` algorithm of the profile.
 """
 function potrs!(uplo::AbstractChar, A::AbstractMatrix, B::AbstractMatrix,
                 alg::Algorithm=default_algorithm(potrs!, A, B))

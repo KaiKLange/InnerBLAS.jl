@@ -123,7 +123,9 @@ end
 The bytes of workspace of `trmm_pullback!` for `B` of size `m × n`, the
 side `'L'` or `'R'` and the compute type `T`: that of `gemmt!` for the order
 of `A` with the other dimension of `B` as the inner one
-(`gemmt_workspace_size`). The rules of
+(`gemmt_workspace_size`), and for a widened tiled algorithm the larger of
+that and the workspace of the widened `trmm!` ([`trmm_workspace_size`](@ref)).
+The rules of
 [`trsm_pullback_workspace_size`](@ref) apply.
 """
 function trmm_pullback_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,

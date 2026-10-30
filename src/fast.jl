@@ -58,7 +58,8 @@ the default decision. Other cases use the default algorithm and its
 workspace decision. The workspace query covers every flag combination for the
 given side and dimensions, including calls that do not use all those bytes.
 
-The QR crossover comes from exploratory Apple M1 measurements of Float64 and
+The QR crossover is [`DEFAULT_QR_CROSSOVER`](@ref), measured on a Xeon
+W-2145 and checked by exploratory Apple M1 measurements of Float64 and
 ComplexF64, and the real TRMM rule from measurements of Float32 and Float64 on
 a Xeon W-2145 with AVX-512 code (`bench/trmm_pack.jl`), where the packed
 product took 0.1 to 0.98 times the default with the same workspace inside the

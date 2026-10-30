@@ -14,7 +14,7 @@ the product `scale(d[p], op(B)[p, j])` of the compute type rounded once, in
 a `k × n` matrix of the compute type in the workspace, followed by
 [`gemm!`](@ref)`(transA, 'N', α, A, W, β, C)` with the algorithm `alg`: each
 element of `C` has the bits of these operations, and the error bound of
-`gemm!` with one more rounding for the weights
+`gemm!` with one more rounding for the weights, two for a complex type
 ([`rounding_depth`](@ref)`(gemmw!, alg, T, m, n, k)`). The contract of
 `gemm!` holds otherwise: `β == 0` does not read `C`, `α == 0` or `k == 0`
 reads neither `A`, `d` nor `B`. Where `gemm!` would run its packed driver
@@ -94,7 +94,7 @@ The update is the weighted copy `W = Diagonal(d)*op(A)ᵀ` (`op(A)ᴴ` for
 `herkw!`), each element `scale(d[p], a)` rounded once, in the workspace,
 followed by [`gemmt!`](@ref)`(uplo, ·, 'N', α, A, W, β, C)` with the
 algorithm `alg`, with the bits of these operations and the error bound of
-`gemmt!` with one more rounding
+`gemmt!` with one more rounding, two for a complex type
 ([`rounding_depth`](@ref)`(syrkw!, alg, T, n, k)`). Only the triangle is
 written; `β == 0` does not read `C`, `α == 0` or `k == 0` reads neither
 `A` nor `d`. With `Packed` and with a `BySize` that packs, the packed blocks

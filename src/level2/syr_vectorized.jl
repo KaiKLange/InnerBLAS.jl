@@ -9,7 +9,7 @@
 # the sign and payload of NaN results (`Vectorized`); the depth and
 # underflow weight are the reference kernel's. For a complex `her!` the
 # diagonal is then made real, as in the reference kernel. The columns are
-# taken one at a time; groups of columns follow with a measurement.
+# taken one at a time.
 #
 # Layouts: the matrix and `x` are loaded by their own layouts, as in
 # `ger!` (`ger_layouts`); a strided or generic matrix takes one element per

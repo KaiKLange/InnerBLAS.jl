@@ -230,7 +230,8 @@ operations as `Vectorized{W,U}()`, but load and update each vector in a group
 before loading the next. The result is bitwise identical to `Vectorized{W,U}()`
 for finite inputs. This schedule can reduce register pressure on machines
 where the default group of loads is slower. It is an explicit choice because
-the faster schedule depends on the processor. Other kernels do not accept it.
+the faster schedule depends on the processor. `sumsq` and `nrm2_batch!`
+accept it with the same schedule; other kernels do not.
 The parameter limits are those of `Vectorized{W,U}`.
 """
 struct Nrm2Sequential{W,U} <: Algorithm
@@ -281,8 +282,10 @@ stride), and either `β == 0` or a workspace, the column form streams the
 matrix columns for matrices of at least `min_bytes`, whatever their number of
 columns. It keeps accumulators in `y` or the workspace and uses ordinary
 stores. `Vectorized` also requires a unit-stride `x`, at least 1 MiB and 32
-columns; `Streaming{W,U}(0)` removes these size thresholds. Other kernels raise an `ArgumentError` for
-this algorithm.
+columns; `Streaming{W,U}(0)` removes these size thresholds. `gemv_batch!`
+applies this rule to each problem. `symv!` and `hemv!` accept it and run
+as with `Vectorized{W,U}()`, without using `min_bytes`. Other kernels raise
+an `ArgumentError` for this algorithm.
 """
 struct Streaming{W,U} <: Algorithm
     min_bytes::Int
@@ -319,7 +322,8 @@ its store, so the results equal those of [`Reference`](@ref) bit for bit for
 every parameter, except for the sign and payload of NaN results
 ([`Vectorized`](@ref)). The parameters change only the speed. Arrays with
 unit-stride columns of `A`, `B` and `C` take the tiles for every pair of
-flags; other layouts run the loops of the reference kernel. For a complex
+flags, and so does a strided `C` whose rows are not contiguous, element by
+element; other layouts run the loops of the reference kernel. For a complex
 type `W` counts complex elements: the tile holds vectors of `W` real parts
 and of `W` imaginary parts.
 
@@ -336,8 +340,9 @@ time for every `KB`.
 
 `W` must be a power of two in `1:64`, `R` and `NR` positive with
 `R*W <= 256` and `R*NR <= 64`, and `KU` in `1:8`; all are `Int`s.
-Other parameters raise an `ArgumentError`. `syrk!`, `herk!` and `trsm!` run the same tiles; other
-kernels do not accept it.
+Other parameters raise an `ArgumentError`. `symm!`, `hemm!`, `syrk!`, `herk!`,
+`gemmt!`, `syr2k!`, `her2k!`, `trsm!`, `gemm3!` and the weighted products run
+the same tiles; other kernels, `trmm!` among them, do not accept it.
 """
 struct Unpacked{W,R,NR,KU,KB} <: Algorithm
     function Unpacked{W,R,NR,KU,KB}() where {W,R,NR,KU,KB}
@@ -370,14 +375,16 @@ except for the sign and payload of NaN results. `kc` therefore changes the
 bits, as an accumulator count does, while `W`, `R`, `NR`, `KU`, `mc` and `nc`
 change only the speed. Packing reads `op(A)` and `op(B)` through any layout
 and every pair of flags, and conjugates for `'C'`; for a complex type it
-separates the real and imaginary parts of `op(A)`. A `C` without unit-stride
-columns runs the loops of the reference kernel on the same blocks.
+separates the real and imaginary parts of `op(A)`. A strided `C` whose rows
+are not contiguous takes the same tiles, element by element; a `C` of the
+generic layout runs the loops of the reference kernel on the same blocks.
 
 `mc`, `kc` and `nc` must fit positive `Int`s; the tile parameters have the
 limits of [`Unpacked`](@ref). Other parameters raise an `ArgumentError`. `mc` a multiple of
 `R W` and `nc` a multiple of `NR` avoid partial micro-panels inside a block.
-`syrk!`, `herk!`, `trsm!` and `trmm!` accept it as well; other kernels do
-not. For `trsm!`, blocking preserves substitution order, and for `trmm!` the
+`symm!`, `hemm!`, `syrk!`, `herk!`, `gemmt!`, `syr2k!`, `her2k!`, `trsm!`,
+`trmm!`, `gemm3!` and the weighted products accept it as well; other kernels
+do not. For `trsm!`, blocking preserves substitution order, and for `trmm!` the
 reference order of each sum, so `kc` does not change the reference result.
 """
 struct Packed{W,R,NR,KU} <: Algorithm
@@ -519,6 +526,11 @@ elements; every other call runs `unpacked`. All give the bits of
 `Reference`. Without them, both are
 `TrsmThreshold(PackThreshold(0, 0, 0, 256^3 + 1))`, more than `256^3`
 multiply-adds whatever the stride of `B`.
+
+`symm!`, `hemm!`, `gemmt!`, `syr2k!`, `her2k!`, `trmm!`, `gemm3!`, the
+weighted products and the inner roles of the factorizations and
+compositions also accept it; their docstrings state which of `unpacked` and
+`packed` they take.
 """
 struct BySize{U<:Unpacked,P<:Packed} <: Algorithm
     unpacked::U
@@ -569,16 +581,16 @@ The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `'R'`, each an algorithm that `trsm!` accepts, with the workspace that
 [`trsm_workspace_size`](@ref) gives for that side. The constructor raises an
 `ArgumentError` for an algorithm of a type that `trsm!` does not accept:
-`Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, supported `Widened{F}`
-policies and `Tuned` are accepted; the element types are checked by the
-call. `Fast` is accepted for `trsm!`, including nested `Sided` choices, but
-not inside a widening policy or a factorization composition. A `Sided` algorithm of a
-side runs its own algorithm for that side, and `Tuned()` that of the
-profile. Every algorithm of `trsm!`
+`Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, `Fast`, supported
+`Widened{F}` policies, `Widened{F}(Fast())` and `Tuned` are accepted; the
+element types are checked by the call. A `Sided` algorithm of a side runs
+its own algorithm for that side, `Fast` the default choice for that side,
+and `Tuned()` that of the profile. Every algorithm of `trsm!`
 gives the bits of [`Reference`](@ref), so the choice per side changes the
 speed only. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
-solves of the two sides favor different shapes of the register tile. Other
-kernels do not accept it.
+solves of the two sides favor different shapes of the register tile.
+`potrs!`, `getrs!` and the solve roles of the factorization compositions
+accept it for their `trsm!` calls; other kernels do not accept it.
 """
 struct Sided{L<:Algorithm,R<:Algorithm} <: Algorithm
     left::L
@@ -604,8 +616,9 @@ end
     Blocked(nb, update::Algorithm, solve::Algorithm[, panel::Algorithm]; crossover=0) <: Algorithm
 
 The algorithm of the blocked factorizations, by block columns of `nb`
-columns. `potrf!` and `getrf!` factor the panel of a block by scalar loops
-in their stated order and compose [`herk!`](@ref) or [`gemm!`](@ref) with
+columns. `potrf!` and `getrf!` factor the panel of a block in their stated
+order, by vectors for a BLAS type with unit-stride columns and by scalar
+loops otherwise, with the same bits, and compose [`herk!`](@ref) or [`gemm!`](@ref) with
 the algorithm `update` for the trailing update and [`trsm!`](@ref) with
 the algorithm `solve` for the block's rows or columns beside the diagonal
 block; `nb` does not exceed the `kc` of a packed `update`, so that each
@@ -613,13 +626,16 @@ block's update is one reduction block, and the bits are those of the
 reference kernels on the same blocks for every accepted `update` and
 `solve` (doc/design.md, section 13). `geqrf!` factors the panel with
 the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
-composes `gemv!`, `trmv!`, `trmm!` with the algorithm `solve` and `gemm!`
-with the algorithm `update` for the compact representation of the block's
+composes `gemv!('C')` with the panel's `product`, `trmv!` and `trmm!` with
+the algorithm `solve` and `gemm!` with the algorithm `update` for the compact representation of the block's
 reflectors and their application to the columns to the right; `potrf!`
 and `getrf!` ignore `panel`. `trtri!` composes [`trmm!`](@ref) with the
 algorithm `panel`, a `Reference` or [`Vectorized`](@ref), for the products
 with the inverse of the blocks computed before, and `trsm!` with the
-algorithm `solve`, and inverts the diagonal blocks with `panel`; it ignores
+algorithm `solve`, and inverts the diagonal blocks with `panel`; a `panel`
+that is a [`BySize`](@ref) of `gemm!` serves the products with its tiles,
+with the bits of the default `Vectorized`, which inverts the diagonal
+blocks, and `Tuned()` stands for the `BySize` of the profile; it ignores
 `update`, the algorithm of the product of the inverse with its adjoint in
 `potri!`. `hegst!` and `sygst!` take blocks of `nb` columns or rows in
 place, with `trsm!` or `trmm!` by the algorithm `solve` and `hemm!` and
@@ -633,7 +649,7 @@ nonnegative `Int`, is taken by `geqrf!` alone, LAPACK's `nx`: once at most
 trailing matrix, without the blocked form's triangular factor; the other
 kernels raise an `ArgumentError` for a nonzero one. A record of a call
 stores `nb`, `crossover` and the inner algorithms. `Fast()` in an inner role
-resolves to that kernel's existing default before validation and workspace
+resolves to that kernel's type-specific default before validation and workspace
 sizing. A Fast QR panel selects the unblocked default, and a Fast inverse
 panel selects the triangular default. Inner Fast thresholds do not replace
 `nb` or `crossover`. `Tuned()`
@@ -758,12 +774,14 @@ state or on the machine. A kernel with an optimized implementation defaults to
 where its register budget requires it, when all its arrays have the same
 element type `T` among the four BLAS types; `copy!` and `fill!` default to
 [`Streaming`](@ref) with the same loop and the threshold documented for copy and fill.
-For one BLAS element type, `gemm!`, `symm!`, `hemm!`, `syrk!` and `herk!` use
-the portable profile's [`BySize`](@ref), and `trsm!` uses its [`Sided`](@ref)
-algorithm; `trmm!` uses the algorithm of `trmv!`; `potrf!` and `getrf!` use
-[`Blocked`](@ref) with the defaults of their composed kernels, and `geqrf!`
-uses [`Unblocked`](@ref) with the reference `nrm2` and `gemv!`. `rotg` uses
-`Reference`. Other element types and mixed element types use
+For one BLAS element type, `gemm!`, `symm!`, `hemm!`, `syrk!`, `herk!`,
+`gemmt!`, `syr2k!` and `her2k!` use the portable profile's [`BySize`](@ref),
+and `trsm!`, `potrs!` and `getrs!` use its [`Sided`](@ref) algorithm;
+`trmm!` uses the algorithm of `trmv!`; `potrf!`, `getrf!`, `trtri!` and
+`potri!` use [`Blocked`](@ref) with the defaults of their composed kernels,
+and `geqrf!` uses [`vectorized_geqrf`](@ref)`(T)`, an [`Unblocked`](@ref)
+with the vectorized `nrm2`, `gemv!` and `gerc!`. The other compositions use
+the defaults of the kernels they compose. `rotg` uses `Reference`. Other element types and mixed element types use
 [`Reference`](@ref).
 Pass only the array arguments, or the two numbers for `rotg`; unsupported
 kernels and argument lists have no method.
@@ -806,9 +824,11 @@ The number of lanes of a vector of half the default size, 32 bytes: the
 default width of a kernel whose operands and scalar broadcasts of one vector
 exceed the register budget with 64-byte vectors. The budget is 384 bytes,
 three quarters of the 512 bytes of vector registers of both 128-bit NEON and
-AVX2. Complex `axpby!`, `rot!`, `nrm2`, `asum` and `ger!` use this width, and
-so do the complex default tiles of `gemm!`, `syrk!`, `herk!` and `trsm!`,
-whose vectors hold 32 bytes of real and of imaginary parts.
+AVX2. Complex `axpby!`, `rot!`, `nrm2`, `sumsq`, `asum`, the rank-1 and
+rank-2 updates (`ger!`, `geru!`, `gerc!`, `syr!`, `her!`, `syr2!`, `her2!`)
+and the batches of these use this width, and so do the complex default
+tiles of `gemm!` and of the matrix kernels that take its tile, whose vectors
+hold 32 bytes of real and of imaginary parts.
 The budget is a design heuristic with measured exceptions, described in the
 doc/design.md, section 3. Like `default_width`, this value is the same
 on every target.

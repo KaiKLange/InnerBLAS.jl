@@ -35,7 +35,8 @@ or `op(B)` does not have the columns of `C` and the columns of `op(A)` as its
 rows, and an `ArgumentError` for an invalid flag, for arrays with offset axes
 or with element types that are not concrete, for a complex scalar with a
 nonzero imaginary part when `T` is real, for a `C` that cannot hold values of
-`T`, and for an algorithm that `gemm!` does not accept. `C` must not alias
+`T`, and for an algorithm that `gemm!` does not accept or for
+[`Vectorized`](@ref). `C` must not alias
 `A` or `B`. A supplied workspace must not alias any array and must be
 exclusive to this call.
 """

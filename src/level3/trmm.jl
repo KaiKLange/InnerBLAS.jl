@@ -195,7 +195,7 @@ end
 # tiles read op(A) from A (`TransposedA`), with the bits of the reference,
 # and other layouts run the reference loops. Otherwise the vectorized trmv!
 # on each column of B,
-# for a real type with op(A) transposed by groups of `TRMM_COLUMNS` columns
+# for a real type with op(A) transposed by groups of `trmm_columns(T)` columns
 # (`trmm_column_groups!`), which give each element the operations of trmv!
 # on its column; then the scaling by α with the kernel of scal!. The arrays
 # have the compute type, so the stores before the scaling are exact. The
@@ -268,7 +268,7 @@ trmm_gemm(alg::BySize, ::Type) = alg
 trmm_transposed_tiles(::Type{T}) where {T} = T <: Complex
 
 """
-    TRMM_COLUMNS
+    trmm_columns(T) -> Val(4)
 
 The columns of `B` that the vectorized `trmm!` multiplies at once by the
 inner products of `trmv!` on the left with `op(A)` transposed, for a real
@@ -617,7 +617,7 @@ end
 # axpy! for the off-diagonal terms, whose element is the same `fma`; the
 # kernel, unlike the entry point, has no quick return for a zero element of
 # A, so that a zero times an infinity of B gives NaN, as in the reference.
-# For B of unit stride, groups of `TRMM_COLUMNS` output columns in this order
+# For B of unit stride, groups of `trmm_columns(T)` output columns in this order
 # run first (`trmm_right_group!`): blocks of rows of the group accumulate all
 # their terms in registers, in the order of the column form, and are stored
 # after them, so that the columns of the group that are inputs of the others

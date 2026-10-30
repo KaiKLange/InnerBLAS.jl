@@ -111,8 +111,8 @@ for ComplexF64 with `op(A) = A` from order 256 with the tiles of the
 profile; packed complex solves with `op(A)` transposed took 1.1 to 3.5
 times as long as unpacked ones up to order 256 with the tiles of the
 profile and gained at most a twentieth with the default ones, and the
-solves that these entries no longer pack took 0.68 to 0.99 times as long
-unpacked. The
+solves that these entries leave unpacked took 0.68 to 0.99 times as long
+unpacked as packed. The
 thresholds `large` set the solves of larger orders that pack: with `op(A) = A`, at orders 320 to 2048 and 5 to
 192 columns, packing paid for Float32 from order 512 and about `18 × 10^6`
 multiply-adds with either tile, and for Float64 from order 448 with the
@@ -241,34 +241,29 @@ the faster driver with the default tiles, for wide Float64 products of 16
 to 24 rows, which pack only from 1024 columns, and with the AVX-512 profile
 1.49 times for the real types and up to 2.1 times for the complex ones,
 whose packed tiles pay from 8 rows (ComplexF64) or for rows in multiples
-of 32 (ComplexF32); the former entries took up to 2.1 and 5.7 times.
+of 32 (ComplexF32).
 The `a_columns` entries of the real types and of the AVX-512 ComplexF32
 come from a sweep of products with stored A and B of 64 to 4096 rows, 4 to
 256 columns and inner dimensions of 8 to 512, with the blocks of rows of
 the unpacked driver, and 71 squares and other products of 32 to 2048 with
 stored and transposed B, half of them held out: the calls took at most
-1.17 to 1.27 times the faster driver on the first set, where the former
-entries took up to 2.3 times, and at most 1.18 to 1.42 times on the
+1.17 to 1.27 times the faster driver on the first set and at most 1.18 to 1.42 times on the
 held-out shapes. The `a_rows` entries other than that of the AVX-512
 ComplexF64 come from a sweep of products with transposed A and stored B of 8
 to 1024 rows, 8 to 512 columns and inner dimensions of 8 to 512, and 59
 other shapes of 6 to 600, held out: the calls took at most 1.1 to 2.1 times
 the faster driver on the first set, the most with the AVX-512 profile at 48
-rows, where the former entries took up to 3.9 times, and at most 1.07 to
-1.45 times on the held-out shapes, where the former entries took up to 2.7
-times. The `rank_k` entries of the default real types and of the AVX-512
+rows, and at most 1.07 to 1.45 times on the held-out shapes. The `rank_k` entries of the default real types and of the AVX-512
 types other than ComplexF64, and the AVX-512 ComplexF64 `rank_k_transposed`,
 come from a sweep of `syrk!` and `herk!` of orders 8 to 512 and inner
 dimensions of 8 to 1024 on both triangles and 56 other shapes of orders 12
 to 384, held out: on an idle machine the calls took at most 1.08 to 1.39
-times the faster driver on the first set, where the former entries took up
-to 1.70 times, and at most 1.01 to 1.14 times on the held-out shapes, where
-they took up to 1.74 times. The `rank_k_transposed` entries of the default
+times the faster driver on the first set and at most 1.01 to 1.14 times on
+the held-out shapes. The `rank_k_transposed` entries of the default
 Float32 and ComplexF64 and of the AVX-512 Float64 and ComplexF32 come from
 the same sweep for `op(A)` transposed and 63 other shapes of orders 12 to
 384, fitted together on an idle machine: the calls took at most 1.00 to
-1.39 times the faster driver, where the former entries took up to 1.72
-times. These tables are not measured by `measure_gemm_profile`.
+1.39 times the faster driver. These tables are not measured by `measure_gemm_profile`.
 """
 const GEMM_THRESHOLDS = let t = PackThreshold,
     default = (Float32=(a_columns=t(0, 6, 12, 128^3), a_rows=t(32, 12, 0, 0),
@@ -373,8 +368,9 @@ calls with a workspace. `trsm` is the algorithm of `trsm!` of the profile, a
 with a tile of [`TRSM_LEFT_TILES`](@ref), and of `packed`, and on the right
 the `BySize` of `right` and `packed`, with the thresholds `trsm_thresholds`, an entry of
 [`TRSM_THRESHOLDS`](@ref).
-`register_file` is the key of [`GEMM_TILES`](@ref) that gave them, or
-`:measured` for [`measure_gemm_profile`](@ref). Every profile gives the same
+`register_file` is the key of [`GEMM_TILES`](@ref) that gave them,
+`:default` for the profile of the default algorithms, or `:measured` for
+[`measure_gemm_profile`](@ref). Every profile gives the same
 bits ([`PROFILE_KC`](@ref)): `unpacked` those of the reference kernel, and
 `packed` and `bysize` those of the reference kernel on blocks of
 `PROFILE_KC` steps; `trsm` those of the reference kernel of `trsm!`.

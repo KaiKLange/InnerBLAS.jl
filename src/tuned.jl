@@ -13,10 +13,11 @@
     Tuned() <: Algorithm
 
 The algorithm of the profile of `gemm!` measured on the host, for `gemm!`,
-`gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!` and their
-workspace sizes: the entry point replaces
-it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`, or for
-`trsm!` by its [`Sided`](@ref) algorithm `trsm`, for arrays of one BLAS
+`symm!`, `hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`,
+`trmm!`, `potrs!`, `getrs!` and their workspace sizes: the entry point
+replaces it by the [`BySize`](@ref) algorithm of [`tuned_profile`](@ref)`(T)`,
+or for `trsm!`, `potrs!` and `getrs!` by its [`Sided`](@ref) algorithm
+`trsm`, for arrays of one BLAS
 element type `T`, and by [`Reference`](@ref) otherwise, and calls itself with
 that algorithm; as the algorithm of a side of a `Sided` algorithm of
 `trsm!`, it stands for that algorithm on that side. The results are the bits

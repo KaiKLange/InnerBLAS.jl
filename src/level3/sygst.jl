@@ -280,7 +280,10 @@ end
 The bytes of workspace of `hegst!` and `sygst!` for order `n` in the
 compute type `T`: the full matrix `Y`, `n²` elements of `T` at a 64-byte
 boundary, and for `itype == 1` after it the larger of the workspaces of
-`trsm!` from the left and from the right (`trsm_workspace_size`). `alg`
+`trsm!` from the left and from the right (`trsm_workspace_size`). For
+[`Blocked`](@ref) there is no `n × n` intermediate: the workspace holds the
+reduction of an `nb × nb` diagonal block and the largest workspace of the
+`trsm!`, `symm!` or `hemm!` and rank-2k calls beside it. `alg`
 defaults to the default algorithm for arrays of element type `T`.
 Negative dimensions, a byte count above `typemax(Int)`, an invalid
 `itype` and an algorithm that the kernels reject raise an `ArgumentError`.

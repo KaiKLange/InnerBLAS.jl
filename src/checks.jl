@@ -240,7 +240,8 @@ A `Float16` or `ComplexF16` matrix is factored in its own type, in the
 stated order of the four BLAS types: every intermediate store, of a panel
 and of the composed kernels, rounds to the storage type, and the inner
 algorithms of `Blocked` are those that the composed kernels accept for it,
-the reference, since a widening inner algorithm is rejected. The bounds of
+the reference, since the tiled and vectorized algorithms take only the four
+BLAS types; a widening inner algorithm is rejected as well. The bounds of
 the theory hold with the unit roundoff of `Float16` while the depth times
 the unit roundoff stays below one, and the narrow range of `Float16`, up to
 `floatmax(Float16) = 65504`, makes an overflow to `Inf` or NaN reachable for

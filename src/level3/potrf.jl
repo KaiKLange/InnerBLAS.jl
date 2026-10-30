@@ -65,9 +65,11 @@ end
     DEFAULT_FACTORIZATION_NB
 
 The block width of the default algorithms of the factorizations `potrf!`
-and `getrf!`, 64 columns on every machine: within the `kc` of every
-profile ([`PROFILE_KC`](@ref)), so that the default gives the bits of the
-reference blocks, and the width of the panel that the scalar loops factor.
+and `getrf!` and of the inverses `trtri!` and `potri!`, 64 columns on every
+machine: within the `kc` of every profile ([`PROFILE_KC`](@ref)), so that
+the default gives the bits of the reference blocks, and the width of the
+panel that the stated order factors, by vectors for a BLAS type with
+unit-stride columns and by scalar loops otherwise.
 """
 const DEFAULT_FACTORIZATION_NB = 64
 

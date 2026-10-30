@@ -11,11 +11,13 @@
 # or with `-0.0` in place of `β*y` when `β == 0`. This is the evaluation of
 # the reference kernel for every element, so the results equal the reference
 # kernel's bit for bit for every `W`, `U` and layout, except for the sign and
-# payload of NaN results (`Vectorized`). For unit stride, the rows after the
-# last block take one more pass over all columns, with the whole vectors left
-# and, when needed, a masked vector after them. Other layouts take blocks of
-# `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of each as fit, and then vectors of
-# halving width, each a pass over all columns. A complex
+# payload of NaN results (`Vectorized`). For unit stride, when the number of
+# rows after the last block is not a power of two, they take one more pass
+# over all columns, with the whole vectors left and, when needed, a masked
+# vector after them; otherwise they take the blocks of the other layouts.
+# Other layouts take blocks of `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of
+# each as fit, and then vectors of halving width, each a pass over all
+# columns. A complex
 # type keeps a vector of real and a vector of imaginary parts per row vector
 # (`split_fma`, the operations of `fma_dot` lane by lane) and loads `x[j]`
 # as two broadcasts.
@@ -47,7 +49,8 @@
 # into a scalar from zero, and the result is the vector sum plus the scalar.
 # Each `y[j]` is therefore the inner product of the column with `x` as
 # `dotu(A[:, j], x, Vectorized{W,1}())` computes it for `'T'` and `dotc` for
-# `'C'`, then stored as above. The columns after the last group are taken one at a time.
+# `'C'`, then stored as above. The columns after the last group are taken in
+# groups of halving width, each column an independent chain.
 #
 # Rounding depth: `'N'` has the depth of the reference kernel, `k + 1` for a
 # real and `2k + 2` for a complex type with `k` columns of `op(A)`; `'T'` has

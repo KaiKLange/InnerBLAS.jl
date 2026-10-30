@@ -109,7 +109,7 @@ promotion and `float` do not yield a type with
 """
 @inline function rotg(a::Number, b::Number, alg::Algorithm=default_algorithm(rotg, a, b))
     alg isa Reference ||
-        throw(ArgumentError("rotg: only the Reference algorithm is supported"))
+        throw(ArgumentError("rotg: only the Reference and Fast algorithms are supported"))
     P = promote_type(typeof(a), typeof(b))
     T = rotg_float_type(P)
     rotg_supported(T) || throw_norm_type(:rotg, T)
