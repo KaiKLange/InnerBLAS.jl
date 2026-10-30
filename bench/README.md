@@ -27,7 +27,9 @@ measurements do not establish performance for other kernels or later source
 revisions. The [current GEMM profile samples](results/2026-10-29_m1_gemm_profiles.md)
 show why a broad preference for the NEON profile is not justified.
 The [held-out long-inner samples](results/2026-10-29_m1_gemm_heldout.md) confirm
-transpose-dependent regressions and record the normal Float64 calibration limit. Unresolved measurement and optimization work belongs in
+transpose-dependent regressions and record the normal Float64 calibration limit.
+The [TRSM profile comparison](results/2026-10-29_m1_trsm_profiles.md) records
+distinct candidates for real and complex right-side solves. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
