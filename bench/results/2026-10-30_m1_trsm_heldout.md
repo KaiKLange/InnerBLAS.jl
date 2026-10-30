@@ -3,8 +3,9 @@
 The NEON profile improves all twelve held-out Float64 right-side solve cases.
 Portable unpacked remains a candidate for ComplexF64, with smaller gains and
 some effectively unchanged cases. These are explicit algorithm choices;
-portable defaults are unchanged. Concurrent callers and layouts remain to be
-validated before broader adoption.
+portable defaults are unchanged. The separate
+[caller/layout report](2026-10-30_m1_trsm_callers.md) records that validation
+and its remaining calibration gaps.
 
 These measurements use clean source `fe69070`, Apple M1 on AC power with
 low-power mode disabled, Julia 1.13.0, native `apple-m1` image, automatic bounds

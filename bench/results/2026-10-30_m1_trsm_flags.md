@@ -51,8 +51,9 @@ replace it in this table. The lower/unit repeat is close to the gate at 4.893%.
 
 The [CSV](2026-10-30_m1_trsm_flags.csv) retains every row, including the
 excluded original. Do not pool disturbed measurements with calibrated repeats.
-The upper/unit/conjugate combinations have not been measured with concurrent
-callers or strided operands. Other shapes, scalars, conditioning and CPUs are
+The separate [combined flag/view report](2026-10-30_m1_trsm_flagviews.md)
+covers upper-unit T (real) and C (complex) with two callers and selected
+views. The other combinations, shapes, scalars, conditioning and CPUs are
 outside this timing evidence. No kernel arithmetic or defaults changed.
 
 ## Records
@@ -82,7 +83,7 @@ root in a fresh Julia 1.13 process with `--project=bench --threads=1
 --check-bounds=auto`, `JULIA_IMAGE_THREADS=1` and `OPENBLAS_NUM_THREADS=1`:
 
 ```julia
-include("bench/trsm_callers.jl")
+include(joinpath(pwd(), "bench", "trsm_callers.jl"))
 T, trans = ComplexF32, 'T'
 variants = collect(trsm_caller_variants(T))
 pairs = (('U', 'N'), ('L', 'U'), ('U', 'U'))

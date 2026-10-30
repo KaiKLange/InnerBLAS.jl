@@ -66,6 +66,9 @@ uniform NEON preference. The large Float32 ratios are particular to the tested
 small output widths and triangular orders; the earlier profile grid showed
 smaller gains. Upper triangles, unit diagonals, conjugation, four callers,
 other machines, compilers and first-call latency remain outside this grid.
+Separate reports cover [four callers](2026-10-30_m1_trsm_four32.md),
+[selected flag/view combinations](2026-10-30_m1_trsm_flagviews.md) and
+[first use](2026-10-30_m1_choice_latency.md), with their own limits.
 
 ## Records and reproduction
 

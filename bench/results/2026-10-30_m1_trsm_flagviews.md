@@ -88,7 +88,7 @@ Julia 1.13 process from the repository root with `--project=bench --threads=2
 `OPENBLAS_NUM_THREADS=1`:
 
 ```julia
-include("bench/trsm_callers.jl")
+include(joinpath(pwd(), "bench", "trsm_callers.jl"))
 T, layout = ComplexF32, "strided-a"
 trans = T <: Complex ? 'C' : 'T'
 orders = (255, 513)
