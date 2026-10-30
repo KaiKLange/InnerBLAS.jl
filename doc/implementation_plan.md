@@ -14,14 +14,18 @@ items are measured with the harness before and after the change.
 
 1. **Restore CI execution.** Investigate the account or runner restriction
    behind `startup_failure` before jobs launch, then validate the current
-   main branch. The latest recorded example is revision `36c1e8b`, run
-   [40979361409](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/40979361409),
-   with no jobs. This is not a passing run or evidence of a test failure.
-   Check Actions billing/spending limits with an appropriately authorized
-   account; the available CLI token could not inspect those settings. Also
-   complete the parameter sweep interrupted by a runner shutdown signal in
-   the October 26 weekly run. Pushes and manual CI triggers still require
-   explicit authorization under the repository Git policy.
+   main branch. The latest recorded example is revision `d259d5e`, run
+   [41060249992](https://github.com/KaiKLange/InnerBLAS.jl/actions/runs/41060249992),
+   with no jobs; every push from `36c1e8b` on ended the same way. This is
+   not a passing run or evidence of a test failure. Check Actions
+   billing/spending limits with an appropriately authorized account; the
+   available CLI token could not inspect those settings. Also complete the
+   parameter sweep interrupted by a runner shutdown signal in the October 26
+   weekly run, and bring the jobs under the 90-minute limit that cancelled
+   three `structured` jobs of that weekly run (run 40321224053) and the
+   4-thread products, structured, enzyme and other groups of push run
+   40323361150. Pushes and manual CI triggers still require explicit
+   authorization under the repository Git policy.
 
 2. **Complete the complex Enzyme triple-product integration checks.** Run the
    product and congruence finite-difference items with a bounded test runner
@@ -38,22 +42,14 @@ items are measured with the harness before and after the change.
   derivative helpers to other families; retain the public algorithm wrappers
   and avoid adding policy parameters to every tile type. A type-only query must still
   cover the cases that only an array-aware entry can distinguish.
-- Extend per-operand access only after the measurements listed below. Keep
-  triangle selection and real/unit diagonal information in structural access,
-  arithmetic in the tile primitives, and substitution order in the drivers.
-- For future vectorized dual arithmetic, specify the value/partial register
-  representation and load/store conversions before adding a kernel. Preserve
-  all-component scalar quick-path tests and value-based branches. Continue
-  using the scalar extension as the oracle. Keep integer overflow policy
-  separate from floating-point precision and reassociation: checked and
-  saturating operations cannot inherit floating-point Fast transformations.
-- Extend derivative boundary coverage across native mixed types, shadow
-  types, inactive inputs, batch directions and extreme finite magnitudes.
-  Extend rule-level derivative-chain measurements to small and rectangular
-  shapes, other machines and complete Enzyme calls, including first use.
-  Use independent directional derivatives and adjoint identities alongside
-  exact-composition tests. Test the documented QR zero-reflector branch
-  separately from finite differences across its discontinuity.
+- Extend derivative boundary coverage to shadow types and inactive inputs;
+  mixed native types, batch directions and extreme norms have items. Extend
+  the rule-level derivative-chain measurements of `bench/derivative_chains.jl`,
+  one shape, to small and rectangular shapes, other machines and complete
+  Enzyme calls, including first use. Use independent directional derivatives
+  and adjoint identities alongside exact-composition tests. Test the
+  documented QR zero-reflector branch separately from finite differences
+  across its discontinuity.
 
 ## Measurements to repeat
 
@@ -64,13 +60,15 @@ items are measured with the harness before and after the change.
   [QR/TRMM policy](../bench/results/2026-10-24_fast_policy.md) samples exceeded
   the drift gate; they do not establish a current-source cross-platform baseline.
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
-  rank-k and TRSM thresholds) on the current kernels. `TRSM_COLUMN_ORDERS`
-  and the left entries of `TRSM_THRESHOLDS` come from one Xeon and depend
-  on the cache sizes; they need a check on AArch64 and with the tiles of
-  the NEON profile, which takes the portable entries. The thresholds
-  `large` with `op(A)` transposed predate the AVX-512 entries and were not
-  measured with its tiles, and Float64 left solves of 8 to 12 columns at
-  order 1536 take up to 1.3 times the packed time, which one more
+  rank-k and TRSM thresholds) on the current kernels. The x86 entries come
+  from one Xeon W-2145; repeat them on a second x86 CPU. `TRSM_COLUMN_ORDERS`
+  (`src/level3/trsm/unpacked.jl`) and the left entries of `TRSM_THRESHOLDS`
+  depend on the cache sizes; they need a check on AArch64 and with the
+  tiles of the NEON profile, and an AVX2 sweep: both profiles take the
+  portable entries, which were not tuned for them. The thresholds `large`
+  with `op(A)` transposed predate the AVX-512 entries and were not measured
+  with its tiles, and Float64 left solves of 8 to 12 columns at order 1536
+  took up to 1.3 times the packed time at `e6bc196`, which one more
   threshold would cover. Extend the NEON
   sweeps to strides, alignments, scalars and transpose variants, to a second
   AArch64 CPU and to concurrent callers. Validate caller-weighted ComplexF32
@@ -111,21 +109,27 @@ items are measured with the harness before and after the change.
   exceeded calibration limits. Cross-machine validation remains open; these
   results do not justify changing portable defaults or the complex preference.
 - Obtain stable normal Float64 measurements near small-output, long-inner
-  GEMM and extend transpose-dependent profile comparisons to concurrent callers
-  and layouts before proposing a threshold. The
+  GEMM, with stored and transposed operands, and extend transpose-dependent
+  profile comparisons to concurrent callers and layouts before proposing a
+  threshold or a `Fast` selection of the explicit `Vectorized` `gemm!`.
+  Account for lane reductions and repeated matrix reads. The
   [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md) confirm
   transposed regressions from forced unpacked and NEON choices; normal
   Float64 batches and their smaller repeats exceeded calibration limits.
-- Measure broader QR/TRMM choices, GEMM packing and whole-inner-dimension
-  unpacked paths, blocked HEGST/SYGST and shared-A batched GEMV through GEMM.
-  Use held-out shapes and bounded regressions before adding thresholds.
+- Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
+  M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
+  blocked HEGST/SYGST and shared-A batched GEMV through GEMM. Use held-out
+  shapes and bounded regressions before adding thresholds.
 - Measure separate prototypes for GEMM trailing updates in TRSM, fused rank-2k
-  and lane-grouped SYMV/HEMV. Reuse access, arithmetic and tile code; give new
-  schedules valid accuracy bounds and record their compilation cost before
-  extending the specialization grid.
-- Measure alignment peeling and short/long reduction selection, additional
-  accumulators for transposed GEMV, cross-batch SIMD, fused rank-2 updates,
-  and long-inner-dimension triangle/Gram dot products. Keep first-index IAMAX
+  and lane-grouped SYMV/HEMV; profile real SYMV's column-group width,
+  transposes, loads and accumulator traffic first. Reuse access, arithmetic
+  and tile code; give new schedules valid accuracy bounds and record their
+  compilation cost before extending the specialization grid
+  (`doc/design.md`, section 14, rule 5).
+- Measure alignment peeling and short/long reduction selection, including
+  short NRM2 schedules, additional accumulators for transposed GEMV,
+  cross-batch SIMD, fused rank-2 updates, and long-inner-dimension
+  triangle/Gram dot products. Keep first-index IAMAX
   ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
   and unit-diagonal rules. New schedules must preserve supported generic
   fallbacks and share execution, workspace and accuracy selection.
@@ -133,11 +137,6 @@ items are measured with the harness before and after the change.
   shapes, including M1, before choosing Split automatically. Compare
   packing/setup separately from repeated packed-operand reuse. No general
   crossover is established by the current square-matrix measurements.
-- Before adding tile specializations, record a parent-tree baseline for
-  first-call time, image/code size and peak compilation memory, and state an
-  incremental budget. Validate selected thresholds on held-out shapes, all
-  four BLAS types, relevant flags and independent callers, with a bounded
-  worst-case regression.
 
 ## Performance experiments
 
@@ -148,26 +147,25 @@ not as current baselines.
 - Compare explicit update tiles in complex POTRF/GETRF and solve/update/panel
   choices in TRTRI/POTRI. Measure complete factorizations as well as their
   constituent products.
-- Measure real transposed left TRMM with narrow and wide right-hand sides,
-  with and without workspace. Include the lower-POTRI use case and bounded
-  register blocks; do not infer a crossover from square products alone.
+- Measure real transposed left TRMM without a workspace and in the
+  lower-POTRI use case, with bounded register blocks; the cases with a
+  workspace are in the Xeon and M1 TRMM packing records. Do not infer a
+  crossover from square products alone.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
   square orders. Compare against packing while preserving the chosen schedule.
-- Profile real SYMV's column-group width, transposes, loads and accumulator
-  traffic. Compare workspace and no-workspace paths for nonzero beta.
-- Measure small-output GEMM with long inner dimensions and both stored and
-  transposed operands. Account for lane reductions and repeated matrix reads;
-  keep a different association explicit or inside Fast.
+- Compare the workspace and no-workspace paths of SYMV for nonzero beta
+  with calibrated records; the M1 sample of 2026-10-24 exceeded the drift
+  gate.
 - Evaluate packing thresholds with more than one shape alternative for thin
   products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
   of 32, and the row-block path for stored A.
 - Measure transposed GEMV with contiguous x and strided y, and GER with
   contiguous A and generic y, before extending per-operand access selection.
-- Measure lane-width masks in `rget_partial`, single loads in complex gathers,
-  short NRM2 schedules and shared B broadcasts across row-block tiles.
+- Measure lane-width masks in `rget_partial`, single loads in complex gathers
+  and shared B broadcasts across row-block tiles.
 - Measure fewer inline tile forwarders, substitution-direction specialization,
-  narrow column tiles and additional image preferences against compilation
-  time, retained code size and steady-state performance. Preserve explicit
+  the existing narrow column tiles and additional image preferences against
+  compilation time, retained code size and steady-state performance. Preserve explicit
   algorithm semantics and the bounded specialization grid.
 - Extend [first-use probes](../bench/results/2026-10-30_m1_choice_latency.md)
   to flag pairs, views, wrappers and derivative callers, and record both
@@ -208,8 +206,9 @@ not as current baselines.
   AArch64 and tied to a version of the arithmetic contract, so that the
   cross-machine promise has a test.
 - More layouts in the test catalogue: complex reinterpretations of real
-  matrices, `Memory`, read-only arrays, reversed and zero strides, with an
-  allocation check per kernel over the variants.
+  matrices, `Memory` operands, read-only arrays, and the reversed and zero
+  strides that `test/matrix_stride_tests.jl` covers outside the catalogue,
+  with an allocation check per kernel over the variants.
 - Projection checks of large products in the tests and the harness. Retain
   deterministic interior tile-edge checks: sampled high-precision rows and
   columns in `bench/check.jl` do not exhaustively cover those edges.
@@ -242,13 +241,15 @@ not as current baselines.
 
 ## Documentation and release
 
-- Split the large derivative and matrix reference pages by family to keep
+- Split the reference pages `derivatives.md` and `level3.md` by family to keep
   their generated HTML below Documenter's 100 KiB warning threshold, while
   preserving public-name coverage and cross-references.
 - Deployment of the Documenter site: the Docs workflow deploys to the
   gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
   that branch.
 - Registration: a version, a NEWS file and citation metadata.
+- A derivation in `doc/theory` of `storage_bound`, the bound of the test
+  utilities for the stores into a narrower type, `Widened` stores included.
 
 ## Research directions
 
@@ -257,7 +258,8 @@ policies (compensated and binned sums), each with its association, depth bound a
 reproducibility limits stated and without changing the defaults; a
 deterministic threading layer as a separate package; a per-caller
 cache-blocking planner; machine-checked depth counts; a scaled complex
-division option; matrix hardware such as Arm SME; small fixed-size products
+division option; vectorized dual arithmetic (`doc/design.md`, section 2);
+matrix hardware such as Arm SME; small fixed-size products
 with a portable contract; and package images without inlining-only IR in
 Julia itself.
 
