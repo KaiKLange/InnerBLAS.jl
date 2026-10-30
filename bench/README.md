@@ -32,7 +32,9 @@ The [TRSM profile comparison](results/2026-10-29_m1_trsm_profiles.md) records
 distinct candidates for real and complex right-side solves.
 Their [held-out validation](results/2026-10-30_m1_trsm_heldout.md) retains the
 precision-specific distinction. The [caller and layout validation](results/2026-10-30_m1_trsm_callers.md)
-records gains and the remaining calibration gaps. Unresolved measurement and optimization work belongs in
+records gains and the remaining calibration gaps.
+The [32-bit TRSM comparison](results/2026-10-30_m1_trsm_32.md) shows why the
+complex choice must distinguish ComplexF32 from ComplexF64. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness
