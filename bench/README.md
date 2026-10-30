@@ -34,7 +34,9 @@ Their [held-out validation](results/2026-10-30_m1_trsm_heldout.md) retains the
 precision-specific distinction. The [caller and layout validation](results/2026-10-30_m1_trsm_callers.md)
 records gains and the remaining calibration gaps.
 The [32-bit TRSM comparison](results/2026-10-30_m1_trsm_32.md) shows why the
-complex choice must distinguish ComplexF32 from ComplexF64. Unresolved measurement and optimization work belongs in
+complex choice must distinguish ComplexF32 from ComplexF64. The
+[32-bit caller/layout validation](results/2026-10-30_m1_trsm_callers_32.md)
+records where those gains survive and where they do not. Unresolved measurement and optimization work belongs in
 [the implementation plan](../doc/implementation_plan.md).
 
 ## 1. The harness

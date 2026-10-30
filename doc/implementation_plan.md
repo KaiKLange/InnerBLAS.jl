@@ -86,8 +86,10 @@ items are measured with the harness before and after the change.
   four-caller ComplexF64 solves and padded two-caller Float64 normal solves
   at order 255. One/two dense callers and most view configurations passed;
   gains depend on precision and layout. The [32-bit profile and held-out checks](../bench/results/2026-10-30_m1_trsm_32.md)
-  favor NEON for right-side Float32 and ComplexF32; validate their concurrent
-  callers and layouts separately. Extend to upper
+  favor NEON for right-side Float32 and ComplexF32. Their
+  [one/two-caller layout checks](../bench/results/2026-10-30_m1_trsm_callers_32.md)
+  passed calibration, with layout-dependent gains and a small strided-A
+  ComplexF32 transposed regression; four callers remain unvalidated. Extend to upper
   triangles, unit diagonals and conjugation before broadening the claim.
   Left-normal Float64 order 384 also lacks calibrated single-caller evidence.
 - Implement the reserved cache-block sweep of `bench/tune_gemm.jl` for `mc`,
