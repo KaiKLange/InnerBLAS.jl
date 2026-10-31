@@ -22,6 +22,11 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         alg = trsm_derivative_algorithm(
             derivative_algorithm(IB.default_algorithm(IB.trsm!, value(A), X), rest), s)
         T = IB.compute_type(alg, value(A), X)
+        # The tiled widened algorithms take arrays of one storage type, and
+        # the right-hand side below has the compute type: a widened primal
+        # other than the widened reference solves with `Widened{F}(Fast())`,
+        # as the reverse rule does.
+        alg isa IB.Widened && (alg = widened_derivative(alg, T))
         # The right-hand side and the solve in the compute type, stored into
         # the shadow once: a narrower shadow would round, overflow or
         # underflow the terms before the solve.

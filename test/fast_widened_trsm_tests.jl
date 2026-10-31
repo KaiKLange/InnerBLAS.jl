@@ -126,3 +126,51 @@ end
         end
     end
 end
+
+@testitem "Enzyme rules: widened tiled TRSM forward tangents" begin
+    using Enzyme, LinearAlgebra
+    const IB = InnerBLAS
+    # The forward rule assembles and solves the tangent in the compute type,
+    # which the tiled widened algorithms of the primal do not take beside
+    # arrays of the storage type.
+    for (T, S) in ((Float32, Float64), (ComplexF32, ComplexF64)), side in ('L', 'R')
+        tiled = side == 'L' ? IB.default_trsm(S).left : IB.default_trsm(S).right
+        W = IB.Widened{Float64}
+        algs = (W(tiled), W(tiled.packed), W(tiled.unpacked),
+                side == 'L' ? IB.Sided(W(tiled), IB.Reference()) :
+                              IB.Sided(IB.Reference(), W(tiled)))
+        k, r = 5, 3
+        z = S <: Complex ? im / 8 : 0
+        A = T[i == j ? 6 + i : (i > j ? (i - 2j) / 4 + z : NaN) for i in 1:k, j in 1:k]
+        dA = T[i >= j ? (2i - j) / 8 - z : NaN for i in 1:k, j in 1:k]
+        m, n = side == 'L' ? (k, r) : (r, k)
+        B = T[(i + 2j) / 4 + j * z for i in 1:m, j in 1:n]
+        dB = T[(i - j) / 2 for i in 1:m, j in 1:n]
+        α, dα = 0.75f0, 0.25f0
+        # X = α M⁻¹ B or α B M⁻¹, and its tangent M⁻¹ (α dB + dα B - dM X) or
+        # (α dB + dα B - X dM) M⁻¹, in the compute type.
+        M, dM = LowerTriangular(S.(A)), LowerTriangular(S.(dA))
+        if side == 'L'
+            X = M \ (α * S.(B))
+            dX = M \ (α * S.(dB) + dα * S.(B) - dM * X)
+            dXconst = M \ (α * S.(dB))
+        else
+            X = (α * S.(B)) / M
+            dX = (α * S.(dB) + dα * S.(B) - X * dM) / M
+            dXconst = (α * S.(dB)) / M
+        end
+        for alg in algs
+            ws = zeros(UInt8, IB.trsm_workspace_size(T, side, m, n, alg))
+            Bc, dBc = copy(B), copy(dB)
+            autodiff(Forward, IB.trsm!, Const(side), Const('L'), Const('N'), Const('N'),
+                     Duplicated(α, dα), Duplicated(A, dA), Duplicated(Bc, dBc), Const(ws),
+                     Const(alg))
+            @test Bc ≈ X rtol = 4eps(Float32)
+            @test dBc ≈ dX rtol = 4eps(Float32)
+            Bc, dBc = copy(B), copy(dB)
+            autodiff(Forward, IB.trsm!, Const(side), Const('L'), Const('N'), Const('N'),
+                     Const(α), Const(A), Duplicated(Bc, dBc), Const(ws), Const(alg))
+            @test dBc ≈ dXconst rtol = 4eps(Float32)
+        end
+    end
+end
