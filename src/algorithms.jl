@@ -689,6 +689,8 @@ stored triangle of `A` with its diagonal halved, `op(U)*A*U` is
 these calls, not those of the composition. `inner` is an algorithm of the
 congruences; the products of `trmm!` take `inner` for `Reference` and its
 widened form and the default of `trmm!` for the compute type otherwise.
+`Split(Tuned())` is `Split` of the algorithm that [`Tuned`](@ref)`()`
+stands for, with the bits of `Split` of the default.
 """
 struct Split{A<:Algorithm} <: Algorithm
     inner::A

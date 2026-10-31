@@ -34,7 +34,11 @@ the triangle of the panel, with the same bits, and the workspace of the
 kernels; it is required, must be exclusive to the
 call and must not alias `A`, `U` or `C`. `alg` is an algorithm of `symm!`
 and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `Unpacked`,
-`Packed`, `BySize` or `Fast()`; it defaults to
+`Packed`, `BySize`, `Fast()` or [`Tuned`](@ref)`()`, which stands for the
+`BySize` of the profile and gives the bits of the default (on a Xeon W-2145
+at `m = n` from 64 to 1024, 0.76 to 0.78 times the time of the default for
+`Float64`, 0.75 to 0.89 for `Float32` and 0.47 to 0.54 for `hecong!` on
+`ComplexF64`); it defaults to
 [`default_algorithm(sycong!, A, U, C)`](@ref default_algorithm), that of
 `gemm!`.
 

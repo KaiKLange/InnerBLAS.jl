@@ -610,7 +610,7 @@ chosen before the arrays exist.
 | `Blocked(nb, update, solve[, panel])` | `potrf!`, `getrf!`, `geqrf!`, `trtri!`, `potri!`, `hegst!`, `sygst!` | factorization by blocks of `nb` columns with the stated inner algorithms |
 | `Unblocked(norm, product, update)` | `geqrf!` | QR column by column with the stated algorithms of `nrm2`, `gemv!` and `gerc!` |
 | `Widened{F}(inner)` | supported reference, vector and tiled kernels; see [`Widened`](@ref) for combinations and exclusions | compute in `promote_type(F, T)` and round each output store to storage precision; blocks, rank-2k products and compositions can introduce multiple stores |
-| `Tuned()` | `gemm!`, `symm!`, `hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrs!`, `getrs!`, and supported inner roles of `Blocked` | the measured profile of the machine (see below) |
+| `Tuned()` | `gemm!`, `symm!`, `hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `trmm!`, `potrs!`, `getrs!`, `sycong!`, `hecong!`, also inside `Split`, and supported inner roles of `Blocked` | the measured profile of the machine (see below) |
 
 An algorithm is a value: build it once and pass it to every call. Different
 algorithms can give different bits; the docstrings state which parameters

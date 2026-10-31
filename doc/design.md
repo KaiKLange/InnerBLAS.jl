@@ -707,7 +707,8 @@ distinct unpacked and packed tuning candidate against the scalar reference,
 including the separate left-solve tiles and solves spanning three diagonal
 blocks. Candidate selection is deterministic and does not run timings.
 Separate `Tuned()` wrapper checks cover all four BLAS types and valid level-3
-flags, with and without workspace.
+flags, with and without workspace, and the congruences `sycong!` and
+`hecong!` with both triangles, more than one panel and `Split(Tuned())`.
 Allocation checks cover all four BLAS types, reversed vectors and GER views,
 and the product and triangular-solve algorithms selected by each register-file
 profile. `geru!` has its own public-entry check.
@@ -735,7 +736,8 @@ BLAS types and transpose flags.
 Source layout: `src/InnerBLAS.jl` holds the module contract and includes the
 rest. `algorithms.jl` defines the algorithm types and their parameter limits,
 `defaults.jl` the reference defaults, `tuning.jl` the tile and threshold tables
-and profiles, and `tuned.jl` the measured profile and `Tuned()`. `checks.jl`,
+and profiles, `tuned.jl` the measured profile and `Tuned()`, and
+`tuned_congruence.jl` its resolution in `sycong!` and `hecong!`. `checks.jl`,
 `flags.jl`, `layout.jl`, `slices.jl` and `workspace.jl` validate arguments,
 convert flags, classify strides, slice operands without copying indices, and
 check workspaces; `arithmetic.jl` holds the fixed-evaluation scalar operations
@@ -1287,7 +1289,8 @@ that serializes measurements. Only a successful measurement fills the slot;
 failed or interrupted initialization can be retried. Loading the package
 performs no measurement. `Tuned()` resolves to the profile's BySize
 algorithm for `gemm!`, `symm!`, `hemm!`, `gemmt!`, the rank-k and rank-2k
-products and `trmm!`, to its Sided algorithm for `trsm!`, `potrs!` and
+products, `trmm!`, `sycong!` and `hecong!` (also as the inner algorithm of
+`Split`), to its Sided algorithm for `trsm!`, `potrs!` and
 `getrs!`, and to these algorithms in the inner roles of `Blocked`. The slot stores
 both algorithms already boxed, so repeated calls reuse those boxes. This
 convenience layer can still allocate small scalar boxes and dispatch dynamically. Allocation-sensitive code resolves
