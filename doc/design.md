@@ -536,9 +536,12 @@ whose sums, differences, products, negation and absolute value raise an
 `OverflowError` or saturate, the multiply-add of the kernels being the
 product followed by the sum. The loads convert each element to the wrapper,
 the stores and the reductions return the integers, and `check_result_type`
-compares the stored integer type (`storage_of`). A saturated sum depends
-on its order, which is that of the reference. The kernels that need
-floating-point components reject the wrappers by their support predicates.
+compares the stored integer type (`storage_of`). Each operation saturates
+on its own and the later ones continue from the bound, so a saturated
+result depends on the order, which is that of the reference, and can lie
+between the bounds even where the exact result is in range. The kernels
+that need floating-point components reject the wrappers by their support
+predicates.
 `Checked` and `Saturating` take the column order of `gemm!` and `gemv!` as
 well, and the reference order in the other kernels; the order decides where
 a checked product overflows and what a saturated one gives. On integers of

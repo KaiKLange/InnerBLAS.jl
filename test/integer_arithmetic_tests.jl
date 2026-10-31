@@ -261,4 +261,10 @@ end
     @test IB.dot(Int8[100], Int8[2], IB.Saturating()) === Int8(127)
     @test IB.dot(Int8[-100], Int8[2], IB.Saturating()) === Int8(-128)
     @test IB.dot(Int8[100], Int8[2]) === Int8(-56)
+    # Each operation saturates on its own, and the later ones continue from
+    # the bound: the result can lie between the bounds and differ from an
+    # exact result in range, here 100.
+    @test IB.dotu(Int8[100, 100, -100], ones(Int8, 3), IB.Saturating()) === Int8(27)
+    @test IB.dotu(Int8[100, 100, -100], ones(Int8, 3), IB.Reference()) === Int8(100)
+    @test_throws OverflowError IB.dotu(Int8[100, 100, -100], ones(Int8, 3), IB.Checked())
 end

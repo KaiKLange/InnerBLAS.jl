@@ -131,10 +131,14 @@ integers; `gemm!` with `op(A) = A` and `gemv!` with `'N'` read `A` along its
 columns instead, each element of `C` or `y` taking `β C[i, j]` and then the
 terms `A[i, p] (α op(B)[p, j])` in increasing `p`, as the integer path of
 `Reference` does. Where `Reference` wraps around, `Checked` raises an
-`OverflowError` and `Saturating` gives the nearest of `typemin` and
-`typemax` of the compute type; without an overflow all three give the same
-result. Where a checked product overflows and the saturated value of a sum
-depend on that order. A complex product subtracts the product of the
+`OverflowError`, and `Saturating` replaces the result of that operation by
+the nearest of `typemin` and `typemax` of the compute type, from which the
+later operations continue; without an overflow all three give the same
+result. The order therefore decides where a checked operation overflows and
+what a saturated result is: it can lie strictly between the bounds and
+differ from an exact result that is in range, as
+`dotu(Int8[100, 100, -100], ones(Int8, 3), Saturating()) == 27`, where the
+exact sum is 100. A complex product subtracts the product of the
 imaginary parts and negates no factor, while a conjugation negates the
 imaginary part, which leaves the range of an unsigned type for a nonzero part
 and of a signed type for `typemin`. An `OverflowError` leaves the output with unspecified
