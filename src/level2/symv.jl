@@ -7,8 +7,8 @@ Overwrite `y` with `α*A*x + β*y` for a symmetric `A` given by its triangle
 Hermitian `A`, the product of `hemv`. `A` is `n × n` for `x` and `y` of
 length `n`, and must not alias `x` or `y`; `uplo` is `'U'` for the upper
 triangle, `i <= j`, and `'L'` for the lower one. The other triangle is not
-read, and `hemv!` reads only the real part of the diagonal. `hemv!` for a
-real element type is `symv!`.
+read, and `hemv!` reads only the real part of the diagonal. `hemv!` with a
+real `A` is `symv!`, also for complex `x` or `y`.
 
 The kernel computes in `T`, the promotion of the element types of `A`, `x`
 and `y`, with `α` and `β` converted as in [`gemv!`](@ref). Each element of
@@ -17,9 +17,10 @@ over the columns in increasing order from zero, as the reference `gemv!`
 with `'N'` computes it on the dense matrix, and is then stored as
 `fma_axpy(α, s, scale(β, y[i]))`; the elements of the other triangle are
 read from the stored one, conjugated for `hemv!` after the conversion to
-the compute type, and the diagonal of `hemv!` is its real part with a zero
-imaginary part, the complex number that the dense matrix holds, so that its
-product takes the zero terms of a complex product. The bits are
+the compute type, and the diagonal of `hemv!` with a complex `A` is its
+real part with a zero imaginary part, the complex number that the dense
+matrix holds, so that its product takes the zero terms of a complex
+product. The bits are
 those of `gemv!('N')` on the dense symmetric or Hermitian matrix for every
 algorithm and layout.
 
@@ -84,7 +85,9 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, A::Abs
         scale_output!(alg, y, βT, n)
         return y
     end
-    h = T <: Real ? Val(false) : herm
+    # A real matrix is Hermitian, and hemv! of it is symv! even for complex
+    # vectors: its diagonal is the real stored element, not a complex number.
+    h = T <: Real || eltype(A) <: Real ? Val(false) : herm
     symv_kernel!(alg, layout(A, x, y), uplo, h, αT, A, x, βT, y, n, ws)
     return y
 end

@@ -6,12 +6,12 @@
 # as in the reference `gemv!`, of `M[i, j] x[j]`, where `M[i, j]` is the
 # stored element `A[i, j]` in the triangle, and the stored element `A[j, i]`
 # of the other triangle, conjugated for `hemv!` after the conversion to the
-# real type of the compute type; the diagonal of `hemv!` is the real part of
-# `A[i, i]` with a zero imaginary part, a complex number as the dense
-# Hermitian matrix holds it, whose product takes the zero terms of a complex
-# product. The store is that of the reference `gemv!`. Each element thus
-# receives the operations of the reference `gemv!` on the dense matrix, and
-# its bits.
+# real type of the compute type; the diagonal of `hemv!` with a complex `A`
+# is the real part of `A[i, i]` with a zero imaginary part, a complex number
+# as the dense Hermitian matrix holds it, whose product takes the zero terms
+# of a complex product. A real `A` is symmetric, and its diagonal stays real.
+# The store is that of the reference `gemv!`. Each element thus receives the
+# operations of the reference `gemv!` on the dense matrix, and its bits.
 #
 # Rounding depth and underflow weight: those of `gemv!` with k = n columns.
 
@@ -36,12 +36,13 @@ end
 # Element (i, j) of the symmetric or Hermitian matrix in the real type `R`:
 # the stored element of the triangle, the stored element of the other
 # triangle conjugated for the Hermitian case, and in that case the real part
-# of the diagonal with a positive-zero imaginary part.
+# of a complex diagonal with a positive-zero imaginary part. A real stored
+# element is returned as it is.
 @inline function symmetric_element(::Type{R}, herm::Val, upper::Bool, A::AbstractMatrix,
                                    i::Int, j::Int) where {R}
     stored = upper ? i <= j : i >= j
     a = widen_to(R, stored ? @inbounds(A[i, j]) : @inbounds(A[j, i]))
-    herm === Val(true) || return a
+    (herm === Val(true) && !(a isa Real)) || return a
     i == j && return complex(real(a), zero(R))
     return stored ? a : conj(a)
 end

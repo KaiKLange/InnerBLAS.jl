@@ -145,6 +145,41 @@ end
         @test IB.default_algorithm(f, A, xm, y) === IB.Reference()
         @test bits_equal(f(uplo, α, A, xm, one(T), copy(y)), f(uplo, α, A, T.(xm), one(T), copy(y), IB.Reference()))
     end
+    # A real A is both symmetric and Hermitian: hemv! with a real A and a
+    # complex x or y is symv!, whose diagonal is the real stored element.
+    # Both give the bits of gemv!('N') on the dense real matrix for every
+    # accepted algorithm and agree with the BLAS hemv! on a complex copy of A.
+    for (R, C) in ((Float64, ComplexF64), (Float32, ComplexF32)), uplo in ('U', 'L'),
+        xreal in (true, false), (α, β) in ((C(0.3 - 1.1im), zero(C)), (R(0.7), C(-0.5 + 0.25im)))
+        n = 6
+        A = test_randn(rng, R, n, n)
+        Md = Matrix(Symmetric(A, Symbol(uplo)))
+        x = xreal ? test_randn(rng, R, n) : test_randn(rng, C, n)
+        y = iszero(β) ? nan_filled(C, n) : test_randn(rng, C, n)
+        library = BLAS.hemv!(uplo, C(α), complex(Md), C.(x), β, copy(y))
+        S = abs(α) .* (abs.(Md) * abs.(x)) .+ abs(β) .* abs.(iszero(β) ? zeros(C, n) : y)
+        D = IB.rounding_depth(IB.hemv!, IB.Reference(), C, n)
+        for alg in (IB.Reference(), IB.Fast(), IB.default_algorithm(IB.hemv!, A, x, y),
+                    IB.Widened{Float64}(IB.Reference()), IB.Widened{Float64}(IB.Fast()))
+            inner = alg isa IB.Widened ? IB.Widened{Float64}(IB.Reference()) : IB.Reference()
+            expected = IB.gemv!('N', α, Md, x, β, copy(y), inner)
+            @test bits_equal(IB.symv!(uplo, α, A, x, β, copy(y), alg), expected)
+            r = IB.hemv!(uplo, α, A, x, β, copy(y), alg)
+            @test bits_equal(r, expected)
+            @test error_ratio(r, to_reference(library), library_bound(S, D, n, C)) <= 1
+        end
+    end
+    # Infinities in either part of x: the real diagonal of a real A takes no
+    # zero terms of a complex product, so its products give no NaN.
+    for xe in ([complex(Inf, 1.0), 1.0 + 0.0im], [complex(1.0, Inf), 1.0 + 0.0im]), uplo in ('U', 'L')
+        Ae = [2.0 1.0; 1.0 3.0]
+        expected = IB.gemv!('N', 1.0, Ae, xe, 0.0, zeros(ComplexF64, 2), IB.Reference())
+        @test !any(isnan, expected)
+        for alg in (IB.Reference(), IB.Fast(), IB.Widened{Float64}(IB.Reference()))
+            @test bits_equal(IB.hemv!(uplo, 1.0, Ae, xe, 0.0, zeros(ComplexF64, 2), alg), expected)
+            @test bits_equal(IB.symv!(uplo, 1.0, Ae, xe, 0.0, zeros(ComplexF64, 2), alg), expected)
+        end
+    end
     # The diagonal of hemv! is a complex number with a zero imaginary part,
     # as the dense Hermitian matrix holds it, so exceptional values take the
     # zero terms of the complex product: the bits of gemv! on the dense

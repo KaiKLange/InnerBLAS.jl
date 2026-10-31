@@ -441,7 +441,7 @@ end
 end
 @inline function symv_diagonal(herm::Val, ::Type{R}, A::GemvMatrix, k::Int) where {R}
     d = widen_to(R, @inbounds(A[k, k]))
-    return herm === Val(true) ? complex(real(d), zero(R)) : d
+    return herm === Val(true) && !(d isa Real) ? complex(real(d), zero(R)) : d
 end
 
 @inline hermitian_conj(::Val{true}, a) = conj(a)
