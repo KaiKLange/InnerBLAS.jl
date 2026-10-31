@@ -1,5 +1,6 @@
 # Tests of the generalized-eigenproblem reductions `sygst!` and `hegst!`:
 # comparison with the LAPACK `sygst` and `hegst` through libblastrampoline,
+# or with the dense reduction for the complex symmetric `sygst!`,
 # the bits of the composition of two calls of `trsm!` or `trmm!`, and of
 # the blocked reduction of LAPACK, the untouched other triangle, the real
 # diagonal, the errors and allocation.
@@ -7,7 +8,26 @@
 @testsetup module GeneralizedCases
 using LinearAlgebra
 using LinearAlgebra: BlasInt
-export lapack_gst!
+using InnerBLAS: InnerBLAS
+export lapack_gst!, dense_gst, reductions
+# The kernels to test for the element type T: the complex symmetric sygst!
+# beside hegst! for a complex T.
+reductions(::Type{T}) where {T} = T <: Complex ? (InnerBLAS.hegst!, InnerBLAS.sygst!) :
+                                  (InnerBLAS.sygst!,)
+# The reduction in dense arithmetic in the type of As and F, for the
+# complex symmetric sygst!, which LAPACK does not have: the full A of the
+# triangle uplo, the triangular factor of F and transposes, or adjoints for
+# herm.
+function dense_gst(itype::Integer, uplo::Char, As::Matrix, F::Matrix, herm::Bool)
+    op = herm ? adjoint : transpose
+    s = uplo == 'L' ? :L : :U
+    A = herm ? Matrix(Hermitian(As, s)) : Matrix(Symmetric(As, s))
+    L = uplo == 'L' ? LowerTriangular(F) : UpperTriangular(F)
+    if itype == 1
+        return uplo == 'L' ? L \ A / op(L) : op(L) \ A / L
+    end
+    return uplo == 'L' ? op(L) * A * L : L * A * op(L)
+end
 # The LAPACK reduction, which Julia's LAPACK module does not wrap.
 for (fname, T) in ((:dsygst_, Float64), (:ssygst_, Float32), (:zhegst_, ComplexF64),
                    (:chegst_, ComplexF32))
@@ -41,14 +61,14 @@ end
         Bm = G * G' / n + I
         F = first(IB.potrf!(uplo, copy(Bm)))
         H = test_randn(rng, T, n, n)
-        As = H + H'
-        # A NaN in the triangle that is not read.
-        A = copy(As)
-        n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
-        f = T <: Complex ? IB.hegst! : IB.sygst!
         d = IB.default_algorithm(IB.gemm!, T)
         # For itype 2 and 3, d selects the default algorithm of trmm!.
-        for alg in (IB.Reference(), d)
+        for f in reductions(T), alg in (IB.Reference(), d)
+            herm = f === IB.hegst! && T <: Complex
+            As = herm ? H + H' : H + transpose(H)
+            # A NaN in the triangle that is not read.
+            A = copy(As)
+            n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
             ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, alg))
             Ac = copy(A)
             got = f(itype, uplo, Ac, F, ws, alg)
@@ -57,11 +77,11 @@ end
             other = uplo == 'U' ? 'L' : 'U'
             strict(X) = triangle(X, other) - Diagonal(diag(X))
             @test isequal(strict(got), strict(A))
-            @test all(i -> iszero(imag(got[i, i])), 1:n)
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
             # The composition.
             Y = copy(As)
             inner = zeros(UInt8, length(ws))
-            t = T <: Complex ? 'C' : 'T'
+            t = herm ? 'C' : 'T'
             if itype == 1
                 IB.trsm!('L', uplo, uplo == 'L' ? 'N' : t, 'N', 1, F, Y, inner, alg)
                 IB.trsm!('R', uplo, uplo == 'L' ? t : 'N', 'N', 1, F, Y, inner, alg)
@@ -71,12 +91,13 @@ end
                 IB.trmm!('R', uplo, uplo == 'L' ? 'N' : t, 'N', 1, F, Y, p)
                 IB.trmm!('L', uplo, uplo == 'L' ? t : 'N', 'N', 1, F, Y, p)
             end
-            T <: Complex && for i in 1:n
+            herm && for i in 1:n
                 Y[i, i] = real(Y[i, i])
             end
             @test bits_equal(triangle(got, uplo), triangle(Y, uplo))
-            # LAPACK.
-            ref = lapack_gst!(itype, uplo, copy(As), copy(F))
+            # LAPACK, or the dense reduction for the complex sygst!.
+            ref = T <: Complex && !herm ? dense_gst(itype, uplo, As, F, false) :
+                  lapack_gst!(itype, uplo, copy(As), copy(F))
             κ = itype == 1 ? opnorm(inv(Bm)) : opnorm(Bm)
             err = maximum(abs.(triangle(got .- ref, uplo)))
             @test err <= 50 * n * eps(real(T)) * κ * maximum(abs.(triangle(ref, uplo)))
@@ -159,24 +180,24 @@ end
         Bm = G * G' / n + I
         F = first(IB.potrf!(uplo, copy(Bm)))
         H = test_randn(rng, T, n, n)
-        As = H + H'
-        A = copy(As)
-        n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
-        f = T <: Complex ? IB.hegst! : IB.sygst!
         d = IB.default_algorithm(IB.gemm!, T)
         # A widened solve reduces each diagonal block in its compute type, as
         # the whole reduction with that solve does.
         W = IB.Widened{Float64}(IB.Reference())
         pairs = real(T) === Float32 ? ((IB.Reference(), IB.Reference()), (d, d), (W, W)) :
                 ((IB.Reference(), IB.Reference()), (d, d))
-        for (up, sv) in pairs
+        for f in reductions(T), (up, sv) in pairs
+            herm = f === IB.hegst! && T <: Complex
+            As = herm ? H + H' : H + transpose(H)
+            A = copy(As)
+            n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
             alg = IB.Blocked(nb, up, sv)
             ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, alg))
             got = f(itype, uplo, copy(A), F, ws, alg)
             other = uplo == 'U' ? 'L' : 'U'
             strict(X) = triangle(X, other) - Diagonal(diag(X))
             @test isequal(strict(got), strict(A))
-            @test all(i -> iszero(imag(got[i, i])), 1:n)
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
             expected = composition!(f, itype, uplo, copy(A), F, nb, up, sv,
                                     zeros(UInt8, 1 << 22))
             @test bits_equal(triangle(got, uplo), triangle(expected, uplo))
@@ -185,7 +206,8 @@ end
                 whole = f(itype, uplo, copy(A), F, zeros(UInt8, 1 << 22), sv)
                 @test bits_equal(triangle(got, uplo), triangle(whole, uplo))
             end
-            ref = lapack_gst!(itype, uplo, copy(As), copy(F))
+            ref = T <: Complex && !herm ? dense_gst(itype, uplo, As, F, false) :
+                  lapack_gst!(itype, uplo, copy(As), copy(F))
             κ = itype == 1 ? opnorm(inv(Bm)) : opnorm(Bm)
             err = maximum(abs.(triangle(got .- ref, uplo)))
             @test err <= 50 * n * eps(real(T)) * κ * maximum(abs.(triangle(ref, uplo)))
