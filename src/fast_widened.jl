@@ -1,3 +1,10 @@
+# Whether `alg` widens the promoted type of the arrays. Widened Fast `trmm!`
+# and `trsm!` take the selection of `Fast` where it does not. Their workspace
+# queries for a type that the widening keeps cover both selections, since the
+# callers also pass the compute type of widened arrays.
+widens(alg::Widened, arrays::AbstractArray...) =
+    widened(alg, compute_type(arrays...)) !== compute_type(arrays...)
+
 # SIMD widths count compute lanes. Unsupported storage combinations retain
 # the widened reference path, including dual and mixed element types.
 function fast_widened_dot(f::DotKernel, alg::Widened{F,Fast}, x::AbstractVector,
@@ -130,10 +137,14 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
     left = side isa Bool ? side : side === Val(true)
     check_arrays(:trmm!, A, B)
+    # Without a widening, the selection of `Fast` computes in the same type
+    # without the compute-type copies of the widened drivers.
+    widens(alg, A, B) ||
+        return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, alg.inner)
     m, n = check_trmm_dims(left, A, B)
-    T = compute_type(alg, A, B)
     ws === nothing || check_workspace(:trmm!, ws,
-        trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+        trmm_workspace_size(compute_type(A, B), left ? 'L' : 'R', m, n, alg))
+    T = compute_type(alg, A, B)
     inner = ws !== nothing && vectorized_supported(T, A, B) ?
             default_triangular(T) : Reference()
     return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, Widened{F}(inner))
@@ -141,7 +152,9 @@ end
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    return trmm_workspace_size(S, side, m, n, Widened{F}(default_triangular(S)))
+    bytes = trmm_workspace_size(S, side, m, n, Widened{F}(default_triangular(S)))
+    S === T && return max(bytes, trmm_workspace_size(T, side, m, n, alg.inner))
+    return bytes
 end
 rounding_depth(f::typeof(trmm!), alg::Widened{F,Fast}, ::Type{T},
                k::Integer) where {F<:AbstractFloat,T<:Number} =
@@ -154,10 +167,13 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Widened{F,Fast}) where {F}
     left = side isa Bool ? side : side === Val(true)
+    check_arrays(:trsm!, A, B)
+    widens(alg, A, B) ||
+        return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, alg.inner)
     reference = Widened{F}(Reference())
     m, n, T, _ = trsm_entry(left, alpha, A, B, reference)
     ws === nothing || check_workspace(:trsm!, ws,
-        trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
+        trsm_workspace_size(compute_type(A, B), left ? 'L' : 'R', m, n, alg))
     inner = vectorized_supported(T, A, B) ? default_trsm(T) : Reference()
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, Widened{F}(inner))
 end
@@ -168,15 +184,19 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     # Keep the two query calls separate: merging the algorithms can box the
     # result when the side is known only at run time.
     if side_flag(side)
-        return trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(true)))
+        bytes = trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(true)))
     else
-        return trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(false)))
+        bytes = trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(false)))
     end
+    S === T && return max(bytes, trsm_workspace_size(T, side, m, n, alg.inner))
+    return bytes
 end
 function trsm_side_bound(::Type{T}, side::Char,
                           alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    return trsm_side_bound(S, side, Widened{F}(default_trsm(S)))
+    bytes = trsm_side_bound(S, side, Widened{F}(default_trsm(S)))
+    S === T && return max(bytes, trsm_side_bound(T, side, alg.inner))
+    return bytes
 end
 storage_roundings(::typeof(trsm!), ::Widened{<:AbstractFloat,Fast}, side::AbstractChar,
                   m::Integer, n::Integer) = 1

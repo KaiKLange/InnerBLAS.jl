@@ -14,12 +14,18 @@
             end
         end
         S = promote_type(Float64, T)
-        concrete = IB.Widened{Float64}(IB.default_algorithm(IB.trmm!, S))
+        # Arrays already in the compute type take the selection of Fast(),
+        # without the compute-type copies: the workspace of Fast() suffices,
+        # and the query for the compute type covers both selections.
+        widened = IB.Widened{Float64}(IB.default_algorithm(IB.trmm!, S))
+        concrete = S === T ? IB.Fast() : widened
+        plain = S === T ? IB.Fast() : ref
         bytes = IB.trmm_workspace_size(T, side, m, n, alg)
-        @test bytes == IB.trmm_workspace_size(T, side, m, n, concrete)
-        ws = zeros(UInt8, bytes)
+        @test bytes == max(IB.trmm_workspace_size(T, side, m, n, concrete),
+                           IB.trmm_workspace_size(T, side, m, n, widened))
+        ws = zeros(UInt8, IB.trmm_workspace_size(T, side, m, n, concrete))
         @test isequal(IB.trmm!(side, u, t, d, 0.7, A, copy(B), alg),
-                      IB.trmm!(side, u, t, d, 0.7, A, copy(B), ref))
+                      IB.trmm!(side, u, t, d, 0.7, A, copy(B), plain))
         @test isequal(IB.trmm!(side, u, t, d, 0.7, A, copy(B), ws, alg),
                       IB.trmm!(side, u, t, d, 0.7, A, copy(B), ws, concrete))
         @test IB.rounding_depth(IB.trmm!, alg, T, k) >=

@@ -675,6 +675,7 @@ pullbacks. Native factorization inner roles cannot widen.
 | TRMM | SIMD with compute-type copies of A and B in workspace, widened reference otherwise. Each output is stored once; native Fast packing thresholds do not apply. |
 | GEMM, SYMM/HEMM, rank-k, rank-2k and GEMMT | Compute-type matrix selection and block boundaries, also when some arrays already have the compute type. Storage rounding occurs per inner block, and rank-2k includes both products. Query [`storage_roundings`](@ref) for the conservative count. |
 | TRSM | Compute-type sided tiled solve with workspace, widened reference otherwise. Matrix copies require a dimensioned workspace query. Each solved unknown rounds to storage before later unknowns use it. |
+| TRMM and TRSM on arrays already in the compute type | The selection of `Fast()`, without compute-type copies. A workspace query for the compute type covers this selection and the widened one. |
 | Pullbacks of GEMM, SYMM/HEMM, SYRK/HERK, TRSM and TRMM | The widened tiled algorithm for arrays of one storage type, with intermediates in the compute type; the widened reference for other arrays. Their workspace queries bound both. |
 | Other supported kernels, compositions and pullbacks | Widened reference arithmetic, including `Split(Widened{F}(Fast()))`. Queries include compute-type intermediates. |
 

@@ -92,8 +92,11 @@ do not apply to widened TRMM. Widened Fast `trsm!` resolves the compute-type
 left and right defaults, using widened tiled solves with a workspace and the
 widened reference without one or for mixed and generic operands. Its workspace
 query requires dimensions for tiled compute types because both matrix copies
-grow with the problem size. Widened Fast `symm!` and `hemm!` reuse the GEMM
-selection and storage-rounding bound, using their structured packed path with
+grow with the problem size. Where the promotion `T` of the element types of
+the arrays is already the compute type, widened Fast `trmm!` and `trsm!` take
+the selection of `Fast()` in `T` without the copies; their workspace
+queries for such a `T` cover both that selection and the widened one.
+Widened Fast `symm!` and `hemm!` reuse the GEMM selection and storage-rounding bound, using their structured packed path with
 a workspace and supported storage, and the widened reference for mixed and
 generic operands. Their workspace queries cover the structured packed buffers.
 The rank-k, rank-2k and GEMMT paths use the same compute-type selection and

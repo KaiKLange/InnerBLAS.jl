@@ -2008,7 +2008,12 @@ with widened reference fallbacks. The tiled products also select the tiled
 algorithm when some arrays have the compute type; the product pullbacks
 select it for arrays of one storage type. Reference compositions size
 intermediates in the compute type. TRSM compute-type matrix copies require dimensions in
-the workspace query. Widening remains unsupported for `rotg`, primal
+the workspace query. Widened Fast TRMM and TRSM take the selection of `Fast`
+when the promoted type of the arrays is already the compute type: no output
+rounds, and the copies of `A` and `B` would cost 1.3 to 2.2 times the time of
+`Fast` for Float64 data with `Widened{Float32}`. Their workspace queries for
+the compute type cover both selections, since a widened call can also be
+sized by its compute type. Widening remains unsupported for `rotg`, primal
 factorizations and inverses, factor solves and their pullbacks, and QR
 pullbacks; native factorization inner roles cannot widen.
 
