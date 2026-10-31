@@ -72,8 +72,9 @@ product of one element and `k = 4096` with `op(A)` transposed took about
 one seventh of the time of the default, and 4 × 4 elements one seventh.
 [`Widened{F}`](@ref Widened) over `Unpacked`, `Packed` or `BySize` computes
 in `promote_type(F, T)` for arrays of `Float16`, `ComplexF16` or a BLAS
-type narrower than the compute type, converting the operands while it
-packs or loads them, and rounds each block's store into `C`.
+type narrower than the compute type, and of `BFloat16` with `F = Float32`,
+converting the operands while it packs or loads them, and rounds each
+block's store into `C`.
 A call with another algorithm accepts a workspace and does not use it.
 """
 function gemm!(transA::AbstractChar, transB::AbstractChar, α::Number, A::AbstractMatrix,
