@@ -174,7 +174,7 @@ end
 @testitem "widened: the compute type, the rejections and the defaults, and allocation" setup = [
     TestUtils, WidenedCases,
 ] begin
-    using LinearAlgebra
+    using LinearAlgebra, BFloat16s
     const IB = InnerBLAS
     R = IB.Reference()
     # At least F: Float64 arrays stay in Float64, and the bits are those of
@@ -199,6 +199,19 @@ end
     @test_throws ArgumentError IB.axpy!(1, [1, 2], [3, 4], W32)
     @test_throws ArgumentError IB.rotg(Float16(1), Float16(2), W32)
     @test_throws ArgumentError IB.Widened{AbstractFloat}(R)
+    # A promotion without a concrete type, BFloat16 with Float16, has no
+    # compute type: the entry points and the queries raise.
+    WB = IB.Widened{BFloat16}(R)
+    h2 = Float16[1, 2]
+    H = Float16[1 2; 3 4]
+    for f in (() -> IB.compute_type(WB, h2), () -> IB.dot(h2, h2, WB),
+              () -> IB.dot(h2, h2, IB.Widened{BFloat16}(IB.Fast())), () -> IB.nrm2(h2, WB),
+              () -> IB.gemm!('N', 'N', 1, H, H, 0, copy(H), WB),
+              () -> IB.symm!('L', 'U', 1, H, H, 0, copy(H), WB),
+              () -> IB.gemm_workspace_size(Float16, 2, 2, 2, WB),
+              () -> IB.dot(BFloat16[1], BFloat16[1], IB.Widened{Float16}(R)))
+        @test_throws ArgumentError f()
+    end
     # Workspace sizes are those of the inner algorithm.
     @test IB.gemm_workspace_size(Float32, 5, 6, 7, W32) == 0
     @test IB.syrk_workspace_size(Float32, 5, 7, W32) == 0

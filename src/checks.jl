@@ -174,12 +174,23 @@ compute_type(alg::Algorithm, arrays::AbstractArray...) = widened(alg, compute_ty
 The type `T` widened by the algorithm `alg`: `promote_type(F, T)` for
 `Widened{F}`, which keeps a complex `T` complex, the checked or saturating
 wrapper of a machine integer for `Checked` and `Saturating`
-(`integer_arithmetic`), and `T` for every other algorithm.
+(`integer_arithmetic`), and `T` for every other algorithm. A `Widened{F}`
+whose promotion with `T` is not a concrete type, such as `BFloat16` with
+`Float16`, raises an `ArgumentError`: the kernels need one concrete compute
+type.
 """
 widened(::Algorithm, ::Type{T}) where {T} = T
-widened(::Widened{F}, ::Type{T}) where {F,T} = promote_type(F, T)
+function widened(::Widened{F}, ::Type{T}) where {F,T}
+    S = promote_type(F, T)
+    isconcretetype(S) || throw_widened_type(F, T, S)
+    return S
+end
 widened(alg::Split, ::Type{T}) where {T} = widened(alg.inner, T)
 widened(alg::IntegerArithmetic, ::Type{T}) where {T} = integer_arithmetic(alg, T)
+
+@noinline throw_widened_type(::Type{F}, ::Type{T}, ::Type{S}) where {F,T,S} =
+    throw(ArgumentError("Widened{$F}: the element type $T gives no concrete compute " *
+                        "type; promote_type($F, $T) is $S"))
 
 """
     convert_scalar(kernel::Symbol, name::Symbol, T::Type, a::Number)
