@@ -149,6 +149,13 @@ end
     z = Complex{Int8}[100 + 100im, 1 - 1im]
     @test_throws OverflowError IB.dotu(z, z, IB.Checked())
     @test IB.dotu(z, z, IB.Saturating()) isa Complex{Int8}
+    # The complex multiply-add converts stored factors to the compute type,
+    # so the product of two stored imaginary parts is checked or saturated.
+    z = Complex{Int8}(0, 16)
+    @test_throws OverflowError IB.fma_dot(zero(Complex{IB.CheckedInt{Int8}}), z, z)
+    @test IB.fma_dot(zero(Complex{IB.SaturatingInt{Int8}}), z, z) ===
+          Complex{IB.SaturatingInt{Int8}}(-127, 0)
+    @test IB.dotu([z], [z], IB.Saturating()) === Complex{Int8}(-127, 0)
     # An unsigned complex product subtracts, which overflows below zero.
     u = Complex{UInt8}[1 + 2im]
     @test_throws OverflowError IB.dotu(u, u, IB.Checked())

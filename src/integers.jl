@@ -99,13 +99,15 @@ Base.abs(a::SaturatingInt{T}) where {T} = a.x < zero(T) ? -a : a
 # nonzero value and of a signed type for `typemin`. The order of the terms is
 # that of the floating-point forms, and without an overflow the result is the
 # exact one. The first argument has the compute type; the others can hold the
-# stored integers.
+# stored integers. `fma_dot` converts the components of its factors to the
+# compute type, since the product of two stored integers would wrap; each
+# product of `fma_axpy` and `scale` has a factor of the compute type.
 const IntegerComponent = Union{ArithmeticInt,Base.BitInteger}
-@inline function fma_dot(s::Complex{<:ArithmeticInt}, a::Complex{<:IntegerComponent},
-                         b::Complex{<:IntegerComponent})
+@inline function fma_dot(s::Complex{I}, a::Complex{<:IntegerComponent},
+                         b::Complex{<:IntegerComponent}) where {I<:ArithmeticInt}
     sr, si = reim(s)
-    ar, ai = reim(a)
-    br, bi = reim(b)
+    ar, ai = convert(I, real(a)), convert(I, imag(a))
+    br, bi = convert(I, real(b)), convert(I, imag(b))
     return complex(fma(ar, br, sr) - ai * bi, fma(ai, br, fma(ar, bi, si)))
 end
 @inline function fma_axpy(α::Complex{<:ArithmeticInt}, x::Complex{<:IntegerComponent},
