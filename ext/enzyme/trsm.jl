@@ -41,8 +41,17 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
                          copyto!(similar(X, T), X))
             R .-= W
         end
+        # `Widened{F}(Fast())` takes the widened reference loops when A and
+        # the right-hand side differ in element type. A copy of A in the
+        # compute type, an exact conversion, selects the tiled solve of T,
+        # which is about ten times faster at order 384.
+        Av = value(A)
+        if alg isa IB.Widened{<:AbstractFloat,IB.Fast} && eltype(Av) !== T &&
+           IB.vectorized_supported(T, R)
+            Av = convert(Matrix{T}, Av)
+        end
         ws = zeros(UInt8, IB.trsm_workspace_size(T, s, size(R)..., alg))
-        IB.trsm!(s, u, t, d, one(real(T)), value(A), R, ws, alg)
+        IB.trsm!(s, u, t, d, one(real(T)), Av, R, ws, alg)
         copyto!(dX, R)
     end
     return forward_return(config, B)
