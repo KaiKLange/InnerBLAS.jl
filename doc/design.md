@@ -1974,14 +1974,18 @@ thresholds, shape, type, layout and workspace availability. `sycong!` and
 `hecong!` of one BLAS element type select by fixed thresholds on the element
 type, the flag and the orders, in `congruence_fast_route`; the workspace and
 accuracy queries call the same function. Up to order
-`CONGRUENCE_FAST_ORDER` (64), the routes call the drivers of the default
-algorithm without their entry checks and give the bits of the default
-composition: reference loops for orders up to 3, the unpacked products with
-the whole second product in the workspace and a copy of its triangle for
-`C` of order up to 16 and `A` of order up to 32 (any order for a real type
-with `U` on the right), and the drivers of the composition otherwise. Larger
-orders take the split form for a tall basis, and otherwise the composition
-in panels of 1024. Workspace-backed
+`CONGRUENCE_FAST_ORDER` (64), the routes skip the entry checks of the
+composed kernels: the loops of the reference kernels on the triangle of `A`
+for orders up to 2, the composition for a complex type with `C` of order
+48 or more and `A` of order 48 or more (32 for `U` on the left), and
+otherwise the tiles of
+`src/level3/congruence_tiles.jl`, which give the triangle of `gemm3!` with
+the order `'L'` and the dense matrix of `A`, bit for bit: they read `A` as
+the broadcast operand from its triangle, with the elements of each diagonal
+block chosen when the tile is compiled, and store only the triangle of `C` by the tiles of
+`gemm!`, lane-masked on the diagonal. These routes have other bits than the
+default composition and the same depth as its reference. Larger orders take the split form for a tall basis,
+and otherwise the composition in panels of 1024. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
 limits avoid packing, a limit of zero by default. These choices may change the default accumulation

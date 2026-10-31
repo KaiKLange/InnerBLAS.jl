@@ -66,7 +66,9 @@ form, [`Split`](@ref) with the default of `gemm!`, and its bits: for
 type when `m >= 4n` and `m >= 128`, or `m >= 2n` and `m >= 256`; and for a
 real type when `m >= 8n` and `m >= 256`, `m >= 4n` and `m >= 512`, or
 `m >= 2n` and `m >= 1024`. When both orders are at most 64, the call takes
-the small routes that the `sycong!` docstring states. Other calls take the
+the small routes that the `sycong!` docstring states, which give the
+triangle of [`gemm3!`](@ref) with the order `'L'` and round otherwise than
+the default. Other calls take the
 composition in panels of
 1024 columns of `C` (rows for `'N'`) instead of 256, with the bits of the
 default. The split form needs `m² + mn` elements of workspace, and the wider

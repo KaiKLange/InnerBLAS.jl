@@ -30,25 +30,35 @@ const FAST_CONGRUENCE_PANEL = 1024
 # Fast take a small route of `congruence_fast_route`.
 const CONGRUENCE_FAST_ORDER = 64
 
+# The largest orders of the scalar loops of the small routes. On a Xeon
+# W-2145, the loops took 0.6 times the time of `gemm3!` at order 2 and up to
+# 1.1 times at order 3, where the tiles take less.
+const CONGRUENCE_DIRECT_ORDER = 2
+
+# The least order of C, and of A for `'N'`, from which a complex type takes
+# the composition in place of the tiles, and the least order of A for `'T'`
+# and `'C'`: on a Xeon W-2145, the tiles took 0.95 to 1.19 times as long as
+# the default at both orders 48 and 64 and 1.0 to 1.12 times with `'C'` at
+# m = 32 and n = 64, and less at both orders 32 and for C or A of order 16
+# with the other of order 64. The packed products of the composition split
+# the complex operands into their parts once, where the tiles split them at
+# each step.
+const CONGRUENCE_COMPLEX_ORDER = 48
+const CONGRUENCE_COMPLEX_LEFT_ORDER = 32
+
 # The route of a Fast congruence of a BLAS type `T` with `A` of order `m` and
 # `C` of order `n`, `left` for `trans = 'T'` or `'C'`. Up to
-# `CONGRUENCE_FAST_ORDER`, the routes give the bits of the default
-# composition, the operations of the reference kernels at these orders,
-# without the entry checks of the composed kernels:
-# - `:direct`, both orders at most 3: the reference loops on the dense matrix
-#   of A, the intermediate Y and the triangle of C, one element at a time.
-# - `:full`, C of order at most 16 and A of order at most 32, or any order of
-#   A for a real type with U on the right (`'N'`): Y by the unpacked driver
-#   of `gemm!` on the dense matrix of A, then the whole product of op(U) and
-#   Y with α = 1 and β = 0 in the workspace, and the triangle of C from it
-#   with the store of `gemm!`. The triangle driver of `gemmt!` takes its
-#   diagonal blocks by tiles of one vector, which cost more than the elements
-#   of the other triangle at these orders. For the other orders of A, the
-#   packed `symm!` of the composition takes as long or less.
-# - `:triangle`, the other orders: the drivers of the composition with its
-#   workspace, Y by `gemm!` on the dense matrix of A (`symm_dense!`) or by
-#   the packed driver on the triangle of A, as `symm!` chooses, then the
-#   triangle by `gemmt!`, which packs where `BySize` does.
+# `CONGRUENCE_FAST_ORDER`, the routes skip the entry checks of the composed
+# kernels:
+# - `:direct`, both orders at most `CONGRUENCE_DIRECT_ORDER`: the loops of
+#   the reference kernels of the composition, one element at a time, on the
+#   triangle of A.
+# - `:tiled`, the other orders, except those of a complex type from
+#   `CONGRUENCE_COMPLEX_ORDER` and `CONGRUENCE_COMPLEX_LEFT_ORDER` on: the
+#   tiles of
+#   `src/level3/congruence_tiles.jl`, with the operations of `gemm3!` with
+#   the order `'L'`, `(op(U)*A)*U` or `(U*A)*op(U)`, on the dense matrix of
+#   A, which they read from its triangle, and only the triangle of C.
 # Larger orders take `:composition`, in panels of `FAST_CONGRUENCE_PANEL`, or
 # for a tall basis `:split`, the split form of `Split` with the default of
 # `gemm!`, whose bits it has. The split form costs `m²n + 2mn²` flops against
@@ -58,9 +68,10 @@ const CONGRUENCE_FAST_ORDER = 64
 # (`bench/congruence_routes.jl`) and are the same on every machine.
 function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int) where {T}
     if max(m, n) <= CONGRUENCE_FAST_ORDER
-        max(m, n) <= 3 && return :direct
-        n <= 16 && (m <= 32 || (T <: Real && !left)) && return :full
-        return :triangle
+        max(m, n) <= CONGRUENCE_DIRECT_ORDER && return :direct
+        complex = T <: Complex && n >= CONGRUENCE_COMPLEX_ORDER &&
+                  m >= (left ? CONGRUENCE_COMPLEX_LEFT_ORDER : CONGRUENCE_COMPLEX_ORDER)
+        complex || return :tiled
     end
     split = if !left
         m >= 2n && m >= 128
@@ -99,97 +110,74 @@ function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, a
     return C
 end
 
-# The bytes of a route: the dense matrix of A (m²), Y (m n), the product of
-# the full route (n²) and a copy of a U without unit-stride columns (m n),
-# each at a 64-byte boundary, and for the triangle route the workspace of
-# its products.
-function small_congruence_bytes(::Type{T}, route::Symbol, left::Bool, m::Int,
-                                n::Int) where {T}
-    bytes = (m * m + 2 * m * n + n * n) * sizeof(T) + 5 * 63
-    route === :triangle || return bytes
-    alg = default_gemm(T)
-    p = small_product_algorithm(alg, T, m)
-    return bytes + max(gemm_workspace_size(T, left ? m : n, left ? n : m, m, p),
-                       gemmt_workspace_size(T, n, m, alg))
+# The rows `W` of a vector, the columns `NR` and the unrolling `KU` of the
+# unpacked tiles of the default `gemm!` of a BLAS type, which the tiles of the
+# small routes take.
+congruence_tile(::Type{T}) where {T} = congruence_tile(default_gemm(T).unpacked)
+congruence_tile(::Unpacked{W,R,NR,KU}) where {W,R,NR,KU} = (W, NR, KU)
+
+# The bytes of a small route, each matrix at a 64-byte boundary: for
+# `:direct` the intermediate, `m n` elements; for `:tiled` (`tiled_congruence!`)
+# Y of `n × max(m, NR)`, the copy V of `n × m`, the dense matrix of A of
+# `m × max(m, NR)` and the triangle of a C without strided storage, `n × n`.
+function small_congruence_bytes(::Type{T}, route::Symbol, m::Int, n::Int) where {T}
+    route === :direct && return m * n * sizeof(T) + 63
+    _, NR, _ = congruence_tile(T)
+    elements = n * max(m, NR) + n * m + m * max(m, NR) + n * n
+    return elements * sizeof(T) + 4 * 63
 end
 
-# The algorithm of Y on the triangle route, that of `symm!` with a
-# workspace: `BySize` on the dense matrix up to the order of `symm_dense`,
-# and the packed algorithm on the triangle of A beyond it.
-small_product_algorithm(alg::BySize, ::Type{T}, m::Int) where {T} =
-    m <= symm_dense_max_order(T, alg) ? alg : alg.packed
-
-# The matrices of `small_congruence_bytes` on the workspace, and the rest of
-# it for the products of the triangle route.
-@inline function small_congruence_buffers(::Type{T}, ws::Workspace, m::Int, n::Int,
-                                          left::Bool) where {T}
-    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64)
-    D = workspace_matrix(T, ws, offset, m, m)
-    offset += cld(m * m * sizeof(T), 64) * 64
-    Y = workspace_matrix(T, ws, offset, left ? m : n, left ? n : m)
-    offset += cld(m * n * sizeof(T), 64) * 64
-    Z = workspace_matrix(T, ws, offset, n, n)
-    offset += cld(n * n * sizeof(T), 64) * 64
-    V = workspace_matrix(T, ws, offset, left ? m : n, left ? n : m)
-    offset += cld(m * n * sizeof(T), 64) * 64
-    return (D, Y, Z, V, view(ws, (offset + 1):lastindex(ws)))
+# The address of `elements` elements of `T` in the workspace at the first
+# 64-byte boundary from `offset` bytes on, and the offset after them.
+@inline function congruence_pointer(::Type{T}, ws::Workspace, offset::Int,
+                                    elements::Int) where {T}
+    base = UInt(pointer(ws, firstindex(ws)))
+    offset += aligned_offset(base + offset, 64)
+    return Ptr{T}(base + offset), offset + elements * sizeof(T)
 end
 
-# The dense matrix of A: the stored triangle, the transposed elements of the
-# other one, conjugated for a Hermitian A, and the real part of the diagonal
-# of a Hermitian A, as `symm_dense!` takes it.
-function small_dense!(h::Val{H}, upper::Bool, D::AbstractMatrix{T}, A::AbstractMatrix{T},
-                      m::Int) where {H,T}
-    if layout(A) isa UnitStride
-        GC.@preserve A symm_mirror!(h, upper, ColumnAddress(D), ColumnAddress(A), m)
-        return nothing
-    end
-    @inbounds for q in 1:m, p in 1:m
-        a = (upper ? p <= q : p >= q) ? A[p, q] : (H ? conj(A[q, p]) : A[q, p])
-        D[p, q] = H && p == q ? real(a) : a
-    end
-    return nothing
+# The element (p, q) of the dense symmetric or Hermitian matrix of the
+# triangle `upper` of A: the real part of the diagonal of a Hermitian matrix.
+@inline function congruence_element(::Val{H}, upper::Bool, A::AbstractMatrix{T}, p::Int,
+                                    q::Int) where {H,T}
+    stored = upper ? p <= q : p >= q
+    a = @inbounds stored ? A[p, q] : A[q, p]
+    H || return a
+    p == q && return T(real(a))
+    return stored ? a : conj(a)
 end
 
-function small_congruence!(route::Symbol, h::Val{H}, left::Bool, uploC::UpLo, uploA::UpLo,
-                           αT, A::AbstractMatrix{T}, U::AbstractMatrix{T}, βT,
-                           C::AbstractMatrix{T}, ws::Workspace, m::Int, n::Int) where {H,T}
-    D, Y, Z, V, rest = small_congruence_buffers(T, ws, m, n, left)
-    # Beyond the order of `symm_dense`, the packed product reads the triangle
-    # of A itself, as `symm!` does.
-    dense = route !== :triangle || m <= symm_dense_max_order(T, default_gemm(T))
-    dense && small_dense!(h, uploA isa Upper, D, A, m)
+function small_congruence!(route::Symbol, h::Val, left::Bool, uploC::UpLo, uploA::UpLo, αT,
+                           A::AbstractMatrix{T}, U::AbstractMatrix{T}, βT,
+                           C::AbstractMatrix{T}, ws::Workspace, m::Int, n::Int) where {T}
     if route === :direct
-        direct_congruence!(h, left, uploC isa Upper, αT, D, U, βT, C, Y, m, n)
-    elseif layout(U) isa UnitStride
-        tiled_congruence!(route === :full, dense, h, left, uploC, uploA, αT, A, D, U, βT, C, Y,
-                          Z, rest, m, n)
+        Y, _ = congruence_pointer(T, ws, 0, m * n)
+        direct_congruence!(h, left, uploC isa Upper, uploA isa Upper, αT, A, U, βT, C,
+                           ColumnPanel{T}(Y, left ? m : n), m, n)
     else
-        # The tiles read unit-stride columns; a copy gives them to any U.
-        @inbounds for j in axes(U, 2), i in axes(U, 1)
-            V[i, j] = U[i, j]
-        end
-        tiled_congruence!(route === :full, dense, h, left, uploC, uploA, αT, A, D, V, βT, C, Y,
-                          Z, rest, m, n)
+        tiled_congruence!(default_gemm(T).unpacked, h, left, uploC isa Upper,
+                          uploA isa Upper, αT, A, U, βT, C, ws, m, n)
     end
     return nothing
 end
 
-# The reference loops of `symm!` (or `hemm!`) and `gemmt!` on the dense
-# matrix D of A: Y = D*U (left) or U*D, then the triangle of
-# α*op(U)*Y + β*C or α*Y*op(U) + β*C, each element from zero in increasing
-# order of the inner index by `fma_dot` and stored by `fma_axpy`.
-function direct_congruence!(::Val{H}, left::Bool, upper::Bool, αT, D::AbstractMatrix{T},
-                            U::AbstractMatrix{T}, βT, C::AbstractMatrix{T},
-                            Y::AbstractMatrix{T}, m::Int, n::Int) where {H,T}
+# The loops of the reference kernels on the triangle of A: Y = A*U (left) or
+# U*A, then the triangle of α*op(U)*Y + β*C or α*Y*op(U) + β*C, each element
+# from zero in increasing order of the inner index by `fma_dot` and stored by
+# `fma_axpy`, with -0.0 in place of β*C[i, j] for β == 0, which does not read
+# C.
+function direct_congruence!(h::Val{H}, left::Bool, upper::Bool, upperA::Bool, αT,
+                            A::AbstractMatrix{T}, U::AbstractMatrix{T}, βT,
+                            C::AbstractMatrix{T}, Y::ColumnPanel{T}, m::Int,
+                            n::Int) where {H,T}
     negzero = beta_zero_term(αT, T, T)
     @inbounds if left
         for j in 1:n, p in 1:m
             s = zero(T)
             for q in 1:m
-                s = fma_dot(s, D[p, q], U[q, j])
+                s = fma_dot(s, congruence_element(h, upperA, A, p, q), U[q, j])
             end
-            Y[p, j] = s
+            unsafe_store!(pointer(Y, p, j), s)
         end
         for j in 1:n, i in (upper ? (1:j) : (j:n))
             s = zero(T)
@@ -202,9 +190,9 @@ function direct_congruence!(::Val{H}, left::Bool, upper::Bool, αT, D::AbstractM
         for q in 1:m, i in 1:n
             s = zero(T)
             for p in 1:m
-                s = fma_dot(s, U[i, p], D[p, q])
+                s = fma_dot(s, U[i, p], congruence_element(h, upperA, A, p, q))
             end
-            Y[i, q] = s
+            unsafe_store!(pointer(Y, i, q), s)
         end
         for j in 1:n, i in (upper ? (1:j) : (j:n))
             s = zero(T)
@@ -217,81 +205,127 @@ function direct_congruence!(::Val{H}, left::Bool, upper::Bool, αT, D::AbstractM
     return nothing
 end
 
-# The drivers of the default algorithm on the dense matrix D of A and a U
-# with unit-stride columns. With `full`, without a workspace: Y by `gemm!`,
-# then the whole product Z = op(U)*Y or Y*op(U), each element the sum s of
-# `gemm!` (stored as `fma(1, s, -0.0)`, which is s), and the triangle of C
-# from Z with the store of `gemm!`; without a workspace `BySize` runs the
-# unpacked driver on blocks of `kc` steps, with the bits of its packed
-# driver. Otherwise, with the workspace `rest`, Y by the algorithm of
-# `symm!`, on D with `dense` and on the view of the triangle of A otherwise,
-# and the triangle by `gemmt!`, as the composition calls them.
-function tiled_congruence!(full::Bool, dense::Bool, ::Val{H}, left::Bool, uploC::UpLo,
-                           uploA::UpLo, αT, A::AbstractMatrix{T}, D::AbstractMatrix{T},
-                           U::AbstractMatrix{T}, βT, C::AbstractMatrix{T},
-                           Y::AbstractMatrix{T}, Z::AbstractMatrix{T}, rest::Workspace, m::Int,
-                           n::Int) where {H,T}
-    alg = default_gemm(T)
-    o = driver_scalar(alg, T, one(real(T)))
-    z = driver_scalar(alg, T, zero(real(T)))
-    t = H ? ConjTrans() : Trans()
-    N = NoTrans()
-    if full
-        small_product!(alg, left, o, D, U, z, Y, m, n, nothing)
-        if left
-            gemm_kernel!(alg, layout(U, Y, Z), t, N, o, U, Y, z, Z, n, n, m, nothing)
+# The tiles of `src/level3/congruence_tiles.jl`: `V = U` for U on the right
+# (`'N'`) or a copy of `op(U)`, `S` read from the triangle of A, or from a
+# dense copy of it for an A without unit-stride columns, and the triangle of
+# C from Y and `op(V)`, `op(U)` for `'N'` and `U` otherwise, read from the
+# rows of V, so that both flags take the same tiles. A copy of U on the right
+# takes a U without unit-stride columns, and a C without strided storage
+# takes the triangle computed with α = 1 and β = 0 in the workspace and
+# stored with α and β as `gemm!` stores. Copies exchange values only, and a
+# conjugated operand gives the products of its conjugate (`TileProduct`), so
+# the bits do not depend on the layouts.
+function tiled_congruence!(::Unpacked{W,R,NR,KU}, ::Val{H}, left::Bool, upper::Bool,
+                           upperA::Bool, αT, A::AbstractMatrix{T}, U::AbstractMatrix{T}, βT,
+                           C::AbstractMatrix{T}, ws::Workspace, m::Int,
+                           n::Int) where {W,R,NR,KU,H,T}
+    cols = max(m, NR)
+    yp, offset = congruence_pointer(T, ws, 0, n * cols)
+    vp, offset = congruence_pointer(T, ws, offset, n * m)
+    dp, offset = congruence_pointer(T, ws, offset, m * cols)
+    zp, _ = congruence_pointer(T, ws, offset, n * n)
+    y = ColumnPanel{T}(yp, n)
+    GC.@preserve A U C begin
+        v = congruence_basis!(Val(H), left, U, vp, m, n)
+        dense = !(layout(A) isa UnitStride)
+        s = dense ? congruence_dense!(Val(H), upperA, A, dp, cols, m) :
+            ColumnPanel{T}(first_address(A), stride(A, 2))
+        if T <: Complex && 2n <= W
+            # At most half a vector of rows: tiles of half the width. On a
+            # Xeon W-2145, ComplexF32 products Y of 4 × 32 and 4 × 64 took 0.7
+            # times as long and ComplexF64 of 2 × 32 0.64 times; real types
+            # gained less than 0.1 or lost.
+            congruence_product!(Val(W ÷ 2), Val(NR), Val(H), upperA, dense, y, v, s, n, m)
         else
-            gemm_kernel!(alg, layout(Y, U, Z), N, t, o, Y, U, z, Z, n, n, m, nothing)
+            congruence_product!(Val(W), Val(NR), Val(H), upperA, dense, y, v, s, n, m)
         end
-        store_triangle!(uploC isa Upper, αT, Z, βT, C, n)
-        return nothing
-    end
-    if dense
-        small_product!(alg, left, o, D, U, z, Y, m, n, rest)
-    else
-        M = SymmetricView{T,H}(A, uploA isa Upper)
-        small_product!(alg.packed, left, o, M, U, z, Y, m, n, rest)
-    end
-    a = driver_scalar(alg, T, αT)
-    b = driver_scalar(alg, T, βT)
-    if left
-        rank_k_kernel!(alg, layout(U, Y, C), Val(false), uploC, t, N, a, U, Y, b, C, n, m, rest)
-    else
-        rank_k_kernel!(alg, layout(Y, U, C), Val(false), uploC, N, t, a, Y, U, b, C, n, m, rest)
+        form = tile_product(T, NoTrans(), H ? ConjTrans() : Trans(), Val(false))
+        congruence_store!(Val(W), Val(NR), Val(KU), form, upper, αT, βT, C, y, transposed(v),
+                          zp, n, m)
     end
     return nothing
 end
 
-# Y = D*U (left) or U*D by `gemm!` with the algorithm `p` and the workspace
-# `ws` or `nothing`.
-function small_product!(p::Algorithm, left::Bool, o, D::AbstractMatrix{T},
-                        U::AbstractMatrix{T}, z, Y::AbstractMatrix{T}, m::Int, n::Int,
-                        ws::Union{Workspace,Nothing}) where {T}
-    N = NoTrans()
-    if left
-        gemm_kernel!(p, layout(D, U, Y), N, N, o, D, U, z, Y, m, n, m, ws)
+# The triangle of C by `congruence_triangle!`: into C for strided storage,
+# one element at a time for a C whose rows are not contiguous, and otherwise
+# into the workspace at `zp`, from which `store_triangle!` stores it.
+function congruence_store!(::Val{W}, ::Val{NR}, ::Val{KU}, form::TileProduct, upper::Bool,
+                           αT, βT, C::AbstractMatrix{T}, y::ColumnPanel{T}, b, zp::Ptr{T},
+                           n::Int, m::Int) where {W,NR,KU,T}
+    alg = default_gemm(T)
+    if layout(C) isa UnitStride
+        congruence_triangle!(Val(W), Val(NR), Val(KU), form, upper,
+                             tile_scalar(T, driver_scalar(alg, T, αT)),
+                             tile_scalar(T, driver_scalar(alg, T, βT)),
+                             ColumnPanel{T}(first_address(C), stride(C, 2)), y, b, n, m)
+    elseif layout(C) isa NonUnitStride
+        congruence_triangle!(Val(W), Val(NR), Val(KU), form, upper,
+                             tile_scalar(T, driver_scalar(alg, T, αT)),
+                             tile_scalar(T, driver_scalar(alg, T, βT)), ColumnAddress(C), y,
+                             b, n, m)
     else
-        gemm_kernel!(p, layout(U, D, Y), N, N, o, U, D, z, Y, n, m, m, ws)
+        z = ColumnPanel{T}(zp, n)
+        congruence_triangle!(Val(W), Val(NR), Val(KU), form, upper,
+                             tile_scalar(T, one(real(T))), tile_scalar(T, zero(real(T))), z, y,
+                             b, n, m)
+        store_triangle!(upper, αT, z, βT, C, n)
     end
     return nothing
 end
 
-# The triangle of C from the sums Z: the store of `gemm!`,
+# V of the tiles, n × m: U on the right with unit-stride columns, and
+# otherwise a copy at `vp` of U, or of `op(U)` for U on the left, by blocks
+# transposed in registers from unit-stride columns.
+function congruence_basis!(::Val{H}, left::Bool, U::AbstractMatrix{T}, vp::Ptr{T}, m::Int,
+                           n::Int) where {H,T}
+    !left && layout(U) isa UnitStride && return ColumnPanel{T}(first_address(U), stride(U, 2))
+    v = ColumnPanel{T}(vp, n)
+    if left && layout(U) isa UnitStride
+        copy_transposed!(Val(H), ColumnAddress{T}(vp, 1, n), ColumnAddress(U), n, m)
+    elseif left
+        @inbounds for p in 1:m, i in 1:n
+            unsafe_store!(pointer(v, i, p), H ? conj(U[p, i]) : U[p, i])
+        end
+    else
+        @inbounds for p in 1:m, i in 1:n
+            unsafe_store!(pointer(v, i, p), U[i, p])
+        end
+    end
+    return v
+end
+
+# The dense matrix of the triangle `upper` of A at `dp`, m × cols, with zero
+# columns after m: the stored triangle and its mirror by blocks transposed in
+# registers for unit-stride columns, one element at a time otherwise.
+function congruence_dense!(h::Val{H}, upper::Bool, A::AbstractMatrix{T}, dp::Ptr{T},
+                           cols::Int, m::Int) where {H,T}
+    d = ColumnPanel{T}(dp, m)
+    if layout(A) isa UnitStride
+        symm_mirror!(h, upper, ColumnAddress{T}(dp, 1, m), ColumnAddress(A), m)
+    else
+        @inbounds for q in 1:m, p in 1:m
+            unsafe_store!(pointer(d, p, q), congruence_element(h, upper, A, p, q))
+        end
+    end
+    for q in (m + 1):cols, p in 1:m
+        unsafe_store!(pointer(d, p, q), zero(T))
+    end
+    return d
+end
+
+# The triangle of C from the sums at `z`: the store of `gemm!`,
 # `fma_axpy(α, s, β*C[i, j])`, with -0.0 in place of `β*C[i, j]` for
-# `β == 0`, which does not read C. Z is contiguous; its elements are loaded
-# from its address, which takes less time than the indexing of the
-# reinterpreted bytes.
-function store_triangle!(upper::Bool, αT, Z::AbstractMatrix{T}, βT, C::AbstractMatrix{T},
+# `β == 0`, which does not read C.
+function store_triangle!(upper::Bool, αT, z::ColumnPanel{T}, βT, C::AbstractMatrix{T},
                          n::Int) where {T}
     negzero = beta_zero_term(αT, T, T)
-    z = pointer(Z)
     if exact_zero(βT)
         @inbounds for j in 1:n, i in (upper ? (1:j) : (j:n))
-            C[i, j] = fma_axpy(αT, unsafe_load(z, i + (j - 1) * n), negzero)
+            C[i, j] = fma_axpy(αT, z[i, j], negzero)
         end
     else
         @inbounds for j in 1:n, i in (upper ? (1:j) : (j:n))
-            C[i, j] = fma_axpy(αT, unsafe_load(z, i + (j - 1) * n), scale(βT, C[i, j]))
+            C[i, j] = fma_axpy(αT, z[i, j], scale(βT, C[i, j]))
         end
     end
     return nothing
@@ -345,17 +379,22 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
         return panel_workspace_size(T, trans, m, n, inner, FAST_CONGRUENCE_PANEL)
     route === :split && return max(sycong_workspace_size(T, trans, m, n, inner),
                                    sycong_workspace_size(T, trans, m, n, Split(inner)))
-    return small_congruence_bytes(T, route, left, Int(m), Int(n))
+    return small_congruence_bytes(T, route, Int(m), Int(n))
 end
 
-# The composition with the default and the reference fallback, and the split
-# form wherever a route of either side selects it.
+# The composition with the default and the reference fallback, the small
+# routes, and the split form wherever a route of either side selects it.
 function rounding_depth(f::CongruenceKernel, alg::Fast, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     check_dims(m, n)
     (m == 0 || n == 0) && return 0
     d = rounding_depth(symm!, alg, T, m, n, m) + rounding_depth(gemmt!, alg, T, n, m)
     is_blas_type(T) || return d
+    # The small routes: two products with the inner dimension m, each from
+    # zero over all m steps, as the reference kernel of `gemm!`.
+    max(m, n) <= CONGRUENCE_FAST_ORDER &&
+        return max(d, rounding_depth(gemm!, Reference(), T, n, m, m) +
+                      rounding_depth(gemm!, Reference(), T, n, n, m))
     split = any(left -> congruence_fast_route(T, left, Int(m), Int(n)) === :split,
                 (true, false))
     return split ? max(d, rounding_depth(f, Split(default_gemm(T)), T, m, n)) : d

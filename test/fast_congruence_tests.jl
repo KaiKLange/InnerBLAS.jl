@@ -10,6 +10,18 @@
         @test isequal(f(a..., IB.Fast()), f(b...))
         @test isequal(a[1:(end - 1)], b[1:(end - 1)])
     end
+    # The small routes of `sycong!` and `hecong!` round otherwise: the same
+    # NaNs, the rest close to the default, and the inputs before C unchanged.
+    stored(x) = x isa Union{Symmetric,Hermitian} ? parent(x) : x
+    zeroed(x) = map(z -> isnan(z) ? zero(z) : z, stored(x))
+    function compare_close(f, args...)
+        a, b = deepcopy(args), deepcopy(args)
+        x, y = f(a..., IB.Fast()), f(b...)
+        @test isequal(isnan.(stored(x)), isnan.(stored(y)))
+        @test isapprox(zeroed(x), zeroed(y); rtol=sqrt(eps(real(eltype(x)))))
+        @test isequal(a[1:(end - 2)], b[1:(end - 2)])
+    end
+    small(T, m, n) = T <: IB.BlasFloat && max(m, n) <= IB.CONGRUENCE_FAST_ORDER
     for T in (Float32, Float64, ComplexF32, ComplexF64, Float16),
         n in ((0:49)..., 65, 257), herm in (false, true), transposed in (false, true),
         ua in ('U', 'L'), uc in ('U', 'L')
@@ -26,7 +38,7 @@
                              IB.sycong_workspace_size(T, trans, m, n),
                              IB.sy2cong_workspace_size(T, trans, m, n, IB.Fast())))
         f, g = herm ? (IB.hecong!, IB.he2cong!) : (IB.sycong!, IB.sy2cong!)
-        compare_call(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
+        (small(T, m, n) ? compare_close : compare_call)(f, uc, trans, ua, 0.7, A, U, 0, C, ws)
         compare_call(g, uc, trans, ua, 0.7, A, U, V, 0, C, ws)
         out = f(uc, trans, ua, 0.7, A, U, 0, copy(C), ws, IB.Fast())
         @test all((uc == 'U' ? i <= j : i >= j) ? isfinite(out[i, j]) :
@@ -38,8 +50,9 @@
         A, U, C = ones(T, 3, 3), ones(T, 3, 2), zeros(T, 2, 2)
         ws = zeros(UInt8, max(IB.sycong_workspace_size(T, 'C', 3, 2, IB.Fast()),
                              IB.sycong_workspace_size(T, 'C', 3, 2)))
-        compare_call(f, 'l', f === IB.sycong! ? 't' : 'c', 'u', 1,
-                     strided(A), strided(U), 0, strided(C), ws)
+        (small(T, 3, 2) ? compare_close : compare_call)(f, 'l', f === IB.sycong! ? 't' : 'c',
+                                                        'u', 1, strided(A), strided(U), 0,
+                                                        strided(C), ws)
     end
     for T in (Float16, Float64, ComplexF64, BigFloat), uf in ('U', 'L'), uc in ('U', 'L')
         F = Matrix{T}(2I, 7, 7)
@@ -53,11 +66,17 @@
         C = wrap(fill(T(NaN), 3, 3), :U)
         ws = zeros(UInt8, max(IB.sycong_workspace_size(T, 'C', 7, 3, IB.Fast()),
                              IB.sycong_workspace_size(T, 'C', 7, 3)))
-        compare_call(IB.congruence!, 0.7, A, U, 0, C, ws)
+        compare_close(IB.congruence!, 0.7, A, U, 0, C, ws)
         basis = wrap === Hermitian ? adjoint(copy(U')) : transpose(copy(transpose(U)))
         ws_basis = zeros(UInt8, max(IB.sycong_workspace_size(T, 'N', 7, 3, IB.Fast()),
                                    IB.sycong_workspace_size(T, 'N', 7, 3)))
-        compare_call(IB.congruence!, 0.7, A, basis, 0, C, ws_basis)
+        compare_close(IB.congruence!, 0.7, A, basis, 0, C, ws_basis)
+        # The wrapper call is the flag form.
+        flag = (wrap === Hermitian ? IB.hecong! : IB.sycong!)('U', wrap === Hermitian ? 'C' : 'T',
+                                                             'L', 0.7, parent(A), U, 0,
+                                                             fill(T(NaN), 3, 3), ws, IB.Fast())
+        @test isequal(parent(IB.congruence!(0.7, A, U, 0, wrap(fill(T(NaN), 3, 3), :U), ws,
+                                           IB.Fast())), flag)
     end
     F, U, C = Matrix{Float32}(2I, 7, 7), ones(7, 65), zeros(65, 65)
     bytes = IB.pocong_workspace_size(Float64, 7, 65, IB.Fast())
@@ -86,6 +105,12 @@ end
             alg in (IB.default_gemm(T), IB.Reference())
             @test IB.rounding_depth(f, IB.Fast(), T, 7, 257) >=
                   IB.rounding_depth(f, alg, T, 7, 257)
+        end
+        # The small routes: two products of inner dimension m from zero.
+        for (m, n) in ((3, 3), (8, 8), (64, 16), (16, 64)), f in (IB.sycong!, IB.hecong!)
+            @test IB.rounding_depth(f, IB.Fast(), T, m, n) >=
+                  IB.rounding_depth(IB.gemm!, IB.Reference(), T, n, m, m) +
+                  IB.rounding_depth(IB.gemm!, IB.Reference(), T, n, n, m)
         end
         M, W = Matrix{T}, Vector{UInt8}
         for f in (IB.sycong!, IB.hecong!)
@@ -214,12 +239,14 @@ end
     rng = StableRNG(20261031)
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
     # Every route and the orders around its thresholds: every order up to 17,
-    # three times the 16 rows of the Float32 tile, the edges of
-    # `congruence_fast_route` and `CONGRUENCE_FAST_ORDER`, and orders of A
-    # and C apart. Each order takes two of the four pairs of triangles.
-    square = [(k, k) for k in vcat(0:17, [24, 32, 33, 48, 49, 64, 65])]
-    apart = [(1, 9), (9, 1), (3, 4), (4, 3), (2, 17), (32, 16), (33, 16), (32, 17), (64, 16),
-             (64, 17), (16, 64), (65, 3)]
+    # three times the 16 rows of the Float32 tile and the 6 columns of the
+    # tiles, the edges of `congruence_fast_route` and `CONGRUENCE_FAST_ORDER`,
+    # and orders of A and C apart. Each order takes two of the four pairs of
+    # triangles, and the other triangle of A holds NaNs.
+    square = [(k, k) for k in vcat(0:17, [23, 24, 25, 32, 33, 48, 49, 64, 65])]
+    apart = [(1, 9), (9, 1), (3, 4), (4, 3), (2, 17), (32, 4), (32, 16), (33, 16), (32, 17),
+             (64, 16), (64, 17), (16, 64), (65, 3), (23, 5), (24, 5), (5, 24), (6, 23),
+             (24, 6), (7, 64), (31, 48), (32, 48), (48, 47)]
     routes = Set{Any}()
     for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in vcat(square, apart),
         f in (IB.sycong!, IB.hecong!)
@@ -230,32 +257,68 @@ end
             left = trans != 'N'
             push!(routes, IB.congruence_fast_route(T, left, m, n))
             A = test_randn(rng, T, m, m)
+            for j in 1:m, i in 1:m
+                (ua == 'U' ? i > j : i < j) && (A[i, j] = T(NaN))
+            end
             U = left ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
             C0 = test_randn(rng, T, n, n)
             α = herm || T <: Real ? 0.75 : T(0.75 + 0.25im)
             β = herm || T <: Real ? -0.5 : T(-0.5 + 0.125im)
             ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, IB.Fast()))
             reference_ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n))
-            # The bits of the default composition, with the other triangle
-            # of C untouched and a real diagonal of hecong!.
+            # The default composition within the bounds of both depths, with
+            # the other triangle of C untouched and a real diagonal of hecong!.
             got = f(uc, trans, ua, α, A, U, β, copy(C0), ws, IB.Fast())
             expected = f(uc, trans, ua, α, A, U, β, copy(C0), reference_ws)
-            @test bits_equal(got, expected)
+            D = IB.rounding_depth(f, IB.Fast(), T, m, n)
+            Dref = IB.rounding_depth(f, IB.default_gemm(T), T, m, n)
+            dense = [(ua == 'U' ? i <= j : i >= j) ? A[i, j] : (herm ? conj(A[j, i]) : A[j, i])
+                     for i in 1:m, j in 1:m]
+            absA, absU = Float64.(abs.(dense)), Float64.(abs.(U))
+            S = left ? transpose(absU) * absA * absU : absU * absA * transpose(absU)
+            S = (abs(α) .* S .+ abs(β) .* Float64.(abs.(C0))) .* (1 + 1e-10)
+            γ = Float64(gamma_bound(D, T) + gamma_bound(Dref, T))
+            K = Float64(complex_factor(T, α, β))
+            inside(i, j) = uc == 'U' ? i <= j : i >= j
+            @test all(abs(got[i, j] - expected[i, j]) <= K * γ * S[i, j]
+                      for j in 1:n for i in 1:n if inside(i, j))
             @test bits_equal(got - triangle_of(got, uc), C0 - triangle_of(C0, uc))
             herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
-            # Strided views, and β == 0 without reading C.
+            # The tiles give the bits of `gemm3!` with the order 'L' and the
+            # dense matrix of A, a real diagonal for hecong!.
+            if IB.congruence_fast_route(T, left, m, n) === :tiled
+                herm && for i in 1:m
+                    dense[i, i] = real(dense[i, i])
+                end
+                tu = herm ? 'C' : 'T'
+                tv, tw = left ? (tu, 'N') : ('N', tu)
+                C3 = copy(C0)
+                IB.gemm3!('L', tv, tw, α, U, dense, U, β, C3,
+                          zeros(UInt8, IB.gemm3_workspace_size(T, 'L', n, m, m, n)))
+                herm && for i in 1:n
+                    C3[i, i] = real(C3[i, i])
+                end
+                @test bits_equal(triangle_of(got, uc), triangle_of(C3, uc))
+            end
+            # Strided views give the bits of the dense arrays, and β == 0 does
+            # not read C.
             nan = fill(T(NaN), n, n)
+            dense_call = f(uc, trans, ua, α, A, U, 0, copy(nan), ws, IB.Fast())
             got = f(uc, trans, ua, α, strided(A), strided(U), 0, strided(copy(nan)), ws,
                     IB.Fast())
-            expected = f(uc, trans, ua, α, A, U, 0, copy(nan), reference_ws)
-            @test bits_equal(collect(got), expected)
+            @test bits_equal(collect(got), dense_call)
+            @test all(inside(i, j) ? isfinite(dense_call[i, j]) : isnan(dense_call[i, j])
+                      for j in 1:n for i in 1:n)
+            got = f(uc, trans, ua, α, strided(A), strided(U), β, strided(copy(C0)), ws,
+                    IB.Fast())
+            @test bits_equal(collect(got), f(uc, trans, ua, α, A, U, β, copy(C0), ws, IB.Fast()))
             # α == 0 reads neither A nor U.
             got = f(uc, trans, ua, 0, fill(T(NaN), size(A)), fill(T(NaN), size(U)), β,
                     copy(C0), ws, IB.Fast())
             @test bits_equal(got, f(uc, trans, ua, 0, A, U, β, copy(C0), reference_ws))
         end
     end
-    @test routes == Set{Any}([:direct, :full, :triangle, :composition])
+    @test routes == Set{Any}([:direct, :tiled, :composition])
     # The accuracy query bounds every route, against a higher precision.
     worst = WorstRatios()
     for T in (Float32, Float64, ComplexF32, ComplexF64),

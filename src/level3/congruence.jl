@@ -43,22 +43,30 @@ at `m = n` from 64 to 1024, 0.76 to 0.78 times the time of the default for
 `gemm!`.
 
 With `Fast()`, arrays of one BLAS element type and orders `m` and `n` of at
-most 64 take routes without the entry checks of the composed kernels: for
-both orders at most 3 the reference loops; for `n` at most 16 and `m` at
-most 32, or any `m` for a real type with `trans = 'N'`, `Y` by the
-unpacked `gemm!` on the dense matrix of `A`, the whole product of `op(U)`
-and `Y` in the workspace and the triangle of `C` from it with the store of
-`gemm!`; otherwise the drivers of the composition with their workspace.
-Larger orders take the routes stated in [`Fast`](@ref), and other arrays
-the composition of the default algorithm. The small routes currently give
-the bits of that composition, so the depth is its depth; Fast does not
-promise these bits. Their workspace holds
-`m² + 2mn + n²` elements of the compute type and 315 bytes for the dense
-matrix of `A`, `Y`, the whole product and a copy of a `U` without
-unit-stride columns, and, for the drivers of the composition, the larger of
-the workspaces of `gemm!` for `Y` and of `gemmt!`. On a Xeon W-2145,
-Float64 and ComplexF64 calls with `m = n` took 0.2 to 0.9 times as long as
-the default algorithm up to order 16 and 0.8 to 1.02 times from 24 to 64.
+most 64 take routes without the entry checks of the composed kernels, with
+other bits: for both orders at most 2 the loops of the reference kernels of
+the composition on the triangle of `A`; for a complex type with `n` at
+least 48 and `m` at least 48, or 32 for `trans = 'T'` or `'C'`, the
+composition, with the bits of the default; otherwise the triangle of
+[`gemm3!`](@ref) with the order `'L'`, `(op(U)*A)*U` for `'T'` and `'C'`
+and `(U*A)*op(U)` for `'N'`, on the dense matrix of `A` with the default
+algorithm, bit for bit, with a real diagonal for `hecong!`. The tiles, of
+the vectors and columns of the unpacked default `gemm!`, read `A` from its
+triangle as the broadcast operand of the first product, from a dense copy for an `A` without
+unit-stride columns, and compute only the triangle of `C`. The
+depth that [`rounding_depth`](@ref) returns for `Fast()` covers both
+products, and copies of operands without unit-stride columns exchange
+values only, so the bits do not depend on the layouts. Larger orders take
+the routes stated in [`Fast`](@ref), and other arrays the composition of the
+default algorithm. The workspace of the tiles holds, each at a 64-byte
+boundary, the product `op(U)*A` or `U*A` of `n × max(m, 6)` elements of the
+compute type, a copy of `op(U)` or `U` of `n × m`, the dense matrix of `A`
+of `m × max(m, 6)` and the triangle of a `C` without strided storage,
+`n × n`; that of the loops holds the intermediate, `m n` elements. On a
+Xeon W-2145 with orders up to 64, these routes took 0.2 to 1.0 times the
+time of the default algorithm and 0.5 to 1.0 times that of `gemm3!` on the
+dense matrix of `A`, up to 1.1 times for some shapes with an order of 4 to
+8.
 
 Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
 for an invalid flag, for arrays with offset axes or with element types that
