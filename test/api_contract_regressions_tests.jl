@@ -173,7 +173,31 @@ end
              ("gemm3_workspace_size: ", "got m = 2, p = -3, q = 2, n = 2",
               () -> IB.gemm3_workspace_size(Float64, 'L', 2, -3, 2, 2)),
              ("gemm3_order: ", "got m = 2, p = 1, q = -1, n = 2",
-              () -> IB.gemm3_order(2, 1, -1, 2)))
+              () -> IB.gemm3_order(2, 1, -1, 2)),
+             ("getrs_workspace_size: ", "got n = -1, m = 2",
+              () -> IB.getrs_workspace_size(Float64, -1, 2)),
+             ("potrs_workspace_size: ", "got n = 2, m = -1",
+              () -> IB.potrs_workspace_size(Float64, 2, -1)),
+             ("syrk_pullback_workspace_size: ", "got n = 2, k = -3",
+              () -> IB.syrk_pullback_workspace_size(Float64, 2, -3)),
+             ("potrs_pullback_workspace_size: ", "got n = 3, r = -1",
+              () -> IB.potrs_pullback_workspace_size(Float64, 3, -1)),
+             ("getrs_pullback_workspace_size: ", "got n = -2, r = 3",
+              () -> IB.getrs_pullback_workspace_size(Float64, -2, 3)),
+             ("potrf_pullback_workspace_size: ", "got n = -1",
+              () -> IB.potrf_pullback_workspace_size(Float64, -1)),
+             ("trtri_pullback_workspace_size: ", "got n = -1",
+              () -> IB.trtri_pullback_workspace_size(Float64, -1)),
+             ("potri_pullback_workspace_size: ", "got n = -1",
+              () -> IB.potri_pullback_workspace_size(Float64, -1)),
+             ("trtri_workspace_size: ", "got n = -1",
+              () -> IB.trtri_workspace_size(Float64, -1)),
+             ("potrf_workspace_size: ", "got n = -1",
+              () -> IB.potrf_workspace_size(Float64, -1)),
+             ("potri_workspace_size: ", "got n = -1",
+              () -> IB.potri_workspace_size(Float64, -1)),
+             ("hegst_workspace_size: ", "got n = -1",
+              () -> IB.hegst_workspace_size(Float64, 1, -1)))
     for (name, dims, call) in cases
         err = try call(); nothing catch ex; ex end
         @test err isa ArgumentError

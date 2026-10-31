@@ -109,7 +109,7 @@ right of the block, and 0 for the reference algorithm. The rules of
 `gemm_workspace_size` apply, with the checks of `potri!`.
 """
 function potri_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_trtri(T)) where {T}
-    n >= 0 || throw_workspace_dims(:potri_workspace_size, n, n)
+    n >= 0 || throw_named_workspace_dims(:potri_workspace_size, :n => n)
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, NoElements{T}())

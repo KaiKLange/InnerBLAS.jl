@@ -99,11 +99,12 @@ larger of the two sides (`trsm_workspace_size`). The rules of
 """
 function potri_pullback_workspace_size(::Type{T}, n::Integer,
                                        alg::Algorithm=default_gemm(T)) where {T}
-    n >= 0 || throw_workspace_dims(:potri_pullback_workspace_size, n, 0)
+    n >= 0 || throw_named_workspace_dims(:potri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:potri_pullback!, alg, NoElements{T}())
     kernels = max(trsm_workspace_size(T, 'L', n, n, alg), trsm_workspace_size(T, 'R', n, n, alg))
     total = bytes_product(n, n, sizeof(T)) + 63 + kernels
-    total <= typemax(Int) || throw_workspace_dims(:potri_pullback_workspace_size, n, n)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:potri_pullback_workspace_size, :n => n)
     return Int(total)
 end
 

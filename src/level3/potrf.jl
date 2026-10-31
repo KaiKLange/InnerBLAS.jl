@@ -171,7 +171,7 @@ the checks of `potrf!`.
 """
 function potrf_workspace_size(::Type{T}, n::Integer,
                               alg::Algorithm=default_potrf(T)) where {T}
-    n >= 0 || throw_workspace_dims(:potrf_workspace_size, n, n)
+    n >= 0 || throw_named_workspace_dims(:potrf_workspace_size, :n => n)
     alg = resolve_tuned(alg, T)
     alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, NoElements{T}())

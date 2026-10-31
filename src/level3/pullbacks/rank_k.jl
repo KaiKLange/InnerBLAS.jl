@@ -117,11 +117,13 @@ of [`gemm_pullback_workspace_size`](@ref) apply.
 """
 function syrk_pullback_workspace_size(::Type{T}, n::Integer, k::Integer,
                                       alg::Algorithm=default_gemm(T)) where {T}
-    (n >= 0 && k >= 0) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
+    (n >= 0 && k >= 0) ||
+        throw_named_workspace_dims(:syrk_pullback_workspace_size, :n => n, :k => k)
     check_product_pullback_algorithm(:syrk_pullback!, alg, NoElements{T}())
     kernels = max(symm_workspace_size(T, 'L', n, k, alg), symm_workspace_size(T, 'R', k, n, alg))
     total = bytes_product(n, n, sizeof(T)) + 63 + kernels
-    total <= typemax(Int) || throw_workspace_dims(:syrk_pullback_workspace_size, n, k)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:syrk_pullback_workspace_size, :n => n, :k => k)
     return Int(total)
 end
 

@@ -111,7 +111,8 @@ rules apply with the checks of `potrs!`.
 """
 function potrs_workspace_size(::Type{T}, n::Integer, m::Integer,
                               alg::Algorithm=default_trsm(T)) where {T}
-    (n >= 0 && m >= 0) || throw_workspace_dims(:potrs_workspace_size, n, m)
+    (n >= 0 && m >= 0) ||
+        throw_named_workspace_dims(:potrs_workspace_size, :n => n, :m => m)
     alg = alg isa Tuned ? tuned_trsm(T) : alg
     alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)

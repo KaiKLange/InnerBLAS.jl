@@ -293,12 +293,12 @@ function hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     alg = resolve_factorization(hegst!, alg, T)
     alg isa Blocked && return blocked_hegst_workspace_size(T, itype, n, alg)
     solve = check_itype(:hegst!, itype)
-    n >= 0 || throw_workspace_dims(:hegst_workspace_size, n, n)
+    n >= 0 || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     inner = solve ? max(trsm_workspace_size(T, 'L', n, n, alg),
                         trsm_workspace_size(T, 'R', n, n, alg)) : 0
     total = bytes_product(n, n, sizeof(T)) + 63 + inner
-    total <= typemax(Int) || throw_workspace_dims(:hegst_workspace_size, n, n)
+    total <= typemax(Int) || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     return Int(total)
 end
 
@@ -308,7 +308,7 @@ end
 function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
                                       alg::Blocked) where {T}
     solve = check_itype(:hegst!, itype)
-    n >= 0 || throw_workspace_dims(:hegst_workspace_size, n, n)
+    n >= 0 || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     nb = min(alg.nb, n)
     bytes = hegst_workspace_size(T, itype, nb, alg.solve)

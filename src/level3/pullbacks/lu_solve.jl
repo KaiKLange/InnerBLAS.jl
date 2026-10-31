@@ -130,11 +130,13 @@ workspaces of `getrs!` (`getrs_workspace_size`) and of `gemmt!` of order
 """
 function getrs_pullback_workspace_size(::Type{T}, n::Integer, r::Integer,
                                        alg::Algorithm=default_gemm(T)) where {T}
-    (n >= 0 && r >= 0) || throw_workspace_dims(:getrs_pullback_workspace_size, n, r)
+    (n >= 0 && r >= 0) ||
+        throw_named_workspace_dims(:getrs_pullback_workspace_size, :n => n, :r => r)
     check_pullback_algorithm(:getrs_pullback!, alg, NoElements{T}())
     kernels = max(getrs_workspace_size(T, n, r, alg), gemmt_workspace_size(T, n, r, alg))
     total = 3 * (bytes_product(n, r, sizeof(T)) + 63) + kernels
-    total <= typemax(Int) || throw_workspace_dims(:getrs_pullback_workspace_size, n, r)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:getrs_pullback_workspace_size, :n => n, :r => r)
     return Int(total)
 end
 

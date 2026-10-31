@@ -82,10 +82,11 @@ rules of [`gemm_pullback_workspace_size`](@ref) apply.
 """
 function trtri_pullback_workspace_size(::Type{T}, n::Integer,
                                        alg::Algorithm=default_gemm(T)) where {T}
-    n >= 0 || throw_workspace_dims(:trtri_pullback_workspace_size, n, 0)
+    n >= 0 || throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     check_pullback_algorithm(:trtri_pullback!, alg, NoElements{T}())
     total = bytes_product(n, n, sizeof(T)) + 63
-    total <= typemax(Int) || throw_workspace_dims(:trtri_pullback_workspace_size, n, n)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:trtri_pullback_workspace_size, :n => n)
     return Int(total)
 end
 
