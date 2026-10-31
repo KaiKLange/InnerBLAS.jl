@@ -687,11 +687,15 @@ columns with dense copies under the same algorithm. They cover GEMV, GER,
 GEMM, rank-k updates and triangular kernels. Repeated-column outputs remain
 unsupported because their entries alias.
 
-`test/profile_edges_tests.jl` checks GEMM against the scalar reference for
+The GEMM candidate items check GEMM against the scalar reference for
 every distinct tuning tile, whole-vector row loads and every table-selected
 row block. The sweeps cover all BLAS types and transpose flags, zero and
 nonzero beta, tile remainders and packed block boundaries. Packed results
 use the reference applied to successive reduction blocks.
+`test/support/profile_catalogue.jl` lists the candidate and profile items,
+`test/support/profile_checks.jl` holds their checks, and
+`dev/generate_profile_items.jl` writes the items to
+`test/profile_edges_tests.jl`.
 
 The rank-k bitwise tests sweep each listed algorithm through three row and
 column tiles and cross two reduction blocks. A deterministic candidate sweep

@@ -1,5 +1,9 @@
-# Run each selected sweep item in a fresh process, serially. Use the test
-# environment (or Pkg.test's prepared environment) with ReTestItems installed.
+# Run each selected sweep item in a fresh process, serially. Run it through
+# Pkg.test(test_args=["--sweep", "--isolate-profiles", <patterns>...]). The
+# children load the active project, and the package project does not list the
+# test dependencies (ReTestItems, StableRNGs); the environment that Pkg.test
+# prepares does. With --list, which starts no child, the script also runs
+# directly in the package project.
 include(joinpath(@__DIR__, "..", "test", "support", "profile_catalogue.jl"))
 
 function sweep_options(args)
