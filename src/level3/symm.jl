@@ -441,7 +441,8 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, α::Nu
     convert_scalar(kernel, :β, T, β)
     requires_workspace(alg) && ws === nothing && throw_symm_workspace(kernel, alg)
     ws === nothing ||
-        check_workspace(kernel, ws, symm_minimum_workspace(T, left ? 'L' : 'R', m, n, alg))
+        check_workspace(kernel, ws,
+                        symm_minimum_workspace(kernel, T, left ? 'L' : 'R', m, n, alg))
     # The view converts each element to the compute type before it
     # conjugates it; a real A is symmetric for both kernels. A widened tiled
     # algorithm takes the view in the storage type, whose floating-point
@@ -637,9 +638,17 @@ function check_symm_query_dims(m::Integer, n::Integer)
     return nothing
 end
 
-symm_minimum_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                       alg::Algorithm) where {T} =
-    gemm_workspace_size(T, m, n, side_flag(side) ? m : n, symm_packed(alg, T))
+# The workspace of the packed driver that a call with a workspace runs, the
+# least it accepts; a byte count that does not fit Int raises the error of
+# `kernel`, the kernel or the query.
+symm_minimum_workspace(kernel::Symbol, ::Type{T}, side::AbstractChar, m::Integer,
+                       n::Integer, alg::Algorithm) where {T} =
+    symm_packed_bytes(kernel, T, m, n, side_flag(side) ? m : n, symm_packed(alg, T))
+symm_packed_bytes(kernel::Symbol, ::Type{T}, m::Integer, n::Integer, k::Integer,
+                  alg::Algorithm) where {T} = product_workspace_size(kernel, T, m, n, k, alg)
+symm_packed_bytes(kernel::Symbol, ::Type{T}, m::Integer, n::Integer, k::Integer,
+                  alg::Widened) where {T} =
+    symm_packed_bytes(kernel, widened(alg, T), m, n, k, alg.inner)
 
 """
     symm_workspace_size(T, side, m, n[, alg]) -> Int
@@ -668,7 +677,7 @@ function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
     k = left ? m : n
-    bytes = symm_minimum_workspace(T, side, m, n, alg)
+    bytes = symm_minimum_workspace(:symm_workspace_size, T, side, m, n, alg)
     d = symm_dense_algorithm(alg, T)
     (d === nothing || m == 0 || n == 0 || !symm_dense_order(T, k, d)) && return bytes
     return max(bytes, symm_dense_bytes(T, k) + gemm_workspace_size(T, m, n, k, d))

@@ -180,6 +180,18 @@ end
         text = sprint(showerror, err)
         @test startswith(text, "ArgumentError: " * name) && endswith(text, dims)
     end
+    # A byte count of the packed blocks that does not fit Int raises the error
+    # of the query of symm!, plain or widened.
+    huge = IB.Packed{1,1,1,1}(typemax(Int), typemax(Int), typemax(Int))
+    for (T, alg) in ((Float64, huge), (Float16, IB.Widened{Float64}(huge)))
+        err = try
+            IB.symm_workspace_size(T, 'L', typemax(Int), typemax(Int), alg); nothing
+        catch ex
+            ex
+        end
+        @test err isa ArgumentError
+        @test startswith(sprint(showerror, err), "ArgumentError: symm_workspace_size: ")
+    end
     for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
         alg = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), T[], T[])
         @test IB.gemv_workspace_size(T, 3, 4) == IB.gemv_workspace_size(T, 3, 4, alg)

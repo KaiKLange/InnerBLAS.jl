@@ -233,7 +233,7 @@ end
         # A widened symm! makes no dense copy of a small order: its query is
         # the packed minimum of the inner algorithm.
         @test IB.symm_workspace_size(Float16, 'L', m, n, WP) ==
-              IB.symm_minimum_workspace(Float32, 'L', m, n, inner)
+              IB.symm_minimum_workspace(:symm!, Float32, 'L', m, n, inner)
         @test IB.gemm_workspace_size(Float16, m, n, k, IB.Widened{Float32}(IB.Reference())) == 0
         for side in ('L', 'R')
             @test IB.trsm_workspace_size(Float16, side, m, n, WP) >= 0

@@ -38,7 +38,7 @@ end
         order = side == 'L' ? m : n
         A, B = ones(order, order), ones(m, n)
         alg = IB.default_gemm(Float64)
-        minimum = IB.symm_minimum_workspace(Float64, side, m, n, alg)
+        minimum = IB.symm_minimum_workspace(:symm!, Float64, side, m, n, alg)
         recommended = IB.symm_workspace_size(Float64, side, m, n, alg)
         for bytes in unique((minimum, recommended))
             backing = fill(0xa5, offset + bytes + 1)

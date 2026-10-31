@@ -33,7 +33,8 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
     m, n = check_symm_dims(kernel, left, A, B, C)
     T = compute_type(A, B, C)
     ws === nothing ||
-        check_workspace(kernel, ws, symm_minimum_workspace(T, left ? 'L' : 'R', m, n, default_gemm(T)))
+        check_workspace(kernel, ws, symm_minimum_workspace(kernel, T, left ? 'L' : 'R', m, n,
+                                                          default_gemm(T)))
     f = herm === Val(true) ? hemm! : symm!
     return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
                          default_algorithm(f, A, B, C))

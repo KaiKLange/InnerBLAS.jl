@@ -18,7 +18,8 @@ function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
                              alg::Widened) where {T}
     check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
-    return symm_minimum_workspace(widened(alg, T), side, m, n, alg.inner)
+    return symm_minimum_workspace(:symm_workspace_size, widened(alg, T), side, m, n,
+                                  alg.inner)
 end
 function syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Widened) where {T}
     check_rank_k_algorithm(:syrk!, alg, NoElements{T}())
