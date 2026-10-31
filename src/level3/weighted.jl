@@ -244,7 +244,9 @@ end
 Base.@propagate_inbounds function weighted_element(::Type{T}, d::AbstractVector,
                                                    flag::OpFlag, M::AbstractMatrix, p::Int,
                                                    j::Int) where {T}
-    b = convert(T, flag isa NoTrans ? M[p, j] : op_conj(flag, M[j, p]))
+    # Convert before conjugating: a narrow signed integer cannot negate its
+    # smallest value, which the compute type holds.
+    b = flag isa NoTrans ? convert(T, M[p, j]) : op_conj(flag, convert(T, M[j, p]))
     return scale(convert_weight(T, d[p]), b)
 end
 

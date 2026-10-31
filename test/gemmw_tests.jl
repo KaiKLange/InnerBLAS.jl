@@ -120,6 +120,7 @@ end
 
 @testitem "gemmw!, syrkw!: the weights take part in the promotion" setup = [TestUtils] begin
     using ForwardDiff: Dual
+    using LinearAlgebra
     const IB = InnerBLAS
     ws = zeros(UInt8, 1 << 16)
     # Float64 weights with Float16 matrices compute in Float64 and round once
@@ -131,6 +132,33 @@ end
                     IB.Reference()) == Float16[expected;;]
     @test IB.default_algorithm(IB.gemmw!, Float32[1;;], [1.0], Float32[1;;], Float32[0;;]) ===
           IB.Reference()
+    # The weighted copy converts each element to the compute type before it
+    # conjugates it, as gemm! and herk! do: the conjugate of an imaginary part
+    # typemin(Int8) does not fit Int8 but fits Int64. The results are exact.
+    A8 = Complex{Int8}[1-128im 3+2im; -128im 5-128im]
+    B8 = Complex{Int8}[2-128im -1+0im; 7+1im -128im]
+    d = Int64[2, -3]
+    X, Y = Complex{Int128}.(A8), Complex{Int128}.(B8)
+    D = Diagonal(Complex{Int128}.(d))
+    op(t, M) = t == 'N' ? M : t == 'T' ? transpose(M) : adjoint(M)
+    for ta in ('N', 'T', 'C'), tb in ('N', 'T', 'C')
+        C = IB.gemmw!(ta, tb, 1, A8, d, B8, 0, zeros(Complex{Int64}, 2, 2), ws,
+                      IB.Reference())
+        @test C == op(ta, X) * D * op(tb, Y)
+    end
+    for t in ('N', 'C')
+        C = IB.herkw!('U', t, 1, A8, d, 0, zeros(Complex{Int64}, 2, 2), ws, IB.Reference())
+        @test triu(C) == triu(t == 'N' ? X * D * X' : X' * D * X)
+    end
+    for t in ('N', 'T')
+        C = IB.syrkw!('U', t, 1, A8, d, 0, zeros(Complex{Int64}, 2, 2), ws, IB.Reference())
+        @test triu(C) == triu(t == 'N' ? X * D * transpose(X) : transpose(X) * D * X)
+    end
+    a = reshape(Complex{Int8}[1 - 128im], 1, 1)
+    @test IB.herkw!('U', 'N', 1, a, Int64[1], 0, zeros(Complex{Int64}, 1, 1), ws,
+                    IB.Reference()) ==
+          IB.herk!('U', 'N', 1, a, 0, zeros(Complex{Int64}, 1, 1), IB.Reference()) ==
+          [16385 + 0im;;]
     # The tiled algorithms compute in the element type of the matrices: wider
     # weights are rejected, the same type and its real type taken.
     d0 = IB.default_algorithm(IB.gemm!, Float32)
