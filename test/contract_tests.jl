@@ -7,7 +7,8 @@
 ] begin
     const IB = InnerBLAS
     queries = (:default_algorithm, :default_width, :narrow_width, :rounding_depth,
-               :underflow_weight, :gemv_workspace_size, :gemm_workspace_size, :gemm_profile,
+               :underflow_weight, :storage_roundings, :gemv_workspace_size,
+               :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
                :trmm_workspace_size, :trsv_workspace_size,
                :symv_workspace_size, :potrf_workspace_size, :getrf_workspace_size, :trtri_workspace_size, :potri_workspace_size, :potrs_workspace_size,
