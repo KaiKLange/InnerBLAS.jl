@@ -386,7 +386,7 @@ end
 
 # The algorithms of both composed kernels.
 check_congruence_algorithm(kernel::Symbol, alg::ReferenceAlgorithm,
-                           arrays::AbstractArray...) = nothing
+                           arrays::AbstractArray...) = check_reference_elements(alg, arrays...)
 check_congruence_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                            arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_congruence_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =

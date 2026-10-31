@@ -62,7 +62,8 @@ types, Float16, ComplexF16 or supported BFloat16 storage), computed in a BLAS
 type (`check_vectorized` with the compute type), and no other algorithm. An entry point calls it before its quick paths, so that an
 unsupported algorithm raises an error for empty arrays as well.
 """
-check_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+check_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_algorithm(kernel::Symbol, ::Vectorized, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 function check_algorithm(kernel::Symbol, alg::WidenedVectorized, arrays::AbstractArray...)
@@ -73,6 +74,16 @@ function check_algorithm(kernel::Symbol, alg::WidenedVectorized, arrays::Abstrac
 end
 check_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
+
+# The element types of the reference algorithms: `Checked` and `Saturating`
+# take machine integers and their complex types (`integer_arithmetic`), so
+# that a workspace query raises the error of the kernel for other types; the
+# other reference algorithms take every type.
+check_reference_elements(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+function check_reference_elements(alg::IntegerArithmetic, arrays::AbstractArray...)
+    integer_arithmetic(alg, compute_type(arrays...))
+    return nothing
+end
 
 # The algorithms of `trsv!`, `trmv!` and `trmm!`: those of `check_algorithm`,
 # and `Widened{F}` over `Vectorized`, which runs on copies in a workspace.

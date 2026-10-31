@@ -232,6 +232,31 @@ end
                   () -> IB.potrf_workspace_size(Float64, 4, IB.Blocked(8, ref, W)))
         @test_throws ArgumentError query()
     end
+    # Checked and Saturating take machine integers, and no solve takes them:
+    # the queries raise as the kernels do, and Sided rejects them.
+    for alg in (IB.Checked(), IB.Saturating())
+        for query in (() -> IB.gemm_workspace_size(Float64, 4, 4, 4, alg),
+                      () -> IB.symm_workspace_size(Float64, 'L', 4, 4, alg),
+                      () -> IB.syrk_workspace_size(Float64, 4, 4, alg),
+                      () -> IB.gemmt_workspace_size(Float64, 4, 4, alg),
+                      () -> IB.trmm_workspace_size(Float64, 'L', 4, 4, alg),
+                      () -> IB.gemv_workspace_size(Float64, 4, 4, alg),
+                      () -> IB.symv_workspace_size(Float64, 4, alg),
+                      () -> IB.trsv_workspace_size(Float64, 4, alg),
+                      () -> IB.gemm3_workspace_size(Float64, 'L', 4, 4, 4, 4, alg),
+                      () -> IB.gemm_pullback_workspace_size(Float64, 4, 4, 4, alg),
+                      () -> IB.trsm_workspace_size(Float64, 'L', 4, 4, alg),
+                      () -> IB.trsm_workspace_size(Int32, 'L', 4, 4, alg),
+                      () -> IB.potrs_workspace_size(Float64, 4, 4, alg),
+                      () -> IB.Sided(alg, ref), () -> IB.Sided(ref, alg))
+            @test_throws ArgumentError query()
+        end
+        @test_throws err(:trsm!, alg) IB.trsm!('L', 'U', 'N', 'N', 1, Int32[1 0; 0 1],
+                                               Int32[1 2; 3 4], alg)
+        @test IB.gemm_workspace_size(Int32, 4, 4, 4, alg) == 0
+        @test IB.gemv_workspace_size(Int8, 4, 4, alg) == 0
+        @test IB.trsv_workspace_size(Int64, 4, alg) == 0
+    end
     # Accepted algorithms keep their sizes.
     @test IB.gemm_workspace_size(Float16, 4, 4, 4, W) == 0
     @test IB.gemv_workspace_size(Float16, 4, 4, IB.Widened{Float32}(V)) ==

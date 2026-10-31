@@ -225,8 +225,8 @@ end
                         "real compute type"))
 
 # The algorithms of the composed products.
-check_weighted_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) =
-    nothing
+check_weighted_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_weighted_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_weighted_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =

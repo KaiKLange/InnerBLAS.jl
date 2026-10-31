@@ -622,7 +622,8 @@ end
 
 # The algorithms of gemm! except `Vectorized`, checked under the kernel's
 # name; `Tuned` resolves in gemm!.
-check_symm_algorithm(::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+check_symm_algorithm(::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_symm_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                      arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_symm_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =

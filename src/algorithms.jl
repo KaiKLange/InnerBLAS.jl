@@ -608,8 +608,13 @@ end
 
 # The algorithm types of a side of `trsm!`; `Tuned` adds its method in
 # `src/tuned.jl`.
-side_algorithm(::Union{ReferenceAlgorithm,Unpacked,Packed,BySize,Sided}) = true
-side_algorithm(::Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize,Sided}}) = true
+side_algorithm(::Union{Reference,Widened{<:AbstractFloat,Reference},Unpacked,Packed,BySize,
+                      Sided}) = true
+side_algorithm(::Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize}}) = true
+# A widened `Sided` widens the algorithm of each side (`trsm_side_algorithm`).
+side_algorithm(alg::Widened{<:AbstractFloat,<:Sided}) =
+    side_algorithm(trsm_side_algorithm(alg, Val(true))) &&
+    side_algorithm(trsm_side_algorithm(alg, Val(false)))
 side_algorithm(::Algorithm) = false
 
 @noinline function throw_side_algorithm(left::Algorithm, right::Algorithm)

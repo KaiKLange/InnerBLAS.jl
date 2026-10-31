@@ -219,8 +219,10 @@ trsm_requires_workspace(::Widened{F,<:Unpacked}) where {F} = true
                             (left ? "rows" : "columns") * " of B"))
 
 
-# The algorithms of `trsm!`.
-check_trsm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+# The algorithms of `trsm!`; `Checked` and `Saturating` are not among them,
+# since a solve needs floating-point components (`solve_supported`).
+check_trsm_algorithm(::Union{Reference,Widened{<:AbstractFloat,Reference}},
+                     arrays::AbstractArray...) = nothing
 check_trsm_algorithm(::Union{Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:trsm!, arrays...)
 check_trsm_algorithm(alg::Widened{<:AbstractFloat,<:Union{Unpacked,Packed,BySize}},

@@ -13,8 +13,8 @@ function transpose_copy!(dest::AbstractMatrix, src::AbstractMatrix, r::Int, c::I
 end
 
 # The algorithms of the pullbacks: those of the products they compose.
-check_pullback_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) =
-    nothing
+check_pullback_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_pullback_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                          arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_pullback_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =

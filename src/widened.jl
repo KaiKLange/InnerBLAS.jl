@@ -121,13 +121,20 @@ storage_roundings(::Union{typeof(syrk!),typeof(herk!),typeof(gemmt!)}, alg::Wide
 storage_roundings(::Union{typeof(syr2k!),typeof(her2k!)}, alg::Widened, n::Integer,
                   k::Integer) = 2 * storage_blocks(alg.inner, k)
 # The widened trsm! keeps the partial sums of B in the compute type and
-# rounds each unknown once, when it is solved, for every inner algorithm.
-storage_roundings(f::typeof(trsm!), alg::Sided, side::AbstractChar, m::Integer,
-                  n::Integer) = storage_roundings(f,
-    side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
-                      trsm_side_algorithm(alg, Val(false)), side, m, n)
+# rounds each unknown once, when it is solved, for every inner algorithm that
+# it accepts (`Fast` in src/fast_widened.jl); an algorithm that it rejects
+# raises its error.
+for A in (Sided, Widened{<:AbstractFloat,<:Sided})
+    @eval storage_roundings(f::typeof(trsm!), alg::$A, side::AbstractChar, m::Integer,
+                            n::Integer) = storage_roundings(f,
+        side_flag(side) ? trsm_side_algorithm(alg, Val(true)) :
+                          trsm_side_algorithm(alg, Val(false)), side, m, n)
+end
+storage_roundings(::typeof(trsm!),
+                  ::Widened{<:AbstractFloat,<:Union{Reference,Unpacked,Packed,BySize}},
+                  side::AbstractChar, m::Integer, n::Integer) = 1
 storage_roundings(::typeof(trsm!), alg::Widened, side::AbstractChar, m::Integer,
-                  n::Integer) = 1
+                  n::Integer) = throw_algorithm(:trsm!, alg)
 
 # The number of blocks of steps of `k` that end with a store of the result:
 # one for the reference and unpacked drivers, which store once, and

@@ -244,7 +244,8 @@ end
 # Concrete native GEMM algorithms: `Reference`, and `Vectorized`, `Unpacked`,
 # `Packed` and `BySize` for one BLAS element type. An entry point calls this before its quick paths, so
 # that an unsupported algorithm raises an error for empty arrays as well.
-check_gemm_algorithm(::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+check_gemm_algorithm(alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_gemm_algorithm(::Union{Vectorized,Unpacked,Packed,BySize}, arrays::AbstractArray...) =
     check_vectorized(:gemm!, arrays...)
 check_gemm_algorithm(alg::WidenedTiled, arrays::AbstractArray...) =

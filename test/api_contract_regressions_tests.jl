@@ -304,6 +304,18 @@ end
                                  Matrix{Float32}, Matrix{Float32}, typeof(alg)))
     end
     @test_throws ArgumentError IB.storage_roundings(IB.trsm!, IB.Sided(W, R), 'X', 3, 3)
+    # A widened Sided widens the algorithm of each side: a side that trsm!
+    # rejects when widened makes an enclosing Sided and the count of that
+    # side raise.
+    for bad in (IB.Tuned(), W, IB.Widened{Float32}(IB.Fast()))
+        WS = IB.Widened{Float64}(IB.Sided(bad, R))
+        @test_throws ArgumentError IB.Sided(WS, R)
+        @test_throws ArgumentError IB.storage_roundings(IB.trsm!, WS, 'L', 3, 3)
+        @test IB.storage_roundings(IB.trsm!, WS, 'R', 3, 3) == 1
+    end
+    @test IB.Sided(IB.Widened{Float64}(IB.Sided(R, IB.Fast())), R) isa IB.Sided
+    @test_throws ArgumentError IB.storage_roundings(IB.trsm!, IB.Widened{Float64}(IB.Tuned()),
+                                                    'L', 3, 3)
     # A packed side's workspace includes the compute-type copies.
     P = IB.Widened{Float64}(IB.Packed{2,1,2,1}(4, 4, 4))
     alg = IB.Sided(IB.Sided(P, R), R)

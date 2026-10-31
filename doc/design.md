@@ -541,7 +541,10 @@ on its own and the later ones continue from the bound, so a saturated
 result depends on the order, which is that of the reference, and can lie
 between the bounds even where the exact result is in range. The kernels
 that need floating-point components reject the wrappers by their support
-predicates.
+predicates, and the solves and `Sided` reject `Checked` and `Saturating`
+as algorithms. The algorithm checks of the other kernels, which their
+workspace queries share, raise the error of `integer_arithmetic` for
+element types other than machine integers and their complex types.
 `Checked` and `Saturating` take the column order of `gemm!` and `gemv!` as
 well, and the reference order in the other kernels; the order decides where
 a checked product overflows and what a saturated one gives. On integers of

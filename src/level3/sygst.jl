@@ -234,8 +234,8 @@ end
     throw(DimensionMismatch("$kernel: A has size $(sa[1]) × $(sa[2]), B has size " *
                             "$(sb[1]) × $(sb[2]); both must be square of one order"))
 
-check_generalized_algorithm(kernel::Symbol, ::Bool, ::ReferenceAlgorithm,
-                            arrays::AbstractArray...) = nothing
+check_generalized_algorithm(kernel::Symbol, ::Bool, alg::ReferenceAlgorithm,
+                            arrays::AbstractArray...) = check_reference_elements(alg, arrays...)
 check_generalized_algorithm(kernel::Symbol, ::Bool, ::Union{Unpacked,Packed,BySize},
                             arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 function check_generalized_algorithm(kernel::Symbol, solve::Bool, alg::Vectorized,

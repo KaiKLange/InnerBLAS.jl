@@ -181,6 +181,8 @@ function trsm_side_bound(::Type{T}, side::Char,
     S = widened(alg, T)
     return trsm_side_bound(S, side, Widened{F}(default_trsm(S)))
 end
+storage_roundings(::typeof(trsm!), ::Widened{<:AbstractFloat,Fast}, side::AbstractChar,
+                  m::Integer, n::Integer) = 1
 rounding_depth(f::typeof(trsm!), alg::Widened{F,Fast}, ::Type{T},
                k::Integer) where {F<:AbstractFloat,T<:Number} =
     rounding_depth(f, alg.inner, widened(alg, T), k)

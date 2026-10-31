@@ -161,7 +161,8 @@ end
     throw(DimensionMismatch("$kernel: op(A) has size $(sa[1]) × $(sa[2]), C has size " *
                             "$(sc[1]) × $(sc[2]); C must be square with the rows of op(A)"))
 
-check_rank_k_algorithm(kernel::Symbol, ::ReferenceAlgorithm, arrays::AbstractArray...) = nothing
+check_rank_k_algorithm(kernel::Symbol, alg::ReferenceAlgorithm, arrays::AbstractArray...) =
+    check_reference_elements(alg, arrays...)
 check_rank_k_algorithm(kernel::Symbol, ::Union{Unpacked,Packed,BySize},
                        arrays::AbstractArray...) = check_vectorized(kernel, arrays...)
 check_rank_k_algorithm(kernel::Symbol, alg::WidenedTiled, arrays::AbstractArray...) =
