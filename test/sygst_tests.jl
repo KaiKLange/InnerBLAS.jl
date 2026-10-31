@@ -102,7 +102,7 @@ end
         herm = f === IB.hegst! && T <: Complex
         t = herm ? 'C' : 'T'
         product, rank_2k = herm ? (IB.hemm!, IB.her2k!) : (IB.symm!, IB.syr2k!)
-        p = itype == 1 || sv isa Union{IB.Reference,IB.Vectorized} ? sv :
+        p = itype == 1 || !(sv isa Union{IB.Unpacked,IB.Packed,IB.BySize}) ? sv :
             IB.default_algorithm(IB.trmm!, T)
         for k in 1:nb:n
             kb = min(nb, n - k + 1)
@@ -164,7 +164,12 @@ end
         n > 1 && (uplo == 'U' ? (A[n, 1] = T(NaN)) : (A[1, n] = T(NaN)))
         f = T <: Complex ? IB.hegst! : IB.sygst!
         d = IB.default_algorithm(IB.gemm!, T)
-        for (up, sv) in ((IB.Reference(), IB.Reference()), (d, d))
+        # A widened solve reduces each diagonal block in its compute type, as
+        # the whole reduction with that solve does.
+        W = IB.Widened{Float64}(IB.Reference())
+        pairs = real(T) === Float32 ? ((IB.Reference(), IB.Reference()), (d, d), (W, W)) :
+                ((IB.Reference(), IB.Reference()), (d, d))
+        for (up, sv) in pairs
             alg = IB.Blocked(nb, up, sv)
             ws = zeros(UInt8, IB.hegst_workspace_size(T, itype, n, alg))
             got = f(itype, uplo, copy(A), F, ws, alg)

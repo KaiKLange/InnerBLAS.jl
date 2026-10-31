@@ -48,7 +48,8 @@ The depth is that of the two calls
 multiplications and an intermediate of `nb × nb` elements: the triangle of
 `A` is taken in blocks of `nb` columns (`'L'`) or rows (`'U'`) in
 increasing order, each diagonal block reduced by the composition above with
-the algorithm `solve`, and the block beside it, for `itype == 1` the rows or
+the algorithm `solve`, with its bits and its `Y` in the compute type of
+`solve`, and the block beside it, for `itype == 1` the rows or
 columns after it, by [`trsm!`](@ref) with its diagonal block of the factor
 and `solve`, [`hemm!`](@ref) with `-1/2` and the reduced diagonal block,
 [`her2k!`](@ref) with `-1` into the trailing triangle, `hemm!` again and
@@ -56,8 +57,8 @@ and `solve`, [`hemm!`](@ref) with `-1/2` and the reduced diagonal block,
 `hemm!` and `her2k!`; for `itype == 2` and `3` the block's rows or columns
 before it take the products of LAPACK with [`trmm!`](@ref) and `1/2` before
 the reduction of the diagonal block. `sygst!` takes transposes, `symm!`
-and `syr2k!`. Every call works in place on `A`, so each of its stores
-rounds to the element type of `A`, and the bits are those of the
+and `syr2k!`. The other calls work in place on `A`, so each of their
+stores rounds to the element type of `A`, and the bits are those of the
 composition; `panel` is ignored. An integer compute type, which cannot hold
 the halves, raises an `ArgumentError` before any write. The depth adds those of the calls along
 the path of an element, including one `her2k!` per block before it. On a
@@ -157,12 +158,15 @@ function reduce_blocked!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::Abstrac
     half = o / 2
     up, sv = alg.update, alg.solve
     p = solve ? sv : triangular_product_algorithm(sv, T)
+    # The diagonal blocks are reduced as by `hegst!` with `sv`, whose
+    # intermediate is in the compute type of `sv`.
+    D = widened(sv, T)
     for k in 1:alg.nb:n
         kb = min(alg.nb, n - k + 1)
         K = k:(k + kb - 1)
         AK, BK = view(A, K, K), view(B, K, K)
         if solve
-            reduce_whole!(T, true, h, lower, AK, BK, ws, kb, sv)
+            reduce_whole!(D, true, h, lower, AK, BK, ws, kb, sv)
             k + kb <= n || continue
             R = (k + kb):n
             BR = view(B, R, R)
@@ -201,7 +205,7 @@ function reduce_blocked!(::Type{T}, solve::Bool, h::Val, lower::Bool, A::Abstrac
                     trmm!('R', 'U', t, 'N', o, BK, X, p)
                 end
             end
-            reduce_whole!(T, false, h, lower, AK, BK, ws, kb, sv)
+            reduce_whole!(D, false, h, lower, AK, BK, ws, kb, sv)
         end
     end
     return nothing
@@ -282,7 +286,8 @@ compute type `T`: the full matrix `Y`, `n²` elements of `T` at a 64-byte
 boundary, and for `itype == 1` after it the larger of the workspaces of
 `trsm!` from the left and from the right (`trsm_workspace_size`). For
 [`Blocked`](@ref) there is no `n × n` intermediate: the workspace holds the
-reduction of an `nb × nb` diagonal block and the largest workspace of the
+reduction of an `nb × nb` diagonal block, with its `Y` in the compute type
+of `solve`, and the largest workspace of the
 `trsm!`, `symm!` or `hemm!` and rank-2k calls beside it. `alg`
 defaults to the default algorithm for arrays of element type `T`.
 Negative dimensions, a byte count above `typemax(Int)`, an invalid
@@ -311,7 +316,7 @@ function blocked_hegst_workspace_size(::Type{T}, itype::Integer, n::Integer,
     n >= 0 || throw_named_workspace_dims(:hegst_workspace_size, :n => n)
     check_generalized_algorithm(:hegst!, solve, alg, NoElements{T}())
     nb = min(alg.nb, n)
-    bytes = hegst_workspace_size(T, itype, nb, alg.solve)
+    bytes = hegst_workspace_size(widened(alg.solve, T), itype, nb, alg.solve)
     if solve
         for s in ('L', 'R'), (r, c) in ((n, nb), (nb, n))
             bytes = max(bytes, trsm_workspace_size(T, s, r, c, alg.solve))
