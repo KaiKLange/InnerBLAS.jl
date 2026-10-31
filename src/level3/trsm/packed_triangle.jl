@@ -130,10 +130,10 @@ end
 # type has.
 function default_trsm_packed(kernel::Symbol, ::Type{T}, side::AbstractChar) where {T}
     d = default_trsm(T)
-    d isa Sided || throw(ArgumentError("$kernel: the packed algorithm needs a BLAS " *
-                                       "element type, got $T"))
-    s = side_flag(side) ? d.left : d.right
-    return s isa BySize ? s.packed : s
+    s = side_flag(side) ? trsm_side_algorithm(d, Val(true)) : trsm_side_algorithm(d, Val(false))
+    s isa BySize && return s.packed
+    s isa Packed && return s
+    throw(ArgumentError("$kernel: the packed algorithm needs a BLAS element type, got $T"))
 end
 
 """

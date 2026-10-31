@@ -164,17 +164,14 @@ end
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                               alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
     S = widened(alg, T)
-    inner = default_trsm(S)
-    if inner isa Sided
-        # Keep the two query calls separate: merging the algorithms can box
-        # the result when the side is known only at run time.
-        if side_flag(side)
-            return trsm_workspace_size(S, side, m, n, Widened{F}(inner.left))
-        else
-            return trsm_workspace_size(S, side, m, n, Widened{F}(inner.right))
-        end
+    inner = Widened{F}(default_trsm(S))
+    # Keep the two query calls separate: merging the algorithms can box the
+    # result when the side is known only at run time.
+    if side_flag(side)
+        return trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(true)))
+    else
+        return trsm_workspace_size(S, side, m, n, trsm_side_algorithm(inner, Val(false)))
     end
-    return trsm_workspace_size(S, side, m, n, Widened{F}(inner))
 end
 function trsm_side_bound(::Type{T}, side::Char,
                           alg::Widened{F,Fast}) where {T,F<:AbstractFloat}
