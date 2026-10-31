@@ -83,8 +83,9 @@ The number of roundings of a result of `kernel` computed with `alg` on the
 way from the compute type to the element type of the output: 0 for an
 algorithm that computes in the element type, and for `Widened` the number of
 stores of a result into the output, 0 for a reduction, which returns the
-compute type, and for a kernel that stores into an array the number of
-blocks of steps that end with a store (`storage_blocks`): 1 for the
+compute type, 0 for `copy!`, `swap!` and `fill!`, which convert directly to
+the element type of the output with every algorithm, and for a kernel that
+stores into an array the number of blocks of steps that end with a store (`storage_blocks`): 1 for the
 reference kernels and `trmm!`, and for the blocked drivers of `gemm!`,
 `gemmt!`, `symm!`, `hemm!`, `syrk!` and `herk!` one per block of
 `kc` steps, twice as many for `syr2k!` and `her2k!`, which store each
@@ -106,7 +107,8 @@ storage_roundings(::Any, ::Algorithm, dims...) = 0
 storage_roundings(kernel, alg::Widened, dims...) = throw_storage_roundings(kernel, alg)
 @noinline throw_storage_roundings(kernel, alg) =
     throw(ArgumentError("storage_roundings has no count for $kernel with $alg"))
-storage_roundings(::Union{DotKernel,typeof(asum),typeof(nrm2),typeof(iamax),typeof(sumsq)},
+storage_roundings(::Union{DotKernel,typeof(asum),typeof(nrm2),typeof(iamax),typeof(sumsq),
+                          typeof(copy!),typeof(swap!),typeof(fill!)},
                   ::Widened, dims::Integer...) = 0
 storage_roundings(::Union{typeof(axpy!),typeof(axpby!),typeof(scal!),typeof(rot!),
                           typeof(axpy_dot!),

@@ -275,6 +275,13 @@ end
     @test IB.storage_roundings(IB.axpy_dot!, W, 5) == 1
     @test IB.storage_roundings(IB.gemv!, W, 3, 4) == 1
     @test IB.storage_roundings(IB.gemm!, IB.Reference(), 3, 4, 5) == 0
+    # copy!, swap! and fill! convert directly to the output type with every
+    # algorithm, as without widening.
+    for f in (IB.copy!, IB.swap!, IB.fill!)
+        @test IB.storage_roundings(f, W, 3) == 0
+        @test IB.storage_roundings(f, IB.Widened{Float64}(IB.Fast()), 3) == 0
+    end
+    @test IB.copy!(zeros(Float16, 3), Float32[1, 2, 3], W) == Float16[1, 2, 3]
     # Kernels without a count raise rather than return 0.
     @test_throws ArgumentError IB.storage_roundings(IB.gemv_batch!, W, 3, 4)
     @test_throws ArgumentError IB.storage_roundings(IB.sycong!, W, 3, 4)
