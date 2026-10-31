@@ -16,6 +16,7 @@ function gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
 end
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Widened) where {T}
+    check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
     return symm_minimum_workspace(widened(alg, T), side, m, n, alg.inner)
 end

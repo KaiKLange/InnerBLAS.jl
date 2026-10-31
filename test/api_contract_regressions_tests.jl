@@ -159,6 +159,27 @@ end
         @test err isa Exception
         @test startswith(sprint(showerror, err), err isa DimensionMismatch ? "DimensionMismatch: $name" : "ArgumentError: $name")
     end
+    # The queries of the compositions name themselves and all their
+    # dimensions.
+    W = IB.Widened{Float64}(IB.default_gemm(Float64))
+    cases = (("symm_workspace_size: ", "got m = -1, n = 3",
+              () -> IB.symm_workspace_size(Float64, 'L', -1, 3)),
+             ("symm_workspace_size: ", "got m = 3, n = -2",
+              () -> IB.symm_workspace_size(Float16, 'R', 3, -2, W)),
+             ("gemmw_workspace_size: ", "got m = 2, n = 2, k = -3",
+              () -> IB.gemmw_workspace_size(Float64, 2, 2, -3)),
+             ("syrkw_workspace_size: ", "got n = 2, k = -3",
+              () -> IB.syrkw_workspace_size(Float64, 2, -3)),
+             ("gemm3_workspace_size: ", "got m = 2, p = -3, q = 2, n = 2",
+              () -> IB.gemm3_workspace_size(Float64, 'L', 2, -3, 2, 2)),
+             ("gemm3_order: ", "got m = 2, p = 1, q = -1, n = 2",
+              () -> IB.gemm3_order(2, 1, -1, 2)))
+    for (name, dims, call) in cases
+        err = try call(); nothing catch ex; ex end
+        @test err isa ArgumentError
+        text = sprint(showerror, err)
+        @test startswith(text, "ArgumentError: " * name) && endswith(text, dims)
+    end
     for T in (Float32, Float64, ComplexF32, ComplexF64, BigFloat)
         alg = IB.default_algorithm(IB.gemv!, zeros(T, 0, 0), T[], T[])
         @test IB.gemv_workspace_size(T, 3, 4) == IB.gemv_workspace_size(T, 3, 4, alg)

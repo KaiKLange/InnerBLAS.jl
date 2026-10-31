@@ -296,20 +296,24 @@ above `typemax(Int)` and an algorithm that the kernel rejects raise an
 """
 function gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
-    (m >= 0 && n >= 0 && k >= 0) || throw_workspace_dims(:gemmw_workspace_size, m, n)
+    (m >= 0 && n >= 0 && k >= 0) ||
+        throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     check_weighted_algorithm(:gemmw!, alg, NoElements{T}())
     alg isa Packed && return gemm_workspace_size(T, m, n, k, alg)
     total = bytes_product(k, n, sizeof(T)) + 63 + gemm_workspace_size(T, m, n, k, alg)
-    total <= typemax(Int) || throw_workspace_dims(:gemmw_workspace_size, m, n)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:gemmw_workspace_size, :m => m, :n => n, :k => k)
     return Int(total)
 end
 function syrkw_workspace_size(::Type{T}, n::Integer, k::Integer,
                               alg::Algorithm=default_gemm(T)) where {T}
-    (n >= 0 && k >= 0) || throw_workspace_dims(:syrkw_workspace_size, n, k)
+    (n >= 0 && k >= 0) ||
+        throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     check_weighted_algorithm(:syrkw!, alg, NoElements{T}())
     alg isa Packed && return gemmt_workspace_size(T, n, k, alg)
     total = bytes_product(k, n, sizeof(T)) + 63 + gemmt_workspace_size(T, n, k, alg)
-    total <= typemax(Int) || throw_workspace_dims(:syrkw_workspace_size, n, k)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:syrkw_workspace_size, :n => n, :k => k)
     return Int(total)
 end
 @doc (@doc gemmw_workspace_size) syrkw_workspace_size

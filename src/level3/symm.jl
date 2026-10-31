@@ -630,6 +630,13 @@ check_symm_algorithm(::Symbol, ::Tuned, arrays::AbstractArray...) = nothing
 check_symm_algorithm(kernel::Symbol, alg::Algorithm, arrays::AbstractArray...) =
     throw_algorithm(kernel, alg)
 
+# The dimensions of the workspace query of symm! and hemm!, checked under its
+# name before the query of gemm! sees them.
+function check_symm_query_dims(m::Integer, n::Integer)
+    (m >= 0 && n >= 0) || throw_named_workspace_dims(:symm_workspace_size, :m => m, :n => n)
+    return nothing
+end
+
 symm_minimum_workspace(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                        alg::Algorithm) where {T} =
     gemm_workspace_size(T, m, n, side_flag(side) ? m : n, symm_packed(alg, T))
@@ -652,6 +659,7 @@ use the packed or reference driver and do not reserve the optional dense copy.
 function symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Algorithm=default_gemm(T)) where {T}
     left = side_flag(side)
+    check_symm_query_dims(m, n)
     check_symm_algorithm(:symm!, alg, NoElements{T}())
     k = left ? m : n
     bytes = symm_minimum_workspace(T, side, m, n, alg)

@@ -109,7 +109,8 @@ on the dimensions, so a call with it gives the same bits on every machine.
 Negative dimensions raise an `ArgumentError`.
 """
 function gemm3_order(m::Integer, p::Integer, q::Integer, n::Integer)
-    (m >= 0 && p >= 0 && q >= 0 && n >= 0) || throw_workspace_dims(:gemm3_order, m, n)
+    (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
+        throw_negative_dims(:gemm3_order, :m => m, :p => p, :q => q, :n => n)
     left = Int128(m) * q * (Int128(p) + n)
     right = Int128(p) * n * (Int128(q) + m)
     return left <= right ? 'L' : 'R'
@@ -130,7 +131,8 @@ function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Int
                               q::Integer, n::Integer, alg::Algorithm=default_gemm(T)) where {T}
     left = order_flag(order)
     (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
-        throw_workspace_dims(:gemm3_workspace_size, m, n)
+        throw_named_workspace_dims(:gemm3_workspace_size, :m => m, :p => p, :q => q,
+                                   :n => n)
     check_congruence_algorithm(:gemm3!, alg, NoElements{T}())
     if left
         elements = bytes_product(m, q)
@@ -140,7 +142,9 @@ function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Int
         inner = max(gemm_workspace_size(T, p, n, q, alg), gemm_workspace_size(T, m, n, p, alg))
     end
     total = elements * sizeof(T) + 63 + inner
-    total <= typemax(Int) || throw_workspace_dims(:gemm3_workspace_size, m, n)
+    total <= typemax(Int) ||
+        throw_named_workspace_dims(:gemm3_workspace_size, :m => m, :p => p, :q => q,
+                                   :n => n)
     return Int(total)
 end
 
@@ -156,7 +160,8 @@ array_kinds(::typeof(gemm3!)) = (:matrix, :matrix, :matrix, :matrix)
 function rounding_depth(::typeof(gemm3!), alg::Algorithm, ::Type{T}, order::AbstractChar,
                         m::Integer, p::Integer, q::Integer, n::Integer) where {T<:Number}
     left = order_flag(order)
-    (m >= 0 && p >= 0 && q >= 0 && n >= 0) || throw_workspace_dims(:rounding_depth, m, n)
+    (m >= 0 && p >= 0 && q >= 0 && n >= 0) ||
+        throw_negative_dims(:rounding_depth, :m => m, :p => p, :q => q, :n => n)
     (m == 0 || n == 0 || p == 0 || q == 0) && return 0
     left && return rounding_depth(gemm!, alg, T, m, q, p) + rounding_depth(gemm!, alg, T, m, n, q)
     return rounding_depth(gemm!, alg, T, p, n, q) + rounding_depth(gemm!, alg, T, m, n, p)

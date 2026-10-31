@@ -127,6 +127,15 @@ end
 @noinline throw_workspace_dims(query::Symbol, m, n) =
     throw(ArgumentError("$query: the dimensions must be nonnegative and the workspace " *
                         "size in bytes must fit Int; got m = $m, n = $n"))
+# The same error for a query with other dimensions, given by name.
+@noinline throw_named_workspace_dims(query::Symbol, dims::Pair{Symbol}...) =
+    throw(ArgumentError("$query: the dimensions must be nonnegative and the workspace " *
+                        "size in bytes must fit Int; got " * named_dims(dims)))
+# The error of a query whose dimensions are negative.
+@noinline throw_negative_dims(query::Symbol, dims::Pair{Symbol}...) =
+    throw(ArgumentError("$query: the dimensions must be nonnegative; got " *
+                        named_dims(dims)))
+named_dims(dims) = join(("$(first(d)) = $(last(d))" for d in dims), ", ")
 
 """
     gemv_kernel!(alg, layout, flag, α, A, x, β, y, m, n[, ws])
