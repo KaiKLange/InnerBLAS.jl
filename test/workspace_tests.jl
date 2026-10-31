@@ -114,6 +114,18 @@
         check_workspace_call((out, ws) -> IB.gemv!('N', 0.5, Ag, xg, -0.25, out, ws),
                              yg, IB.gemv_workspace_size(T, mg, ng))
     end
+    # The products of the byte counts agree with the checked multiplication of
+    # Base on both sides of the bound 2^63 of their plain multiplication.
+    c = Int128(1) << 63
+    edges = Int128[0, 1, 7, 2^31, typemax(Int), c, c + 1, c << 1, typemax(Int128), -1,
+                   typemin(Int), -c - 1, typemin(Int128)]
+    for x in edges, y in edges
+        @test IB.mul_with_overflow_128(x, y) === Base.Checked.mul_with_overflow(x, y)
+    end
+    @test IB.bytes_product(typemax(Int), 2, 0) == c
+    @test IB.bytes_product(c, 0) == 0
+    @test IB.bytes_product(2^40, 2^20, 8) == Int128(2)^63
+    @test IB.bytes_product(2^40, 2^20, 9) == c
 end
 
 @testitem "workspace: alpha == 0 reads neither operand" setup = [TestUtils] begin

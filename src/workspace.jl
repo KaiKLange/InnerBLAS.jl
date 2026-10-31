@@ -52,10 +52,21 @@ overflow `Int128`.
     cap = Int128(1) << 63
     r = min(Int128(a), cap)
     for x in b
-        r, o = Base.mul_with_overflow(r, Int128(x))
+        r, o = mul_with_overflow_128(r, Int128(x))
         (o || r > cap) && return cap
     end
     return r
+end
+
+# `Base.mul_with_overflow` for `Int128`. Two factors of magnitude at most 2^63
+# give a product of magnitude at most 2^126, which cannot overflow, so they
+# take a plain multiplication. The checked multiplication of Base for
+# `Int128` is a software routine of about 60 ns on a Xeon W-2145, which
+# dominated the workspace queries of small calls.
+@inline function mul_with_overflow_128(x::Int128, y::Int128)
+    c = Int128(1) << 63
+    (-c <= x <= c && -c <= y <= c) && return (x * y, false)
+    return Base.Checked.mul_with_overflow(x, y)
 end
 
 """

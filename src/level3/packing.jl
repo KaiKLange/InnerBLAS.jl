@@ -69,7 +69,7 @@ operands compare such a result with `typemax(Int)`, so a size that
 overflows any intermediate value raises their `ArgumentError`.
 """
 @inline function sat_mul(a::Integer, b::Integer)
-    r, overflow = Base.Checked.mul_with_overflow(Int128(a), Int128(b))
+    r, overflow = mul_with_overflow_128(Int128(a), Int128(b))
     return overflow ? typemax(Int128) : r
 end
 @inline function sat_add(a::Integer, b::Integer)
