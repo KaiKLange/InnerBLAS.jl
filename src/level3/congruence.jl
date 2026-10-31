@@ -50,8 +50,9 @@ unpacked `gemm!` on the dense matrix of `A`, the whole product of `op(U)`
 and `Y` in the workspace and the triangle of `C` from it with the store of
 `gemm!`; otherwise the drivers of the composition with their workspace.
 Larger orders take the routes stated in [`Fast`](@ref), and other arrays
-the composition of the default algorithm. The routes currently give the bits of that composition, so the
-depth is its depth; Fast does not promise these bits. Their workspace holds
+the composition of the default algorithm. The small routes currently give
+the bits of that composition, so the depth is its depth; Fast does not
+promise these bits. Their workspace holds
 `m² + 2mn + n²` elements of the compute type and 315 bytes for the dense
 matrix of `A`, `Y`, the whole product and a copy of a `U` without
 unit-stride columns, and, for the drivers of the composition, the larger of
