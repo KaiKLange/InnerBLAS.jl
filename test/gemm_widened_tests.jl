@@ -65,6 +65,54 @@ end
     end
 end
 
+@testitem "gemm!, syrk!: widened BySize packs strided operands with a workspace" setup = [
+    TestUtils, WidenedGemm,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(4004)
+    # Below the thresholds, an operand without unit-stride columns takes the
+    # packed driver when the workspace holds its blocks in the compute type,
+    # as for BySize without widening, and the widened reference loops
+    # otherwise, with the same bits. The packed driver writes the workspace.
+    for (T, F) in ((Float16, Float32), (ComplexF16, Float32), (Float32, Float64))
+        S = promote_type(F, T)
+        d = IB.default_algorithm(IB.gemm!, S)
+        alg = IB.Widened{F}(d)
+        for (m, n, k) in ((5, 3, 7), (17, 13, 40)), strided in (:A, :B)
+            A = test_randn(rng, T, m, k)
+            B = test_randn(rng, T, k, n)
+            As = strided === :A ? view(repeat(A; inner=(2, 1)), 1:2:(2m), :) : A
+            Bs = strided === :B ? view(repeat(B; inner=(2, 1)), 1:2:(2k), :) : B
+            C0 = test_randn(rng, T, m, n)
+            @test !IB.packs(d, IB.NoTrans(), IB.NoTrans(), m, n, k)
+            α, β = T(0.5), T(-0.25)
+            expected = blocks_reference('N', 'N', α, A, B, β, C0, d.packed.kc, F)
+            ws = fill(0xff, IB.gemm_workspace_size(S, m, n, k, d.packed))
+            @test bits_equal(IB.gemm!('N', 'N', α, As, Bs, β, copy(C0), ws, alg), expected)
+            @test any(!=(0xff), ws)
+            @test bits_equal(IB.gemm!('N', 'N', α, As, Bs, β, copy(C0), alg), expected)
+            # A workspace too short for the blocks takes the reference loops.
+            short = fill(0xff, IB.gemm_workspace_size(T, m, n, k, alg))
+            if length(short) < length(ws)
+                @test bits_equal(IB.gemm!('N', 'N', α, As, Bs, β, copy(C0), short, alg),
+                                 expected)
+                @test all(==(0xff), short)
+            end
+        end
+        # The rank-k products take the same rule.
+        n, k = 9, 20
+        A = test_randn(rng, T, n, k)
+        As = view(repeat(A; inner=(2, 1)), 1:2:(2n), :)
+        C0 = test_randn(rng, T, n, n)
+        α, β = T(0.5), T(-0.25)
+        expected = IB.syrk!('U', 'N', α, A, β, copy(C0), alg)
+        ws = fill(0xff, IB.gemm_workspace_size(S, n, n, k, d.packed))
+        @test bits_equal(IB.syrk!('U', 'N', α, As, β, copy(C0), ws, alg), expected)
+        @test any(!=(0xff), ws)
+    end
+end
+
 @testitem "gemm!: widened unpacked products have the bits of the widened reference, and allocation" setup = [
     TestUtils,
 ] begin

@@ -1205,7 +1205,9 @@ the threshold for the operand form is met, and at every size for an operand
 without unit-stride columns, which the unpacked driver reads by the reference
 loops, when the workspace holds the packed blocks; the rank-k products and the
 left `trsm!` with a strided `A` and a unit-stride `B` take the same rule (on
-the Xeon 2 to 25 times faster than the reference loops). On the right the
+the Xeon 2 to 25 times faster than the reference loops), and so do the
+widened `gemm!` and rank-k products of `Widened{F}(BySize)`, with the packed
+blocks in the compute type. On the right the
 tiles read the elements of `A` one at a time by its strides, so a strided
 `A` takes the unpacked and packed drivers by the thresholds of a unit-stride
 one, at 1.0 to 1.4 times its time (Float64 and ComplexF64, orders 16 to

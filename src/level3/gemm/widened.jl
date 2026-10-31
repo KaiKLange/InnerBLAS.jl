@@ -10,10 +10,13 @@
 # reference kernel in `S` on the block, `Widened{F}(Reference())`, followed
 # by the rounding of its store, as the widened reference applied block by
 # block gives it, so the storage roundings are `cld(k, kc)`
-# (`storage_roundings`). `BySize` takes the packed driver for a product that
-# packs in a call with a workspace, and the widened reference loops on the
-# same blocks otherwise, with the same bits, so a call gives the same bits
-# with and without a workspace.
+# (`storage_roundings`). `BySize` takes the packed driver in a call with a
+# workspace for a product that packs, and for an operand without unit-stride
+# columns when the workspace holds the packed blocks in the compute type
+# (`widened_packs_strided`, the rule of `packs_strided`), and the widened
+# unpacked tiles or the widened reference loops on the same blocks otherwise,
+# with the same bits, so a call gives the same bits with and without a
+# workspace.
 
 @noinline function gemm_kernel!(alg::Widened{F,<:Packed}, lay::Layout, fa::OpFlag,
                                 fb::OpFlag, α::DriverScalar, A::AbstractMatrix,
@@ -49,13 +52,29 @@ end
                                 m::Int, n::Int, k::Int,
                                 ws::Union{Workspace,Nothing}) where {F}
     inner = alg.inner
-    if ws !== nothing && packs(inner, fa, fb, m, n, k)
+    if ws !== nothing && (packs(inner, fa, fb, m, n, k) ||
+                          widened_packs_strided(alg, ws, A, B, C, m, n, k))
         gemm_kernel!(Widened{F}(inner.packed), lay, fa, fb, α, A, B, β, C, m, n, k, ws)
     else
         gemm_widened_unpacked!(Widened{F}(inner.unpacked), inner.packed.kc, lay, fa, fb, α, A,
                                B, β, C, m, n, k)
     end
     return nothing
+end
+
+# Whether a widened product with an operand without unit-stride columns and a
+# `C` with strided columns takes the packed driver: when the workspace holds
+# its packed blocks in the compute type. Without it, such an operand takes the
+# widened reference loops.
+@inline function widened_packs_strided(alg::Widened{F,<:BySize}, ws::Workspace,
+                                       A::AbstractMatrix, B::AbstractMatrix,
+                                       C::AbstractMatrix, m::Integer, n::Integer,
+                                       k::Integer) where {F}
+    storage_layout(stored_operand(A)) isa UnitStride &&
+        storage_layout(stored_operand(B)) isa UnitStride && return false
+    storage_layout(C) isa GenericLayout && return false
+    S = compute_type(alg, A, B, C)
+    return length(ws) >= gemm_workspace_size(S, m, n, k, alg.inner.packed)
 end
 
 # The unpacked tiles in the compute type, on blocks of kc steps: `A` and `B`
@@ -120,7 +139,7 @@ end
 # The rank-k products of `syrk!`, `herk!`, `gemmt!`, `syr2k!` and `her2k!`:
 # the packed driver of the triangle in the compute type, with the conversions
 # of the packed `gemm!`, and for `BySize` without packing the widened
-# reference on the same blocks.
+# unpacked tiles or the widened reference on the same blocks.
 function rank_k_kernel!(alg::Widened{F,<:Packed}, lay::Layout, herm::Val, uplo::UpLo,
                         fa::OpFlag, fb::OpFlag, α::DriverScalar, A::AbstractMatrix,
                         B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
@@ -164,7 +183,8 @@ function rank_k_kernel!(alg::Widened{F,<:BySize}, lay::Layout, herm::Val, uplo::
                         B::AbstractMatrix, β::DriverScalar, C::AbstractMatrix, n::Int, k::Int,
                         ws::Union{Workspace,Nothing}) where {F}
     inner = alg.inner
-    if ws !== nothing && rank_k_packs(inner, fa, n, k)
+    if ws !== nothing &&
+       (rank_k_packs(inner, fa, n, k) || widened_packs_strided(alg, ws, A, B, C, n, n, k))
         rank_k_kernel!(Widened{F}(inner.packed), lay, herm, uplo, fa, fb, α, A, B, β, C, n, k,
                        ws)
     else
