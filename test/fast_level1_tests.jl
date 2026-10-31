@@ -82,7 +82,7 @@ end
                           (IB.fill!, (x, 2)), (IB.scal!, (2, x)), (IB.axpy!, (2, x, y)),
                           (IB.axpby!, (2, x, 0, y)), (IB.rot!, (x, y, 1, 2)),
                           (IB.rotg, (one(T), one(T))), (IB.axpy_dot!, (2, x, y, x)))
-            @test isempty(allocations(f, map(typeof, args)..., IB.Fast))
+            @test isempty(allocations(f, map(typeof, args)..., typeof(IB.Fast())))
         end
     end
 end

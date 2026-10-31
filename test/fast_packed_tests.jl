@@ -47,9 +47,9 @@
         @test all(==(0xff),short)
     end
     for T in (Float64,ComplexF64)
-        @test isempty(allocations(IB.pack_b,Char,Matrix{T},Vector{UInt8},IB.Fast))
+        @test isempty(allocations(IB.pack_b,Char,Matrix{T},Vector{UInt8},typeof(IB.Fast())))
         for side in (Val('L'),Val('R'))
-            @test isempty(allocations(IB.pack_triangle,typeof(side),Char,Char,Char,Matrix{T},Vector{UInt8},IB.Fast))
+            @test isempty(allocations(IB.pack_triangle,typeof(side),Char,Char,Char,Matrix{T},Vector{UInt8},typeof(IB.Fast())))
         end
     end
     @test IB.packed_triangle_size(Float64,Val('L'),2,policy) == IB.packed_triangle_size(Float64,'L',2,policy)

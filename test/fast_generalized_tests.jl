@@ -33,7 +33,7 @@
             @test IB.rounding_depth(f, IB.Fast(), T, itype, 65) >=
                   IB.rounding_depth(f, alg, T, itype, 65)
         end
-        @test isempty(allocations(f, Int, Char, Matrix{T}, Matrix{T}, Vector{UInt8}, IB.Fast))
+        @test isempty(allocations(f, Int, Char, Matrix{T}, Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
     end
     for f in (IB.sygst!, IB.hegst!), itype in 1:3
         A, B = ones(3, 3), Matrix{Float32}(2I, 3, 3)

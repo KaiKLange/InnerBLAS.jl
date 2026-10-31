@@ -74,7 +74,7 @@ end
             (IB.gemv_batch!, ('N', 1, M, X, 0, Y)),
             (IB.gemv_batch!, ('T', 1, M, X, 0, Y, ws)),
             (IB.nrm2_batch!, (r, X)))
-            @test isempty(allocations(f, map(typeof, args)..., IB.Fast))
+            @test isempty(allocations(f, map(typeof, args)..., typeof(IB.Fast())))
         end
     end
 end

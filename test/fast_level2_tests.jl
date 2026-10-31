@@ -114,7 +114,7 @@ end
             (IB.her2!, ('L', 1, x, y, A), (7,), (1,)),
             (IB.trsv!, ('L', 'N', 'N', A, x), (7,), ()),
             (IB.trmv!, ('L', 'N', 'N', A, x), (7,), ()))
-            @test isempty(allocations(f, map(typeof, args)..., IB.Fast))
+            @test isempty(allocations(f, map(typeof, args)..., typeof(IB.Fast())))
             for inner in (IB.default_algorithm(f, T), IB.Reference())
                 @test IB.rounding_depth(f, IB.Fast(), T, dims...) >=
                       IB.rounding_depth(f, inner, T, dims...)
@@ -124,8 +124,8 @@ end
         end
         ws = zeros(UInt8, IB.gemv_workspace_size(T, 7, 7, IB.Fast()))
         @test isempty(allocations(IB.gemv!, Char, Int, typeof(A), typeof(x), Int,
-                                 typeof(y), typeof(ws), IB.Fast))
+                                 typeof(y), typeof(ws), typeof(IB.Fast())))
         @test isempty(allocations(IB.hemv!, Char, Int, typeof(A), typeof(x), Int,
-                                 typeof(y), typeof(ws), IB.Fast))
+                                 typeof(y), typeof(ws), typeof(IB.Fast())))
     end
 end

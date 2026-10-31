@@ -32,6 +32,6 @@
     with_workspace(F, tau, G, dt, ws, p) = IB.geqrf_pullback!(F,tau,G,dt,ws,p; primal_workspace=true)
     without_workspace(F, tau, G, dt, ws, p) = IB.geqrf_pullback!(F,tau,G,dt,ws,p; primal_workspace=false)
     for T in (Float64, ComplexF64), f in (with_workspace, without_workspace)
-        @test isempty(allocations(f, Matrix{T}, Vector{T}, Matrix{T}, Vector{T}, Vector{UInt8}, IB.Fast))
+        @test isempty(allocations(f, Matrix{T}, Vector{T}, Matrix{T}, Vector{T}, Vector{UInt8}, typeof(IB.Fast())))
     end
 end

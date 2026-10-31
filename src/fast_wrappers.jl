@@ -1,6 +1,6 @@
 # Resolve each inner policy by its role before checks, workspace sizing or
 # execution. The caller's block size and crossover remain explicit.
-fast_inner(::Fast, f, ::Type{T}) where {T} = default_algorithm(f, T)
+fast_inner(alg::Fast, f, ::Type{T}) where {T} = fast_tiles(alg, default_algorithm(f, T), T)
 fast_inner(alg::Algorithm, f, ::Type) = alg
 fast_inner(alg::Sided, f, ::Type{T}) where {T} =
     Sided(fast_inner(alg.left, f, T), fast_inner(alg.right, f, T))
@@ -30,7 +30,7 @@ for (query, default) in ((:potrf_workspace_size, :default_potrf),
                          (:potri_workspace_size, :default_trtri),
                          (:potrs_workspace_size, :default_trsm),
                          (:getrs_workspace_size, :default_trsm))
-    @eval $query(::Type{T}, ::Fast) where {T} = $query(T, $default(T))
+    @eval $query(::Type{T}, alg::Fast) where {T} = $query(T, fast_tiles(alg, $default(T), T))
 end
 
 resolve_factorization(::Union{typeof(potrs!),typeof(getrs!)}, alg::Sided, ::Type{T}) where {T} =

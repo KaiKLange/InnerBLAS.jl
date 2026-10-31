@@ -11,10 +11,11 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     T = compute_type(A, U, C)
     check_workspace(kernel, ws, sycong_workspace_size(T, trans, m, n, alg))
     f = herm === Val(true) ? hecong! : sycong!
-    inner = default_algorithm(f, A, U, C)
+    inner = fast_tiles(alg, default_algorithm(f, A, U, C), T)
     inner isa BySize &&
         return fast_congruence!(kernel, herm, uploC, uploA, alpha, A, U, beta, C, ws, inner,
-                                congruence_fast_route(T, left, m, n), left, m, n)
+                                congruence_fast_route(T, left, m, n), left, m, n,
+                                fast_triangular(alg, default_triangular(T), T))
     return congruence_update!(kernel, herm, uploC, trans, uploA, alpha, A, U, beta, C, ws,
                               inner)
 end
@@ -102,12 +103,15 @@ function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int) where {T}
     return split ? :split : :composition
 end
 
-# The route for arrays of one BLAS type `T` with the inner algorithm `inner`;
-# the scalar and quick-return rules are those of `congruence_update!`.
+# The route for arrays of one BLAS type `T` with the inner algorithm `inner`
+# and the algorithm `trmm` of the `trmm!` of the split form; the scalar and
+# quick-return rules are those of `congruence_update!`. `trmm` is positional:
+# a keyword in the dynamic call of `Fast(Tuned())` allocates a kilobyte.
 function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, alpha::Number,
                           A::AbstractMatrix{T}, U::AbstractMatrix{T}, beta::Number,
                           C::AbstractMatrix{T}, ws::Workspace, inner::Algorithm,
-                          route::Symbol, left::Bool, m::Int, n::Int) where {T}
+                          route::Symbol, left::Bool, m::Int, n::Int,
+                          trmm::Algorithm=triangular_product_algorithm(inner, T)) where {T}
     S = herm === Val(true) ? real(T) : T
     αT = convert_scalar(kernel, :α, S, alpha)
     βT = convert_scalar(kernel, :β, S, beta)
@@ -121,7 +125,7 @@ function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, a
         panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, inner, m, n,
                           FAST_CONGRUENCE_PANEL)
     elseif route === :split
-        split_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, inner, m, n)
+        split_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, inner, m, n, trmm)
     else
         small_congruence!(route, h, left, uploC, uploA, αT, A, U, βT, C, ws, m, n)
     end
@@ -395,7 +399,8 @@ function paired_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                             alg::Fast)
     # The rules of `congruence_update!` with `Fast`.
     f = herm === Val(true) ? he2cong! : sy2cong!
-    d = default_algorithm(f, A, U, V, C)
+    # A default `BySize` implies arrays of one type, that of C.
+    d = fast_tiles(alg, default_algorithm(f, A, U, V, C), eltype(C))
     d isa Reference ||
         return paired_congruence!(kernel, herm, uploC, trans, uploA, alpha, A, U, V, beta, C,
                                   ws, d)
@@ -411,7 +416,7 @@ end
 function pocong!(uploC::AbstractChar, uploF::AbstractChar, alpha::Number, F::AbstractMatrix,
                  U::AbstractMatrix, beta::Number, C::AbstractMatrix, ws::Workspace, alg::Fast)
     # The rules of `congruence_update!` with `Fast`.
-    d = default_algorithm(pocong!, F, U, C)
+    d = fast_tiles(alg, default_algorithm(pocong!, F, U, C), eltype(C))
     d isa Reference || return pocong!(uploC, uploF, alpha, F, U, beta, C, ws, d)
     uplo_flag(uploC)
     uplo_flag(uploF)
@@ -426,8 +431,8 @@ end
 # split form also bound the reference composition of mixed operands, and so
 # do those of the small routes, which hold Y.
 function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                               ::Fast) where {T}
-    inner = default_gemm(T)
+                               alg::Fast) where {T}
+    inner = fast_tiles(alg, default_gemm(T), T)
     is_blas_type(T) || return sycong_workspace_size(T, trans, m, n, inner)
     (m >= 0 && n >= 0 && m <= typemax(Int) && n <= typemax(Int)) ||
         throw_workspace_dims(:sycong_workspace_size, m, n)
@@ -436,7 +441,8 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
     route === :composition &&
         return panel_workspace_size(T, trans, m, n, inner, FAST_CONGRUENCE_PANEL)
     route === :split && return max(sycong_workspace_size(T, trans, m, n, inner),
-                                   sycong_workspace_size(T, trans, m, n, Split(inner)))
+                                   split_workspace_size(T, trans, m, n, Split(inner),
+                                       fast_triangular(alg, default_triangular(T), T)))
     return small_congruence_bytes(T, route, Int(m), Int(n))
 end
 
@@ -459,15 +465,16 @@ function rounding_depth(f::CongruenceKernel, alg::Fast, ::Type{T}, m::Integer,
 end
 
 sy2cong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                        ::Fast) where {T} = sy2cong_workspace_size(T, trans, m, n, default_gemm(T))
-pocong_workspace_size(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
-    pocong_workspace_size(T, m, n, default_gemm(T))
+                        alg::Fast) where {T} =
+    sy2cong_workspace_size(T, trans, m, n, fast_tiles(alg, default_gemm(T), T))
+pocong_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
+    pocong_workspace_size(T, m, n, fast_tiles(alg, default_gemm(T), T))
 
 function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::UpLo,
                              A::AbstractMatrix, B::AbstractMatrix, ws::Workspace, alg::Fast)
     # The rules of `congruence_update!` with `Fast`.
     f = herm === Val(true) ? hegst! : sygst!
-    d = default_algorithm(f, A, B)
+    d = fast_tiles(alg, default_algorithm(f, A, B), eltype(A))
     d isa Reference || return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws, d)
     check_itype(kernel, itype)
     check_arrays(kernel, A, B)
@@ -477,8 +484,8 @@ function reduce_generalized!(kernel::Symbol, herm::Val, itype::Integer, uplo::Up
     return reduce_generalized!(kernel, herm, itype, uplo, A, B, ws, d)
 end
 
-hegst_workspace_size(::Type{T}, itype::Integer, n::Integer, ::Fast) where {T} =
-    hegst_workspace_size(T, itype, n, default_gemm(T))
+hegst_workspace_size(::Type{T}, itype::Integer, n::Integer, alg::Fast) where {T} =
+    hegst_workspace_size(T, itype, n, fast_tiles(alg, default_gemm(T), T))
 function rounding_depth(f::GeneralizedKernel, ::Fast, ::Type{T}, itype::Integer,
                         n::Integer) where {T<:Number}
     return max(rounding_depth(f, default_gemm(T), T, itype, n),
@@ -487,10 +494,11 @@ end
 
 function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::AbstractChar,
                             uploA::UpLo, alpha::Number, A::AbstractMatrix, U::AbstractMatrix,
-                            beta::Number, C::AbstractMatrix, ws::Workspace, alg::Split{Fast})
+                            beta::Number, C::AbstractMatrix, ws::Workspace,
+                            alg::Split{<:Fast})
     # The rules of `congruence_update!` with `Fast`.
     f = herm === Val(true) ? hecong! : sycong!
-    d = Split(default_algorithm(f, A, U, C))
+    d = Split(fast_tiles(alg.inner, default_algorithm(f, A, U, C), eltype(C)))
     d.inner isa Reference ||
         return congruence_update!(kernel, herm, uploC, trans, uploA, alpha, A, U, beta, C,
                                   ws, d)
@@ -504,9 +512,9 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
 end
 
 sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                       ::Split{Fast}) where {T} =
-    sycong_workspace_size(T, trans, m, n, Split(default_gemm(T)))
-function rounding_depth(f::CongruenceKernel, ::Split{Fast}, ::Type{T}, m::Integer,
+                       alg::Split{<:Fast}) where {T} =
+    sycong_workspace_size(T, trans, m, n, Split(fast_tiles(alg.inner, default_gemm(T), T)))
+function rounding_depth(f::CongruenceKernel, ::Split{<:Fast}, ::Type{T}, m::Integer,
                         n::Integer) where {T<:Number}
     return max(rounding_depth(f, Split(default_gemm(T)), T, m, n),
                rounding_depth(f, Split(Reference()), T, m, n))

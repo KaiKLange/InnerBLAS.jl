@@ -114,14 +114,14 @@ end
         end
         M, W = Matrix{T}, Vector{UInt8}
         for f in (IB.sycong!, IB.hecong!)
-            @test isempty(allocations(f, Char, Char, Char, Int, M, M, Int, M, W, IB.Fast))
+            @test isempty(allocations(f, Char, Char, Char, Int, M, M, Int, M, W, typeof(IB.Fast())))
         end
         for f in (IB.sy2cong!, IB.he2cong!)
-            @test isempty(allocations(f, Char, Char, Char, Int, M, M, M, Int, M, W, IB.Fast))
+            @test isempty(allocations(f, Char, Char, Char, Int, M, M, M, Int, M, W, typeof(IB.Fast())))
         end
-        @test isempty(allocations(IB.pocong!, Char, Char, Int, M, M, Int, M, W, IB.Fast))
+        @test isempty(allocations(IB.pocong!, Char, Char, Int, M, M, Int, M, W, typeof(IB.Fast())))
         for S in (Symmetric{T,M}, Hermitian{T,M})
-            @test isempty(allocations(IB.congruence!, Int, S, M, Int, S, W, IB.Fast))
+            @test isempty(allocations(IB.congruence!, Int, S, M, Int, S, W, typeof(IB.Fast())))
         end
     end
 end
@@ -432,7 +432,8 @@ end
     M, W = Matrix{Float32}, Vector{UInt8}
     V = typeof(view(zeros(Float32, 4, 4), 1:2:4, 1:2:4))
     for f in (IB.sycong!, IB.hecong!), X in (M, V)
-        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W, IB.Fast))
+        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W,
+                                  typeof(IB.Fast())))
     end
 end
 
@@ -470,6 +471,7 @@ end
     M, W = Matrix{ComplexF64}, Vector{UInt8}
     V = typeof(view(zeros(ComplexF64, 4, 4), 1:2:4, 1:2:4))
     for f in (IB.sycong!, IB.hecong!), X in (M, V)
-        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W, IB.Fast))
+        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W,
+                                  typeof(IB.Fast())))
     end
 end

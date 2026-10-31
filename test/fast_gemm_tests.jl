@@ -60,8 +60,8 @@ end
         end
         A = ones(T, 7, 7)
         @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
-                                 Int, typeof(A), IB.Fast))
+                                 Int, typeof(A), typeof(IB.Fast())))
         @test isempty(allocations(IB.gemm!, Char, Char, Int, typeof(A), typeof(A),
-                                 Int, typeof(A), Vector{UInt8}, IB.Fast))
+                                 Int, typeof(A), Vector{UInt8}, typeof(IB.Fast())))
     end
 end

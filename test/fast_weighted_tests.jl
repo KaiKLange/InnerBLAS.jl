@@ -72,9 +72,9 @@ end
             end
         end
         M, V, W = Matrix{T}, Vector{real(T)}, Vector{UInt8}
-        @test isempty(allocations(IB.gemmw!, Char, Char, Int, M, V, M, Int, M, W, IB.Fast))
+        @test isempty(allocations(IB.gemmw!, Char, Char, Int, M, V, M, Int, M, W, typeof(IB.Fast())))
         for f in (IB.syrkw!, IB.herkw!)
-            @test isempty(allocations(f, Char, Char, Int, M, V, Int, M, W, IB.Fast))
+            @test isempty(allocations(f, Char, Char, Int, M, V, Int, M, W, typeof(IB.Fast())))
         end
     end
 end

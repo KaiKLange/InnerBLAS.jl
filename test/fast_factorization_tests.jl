@@ -45,8 +45,8 @@
         end
         M = Matrix{T}
         for rest in ((), (Vector{UInt8},))
-            @test isempty(allocations(IB.potrf!, Char, M, rest..., IB.Fast))
-            @test isempty(allocations(IB.getrf!, M, Vector{Int}, rest..., IB.Fast))
+            @test isempty(allocations(IB.potrf!, Char, M, rest..., typeof(IB.Fast())))
+            @test isempty(allocations(IB.getrf!, M, Vector{Int}, rest..., typeof(IB.Fast())))
         end
     end
     A = Matrix{Float64}(I, 129, 129)

@@ -1309,6 +1309,18 @@ convenience layer can still allocate small scalar boxes and dispatch dynamically
 and passes the concrete algorithm through a function barrier outside its loop.
 Profile kernels may compile on first use; warm the actual signatures at setup.
 
+`Fast(Tuned())` and `Fast(p)` for a `GemmProfile` `p` of a BLAS element
+type carry the profile in the type parameter of `Fast`; the profile of
+another element type holds `Reference()`, whose `gemm!` does not block `k`,
+and `Fast` rejects it. `fast_tiles` replaces the default `BySize` and
+`Sided` (also inside a default `Blocked`) by the profile's, and
+`fast_triangular` the default `Vectorized` of `trmm!` by its `BySize`, also
+for the `trmm!` of the split route of the congruences. For `Fast()` both
+return the default unchanged at compile time, so `Fast()` keeps its
+resolution and allocation behavior. `Fast(Tuned())` reads the boxed
+profile as `Tuned()` does; `Fast(tuned_profile(T))` has a concrete type and
+resolves at compile time behind a function barrier.
+
 The tables rest on the following measurements, which need repeating after a
 change to the kernels they select:
 
@@ -1969,7 +1981,14 @@ blocks is accepted. Dimension-free queries are sufficient upper bounds, not
 necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
-Most native Fast calls use their type-specific default. QR and TRMM also use explicit
+Most native Fast calls use their type-specific default. A Fast policy with a
+profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's
+algorithms where `Fast()` runs the default tile of a level 3 kernel,
+composition, factor solve or factorization role; the routes, thresholds and
+bits are those of `Fast()`, so the accuracy queries ignore the profile and
+the workspace queries take its blocks. Level 1 and 2 kernels, batches, the
+congruence routes up to order 64, inverse panels, prepacking, pullbacks,
+Enzyme derivative kernels and widened Fast select as `Fast()` does. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. `sycong!` and
 `hecong!` of one BLAS element type select by fixed thresholds on the element
 type, the flag and the orders, in `congruence_fast_route`; the workspace and

@@ -33,10 +33,10 @@
     end
     for T in (Float64, ComplexF64)
         M = Matrix{T}
-        @test isempty(allocations(IB.potrf_pullback!, Char, M, M, Vector{UInt8}, IB.Fast))
-        @test isempty(allocations(IB.getrf_pullback!, M, Vector{Int}, M, Vector{UInt8}, IB.Fast))
-        @test isempty(allocations(IB.potrs_pullback!, Char, M, M, M, T, M, Vector{UInt8}, IB.Fast))
-        @test isempty(allocations(IB.getrs_pullback!, Char, M, Vector{Int}, M, M, T, M, Vector{UInt8}, IB.Fast))
+        @test isempty(allocations(IB.potrf_pullback!, Char, M, M, Vector{UInt8}, typeof(IB.Fast())))
+        @test isempty(allocations(IB.getrf_pullback!, M, Vector{Int}, M, Vector{UInt8}, typeof(IB.Fast())))
+        @test isempty(allocations(IB.potrs_pullback!, Char, M, M, M, T, M, Vector{UInt8}, typeof(IB.Fast())))
+        @test isempty(allocations(IB.getrs_pullback!, Char, M, Vector{Int}, M, M, T, M, Vector{UInt8}, typeof(IB.Fast())))
     end
     F, X, G, H = [2.0 0; 0 3], ones(2,1), ones(2,1), ones(2,2)
     ws = zeros(UInt8, IB.getrs_pullback_workspace_size(Float64, 2, 1, IB.Fast()))

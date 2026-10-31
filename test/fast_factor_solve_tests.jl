@@ -37,8 +37,8 @@
         end
         M, W = Matrix{T}, Vector{UInt8}
         for rest in ((), (W,))
-            @test isempty(allocations(IB.potrs!, Char, M, M, rest..., IB.Fast))
-            @test isempty(allocations(IB.getrs!, Char, M, Vector{Int}, M, rest..., IB.Fast))
+            @test isempty(allocations(IB.potrs!, Char, M, M, rest..., typeof(IB.Fast())))
+            @test isempty(allocations(IB.getrs!, Char, M, Vector{Int}, M, rest..., typeof(IB.Fast())))
         end
     end
     A, B = Matrix{Float64}(2I, 7, 7), ones(7, 3)

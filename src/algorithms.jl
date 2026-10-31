@@ -591,8 +591,8 @@ The algorithm of `trsm!` that runs `left` for side `'L'` and `right` for side
 `Reference`, `Unpacked`, `Packed`, `BySize`, `Sided`, `Fast`, supported
 `Widened{F}` policies, `Widened{F}(Fast())` and `Tuned` are accepted; the
 element types are checked by the call. A `Sided` algorithm of a side runs
-its own algorithm for that side, `Fast` the default choice for that side,
-and `Tuned()` that of the profile. Native-precision reproducible algorithms
+its own algorithm for that side, `Fast` the default choice for that side
+(with a profile, the profile's), and `Tuned()` that of the profile. Native-precision reproducible algorithms
 give the bits of [`Reference`](@ref), so choosing among them changes speed
 only. `Widened` keeps the selected side's precision policy, and `Fast` retains
 its reassociation allowance. The default of `trsm!` is a `Sided` of two [`BySize`](@ref): the
@@ -665,7 +665,9 @@ stores `nb`, `crossover` and the inner algorithms. `Fast()` in an inner role
 resolves to that kernel's type-specific default before validation and workspace
 sizing. A Fast QR panel selects the unblocked default, and a Fast inverse
 panel selects the triangular default. Inner Fast thresholds do not replace
-`nb` or `crossover`. `Tuned()`
+`nb` or `crossover`. A Fast policy with a profile, such as `Fast(Tuned())`,
+takes the profile's algorithms in place of the defaults of `gemm!` and
+`trsm!` in these roles. `Tuned()`
 as an inner algorithm resolves to the profile's algorithm at the entry.
 """
 struct Blocked{U<:Algorithm,S<:Algorithm,P<:Algorithm} <: Algorithm

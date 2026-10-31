@@ -167,10 +167,10 @@ end
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         M, V, W = Matrix{T}, Vector{T}, Vector{UInt8}
-        @test isempty(allocations(IB.geqrf!, M, V, IB.Fast))
-        @test isempty(allocations(IB.geqrf!, M, V, W, IB.Fast))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, IB.Fast))
-        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, W, IB.Fast))
+        @test isempty(allocations(IB.geqrf!, M, V, typeof(IB.Fast())))
+        @test isempty(allocations(IB.geqrf!, M, V, W, typeof(IB.Fast())))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, typeof(IB.Fast())))
+        @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, T, M, M, W, typeof(IB.Fast())))
     end
     rng = StableRNG(20261028)
     alg = IB.Fast(qr_crossover=4, trmm_pack_order=4, trmm_pack_columns=4)

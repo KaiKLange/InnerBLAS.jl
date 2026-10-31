@@ -1,6 +1,6 @@
 """
-    Fast(; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16, trmm_pack_columns=128,
-         trmm_unpacked_max=0) <: Algorithm
+    Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16,
+         trmm_pack_columns=128, trmm_unpacked_max=0) <: Algorithm
 
 Select implementations for vector, matrix–vector, matrix and batch
 kernels, factorizations, inverses, factor solves, weighted and triple products,
@@ -17,6 +17,44 @@ panel widths, branch rules, failure indices and partial-output behavior.
 Compositions retain their stated association and panel boundaries, except
 the congruences below. The QR and TRMM thresholds below affect their direct
 selections.
+
+`profile` sets the register tiles and blocks of the level 3 selections.
+`Fast()`, a `Fast{Nothing}`, takes those of the defaults. `Fast(`[`Tuned`](@ref)`())`
+takes [`tuned_profile`](@ref)`(T)` for the compute type `T` of each call,
+and `Fast(p)` takes a [`GemmProfile`](@ref) `p`, such as `tuned_profile(T)`
+obtained once or a profile of [`gemm_profile`](@ref). Wherever `Fast()`
+runs the default [`BySize`](@ref) of `gemm!` for arrays of one BLAS element
+type, a profile runs its `bysize`, and wherever `Fast()` runs the default
+[`Sided`](@ref) of `trsm!`, its `trsm`. This covers `gemm!`, `symm!`,
+`hemm!`, `gemmt!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `trsm!`, `potrs!`,
+`getrs!`, the weighted products, `gemm3!`, the composition and split routes
+of `sycong!` and `hecong!`, where the `trmm!` of the split form also takes
+the profile's `bysize`, `Split(Fast(profile))` for its rank-2k product,
+`sy2cong!`,
+`he2cong!`, `pocong!`, `sygst!` and `hegst!`, the update and solve roles of
+the default `Blocked` of `potrf!` and `getrf!`, of the blocked `geqrf!` with
+a workspace and the solve role of `trtri!` and `potri!`, and the inner Fast
+roles of [`Blocked`](@ref) and `Sided`. `trmm!` takes the profile's
+`bysize` in place of its default `Vectorized`, as `Tuned()` does, and its
+`packed` where the TRMM rule below packs. Level 1 and 2 kernels, batches,
+the congruence routes of orders up to 64, the panels of the inverses,
+prepacking, direct pullbacks, the derivative kernels of the Enzyme rules
+and `Widened{F}(Fast(profile))` select as `Fast()` does. Every profile has
+`kc = PROFILE_KC`, so a profile changes the speed only: a call gives the
+bits of the same call with `Fast()`, the workspace query covers the blocks
+of the profile, and the accuracy queries are those of `Fast()`.
+
+`Fast(Tuned())` resolves at each call through the boxed algorithms of the
+profile by dynamic dispatch, as `Tuned()` does: the first call for an
+element type measures the profile, and calls can allocate small boxes of
+scalar arguments or results. Code that must not allocate, such as a loop of
+small calls on several threads, obtains the policy once,
+`alg = Fast(tuned_profile(T))`, whose type is concrete, and passes it across
+a function barrier to a worker specialized on its type; the selections of
+that policy resolve at compile time and allocate nothing. A profile of one
+BLAS element type applies to every BLAS compute type and gives the bits of
+`Fast()`, with tiles not tuned for the other types. The profile of another
+element type holds [`Reference`](@ref) and raises an `ArgumentError`.
 
 Pass the same policy to execution and its workspace query. Queries cover
 selected drivers and their reference fallbacks, so mixed operands can use
@@ -108,20 +146,53 @@ required. Integer overflow and dual-number branch rules are unchanged.
 Use an explicit reproducible algorithm when matching bits is required.
 The usual argument, aliasing and allocation contracts still apply.
 """
-struct Fast <: Algorithm
+struct Fast{P} <: Algorithm
     qr_crossover::Int
     trmm_pack_order::Int
     trmm_pack_columns::Int
     trmm_unpacked_max::Int
-    function Fast(; qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
+    profile::P
+    function Fast(profile::Union{Nothing,Tuned,GemmProfile}=nothing;
+                  qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
                   trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0)
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
-        return new(Int(qr_crossover), Int(trmm_pack_order), Int(trmm_pack_columns),
-                   Int(trmm_unpacked_max))
+        # The profile of an element type without tiles holds `Reference()`,
+        # whose `gemm!` does not block `k` as the tiles do.
+        profile isa GemmProfile && !(profile.bysize isa BySize && profile.trsm isa Sided) &&
+            throw(ArgumentError("Fast takes the profile of a BLAS element type"))
+        return new{typeof(profile)}(Int(qr_crossover), Int(trmm_pack_order),
+                                    Int(trmm_pack_columns), Int(trmm_unpacked_max), profile)
     end
 end
+
+# The algorithm that `alg` runs where `Fast()` runs the default `d` of a level
+# 3 kernel or composition for the compute type `T`: `d` itself for `Fast()`,
+# and for a profile its algorithm in place of the default `BySize` of `gemm!`
+# and the default `Sided` of `trsm!`, also in the roles of a default
+# `Blocked`. Other defaults, such as the `Vectorized` panel of `trtri!`, and
+# `Reference()` for mixed or other element types, stay. `Fast()` resolves at
+# compile time; `Tuned()` reads the boxed algorithms of `tuned_profile(T)`.
+fast_tiles(::Fast{Nothing}, d::Algorithm, ::Type) = d
+fast_tiles(alg::Fast, d::Algorithm, ::Type{T}) where {T} = with_profile(alg.profile, d, T)
+with_profile(p, d::Algorithm, ::Type) = d
+with_profile(p, ::BySize, ::Type{T}) where {T} = profile_bysize(p, T)
+with_profile(p, ::Sided, ::Type{T}) where {T} = profile_trsm(p, T)
+with_profile(p, d::Blocked, ::Type{T}) where {T} =
+    Blocked(d.nb, with_profile(p, d.update, T), with_profile(p, d.solve, T), d.panel;
+            crossover=d.crossover)
+profile_bysize(::Tuned, ::Type{T}) where {T} = tuned_algorithm(T)
+profile_bysize(p::GemmProfile, ::Type) = p.bysize
+profile_trsm(::Tuned, ::Type{T}) where {T} = tuned_trsm(T)
+profile_trsm(p::GemmProfile, ::Type) = p.trsm
+
+# The algorithm of `trmm!` in place of its default `d`: for a profile and
+# arrays of one BLAS type, the profile's `BySize`, which gives the bits of the
+# default `Vectorized`, as `Tuned()` selects it.
+fast_triangular(::Fast{Nothing}, d::Algorithm, ::Type) = d
+fast_triangular(alg::Fast, d::Algorithm, ::Type{T}) where {T} =
+    d isa Vectorized ? profile_bysize(alg.profile, T) : d
 
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.
@@ -173,11 +244,14 @@ function underflow_weight(f::Union{typeof(axpby!),typeof(rot!)}, ::Fast,
                underflow_weight(f, Reference(), T, a, b, n))
 end
 
-function fast_qr(::Type{T}, alg::Fast) where {T}
+# The blocked QR of the policy with the default inner algorithms, which
+# bounds and the pullback take, and with those of its profile.
+function fast_qr_blocked(::Type{T}, alg::Fast) where {T}
     is_blas_type(T) || return default_geqrf(T)
     b = blocked_geqrf(T)
     return Blocked(b.nb, b.update, b.solve, b.panel; crossover=alg.qr_crossover)
 end
+fast_qr(::Type{T}, alg::Fast) where {T} = fast_tiles(alg, fast_qr_blocked(T, alg), T)
 
 fast_qr(::Type{T}, ::Nothing, ::Fast) where {T} = default_geqrf(T)
 fast_qr(::Type{T}, ::Workspace, alg::Fast) where {T} = fast_qr(T, alg)
@@ -200,11 +274,11 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     T = promote_type(eltype(A), eltype(B))
     ws === nothing || check_workspace(:trmm!, ws,
         trmm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
-    inner = default_algorithm(trmm!, A, B)
+    inner = fast_triangular(alg, default_algorithm(trmm!, A, B), T)
     if ws !== nothing && left && !(fa isa NoTrans) &&
        eltype(A) === eltype(B) && is_blas_type(T)
         if T <: Real && fast_trmm_packs(alg, m, n) && layout(A, B) isa UnitStride
-            inner = default_gemm(T).packed
+            inner = fast_tiles(alg, default_gemm(T), T).packed
         elseif T <: Complex && m <= alg.trmm_unpacked_max && n <= alg.trmm_unpacked_max
             ws = nothing
         end
@@ -218,9 +292,10 @@ fast_trmm_packs(alg::Fast, m::Integer, n::Integer) =
 
 function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
-    bytes = trmm_workspace_size(T, side, m, n, default_triangular(T))
+    bytes = trmm_workspace_size(T, side, m, n, fast_triangular(alg, default_triangular(T), T))
     if side_flag(side) && is_blas_type(T) && T <: Real && fast_trmm_packs(alg, m, n)
-        bytes = max(bytes, trmm_workspace_size(T, side, m, n, default_gemm(T).packed))
+        bytes = max(bytes, trmm_workspace_size(T, side, m, n,
+                                               fast_tiles(alg, default_gemm(T), T).packed))
     end
     return bytes
 end
@@ -228,12 +303,12 @@ end
 function rounding_depth(::typeof(geqrf!), alg::Fast, ::Type{T}, m::Integer,
                          n::Integer) where {T<:Number}
     return max(rounding_depth(geqrf!, default_geqrf(T), T, m, n),
-               rounding_depth(geqrf!, fast_qr(T, alg), T, m, n))
+               rounding_depth(geqrf!, fast_qr_blocked(T, alg), T, m, n))
 end
 function underflow_weight(::typeof(geqrf!), alg::Fast, ::Type{T}, m::Integer,
                            n::Integer) where {T<:Number}
     return max(underflow_weight(geqrf!, default_geqrf(T), T, m, n),
-               underflow_weight(geqrf!, fast_qr(T, alg), T, m, n))
+               underflow_weight(geqrf!, fast_qr_blocked(T, alg), T, m, n))
 end
 function rounding_depth(::typeof(trmm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number}
     return max(rounding_depth(trmm!, default_triangular(T), T, k),

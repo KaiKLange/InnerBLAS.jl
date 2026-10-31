@@ -39,6 +39,11 @@ its concrete type. Warm each kernel and flag combination before timing.
 Supported inner roles of [`Blocked`](@ref), including inverse panels, also
 resolve `Tuned()` at entry. Other kernels do not accept it directly. The
 precompile workload holds default tiles and does not run profile measurement.
+[`Fast`](@ref)`(Tuned())` runs the selections and routes of `Fast()` with
+this profile in place of the default tiles, for these kernels and the Fast
+compositions and factorizations that compose them; `Fast(tuned_profile(T))`
+is the same policy with the profile as a concrete value, for code that
+passes it across a function barrier.
 """
 struct Tuned <: Algorithm end
 

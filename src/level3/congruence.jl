@@ -273,10 +273,13 @@ inner_algorithm(alg::Split) = alg.inner
 # boundary of the workspace; Y = H*U (U on the left) or X = U*H by `trmm!` on
 # a copy of U in the compute type after it; and the triangle of
 # α*(op(U)*Y + op(Y)*U) + β*C or α*(X*op(U) + U*op(X)) + β*C by `her2k!` or
-# `syr2k!`, which pass the bits of `trmm!` and the rank-2k product.
+# `syr2k!`, which pass the bits of `trmm!` and the rank-2k product. `p` is the
+# algorithm of `trmm!`; a Fast policy with a profile passes the profile's
+# `BySize`, which gives the bits of the default.
 function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::UpLo, αT,
                            A::AbstractMatrix, U::AbstractMatrix, βT, C::AbstractMatrix,
-                           ws::Workspace, inner::Algorithm, m::Int, n::Int) where {T}
+                           ws::Workspace, inner::Algorithm, m::Int, n::Int,
+                           p::Algorithm=triangular_product_algorithm(inner, T)) where {T}
     H, Y, rest = split_buffers(T, ws, m, n, left)
     lower = uploA isa Lower
     for j in 1:m
@@ -289,7 +292,6 @@ function split_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::Up
     end
     ua = lower ? 'L' : 'U'
     uc = uploC isa Upper ? 'U' : 'L'
-    p = triangular_product_algorithm(inner, T)
     o = one(real(T))
     rank_2k = h === Val(true) ? her2k! : syr2k!
     if left
@@ -462,13 +464,14 @@ end
 
 # The split congruence: H of m² and Y of m n elements of the compute type,
 # each at a 64-byte boundary, and the larger of the workspaces of `trmm!`
-# and of the rank-2k product.
+# and of the rank-2k product, with `p` as the algorithm of `trmm!`.
 function split_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
-                              alg::Split) where {T}
+                              alg::Split,
+                              p::Algorithm=triangular_product_algorithm(alg.inner,
+                                                                        widened(alg, T))) where {T}
     check_congruence_algorithm(:sycong!, alg.inner, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
     S = widened(alg, T)
-    p = triangular_product_algorithm(alg.inner, S)
     inner = max(trmm_workspace_size(S, left ? 'L' : 'R', left ? m : n, left ? n : m, p),
                 gemmt_workspace_size(S, n, m, alg.inner))
     total = (bytes_product(m, m, sizeof(S)) + bytes_product(m, n, sizeof(S))) + 126 + inner

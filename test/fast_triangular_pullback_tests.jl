@@ -34,7 +34,7 @@
         if T !== Float16
             M = Matrix{T}
             @test isempty(allocations(f, Char, Char, Char, Char, Float64, M, M, M,
-                                      Float64, M, Vector{UInt8}, IB.Fast))
+                                      Float64, M, Vector{UInt8}, typeof(IB.Fast())))
         end
     end
 end

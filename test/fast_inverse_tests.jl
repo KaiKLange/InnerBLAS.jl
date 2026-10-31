@@ -31,7 +31,7 @@
         @test IB.rounding_depth(f, IB.Fast(), T, 129) == IB.rounding_depth(f, IB.default_trtri(T), T, 129)
         @test IB.underflow_weight(f, IB.Fast(), T, 129) == IB.underflow_weight(f, IB.default_trtri(T), T, 129)
         for rest in ((), (Vector{UInt8},))
-            @test isempty(allocations(f, map(typeof, prefix)..., Matrix{T}, rest..., IB.Fast))
+            @test isempty(allocations(f, map(typeof, prefix)..., Matrix{T}, rest..., typeof(IB.Fast())))
         end
         bytes = query(T, 129, IB.Fast())
         @test bytes > 0

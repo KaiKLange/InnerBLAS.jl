@@ -20,8 +20,8 @@
     end
     for T in (Float64, ComplexF64)
         M = Matrix{T}
-        @test isempty(allocations(IB.trtri_pullback!, Char, Char, M, M, Vector{UInt8}, IB.Fast))
-        @test isempty(allocations(IB.potri_pullback!, Char, M, M, Vector{UInt8}, IB.Fast))
+        @test isempty(allocations(IB.trtri_pullback!, Char, Char, M, M, Vector{UInt8}, typeof(IB.Fast())))
+        @test isempty(allocations(IB.potri_pullback!, Char, M, M, Vector{UInt8}, typeof(IB.Fast())))
     end
     for (f, prefix, query) in ((IB.trtri_pullback!, ('L','N'), IB.trtri_pullback_workspace_size),
                                (IB.potri_pullback!, ('L',), IB.potri_pullback_workspace_size))

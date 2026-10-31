@@ -47,6 +47,6 @@ end
     for T in (Float64, ComplexF64)
         M = Matrix{T}
         @test isempty(allocations(IB.gemm3!, Char, Char, Char, Int, M, M, M, Int,
-                                 M, Vector{UInt8}, IB.Fast))
+                                 M, Vector{UInt8}, typeof(IB.Fast())))
     end
 end

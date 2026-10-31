@@ -3,16 +3,16 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
                        B::AbstractMatrix, beta::Number, C::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     m, n, k, T = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
-    ws === nothing ||
-        check_workspace(:gemm!, ws, gemm_minimum_workspace(T, m, n, k, default_gemm(T)))
+    ws === nothing || check_workspace(:gemm!, ws,
+        gemm_minimum_workspace(T, m, n, k, fast_tiles(alg, default_gemm(T), T)))
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
-                         default_algorithm(gemm!, A, B, C))
+                         fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
 end
 
-gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Fast) where {T} =
-    gemm_workspace_size(T, m, n, k, default_gemm(T))
-gemm_workspace_size(::Type{T}, ::Fast) where {T} =
-    gemm_workspace_size(T, default_gemm(T))
+gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
+    gemm_workspace_size(T, m, n, k, fast_tiles(alg, default_gemm(T), T))
+gemm_workspace_size(::Type{T}, alg::Fast) where {T} =
+    gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
 
 # Mixed operands can select Reference even when their promotion is a BLAS type.
 function rounding_depth(f::typeof(gemm!), ::Fast, ::Type{T}, m::Integer,
@@ -34,17 +34,18 @@ function symm_checked!(kernel::Symbol, herm::Val, left::Bool, uplo::UpLo, alpha:
     T = compute_type(A, B, C)
     ws === nothing ||
         check_workspace(kernel, ws, symm_minimum_workspace(kernel, T, left ? 'L' : 'R', m, n,
-                                                          default_gemm(T)))
+                                                          fast_tiles(alg, default_gemm(T), T)))
     f = herm === Val(true) ? hemm! : symm!
     return symm_checked!(kernel, herm, left, uplo, alpha, A, B, beta, C, ws,
-                         default_algorithm(f, A, B, C))
+                         fast_tiles(alg, default_algorithm(f, A, B, C), T))
 end
 
 # Structured products pack at every size with workspace; keep their own query.
 symm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                     ::Fast) where {T} = symm_workspace_size(T, side, m, n, default_gemm(T))
-symm_workspace_size(::Type{T}, ::Fast) where {T} =
-    symm_workspace_size(T, default_gemm(T))
+                     alg::Fast) where {T} =
+    symm_workspace_size(T, side, m, n, fast_tiles(alg, default_gemm(T), T))
+symm_workspace_size(::Type{T}, alg::Fast) where {T} =
+    symm_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
 
 function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
                  A::AbstractMatrix, beta::Number, C::AbstractMatrix,
@@ -53,13 +54,13 @@ function rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Numbe
     ws === nothing || check_workspace(kernel, ws, syrk_workspace_size(T, n, k, alg))
     f = herm === Val(true) ? herk! : syrk!
     return rank_k!(kernel, herm, uplo, fa, alpha, A, beta, C, ws,
-                   default_algorithm(f, A, C))
+                   fast_tiles(alg, default_algorithm(f, A, C), T))
 end
 
-syrk_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
-    syrk_workspace_size(T, n, k, default_gemm(T))
-syrk_workspace_size(::Type{T}, ::Fast) where {T} =
-    syrk_workspace_size(T, default_gemm(T))
+syrk_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
+    syrk_workspace_size(T, n, k, fast_tiles(alg, default_gemm(T), T))
+syrk_workspace_size(::Type{T}, alg::Fast) where {T} =
+    syrk_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
 
 function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Number,
                   A::AbstractMatrix, B::AbstractMatrix, beta::Number, C::AbstractMatrix,
@@ -68,13 +69,13 @@ function rank_2k!(kernel::Symbol, herm::Val, uplo::UpLo, fa::OpFlag, alpha::Numb
     ws === nothing || check_workspace(kernel, ws, gemmt_workspace_size(T, n, k, alg))
     f = herm === Val(true) ? her2k! : syr2k!
     return rank_2k!(kernel, herm, uplo, fa, alpha, A, B, beta, C, ws,
-                    default_algorithm(f, A, B, C))
+                    fast_tiles(alg, default_algorithm(f, A, B, C), T))
 end
 
-gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
-    gemmt_workspace_size(T, n, k, default_gemm(T))
-gemmt_workspace_size(::Type{T}, ::Fast) where {T} =
-    gemmt_workspace_size(T, default_gemm(T))
+gemmt_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
+    gemmt_workspace_size(T, n, k, fast_tiles(alg, default_gemm(T), T))
+gemmt_workspace_size(::Type{T}, alg::Fast) where {T} =
+    gemmt_workspace_size(T, fast_tiles(alg, default_gemm(T), T))
 
 # Bound the entire two-product composition, including stores after each block.
 function rounding_depth(f::Rank2kKernel, ::Fast, ::Type{T}, n::Integer,
@@ -94,7 +95,7 @@ function gemmt_checked!(uplo::UpLo, fa::OpFlag, fb::OpFlag, alpha::Number,
     n, k, T = gemmt_entry(fa, fb, alpha, A, B, beta, C, nothing)
     ws === nothing || check_workspace(:gemmt!, ws, gemmt_workspace_size(T, n, k, alg))
     return gemmt_checked!(uplo, fa, fb, alpha, A, B, beta, C, ws,
-                          default_algorithm(gemmt!, A, B, C))
+                          fast_tiles(alg, default_algorithm(gemmt!, A, B, C), T))
 end
 
 function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
@@ -105,12 +106,14 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws,
-                         default_algorithm(trsm!, A, B))
+                         fast_tiles(alg, default_algorithm(trsm!, A, B), T))
 end
 
 trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                     ::Fast) where {T} = trsm_workspace_size(T, side, m, n, default_trsm(T))
-trsm_workspace_size(::Type{T}, ::Fast) where {T} = trsm_workspace_size(T, default_trsm(T))
+                     alg::Fast) where {T} =
+    trsm_workspace_size(T, side, m, n, fast_tiles(alg, default_trsm(T), T))
+trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
+    trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T))
 
 # Every selected solve retains the reference substitution order and bound.
 rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number} =
@@ -127,7 +130,7 @@ function gemmw!(transA::AbstractChar, transB::AbstractChar, alpha::Number, A::Ab
     T = compute_type(A, d, B, C)
     check_workspace(:gemmw!, ws, gemmw_workspace_size(T, m, n, k, alg))
     return gemmw!(transA, transB, alpha, A, d, B, beta, C, ws,
-                   default_algorithm(gemmw!, A, d, B, C))
+                   fast_tiles(alg, default_algorithm(gemmw!, A, d, B, C), T))
 end
 
 function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::AbstractChar,
@@ -140,13 +143,13 @@ function weighted_rank_k!(kernel::Symbol, herm::Val, uplo::UpLo, trans::Abstract
     check_workspace(kernel, ws, syrkw_workspace_size(T, n, k, alg))
     f = herm === Val(true) ? herkw! : syrkw!
     return weighted_rank_k!(kernel, herm, uplo, trans, alpha, A, d, beta, C, ws,
-                            default_algorithm(f, A, d, C))
+                            fast_tiles(alg, default_algorithm(f, A, d, C), T))
 end
 
-gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, ::Fast) where {T} =
-    gemmw_workspace_size(T, m, n, k, default_gemm(T))
-syrkw_workspace_size(::Type{T}, n::Integer, k::Integer, ::Fast) where {T} =
-    syrkw_workspace_size(T, n, k, default_gemm(T))
+gemmw_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
+    gemmw_workspace_size(T, m, n, k, fast_tiles(alg, default_gemm(T), T))
+syrkw_workspace_size(::Type{T}, n::Integer, k::Integer, alg::Fast) where {T} =
+    syrkw_workspace_size(T, n, k, fast_tiles(alg, default_gemm(T), T))
 
 function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
                 alpha::Number, V::AbstractMatrix, A::AbstractMatrix, U::AbstractMatrix,
@@ -158,12 +161,12 @@ function gemm3!(order::AbstractChar, transV::AbstractChar, transU::AbstractChar,
     T = compute_type(V, A, U, C)
     check_workspace(:gemm3!, ws, gemm3_workspace_size(T, order, m, p, q, n, alg))
     return gemm3!(order, transV, transU, alpha, V, A, U, beta, C, ws,
-                  default_algorithm(gemm3!, V, A, U, C))
+                  fast_tiles(alg, default_algorithm(gemm3!, V, A, U, C), T))
 end
 
 gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Integer,
-                       q::Integer, n::Integer, ::Fast) where {T} =
-    gemm3_workspace_size(T, order, m, p, q, n, default_gemm(T))
+                       q::Integer, n::Integer, alg::Fast) where {T} =
+    gemm3_workspace_size(T, order, m, p, q, n, fast_tiles(alg, default_gemm(T), T))
 
 function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
                         ws::Union{Workspace,Nothing}, alg::Fast)
@@ -172,7 +175,7 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     size(B, 1) == n || throw_solve_dims(:potrs!, size(A), size(B))
     T = check_solve_types(:potrs!, A, B)
     ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
-    return potrs_checked!(uplo, A, B, ws, default_algorithm(potrs!, A, B))
+    return potrs_checked!(uplo, A, B, ws, fast_tiles(alg, default_algorithm(potrs!, A, B), T))
 end
 
 function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVector,
@@ -182,22 +185,24 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     size(B, 1) == n || throw_solve_dims(:getrs!, size(A), size(B))
     T = check_solve_types(:getrs!, A, B)
     ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
-    return getrs_checked!(trans, A, ipiv, B, ws, default_algorithm(getrs!, A, ipiv, B))
+    return getrs_checked!(trans, A, ipiv, B, ws,
+                          fast_tiles(alg, default_algorithm(getrs!, A, ipiv, B), T))
 end
 
-potrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
-    potrs_workspace_size(T, n, m, default_trsm(T))
-getrs_workspace_size(::Type{T}, n::Integer, m::Integer, ::Fast) where {T} =
-    getrs_workspace_size(T, n, m, default_trsm(T))
+potrs_workspace_size(::Type{T}, n::Integer, m::Integer, alg::Fast) where {T} =
+    potrs_workspace_size(T, n, m, fast_tiles(alg, default_trsm(T), T))
+getrs_workspace_size(::Type{T}, n::Integer, m::Integer, alg::Fast) where {T} =
+    getrs_workspace_size(T, n, m, fast_tiles(alg, default_trsm(T), T))
 
-potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, ::Fast) =
-    potrf_checked!(uplo, A, ws, default_algorithm(potrf!, A))
-getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing}, ::Fast) =
-    getrf_checked!(A, ipiv, ws, default_algorithm(getrf!, A, ipiv))
-potrf_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
-    potrf_workspace_size(T, n, default_potrf(T))
-getrf_workspace_size(::Type{T}, m::Integer, n::Integer, ::Fast) where {T} =
-    getrf_workspace_size(T, m, n, default_getrf(T))
+potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
+    potrf_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potrf!, A), eltype(A)))
+getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing},
+               alg::Fast) =
+    getrf_checked!(A, ipiv, ws, fast_tiles(alg, default_algorithm(getrf!, A, ipiv), eltype(A)))
+potrf_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
+    potrf_workspace_size(T, n, fast_tiles(alg, default_potrf(T), T))
+getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
+    getrf_workspace_size(T, m, n, fast_tiles(alg, default_getrf(T), T))
 rounding_depth(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(potrf!, default_potrf(T), T, n)
 underflow_weight(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
@@ -208,14 +213,14 @@ underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) wh
     underflow_weight(getrf!, default_getrf(T), T, m, n)
 
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
-                ws::Union{Workspace,Nothing}, ::Fast) =
-    trtri_checked!(uplo, unit, A, ws, default_algorithm(trtri!, A))
-potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, ::Fast) =
-    potri_checked!(uplo, A, ws, default_algorithm(potri!, A))
-trtri_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
-    trtri_workspace_size(T, n, default_trtri(T))
-potri_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
-    potri_workspace_size(T, n, default_trtri(T))
+                ws::Union{Workspace,Nothing}, alg::Fast) =
+    trtri_checked!(uplo, unit, A, ws, fast_tiles(alg, default_algorithm(trtri!, A), eltype(A)))
+potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
+    potri_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potri!, A), eltype(A)))
+trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
+    trtri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
+potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
+    potri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
 rounding_depth(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
                 n::Integer) where {T<:Number} = rounding_depth(f, default_trtri(T), T, n)
 underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
@@ -223,5 +228,5 @@ underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
 
 # Resolve the selected side before querying its dimension-independent bound.
 side_algorithm(::Fast) = true
-trsm_side_bound(::Type{T}, side::Char, ::Fast) where {T} =
-    trsm_side_bound(T, side, default_trsm(T))
+trsm_side_bound(::Type{T}, side::Char, alg::Fast) where {T} =
+    trsm_side_bound(T, side, fast_tiles(alg, default_trsm(T), T))

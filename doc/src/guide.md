@@ -604,7 +604,7 @@ chosen before the arrays exist.
 | Algorithm | Used by | Meaning |
 | --- | --- | --- |
 | `Reference()` | every kernel | plain loops with a stated order of operations; the default for element types without an optimized path |
-| `Fast(; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, direct pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | the type-specific defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order |
+| `Fast([profile]; ...)` | level 1/2 and batches, direct `gemm!`, `gemmt!`, `symm!`, `hemm!`, `syrk!`, `herk!`, `syr2k!`, `her2k!`, `geqrf!`, `trmm!`, `trsm!`, `potrs!`, `getrs!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, direct pullbacks, weighted product, `gemm3!`, congruence and generalized reduction calls | the type-specific defaults for level 1/2 and matrix products; QR/TRMM selection by shape and workspace may change accumulation order; `Fast(Tuned())` or `Fast(profile)` with the tiles of a profile in the level 3 selections |
 | `Vectorized{W,U}()` | vector and matrix–vector kernels, `gemm!`, `trmm!`, `trtri!` | vectors of `W` elements, `U` vectors per step; reductions keep `U` accumulators |
 | `Streaming{W,U}(min_bytes)` | `copy!`, `fill!`, `gemv!`, `gemv_batch!`, `symv!`, `hemv!` | non-temporal stores for copy and fill, or the column form of `gemv!`, above a size in bytes; `symv!` and `hemv!` run as with `Vectorized{W,U}()` |
 | `Nrm2Sequential{W,U}()` | `nrm2`, `sumsq`, `nrm2_batch!` | another load schedule with the arithmetic of `Vectorized{W,U}` |
@@ -649,6 +649,19 @@ cover the selected paths. Enzyme rules accept Fast and Tuned as the primal
 policy and resolve supported derivative algorithms separately; with Tuned
 the derivative kernels take the default algorithms. Packing retains its
 native-type restrictions and has no Enzyme rules.
+
+`Fast(Tuned())` keeps these selections and routes and runs the measured
+profile of [`tuned_profile`](@ref) wherever `Fast()` runs the default tile
+of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
+the weighted and triple products, the congruences on their composition and
+split routes, the generalized reductions and the update and solve roles of
+the factorizations. Level 1 and 2 kernels, batches, small congruences,
+prepacking, pullbacks and widened policies select as `Fast()` does. All
+profiles share `kc`, so the bits are those of `Fast()`, and so are the
+accuracy queries; the workspace queries take the profile's blocks.
+`Fast(p)` takes a `GemmProfile` `p` of a BLAS element type instead, such as `tuned_profile(T)`
+obtained once, and resolves without dynamic dispatch (see the profiles
+section below).
 
 `Blocked` and QR's `Unblocked` accept Fast in supported inner roles. Each role
 resolves to its type-specific default before checking and sizing.
@@ -768,6 +781,19 @@ resolve the profile at setup and pass its algorithm in loops:
 alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 # ... later, inside the hot loop:
 # IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
+```
+
+`Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
+the routes of the congruences, the packing rules of TRMM and QR and the
+factorizations take the profile's tiles. It resolves at each call as
+`Tuned()` does. `Fast(tuned_profile(T))` is the same policy with the
+profile as a value of concrete type; passed across a function barrier, its
+calls resolve at compile time and allocate nothing:
+
+```julia
+policy = IB.Fast(IB.tuned_profile(Float64))   # measures once, at setup
+ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', m, n, policy))
+run_loop(policy, ws, data)   # a function specialized on typeof(policy)
 ```
 
 ## Reproducibility
