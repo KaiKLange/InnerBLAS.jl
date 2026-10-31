@@ -789,6 +789,19 @@ end
                  Const(alg))
         @test vec(X) == [2048, 0]
         @test vec(dX) == [2048, 1]
+        # dx - op(dA) x = [65504, 129024] overflows Float16, and the solved
+        # tangent [65504, 63520] does not.
+        dA = Float16[0 0; -63 0]
+        u == 'U' && (dA = copy(dA'))
+        x, dx = Float16[2048, 2048], Float16[65504, 0]
+        autodiff(Forward, IB.trsv!, Const(u), Const(t), Const('N'), Duplicated(A, dA),
+                 Duplicated(x, dx), Const(alg))
+        @test dx == [65504, 63520]
+        X, dX = reshape(Float16[2048, 2048], 2, 1), reshape(Float16[65504, 0], 2, 1)
+        autodiff(Forward, IB.trsv_batch!, Const(u), Const(t), Const('N'),
+                 Duplicated(reshape(A, 2, 2, 1), reshape(dA, 2, 2, 1)), Duplicated(X, dX),
+                 Const(alg))
+        @test vec(dX) == [65504, 63520]
     end
 end
 
@@ -826,7 +839,6 @@ end
         @test dy[1] == expected
     end
 end
-
 
 @testitem "Enzyme rules: strided views agree with contiguous arrays" setup = [TestUtils] begin
     using Enzyme
@@ -880,6 +892,9 @@ end
     # The layouts of the rules do not depend on the element type, and each
     # kernel takes one type to bound the compilation time of the item.
     (; A, dA, x, dx, y, dy, L, dL, B, dB, C, dC) = operands(Float64, 5, 4)
+    agree((x, y) -> (IB.axpy!(0.5, x, y); nothing), w -> (D(w, x, dx), D(w, L[:, 1], dL[:, 1])))
+    agree((x, y, s) -> (s[1] = IB.dot(x, y); nothing),
+          w -> (D(w, x, dx), D(w, L[:, 1], dL[:, 1]), D(w, [0.0], [1.0])))
     agree((A, x, y) -> (IB.gemv!('T', 0.5, A, y, 0.25, x); nothing),
           w -> (D(w, A, dA), D(w, x, dx), D(w, y, dy)))
     agree((A, B, C) -> (IB.gemm!('N', 'T', 0.5, A, B, 0.25, C); nothing),
@@ -895,6 +910,9 @@ end
           w -> (D(w, L, dL), D(w, x, dx)))
     agree((y, x, A) -> (IB.gerc!(0.5 - 0.25im, y, x, A); nothing),
           w -> (D(w, y, dy), D(w, x, dx), D(w, A, dA)))
+    # The reverse rule of hemv! passes x and its shadow as one-column views.
+    agree((L, x, y) -> (IB.hemv!('L', 0.5, L, x, 0.25, y); nothing),
+          w -> (D(w, L, dL), D(w, x, dx), D(w, L[:, 2], dL[:, 2])))
     agree((B, C) -> (IB.herk!('U', 'N', 0.5, B, 0.25, C); nothing),
           w -> (D(w, B, dB), D(w, C, dC)))
     # A widened solve on Float16 views forms its tangent in a Float32 copy.

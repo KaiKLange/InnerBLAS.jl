@@ -18,7 +18,9 @@ items are measured with the harness before and after the change.
   sweep interrupted by a runner shutdown signal in the October 26 weekly
   run, and bring the jobs under the 90-minute limit that cancelled three
   `structured` jobs of weekly run 40321224053 and the 4-thread products,
-  structured, enzyme and other groups of push run 40323361150. Pushes and
+  structured, enzyme and other groups of push run 40323361150; the
+  strided-view and widened TRSM forward items of the `enzyme` group compile
+  for about 20 minutes with two local workers. Pushes and
   manual CI triggers require explicit authorization under the repository
   Git policy.
 - Complete the ComplexF32 AVX-512 TRSM profile check on a host with more
@@ -38,6 +40,10 @@ items are measured with the harness before and after the change.
   entry can distinguish.
 - Extend derivative boundary coverage to shadow types and inactive inputs;
   mixed native types, batch directions and extreme norms have items. Extend
+  the strided-view Enzyme item, which covers `axpy!`, `dot`, `gemv!`, `hemv!`,
+  `gerc!`, `trsv!`, `gemm!`, `herk!`, `trsm!` and `getrs!`, to `trmv!`,
+  `trmm!`, `symm!`, `potrf!`, `potrs!`, `trtri!`, `potri!`, `geqrf!` and the
+  batches, in a CI group with time for their compilation. Extend
   the rule-level derivative-chain measurements of `bench/derivative_chains.jl`,
   one shape, to small and rectangular shapes, other machines and complete
   Enzyme calls, including first use. Use independent directional derivatives
