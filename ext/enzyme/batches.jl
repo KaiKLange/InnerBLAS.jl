@@ -146,14 +146,10 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsv_b
     if X isa Duplicated
         T, tangent_alg = pullback_algorithm(IB.trsv_batch!, (value(A), X.val), rest)
         policy = tangent_alg isa IB.Widened ? (tangent_alg,) : ()
-        lower, unit = is_lower(u), d == 'U' || d == 'u'
         for i in axes(X.val, 2)
-            dx = view(X.dval, :, i)
-            # dx = op(A)⁻¹ (dx - op(dA) x).
-            A isa Duplicated &&
-                (dx .-= IB.trmv!(u, t, 'N', triangle_copy(view(A.dval, :, :, i), lower, unit),
-                                 convert(Vector{T}, X.val[:, i]), policy...))
-            IB.trsv!(u, t, d, view(value(A), :, :, i), dx, policy...)
+            dA = A isa Duplicated ? view(A.dval, :, :, i) : nothing
+            trsv_tangent!(T, u, t, d, view(value(A), :, :, i), dA, view(X.val, :, i),
+                          view(X.dval, :, i), policy)
         end
     end
     return forward_return(config, X)

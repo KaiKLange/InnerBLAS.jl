@@ -767,6 +767,31 @@ end
     @test dx ≈ [1e300, 1e-100]
 end
 
+@testitem "Enzyme rules: widened triangular vector solves keep the tangent in the compute type" begin
+    using Enzyme
+    const IB = InnerBLAS
+    # dx - op(dA) x = [2048, 2049] is not a Float16 value. The tangent
+    # assembled and solved in Float32 is [2048, 1]; rounded to Float16 before
+    # the solve it would be [2048, 0].
+    for alg in (IB.Widened{Float32}(IB.Reference()), IB.Widened{Float32}(IB.Fast())),
+        (u, t) in (('L', 'N'), ('U', 'T'), ('U', 'C'))
+
+        A, dA = Float16[1 0; 1 1], Float16[0 0; -1 0]
+        u == 'U' && (A = copy(A'); dA = copy(dA'))
+        x, dx = Float16[2048, 2048], Float16[2048, 1]
+        autodiff(Forward, IB.trsv!, Const(u), Const(t), Const('N'), Duplicated(A, dA),
+                 Duplicated(x, dx), Const(alg))
+        @test x == [2048, 0]
+        @test dx == [2048, 1]
+        X, dX = reshape(Float16[2048, 2048], 2, 1), reshape(Float16[2048, 1], 2, 1)
+        autodiff(Forward, IB.trsv_batch!, Const(u), Const(t), Const('N'),
+                 Duplicated(reshape(A, 2, 2, 1), reshape(dA, 2, 2, 1)), Duplicated(X, dX),
+                 Const(alg))
+        @test vec(X) == [2048, 0]
+        @test vec(dX) == [2048, 1]
+    end
+end
+
 @testitem "Enzyme rules: β terms in the compute type of mixed native types" begin
     using Enzyme
     const IB = InnerBLAS

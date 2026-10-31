@@ -681,6 +681,9 @@ pullbacks. Native factorization inner roles cannot widen.
 
 Derivative rules retain explicit widening in their products, reductions and
 scalar contributions. Narrow tangent and cotangent arrays round when stored.
+The forward rules of `trsm!`, `trsv!` and `trsv_batch!` form the
+right-hand side of the tangent solve and solve it in the compute type, and
+round the tangent to its storage type once.
 The supported algorithm combinations and layout restrictions are listed in
 [`Widened`](@ref) and the individual kernel docstrings.
 

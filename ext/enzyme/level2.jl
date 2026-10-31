@@ -160,6 +160,21 @@ for (f, conj_y) in ((:ger!, false), (:geru!, false), (:gerc!, true))
     end
 end
 
+# The tangent dx = op(A)⁻¹ (dx - op(dA) x) of the solution x of trsv!, with
+# dA = nothing for a constant A. A shadow narrower than the compute type T
+# takes the right-hand side and the solve in T and stores the result once: a
+# narrower shadow would round, overflow or underflow the terms before the
+# solve.
+function trsv_tangent!(::Type{T}, u, t, d, A, dA, x, dx, policy) where {T}
+    R = eltype(dx) === T ? dx : copyto!(similar(dx, T), dx)
+    dA === nothing ||
+        (R .-= IB.trmv!(u, t, 'N', triangle_copy(dA, is_lower(u), d == 'U' || d == 'u'),
+                        copyto!(similar(x, T), x), policy...))
+    IB.trsv!(u, t, d, A, R, policy...)
+    R === dx || copyto!(dx, R)
+    return dx
+end
+
 for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pullback!))
     @eval begin
         function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.$f)}, ::Type,
@@ -177,10 +192,8 @@ for (f, fm, pb) in ((:trsv!, :trsm!, :trsm_pullback!), (:trmv!, :trmm!, :trmm_pu
                 lower, unit = is_lower(u), d == 'U' || d == 'u'
                 if $(f === :trsv!)
                     # dx = op(A)⁻¹ (dx - op(dA) x).
-                    A isa Duplicated &&
-                        (dx .-= IB.trmv!(u, t, 'N', triangle_copy(A.dval, lower, unit),
-                                         convert(Vector{T}, copy(x.val)), policy...))
-                    IB.trsv!(u, t, d, value(A), dx, policy...)
+                    trsv_tangent!(T, u, t, d, value(A), A isa Duplicated ? A.dval : nothing,
+                                  x.val, dx, policy)
                 else
                     # dx = op(A) dx + op(dA) x, with the x before the call.
                     IB.trmv!(u, t, d, value(A), dx, policy...)
