@@ -176,6 +176,7 @@ function potrf_workspace_size(::Type{T}, n::Integer,
     alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
+    n <= typemax(Int) || throw_workspace_dims(:potrf_workspace_size, n, n)
     nb = alg.nb
     bytes = 0
     j0 = 1

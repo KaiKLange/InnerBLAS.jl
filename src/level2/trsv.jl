@@ -195,9 +195,8 @@ function trsv_workspace_size(::Type{T}, n::Integer,
     check_triangular_algorithm(:trsv!, alg, NoElements{T}())
     alg isa WidenedTriangular || return 0
     S = widened(alg, T)
-    total = 63 + Int128(n) * sizeof(S)
-    total <= typemax(Int) || throw_workspace_dims(:trsv_workspace_size, n, 1)
-    return Int(total)
+    n <= (typemax(Int) - 63) ÷ sizeof(S) || throw_workspace_dims(:trsv_workspace_size, n, 1)
+    return Int(n) * sizeof(S) + 63
 end
 
 # The widened vectorized trsv! and trmv!: a copy of `x` in the compute type

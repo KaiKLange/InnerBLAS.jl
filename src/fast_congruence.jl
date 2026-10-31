@@ -337,7 +337,8 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
                                ::Fast) where {T}
     inner = default_gemm(T)
     is_blas_type(T) || return sycong_workspace_size(T, trans, m, n, inner)
-    (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
+    (m >= 0 && n >= 0 && m <= typemax(Int) && n <= typemax(Int)) ||
+        throw_workspace_dims(:sycong_workspace_size, m, n)
     left = !(op_flag(trans, T) isa NoTrans)
     route = congruence_fast_route(T, left, Int(m), Int(n))
     route === :composition &&

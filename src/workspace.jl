@@ -43,16 +43,18 @@ end
     bytes_product(factors...) -> Int128
 
 The product of nonnegative integer factors of a byte count, capped at
-`2^63`, one more than `typemax(Int)`: each multiplication is checked, so a
-count of extreme dimensions exceeds `typemax(Int)`, which the queries reject,
-instead of wrapping around, and a sum of a few capped terms does not
-overflow `Int128`.
+`2^63`, one more than `typemax(Int)`: each factor is capped before its
+conversion to `Int128`, so a factor of any `Integer` type, such as a
+`BigInt` beyond `Int128`, converts without an `InexactError`, and each
+multiplication is checked, so a count of extreme dimensions exceeds
+`typemax(Int)`, which the queries reject, instead of wrapping around, and a
+sum of a few capped terms does not overflow `Int128`.
 """
 @inline function bytes_product(a::Integer, b::Integer...)
     cap = Int128(1) << 63
-    r = min(Int128(a), cap)
+    r = Int128(min(a, cap))
     for x in b
-        r, o = mul_with_overflow_128(r, Int128(x))
+        r, o = mul_with_overflow_128(r, Int128(min(x, cap)))
         (o || r > cap) && return cap
     end
     return r

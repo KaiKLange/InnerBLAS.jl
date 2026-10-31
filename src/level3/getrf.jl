@@ -121,6 +121,7 @@ function getrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
+    (m <= typemax(Int) && n <= typemax(Int)) || throw_workspace_dims(:getrf_workspace_size, m, n)
     nb = alg.nb
     k = min(Int(m), Int(n))
     bytes = 0

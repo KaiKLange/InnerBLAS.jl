@@ -158,6 +158,7 @@ function geqrf_workspace_size(::Type{T}, m::Integer, n::Integer,
     alg = resolve_factorization(geqrf!, alg, T)
     check_geqrf_algorithm(alg, NoElements{T}())
     alg isa Blocked || return 0
+    (m <= typemax(Int) && n <= typemax(Int)) || throw_workspace_dims(:geqrf_workspace_size, m, n)
     nb = alg.nb
     k = min(Int(m), Int(n))
     bytes = Int128(0)

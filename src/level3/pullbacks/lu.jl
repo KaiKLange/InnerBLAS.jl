@@ -150,6 +150,8 @@ function getrf_pullback_workspace_size(::Type{T}, m::Integer, n::Integer,
                                        alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     check_pullback_algorithm(:getrf_pullback!, alg, NoElements{T}())
+    (m <= typemax(Int) && n <= typemax(Int)) ||
+        throw_workspace_dims(:getrf_pullback_workspace_size, m, n)
     k = min(Int(m), Int(n))
     br, bc = m >= n ? (Int(m) - k, Int(n)) : (Int(m), Int(n) - k)
     kernels = max(trsm_workspace_size(T, 'L', k, k, alg), trsm_workspace_size(T, 'R', k, k, alg),

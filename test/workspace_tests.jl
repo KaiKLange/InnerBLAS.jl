@@ -403,3 +403,66 @@ end
     @test IB.potri_workspace_size(Float16, tuned_panel) ==
           IB.potri_workspace_size(Float16, 9, tuned_panel) == 0
 end
+
+@testitem "workspace: dimensions of every Integer type beyond Int" setup = [TestUtils] begin
+    const IB = InnerBLAS
+    # A dimension beyond typemax(Int) of any Integer type, here a BigInt
+    # beyond Int128, an Int128 and a UInt64, gives a size in bytes or the
+    # ArgumentError of the query, never an InexactError of a conversion.
+    c = Int128(1) << 63
+    @test IB.bytes_product(big(2)^200, 0) == 0
+    @test IB.bytes_product(big(2)^200, 1) == IB.bytes_product(3, typemax(UInt64)) == c
+    @test_throws ArgumentError IB.trsv_workspace_size(Float16, big(2)^200,
+                                                      IB.Widened{Float32}(IB.Vectorized{8,2}()))
+    @test_throws ArgumentError IB.trsv_workspace_size(Float64, typemax(Int) ÷ 8,
+                                                      IB.Widened{Float64}(IB.Vectorized{8,2}()))
+    @test IB.trsv_workspace_size(Float64, (typemax(Int) - 63) ÷ 8,
+                                 IB.Widened{Float64}(IB.Vectorized{8,2}())) ==
+          (typemax(Int) - 63) ÷ 8 * 8 + 63
+    queries = [(IB.gemv_workspace_size, (), 2), (IB.symv_workspace_size, (), 1),
+               (IB.trsv_workspace_size, (), 1), (IB.gemm_workspace_size, (), 3),
+               (IB.gemmt_workspace_size, (), 2), (IB.gemmw_workspace_size, (), 3),
+               (IB.syrk_workspace_size, (), 2), (IB.syrkw_workspace_size, (), 2),
+               (IB.symm_workspace_size, ('L',), 2), (IB.symm_workspace_size, ('R',), 2),
+               (IB.trsm_workspace_size, ('L',), 2), (IB.trsm_workspace_size, ('R',), 2),
+               (IB.trmm_workspace_size, ('L',), 2), (IB.trmm_workspace_size, ('R',), 2),
+               (IB.gemm3_workspace_size, ('L',), 4), (IB.gemm3_workspace_size, ('R',), 4),
+               (IB.potrf_workspace_size, (), 1), (IB.potri_workspace_size, (), 1),
+               (IB.potrs_workspace_size, (), 2), (IB.getrf_workspace_size, (), 2),
+               (IB.getrs_workspace_size, (), 2), (IB.geqrf_workspace_size, (), 2),
+               (IB.trtri_workspace_size, (), 1), (IB.hegst_workspace_size, (1,), 1),
+               (IB.sycong_workspace_size, ('N',), 2), (IB.sy2cong_workspace_size, ('N',), 2),
+               (IB.pocong_workspace_size, (), 2), (IB.gemm_pullback_workspace_size, (), 3),
+               (IB.syrk_pullback_workspace_size, (), 2),
+               (IB.symm_pullback_workspace_size, ('L',), 2),
+               (IB.trsm_pullback_workspace_size, ('L',), 2),
+               (IB.trmm_pullback_workspace_size, ('L',), 2),
+               (IB.potrf_pullback_workspace_size, (), 1),
+               (IB.potri_pullback_workspace_size, (), 1),
+               (IB.potrs_pullback_workspace_size, (), 2),
+               (IB.getrf_pullback_workspace_size, (), 2),
+               (IB.getrs_pullback_workspace_size, (), 2),
+               (IB.geqrf_pullback_workspace_size, (), 2),
+               (IB.trtri_pullback_workspace_size, (), 1)]
+    algorithms = (nothing, IB.Reference(), IB.Fast(), IB.Widened{Float64}(IB.Reference()),
+                  IB.Widened{Float64}(IB.Vectorized{8,2}()))
+    for (f, lead, nd) in queries, T in (Float64, ComplexF32, Float16), alg in algorithms
+        tail = alg === nothing ? () : (alg,)
+        # Only the algorithms that the query accepts for small dimensions.
+        accepted = try
+            f(T, lead..., ntuple(_ -> 5, nd)..., tail...) isa Int
+        catch e
+            e isa Union{ArgumentError,MethodError} || rethrow()
+            false
+        end
+        accepted || continue
+        for pos in 1:nd, h in (big(2)^200, Int128(2)^100, typemax(UInt64))
+            r = try
+                f(T, lead..., ntuple(i -> i == pos ? h : 5, nd)..., tail...)
+            catch e
+                e
+            end
+            @test r isa Union{Int,ArgumentError}
+        end
+    end
+end

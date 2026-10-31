@@ -508,7 +508,12 @@ given dimensions and algorithm:
 
 `T` is the compute type. A query checks the algorithm as its kernel does for
 arrays of element type `T`, and raises the kernel's `ArgumentError` for one
-that the kernel rejects. The size includes the alignment slack, so a buffer
+that the kernel rejects. The dimensions may have any `Integer` type;
+negative dimensions and a size above `typemax(Int)` bytes raise an
+`ArgumentError`. The queries of the blocked factorizations, of the LU and
+QR pullbacks and of `Fast` congruences, which count blocks or select routes
+in `Int`, also raise it for a dimension above `typemax(Int)`, which no array
+has. The size includes the alignment slack, so a buffer
 of that length at any address works. GEMM and SYMM queries can include
 optional copies used for speed; these kernels also accept a buffer that
 holds only their mandatory packed blocks, including with Fast. Widened

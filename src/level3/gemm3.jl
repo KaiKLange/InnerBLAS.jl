@@ -133,10 +133,10 @@ function gemm3_workspace_size(::Type{T}, order::AbstractChar, m::Integer, p::Int
         throw_workspace_dims(:gemm3_workspace_size, m, n)
     check_congruence_algorithm(:gemm3!, alg, NoElements{T}())
     if left
-        elements = Int128(m) * q
+        elements = bytes_product(m, q)
         inner = max(gemm_workspace_size(T, m, q, p, alg), gemm_workspace_size(T, m, n, q, alg))
     else
-        elements = Int128(p) * n
+        elements = bytes_product(p, n)
         inner = max(gemm_workspace_size(T, p, n, q, alg), gemm_workspace_size(T, m, n, p, alg))
     end
     total = elements * sizeof(T) + 63 + inner
