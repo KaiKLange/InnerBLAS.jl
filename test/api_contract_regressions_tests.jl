@@ -223,7 +223,7 @@ end
     @test_throws ArgumentError IB.storage_roundings(IB.sycong!, W, 3, 4)
 end
 
-@testitem "API contracts: sided solve precision and queries" setup = [TestUtils] begin
+@testitem "API contracts: sided solve precision, queries and allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     R = IB.Reference()
     W = IB.Widened{Float64}(R)
