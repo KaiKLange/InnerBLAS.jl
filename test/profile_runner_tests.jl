@@ -6,6 +6,12 @@
     cases = ProfileCatalogue.cases()
     @test length(unique(c.name for c in cases)) == length(cases)
     @test count(c -> c.kind == :shipped, cases) == 32
+    # Candidate items are named by their algorithm, not by their position.
+    candidates = filter(c -> c.kind != :shipped, cases)
+    @test all(c -> occursin(ProfileCatalogue.label(c.alg), c.name), candidates)
+    @test "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4" in [c.name for c in cases]
+    @test "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4 R" in
+          [c.name for c in cases]
     @test all(c -> c.side in ('L', 'R'), cases)
     opts = sweep_options(["--list", "--timeout=2", "^trsm!: profile edges Float32 neon L\$"])
     @test opts.list && opts.timeout == 2

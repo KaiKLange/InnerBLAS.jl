@@ -325,7 +325,10 @@ test process, which includes compiling the test code and kernel
 specializations outside the package image.
 
 GEMM/TRSM profile and candidate sweeps have separate items for each element
-type and algorithm, and each solve side. On memory-limited hosts, run them in
+type and algorithm, and each solve side. A candidate item is named by the parameters of
+its algorithm, as in `gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4`
+or `trsm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048 L`,
+so a name selects the same algorithm when other table entries change. On memory-limited hosts, run them in
 fresh serial processes with one Julia test thread and a per-item timeout.
 Children retain the parent's CPU target, compiler/bounds flags and heap-size
 hint, and do not load a startup file:

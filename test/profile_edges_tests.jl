@@ -88,618 +88,618 @@ end
     Base.invokelatest(check_shipped_trsm, c.T, c.alg, c.side)
 end
 
-@testitem "gemm!: candidate edges Float32 1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 1", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 2", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 3" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 3", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 4", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 5" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 5", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 6" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 6", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 7" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 7", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 8", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 9" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 9", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 10" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 10", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 11" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 11", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 12" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 12", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 13" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 13", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 14" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 14", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 15" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 15", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 16", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 17" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 17", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float32 18" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 18", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "trsm!: candidate edges Float32 1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 1 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 1 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 2 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 2 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R1 NR6 KU1 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 3 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 3 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 3 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 3 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 4 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 4 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 5 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 5 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 5 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 5 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W8 R3 NR4 KU1 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 6 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 6 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 6 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 6 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R3 NR4 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 7 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 7 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 7 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 7 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 8 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 8 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W8 R2 NR6 KU1 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 9 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 9 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 9 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 9 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W8 R2 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 10 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 10 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 10 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 10 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 11 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 11 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 11 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 11 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R4 NR6 KU2 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 12 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 12 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 12 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 12 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R4 NR6 KU2 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 13 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 13 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 13 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 13 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 14 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 14 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 14 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 14 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R3 NR8 KU1 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 15 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 15 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 15 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 15 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R3 NR8 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 16 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 16 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 17 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 17 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 17 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 17 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Packed W16 R2 NR12 KU1 mc384 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 18 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 18 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 18 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 18 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R2 NR12 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 19 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR16 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 19 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR16 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float32 19 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float32 Unpacked W16 R1 NR16 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 19 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float32 Unpacked W16 R1 NR16 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
@@ -792,948 +792,948 @@ end
     Base.invokelatest(check_shipped_trsm, c.T, c.alg, c.side)
 end
 
-@testitem "gemm!: candidate edges Float64 1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 1", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 2", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 3" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 3", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 4", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 5" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 5", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 6" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 6", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 7" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 7", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 8", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 9" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 9", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 10" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 10", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 11" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 11", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 12" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 12", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 13" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 13", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 14" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 14", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 15" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 15", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 16", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 17" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 17", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 18" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 18", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 19" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 19", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 20" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 20", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 21" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 21", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 22" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 22", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 23" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 23", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 24" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 24", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 25" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 25", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 26" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 26", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 27" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 27", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges Float64 28" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 28", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "trsm!: candidate edges Float64 1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 1 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 1 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 2 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 2 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 3 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 3 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 3 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 3 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 4 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 4 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 5 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 5 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 5 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 5 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR6 KU1 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 6 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 6 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 6 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 6 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 7 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 7 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 7 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 7 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W4 R3 NR4 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 8 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 8 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 9 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 9 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 9 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 9 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R3 NR4 KU1 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 10 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 10 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 10 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 10 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 11 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 11 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 11 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 11 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W4 R2 NR6 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 12 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 12 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 12 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 12 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 13 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 13 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 13 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 13 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W4 R2 NR6 KU1 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 14 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 14 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 14 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 14 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 15 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 15 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 15 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 15 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R4 NR6 KU2 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 16 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 16 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 17 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 17 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 17 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 17 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 18 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 18 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 18 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 18 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R4 NR6 KU2 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 19 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 19 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 19 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 19 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 20 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 20 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 20 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 20 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R3 NR8 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 21 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 21 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 21 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 21 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 22 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 22 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 22 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 22 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 23 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 23 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 23 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 23 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R3 NR8 KU1 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 24 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 24 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 24 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 24 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 25 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 25 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 25 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 25 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Packed W8 R2 NR12 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 26 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 26 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 26 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 26 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 27 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 27 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 27 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 27 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 28 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 28 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 28 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 28 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R2 NR12 KU1 KB1 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 29 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR16 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 29 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR16 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges Float64 29 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges Float64 Unpacked W8 R1 NR16 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 29 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges Float64 Unpacked W8 R1 NR16 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
@@ -1826,596 +1826,596 @@ end
     Base.invokelatest(check_shipped_trsm, c.T, c.alg, c.side)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 1", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 2", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 3" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 3", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 4", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 5" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 5", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 6" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 6", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 7" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 7", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 8", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 9" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 9", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 10" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 10", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 11" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 11", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 12" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 12", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 13" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 13", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 14" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 14", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 15" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 15", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 16" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 16", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 17" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 17", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF32 18" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 18", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 1 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 1 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 2 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 2 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W8 R1 NR6 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 3 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 3 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 3 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 3 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR6 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 4 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 4 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 5 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 5 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 5 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 5 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W8 R1 NR4 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 6 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 6 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 6 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 6 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W8 R1 NR4 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 7 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 7 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 7 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 7 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 8 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 8 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R2 NR6 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 9 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 9 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 9 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 9 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 10 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 10 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 10 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 10 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R2 NR6 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 11 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 11 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 11 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 11 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 12 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 12 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 12 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 12 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R1 NR12 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 13 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 13 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 13 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 13 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 14 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 14 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 14 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 14 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR12 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 15 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 15 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 15 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 15 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB16 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 16 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 16 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 16 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 16 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Packed W16 R1 NR8 KU1 mc192 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 17 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 17 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 17 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 17 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB8 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 18 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 18 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF32 18 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 18 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF32 Unpacked W16 R1 NR8 KU1 KB2 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
@@ -2508,332 +2508,332 @@ end
     Base.invokelatest(check_shipped_trsm, c.T, c.alg, c.side)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 1" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 1", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 2" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 2", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 3" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 3", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 4", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 5" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 5", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 6" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 6", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 7" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 7", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 8" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 8", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 9" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 9", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "gemm!: candidate edges ComplexF64 10" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "gemm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 10", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "gemm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_gemm_candidate, c.T, c.alg)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 1 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 1 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 1 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 1 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 2 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 2 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 2 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 2 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W4 R1 NR6 KU1 mc96 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 3 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 3 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 3 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 3 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W4 R1 NR4 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 4 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 4 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W4 R1 NR4 KU1 mc96 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 5 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 5 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 5 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 5 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R2 NR6 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 6 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 6 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 6 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 6 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R2 NR6 KU1 mc96 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 7 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 7 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 7 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 7 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR12 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 8 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 8 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 8 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 8 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R1 NR12 KU1 mc96 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 9 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 9 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 9 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 9 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Unpacked W8 R1 NR8 KU1 KB4 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 10 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048 L" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 10 L", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048 L", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end
 
-@testitem "trsm!: candidate edges ComplexF64 10 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
+@testitem "trsm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048 R" tags = [:sweep] setup = [TestUtils, TrsmCases, PackedCases] begin
     using Random, StableRNGs
     const IB = InnerBLAS
     include(joinpath(@__DIR__, "support", "profile_catalogue.jl"))
     include(joinpath(@__DIR__, "support", "profile_checks.jl"))
     assert_fp_environment()
-    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 10 R", ProfileCatalogue.cases()))
+    c = only(filter(c -> c.name == "trsm!: candidate edges ComplexF64 Packed W8 R1 NR8 KU1 mc96 kc256 nc2048 R", ProfileCatalogue.cases()))
     @info "Profile sweep" type=c.T algorithm=c.alg side=c.side
     Base.invokelatest(check_trsm_candidate, c.T, c.alg, c.side)
 end

@@ -3,8 +3,14 @@ using InnerBLAS
 const IB = InnerBLAS
 
 # Each descriptor runs in its own process under dev/run_profile_sweeps.jl.
-# Candidate indices follow the deduplicated table order; the generated test
+# A candidate item is named by its algorithm's parameters, so the name of a
+# tile stays the same when other table entries change; the generated test
 # file is checked against this catalogue whenever the tables change.
+label(::IB.Unpacked{W,R,NR,KU,KB}) where {W,R,NR,KU,KB} =
+    "Unpacked W$W R$R NR$NR KU$KU KB$KB"
+label(alg::IB.Packed{W,R,NR,KU}) where {W,R,NR,KU} =
+    "Packed W$W R$R NR$NR KU$KU mc$(alg.mc) kc$(alg.kc) nc$(alg.nc)"
+
 function cases()
     result = NamedTuple[]
     for T in (Float32, Float64, ComplexF32, ComplexF64)
@@ -25,14 +31,16 @@ function cases()
                 push!(algorithms, first(IB.profile_algorithms(T, tile, IB.row_block_bytes(T, file))))
             end
         end
-        for (i, alg) in enumerate(unique(algorithms))
-            push!(result, (; name="gemm!: candidate edges $T $i", kind=:gemm, T, alg, side='L'))
+        for alg in unique(algorithms)
+            push!(result, (; name="gemm!: candidate edges $T $(label(alg))", kind=:gemm, T, alg,
+                            side='L'))
         end
         for file in keys(IB.TRSM_LEFT_TILES)
             push!(algorithms, IB.trsm_left_unpacked(T, file))
         end
-        for (i, alg) in enumerate(unique(algorithms)), side in ('L', 'R')
-            push!(result, (; name="trsm!: candidate edges $T $i $side", kind=:trsm, T, alg, side))
+        for alg in unique(algorithms), side in ('L', 'R')
+            push!(result, (; name="trsm!: candidate edges $T $(label(alg)) $side", kind=:trsm, T,
+                            alg, side))
         end
     end
     return result
