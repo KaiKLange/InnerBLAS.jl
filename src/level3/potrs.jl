@@ -26,8 +26,9 @@ inverses and solves": `|B - F^H F X| <= K γ(D) (|B| + |F^H| |Y| + |F^H| |F|
 first solve, and the same with `L` and `L^H` exchanged for `'L'`, with
 `D` of [`rounding_depth`](@ref), the sum of the depths of the two solves.
 The workspace is that of `trsm!` on the left, [`potrs_workspace_size`](@ref)
-bytes, which both calls use in turn; an algorithm that needs one, such as
-[`Packed`](@ref), raises an `ArgumentError` without it. An empty `B` returns `B`. Raises a
+bytes, which both calls use in turn; an algorithm that needs one on the
+left side, such as [`Packed`](@ref), raises an `ArgumentError` without it.
+An empty `B` returns `B`. Raises a
 `DimensionMismatch` if `A` is not square or `B` does not have its rows, and
 an `ArgumentError` for an invalid `uplo`, for arrays with offset axes, for
 element types that differ or are not supported, for an algorithm that
@@ -56,7 +57,7 @@ function potrs_checked!(uplo::UpLo, A::AbstractMatrix, B::AbstractMatrix,
     alg = resolve_factorization(potrs!, alg, T)
     check_native(:potrs!, alg)
     check_solve_algorithm(alg, A)
-    ws === nothing && needs_workspace(left_algorithm(alg)) &&
+    ws === nothing && needs_workspace(alg, Val(true)) &&
         throw_factorization_workspace(:potrs!, alg)
     ws === nothing || check_workspace(:potrs!, ws, potrs_workspace_size(T, n, size(B, 2), alg))
     isempty(B) && return B
@@ -90,11 +91,6 @@ end
 
 # A solve from the left with α, with the workspace when the caller passed
 # one.
-# The algorithm of `trsm!` on the left side, the side of the solves: a call
-# without a workspace is rejected only when that algorithm needs one.
-left_algorithm(alg::Sided) = left_algorithm(alg.left)
-left_algorithm(alg::Algorithm) = alg
-
 @inline function compose_solve!(uplo::Char, trans::Char, diag::Char, α::Real, A::AbstractMatrix,
                                 B::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
     ws === nothing && return trsm!('L', uplo, trans, diag, α, A, B, alg)

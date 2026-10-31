@@ -47,7 +47,9 @@ disjoint views of `A`, which do not alias.
 
 The workspace holds the buffers of the composed kernels,
 [`getrf_workspace_size`](@ref) bytes; an inner algorithm that needs one,
-such as [`Packed`](@ref), raises an `ArgumentError` without it. An empty
+such as [`Packed`](@ref), raises an `ArgumentError` without it, where a
+[`Sided`](@ref) `solve` counts only its left side, the side of the solves.
+An empty
 `A` returns `(A, ipiv, 0)`. Raises a `DimensionMismatch` if `ipiv` does not
 have `min(m, n)` elements, and an `ArgumentError` for an unsupported
 element type of `A` or `ipiv`, for an algorithm other than
@@ -78,7 +80,8 @@ function getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Works
     alg = resolve_tuned(alg, T)
     alg = resolve_factorization(getrf!, alg, T)
     check_getrf_algorithm(alg, A)
-    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:getrf!, alg)
+    ws === nothing && needs_workspace(alg, Val(true)) &&
+        throw_factorization_workspace(:getrf!, alg)
     ws === nothing || check_workspace(:getrf!, ws, getrf_workspace_size(T, m, n, alg))
     k == 0 && return (A, ipiv, 0)
     return (A, ipiv, getrf_kernel!(alg, A, ipiv, m, n, ws))

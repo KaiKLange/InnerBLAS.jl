@@ -312,3 +312,59 @@ end
     @test IB.trsm_workspace_size(Float32, 'R', 3, 3, alg) == 0
     @test_throws ArgumentError IB.trsm_workspace_size(Float32, alg)
 end
+
+@testitem "API contracts: factorizations without a workspace check only the solve side they use" setup = [
+    TestUtils,
+] begin
+    using LinearAlgebra, Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5170)
+    T, n = Float64, 100
+    R = IB.Reference()
+    P = IB.default_trsm(T).right.packed
+    @test IB.needs_workspace(P)
+    # Sided(left, right); the first runs, the second needs a workspace on
+    # the side the kernel uses.
+    left_free = (IB.Sided(R, P), IB.Sided(IB.Sided(R, P), P))
+    left_packed = IB.Sided(P, R)
+    right_free = (IB.Sided(P, R), IB.Sided(P, IB.Sided(P, R)))
+    right_packed = IB.Sided(R, P)
+    G = test_randn(rng, T, n, n)
+    S = G * G' + n * I
+    U = Matrix(UpperTriangular(test_randn(rng, T, n, n) + 10I))
+    X = test_randn(rng, T, n, 3)
+    # Without a workspace and with the queried one: the same bits.
+    function same(call, query)
+        @test bits_equal(call(nothing), call(zeros(UInt8, query)))
+    end
+    with(f, ws, args...) = ws === nothing ? f(args...) : f(args[1:(end - 1)]..., ws, args[end])
+    for solve in left_free
+        alg = IB.Blocked(32, R, solve)
+        same(ws -> first(with(IB.getrf!, ws, copy(G), zeros(Int, n), alg)),
+             IB.getrf_workspace_size(T, n, n, alg))
+        same(ws -> first(with(IB.potrf!, ws, 'U', copy(S), alg)),
+             IB.potrf_workspace_size(T, n, alg))
+        F, ipiv, _ = IB.getrf!(copy(G), zeros(Int, n), R)
+        same(ws -> with(IB.getrs!, ws, 'N', F, ipiv, copy(X), solve),
+             IB.getrs_workspace_size(T, n, 3, solve))
+        same(ws -> with(IB.potrs!, ws, 'U', U, copy(X), solve),
+             IB.potrs_workspace_size(T, n, 3, solve))
+    end
+    for solve in right_free
+        alg = IB.Blocked(32, R, solve, R)
+        @test IB.trtri_workspace_size(T, n, alg) == 0
+        same(ws -> first(with(IB.trtri!, ws, 'U', 'N', copy(U), alg)),
+             IB.trtri_workspace_size(T, n, alg))
+        same(ws -> first(with(IB.potri!, ws, 'U', copy(U), alg)),
+             IB.potri_workspace_size(T, n, alg))
+        same(ws -> first(with(IB.potrf!, ws, 'L', copy(S), IB.Blocked(32, R, solve))),
+             IB.potrf_workspace_size(T, n, IB.Blocked(32, R, solve)))
+    end
+    # The side the kernel uses needs a workspace.
+    @test_throws ArgumentError IB.getrf!(copy(G), zeros(Int, n), IB.Blocked(32, R, left_packed))
+    @test_throws ArgumentError IB.potrf!('U', copy(S), IB.Blocked(32, R, left_packed))
+    @test_throws ArgumentError IB.potrs!('U', U, copy(X), left_packed)
+    @test_throws ArgumentError IB.potrf!('L', copy(S), IB.Blocked(32, R, right_packed))
+    @test_throws ArgumentError IB.trtri!('U', 'N', copy(U), IB.Blocked(32, R, right_packed, R))
+    @test_throws ArgumentError IB.potri!('U', copy(U), IB.Blocked(32, R, right_packed, R))
+end

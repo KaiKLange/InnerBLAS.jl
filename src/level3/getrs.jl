@@ -30,8 +30,8 @@ same with the transposed factors in the other order for `'T'` and `'C'`,
 with `D` of [`rounding_depth`](@ref), the sum of the depths of the two
 solves. The workspace is that of `trsm!` on the left,
 [`getrs_workspace_size`](@ref) bytes, which both calls use in turn; an
-algorithm that needs one, such as [`Packed`](@ref), raises an
-`ArgumentError` without it. An
+algorithm that needs one on the left side, such as [`Packed`](@ref), raises
+an `ArgumentError` without it. An
 empty `B` returns `B`. Raises a `DimensionMismatch` if `A` is not square or
 `B` does not have its rows or `ipiv` does not have `n` elements, and an
 `ArgumentError` for an invalid flag, for arrays with offset axes, for
@@ -66,7 +66,7 @@ function getrs_checked!(trans::AbstractChar, A::AbstractMatrix, ipiv::AbstractVe
     check_native(:getrs!, alg)
     check_solve_algorithm(alg, A)
     check_pivots(ipiv, n)
-    ws === nothing && needs_workspace(left_algorithm(alg)) &&
+    ws === nothing && needs_workspace(alg, Val(true)) &&
         throw_factorization_workspace(:getrs!, alg)
     ws === nothing || check_workspace(:getrs!, ws, getrs_workspace_size(T, n, size(B, 2), alg))
     isempty(B) && return B

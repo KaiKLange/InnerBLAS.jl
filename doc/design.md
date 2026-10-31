@@ -1947,7 +1947,12 @@ Selection must agree across execution, workspace sizing and accuracy queries.
 TRSM execution, workspace sizing, storage-rounding queries and Enzyme rules share
 `trsm_side_algorithm`, which resolves nested `Sided` choices and preserves
 widening on the selected side. The side remains a type at execution boundaries
-to avoid boxing heterogeneous algorithm choices.
+to avoid boxing heterogeneous algorithm choices. A factorization, inverse or
+solve called without a workspace checks, through the same function, only the
+side of a `Sided` solve that it uses: `getrf!`, `getrs!`, `potrs!` and the
+upper `potrf!` solve from the left, `trtri!`, `potri!` and the lower `potrf!`
+from the right. An unused side that needs a workspace, such as `Packed`, does
+not reject the call.
 
 A type-only query cannot distinguish homogeneous operands from mixed operands
 with the same promoted type, so it bounds both the optimized driver and the

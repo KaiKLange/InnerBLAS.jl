@@ -43,7 +43,9 @@ alias.
 
 The workspace holds the buffers of the composed kernels,
 [`potrf_workspace_size`](@ref) bytes; an inner algorithm that needs one,
-such as [`Packed`](@ref), raises an `ArgumentError` without it. An empty
+such as [`Packed`](@ref), raises an `ArgumentError` without it, where a
+[`Sided`](@ref) `solve` counts only its side that the triangle uses, from
+the right for `'L'` and from the left for `'U'`. An empty
 `A` returns `(A, 0)`. Raises a `DimensionMismatch` if `A` is not square,
 and an `ArgumentError` for an invalid `uplo`, for an unsupported element
 type, for an algorithm other than [`Reference`](@ref), `Blocked` or `Fast()`, for an
@@ -82,7 +84,9 @@ function potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     alg = resolve_tuned(alg, T)   # `src/level3/potrf_blocked.jl`, after `Tuned`
     alg = resolve_factorization(potrf!, alg, T)
     check_potrf_algorithm(alg, A)
-    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potrf!, alg)
+    # The lower factor solves from the right, the upper one from the left.
+    ws === nothing && needs_workspace(alg, Val(uplo isa Upper)) &&
+        throw_factorization_workspace(:potrf!, alg)
     ws === nothing || check_workspace(:potrf!, ws, potrf_workspace_size(T, n, alg))
     n == 0 && return (A, 0)
     return (A, potrf_kernel!(alg, uplo, A, n, ws))
@@ -145,11 +149,19 @@ block_kc(alg::Packed) = alg.kc
 block_kc(alg::BySize) = alg.packed.kc
 block_kc(::Algorithm) = typemax(Int)
 
-# Whether an inner algorithm runs only with a workspace.
+# Whether an inner algorithm runs only with a workspace: on any side of a
+# `Sided` solve, or with `side`, `Val(true)` for the solves from the left
+# and `Val(false)` for those from the right, on that side only, which
+# `trsm_side_algorithm` selects as `trsm!` does. A kernel that solves from
+# one side checks only that side, so that a call without a workspace runs
+# whenever its workspace query is 0.
 needs_workspace(::Packed) = true
 needs_workspace(alg::Sided) = needs_workspace(alg.left) || needs_workspace(alg.right)
 needs_workspace(alg::Blocked) = needs_workspace(alg.update) || needs_workspace(alg.solve)
 needs_workspace(::Algorithm) = false
+needs_workspace(alg::Algorithm, side::Val) = needs_workspace(trsm_side_algorithm(alg, side))
+needs_workspace(alg::Blocked, side::Val) =
+    needs_workspace(alg.update) || needs_workspace(alg.solve, side)
 
 @noinline throw_blocked_kc(kernel::Symbol, nb::Int, kc::Int) =
     throw(ArgumentError("$kernel: the block width nb = $nb exceeds the kc = $kc of the packed " *

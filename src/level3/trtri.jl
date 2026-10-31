@@ -49,7 +49,9 @@ The bound of the residual is that of the theory, chapter "Factorizations,
 inverses and solves": `|X A - I| <= K γ(D) |X| |A|` elementwise, with `D`
 of [`rounding_depth`](@ref). The workspace holds the buffers of `trsm!`,
 [`trtri_workspace_size`](@ref) bytes; a `solve` that needs one, such as
-[`Packed`](@ref), raises an `ArgumentError` without it. The products by
+[`Packed`](@ref), raises an `ArgumentError` without it, where a
+[`Sided`](@ref) `solve` counts only its right side, the side of the solves.
+The products by
 `trmm!` take the workspace when it also holds their packed blocks,
 [`trmm_workspace_size`](@ref)`(T, 'L', rows, nb, panel)` bytes for the
 rows beside a block, with the same bits; on the Xeon, with `Tuned()`, a
@@ -136,7 +138,8 @@ resolve_tuned_panel(alg::Blocked, ::Type{T}) where {T} =
 check_trtri_algorithm(kernel::Symbol, alg::Algorithm, A::AbstractMatrix) =
     throw_algorithm(kernel, alg)
 
-trtri_needs_workspace(alg::Blocked) = needs_workspace(alg.solve)
+# `trtri!` solves from the right only.
+trtri_needs_workspace(alg::Blocked) = needs_workspace(alg.solve, Val(false))
 trtri_needs_workspace(::Algorithm) = false
 
 """

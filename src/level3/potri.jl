@@ -49,7 +49,9 @@ of `trtri!` and the error of the product, whose depth is
 [`rounding_depth`](@ref)`(potri!, alg, T, n)`. The workspace holds the
 buffers of the composed kernels, [`potri_workspace_size`](@ref) bytes; an
 inner algorithm that needs one, such as [`Packed`](@ref), raises an
-`ArgumentError` without it. An empty `A` returns `(A, 0)`. Raises a
+`ArgumentError` without it, where a [`Sided`](@ref) `solve` counts only its
+right side, the side of the solves of `trtri!`. An empty `A` returns
+`(A, 0)`. Raises a
 `DimensionMismatch` if `A` is not square, and an `ArgumentError` for an
 invalid `uplo`, for arrays with offset axes, for an unsupported element
 type, for an algorithm other than [`Reference`](@ref) or `Blocked`, for
@@ -77,7 +79,8 @@ function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothi
     alg = resolve_tuned_panel(resolve_tuned(alg, T), T)
     alg = resolve_factorization(potri!, alg, T)
     check_potri_algorithm(alg, A)
-    ws === nothing && needs_workspace(alg) && throw_factorization_workspace(:potri!, alg)
+    ws === nothing && needs_workspace(alg, Val(false)) &&
+        throw_factorization_workspace(:potri!, alg)
     ws === nothing || check_workspace(:potri!, ws, potri_workspace_size(T, n, alg))
     n == 0 && return (A, 0)
     info = zero_diagonal(A, n)
