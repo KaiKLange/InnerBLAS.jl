@@ -47,8 +47,8 @@ jobs:
           - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
           - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
           - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions)'}
-          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|the complex triple)'}
-          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|the complex triple))'}
+          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|complex triple)'}
+          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|complex triple))'}
           - {name: contracts, filter: '^(contracts:|matrix |Tuned:|batch:|Checked, Saturating:)'}
           - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions|Enzyme rules|.*_pullback|contracts:|matrix |Tuned:|batch:|Checked, Saturating:))'}
     # The items run in one worker process with the thread count of the job,
@@ -97,8 +97,8 @@ jobs:
           - {name: products, filter: '^(?!.*_pullback)(gemm|syrk|herk|profile algorithms:)'}
           - {name: structured, filter: '^(?!.*_pullback)(symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm)'}
           - {name: compositions, filter: '^(?!Enzyme rules)(.*_pullback|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions)'}
-          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|the complex triple)'}
-          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|the complex triple))'}
+          - {name: enzyme-factorizations, filter: '^Enzyme rules: (potrf|the real triple|complex triple)'}
+          - {name: enzyme, filter: '^Enzyme rules: (?!(potrf|the real triple|complex triple))'}
           - {name: contracts, filter: '^(contracts:|matrix |Tuned:|batch:|Checked, Saturating:)'}
           - {name: other, filter: '^(?!(gemm|syrk|herk|profile algorithms:|symm|trmm|potrf|getrf|geqrf|trtri|potri|potrs|getrs|trsm|sycong|hecong|pocong|sy2cong|he2cong|sygst|hegst|congruence|compositions|Enzyme rules|.*_pullback|contracts:|matrix |Tuned:|batch:|Checked, Saturating:))'}
         exclude:

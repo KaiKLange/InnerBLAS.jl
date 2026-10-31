@@ -310,7 +310,8 @@ functions), the contracts with the matrix layouts, the `Tuned`, batch and
 checked-integer items, and the remaining tests;
 documentation-only changes skip it. Weekly and manual runs cover the minimum Julia 1.13.0
 with one and four threads and the current release with one thread. Each
-configuration uses the same complementary groups, so every default test item runs once.
+configuration uses the same complementary groups, so every default test item runs once;
+the item `test items: the CI groups select every item once` checks the filters.
 Native-code quality items are excluded and run explicitly as described in section 1.6.
 Every run also starts a one-thread job on a generic x86 target with
 `--check-bounds=auto`; it runs the `arithmetic:`, `precompiled kernels` and
