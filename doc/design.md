@@ -1321,6 +1321,18 @@ resolution and allocation behavior. `Fast(Tuned())` reads the boxed
 profile as `Tuned()` does; `Fast(tuned_profile(T))` has a concrete type and
 resolves at compile time behind a function barrier.
 
+On a Xeon W-2145 with AVX-512 code and one caller (`bench/fast_tuned.jl`),
+`Fast(Tuned())` took 0.62 to 0.71 of the time of `Fast()` for Float64
+`sycong!` and 0.44 to 0.49 for ComplexF64 `hecong!` on the composition route
+from order 128 to 1024, and 0.69 to 0.90 and 0.51 to 0.88 on the split route
+of tall bases (`m` from 256 to 1024, `n` from 64 to 256). That is at most
+0.04 more than `Tuned()` and mostly less, except for the complex `'C'` shape
+256 by 64 (0.57 against 0.51). On the small routes of order 64 it took the
+time of `Fast()`, which those routes keep, while `Tuned()` took 0.52 to 0.70.
+For `gemm!` and `trsm!` from order 64 to 1024 it took 0.45 to 0.88 of the
+time of `Fast()`, as `Tuned()` does. `Fast(tuned_profile(T))` took the time
+of `Fast(Tuned())` within a few percent at these sizes.
+
 The tables rest on the following measurements, which need repeating after a
 change to the kernels they select:
 
