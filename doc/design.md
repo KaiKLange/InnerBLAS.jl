@@ -1803,8 +1803,8 @@ algorithms: with reference inner kernels the bits are those of the
 scalar reference, and the vectorized `nrm2` and `gemv!('C')` accumulate in
 lanes, so their bits differ. The unblocked form runs column by column
 without a workspace: each column to the right of a reflector takes its
-product with the reflector as an element of `gemv!('C')` with `product`
-computes it, then its update by the elements of `gerc!`, while it is in
+product with the reflector, the element that `gemv!('C')` with `product`
+computes, and then its update by the elements of `gerc!`, while it is in
 cache, so every element receives the operations of the composition. A
 unit-stride matrix takes the products of groups of twice `ger_group(T)`
 columns, whose independent chains overlap, and their updates by the group

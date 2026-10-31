@@ -34,9 +34,9 @@ rescaled against underflow, unlike LAPACK's `larfg`.
 [`Unblocked`](@ref)`(norm, product, update)` composes `nrm2` with the
 algorithm `norm`, `scal!` and `gerc!` with `update`, and `gemv!('C')` with
 `product`, column by column without a workspace: each column to the right
-of a reflector takes its product `w` as an element of `gemv!('C')` with
-`product` computes it and then its update by the elements of `gerc!`,
-while it is in cache. The scaling of the reflector multiplies every
+of a reflector takes its product `w`, the element that `gemv!('C')` with
+`product` computes, and then its update by the elements of `gerc!`, while
+it is in cache. The scaling of the reflector multiplies every
 element, as the reference does, without the quick paths of `scal!` for a
 scalar of zero or one. With reference inner algorithms the bits are those
 of the reference; the vectorized `nrm2` and `gemv!('C')` accumulate in
