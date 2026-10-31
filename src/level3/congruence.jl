@@ -190,9 +190,19 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         uc = uploC isa Upper ? 'U' : 'L'
         product = h === Val(true) ? hemm! : symm!
         t = h === Val(true) ? 'C' : 'T'
-        for j in 1:b:n
-            congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg, j,
-                              min(j + b - 1, n), n)
+        if b == n
+            # One panel takes the arrays themselves: a view costs each composed
+            # kernel some entry time.
+            congruence_block!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg)
+        else
+            for j in 1:b:n
+                l = min(j + b - 1, n)
+                # A shorter last panel takes the first elements of the
+                # workspace of Y as a matrix of its own size.
+                Yp = l - j + 1 == b ? Y : first(congruence_buffers(T, ws, m, l - j + 1, left))
+                congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Yp, rest, alg,
+                                  j, l, n)
+            end
         end
     end
     h === Val(true) && real_diagonal!(C, n)
@@ -256,7 +266,7 @@ end
 end
 
 # The columns `j:l` of C for U on the left, or its rows for U on the right:
-# their part `Yp` of the intermediate, `A*U[:, j:l]` or `U[j:l, :]*A`, and
+# their part `Y` of the intermediate, `A*U[:, j:l]` or `U[j:l, :]*A`, and
 # then the triangle of the diagonal block by `gemmt!` and the rest of the
 # columns or rows in the triangle by `gemm!`. Each element of C receives the
 # operations of `gemmt!` on the whole of Y, the bits of `gemm!` with the
@@ -264,21 +274,34 @@ end
 function congruence_panel!(product::F, t::Char, left::Bool, uc::Char, ua::Char, αT, A, U,
                            βT, C, Y, rest, alg::Algorithm, j::Int, l::Int,
                            n::Int) where {F}
-    o, z = one(real(eltype(Y))), zero(real(eltype(Y)))
     J = j:l
     upper = uc == 'U'
     # The other columns (left) or rows (right) of the panel in the triangle.
     K = upper == left ? (1:(j - 1)) : ((l + 1):n)
     if left
-        Yp = view(Y, :, 1:length(J))
-        product('L', ua, o, A, view(U, :, J), z, Yp, rest, alg)
-        gemmt!(uc, t, 'N', αT, view(U, :, J), Yp, βT, view(C, J, J), rest, alg)
-        isempty(K) || gemm!(t, 'N', αT, view(U, :, K), Yp, βT, view(C, K, J), rest, alg)
+        congruence_block!(product, t, true, uc, ua, αT, A, view(U, :, J), βT, view(C, J, J),
+                          Y, rest, alg)
+        isempty(K) || gemm!(t, 'N', αT, view(U, :, K), Y, βT, view(C, K, J), rest, alg)
     else
-        Yp = view(Y, 1:length(J), :)
-        product('R', ua, o, A, view(U, J, :), z, Yp, rest, alg)
-        gemmt!(uc, 'N', t, αT, Yp, view(U, J, :), βT, view(C, J, J), rest, alg)
-        isempty(K) || gemm!('N', t, αT, Yp, view(U, K, :), βT, view(C, J, K), rest, alg)
+        congruence_block!(product, t, false, uc, ua, αT, A, view(U, J, :), βT, view(C, J, J),
+                          Y, rest, alg)
+        isempty(K) || gemm!('N', t, αT, Y, view(U, K, :), βT, view(C, J, K), rest, alg)
+    end
+    return nothing
+end
+
+# The part `Y = A*U` (left) or `Y = U*A` of the intermediate of the basis
+# `U` of a diagonal block of C, and the triangle `uc` of that block by
+# `gemmt!`.
+function congruence_block!(product::F, t::Char, left::Bool, uc::Char, ua::Char, αT, A, U,
+                           βT, C, Y, rest, alg::Algorithm) where {F}
+    o, z = one(real(eltype(Y))), zero(real(eltype(Y)))
+    if left
+        product('L', ua, o, A, U, z, Y, rest, alg)
+        gemmt!(uc, t, 'N', αT, U, Y, βT, C, rest, alg)
+    else
+        product('R', ua, o, A, U, z, Y, rest, alg)
+        gemmt!(uc, 'N', t, αT, Y, U, βT, C, rest, alg)
     end
     return nothing
 end
