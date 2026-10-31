@@ -207,7 +207,7 @@ end
     end
 end
 
-@testitem "Fast congruences: small routes" setup = [TestUtils, CongruenceCases] begin
+@testitem "Fast congruences: small routes and allocation" setup = [TestUtils, CongruenceCases] begin
     using LinearAlgebra, StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
