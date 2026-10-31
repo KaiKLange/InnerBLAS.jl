@@ -1951,14 +1951,22 @@ outside the loop; batched norms include the output type in that decision.
 
 Most native Fast calls use their type-specific default. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. `sycong!` and
-`hecong!` select by fixed thresholds on the element type, the flag and the
-orders, in `congruence_fast_route`: the split form for a tall basis, and
-otherwise the composition in panels of 1024; the workspace and accuracy
-queries call the same function. Workspace-backed
+`hecong!` of one BLAS element type select by fixed thresholds on the element
+type, the flag and the orders, in `congruence_fast_route`; the workspace and
+accuracy queries call the same function. Up to order
+`CONGRUENCE_FAST_ORDER` (64), the routes call the drivers of the default
+algorithm without their entry checks and give the bits of the default
+composition: reference loops for orders up to 3, the unpacked products with
+the whole second product in the workspace and a copy of its triangle for
+`C` of order up to 16 and `A` of order up to 32 (any order for a real type
+with `U` on the right), and the drivers of the composition otherwise. Larger
+orders take the split form for a tall basis, and otherwise the composition
+in panels of 1024. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
-limits avoid packing, a limit of zero by default. These choices may change the default accumulation order,
-but preserve precision, robust arithmetic, zero-scalar behavior and structure.
+limits avoid packing, a limit of zero by default. These choices may change the default accumulation
+order, but preserve precision, robust arithmetic, zero-scalar behavior and
+structure.
 Fast permits reassociation and trailing-bit differences across targets, layouts,
 workspace choices and package versions, including inside wrappers and inner
 roles. It has no portable bit-identity guarantee. Compute precision, robust

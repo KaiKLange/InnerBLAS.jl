@@ -38,6 +38,23 @@ and `gemmt!`: `Reference()`, `Widened{F}(Reference())`, `Widened{F}(Fast())`, `U
 [`default_algorithm(sycong!, A, U, C)`](@ref default_algorithm), that of
 `gemm!`.
 
+With `Fast()`, arrays of one BLAS element type and orders `m` and `n` of at
+most 64 take routes without the entry checks of the composed kernels: for
+both orders at most 3 the reference loops; for `n` at most 16 and `m` at
+most 32, or any `m` for a real type with `trans = 'N'`, `Y` by the
+unpacked `gemm!` on the dense matrix of `A`, the whole product of `op(U)`
+and `Y` in the workspace and the triangle of `C` from it with the store of
+`gemm!`; otherwise the drivers of the composition with their workspace.
+Larger orders take the routes stated in [`Fast`](@ref), and other arrays
+the composition of the default algorithm. The routes currently give the bits of that composition, so the
+depth is its depth; Fast does not promise these bits. Their workspace holds
+`m² + 2mn + n²` elements of the compute type and 315 bytes for the dense
+matrix of `A`, `Y`, the whole product and a copy of a `U` without
+unit-stride columns, and, for the drivers of the composition, the larger of
+the workspaces of `gemm!` for `Y` and of `gemmt!`. On a Xeon W-2145,
+Float64 and ComplexF64 calls with `m = n` took 0.2 to 0.9 times as long as
+the default algorithm up to order 16 and 0.8 to 1.02 times from 24 to 64.
+
 Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
 for an invalid flag, for arrays with offset axes or with element types that
 are not concrete, for a complex scalar with a nonzero imaginary part where
