@@ -51,6 +51,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
 | `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
+| `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
 | `bench/trsm_callers.jl` | Validate right-solve candidates with concurrent callers and dense, padded or row-strided matrices |

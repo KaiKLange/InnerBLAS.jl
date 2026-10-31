@@ -62,7 +62,8 @@ workspace holds `H` and `Y`, `m² + mn` elements, and the packed blocks of
 `gemm!` as `inner`, it takes 1.08 to 1.35 times as long as the composition
 for `Float64` and 1.05 to 1.33 times for `ComplexF64` at `m = n` from 128
 to 1024: the flops of `trmm!` take longer than those of the packed
-`symm!`.
+`symm!`. For a tall `U` it takes less time, and [`Fast`](@ref) selects it
+there.
 
 A compute type that is not a bits type, such as `BigFloat`, whose
 arithmetic allocates on every operation, keeps the intermediate in an array
@@ -183,30 +184,38 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
         h === Val(true) && real_diagonal!(C, n)
         return C
     end
-    GC.@preserve ws begin
-        b = min(n, CONGRUENCE_PANEL)
-        Y, rest = congruence_buffers(T, ws, m, b, left)
-        ua = uploA isa Upper ? 'U' : 'L'
-        uc = uploC isa Upper ? 'U' : 'L'
-        product = h === Val(true) ? hemm! : symm!
-        t = h === Val(true) ? 'C' : 'T'
-        if b == n
-            # One panel takes the arrays themselves: a view costs each composed
-            # kernel some entry time.
-            congruence_block!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg)
-        else
-            for j in 1:b:n
-                l = min(j + b - 1, n)
-                # A shorter last panel takes the first elements of the
-                # workspace of Y as a matrix of its own size.
-                Yp = l - j + 1 == b ? Y : first(congruence_buffers(T, ws, m, l - j + 1, left))
-                congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Yp, rest, alg,
-                                  j, l, n)
-            end
-        end
-    end
+    GC.@preserve ws panel_congruence!(T, h, left, uploC, uploA, αT, A, U, βT, C, ws, alg, m,
+                                      n, CONGRUENCE_PANEL)
     h === Val(true) && real_diagonal!(C, n)
     return C
+end
+
+# The composition in panels of `panel` columns of C (rows for U on the
+# right), with the part of Y of one panel at the start of the workspace.
+function panel_congruence!(::Type{T}, h::Val, left::Bool, uploC::UpLo, uploA::UpLo, αT,
+                           A::AbstractMatrix, U::AbstractMatrix, βT, C::AbstractMatrix,
+                           ws::Workspace, alg::Algorithm, m::Int, n::Int,
+                           panel::Int) where {T}
+    b = min(n, panel)
+    Y, rest = congruence_buffers(T, ws, m, b, left)
+    ua = uploA isa Upper ? 'U' : 'L'
+    uc = uploC isa Upper ? 'U' : 'L'
+    product = h === Val(true) ? hemm! : symm!
+    t = h === Val(true) ? 'C' : 'T'
+    if b == n
+        # One panel takes the arrays themselves: a view costs each composed
+        # kernel some entry time.
+        congruence_block!(product, t, left, uc, ua, αT, A, U, βT, C, Y, rest, alg)
+        return nothing
+    end
+    for j in 1:b:n
+        l = min(j + b - 1, n)
+        # A shorter last panel takes the first elements of the workspace of Y
+        # as a matrix of its own size.
+        Yp = l - j + 1 == b ? Y : first(congruence_buffers(T, ws, m, l - j + 1, left))
+        congruence_panel!(product, t, left, uc, ua, αT, A, U, βT, C, Yp, rest, alg, j, l, n)
+    end
+    return nothing
 end
 
 # The algorithm of the composed kernels.
@@ -391,9 +400,15 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
                                alg::Algorithm=default_gemm(T)) where {T}
     (m >= 0 && n >= 0) || throw_workspace_dims(:sycong_workspace_size, m, n)
     alg isa Split && return split_workspace_size(T, trans, m, n, alg)
+    return panel_workspace_size(T, trans, m, n, alg, CONGRUENCE_PANEL)
+end
+
+# The composition in panels of `panel` columns or rows of C.
+function panel_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
+                              alg::Algorithm, panel::Int) where {T}
     check_congruence_algorithm(:sycong!, alg, NoElements{T}())
     left = !(op_flag(trans, T) isa NoTrans)
-    b = min(n, CONGRUENCE_PANEL)
+    b = min(n, panel)
     # A query is monotone in the dimensions, so the largest panel shapes
     # bound every panel.
     inner = max(symm_workspace_size(T, left ? 'L' : 'R', left ? m : b, left ? b : m, alg),

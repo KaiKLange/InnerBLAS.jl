@@ -93,3 +93,109 @@ end
         end
     end
 end
+
+@testitem "Fast congruences: shape routes" setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    rng = StableRNG(20261031)
+    # The route at the edges of each threshold.
+    route = IB.congruence_fast_route
+    split(T, left, m, n) = route(T, left, m, n) === :split
+    for T in (Float32, Float64)
+        @test split(T, true, 256, 32) && !split(T, true, 255, 31) && !split(T, true, 256, 33)
+        @test split(T, true, 512, 128) && !split(T, true, 511, 127) &&
+              !split(T, true, 512, 129)
+        @test split(T, true, 1024, 512) && !split(T, true, 1023, 511) &&
+              !split(T, true, 1024, 513)
+    end
+    for T in (ComplexF32, ComplexF64)
+        @test split(T, true, 128, 32) && !split(T, true, 127, 31) && !split(T, true, 128, 33)
+        @test split(T, true, 256, 128) && !split(T, true, 255, 127) &&
+              !split(T, true, 256, 129)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        @test split(T, false, 128, 64) && !split(T, false, 127, 63) &&
+              !split(T, false, 128, 65)
+        @test !split(T, true, 8, 1100) && !split(T, false, 8, 1100)
+    end
+    # Each route against the reference composition within both bounds, with
+    # the structure, quick-path and workspace rules, at and beside the edges.
+    triangle(uc, i, j) = uc == 'U' ? i <= j : i >= j
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        transposed in (true, false),
+        (m, n) in (transposed ? ((256, 32), (256, 33), (128, 32), (127, 31), (8, 1100)) :
+                   ((128, 64), (128, 65), (257, 64), (8, 1100)))
+        T <: Real && herm && continue
+        trans = transposed ? (herm ? 'C' : 'T') : 'N'
+        f = herm ? IB.hecong! : IB.sycong!
+        r = route(T, transposed, m, n)
+        bytes = IB.sycong_workspace_size(T, trans, m, n, IB.Fast())
+        @test bytes >= IB.sycong_workspace_size(T, trans, m, n, IB.default_gemm(T))
+        r === :composition ||
+            @test bytes >= IB.sycong_workspace_size(T, trans, m, n, IB.Split(IB.default_gemm(T)))
+        D = IB.rounding_depth(f, IB.Fast(), T, m, n)
+        Dref = IB.rounding_depth(f, IB.Reference(), T, m, n)
+        @test D >= Dref
+        r === :composition ||
+            @test D >= IB.rounding_depth(f, IB.Split(IB.default_gemm(T)), T, m, n)
+        for (ua, uc) in (('U', 'L'), ('L', 'U'))
+            A = randn(rng, T, m, m)
+            U = randn(rng, T, transposed ? (m, n) : (n, m))
+            C0 = randn(rng, T, n, n)
+            α, β = herm ? (0.75, -1.25) : (T(0.75), T(-1.25))
+            ws = zeros(UInt8, bytes)
+            got = f(uc, trans, ua, α, A, U, β, copy(C0), ws, IB.Fast())
+            expected = f(uc, trans, ua, α, A, U, β, copy(C0),
+                         zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n,
+                                                               IB.Reference())),
+                         IB.Reference())
+            # Each route has the bits of the explicit algorithm it selects.
+            d = r === :composition ? IB.default_gemm(T) : IB.Split(IB.default_gemm(T))
+            @test isequal(got, f(uc, trans, ua, α, A, U, β, copy(C0),
+                                 zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, d)), d))
+            # |got - expected| <= (γ(D) + γ(Dref)) S, S in Float64 with a margin
+            # for its own rounding.
+            dense = [triangle(ua, i, j) ? A[i, j] : (herm ? conj(A[j, i]) : A[j, i])
+                     for i in 1:m, j in 1:m]
+            absA, absU = abs.(Float64.(abs.(dense))), Float64.(abs.(U))
+            S = transposed ? abs(α) .* (transpose(absU) * absA * absU) :
+                abs(α) .* (absU * absA * transpose(absU))
+            S = (S .+ abs(β) .* Float64.(abs.(C0))) .* (1 + 1e-10)
+            γ = Float64(gamma_bound(D, T) + gamma_bound(Dref, T))
+            K = Float64(complex_factor(T, α, β))
+            @test all(abs(got[i, j] - expected[i, j]) <= K * γ * S[i, j]
+                      for j in 1:n for i in 1:n if triangle(uc, i, j))
+            @test all(got[i, j] === C0[i, j] for j in 1:n for i in 1:n if !triangle(uc, i, j))
+            herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
+            # β == 0 does not read C; α == 0 does not read A or U.
+            out = f(uc, trans, ua, α, A, U, 0, fill(T(NaN), n, n), ws, IB.Fast())
+            @test all(triangle(uc, i, j) ? isfinite(out[i, j]) : isnan(out[i, j])
+                      for j in 1:n for i in 1:n)
+            out = f(uc, trans, ua, 0, fill(T(NaN), m, m), fill(T(NaN), size(U)), β,
+                    copy(C0), ws, IB.Fast())
+            b = herm ? real(T)(β) : β
+            scaled = [triangle(uc, i, j) ? (herm && i == j ? T(b * real(C0[i, i])) : b * C0[i, j]) :
+                      C0[i, j] for i in 1:n, j in 1:n]
+            @test isapprox(out, scaled; rtol=4 * eps(real(T)))
+            @test all(out[i, j] === C0[i, j] for j in 1:n for i in 1:n if !triangle(uc, i, j))
+            # A short workspace raises before C is written.
+            out = copy(C0)
+            @test_throws ArgumentError f(uc, trans, ua, α, A, U, β, out,
+                                         zeros(UInt8, bytes - 1), IB.Fast())
+            @test isequal(out, C0)
+        end
+    end
+    # Strided views take the same routes, with other layouts of the products.
+    strided(M) = view(repeat(M; inner=(2, 2)), 1:2:(2size(M, 1)), 1:2:(2size(M, 2)))
+    for T in (Float64, ComplexF64), (trans, m, n) in (('T', 256, 32), ('N', 128, 32))
+        A = randn(rng, T, m, m)
+        U = randn(rng, T, trans == 'N' ? (n, m) : (m, n))
+        C0 = randn(rng, T, n, n)
+        ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, IB.Fast()))
+        got = IB.sycong!('U', trans, 'L', 0.5, strided(A), strided(U), 0.25, strided(C0), ws,
+                         IB.Fast())
+        expected = IB.sycong!('U', trans, 'L', 0.5, A, U, 0.25, copy(C0), ws, IB.Fast())
+        @test isapprox(got, expected; rtol=1e-12)
+        @test all(got[i, j] === C0[i, j] for j in 1:n for i in (j + 1):n)
+    end
+end

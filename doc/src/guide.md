@@ -222,8 +222,8 @@ of up to 256 columns of `C` at a time, which `gemmt!` on the diagonal block
 and `gemm!` beside it apply with the same bits. `Split(inner)` is the
 explicit split `A = H + Hᴴ` with the diagonal of `H` halved: one `trmm!`
 and one `her2k!` or `syr2k!`, fewer flops for a tall `U`, with other
-bits. The weighted products `gemmw!`,
-`syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
+bits; `Fast()` selects it for a tall `U` of one BLAS element type. The
+weighted products `gemmw!`, `syrkw!` and `herkw!` copy `Diagonal(d)*op(B)` into their workspace
 (`gemmw_workspace_size`, `syrkw_workspace_size`), each element rounded
 once, and run `gemm!` or `gemmt!` on it, or, where that product packs, pack
 the weighted elements directly with the same bits; the weights may be
@@ -633,7 +633,7 @@ Coverage does not imply a speedup for each call.
 | QR | With workspace and a BLAS element type, `blocked_geqrf(T)` with `qr_crossover`; without workspace, the unblocked default. |
 | TRMM | Eligible real transposed left products pack from order `trmm_pack_order` (16) with at least `min(trmm_pack_columns, order ÷ 4)` columns (`trmm_pack_columns` is 128). Complex transposed left products avoid packing within `trmm_unpacked_max`, which is 0 (off) by default. Other calls retain the default choice. |
 | Other factorizations, inverses and factor solves | Existing defaults; pivot, positivity, singularity and partial-output rules remain unchanged. |
-| Weighted, triple and congruence products; generalized reductions | Existing compositions, explicit GEMM3 association and panel boundaries. `Split(Fast())` keeps the split-triangle composition. |
+| Weighted, triple and congruence products; generalized reductions | Existing compositions, explicit GEMM3 association and panel boundaries. `sycong!` and `hecong!` with arrays of one BLAS type take the split form of `Split` for a tall basis and otherwise panels of 1024 columns of `C`; the thresholds are fixed and listed in the `Fast` docstring. `Split(Fast())` keeps the split-triangle composition. |
 | Direct pullbacks | Existing derivative compositions. The QR pullback requires `primal_workspace=true` or `false` to reproduce the primal selection; factors and cotangents must have the same element type. |
 | Prepacking | `pack_b` and `pack_triangle` resolve once and store a concrete packed algorithm. Triangle packing takes `Val('L')` or `Val('R')`; its size query also accepts a character. Reuse calls take the packed operand without another Fast argument. |
 

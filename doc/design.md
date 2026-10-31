@@ -1950,7 +1950,11 @@ necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
 Most native Fast calls use their type-specific default. QR and TRMM also use explicit
-thresholds, shape, type, layout and workspace availability. Workspace-backed
+thresholds, shape, type, layout and workspace availability. `sycong!` and
+`hecong!` select by fixed thresholds on the element type, the flag and the
+orders, in `congruence_fast_route`: the split form for a tall basis, and
+otherwise the composition in panels of 1024; the workspace and accuracy
+queries call the same function. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
 limits avoid packing, a limit of zero by default. These choices may change the default accumulation order,
@@ -1964,12 +1968,12 @@ branches retain their own contracts. The current policy introduces no host
 detection, compiler fast math or workspace allocation.
 
 Compositions resolve inner Fast roles before validation and sizing. The outer
-block size, crossover, GEMM3 association, congruence panel boundaries and
-factorization branch rules remain explicit. `Split(Fast())` retains the split
-composition. Prepacking resolves once and stores the concrete algorithm in
-the packed operand; subsequent calls reuse it. Triangle packing takes a `Val`
-side to keep its returned plan type concrete, while its size query also
-accepts a character.
+block size, crossover, GEMM3 association, the congruence panel boundaries of
+the explicit algorithms and factorization branch rules remain explicit.
+`Split(Fast())` retains the split composition. Prepacking resolves once and
+stores the concrete algorithm in the packed operand; subsequent calls reuse
+it. Triangle packing takes a `Val` side to keep its returned plan type
+concrete, while its size query also accepts a character.
 
 Widened Fast selects compute-type vector or tiled implementations,
 with widened reference fallbacks. The tiled products also select the tiled

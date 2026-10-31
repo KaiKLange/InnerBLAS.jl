@@ -127,10 +127,9 @@ items are measured with the harness before and after the change.
   ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
   and unit-diagonal rules. New schedules must preserve supported generic
   fallbacks and share execution, workspace and accuracy selection.
-- Compare Split congruences and whole-matrix compositions on tall/narrow
-  shapes, including M1, before choosing Split automatically. Compare
-  packing/setup separately from repeated packed-operand reuse. No general
-  crossover is established by the current square-matrix measurements.
+- Check the congruence routes of `Fast` (`congruence_fast_route`, measured
+  on a Xeon W-2145 with `bench/congruence_routes.jl`) on an Apple M1, and
+  compare packing/setup separately from repeated packed-operand reuse.
 
 ## Performance experiments
 

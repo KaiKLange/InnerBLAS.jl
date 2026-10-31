@@ -14,8 +14,9 @@ Most calls resolve to their type-specific defaults. Batches resolve once
 before the loop. Matrix products use their packing and triangle rules; TRSM and
 factor solves retain substitution and pivot order. Factorizations retain
 panel widths, branch rules, failure indices and partial-output behavior.
-Compositions retain their stated association and panel boundaries. The QR
-and TRMM thresholds below affect their direct selections.
+Compositions retain their stated association and panel boundaries, except
+the congruences below. The QR and TRMM thresholds below affect their direct
+selections.
 
 Pass the same policy to execution and its workspace query. Queries cover
 selected drivers and their reference fallbacks, so mixed operands can use
@@ -57,6 +58,22 @@ at most `trmm_unpacked_max`, which is 0 by default, so that these calls keep
 the default decision. Other cases use the default algorithm and its
 workspace decision. The workspace query covers every flag combination for the
 given side and dimensions, including calls that do not use all those bytes.
+
+For [`sycong!`](@ref) and [`hecong!`](@ref) with arrays of one BLAS element
+type, `A` of order `m` and `C` of order `n`, a tall basis takes the split
+form, [`Split`](@ref) with the default of `gemm!`, and its bits: for
+`trans = 'N'` when `m >= 2n` and `m >= 128`; for `'T'` or `'C'` and a complex
+type when `m >= 4n` and `m >= 128`, or `m >= 2n` and `m >= 256`; and for a
+real type when `m >= 8n` and `m >= 256`, `m >= 4n` and `m >= 512`, or
+`m >= 2n` and `m >= 1024`. Other calls take the composition in panels of
+1024 columns of `C` (rows for `'N'`) instead of 256, with the bits of the
+default. The split form needs `m² + mn` elements of workspace, and the wider
+panels up to four times the intermediate of the default; the workspace query
+covers the route of its dimensions, and the accuracy query the routes of
+both flags. On a Xeon W-2145 with AVX-512 code
+(`bench/congruence_routes.jl`), the split form took 0.43 to 1.03 of the time
+of the default composition at the selected shapes, and the wider panels 0.82
+to 1.03 for real and 0.92 to 1.06 for complex types from `n = 1024` to 2048.
 
 The QR crossover is [`DEFAULT_QR_CROSSOVER`](@ref), measured on a Xeon
 W-2145 and checked by exploratory Apple M1 measurements of Float64 and
