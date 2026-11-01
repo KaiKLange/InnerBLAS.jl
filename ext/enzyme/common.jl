@@ -1,13 +1,18 @@
 # The algorithm of a call: the last argument when it is one, and the
 # default otherwise; the derivative kernels run with it. `Tuned()` stands
 # for a schedule of the primal call that the pullbacks do not take: the
-# derivative kernels run the default, which computes in the same type.
+# derivative kernels run the default, which computes in the same type. For
+# the same reason they run `Fast` with a profile as `Fast()` with its
+# thresholds.
 derivative_algorithm(default, rest::Tuple{}) = default
 function derivative_algorithm(default, rest::Tuple)
     alg = last(rest).val
     alg isa IB.Algorithm || return default
-    return alg isa IB.Tuned ? default : alg
+    return alg isa IB.Tuned ? default : derivative_policy(alg)
 end
+derivative_policy(alg::IB.Algorithm) = alg
+derivative_policy(alg::IB.Fast) = IB.with_policy_profile(alg, nothing)
+derivative_policy(alg::IB.Split{<:IB.Fast}) = IB.Split(IB.with_policy_profile(alg.inner, nothing))
 
 # Derivative compositions need the primal compute precision, but may use a
 # reference schedule with mixed storage and compute-type temporaries.

@@ -1328,7 +1328,9 @@ and their queries), each such step on the boxed profile boxes a copy of an
 algorithm of up to 1.5 KB, so these calls pass `Fast(tuned_profile(T))` to
 themselves behind one function barrier, `with_tuned`. Measured Float64
 calls then allocate at most 160 bytes. `Fast(tuned_profile(T))` has a
-concrete type and resolves at compile time behind a function barrier.
+concrete type and resolves at compile time behind a function barrier. The
+derivative kernels of the Enzyme rules run a profile policy as `Fast()`
+with its thresholds, as they run the default for `Tuned()`.
 
 On a Xeon W-2145 with AVX-512 code and one caller (`bench/fast_tuned.jl`),
 `Fast(Tuned())` took 0.62 to 0.71 of the time of `Fast()` for Float64

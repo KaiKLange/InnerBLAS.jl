@@ -328,3 +328,19 @@ end
     end
     foreach(check_allocations, (Float64, ComplexF32))
 end
+
+@testitem "Fast profile: derivative kernels select as Fast()" begin
+    using EnzymeCore
+    const IB = InnerBLAS
+    const Ext = Base.get_extension(IB, :InnerBLASEnzymeCoreExt)
+    d = IB.default_gemm(Float64)
+    for profile in (IB.Tuned(), IB.gemm_profile(Float64, :avx2))
+        alg = IB.Fast(profile; qr_crossover=5, trmm_pack_order=7)
+        @test Ext.derivative_algorithm(d, (Const(alg),)) ===
+              IB.Fast(; qr_crossover=5, trmm_pack_order=7)
+        @test Ext.derivative_algorithm(d, (Const(UInt8[]), Const(IB.Split(alg)))) ===
+              IB.Split(IB.Fast(; qr_crossover=5, trmm_pack_order=7))
+    end
+    @test Ext.derivative_algorithm(d, (Const(IB.Fast()),)) === IB.Fast()
+    @test Ext.derivative_algorithm(d, (Const(IB.Tuned()),)) === d
+end

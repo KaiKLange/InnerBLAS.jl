@@ -647,7 +647,8 @@ cover the selected implementation and its fallback; a type-only query can
 reserve more than a mixed-type call uses. Accuracy queries conservatively
 cover the selected paths. Enzyme rules accept Fast and Tuned as the primal
 policy and resolve supported derivative algorithms separately; with Tuned
-the derivative kernels take the default algorithms. Packing retains its
+the derivative kernels take the default algorithms, and with a Fast profile
+those of `Fast()`. Packing retains its
 native-type restrictions and has no Enzyme rules.
 
 `Fast(Tuned())` keeps these selections and routes and runs the measured
@@ -656,7 +657,8 @@ of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
 the weighted and triple products, the congruences on their composition and
 split routes, the generalized reductions and the update and solve roles of
 the factorizations. Level 1 and 2 kernels, batches, small congruences,
-prepacking, pullbacks and widened policies select as `Fast()` does. The
+prepacking, pullbacks, the derivative kernels of the Enzyme rules and
+widened policies select as `Fast()` does. The
 profiles share `kc` ([`PROFILE_KC`](@ref)), so the bits are those of
 `Fast()`, and so are the accuracy queries; the workspace queries take the
 profile's blocks. `Fast(p)` takes a `GemmProfile` `p` of a BLAS element
