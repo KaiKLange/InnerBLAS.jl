@@ -294,18 +294,13 @@ function congruence_basis!(::Val{H}, left::Bool, U::AbstractMatrix{T}, vp::Ptr{T
     return v
 end
 
-# The dense matrix of the triangle `upper` of A at `dp`, m × cols, with zero
-# columns after m: the stored triangle and its mirror by blocks transposed in
-# registers for unit-stride columns, one element at a time otherwise.
+# The dense matrix of the triangle `upper` of an A without unit-stride
+# columns at `dp`, m × cols, one element at a time, with zero columns after m.
 function congruence_dense!(h::Val{H}, upper::Bool, A::AbstractMatrix{T}, dp::Ptr{T},
                            cols::Int, m::Int) where {H,T}
     d = ColumnPanel{T}(dp, m)
-    if layout(A) isa UnitStride
-        symm_mirror!(h, upper, ColumnAddress{T}(dp, 1, m), ColumnAddress(A), m)
-    else
-        @inbounds for q in 1:m, p in 1:m
-            unsafe_store!(pointer(d, p, q), congruence_element(h, upper, A, p, q))
-        end
+    @inbounds for q in 1:m, p in 1:m
+        unsafe_store!(pointer(d, p, q), congruence_element(h, upper, A, p, q))
     end
     for q in (m + 1):cols, p in 1:m
         unsafe_store!(pointer(d, p, q), zero(T))
