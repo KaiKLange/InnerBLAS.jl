@@ -275,3 +275,156 @@ end
         @inline
         upper ? (1, min(W, j + q - i)) : (max(1, j + q - i), min(W, n - i + 1))
     end
+
+# The column form (`column_congruence!` in `src/fast_congruence.jl`), for a
+# real type and C of order `w` of at most `CONGRUENCE_COLUMN_ORDER`:
+# `Yt = S*B` with `B = op(V)` of `m × w`, the transpose of `Y`, by vectors of
+# the rows of S, then each element of the triangle of C as
+# `Y[i, :]*B[:, j]`. The operations are those of the two products above, so
+# the bits are the same: each element of Y from zero over the steps
+# `q = 1, ..., m` in increasing order, one `fma` per step with the product of
+# the same two elements, and each element of C likewise over its m steps,
+# stored as `gemm!` stores. A tile of `Yt` holds `w` columns and four vectors
+# of rows, where the tiles above hold one vector of the `w` rows of `V`: the
+# column form reads each element of A in a vector load, where the tiles above
+# broadcast it.
+#
+# The product reads S by blocks of `P × P` elements, `P` lanes of
+# `DEFAULT_VECTOR_BYTES`, at the rows `pr, ...` and the steps `q0, ...`,
+# both from 1 by `P`: a block in the stored triangle by its columns, a block
+# in the other triangle by the columns of its mirror in the stored one,
+# transposed in registers, and a diagonal block by the stored elements of
+# each, the lanes of each column taken from the column or from the
+# transpose. The other triangle of A is never read; a dense matrix of `S`
+# (`dense`) is read by its columns.
+
+# The vectors of the steps `q0, ..., q0 + P - 1` of the rows `pr, ...` of S,
+# with zeros after the `ni` rows and the `np` steps of the block.
+@inline function congruence_column_block(::Val{P}, upper::Bool, dense::Bool,
+                                         s::ColumnAddress{T}, pr::Int, q0::Int, ni::Int,
+                                         np::Int) where {P,T<:Real}
+    (dense || (upper ? q0 > pr : q0 < pr)) && return block_columns(Val(P), s, pr, q0, ni, np)
+    (upper ? q0 < pr : q0 > pr) &&
+        return block_transpose(Val(P), block_columns(Val(P), s, q0, pr, np, ni))
+    lanes = block_lanes(Val(P), T)
+    cols = ntuple(Val(P)) do c
+        @inline
+        stored = upper ? lanes <= c - 1 : lanes >= c - 1
+        block_load(Val(P), s, pr, q0 + c - 1, block_mask(c <= np, stored & (lanes < ni)))
+    end
+    ts = block_transpose(Val(P), cols)
+    return ntuple(Val(P)) do c
+        @inline
+        vifelse(upper ? lanes <= c - 1 : lanes >= c - 1, cols[c], ts[c])
+    end
+end
+
+# The steps of a block, `np` of them with `G` and all `P` otherwise, into the
+# accumulators of the `w` columns: `fma(S[p, q], B[q, j], acc)`.
+@generated function congruence_column_steps(::Val{P}, ::Val{w}, ::Val{G}, acc::Tuple,
+                                            vs::Tuple, b, q0::Int,
+                                            np::Int) where {P,w,G}
+    body = Expr[]
+    for c in 1:P
+        terms = [:(fma(vs[$c], V(b[q0 + $(c - 1), $j]), acc[$j])) for j in 1:w]
+        step = :(acc = ($(terms...),))
+        push!(body, G ? :($c <= np && $step) : step)
+    end
+    return quote
+        $(Expr(:meta, :inline))
+        V = typeof(vs[1])
+        $(body...)
+        return acc
+    end
+end
+
+# The accumulators `acc` of the rows `pr, ...` after the block of the steps
+# `q0, ...`; rows from `m + 1` on are not computed.
+@inline function congruence_column_chunk(::Val{P}, ::Val{w}, upper::Bool, dense::Bool,
+                                         acc::Tuple, s::ColumnAddress{T}, b, pr::Int, q0::Int,
+                                         m::Int) where {P,w,T}
+    ni = min(P, m - pr + 1)
+    ni <= 0 && return acc
+    np = min(P, m - q0 + 1)
+    vs = congruence_column_block(Val(P), upper, dense, s, pr, q0, ni, np)
+    np == P && return congruence_column_steps(Val(P), Val(w), Val(false), acc, vs, b, q0, np)
+    return congruence_column_steps(Val(P), Val(w), Val(true), acc, vs, b, q0, np)
+end
+@inline function congruence_column_store!(::Val{P}, acc::Tuple, yt::ColumnPanel{T}, pr::Int,
+                                          m::Int) where {P,T}
+    ni = min(P, m - pr + 1)
+    ni <= 0 && return nothing
+    mask = block_lanes(Val(P), T) < ni
+    for j in 1:length(acc)
+        vstore(acc[j], pointer(yt, pr, j), mask)
+    end
+    return nothing
+end
+
+"""
+    congruence_columns!(Val(P), Val(w), upper, dense, yt, s, b, m)
+
+Store `Yt = S*B` (the column form of `src/level3/congruence_tiles.jl`) into
+the first `w` columns of `yt`, `m × w`, for a real `S` of order `m` given
+by the triangle `upper` of `A` at `s`, or with `dense` by its dense matrix,
+and `B` of `m × w` read by `b[q, j]`. The rows go by four vectors of `P`
+lanes, whose accumulators are independent. Nothing is checked.
+"""
+@noinline function congruence_columns!(::Val{P}, ::Val{w}, upper::Bool, dense::Bool,
+                                       yt::ColumnPanel{T}, s::ColumnAddress{T}, b,
+                                       m::Int) where {P,w,T<:Real}
+    z = ntuple(_ -> zero(Vec{P,T}), Val(w))
+    i0 = 1
+    while i0 <= m
+        a1 = a2 = a3 = a4 = z
+        q0 = 1
+        while q0 <= m
+            a1 = congruence_column_chunk(Val(P), Val(w), upper, dense, a1, s, b, i0, q0, m)
+            a2 = congruence_column_chunk(Val(P), Val(w), upper, dense, a2, s, b, i0 + P, q0, m)
+            a3 = congruence_column_chunk(Val(P), Val(w), upper, dense, a3, s, b, i0 + 2P, q0,
+                                         m)
+            a4 = congruence_column_chunk(Val(P), Val(w), upper, dense, a4, s, b, i0 + 3P, q0,
+                                         m)
+            q0 += P
+        end
+        congruence_column_store!(Val(P), a1, yt, i0, m)
+        congruence_column_store!(Val(P), a2, yt, i0 + P, m)
+        congruence_column_store!(Val(P), a3, yt, i0 + 2P, m)
+        congruence_column_store!(Val(P), a4, yt, i0 + 3P, m)
+        i0 += 4P
+    end
+    return nothing
+end
+
+"""
+    congruence_column_triangle!(Val(w), Val(upper), α, β, C, yt, b, m)
+
+Store the triangle `upper` of `α*Y*B + β*C` into `C` of order `w`, for `Y`
+the transpose of `yt`, `m × w`, and `B` of `m × w` read by `b[q, j]`: each
+element from zero over the `m` steps, then `fma_axpy(α, s, β*C[i, j])`,
+with -0.0 in place of `β*C[i, j]` for `β == 0`, which does not read C. The
+sums of the triangle advance together, one step at a time. Nothing is
+checked.
+"""
+@generated function congruence_column_triangle!(::Val{w}, ::Val{UP}, αT, βT,
+                                                C::AbstractMatrix{T}, yt::ColumnPanel{T}, b,
+                                                m::Int) where {w,UP,T}
+    pairs = [(i, j) for j in 1:w for i in (UP ? (1:j) : (j:w))]
+    sums = [:(fma(ys[$i], bs[$j], sums[$k])) for (k, (i, j)) in enumerate(pairs)]
+    stores = [:(C[$i, $j] = fma_axpy(αT, sums[$k],
+                                     exact_zero(βT) ? negzero : scale(βT, C[$i, $j])))
+              for (k, (i, j)) in enumerate(pairs)]
+    return quote
+        sums = ($([:(zero(T)) for _ in pairs]...),)
+        for p in 1:m
+            ys = ($([:(yt[p, $i]) for i in 1:w]...),)
+            bs = ($([:(b[p, $j]) for j in 1:w]...),)
+            sums = ($(sums...),)
+        end
+        negzero = beta_zero_term(αT, T, T)
+        @inbounds begin
+            $(stores...)
+        end
+        return nothing
+    end
+end

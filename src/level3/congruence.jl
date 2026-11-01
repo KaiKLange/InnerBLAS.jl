@@ -56,7 +56,12 @@ and `(U*A)*op(U)` for `'N'`, on the dense matrix of `A` with the default
 algorithm, bit for bit, with a real diagonal for `hecong!`. The tiles, of
 the vectors and columns of the unpacked default `gemm!`, read `A` from its
 triangle as the broadcast operand of the first product, from a dense copy for an `A` without
-unit-stride columns, and compute only the triangle of `C`. The
+unit-stride columns, and compute only the triangle of `C`. For a real type
+with `n` at most 3 and `m` at least 16, a column form of the tiles computes
+the transpose of the first product with `A` as the vector operand, read by
+its columns in the stored triangle and by blocks transposed in registers in
+the other, and then each element of the triangle of `C`, with the same
+operations and bits. The
 depth that [`rounding_depth`](@ref) returns for `Fast()` covers both
 products, and copies of operands without unit-stride columns exchange
 values only, so the bits do not depend on the layouts. Larger orders take
@@ -66,9 +71,13 @@ boundary, the product `op(U)*A` or `U*A` of `n × max(m, 6)` elements of the
 compute type, a copy of `op(U)` or `U` of `n × m`, the dense matrix of `A`
 of `m × max(m, 6)` and the triangle of a `C` without strided storage,
 `n × n`; that of the loops holds the intermediate, `m n` elements. On a
-Xeon W-2145 with orders up to 64, these routes took 0.2 to 1.1 times the
-time of the default algorithm and 0.5 to 1.1 times that of `gemm3!` on the
-dense matrix of `A`.
+Xeon W-2145 at 312 shapes with orders up to 64, these routes took 0.2 to
+1.0 times the time of the default algorithm and 0.4 to 1.1 times that of
+`gemm3!` on the dense matrix of `A`, more than `gemm3!` at 17 of them, by
+at most 1.11 times: complex types at orders 6 to 8, with `C` of order 1 to
+4 and `A` of order 32 to 64, and `ComplexF32` with `'C'` at `m = 64` and
+`n = 24`, and `Float32` with `'T'` and `A` of order 2 to 5 against `C` of
+order 16 to 64.
 
 Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
 for an invalid flag, for arrays with offset axes or with element types that

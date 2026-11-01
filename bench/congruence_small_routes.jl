@@ -50,7 +50,7 @@ function main(args)
     orders(k, default) = length(args) >= k ? parse.(Int, split(args[k], ",")) : default
     ms = orders(3, [8, 16, 24, 31, 32, 36, 40, 44, 47, 48, 52, 56, 60, 64])
     ns = orders(4, [1, 2, 3, 4, 8, 16, 24, 31, 32, 36, 40, 44, 47, 48, 52, 56, 60, 64])
-    routes = T <: Complex ? [:tiled, :composition] : [:tiled]
+    routes = T <: Complex ? [:tiled, :composition] : [:tiled, :columns]
     f = herm ? IB.hecong! : IB.sycong!
     kernel = herm ? :hecong! : :sycong!
     tt = herm ? 'C' : 'T'

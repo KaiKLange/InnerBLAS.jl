@@ -1983,7 +1983,10 @@ type and flag, listed in the `sycong!` docstring), and otherwise the tiles of
 the order `'L'` and the dense matrix of `A`, bit for bit: they read `A` as
 the broadcast operand from its triangle, with the elements of each diagonal
 block chosen when the tile is compiled, and store only the triangle of `C` by the tiles of
-`gemm!`, lane-masked on the diagonal. The tiles have other bits than the
+`gemm!`, lane-masked on the diagonal. For a real type with `C` of order at
+most 3 and `A` of order at least 16, a column form computes the transpose of
+the first product with `A` as the vector operand, read by blocks transposed
+in registers in the other triangle, with the same bits. The tiles have other bits than the
 default composition and the same depth as its reference; the loops and the
 composition have the bits of the default. Larger orders take the split form for a tall basis,
 and otherwise the composition in panels of 1024. Workspace-backed

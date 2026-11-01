@@ -35,6 +35,15 @@ const CONGRUENCE_FAST_ORDER = 64
 # 1.1 times at order 3, where the tiles take less.
 const CONGRUENCE_DIRECT_ORDER = 2
 
+# The largest order of C and the least order of A of the column form of a
+# real type (`src/level3/congruence_tiles.jl`). On a Xeon W-2145, for C of
+# order 1 to 3, it took 0.48 to 1.03 times the time of the tiles for A of
+# order 16 to 64 and up to 2.7 times for A of order 4 to 15
+# (`bench/congruence_small_routes.jl`): its vectors hold rows of A, of
+# which a small A has few.
+const CONGRUENCE_COLUMN_ORDER = 3
+const CONGRUENCE_COLUMN_LEAST_ORDER = 16
+
 # The orders from which a complex type takes the composition in place of the
 # tiles: `(a, b, c, d)` for C of order `n >= a` and A of order `m >= b`, or
 # `n >= c` and `m >= d`. The packed products of the composition split the
@@ -60,6 +69,10 @@ end
 # - `:direct`, both orders at most `CONGRUENCE_DIRECT_ORDER`: the loops of
 #   the reference kernels of the composition, one element at a time, on the
 #   triangle of A.
+# - `:columns`, for a real type with C of order at most
+#   `CONGRUENCE_COLUMN_ORDER` and A of order at least
+#   `CONGRUENCE_COLUMN_LEAST_ORDER`: the column form of the tiles, with their
+#   bits.
 # - `:tiled`, the other orders, except those of a complex type that
 #   `congruence_complex_composition` selects: the tiles of
 #   `src/level3/congruence_tiles.jl`, with the operations of `gemm3!` with
@@ -75,6 +88,8 @@ end
 function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int) where {T}
     if max(m, n) <= CONGRUENCE_FAST_ORDER
         max(m, n) <= CONGRUENCE_DIRECT_ORDER && return :direct
+        T <: Real && n <= CONGRUENCE_COLUMN_ORDER && m >= CONGRUENCE_COLUMN_LEAST_ORDER &&
+            return :columns
         T <: Complex && congruence_complex_composition(T, left, m, n) || return :tiled
     end
     split = if !left
@@ -123,7 +138,8 @@ congruence_tile(::Unpacked{W,R,NR,KU}) where {W,R,NR,KU} = (W, NR, KU)
 # The bytes of a small route, each matrix at a 64-byte boundary: for
 # `:direct` the intermediate, `m n` elements; for `:tiled` (`tiled_congruence!`)
 # Y of `n × max(m, NR)`, the copy V of `n × m`, the dense matrix of A of
-# `m × max(m, NR)` and the triangle of a C without strided storage, `n × n`.
+# `m × max(m, NR)` and the triangle of a C without strided storage, `n × n`,
+# which also hold the `m n`, `n m` and `m²` elements of `:columns`.
 function small_congruence_bytes(::Type{T}, route::Symbol, m::Int, n::Int) where {T}
     route === :direct && return m * n * sizeof(T) + 63
     _, NR, _ = congruence_tile(T)
@@ -158,6 +174,9 @@ function small_congruence!(route::Symbol, h::Val, left::Bool, uploC::UpLo, uploA
         Y, _ = congruence_pointer(T, ws, 0, m * n)
         direct_congruence!(h, left, uploC isa Upper, uploA isa Upper, αT, A, U, βT, C,
                            ColumnPanel{T}(Y, left ? m : n), m, n)
+    elseif route === :columns
+        column_congruence!(h, left, uploC isa Upper, uploA isa Upper, αT, A, U, βT, C, ws, m,
+                           n)
     else
         tiled_congruence!(default_gemm(T).unpacked, h, left, uploC isa Upper,
                           uploA isa Upper, αT, A, U, βT, C, ws, m, n)
@@ -246,6 +265,46 @@ function tiled_congruence!(::Unpacked{W,R,NR,KU}, ::Val{H}, left::Bool, upper::B
         form = tile_product(T, NoTrans(), H ? ConjTrans() : Trans(), Val(false))
         congruence_store!(Val(W), Val(NR), Val(KU), form, upper, αT, βT, C, y, transposed(v),
                           zp, n, m)
+    end
+    return nothing
+end
+
+# The column form of `src/level3/congruence_tiles.jl` for a real type: `B`
+# is U for U on the left with unit-stride columns and otherwise the
+# transpose of the V of the tiles, and `S` is read from the triangle of A, or
+# from its dense matrix for an A without unit-stride columns. The sums of
+# the triangle are stored into C one element at a time, as `gemm!` stores.
+function column_congruence!(h::Val, left::Bool, upper::Bool, upperA::Bool, αT,
+                            A::AbstractMatrix{T}, U::AbstractMatrix{T}, βT,
+                            C::AbstractMatrix{T}, ws::Workspace, m::Int, n::Int) where {T}
+    yp, offset = congruence_pointer(T, ws, 0, m * n)
+    vp, offset = congruence_pointer(T, ws, offset, n * m)
+    dp, _ = congruence_pointer(T, ws, offset, m * m)
+    GC.@preserve A U C begin
+        b = left && layout(U) isa UnitStride ?
+            ColumnPanel{T}(first_address(U), stride(U, 2)) :
+            transposed(congruence_basis!(h, left, U, vp, m, n))
+        dense = !(layout(A) isa UnitStride)
+        dense && congruence_dense!(h, upperA, A, dp, m, m)
+        s = dense ? ColumnAddress{T}(dp, 1, m) : ColumnAddress(A)
+        column_congruence!(Val(CONGRUENCE_COLUMN_ORDER), upper, upperA, dense, αT, βT, C,
+                           ColumnPanel{T}(yp, m), s, b, m, n)
+    end
+    return nothing
+end
+function column_congruence!(::Val{w}, upper::Bool, upperA::Bool, dense::Bool, αT, βT,
+                            C::AbstractMatrix{T}, yt::ColumnPanel{T}, s::ColumnAddress{T}, b,
+                            m::Int, n::Int) where {w,T}
+    if n == w || w == 1
+        P = DEFAULT_VECTOR_BYTES ÷ sizeof(T)
+        congruence_columns!(Val(P), Val(w), upperA, dense, yt, s, b, m)
+        if upper
+            congruence_column_triangle!(Val(w), Val(true), αT, βT, C, yt, b, m)
+        else
+            congruence_column_triangle!(Val(w), Val(false), αT, βT, C, yt, b, m)
+        end
+    else
+        column_congruence!(Val(w - 1), upper, upperA, dense, αT, βT, C, yt, s, b, m, n)
     end
     return nothing
 end

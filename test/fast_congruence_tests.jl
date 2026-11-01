@@ -166,6 +166,13 @@ end
         @test route(T, left, 64, 64) === :composition
         @test route(T, left, 64, 23) === :tiled && route(T, left, 23, 64) === :tiled
     end
+    # The column form of a real type: C of order at most 3, A of order 16 on.
+    for T in (Float32, Float64), left in (false, true)
+        @test route(T, left, 16, 3) === :columns && route(T, left, 64, 1) === :columns
+        @test route(T, left, 15, 3) === :tiled && route(T, left, 16, 4) === :tiled
+        @test route(T, left, 2, 2) === :direct && route(T, left, 65, 3) === :composition
+        @test route(complex(T), left, 64, 1) === :tiled
+    end
     # Each route against the reference composition within both bounds, with
     # the structure, quick-path and workspace rules, at and beside the edges.
     triangle(uc, i, j) = uc == 'U' ? i <= j : i >= j
@@ -267,7 +274,8 @@ function small_route_cases(rng, types, h)
     apart = [(1, 9), (9, 1), (3, 4), (4, 3), (2, 17), (32, 4), (32, 16), (33, 16), (32, 17),
              (64, 16), (64, 17), (16, 64), (65, 3), (23, 5), (24, 5), (5, 24), (6, 23),
              (24, 6), (7, 64), (31, 48), (32, 48), (48, 47), (44, 31), (40, 36),
-             (24, 47), (52, 31), (60, 47), (64, 40)]
+             (24, 47), (52, 31), (60, 47), (64, 40), (64, 1), (64, 2), (48, 3), (16, 3),
+             (15, 2), (17, 1), (33, 2), (16, 4)]
     routes = Set{Any}()
     for T in types, (m, n) in vcat(square, apart),
         f in (IB.sycong!, IB.hecong!)
@@ -305,9 +313,10 @@ function small_route_cases(rng, types, h)
                       for j in 1:n for i in 1:n if inside(i, j))
             @test h.bits_equal(got - triangle_of(got, uc), C0 - triangle_of(C0, uc))
             herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
-            # The tiles give the bits of `gemm3!` with the order 'L' and the
-            # dense matrix of A, a real diagonal for hecong!.
-            if IB.congruence_fast_route(T, left, m, n) === :tiled
+            # The tiles and their column form give the bits of `gemm3!` with
+            # the order 'L' and the dense matrix of A, a real diagonal for
+            # hecong!.
+            if IB.congruence_fast_route(T, left, m, n) in (:tiled, :columns)
                 herm && for i in 1:m
                     dense[i, i] = real(dense[i, i])
                 end
@@ -350,7 +359,7 @@ end
 function small_route_accuracy(rng, types, h)
     worst = h.WorstRatios()
     for T in types,
-        (m, n) in ((3, 3), (2, 3), (9, 12), (64, 16), (24, 24), (40, 40)),
+        (m, n) in ((3, 3), (2, 3), (9, 12), (64, 16), (24, 24), (40, 40), (48, 3)),
         f in (IB.sycong!, IB.hecong!), trans in ('N', 'C'), uplo in ('U', 'L')
 
         herm = f === IB.hecong! && T <: Complex
@@ -404,7 +413,7 @@ end
     h = (; test_randn, bits_equal, gamma_bound, complex_factor, to_reference, product_bound,
          error_ratio, record!, report, WorstRatios)
     @test small_route_cases(rng, (Float32, Float64), h) ==
-          Set{Any}([:direct, :tiled, :composition])
+          Set{Any}([:direct, :tiled, :columns, :composition])
     small_route_accuracy(rng, (Float32, Float64), h)
     # The workspace query of every route is required, and a mixed element
     # type takes the reference composition within it.
@@ -437,15 +446,18 @@ end
     small_route_accuracy(rng, (ComplexF32,), h)
 end
 
-@testitem "Fast congruences: small routes of ComplexF64 and allocation" setup = [TestUtils, SmallCongruenceRoutes] begin
+@testitem "Fast congruences: small routes of ComplexF64" setup = [TestUtils, SmallCongruenceRoutes] begin
     using StableRNGs
-    const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(20261102)
     h = (; test_randn, bits_equal, gamma_bound, complex_factor, to_reference, product_bound,
          error_ratio, record!, report, WorstRatios)
     @test small_route_cases(rng, (ComplexF64,), h) == Set{Any}([:direct, :tiled, :composition])
     small_route_accuracy(rng, (ComplexF64,), h)
+end
+
+@testitem "Fast congruences: small routes of complex types and allocation" setup = [TestUtils] begin
+    const IB = InnerBLAS
     # The workspace query of every route is required.
     for (m, n) in ((2, 3), (8, 8), (20, 20), (40, 40))
         bytes = IB.sycong_workspace_size(ComplexF64, 'N', m, n, IB.Fast())
