@@ -78,14 +78,18 @@ function main(args)
                          IB.small_congruence_bytes(T, :tiled, m, n)))
         ws = zeros(UInt8, bytes)
         wg = zeros(UInt8, IB.gemm3_workspace_size(T, 'L', n, m, m, n))
+        # The column form takes C of order at most CONGRUENCE_COLUMN_ORDER.
+        valid = [r !== :columns || n <= IB.CONGRUENCE_COLUMN_ORDER for r in routes]
         variants = Any[(route_call, (r, kernel, Val(herm), left, A, U, C, ws, inner, m, n))
                     for r in routes]
         push!(variants, (gemm3_call, (tv, tu, A, U, C, wg)))
+        push!(valid, true)
         best = fill(Inf, length(variants))
         for _ in 1:3, (k, (g, a)) in enumerate(variants)
-            best[k] = min(best[k], call_time(g, a))
+            valid[k] && (best[k] = min(best[k], call_time(g, a)))
         end
-        cells = [@sprintf("%.3f", best[k] / best[end]) for k in 1:length(routes)]
+        cells = [valid[k] ? @sprintf("%.3f", best[k] / best[end]) : "-"
+                 for k in 1:length(routes)]
         println(rpad(m, 6), rpad(n, 6), rpad(@sprintf("%.3f", 1e6 * best[end]), 10),
                 join(rpad.(cells, 13)), IB.congruence_fast_route(T, left, m, n, profile))
         flush(stdout)
