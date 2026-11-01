@@ -657,11 +657,16 @@ of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
 the weighted and triple products, the congruences on their composition and
 split routes, the generalized reductions, the update and solve roles of
 the factorizations and inverses and the update role of the blocked QR.
-Level 1 and 2 kernels, batches, small congruences, prepacking, pullbacks,
-the derivative kernels of the Enzyme rules, widened policies and the
-`trmm!` role of the blocked QR select as `Fast()` does. The profiles share
-`kc` ([`PROFILE_KC`](@ref)), so the bits are those of `Fast()`, and so are
-the accuracy queries; the workspace queries take the profile's blocks.
+Congruences with both orders at most 64 take the composition with the
+profile's tile instead of the small routes at the orders, most of them for
+complex types, where it was faster with a measured profile, and the small
+routes of `Fast()` at the others. Level 1 and 2 kernels, batches,
+prepacking, pullbacks, the derivative kernels of the Enzyme rules, widened
+policies and the `trmm!` role of the blocked QR select as `Fast()` does.
+The profiles share `kc` ([`PROFILE_KC`](@ref)), so the bits are those of
+`Fast()`, except those small congruences, which give the bits of the
+default call; the accuracy queries are those of `Fast()`, and the
+workspace queries take the profile's blocks and routes.
 `Fast(p)` takes a `GemmProfile` `p` of a BLAS element type instead, such
 as `tuned_profile(T)` obtained once, and resolves without dynamic dispatch
 (see the profiles section below). A profile whose `BySize` algorithms

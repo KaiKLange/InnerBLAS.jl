@@ -36,8 +36,13 @@ the default `Blocked` of `potrf!`, `getrf!`, `trtri!` and `potri!`, the
 update role of the blocked `geqrf!` with a workspace, and the inner Fast
 roles of [`Blocked`](@ref) and `Sided`. `trmm!` takes the profile's
 `bysize` in place of its default `Vectorized`, as `Tuned()` does, and its
-`packed` where the TRMM rule below packs. Level 1 and 2 kernels, batches,
-the congruence routes of orders up to 64, the panels of the inverses,
+`packed` where the TRMM rule below packs. For `sycong!` and `hecong!` with
+both orders at most 64, a profile takes the composition with its `bysize`,
+and the bits of the default, in place of the tiles of the small routes at
+the orders where that composition took less time with a profile measured on
+a Xeon W-2145: most orders of complex types from 9 for `C` and 16 for `A`,
+and Float64 orders from about 48; the other orders take the small routes of
+`Fast()`. Level 1 and 2 kernels, batches, the panels of the inverses,
 prepacking, direct pullbacks, the derivative kernels of the Enzyme rules
 and `Widened{F}(Fast(profile))` select as `Fast()` does, and so does the
 `Vectorized` solve role of the blocked `geqrf!`. `Fast` takes a profile
@@ -45,9 +50,10 @@ whose `bysize` and both sides of whose `trsm` are `BySize` algorithms with
 `kc = PROFILE_KC`, as the profiles of `gemm_profile`,
 `measure_gemm_profile` and `tuned_profile` for a BLAS element type are,
 and raises an `ArgumentError` for another profile. A profile then changes
-the speed only: a call gives the bits of the same call with `Fast()`, the
-workspace query covers the blocks of the profile, and the accuracy queries
-are those of `Fast()`.
+the speed only: a call gives the bits of the same call with `Fast()`, except
+the congruences of those small orders, which give the bits of the default
+call on every machine; the workspace query covers the blocks and the route
+of the profile, and the accuracy queries are those of `Fast()`.
 
 `Fast(Tuned())` resolves at each call through the boxed algorithms of the
 profile by dynamic dispatch, as `Tuned()` does: the first call for an

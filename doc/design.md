@@ -1319,7 +1319,11 @@ so `Fast` rejects both. `fast_tiles` replaces the default `BySize` and
 `Sided` (also inside a default `Blocked`) by the profile's, and
 `fast_triangular` the default `Vectorized` of `trmm!` by its `BySize`, also
 for the `trmm!` of the split route of the congruences; the `Vectorized`
-solve role of the blocked QR stays. For `Fast()` both return the default
+solve role of the blocked QR stays. For congruences with both orders at
+most 64, `congruence_fast_route` with a profile selects the composition
+with the profile's tile at the orders of `congruence_profile_composition`,
+measured on a Xeon W-2145 with the profile measured there, and the small
+routes of `Fast()` at the others. For `Fast()` both return the default
 unchanged at compile time, so `Fast()` keeps its resolution and allocation
 behavior. `Fast(Tuned())` reads the boxed profile as `Tuned()` does. Where
 the selections build a `Blocked` from the profile's roles or take the

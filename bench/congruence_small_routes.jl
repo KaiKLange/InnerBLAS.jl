@@ -13,7 +13,12 @@
 #
 # The flag is `T` (`'C'` for `hecong!` of a complex type), `N`, or `S` for
 # `sycong!` with `'T'` of a complex type. Optional third and fourth
-# arguments list the orders of A and of C, comma-separated.
+# arguments list the orders of A and of C, comma-separated. A fifth argument
+# `profile` runs the routes, and the composition also for a real type, with
+# the `bysize` of `tuned_profile(T)`, measured at the start, and prints the
+# route of `Fast` with a profile (`congruence_profile_composition`):
+#
+#     taskset -c 7 julia -t1 --project=bench bench/congruence_small_routes.jl Float64 N 8,16,32,48,64 4,8,16,32,48,64 profile
 using InnerBLAS, Printf, Random
 const IB = InnerBLAS
 
@@ -50,7 +55,9 @@ function main(args)
     orders(k, default) = length(args) >= k ? parse.(Int, split(args[k], ",")) : default
     ms = orders(3, [8, 16, 24, 31, 32, 36, 40, 44, 47, 48, 52, 56, 60, 64])
     ns = orders(4, [1, 2, 3, 4, 8, 16, 24, 31, 32, 36, 40, 44, 47, 48, 52, 56, 60, 64])
-    routes = T <: Complex ? [:tiled, :composition] : [:tiled, :columns]
+    profile = length(args) >= 5 && args[5] == "profile"
+    routes = T <: Complex ? [:tiled, :composition] :
+             profile ? [:tiled, :columns, :composition] : [:tiled, :columns]
     f = herm ? IB.hecong! : IB.sycong!
     kernel = herm ? :hecong! : :sycong!
     tt = herm ? 'C' : 'T'
@@ -64,9 +71,9 @@ function main(args)
         A = A + (herm ? A' : transpose(A))
         U = randn(rng, T, left ? m : n, left ? n : m)
         C = randn(rng, T, n, n)
-        inner = IB.default_algorithm(f, A, U, C)
+        inner = profile ? IB.tuned_profile(T).bysize : IB.default_algorithm(f, A, U, C)
         bytes = maximum((IB.sycong_workspace_size(T, trans, m, n, IB.Fast()),
-                         IB.panel_workspace_size(T, trans, m, n, IB.default_gemm(T),
+                         IB.panel_workspace_size(T, trans, m, n, inner,
                                                  IB.FAST_CONGRUENCE_PANEL),
                          IB.small_congruence_bytes(T, :tiled, m, n)))
         ws = zeros(UInt8, bytes)
@@ -80,7 +87,7 @@ function main(args)
         end
         cells = [@sprintf("%.3f", best[k] / best[end]) for k in 1:length(routes)]
         println(rpad(m, 6), rpad(n, 6), rpad(@sprintf("%.3f", 1e6 * best[end]), 10),
-                join(rpad.(cells, 13)), IB.congruence_fast_route(T, left, m, n))
+                join(rpad.(cells, 13)), IB.congruence_fast_route(T, left, m, n, profile))
         flush(stdout)
     end
 end

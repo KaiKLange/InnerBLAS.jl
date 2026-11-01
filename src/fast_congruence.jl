@@ -14,8 +14,8 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
     inner = fast_tiles(alg, default_algorithm(f, A, U, C), T)
     inner isa BySize &&
         return fast_congruence!(kernel, herm, uploC, uploA, alpha, A, U, beta, C, ws, inner,
-                                congruence_fast_route(T, left, m, n), left, m, n,
-                                fast_triangular(alg, default_triangular(T), T))
+                                congruence_fast_route(T, left, m, n, fast_profiled(alg)),
+                                left, m, n, fast_triangular(alg, default_triangular(T), T))
     return congruence_update!(kernel, herm, uploC, trans, uploA, alpha, A, U, beta, C, ws,
                               inner)
 end
@@ -84,6 +84,35 @@ function congruence_complex_composition(::Type{T}, left::Bool, m::Int, n::Int) w
     return (n >= a && m >= b) || (n >= c && m >= d)
 end
 
+# The orders from which `Fast` with a profile takes the composition with the
+# profile's tile in place of the tiles of the small routes, whose bits it then
+# gives instead of those of `Fast()`. A measured profile runs the packed
+# products of the composition faster than the default tile does, most for
+# complex types, where the tiles also leave a part of a vector in each column
+# for C of an order that is not a multiple of 8. On a Xeon W-2145
+# (`bench/congruence_small_routes.jl` with `profile`), over orders m of A
+# from 8 to 64 and n of C from 4 to 64, with the profile measured there, the
+# composition took 0.45 to 1.07 times the time of the tiles at the selected
+# complex shapes, and 1.14 at one, and the tiles at most 1.15 times that of
+# the composition at the others; for Float64 the composition took 0.77 to
+# 0.99 times at the selected shapes and the tiles at most 1.06 times at the
+# others, and for Float32 the tiles took less at every shape.
+congruence_profile_composition(::Type{Float32}, left::Bool, m::Int, n::Int) = false
+congruence_profile_composition(::Type{Float64}, left::Bool, m::Int, n::Int) =
+    left ? (m >= 48 && n >= 48 && m + n >= 112) : (n >= 48 && m >= 40)
+function congruence_profile_composition(::Type{ComplexF32}, left::Bool, m::Int, n::Int)
+    left && return (m >= 16 && (9 <= n <= 15 || n >= 32)) ||
+                   (m >= 32 && (n >= 17 || 5 <= n <= 7))
+    return (m >= 16 && n >= 9) || (m >= 8 && n >= 36)
+end
+congruence_profile_composition(::Type{ComplexF64}, left::Bool, m::Int, n::Int) =
+    (m >= 16 && n >= 9) || (m >= 8 && n >= 24) || (5 <= n <= 7 && m >= (left ? 16 : 24))
+
+# Whether `Fast` carries a profile, which selects the routes of
+# `congruence_fast_route` with `profiled`.
+fast_profiled(::Fast{Nothing}) = false
+fast_profiled(::Fast) = true
+
 # The route of a Fast congruence of a BLAS type `T` with `A` of order `m` and
 # `C` of order `n`, `left` for `trans = 'T'` or `'C'`. Up to
 # `CONGRUENCE_FAST_ORDER`, the routes skip the entry checks of the composed
@@ -100,6 +129,8 @@ end
 #   `src/level3/congruence_tiles.jl`, with the operations of `gemm3!` with
 #   the order `'L'`, `(op(U)*A)*U` or `(U*A)*op(U)`, on the dense matrix of
 #   A, which they read from its triangle, and only the triangle of C.
+# With `profiled`, for `Fast` with a profile, the orders that
+# `congruence_profile_composition` selects also take `:composition`.
 # Larger orders take `:composition`, in panels of `FAST_CONGRUENCE_PANEL`, or
 # for a tall basis `:split`, the split form of `Split` with the default of
 # `gemm!`, whose bits it has. The split form costs `m²n + 2mn²` flops against
@@ -107,11 +138,13 @@ end
 # for `U` on the left and a real type. The thresholds come from Float32,
 # Float64, ComplexF32 and ComplexF64 on a Xeon W-2145 with AVX-512 code
 # (`bench/congruence_routes.jl`) and are the same on every machine.
-function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int) where {T}
+function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int,
+                               profiled::Bool=false) where {T}
     if max(m, n) <= CONGRUENCE_FAST_ORDER
         max(m, n) <= CONGRUENCE_DIRECT_ORDER && return :direct
         T <: Real && n <= CONGRUENCE_COLUMN_ORDER && m >= CONGRUENCE_COLUMN_LEAST_ORDER &&
             return :columns
+        profiled && congruence_profile_composition(T, left, m, n) && return :composition
         T <: Complex && congruence_complex_composition(T, left, m, n) || return :tiled
     end
     split = if !left
@@ -457,7 +490,7 @@ function sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::In
     (m >= 0 && n >= 0 && m <= typemax(Int) && n <= typemax(Int)) ||
         throw_workspace_dims(:sycong_workspace_size, m, n)
     left = !(op_flag(trans, T) isa NoTrans)
-    route = congruence_fast_route(T, left, Int(m), Int(n))
+    route = congruence_fast_route(T, left, Int(m), Int(n), fast_profiled(alg))
     route === :composition &&
         return panel_workspace_size(T, trans, m, n, inner, FAST_CONGRUENCE_PANEL)
     route === :split && return max(sycong_workspace_size(T, trans, m, n, inner),

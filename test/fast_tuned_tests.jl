@@ -208,11 +208,19 @@ end
         α, β = real(T)(0.75), real(T)(-0.5)
         f, g = T <: Real ? (IB.sycong!, IB.sy2cong!) : (IB.hecong!, IB.he2cong!)
         t = T <: Real ? 'T' : 'C'
+        switched = 0
         for alg in (IB.Fast(IB.Tuned()), IB.Fast(profile))
-            # A small route, the composition, and the split form of a tall basis.
-            for (m, n) in ((9, 26), (300, 97), (600, 70)), trans in ('N', t)
+            # A small route, small orders where a profile takes the composition,
+            # the composition, and the split form of a tall basis.
+            for (m, n) in ((9, 26), (40, 40), (56, 56), (300, 97), (600, 70)),
+                trans in ('N', t)
                 left = trans != 'N'
-                route = IB.congruence_fast_route(T, left, m, n)
+                route = IB.congruence_fast_route(T, left, m, n, true)
+                # Where the profile takes the composition and Fast() a small
+                # route, the call gives the bits of the default call.
+                default = route === :composition &&
+                          IB.congruence_fast_route(T, left, m, n) !== :composition
+                switched += default
                 inner = route === :split ? IB.Split(profile.bysize) : profile.bysize
                 bytes = IB.sycong_workspace_size(T, trans, m, n, alg)
                 route === :composition &&
@@ -221,17 +229,18 @@ end
                 route === :split &&
                     @test bytes >= IB.sycong_workspace_size(T, trans, m, n, inner)
                 ws = zeros(UInt8, bytes)
-                wd = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, fast))
+                ref = default ? IB.default_gemm(T) : fast
+                wd = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, ref))
                 A = test_randn(rng, T, m, m)
                 U = test_randn(rng, T, (left ? (m, n) : (n, m))...)
                 C = test_randn(rng, T, n, n)
                 for (uc, ua) in (('U', 'L'), ('L', 'U'))
                     @test bits_equal(f(uc, trans, ua, α, A, U, β, copy(C), ws, alg),
-                                     f(uc, trans, ua, α, A, U, β, copy(C), wd, fast))
+                                     f(uc, trans, ua, α, A, U, β, copy(C), wd, ref))
                 end
                 Cn = fill(T(NaN), n, n)
                 @test bits_equal(f('L', trans, 'U', α, A, U, 0, copy(Cn), ws, alg),
-                                 f('L', trans, 'U', α, A, U, 0, copy(Cn), wd, fast))
+                                 f('L', trans, 'U', α, A, U, 0, copy(Cn), wd, ref))
                 @test_throws ArgumentError f('L', trans, 'U', α, A, U, β, copy(C),
                                              zeros(UInt8, bytes - 1), alg)
                 @test IB.rounding_depth(f, alg, T, m, n) == IB.rounding_depth(f, fast, T, m, n)
@@ -259,6 +268,7 @@ end
             @test bits_equal(IB.pocong!('U', 'L', α, F, U, β, copy(C), ws, alg),
                              IB.pocong!('U', 'L', α, F, U, β, copy(C), wd, fast))
         end
+        @test switched > 0
     end
     for T in (Float64, ComplexF32)
         Base.invokelatest(check_type, T)
