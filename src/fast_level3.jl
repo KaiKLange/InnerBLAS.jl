@@ -203,6 +203,17 @@ potrf_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     potrf_workspace_size(T, n, fast_tiles(alg, default_potrf(T), T))
 getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     getrf_workspace_size(T, m, n, fast_tiles(alg, default_getrf(T), T))
+# The default `Blocked` with profile roles is built behind the barrier.
+potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+               alg::Fast{Tuned}) =
+    with_tuned(a -> potrf_checked!(uplo, A, ws, a), alg, eltype(A))
+getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing},
+               alg::Fast{Tuned}) =
+    with_tuned(a -> getrf_checked!(A, ipiv, ws, a), alg, eltype(A))
+potrf_workspace_size(::Type{T}, n::Integer, alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> potrf_workspace_size(T, n, a), alg, T)
+getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> getrf_workspace_size(T, m, n, a), alg, T)
 rounding_depth(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
     rounding_depth(potrf!, default_potrf(T), T, n)
 underflow_weight(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
@@ -221,6 +232,16 @@ trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     trtri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
 potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     potri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
+trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+               alg::Fast{Tuned}) =
+    with_tuned(a -> trtri_checked!(uplo, unit, A, ws, a), alg, eltype(A))
+potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+               alg::Fast{Tuned}) =
+    with_tuned(a -> potri_checked!(uplo, A, ws, a), alg, eltype(A))
+trtri_workspace_size(::Type{T}, n::Integer, alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> trtri_workspace_size(T, n, a), alg, T)
+potri_workspace_size(::Type{T}, n::Integer, alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> potri_workspace_size(T, n, a), alg, T)
 rounding_depth(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},
                 n::Integer) where {T<:Number} = rounding_depth(f, default_trtri(T), T, n)
 underflow_weight(f::Union{typeof(trtri!),typeof(potri!)}, ::Fast, ::Type{T},

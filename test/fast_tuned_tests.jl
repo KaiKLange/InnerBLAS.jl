@@ -143,6 +143,7 @@ end
             wd = zeros(UInt8, IB.potrf_workspace_size(T, N, fast))
             @test all(map(bits_equal, IB.potrf!('U', copy(P), ws, alg),
                                  IB.potrf!('U', copy(P), wd, fast)))
+            @test all(map(bits_equal, IB.potrf!('U', copy(P), alg), IB.potrf!('U', copy(P), fast)))
             ws = zeros(UInt8, IB.getrf_workspace_size(T, N, N, alg))
             wd = zeros(UInt8, IB.getrf_workspace_size(T, N, N, fast))
             p1, p2 = zeros(Int, N), zeros(Int, N)
@@ -153,6 +154,11 @@ end
             wd = zeros(UInt8, IB.trtri_workspace_size(T, N, fast))
             @test all(map(bits_equal, IB.trtri!('L', 'N', tril(P), ws, alg),
                                  IB.trtri!('L', 'N', tril(P), wd, fast)))
+            ws = zeros(UInt8, IB.potri_workspace_size(T, N, alg))
+            wd = zeros(UInt8, IB.potri_workspace_size(T, N, fast))
+            F1 = first(IB.potrf!('L', copy(P)))
+            @test all(map(bits_equal, IB.potri!('L', copy(F1), ws, alg),
+                                 IB.potri!('L', copy(F1), wd, fast)))
             ws = zeros(UInt8, IB.geqrf_workspace_size(T, N, 100, alg))
             wd = zeros(UInt8, IB.geqrf_workspace_size(T, N, 100, fast))
             t1, t2 = zeros(T, 100), zeros(T, 100)
@@ -269,20 +275,46 @@ end
         if T <: Real
             @test isempty(allocations(IB.gemm!, Char, Char, R, M, M, R, M, W, P))
             @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, R, M, M, W, P))
+            @test isempty(allocations(IB.trmm!, Char, Char, Char, Char, R, M, M, W, P))
+            @test isempty(allocations(IB.potrf!, Char, M, W, P))
+            @test isempty(allocations(IB.trmm_workspace_size, Type{T}, Char, Int, Int, P))
+            @test isempty(allocations(IB.potrf_workspace_size, Type{T}, Int, P))
         end
         # Fast(Tuned()) resolves through the boxed profile; dynamic dispatch can
-        # allocate small boxes of scalars, not the algorithms.
+        # allocate small boxes of scalars, results and the policy, not the
+        # algorithms of the profile, which take up to 1.5 KB each.
         A, U, C = Matrix{T}(I, 80, 80), Matrix{T}(I, 70, 80), zeros(T, 70, 70)
-        D = zeros(T, 80, 80)
+        # A tall basis of 30 columns takes the split route for both types.
+        S, V, E = Matrix{T}(I, 300, 300), Matrix{T}(I, 300, 30), zeros(T, 30, 30)
+        D, L = zeros(T, 80, 80), Matrix{T}(I, 80, 80)
+        P0 = Matrix{T}(4I, 80, 80)
         tuned = IB.Fast(IB.Tuned())
+        t = T <: Real ? 'T' : 'C'
         ws = zeros(UInt8, max(IB.sycong_workspace_size(T, 'N', 80, 70, tuned),
-                             IB.gemm_workspace_size(T, 80, 80, 80, tuned)))
+                             IB.sycong_workspace_size(T, t, 300, 30, tuned),
+                             IB.sycong_workspace_size(T, t, 300, 30, IB.Split(tuned)),
+                             IB.gemm_workspace_size(T, 80, 80, 80, tuned),
+                             IB.trmm_workspace_size(T, 'L', 80, 80, tuned),
+                             IB.potrf_workspace_size(T, 80, tuned),
+                             IB.getrf_workspace_size(T, 80, 80, tuned),
+                             IB.geqrf_workspace_size(T, 80, 80, tuned),
+                             IB.trtri_workspace_size(T, 80, tuned)))
         alpha, beta = Ref(R(0.75)), Ref(R(0.25))
+        tau, ipiv = zeros(T, 80), zeros(Int, 80)
         cong() = f('U', 'N', 'U', alpha[], A, U, beta[], C, ws, tuned)
+        @test IB.congruence_fast_route(T, true, 300, 30) === :split
+        split() = f('U', t, 'U', alpha[], S, V, beta[], E, ws, tuned)
+        splitalg() = f('U', t, 'U', alpha[], S, V, beta[], E, ws, IB.Split(tuned))
         gemm() = IB.gemm!('N', 'N', alpha[], A, A, beta[], D, ws, tuned)
-        for g in (gemm, cong)
+        trmm() = IB.trmm!('L', 'L', t, 'N', alpha[], L, D, ws, tuned)
+        potrf() = IB.potrf!('L', copyto!(D, P0), ws, tuned)
+        getrf() = IB.getrf!(copyto!(D, P0), ipiv, ws, tuned)
+        geqrf() = IB.geqrf!(copyto!(D, P0), tau, ws, tuned)
+        trtri() = IB.trtri!('L', 'N', copyto!(D, P0), ws, tuned)
+        query() = IB.potrf_workspace_size(T, 80, tuned)
+        for g in (gemm, cong, split, splitalg, trmm, potrf, getrf, geqrf, trtri, query)
             g(); g()
-            @test minimum(@allocated(g()) for _ in 1:5) <= 128
+            @test minimum(@allocated(g()) for _ in 1:5) <= 256
         end
     end
     foreach(check_allocations, (Float64, ComplexF32))

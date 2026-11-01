@@ -20,6 +20,27 @@ function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo, trans::Abstr
                               inner)
 end
 
+# `Fast(Tuned())` resolves behind the barrier of `with_tuned`, where the split
+# form takes the profile's `BySize` for its `trmm!`.
+for (P, wrap) in ((Fast{Tuned}, identity), (Split{Fast{Tuned}}, Split))
+    @eval begin
+        function congruence_update!(kernel::Symbol, herm::Val, uploC::UpLo,
+                                    trans::AbstractChar, uploA::UpLo, alpha::Number,
+                                    A::AbstractMatrix, U::AbstractMatrix, beta::Number,
+                                    C::AbstractMatrix, ws::Workspace, alg::$P)
+            check_arrays(kernel, A, U, C)
+            return with_tuned($wrap === Split ? alg.inner : alg, compute_type(A, U, C)) do a
+                congruence_update!(kernel, herm, uploC, trans, uploA, alpha, A, U, beta, C,
+                                   ws, $wrap(a))
+            end
+        end
+        sycong_workspace_size(::Type{T}, trans::AbstractChar, m::Integer, n::Integer,
+                              alg::$P) where {T} =
+            with_tuned(a -> sycong_workspace_size(T, trans, m, n, $wrap(a)),
+                       $wrap === Split ? alg.inner : alg, T)
+    end
+end
+
 # The columns of C, or its rows for `trans = 'N'`, per panel of the Fast
 # composition, in place of `CONGRUENCE_PANEL`. `symm!` and `hemm!` pack A
 # once per panel: on a Xeon W-2145, panels of 1024 took 0.82 to 1.03 of the
@@ -105,8 +126,7 @@ end
 
 # The route for arrays of one BLAS type `T` with the inner algorithm `inner`
 # and the algorithm `trmm` of the `trmm!` of the split form; the scalar and
-# quick-return rules are those of `congruence_update!`. `trmm` is positional:
-# a keyword in the dynamic call of `Fast(Tuned())` allocates a kilobyte.
+# quick-return rules are those of `congruence_update!`.
 function fast_congruence!(kernel::Symbol, herm::Val, uploC::UpLo, uploA::UpLo, alpha::Number,
                           A::AbstractMatrix{T}, U::AbstractMatrix{T}, beta::Number,
                           C::AbstractMatrix{T}, ws::Workspace, inner::Algorithm,

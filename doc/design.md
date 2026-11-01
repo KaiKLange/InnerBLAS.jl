@@ -1318,8 +1318,14 @@ and `Fast` rejects it. `fast_tiles` replaces the default `BySize` and
 for the `trmm!` of the split route of the congruences. For `Fast()` both
 return the default unchanged at compile time, so `Fast()` keeps its
 resolution and allocation behavior. `Fast(Tuned())` reads the boxed
-profile as `Tuned()` does; `Fast(tuned_profile(T))` has a concrete type and
-resolves at compile time behind a function barrier.
+profile as `Tuned()` does. Where the selections build a `Blocked` from the
+profile's roles or take the `packed` of its `BySize` (the factorizations,
+the inverses, `geqrf!`, `trmm!` with a workspace, `sycong!` and `hecong!`
+and their queries), each such step on the boxed profile boxes a copy of an
+algorithm of up to 1.5 KB, so these calls pass `Fast(tuned_profile(T))` to
+themselves behind one function barrier, `with_tuned`. Measured Float64
+calls then allocate at most 160 bytes. `Fast(tuned_profile(T))` has a
+concrete type and resolves at compile time behind a function barrier.
 
 On a Xeon W-2145 with AVX-512 code and one caller (`bench/fast_tuned.jl`),
 `Fast(Tuned())` took 0.62 to 0.71 of the time of `Fast()` for Float64

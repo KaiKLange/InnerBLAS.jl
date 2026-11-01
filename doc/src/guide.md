@@ -786,7 +786,10 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 `Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
 the routes of the congruences, the packing rules of TRMM and QR and the
 factorizations take the profile's tiles. It resolves at each call as
-`Tuned()` does. `Fast(tuned_profile(T))` is the same policy with the
+`Tuned()` does and can allocate small boxes of scalars, results and the
+policy; calls whose selections build algorithms from the profile, such as
+the factorizations, resolve it once behind a function barrier.
+`Fast(tuned_profile(T))` is the same policy with the
 profile as a value of concrete type; passed across a function barrier, its
 calls resolve at compile time and allocate nothing:
 

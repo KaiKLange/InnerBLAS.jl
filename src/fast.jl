@@ -47,8 +47,12 @@ of the profile, and the accuracy queries are those of `Fast()`.
 `Fast(Tuned())` resolves at each call through the boxed algorithms of the
 profile by dynamic dispatch, as `Tuned()` does: the first call for an
 element type measures the profile, and calls can allocate small boxes of
-scalar arguments or results. Code that must not allocate, such as a loop of
-small calls on several threads, obtains the policy once,
+scalar arguments, results and the policy, up to 160 bytes per call in
+measurements of Float64 calls. The factorizations, the inverses, `geqrf!`,
+`trmm!` with a workspace, `sycong!` and `hecong!` and their workspace
+queries resolve the profile once, behind a function barrier, before their
+selections. Code that must not allocate, such as a loop of small calls on
+several threads, obtains the policy once,
 `alg = Fast(tuned_profile(T))`, whose type is concrete, and passes it across
 a function barrier to a worker specialized on its type; the selections of
 that policy resolve at compile time and allocate nothing. A profile of one
@@ -194,6 +198,24 @@ fast_triangular(::Fast{Nothing}, d::Algorithm, ::Type) = d
 fast_triangular(alg::Fast, d::Algorithm, ::Type{T}) where {T} =
     d isa Vectorized ? profile_bysize(alg.profile, T) : d
 
+# `f` of the policy `alg` with `tuned_profile(T)` in place of `Tuned()`, behind
+# a function barrier: one dynamic dispatch on the stored profile, inside which
+# the selections resolve at compile time. Calls whose selections build or
+# take apart profile algorithms, such as a `Blocked` with profile roles or the
+# `packed` of the profile's `BySize`, take it: through the boxed algorithms,
+# each of those steps boxes a copy of an algorithm of up to 1.5 KB. For an
+# element type without a profile, the profile of `Reference()` changes no
+# selection, so `f` takes the policy of no profile.
+function with_tuned(f::F, alg::Fast{Tuned}, ::Type{T}) where {F,T}
+    is_blas_type(T) || return f(with_policy_profile(alg, nothing))
+    return with_tuned_profile(f, alg, tuned_profile(T))
+end
+@noinline with_tuned_profile(f::F, alg::Fast, p::GemmProfile) where {F} =
+    f(with_policy_profile(alg, p))
+with_policy_profile(alg::Fast, p) =
+    Fast(p; qr_crossover=alg.qr_crossover, trmm_pack_order=alg.trmm_pack_order,
+         trmm_pack_columns=alg.trmm_pack_columns, trmm_unpacked_max=alg.trmm_unpacked_max)
+
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.
 for f in (:dot, :dotc, :dotu, :copy!, :swap!)
@@ -265,6 +287,11 @@ end
 geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     geqrf_workspace_size(T, m, n, fast_qr(T, alg))
 
+geqrf_checked!(A::AbstractMatrix, tau::AbstractVector, ws::Workspace, alg::Fast{Tuned}) =
+    with_tuned(a -> geqrf_checked!(A, tau, ws, a), alg, eltype(A))
+geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> geqrf_workspace_size(T, m, n, a), alg, T)
+
 function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
@@ -286,6 +313,15 @@ function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     return trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, inner)
 end
 
+function trmm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::OpFlag,
+                       unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
+                       ws::Workspace, alg::Fast{Tuned})
+    check_arrays(:trmm!, A, B)
+    check_trmm_dims(side isa Bool ? side : side === Val(true), A, B)
+    return with_tuned(a -> trmm_checked!(side, upper, fa, unit, alpha, A, B, ws, a), alg,
+                      promote_type(eltype(A), eltype(B)))
+end
+
 # Whether a left TRMM of order m with n columns and op(A) transposed packs.
 fast_trmm_packs(alg::Fast, m::Integer, n::Integer) =
     m >= alg.trmm_pack_order && n >= min(alg.trmm_pack_columns, m ÷ 4)
@@ -299,6 +335,9 @@ function trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
     end
     return bytes
 end
+trmm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                    alg::Fast{Tuned}) where {T} =
+    with_tuned(a -> trmm_workspace_size(T, side, m, n, a), alg, T)
 
 function rounding_depth(::typeof(geqrf!), alg::Fast, ::Type{T}, m::Integer,
                          n::Integer) where {T<:Number}
