@@ -57,9 +57,11 @@ of the profile, and the accuracy queries are those of `Fast()`.
 
 `Fast(Tuned())` resolves at each call through the boxed algorithms of the
 profile by dynamic dispatch, as `Tuned()` does: the first call for an
-element type measures the profile, and calls can allocate small boxes of
-scalar arguments, results and the policy, up to 160 bytes per call in
-measurements of Float64 calls. The factorizations, the inverses, `geqrf!`,
+element type measures the profile, and calls can allocate boxes of scalar
+arguments, results, the policy and of array arguments that are not dense
+arrays, such as views: in measurements, up to 160 bytes per Float64 call on
+dense matrices, and 290 to 430 bytes per `gemm3!` call on four views. The
+factorizations, the inverses, `geqrf!`,
 `trmm!` with a workspace, `sycong!` and `hecong!` and their workspace
 queries resolve the profile once, behind a function barrier, before their
 selections. Code that must not allocate, such as a loop of small calls on

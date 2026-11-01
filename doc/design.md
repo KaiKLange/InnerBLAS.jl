@@ -1331,8 +1331,9 @@ the selections build a `Blocked` from the profile's roles or take the
 `trmm!` with a workspace, `sycong!` and `hecong!` and their queries), each
 such step on the boxed profile boxes a copy of an algorithm of up to
 1.5 KB, so these calls pass `Fast(tuned_profile(T))` to themselves behind
-one function barrier, `with_tuned`. Measured Float64 calls then allocate at
-most 160 bytes. `Fast(tuned_profile(T))` has a concrete type and resolves
+one function barrier, `with_tuned`. Measured Float64 calls on dense
+matrices then allocate at most 160 bytes; views are boxed as well, and
+`gemm3!` on four views allocated 290 to 430 bytes per call. `Fast(tuned_profile(T))` has a concrete type and resolves
 at compile time behind a function barrier. The derivative kernels of the
 Enzyme rules run a profile policy as `Fast()` with its thresholds, as they
 run the default for `Tuned()`.
