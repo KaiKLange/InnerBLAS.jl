@@ -6,7 +6,8 @@ function gemv_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     m, n = check_gemv_dims(flag, A, x, y)
     T = promote_type(eltype(A), eltype(x), eltype(y))
     ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
-    return gemv_checked!(flag, alpha, A, x, beta, y, ws, default_algorithm(gemv!, A, x, y))
+    return gemv_checked!(flag, alpha, A, x, beta, y, ws,
+                         fast_peeled(default_algorithm(gemv!, A, x, y)))
 end
 
 function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,

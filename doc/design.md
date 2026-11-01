@@ -2009,7 +2009,27 @@ blocks is accepted. Dimension-free queries are sufficient upper bounds, not
 necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
-Most native Fast calls use their type-specific default. A Fast policy with a
+Most native Fast calls use their type-specific default. `asum`, the complex
+dot products and `gemv!` with `'T'` or `'C'` of one BLAS element type take
+`Peeled` (`src/fast_peel.jl`) in place of the default `Vectorized`: for a
+unit-stride operand whose first element is not at a multiple of 64 bytes,
+from fixed sizes (`PEEL_ASUM_BYTES`, `PEEL_DOT_BYTES`, `PEEL_GEMV_VECTORS`,
+`PEEL_GEMV_BYTES`), the first vector with the lanes after the head zero in
+both operands enters the first accumulator and the vectors start at the
+next multiple of 64 bytes; `gemv!` also adds the rows after its last vector
+by the last vector of the column with the other rows zero. The dot products
+take the head only for operands at the same offset within a cache line, and
+`gemv!` for a column stride of a multiple of 64 bytes or one column. Which
+elements share a lane then depends on the address, so a copy at another
+offset can give other bits; below the sizes, and for aligned operands, the
+calls have the bits of the default. The depth exceeds that of `Vectorized`
+by at most two, within the reference bounds that the Fast queries return at
+these sizes. On a Xeon W-2145 the misaligned loads took up to twice the time
+of aligned ones in L1 and L2, and the peeled calls 0.44 to 0.97 of the
+default from the sizes (`bench/alignment_peeling.jl`); the sizes are not yet
+measured on an Apple M1.
+
+A Fast policy with a
 profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's
 algorithms where `Fast()` runs the default tile of a level 3 kernel,
 composition, factor solve or factorization role; the routes, thresholds and
@@ -2044,8 +2064,8 @@ limits avoid packing, a limit of zero by default. These choices may change the d
 order, but preserve precision, robust arithmetic, zero-scalar behavior and
 structure.
 Fast permits reassociation and trailing-bit differences across targets, layouts,
-workspace choices and package versions, including inside wrappers and inner
-roles. It has no portable bit-identity guarantee. Compute precision, robust
+operand addresses, workspace choices and package versions, including inside
+wrappers and inner roles. It has no portable bit-identity guarantee. Compute precision, robust
 division and norms, exceptional values, zero-scalar access, structure, pivot
 rules and partial-output behavior remain required. Integer overflow and dual
 branches retain their own contracts. The current policy introduces no host

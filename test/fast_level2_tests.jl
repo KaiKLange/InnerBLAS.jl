@@ -129,3 +129,73 @@ end
                                  typeof(y), typeof(ws), typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast level 2: alignment peeling of gemv! with 'T' and 'C', and allocation" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(43)
+    # m rows of a matrix whose leading dimension is a multiple of 64 bytes,
+    # from the row `off` elements past a multiple of 64 bytes, so that every
+    # column starts at that offset.
+    function placed_matrix(T, m, n, off)
+        e = 64 ÷ sizeof(T)
+        P = test_randn(rng, T, e * cld(m + 2e, e), n)
+        first = Int((-UInt(pointer(P))) & UInt(63)) ÷ sizeof(T) + off
+        return view(P, (first + 1):(first + m), :)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.default_width(T)
+        e = 64 ÷ sizeof(T)
+        rows = IB.PEEL_GEMV_VECTORS * W
+        # Columns of the threshold rows, one row fewer, and a ragged tail; a
+        # matrix of fewer bytes than the threshold; a single column.
+        for (m, n) in ((rows, cld(IB.PEEL_GEMV_BYTES, rows * sizeof(T)) + 3),
+                       (rows - 1, 2 * cld(IB.PEEL_GEMV_BYTES, rows * sizeof(T))),
+                       (rows + W + 3, 2 * cld(IB.PEEL_GEMV_BYTES, rows * sizeof(T)) + 1),
+                       (rows, 2), (cld(IB.PEEL_GEMV_BYTES, sizeof(T)) + 5, 1)),
+            off in (0, 1, e ÷ 2, e - 1), trans in ('T', 'C'),
+            (α, β) in ((1, 0), (T(0.75), T(-0.5)))
+
+            A = placed_matrix(T, m, n, off)
+            x = test_randn(rng, T, m)
+            y0 = iszero(β) ? nan_filled(T, n) : test_randn(rng, T, n)
+            y = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Fast())
+            peels = m >= rows && m * n * sizeof(T) >= IB.PEEL_GEMV_BYTES && off != 0
+            peels || @test isequal(y, IB.gemv!(trans, α, A, x, β, copy(y0)))
+            opA = trans == 'T' ? transpose(to_reference(A)) : adjoint(to_reference(A))
+            exact = to_reference(α) .* (opA * to_reference(x))
+            iszero(β) || (exact .+= to_reference(β) .* to_reference(y0))
+            S = abs(to_reference(α)) .* (abs.(opA) * abs.(to_reference(x)))
+            iszero(β) || (S .+= abs(to_reference(β)) .* abs.(to_reference(y0)))
+            D = IB.rounding_depth(IB.gemv!, IB.Fast(), T, n, m)
+            μ = IB.underflow_weight(IB.gemv!, IB.Fast(), T, α, n, m)
+            @test error_ratio(y, exact, product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
+            # A strided x with the peeled matrix, and exceptional values in
+            # the head, at its end, after it and in the last vector.
+            xs = view(repeat(x; inner=2), 1:2:(2m))
+            @test error_ratio(IB.gemv!(trans, α, A, xs, β, copy(y0), IB.Fast()), exact,
+                              product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
+            (peels && n > 1 && β == 0) || continue
+            h = (e - off) % e
+            for p in unique([1, h, h + 1, W, W + 1, m - W, m]), v in (Inf, NaN)
+                a = A[p, 2]
+                A[p, 2] = T(v)
+                ye = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Fast())
+                yr = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Reference())
+                @test classes_match(ye, yr)
+                A[p, 2] = a
+            end
+        end
+    end
+    T = Float64
+    A = placed_matrix(T, 1024, 8, 3)
+    x, y = ones(T, 1024), zeros(T, 8)
+    @test isempty(allocations(IB.gemv!, Char, T, typeof(A), typeof(x), T, typeof(y),
+                              typeof(IB.Fast())))
+    T = ComplexF64
+    A = placed_matrix(T, 1024, 8, 3)
+    x, y = ones(T, 1024), zeros(T, 8)
+    @test isempty(allocations(IB.gemv!, Char, T, typeof(A), typeof(x), T, typeof(y),
+                              typeof(IB.Fast())))
+end

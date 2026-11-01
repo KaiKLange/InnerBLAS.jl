@@ -151,9 +151,22 @@ with the same workspace on a Xeon W-2145 with AVX-512 code from order 128 to
 preference for nonempty outputs. A crossover of `typemax(Int)` disables the corresponding selection
 below that size.
 
+`asum`, `dotc`, `dotu` and `dot` of complex vectors, and `gemv!` with `'T'`
+or `'C'`, of one BLAS element type peel the elements of a unit-stride operand
+before its first element at a multiple of 64 bytes: from `PEEL_ASUM_BYTES`
+(32 KiB) for `asum`, from `PEEL_DOT_BYTES ÷ U` per operand (16 KiB for
+ComplexF64, 32 KiB for ComplexF32) for dot products whose operands start at
+the same offset within a cache line, and for `gemv!` from columns of
+`PEEL_GEMV_VECTORS` (16) vectors in a matrix of `PEEL_GEMV_BYTES` (16 KiB)
+whose columns all start at one offset. The vector loads after the head then
+start at multiples of 64 bytes; on a Xeon W-2145 these calls took 0.44 to 0.97
+of the time of the default on misaligned operands in L1 and L2. The bits
+then depend on the address of the operand: the same array gives the same
+bits on every call, and a copy at another offset can give others.
+
 Fast permits reassociation and trailing-bit differences between targets,
-layouts, workspace choices and package versions. It does not promise portable
-bit identity. The current implementation selects existing kernels without
+layouts, operand addresses, workspace choices and package versions. It does
+not promise portable bit identity. The current implementation selects existing kernels without
 host detection. Accuracy queries must cover every selected path. Compute
 precision, robust division and norms, exceptional-value handling, zero-scalar
 access rules, structure, pivot rules and partial-output behavior remain
@@ -237,11 +250,20 @@ with_policy_profile(alg::Fast, p) =
 
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.
-for f in (:dot, :dotc, :dotu, :copy!, :swap!)
+# `asum` and the complex dot products take the head of a misaligned operand
+# (`Peeled`, src/fast_peel.jl).
+for f in (:copy!, :swap!)
     @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
         $f(x, y, default_algorithm($f, x, y))
 end
-for f in (:asum, :iamax, :nrm2, :sumsq)
+for f in (:dot, :dotc, :dotu)
+    @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
+        $f(x, y, fast_dot_algorithm(default_algorithm($f, x, y), x))
+end
+fast_dot_algorithm(alg::Algorithm, x::AbstractVector) =
+    eltype(x) <: Complex ? fast_peeled(alg) : alg
+asum(x::AbstractVector, ::Fast) = asum(x, fast_peeled(default_algorithm(asum, x)))
+for f in (:iamax, :nrm2, :sumsq)
     @eval $f(x::AbstractVector, ::Fast) = $f(x, default_algorithm($f, x))
 end
 axpy!(alpha::Number, x::AbstractVector, y::AbstractVector, ::Fast) =
