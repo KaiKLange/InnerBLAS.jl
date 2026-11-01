@@ -21,6 +21,15 @@
     @test_throws ArgumentError IB.Fast(IB.gemm_profile(Float16, :avx2))
     p = IB.gemm_profile(Float64, :avx2)
     @test IB.Fast(p) isa IB.Fast{typeof(p)}
+    # A profile with another kc changes the association of the products.
+    packed = typeof(p.packed)(p.packed.mc, 2 * IB.PROFILE_KC, p.packed.nc)
+    q = IB.GemmProfile(:avx2, p.unpacked, packed, p.unpacked,
+                       IB.GEMM_THRESHOLDS.default.Float64, IB.TRSM_THRESHOLDS.default.Float64)
+    @test_throws ArgumentError IB.Fast(q)
+    r = IB.GemmProfile(:avx2, p.unpacked, p.packed, p.bysize, IB.Sided(p.trsm.left, q.trsm.right))
+    @test_throws ArgumentError IB.Fast(r)
+    r = IB.GemmProfile(:avx2, p.unpacked, p.packed, p.bysize, IB.Sided(p.trsm.left, IB.Reference()))
+    @test_throws ArgumentError IB.Fast(r)
     # Fast() resolves to the defaults at compile time.
     for T in (Float32, ComplexF64)
         d = IB.default_gemm(T)

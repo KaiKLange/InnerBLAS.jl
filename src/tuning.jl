@@ -370,10 +370,12 @@ the `BySize` of `right` and `packed`, with the thresholds `trsm_thresholds`, an 
 [`TRSM_THRESHOLDS`](@ref).
 `register_file` is the key of [`GEMM_TILES`](@ref) that gave them,
 `:default` for the profile of the default algorithms, or `:measured` for
-[`measure_gemm_profile`](@ref). Every profile gives the same
-bits ([`PROFILE_KC`](@ref)): `unpacked` those of the reference kernel, and
-`packed` and `bysize` those of the reference kernel on blocks of
-`PROFILE_KC` steps; `trsm` those of the reference kernel of `trsm!`.
+[`measure_gemm_profile`](@ref). Every profile of [`gemm_profile`](@ref) and
+`measure_gemm_profile` gives the same bits ([`PROFILE_KC`](@ref)):
+`unpacked` those of the reference kernel, and `packed` and `bysize` those of
+the reference kernel on blocks of `PROFILE_KC` steps; `trsm` those of the
+reference kernel of `trsm!`. A profile constructed with a `packed` of
+another `kc` blocks `k` by that `kc`.
 """
 struct GemmProfile{U<:Algorithm,P<:Algorithm,S<:Algorithm,M<:Algorithm}
     register_file::Symbol

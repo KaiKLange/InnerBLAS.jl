@@ -1310,9 +1310,12 @@ and passes the concrete algorithm through a function barrier outside its loop.
 Profile kernels may compile on first use; warm the actual signatures at setup.
 
 `Fast(Tuned())` and `Fast(p)` for a `GemmProfile` `p` of a BLAS element
-type carry the profile in the type parameter of `Fast`; the profile of
-another element type holds `Reference()`, whose `gemm!` does not block `k`,
-and `Fast` rejects it. `fast_tiles` replaces the default `BySize` and
+type carry the profile in the type parameter of `Fast`. `Fast` accepts a
+profile whose `bysize` and both sides of whose `trsm` are `BySize`
+algorithms with `kc = PROFILE_KC`, the condition for the bits of `Fast()`;
+the profile of another element type holds `Reference()`, whose `gemm!` does
+not block `k`, and a profile built with another `kc` blocks `k` otherwise,
+so `Fast` rejects both. `fast_tiles` replaces the default `BySize` and
 `Sided` (also inside a default `Blocked`) by the profile's, and
 `fast_triangular` the default `Vectorized` of `trmm!` by its `BySize`, also
 for the `trmm!` of the split route of the congruences. For `Fast()` both

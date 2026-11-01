@@ -39,10 +39,14 @@ roles of [`Blocked`](@ref) and `Sided`. `trmm!` takes the profile's
 `packed` where the TRMM rule below packs. Level 1 and 2 kernels, batches,
 the congruence routes of orders up to 64, the panels of the inverses,
 prepacking, direct pullbacks, the derivative kernels of the Enzyme rules
-and `Widened{F}(Fast(profile))` select as `Fast()` does. Every profile has
-`kc = PROFILE_KC`, so a profile changes the speed only: a call gives the
-bits of the same call with `Fast()`, the workspace query covers the blocks
-of the profile, and the accuracy queries are those of `Fast()`.
+and `Widened{F}(Fast(profile))` select as `Fast()` does. `Fast` takes a
+profile whose `bysize` and both sides of whose `trsm` are `BySize`
+algorithms with `kc = PROFILE_KC`, as the profiles of `gemm_profile`,
+`measure_gemm_profile` and `tuned_profile` for a BLAS element type are,
+and raises an `ArgumentError` for another profile. A profile then changes
+the speed only: a call gives the bits of the same call with `Fast()`, the
+workspace query covers the blocks of the profile, and the accuracy queries
+are those of `Fast()`.
 
 `Fast(Tuned())` resolves at each call through the boxed algorithms of the
 profile by dynamic dispatch, as `Tuned()` does: the first call for an
@@ -162,14 +166,22 @@ struct Fast{P} <: Algorithm
         values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
-        # The profile of an element type without tiles holds `Reference()`,
-        # whose `gemm!` does not block `k` as the tiles do.
-        profile isa GemmProfile && !(profile.bysize isa BySize && profile.trsm isa Sided) &&
-            throw(ArgumentError("Fast takes the profile of a BLAS element type"))
+        profile isa GemmProfile && !fast_profile(profile) && throw_fast_profile()
         return new{typeof(profile)}(Int(qr_crossover), Int(trmm_pack_order),
                                     Int(trmm_pack_columns), Int(trmm_unpacked_max), profile)
     end
 end
+
+# Whether the profile gives the bits of `Fast()`: its `BySize` algorithms block
+# `k` in steps of `PROFILE_KC`, as the defaults do. The profile of an element
+# type without tiles holds `Reference()`, whose `gemm!` does not block `k`.
+fast_profile(p::GemmProfile) =
+    profile_kc(p.bysize) && p.trsm isa Sided && profile_kc(p.trsm.left) &&
+    profile_kc(p.trsm.right)
+profile_kc(alg) = alg isa BySize && alg.packed.kc == PROFILE_KC
+@noinline throw_fast_profile() =
+    throw(ArgumentError("Fast takes a profile whose BySize algorithms, of gemm! and of " *
+                        "both sides of trsm!, have kc = PROFILE_KC = $PROFILE_KC"))
 
 # The algorithm that `alg` runs where `Fast()` runs the default `d` of a level
 # 3 kernel or composition for the compute type `T`: `d` itself for `Fast()`,
