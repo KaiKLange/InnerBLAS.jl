@@ -50,3 +50,36 @@ end
                                  M, Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+
+@testitem "Fast triple products: stepped-view dimension checks do not allocate" begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261101)
+
+    function call!(order, V, A, U, C, ws)
+        IB.gemm3!(order, 'N', 'C', 1, V, A, U, 0, C, ws, IB.Fast())
+        return nothing
+    end
+    function allocated_call!(order, V, A, U, C, ws)
+        call!(order, V, A, U, C, ws)
+        return @allocated call!(order, V, A, U, C, ws)
+    end
+
+    # A step-one StepRange still has the non-linear-indexing SubArray type.
+    # Ordinary column-major slices did not expose the dimension-check boxing.
+    for step in (1, 2), order in ('L', 'R')
+        vp = randn(rng, ComplexF64, 8step, 8, 1)
+        ap = randn(rng, ComplexF64, 8step, 8, 1)
+        up = randn(rng, ComplexF64, 8step, 8, 1)
+        cp = fill(ComplexF64(NaN), 8, 8, 1)
+        V = view(vp, 1:step:8step, :, 1)
+        A = view(ap, 1:step:8step, :, 1)
+        U = view(up, 1:step:8step, :, 1)
+        C = view(cp, :, :, 1)
+        ws = zeros(UInt8, IB.gemm3_workspace_size(ComplexF64, order, 8, 8, 8, 8, IB.Fast()))
+        allocated_call!(order, V, A, U, C, ws)
+        @test iszero(allocated_call!(order, V, A, U, C, ws))
+        @test C ≈ Matrix(V) * Matrix(A) * Matrix(U)'
+    end
+end

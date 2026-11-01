@@ -78,7 +78,8 @@ end
 @noinline throw_order_flag(c::AbstractChar) =
     throw(ArgumentError("gemm3!: the order must be 'L' or 'R', got $(repr(c))"))
 # The dimensions m × p of op(V), p × q of A and q × n of op(U), checked.
-function check_gemm3_dims(fv::OpFlag, fu::OpFlag, V::AbstractMatrix, A::AbstractMatrix,
+# Keep view arguments and the dimension tuple unboxed in both entry paths.
+@inline function check_gemm3_dims(fv::OpFlag, fu::OpFlag, V::AbstractMatrix, A::AbstractMatrix,
                           U::AbstractMatrix, C::AbstractMatrix)
     m, p = op_size(fv, V)
     q, n = op_size(fu, U)
