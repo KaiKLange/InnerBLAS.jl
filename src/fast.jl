@@ -32,16 +32,17 @@ of `sycong!` and `hecong!`, where the `trmm!` of the split form also takes
 the profile's `bysize`, `Split(Fast(profile))` for its rank-2k product,
 `sy2cong!`,
 `he2cong!`, `pocong!`, `sygst!` and `hegst!`, the update and solve roles of
-the default `Blocked` of `potrf!` and `getrf!`, of the blocked `geqrf!` with
-a workspace and the solve role of `trtri!` and `potri!`, and the inner Fast
+the default `Blocked` of `potrf!`, `getrf!`, `trtri!` and `potri!`, the
+update role of the blocked `geqrf!` with a workspace, and the inner Fast
 roles of [`Blocked`](@ref) and `Sided`. `trmm!` takes the profile's
 `bysize` in place of its default `Vectorized`, as `Tuned()` does, and its
 `packed` where the TRMM rule below packs. Level 1 and 2 kernels, batches,
 the congruence routes of orders up to 64, the panels of the inverses,
 prepacking, direct pullbacks, the derivative kernels of the Enzyme rules
-and `Widened{F}(Fast(profile))` select as `Fast()` does. `Fast` takes a
-profile whose `bysize` and both sides of whose `trsm` are `BySize`
-algorithms with `kc = PROFILE_KC`, as the profiles of `gemm_profile`,
+and `Widened{F}(Fast(profile))` select as `Fast()` does, and so does the
+`Vectorized` solve role of the blocked `geqrf!`. `Fast` takes a profile
+whose `bysize` and both sides of whose `trsm` are `BySize` algorithms with
+`kc = PROFILE_KC`, as the profiles of `gemm_profile`,
 `measure_gemm_profile` and `tuned_profile` for a BLAS element type are,
 and raises an `ArgumentError` for another profile. A profile then changes
 the speed only: a call gives the bits of the same call with `Fast()`, the

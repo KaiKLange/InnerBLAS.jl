@@ -1318,19 +1318,20 @@ not block `k`, and a profile built with another `kc` blocks `k` otherwise,
 so `Fast` rejects both. `fast_tiles` replaces the default `BySize` and
 `Sided` (also inside a default `Blocked`) by the profile's, and
 `fast_triangular` the default `Vectorized` of `trmm!` by its `BySize`, also
-for the `trmm!` of the split route of the congruences. For `Fast()` both
-return the default unchanged at compile time, so `Fast()` keeps its
-resolution and allocation behavior. `Fast(Tuned())` reads the boxed
-profile as `Tuned()` does. Where the selections build a `Blocked` from the
-profile's roles or take the `packed` of its `BySize` (the factorizations,
-the inverses, `geqrf!`, `trmm!` with a workspace, `sycong!` and `hecong!`
-and their queries), each such step on the boxed profile boxes a copy of an
-algorithm of up to 1.5 KB, so these calls pass `Fast(tuned_profile(T))` to
-themselves behind one function barrier, `with_tuned`. Measured Float64
-calls then allocate at most 160 bytes. `Fast(tuned_profile(T))` has a
-concrete type and resolves at compile time behind a function barrier. The
-derivative kernels of the Enzyme rules run a profile policy as `Fast()`
-with its thresholds, as they run the default for `Tuned()`.
+for the `trmm!` of the split route of the congruences; the `Vectorized`
+solve role of the blocked QR stays. For `Fast()` both return the default
+unchanged at compile time, so `Fast()` keeps its resolution and allocation
+behavior. `Fast(Tuned())` reads the boxed profile as `Tuned()` does. Where
+the selections build a `Blocked` from the profile's roles or take the
+`packed` of its `BySize` (the factorizations, the inverses, `geqrf!`,
+`trmm!` with a workspace, `sycong!` and `hecong!` and their queries), each
+such step on the boxed profile boxes a copy of an algorithm of up to
+1.5 KB, so these calls pass `Fast(tuned_profile(T))` to themselves behind
+one function barrier, `with_tuned`. Measured Float64 calls then allocate at
+most 160 bytes. `Fast(tuned_profile(T))` has a concrete type and resolves
+at compile time behind a function barrier. The derivative kernels of the
+Enzyme rules run a profile policy as `Fast()` with its thresholds, as they
+run the default for `Tuned()`.
 
 On a Xeon W-2145 with AVX-512 code and one caller (`bench/fast_tuned.jl`),
 `Fast(Tuned())` took 0.62 to 0.71 of the time of `Fast()` for Float64
@@ -2010,8 +2011,9 @@ algorithms where `Fast()` runs the default tile of a level 3 kernel,
 composition, factor solve or factorization role; the routes, thresholds and
 bits are those of `Fast()`, so the accuracy queries ignore the profile and
 the workspace queries take its blocks. Level 1 and 2 kernels, batches, the
-congruence routes up to order 64, inverse panels, prepacking, pullbacks,
-Enzyme derivative kernels and widened Fast select as `Fast()` does. QR and TRMM also use explicit
+congruence routes up to order 64, inverse panels, the `trmm!` role of the
+blocked QR, prepacking, pullbacks, Enzyme derivative kernels and widened
+Fast select as `Fast()` does. QR and TRMM also use explicit
 thresholds, shape, type, layout and workspace availability. `sycong!` and
 `hecong!` of one BLAS element type select by fixed thresholds on the element
 type, the flag and the orders, in `congruence_fast_route`; the workspace and

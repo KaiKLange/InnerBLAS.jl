@@ -655,16 +655,17 @@ native-type restrictions and has no Enzyme rules.
 profile of [`tuned_profile`](@ref) wherever `Fast()` runs the default tile
 of a level 3 kernel: the matrix products, TRSM and TRMM, the factor solves,
 the weighted and triple products, the congruences on their composition and
-split routes, the generalized reductions and the update and solve roles of
-the factorizations. Level 1 and 2 kernels, batches, small congruences,
-prepacking, pullbacks, the derivative kernels of the Enzyme rules and
-widened policies select as `Fast()` does. The
-profiles share `kc` ([`PROFILE_KC`](@ref)), so the bits are those of
-`Fast()`, and so are the accuracy queries; the workspace queries take the
-profile's blocks. `Fast(p)` takes a `GemmProfile` `p` of a BLAS element
-type instead, such as `tuned_profile(T)` obtained once, and resolves
-without dynamic dispatch (see the profiles section below). A profile whose
-`BySize` algorithms block `k` by another `kc` raises an `ArgumentError`.
+split routes, the generalized reductions, the update and solve roles of
+the factorizations and inverses and the update role of the blocked QR.
+Level 1 and 2 kernels, batches, small congruences, prepacking, pullbacks,
+the derivative kernels of the Enzyme rules, widened policies and the
+`trmm!` role of the blocked QR select as `Fast()` does. The profiles share
+`kc` ([`PROFILE_KC`](@ref)), so the bits are those of `Fast()`, and so are
+the accuracy queries; the workspace queries take the profile's blocks.
+`Fast(p)` takes a `GemmProfile` `p` of a BLAS element type instead, such
+as `tuned_profile(T)` obtained once, and resolves without dynamic dispatch
+(see the profiles section below). A profile whose `BySize` algorithms
+block `k` by another `kc` raises an `ArgumentError`.
 
 `Blocked` and QR's `Unblocked` accept Fast in supported inner roles. Each role
 resolves to its type-specific default before checking and sizing.
@@ -787,12 +788,12 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 ```
 
 `Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
-the routes of the congruences, the packing rules of TRMM and QR and the
-factorizations take the profile's tiles. It resolves at each call as
-`Tuned()` does and can allocate small boxes of scalars, results and the
-policy; calls whose selections build algorithms from the profile, such as
-the factorizations, resolve it once behind a function barrier.
-`Fast(tuned_profile(T))` is the same policy with the
+the routes of the congruences, the packing rule of TRMM, the update role of
+QR and the roles of the factorizations take the profile's tiles. It
+resolves at each call as `Tuned()` does and can allocate small boxes of
+scalars, results and the policy; calls whose selections build algorithms
+from the profile, such as the factorizations, resolve it once behind a
+function barrier. `Fast(tuned_profile(T))` is the same policy with the
 profile as a value of concrete type; passed across a function barrier, its
 calls resolve at compile time and allocate nothing:
 
