@@ -179,8 +179,13 @@ end
     return (i - one(I)) + B * step
 end
 
+# With a head of `0 < h < W` elements, which only `Fast` takes (`Peeled`), the
+# components of elements 1 to h, the first vector with the other lanes zero,
+# go to the accumulators as the last partial vector does, then the lanes are
+# moved as after a block, so that the blocks start from the state they have
+# after any move, and the vectors start at element `h + 1`.
 function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int,
-               ::Val{SQ}=Val(false), out=NormResult()) where {W,U,S,T,SQ}
+               ::Val{SQ}=Val(false), out=NormResult(), h::Int=0) where {W,U,S,T,SQ}
     # One real element: its absolute value, exact, which is also the norm
     # that its sums give.
     T <: Real && n == 1 &&
@@ -199,6 +204,14 @@ function vnrm2(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, x::VecLike{T}, n::Int
     ms = ntuple(_ -> zero(V), Val(U))
     bg = zero(V)
     i = 1
+    if h > 0
+        keep = head_lanes(Val(L), (L ÷ W) * h)
+        sm, m1, bg = nrm2_update((sm, ms[1], bg), abs(vifelse(keep, rget(lay, V, x, 1), zero(V))),
+                                 consts)
+        ms = tuple_replace(ms, m1, 1)
+        sm, ms, bg = nrm2_lane_move(sm, ms, bg, V(hl), V(ssml_inv), V(sbig))
+        i = h + 1
+    end
     # Whether a group had a zero; the groups then keep the smallest nonzero
     # values.
     zeros = false

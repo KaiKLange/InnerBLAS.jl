@@ -1,8 +1,10 @@
 # Time the alignment peeling of `Fast` (`Peeled`, src/fast_peel.jl) on
-# operands that start inside a cache line: `asum` and `dotc` by the bytes of
-# each operand, and `gemv!` with `'T'` (`'C'` for a complex type) on the rows
-# `off + 1:off + m` of a matrix whose columns start at multiples of 64 bytes,
-# so that every column has the same offset. Each line prints the minimum
+# operands that start inside a cache line: `asum`, `nrm2`, `dotc` and
+# `axpy_dot!` by the bytes of each operand, `gemv!` with `'T'` (`'C'` for a
+# complex type) on the rows `off + 1:off + m` of a matrix whose columns start
+# at multiples of 64 bytes, so that every column has the same offset, and
+# `trmv!` with `'T'` (`'C'`) on such a square matrix, close to the identity
+# so that `x` stays bounded over the repeated calls. Each line prints the minimum
 # times in nanoseconds of the default call and of `Fast()` on operands `off`
 # elements past a multiple of 64 bytes, of the default call on aligned
 # operands, the bound of any peeling, and the ratios to the misaligned default
@@ -13,9 +15,11 @@
 #
 #     taskset -c 2 julia -t1 --project=bench bench/alignment_peeling.jl level1
 #     taskset -c 2 julia -t1 --project=bench bench/alignment_peeling.jl gemv
+#     taskset -c 2 julia -t1 --project=bench bench/alignment_peeling.jl trmv
 #
 # An optional second argument lists the element types, comma-separated, such
-# as `ComplexF32,ComplexF64`, and a third the rows `m` of `gemv`. On a Skylake
+# as `ComplexF32,ComplexF64`, and a third the rows `m` of `gemv` or the
+# orders of `trmv`. On a Skylake
 # Xeon, set `JULIA_LLVM_ARGS=-x86-branches-within-32B-boundaries`, so that the
 # loops compiled in the process do not depend on the placement of their jumps
 # (the JCC erratum); without it a loop took up to 1.2 times as long by its
@@ -50,23 +54,29 @@ offsets(::Type{T}) where {T} = unique([1, 32 ÷ sizeof(T), 64 ÷ sizeof(T) - 1])
 
 asum_default(x, _) = IB.asum(x)
 asum_fast(x, _) = IB.asum(x, IB.Fast())
+nrm2_default(x, _) = IB.nrm2(x)
+nrm2_fast(x, _) = IB.nrm2(x, IB.Fast())
 dotc_default(x, y) = IB.dotc(x, y)
 dotc_fast(x, y) = IB.dotc(x, y, IB.Fast())
+# `axpy_dot!` with z = x, which updates y by a small multiple of x.
+axpy_dot_default(x, y) = real(IB.axpy_dot!(1e-6, x, y, x))
+axpy_dot_fast(x, y) = real(IB.axpy_dot!(1e-6, x, y, x, IB.Fast()))
 
 function level1(types)
     rng = Xoshiro(1)
-    @printf("%-6s %-10s %8s %4s %10s %10s %10s %8s %8s\n", "kernel", "type", "bytes", "off",
+    @printf("%-8s %-10s %8s %4s %10s %10s %10s %8s %8s\n", "kernel", "type", "bytes", "off",
             "default", "Fast", "aligned", "Fast/def", "alig/def")
     for T in types, bytes in (1024, 4096, 8192, 16384, 32768, 65536, 262144, 1048576)
         n = bytes ÷ sizeof(T)
-        kernels = (("asum", asum_default, asum_fast),
-                   (T <: Complex ? (("dotc", dotc_default, dotc_fast),) : ())...)
+        kernels = (("asum", asum_default, asum_fast), ("nrm2", nrm2_default, nrm2_fast),
+                   ("dotc", dotc_default, dotc_fast),
+                   ("axpy_dot", axpy_dot_default, axpy_dot_fast))
         for (name, fd, ff) in kernels
             ta = min_time(fd, placed(rng, T, n, 0), placed(rng, T, n, 0))
             for off in offsets(T)
                 x, y = placed(rng, T, n, off), placed(rng, T, n, off)
                 td, tf = min_time(fd, x, y), min_time(ff, x, y)
-                @printf("%-6s %-10s %8d %4d %10.1f %10.1f %10.1f %8.3f %8.3f\n", name, T,
+                @printf("%-8s %-10s %8d %4d %10.1f %10.1f %10.1f %8.3f %8.3f\n", name, T,
                         bytes, off, td, tf, ta, tf / td, ta / td)
             end
         end
@@ -117,9 +127,53 @@ function gemv(types, rows)
     end
 end
 
+# The upper and lower triangles of an n × n matrix whose columns start
+# `off` elements past a multiple of 64 bytes.
+struct TrmvCase{M,X}
+    A::M
+    x::X
+    uplo::Char
+end
+function trmv_case(rng, ::Type{T}, n::Int, off::Int, uplo::Char) where {T}
+    e = 64 ÷ sizeof(T)
+    P = randn(rng, T, e * cld(n + 2e, e), n)
+    first = Int((-UInt(pointer(P))) & UInt(63)) ÷ sizeof(T) + off
+    A = view(P, (first + 1):(first + n), :)
+    A .*= T(1e-3 / n)
+    for j in 1:n
+        A[j, j] = one(T)
+    end
+    return TrmvCase(A, placed(rng, T, n, off), uplo)
+end
+function trmv_default(c::TrmvCase, _)
+    IB.trmv!(c.uplo, flag(eltype(c.x)), 'N', c.A, c.x)
+    return real(c.x[1])
+end
+function trmv_fast(c::TrmvCase, _)
+    IB.trmv!(c.uplo, flag(eltype(c.x)), 'N', c.A, c.x, IB.Fast())
+    return real(c.x[1])
+end
+
+function trmv(types, orders)
+    rng = Xoshiro(1)
+    @printf("%-10s %4s %6s %4s %10s %10s %10s %8s %8s\n", "type", "uplo", "n", "off",
+            "default", "Fast", "aligned", "Fast/def", "alig/def")
+    for T in types, n in orders, uplo in ('U', 'L')
+        ta = min_time(trmv_default, trmv_case(rng, T, n, 0, uplo), nothing)
+        for off in offsets(T)
+            c = trmv_case(rng, T, n, off, uplo)
+            td, tf = min_time(trmv_default, c, nothing), min_time(trmv_fast, c, nothing)
+            @printf("%-10s %4s %6d %4d %10.1f %10.1f %10.1f %8.3f %8.3f\n", T, uplo, n, off,
+                    td, tf, ta, tf / td, ta / td)
+        end
+        flush(stdout)
+    end
+end
+
 types = length(ARGS) >= 2 ? [eval(Symbol(s)) for s in split(ARGS[2], ',')] :
         [Float32, Float64, ComplexF32, ComplexF64]
-rows = length(ARGS) >= 3 ? parse.(Int, split(ARGS[3], ',')) : [16, 32, 64, 128, 256, 512, 2048]
 part = isempty(ARGS) ? "level1" : ARGS[1]
-part == "level1" ? level1(types) : part == "gemv" ? gemv(types, rows) :
-    error("the part is level1 or gemv; got $part")
+sizes = length(ARGS) >= 3 ? parse.(Int, split(ARGS[3], ',')) :
+        part == "trmv" ? [32, 64, 128, 256, 512, 1024] : [16, 32, 64, 128, 256, 512, 2048]
+part == "level1" ? level1(types) : part == "gemv" ? gemv(types, sizes) :
+    part == "trmv" ? trmv(types, sizes) : error("the part is level1, gemv or trmv; got $part")

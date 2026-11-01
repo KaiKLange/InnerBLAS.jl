@@ -130,12 +130,9 @@ items are measured with the harness before and after the change.
   (`doc/design.md`, section 14, rule 5).
 - Measure the alignment peeling of `Fast` (`Peeled`, `bench/alignment_peeling.jl`)
   on an Apple M1, whose unaligned loads cost no more than aligned ones, and
-  bound its cost there; its sizes come from a Xeon W-2145 only. Measure the
-  other reductions on misaligned operands: the real dot from 8 to 64 KiB,
-  where the peeled loads took 0.5 to 0.75 of the time on the Xeon and the
-  default does not realign, NRM2, the transposed forms of `trsv!` and
-  `trmv!`, `symv!`, and the column views of the unblocked factorization
-  panels, which start at one offset.
+  bound its cost there; its sizes come from a Xeon W-2145 only. Pass `Fast`
+  to the reductions of the unblocked factorization panels, whose column
+  views start at one offset per step, and measure them.
 - Measure short/long reduction selection, including short NRM2 schedules, additional accumulators for transposed GEMV,
   cross-batch SIMD, fused rank-2 updates, and long-inner-dimension
   triangle/Gram dot products. Keep first-index IAMAX

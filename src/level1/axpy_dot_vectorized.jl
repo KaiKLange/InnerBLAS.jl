@@ -34,13 +34,21 @@ function axpy_dot_kernel!(::Vectorized{W,U}, lay::Layout, same::Val,
     end
 end
 
+# With a head of `0 < h < W` elements, which only `Fast` takes (`Peeled`),
+# the elements 1 to h are updated one at a time and enter the first
+# accumulator as the vector of elements 1 to W with the other lanes zero
+# (`axpy_dot_head`), and the vectors start at element `h + 1`.
 @inline function axpy_dot_loop!(::Val{W}, ::Val{U}, lay::Layout, same::Val, flag, α::Real,
-                                x::VecLike{T}, y::VecLike{T}, z::VecLike{T},
-                                n::Int) where {W,U,T<:Real}
+                                x::VecLike{T}, y::VecLike{T}, z::VecLike{T}, n::Int,
+                                h::Int=0) where {W,U,T<:Real}
     V = Vec{W,T}
     accs = ntuple(_ -> zero(V), Val(U))
     a = V(α)
     i = 1
+    if h > 0
+        accs = axpy_dot_head(accs, lay, same, α, x, y, z, h)
+        i = h + 1
+    end
     @inbounds begin
         while i + U * W - 1 <= n
             accs = axpy_dot_block(accs, lay, same, a, x, y, z, i, typemax(Int))
@@ -86,8 +94,8 @@ end
 end
 
 @inline function axpy_dot_loop!(::Val{W}, ::Val{U}, lay::Layout, same::Val, flag, α::Number,
-                                x::VecLike{T}, y::VecLike{T}, z::VecLike{T},
-                                n::Int) where {W,U,T<:Complex}
+                                x::VecLike{T}, y::VecLike{T}, z::VecLike{T}, n::Int,
+                                h::Int=0) where {W,U,T<:Complex}
     F = real(T)
     V = Vec{W,F}
     conj_z = Val(flag isa ConjTrans)
@@ -95,6 +103,10 @@ end
     ims = ntuple(_ -> zero(V), Val(U))
     a = axpy_dot_scalars(V, α)
     i = 1
+    if h > 0
+        res, ims = axpy_dot_head(conj_z, res, ims, lay, same, α, x, y, z, h)
+        i = h + 1
+    end
     @inbounds begin
         while i + U * W - 1 <= n
             res, ims = axpy_dot_block(conj_z, res, ims, lay, same, a, x, y, z, i, typemax(Int))
@@ -122,6 +134,39 @@ end
     axpy_dot_put!(lay, y, j, yr, yi)
     zr, zi = same isa Val{true} ? (yr, yi) : sget(lay, V, z, j)
     return split_fma(conj_z, re, im, zr, zi, yr, yi)
+end
+
+# The head of `h` elements: the updates of `axpy!` one at a time, then the
+# vectors of the updated `y` and of `z` at element 1 with the lanes after `h`
+# zero into the first accumulator. Functions of their own, as `complex_sums`.
+@inline function axpy_dot_head(accs::Tuple{V,Vararg{V}}, lay::Layout, same::Val, α, x, y, z,
+                               h::Int) where {W,V<:Vec{W}}
+    @inbounds for i in 1:h
+        y[i] = fma_axpy(α, x[i], y[i])
+    end
+    keep = head_lanes(Val(W), h)
+    yv = vifelse(keep, vget(lay, V, y, 1), zero(V))
+    zv = same isa Val{true} ? yv : vifelse(keep, vget(lay, V, z, 1), zero(V))
+    return tuple_replace(accs, fma(zv, yv, accs[1]), 1)
+end
+@inline function axpy_dot_head(conj_z::Val, res::Tuple{V,Vararg{V}}, ims::Tuple{V,Vararg{V}},
+                               lay::Layout, same::Val, α, x, y, z, h::Int) where {W,V<:Vec{W}}
+    @inbounds for i in 1:h
+        y[i] = fma_axpy(α, x[i], y[i])
+    end
+    keep = head_lanes(Val(W), h)
+    sr, si = sget(lay, V, y, 1)
+    yr = vifelse(keep, sr, zero(V))
+    yi = vifelse(keep, si, zero(V))
+    if same isa Val{true}
+        zr, zi = yr, yi
+    else
+        tr, ti = sget(lay, V, z, 1)
+        zr = vifelse(keep, tr, zero(V))
+        zi = vifelse(keep, ti, zero(V))
+    end
+    re, im = split_fma(conj_z, res[1], ims[1], zr, zi, yr, yi)
+    return (tuple_replace(res, re, 1), tuple_replace(ims, im, 1))
 end
 
 # The element of `z` at `i`, or the updated element of `y` when `z` is `y`.

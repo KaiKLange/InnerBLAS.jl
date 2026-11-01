@@ -55,7 +55,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
 | `bench/congruence_small_routes.jl` | Compare the small routes of `Fast` for `sycong!` and `hecong!` (the tiles and, for complex types, the composition) with `gemm3!` on the dense matrix of `A`, over orders of `A` and `C` up to 64, the evidence for the small-route thresholds |
 | `bench/sycong_profiles.jl` | Validate and compare public congruence policies in bounded batches with quick before/after calibration and optional CPU sampling |
-| `bench/alignment_peeling.jl` | Compare `Fast()` with the default call on misaligned operands of `asum`, `dotc` and `gemv!` with `'T'` or `'C'`, and the default call on aligned operands, the bound of any peeling: the evidence for the peeling sizes of `Fast` |
+| `bench/alignment_peeling.jl` | Compare `Fast()` with the default call on misaligned operands of `asum`, `nrm2`, `dotc`, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'`, and the default call on aligned operands, the bound of any peeling: the evidence for the peeling sizes of `Fast` |
 | `bench/fast_tuned.jl` | Compare `Fast()`, `Fast(Tuned())`, `Fast(tuned_profile(T))` and `Tuned()` for `sycong!`, `hecong!`, `gemm!` and `trsm!` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |

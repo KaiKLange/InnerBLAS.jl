@@ -2010,25 +2010,35 @@ blocks is accepted. Dimension-free queries are sufficient upper bounds, not
 necessarily exact maxima. Batches resolve their constituent policy once
 outside the loop; batched norms include the output type in that decision.
 
-Most native Fast calls use their type-specific default. `asum`, the complex
-dot products and `gemv!` with `'T'` or `'C'` of one BLAS element type take
-`Peeled` (`src/fast_peel.jl`) in place of the default `Vectorized`: for a
-unit-stride operand whose first element is not at a multiple of 64 bytes,
-from fixed sizes (`PEEL_ASUM_BYTES`, `PEEL_DOT_BYTES`, `PEEL_GEMV_VECTORS`,
-`PEEL_GEMV_BYTES`), the first vector with the lanes after the head zero in
-both operands enters the first accumulator and the vectors start at the
-next multiple of 64 bytes; `gemv!` also adds the rows after its last vector
-by the last vector of the column with the other rows zero. The dot products
-take the head only for operands at the same offset within a cache line, and
-`gemv!` for a column stride of a multiple of 64 bytes or one column. Which
-elements share a lane then depends on the address, so a copy at another
-offset can give other bits; below the sizes, and for aligned operands, the
-calls have the bits of the default. The depth exceeds that of `Vectorized`
-by at most two, within the reference bounds that the Fast queries return at
-these sizes. On a Xeon W-2145 the misaligned loads took up to twice the time
-of aligned ones in L1 and L2, and the peeled calls 0.44 to 0.97 of the
-default from the sizes (`bench/alignment_peeling.jl`); the sizes are not yet
-measured on an Apple M1.
+Most native Fast calls use their type-specific default. `asum`, `nrm2`,
+`sumsq`, the dot products, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or
+`'C'`, of one BLAS element type take `Peeled` (`src/fast_peel.jl`) in place
+of the default `Vectorized` from fixed sizes (`PEEL_ASUM_BYTES`,
+`PEEL_NRM2_BYTES`, `PEEL_DOT_BYTES`, `PEEL_AXPY_DOT_VECTORS`,
+`PEEL_GEMV_VECTORS`, `PEEL_GEMV_BYTES`): for a unit-stride operand whose
+first element is not at a multiple of 64 bytes, the first vector with the
+lanes after the head zero in both operands enters the first accumulator and
+the vectors start at the next multiple of 64 bytes. `nrm2` takes the head as
+its last partial vector and then moves the lanes as after a block;
+`axpy_dot!` updates the head elements one at a time before their vector
+enters; `gemv!` also adds the rows after its last vector by the last vector
+of the column with the other rows zero; `trmv!` gives each part of a column
+of at least `W` rows the head of its own address. The dot products and
+`axpy_dot!` take the head only for operands at the same offset within a
+cache line, and `gemv!` and `trmv!` for a column stride of a multiple of 64
+bytes or one column. Which elements share a lane then depends on the
+address, so a copy at another offset can give other bits; below the sizes
+the Fast methods select the default itself, and operands that start at
+multiples of 64 bytes keep its bits (for `trmv!`, the parts of the columns,
+of which those below the diagonal start at offsets of their own). The depth exceeds that of `Vectorized` by at most two, within the
+reference bounds that the Fast queries return at these sizes. On a Xeon
+W-2145 the misaligned loads took up to twice the time of aligned ones in L1
+and L2, and the peeled calls 0.44 to 0.97 of the default from the sizes
+(`bench/alignment_peeling.jl`); the sizes are not yet measured on an Apple
+M1. `trsv!` keeps the reference order of its transposed tiles, aligned
+operands of `symv!` and `hemv!` took at least 0.8 of the time of misaligned
+ones, and `iamax` gives the same index in any grouping, so these keep the
+default.
 
 A Fast policy with a
 profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's

@@ -287,15 +287,19 @@ end
 
 # The transposed forms of trmv!: groups of C elements, from the first for an
 # upper and from the last for a lower triangular op(A), then single elements.
+# With `heads = Val(true)`, which only `Fast` takes (`Peeled`), the part of
+# each column of at least W rows first takes a head of the rows before its
+# first row at a multiple of 64 bytes (`trmv_dot_heads`).
 @inline function trmv_dots!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, lower::Bool,
-                            unit::Bool, fa::OpFlag, a, x, n::Int) where {W,C,S}
+                            unit::Bool, fa::OpFlag, a, x, n::Int,
+                            heads::Val=Val(false)) where {W,C,S}
     s = 1
     while s + C - 1 <= n
-        trmv_dot_group!(Val(W), Val(C), lay, S, lower, unit, fa, a, x, n, s)
+        trmv_dot_group!(Val(W), Val(C), lay, S, lower, unit, fa, a, x, n, s, heads)
         s += C
     end
     while s <= n
-        trmv_dot_group!(Val(W), Val(1), lay, S, lower, unit, fa, a, x, n, s)
+        trmv_dot_group!(Val(W), Val(1), lay, S, lower, unit, fa, a, x, n, s, heads)
         s += 1
     end
     return nothing
@@ -305,13 +309,23 @@ end
 # they read, then stored. Element c reads rows c + 1, ..., n of column c of A
 # for an upper and rows 1, ..., c - 1 for a lower triangular op(A).
 @inline function trmv_dot_group!(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, lower::Bool,
-                                 unit::Bool, fa::OpFlag, a, x, n::Int, s::Int) where {W,C,S}
+                                 unit::Bool, fa::OpFlag, a, x, n::Int, s::Int,
+                                 heads::Val) where {W,C,S}
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
     firsts = map(c -> lower ? 1 : c + 1, cols)
     lengths = map(c -> lower ? c - 1 : n - c, cols)
-    sums = trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S)
+    sums = heads isa Val{true} ?
+        trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S,
+                      trmv_dot_heads(Val(W), a, cols, firsts, lengths)) :
+        trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S)
     return trmv_dot_store!(fa, unit, a, x, cols, sums)
 end
+# The heads of the parts of the columns: the rows before the first row of the
+# part at a multiple of 64 bytes, for a part of at least W rows, whose first
+# vector lies within the part, and 0 for a shorter part.
+@inline trmv_dot_heads(::Val{W}, a::ColumnAddress{T}, cols::Tuple, firsts::Tuple,
+                       lengths::Tuple) where {W,T} =
+    map((c, f, m) -> m >= W ? peel_count(T, pointer(a, f, c)) : 0, cols, firsts, lengths)
 # The sums have the compute type, which sets the type of the elements.
 @inline function trmv_dot_store!(fa::OpFlag, unit::Bool, a, x, cols::Tuple, sums::Tuple)
     C = length(cols)
@@ -338,9 +352,31 @@ end
 @inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
                                firsts::Tuple, lengths::Tuple, ::Type{T}) where {W,T<:Real}
     V = Vec{W,T}
-    C = length(cols)
+    return trmv_dot_loops(Val(W), lay, a, x, cols, firsts, lengths,
+                          ntuple(_ -> zero(V), Val(length(cols))))
+end
+# With the heads of the parts: the products of the rows of each head, the
+# first vector of the part with the other lanes zero in both operands, in its
+# accumulator, and then the loops from the row after the head.
+@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple, ::Type{T},
+                               heads::Tuple) where {W,T<:Real}
+    V = Vec{W,T}
+    accs = ntuple(@inline(q -> begin
+                              f, h = firsts[q], heads[q]
+                              h == 0 && return zero(V)
+                              keep = head_lanes(Val(W), h)
+                              ap = vifelse(keep, aget(lay, V, a, f, cols[q]), zero(V))
+                              xp = vifelse(keep, vget(address_layout(x), V, x, f), zero(V))
+                              return fma(ap, xp, zero(V))
+                          end), Val(length(cols)))
+    return trmv_dot_loops(Val(W), lay, a, x, cols, map(+, firsts, heads),
+                          map(-, lengths, heads), accs)
+end
+@inline function trmv_dot_loops(::Val{W}, lay::Layout, a, x, cols::Tuple, firsts::Tuple,
+                                lengths::Tuple,
+                                accs::Tuple{Vec{W,T},Vararg{Vec{W,T}}}) where {W,T<:Real}
     vectors = map(m -> m ÷ W, lengths)
-    accs = ntuple(_ -> zero(V), Val(C))
     k = 0
     @inbounds while k < minimum(vectors)
         accs = dot_vectors_step(Val(W), lay, a, x, cols, firsts, k, accs)
@@ -396,10 +432,34 @@ end
                                ::Type{Complex{F}}) where {W,F}
     V = Vec{W,F}
     C = length(cols)
+    return trmv_dot_loops(Val(W), lay, fa, a, x, cols, firsts, lengths,
+                          ntuple(_ -> zero(V), Val(C)), ntuple(_ -> zero(V), Val(C)))
+end
+@inline function trmv_dot_sums(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                               firsts::Tuple, lengths::Tuple, ::Type{Complex{F}},
+                               heads::Tuple) where {W,F}
+    V = Vec{W,F}
+    conj_a = Val(fa isa ConjTrans)
+    pairs = ntuple(@inline(q -> begin
+                               f, h = firsts[q], heads[q]
+                               z = zero(V)
+                               h == 0 && return (z, z)
+                               keep = head_lanes(Val(W), h)
+                               ar, ai = asget(lay, V, a, f, cols[q])
+                               xr, xi = sget(address_layout(x), V, x, f)
+                               return split_fma(conj_a, z, z, vifelse(keep, ar, z),
+                                                vifelse(keep, ai, z), vifelse(keep, xr, z),
+                                                vifelse(keep, xi, z))
+                           end), Val(length(cols)))
+    return trmv_dot_loops(Val(W), lay, fa, a, x, cols, map(+, firsts, heads),
+                          map(-, lengths, heads), map(first, pairs), map(last, pairs))
+end
+@inline function trmv_dot_loops(::Val{W}, lay::Layout, fa::OpFlag, a, x, cols::Tuple,
+                                firsts::Tuple, lengths::Tuple,
+                                res::Tuple{Vec{W,F},Vararg{Vec{W,F}}},
+                                ims::Tuple{Vec{W,F},Vararg{Vec{W,F}}}) where {W,F}
     conj_a = Val(fa isa ConjTrans)
     vectors = map(m -> m ÷ W, lengths)
-    res = ntuple(_ -> zero(V), Val(C))
-    ims = ntuple(_ -> zero(V), Val(C))
     k = 0
     @inbounds while k < minimum(vectors)
         res, ims = dot_vectors_step(Val(W), conj_a, lay, a, x, cols, firsts, k, res, ims)

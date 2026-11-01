@@ -199,3 +199,77 @@ end
     @test isempty(allocations(IB.gemv!, Char, T, typeof(A), typeof(x), T, typeof(y),
                               typeof(IB.Fast())))
 end
+
+@testitem "Fast level 2: alignment peeling of trmv! with 'T' and 'C', and allocation" setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(47)
+    # An n × n matrix whose leading dimension is a multiple of 64 bytes, from
+    # the row `off` elements past a multiple of 64 bytes, and a vector at the
+    # same offset.
+    function placed_matrix(T, n, off)
+        e = 64 ÷ sizeof(T)
+        P = test_randn(rng, T, e * cld(n + 2e, e), n)
+        first = Int((-UInt(pointer(P))) & UInt(63)) ÷ sizeof(T) + off
+        return view(P, (first + 1):(first + n), :)
+    end
+    function placed(T, n, off)
+        buf = test_randn(rng, T, n + 64)
+        first = Int((-UInt(pointer(buf))) & UInt(63)) ÷ sizeof(T) + off
+        return view(buf, (first + 1):(first + n))
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        W = IB.default_width(T)
+        e = 64 ÷ sizeof(T)
+        t = IB.PEEL_GEMV_VECTORS * W
+        for n in (t - 1, t, t + W + 3), off in (0, 1, e ÷ 2, e - 1), uplo in ('U', 'L'),
+            trans in ('T', 'C'), diag in ('N', 'U')
+
+            A = placed_matrix(T, n, off)
+            x0 = placed(T, n, off)
+            x = copyto!(placed(T, n, off), x0)
+            IB.trmv!(uplo, trans, diag, A, x, IB.Fast())
+            # Below the threshold, and for an aligned matrix whose parts all
+            # start at row 1 (op(A) lower), the default bits; the parts of an
+            # upper op(A) start below the diagonal, each at its own offset.
+            if n < t || (off == 0 && uplo == 'U')
+                xd = copyto!(placed(T, n, off), x0)
+                @test isequal(x, IB.trmv!(uplo, trans, diag, A, xd))
+            end
+            M = to_reference(uplo == 'U' ? triu(A) : tril(A))
+            diag == 'U' && (M[diagind(M)] .= 1)
+            opM = trans == 'T' ? transpose(M) : adjoint(M)
+            exact = opM * to_reference(x0)
+            S = abs.(opM) * abs.(to_reference(x0))
+            D = IB.rounding_depth(IB.trmv!, IB.Fast(), T, n)
+            μ = IB.underflow_weight(IB.trmv!, IB.Fast(), T, n)
+            @test error_ratio(x, exact, product_bound(S, D, complex_factor(T, 1, 0), μ, T)) <= 1
+            # A strided x with the peeled matrix.
+            xs = view(repeat(x0; inner=2), 1:2:(2n))
+            IB.trmv!(uplo, trans, diag, A, xs, IB.Fast())
+            @test error_ratio(xs, exact, product_bound(S, D, complex_factor(T, 1, 0), μ, T)) <= 1
+            # Exceptional values at the first rows, at the end of the head and in
+            # the last rows of a column.
+            (n >= t && off != 0 && diag == 'N') || continue
+            h = (e - off) % e
+            for p in unique([1, h, h + 1, W + 1, n - 1, n]), v in (Inf, NaN)
+                c = uplo == 'U' ? n : 1
+                a = A[p, c]
+                A[p, c] = T(v)
+                xe = copyto!(placed(T, n, off), x0)
+                xr = copy(x0)
+                IB.trmv!(uplo, trans, diag, A, xe, IB.Fast())
+                IB.trmv!(uplo, trans, diag, A, xr, IB.Reference())
+                @test classes_match(xe, xr)
+                A[p, c] = a
+            end
+        end
+    end
+    for T in (Float64, ComplexF64)
+        A = placed_matrix(T, 256, 3)
+        x = placed(T, 256, 3)
+        @test isempty(allocations(IB.trmv!, Char, Char, Char, typeof(A), typeof(x),
+                                  typeof(IB.Fast())))
+    end
+end

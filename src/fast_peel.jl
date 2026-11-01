@@ -7,22 +7,27 @@
 
 The loops of `Vectorized{W,U}()` with a head of the elements of a unit-stride
 operand before its first element at a multiple of 64 bytes, for the
-reductions of `Fast` (`asum`, the complex dot products and the `'T'` and
-`'C'` forms of `gemv!`). An internal algorithm: `Fast` selects it for the
-BLAS types, and it takes the head only from the sizes of `PEEL_ASUM_BYTES`,
-`PEEL_DOT_BYTES`, `PEEL_GEMV_VECTORS` and `PEEL_GEMV_BYTES` up; otherwise it
-runs `Vectorized{W,U}()` with its bits.
+reductions of `Fast` (`asum`, `nrm2` and `sumsq`, the dot products,
+`axpy_dot!`, and the `'T'` and `'C'` forms of `gemv!` and `trmv!`). An
+internal algorithm: `Fast` selects it for the BLAS types from the sizes of
+`PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`, `PEEL_DOT_BYTES`,
+`PEEL_AXPY_DOT_VECTORS`, `PEEL_GEMV_VECTORS` and `PEEL_GEMV_BYTES` up
+(`peel_size`), and the default below them; on other operands it runs
+`Vectorized{W,U}()` with its bits.
 
 The head of `0 < h < W` elements is the first vector of the operand, loaded
 unaligned, with the lanes after `h` set to zero (`head_lanes`), added to the
-first accumulator; the vectors then start at element `h + 1`. The tail after
-the last full vector is that of `Vectorized` for `asum` and the dot
-products, and for `gemv!` the last vector of the column with the rows before
-the tail zero, so that a column of few vectors adds no rows serially. Which elements share a
-lane therefore depends on the address of the operand, so the bits do too: the
-same array gives the same bits on every call, and a copy at another offset
-within a cache line can give others. Each element still enters once, a
-masked lane of both operands is zero, so no product of an infinite element
+first accumulator; the vectors then start at element `h + 1`. `nrm2` adds
+the head as its last partial vector and moves the lanes as after a block,
+`axpy_dot!` first updates the head elements one at a time, and `trmv!` gives
+the part of each column of at least W rows the head of its own address. The
+tail after the last full vector is that of `Vectorized`, except for
+`gemv!`: the last vector of the column with the rows before the tail zero,
+so that a column of few vectors adds no rows serially. Which elements share
+a lane therefore depends on the address of the operand, so the bits do too:
+the same array gives the same bits on every call, and a copy at another
+offset within a cache line can give others. Each element still enters once,
+a masked lane of both operands is zero, so no product of an infinite element
 with zero enters, and the rounding depth exceeds that of `Vectorized` by at
 most two, within the bounds that the queries of `Fast` give.
 
@@ -39,9 +44,27 @@ check_algorithm(kernel::Symbol, ::Peeled, arrays::AbstractArray...) =
     check_vectorized(kernel, arrays...)
 
 # The algorithm of `Fast` for a kernel with peeling: `Peeled` in place of the
-# default `Vectorized`, the default otherwise.
-fast_peeled(::Vectorized{W,U}) where {W,U} = Peeled{W,U}()
-fast_peeled(alg::Algorithm) = alg
+# default `Vectorized` for the operands of `large` sizes, the default
+# otherwise, so that shorter calls run the default kernel itself. The two
+# algorithms are singletons, and the call that takes the result splits on
+# them without dynamic dispatch.
+fast_peeled(alg::Vectorized{W,U}, large::Bool) where {W,U} = large ? Peeled{W,U}() : alg
+fast_peeled(alg::Algorithm, ::Bool) = alg
+
+# Whether the operands reach the sizes of the head (the kernels also test
+# the layout and the addresses).
+peel_size(f::Union{typeof(asum),typeof(nrm2),typeof(sumsq)}, x::AbstractVector) =
+    length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
+peel_size(::DotKernel, ::Vectorized{W,U}, x::AbstractVector) where {W,U} =
+    length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
+peel_size(::typeof(axpy_dot!), ::Vectorized{W}, x::AbstractVector) where {W} =
+    length(x) >= PEEL_AXPY_DOT_VECTORS * W
+peel_size(::typeof(gemv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
+    !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W &&
+    length(A) * sizeof(eltype(A)) >= PEEL_GEMV_BYTES
+peel_size(::typeof(trmv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
+    !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W
+peel_size(f, ::Algorithm, args...) = false
 
 """
     PEEL_ASUM_BYTES = 32768
@@ -56,14 +79,15 @@ const PEEL_ASUM_BYTES = 32768
 """
     PEEL_DOT_BYTES = 32768
 
-The size of each misaligned complex operand, divided by the number `U` of
+The size of each misaligned operand, divided by the number `U` of
 accumulators, from which `dotc`, `dotu` and `dot` with `Fast` add a head
-(`Peeled`), for operands at the same offset within a cache line: 16 KiB for
-the two accumulators of ComplexF64 and 32 KiB for the one of ComplexF32. On a
-Xeon W-2145 the peeled loads took 0.62 to 0.82 of the time from 16 KiB for
-ComplexF64 and 0.71 to 0.75 from 32 KiB for ComplexF32; at 16 KiB the single
-chain of ComplexF32, not its loads, limits the loop in L1, and the head took
-1.02 to 1.05 of the time.
+(`Peeled`), for operands at the same offset within a cache line: 8 KiB for
+the four accumulators of a real type, 16 KiB for the two of ComplexF64 and
+32 KiB for the one of ComplexF32. With fewer accumulators the chains, not the
+loads, limit the loop of a smaller operand in L1. On a Xeon W-2145 the peeled
+loads took 0.62 to 0.82 of the time from 16 KiB for ComplexF64 and 0.71 to
+0.75 from 32 KiB for ComplexF32, and at 16 KiB ComplexF32 took 1.02 to 1.05
+of the time with a head.
 """
 const PEEL_DOT_BYTES = 32768
 
@@ -126,18 +150,18 @@ end
     return vasum_from(Val(W), Val(U), lay, T, x, n, accs, h + 1)
 end
 
-# ---- complex dot products --------------------------------------------------
+# ---- dot products ----------------------------------------------------------
 
 @inline function dot_kernel(::Peeled{W,U}, lay::Layout, flag::Union{Trans,ConjTrans},
                             x::AbstractVector{T}, y::AbstractVector, n::Int) where {W,U,T}
-    h = T <: Complex && eltype(y) === T ? peel_pair(lay, x, y, n, PEEL_DOT_BYTES ÷ U) : 0
+    h = eltype(y) === T ? peel_pair(lay, x, y, n, PEEL_DOT_BYTES ÷ U) : 0
     h == 0 && return dot_kernel(Vectorized{W,U}(), lay, flag, x, y, n)
     check_vectorized_length(:dot, n)
     return peeled_dot(Val(W), Val(U), flag, x, y, n, h)
 end
 
-# The head of unit-stride complex operands of `bytes` and more at the same
-# offset within a cache line, and 0 for other operands.
+# The head of unit-stride operands of `bytes` and more at the same offset
+# within a cache line, and 0 for other operands.
 @inline function peel_pair(lay::Layout, x::AbstractVector{T}, y::AbstractVector{T},
                            n::Int, bytes::Int) where {T}
     lay isa UnitStride && n * sizeof(T) >= bytes || return 0
@@ -150,7 +174,20 @@ end
 
 # The head of `h` elements, the first vectors of x and y with the other lanes
 # zero, in the first accumulator, then the loops of `vdot` from element
-# `h + 1`.
+# `h + 1`. A real operand of the default takes these loads in place of the
+# realigned ones (`Realigned`), which cost a shuffle per vector.
+@noinline function peeled_dot(::Val{W}, ::Val{U}, flag::Union{Trans,ConjTrans},
+                              x::AbstractVector{T}, y::AbstractVector{T}, n::Int,
+                              h::Int) where {W,U,T<:Real}
+    lay = UnitStride()
+    V = Vec{W,T}
+    keep = head_lanes(Val(W), h)
+    a = vifelse(keep, vget(lay, V, x, 1), zero(V))
+    b = vifelse(keep, vget(lay, V, y, 1), zero(V))
+    z = ntuple(_ -> zero(V), Val(U))
+    accs = Base.setindex(z, fma(a, b, z[1]), 1)
+    return vdot_from(Val(W), Val(U), lay, flag, T, x, y, n, accs, h + 1)
+end
 @noinline function peeled_dot(::Val{W}, ::Val{U}, flag::Union{Trans,ConjTrans},
                               x::AbstractVector{T}, y::AbstractVector{T}, n::Int,
                               h::Int) where {W,U,T<:Complex}
@@ -163,6 +200,97 @@ end
     re, im = split_fma(Val(flag isa ConjTrans), z[1], z[1], ar, ai, br, bi)
     accs = (Base.setindex(z, re, 1), Base.setindex(z, im, 1))
     return vdot_from(Val(W), Val(U), lay, flag, T, x, y, n, accs, h + 1)
+end
+
+# ---- nrm2 and sumsq ---------------------------------------------------------
+
+"""
+    PEEL_NRM2_BYTES = 32768
+
+The size of a misaligned operand from which `nrm2` and `sumsq` with `Fast`
+add a head (`Peeled`). On a Xeon W-2145 aligned operands took 0.74 to 0.87 of
+the time from 32 KiB and 0.91 to 0.98 below, where the classification of the
+components, not the loads, limits the loop.
+"""
+const PEEL_NRM2_BYTES = 32768
+
+@inline function nrm2_kernel(::Peeled{W,U}, lay::Layout, x::AbstractVector{T}, n::Int,
+                             out::Union{NormResult,NormSums}) where {W,U,T}
+    h = lay isa UnitStride && n * sizeof(T) >= PEEL_NRM2_BYTES ?
+        GC.@preserve(x, peel_count(T, pointer(x))) : 0
+    h == 0 && return nrm2_kernel(Vectorized{W,U}(), lay, x, n, out)
+    check_vectorized_length(:nrm2, n)
+    return peeled_nrm2(Val(W), Val(U), x, n, out, h)
+end
+@noinline peeled_nrm2(::Val{W}, ::Val{U}, x::AbstractVector{T}, n::Int, out,
+                      h::Int) where {W,U,T} =
+    vnrm2(Val(W), Val(U), UnitStride(), T, x, n, Val(false), out, h)
+
+# ---- axpy_dot! -------------------------------------------------------------
+
+"""
+    PEEL_AXPY_DOT_VECTORS = 128
+
+The vectors of the kernel in each misaligned operand from which `axpy_dot!`
+with `Fast` adds a head (`Peeled`), for `x`, `y` and `z` at the same offset
+within a cache line: 8 KiB for a real type and 16 KiB for a complex one,
+whose vectors hold `W` elements of two components. On a Xeon W-2145 the
+peeled calls took 0.56 to 0.72 of the time from 8 KiB for real types and
+0.69 to 0.87 from 16 KiB for complex types, where at 8 KiB they took the same
+time as the default.
+"""
+const PEEL_AXPY_DOT_VECTORS = 128
+
+@inline function axpy_dot_kernel!(::Peeled{W,U}, lay::Layout, same::Val,
+                                  flag::Union{Trans,ConjTrans}, α::Number,
+                                  x::AbstractVector{T}, y::AbstractVector, z::AbstractVector,
+                                  n::Int) where {W,U,T}
+    h = eltype(y) === T && eltype(z) === T && n >= PEEL_AXPY_DOT_VECTORS * W ?
+        peel_pair(lay, x, y, n, 0) : 0
+    h > 0 && GC.@preserve(x, z, UInt(pointer(x)) & UInt(63) == UInt(pointer(z)) & UInt(63)) ||
+        return axpy_dot_kernel!(Vectorized{W,U}(), lay, same, flag, α, x, y, z, n)
+    check_vectorized_length(:axpy_dot!, n)
+    return peeled_axpy_dot!(Val(W), Val(U), same, flag, α, x, y, z, n, h)
+end
+
+# The loops of `axpy_dot!` with a head of `h` elements. Not inlined, so that
+# short calls keep their code.
+@noinline function peeled_axpy_dot!(::Val{W}, ::Val{U}, same::Val, flag, α::Number,
+                                    x::AbstractVector, y::AbstractVector, z::AbstractVector,
+                                    n::Int, h::Int) where {W,U}
+    lay = UnitStride()
+    GC.@preserve x y z begin
+        return axpy_dot_loop!(Val(W), Val(U), lay, same, flag, α, address(lay, x),
+                              address(lay, y), address(lay, z), n, h)
+    end
+end
+
+# ---- trmv! 'T' and 'C' -----------------------------------------------------
+
+# The inner products of `trmv!` with `op(A)` transposed, for a matrix of
+# order `PEEL_GEMV_VECTORS` vectors and more whose columns all start at one
+# offset within a cache line: each part of a column of at least W rows
+# takes the head of the rows before its first row at a multiple of 64 bytes
+# (`trmv_dot_heads`). The parts of the columns of a lower triangular `op(A)`
+# start at row 1 and share one head; those of an upper one start below the
+# diagonal, each at its own offset.
+@inline function trmv_kernel!(alg::Peeled{W,U}, lay::Layout, lower::Bool, unit::Bool,
+                              fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector,
+                              n::Int) where {W,U,T}
+    peels = !(fa isa NoTrans) && n >= PEEL_GEMV_VECTORS * W && compute_type(A, x) === T &&
+            strided_vector_of(lay, A, x) && (n == 1 || (stride(A, 2) * sizeof(T)) % 64 == 0)
+    peels || return trmv_kernel!(Vectorized{W,U}(), lay, lower, unit, fa, A, x, n)
+    check_vectorized(:trmv!, A, x)
+    check_vectorized_length(:trmv!, n)
+    peeled_trmv!(Val(W), Val(U), lay, lower, unit, fa, A, x, n)
+    return nothing
+end
+@noinline function peeled_trmv!(::Val{W}, ::Val{U}, lay::Layout, lower::Bool, unit::Bool,
+                                fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector,
+                                n::Int) where {W,U,T}
+    GC.@preserve A x trmv_dots!(Val(W), Val(U), UnitStride(), T, lower, unit, fa,
+                                ColumnAddress(A), vector_address(lay, x), n, Val(true))
+    return nothing
 end
 
 # ---- gemv! 'T' and 'C' -----------------------------------------------------

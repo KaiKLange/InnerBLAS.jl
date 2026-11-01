@@ -87,7 +87,7 @@ end
     end
 end
 
-@testitem "Fast level 1: alignment peeling of asum and complex dot products" setup = [TestUtils] begin
+@testitem "Fast level 1: alignment peeling of the reductions" setup = [TestUtils] begin
     using StableRNGs
     const IB = InnerBLAS
     assert_fp_environment()
@@ -99,29 +99,37 @@ end
         return view(buf, (first + 1):(first + n))
     end
     reference_asum(x) = sum(a -> abs(real(a)) + abs(imag(a)), to_reference(x))
+    reference_nrm2(x) = sqrt(sum(abs2, to_reference(x)))
+    with_part(c::Real, part, v) = oftype(c, v)
+    with_part(c::Complex, part, v) =
+        part == 1 ? complex(oftype(real(c), v), imag(c)) : complex(real(c), oftype(real(c), v))
     for T in (Float32, Float64, ComplexF32, ComplexF64)
+        R = real(T)
         e = 64 ÷ sizeof(T)
         d = IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))
         W, U = typeof(d).parameters
-        kernels = Any[(IB.asum, IB.PEEL_ASUM_BYTES ÷ sizeof(T))]
-        T <: Complex &&
-            push!(kernels, (IB.dotc, IB.PEEL_DOT_BYTES ÷ U ÷ sizeof(T)),
-                  (IB.dotu, IB.PEEL_DOT_BYTES ÷ U ÷ sizeof(T)))
+        tdot = IB.PEEL_DOT_BYTES ÷ U ÷ sizeof(T)
+        kernels = Any[(IB.asum, IB.PEEL_ASUM_BYTES ÷ sizeof(T)),
+                      (IB.nrm2, IB.PEEL_NRM2_BYTES ÷ sizeof(T)),
+                      (IB.dotc, tdot), (IB.dotu, tdot), (IB.dot, tdot)]
         for (f, t) in kernels, n in (t - 1, t, t + 1, t + 2W + 3), off in 0:(e - 1)
             x, y = placed(T, n, off), placed(T, n, off)
-            args = f === IB.asum ? (x,) : (x, y)
+            args = f in (IB.asum, IB.nrm2) ? (x,) : (x, y)
             computed = f(args..., IB.Fast())
             # Below the threshold and for an aligned operand, the default bits.
             (n < t || off == 0) && @test isequal(computed, f(args...))
+            D = IB.rounding_depth(f, IB.Fast(), T, n)
+            μ = IB.underflow_weight(f, IB.Fast(), T, n)
             if f === IB.asum
                 exact = reference_asum(x)
-                bound = product_bound(exact, IB.rounding_depth(f, IB.Fast(), T, n), 1,
-                                      IB.underflow_weight(f, IB.Fast(), T, n), T)
+                bound = product_bound(exact, D, 1, μ, T)
+            elseif f === IB.nrm2
+                exact = reference_nrm2(x)
+                bound = product_bound(exact, D, 1, μ, T)
+                @test error_ratio(IB.nrm2(IB.sumsq(x, IB.Fast())), exact, bound) <= 1
             else
                 exact = f(to_reference(x), to_reference(y))
-                bound = product_bound(abs_dot(x, y), IB.rounding_depth(f, IB.Fast(), T, n),
-                                      complex_factor(T, 1, 0),
-                                      IB.underflow_weight(f, IB.Fast(), T, n), T)
+                bound = product_bound(abs_dot(x, y), D, complex_factor(T, 1, 0), μ, T)
             end
             @test error_ratio(computed, exact, bound) <= 1
             # Exceptional values in the head, at its end, in the masked lanes of
@@ -131,26 +139,56 @@ end
             for p in unique(filter(p -> 1 <= p <= n, [1, h, h + 1, W, W + 1, n - W, n]))
                 for v in (Inf, NaN), part in (T <: Complex ? (1, 2) : (1,))
                     xv = copyto!(placed(T, n, off), x)
-                    c = xv[p]
-                    xv[p] = T <: Real ? T(v) : part == 1 ? complex(oftype(real(c), v), imag(c)) :
-                            complex(real(c), oftype(real(c), v))
-                    a = f === IB.asum ? (xv,) : (xv, y)
+                    xv[p] = with_part(xv[p], part, v)
+                    a = length(args) == 1 ? (xv,) : (xv, y)
                     @test classes_match([f(a..., IB.Fast())], [f(a..., IB.Reference())])
                 end
             end
         end
-        # Complex operands at different offsets within a cache line take no head.
-        if T <: Complex
-            n = IB.PEEL_DOT_BYTES ÷ sizeof(T)
-            x, y = placed(T, n, 1), placed(T, n, 2)
-            @test isequal(IB.dotc(x, y, IB.Fast()), IB.dotc(x, y))
-            y = view(collect(y), 1:2:n)
-            @test isequal(IB.dotc(view(x, 1:2:n), y, IB.Fast()), IB.dotc(view(x, 1:2:n), y))
+        # The norms of tiny and huge components, which take the small and large
+        # accumulators and their moves after the head.
+        n = IB.PEEL_NRM2_BYTES ÷ sizeof(T) + 5
+        for scale in (floatmin(R) * 16, floatmax(R) / R(2)^(ndigits(n; base=2) + 4)),
+            off in (1, e - 1)
+            x = placed(T, n, off)
+            x .*= scale
+            exact = reference_nrm2(x)
+            bound = product_bound(exact, IB.rounding_depth(IB.nrm2, IB.Fast(), T, n), 1,
+                                  IB.underflow_weight(IB.nrm2, IB.Fast(), T, n), T)
+            @test error_ratio(IB.nrm2(x, IB.Fast()), exact, bound) <= 1
         end
+        # axpy_dot! updates y with the bits of axpy! and returns the inner
+        # product of z with the updated y.
+        t = IB.PEEL_AXPY_DOT_VECTORS * W
+        for n in (t - 1, t, t + 2W + 3), off in 0:(e - 1), same in (false, true)
+            x, y0, z = placed(T, n, off), placed(T, n, off), placed(T, n, off)
+            α = T <: Complex ? T(0.5, -0.25) : T(0.5)
+            y = copyto!(placed(T, n, off), y0)
+            zz = same ? y : z
+            r = IB.axpy_dot!(α, x, y, zz, IB.Fast())
+            y1 = IB.axpy!(α, x, copy(y0))
+            @test y == y1
+            exact = IB.dotc(to_reference(same ? y1 : z), to_reference(y1))
+            bound = product_bound(abs_dot(same ? y1 : z, y1),
+                                  IB.rounding_depth(IB.dotc, IB.Fast(), T, n),
+                                  complex_factor(T, 1, 0),
+                                  IB.underflow_weight(IB.dotc, IB.Fast(), T, n), T)
+            @test error_ratio(r, exact, bound) <= 1
+            if n < t || off == 0
+                y2 = copyto!(placed(T, n, off), y0)
+                @test isequal(r, IB.axpy_dot!(α, x, y2, same ? y2 : z))
+            end
+        end
+        # Operands at different offsets within a cache line take no head.
+        n = IB.PEEL_DOT_BYTES ÷ sizeof(T)
+        x, y = placed(T, n, 1), placed(T, n, 2)
+        @test isequal(IB.dotc(x, y, IB.Fast()), IB.dotc(x, y))
+        y = view(collect(y), 1:2:n)
+        @test isequal(IB.dotc(view(x, 1:2:n), y, IB.Fast()), IB.dotc(view(x, 1:2:n), y))
+        y, z = placed(T, n, 1), placed(T, n, 2)
+        y1, y2 = copy(y), copy(y)
+        @test isequal(IB.axpy_dot!(2, x, y1, z, IB.Fast()), IB.axpy_dot!(2, x, y2, z))
     end
-    # Real dot products keep the default.
-    x, y = placed(Float64, 8192, 3), placed(Float64, 8192, 3)
-    @test isequal(IB.dot(x, y, IB.Fast()), IB.dot(x, y))
 end
 
 @testitem "Fast level 1: allocation of the peeled paths" setup = [TestUtils] begin
@@ -158,9 +196,12 @@ end
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         x = view(ones(T, 8192), 2:8192)
         V = typeof(x)
-        @test isempty(allocations(IB.asum, V, typeof(IB.Fast())))
+        for f in (IB.asum, IB.nrm2, IB.sumsq)
+            @test isempty(allocations(f, V, typeof(IB.Fast())))
+        end
         for f in (IB.dot, IB.dotc, IB.dotu)
             @test isempty(allocations(f, V, V, typeof(IB.Fast())))
         end
+        @test isempty(allocations(IB.axpy_dot!, T, V, V, V, typeof(IB.Fast())))
     end
 end

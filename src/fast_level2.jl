@@ -6,8 +6,9 @@ function gemv_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     m, n = check_gemv_dims(flag, A, x, y)
     T = promote_type(eltype(A), eltype(x), eltype(y))
     ws === nothing || check_workspace(:gemv!, ws, gemv_workspace_size(T, m, n, alg))
+    d = default_algorithm(gemv!, A, x, y)
     return gemv_checked!(flag, alpha, A, x, beta, y, ws,
-                         fast_peeled(default_algorithm(gemv!, A, x, y)))
+                         fast_peeled(d, peel_size(gemv!, d, flag, A)))
 end
 
 function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,
@@ -30,7 +31,9 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     n = check_triangular_dims(kernel, A, x)
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
-    return triangular_checked!(f, upper, flag, unit, A, x, ws, default_algorithm(f, A, x))
+    d = default_algorithm(f, A, x)
+    return triangular_checked!(f, upper, flag, unit, A, x, ws,
+                               fast_peeled(d, peel_size(f, d, flag, A)))
 end
 
 for f in (:ger!, :geru!, :gerc!)

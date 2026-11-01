@@ -153,18 +153,22 @@ with the same workspace on a Xeon W-2145 with AVX-512 code from order 128 to
 preference for nonempty outputs. A crossover of `typemax(Int)` disables the corresponding selection
 below that size.
 
-`asum`, `dotc`, `dotu` and `dot` of complex vectors, and `gemv!` with `'T'`
-or `'C'`, of one BLAS element type peel the elements of a unit-stride operand
-before its first element at a multiple of 64 bytes: from `PEEL_ASUM_BYTES`
-(32 KiB) for `asum`, from `PEEL_DOT_BYTES ÷ U` per operand (16 KiB for
-ComplexF64, 32 KiB for ComplexF32) for dot products whose operands start at
-the same offset within a cache line, and for `gemv!` from columns of
+`asum`, `nrm2`, `sumsq`, `dotc`, `dotu`, `dot` and `axpy_dot!`, and `gemv!`
+and `trmv!` with `'T'` or `'C'`, of one BLAS element type peel the elements
+of a unit-stride operand before its first element at a multiple of 64 bytes:
+from `PEEL_ASUM_BYTES` (32 KiB) for `asum`, `PEEL_NRM2_BYTES` (32 KiB) for
+`nrm2` and `sumsq`, `PEEL_DOT_BYTES ÷ U` per operand (8 KiB for real types,
+16 KiB for ComplexF64, 32 KiB for ComplexF32) for dot products and
+`PEEL_AXPY_DOT_VECTORS` (128) vectors for `axpy_dot!`, whose operands start
+at the same offset within a cache line, for `gemv!` from columns of
 `PEEL_GEMV_VECTORS` (16) vectors in a matrix of `PEEL_GEMV_BYTES` (16 KiB)
-whose columns all start at one offset. The vector loads after the head then
-start at multiples of 64 bytes; on a Xeon W-2145 these calls took 0.44 to 0.97
-of the time of the default on misaligned operands in L1 and L2. The bits
-then depend on the address of the operand: the same array gives the same
-bits on every call, and a copy at another offset can give others.
+whose columns all start at one offset, and for `trmv!` from orders of
+`PEEL_GEMV_VECTORS` vectors with such columns. The vector loads after the
+head then start at multiples of 64 bytes; on a Xeon W-2145 these calls took
+0.44 to 0.97 of the time of the default on misaligned operands in L1 and L2.
+The bits then depend on the address of the operand: the same array gives
+the same bits on every call, and a copy at another offset can give others.
+Shorter calls run the default.
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
@@ -252,22 +256,23 @@ with_policy_profile(alg::Fast, p) =
 
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.
-# `asum` and the complex dot products take the head of a misaligned operand
+# `asum` and the dot products take the head of a misaligned operand
 # (`Peeled`, src/fast_peel.jl).
 for f in (:copy!, :swap!)
     @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
         $f(x, y, default_algorithm($f, x, y))
 end
 for f in (:dot, :dotc, :dotu)
-    @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
-        $f(x, y, fast_dot_algorithm(default_algorithm($f, x, y), x))
+    @eval @inline function $f(x::AbstractVector, y::AbstractVector, ::Fast)
+        d = default_algorithm($f, x, y)
+        return $f(x, y, fast_peeled(d, peel_size($f, d, x)))
+    end
 end
-fast_dot_algorithm(alg::Algorithm, x::AbstractVector) =
-    eltype(x) <: Complex ? fast_peeled(alg) : alg
-asum(x::AbstractVector, ::Fast) = asum(x, fast_peeled(default_algorithm(asum, x)))
-for f in (:iamax, :nrm2, :sumsq)
-    @eval $f(x::AbstractVector, ::Fast) = $f(x, default_algorithm($f, x))
+for f in (:asum, :nrm2, :sumsq)
+    @eval @inline $f(x::AbstractVector, ::Fast) =
+        $f(x, fast_peeled(default_algorithm($f, x), peel_size($f, x)))
 end
+iamax(x::AbstractVector, ::Fast) = iamax(x, default_algorithm(iamax, x))
 axpy!(alpha::Number, x::AbstractVector, y::AbstractVector, ::Fast) =
     axpy!(alpha, x, y, default_algorithm(axpy!, x, y))
 scal!(alpha::Number, x::AbstractVector, ::Fast) =
@@ -279,8 +284,11 @@ axpby!(alpha::Number, x::AbstractVector, beta::Number, y::AbstractVector, ::Fast
 rot!(x::AbstractVector, y::AbstractVector, c::Number, s::Number, ::Fast) =
     rot!(x, y, c, s, default_algorithm(rot!, x, y))
 rotg(a::Number, b::Number, ::Fast) = rotg(a, b, default_algorithm(rotg, a, b))
-axpy_dot!(alpha::Number, x::AbstractVector, y::AbstractVector, z::AbstractVector, ::Fast) =
-    axpy_dot!(alpha, x, y, z, default_algorithm(axpy_dot!, x, y, z))
+@inline function axpy_dot!(alpha::Number, x::AbstractVector, y::AbstractVector,
+                           z::AbstractVector, ::Fast)
+    d = default_algorithm(axpy_dot!, x, y, z)
+    return axpy_dot!(alpha, x, y, z, fast_peeled(d, peel_size(axpy_dot!, d, x)))
+end
 
 # A query knows the compute type, not whether mixed operands selected Reference.
 # The bound covers both selections because the query cannot inspect arrays.
