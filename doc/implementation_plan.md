@@ -20,7 +20,9 @@ items are measured with the harness before and after the change.
   `structured` jobs of weekly run 40321224053 and the 4-thread products,
   structured, enzyme and other groups of push run 40323361150; the
   strided-view and widened TRSM forward items of the `enzyme` group compile
-  for about 20 minutes with two local workers. Pushes and
+  for about 20 minutes with two local workers, and each ComplexF64 item of
+  the Fast congruence rules for about 20 minutes with seven, most of it the
+  routes of the Fast congruences that every rule compiles. Pushes and
   manual CI triggers require explicit authorization under the repository
   Git policy.
 - Complete the ComplexF32 AVX-512 TRSM profile check on a host with more
@@ -136,6 +138,9 @@ items are measured with the harness before and after the change.
 - Check the congruence routes of `Fast` (`congruence_fast_route`, measured
   on a Xeon W-2145 with `bench/congruence_routes.jl`) on an Apple M1, and
   compare packing/setup separately from repeated packed-operand reuse.
+  Check there also the small orders at which a profile takes the composition
+  (`congruence_profile_composition`, `bench/congruence_small_routes.jl` with
+  `profile`).
 
 ## Performance experiments
 
