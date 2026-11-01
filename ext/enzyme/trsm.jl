@@ -46,7 +46,7 @@ function EnzymeRules.forward(config::FwdConfigWidth{1}, ::Const{typeof(IB.trsm!)
         # compute type, an exact conversion, selects the tiled solve of T,
         # which is about ten times faster at order 384.
         Av = value(A)
-        if alg isa IB.Widened{<:AbstractFloat,IB.Fast} && eltype(Av) !== T &&
+        if alg isa IB.Widened{<:AbstractFloat,<:IB.Fast} && eltype(Av) !== T &&
            IB.vectorized_supported(T, R)
             Av = convert(Matrix{T}, Av)
         end
@@ -112,4 +112,3 @@ function EnzymeRules.reverse(config::RevConfigWidth{1}, ::Const{typeof(IB.trsm!)
     end
     return (nothing, nothing, nothing, nothing, dα, nothing, nothing, map(_ -> nothing, rest)...)
 end
-
