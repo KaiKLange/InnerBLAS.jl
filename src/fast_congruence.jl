@@ -35,16 +35,23 @@ const CONGRUENCE_FAST_ORDER = 64
 # 1.1 times at order 3, where the tiles take less.
 const CONGRUENCE_DIRECT_ORDER = 2
 
-# The least order of C, and of A for `'N'`, from which a complex type takes
-# the composition in place of the tiles, and the least order of A for `'T'`
-# and `'C'`: on a Xeon W-2145, the tiles took 0.95 to 1.19 times as long as
-# the default at both orders 48 and 64 and 1.0 to 1.12 times with `'C'` at
-# m = 32 and n = 64, and less at both orders 32 and for C or A of order 16
-# with the other of order 64. The packed products of the composition split
-# the complex operands into their parts once, where the tiles split them at
-# each step.
-const CONGRUENCE_COMPLEX_ORDER = 48
-const CONGRUENCE_COMPLEX_LEFT_ORDER = 32
+# The orders from which a complex type takes the composition in place of the
+# tiles: `(a, b, c, d)` for C of order `n >= a` and A of order `m >= b`, or
+# `n >= c` and `m >= d`. The packed products of the composition split the
+# complex operands into their parts once, where the tiles split them at each
+# step, and C of odd order leaves a part of a vector in each column of the
+# tiles. On a Xeon W-2145, over orders m of A from 8 to 64 and n of C from 16
+# to 64 (`bench/congruence_small_routes.jl`), the route of these rules took at
+# most 1.05 times the time of the faster of the two at all but 14 of 864
+# shapes and at most 1.10 times at all of them.
+congruence_complex_orders(::Type{ComplexF32}, left::Bool) =
+    left ? (36, 40, 47, 31) : (31, 44, 47, 24)
+congruence_complex_orders(::Type{ComplexF64}, left::Bool) =
+    left ? (31, 52, 47, 31) : (47, 44, 64, 24)
+function congruence_complex_composition(::Type{T}, left::Bool, m::Int, n::Int) where {T}
+    a, b, c, d = congruence_complex_orders(T, left)
+    return (n >= a && m >= b) || (n >= c && m >= d)
+end
 
 # The route of a Fast congruence of a BLAS type `T` with `A` of order `m` and
 # `C` of order `n`, `left` for `trans = 'T'` or `'C'`. Up to
@@ -53,9 +60,8 @@ const CONGRUENCE_COMPLEX_LEFT_ORDER = 32
 # - `:direct`, both orders at most `CONGRUENCE_DIRECT_ORDER`: the loops of
 #   the reference kernels of the composition, one element at a time, on the
 #   triangle of A.
-# - `:tiled`, the other orders, except those of a complex type from
-#   `CONGRUENCE_COMPLEX_ORDER` and `CONGRUENCE_COMPLEX_LEFT_ORDER` on: the
-#   tiles of
+# - `:tiled`, the other orders, except those of a complex type that
+#   `congruence_complex_composition` selects: the tiles of
 #   `src/level3/congruence_tiles.jl`, with the operations of `gemm3!` with
 #   the order `'L'`, `(op(U)*A)*U` or `(U*A)*op(U)`, on the dense matrix of
 #   A, which they read from its triangle, and only the triangle of C.
@@ -69,9 +75,7 @@ const CONGRUENCE_COMPLEX_LEFT_ORDER = 32
 function congruence_fast_route(::Type{T}, left::Bool, m::Int, n::Int) where {T}
     if max(m, n) <= CONGRUENCE_FAST_ORDER
         max(m, n) <= CONGRUENCE_DIRECT_ORDER && return :direct
-        complex = T <: Complex && n >= CONGRUENCE_COMPLEX_ORDER &&
-                  m >= (left ? CONGRUENCE_COMPLEX_LEFT_ORDER : CONGRUENCE_COMPLEX_ORDER)
-        complex || return :tiled
+        T <: Complex && congruence_complex_composition(T, left, m, n) || return :tiled
     end
     split = if !left
         m >= 2n && m >= 128

@@ -43,11 +43,14 @@ at `m = n` from 64 to 1024, 0.76 to 0.78 times the time of the default for
 `gemm!`.
 
 With `Fast()`, arrays of one BLAS element type and orders `m` and `n` of at
-most 64 take routes without the entry checks of the composed kernels, with
-other bits: for both orders at most 2 the loops of the reference kernels of
-the composition on the triangle of `A`; for a complex type with `n` at
-least 48 and `m` at least 48, or 32 for `trans = 'T'` or `'C'`, the
-composition, with the bits of the default; otherwise the triangle of
+most 64 take routes without the entry checks of the composed kernels. Two
+give the bits of the default: for both orders at most 2, the loops of the
+reference kernels of the composition on the triangle of `A`, and for a
+complex type with `n >= a` and `m >= b`, or `n >= c` and `m >= d`, the
+composition, with `(a, b, c, d)` of `(31, 44, 47, 24)` for `ComplexF32`
+with `trans = 'N'`, `(36, 40, 47, 31)` with `'T'` or `'C'`,
+`(47, 44, 64, 24)` for `ComplexF64` with `'N'` and `(31, 52, 47, 31)` with
+`'T'` or `'C'`. The other orders take tiles with other bits: the triangle of
 [`gemm3!`](@ref) with the order `'L'`, `(op(U)*A)*U` for `'T'` and `'C'`
 and `(U*A)*op(U)` for `'N'`, on the dense matrix of `A` with the default
 algorithm, bit for bit, with a real diagonal for `hecong!`. The tiles, of
@@ -63,10 +66,9 @@ boundary, the product `op(U)*A` or `U*A` of `n × max(m, 6)` elements of the
 compute type, a copy of `op(U)` or `U` of `n × m`, the dense matrix of `A`
 of `m × max(m, 6)` and the triangle of a `C` without strided storage,
 `n × n`; that of the loops holds the intermediate, `m n` elements. On a
-Xeon W-2145 with orders up to 64, these routes took 0.2 to 1.0 times the
-time of the default algorithm and 0.5 to 1.0 times that of `gemm3!` on the
-dense matrix of `A`, up to 1.1 times for some shapes with an order of 4 to
-8.
+Xeon W-2145 with orders up to 64, these routes took 0.2 to 1.1 times the
+time of the default algorithm and 0.5 to 1.1 times that of `gemm3!` on the
+dense matrix of `A`.
 
 Raises a `DimensionMismatch` unless the sizes fit, and an `ArgumentError`
 for an invalid flag, for arrays with offset axes or with element types that

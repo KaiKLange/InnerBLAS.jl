@@ -150,6 +150,22 @@ end
               !split(T, false, 128, 65)
         @test !split(T, true, 8, 1100) && !split(T, false, 8, 1100)
     end
+    # The small routes of a complex type at the edges of the two rules of the
+    # composition, (a, b, c, d) for n >= a and m >= b or n >= c and m >= d;
+    # real types take the tiles.
+    for (T, left, (a, b, c, d)) in ((ComplexF32, false, (31, 44, 47, 24)),
+                                    (ComplexF32, true, (36, 40, 47, 31)),
+                                    (ComplexF64, false, (47, 44, 64, 24)),
+                                    (ComplexF64, true, (31, 52, 47, 31)))
+        for (n, m) in ((a, b), (c, d))
+            @test route(T, left, m, n) === :composition
+            @test route(T, left, m - 1, n) === :tiled
+            @test route(T, left, m, n - 1) === :tiled
+            @test route(real(T), left, m, n) === :tiled
+        end
+        @test route(T, left, 64, 64) === :composition
+        @test route(T, left, 64, 23) === :tiled && route(T, left, 23, 64) === :tiled
+    end
     # Each route against the reference composition within both bounds, with
     # the structure, quick-path and workspace rules, at and beside the edges.
     triangle(uc, i, j) = uc == 'U' ? i <= j : i >= j
@@ -232,12 +248,16 @@ end
     end
 end
 
-@testitem "Fast congruences: small routes and allocation" setup = [TestUtils, CongruenceCases] begin
-    using LinearAlgebra, StableRNGs
-    const IB = InnerBLAS
-    assert_fp_environment()
-    rng = StableRNG(20261031)
-    strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+@testsetup module SmallCongruenceRoutes
+using InnerBLAS, LinearAlgebra, Test
+export small_route_cases, small_route_accuracy
+const IB = InnerBLAS
+strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
+triangle_of(C, uplo) = [(uplo == 'U' ? i <= j : i >= j) ? C[i, j] : zero(eltype(C))
+                        for i in axes(C, 1), j in axes(C, 2)]
+# The cases of the small routes for the element types `types`, with the
+# helpers `h` of TestUtils; returns the set of the routes taken.
+function small_route_cases(rng, types, h)
     # Every route and the orders around its thresholds: every order up to 17,
     # three times the 16 rows of the Float32 tile and the 6 columns of the
     # tiles, the edges of `congruence_fast_route` and `CONGRUENCE_FAST_ORDER`,
@@ -246,9 +266,10 @@ end
     square = [(k, k) for k in vcat(0:17, [23, 24, 25, 32, 33, 48, 49, 64, 65])]
     apart = [(1, 9), (9, 1), (3, 4), (4, 3), (2, 17), (32, 4), (32, 16), (33, 16), (32, 17),
              (64, 16), (64, 17), (16, 64), (65, 3), (23, 5), (24, 5), (5, 24), (6, 23),
-             (24, 6), (7, 64), (31, 48), (32, 48), (48, 47)]
+             (24, 6), (7, 64), (31, 48), (32, 48), (48, 47), (44, 31), (40, 36),
+             (24, 47), (52, 31), (60, 47), (64, 40)]
     routes = Set{Any}()
-    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in vcat(square, apart),
+    for T in types, (m, n) in vcat(square, apart),
         f in (IB.sycong!, IB.hecong!)
 
         herm = f === IB.hecong! && T <: Complex
@@ -256,12 +277,12 @@ end
         for trans in ('N', herm ? 'C' : 'T'), (ua, uc) in uplos
             left = trans != 'N'
             push!(routes, IB.congruence_fast_route(T, left, m, n))
-            A = test_randn(rng, T, m, m)
+            A = h.test_randn(rng, T, m, m)
             for j in 1:m, i in 1:m
                 (ua == 'U' ? i > j : i < j) && (A[i, j] = T(NaN))
             end
-            U = left ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
-            C0 = test_randn(rng, T, n, n)
+            U = left ? h.test_randn(rng, T, m, n) : h.test_randn(rng, T, n, m)
+            C0 = h.test_randn(rng, T, n, n)
             α = herm || T <: Real ? 0.75 : T(0.75 + 0.25im)
             β = herm || T <: Real ? -0.5 : T(-0.5 + 0.125im)
             ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, IB.Fast()))
@@ -277,12 +298,12 @@ end
             absA, absU = Float64.(abs.(dense)), Float64.(abs.(U))
             S = left ? transpose(absU) * absA * absU : absU * absA * transpose(absU)
             S = (abs(α) .* S .+ abs(β) .* Float64.(abs.(C0))) .* (1 + 1e-10)
-            γ = Float64(gamma_bound(D, T) + gamma_bound(Dref, T))
-            K = Float64(complex_factor(T, α, β))
+            γ = Float64(h.gamma_bound(D, T) + h.gamma_bound(Dref, T))
+            K = Float64(h.complex_factor(T, α, β))
             inside(i, j) = uc == 'U' ? i <= j : i >= j
             @test all(abs(got[i, j] - expected[i, j]) <= K * γ * S[i, j]
                       for j in 1:n for i in 1:n if inside(i, j))
-            @test bits_equal(got - triangle_of(got, uc), C0 - triangle_of(C0, uc))
+            @test h.bits_equal(got - triangle_of(got, uc), C0 - triangle_of(C0, uc))
             herm && @test all(i -> iszero(imag(got[i, i])), 1:n)
             # The tiles give the bits of `gemm3!` with the order 'L' and the
             # dense matrix of A, a real diagonal for hecong!.
@@ -298,7 +319,10 @@ end
                 herm && for i in 1:n
                     C3[i, i] = real(C3[i, i])
                 end
-                @test bits_equal(triangle_of(got, uc), triangle_of(C3, uc))
+                @test h.bits_equal(triangle_of(got, uc), triangle_of(C3, uc))
+            else
+                # The loops and the composition give the bits of the default.
+                @test h.bits_equal(got, expected)
             end
             # Strided views give the bits of the dense arrays, and β == 0 does
             # not read C.
@@ -306,74 +330,134 @@ end
             dense_call = f(uc, trans, ua, α, A, U, 0, copy(nan), ws, IB.Fast())
             got = f(uc, trans, ua, α, strided(A), strided(U), 0, strided(copy(nan)), ws,
                     IB.Fast())
-            @test bits_equal(collect(got), dense_call)
+            @test h.bits_equal(collect(got), dense_call)
             @test all(inside(i, j) ? isfinite(dense_call[i, j]) : isnan(dense_call[i, j])
                       for j in 1:n for i in 1:n)
             got = f(uc, trans, ua, α, strided(A), strided(U), β, strided(copy(C0)), ws,
                     IB.Fast())
-            @test bits_equal(collect(got), f(uc, trans, ua, α, A, U, β, copy(C0), ws, IB.Fast()))
+            @test h.bits_equal(collect(got), f(uc, trans, ua, α, A, U, β, copy(C0), ws, IB.Fast()))
             # α == 0 reads neither A nor U.
             got = f(uc, trans, ua, 0, fill(T(NaN), size(A)), fill(T(NaN), size(U)), β,
                     copy(C0), ws, IB.Fast())
-            @test bits_equal(got, f(uc, trans, ua, 0, A, U, β, copy(C0), reference_ws))
+            @test h.bits_equal(got, f(uc, trans, ua, 0, A, U, β, copy(C0), reference_ws))
         end
     end
-    @test routes == Set{Any}([:direct, :tiled, :composition])
-    # The accuracy query bounds every route, against a higher precision.
-    worst = WorstRatios()
-    for T in (Float32, Float64, ComplexF32, ComplexF64),
+    return routes
+end
+
+# The accuracy query bounds every small route of the element types `types`,
+# against a higher precision.
+function small_route_accuracy(rng, types, h)
+    worst = h.WorstRatios()
+    for T in types,
         (m, n) in ((3, 3), (2, 3), (9, 12), (64, 16), (24, 24), (40, 40)),
         f in (IB.sycong!, IB.hecong!), trans in ('N', 'C'), uplo in ('U', 'L')
 
         herm = f === IB.hecong! && T <: Complex
         T <: Complex && !herm && trans == 'C' && continue
-        A = test_randn(rng, T, m, m)
-        U = trans == 'N' ? test_randn(rng, T, n, m) : test_randn(rng, T, m, n)
-        C0 = test_randn(rng, T, n, n)
+        A = h.test_randn(rng, T, m, m)
+        U = trans == 'N' ? h.test_randn(rng, T, n, m) : h.test_randn(rng, T, m, n)
+        C0 = h.test_randn(rng, T, n, n)
         α, β = 0.75, -1.25
         ws = zeros(UInt8, IB.sycong_workspace_size(T, trans, m, n, IB.Fast()))
         got = f(uplo, trans, uplo, α, A, U, β, copy(C0), ws, IB.Fast())
-        Ab = to_reference(dense_symmetric(A, uplo, herm))
-        Ub = to_reference(U)
+        Ab = h.to_reference(dense_symmetric(A, uplo, herm))
+        Ub = h.to_reference(U)
         opU = herm ? Ub' : transpose(Ub)
         exact = trans == 'N' ? α .* (Ub * Ab * opU) : α .* (opU * Ab * Ub)
-        exact = exact .+ β .* to_reference(C0)
+        exact = exact .+ β .* h.to_reference(C0)
         herm && for i in 1:n
             exact[i, i] = real(exact[i, i])
         end
         absU = abs.(Ub)
         S = trans == 'N' ? abs(α) .* (absU * abs.(Ab) * transpose(absU)) :
             abs(α) .* (transpose(absU) * abs.(Ab) * absU)
-        S = S .+ abs(β) .* abs.(to_reference(C0))
+        S = S .+ abs(β) .* abs.(h.to_reference(C0))
         D = IB.rounding_depth(f, IB.Fast(), T, m, n)
         @test D >= IB.rounding_depth(f, IB.default_gemm(T), T, m, n)
-        bound = product_bound(S, D, complex_factor(T, α, β), 2m + 4, T)
-        ratio = error_ratio(triangle_of(got, uplo), triangle_of(exact, uplo),
-                            triangle_of(bound, uplo) .+ (bound .== 0))
-        @test record!(worst, (nameof(f), T), ratio) <= 1
+        bound = h.product_bound(S, D, h.complex_factor(T, α, β), 2m + 4, T)
+        ratio = h.error_ratio(triangle_of(got, uplo), triangle_of(exact, uplo),
+                              triangle_of(bound, uplo) .+ (bound .== 0))
+        @test h.record!(worst, (nameof(f), T), ratio) <= 1
     end
-    report(worst, "Fast small congruence")
+    h.report(worst, "Fast small congruence")
+    return nothing
+end
+
+# The dense matrix of the stored triangle of A.
+function dense_symmetric(A, uplo, herm)
+    m = size(A, 1)
+    D = [(uplo == 'U' ? i <= j : i >= j) ? A[i, j] : (herm ? conj(A[j, i]) : A[j, i])
+         for i in 1:m, j in 1:m]
+    herm && for i in 1:m
+        D[i, i] = real(D[i, i])
+    end
+    return D
+end
+end
+
+@testitem "Fast congruences: small routes of real types and allocation" setup = [TestUtils, SmallCongruenceRoutes] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(20261031)
+    h = (; test_randn, bits_equal, gamma_bound, complex_factor, to_reference, product_bound,
+         error_ratio, record!, report, WorstRatios)
+    @test small_route_cases(rng, (Float32, Float64), h) ==
+          Set{Any}([:direct, :tiled, :composition])
+    small_route_accuracy(rng, (Float32, Float64), h)
     # The workspace query of every route is required, and a mixed element
     # type takes the reference composition within it.
-    for T in (Float32, ComplexF64), (m, n) in ((2, 3), (8, 8), (20, 20), (40, 40))
-        bytes = IB.sycong_workspace_size(T, 'N', m, n, IB.Fast())
-        C = zeros(T, n, n)
-        @test_throws ArgumentError IB.hecong!('U', 'N', 'U', 1, ones(T, m, m), ones(T, n, m),
-                                              0, C, zeros(UInt8, bytes - 1), IB.Fast())
+    for (m, n) in ((2, 3), (8, 8), (20, 20), (40, 40))
+        bytes = IB.sycong_workspace_size(Float32, 'N', m, n, IB.Fast())
+        C = zeros(Float32, n, n)
+        @test_throws ArgumentError IB.hecong!('U', 'N', 'U', 1, ones(Float32, m, m),
+                                              ones(Float32, n, m), 0, C,
+                                              zeros(UInt8, bytes - 1), IB.Fast())
         @test iszero(C)
     end
     A, U = ones(Float32, 5, 5), ones(5, 4)
     ws = zeros(UInt8, IB.sycong_workspace_size(Float64, 'T', 5, 4, IB.Fast()))
     @test IB.sycong!('U', 'T', 'U', 1, A, U, 0, zeros(4, 4), ws, IB.Fast()) ==
           IB.sycong!('U', 'T', 'U', 1, A, U, 0, zeros(4, 4), ws, IB.Reference())
-    for T in (Float32, ComplexF64)
-        M, W = Matrix{T}, Vector{UInt8}
-        V = typeof(strided(zeros(T, 2, 2)))
-        for f in (IB.sycong!, IB.hecong!)
-            @test isempty(allocations(f, Char, Char, Char, Float64, M, M, Float64, M, W,
-                                      IB.Fast))
-            @test isempty(allocations(f, Char, Char, Char, Float64, V, V, Float64, V, W,
-                                      IB.Fast))
-        end
+    M, W = Matrix{Float32}, Vector{UInt8}
+    V = typeof(view(zeros(Float32, 4, 4), 1:2:4, 1:2:4))
+    for f in (IB.sycong!, IB.hecong!), X in (M, V)
+        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W, IB.Fast))
+    end
+end
+
+@testitem "Fast congruences: small routes of ComplexF32" setup = [TestUtils, SmallCongruenceRoutes] begin
+    using StableRNGs
+    assert_fp_environment()
+    rng = StableRNG(20261101)
+    h = (; test_randn, bits_equal, gamma_bound, complex_factor, to_reference, product_bound,
+         error_ratio, record!, report, WorstRatios)
+    @test small_route_cases(rng, (ComplexF32,), h) == Set{Any}([:direct, :tiled, :composition])
+    small_route_accuracy(rng, (ComplexF32,), h)
+end
+
+@testitem "Fast congruences: small routes of ComplexF64 and allocation" setup = [TestUtils, SmallCongruenceRoutes] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(20261102)
+    h = (; test_randn, bits_equal, gamma_bound, complex_factor, to_reference, product_bound,
+         error_ratio, record!, report, WorstRatios)
+    @test small_route_cases(rng, (ComplexF64,), h) == Set{Any}([:direct, :tiled, :composition])
+    small_route_accuracy(rng, (ComplexF64,), h)
+    # The workspace query of every route is required.
+    for (m, n) in ((2, 3), (8, 8), (20, 20), (40, 40))
+        bytes = IB.sycong_workspace_size(ComplexF64, 'N', m, n, IB.Fast())
+        C = zeros(ComplexF64, n, n)
+        @test_throws ArgumentError IB.hecong!('U', 'N', 'U', 1, ones(ComplexF64, m, m),
+                                              ones(ComplexF64, n, m), 0, C,
+                                              zeros(UInt8, bytes - 1), IB.Fast())
+        @test iszero(C)
+    end
+    M, W = Matrix{ComplexF64}, Vector{UInt8}
+    V = typeof(view(zeros(ComplexF64, 4, 4), 1:2:4, 1:2:4))
+    for f in (IB.sycong!, IB.hecong!), X in (M, V)
+        @test isempty(allocations(f, Char, Char, Char, Float64, X, X, Float64, X, W, IB.Fast))
     end
 end

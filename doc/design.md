@@ -1976,15 +1976,16 @@ type, the flag and the orders, in `congruence_fast_route`; the workspace and
 accuracy queries call the same function. Up to order
 `CONGRUENCE_FAST_ORDER` (64), the routes skip the entry checks of the
 composed kernels: the loops of the reference kernels on the triangle of `A`
-for orders up to 2, the composition for a complex type with `C` of order
-48 or more and `A` of order 48 or more (32 for `U` on the left), and
-otherwise the tiles of
+for orders up to 2, the composition for a complex type at shapes with both
+orders at least 24 and one at least 40 (`congruence_complex_orders`, per
+type and flag, listed in the `sycong!` docstring), and otherwise the tiles of
 `src/level3/congruence_tiles.jl`, which give the triangle of `gemm3!` with
 the order `'L'` and the dense matrix of `A`, bit for bit: they read `A` as
 the broadcast operand from its triangle, with the elements of each diagonal
 block chosen when the tile is compiled, and store only the triangle of `C` by the tiles of
-`gemm!`, lane-masked on the diagonal. These routes have other bits than the
-default composition and the same depth as its reference. Larger orders take the split form for a tall basis,
+`gemm!`, lane-masked on the diagonal. The tiles have other bits than the
+default composition and the same depth as its reference; the loops and the
+composition have the bits of the default. Larger orders take the split form for a tall basis,
 and otherwise the composition in panels of 1024. Workspace-backed
 QR selects blocked QR with the policy's crossover. Eligible real transposed
 left TRMM calls pack; complex transposed left calls within the policy's
