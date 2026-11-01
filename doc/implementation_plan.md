@@ -135,12 +135,17 @@ items are measured with the harness before and after the change.
   ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
   and unit-diagonal rules. New schedules must preserve supported generic
   fallbacks and share execution, workspace and accuracy selection.
-- Check the congruence routes of `Fast` (`congruence_fast_route`, measured
-  on a Xeon W-2145 with `bench/congruence_routes.jl`) on an Apple M1, and
-  compare packing/setup separately from repeated packed-operand reuse.
-  Check there also the small orders at which a profile takes the composition
-  (`congruence_profile_composition`, `bench/congruence_small_routes.jl` with
-  `profile`).
+- Refine the M1 congruence route measurements with full calibration and
+  held-out shapes. The [screening results](../bench/results/2026-11-01_m1_sycong.md)
+  identify complex symmetric order 32 (composition faster than the unprofiled
+  Fast tile) and real `N` at `(m,n)=(512,64)` (composition faster than Fast's
+  split) as candidates. Keep these choices explicit until cross-machine
+  evidence supports a portable change. Obtain stable measurements for large
+  ComplexF64 cases in both orientations and small Float64 `N`, whose repeats
+  exceeded the drift gate. Extend to Float32, upper triangles, strided views
+  and concurrent callers; separate packing/setup from packed-operand reuse.
+  Measure neighboring small orders before changing
+  `congruence_profile_composition`.
 
 ## Performance experiments
 

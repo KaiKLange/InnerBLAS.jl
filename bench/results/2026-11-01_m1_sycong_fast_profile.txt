@@ -1,0 +1,179 @@
+ Count  Overhead File                    Line Function
+ =====  ======== ====                    ==== ========
+     5         0 @InnerBLAS/…level3/trmm_packed.jl  118 trmm_left_blocks!(alg::InnerBLAS.…
+     5         0 @SIMD/src/simdvec.jl    264 &
+     5         0 @SIMD/…rc/LLVM_intrinsics.jl  242 and
+     5         5 @SIMD/…rc/LLVM_intrinsics.jl  250 macro expansion
+     5         0 @SIMD/src/simdvec.jl     20 Vec
+     5         0 @SIMD/src/simdvec.jl     15 constantvector
+     5         0 @SIMD/…rc/LLVM_intrinsics.jl  851 constantvector
+     5         5 @SIMD/…rc/LLVM_intrinsics.jl  859 macro expansion
+     5         0 @InnerBLAS/…level3/gemm/packed.jl   91 gemm_packed!(alg::InnerBLAS.Packe…
+     6         0 @InnerBLAS/…level3/trmm_packed.jl  435 #trmm_phase_step##0
+     6         0 @InnerBLAS/…level3/trmm_packed.jl  703 triangle_lanes
+     6         0 @SIMD/src/arrayops.jl    74 vstore
+     6         0 @SIMD/…rc/LLVM_intrinsics.jl  547 store
+     6         6 @SIMD/…rc/LLVM_intrinsics.jl  557 macro expansion
+     6         0 @InnerBLAS/…rc/simd/arithmetic.jl  200 load_vector
+     6         6 @SIMD/…rc/LLVM_intrinsics.jl  521 macro expansion
+     6         6 @InnerBLAS/…c/level3/gemm/tile.jl  232 step_accumulate
+     7         0 @InnerBLAS/…/level3/congruence.jl  291 split_congruence!(::Type{Float64}…
+     7         0 @InnerBLAS/…c/level3/gemm/tile.jl  181 gemm_tile_lanes!(::InnerBLAS.Regi…
+     7         0 @InnerBLAS/…c/level3/gemm/tile.jl  502 store_rows!
+     7         0 @InnerBLAS/src/simd/loads.jl   33 load_lanes
+     7         0 @InnerBLAS/src/level3/symm.jl  365 pack_a_steps!
+     8         1 @InnerBLAS/…rc/simd/arithmetic.jl  149 finish
+     8         0 @InnerBLAS/…level3/gemm/packed.jl   95 gemm_packed!(alg::InnerBLAS.Packe…
+     8         0 @InnerBLAS/src/level3/symm.jl  315 pack_a!
+     9         0 @InnerBLAS/…level3/syrk/packed.jl   78 rank_k_packed_loops!(alg::InnerBL…
+     9         0 @InnerBLAS/…level3/trmm_packed.jl  430 trmm_phase_step
+     9         0 @SIMD/src/arrayops.jl    53 vload
+     9         0 @SIMD/…rc/LLVM_intrinsics.jl  503 maskedload
+     9         0 @InnerBLAS/…c/level3/gemm/tile.jl  436 gemm_tile_store!
+     9         0 @InnerBLAS/…c/level3/gemm/tile.jl  440 column_store!
+     9         0 @InnerBLAS/…c/level3/gemm/tile.jl  453 macro expansion
+    10         0 @InnerBLAS/…level3/trmm_packed.jl  128 trmm_left_blocks!(alg::InnerBLAS.…
+    10         0 @InnerBLAS/…vel3/trsm/unpacked.jl  335 column_groups
+    10         0 @InnerBLAS/…vel3/trsm/unpacked.jl  345 last_group
+    10         0 @InnerBLAS/…vel3/trsm/unpacked.jl  343 last_group
+    10         0 @SIMD/src/arrayops.jl    76 vstore
+    10         0 @SIMD/…rc/LLVM_intrinsics.jl  575 maskedstore
+    10        10 @SIMD/…rc/LLVM_intrinsics.jl  593 macro expansion
+    12         0 @InnerBLAS/src/level3/packing.jl  249 pack_a_vectors!(::Val{8}, fa::Inn…
+    13         0 @InnerBLAS/src/level3/packing.jl  270 pack_b!(::Val{6}, fb::InnerBLAS.N…
+    13         0 @InnerBLAS/src/level3/packing.jl  323 pack_b_vectors!(::Val{6}, fb::Inn…
+    13         0 @Base/reduce.jl          56 _foldl_impl
+    14         0 @Base/range.jl          928 iterate
+    14        14 @Base/promotion.jl      641 ==
+    14         0 @InnerBLAS/src/level3/packing.jl  393 transpose_block!
+    14         0 @InnerBLAS/src/level3/packing.jl  394 #transpose_block!##4
+    14         0 …uence_small_routes.jl   43 call_time(g::typeof(sycong_profil…
+    15         0 @InnerBLAS/…level3/trmm_packed.jl  361 trmm_tile!(::InnerBLAS.RegisterTi…
+    15         0 @InnerBLAS/…level3/trmm_packed.jl  772 trmm_tile_step
+    15         0 @InnerBLAS/…level3/trmm_packed.jl  772 #trmm_tile_step##2
+    16         0 @InnerBLAS/src/level3/packing.jl  382 transpose_columns!
+    16         0 @SIMD/src/arrayops.jl    73 vstore
+    17         0 @InnerBLAS/…level3/syrk/packed.jl   82 rank_k_packed_loops!(alg::InnerBL…
+    19         0 @InnerBLAS/…/level3/congruence.jl  286 split_congruence!(::Type{Float64}…
+    20         0 @InnerBLAS/src/level3/packing.jl  390 transpose_block!
+    20         0 @InnerBLAS/src/level3/packing.jl  390 #transpose_block!##0
+    20         0 @InnerBLAS/src/level3/packing.jl  253 pack_a_vectors!(::Val{8}, fa::Inn…
+    20         0 @InnerBLAS/src/level3/packing.jl  378 transpose_columns!
+    21         0 @SIMD/src/simdvec.jl    436 vifelse
+    21         0 @SIMD/…rc/LLVM_intrinsics.jl  441 select
+    21        21 @SIMD/…rc/LLVM_intrinsics.jl  449 macro expansion
+    22        22 @InnerBLAS/…level3/trmm_packed.jl  360 trmm_tile!(::InnerBLAS.RegisterTi…
+    25         0 @Base/simdloop.jl        76 macro expansion
+    25         0 @Base/simdloop.jl        54 simd_index
+    26         0 @InnerBLAS/…/level3/congruence.jl  321 copy_column!
+    27         0 @InnerBLAS/src/level3/packing.jl  114 pack_a!(::Val{8}, fa::InnerBLAS.N…
+    27         0 @SIMD/src/arrayops.jl    51 vload
+    27         0 @SIMD/…rc/LLVM_intrinsics.jl  477 load
+    27        27 @SIMD/…rc/LLVM_intrinsics.jl  486 macro expansion
+    28         0 @InnerBLAS/…level3/trmm_packed.jl  450 #trmm_phase_step##2
+    28         0 @InnerBLAS/…level3/trmm_packed.jl  452 #trmm_phase_step##4
+    30         0 @InnerBLAS/…level3/trmm_packed.jl  447 trmm_phase_step
+    33        33 @Base/int.jl             87 +
+    34        20 @InnerBLAS/…c/level3/trsm/tile.jl  540 trsm_tile_accumulate
+    36         0 @SIMD/src/arrayops.jl    50 vload
+    39         0 @InnerBLAS/…level3/trmm_packed.jl  393 trmm_triangle
+    39         0 @InnerBLAS/…level3/trmm_packed.jl  403 trmm_triangle_phases
+    39         0 @InnerBLAS/…level3/trmm_packed.jl  412 macro expansion
+    40         0 @InnerBLAS/…level3/trmm_packed.jl  353 trmm_tile!(::InnerBLAS.RegisterTi…
+    41         0 @InnerBLAS/…c/level3/gemm/tile.jl  180 gemm_tile_lanes!(::InnerBLAS.Regi…
+    44         0 @InnerBLAS/…level3/syrk/packed.jl  150 rank_k_micro_diagonal!
+    47         0 @InnerBLAS/…level3/syrk/packed.jl  117 rank_k_macro!
+    50         0 @InnerBLAS/src/level3/syr2k.jl  115 rank_2k!(kernel::Symbol, herm::Va…
+    56         0 @InnerBLAS/src/level3/syr2k.jl  113 rank_2k!(kernel::Symbol, herm::Va…
+    80         0 @InnerBLAS/…level3/trmm_packed.jl  321 trmm_diagonal_tiles!(tile::InnerB…
+    83         0 @InnerBLAS/…level3/trmm_packed.jl  140 trmm_left_blocks!(alg::InnerBLAS.…
+    83         0 @InnerBLAS/…level3/trmm_packed.jl  275 trmm_left_diagonal!
+    83         0 @InnerBLAS/…level3/trmm_packed.jl  290 trmm_diagonal_groups!(tile::Inner…
+    83         1 @InnerBLAS/…level3/trmm_packed.jl  291 #trmm_diagonal_groups!##0
+    94         0 @Base/reduce.jl          60 _foldl_impl
+   106         0 @InnerBLAS/…/level3/congruence.jl  299 split_congruence!(::Type{Float64}…
+   106         0 @InnerBLAS/src/level3/syr2k.jl   56 syr2k!
+   107         0 …uence_small_routes.jl   45 call_time(g::typeof(sycong_profil…
+   107         0 @Base/reduce.jl         739 minimum
+   107         0 @Base/reduce.jl         739 #minimum#286
+   107         0 @Base/reduce.jl         306 mapreduce
+   107         0 @Base/reduce.jl         306 #mapreduce#275
+   107         0 @Base/reduce.jl         173 mapfoldl
+   107         0 @Base/reduce.jl         173 #mapfoldl#271
+   107         0 @Base/reduce.jl          42 mapfoldl_impl
+   107         0 @Base/reduce.jl          46 foldl_impl
+   107         0 @Base/reduce.jl          98 MappingRF
+   107         0 none                      ? (::var"#call_time##0#call_time##1…
+   107         0 @Base/timing.jl         463 #call_time##0
+   129         5 …ch/sycong_profiles.jl   94 macro expansion
+   139       139 @Base/int.jl            560 <=
+   153        24 @InnerBLAS/…c/level3/gemm/tile.jl  226 step_accumulate
+   158         0 @InnerBLAS/…c/level3/trsm/tile.jl  542 trsm_tile_accumulate
+   158         0 @InnerBLAS/…c/level3/trsm/tile.jl  666 trsm_tile_step
+   158         0 @InnerBLAS/…c/level3/trsm/tile.jl  666 #trsm_tile_step##2
+   169         0 @InnerBLAS/…/level3/congruence.jl  375 congruence_block!(product::typeof…
+   169         0 @InnerBLAS/src/level3/gemmt.jl   51 gemmt!(uplo::Char, transA::Char, …
+   169         0 @InnerBLAS/src/level3/gemmt.jl   56 gemmt_flag_a!
+   169         0 @InnerBLAS/src/level3/gemmt.jl   60 gemmt_flag_b!
+   169         0 @InnerBLAS/src/level3/gemmt.jl   93 gemmt_checked!(uplo::InnerBLAS.Lo…
+   179         0 @InnerBLAS/…level3/trmm_packed.jl  137 trmm_left_blocks!(alg::InnerBLAS.…
+   194         0 @InnerBLAS/…c/level3/trsm/tile.jl  441 trsm_tile_sum
+   195         0 @InnerBLAS/…c/level3/trsm/tile.jl  406 trsm_tile_update!(::InnerBLAS.Reg…
+   197         0 @InnerBLAS/…level3/trmm_packed.jl  258 #trmm_update_macro!##0
+   197         0 @InnerBLAS/…level3/syrk/packed.jl  114 rank_k_macro!
+   199         0 @InnerBLAS/…level3/trmm_packed.jl  129 trmm_left_blocks!(alg::InnerBLAS.…
+   199         0 @InnerBLAS/…level3/trmm_packed.jl  252 trmm_update_macro!
+   229         0 @InnerBLAS/…c/level3/gemm/tile.jl  407 gemm_tile_column
+   229         0 @InnerBLAS/src/arithmetic.jl  247 tuple_map
+   229         0 @InnerBLAS/src/arithmetic.jl    ? macro expansion
+   229         0 @InnerBLAS/…c/level3/gemm/tile.jl  408 #gemm_tile_column##0
+   236         0 @InnerBLAS/src/arithmetic.jl   22 fma
+   236         0 @SIMD/src/simdvec.jl    444 fma
+   236         0 @SIMD/…rc/LLVM_intrinsics.jl  459 fma
+   236       236 @SIMD/…rc/LLVM_intrinsics.jl  463 macro expansion
+   244         0 @InnerBLAS/…level3/gemm/packed.jl   96 gemm_packed!(alg::InnerBLAS.Packe…
+   244         0 @InnerBLAS/…level3/gemm/packed.jl  120 gemm_macro!
+   245         0 @InnerBLAS/src/simd/matrices.jl   77 getindex
+   245         0 @InnerBLAS/…level3/syrk/packed.jl   83 rank_k_packed_loops!(alg::InnerBL…
+   253       253 @Base/pointer.jl        151 unsafe_load
+   257         0 @InnerBLAS/…/level3/congruence.jl  374 congruence_block!(product::typeof…
+   257         0 @InnerBLAS/src/level3/symm.jl   60 symm!
+   257         0 @InnerBLAS/src/level3/symm.jl  465 symm_checked!(kernel::Symbol, her…
+   257         0 @InnerBLAS/src/level3/gemm.jl  141 gemm_checked!
+   257         0 @InnerBLAS/…level3/gemm/packed.jl   70 gemm_kernel!(alg::InnerBLAS.Packe…
+   272         0 @InnerBLAS/…vel3/trsm/unpacked.jl  332 column_groups
+   275         0 @InnerBLAS/…vel3/syrk/unpacked.jl   58 rank_k_kernel!(alg::InnerBLAS.ByS…
+   275         0 @InnerBLAS/…level3/syrk/packed.jl   32 rank_k_kernel!
+   275         0 @InnerBLAS/…level3/syrk/packed.jl   51 rank_k_packed!(alg::InnerBLAS.Pac…
+   301         0 @InnerBLAS/…/level3/congruence.jl  298 split_congruence!(::Type{Float64}…
+   301         0 @InnerBLAS/src/level3/trmm.jl   91 trmm!
+   301         0 @InnerBLAS/src/level3/trmm.jl  127 trmm_checked!(side::Bool, upper::…
+   301         0 @InnerBLAS/…level3/trmm_packed.jl   89 trmm_packed!(alg::InnerBLAS.Packe…
+   312         0 @InnerBLAS/…c/level3/gemm/tile.jl  405 gemm_tile_step
+   312         0 @InnerBLAS/…c/level3/gemm/tile.jl  405 #gemm_tile_step##2
+   316         0 @InnerBLAS/…c/level3/gemm/tile.jl  228 step_accumulate
+   427         0 @InnerBLAS/…rc/fast_congruence.jl  178 fast_congruence!
+   427         0 @InnerBLAS/…/level3/congruence.jl  249 panel_congruence!(::Type{Float64}…
+   433         0 @InnerBLAS/…rc/fast_congruence.jl  181 fast_congruence!
+   434         0 @InnerBLAS/…c/level3/gemm/tile.jl  116 gemm_tile!(::InnerBLAS.RegisterTi…
+   437         0 @InnerBLAS/…vel3/gemm/unpacked.jl  202 gemm_unpacked!
+   437         0 @InnerBLAS/…vel3/gemm/unpacked.jl  309 gemm_rows!
+   437         0 @InnerBLAS/…vel3/gemm/unpacked.jl  355 gemm_row_vectors!
+   475         0 @InnerBLAS/…c/level3/gemm/tile.jl  217 gemm_tile_accumulate
+   567         0 @Base/ntuple.jl          65 ntuple
+   567         0 @Base/ntuple.jl          68 macro expansion
+   737         0 …ch/sycong_profiles.jl   95 macro expansion
+   860         0 …uence_small_routes.jl   37 call_loop
+   860         0 …ch/sycong_profiles.jl   16 sycong_profile_call(trans::Char, …
+   860         0 @InnerBLAS/…/level3/congruence.jl  116 sycong!
+   860         0 @InnerBLAS/…rc/fast_congruence.jl   15 congruence_update!(kernel::Symbol…
+   869         0 @Base/client.jl         577 _start()
+   869         0 @Base/client.jl         344 exec_options(opts::Base.JLOptions)
+   869         0 @Base/Base.jl           309 include(mod::Module, _path::Strin…
+   869         0 @Base/loading.jl       3076 _include(mapexpr::Function, mod::…
+   869         0 @Base/loading.jl       3016 include_string(mapexpr::typeof(id…
+   869         0 @Base/boot.jl           489 eval(m::Module, e::Any)
+   869         0 …s-sycong-remaining.jl    7 top-level scope
+   869         0 …ch/sycong_profiles.jl   92 sycong_profiles_main(args::Vector…
+   869         0 @Profile/src/Profile.jl   60 macro expansion
+Total snapshots: 872. Utilization: 100% across all threads and tasks. Use the `groupby` kwarg to break down by thread and/or task.

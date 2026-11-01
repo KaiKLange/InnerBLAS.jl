@@ -22,6 +22,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 sycong screening, November 1](results/2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
 | [M1 summary, October 30](results/2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
 | [M1 baseline, October 24](results/2026-10-24_m1_performance.md) and [Fast policy](results/2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |
 | [Xeon Fast policy](results/2026-10-26_xeon_fast_policy.md) | Calibrated QR/TRMM comparisons on a Xeon W-2145 |
@@ -53,6 +54,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
 | `bench/congruence_small_routes.jl` | Compare the small routes of `Fast` for `sycong!` and `hecong!` (the tiles and, for complex types, the composition) with `gemm3!` on the dense matrix of `A`, over orders of `A` and `C` up to 64, the evidence for the small-route thresholds |
+| `bench/sycong_profiles.jl` | Validate and compare public congruence policies in bounded batches with quick before/after calibration and optional CPU sampling |
 | `bench/fast_tuned.jl` | Compare `Fast()`, `Fast(Tuned())`, `Fast(tuned_profile(T))` and `Tuned()` for `sycong!`, `hecong!`, `gemm!` and `trsm!` |
 | `bench/trmm_thresholds.jl` | Compare current Fast with the explicit 32-column packing candidate on held-out real TRMM shapes and boundary cases |
 | `bench/trmm_callers.jl` | Compare the 32-column TRMM candidate with independent callers and dense, padded or row-strided matrices |
