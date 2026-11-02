@@ -173,3 +173,108 @@ end
     @test !IB.factorization_supported(Union{Float32,Float64}) && !IB.factorization_supported(Real)
     @test_throws ArgumentError IB.throw_factorization_type(:potrf!, Int)
 end
+
+# Arrays that a kernel only reads may alias each other: every pair of read-only
+# arrays of one type and size, the second replaced by the first, gives the bits
+# of the call with a copy, also with the queried workspace. The written arrays
+# are the output and those that the call changes.
+@testitem "contracts: read-only arrays may alias each other" setup = [
+    KernelContracts, TestUtils,
+] begin
+    const IB = InnerBLAS
+    same(x::Tuple, y::Tuple) = length(x) == length(y) && all(map(same, x, y))
+    same(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}) = bits_equal(x, y)
+    same(x, y) = isequal(x, y)
+    shared_with(a, k1, k2, value) = merge(a, NamedTuple{(k2,)}((value,)))
+    covered = Set{Symbol}()
+    for c in array_contracts(), T in (Float64, ComplexF64)
+        a = c.arrays(T)
+        b = deepcopy(a)
+        c.call(b, nothing)
+        written = [k for k in keys(a) if k === c.output || !same(a[k], b[k])]
+        readonly = [k for k in keys(a) if !(k in written)]
+        for k1 in readonly, k2 in readonly
+            k1 === k2 && continue
+            typeof(a[k1]) === typeof(a[k2]) && size(a[k1]) == size(a[k2]) || continue
+            push!(covered, c.name)
+            for usews in (false, c.workspace !== nothing)
+                s = deepcopy(a)
+                s = shared_with(s, k1, k2, s[k1])
+                d = deepcopy(a)
+                d = shared_with(d, k1, k2, copy(d[k1]))
+                go(x) = usews ? c.callws(x, zeros(UInt8, c.workspace(T, x))) : c.call(x, nothing)
+                @test same(go(s), go(d))
+                for k in written
+                    @test same(s[k], d[k])
+                end
+                # The shared array is read only.
+                @test same(s[k1], a[k1])
+            end
+        end
+    end
+    # The kernels whose read-only arrays the table builds with one type and size.
+    @test issubset([:dot, :ger!, :gerc!, :syr2!, :her2!, :gemm!, :gemmt!, :syr2k!,
+                    :her2k!, :symm!, :hemm!, :sycong!, :sy2cong!, :he2cong!, :gemm3!, :gemmw!],
+                   covered)
+end
+
+# The same at sizes that take the tiles, the packed drivers and the split
+# congruence, with the default, a packed algorithm and Fast with a workspace.
+@testitem "contracts: read-only aliasing at tile and packed sizes" setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261102)
+    for T in (Float64, ComplexF32, ComplexF64)
+        n, p = 67, 133
+        A, U, C = randn(rng, T, p, p), randn(rng, T, p, n), randn(rng, T, n, n)
+        G, H = randn(rng, T, p, p), Matrix(Hermitian(randn(rng, T, p, p)))
+        x = randn(rng, T, p)
+        tc = T <: Complex ? 'C' : 'T'
+        packed = IB.default_algorithm(IB.gemm!, T).packed
+        for alg in (nothing, packed, IB.Fast())
+            # These calls of Fast take no selection by address, so the copies
+            # give its bits as well.
+            algs = alg === nothing ? () : (alg,)
+            for order in ('L', 'R')
+                ws = zeros(UInt8, IB.gemm3_workspace_size(T, order, n, p, p, n, algs...))
+                C1, C2 = copy(C), copy(C)
+                IB.gemm3!(order, tc, 'N', 0.5, U, A, U, 0.25, C1, ws, algs...)
+                IB.gemm3!(order, tc, 'N', 0.5, U, A, copy(U), 0.25, C2, ws, algs...)
+                @test bits_equal(C1, C2)
+            end
+            ws = zeros(UInt8, IB.gemm_workspace_size(T, p, p, p, algs...))
+            G1, G2 = copy(G), copy(G)
+            IB.gemm!('N', tc, 0.5, A, A, 0.25, G1, ws, algs...)
+            IB.gemm!('N', tc, 0.5, A, copy(A), 0.25, G2, ws, algs...)
+            @test bits_equal(G1, G2)
+            alg === packed && continue
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, p, p, algs...))
+            rank_2k! = T <: Complex ? IB.her2k! : IB.syr2k!
+            H1, H2 = copy(H), copy(H)
+            rank_2k!('L', 'N', 0.5, A, A, 0.25, H1, ws, algs...)
+            rank_2k!('L', 'N', 0.5, A, copy(A), 0.25, H2, ws, algs...)
+            @test bits_equal(H1, H2)
+            ws = zeros(UInt8, IB.symm_workspace_size(T, 'L', p, p, algs...))
+            G1, G2 = copy(G), copy(G)
+            IB.hemm!('L', 'U', 0.5, H, H, 0.25, G1, ws, algs...)
+            IB.hemm!('L', 'U', 0.5, H, copy(H), 0.25, G2, ws, algs...)
+            @test bits_equal(G1, G2)
+            # x is a column of the matrix it multiplies.
+            y1, y2 = copy(x), copy(x)
+            IB.gemv!('N', 0.5, G, view(G, :, 3), 0.25, y1, algs...)
+            IB.gemv!('N', 0.5, G, G[:, 3], 0.25, y2, algs...)
+            @test bits_equal(y1, y2)
+            G1, G2 = copy(G), copy(G)
+            IB.gerc!(0.5, x, x, G1, algs...)
+            IB.gerc!(0.5, x, copy(x), G2, algs...)
+            @test bits_equal(G1, G2)
+        end
+        # The pair of bases of the two-sided congruence.
+        sy2! = T <: Complex ? IB.he2cong! : IB.sy2cong!
+        ws = zeros(UInt8, IB.sy2cong_workspace_size(T, tc, p, n))
+        C1, C2 = copy(C), copy(C)
+        sy2!('L', tc, 'U', 0.5, H, U, U, 0.25, C1, ws)
+        sy2!('L', tc, 'U', 0.5, H, U, copy(U), 0.25, C2, ws)
+        @test bits_equal(C1, C2)
+    end
+end

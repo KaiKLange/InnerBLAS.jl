@@ -5,10 +5,11 @@
 Overwrite `y` with `α*A*x + β*y` for a symmetric `A` given by its triangle
 `uplo`, the symmetric matrix-vector product of the BLAS `symv`, or for a
 Hermitian `A`, the product of `hemv`. `A` is `n × n` for `x` and `y` of
-length `n`, and must not alias `x` or `y`; `uplo` is `'U'` for the upper
-triangle, `i <= j`, and `'L'` for the lower one. The other triangle is not
-read, and `hemv!` reads only the real part of the diagonal. `hemv!` with a
-real `A` is `symv!`, also for complex `x` or `y`.
+length `n`; `y` must not alias `A` or `x`, which may alias each other.
+`uplo` is `'U'` for the upper triangle, `i <= j`, and `'L'` for the lower
+one. The other triangle is not read, and `hemv!` reads only the real part
+of the diagonal. `hemv!` with a real `A` is `symv!`, also for complex `x`
+or `y`.
 
 The kernel computes in `T`, the promotion of the element types of `A`, `x`
 and `y`, with `α` and `β` converted as in [`gemv!`](@ref). Each element of

@@ -8,8 +8,8 @@ Hermitian (`hemm!`, the `hemm`) and given by its triangle `uplo`, `'U'` for
 the upper triangle and `'L'` for the lower one. `A` has the order of the
 rows (`'L'`) or the columns (`'R'`) of `B` and `C`, which are `m × n`. The
 other triangle is not read, and `hemm!` reads only the real part of the
-diagonal. `hemm!` for a real element type is `symm!`. `A` must not alias
-`B` or `C`.
+diagonal. `hemm!` for a real element type is `symm!`. `C` must not alias
+`A` or `B`, which may alias each other.
 
 The product is [`gemm!`](@ref)`('N', 'N', α, M, B, β, C)` or
 `gemm!('N', 'N', α, B, M, β, C)` on the dense matrix `M` of the stored

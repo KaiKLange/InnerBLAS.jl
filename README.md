@@ -45,7 +45,9 @@ scalar for real data must have zero imaginary part. A scalar that cannot be
 converted, such as `0.5` for integer data, raises the conversion error before
 output is written. Arrays need concrete element types and one-based axes;
 abstract element types and offset axes are rejected.
-Inputs and outputs must not alias unless the operation explicitly permits it.
+Read-only inputs may alias each other; an output, an operand updated in place
+or a workspace must not alias another argument unless the operation explicitly
+permits it.
 
 ## Usage
 

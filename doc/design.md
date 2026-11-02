@@ -429,7 +429,12 @@ threads (`bench/README.md`, section 1.8).
 
 Entry points check flags, dimensions, one-based axes, concrete element types,
 algorithm compatibility, scalar conversion, and output representation before
-computation. Aliasing is unsupported unless a kernel documents it; it is not
+computation. Arrays that a kernel only reads may alias each other, wholly or
+in part: no kernel writes them, so a call gives the bits of separate copies
+at the same addresses, and those of copies elsewhere for every algorithm
+but `Fast`, whose selections can depend on the addresses. An array that a
+kernel writes (its output, an operand updated in place or a workspace) must
+not alias another argument unless the kernel documents it. Aliasing is not
 checked. Matrix wrappers are accepted where an overload is documented; they
 are not a universal replacement for every kernel's flag arguments. `gemv!`
 and `gemm!` take `Transpose` and `Adjoint` in place of the flags, and

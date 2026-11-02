@@ -74,8 +74,14 @@ real; a complex scalar converts to `T`. A complex scalar with a nonzero
 imaginary part is rejected for real data, and so is a complex result for a
 real output. Arrays need concrete element types and one-based axes.
 
-**Aliasing.** The inputs and the output must not share memory unless a
-docstring says so. Aliasing is not checked.
+**Aliasing.** Arrays that a kernel only reads may share memory with each
+other, wholly or in part, and give the bits of separate copies, except that
+`Fast` can select by address. The same array for `V` and `U` of
+[`gemm3!`](@ref) gives the congruence `op(U)*A*op(U)` of a general `A`, and
+the same array for `A` and `B` of [`gemm!`](@ref) with `transB = 'C'`
+gives `A*Aᴴ`. An array that a kernel writes, its output, an operand updated
+in place or a workspace, must not share memory with another argument unless
+a docstring says so. Aliasing is not checked.
 
 **Layouts.** Kernels accept dense arrays, strided views, reversed views and
 other `AbstractArray`s. Contiguous columns take the fast paths; other
@@ -357,8 +363,11 @@ factors rather than dense diagonal matrices or explicit inverses, and share
 repeated factor snapshots within a call. Their arithmetic does not depend on
 the association of the primal call. The arrays
 are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
-`Active`, `Duplicated` or `BatchDuplicated`. A width above one, several
-directions in one call, calls the kernel once and computes the tangent or
+`Active`, `Duplicated` or `BatchDuplicated`. An array in several read-only
+roles, such as one array as `V` and `U` of `gemm3!`, has one shadow: the
+forward rules take its tangent in each role, and the reverse rules add the
+cotangent of each role to it. A width above one, several directions in one
+call, calls the kernel once and computes the tangent or
 the cotangent of each direction with the rules of width one, so it costs
 one call and the derivatives of each direction. A call that no rule takes, such as one on a packed operand,
 raises an `ArgumentError`. A reverse rule copies the inputs that the

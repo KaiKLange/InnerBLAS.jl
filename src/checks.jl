@@ -1,6 +1,7 @@
 # Argument checks shared by the entry points. Each raises an explicit error
-# that names the kernel and the sizes involved. Aliasing between arguments is
-# unsupported and is not checked.
+# that names the kernel and the sizes involved. Aliasing is not checked:
+# read-only arrays may alias each other, and a written array must not alias
+# another argument unless its kernel documents it.
 #
 # A check whose outcome is known only at run time builds its error in a
 # separate `@noinline` function (`throw_*`). An error message built in the

@@ -15,7 +15,10 @@ has the bits of the two calls of `gemm!` with the algorithm `alg` and the
 sum of their depths ([`rounding_depth`](@ref)`(gemm3!, alg, T, order, m,
 p, q, n)`). The contract of `gemm!` holds otherwise: `β == 0` does not
 read `C`, and `α == 0`, `p == 0` or `q == 0` reads neither `V`, `A` nor
-`U`. The workspace `ws`, of at least
+`U`. `V`, `A` and `U` are only read and may alias each other: the same
+array for `V` and `U` gives the congruence `op(U)*A*op(U)` of a general
+`A`, with the bits of separate copies for an algorithm other than `Fast`.
+`C` must not alias them. The workspace `ws`, of at least
 [`gemm3_workspace_size`](@ref)`(T, order, m, p, q, n, alg)` bytes, holds
 `Y` and the workspace of `gemm!`; it is required, must be exclusive to the
 call and must not alias the arrays. `alg` is an algorithm of `gemm!`:
