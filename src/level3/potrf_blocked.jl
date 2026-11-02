@@ -13,7 +13,7 @@ function potrf_kernel!(alg::Blocked, uplo::UpLo, A::AbstractMatrix, n::Int,
     j0 = 1
     while j0 <= n
         j1 = min(j0 + nb - 1, n)
-        info = potrf_block_panel!(uplo, A, j0, j1)
+        info = potrf_block_panel!(uplo, A, j0, j1, alg.panel)
         info == 0 || return info
         j1 == n && break
         block, rest = j0:j1, (j1 + 1):n
@@ -48,6 +48,19 @@ end
     end
     return potrf_panel!(uplo, A, j0, j1)
 end
+# A caller-selected register block changes only scheduling, not association.
+# Other panel arguments retain the default selection for compatibility.
+@inline potrf_block_panel!(uplo, A, j0, j1, ::Algorithm) =
+    potrf_block_panel!(uplo, A, j0, j1)
+@inline function potrf_block_panel!(uplo, A::AbstractMatrix{T}, j0, j1,
+                                    ::Vectorized{W,1}) where {T,W}
+    if T <: BlasFloat && layout(A) isa UnitStride
+        return uplo isa Lower ? potrf_lower_panel!(Val(W), A, j0, j1) :
+                                potrf_upper_panel!(Val(W), A, j0, j1)
+    end
+    return potrf_panel!(uplo, A, j0, j1)
+end
+
 # The width of the lower panel from which it takes blocks of columns. On a
 # Xeon W-2145 with AVX-512 code, the blocks took 0.54 to 0.7 times the time
 # of the columns at order 64 and at most 1.07 times from order 32, and up to

@@ -38,7 +38,12 @@ for every `update` and `solve` that `herk!` and `trsm!` accept, because
 the blocks and the inner algorithms are stated inputs, since the
 association changes the values and can change the failure of a pivot
 near zero. With `nb >= n` the blocked algorithm gives the bits of the
-reference. The composed kernels run on disjoint views of `A`, which do not
+reference. An optional `Vectorized{W,1}()` panel argument to `Blocked`,
+with `W` in `(2,4,8)`, selects the register block width of the diagonal panel
+for BLAS element types with unit-stride columns. It preserves the default
+arithmetic order and factor bits; other types and layouts use the scalar
+panel. Other panel arguments retain the default panel selection.
+The composed kernels run on disjoint views of `A`, which do not
 alias.
 
 The workspace holds the buffers of the composed kernels,
@@ -103,6 +108,7 @@ end
 check_potrf_algorithm(::Reference, A::AbstractMatrix) = nothing
 function check_potrf_algorithm(alg::Blocked, A::AbstractMatrix)
     check_native(:potrf!, alg)
+    check_potrf_panel(alg.panel)
     check_rank_k_algorithm(:potrf!, alg.update, A, A)
     check_solve_algorithm(alg.solve, A)
     kc = block_kc(alg.update)
@@ -110,6 +116,13 @@ function check_potrf_algorithm(alg::Blocked, A::AbstractMatrix)
     return nothing
 end
 check_potrf_algorithm(alg::Algorithm, A::AbstractMatrix) = throw_algorithm(:potrf!, alg)
+
+check_potrf_panel(::Algorithm) = nothing
+function check_potrf_panel(::Vectorized{W,U}) where {W,U}
+    W in (2, 4, 8) && U == 1 && return nothing
+    throw(ArgumentError("potrf!: a Vectorized panel needs W in (2, 4, 8) and U = 1"))
+end
+
 
 # The algorithm of trsm!, each side of a Sided one.
 check_solve_algorithm(alg::Sided, A::AbstractMatrix) =

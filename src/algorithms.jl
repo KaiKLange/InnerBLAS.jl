@@ -642,7 +642,9 @@ the algorithm `panel`, an [`Unblocked`](@ref) or [`Reference`](@ref), and
 composes `gemv!('C')` with the panel's `product`, `trmv!` and `trmm!` with
 the algorithm `solve` and `gemm!` with the algorithm `update` for the compact representation of the block's
 reflectors and their application to the columns to the right; `potrf!`
-and `getrf!` ignore `panel`. `trtri!` composes [`trmm!`](@ref) with the
+uses `Vectorized{W,1}()` with `W` in `(2,4,8)` to select a diagonal-panel
+register block width without changing the bits, and retains its default
+panel selection for other arguments; `getrf!` ignores `panel`. `trtri!` composes [`trmm!`](@ref) with the
 algorithm `panel`, a `Reference` or [`Vectorized`](@ref), for the products
 with the inverse of the blocks computed before, and `trsm!` with the
 algorithm `solve`, and inverts the diagonal blocks with `panel`; a `panel`

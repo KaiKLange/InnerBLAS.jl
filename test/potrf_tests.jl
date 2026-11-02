@@ -374,3 +374,41 @@ end
         end
     end
 end
+
+@testitem "potrf!: explicit panel widths preserve factors and failure state" setup = [TestUtils, PotrfCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(81)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), u in ('L', 'U'), W in (2, 4, 8)
+        alg = IB.Blocked(32, IB.default_gemm(T), IB.default_trsm(T), IB.Vectorized{W,1}())
+        for n in ((0:3W)..., 31, 32, 33, 65), stride in (1, 2)
+            S = spd_matrix(rng, T, u, n)
+            storage = zeros(T, max(1, stride*n), n)
+            A = view(storage, 1:stride:stride*n, :)
+            copyto!(A, S)
+            ws = zeros(UInt8, IB.potrf_workspace_size(T, n, alg))
+            expected = copy(S)
+            info = IB.potrf_reference!(IB.uplo_flag(u), expected, n, 32)
+            @test last(IB.potrf!(u, A, ws, alg)) == info
+            @test bits_equal(A, expected)
+            for j in unique(filter(x -> 1 <= x <= n, [1, W, W+1, 32, n]))
+                copyto!(A, S)
+                A[j,j] = -one(T)
+                expected = copy(A)
+                info = IB.potrf_reference!(IB.uplo_flag(u), expected, n, 32)
+                @test last(IB.potrf!(u, A, ws, alg)) == info == j
+                @test bits_equal(A, expected)
+            end
+        end
+        A = spd_matrix(rng, T, u, 65)
+        ws = zeros(UInt8, IB.potrf_workspace_size(T, 65, alg))
+        @test isempty(allocations(IB.potrf!, typeof(u), typeof(A), typeof(ws), typeof(alg)))
+    end
+    for panel in (IB.Vectorized{16,1}(), IB.Vectorized{4,2}())
+        alg = IB.Blocked(32, IB.default_gemm(Float64), IB.default_trsm(Float64), panel)
+        A = Matrix{Float64}(I, 4, 4)
+        @test_throws ArgumentError IB.potrf_workspace_size(Float64, 4, alg)
+        @test_throws ArgumentError IB.potrf!('L', A, alg)
+        @test A == I
+    end
+end

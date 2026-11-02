@@ -55,6 +55,11 @@ items are measured with the harness before and after the change.
 
 ## Measurements to repeat
 
+- Extend the explicit Cholesky panel-width measurements to Float32/ComplexF32,
+  additional layouts, concurrent callers and x86 before changing default panel
+  selection. Repeat the disturbed Float64 lower-triangle M1 batch. For large
+  matrices, profile the existing HERK/TRSM stages before changing their schedules.
+
 - Compare every kernel with OpenBLAS and MKL on an x86 host and with OpenBLAS
   on an Apple M1, at one thread and with several callers, and restate the
   results with their revision and calibration limits. The exploratory M1

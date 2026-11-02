@@ -558,3 +558,15 @@ its inputs, output and algorithm-sized workspace, and every worker's residual
 and allocation status is checked on every pass. Three shuffled passes use
 30 synchronized rounds; actual strides and slowest-worker timing are recorded.
 Run one configuration per process and retain the calibration gate.
+
+### Cholesky diagonal panels
+
+`julia +1.13 -t1 --project=bench bench/cholesky_panels.jl Float64 L full`
+compares the default nb=64 factorization with the same update and solve using
+an explicit `Vectorized{4,1}()` diagonal panel. Use `ComplexF64` or `U` for the
+other batches. Three shuffled passes time complete calls with input restoration
+outside each timer; factor-bit equality and warmed allocations are checked.
+The optional `full` argument selects full rather than quick calibration.
+[M1 results](results/2026-11-01_m1_cholesky_panels.md) include passing and disturbed
+batches, raw timings and metadata. The improvement is concentrated in small
+matrices; the portable defaults are unchanged.

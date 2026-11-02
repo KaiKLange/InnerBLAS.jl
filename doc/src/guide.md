@@ -443,6 +443,14 @@ x = IB.potrs!('L', F, [1.0 0.0; 0.0 1.0])  # inv(M)
 y = IB.getrs!('N', LU, ipiv, [1.0; 1.0;;])  # A \ [1, 1]
 ```
 
+For Cholesky, `Blocked(nb, update, solve, Vectorized{4,1}())` explicitly
+selects a four-column diagonal-panel register block. Widths 2, 4 and 8 are
+supported with unroll 1. The choice preserves the factor bits and failure
+state for the same `nb`, update and solve algorithms; it changes only the
+schedule for BLAS types with unit-stride columns. Other types and layouts
+retain the scalar panel. The default panel selection is unchanged. Size
+workspace with `potrf_workspace_size(T, n, alg)` for the chosen algorithm.
+
 The blocked factorizations take a block width and the algorithms of the
 kernels they compose: `Blocked(nb, update, solve)` for `potrf!` and
 `getrf!`, and `Blocked(nb, update, solve, panel)` for `trtri!`, which

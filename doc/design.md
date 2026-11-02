@@ -1783,6 +1783,10 @@ transposes the earlier rows again for each row, and 0.54 to 0.7 times that
 of the lower panel by columns. Each block stores its elements only after
 its pivots, completing the rows or columns before a pivot that fails, so a
 pivot that fails leaves the later elements as the reference does. The
+`Blocked` panel argument may be `Vectorized{W,1}()` with W equal to 2, 4
+or 8 to select a register block explicitly; other panel arguments keep the
+default selection. These widths retain the same arithmetic order, and
+non-unit-stride arrays and non-BLAS types still use the scalar panel. The
 `Blocked` algorithm then takes the rows below the diagonal block (the
 columns to its right for the upper triangle) by `trsm!` and the trailing
 triangle by `herk!` with `α = -1` and `β = 1`, which
