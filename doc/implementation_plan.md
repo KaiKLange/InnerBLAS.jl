@@ -56,10 +56,11 @@ items are measured with the harness before and after the change.
 ## Measurements to repeat
 
 - Extend the explicit Cholesky panel-width measurements to Float32/ComplexF32
-  (`bench/cholesky_panels.jl` takes Float64 and ComplexF64 only), additional
-  layouts and concurrent callers before changing default panel selection. On
-  x86 the four-column panel is slower from order 64
-  ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Repeat the disturbed Float64 lower-triangle M1 batch. For large
+  on the M1, additional layouts and concurrent callers before changing
+  default panel selection. On x86 the four-column panel is slower from order
+  64 for every BLAS type, and for ComplexF32 at nearly every order
+  ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Repeat
+  the disturbed Float64 lower-triangle M1 batch. For large
   matrices, profile the existing HERK/TRSM stages before changing their schedules.
 
 - Compare every kernel with OpenBLAS and MKL on an x86 host and with OpenBLAS
