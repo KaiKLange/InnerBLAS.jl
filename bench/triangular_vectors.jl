@@ -31,7 +31,8 @@ function call!(::LibraryBackend, c::Case{TriangularVectorKernel}, o)
     f = k.solve ? BLAS.trsv! : BLAS.trmv!
     return f(k.uplo, k.trans, k.diag, o.A, o.y)
 end
-function counts(c::Case{TriangularVectorKernel,T}) where {T}
+# `line` is accepted, as bench/run.jl passes it to every kernel's counts.
+function counts(c::Case{TriangularVectorKernel,T}; line::Integer=64) where {T}
     n = c.n
     tri = n * (n + 1) ÷ 2
     bytes = (tri + 2n) * sizeof(T)

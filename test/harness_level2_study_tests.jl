@@ -42,6 +42,8 @@ end
                 @test !H.check_results(b,c,o,[r]).passed
             end
         end
+        # The call of bench/run.jl, with the cache line as a keyword.
+        @test H.counts(c; line=64) == H.counts(c)
         copy_o = H.with_output_copy(c,o)
         @test !Base.mightalias(copy_o.y,o.y)
         @test strides(copy_o.y) == strides(o.y)
