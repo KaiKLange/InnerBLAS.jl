@@ -143,16 +143,15 @@ items are measured with the harness before and after the change.
   Float64 batches and their smaller repeats exceeded calibration limits.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
-  blocked HEGST/SYGST, and shared-A batched GEMV through GEMM on the M1 (on
-  x86 GEMM wins for real types from 8 columns and for transposed complex
-  products from 8 or 32 columns, [x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Use held-out shapes
-  and bounded regressions before adding thresholds.
+  and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
+  adding thresholds.
 - Measure separate prototypes for GEMM trailing updates in TRSM and fused
   rank-2k. Reuse access, arithmetic and tile code; give new schedules valid
   accuracy bounds and record their compilation cost before extending the
   specialization grid (`doc/design.md`, section 14, rule 5).
-- Measure the Fast SYMV/HEMV lane sums (`FusedSymv`) and the blocked Fast
-  TRSV (`BlockedTrsv`) on the M1, against MKL in the harness and with
+- Measure the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast
+  TRSV (`BlockedTrsv`) and the shared-A `gemv_batch!` through `gemm!`
+  (`GEMV_BATCH_GEMM_COLUMNS`) on the M1, against MKL in the harness and with
   concurrent callers, and record their compilation cost and image size. Fast
   SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
   ComplexF32 transposed TRMV and TRSV took 0.62–0.83 of the default time with

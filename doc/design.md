@@ -2079,7 +2079,17 @@ code `FusedSymv` took 0.40 to 0.91 times the time of the default at orders
 times; AVX2 code of `FusedSymv` took 0.48 to 0.99 times at orders 32 to
 512. A blocked
 transposed `trmv!` was not faster than the default with its peeling and is
-not selected. The precompile workload does not include these calls: their
+not selected. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns
+of a real BLAS type, or of ComplexF32 with `op(A)` transposed, with an
+`op(A)` of `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m` and
+`m <= 2n`, runs as one `gemm!`, packed when the workspace holds the query
+of `gemm!` and unpacked otherwise, with the same bits; its depth is within
+the reference bound of `gemv!`, which the Fast queries of `gemv!` cover.
+The rule comes from square orders and was checked on 300 other near-square
+shapes (0.05 to 1.00 times the time of the batch); short outputs with long
+inner dimensions, tall outputs with short ones and ComplexF64 took up to 2.7
+times as long and keep the batch. The precompile workload does not include
+these calls: their
 first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
 (`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.
 

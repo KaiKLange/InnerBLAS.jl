@@ -127,9 +127,41 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
                              X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
                              ws::Union{Workspace,Nothing}, alg::Fast)
     check_arrays(:gemv_batch!, A, X, Y)
-    m, n, _ = check_gemv_batch_dims(flag, A, X, Y)
+    m, n, b = check_gemv_batch_dims(flag, A, X, Y)
     T = promote_type(eltype(A), eltype(X), eltype(Y))
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
-    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
-                               default_algorithm(gemv_batch!, A, X, Y))
+    d = default_algorithm(gemv_batch!, A, X, Y)
+    if batch_gemm(d, T, flag, b) && n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n
+        # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
+        # workspace of its query and runs unpacked otherwise, with the same
+        # bits (src/level3/gemm/bysize.jl).
+        g = default_algorithm(gemm!, A, X, Y)
+        gws = ws !== nothing && length(ws) >= gemm_workspace_size(T, m, b, n, g) ? ws : nothing
+        return gemm_checked!(flag, NoTrans(), alpha, A, X, beta, Y, gws, g)
+    end
+    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws, d)
 end
+
+"""
+    GEMV_BATCH_GEMM_COLUMNS = 4
+    GEMV_BATCH_GEMM_ROWS = 16
+
+The batch columns and the columns of `op(A)` from which `gemv_batch!` with
+`Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
+`n <= 2m` and `m <= 2n`: for a real BLAS type with every `trans`, and for
+ComplexF32 with `'T'` or `'C'`. On a Xeon W-2145 with AVX-512 code the
+product took 0.11 to 0.90 times the time of the batch of the default from 4
+columns at square orders 16 to 512, with or without the workspace of
+`gemm!`, and 0.05 to 1.00 times (geometric mean 0.42) on 300 other
+near-square shapes from 17 to 700. ComplexF64, and the complex types with
+`'N'`, took up to 2.7 times as long at order 128, and other shapes up to 1.7
+times as long (`op(A)` of 300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3);
+they keep the batch.
+"""
+const GEMV_BATCH_GEMM_COLUMNS = 4
+const GEMV_BATCH_GEMM_ROWS = 16
+@inline batch_gemm(::Vectorized, ::Type{T}, ::OpFlag, b::Int) where {T<:Real} =
+    b >= GEMV_BATCH_GEMM_COLUMNS
+@inline batch_gemm(::Vectorized, ::Type{ComplexF32}, ::Union{Trans,ConjTrans}, b::Int) =
+    b >= GEMV_BATCH_GEMM_COLUMNS
+@inline batch_gemm(::Algorithm, ::Type, ::OpFlag, ::Int) = false
