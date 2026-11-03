@@ -1,9 +1,10 @@
 \chapter{Floating-point arithmetic}
 \label{ch:floating-point}
 
-A computer represents real numbers by a finite set of \emph{floating-point
-numbers}, and every arithmetic operation returns a floating-point number close
-to the exact result. This chapter defines the set, the rounding rule and the few
+A computer approximates real numbers by a finite set of \emph{floating-point
+numbers}. An arithmetic operation rounds its exact result to this set, or
+returns an exceptional value when the result is out of range or undefined.
+This chapter defines the set, the rounding rule and the
 properties that the error analysis of \cref{ch:error-analysis} needs. The
 analysis uses the IEEE 754 binary16, binary32 and binary64 formats \cite{ieee754},
 corresponding to \code{Float16}, \code{Float32} and \code{Float64}.
@@ -128,10 +129,10 @@ error of rounding.
 
 \begin{proof}
   Let $2^e \le \abs{x} < 2^{e+1}$ with $e_{\min} \le e \le e_{\max}$. The
-  floating-point numbers in $[2^e, 2^{e+1}]$ are spaced $2^{e-p+1}$ apart, and
-  the endpoints are floating-point numbers (or $2^{e+1}$ is just above
-  \code{floatmax}, in which case $\abs{x} \le \code{floatmax}$ is at distance at
-  most half a spacing from \code{floatmax}). So the nearest number is at
+  floating-point numbers in this binade are spaced $2^{e-p+1}$ apart.
+  Every $\abs{x}$ in the stated range lies between adjacent finite numbers
+  or equals one; the gap between the neighbours is at most this spacing.
+  So the nearest number is at
   distance at most $2^{e-p}$ from $x$, and
   \[
     \abs{\delta} = \frac{\abs{\fl(x) - x}}{\abs{x}} \le \frac{2^{e-p}}{2^e}
@@ -158,7 +159,7 @@ analysis in this document rests.
     \label{eq:standard-model}
   \end{equation}
   and $\fl(\sqrt{x}) = \sqrt{x}\,(1+\delta)$ with $\abs\delta \le \urd$, as long
-  as the exact result lies in the normal range.
+  as the exact result lies in the normal range or is exactly zero.
 \end{definition}
 
 The value of $\delta$ depends on $x$, $y$ and the operation. The analysis never
@@ -176,16 +177,21 @@ $a b + c$ with a single rounding:
   \fl(ab + c) = (ab + c)(1+\delta), \qquad \abs{\delta} \le \urd .
   \label{eq:fma}
 \end{equation}
-The product $ab$ is not rounded before the addition. An FMA is as fast as a
-single multiplication on these processors, so it doubles the arithmetic rate of
-code whose work is multiply-adds, and it removes one rounding from each step.
+The product $ab$ is not rounded before the addition. On a processor with
+the same issue rate for FMA and multiplication, one FMA performs twice as
+many counted floating-point operations per instruction. Whether this doubles
+the kernel's rate depends on dependencies and data movement
+(\cref{ch:machine}). Fusion removes one rounding from each multiply-add.
 
 In Julia, \code{fma(a, b, c)} computes a fused multiply-add for
 \code{Float32} and \code{Float64}, and \code{muladd(a, b, c)} lets the
 compiler choose a fused or an unfused evaluation. For \code{Float16}, Julia's
 \code{fma} computes in \code{Float32} and rounds the result again, so it can
-differ from the single rounding of \eqref{eq:fma}; the kernels compute a
-\code{Float16} multiply-add in \code{Float64} and round it once. On a processor
+differ from the single rounding of \eqref{eq:fma}; the kernels evaluate it
+in \code{Float64} and convert the result to \code{Float16}. The product is
+exact in \code{Float64}; if the addition rounds, its smaller term cannot
+move the result across a \code{Float16} rounding boundary. This evaluation
+therefore gives the correctly rounded \code{Float16} result. On a processor
 without an FMA instruction, the kernels use LLVM fused operations and their
 correctly rounded library fallback for both scalar and vector arithmetic
 (\cref{ch:reproducibility}). A kernel whose
@@ -246,8 +252,10 @@ Besides the finite numbers, the formats contain $+\infty$, $-\infty$, a
   \item Overflow produces $\pm\infty$, and $\infty$ behaves as the limit:
     $\infty + 1 = \infty$, $1/\infty = 0$, $1/0 = \infty$.
   \item Operations without a meaningful limit produce NaN: $\infty - \infty$,
-    $0\cdot\infty$, $0/0$, $\sqrt{-1}$. Every arithmetic operation with a NaN
-    operand returns NaN. In particular
+    $0\cdot\infty$ and $0/0$. An IEEE real square-root operation on a
+    negative number also produces NaN; a language interface may instead
+    raise an error, as Julia's real \code{sqrt} does. The basic arithmetic
+    operations propagate NaN operands. In particular
     \[
       0 \cdot \mathrm{NaN} = \mathrm{NaN}.
     \]
@@ -267,15 +275,16 @@ Besides the finite numbers, the formats contain $+\infty$, $-\infty$, a
 \section{Exact operations}
 \label{sec:exact-ops}
 
-Some operations never round.
+For finite real floating-point inputs, some operations are exact.
 \begin{itemize}
   \item Negation and absolute value change only the sign bit.
   \item Multiplication by a power of two $2^k$ changes only the exponent, so
     $\fl(2^k x) = 2^k x$ as long as the result is a normal number
     (\cref{ex:power-of-two}). The overflow-safe norm of \cref{sec:nrm2} scales
     by powers of two for this reason.
-  \item Multiplication by 1 and addition of 0 are exact. Addition of $-0$ is
-    also exact: $x + (-0) = x$ for every $x$, including $x = +0$.
+  \item Multiplication by 1 and addition of 0 are exact as real values.
+    Adding $+0$ can change $-0$ to $+0$. Under round-to-nearest,
+    $x + (-0)$ preserves $x$, including either signed zero.
 \end{itemize}
 
 \section{Floating-point addition is not associative}
@@ -309,10 +318,11 @@ additions. In floating-point arithmetic it does.
 Both examples show that the order in which a sum is formed is part of the
 algorithm. A kernel that uses a different number of accumulators, a different
 unroll width, or a different block size forms its sums in a different order and
-returns a different result. Both results are correct in the sense of
-\cref{ch:error-analysis}, but they are not the same bits. InnerBLAS therefore
-treats every choice that changes the order of summation as an input of the
-kernel (\cref{ch:reproducibility}).
+can return a different result. Both can satisfy the error bound of
+\cref{ch:error-analysis} without having the same bits. Reproducible
+algorithms therefore expose choices that change the order as inputs.
+The explicit \code{Fast} policy permits reassociation within its numerical
+contract (\cref{ch:reproducibility}).
 
 \section*{Exercises}
 \addcontentsline{toc}{section}{Exercises}

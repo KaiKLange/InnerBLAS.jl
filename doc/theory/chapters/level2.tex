@@ -1,17 +1,20 @@
 \chapter{Matrix--vector kernels}
 \label{ch:level2}
 
-Level 2 kernels read a matrix once and do a constant number of flops per
-element. They are bandwidth-bound (\cref{tab:intensity}), and the goal is to
-read the matrix at the bandwidth of the level that holds it, with every other
-access served from registers or L1. This chapter shows that the best loop order
+Level 2 kernels do a constant number of flops per matrix element. A traversal
+that reads each element once has low arithmetic intensity
+(\cref{tab:intensity}); for large matrices the goal is to approach the
+bandwidth of the level that holds the matrix, with vector accesses served
+from registers or cache. Short calls and dependency chains can impose other
+limits. This chapter shows that the best loop order
 depends on whether the matrix is used transposed, and how triangular and
 symmetric kernels are built from the same parts.
 
 \section{Two forms of the matrix--vector product}
 \label{sec:gemv-forms}
 
-The product $y = Ax$ can be written in two ways:
+For a stored $m\times n$ matrix $A$, the product $y = Ax$ can be written
+in two ways:
 \begin{align*}
   \text{dot form:}\quad & y_i = \sum_{j} a_{ij}x_j
     && \text{(row $i$ of $A$ times $x$)},\\
@@ -22,8 +25,9 @@ Both perform the same multiply-adds, and for each $y_i$ they add the terms in
 the same order $j = 1, 2, \dots$ if written as simple loops. They differ in
 the memory access. In column-major storage the columns $a_{:j}$ are contiguous
 and the rows are strided by $\mathrm{ld}A$. The axpy form therefore reads $A$ at
-unit stride, and the dot form at stride $\mathrm{ld}A$, which by
-\eqref{eq:stride-waste} loads up to $\ell/s$ times the useful data.
+unit stride, and the dot form at stride $\mathrm{ld}A$. Without useful
+cache-line reuse between rows, \eqref{eq:stride-waste} predicts up to
+$\ell/s$ times the useful matrix traffic for the dot form.
 
 For the transposed product $y = A^\T x$ the roles swap: $y_j = \sum_i
 a_{ij}x_i$ is a dot product of the contiguous column $a_{:j}$ with $x$. So:
@@ -41,18 +45,20 @@ a_{ij}x_i$ is a dot product of the contiguous column $a_{:j}$ with $x$. So:
 \subsection{The axpy form and register blocking}
 
 A direct axpy form reads and writes all of $y$ once per column: $2m$ elements
-of traffic for $m$ elements of $A$. That triples the traffic. The register-blocked
+of vector traffic for $m$ elements of $A$. That triples traffic between the
+registers and their data source, apart from $x$; it need not triple memory
+traffic when $y$ remains cached. The register-blocked
 form (\cref{fig:gemv-blocking}, left) instead holds $m_b$ partial sums in
-$m_b/W$ vector registers while it traverses all $n$ columns. For each column,
-it loads $m_b/W$ vectors of $A$ and issues $m_b/W$ FMAs with the broadcast
+$m_b/W$ logical vector accumulators while it traverses all $n$ columns.
+For each column, it loads $m_b/W$ vectors of $A$ and issues $m_b/W$ FMAs with the broadcast
 value $x_j$. Each partial sum starts at zero. After the columns, the kernel
 loads the corresponding elements of $y$ once and stores
 $\alpha s_i+\beta y_i$, without loading $y_i$ when $\beta=0$.
 
 For a large unit-stride matrix, the implementation can instead traverse
-columns in groups while keeping the partial sums in $y$ when $\beta=0$, or in
-caller-owned workspace when $\beta\ne0$. This avoids the large stride between
-the row blocks of different columns. It reads and writes each partial sum once
+columns in groups while keeping the partial sums in $y$ when $\beta=0$ and
+its storage type is the compute type, or in caller-owned workspace. This
+avoids the large stride between the row blocks of different columns. It reads and writes each partial sum once
 per column group, so this form is useful when the matrix streams from memory.
 Both forms add each row's terms in column order and give the same bits under
 the floating-point assumptions of \cref{ch:reproducibility}.
@@ -102,25 +108,29 @@ the floating-point assumptions of \cref{ch:reproducibility}.
   \label{fig:gemv-blocking}
 \end{figure}
 
-Each register of $y$ receives one FMA per column, so the block provides $m_b/W$
-independent chains. On data in L1 the chains must hide the FMA latency at the
-rate that the loads allow: with about one vector load of $A$ per FMA, $r\approx
-\min(P, N_{\mathrm{ld}})$ in \eqref{eq:fma-rate}, and $m_b/W \ge rL$. On data in
-L2 or memory, bandwidth limits the rate further, and fewer chains suffice.
-The row-block size $m_b$ is fixed by the vector width and unroll count.
+For real arithmetic, each logical accumulator receives one FMA per column,
+so the block provides $m_b/W$ logical chains. If a logical vector occupies
+one hardware register, the L1 latency model requires $m_b/W\ge rL$, with
+$r\approx\min(P,N_{\mathrm{ld}})$ from \eqref{eq:fma-rate}; wider logical
+vectors supply several hardware chains. On data in L2 or memory, bandwidth
+can limit the rate further, so fewer chains suffice. The full row block has
+$m_b=UW$ rows for \code{Vectorized\{W,U\}}.
 
 \subsection{The dot form}
 
 In the dot form each column needs its own accumulators and a horizontal
 reduction at the end. The kernel processes a group of $n_b$ columns together
 (\cref{fig:gemv-blocking}, right): each loaded vector of $x$ serves $n_b$ FMAs,
-one per column, so $x$ is loaded once per group instead of once per column. With
-$a$ accumulators per column the kernel has $n_b\,a$ chains, which must reach
-$rL$ on data in L1, with $r$ from \eqref{eq:fma-rate}.
+one per column for real data, so $x$ is loaded once per group instead of once
+per column. A general design with $a$ accumulators per column has $n_ba$
+logical chains. The current \code{Vectorized\{W,U\}} kernel uses $n_b=U$
+and $a=1$: $U$ changes the number of outputs processed together, not the
+number of partial sums for one output. Each column therefore has the
+association of \code{Vectorized\{W,1\}} dot, followed by the output store.
 
-Both forms read $A$ once at unit stride. A good implementation reaches the same
-fraction of the bandwidth for both, so neither the transposed nor the
-untransposed product is a slow path.
+Both forms can read $A$ once at unit stride. Their attainable bandwidth can
+still differ because of reduction overhead, broadcast costs and access
+spacing; unit-stride access alone does not establish equal performance.
 
 \subsection{Rounding}
 
@@ -133,16 +143,21 @@ term has depth at most two. A column-group traversal preserves this order.
 A kernel with several partial sums per row would change the order and must
 state that choice as a parameter. The dot form has the depth of its vector
 dot product (\cref{sec:level1-reductions}) plus the store step
-(\cref{sec:alpha-beta-bound}).
+(\cref{sec:alpha-beta-bound}). The public depth query does not take a
+transpose flag, so it returns the larger bound over the two forms. Empty
+outputs have depth zero; an empty inner dimension only scales $y$ by $\beta$.
+These counts describe compute arithmetic. A conversion to a narrower output
+type adds storage rounding, as described in \cref{ch:error-analysis}.
 
 \section{Rank-one updates}
 
 \code{ger!} computes $A \leftarrow A + \alpha xy^\T$. For each element the
 kernel first rounds $x_i y_j$ and then adds
 $\alpha(x_i y_j)$ to $a_{ij}$ with an FMA. Its real arithmetic therefore has
-depth two, rather than the depth one of an FMA applied to a precomputed
-$\alpha y_j$. The order is fixed for each element, so vector width and
-column traversal do not change the bits. The kernel reads and writes $A$,
+depth two. Precomputing $\alpha y_j$ and then applying an FMA also has depth
+two when the precomputation is counted, but it changes which product rounds
+first and can change the result. The order is fixed for each element, so
+vector width and column traversal do not change the bits. The kernel reads and writes $A$,
 giving $2mn$ elements of matrix traffic. The kernel updates groups of
 columns together: it loads each vector of $x$ once for the group instead of
 once per column, and spreads the setup of the loop over rows across the
@@ -164,7 +179,8 @@ Forward substitution for $Lx = b$ can also be written in two forms:
 In the column-oriented form, $b_i$ is updated by $j = 1, 2, \dots, i-1$ in
 this order, which is the order of the row-oriented form. The two loop orders
 therefore perform the same operations on each $b_i$ in the same order, and
-return the same bits if both fuse the same operations (\cref{ex:substitution-orders}).
+return the same bits if both fuse the same operations and preserve the same
+compute and storage precision (\cref{ex:substitution-orders}).
 Computing the dot product separately and subtracting it from $b_i$ only at the
 end is a different evaluation order and need not give the same bits.
 The column-oriented form reads $L$ at unit stride, so it is the one to use
@@ -195,11 +211,15 @@ sequence. A form that first sums each block and then subtracts its result
 changes the sequence when $n_b$ changes. The block size is an explicit
 parameter, and the residual bound counts the operations of the chosen update.
 
-InnerBLAS TRSV and TRSM preserve the substitution sequence: their update
-tiles subtract terms directly from the current right-hand side, rather than
+The reproducible InnerBLAS TRSV and TRSM algorithms preserve the
+substitution sequence: their update tiles subtract terms directly from the current right-hand side, rather than
 calling GEMV to accumulate a separate block sum. TRSV uses column groups or
 transposed register blocks; TRSM also supports packed update panels. Their
-block and tile sizes change data movement without changing the reference bits.
+block and tile sizes change data movement without changing the reference bits
+for the same precision policy. Each solved unknown is rounded to its storage
+type before later unknowns use it; widened blocked paths retain unsolved
+partial sums in the compute type. \code{Fast} may choose another association
+while preserving the solve's compute precision and structural rules.
 Transposed vectorized TRMV is different: it reduces the off-diagonal product
 in lanes and then adds the diagonal term, so its result depends on the vector
 width. Even at width one, adding the diagonal last can differ from the
@@ -222,11 +242,24 @@ pass over column $j$ of the lower triangle does both:
   y_j \leftarrow y_j + a_{j+1:n,j}^\T\,x_{j+1:n}\ \text{(dot)},
 \]
 plus the diagonal term. Each loaded element serves two FMAs, so the kernel
-reads $n^2/2$ elements for $2n^2$ flops, twice the intensity of \code{gemv!}.
-The vectorized kernel runs the axpy part by vectors and sums the dot part one
-element at a time, in the order of the reference, which is that of
-\code{gemv!} on the dense matrix; a sum in lanes would be another
-association.
+reads approximately $n^2/2$ stored elements for $2n^2$ real flops, twice
+the matrix-only intensity of \code{gemv!}. Vector traffic also contributes
+to the total. The column driver starts every partial sum at zero, adds
+terms in the dense matrix's column order, and applies $\alpha$ and $\beta$
+once at the final store. The displayed axpy and dot expressions describe
+those contributions, not separate public kernel calls that scale or round
+the output between them.
+
+The vectorized kernel groups stored columns. It can hold different columns'
+dot sums in different lanes and transpose loaded blocks in registers, with
+one vector for real data or a pair of component vectors for complex data.
+Each lane still adds one term at a time in reference order.
+The axpy updates also apply columns in that order. Splitting one dot sum
+across lanes would be a different association. Accumulators use $y$ when
+$\beta=0$, $y$ is unit-stride and its type is the compute type; otherwise
+they use workspace. Without workspace, unit-stride $A$ uses row blocks,
+and other layouts use the reference traversal. Thus the single-pass
+triangle traffic model applies to the column driver, not every fallback.
 For \code{hemv!} the contribution to $y_j$ uses $\bar a_{ij}$, and the diagonal
 is real. The rank-one and rank-two updates \code{syr!}, \code{her!},
 \code{syr2!} and \code{her2!} update one triangle with axpys over its columns.

@@ -5,13 +5,15 @@ This chapter bounds the difference between the result of a kernel and the exact
 result. The bounds serve two purposes. They show that a kernel is accurate, and
 they give the tolerance with which a test compares the kernel with a reference.
 A tolerance that is too small rejects correct kernels; one that is too large
-accepts wrong ones. The bounds below are rigorous, depend only on quantities
-the test can compute, and follow the structure of the kernel.
+accepts wrong ones. The deterministic bounds below follow the structure of
+the kernel under stated range and rounding assumptions. Library comparisons
+and probabilistic estimates need additional assumptions; they are not
+unconditional correctness guarantees.
 
 The analysis uses the standard model \eqref{eq:standard-model}, and in
 \cref{sec:underflow-bounds} the model with underflow
-\eqref{eq:underflow-model}. Unless stated otherwise we assume that no overflow
-occurs.
+\eqref{eq:underflow-model}. Unless stated otherwise, inputs are finite and
+no overflow occurs. NaN and infinity tests check their separate contracts.
 
 \section{Products of rounding factors}
 
@@ -26,8 +28,8 @@ quantity.
   \]
 \end{definition}
 
-For $n\urd \le 0.01$, $\gamma_n \le 1.0102\, n\urd$, so $\gamma_n$ is $n\urd$ for
-all practical purposes. The exact form makes the following lemma hold without
+For $n\urd \le 0.01$, $\gamma_n \le 1.0102\, n\urd$, so $n\urd$ is a useful
+first-order estimate. The exact form makes the following lemma hold without
 any approximation.
 
 \begin{lemma}
@@ -67,7 +69,8 @@ rules are used without comment (\cref{ex:gamma-rules}):
 \section{Summation}
 \label{sec:summation}
 
-Consider the sum $s = \sum_{i=1}^n t_i$ of $n$ floating-point numbers. Any
+Consider the sum $s = \sum_{i=1}^n t_i$ of $n\ge1$ floating-point numbers.
+The empty sum is zero and has depth zero. Any
 algorithm that adds two numbers at a time performs $n-1$ additions, and the
 order of the additions is described by a binary tree: the leaves are the $t_i$,
 each inner node is one addition, and the root is the result.
@@ -172,14 +175,15 @@ The bound depends on the tree only through its depth.
     $d_1 = d_2 = n-1$ and $d_i = n - i + 1$ for $i \ge 2$, so $D = n-1$.
   \item \emph{Pairwise summation}, which adds neighbours in a balanced tree, has
     $D = \ceil{\log_2 n}$.
-  \item \emph{Summation with $p$ accumulators}, where term $i$ goes to
+  \item \emph{Summation with $p$ accumulators}, for $1\le p\le n$, where term $i$ goes to
     accumulator $((i-1)\bmod p) + 1$ and the accumulators are then added in a
     balanced tree, has $D \le \ceil{n/p} - 1 + \ceil{\log_2 p}$
     (\cref{ex:depth-accumulators}).
 \end{itemize}
 
-Using more accumulators makes the bound smaller. \Cref{ch:machine} shows that
-it also makes the kernel faster, for a different reason.
+More accumulators can reduce the serial part of the depth, at the cost of a
+deeper final tree. \Cref{ch:machine} explains when independent accumulators
+also improve throughput and when register pressure limits the gain.
 
 \begin{remark}
   \label{rem:positive-sum}
@@ -211,8 +215,8 @@ terms that pass through it.
     \item[(b)] \emph{Sum:} add or subtract two intermediate values that contain
       disjoint sets of terms.
     \item[(c)] \emph{Scaling:} multiply an intermediate value by an input
-      scalar, for example $\alpha$. The terms of the value are redefined to
-      include the scalar.
+      scalar, for example $\alpha$, or divide it by a fixed nonzero input.
+      The exact terms include the scalar or its reciprocal.
     \item[(d)] \emph{Fused multiply-add:} compute $ab + v$ in one rounding,
       where $v$ is an intermediate value and either $ab$ is a new term, or $a$
       is an input scalar and $b$ an intermediate value whose terms are disjoint
@@ -270,10 +274,11 @@ Both give
   \label{eq:dot-bound}
 \end{equation}
 The FMA does not change the worst-case bound, but it lowers the depth of every
-term except the first by one, and it halves the number of instructions.
+term except the first by one. With hardware fusion, it replaces a multiply
+and an add by one arithmetic instruction.
 
 \paragraph{Multiple accumulators.} A fast kernel keeps $p$ independent partial
-sums, for example $A$ vector registers of $W$ lanes each, so $p = AW$
+sums, for example $U$ logical vectors of $W$ lanes each, so $p = UW$
 (\cref{ch:machine}). Each partial sum is a fused serial inner product over at
 most $\ceil{k/p}$ terms. At the end the $p$ partial sums are combined by a
 reduction tree of depth $r$, with $r = \ceil{\log_2 p}$ for a balanced tree.
@@ -346,7 +351,7 @@ Only products, scalings, divisions and FMAs do.
 
 \begin{proposition}
   \label{prop:underflow}
-  For a term computation of depth $D$ without overflow, with $D\urd \le 1/2$,
+  For a term computation of depth $D$ without overflow, with $D\urd < 1$,
   \[
     \abs{\hat c - c} \le \gamma_D \sum_i\abs{t_i}
     + \frac{\etamin}{2}(1+\gamma_D)\sum_{r} \mu_r ,
@@ -354,7 +359,9 @@ Only products, scalings, divisions and FMAs do.
   where $r$ runs over the product, scaling, division and FMA roundings of the
   computation, and $\mu_r$ is the product of the absolute values of the scalars
   (such as $\abs\alpha$) by which the result of rounding $r$ is later
-  multiplied.
+  multiplied. A later division contributes the reciprocal of the absolute
+  divisor. If the computation reuses an intermediate, sum these weights
+  over all paths from that rounding to the output.
 \end{proposition}
 
 \begin{proof}
@@ -406,8 +413,8 @@ but the results differ by $\etamin$.
 \label{sec:complex-error}
 
 A complex operation is carried out by real operations on the real and
-imaginary parts. Addition is exact componentwise up to one rounding in each
-part:
+imaginary parts. In this section there is no underflow or overflow.
+Addition rounds each component once and satisfies
 \[
   \fl(x + y) = (x+y)(1+\delta), \qquad \abs\delta\le\urd,\ \delta\in\C,
 \]
@@ -416,7 +423,7 @@ simple.
 
 \begin{lemma}
   \label{lem:complex-mul}
-  Let $x = a+\mathrm{i}b$ and $y = c + \mathrm{i}d$, and let $xy$ be computed as
+  Let $x = a+\mathrm{i}b$ and $y = c + \mathrm{i}d$, with $2\urd<1$, and let $xy$ be computed as
   $\fl(ac - bd) + \mathrm{i}\,\fl(ad + bc)$, with or without FMAs. Then
   $\fl(xy) = xy(1+\varepsilon)$ with $\abs\varepsilon \le \sqrt2\,\gamma_2$.
 \end{lemma}
@@ -516,6 +523,96 @@ and $\im\hat c$ as real term computations.
   A test states which arrangement its kernel uses and computes $D$
   accordingly.
 \end{remark}
+
+\section{Compute precision and storage precision}
+\label{sec:storage-rounding}
+
+An output can have a narrower type than the arithmetic. This occurs with
+mixed array types and with \code{Widened}. Let $\urd_c,\etamin_c$ describe
+the compute format and $\urd_s,\etamin_s$ the output format. Write
+$\gamma_c(D)=D\urd_c/(1-D\urd_c)$ and
+$\gamma_s(r)=r\urd_s/(1-r\urd_s)$. The exact target uses the operands and
+scalars after their entry conversions. Input-conversion errors relative to
+the caller's original values are a separate question.
+
+\paragraph{One final store.}
+Suppose $\abs{\hat c-c}\le E_c$, $\abs c\le S$, and the conversion to the
+storage format does not overflow. For a real value put $v=1$; for a complex
+value put $v=\sqrt2$, because its two real components round separately.
+The underflow model gives
+\[
+ \abs{\fl_s(\hat c)-\hat c}\le\urd_s\abs{\hat c}+v\etamin_s/2.
+\]
+Since $\abs{\hat c}\le S+E_c$, the triangle inequality proves
+\begin{equation}
+ \abs{\fl_s(\hat c)-c}
+ \le (1+\urd_s)E_c+\urd_s S+v\etamin_s/2.
+ \label{eq:single-storage-bound}
+\end{equation}
+In particular, with
+$E_c=K\gamma_c(D)S+U_c$ and
+$U_c=(1+\gamma_c(D))\mu_c\etamin_c/2$, the relative part is
+$[K\gamma_c(D)+\urd_s(1+K\gamma_c(D))]S$ and the compute-underflow
+allowance is multiplied by $1+\urd_s$.
+
+\paragraph{Intermediate stores in an accumulated product.}
+A blocked product stores once per inner block; a rank-2$k$ composition can
+store twice per block. Here a stored partial output is subsequently added
+to other block results. It is not multiplied by another matrix operand.
+Let $r$ bound the number of storage roundings on any path and let $D$
+bound the compute roundings with exact conversions substituted for stores.
+Assume no compute or storage operation overflows, $D\urd_c<1$ and
+$r\urd_s<1$.
+
+First exclude inexact underflow. Set all compute rounding factors to one
+while holding the storage factors fixed. Each exact block contribution
+then passes through at most $r$ componentwise storage factors. Their error
+has modulus at most $\gamma_s(r)$ times the modulus of that contribution.
+The sum of these moduli is bounded by $S$. Restoring the compute factors
+adds at most $K\gamma_c(D)(1+\gamma_s(r))S$, by the real-term expansion of
+\cref{thm:complex-product-bound}. Thus
+\begin{equation}
+ \abs{\hat c-c}\le
+ [K\gamma_c(D)+\gamma_s(r)(1+K\gamma_c(D))]S.
+ \label{eq:mixed-storage-relative}
+\end{equation}
+The factor $K$ applies to the compute error. It is not needed for the
+storage-only perturbation of an already formed complex contribution.
+
+With underflow, carry every absolute error through all later operations,
+as in \cref{prop:underflow}. A conservative additional allowance is
+\begin{equation}
+ (1+\gamma_c(D))(1+\gamma_s(r))
+ \left(\mu_c\etamin_c/2+\mu_s\etamin_s/2\right).
+ \label{eq:mixed-storage-underflow}
+\end{equation}
+The weights include subsequent exact scalings and componentwise propagation.
+For stores into a running output that is subsequently only added to,
+$\mu_s=rv$ is sufficient. A single final store needs no later compute
+factor; \eqref{eq:single-storage-bound} is sharper in that case.
+
+\paragraph{Correspondence with the test helper.}
+The current \code{storage\_bound} helper implements
+\eqref{eq:mixed-storage-relative} plus
+\[
+ U_c+(1+\gamma_s(r))rv\etamin_s/2.
+\]
+This covers the derivation above when compute arithmetic and intermediate
+stores have no inexact underflow; the last store may underflow. The formula
+does not explicitly propagate $U_c$ through later storage factors, or an
+intermediate storage error through later compute factors. Its broader use
+requires a proof that these factors are absorbed by its other allowances,
+or a correction to the helper. The implementation plan records that work;
+\eqref{eq:mixed-storage-underflow} states the propagated bound.
+
+\code{storage\_roundings} supplies counts for supported widened algorithms.
+A reduction returns its compute type and has no output conversion. A
+single-store product has $r=1$; blocked products and rank-2$k$ updates use
+bounds on their store counts. The queries can return a positive bound for
+an empty output or a quick path that stores nothing. These counts do
+not by themselves bound triangular solves or general compositions: a stored
+unknown or intermediate can later be multiplied by matrix entries. Such
+errors need local residual or composition bounds with those multipliers.
 
 \section{Triangular solves}
 \label{sec:trsv-error}
@@ -685,8 +782,9 @@ model in which the rounding errors are random.
 
 \begin{theorem}[Higham and Mary]
   \label{thm:probabilistic}
-  Let $\delta_1,\dots,\delta_n$ be independent random variables with mean zero
-  and $\abs{\delta_i}\le\urd$, and $\rho_i\in\{+1,-1\}$. For every
+  Let $n\ge1$, $0<\urd<1$, and let $\delta_1,\dots,\delta_n$ be independent
+  random variables with mean zero and $\abs{\delta_i}\le\urd$.
+  Let $\rho_i\in\{+1,-1\}$ be fixed. For every
   $\lambda > 0$,
   \[
     \Bigl\lvert\prod_{i=1}^n(1+\delta_i)^{\rho_i} - 1\Bigr\rvert
@@ -729,9 +827,10 @@ union bound over all comparisons to which it applies.
 
 \begin{exercise}
   \label{ex:depth-accumulators}
-  Show that summation with $p$ accumulators and a balanced final tree has depth
+  For $1\le p\le n$, show that summation with $p$ accumulators and a
+  balanced final tree has depth at most
   $\ceil{n/p} - 1 + \ceil{\log_2 p}$ when each accumulator starts from its first
-  term, and $\ceil{n/p} + \ceil{\log_2 p}$ for the fused inner product
+  term, and at most $\ceil{n/p} + \ceil{\log_2 p}$ for the fused inner product
   \eqref{eq:depth-accumulators}, where each accumulator starts from zero. Why
   do the two differ by one?
 \end{exercise}

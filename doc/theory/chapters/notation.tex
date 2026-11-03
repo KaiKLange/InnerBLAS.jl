@@ -3,11 +3,13 @@
 
 The table gives the main meanings. Some equations define local uses:
 $p$ also counts accumulators or indexes product terms, $r$ can denote a tree
-depth, a rounding index or a test remainder, and $A$ and $L$ also denote
-matrices. The IAMAX key $\kappa$ is distinct from a condition number
+depth, a storage-rounding count or a test remainder, and $L$ also denotes
+a matrix. The IAMAX key $\kappa$ is distinct from a condition number
 $\kappa_n$; the vector $u_p$ in the complex error proof is distinct from the
-scalar unit roundoff $u$. Local definitions take precedence within those
-equations.
+scalar unit roundoff $\urd$. Local definitions take precedence within those
+equations. The machine model counts hardware lanes and independent chains;
+algorithm parameters count logical lanes and groups, which the compiler may
+split across hardware registers.
 
 \begin{center}
 \begin{longtable}{p{0.16\textwidth}p{0.56\textwidth}l}
@@ -16,7 +18,7 @@ equations.
   \midrule
   \endhead
   \multicolumn{3}{l}{\emph{Operations and storage}} \\
-  $T$ & element type of a kernel & \cref{ch:operations} \\
+  $T$ & resolved compute type, unless a local storage model states otherwise & \cref{ch:operations} \\
   $s$ & size of one element in bytes & \cref{sec:storage} \\
   $\sigma, \sigma_1, \sigma_2$ & strides in elements & \cref{sec:storage} \\
   $\mathrm{ld}A$ & leading dimension (column stride) of $A$ & \cref{sec:storage} \\
@@ -34,8 +36,8 @@ equations.
   $\urd$ & unit roundoff $2^{-p}$ & \cref{ch:floating-point} \\
   $\eps$ & machine epsilon $2^{1-p}$, \code{eps(T)} & \cref{ch:floating-point} \\
   $\etamin$ & smallest positive subnormal number & \cref{ch:floating-point} \\
-  $\fl(\cdot)$ & computed value of an expression & \cref{ch:floating-point} \\
-  $\delta$, $\varepsilon$ & relative rounding errors, $\abs\delta\le\urd$ &
+  $\fl(\cdot)$ & rounding of the enclosed exact expression & \cref{ch:floating-point} \\
+  $\delta$, $\varepsilon$ & local relative errors; bounds are stated for each operation &
     \cref{sec:standard-model} \\
   $\xi$ & absolute rounding error in the subnormal range & \cref{sec:underflow} \\
   $\gamma_n$ & $n\urd/(1-n\urd)$ & \cref{ch:error-analysis} \\
@@ -49,6 +51,10 @@ equations.
   $\mu$ & weight of the underflow term & \cref{sec:underflow-bounds} \\
   $\mu_r$ & propagation weight of one rounding's absolute error &
     \cref{sec:underflow-bounds} \\
+  $\urd_c,\urd_s$ & compute and storage unit roundoffs &
+    \cref{sec:storage-rounding} \\
+  $\gamma_c(D),\gamma_s(r)$ & compute and storage rounding factors &
+    \cref{sec:storage-rounding} \\
   $d_+$ & maximum addition depth of a complex accumulation &
     \cref{rem:complex-depth} \\
   $t_{\mathrm{sml}},t_{\mathrm{big}}$ & thresholds of the scaled norm &
@@ -60,7 +66,7 @@ equations.
   \midrule
   \multicolumn{3}{l}{\emph{Machine model}} \\
   $f$ & clock frequency & \cref{ch:machine} \\
-  $W$ & lanes per vector register & \cref{sec:simd} \\
+  $W$ & real lanes per hardware vector in the machine model; compute elements per logical vector in an algorithm & \cref{sec:simd} \\
   $P$ & number of vector FMA pipelines & \cref{sec:latency-throughput} \\
   $L$ & FMA latency in cycles & \cref{sec:latency-throughput} \\
   $R$ & number of vector registers & \cref{sec:registers} \\
@@ -70,12 +76,12 @@ equations.
   $\ell$ & cache line size in bytes & \cref{sec:memory-hierarchy} \\
   $B$ & bandwidth of a memory level & \cref{ch:roofline} \\
   $F$, $Q$, $I$ & flops, useful bytes, arithmetic intensity & \cref{ch:roofline} \\
+  $Q_{\mathrm w}$ & words transferred in the two-level memory model & \cref{sec:io-lower-bound} \\
   $I^*$ & ridge point $\pi/B$ & \cref{ch:roofline} \\
   $M$ & capacity of a fast memory in words & \cref{sec:io-lower-bound} \\
   \midrule
   \multicolumn{3}{l}{\emph{Kernel parameters}} \\
-  $U$ & unroll width (vectors per main-loop iteration) & \cref{sec:streaming} \\
-  $A$ & number of vector accumulators & \cref{sec:level1-reductions} \\
+  $U$ & unroll count; independent accumulators for dot, grouped outputs for transposed GEMV and dot-form GEMM & \cref{sec:streaming} \\
   $m_b, n_b$ & register or cache block sizes of level 2 kernels &
     \cref{ch:level2} \\
   $\mr\times\nr$ & register tile of the matrix multiplication microkernel &

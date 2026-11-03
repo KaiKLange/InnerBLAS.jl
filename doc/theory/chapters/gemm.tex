@@ -10,6 +10,11 @@ $A$ and $B$ into buffers sized for the caches.
 
 Throughout, $C$ is $m\times n$, $\op(A)$ is $m\times k$, $\op(B)$ is $k\times n$,
 and the operation is $C\leftarrow\alpha\op(A)\op(B) + \beta C$.
+The real microkernel model uses $W$ lanes per vector and assumes
+$\mr$ is a multiple of $W$. Hardware register counts use the hardware width;
+InnerBLAS algorithm parameters use a fixed logical width, which LLVM may
+split into several hardware vectors. Unless stated otherwise, the rounding
+arguments assume that compute and output storage types agree.
 
 \section{Loop orders}
 
@@ -97,16 +102,17 @@ update of the tile (\cref{fig:microkernel}):
         align=right] {row $p$\\contiguous};
     \end{scope}
   \end{tikzpicture}
-  \caption{One step of an $8\times4$ \code{Float64} microkernel on NEON
-  ($W = 2$). Column $p$ of the $A$ panel (4 vectors) and row $p$ of the $B$
-  panel (4 elements, 2 vectors) are loaded; 16 vector FMAs update the 16
+  \caption{One step of an illustrative $8\times4$ \code{Float64} microkernel
+  using NEON lane-indexed FMAs ($W = 2$). Column $p$ of the $A$ panel
+  (4 vectors) and row $p$ of the $B$ panel (4 elements, 2 vectors) are loaded; 16 vector FMAs update the 16
   accumulators that hold the tile of $C$. Packed panels are stored in the order
   in which the steps read them.}
   \label{fig:microkernel}
 \end{figure}
 
-The elements of $B$ enter the FMAs as scalars applied to all lanes. On x86 each
-is \emph{broadcast} into a register, one at a time. NEON has an FMA that takes
+The elements of $B$ enter the FMAs as scalars applied to all lanes. In the x86
+register model each is \emph{broadcast} into a register, one at a time; an instruction may instead
+fold a memory broadcast into the FMA. NEON has an FMA that takes
 one lane of a vector register as the scalar (\code{fmla v.2d, v.2d, v.d[lane]}),
 so a hardware-oriented implementation can load a row of $B$ as $\nr/W$
 vectors and use it lane by lane. InnerBLAS expresses broadcasts through SIMD.jl;
@@ -121,10 +127,12 @@ $C$ (\cref{sec:alpha-beta}).
 
 \subsection{Constraints on the tile size}
 
-Four conditions determine good values of $\mr$ and $\nr$.
+Four models guide the choice of $\mr$ and $\nr$. They give candidates for
+measurement, not sufficient conditions for peak performance.
 
 \paragraph{Registers.} The accumulators, the column of $A$ and the elements of
-$B$ must fit in the $R$ vector registers:
+$B$ have the following estimated demand on the $R$ architectural vector
+registers:
 \begin{equation}
   \frac{\mr\nr}{W} + \frac{\mr}{W} + r_B \le R,
   \label{eq:register-constraint}
@@ -218,8 +226,11 @@ allocated zero padding. Every edge size is covered by correctness tests.
 A \emph{dot-form} microkernel accumulates along the inner index in lanes and
 reduces horizontally. Its association differs from the serial outer-product
 form. InnerBLAS exposes this schedule through \code{Vectorized\{W,U\}}
-for GEMM: inner products use explicit lanes and accumulator trees. It is
-separate from the serial outer-product tiles of \code{Unpacked} and
+for GEMM: each output uses $W$ lane sums, a tree of halves to combine them,
+and a separately accumulated scalar tail. Here $U$ groups independent output
+elements; it does not create additional partial sums for one element and does
+not change its arithmetic. This schedule is separate from the serial
+outer-product tiles of \code{Unpacked} and
 \code{Packed}, with its own rounding depth.
 
 The unpacked driver avoids the copying and workspace setup needed for packing,
@@ -305,13 +316,15 @@ Packing has several effects.
     real and imaginary parts, avoiding de-interleaving shuffles in its loads.
 \end{itemize}
 
-\paragraph{Cost.} In the blocked algorithm of the next section, every element
-of $B$ is packed once, and every element of $A$ is packed once per block of
-$\nc$ columns of $C$. The number of copied elements per flop is therefore
+\paragraph{Cost.} Ignoring zero padding, in the blocked algorithm of the next
+section every element of $B$ is packed once, and every element of $A$ is packed once per block of
+$\nc$ columns of $C$. For positive $m,n,k$, the number of copied elements
+per nominal real flop is
 \[
   \frac{kn + mk\ceil{n/\nc}}{2mnk} \approx \frac{1}{2m} + \frac{1}{2\nc}.
 \]
-For large $m$ and $\nc$, the copying cost per flop is small. For small
+The approximation assumes many full column blocks. For large $m$ and
+$\nc$, the copying cost per flop is small. For small
 matrices, packing can cost more than the reuse saves. The crossover size is a
 parameter determined by measurement.
 
@@ -320,7 +333,8 @@ parameter determined by measurement.
 
 The packed buffers are scratch memory supplied by the caller as a byte buffer.
 A companion function returns the required workspace size. For \code{gemm!}
-the buffers are a packed block of $\op(A)$ with
+with an explicit \code{Packed} algorithm, the buffers are a packed block of
+$\op(A)$ with
 $\ceil{\min(\mc, m)/\mr}\,\mr$ rows and $\min(\kc, k)$ columns, and a packed block
 of $\op(B)$ with $\min(\kc,k)$ rows and $\ceil{\min(\nc,n)/\nr}\,\nr$ columns.
 
@@ -330,18 +344,30 @@ remainder modulo $a$, and rounding the start up to the next multiple of $a$
 skips up to $a - 1$ bytes. The required size is therefore the sum of the buffer
 sizes plus $a-1$ bytes per buffer. This size does not depend on the address of
 the workspace, so any buffer of this length works. The kernel checks the length
-before it writes anything.
+before it writes anything. A \code{BySize} workspace query covers the packed
+route for every pair of flags and the optional copy of transposed $\op(A)$,
+whichever needs more bytes; shapes that need neither return zero.
 
 Alignment affects speed only. The packed layout and the order of operations are
 the same at every address, so results do not depend on where the workspace
 lies.
+
+\paragraph{A persistent right operand.} \code{pack\_b} copies $\op(B)$ into
+caller-owned bytes and returns a \code{PackedB} that records its dimensions,
+algorithm and buffer offset. Later GEMM calls reuse those blocks and need
+scratch only for packed $A$. The packed bytes must remain unchanged, but
+read-only sharing between callers is supported. This saves the repeated
+packing of $B$ without changing the chosen \code{Packed} arithmetic.
 
 \section{The five loops}
 \label{sec:five-loops}
 
 \Cref{alg:gemm} places the microkernel inside five loops. Each loop level
 selects a block whose size is chosen so that the block stays in one level of
-the memory hierarchy while it is reused (\cref{fig:gemm-blocking}).
+the memory hierarchy while it is reused (\cref{fig:gemm-blocking}). The cache
+labels describe the intended reuse model, not guaranteed residency. All
+ranges below are clipped to the matrix boundaries, and microkernel calls use
+the actual number of inner steps in the block.
 
 \begin{algorithm}[htbp]
   \caption{Blocked \code{gemm!}: $C\leftarrow\alpha\op(A)\op(B)+\beta C$.}
@@ -421,8 +447,10 @@ the memory hierarchy while it is reused (\cref{fig:gemm-blocking}).
 
 \subsection{Reuse at each level}
 
-Count, for each operand, the number of flops performed per element moved into a
-level (\cref{ex:reuse-counts}):
+For full blocks of real elements, count the flops per element transferred
+under the indicated cache-residency assumptions (\cref{ex:reuse-counts}).
+These counts omit packing stores and assume a read and a write of $C$ per
+inner block; the first read is absent when $\beta=0$.
 \begin{center}
   \begin{tabular}{lllll}
     \toprule
@@ -435,7 +463,8 @@ level (\cref{ex:reuse-counts}):
     \bottomrule
   \end{tabular}
 \end{center}
-Each line gives a bandwidth requirement: at peak rate $\pi$, the level must
+Each line gives a bandwidth requirement under those assumptions: at peak
+rate $\pi$, the level must
 deliver $\pi/(\text{flops per element})$ elements per second. For the M1 with
 $\nr = 4$, $\tilde A$ must stream from L2 at $51.2/8 = 6.4$ G elements per
 second, or 51 GB/s. A larger $\nr$ lowers this requirement, a larger $\kc$
@@ -457,8 +486,10 @@ share of L2, while $\kc\nc$ limits the size of the packed $B$ workspace.
 Low et al.\ \cite{low2016} count L1 in ways: with $E$ ways of $S_w$ bytes and
 elements of $s$ bytes, the micro-panel of $\tilde B$ occupies
 $C_B = \ceil{\kc\nr s/S_w}$ ways and that of $\tilde A$
-$C_A = \ceil{\kc\mr s/S_w}$, and both stay in L1 when
-$C_A + C_B \le E - 1$, leaving one way for the tile of $C$.
+$C_A = \ceil{\kc\mr s/S_w}$. The condition
+$C_A + C_B \le E - 1$ is a capacity heuristic that leaves one way for
+$C$ traffic. Alignment, set mapping and replacement policy can still cause
+conflicts.
 \Cref{tab:l1-ways} applies this to the supplied tiles at $\kc = 256$. The
 condition holds for the portable tiles except \code{ComplexF64} on an 8-way
 32 KiB L1, and fails for the AVX-512 profile tiles on both x86 caches: their
@@ -518,7 +549,8 @@ $\beta c_0$ has depth at most $2 + (\ceil{k/\kc}-1)$. So
 for $k\ge1$. Under the real arithmetic model of
 \cref{thm:product-bound}, without overflow or underflow, this gives
 $\abs{\hat C - C}\le\gamma_D(\abs\alpha\abs{\op(A)}\abs{\op(B)} +
-\abs\beta\abs{C_0})$. An unfused store step adds one to $D$. For $k = 4096$ and
+\abs\beta\abs{C_0})$. An unfused scale-and-add store adds one to the depth bound. The
+implementation uses the fused store stated above. For $k = 4096$ and
 $\kc = 256$, $D = 272$, against $D = 4097$ for a serial inner product: blocking
 along $k$ gives a smaller worst-case error bound
 (\cref{ex:blocked-depth}).
@@ -527,13 +559,23 @@ The derivation shows more: the arithmetic applied to $c_{ij}$ depends on $\kc$
 and on how the store step is evaluated, but not on $\mr$, $\nr$, $\mc$ or
 $\nc$. These change which elements are computed together, not the order of the
 terms of any element. For this microkernel form the computed $C$ is therefore
-the same, bit for bit, for all tile and cache block sizes with the same $\kc$
+the same, bit for bit except for the unspecified sign and payload of arithmetic
+NaNs, for all tile and cache block sizes with the same $\kc$
 (\cref{ex:gemm-invariance}). A dot-form microkernel, or an unpacked path that
 does not block along $k$, orders the terms differently. InnerBLAS
 \code{BySize} applies the same inner blocks on both its packed and unpacked
 paths, so its packing thresholds and workspace presence do not change the
 bits. The portable default and all supplied profiles use $\kc=256$.
 An explicit \code{Unpacked} call accumulates the whole inner dimension.
+\code{BySize} can also copy a small transposed $\op(A)$ before using its
+unpacked driver, or pack strided operands when the available workspace holds
+them. These routes preserve the same inner blocks. \code{Fast} is an explicit
+exception to bitwise reproducibility and may choose a different association.
+
+If the output stores are narrower than the compute type, as in
+\code{Widened}, each inner block also rounds its stored result. A bound based
+only on the compute-type $\gamma_D$ omits this storage error. The choice of
+$\kc$ then controls both accumulation and the number of narrowing stores.
 
 \section{Complex matrix multiplication}
 
@@ -545,12 +587,16 @@ the tile and updates them with
   c^i \mathrel{+}= a^rb^i,\quad c^i \mathrel{+}= a^ib^r .
 \]
 Conjugation of $A$ or $B$ changes only the signs of these FMAs, so it can be
-handled in the microkernel as well as in packing. A complex tile of $\mr\times
-\nr$ elements needs $2\mr\nr/W$ accumulators, so complex tiles are half the size
-of real tiles for the same register file. The real depth of each part is
-$2\kc$ per block with two accumulators per element, or $\kc + 1$ with four
-(\cref{rem:complex-depth}), and \cref{thm:complex-product-bound} bounds the
-error.
+handled in the microkernel as well as in packing. Here $W$ counts
+real-component lanes: each split vector represents $W$
+complex elements in two real vectors. A complex tile of $\mr\times\nr$
+elements needs $2\mr\nr/W$ accumulator registers, twice the real count for
+the same tile and component width. The implemented tile has two real
+accumulators per element and depth at most $2\kc$ within a block. A
+four-accumulator alternative would have depth $\kc+1$
+(\cref{rem:complex-depth}), but is a different arithmetic schedule.
+The implemented packed depth bound is twice \eqref{eq:gemm-depth}, including
+complex scaling and stores; \cref{thm:complex-product-bound} bounds its error.
 
 \section{Small and skinny products}
 \label{sec:skinny}

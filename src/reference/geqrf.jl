@@ -19,14 +19,16 @@
 # c])` below, the elements of the reference gerc!. The leading one is never
 # written into the storage of the reflector.
 #
-# Rounding depth: a stated bound of the residual of the computed factors,
+# Accuracy test model: the columnwise residual uses a depth of
 # `4 k (m + 4)` roundings for a real type and `8 k (m + 4)` for a complex
-# one, `k = min(m, n)`: each of the k reflectors applied to a column costs
-# the products of its m terms, the scaling and the update, within `4 (m +
-# 4)` roundings per component, and the columns pass through every
-# reflector (Higham, Accuracy and Stability, theorem 19.4, with the
-# constant of these operations). The underflow weight takes one unit per
-# rounding.
+# one, `k = min(m, n)`, and an underflow weight equal to the depth.
+# Counting the product, scaling and update of each reflector motivates
+# these constants but does not prove them: reflector construction,
+# departure from unitarity and propagation of absolute underflow errors
+# also need bounds for the selected panel and block schedules. The theory's
+# QR section states this scope; the implementation plan records the
+# remaining derivation. Higham's general Householder stability theorem
+# does not by itself establish these exact constants for this code.
 
 function geqrf_kernel!(::Reference, A::AbstractMatrix, tau::AbstractVector, m::Int, n::Int,
                        ::Union{Workspace,Nothing})

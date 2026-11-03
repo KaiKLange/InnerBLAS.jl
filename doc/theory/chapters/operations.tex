@@ -17,9 +17,13 @@ reference arithmetic, including narrow floats, integers and supported dual
 numbers; floating-point bounds do not apply unchanged to integer or tangent
 arithmetic. Array element types are promoted to a compute type. An explicit
 \code{Widened} policy promotes that type with its requested floating-point
-type; scalar arguments convert at entry and output stores convert back to
-storage precision. Blocked products and compositions can make several such
-stores. The API documentation specifies the supported policies and rounding
+type where the kernel supports widening. Scalar arguments convert at entry;
+array elements convert before arithmetic, and output stores convert back to
+their storage types. Unless a bound explicitly includes conversion error, its
+exact inputs are these converted values. Blocked products and compositions
+can make several stores into a narrower type, and their storage rounding
+must be bounded separately. Copy and fill convert directly to the destination
+type. The API documentation specifies the supported policies and rounding
 counts for each kernel.
 
 For a complex number $z = a + \mathrm{i} b$ we write $\bar z = a - \mathrm{i}b$
@@ -48,7 +52,8 @@ A stride of 1 means that the elements are adjacent: the vector is
 A view of every second element of an array has stride 2, and a reversed view has
 stride $-1$.
 
-\paragraph{Matrices.} Julia and the BLAS store matrices in
+\paragraph{Matrices.} Dense Julia matrices and the conventional BLAS
+matrix representation use
 \emph{column-major} order: the elements of a column are adjacent, and the
 columns follow each other. A general strided matrix has two strides $\sigma_1$
 (between rows) and $\sigma_2$ (between columns), and stores $a_{ij}$ at address
@@ -56,8 +61,9 @@ columns follow each other. A general strided matrix has two strides $\sigma_1$
   p + \bigl((i-1)\,\sigma_1 + (j-1)\,\sigma_2\bigr)\, s.
   \label{eq:matrix-address}
 \end{equation}
-A matrix with $\sigma_1 = 1$ is the BLAS case: its column stride
-$\sigma_2$ is called the \emph{leading dimension} and written $\mathrm{ld}A$.
+A BLAS matrix has $\sigma_1 = 1$ and a positive column stride
+$\sigma_2 \ge \max(1,m)$ for $m$ stored rows. This column stride
+is called the \emph{leading dimension} and written $\mathrm{ld}A$.
 An $m\times n$ submatrix of a larger $M\times N$ matrix, such as the view
 \code{@view A[r, :]} for a contiguous range of rows $r$, has $\sigma_1 = 1$ and $\mathrm{ld}A = M
 \ge m$. \Cref{fig:column-major} shows the layout.
@@ -141,8 +147,9 @@ are equal to the plain ones.
 chapters analyse. The complete public API is listed in the package README and
 the user guide. In the tables, $x$
 and $y$ are vectors of length $n$ (or $m$), $A$ is $m\times n$ unless stated,
-$\alpha,\beta$ have the element type $T$ except for the real scalars in
-Hermitian updates, and $T_\triangle$ is a triangular matrix.
+$\alpha,\beta$ denote the converted scalars of \cref{sec:alpha-beta}, and
+$T_\triangle$ is a triangular matrix. Flop counts give leading terms for
+nontrivial scalar values; quick paths can perform fewer operations.
 
 \begin{table}[t]
   \centering
@@ -224,10 +231,16 @@ For \code{her2!}, $\alpha$ may be complex and the update is
 \[
   A \leftarrow \alpha xy^\Hm + \bar\alpha yx^\Hm + A.
 \]
-The stored diagonal of a Hermitian update is real.
+An executed Hermitian update stores a real diagonal. The zero-$\alpha$
+quick paths of \code{her!} and \code{her2!} leave the entire stored triangle
+unchanged, including the diagonal's bits. In contrast, \code{herk!} and
+\code{her2k!} make the diagonal real even when only scaling the triangle.
 
-In \code{rot!} the cosine $c$ is real and the sine $s$ has
-type $T$; for real types $\bar s = s$ and the matrix is a rotation of the plane.
+In \code{rot!} the cosine $c$ is real and the sine $s$ may be real or complex;
+both follow the scalar-conversion rules below. If $c^2+\abs{s}^2=1$, the
+matrix is unitary; for real $s$ it is a plane rotation. The kernel does not
+require this normalization and applies the stated matrix for any accepted
+$c$ and $s$.
 
 \section{The \texorpdfstring{$\alpha$, $\beta$}{alpha, beta} convention}
 \label{sec:alpha-beta}
@@ -246,7 +259,8 @@ $0\cdot\mathrm{NaN} = \mathrm{NaN}$ and $0\cdot\infty = \mathrm{NaN}$
 uninitialized memory as the output. A kernel must therefore test $\beta = 0$ and
 take a separate path that never loads $C$.
 
-The same idea gives the \emph{quick paths} of the reference BLAS:
+For these matrix products, the same idea gives the following
+\emph{quick paths}:
 \begin{itemize}
   \item If the output is empty ($m = 0$ or $n = 0$), nothing is read or written.
   \item If $\alpha = 0$ or the inner dimension $k$ is zero, the result is
@@ -254,28 +268,39 @@ The same idea gives the \emph{quick paths} of the reference BLAS:
     $\beta = 1$, and scaled otherwise. $A$ and $B$ are not read, so NaN values
     in them do not reach $C$.
 \end{itemize}
-The quick paths are part of the definition of the operation, not an
-optimization. A test fills every operand that a quick path must not read with
-NaN and checks the output exactly.
+These rules concern element access; flags, shapes, scalar types and workspace
+requirements are still validated. Structured products apply the rules to the
+stored triangle and retain their diagonal convention. Quick paths are part
+of the definition of each operation. They do not apply to every BLAS kernel:
+\code{rot!}, for example, still reads and updates both vectors when $c=1$
+and $s=0$. Tests fill operands that must not be read with NaN and check the
+output exactly.
 
 \paragraph{Types of the scalars.} The BLAS takes $\alpha$ and $\beta$ in the
-element type. InnerBLAS accepts any number and converts it once, when the
-kernel is called, for the type $T$ in which the kernel computes, the promotion
-of the element types of its arrays: a real scalar to the real type of $T$ and a
-complex scalar to $T$. A real scalar therefore stays real, and a complex kernel
+element type. InnerBLAS accepts numeric scalar arguments subject to the
+kernel's type checks and converts each once at entry. For the resolved compute
+type $T$, including an accepted widening policy, it converts a real scalar to
+the real type of $T$ and a complex scalar to $T$. A real scalar therefore
+stays real, and a complex kernel
 omits the products with its zero imaginary part; this is what gives the smaller
 factor $K = \sqrt2$ of \cref{thm:complex-product-bound} for real scalars. The
-kernel computes with the converted value, so a \code{Float64} scalar passed
-with \code{Float32} data is rounded to \code{Float32} once, and the quick path
-for $\alpha = 0$ tests the converted value. A complex scalar with a nonzero
-imaginary part cannot be used with real data and raises an error.
+kernel computes with the converted value, so without widening a
+\code{Float64} scalar passed with \code{Float32} data is rounded to
+\code{Float32} once, and the quick path for $\alpha = 0$ tests the converted
+value. A complex scalar with a nonzero
+imaginary part cannot be used with a real compute type and raises an
+\code{ArgumentError}. A complex compute type with a real output also raises
+an \code{ArgumentError}; the output cannot silently discard its imaginary
+part. Hermitian real scalars and the rotation cosine additionally require a
+zero imaginary part and convert to the real compute type.
 
 \section{Aliasing}
 \label{sec:aliasing}
 
-Two arguments \emph{alias} when they share memory. Kernels assume that an
-output does not alias any input. The reason is that a kernel overwrites its
-output while it still needs its inputs.
+Two arguments \emph{alias} when their accessed memory overlaps. Separate
+arguments must not alias unless the kernel's documentation explicitly permits
+it. In particular, a kernel can overwrite an output while it still needs an
+input.
 
 \begin{example}
 Let $y = A x$ be computed row by row with $y$ and $x$ the same vector. The first
@@ -287,8 +312,9 @@ different way, so the result of an aliased call depends on the implementation.
 
 The BLAS does not check for aliasing, because a check costs time on every call
 and cannot detect every overlap of general strided views. InnerBLAS follows the
-same rule. A kernel that supports aliasing, such as an in-place scaling, says so
-in its documentation.
+same rule. This restriction concerns overlap between separate arguments;
+overwriting an argument as specified, as in \code{scal!} or \code{trsv!}, is
+the intended in-place operation.
 
 \section{Counting flops}
 \label{sec:flops}

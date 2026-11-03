@@ -13,8 +13,9 @@ QR factorizations, triangular inverses and solves with the factors. The API
 also includes serial batches, weighted and triple products, generalized
 reductions and derivative compositions. Their call contracts are listed in
 the user guide; this text develops the arithmetic and composition models.
-Every kernel runs on the thread that calls it, allocates no memory,
-and reads or writes no global mutable state. For an element type whose
+Every kernel runs on the thread that calls it and keeps no global mutable
+state. It allocates no memory when its element arithmetic does not allocate.
+For an element type whose
 arithmetic allocates, such as \code{BigFloat}, a kernel allocates what that
 arithmetic allocates and, in a composition, the arrays of its intermediates,
 and its results depend on the type's own settings,
@@ -33,7 +34,7 @@ Three questions guide the design.
   \item \emph{How fast can the kernel be?} The answer depends on how many
     arithmetic operations the processor can start per cycle and on how fast it
     can move data between memory, caches and registers. A model of the machine
-    gives an upper bound on speed. Comparing measurements with that bound
+    gives a conditional upper bound on speed. Comparing measurements with that bound
     helps identify useful optimizations.
   \item \emph{How is the kernel checked?} Numerical tests use the error bounds
     of the first question, with their stated assumptions. Structural tests
@@ -49,7 +50,8 @@ performance bounds. \Cref{ch:level1,ch:level2,ch:gemm} apply both to vector
 kernels, matrix--vector kernels, and matrix multiplication with rank-$k$
 updates and triangular solves. \Cref{ch:factorizations} bounds the residuals
 of the factorizations, the triangular inverse and the solves that compose
-them.
+them. It also describes the Householder QR conventions and distinguishes
+its implemented test model from the bounds derived here.
 \Cref{ch:reproducibility,ch:measurement,ch:testing} cover reproducible results,
 the measurement of speed and the design of tests.
 
@@ -64,10 +66,11 @@ Each chapter ends with exercises. Solutions are in \cref{app:solutions}. The
 exercises are not required to follow later chapters, but several of them work
 through details that the text states without calculation.
 
-Numbers for a specific machine are given for the performance cores of the Apple
-M1 processor. They come from published microbenchmark tables and from operating
-system queries, and they illustrate the models. They are not measurements made
-for this document. Default parameters are machine-independent. A caller may
+Examples use parameters for the performance cores of the Apple M1 processor.
+Instruction parameters come from published microbenchmarks; the bandwidths
+and transfer granularity are illustrative model assumptions. They do not
+establish a measured performance ceiling for this package. Default parameters
+are machine-independent. A caller may
 supply parameters chosen from measurements on the target machine; the example
 values do not select parameters in the kernels.
 

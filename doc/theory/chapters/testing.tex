@@ -11,18 +11,18 @@ explains how test inputs are chosen.
 \paragraph{The criterion.} For a product or reduction, the test compares the
 computed $\hat C$ with the exact $C$ elementwise:
 \begin{equation}
-  \abs{\hat c_{ij} - c_{ij}} \le K\gamma_D\,S_{ij} + \mu\,\etamin,
+  \abs{\hat c_{ij} - c_{ij}} \le K\gamma_D\,S_{ij}
+    + \tfrac12(1+\gamma_D)\mu\,\etamin,
   \qquad S = \abs\alpha\abs{\op(A)}\abs{\op(B)} + \abs\beta\abs{C_0},
   \label{eq:test-criterion}
 \end{equation}
 with $K = 1$ for real types and $K = \sqrt2$ or $2$ for complex types
-(\cref{thm:product-bound,thm:complex-product-bound}). The underflow term
-$\mu\etamin$ is counted for the kernel by \cref{prop:underflow}: $\mu = \abs\alpha
+(\cref{thm:product-bound,thm:complex-product-bound}). The underflow weight
+$\mu$ is counted for the kernel by \cref{prop:underflow}: $\mu = \abs\alpha
 k + 2$ for a real product that applies $\alpha$ after the accumulation
 \eqref{eq:product-bound-underflow}, and other values for blocked and complex
-kernels (\cref{sec:underflow-bounds}). The test utilities evaluate the
-underflow term in the form $\tfrac12(1+\gamma_D)\,\mu\etamin$ of
-\cref{prop:underflow}, which is at most $\mu\etamin$ when $D\urd\le1/2$.
+kernels (\cref{sec:underflow-bounds}). The displayed term is the one used
+by \code{product\_bound}; it is at most $\mu\etamin$ when $D\urd\le1/2$.
 $D$ is the rounding depth of the kernel
 under test, computed from its parameters and dimensions by a function supplied
 with the kernel, as in \eqref{eq:dot-depth} and \eqref{eq:gemm-depth}. The
@@ -30,21 +30,25 @@ test reports the largest
 ratio of error to bound, which shows how close a correct kernel comes to its
 bound and how much room a defect has to hide.
 
-\paragraph{The exact result.} $C$ and $S$ are computed in higher precision:
+\paragraph{The reference result.} The mathematical $C$ is exact; the test
+approximates $C$ and $S$ in higher precision:
 \code{Float64} for \code{Float32} data, and \code{BigFloat} for \code{Float64}
 data, by running the kernel on operands converted to that type: its default
 algorithm for \code{Float64} operands, and for \code{BigFloat} the reference
 implementation, plain loops with a fixed evaluation. The reference must be
-accurate enough that its own error is negligible beside the bound. A
-\code{Float64} computation of a \code{Float32} problem has a unit roundoff
-$2^{29}$ times smaller, and a depth at most about twice that of the
-\code{Float32} kernel, whose vectors hold twice as many lanes, so its error
-bound is at least about $2^{28}$ times smaller than the one being tested. $S$ must also
+accurate enough that its own error is negligible beside the bound; otherwise
+add an allowance for it. A \code{Float64} computation of a \code{Float32}
+problem has a unit roundoff $2^{29}$ times smaller. At equal logical byte
+widths and accumulator counts, its vectors hold half as many lanes and
+its serial accumulation depth is about twice as large. This explains why
+the reference is much more accurate on the moderate inputs used here; it
+is not an exact-arithmetic guarantee for every choice of algorithms. $S$ must also
 be computed in higher precision: computed in $T$, it can overflow, which makes
 the bound infinite and accepts any result, or underflow to zero, which rejects
-correct results.
+correct results. Output conversion to a narrower type requires the storage
+bounds and scope restrictions of \cref{sec:storage-rounding}.
 
-\paragraph{Library comparison.} Each kernel is also compared with
+\paragraph{Library comparison.} Tests also compare kernels with Julia's
 \code{LinearAlgebra.BLAS} or \code{LinearAlgebra.LAPACK}. That result is not
 exact: it has an error bound $K\gamma_{D'}S$ of its own, where $D'$ is the
 depth of the library's kernel, which is unknown. The two results can then
@@ -62,7 +66,8 @@ or overflow, and retain the higher-precision check as the primary test.
 \paragraph{Why not compare bits?} A reference library uses a different order of
 summation, so its result differs from a correct InnerBLAS result in the last
 bits. Bitwise comparisons check the identities promised by the API: algorithm
-equivalences, layouts, workspace contents and offsets, tuned profiles, repeated
+equivalences, supported layout and workspace identities for a fixed algorithm,
+fixed tuned profiles, repeated
 and concurrent calls, quick paths and \code{iamax}. The reference evaluation
 fixes fusion and reduction order. Comparisons with external libraries use
 error bounds instead.
@@ -87,13 +92,17 @@ $\alpha\op(A)(\op(B)x) + \beta C_0x$, computed in higher precision in $O(mk +
 kn + mn)$ operations. If every element satisfies \eqref{eq:test-criterion}, then
 \[
   \abs{\hat Cx - Cx} \le \abs{\hat C - C}\,\abs x
-  \le K\gamma_D\,S\abs x + \mu\,\etamin\,\sum_j\abs{x_j}\,\mathbf 1,
+  \le K\gamma_D\,S\abs x
+    + \tfrac12(1+\gamma_D)\mu\,\etamin\,\sum_j\abs{x_j}\,\mathbf 1,
 \]
 which a projection check evaluates with its own rounding allowance. Conversely, an error matrix $E = \hat C - C$ that is
 not zero gives $Ex = 0$ only for $x$ in a subspace of lower dimension, which a
-random $x$ with a continuous distribution avoids with probability 1. This is
-the idea of Freivalds' algorithm \cite{freivalds1977}. The check detects a
-large error reliably; an error close to the bound can cancel in $Ex$, so the
+random $x$ with a continuous distribution avoids with probability 1 in exact
+arithmetic. Actual floating-point draws are discrete, and a nonzero projected
+error can still lie below the tolerance. This motivates randomized identity
+checks such as Freivalds' algorithm \cite{freivalds1977}; it does not prove a
+detection probability for this proposed numerical test. An error close to
+the bound can cancel in $Ex$, so the
 check complements, not replaces, the elementwise checks on smaller sizes.
 
 \paragraph{Triangular solves.} For $\alpha = 1$ and real arithmetic without
@@ -135,7 +144,9 @@ different values of $q = \floor{n/(UW)}$ and $r = n\bmod UW$
 transitions between parts, or in state carried from one main iteration to the
 next. The sizes $n = 0, 1, \dots, 3UW$ run every remainder $r$ with no main
 iteration ($q = 0$), with exactly one ($q = 1$), and with more than one
-($q = 2$). Size 0 checks that nothing is read or written. For matrix kernels
+($q = 2$). An empty output checks that no output element is read or written;
+an empty inner dimension with nonempty output must still apply $\beta$.
+For matrix kernels
 the same applies to each dimension that is split into tiles: every edge size of
 the register tile, every $\kc$ from 1 to three times the unroll width of the $p$
 loop, and sizes that cross the cache block boundaries. Larger random sizes
@@ -143,18 +154,21 @@ cover the rest.
 
 \section{Layouts and variants}
 
-Every kernel is tested with contiguous arrays, with non-unit strides, with
+The required coverage includes contiguous arrays, non-unit strides,
 views offset by one element so that the data does not start on an aligned
-address, and with every transpose and conjugation variant. The fast path, the
+address, and every transpose and conjugation variant. The fast path, the
 strided path and the generic path (\cref{sec:dispatch}) are each reached by at
-least one case.
+least one case. The implementation plan lists gaps in the shared
+cross-kernel fixtures and exhaustive parameter sweeps.
 
 \section{Exact checks}
 
 Some properties are exact and are checked exactly.
 \begin{itemize}
-  \item \textbf{$\beta = 0$.} The output is filled with NaN before the call. Any
-    NaN in the result shows that the kernel read the output.
+  \item \textbf{$\beta = 0$.} With finite inputs whose products cannot overflow,
+    the output is filled with NaN before the call. NaN in the result exposes
+    dependence on the old output. This does not detect a discarded read;
+    protected-memory checks are needed to test access itself.
   \item \textbf{Quick paths.} With $\alpha = 0$ the inputs are filled with NaN;
     with $k = 0$ they are empty. The result must be $\beta C_0$, computed with
     the same rule, and $C$ must be zero-filled without being read if $\beta = 0$.
@@ -163,7 +177,8 @@ Some properties are exact and are checked exactly.
     and $\pm\infty$ with the same sign where the reference gives $\pm\infty$. The
     finite entries are small enough that no order of summation overflows, so
     the expected class of each element does not depend on the order.
-  \item \textbf{Workspace.} A buffer of exactly the required length, at every
+  \item \textbf{Workspace.} Where the algorithm promises workspace-independent
+    bits, a buffer of exactly the required length, at every
     byte offset from 0 to $a-1$ inside a larger allocation, gives identical
     results. A buffer one byte shorter raises an error and leaves the output
     unchanged. The bytes around the workspace hold a guard pattern that must be

@@ -265,17 +265,26 @@ end
 """
     storage_bound(S, D, K, μ, C, T; roundings = 1) -> Array or Number
 
-The elementwise bound for a result computed in `C` to depth `D` and rounded
+The elementwise tolerance for a result computed in `C` to depth `D` and rounded
 `roundings` times to the storage type `T`, in the reference precision of the
-wider of the two: `K γ_C(D) S` for the arithmetic, as `product_bound`, then
+wider of the two. For accumulated products whose stored partial results are
+subsequently only added to, its relative part is `K γ_C(D) S` for the arithmetic,
+as `product_bound`, then
 `γ_T(r) (1 + K γ_C(D)) S` for `r` storage roundings of the computed value,
 whose magnitude is at most `(1 + K γ_C(D)) S`; the underflow terms are
 `(1 + γ_C(D))/2 μ η_C` for the arithmetic and `(1 + γ_T(r)) r √2 η_T / 2`
 for the storage roundings of a complex `T` and `(1 + γ_T(r)) r η_T / 2` for
 a real one, since each rounding moves a subnormal component by at most
 `η_T / 2` and the two components of a complex value by at most `√2 η_T / 2`
-in modulus. With `C == T` and no storage rounding the bound is
-`product_bound`.
+in modulus. The derived guarantee assumes no overflow and no inexact underflow
+in compute arithmetic or intermediate stores; the final store may underflow.
+The formula does not explicitly propagate compute underflow through later
+storage or intermediate storage underflow through later compute roundings.
+Those cases require the propagated allowance in the theory's section
+"Compute precision and storage precision", or a separate proof that the
+omitted factors are absorbed. A store count alone does not bound solves or
+compositions that multiply stored intermediates by other operands.
+With `C == T` and no storage rounding the bound is `product_bound`.
 """
 function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::Integer=1) where {C,T}
     roundings >= 0 || throw(ArgumentError("the number of storage roundings must be nonnegative"))

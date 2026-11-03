@@ -61,9 +61,10 @@ $\abs{(1+\theta_a)(1+\theta_b) - 1}\le\gamma_a+\gamma_b+\gamma_a\gamma_b\le
 $[0,1)$.
 
 \sol{ex:depth-accumulators} Each accumulator receives at most $\ceil{n/p}$
-terms. If it starts from its first term, that term passes through the
+terms. If it starts from its first term, that term passes through at most the
 $\ceil{n/p}-1$ later additions of its accumulator and then through the
-$\ceil{\log_2p}$ additions of the final tree. In the fused inner product each
+$\ceil{\log_2p}$ additions of the final tree. These are upper bounds; an
+incomplete tree can have shorter paths. In the fused inner product each
 accumulator starts from zero, and the first FMA rounds the first product: one
 more rounding. In plain summation the terms are exact inputs and the addition
 of the first term to zero is exact.
@@ -72,7 +73,8 @@ of the first term to zero is exact.
 10^6$, $D\urd\approx0.060$, $\gamma_D\approx0.063$: the bound allows an error of
 6\% of $\sum\abs{x_i}\abs{y_i}$, which is too weak to detect many defects.
 With 64 accumulators: $D = 15625 + 6 = 15631$, $\gamma_D\approx9.3\cdot10^{-4}$,
-about 68 times smaller. Both are defined, but only the second is a useful test.
+about 68 times smaller. Both are defined; the second detects substantially
+smaller errors, although even it may miss a defect of relative size $10^{-4}$.
 
 \sol{ex:unit-trsv} Without the division, $\hat x_i = s_{i-1}$, and the diagonal
 term carries the $i-1$ factors of the subtractions only. All terms carry at
@@ -116,8 +118,8 @@ $2n^2$ flops: $I = 1/2$, twice the $1/4$ of \code{gemv!}. For $n = 4000$ the
 triangle takes 64 MB, so it comes from memory: $0.5\times60 = 30$ GFLOP/s.
 
 \sol{ex:lower-bound-l1} $M = 16384$ words and $\sqrt M = 128$. The bound gives
-$Q\ge10^9/(2\sqrt2\cdot128) - 16384\approx2.75\cdot10^6$ words, 22 MB, about the
-size of the three matrices (24 MB). The sharper bound $2mnk/\sqrt M - 2M$ of
+$Q_{\mathrm w}\ge10^9/(2\sqrt2\cdot128) - 16384\approx2.75\cdot10^6$ words, 22 MB, about the
+size of the three matrices (24 MB). The sharper bound $2mnk/\sqrt M - 3M$ of
 \cite{smith2019} gives $1.56\cdot10^7$ words, 125 MB: each element must pass
 through L1 about five times.
 
@@ -128,7 +130,7 @@ GFLOP/s, under 2\% of peak.
 
 \section*{\Cref{ch:level1}}
 
-\sol{ex:dot-depth} $AW = 16$, $\ceil{\log_2A} = \ceil{\log_2W} = 2$, so $D\le
+\sol{ex:dot-depth} $UW = 16$, $\ceil{\log_2U} = \log_2W = 2$, so $D\le
 \max(\ceil{n/16} + 5, 4)$: 6 for $n = 7$ and $n = 16$, and 62505 for
 $n = 10^6$. The tail term 4 never dominates here, because the first term is at
 least 6. It dominates for wide vectors with few accumulators and small $n$.
@@ -243,8 +245,8 @@ for $r\ge1023$, since \code{floatmin} $= 2^{-1022}$. The value $2^{-1075}$ lies
 halfway between 0 and $\etamin = 2^{-1074}$ and rounds to 0 (even), so the entry
 becomes zero at call 1075.
 
-\sol{ex:ring-size} One matrix takes $512^2\cdot8$ bytes $= 2$ MB. Four times the
-cache is 48 MB, so the ring needs 24 copies.
+\sol{ex:ring-size} One matrix takes $512^2\cdot8$ bytes $= 2$ MiB. Four times the
+cache is 48 MiB, so the ring needs 24 copies.
 
 \section*{\Cref{ch:testing}}
 
@@ -256,8 +258,8 @@ remainder, so the defect goes undetected.
 
 \sol{ex:reference-precision} A \code{Float64} reference has its own error of the
 same size as the bound, $\gamma_{D'}S$. The difference between two correct
-results can then be up to $(\gamma_D + \gamma_{D'})S$, and a test would have to
-double its tolerance, which lets defects of that size pass. A \code{Float64}
+results can then be up to $(\gamma_D + \gamma_{D'})S$, so the tolerance
+must allow both errors; at equal depths this doubles it. A \code{Float64}
 computation of $S$ can also overflow or underflow. A \code{BigFloat} reference
 makes both effects negligible. A \code{Float64} library is still a useful
 second reference, with the wider tolerance of \cref{ch:testing}.

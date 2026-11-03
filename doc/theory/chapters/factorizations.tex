@@ -4,22 +4,32 @@
 The factorizations compose the kernels of the earlier chapters: triangular
 solves, matrix products and rank-$k$ updates. So do the inverse of a
 triangular matrix, the inverse of a matrix from its Cholesky factor, and the
-solution of a linear system from a factorization. A test of these results
-checks a \emph{residual}, not the difference from a reference result, for the
-reason given at the end of \cref{sec:trsv-error}: factors, inverses and
-solutions of ill-conditioned matrices change in every digit under small
-perturbations, while the residual bounds below hold for every nonsingular
-matrix.
+solution of a linear system from a factorization. Their accuracy tests use
+\emph{residuals} where these measure the computed relation directly. As
+\cref{sec:trsv-error} explains, an ill-conditioned problem can have a small
+residual and a large forward error. The inverse from a Cholesky factor also
+has a forward bound below; unlike the residual bounds, it explicitly contains
+the exact inverse of the supplied factor.
 
 This chapter states the residual bounds of the Cholesky and LU
 factorizations, and derives bounds for the triangular inverse, the inverse
-from a Cholesky factor, and the solves. All bounds are elementwise. The
+from a Cholesky factor, and the solves. Their bounds are elementwise. The
 factor $K$ is that of \cref{thm:complex-product-bound}: $K = 1$ for a real
-type, and $K = \sqrt2$ for a complex type, since every scalar of these
-computations is real. Until \cref{sec:factorization-underflow} we assume that
-no underflow or overflow occurs. A computed value carries a hat; $\hat X$ is
-the stored result, which the bounds treat as an input of the steps that read
-it.
+type, and $K = \sqrt2$ for a complex type. The product and solve coefficients
+are real; complex reciprocals in the triangular inverse are bounded separately.
+The QR section describes its reflector conventions and columnwise test model.
+Until \cref{sec:factorization-underflow} we assume finite inputs, no underflow
+or overflow in the computation, and successful completion of a factorization
+or inverse. A solve also requires nonzero diagonal entries. These assumptions
+exclude an early Cholesky failure and exceptional-value propagation; their
+status and partial-output contracts are separate from the bounds.
+
+The factorizations, inverses and factor solves use one storage and compute
+type and do not support \code{Widened}. Here $\urd$ is the unit roundoff of
+its real component, half of \code{eps(real(T))}. A computed value carries a
+hat; $\hat X$ is the stored result, which the bounds treat as an exact input
+of every subsequent step that reads it. The floating-point bounds do not
+bound dual-number tangents.
 
 \section{Residuals of the factorizations}
 \label{sec:factorization-residuals}
@@ -39,9 +49,9 @@ l_{jj}$.
 
 \begin{theorem}
   \label{thm:factorization-residual}
-  Let $\hat L$ be the computed Cholesky factor, and let $D$ be at least the
-  number of rounding factors of every term in the identities of the proof,
-  counted for each real component. If $D\urd < 1$, then
+  Let $\hat L$ be a successfully computed Cholesky factor, and let $D$ bound
+  the term depths of the proof, counted for each real component and including
+  the square-root allowance. If $D\urd < 1$, then
   \[
     \abs{A - \hat L\hat L^\Hm} \le K\gamma_D\,\abs{\hat L}\abs{\hat L^\Hm}
   \]
@@ -49,8 +59,9 @@ l_{jj}$.
   with the interchanges $P$, $\abs{PA - \hat L\hat U} \le
   K\gamma_D\abs{\hat L}\abs{\hat U}$ for a real type, and $\abs{PA - \hat
   L\hat U} \le K\gamma_D(\abs{PA} + \abs{\hat L}\abs{\hat U})$ for a complex
-  type, where $D$ includes the four roundings of the division of
-  \cref{lem:smith-division}.
+  type. For LU, $D$ bounds its numerator depths and the division allowance:
+  one for a real pivot, and four from \cref{lem:smith-division} for a complex
+  pivot.
 \end{theorem}
 
 \begin{proof}
@@ -80,12 +91,23 @@ l_{jj}$.
   complex division is not a rounding factor of its real components.
 \end{proof}
 
+For an $m\times n$ LU factorization, $P$ is the row permutation such that
+$PA=LU$, $L$ is $m\times k$, $U$ is $k\times n$, and $k=\min(m,n)$.
+The pivot chooses the first largest BLAS key, $\abs{\re z}+\abs{\im z}$,
+so complex partial pivoting here does not maximize the modulus $\abs z$.
+The residual bound does not require a modulus-maximizing pivot rule; it
+uses the factors actually computed. A bound in terms of $\abs A$ alone
+would additionally need to account for element growth.
+
 The blocked forms subtract the product of each earlier block column from the
-trailing matrix as one term, with one rounding at its store
-(\cref{sec:gemm-rounding}). An element of the last block column therefore
-carries one factor more for each block column before its own, $\ceil{n/n_b}-1$ in
-all, beyond the depth of the reference. The depths of the kernels count these
-stores.
+trailing matrix as one term. Their coefficients are the real scalars
+$\alpha=-1$ and $\beta=1$, so this subtraction rounds once per real component,
+also for complex data (\cref{sec:gemm-rounding}); it does not use a general
+complex scalar multiplication. An element of the last block column therefore
+carries one factor more for each block column before its own. The depth query
+adds $\ceil{n/n_b}-1$ to the reference bound for Cholesky and
+$\ceil{k/n_b}-1$ for LU, with zero depth for an empty factorization. These
+are conservative counts of the additional group stores.
 
 \section{Composition of residual bounds}
 \label{sec:residual-composition}
@@ -95,15 +117,17 @@ $M_2x = \hat y$. The residuals of the two solves combine as follows.
 
 \begin{lemma}
   \label{lem:residual-composition}
-  Let $\abs{b - M_1\hat y} \le K\gamma_a S_1$ and $\abs{\hat y - M_2\hat x}
-  \le K\gamma_b S_2$ elementwise. Then
+  Let $\abs{b - M_1\hat y} \le K\gamma_{d_1} S_1$ and
+  $\abs{\hat y - M_2\hat x}\le K\gamma_{d_2} S_2$ elementwise, with
+  $(d_1+d_2)\urd<1$. Then
   \[
-    \abs{b - M_1M_2\hat x} \le K\gamma_aS_1 + K\gamma_b\abs{M_1}S_2 .
+    \abs{b - M_1M_2\hat x} \le
+    K\gamma_{d_1}S_1 + K\gamma_{d_2}\abs{M_1}S_2 .
   \]
   With the residual sums of a triangular solve, $S_1 = \abs b + \abs{M_1}\abs{\hat
   y}$ and $S_2 = \abs{\hat y} + \abs{M_2}\abs{\hat x}$,
   \[
-    \abs{b - M_1M_2\hat x} \le K\gamma_{a+b}\bigl(\abs b + \abs{M_1}\abs{\hat y}
+    \abs{b - M_1M_2\hat x} \le K\gamma_{d_1+d_2}\bigl(\abs b + \abs{M_1}\abs{\hat y}
       + \abs{M_1}\abs{M_2}\abs{\hat x}\bigr).
   \]
 \end{lemma}
@@ -111,15 +135,21 @@ $M_2x = \hat y$. The residuals of the two solves combine as follows.
 \begin{proof}
   $b - M_1M_2\hat x = (b - M_1\hat y) + M_1(\hat y - M_2\hat x)$, and the
   triangle inequality gives the first bound. In the second, the term
-  $\abs{M_1}\abs{\hat y}$ appears with $K\gamma_a$ and with $K\gamma_b$, and
-  $\gamma_a + \gamma_b \le \gamma_{a+b}$.
+  $\abs{M_1}\abs{\hat y}$ appears with $K\gamma_{d_1}$ and with
+  $K\gamma_{d_2}$, and $\gamma_{d_1}+\gamma_{d_2}\le\gamma_{d_1+d_2}$.
 \end{proof}
 
-The intermediate $\hat y$ is part of the bound. A kernel that composes two
-solves in a stated order gives the bits of $\hat y$ on every call, so a test
-can compute it by the first solve alone. To first order in $\urd$, $\abs{\hat
-y} \le \abs{M_2}\abs{\hat x}$, and the bound becomes $K\urd\bigl(a\abs b +
-(a+2b)\abs{M_1}\abs{M_2}\abs{\hat x}\bigr)$.
+The intermediate $\hat y$ is part of the bound. A test can obtain it by
+repeating the first solve with the same inputs and schedule. From the second
+residual inequality, provided $K\gamma_{d_2}<1$,
+\[
+  \abs{\hat y}\le
+  \frac{1+K\gamma_{d_2}}{1-K\gamma_{d_2}}\abs{M_2}\abs{\hat x}.
+\]
+Substituting this into the first bound of the lemma gives, to first order in
+$\urd$,
+$K\urd\bigl(d_1\abs b+(d_1+2d_2)\abs{M_1}\abs{M_2}\abs{\hat x}\bigr)$.
+The exact inequalities, not this first-order expression, define the tests.
 
 \section{The triangular inverse}
 \label{sec:triangular-inverse}
@@ -233,7 +263,8 @@ trailing block in place of the leading one.
   with depths $a$ and $c$ that may depend on the block column. Then $\abs{\hat
   XU - I} \le K\gamma_D\abs{\hat X}\abs U$, where $D$ is the largest over the
   block columns of $a + c$ and of the depth of \cref{thm:trtri-residual} for
-  the diagonal block.
+  the diagonal block, provided $D\urd<1$ and the diagonal inverses satisfy
+  that theorem's assumptions.
 \end{theorem}
 
 \begin{proof}
@@ -267,7 +298,9 @@ with $X = U^{-1}$. LAPACK's \code{potri} computes $\hat X$ by the
 triangular inverse and then the upper triangle of $\hat Z = \fl(\hat X\hat
 X^\Hm)$ by \code{lauum}, in place. Each element $z_{ij} = \sum_{p\ge j}\hat
 x_{ip}\bar{\hat x}_{jp}$ is a term computation in the computed $\hat X$; the
-diagonal is real, since the diagonal of $U$ and so that of $\hat X$ is real.
+exact diagonal is a sum of squared moduli and is real. The implementation
+stores the real part of the computed diagonal, discarding any imaginary
+rounding residue of the complex products.
 For $A = LL^\Hm$, $Z = X^\Hm X$ with $X = L^{-1}$, and the product forms the
 lower triangle of $\hat X^\Hm\hat X$.
 
@@ -300,12 +333,15 @@ lower triangle of $\hat X^\Hm\hat X$.
 With the triangular inverse of \cref{thm:trtri-residual}, $\rho =
 K\gamma_D$, and with the product as a term computation of depth $P$, $\rho' =
 K\gamma_P$. A test computes $Z$ from the computed factor in higher
-precision, and $\hat X$ by the triangular inverse alone, since the inverse
-from the factor composes the two steps in a stated order. The bound
+precision, and $\hat X$ by the triangular inverse alone with the same
+algorithm, since the inverse from the factor composes the two steps in a
+stated order. The bound
 contains $Z$ and $X$, so it is a forward error bound: its size follows the
 condition of the factor, as for any inverse. The residual of the factor
 itself, \cref{thm:factorization-residual}, is a separate check of the
-factorization.
+factorization. The query \code{rounding\_depth(potri!, alg, T, n)} supplies
+the depth $P$ of this product, not the depth $D$ of the preceding inversion;
+the latter comes from \code{rounding\_depth(trtri!, alg, T, n)}.
 
 \section{Solves with a factorization}
 \label{sec:factorization-solves}
@@ -315,14 +351,16 @@ $U^\Hm Y = B$ and then $UX = \hat Y$, or $LY = B$ and then $L^\Hm X = \hat Y$.
 The solve with an LU factorization, \code{getrs}, applies the interchanges to
 $B$, which is exact, and solves $\hat LY = PB$ with the unit lower triangle
 and then $\hat UX = \hat Y$; with a transposed system it solves with $\hat
-U^\T$, then $\hat L^\T$, and applies $P^\T$. Each solve is a triangular
-solve with the scalar $1$ of the order $n$ of the factor, with the bound of
+U^\T$, then $\hat L^\T$, and applies $P^\T$. An adjoint system uses
+$\hat U^\Hm$ and $\hat L^\Hm$ in the same reversed order. Each solve is a
+triangular solve with the scalar $1$ of the order $n$ of the factor, with the bound of
 \cref{sec:trsv-error} at its depth.
 
 \begin{theorem}
   \label{thm:factor-solve}
-  Let $M = M_1M_2$ be the computed factors, $\hat L\hat U$ or $\hat U^\Hm\hat
-  U$, and let the two solves have depths $a$ and $b$. Then
+  Let $M = M_1M_2$ be the product of the computed factors,
+  $\hat L\hat U$, $\hat U^\Hm\hat U$, or $\hat L\hat L^\Hm$, and let the
+  two solves have depths $a$ and $b$, with $(a+b)\urd<1$. Then
   \[
     \abs{B - M_1M_2\hat X} \le K\gamma_{a+b}\bigl(\abs B + \abs{M_1}\abs{\hat
     Y} + \abs{M_1}\abs{M_2}\abs{\hat X}\bigr),
@@ -331,12 +369,13 @@ solve with the scalar $1$ of the order $n$ of the factor, with the bound of
   $\abs{B - M_1M_2\hat X} \le \gamma_{a+b}\abs{M_1}\abs{M_2}\abs{\hat X}$
   holds. If the factorization has the residual bound of
   \cref{thm:factorization-residual} with depth $F$, then for the matrix
-  $A$ itself
+  $A$ itself, provided $(a+b+F)\urd<1$,
   \[
     \abs{B - A\hat X} \le K\gamma_{a+b+F}\,P^\T\bigl(\abs{PB} + \abs{\hat
     L}\abs{\hat Y} + \abs{\hat L}\abs{\hat U}\abs{\hat X}\bigr)
   \]
-  for LU, with $P = I$ and the factors $\hat U^\Hm$, $\hat U$ for Cholesky;
+  for the nontransposed LU solve, with $P = I$ and the factors
+  $\hat U^\Hm$, $\hat U$ or $\hat L$, $\hat L^\Hm$ for Cholesky;
   for a complex LU the sum gains the term $\abs{PA}\abs{\hat X}$ of the
   residual of the factorization.
 \end{theorem}
@@ -360,13 +399,84 @@ For a real type the composition is backward stable in the sense of Higham
 \gamma_{a+b+F}\abs{\hat L}\abs{\hat U}$ before the interchanges. The forward
 error then depends on the condition of $A$, as in \cref{sec:trsv-error}.
 
+For a transposed or adjoint LU solve, apply the composition bound to
+$M_1=\hat U^\T$, $M_2=\hat L^\T$ or their adjoints, and to the result
+before the final permutation. If this result is $\hat Z$, the returned
+solution is $\hat X=P^\T\hat Z$. Thus the residual of the supplied factors
+is $B-\hat U^\T\hat L^\T P\hat X$, or
+$B-\hat U^\Hm\hat L^\Hm P\hat X$. The factorization residual must be
+transposed or conjugate-transposed in the same way when bounding the
+residual against $A^\T$ or $A^\Hm$.
+
+\section{Householder QR: conventions and the test model}
+\label{sec:qr-conventions}
+
+For an $m\times n$ matrix, \code{geqrf!} stores an upper trapezoidal
+$\hat R$ and $k=\min(m,n)$ reflector vectors and scalars. In exact
+arithmetic the convention is
+\[
+  A=QR,\qquad Q=H_1H_2\cdots H_k,\qquad
+  H_j=I-\tau_j v_jv_j^\Hm,
+\]
+where $v_j$ is zero above position $j$, has an implicit one at $j$, and has
+its remaining entries stored below the diagonal of column $j$. The
+factorization applies $H_j^\Hm$ to the columns on its right. This conjugation
+matters for a complex $\tau_j$: the update uses $-\bar\tau_j$, whereas
+reconstruction with $Q$ uses $\tau_j$ and applies the reflectors in reverse
+index order to each column of $R$.
+
+With diagonal entry $\alpha$ and tail norm $\nu$, a zero tail and real
+$\alpha$ give $\tau_j=0$ and leave that column unchanged. Otherwise the
+reference chooses the real
+\[
+  \beta=-\operatorname{copysign}
+  \bigl(\sqrt{(\re\alpha)^2+(\im\alpha)^2+\nu^2},\re\alpha\bigr),
+  \qquad \tau_j=\frac{\beta-\alpha}{\beta},
+\]
+and scales the tail by $1/(\alpha-\beta)$. The code computes the norm by
+\code{nrm2} and the outer norm by \code{hypot}; it does not form the displayed
+squares directly. The real and imaginary parts of $\tau_j$ are divided
+separately. Unlike LAPACK's scaled \code{larfg}, this reflector construction
+does not rescale tiny columns, so robust norm evaluation alone does not
+remove underflow and overflow restrictions from the whole factorization.
+
+\code{Reference} and \code{Unblocked} apply one reflector at a time. The
+latter states the norm, product and update algorithms. \code{Blocked}
+forms a triangular factor of each block's reflectors and applies the block
+with matrix products. A supplied workspace selects this block computation;
+without one the explicit blocked algorithm runs the scalar reference. The
+default unblocked algorithm uses no workspace and retains its schedule
+whether a workspace is supplied or not.
+
+The accuracy tests form $\hat Q=\hat H_1\cdots\hat H_k$ from the stored
+vectors and scalars in higher precision and check each column of
+$\hat Q\hat R-A$. These stored reflectors need not be exactly unitary, so
+this residual is not itself an orthogonality bound on $\hat Q$. The current
+accuracy query supplies
+\[
+  D=\begin{cases}4k(m+4),&T\text{ real},\\
+                  8k(m+4),&T\text{ complex},\end{cases}
+  \qquad \mu=D,
+\]
+and the tests compare a column residual with
+$K\gamma_D\norm{A_{:,j}}_2+\tfrac12\etamin(1+\gamma_D)\mu$, when
+$D\urd<1$. This records the implemented test model; the elementwise
+factorization proofs above do not derive these QR constants. A complete
+derivation must bound reflector construction, departure from unitarity,
+the selected panel reductions and the blocked updates, including the
+propagation of underflow errors. General Householder stability results
+\cite[chapter 19]{higham2002} do not by themselves establish these exact
+constants for every supported schedule.
+
 \section{Underflow}
 \label{sec:factorization-underflow}
 
-With the model with underflow, each step adds an absolute allowance $e =
+For the product, triangular-solve and inverse compositions proved above,
+the model with underflow adds a local absolute allowance $e =
 \tfrac{\etamin}{2}(1+\gamma_D)\mu$ by \cref{prop:underflow}, with the weight
-$\mu$ of its roundings, and the bounds above take these allowances as
-follows.
+$\mu$ of its roundings. Their composition bounds carry these allowances
+as follows. This argument does not establish the QR test model's
+$\mu=D$ allowance.
 \begin{itemize}
   \item In \cref{lem:residual-composition}, allowances $e_1$ and $e_2$ of the
     two solves give $e_1 + \abs{M_1}e_2$: the error of $\hat y$ reaches the

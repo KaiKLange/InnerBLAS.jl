@@ -12,6 +12,17 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
+- Prove or correct the general underflow allowance in `storage_bound`.
+  The theory derives the relative storage term and a fully propagated
+  absolute allowance. The helper omits explicit propagation of compute
+  underflow through later stores and of intermediate storage underflow
+  through later arithmetic. Its documented scope excludes those cases;
+  add boundary cases before broadening it to them.
+- Derive the QR residual and orthogonality bounds for reflector construction,
+  every supported panel schedule and blocked updates, including underflow.
+  The current `4 k (m + 4)` real depth (twice that for complex data) and
+  equal underflow weight are test-model constants; reconstructing the stored
+  reflector product does not by itself establish their general validity.
 - **Resume CI when usage is available.** The account's CI allowance is
   exhausted. Validate the current main branch after usage is restored;
   startup failures with no jobs are not test results. Complete the parameter
@@ -283,8 +294,6 @@ not as current baselines.
   gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
   that branch.
 - Registration: a version, a NEWS file and citation metadata.
-- A derivation in `doc/theory` of `storage_bound`, the bound of the test
-  utilities for the stores into a narrower type, `Widened` stores included.
 
 ## Research directions
 
