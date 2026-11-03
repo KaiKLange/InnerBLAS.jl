@@ -435,6 +435,7 @@ function innerblas_algorithm(op::Symbol, ::Type{T}) where {T}
     f = getfield(InnerBLAS, op)
     v = zeros(T, 0)
     op in (:nrm2, :scal!, :fill!, :asum, :iamax) && return InnerBLAS.default_algorithm(f, v)
+    op in (:trsv!, :trmv!) && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v)
     op === :gemv! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), v, v)
     op === :gemm! && return InnerBLAS.default_algorithm(f, zeros(T, 0, 0), zeros(T, 0, 0),
                                                         zeros(T, 0, 0))
@@ -498,6 +499,11 @@ function depth_weight(::LibraryBackend, op::Symbol, ::Type{T}, α, dims::Integer
         # A sum of m nonnegative terms in any order: each term passes through
         # at most m - 1 additions, which cannot underflow harmfully.
         return (complexT ? 2 * dims[1] : dims[1], 0.0, true)
+    end
+    if op in (:trsv!, :trmv!)
+        f, alg = getfield(InnerBLAS, op), InnerBLAS.Reference()
+        return (InnerBLAS.rounding_depth(f, alg, T, dims...),
+                Float64(InnerBLAS.underflow_weight(f, alg, T, dims...)), true)
     end
     if op === :trsm!
         # The reference solve bound is an assumption for an external library.

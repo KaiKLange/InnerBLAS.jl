@@ -36,6 +36,13 @@ struct IamaxKernel <: BenchKernel end
 struct Nrm2Kernel <: BenchKernel end
 """The plane rotation of `x` and `y` with `c = alpha` and `s = beta`."""
 struct RotKernel <: BenchKernel end
+"""Triangular vector solve or product, with BLAS flags and in-place output."""
+struct TriangularVectorKernel <: BenchKernel
+    solve::Bool
+    uplo::Char
+    trans::Char
+    diag::Char
+end
 """Matrix-vector product with the BLAS transpose character `trans`."""
 struct GemvKernel <: BenchKernel
     trans::Char
@@ -200,7 +207,8 @@ One benchmark case. For vector kernels `n` is the length and `m` is 0; for
 `gemv!`, `op(A)` is `m × n`; for `gemm!`, `C` is `m × n`; for `syrk!` and
 `herk!`, `C` is `n × n` with `m = n`; for the composed
 workload, `V` is `m × n`.
-`stride` and `offset` set the layout of the vectors of level 1 kernels: each
+`stride` and `offset` set the vector layout of level 1 and triangular vector
+kernels; the triangular matrix also has `offset` padding rows. Each vector
 is a view with that stride, starting `offset` elements into its parent.
 `alpha` and `beta` have the type `real(T)` if real and `T` otherwise, as the
 InnerBLAS entry points convert them.
@@ -237,6 +245,7 @@ function kernel_name(c::Case{K,T}) where {K,T}
     k isa IamaxKernel && return "iamax"
     k isa Nrm2Kernel && return "nrm2"
     k isa RotKernel && return "rot!"
+    k isa TriangularVectorKernel && return k.solve ? "trsv!" : "trmv!"
     k isa GemvKernel && return "gemv!"
     k isa SymvKernel && return k.herm ? "hemv!" : "symv!"
     k isa PotrfKernel && return "potrf!"
@@ -269,6 +278,11 @@ function case_fields(c::Case{K,T}) where {K,T}
                          "n" => c.n, "stride" => c.stride, "offset" => c.offset,
                          "alpha" => string(c.alpha), "beta" => string(c.beta))
     c.kernel isa GemvKernel && (d["trans"] = string(c.kernel.trans))
+    if c.kernel isa TriangularVectorKernel
+        d["uplo"] = string(c.kernel.uplo)
+        d["trans"] = string(c.kernel.trans)
+        d["diag"] = string(c.kernel.diag)
+    end
     if c.kernel isa GemmKernel
         d["transA"] = string(c.kernel.transA)
         d["transB"] = string(c.kernel.transB)
@@ -1047,3 +1061,5 @@ function counts(c::Case{K,T}; line::Integer=64) where {K,T}
                 footprint=(m * n + 2m) * s, kind="sum", terms=2m * n + 3m)
     end
 end
+
+include("triangular_vectors.jl")

@@ -104,6 +104,8 @@ function case_label(row)
                "α=$alpha β=$(row["beta"])"
     elseif k in ("ger!", "gerc!")
         return "$(row["m"])×$(row["n"]) α=$alpha"
+    elseif k in ("symv!", "hemv!")
+        return "$(row["uplo"]) $(row["m"])×$(row["n"]) α=$alpha β=$(row["beta"])"
     elseif k in ("symm!", "hemm!")
         return "$(row["side"])$(row["uplo"]) $(row["m"])×$(row["n"]) " *
                "α=$alpha β=$(row["beta"])"

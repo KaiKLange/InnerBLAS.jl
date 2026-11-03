@@ -52,6 +52,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
 | `bench/level1_study.jl` | Calibrated short/long reduction candidates, alignment peeling, and a cross-column norm prototype, with three shuffled passes and validation before calibration |
+| `bench/level2_study.jl` | Calibrated GEMV accumulators and layouts, SYMV/HEMV widths and lane reductions, fused rank-2 updates, shared-A batching and GEMV/TRMV peeling |
 | `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
@@ -456,7 +457,14 @@ The suite source files are the executable definitions of the grids:
 - `level2`: GEMV on small squares, larger powers of two and tall matrices,
   transpose/conjugation variants and several beta values; GER on squares and
   tall matrices, including GERC for complex types; SYMV, HEMV, SYR, HER, SYR2
-  and HER2 on squares with both triangles. TRSV and TRMV have no suite.
+  and HER2 on squares with both triangles. TRSV and TRMV cover both triangles,
+  every transpose and diagonal flag, and unit-stride and stride-two vectors
+  with padded matrices. Unused triangular storage and unit diagonals contain
+  NaNs. Solves use scaled off-diagonal entries and are checked by their
+  higher-precision residuals; products use higher-precision reference products.
+- `level2_focus`: the same operation and flag coverage at orders 0, 7, 32,
+  127 and 512, plus rectangular GEMV/GER shapes 257 × 7 and 1024 × 16.
+  It is a bounded comparison, not a substitute for the full size grid.
 - `gemm`: squares from 1 to 64 and multiples of 32 through 2048; rectangular
   products with long dimension 256, 1024, or 4096 and short dimensions 1, 2,
   4, ..., 64; all transpose pairs. Products use `α = 1, β = 0.5`, and
@@ -612,3 +620,47 @@ allocations before three shuffled timing passes and full calibration.
 [M1 results](results/2026-11-02_m1_triple_reuse.md) record setup and reuse times,
 storage costs and the prototype's missing public-validation overhead. The
 prototype is not a general prepared-operand API.
+
+### Level 2 schedule experiments
+
+Run `julia -t1 --project=bench bench/level2_study.jl PART TYPE`, with `PART`
+one of `gemv`, `symv`, `rank`, `batch` and `peeling`, and `TYPE` one of the
+four BLAS element types. An optional third argument sets seconds per variant
+per pass (default 0.01). Run one process at a time. All variants compile and
+pass numerical and zero-allocation checks before full calibration, followed
+by three shuffled passes and a second full calibration. Every timed sample
+makes exactly one call on restored operands. Compilation time is retained
+separately. The full 5% calibration gate applies.
+
+`gemv` compares column groups and dot kernels with two or four accumulators
+per output, with contiguous x and unit-stride or stride-two y. The dot
+prototype rereads x per output; that traffic is part of its cost. `symv`
+compares explicit widths, workspace choices with zero and nonzero beta,
+and a row reduction across SIMD lanes. That prototype gathers from the
+specified triangle and reads each off-diagonal entry twice. `rank` compares
+two rounded rank-one updates fused into a single store with the public
+SYR2/HER2, and GER with dense, strided and generic y. The prepared contiguous
+y comparison excludes the cost of copying and is not an end-to-end packing
+recommendation. `batch` compares shared-A GEMV batches with GEMM, including
+its packing cost and caller-owned workspace. `peeling` places every column
+at a known cache-line offset for GEMV and TRMV and compares default with Fast.
+
+Prototypes in `level2_prototypes.jl` are benchmark-only, for homogeneous BLAS
+types and nonaliasing inputs; the fused rank-2 prototype requires unit-stride
+matrix rows. Their numerical checks use the harness's higher-precision
+reference or residual with a conservative classical envelope of eight
+roundings per term plus sixteen for scaling and combination. This envelope
+is validation of the prototypes, not a new public accuracy contract. Tests
+also check exact intermediate rounding for fused updates and poisoned
+triangular storage. Public algorithms retain their documented bounds.
+
+For separate-process library comparisons, run
+`julia --project=bench bench/compare.jl level2_focus --eltypes=Float64 --callers=1,2`.
+Repeat for the other types and the full `level2` grid. On x86, add
+`--backends=innerblas,openblas,mkl`; use the same source, seeds, caller counts
+and calibration gate for each backend.
+
+Inspect real SYMV column groups with `julia --project=bench bench/level2_codegen.jl`.
+It writes LLVM and native listings under `dev/asm/level2` and summarizes inner
+loops for widths 2, 4 and 8 and both triangles. The instruction counts are
+static diagnostics, not measured cache traffic or cycle counts.

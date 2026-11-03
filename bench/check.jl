@@ -1199,3 +1199,5 @@ function check_results(b::Backend, c::Case{TrsmKernel,T}, ops, results::Abstract
     return finish(D, justified, eps(real(T)) / 2, worst, worst_prob, counts(c).terms,
                   length(results))
 end
+
+include("triangular_vector_checks.jl")
