@@ -66,6 +66,9 @@ items are measured with the harness before and after the change.
   [baseline](../bench/results/2026-10-24_m1_performance.md) and
   [QR/TRMM policy](../bench/results/2026-10-24_fast_policy.md) samples exceeded
   the drift gate; they do not establish a current-source cross-platform baseline.
+  For Level 1, obtain stable paired M1 runs, extend beyond 65536 elements to
+  streaming-store sizes, and obtain x86 access for OpenBLAS/MKL comparisons
+  ([measurement scope and calibration limits](../bench/results/2026-11-03_m1_level1.md)).
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
   rank-k and TRSM thresholds) on the current kernels. The x86 entries come
   from one Xeon W-2145; repeat them on a second x86 CPU. `TRSM_COLUMN_ORDERS`
@@ -143,13 +146,19 @@ items are measured with the harness before and after the change.
   and tile code; give new schedules valid accuracy bounds and record their
   compilation cost before extending the specialization grid
   (`doc/design.md`, section 14, rule 5).
-- Measure the alignment peeling of `Fast` (`Peeled`, `bench/alignment_peeling.jl`)
-  on an Apple M1, whose unaligned loads cost no more than aligned ones, and
-  bound its cost there; its sizes come from a Xeon W-2145 only. Pass `Fast`
+- Obtain stable M1 alignment-peeling measurements for Float64 and complex
+  Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
+  [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing
+  additional types and machines. Pass `Fast`
   to the reductions of the unblocked factorization panels, whose column
   views start at one offset per step, and measure them.
-- Measure short/long reduction selection, including short NRM2 schedules, additional accumulators for transposed GEMV,
-  cross-batch SIMD, fused rank-2 updates, and long-inner-dimension
+- Confirm the explicit Float64 NRM2 candidates on other types and x86 before
+  selecting portable short/long schedules; include the very short lengths
+  where they regress and the existing same-arithmetic sequential schedule
+  ([held-out M1 results](../bench/results/2026-11-03_m1_level1.md)). Obtain
+  stable measurements for the remaining reductions and the cross-batch SIMD
+  prototype in `bench/level1_study.jl`. Measure additional accumulators for
+  transposed GEMV, fused rank-2 updates, and long-inner-dimension
   triangle/Gram dot products. Keep first-index IAMAX
   ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
   and unit-diagonal rules. New schedules must preserve supported generic

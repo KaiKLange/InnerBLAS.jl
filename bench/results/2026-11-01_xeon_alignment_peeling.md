@@ -128,6 +128,8 @@ orders 128 to 512. The matrices of order 1024 come from L3.
 
 ## Limits
 
-One machine. An Apple M1 loads unaligned vectors without a penalty, so the
-peeled forms can only cost there; the sizes are not yet measured on it
-(`doc/implementation_plan.md`).
+These timings cover one Xeon. The later calibrated Float32 Level 1
+[M1 study](2026-11-03_m1_level1.md) finds small costs in individual cases
+and gains for fused AXPY_DOT. Other types and GEMV/TRMV still need stable
+M1 validation; an unaligned-load cost alone does not predict the time of
+the complete peeled kernel.

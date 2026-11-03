@@ -22,6 +22,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 Level 1, November 3](results/2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
 | [M1 sycong screening, November 1](results/2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
 | [M1 summary, October 30](results/2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
 | [M1 baseline, October 24](results/2026-10-24_m1_performance.md) and [Fast policy](results/2026-10-24_fast_policy.md) | Exploratory samples that exceeded the drift gate |

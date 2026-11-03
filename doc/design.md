@@ -2038,8 +2038,10 @@ of which those below the diagonal start at offsets of their own). The depth exce
 reference bounds that the Fast queries return at these sizes. On a Xeon
 W-2145 the misaligned loads took up to twice the time of aligned ones in L1
 and L2, and the peeled calls 0.44 to 0.97 of the default from the sizes
-(`bench/alignment_peeling.jl`); the sizes are not yet measured on an Apple
-M1. `trsv!` keeps the reference order of its transposed tiles, aligned
+(`bench/alignment_peeling.jl`). The calibrated Float32 Level 1
+[M1 study](../bench/results/2026-11-03_m1_level1.md) bounds individual
+peeling costs and finds gains for fused AXPY_DOT; other types and the Level 2
+sizes still need stable M1 measurements. `trsv!` keeps the reference order of its transposed tiles, aligned
 operands of `symv!` and `hemv!` took at least 0.8 of the time of misaligned
 ones, and `iamax` gives the same index in any grouping, so these keep the
 default.

@@ -33,9 +33,10 @@ most two, within the bounds that the queries of `Fast` give.
 
 On a Xeon W-2145 with AVX-512 code, unaligned loads of operands in L1 and L2
 took up to twice the time of aligned ones (`bench/alignment_peeling.jl`,
-`bench/results/2026-11-01_xeon_alignment_peeling.md`). The sizes are not
-measured on an Apple M1, whose unaligned loads cost no more than aligned
-ones, so that there the head can only cost time.
+`bench/results/2026-11-01_xeon_alignment_peeling.md`). Calibrated Float32
+Level 1 measurements on an Apple M1 found small costs for individual cases
+and gains for fused AXPY_DOT; other types still need stable measurements
+(`bench/results/2026-11-03_m1_level1.md`).
 """
 struct Peeled{W,U} <: Algorithm end
 
