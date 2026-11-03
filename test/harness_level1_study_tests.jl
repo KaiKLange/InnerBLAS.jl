@@ -2,6 +2,20 @@
 include(joinpath(@__DIR__, "..", "bench", "level1_study.jl"))
 end
 
+@testitem "harness: Level 1 peeling keeps a real scalar for complex operands" setup = [Level1StudyHarness] begin
+    const H = Level1StudyHarness
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        cases = H.peeling_cases(T; ops=(:axpy_dot,), byte_sizes=(1024,))
+        for c in cases
+            @test c.fields["alpha_type"] == string(real(T))
+            @test c.fields["alpha"] == string(real(T)(1e-6))
+            c.validate()
+            result = H.study_time(c.f, c.reset; seconds=0.0001)
+            @test result.allocated_bytes == 0
+        end
+    end
+end
+
 @testitem "harness: cross-batch norm prototype preserves scaled and exceptional arithmetic" setup = [Level1StudyHarness] begin
     using Random
     const H = Level1StudyHarness

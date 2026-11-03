@@ -103,18 +103,19 @@ function reduction_cases(T)
     return list
 end
 
-function peeling_cases(T)
+function peeling_cases(T; ops=(:asum, :nrm2, :dotc, :axpy_dot),
+                       byte_sizes=(1024, 4096, 8192, 16384, 32768, 65536, 262144, 1048576))
     rng = Xoshiro(302)
     list = []
-    for op in (:asum, :nrm2, :dotc, :axpy_dot),
-        bytes in (1024, 4096, 8192, 16384, 32768, 65536, 262144, 1048576),
+    for op in ops, bytes in byte_sizes,
         offset in unique([0; AlignmentInputs.offsets(T)])
         n = bytes ÷ sizeof(T)
+        alpha = real(T)(1e-6)
         x, y, z = (AlignmentInputs.placed(rng, T, n, offset) for _ in 1:3)
         y0 = copy(y)
         for (name, alg) in (("default", IB.default_algorithm(op === :axpy_dot ? IB.axpy_dot! : getfield(IB,op), T)),
                             ("fast", IB.Fast()))
-            f = op === :axpy_dot ? ()->IB.axpy_dot!(T(1e-6), x, y, z, alg) :
+            f = op === :axpy_dot ? ()->IB.axpy_dot!(alpha, x, y, z, alg) :
                 reduction_function(op, alg, x, y)
             reset = op === :axpy_dot ? ()->copyto!(y, y0) : ()->nothing
             validate = if op === :axpy_dot
@@ -122,7 +123,7 @@ function peeling_cases(T)
                     reset()
                     actual = f()
                     expected_y = copy(y0)
-                    expected = IB.axpy_dot!(T(1e-6), x, expected_y, z, IB.Reference())
+                    expected = IB.axpy_dot!(alpha, x, expected_y, z, IB.Reference())
                     @assert isequal(y, expected_y)
                     @assert isapprox(actual, expected; atol=32*n*eps(real(T))*sum(abs,expected_y)*maximum(abs,z))
                     reset()
@@ -132,6 +133,8 @@ function peeling_cases(T)
             end
             fields = Dict{String,Any}("kernel"=>string(op), "n"=>n, "bytes"=>bytes,
                 "offset"=>offset, "stride"=>1, "variant"=>name, "algorithm"=>string(alg))
+            fields["alpha"] = op === :axpy_dot ? string(alpha) : ""
+            fields["alpha_type"] = op === :axpy_dot ? string(typeof(alpha)) : ""
             push!(list, (; fields, f, reset, validate))
         end
     end
