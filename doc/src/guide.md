@@ -477,6 +477,28 @@ its triangle; this costs twice the multiplications of LAPACK's reduction.
 `Blocked(nb, update, solve)` is that reduction, an explicit choice with
 other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
 `update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
+
+The default `update` of `potrf!` and `getrf!` runs the portable register
+tile of the matrix products, which leaves wide vector registers partly
+unused, and the update takes most of the time from orders of a few hundred.
+Their bits do not depend on the tiles of `update` and `solve`, because `nb`
+does not exceed `kc`, so the algorithms of a profile tuned to the machine
+(see [Profiles tuned to a machine](@ref)) give the bits of the default call
+in less time:
+
+```julia
+p = IB.tuned_profile(Float64)     # measures once, at setup
+alg = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
+ws = zeros(UInt8, IB.potrf_workspace_size(Float64, n, alg))
+IB.potrf!('L', A, ws, alg)        # the bits of IB.potrf!('L', A)
+```
+
+On a Xeon W-2145 with AVX-512 code, `potrf!` took 0.75–0.9 of the time of
+the default call for real types and 0.54–0.69 for complex types at orders
+256 and 1024, and `getrf!` at order 512 took 0.92 of it for Float64 and
+0.67 for ComplexF64. `Blocked(DEFAULT_FACTORIZATION_NB, Tuned(), Tuned())`
+and `Fast(Tuned())` select the same algorithms but resolve the profile at
+each call and can allocate.
 For `geqrf!` the default, `vectorized_geqrf(T)`, composes the vectorized
 `nrm2`, `gemv!` and `gerc!` column by column without a workspace;
 `blocked_geqrf(T)` is the faster explicit choice for large matrices, with
@@ -808,6 +830,10 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 # ... later, inside the hot loop:
 # IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 ```
+
+The factorizations take the profile's algorithms as the inner algorithms
+of `Blocked`; for `potrf!` and `getrf!` these give the bits of the default
+call (see the section on factorizations).
 
 `Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
 the routes of the congruences, the packing rule of TRMM, the update role of

@@ -335,6 +335,10 @@ end
         @test isempty(allocations(IB.getrf!, M, V, Ws))
         @test isempty(allocations(IB.getrf!, M, V, IB.Reference))
         @test isempty(allocations(IB.getrf!, M, V, Ws, typeof(default)))
+        # The algorithms of a profile, which give the bits of the default.
+        p = IB.gemm_profile(T, :avx512)
+        profiled = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
+        @test isempty(allocations(IB.getrf!, M, V, Ws, typeof(profiled)))
         @test isempty(allocations(IB.getrf!, typeof(view(zeros(T, 4, 4), 1:2:3, :)), V, Ws))
         m, n = 100, 80
         A = test_randn(rng, T, m, n)

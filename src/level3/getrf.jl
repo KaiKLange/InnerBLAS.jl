@@ -57,7 +57,10 @@ element type of `A` or `ipiv`, for an algorithm other than
 `update`, and for a workspace of fewer bytes than the query. `alg`
 defaults to [`default_algorithm(getrf!, A, ipiv)`](@ref default_algorithm),
 a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with the default
-algorithms of `gemm!` and `trsm!`.
+algorithms of `gemm!` and `trsm!`. The algorithms of a profile,
+`Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)` with `p` from
+[`tuned_profile`](@ref) or [`gemm_profile`](@ref), give the same bits and
+take less time where the profile's tiles fill more of the vector registers.
 """
 function getrf!(A::AbstractMatrix, ipiv::AbstractVector,
                 alg::Algorithm=default_algorithm(getrf!, A, ipiv))
