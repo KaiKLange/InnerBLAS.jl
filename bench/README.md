@@ -117,6 +117,9 @@ type, nonaliasing arrays and at most 64 rows. It is not a public algorithm.
 The study records both minimum and median times of finite batches, restoring
 mutable inputs outside each sample. Its timings use a non-inlined call and
 must not be compared directly with the separate-process suite's timings.
+The `norms` part checks the 16-byte, four-accumulator and 32-byte,
+one-accumulator NRM2 candidates on 15 held-out lengths from 2 through 32,768,
+at strides one and two, alongside the default, Fast and Nrm2Sequential.
 
 ### 1.2 Machine calibration
 

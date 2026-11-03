@@ -61,3 +61,13 @@ end
     @test max_seen[] <= max(64, result.batch)
     @test value[] == 1
 end
+
+@testitem "harness: Level 1 norm confirmation checks new remainder lengths" setup = [Level1StudyHarness] begin
+    const H = Level1StudyHarness
+    for c in H.norm_confirmation_cases(Float64)
+        c.fields["n"] in (10, 24, 96) || continue
+        @test isnothing(c.validate())
+        result = H.study_time(c.f, c.reset; seconds=0.0001)
+        @test result.allocated_bytes == 0
+    end
+end

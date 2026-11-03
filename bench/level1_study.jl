@@ -1,6 +1,7 @@
 # Calibrated reduction and alignment experiments, one type and part per process.
 # JULIA_IMAGE_THREADS=1 julia -t1 --project=bench bench/level1_study.jl reductions Float64
-# Parts: reductions, peeling, batch. Optional third argument: seconds per variant
+# Parts: reductions, norms (held-out NRM2 candidates), peeling, batch.
+# Optional third argument: seconds per variant
 # per pass (default 0.02). Three shuffled passes follow compilation and validation.
 # Records use the full harness calibration and retain rejected runs.
 include("harness.jl")
@@ -74,17 +75,21 @@ function check_reduction(op, alg, x, y)
     return nothing
 end
 
-function reduction_cases(T)
+function reduction_cases(T;
+                         kernels=T <: Complex ? (:dotc, :dotu, :asum, :nrm2, :iamax) :
+                                                (:dotc, :asum, :nrm2, :iamax),
+                         lengths=(1, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65,
+                                  127, 257, 1024, 8192, 65536),
+                         parameters=((16, 1), (16, 2), (16, 4), (32, 1), (32, 2),
+                                     (32, 4), (64, 1), (64, 2), (64, 4)))
     rng = Xoshiro(301)
     list = []
-    for op in (T <: Complex ? (:dotc, :dotu, :asum, :nrm2, :iamax) : (:dotc, :asum, :nrm2, :iamax)),
-        n in (1, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 257, 1024, 8192, 65536),
-        stride in (1, 2)
+    for op in kernels, n in lengths, stride in (1, 2)
         x = view(randn(rng, T, stride * n + 1), 2:stride:(stride * n + 1))
         y = view(randn(rng, T, stride * n + 1), 2:stride:(stride * n + 1))
         default = IB.default_algorithm(getfield(IB, op), T)
         algorithms = [("default", default), ("fast", IB.Fast())]
-        for bytes in (16, 32, 64), unroll in (1, 2, 4)
+        for (bytes, unroll) in parameters
             alg = IB.Vectorized{max(1, bytes ÷ sizeof(T)),unroll}()
             alg == default || push!(algorithms, ("v$(bytes)u$(unroll)", alg))
         end
@@ -102,6 +107,10 @@ function reduction_cases(T)
     end
     return list
 end
+
+norm_confirmation_cases(T) = reduction_cases(T; kernels=(:nrm2,),
+    lengths=(2, 4, 6, 10, 12, 20, 24, 28, 40, 48, 96, 192, 512, 4096, 32768),
+    parameters=((16, 4), (32, 1)))
 
 function peeling_cases(T; ops=(:asum, :nrm2, :dotc, :axpy_dot),
                        byte_sizes=(1024, 4096, 8192, 16384, 32768, 65536, 262144, 1048576))
@@ -205,8 +214,10 @@ function study_main(args)
     check_measurement_settings()
     BLAS.set_num_threads(1)
     source = measurement_source_state()
-    list = part == "reductions" ? reduction_cases(T) : part == "peeling" ? peeling_cases(T) :
-        part == "batch" ? batch_cases(T) : error("part must be reductions, peeling or batch")
+    list = part == "reductions" ? reduction_cases(T) :
+        part == "norms" ? norm_confirmation_cases(T) :
+        part == "peeling" ? peeling_cases(T) :
+        part == "batch" ? batch_cases(T) : error("part must be reductions, norms, peeling or batch")
     println("Validate and compile $(length(list)) variants"); flush(stdout)
     preparation_start = time_ns()
     for c in list
@@ -226,7 +237,7 @@ function study_main(args)
     suite = "level1-$part-$name"
     header = record_header(;suite,backend="innerblas",backend_version=string(pkgversion(IB)),
         backend_config="explicit study variants",callers=1,t_min=before["t_min"],
-        input_seed=part=="reductions" ? 301 : part=="peeling" ? 302 : 303,order_seed=304,
+        input_seed=part in ("reductions", "norms") ? 301 : part=="peeling" ? 302 : 303,order_seed=304,
         calibration_before=before,source_state=source,
         extra=Dict("complete"=>false,"disturbed"=>true,"seconds_budget"=>seconds,
             "passes"=>3,"prewarmed"=>true,"eltype"=>name,"quick"=>false,
