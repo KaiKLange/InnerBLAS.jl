@@ -570,3 +570,16 @@ The optional `full` argument selects full rather than quick calibration.
 [M1 results](results/2026-11-01_m1_cholesky_panels.md) include passing and disturbed
 batches, raw timings and metadata. The improvement is concentrated in small
 matrices; the portable defaults are unchanged.
+
+### Repeated triple products
+
+`julia +1.13 -t1 --project=bench bench/triple_reuse.jl Float64 T` compares
+right-associated triple products with eight changing middle matrices and fixed
+outer matrices. Use `ComplexF64 C` or `ComplexF64 T` for complex adjoint or
+unconjugated-transpose batches. Variants include ordinary packed GEMM, public
+persistent right packing, a dense left-packing prototype, and Fast. The driver
+checks independent reference results, exact packed-result equality and warmed
+allocations before three shuffled timing passes and full calibration.
+[M1 results](results/2026-11-02_m1_triple_reuse.md) record setup and reuse times,
+storage costs and the prototype's missing public-validation overhead. The
+prototype is not a general prepared-operand API.

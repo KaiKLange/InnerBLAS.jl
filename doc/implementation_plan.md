@@ -109,6 +109,16 @@ items are measured with the harness before and after the change.
 
 ## Fast policy performance
 
+- Evaluate persistent outer packing for repeated triple products against the
+  fastest existing path. The dense prototype in `bench/triple_reuse.jl` reuses
+  public PackedB and existing left micro-panels. Add equal-validation comparisons,
+  measured end-to-end break-even counts, shared U cases, triangle-only congruences,
+  layouts and concurrent callers before promoting it to a public API. If gains
+  justify that API, share packed-left execution with GEMM, capture flags, compute
+  type and packing parameters, retain caller-owned immutable buffers and separate
+  per-call scratch, and cover scalar quick paths, generic fallbacks, accuracy and
+  derivatives. Repeat the modest gains at larger shapes before claiming a speedup.
+
 - Establish stable four-caller Float64 evidence before adopting the explicit
   M1 `Fast(trmm_pack_columns=32)` candidate in a broader profile. The
   [concurrent and layout measurements](../bench/results/2026-10-29_m1_trmm_callers.md)
