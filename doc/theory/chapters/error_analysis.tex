@@ -592,18 +592,13 @@ $\mu_s=rv$ is sufficient. A single final store needs no later compute
 factor; \eqref{eq:single-storage-bound} is sharper in that case.
 
 \paragraph{Correspondence with the test helper.}
-The current \code{storage\_bound} helper implements
-\eqref{eq:mixed-storage-relative} plus
-\[
- U_c+(1+\gamma_s(r))rv\etamin_s/2.
-\]
-This covers the derivation above when compute arithmetic and intermediate
-stores have no inexact underflow; the last store may underflow. The formula
-does not explicitly propagate $U_c$ through later storage factors, or an
-intermediate storage error through later compute factors. Its broader use
-requires a proof that these factors are absorbed by its other allowances,
-or a correction to the helper. The implementation plan records that work;
-\eqref{eq:mixed-storage-underflow} states the propagated bound.
+The \code{storage\_bound} helper adds
+\eqref{eq:mixed-storage-underflow}, with $\mu_s=rv$, to
+\eqref{eq:mixed-storage-relative}. Both kinds of absolute error are
+propagated through all subsequent compute and storage roundings. The same
+formula therefore covers inexact underflow at intermediate stores and in
+compute arithmetic, under the assumptions above. Boundary tests exercise
+both sources, repeated stores, cancellation, and complex component rounding.
 
 \code{storage\_roundings} supplies counts for supported widened algorithms.
 A reduction returns its compute type and has no output conversion. A

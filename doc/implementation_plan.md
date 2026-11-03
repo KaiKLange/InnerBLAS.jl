@@ -12,17 +12,15 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
-- Prove or correct the general underflow allowance in `storage_bound`.
-  The theory derives the relative storage term and a fully propagated
-  absolute allowance. The helper omits explicit propagation of compute
-  underflow through later stores and of intermediate storage underflow
-  through later arithmetic. Its documented scope excludes those cases;
-  add boundary cases before broadening it to them.
-- Derive the QR residual and orthogonality bounds for reflector construction,
-  every supported panel schedule and blocked updates, including underflow.
-  The current `4 k (m + 4)` real depth (twice that for complex data) and
-  equal underflow weight are test-model constants; reconstructing the stored
-  reflector product does not by itself establish their general validity.
+- Derive a priori QR residual bounds for every supported panel and block
+  schedule within an explicit range of safe reflector construction. The
+  dimension-only `4 k (m + 4)` real depth (twice that for complex data) and
+  equal underflow weight remain empirical regression budgets. The theory
+  proves a posteriori residual and orthogonality certificates, checked
+  with exact rational arithmetic; these do not prove the dimension-only
+  constants. A universal finite bound on tiny columns is impossible for
+  the current reciprocal-based reflector construction. Any scaled variant
+  must be an explicit algorithm to preserve existing reproducible bits.
 - **Resume CI when usage is available.** The account's CI allowance is
   exhausted. Validate the current main branch after usage is restored;
   startup failures with no jobs are not test results. Complete the parameter

@@ -27,7 +27,9 @@
 # departure from unitarity and propagation of absolute underflow errors
 # also need bounds for the selected panel and block schedules. The theory's
 # QR section states this scope; the implementation plan records the
-# remaining derivation. Higham's general Householder stability theorem
+# remaining a priori derivation. Exact a posteriori residual and
+# orthogonality certificates are tested separately. Higham's general
+# Householder stability theorem
 # does not by itself establish these exact constants for this code.
 
 function geqrf_kernel!(::Reference, A::AbstractMatrix, tau::AbstractVector, m::Int, n::Int,

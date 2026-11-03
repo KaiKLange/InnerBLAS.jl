@@ -17,7 +17,8 @@ from a Cholesky factor, and the solves. Their bounds are elementwise. The
 factor $K$ is that of \cref{thm:complex-product-bound}: $K = 1$ for a real
 type, and $K = \sqrt2$ for a complex type. The product and solve coefficients
 are real; complex reciprocals in the triangular inverse are bounded separately.
-The QR section describes its reflector conventions and columnwise test model.
+The QR section gives reflector conventions, a columnwise test model and
+proved a posteriori residual and orthogonality bounds.
 Until \cref{sec:factorization-underflow} we assume finite inputs, no underflow
 or overflow in the computation, and successful completion of a factorization
 or inverse. A solve also requires nonzero diagonal entries. These assumptions
@@ -408,7 +409,7 @@ $B-\hat U^\Hm\hat L^\Hm P\hat X$. The factorization residual must be
 transposed or conjugate-transposed in the same way when bounding the
 residual against $A^\T$ or $A^\Hm$.
 
-\section{Householder QR: conventions and the test model}
+\section{Householder QR: conventions and residual certificates}
 \label{sec:qr-conventions}
 
 For an $m\times n$ matrix, \code{geqrf!} stores an upper trapezoidal
@@ -461,12 +462,85 @@ accuracy query supplies
 and the tests compare a column residual with
 $K\gamma_D\norm{A_{:,j}}_2+\tfrac12\etamin(1+\gamma_D)\mu$, when
 $D\urd<1$. This records the implemented test model; the elementwise
-factorization proofs above do not derive these QR constants. A complete
+factorization proofs above do not derive these QR constants. An a priori
 derivation must bound reflector construction, departure from unitarity,
 the selected panel reductions and the blocked updates, including the
 propagation of underflow errors. General Householder stability results
 \cite[chapter 19]{higham2002} do not by themselves establish these exact
 constants for every supported schedule.
+
+\subsection{A posteriori bounds for the stored factors}
+
+A bound that includes the actual reflector defects avoids assuming exact
+unitarity or a particular panel schedule. Assume the input and all stored
+factors are finite, and interpret their floating-point values exactly.
+For each stored reflector put
+\[
+ h_j=\hat v_j^\Hm\hat v_j,\qquad
+ \delta_j=\left||\hat\tau_j|^2h_j-2\re\hat\tau_j\right|h_j,
+ \qquad P=\prod_{j=1}^k(1+\delta_j),\quad d=P-1.
+\]
+The identity
+\[
+ \hat H_j^\Hm\hat H_j-I
+ = (|\hat\tau_j|^2h_j-2\re\hat\tau_j)\hat v_j\hat v_j^\Hm
+\]
+shows that its spectral norm is exactly $\delta_j$. The same identity
+holds for $\hat H_j\hat H_j^\Hm-I$. Hence
+$\norm{\hat H_j}_2^2\le1+\delta_j$. Multiplying the reflectors gives
+$\norm{\hat Q}_2\le\sqrt P$. To bound the defect, write
+$Q_j=Q_{j-1}\hat H_j$ and expand
+\[
+ Q_jQ_j^\Hm-I=(Q_{j-1}Q_{j-1}^\Hm-I)
+   +Q_{j-1}(\hat H_j\hat H_j^\Hm-I)Q_{j-1}^\Hm.
+\]
+Induction bounds its norm by
+$\sum_j\delta_j\prod_{i<j}(1+\delta_i)=P-1$.
+The square matrices $\hat Q^\Hm\hat Q$ and $\hat Q\hat Q^\Hm$
+have the same eigenvalues, so
+\begin{equation}
+ \norm{\hat Q^\Hm\hat Q-I}_2\le d,\qquad
+ \norm{\hat Q^\Hm\hat Q-I}_F^2\le m d^2.
+ \label{eq:qr-orthogonality-certificate}
+\end{equation}
+This is an orthogonality bound derived from the stored reflectors, independent
+of the reconstruction residual and of the input matrix.
+
+For a column $a$ and its stored upper-trapezoidal column $r$, form the
+forward residual $e=\hat Q^\Hm a-r$ by applying conjugate reflectors in
+increasing index order. Then
+\[
+ \hat Qr-a=(\hat Q\hat Q^\Hm-I)a-\hat Qe.
+\]
+The bounds just proved give
+\begin{equation}
+ \norm{\hat Qr-a}_2\le\sqrt P\norm e_2+d\norm a_2,
+ \qquad
+ \norm{\hat Qr-a}_2^2\le2P\norm e_2^2+2d^2\norm a_2^2.
+ \label{eq:qr-residual-certificate}
+\end{equation}
+These are a posteriori bounds: they use the computed factors and the forward
+residual, not only dimensions and machine precision. They cover reference,
+unblocked, blocked and Fast schedules, including finite results affected by
+underflow. They do not assert that an arbitrary computed factorization has
+small error. Tests separately impose small regression budgets on $d$ and
+$\norm e_2$; corrupting either $R$ or a reflector must fail those checks.
+
+The helper \code{qr\_certificate} evaluates these expressions and the
+independent reconstruction and orthogonality residuals with exact rational
+arithmetic. Every finite binary input is rational, so there is no checker
+rounding allowance. The tests use small matrices to limit denominator growth,
+real and complex types, rectangular shapes, panel and block schedules,
+zero-reflector branches and subnormal trailing columns. The larger random
+accuracy tests retain their explicitly empirical dimension-only budgets.
+
+Finiteness is essential. For a real column $(0,\etamin)^T$, the stored
+$\beta=-\etamin$ and $\tau=1$, but the reciprocal
+$1/(\alpha-\beta)=1/\etamin$ overflows in the supported binary formats.
+The tail scaling then produces an infinite reflector entry. A test records
+this range limitation, and the certificate rejects nonfinite factors.
+Removing it requires a different, explicitly selected reflector algorithm
+if the bits of existing reproducible algorithms are to be preserved.
 
 \section{Underflow}
 \label{sec:factorization-underflow}

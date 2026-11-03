@@ -271,18 +271,13 @@ wider of the two. For accumulated products whose stored partial results are
 subsequently only added to, its relative part is `K γ_C(D) S` for the arithmetic,
 as `product_bound`, then
 `γ_T(r) (1 + K γ_C(D)) S` for `r` storage roundings of the computed value,
-whose magnitude is at most `(1 + K γ_C(D)) S`; the underflow terms are
-`(1 + γ_C(D))/2 μ η_C` for the arithmetic and `(1 + γ_T(r)) r √2 η_T / 2`
-for the storage roundings of a complex `T` and `(1 + γ_T(r)) r η_T / 2` for
-a real one, since each rounding moves a subnormal component by at most
-`η_T / 2` and the two components of a complex value by at most `√2 η_T / 2`
-in modulus. The derived guarantee assumes no overflow and no inexact underflow
-in compute arithmetic or intermediate stores; the final store may underflow.
-The formula does not explicitly propagate compute underflow through later
-storage or intermediate storage underflow through later compute roundings.
-Those cases require the propagated allowance in the theory's section
-"Compute precision and storage precision", or a separate proof that the
-omitted factors are absorbed. A store count alone does not bound solves or
+whose magnitude without underflow errors is at most `(1 + K γ_C(D)) S`.
+The absolute allowance is
+`(1 + γ_C(D)) (1 + γ_T(r)) (μ η_C + r v η_T) / 2`, with `v = √2`
+for complex storage and `v = 1` for real storage. This propagates compute
+underflow through later stores and storage underflow through later arithmetic.
+Assume no overflow, gradual underflow, `D u_C < 1` and `r u_T < 1`.
+A store count alone does not bound solves or
 compositions that multiply stored intermediates by other operands.
 With `C == T` and no storage rounding the bound is `product_bound`.
 """
@@ -291,11 +286,12 @@ function storage_bound(S, D::Integer, K, μ, ::Type{C}, ::Type{T}; roundings::In
     R = promote_type(real(reference_type(C)), real(reference_type(T)))
     γc = R(gamma_bound(D, C))
     γt = R(gamma_bound(roundings, T))
-    arithmetic = K * γc .* S .+ (1 + γc) / 2 * R(μ) * R(smallest_subnormal(C))
+    relative = (K * γc + γt * (1 + K * γc)) .* S
     modulus = T <: Complex ? sqrt(R(2)) : one(R)
-    storage = γt * (1 + K * γc) .* S .+
-              (1 + γt) * R(roundings) * modulus * R(smallest_subnormal(T)) / 2
-    return arithmetic .+ storage
+    underflow = (1 + γc) * (1 + γt) / 2 *
+                (R(μ) * R(smallest_subnormal(C)) +
+                 R(roundings) * modulus * R(smallest_subnormal(T)))
+    return relative .+ underflow
 end
 
 """

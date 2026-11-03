@@ -253,12 +253,11 @@ For a single final conversion to a narrower storage type, an arithmetic
 error bound `E` and `|c| <= S` give a total error of at most
 `(1 + u_s) E + u_s S + v η_s/2`, where `v = 1` for real storage and `√2`
 for complex storage. For blocked products, `storage_roundings` bounds the
-number of stores along a result's path. The current `storage_bound` formula
-covers accumulated products with no inexact underflow in compute arithmetic
-or intermediate stores; the last store may underflow. Its broader underflow
-allowance omits explicit propagation through later compute and storage
-roundings. The theory derives the propagated allowance, and the plan retains
-the proof or helper correction needed for that broader case. A store count
+number of stores along a result's path. The `storage_bound` helper adds
+`(1 + γ_c(D)) (1 + γ_s(r)) (μ_c η_c + r v η_s)/2` to the relative
+bound, propagating both compute and storage underflow through later
+roundings. It covers accumulated products with gradual underflow and no
+overflow, provided `D u_c < 1` and `r u_s < 1`. A store count
 alone does not bound triangular solves or compositions that multiply stored
 intermediates by other operands.
 
@@ -1884,10 +1883,20 @@ output vector of the element type. The accuracy query returns the test-model
 depth `4 k (m + 4)` for a real type and twice that for a complex one, with
 underflow weight equal to the depth. Tests reconstruct the product of the
 stored reflectors in higher precision and check the residual columnwise;
-that product need not be exactly unitary. The theory records the reflector
-conventions and this test model, but does not derive these constants for
-every supported panel and block schedule. A complete residual and
-orthogonality analysis, including propagated underflow, remains open.
+that product need not be exactly unitary. The theory derives a posteriori bounds from the stored reflector defects:
+with `δ_j = abs(abs2(τ_j) * h_j - 2real(τ_j)) * h_j`,
+`h_j = v_jᴴ v_j`, `P = prod(1 + δ_j)` and `d = P - 1`,
+`‖QᴴQ - I‖_F² <= m d²`. For `e = Qᴴa - r`, the column residual satisfies
+`‖Qr - a‖₂² <= 2P ‖e‖₂² + 2d² ‖a‖₂²`.
+The `qr_certificate` test helper evaluates these bounds and independent
+residuals with exact rational arithmetic on small matrices, including
+subnormal trailing columns, real and complex types and different schedules.
+Separate regression budgets require the defects and forward errors to be
+small; a valid certificate alone does not establish accuracy. These bounds
+require finite factors. Tiny columns can overflow the reciprocal used to
+construct a reflector, and are tested as a range limitation. The
+dimension-only constants remain empirical; they are not consequences of
+the a posteriori theorem.
 The blocked form,
 `Blocked(nb, update, solve, panel)`, factors the panel of each block with
 the algorithm `panel`, forms the triangular factor of the block's

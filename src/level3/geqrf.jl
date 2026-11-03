@@ -29,7 +29,11 @@ term, the store of the reference [`gemv!`](@ref) with `'C'`, `α = 1` and
 leading one and `A[i, c] = fma_axpy(-conj(tau[j]), scale(conj(w), v_i),
 A[i, c])` below it, the elements of the reference [`gerc!`](@ref). A
 column whose tail is empty takes the leading terms only. No column is
-rescaled against underflow, unlike LAPACK's `larfg`.
+rescaled against underflow, unlike LAPACK's `larfg`. A tiny nonzero tail can
+therefore overflow `divide(1, alpha - beta)` even when the input and its
+norm are finite. Accuracy bounds require finite factors; the QR
+`rounding_depth` and `underflow_weight` values are empirical test budgets,
+not proved bounds for every panel and block schedule.
 
 [`Unblocked`](@ref)`(norm, product, update)` composes `nrm2` with the
 algorithm `norm`, `scal!` and `gerc!` with `update`, and `gemv!('C')` with
