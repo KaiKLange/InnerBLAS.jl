@@ -43,14 +43,7 @@ function min_time(f::F, a, b; trials::Int=7) where {F}
     return 1e9 * minimum(_ -> @elapsed(call_loop(f, a, b, calls)), 1:trials) / calls
 end
 
-# A vector of n elements of T that starts `off` elements past a multiple of
-# 64 bytes.
-function placed(rng, ::Type{T}, n::Int, off::Int) where {T}
-    buf = randn(rng, T, n + 64)
-    first = Int((-UInt(pointer(buf))) & UInt(63)) ÷ sizeof(T) + off
-    return view(buf, (first + 1):(first + n))
-end
-offsets(::Type{T}) where {T} = unique([1, 32 ÷ sizeof(T), 64 ÷ sizeof(T) - 1])
+include("alignment_inputs.jl")
 
 asum_default(x, _) = IB.asum(x)
 asum_fast(x, _) = IB.asum(x, IB.Fast())
@@ -170,10 +163,13 @@ function trmv(types, orders)
     end
 end
 
-types = length(ARGS) >= 2 ? [eval(Symbol(s)) for s in split(ARGS[2], ',')] :
-        [Float32, Float64, ComplexF32, ComplexF64]
-part = isempty(ARGS) ? "level1" : ARGS[1]
-sizes = length(ARGS) >= 3 ? parse.(Int, split(ARGS[3], ',')) :
-        part == "trmv" ? [32, 64, 128, 256, 512, 1024] : [16, 32, 64, 128, 256, 512, 2048]
-part == "level1" ? level1(types) : part == "gemv" ? gemv(types, sizes) :
-    part == "trmv" ? trmv(types, sizes) : error("the part is level1, gemv or trmv; got $part")
+function alignment_main(args)
+    types = length(args) >= 2 ? [eval(Symbol(s)) for s in split(args[2], ',')] :
+            [Float32, Float64, ComplexF32, ComplexF64]
+    part = isempty(args) ? "level1" : args[1]
+    sizes = length(args) >= 3 ? parse.(Int, split(args[3], ',')) :
+            part == "trmv" ? [32, 64, 128, 256, 512, 1024] : [16, 32, 64, 128, 256, 512, 2048]
+    part == "level1" ? level1(types) : part == "gemv" ? gemv(types, sizes) :
+        part == "trmv" ? trmv(types, sizes) : error("the part is level1, gemv or trmv; got $part")
+end
+abspath(PROGRAM_FILE) == @__FILE__() && alignment_main(ARGS)

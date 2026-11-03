@@ -50,6 +50,7 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `bench/report.jl` | Tables and geometric-mean time ratios from records |
 | `bench/budget.jl` | Precompilation, package-image size, loading, and first calls |
 | `bench/sweep_defaults.jl` | Measure and compare level 1 `Vectorized` candidates |
+| `bench/level1_study.jl` | Calibrated short/long reduction candidates, alignment peeling, and a cross-column norm prototype, with three shuffled passes and validation before calibration |
 | `bench/fast_policy.jl` | Compare `Fast()` with defaults, with and without workspace, and with the inner algorithms it selects, for square and rectangular QR and TRMM |
 | `bench/trmm_pack.jl` | Compare the packed and default real TRMM with `op(A)` transposed over orders and column counts, the evidence for the packing rule of `Fast` |
 | `bench/congruence_routes.jl` | Compare the routes of `Fast` for `sycong!` and `hecong!`, the composition in panels of 256 and 1024 and the split form, over orders and ratios of the orders, the evidence for the congruence rule of `Fast` |
@@ -92,6 +93,30 @@ julia --startup-file=no --project=bench bench/report.jl /tmp/innerblas-records
 ```
 
 A quick run checks harness operation. It does not establish sustained performance.
+
+`level1_focus` is a bounded comparison suite with the same kernels and scalars
+as `level1`, unit stride, stride two and offset views, and 17 lengths from zero
+through 65,536. It includes short-vector boundaries and cache-sized operands;
+it does not replace the exhaustive `level1` suite through 2^24 elements.
+For example, compare all four BLAS types with one and two callers:
+
+```sh
+JULIA_IMAGE_THREADS=1 julia --startup-file=no --project=bench bench/compare.jl level1_focus --eltypes=Float32,Float64,ComplexF32,ComplexF64 --callers=1,2
+```
+
+Add `--backends=innerblas,openblas,mkl` on an x86 host. Run measurements on a
+host one process at a time. `bench/level1_study.jl reductions Float64` compares
+explicit widths and unroll counts, the default and Fast, plus Nrm2Sequential
+for norms, at short and long lengths with strides one and two. Replace
+`reductions` with `peeling` or `batch` for the alignment or cross-column
+experiments, and repeat for the other three BLAS types. These runs compile,
+validate and check allocation before full before/after calibration. The batch
+prototype gathers across columns and transfers scaled accumulators after each
+component; it supports only the benchmark's BLAS types, matching real output
+type, nonaliasing arrays and at most 64 rows. It is not a public algorithm.
+The study records both minimum and median times of finite batches, restoring
+mutable inputs outside each sample. Its timings use a non-inlined call and
+must not be compared directly with the separate-process suite's timings.
 
 ### 1.2 Machine calibration
 
