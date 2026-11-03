@@ -23,10 +23,12 @@
         d = IB.default_algorithm(IB.trsv!, A, x)
         y = IB.trsv!(uplo, trans, diag, A, copy(x), IB.Fast())
         # The selection: the blocks for op(A) transposed from the order on,
-        # the default otherwise; the same bits on every call.
+        # the default otherwise, with 8 lanes for the types of 16 below
+        # FAST_NARROW_ORDERS; the same bits on every call.
+        narrow = trans == 'N' ? d : IB.fast_narrow(IB.trsv!, d, IB.Trans(), n)
         expected = trans != 'N' && n > order ?
-                   IB.trsv!(uplo, trans, diag, A, copy(x), IB.BlockedTrsv{typeof(d).parameters...}()) :
-                   IB.trsv!(uplo, trans, diag, A, copy(x), d)
+                   IB.trsv!(uplo, trans, diag, A, copy(x), IB.BlockedTrsv{typeof(narrow).parameters...}()) :
+                   IB.trsv!(uplo, trans, diag, A, copy(x), narrow)
         @test bits_equal(y, expected)
         @test bits_equal(y, IB.trsv!(uplo, trans, diag, A, copy(x), IB.Fast()))
         M = op_dense(to_reference, A, uplo, trans, diag)
@@ -76,4 +78,27 @@ end
     end
     @test IB.rounding_depth(IB.trsv!, IB.Fast(), Float16, 200) ==
           IB.rounding_depth(IB.trsv!, IB.Reference(), Float16, 200)
+end
+
+@testitem "Fast: narrow vectors for transposed trmv! and trsv! of 16 lanes" setup = [
+    TestUtils, TriangularCases,
+] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2341)
+    orders = IB.FAST_NARROW_ORDERS
+    for T in (Float32, ComplexF32, Float64, ComplexF64), uplo in ('U', 'L'), trans in ('T', 'C'),
+        n in (1, orders.trsv - 1, orders.trsv, orders.trmv - 1, orders.trmv)
+        A, x = triangular_operands(rng, T, uplo, 'N', n)
+        d = IB.default_algorithm(IB.trmv!, A, x)
+        W, U = typeof(d).parameters
+        narrow_m = W == 16 && n < orders.trmv
+        expected = narrow_m ? IB.trmv!(uplo, trans, 'N', A, copy(x), IB.Vectorized{8,U}()) :
+                   IB.trmv!(uplo, trans, 'N', A, copy(x), IB.fast_peeled(d, IB.peel_size(IB.trmv!, d, IB.op_flag(trans, T), A)))
+        @test bits_equal(IB.trmv!(uplo, trans, 'N', A, copy(x), IB.Fast()), expected)
+        @test IB.rounding_depth(IB.trmv!, IB.Fast(), T, n) >=
+              IB.rounding_depth(IB.trmv!, IB.Vectorized{8,U}(), T, n)
+        narrow_s = W == 16 && n < orders.trsv
+        @test (IB.fast_narrow(IB.trsv!, d, IB.Trans(), n) !== d) == narrow_s
+    end
 end

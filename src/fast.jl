@@ -184,7 +184,12 @@ and `x` solves from order `TRSV_FAST_ORDER + 1` (65) by blocks of
 default at orders 127 to 1024, and on the same machine with AVX2 code
 `symv!` and `hemv!` took 0.48 to 0.99 times at orders 32 to 512. Their bits depend on the vector
 width and the group or block size, not on addresses; other calls run the
-default.
+default. `trmv!` and `trsv!` with `op(A)` transposed of Float32 and
+ComplexF32 take vectors of 8 lanes in place of 16 below the orders of
+`FAST_NARROW_ORDERS` (256 and 128), which took 0.60 to 0.99 times the time
+there. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` (4) columns of a
+real type, or of ComplexF32 with `op(A)` transposed, with a near-square
+`op(A)`, runs as one `gemm!` (0.05 to 1.00 times the time of the batch).
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does

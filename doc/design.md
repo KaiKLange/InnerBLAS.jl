@@ -2088,7 +2088,12 @@ the reference bound of `gemv!`, which the Fast queries of `gemv!` cover.
 The rule comes from square orders and was checked on 300 other near-square
 shapes (0.05 to 1.00 times the time of the batch); short outputs with long
 inner dimensions, tall outputs with short ones and ComplexF64 took up to 2.7
-times as long and keep the batch. The precompile workload does not include
+times as long and keep the batch. `trmv!` and `trsv!` with `op(A)` transposed of
+Float32 and ComplexF32, whose default vectors have 16 lanes, take 8 below
+the orders of `FAST_NARROW_ORDERS` (256 and 128), also for the diagonal
+blocks and the inner products of `BlockedTrsv`: a column's inner product and
+its reduction then cost half the lanes, which at these orders outweighs the
+narrower loads; the Fast queries add the depth of the narrow vectors. The precompile workload does not include
 these calls: their
 first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
 (`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.

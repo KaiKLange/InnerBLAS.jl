@@ -154,9 +154,8 @@ items are measured with the harness before and after the change.
   (`GEMV_BATCH_GEMM_COLUMNS`) on the M1, against MKL in the harness and with
   concurrent callers, and record their compilation cost and image size. Fast
   SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
-  ComplexF32 transposed TRMV and TRSV took 0.62–0.83 of the default time with
-  `Vectorized{8,2}` at orders 32 to 127 on the Xeon and up to 1.16 times at
-  512; an order-dependent Fast width needs held-out shapes.
+  Check the narrow vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`)
+  on the M1, whose 128-bit registers split the vectors differently.
 - Obtain stable M1 alignment-peeling measurements for Float64 and complex
   Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
   [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing

@@ -32,10 +32,36 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     d = default_algorithm(f, A, x)
-    f === trsv! && return triangular_checked!(f, upper, flag, unit, A, x, ws, fast_trsv(d, flag))
+    narrow = fast_narrow(f, d, flag, n)
+    f === trsv! &&
+        return triangular_checked!(f, upper, flag, unit, A, x, ws, fast_trsv(narrow, flag))
+    narrow === d || return triangular_checked!(f, upper, flag, unit, A, x, ws, narrow)
     return triangular_checked!(f, upper, flag, unit, A, x, ws,
                                fast_peeled(d, peel_size(f, d, flag, A)))
 end
+
+"""
+    FAST_NARROW_ORDERS = (trmv = 256, trsv = 128)
+
+The orders below which `trmv!` and `trsv!` with `op(A)` transposed and `Fast`
+take vectors of 8 lanes for the types whose default has 16 (Float32 and
+ComplexF32): the inner products and the reductions of a column then cost
+half the lanes. On a Xeon W-2145 with AVX-512 code `trmv!` took 0.60 to 0.99
+times the time of the default below order 256 and 0.96 to 1.19 times from
+it, and `trsv!` took 0.67 to 0.95 times up to order 64 and, by blocks
+(`BlockedTrsv`), 0.85 to 0.97 times the time of blocks of 16 lanes at
+orders 96 and 127, and up to 1.09 times from order 160 for ComplexF32. The
+types with 8 lanes took up to 2.2 times as long with 4.
+"""
+const FAST_NARROW_ORDERS = (trmv=256, trsv=128)
+@inline fast_narrow_order(::typeof(trmv!)) = FAST_NARROW_ORDERS.trmv
+@inline fast_narrow_order(::typeof(trsv!)) = FAST_NARROW_ORDERS.trsv
+@inline fast_narrow(f, ::Vectorized{16,U}, ::Union{Trans,ConjTrans}, n::Int) where {U} =
+    n < fast_narrow_order(f) ? Vectorized{8,U}() : Vectorized{16,U}()
+@inline fast_narrow(f, d::Algorithm, ::OpFlag, ::Int) = d
+# The algorithm of a transposed call for the type-only queries.
+@inline fast_transposed(f, ::Type{T}, n::Integer) where {T} =
+    fast_narrow(f, default_algorithm(f, T), Trans(), Int(n))
 
 for f in (:ger!, :geru!, :gerc!)
     @eval $f(alpha::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
@@ -74,11 +100,15 @@ function rounding_depth(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T}
                         n::Integer) where {T<:Number}
     d = max(rounding_depth(f, default_algorithm(f, T), T, n),
             rounding_depth(f, Reference(), T, n))
+    is_blas_type(T) || return d
+    # The narrow vectors of a transposed call (`FAST_NARROW_ORDERS`).
+    narrow = fast_transposed(f, T, n)
+    d = max(d, rounding_depth(f, narrow, T, n))
     f === trsv! && trsv_blocked(T, n) || return d
     # The blocks of `trsv!` with op(A) transposed (src/level2/trsv_blocked.jl):
     # the inner products of `gemv!` over the unknowns before a block, their
     # store, then the reference chain of the diagonal block.
-    W = vector_width(default_gemv(T))
+    W = vector_width(narrow)
     blocked = rounding_depth(dotc, Vectorized{W,1}(), T, n) + (T <: Complex ? 2 : 1) +
               rounding_depth(trsv!, Reference(), T, TRSV_FAST_BLOCK)
     return max(d, blocked)

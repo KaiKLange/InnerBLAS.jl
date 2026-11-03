@@ -19,11 +19,21 @@
             compare_call(IB.gemv!, (trans, 1.25, B, v, 0, out))
             ws = zeros(UInt8, IB.gemv_workspace_size(T, m, k, IB.Fast()))
             compare_call(IB.gemv!, (trans, 1.25, B, v, 0, out, ws))
+            flag = IB.op_flag(trans, T)
             for uplo in ('U', 'L'), diag in ('N', 'U')
-                compare_call(IB.trmv!, (uplo, trans, diag, A, x))
+                # Narrow vectors for 16 lanes and op(A) transposed below
+                # FAST_NARROW_ORDERS, and otherwise the default with peeling.
+                dm = IB.default_algorithm(IB.trmv!, A, x)
+                narrow = IB.fast_narrow(IB.trmv!, dm, flag, n)
+                if narrow === dm
+                    compare_call(IB.trmv!, (uplo, trans, diag, A, x))
+                else
+                    @test isequal(IB.trmv!(uplo, trans, diag, A, copy(x), IB.Fast()),
+                                  IB.trmv!(uplo, trans, diag, A, copy(x), narrow))
+                end
                 # trsv! with op(A) transposed takes blocks from an order
                 # (test/fast_trsv_tests.jl).
-                d = IB.default_algorithm(IB.trsv!, A, x)
+                d = IB.fast_narrow(IB.trsv!, IB.default_algorithm(IB.trsv!, A, x), flag, n)
                 alg = trans == 'N' ? d : IB.fast_trsv(d, IB.Trans())
                 @test isequal(IB.trsv!(uplo, trans, diag, A, copy(x), IB.Fast()),
                               IB.trsv!(uplo, trans, diag, A, copy(x), alg))
@@ -244,11 +254,14 @@ end
             x = copyto!(placed(T, n, off), x0)
             IB.trmv!(uplo, trans, diag, A, x, IB.Fast())
             # Below the threshold, and for an aligned matrix whose parts all
-            # start at row 1 (op(A) lower), the default bits; the parts of an
+            # start at row 1 (op(A) lower), the default bits, with the narrow
+            # vectors of FAST_NARROW_ORDERS for 16 lanes; the parts of an
             # upper op(A) start below the diagonal, each at its own offset.
             if n < t || (off == 0 && uplo == 'U')
                 xd = copyto!(placed(T, n, off), x0)
-                @test isequal(x, IB.trmv!(uplo, trans, diag, A, xd))
+                d = IB.fast_narrow(IB.trmv!, IB.default_algorithm(IB.trmv!, A, xd),
+                                   IB.op_flag(trans, T), n)
+                @test isequal(x, IB.trmv!(uplo, trans, diag, A, xd, d))
             end
             M = to_reference(uplo == 'U' ? triu(A) : tril(A))
             diag == 'U' && (M[diagind(M)] .= 1)
