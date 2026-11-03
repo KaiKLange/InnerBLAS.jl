@@ -170,6 +170,22 @@ The bits then depend on the address of the operand: the same array gives
 the same bits on every call, and a copy at another offset can give others.
 Shorter calls run the default.
 
+`symv!` and `hemv!` of one BLAS element type with unit-stride `A` and `x`,
+when `y` (for `β == 0`, with unit stride and the compute type) or the
+workspace holds the accumulators, take the stored triangle by groups of
+`SYMV_FUSED_COLUMNS` (2) columns, each column vector loaded once for the
+update of the other elements and for a vector accumulator of the products of
+the column with `x`, summed by the tree of `hsum` at the end of the column.
+`trsv!` with `op(A)` transposed, one BLAS element type and unit-stride `A`
+and `x` solves from order `TRSV_FAST_ORDER + 1` (65) by blocks of
+`TRSV_FAST_BLOCK` (32) unknowns, the terms of the unknowns before a block by
+`gemv!` with `op(A)`. On a Xeon W-2145 with AVX-512 code these took 0.40 to
+0.91 (`symv!`, `hemv!`) and 0.62 to 1.01 (`trsv!`) times the time of the
+default at orders 127 to 1024, and on the same machine with AVX2 code
+`symv!` and `hemv!` took 0.48 to 0.99 times at orders 32 to 512. Their bits depend on the vector
+width and the group or block size, not on addresses; other calls run the
+default.
+
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
 not promise portable bit identity. The current implementation selects existing kernels without

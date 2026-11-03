@@ -147,14 +147,17 @@ items are measured with the harness before and after the change.
   x86 GEMM wins for real types from 8 columns and for transposed complex
   products from 8 or 32 columns, [x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Use held-out shapes
   and bounded regressions before adding thresholds.
-- Measure separate prototypes for GEMM trailing updates in TRSM, fused rank-2k
-  and lane-grouped SYMV/HEMV; profile real SYMV's column-group width,
-  transposes, loads and accumulator traffic first. On x86 the default
-  width-8 main loop has 16 stack accesses per iteration, widths 2 and 4 none,
-  and width 4 is not faster from order 128. Reuse access, arithmetic
-  and tile code; give new schedules valid accuracy bounds and record their
-  compilation cost before extending the specialization grid
-  (`doc/design.md`, section 14, rule 5).
+- Measure separate prototypes for GEMM trailing updates in TRSM and fused
+  rank-2k. Reuse access, arithmetic and tile code; give new schedules valid
+  accuracy bounds and record their compilation cost before extending the
+  specialization grid (`doc/design.md`, section 14, rule 5).
+- Measure the Fast SYMV/HEMV lane sums (`FusedSymv`) and the blocked Fast
+  TRSV (`BlockedTrsv`) on the M1, against MKL in the harness and with
+  concurrent callers, and record their compilation cost and image size. Fast
+  SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
+  ComplexF32 transposed TRMV and TRSV took 0.62–0.83 of the default time with
+  `Vectorized{8,2}` at orders 32 to 127 on the Xeon and up to 1.16 times at
+  512; an order-dependent Fast width needs held-out shapes.
 - Obtain stable M1 alignment-peeling measurements for Float64 and complex
   Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
   [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing

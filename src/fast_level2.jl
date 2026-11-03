@@ -20,7 +20,7 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,
     ws === nothing || check_workspace(kernel, ws, symv_workspace_size(T, n, alg))
     f = herm === Val(true) ? hemv! : symv!
     return symv_checked!(kernel, herm, uplo, alpha, A, x, beta, y, ws,
-                         default_algorithm(f, A, x, y))
+                         fused_symv(default_algorithm(f, A, x, y), T))
 end
 
 function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
@@ -32,6 +32,7 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     d = default_algorithm(f, A, x)
+    f === trsv! && return triangular_checked!(f, upper, flag, unit, A, x, ws, fast_trsv(d, flag))
     return triangular_checked!(f, upper, flag, unit, A, x, ws,
                                fast_peeled(d, peel_size(f, d, flag, A)))
 end
@@ -71,16 +72,44 @@ function underflow_weight(f::Union{typeof(gemv!),GerKernel}, ::Fast, ::Type{T},
 end
 function rounding_depth(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T},
                         n::Integer) where {T<:Number}
-    return max(rounding_depth(f, default_algorithm(f, T), T, n),
-               rounding_depth(f, Reference(), T, n))
+    d = max(rounding_depth(f, default_algorithm(f, T), T, n),
+            rounding_depth(f, Reference(), T, n))
+    f === trsv! && trsv_blocked(T, n) || return d
+    # The blocks of `trsv!` with op(A) transposed (src/level2/trsv_blocked.jl):
+    # the inner products of `gemv!` over the unknowns before a block, their
+    # store, then the reference chain of the diagonal block.
+    W = vector_width(default_gemv(T))
+    blocked = rounding_depth(dotc, Vectorized{W,1}(), T, n) + (T <: Complex ? 2 : 1) +
+              rounding_depth(trsv!, Reference(), T, TRSV_FAST_BLOCK)
+    return max(d, blocked)
 end
 function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T},
                           n::Integer) where {T<:Number}
-    return max(underflow_weight(f, default_algorithm(f, T), T, n),
-               underflow_weight(f, Reference(), T, n))
+    w = max(underflow_weight(f, default_algorithm(f, T), T, n),
+            underflow_weight(f, Reference(), T, n))
+    f === trsv! && trsv_blocked(T, n) || return w
+    blocked = underflow_weight(gemv!, Reference(), T, 1, 1, n) +
+              underflow_weight(trsv!, Reference(), T, TRSV_FAST_BLOCK)
+    return max(w, blocked)
 end
-# SYMV/HEMV use a common reference bound for every algorithm. The
-# rank-1/2 bounds delegate to GER, whose Fast methods cover both selections.
+@inline trsv_blocked(::Type{T}, n::Integer) where {T} =
+    is_blas_type(T) && n > TRSV_FAST_ORDER
+# Each element passes the terms of its column's lane sum, at most one per
+# vector of W rows, the tree of `hsum` and the addition of the rows left and,
+# for the lower triangle, of the sum before them: at most
+# `trailing_zeros(W) + 2` roundings beyond the reference, whose chain has one
+# rounding per term.
+function rounding_depth(f::SymvKernel, ::Fast, ::Type{T}, n::Integer) where {T<:Number}
+    reference = rounding_depth(f, Reference(), T, n)
+    (n == 0 || !is_blas_type(T)) && return reference
+    W = vector_width(default_gemv(T))
+    return reference + trailing_zeros(W) + 2
+end
+@inline vector_width(::Vectorized{W}) where {W} = W
+
+# SYMV/HEMV use a common reference bound for every algorithm except Fast
+# (src/level2/symv_fused.jl). The rank-1/2 bounds delegate to GER, whose
+# Fast methods cover both selections.
 
 # Resolve once for the whole batch, including the output type of batched norms.
 for f in (:ger_batch!, :gerc_batch!)

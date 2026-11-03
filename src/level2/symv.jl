@@ -23,7 +23,7 @@ real part with a zero imaginary part, the complex number that the dense
 matrix holds, so that its product takes the zero terms of a complex
 product. The bits are
 those of `gemv!('N')` on the dense symmetric or Hermitian matrix for every
-algorithm and layout.
+explicit algorithm and layout.
 
 The vectorized algorithm takes the stored triangle column by column: the
 rows of a column above (`'U'`) or below (`'L'`) the diagonal update the
@@ -35,7 +35,10 @@ of [`symv_workspace_size`](@ref) bytes. Without one, an `A` of unit stride
 takes blocks of [`SYMV_ROW_VECTORS`](@ref) vectors of rows, whose sums run
 over the columns of the dense matrix in registers, and reads each stored
 element twice; other layouts run the reference loops. Both give the same
-bits.
+bits. With [`Fast`](@ref), one BLAS element type with unit-stride `A` and `x`
+takes the products of each column with `x` in the lanes of a vector per
+column, summed at the end of the column, when `y` or the workspace holds the
+accumulators, with other bits.
 
 With `β == 0`, `y` is not read. An empty `A` returns `y` unchanged; with
 `α == 0` after conversion, `y` is scaled by `β` without reading `A` or `x`.

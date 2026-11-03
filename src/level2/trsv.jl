@@ -17,8 +17,8 @@ is computed by substitution, with the operations of
 before it in the order of the substitution, each with `fma` on real
 components, and is divided by `op(A)[i, i]` unless the diagonal is a unit
 one. The substitution runs from the first element for a lower triangular
-`op(A)` and from the last for an upper triangular one. Every algorithm gives
-these bits, except for the sign and payload of NaN results.
+`op(A)` and from the last for an upper triangular one. Every explicit
+algorithm gives these bits, except for the sign and payload of NaN results.
 
 If the output element type is narrower than `T`, each solved value is
 rounded on storage and later substitutions use that stored value. Complex
@@ -57,6 +57,11 @@ convert its elements, and rounds each unknown to the element type of `x` as
 it solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are
 those of `Widened{F}(Reference())`. A workspace given with another algorithm is
 not used.
+
+With [`Fast`](@ref), `op(A)` transposed and one BLAS element type with
+unit-stride `A` and `x` solve from order 65 by blocks of 32 unknowns, the
+terms of the unknowns before a block by the inner products of `gemv!` with
+`op(A)`, with other bits than the default.
 
 Raises a `DimensionMismatch` if `A` is not square or `x` does not have its
 order, and an `ArgumentError` for an invalid flag, for arrays with offset

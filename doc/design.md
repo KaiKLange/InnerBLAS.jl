@@ -2046,10 +2046,42 @@ and L2, and the peeled calls 0.44 to 0.97 of the default from the sizes
 (`bench/alignment_peeling.jl`). The calibrated Float32 Level 1
 [M1 study](../bench/results/2026-11-03_m1_level1.md) bounds individual
 peeling costs and finds gains for fused AXPY_DOT; other types and the Level 2
-sizes still need stable M1 measurements. `trsv!` keeps the reference order of its transposed tiles, aligned
-operands of `symv!` and `hemv!` took at least 0.8 of the time of misaligned
-ones, and `iamax` gives the same index in any grouping, so these keep the
-default.
+sizes still need stable M1 measurements. `trsv!` takes no head, since its diagonal blocks keep the reference order
+of the transposed tiles, aligned operands of `symv!` and `hemv!` took at
+least 0.8 of the time of misaligned ones, and `iamax` gives the same index
+in any grouping.
+
+Two Fast selections change the order of sums where the default's order
+costs vector width. `symv!` and `hemv!` of one BLAS element type with
+unit-stride `A` and `x` take `FusedSymv` (`src/level2/symv_fused.jl`) when
+`y` or the workspace holds the accumulators: groups of
+`SYMV_FUSED_COLUMNS` columns, each vector of rows of the group loaded once
+for the update of the other elements in column order and for one vector
+accumulator per column of its products with `x`, whose lanes `hsum` adds at
+the end of the column; the default instead keeps each column's sum in row
+order and transposes 8 × 8 blocks in registers, which caps the lanes at 8
+and is shuffle-bound. The rows of a group keep the default's operations,
+and the rows after the last full vector take the last `W` rows of the range
+with the lanes before them kept as they are. Every sum starts at `+0.0`, as
+in the default. The depth exceeds the reference by at most
+`trailing_zeros(W) + 2`: the lane chain has at most one rounding per term,
+then the tree, the rows left and, for the lower triangle, the sum before the
+lanes. `trsv!` with `op(A)` transposed takes `BlockedTrsv`
+(`src/level2/trsv_blocked.jl`) for unit-stride `A` and `x` from order
+`TRSV_FAST_ORDER + 1`: blocks of `TRSV_FAST_BLOCK` unknowns, forward from
+the first block for a lower `op(A)` and backward otherwise, each block's
+right-hand side updated by `gemv!` with `op(A)`, `α = -1` and `β = 1` over
+the unknowns solved before it, and the block solved by the default kernel.
+Its depth is that of the inner products of `gemv!` over `n` terms, their
+store, and the reference chain of a block. On a Xeon W-2145 with AVX-512
+code `FusedSymv` took 0.40 to 0.91 times the time of the default at orders
+127 to 1024 (1.04 for Float32 at order 32), and `BlockedTrsv` 0.62 to 1.01
+times; AVX2 code of `FusedSymv` took 0.48 to 0.99 times at orders 32 to
+512. A blocked
+transposed `trmv!` was not faster than the default with its peeling and is
+not selected. The precompile workload does not include these calls: their
+first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
+(`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.
 
 A Fast policy with a
 profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's
