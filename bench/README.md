@@ -438,6 +438,9 @@ Its default two passes reverse backend order. Processes set library thread
 controls before loading the library; a failed process does not prevent other
 backends from running. Records share a comparison identifier and state pass
 and position. Backend adapters report and validate their configuration.
+Children inherit the launcher's Julia compilation settings, including
+`--compiled-modules=existing`, bounds checks and optimization level. Use
+the same settings for every backend in a comparison.
 
 ### 2.3 Fairness rules
 

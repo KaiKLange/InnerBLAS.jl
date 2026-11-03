@@ -55,12 +55,15 @@ function run_and_collect(cmd::Cmd)
     return (success(process), path)
 end
 
+# Keep the parent's compilation settings, including existing-cache-only runs.
+comparison_julia() = `$(Base.julia_cmd()) --startup-file=no`
+
 function main(args)
     opts = parse_args(args, ["suite"], DEFAULTS)
     opts["passes"] in (1, 2) || error("--passes must be 1 or 2")
     compare_id = string(uuid4())
     run_jl = joinpath(@__DIR__, "run.jl")
-    julia = `$(joinpath(Sys.BINDIR, Base.julia_exename())) --startup-file=no`
+    julia = comparison_julia()
     results = Tuple{String,Int,Int,Bool,String}[]
     for c in parse.(Int, opts["callers"]), pass in 1:opts["passes"]
         order = pass == 1 ? opts["backends"] : reverse(opts["backends"])

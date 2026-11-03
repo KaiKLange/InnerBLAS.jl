@@ -72,6 +72,15 @@ end
         host = Core.eval(@__MODULE__, :(module $(gensym(:HarnessCommand)) end))
         Base.include(host, joinpath(@__DIR__, "..", "bench", name))
         @test isdefined(host, :main)
+        if name == "compare.jl"
+            julia = Base.invokelatest(getproperty(host, :comparison_julia))
+            probe = "o = Base.JLOptions(); print((o.use_compiled_modules, " *
+                    "o.use_pkgimages, o.check_bounds, o.opt_level))"
+            actual = read(`$julia -e $probe`, String)
+            opts = Base.JLOptions()
+            @test actual == string((opts.use_compiled_modules, opts.use_pkgimages,
+                                   opts.check_bounds, opts.opt_level))
+        end
         if isdefined(host, :HARNESS_SOURCE_STATE) &&
             Base.invokelatest(getproperty, host, :HARNESS_SOURCE_STATE) === nothing
             if name == "calibrate.jl"
