@@ -114,6 +114,33 @@ end
             @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
         end
     end
+    # Products near the subnormal range with a small α: the product stores the
+    # sum of each block of the inner dimension, which the queries of gemv!
+    # bound (the bound of the batch alone was exceeded 1.4 times here).
+    for T in (Float32, ComplexF32), (m, n) in ((300, 600), (300, 300))
+        R = real(T)
+        α = R(2)^-20
+        a = sqrt(10 * Float64(nextfloat(zero(R))) / (Float64(α) * sqrt(n)))
+        A = R(a) .* test_randn(rng, T, n, m)
+        X = R(a) .* test_randn(rng, T, n, 8)
+        out = IB.gemv_batch!('T', α, A, X, 0, zeros(T, m, 8), IB.Fast())
+        @test bits_equal(out, IB.gemm!('T', 'N', α, A, X, 0, zeros(T, m, 8)))
+        exact = to_reference(α) .* (transpose(to_reference(A)) * to_reference(X))
+        S = abs(to_reference(α)) .* (abs.(transpose(to_reference(A))) * abs.(to_reference(X)))
+        D = IB.rounding_depth(IB.gemv!, IB.Fast(), T, m, n)
+        μ = IB.underflow_weight(IB.gemv!, IB.Fast(), T, α, m, n)
+        @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, 0), μ, T)) <= 1
+        @test μ >= IB.underflow_weight(IB.gemm!, IB.Fast(), T, α, m, 8, n)
+    end
+    # A non-finite α keeps the batch: a zero block sum times an infinite α
+    # would give NaN where the batch gives an infinity.
+    for α in (Inf, -Inf, NaN)
+        A = randn(rng, 600, 40); X = randn(rng, 600, 8)
+        A[1:256, :] .= 0
+        out = IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8), IB.Fast())
+        @test bits_equal(out, IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8)))
+        isnan(α) || @test !any(isnan, out)
+    end
     # Strided operands, a short workspace and allocation.
     A, X = randn(rng, 40, 40), view(randn(rng, 80, 8), 1:2:80, :)
     Y = view(zeros(40, 16), :, 1:2:16)

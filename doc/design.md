@@ -2082,9 +2082,12 @@ transposed `trmv!` was not faster than the default with its peeling and is
 not selected. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns
 of a real BLAS type, or of ComplexF32 with `op(A)` transposed, with an
 `op(A)` of `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m` and
-`m <= 2n`, runs as one `gemm!`, packed when the workspace holds the query
-of `gemm!` and unpacked otherwise, with the same bits; its depth is within
-the reference bound of `gemv!`, which the Fast queries of `gemv!` cover.
+`m <= 2n`, and a finite α, runs as one `gemm!`, packed when the workspace
+holds the query of `gemm!` and unpacked otherwise, with the same bits. The
+product stores the sum of each block of the inner dimension, which adds to
+the underflow weight, and adds α times each block sum, so a non-finite α,
+which would turn a zero block sum into NaN, keeps the batch; the Fast
+queries of `gemv!` take the maximum with those of `gemm!`.
 The rule comes from square orders and was checked on 300 other near-square
 shapes (0.05 to 1.00 times the time of the batch); short outputs with long
 inner dimensions, tall outputs with short ones and ComplexF64 took up to 2.7
@@ -2093,7 +2096,7 @@ Float32 and ComplexF32, whose default vectors have 16 lanes, take 8 below
 the orders of `FAST_NARROW_ORDERS` (256 and 128), also for the diagonal
 blocks and the inner products of `BlockedTrsv`: a column's inner product and
 its reduction then cost half the lanes, which at these orders outweighs the
-narrower loads; the Fast queries add the depth of the narrow vectors. `trsm!` from the left with `Fast()`, one BLAS
+narrower loads; the Fast queries add the depth of the narrow vectors. `trsm!` from the left with `Fast`, one BLAS
 type, unit-stride operands and a workspace solves an order from
 `TRSM_FAST_ORDER` with 32 to a quarter of the order columns by blocks of
 `TRSM_FAST_BLOCK` rows: the selected solve of a block, then one `gemm!` of
@@ -2104,8 +2107,10 @@ take them. Each block before an element's own adds the store of a `gemm!`
 sum, at most `cld(k, TRSM_FAST_BLOCK)` roundings (twice for a complex type)
 beyond the reference depth. On held-out shapes of orders 512 to 2048 it took
 0.68 to 1.06 times the time of the solve without blocks with the default
-tiles; with the tiles of a profile it lost up to 23%, so `Fast(profile)` and
-`Fast(Tuned())` keep the solve. The tile, not the order of the sums,
+tiles. `Fast(profile)` and `Fast(Tuned())` take the same blocks with the
+tiles of the profile: the solves give the bits of the reference with every
+tile and the products those of the default, so a profile keeps the bits of
+`Fast()`. The tile, not the order of the sums,
 accounts for most of the distance to MKL. `potri!` with `'L'` of Float32 and Float64 and a
 workspace takes `TransposedLauum`: the product of the block row before each
 diagonal block by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of

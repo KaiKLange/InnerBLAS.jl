@@ -109,14 +109,14 @@ end
         X = IB.trsm!('L', uplo, trans, diag, α, A, copy(B), ws, IB.Fast())
         @test bits_equal(X, blocked(uplo, trans, diag, α, A, copy(B), ws))
         @test bits_equal(X, IB.trsm!('L', uplo, trans, diag, α, A, copy(B), ws, IB.Fast()))
-        # Without a workspace, with a profile and outside the shapes: the
-        # solve without blocks.
+        # A profile takes the same blocks with its tiles, and the bits of Fast().
+        for p in (IB.gemm_profile(T, :avx512), IB.gemm_profile(T, :neon))
+            wp = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast(p)))
+            @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)), X)
+        end
+        # Without a workspace and outside the shapes: the solve without blocks.
         @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), IB.Fast()),
                          IB.trsm!('L', uplo, trans, diag, α, A, copy(B)))
-        p = IB.gemm_profile(T, :avx512)
-        wp = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast(p)))
-        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)),
-                         IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, p.trsm))
         Bs = B[:, 1:16]
         @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws, IB.Fast()),
                          IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws))

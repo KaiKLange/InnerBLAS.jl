@@ -106,10 +106,12 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
-    if alg isa Fast{Nothing} && left && ws !== nothing && trsm_blocks(T, m, n) && !exact_zero(αT) &&
+    if left && ws !== nothing && trsm_blocks(T, m, n) && !exact_zero(αT) &&
        eltype(A) === T && eltype(B) === T && layout(A, B) isa UnitStride
-        g = default_gemm(T)
-        trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
+        # The solves of every tile give the bits of the reference, and the
+        # products of a profile those of the default, so that a profile
+        # gives the bits of `Fast()`.
+        trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, fast_tiles(alg, default_gemm(T), T), m)
         return B
     end
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
@@ -121,11 +123,13 @@ end
 
 The rows of a block of `trsm!` from the left with `Fast()`, and the order
 from which it takes the blocks, for `B` of at least 32 and at most a quarter
-of the order columns, with a workspace; a `Fast` policy with a profile keeps
-the solve without blocks. Each block is solved by the
+of the order columns, with a workspace. Each block is solved by the
 selected `trsm!` and subtracted from the rows after it (or before it, for an
 upper `op(A)`) by one `gemm!`, which sums the block's terms of each element
 before it subtracts them: the order of the sums depends on the block size.
+A profile takes the same blocks with its tiles: the solves give the bits of
+the reference with every tile and the products the bits of the default, so
+the bits are those of `Fast()`.
 On a Xeon W-2145 with AVX-512 code this took 0.68 to 1.06 times the time of
 the solve without blocks (geometric means 0.82 to 0.91 by type) on held-out
 shapes of orders 512 to 2048 with the default tiles; with the tiles of a
@@ -184,14 +188,14 @@ function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integ
                              alg::Fast) where {T}
     ts = fast_tiles(alg, default_trsm(T), T)
     bytes = trsm_workspace_size(T, side, m, n, ts)
-    (alg isa Fast{Nothing} && uppercase(side) == 'L' && trsm_blocks(T, m, n)) || return bytes
+    (uppercase(side) == 'L' && trsm_blocks(T, m, n)) || return bytes
     nb = TRSM_FAST_BLOCK
     return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
-               gemm_workspace_size(T, m - nb, n, nb, default_gemm(T)))
+               gemm_workspace_size(T, m - nb, n, nb, fast_tiles(alg, default_gemm(T), T)))
 end
 trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
     max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)),
-        alg isa Fast{Nothing} && is_blas_type(T) ? gemm_workspace_size(T, default_gemm(T)) : 0)
+        is_blas_type(T) ? gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T)) : 0)
 
 # The blocks (`TRSM_FAST_BLOCK`) add, per block before an element's own, the
 # store of the sum of `gemm!`; every other solve keeps the reference order.
