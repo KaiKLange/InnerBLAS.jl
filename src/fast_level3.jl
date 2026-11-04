@@ -102,22 +102,104 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     left = side isa Bool ? side : side === Val(true)
-    m, n, T = trsm_entry(left, alpha, A, B, nothing)
+    m, n, T, αT = trsm_entry(left, alpha, A, B, nothing)
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
-    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws,
-                         fast_tiles(alg, default_algorithm(trsm!, A, B), T))
+    resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
+    if alg isa Fast{Nothing} && left && ws !== nothing && trsm_blocks(T, m, n) && !exact_zero(αT) &&
+       eltype(A) === T && eltype(B) === T && layout(A, B) isa UnitStride
+        g = default_gemm(T)
+        trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
+        return B
+    end
+    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
 end
 
-trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                     alg::Fast) where {T} =
-    trsm_workspace_size(T, side, m, n, fast_tiles(alg, default_trsm(T), T))
-trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
-    trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T))
+"""
+    TRSM_FAST_BLOCK = 64
+    TRSM_FAST_ORDER = 512
 
-# Every selected solve retains the reference substitution order and bound.
-rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number} =
-    rounding_depth(f, Reference(), T, k)
+The rows of a block of `trsm!` from the left with `Fast()`, and the order
+from which it takes the blocks, for `B` of at least 32 and at most a quarter
+of the order columns, with a workspace; a `Fast` policy with a profile keeps
+the solve without blocks. Each block is solved by the
+selected `trsm!` and subtracted from the rows after it (or before it, for an
+upper `op(A)`) by one `gemm!`, which sums the block's terms of each element
+before it subtracts them: the order of the sums depends on the block size.
+On a Xeon W-2145 with AVX-512 code this took 0.68 to 1.06 times the time of
+the solve without blocks (geometric means 0.82 to 0.91 by type) on held-out
+shapes of orders 512 to 2048 with the default tiles; with the tiles of a
+measured profile it took up to 1.23 times as long, and at orders 256 to 384,
+with 16 columns and from the right up to 1.8 times in some cases.
+"""
+const TRSM_FAST_BLOCK = 64
+const TRSM_FAST_ORDER = 512
+@inline trsm_blocks(::Type{T}, m::Integer, n::Integer) where {T} =
+    is_blas_type(T) && m >= TRSM_FAST_ORDER && 32 <= n <= m ÷ 4
+
+# op(A) X = α B by blocks of TRSM_FAST_BLOCK rows of X: forward from the
+# first row for a lower op(A), backward from the last for an upper one. The first block takes α in its solve and
+# the first update scales the other rows by α (β = α), later updates add with
+# β = 1, as the blocked solves of LAPACK do.
+@noinline function trsm_blocks!(upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                A::AbstractMatrix{T}, B::AbstractMatrix{T}, ws::Workspace,
+                                ts::Algorithm, g::Algorithm, m::Int) where {T}
+    nb = TRSM_FAST_BLOCK
+    forward = upper == !(fa isa NoTrans)
+    op(r, c) = fa isa NoTrans ? view(A, r, c) : view(A, c, r)
+    scale = α
+    if forward
+        i0 = 1
+        while i0 <= m
+            i1 = min(i0 + nb - 1, m)
+            r = i0:i1
+            trsm_checked!(true, upper, fa, unit, i0 == 1 ? α : one(real(T)), view(A, r, r),
+                          view(B, r, :), ws, ts)
+            if i1 < m
+                rest = (i1 + 1):m
+                gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
+                              i0 == 1 ? α : one(real(T)), view(B, rest, :), ws, g)
+            end
+            i0 = i1 + 1
+        end
+    else
+        i1 = m
+        while i1 >= 1
+            i0 = max(i1 - nb + 1, 1)
+            r = i0:i1
+            trsm_checked!(true, upper, fa, unit, i1 == m ? α : one(real(T)), view(A, r, r),
+                          view(B, r, :), ws, ts)
+            if i0 > 1
+                rest = 1:(i0 - 1)
+                gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
+                              i1 == m ? α : one(real(T)), view(B, rest, :), ws, g)
+            end
+            i1 = i0 - 1
+        end
+    end
+    return nothing
+end
+
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Fast) where {T}
+    ts = fast_tiles(alg, default_trsm(T), T)
+    bytes = trsm_workspace_size(T, side, m, n, ts)
+    (alg isa Fast{Nothing} && uppercase(side) == 'L' && trsm_blocks(T, m, n)) || return bytes
+    nb = TRSM_FAST_BLOCK
+    return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
+               gemm_workspace_size(T, m - nb, n, nb, default_gemm(T)))
+end
+trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
+    max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)),
+        alg isa Fast{Nothing} && is_blas_type(T) ? gemm_workspace_size(T, default_gemm(T)) : 0)
+
+# The blocks (`TRSM_FAST_BLOCK`) add, per block before an element's own, the
+# store of the sum of `gemm!`; every other solve keeps the reference order.
+function rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number}
+    d = rounding_depth(f, Reference(), T, k)
+    (is_blas_type(T) && k >= TRSM_FAST_ORDER) || return d
+    return d + (T <: Complex ? 2 : 1) * cld(Int(k), TRSM_FAST_BLOCK)
+end
 underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
                   k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, alpha, k)
 

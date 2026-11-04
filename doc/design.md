@@ -2093,7 +2093,20 @@ Float32 and ComplexF32, whose default vectors have 16 lanes, take 8 below
 the orders of `FAST_NARROW_ORDERS` (256 and 128), also for the diagonal
 blocks and the inner products of `BlockedTrsv`: a column's inner product and
 its reduction then cost half the lanes, which at these orders outweighs the
-narrower loads; the Fast queries add the depth of the narrow vectors. The precompile workload does not include
+narrower loads; the Fast queries add the depth of the narrow vectors. `trsm!` from the left with `Fast()`, one BLAS
+type, unit-stride operands and a workspace solves an order from
+`TRSM_FAST_ORDER` with 32 to a quarter of the order columns by blocks of
+`TRSM_FAST_BLOCK` rows: the selected solve of a block, then one `gemm!` of
+its terms into the rows after it (before it for an upper `op(A)`, whose
+blocks end at the last row), the first
+block with `α` and the first update with `β = α`, as LAPACK's blocked solves
+take them. Each block before an element's own adds the store of a `gemm!`
+sum, at most `cld(k, TRSM_FAST_BLOCK)` roundings (twice for a complex type)
+beyond the reference depth. On held-out shapes of orders 512 to 2048 it took
+0.68 to 1.06 times the time of the solve without blocks with the default
+tiles; with the tiles of a profile it lost up to 23%, so `Fast(profile)` and
+`Fast(Tuned())` keep the solve. The tile, not the order of the sums,
+accounts for most of the distance to MKL. The precompile workload does not include
 these calls: their
 first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
 (`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.

@@ -145,10 +145,17 @@ items are measured with the harness before and after the change.
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
   and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
   adding thresholds.
-- Measure separate prototypes for GEMM trailing updates in TRSM and fused
-  rank-2k. Reuse access, arithmetic and tile code; give new schedules valid
-  accuracy bounds and record their compilation cost before extending the
-  specialization grid (`doc/design.md`, section 14, rule 5).
+- Measure a separate prototype for fused rank-2k. Reuse access, arithmetic
+  and tile code; give new schedules valid accuracy bounds and record their
+  compilation cost before extending the specialization grid (`doc/design.md`,
+  section 14, rule 5).
+- The blocked Fast TRSM (`TRSM_FAST_BLOCK`) covers the left side with the
+  default tiles only: from the right, at orders 256 to 384, with 16 columns
+  and with the tiles of a measured profile it took up to 1.8 times as long on
+  the Xeon. A profile-aware block rule needs measurements on more machines.
+  With the default tiles TRSM takes 1.7 to 3.4 times the time of MKL at every
+  order on the Xeon, mostly in the tile and the diagonal blocks, not in the
+  order of the sums.
 - Measure the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast
   TRSV (`BlockedTrsv`) and the shared-A `gemv_batch!` through `gemm!`
   (`GEMV_BATCH_GEMM_COLUMNS`) on the M1, against MKL in the harness and with

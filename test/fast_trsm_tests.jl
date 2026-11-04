@@ -74,3 +74,68 @@ end
                                  Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast TRSM: blocks of the left side from an order" setup = [TestUtils, TriangularCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2351)
+    k0, nb = IB.TRSM_FAST_ORDER, IB.TRSM_FAST_BLOCK
+    # The blocks as documented: the solve of each block, then one gemm! of
+    # its terms into the rows after (lower op(A)) or before it.
+    function blocked(uplo, trans, diag, α, A, B, ws)
+        T = eltype(B); m = size(B, 1)
+        ts, g = IB.default_trsm(T), IB.default_gemm(T)
+        forward = (uplo == 'U') == (trans != 'N')
+        op(r, c) = trans == 'N' ? view(A, r, c) : view(A, c, r)
+        # Forward blocks start at the first row, backward ones end at the last.
+        blocks = forward ? [i:min(i + nb - 1, m) for i in 1:nb:m] :
+                 [max(i - nb + 1, 1):i for i in m:-nb:1]
+        for (q, r) in enumerate(blocks)
+            a = q == 1 ? α : 1
+            IB.trsm!('L', uplo, trans, diag, a, view(A, r, r), view(B, r, :), ws, ts)
+            rest = forward ? ((last(r) + 1):m) : (1:(first(r) - 1))
+            isempty(rest) || IB.gemm!(trans, 'N', -1, op(rest, r), view(B, r, :), a,
+                                      view(B, rest, :), ws, g)
+        end
+        return B
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((k0, 32), (k0 + 1, (k0 + 1) ÷ 4)),
+        uplo in ('U', 'L'), trans in ('N', T <: Complex ? 'C' : 'T'), diag in ('N', 'U')
+        A, _ = triangular_operands(rng, T, uplo, diag, m)
+        B = test_randn(rng, T, m, n)
+        α = T <: Complex ? T(0.5 - 0.25im) : T(-0.5)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast()))
+        X = IB.trsm!('L', uplo, trans, diag, α, A, copy(B), ws, IB.Fast())
+        @test bits_equal(X, blocked(uplo, trans, diag, α, A, copy(B), ws))
+        @test bits_equal(X, IB.trsm!('L', uplo, trans, diag, α, A, copy(B), ws, IB.Fast()))
+        # Without a workspace, with a profile and outside the shapes: the
+        # solve without blocks.
+        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), IB.Fast()),
+                         IB.trsm!('L', uplo, trans, diag, α, A, copy(B)))
+        p = IB.gemm_profile(T, :avx512)
+        wp = zeros(UInt8, IB.trsm_workspace_size(T, 'L', m, n, IB.Fast(p)))
+        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)),
+                         IB.trsm!('L', uplo, trans, diag, α, A, copy(B), wp, p.trsm))
+        Bs = B[:, 1:16]
+        @test bits_equal(IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws, IB.Fast()),
+                         IB.trsm!('L', uplo, trans, diag, α, A, copy(Bs), ws))
+        # The residual within the Fast depth.
+        R = real(reference_type(T))
+        K = T <: Complex ? R(2) : one(R)
+        M = op_dense(to_reference, A, uplo, trans, diag)
+        Xr, Br = to_reference(X), to_reference(α) .* to_reference(B)
+        S = abs.(M) * abs.(Xr) + abs.(Br)
+        D = IB.rounding_depth(IB.trsm!, IB.Fast(), T, m)
+        μ = IB.underflow_weight(IB.trsm!, IB.Fast(), T, α, m) + maximum(i -> abs(M[i, i]), 1:m)
+        @test residual_ratio(Br - M * Xr, product_bound(S, D, K, μ, T)) <= 1
+    end
+    for T in (Float64, ComplexF32)
+        @test IB.rounding_depth(IB.trsm!, IB.Fast(), T, k0) ==
+              IB.rounding_depth(IB.trsm!, IB.Reference(), T, k0) + (T <: Complex ? 2 : 1) * cld(k0, nb)
+        @test IB.trsm_workspace_size(T, 'L', k0, 64, IB.Fast()) <= IB.trsm_workspace_size(T, IB.Fast())
+        M = Matrix{T}
+        @test isempty(allocations(IB.trsm!, Char, Char, Char, Char, Int, M, M, Vector{UInt8},
+                                  typeof(IB.Fast())))
+    end
+end
