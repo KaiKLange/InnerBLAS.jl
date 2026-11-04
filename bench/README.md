@@ -7,7 +7,8 @@ libraries. `doc/design.md` describes the kernels and their contracts.
 Two rules apply to every measurement:
 
 1. Performance claims require reproducible inputs, source and environment
-   metadata, accuracy checks, and stable calibration. Measurements from a
+   metadata, accuracy checks, calibration diagnostics and an uncertainty
+   analysis appropriate to the claimed difference. Measurements from a
    different source revision describe that revision, not the current tree.
 2. Benchmark outside `Pkg.test`, without forced bounds checks. Run correctness
    tests with `--check-bounds=yes`. Measure before optimizing and record
@@ -22,6 +23,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 current Fast choices, November 4](results/2026-11-04_m1_current.md) | Current-source Level 1/2 and factorization screens, adjacent paired ratio intervals, calibration flags and shape-specific gains/regressions |
 | [x86 Level 1 and Level 2, November 3](results/2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
 | [M1 Level 1, November 3](results/2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
 | [M1 sycong screening, November 1](results/2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |

@@ -149,9 +149,12 @@ items are measured with the harness before and after the change.
   and padded real TRMM, but the four-caller Float64 repeat exceeded
   calibration limits. Cross-machine validation remains open; these results do
   not justify changing portable defaults or the complex preference.
-- Check the `Fast` selection of the explicit `Vectorized` `gemm!` for small
-  outputs with long inner dimensions (`GEMM_DOTS_INNER`), set on the Xeon, on
-  the M1, with strided and view operands and with concurrent callers, and
+- Refine the `Fast` selection of the explicit `Vectorized` `gemm!` for small
+  outputs with long inner dimensions (`GEMM_DOTS_INNER`). The current
+  [M1 screen](../bench/results/2026-11-04_m1_current.md) has large gains at
+  7-by-5 outputs but Float64 and ComplexF32 regressions at 32-by-32 outputs.
+  Confirm the latter with adjacent paired timings, then check held-out
+  shapes, strided and view operands and concurrent callers. Also
   measure whether some shapes of `op(A) = A` can join it: on the Xeon they
   gain on average but lose at single shapes
   ([measurements](../bench/results/design_measurements.md#open-work)). The
@@ -173,20 +176,26 @@ items are measured with the harness before and after the change.
   ([measurements](../bench/results/design_measurements.md#open-work)). The
   distance of TRSM to MKL is mostly in the tile and the diagonal blocks, not
   in the order of the sums.
-- Measure the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast TRSV
+- Extend the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast TRSV
   (`BlockedTrsv`), the shared-A `gemv_batch!` through `gemm!`
   (`GEMV_BATCH_GEMM_COLUMNS`), the left TRSM blocks (`TRSM_FAST_BLOCK`), the
   recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
-  and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) on the M1,
-  against MKL in the harness and with concurrent callers. Fast SYMV/HEMV with
-  nonzero β and no workspace keep the default's row blocks. Check the narrow
-  vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`) on the M1, whose
-  128-bit registers split the vectors differently.
+  and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) beyond the
+  [current M1 one-caller studies](../bench/results/2026-11-04_m1_current.md),
+  against MKL on x86 and with concurrent callers. Refine shared-A batched
+  GEMV selection: paired M1 measurements confirm a Float32 transposed
+  63-by-65, four-column regression despite a gain at 65-by-63. Confirm the
+  ComplexF32 dot cost with adjacent pairs before choosing an M1 profile.
+  Fast SYMV/HEMV with nonzero β and no workspace keep the default's row
+  blocks. Check the narrow
+  vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`) on additional
+  layouts and callers; M1's 128-bit registers split the vectors differently.
 - Obtain stable M1 alignment-peeling measurements for Float64 and complex
   Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
   [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing
-  additional types and machines. Measure the heads of the QR reflector
-  products (`QR_PEEL_ROWS`) on the M1.
+  additional types and machines. Extend paired QR reflector-head
+  measurements (`QR_PEEL_ROWS`) beyond the current Float32 M1 case; its
+  sub-1% difference does not establish a broad gain.
 - The explicit Float64 NRM2 candidates of the [held-out M1
   results](../bench/results/2026-11-03_m1_level1.md) do not transfer to x86,
   where both regress at dense lengths ([x86
