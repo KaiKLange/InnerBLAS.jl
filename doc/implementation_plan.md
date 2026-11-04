@@ -150,10 +150,12 @@ items are measured with the harness before and after the change.
   and tile code; give new schedules valid accuracy bounds and record their
   compilation cost before extending the specialization grid (`doc/design.md`,
   section 14, rule 5).
-- The blocked Fast TRSM (`TRSM_FAST_BLOCK`) covers the left side: from the
-  right, at orders 256 to 384 and with 16 columns it took up to 1.8 times as
-  long on the Xeon. Profiles take the same blocks, for the bits of `Fast()`;
-  with the tiles of a measured profile they took up to 1.23 times as long.
+- The blocked Fast TRSM (`TRSM_FAST_BLOCK`) covers the left side and the
+  right side with `op(A)` transposed: at orders 256 to 384, with 16
+  right-hand sides and from the right with `op(A) = A` it took up to 1.8
+  times as long on the Xeon. Profiles take the same blocks, for the bits of
+  `Fast()`; with the tiles of a measured profile they took up to 1.23 (left)
+  and 1.36 (right) times as long at single shapes.
   With the default tiles TRSM takes 1.7 to 3.4 times the time of MKL at every
   order on the Xeon, mostly in the tile and the diagonal blocks, not in the
   order of the sums.

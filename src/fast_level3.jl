@@ -136,13 +136,19 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
     resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
-    if left && ws !== nothing && trsm_blocks(T, m, n) && !exact_zero(αT) &&
-       eltype(A) === T && eltype(B) === T && layout(A, B) isa UnitStride
+    if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&
+       layout(A, B) isa UnitStride
         # The solves of every tile give the bits of the reference, and the
         # products of a profile those of the default, so that a profile
         # gives the bits of `Fast()`.
-        trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, fast_tiles(alg, default_gemm(T), T), m)
-        return B
+        g = fast_tiles(alg, default_gemm(T), T)
+        if left && trsm_blocks(T, m, n)
+            trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
+            return B
+        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, n, m)
+            trsm_right_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, n)
+            return B
+        end
     end
     return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
 end
@@ -151,25 +157,33 @@ end
     TRSM_FAST_BLOCK = 64
     TRSM_FAST_ORDER = 512
 
-The rows of a block of `trsm!` from the left with `Fast()`, and the order
+The rows of a block of `trsm!` from the left with `Fast`, and the order
 from which it takes the blocks, for `B` of at least 32 and at most a quarter
 of the order columns, with a workspace. Each block is solved by the
 selected `trsm!` and subtracted from the rows after it (or before it, for an
 upper `op(A)`) by one `gemm!`, which sums the block's terms of each element
 before it subtracts them: the order of the sums depends on the block size.
+From the right with `op(A)` transposed or conjugated, `B` of at least 32 and
+at most a quarter of the order rows takes blocks of as many columns, each
+subtracted from the columns after it (before it, for a lower `op(A)`).
 A profile takes the same blocks with its tiles: the solves give the bits of
 the reference with every tile and the products the bits of the default, so
 the bits are those of `Fast()`.
 On a Xeon W-2145 with AVX-512 code this took 0.68 to 1.06 times the time of
 the solve without blocks (geometric means 0.82 to 0.91 by type) on held-out
 shapes of orders 512 to 2048 with the default tiles; with the tiles of a
-measured profile it took up to 1.23 times as long, and at orders 256 to 384,
-with 16 columns and from the right up to 1.8 times in some cases.
+measured profile it took up to 1.23 times as long, and at orders 256 to 384
+and with 16 columns up to 1.8 times in some cases. From the right with
+`op(A)` transposed it took 0.35 to 1.00 times the time (geometric means 0.59
+to 0.86 by type) on held-out shapes of orders 512 to 2048 with the default
+tiles, and up to 1.36 times at single shapes with the tiles of a profile;
+with `op(A) = A` it took up to 1.29 times as long and keeps the solve.
 """
 const TRSM_FAST_BLOCK = 64
 const TRSM_FAST_ORDER = 512
-@inline trsm_blocks(::Type{T}, m::Integer, n::Integer) where {T} =
-    is_blas_type(T) && m >= TRSM_FAST_ORDER && 32 <= n <= m ÷ 4
+# For the order `k` of A and the `r` right-hand sides.
+@inline trsm_blocks(::Type{T}, k::Integer, r::Integer) where {T} =
+    is_blas_type(T) && k >= TRSM_FAST_ORDER && 32 <= r <= k ÷ 4
 
 # op(A) X = α B by blocks of TRSM_FAST_BLOCK rows of X: forward from the
 # first row for a lower op(A), backward from the last for an upper one. The first block takes α in its solve and
@@ -214,14 +228,41 @@ const TRSM_FAST_ORDER = 512
     return nothing
 end
 
+# X op(A) = α B by blocks of TRSM_FAST_BLOCK columns of X: forward from the
+# first column for an upper op(A), backward from the last for a lower one,
+# with α in the first block as `trsm_blocks!` takes it.
+@noinline function trsm_right_blocks!(upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                      A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                                      ws::Workspace, ts::Algorithm, g::Algorithm,
+                                      n::Int) where {T}
+    nb = TRSM_FAST_BLOCK
+    forward = upper == (fa isa NoTrans)
+    # The rows c and columns r of op(A), with the flag of op(A).
+    op(c, r) = fa isa NoTrans ? view(A, c, r) : view(A, r, c)
+    blocks = forward ? (1:nb:n) : (n:-nb:1)
+    for (q, e) in enumerate(blocks)
+        c = forward ? (e:min(e + nb - 1, n)) : (max(e - nb + 1, 1):e)
+        a = q == 1 ? α : one(real(T))
+        trsm_checked!(false, upper, fa, unit, a, view(A, c, c), view(B, :, c), ws, ts)
+        rest = forward ? ((last(c) + 1):n) : (1:(first(c) - 1))
+        isempty(rest) || gemm_checked!(NoTrans(), fa, -one(real(T)), view(B, :, c),
+                                       op(c, rest), a, view(B, :, rest), ws, g)
+    end
+    return nothing
+end
+
 function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
                              alg::Fast) where {T}
     ts = fast_tiles(alg, default_trsm(T), T)
     bytes = trsm_workspace_size(T, side, m, n, ts)
-    (uppercase(side) == 'L' && trsm_blocks(T, m, n)) || return bytes
+    left = uppercase(side) == 'L'
+    trsm_blocks(T, left ? m : n, left ? n : m) || return bytes
     nb = TRSM_FAST_BLOCK
-    return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
-               gemm_workspace_size(T, m - nb, n, nb, fast_tiles(alg, default_gemm(T), T)))
+    g = fast_tiles(alg, default_gemm(T), T)
+    left && return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
+                       gemm_workspace_size(T, m - nb, n, nb, g))
+    return max(bytes, trsm_workspace_size(T, side, m, nb, ts),
+               gemm_workspace_size(T, m, n - nb, nb, g))
 end
 trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
     max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)),

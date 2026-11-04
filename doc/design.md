@@ -2103,11 +2103,16 @@ type, unit-stride operands and a workspace solves an order from
 its terms into the rows after it (before it for an upper `op(A)`, whose
 blocks end at the last row), the first
 block with `α` and the first update with `β = α`, as LAPACK's blocked solves
-take them. Each block before an element's own adds the store of a `gemm!`
+take them. From the right with `op(A)` transposed or conjugated and 32 to a
+quarter of the order rows, blocks of `TRSM_FAST_BLOCK` columns are solved
+from the first for an upper `op(A)` and from the last for a lower one, each
+followed by one `gemm!` of its terms into the other columns; with
+`op(A) = A` this took up to 1.29 times the time of the solve and is not
+selected. Each block before an element's own adds the store of a `gemm!`
 sum, at most `cld(k, TRSM_FAST_BLOCK)` roundings (twice for a complex type)
 beyond the reference depth. On held-out shapes of orders 512 to 2048 it took
 0.68 to 1.06 times the time of the solve without blocks with the default
-tiles. `Fast(profile)` and `Fast(Tuned())` take the same blocks with the
+tiles from the left and 0.35 to 1.00 times from the right. `Fast(profile)` and `Fast(Tuned())` take the same blocks with the
 tiles of the profile: the solves give the bits of the reference with every
 tile and the products those of the default, so a profile keeps the bits of
 `Fast()`. The tile, not the order of the sums,

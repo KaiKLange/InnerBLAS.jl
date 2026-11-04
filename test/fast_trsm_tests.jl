@@ -130,7 +130,53 @@ end
         μ = IB.underflow_weight(IB.trsm!, IB.Fast(), T, α, m) + maximum(i -> abs(M[i, i]), 1:m)
         @test residual_ratio(Br - M * Xr, product_bound(S, D, K, μ, T)) <= 1
     end
+    # From the right with op(A) transposed: blocks of columns, forward for an
+    # upper op(A) and backward for a lower one.
+    function right_blocked(uplo, trans, diag, α, A, B, ws)
+        T = eltype(B); n = size(B, 2)
+        ts, g = IB.default_trsm(T), IB.default_gemm(T)
+        forward = (uplo == 'U') == (trans == 'N')
+        op(c, r) = trans == 'N' ? view(A, c, r) : view(A, r, c)
+        blocks = forward ? [j:min(j + nb - 1, n) for j in 1:nb:n] :
+                 [max(j - nb + 1, 1):j for j in n:-nb:1]
+        for (q, c) in enumerate(blocks)
+            a = q == 1 ? α : 1
+            IB.trsm!('R', uplo, trans, diag, a, view(A, c, c), view(B, :, c), ws, ts)
+            rest = forward ? ((last(c) + 1):n) : (1:(first(c) - 1))
+            isempty(rest) || IB.gemm!('N', trans, -1, view(B, :, c), op(c, rest), a,
+                                      view(B, :, rest), ws, g)
+        end
+        return B
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((32, k0), ((k0 + 1) ÷ 4, k0 + 1)),
+        uplo in ('U', 'L'), trans in ('N', T <: Complex ? 'C' : 'T'), diag in ('N', 'U')
+        A, _ = triangular_operands(rng, T, uplo, diag, n)
+        B = test_randn(rng, T, m, n)
+        α = T <: Complex ? T(0.5 - 0.25im) : T(-0.5)
+        ws = zeros(UInt8, IB.trsm_workspace_size(T, 'R', m, n, IB.Fast()))
+        X = IB.trsm!('R', uplo, trans, diag, α, A, copy(B), ws, IB.Fast())
+        if trans == 'N'
+            @test bits_equal(X, IB.trsm!('R', uplo, trans, diag, α, A, copy(B), ws))
+            continue
+        end
+        @test bits_equal(X, right_blocked(uplo, trans, diag, α, A, copy(B), ws))
+        p = IB.gemm_profile(T, :avx2)
+        wp = zeros(UInt8, IB.trsm_workspace_size(T, 'R', m, n, IB.Fast(p)))
+        @test bits_equal(IB.trsm!('R', uplo, trans, diag, α, A, copy(B), wp, IB.Fast(p)), X)
+        @test bits_equal(IB.trsm!('R', uplo, trans, diag, α, A, copy(B[1:16, :]), ws, IB.Fast()),
+                         IB.trsm!('R', uplo, trans, diag, α, A, copy(B[1:16, :]), ws))
+        # The residual X op(A) - α B within the Fast depth.
+        R = real(reference_type(T))
+        K = T <: Complex ? R(2) : one(R)
+        M = op_dense(to_reference, A, uplo, trans, diag)
+        Xr, Br = to_reference(X), to_reference(α) .* to_reference(B)
+        S = abs.(Xr) * abs.(M) + abs.(Br)
+        D = IB.rounding_depth(IB.trsm!, IB.Fast(), T, n)
+        μ = IB.underflow_weight(IB.trsm!, IB.Fast(), T, α, n) + maximum(i -> abs(M[i, i]), 1:n)
+        @test residual_ratio(Br - Xr * M, product_bound(S, D, K, μ, T)) <= 1
+    end
     for T in (Float64, ComplexF32)
+        @test IB.trsm_workspace_size(T, 'R', 64, k0, IB.Fast()) <= IB.trsm_workspace_size(T, IB.Fast())
         @test IB.rounding_depth(IB.trsm!, IB.Fast(), T, k0) ==
               IB.rounding_depth(IB.trsm!, IB.Reference(), T, k0) + (T <: Complex ? 2 : 1) * cld(k0, nb)
         @test IB.trsm_workspace_size(T, 'L', k0, 64, IB.Fast()) <= IB.trsm_workspace_size(T, IB.Fast())
