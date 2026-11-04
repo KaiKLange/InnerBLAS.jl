@@ -246,3 +246,31 @@ end
     @test IB.default_algorithm(IB.hemv!, zeros(Float16, 2, 2), zeros(Float16, 2), zeros(Float16, 2)) ===
           IB.Reference()
 end
+
+@testitem "symv!, hemv!: independent stepped views do not allocate" setup = [TestUtils] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2311)
+    function check_views(f::F, A, x, y, beta, ws, alg::G) where {F,G}
+        y0 = copy(y)
+        expected = copy(y)
+        args = ws === nothing ? () : (ws,)
+        f('L', 0.7, copy(A), copy(x), beta, expected, args..., alg)
+        f('L', 0.7, A, x, beta, y, args..., alg)
+        @test alg isa IB.Fast ? isapprox(y, expected; rtol=64eps(real(eltype(y))), atol=64eps(real(eltype(y)))) : isequal(y, expected)
+        copyto!(y, y0)
+        @test (@allocated f('L', 0.7, A, x, beta, y, args..., alg)) == 0
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        f in (IB.symv!, IB.hemv!), sa in (1, 2), sx in (1, 2), sy in (1, 2)
+        n = 7
+        A = view(test_randn(rng, T, sa*n+3, n), 1:sa:sa*n, :)
+        x = view(test_randn(rng, T, sx*n), 1:sx:sx*n)
+        y = view(test_randn(rng, T, sy*n), 1:sy:sy*n)
+        for beta in (0.0, -0.3), scratch in (false, true),
+            alg in (IB.default_algorithm(f, T), IB.Fast())
+            ws = scratch ? zeros(UInt8, IB.symv_workspace_size(T, n)) : nothing
+            check_views(f, A, x, y, beta, ws, alg)
+        end
+    end
+end

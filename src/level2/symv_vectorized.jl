@@ -48,8 +48,20 @@ default_algorithm(::SymvKernel, A::AbstractMatrix{T}, x::AbstractVector{T},
         end
         return nothing
     end
-    symv_layout_kernel!(loop_algorithm(alg), layout(A), layout(x), ylay, uplo, herm, α, A, x,
-                        β, y, n, ws, S)
+    # Resolve the matrix layout before combining the two vector layouts.
+    # Three independent stride unions otherwise exceed union splitting and
+    # box scalar arguments at the call to the column driver.
+    alay = layout(A)
+    if alay isa UnitStride
+        symv_layout_kernel!(loop_algorithm(alg), UnitStride(), layout(x), ylay, uplo,
+                            herm, α, A, x, β, y, n, ws, S)
+    elseif alay isa NonUnitStride
+        symv_layout_kernel!(loop_algorithm(alg), NonUnitStride(), layout(x), ylay, uplo,
+                            herm, α, A, x, β, y, n, ws, S)
+    else
+        symv_layout_kernel!(loop_algorithm(alg), GenericLayout(), layout(x), ylay, uplo,
+                            herm, α, A, x, β, y, n, ws, S)
+    end
     return nothing
 end
 
