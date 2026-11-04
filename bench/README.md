@@ -23,6 +23,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [M1 performance changes, November 4](results/2026-11-04_m1_performance_fixes.md) | Explicit Fast shape controls, exact-bit SYMV/HEMV row-driver changes, cache-block screening and bounded real triangular image coverage; failed caller calibrations retained |
 | [M1 current Fast choices, November 4](results/2026-11-04_m1_current.md) | Current-source Level 1/2 and factorization screens, adjacent paired ratio intervals, calibration flags and shape-specific gains/regressions |
 | [x86 Level 1 and Level 2, November 3](results/2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
 | [M1 Level 1, November 3](results/2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
@@ -574,6 +575,9 @@ image-build time and cache size before and after sharing the core workload.
 The [explicit-choice first-use probes](results/2026-10-30_m1_choice_latency.md)
 separate setup and call compilation for the measured TRSM and TRMM choices
 with the existing image cached.
+The [bounded real triangular coverage](results/2026-11-04_m1_performance_fixes.md#triangular-setup-and-first-use)
+records fresh first calls, package-image size and build costs for the current
+catalogue, together with the provenance of the setup probes.
 
 ### TRSM profile batches
 

@@ -1,0 +1,41 @@
+register_file = "neon"
+eltype = "Float64"
+julia = "1.13.0"
+image_target = "apple-m1"
+
+[source]
+diff_hash = "1409737f10bf2e94500cbd0fb7ba67f2d822f7a405d130ca19299f69ba2f7db0"
+commit = "44d56828b6556856b142131a4d9e60024565e0f3"
+dirty = true
+
+[settings]
+inlining = 1
+opt_level = 2
+julia_cpu_target = ""
+startup_file = false
+compile = 1
+check_bounds = "default"
+cpu_target = "native"
+threads = 1
+interactive_threads = 0
+allocation_tracking = 0
+coverage = 0
+
+[[rows]]
+seconds_setup = 0.76356475
+compile_seconds_setup = 0.760061667
+seconds_first = 0.00099575
+compile_seconds_first = 0.0
+workspace_bytes = 1269949
+compile_seconds_second = 0.0
+kernel = "trsm!"
+seconds_second = 0.000786708
+[[rows]]
+seconds_setup = 0.030474666
+compile_seconds_setup = 0.028868875
+seconds_first = 0.000689708
+compile_seconds_first = 0.0
+workspace_bytes = 528573
+compile_seconds_second = 0.0
+kernel = "trmm!"
+seconds_second = 0.000728209

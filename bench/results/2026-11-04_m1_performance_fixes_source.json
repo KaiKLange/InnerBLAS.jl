@@ -1,0 +1,17 @@
+{
+  "before": {
+    "commit": "44d56828b6556856b142131a4d9e60024565e0f3",
+    "package_source_sha256": "1f20225f1a32eb86c81afac8ee6c093f2e5bcce6ad5a2018b8f26f01f20cfb38",
+    "stored_sha256": "1f20225f1a32eb86c81afac8ee6c093f2e5bcce6ad5a2018b8f26f01f20cfb38",
+    "matches": true,
+    "file_count": 153
+  },
+  "after": {
+    "commit": "bcec3f1c194f7c519cfec218271e64bd3381919f",
+    "package_source_sha256": "d5137218f37013d66366830c157f59b4691617c789bbc8fc63732ed4d9410e68",
+    "stored_sha256": "d5137218f37013d66366830c157f59b4691617c789bbc8fc63732ed4d9410e68",
+    "matches": true,
+    "file_count": 153
+  },
+  "ordering": "Project.toml first, then src/**/*.jl sorted by pathlib.Path component order (not git ls-tree order)"
+}

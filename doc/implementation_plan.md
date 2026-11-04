@@ -149,20 +149,18 @@ items are measured with the harness before and after the change.
   and padded real TRMM, but the four-caller Float64 repeat exceeded
   calibration limits. Cross-machine validation remains open; these results do
   not justify changing portable defaults or the complex preference.
-- Refine the `Fast` selection of the explicit `Vectorized` `gemm!` for small
-  outputs with long inner dimensions (`GEMM_DOTS_INNER`). The current
-  [M1 screen](../bench/results/2026-11-04_m1_current.md) has large gains at
-  7-by-5 outputs but Float64 and ComplexF32 regressions at 32-by-32 outputs.
-  Confirm the latter with adjacent paired timings, then check held-out
-  shapes, strided and view operands and concurrent callers. Also
-  measure whether some shapes of `op(A) = A` can join it: on the Xeon they
-  gain on average but lose at single shapes
+- Validate the explicit `gemm_dots_max` and `gemv_batch_rows` controls on
+  held-out shapes, strided and view operands and concurrent callers before
+  selecting broader machine profiles. The
+  [paired M1 measurements](../bench/results/2026-11-04_m1_performance_fixes.md)
+  support narrower GEMM dot-route limits for Float64 and ComplexF32 and a
+  minimum output-row threshold for Float32 shared-A batches. Also
+  measure whether some shapes of `op(A) = A` can join the GEMM dot route:
+  on the Xeon they gain on average but lose at single shapes
   ([measurements](../bench/results/design_measurements.md#open-work)). The
   [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md)
   confirm transposed regressions from forced unpacked and NEON choices; normal
   Float64 batches and their smaller repeats exceeded calibration limits.
-  Validate the explicit `gemm_dots_max` and `gemv_batch_rows` controls beyond
-  the paired M1 cases before selecting broader machine profiles.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
   and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
@@ -184,9 +182,8 @@ items are measured with the harness before and after the change.
   recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
   and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) beyond the
   [current M1 one-caller studies](../bench/results/2026-11-04_m1_current.md),
-  against MKL on x86 and with concurrent callers. Refine shared-A batched
-  GEMV selection: paired M1 measurements confirm a Float32 transposed
-  63-by-65, four-column regression despite a gain at 65-by-63. Confirm the
+  against MKL on x86 and with concurrent callers. Extend the explicit
+  shared-A batched GEMV row threshold beyond the paired M1 cases. Confirm the
   ComplexF32 dot cost with adjacent pairs before choosing an M1 profile.
   Fast SYMV/HEMV with nonzero β and no workspace keep the default's row
   blocks. Check the narrow
@@ -247,11 +244,12 @@ current baselines.
   measurement.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
   square orders. Compare against packing while preserving the chosen schedule.
-- On x86, SYMV and HEMV with nonzero beta are slower without a workspace than
-  with one and than their own beta = 0 calls ([x86
-  results](../bench/results/2026-11-03_x86_level1_level2.md)). Find the cost
-  of the beta pass of the call without a workspace, and repeat the comparison
-  on the M1, whose sample of 2026-10-24 exceeded the drift gate.
+- Repeat the SYMV/HEMV vector-store and halving-tail comparisons on x86,
+  against workspace and beta = 0 calls. The
+  [M1 row-driver measurements](../bench/results/2026-11-04_m1_performance_fixes.md)
+  support the exact-bit changes at tail-heavy orders; the large ComplexF64
+  upper HEMV case has a small exploratory median slowdown. Extend the
+  comparison to public-entry timings and concurrent callers.
 - Evaluate packing thresholds with more than one shape alternative for thin
   products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
   of 32, and the row-block path for stored A.
@@ -338,9 +336,9 @@ current baselines.
 
 ## Documentation and release
 
-- Split the reference pages `derivatives.md` and `level3.md` by family to keep
-  their generated HTML below Documenter's 100 KiB warning threshold, while
-  preserving public-name coverage and cross-references.
+- Reduce the generated HTML of `guide.md`, `reference/derivatives.md` and
+  `reference/level3.md` below Documenter's 100 KiB warning threshold, while
+  preserving public-name coverage, navigation and cross-references.
 - Deployment of the Documenter site: the Docs workflow deploys to the
   gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
   that branch.
