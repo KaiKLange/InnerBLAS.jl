@@ -460,7 +460,7 @@ rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:N
     rounding_depth(f, loop_algorithm(alg), T, n)
 
 # Without a workspace: blocks of SYMV_ROW_VECTORS vectors of W rows, then
-# single vectors, then the rows left one at a time. Each block sums the
+# single vectors, then vectors of halving width. Each block sums the
 # terms of its rows over the columns of the dense matrix in increasing order
 # from zero, in registers (`symv_block_sums`), and stores its elements as
 # `finish` does, so every element receives the operations of the column
@@ -474,7 +474,7 @@ rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:N
     a = ColumnAddress(A)
     h = herm === Val(true)
     V = SYMV_ROW_VECTORS
-    GC.@preserve A begin
+    GC.@preserve A x y begin
         r = 1
         while r + V * W - 1 <= n
             symv_block_store!(symv_block_sums(Val(W), Val(V), upper, h, a, x, n, r), α, β, y, r)
@@ -484,14 +484,22 @@ rounding_depth(f::SymvKernel, alg::Streaming, ::Type{T}, n::Integer) where {T<:N
             symv_block_store!(symv_block_sums(Val(W), Val(1), upper, h, a, x, n, r), α, β, y, r)
             r += W
         end
-        @inbounds for i in r:n
-            s = zero(T)
-            for j in 1:n
-                s = fma_dot(s, dense_element(upper, h, a, i, j), x[j])
-            end
-            y[i] = finish(α, β, s, ElementLoad(y, i))
-        end
+        W > 1 && symv_row_tail!(Val(W ÷ 2), upper, h, α, a, x, β, y, n, r)
     end
+    return nothing
+end
+
+# The remainder starts on a W-row boundary, hence also on the boundaries
+# of the smaller vectors. Their sums retain increasing column order.
+@inline function symv_row_tail!(::Val{W}, upper::Bool, herm, α::Number,
+                                a::ColumnAddress, x::AbstractVector, β::Number,
+                                y::AbstractVector, n::Int, r::Int) where {W}
+    if r + W - 1 <= n
+        symv_block_store!(symv_block_sums(Val(W), Val(1), upper, herm, a, x, n, r),
+                          α, β, y, r)
+        r += W
+    end
+    W > 1 && symv_row_tail!(Val(W ÷ 2), upper, herm, α, a, x, β, y, n, r)
     return nothing
 end
 
@@ -507,9 +515,15 @@ const SYMV_ROW_VECTORS = 4
 @inline function symv_block_store!(accs::NTuple{V,Any}, α::Number, β::Number,
                                    y::AbstractVector, r::Int) where {V}
     W = lanes_of(first(accs))
-    for v in 1:V, l in 1:W
-        i = r + (v - 1) * W + l - 1
-        @inbounds y[i] = finish(α, β, lane(accs[v], l), ElementLoad(y, i))
+    lay = layout(y)
+    for v in 1:V
+        i = r + (v - 1) * W
+        acc = accs[v]
+        if acc isa Vec
+            store_block!(lay, Val(W), α, β, y, i, acc)
+        else
+            store_block!(lay, Val(W), α, β, y, i, acc...)
+        end
     end
     return nothing
 end

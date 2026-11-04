@@ -28,9 +28,10 @@ end
     rng = StableRNG(2301)
     for T in (Float32, Float64, ComplexF32, ComplexF64), alg in symv_algorithms(T)
         W = alg isa IB.Reference ? 4 : typeof(IB.loop_algorithm(alg)).parameters[1]
-        # The blocks of rows without a workspace: around one and two blocks.
+        # Full row blocks and their remainders, including every halving width.
         V = IB.SYMV_ROW_VECTORS
-        for n in [0:(3W + 1); (V * W - 1):(V * W + 1); 2V * W + 3; random_sizes(rng, 2, 40, 150)],
+        for n in [0:(3W + 1); (V * W - 1):(V * W + 1); V * W + W - 1;
+                  2V * W + 3; 2V * W + W - 1; random_sizes(rng, 2, 40, 150)],
             uplo in ('U', 'L'),
             f in (IB.symv!, IB.hemv!), (α, β) in symv_scalars(T)
             herm = f === IB.hemv! && T <: Complex
