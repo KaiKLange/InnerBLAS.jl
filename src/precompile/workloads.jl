@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_v1"
+const CATALOGUE_VERSION = "core_defaults_fast_v2"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -35,6 +35,12 @@ function core_setup(; reuse=false)
     fastq = InnerBLAS.vectorized_geqrf(T); fastb = InnerBLAS.blocked_geqrf(T)
     wsf = zeros(UInt8,InnerBLAS.geqrf_workspace_size(T,96,96,fastq))
     wsb = zeros(UInt8,InnerBLAS.geqrf_workspace_size(T,96,96,fastb))
+    F = ones(T,520,520); for i in 1:520; F[i,i] = 521; end
+    G = ones(T,520,40); f = ones(T,520); s = ones(T,96)
+    wsl = zeros(UInt8,InnerBLAS.trsm_workspace_size(T,'L',520,40,InnerBLAS.Fast()))
+    wsy = zeros(UInt8,InnerBLAS.symv_workspace_size(T,m,InnerBLAS.Fast()))
+    wsgf = zeros(UInt8,InnerBLAS.getrf_workspace_size(T,96,96,InnerBLAS.Fast()))
+    wsof = zeros(UInt8,InnerBLAS.potri_workspace_size(T,96,InnerBLAS.Fast()))
     big = ones(T,InnerBLAS.REALIGN_BYTES ÷ sizeof(T) + W)
     views = [view(big,(1+o):(InnerBLAS.REALIGN_BYTES ÷ sizeof(T)+o)) for o in 1:(W-1)]
     """
@@ -145,7 +151,16 @@ function core_calls(T; fast=true)
                          ("gemv!","'N',a,A,x,a,y"),("gemv!","'T',a,A,x,a,y"),
                          ("gemm!","'N','N',a,A,A,a,C"),
                          ("gemm!","'N','N',a,P,P,a,Q,ws"),
-                         ("trsm!","'L','L','N','N',a,A,C"))
+                         ("trsm!","'L','L','N','N',a,A,C"),
+                         # The selections of Fast with their own kernels: the
+                         # lanes of symv!, the blocks and narrow vectors of
+                         # transposed trsv! and trmv!, the left trsm! blocks,
+                         # the recursive LU and the copied adjoints of potri!.
+                         ("symv!","'L',a,A,x,a,y,wsy"),
+                         ("trsv!","'U','T','N',F,f"),("trsv!","'U','T','N',S,s"),
+                         ("trmv!","'U','T','N',F,f"),("trmv!","'U','T','N',S,s"),
+                         ("trsm!","'L','L','N','N',a,F,G,wsl"),
+                         ("getrf!","copy(S),ipiv,wsgf"),("potri!","'L',copy(S),wsof"))
             add(f,"$args,InnerBLAS.Fast()")
         end
     end

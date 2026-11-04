@@ -161,7 +161,7 @@ items are measured with the harness before and after the change.
   (`GEMV_BATCH_GEMM_COLUMNS`), the left TRSM blocks (`TRSM_FAST_BLOCK`), the
   recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
   and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) on the M1, against MKL in the harness and with
-  concurrent callers, and record their compilation cost and image size. Fast
+  concurrent callers. Fast
   SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
   Check the narrow vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`)
   on the M1, whose 128-bit registers split the vectors differently.

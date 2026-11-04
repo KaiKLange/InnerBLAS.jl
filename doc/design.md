@@ -2132,10 +2132,14 @@ elements of an `x` of unit stride (at stride two they took 1.10 times as
 long), with the head of `Peeled{16,2}` from `PEEL_DOT_BYTES ÷ 2` per
 operand; the Fast queries, the maximum of the default and the reference,
 bound them. They took 0.70 to 0.91 times the time of the default from 256
-elements; ComplexF64 gained nothing from other widths and unrolls. The precompile workload does not include
-these calls: their
-first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
-(`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.
+elements; ComplexF64 gained nothing from other widths and unrolls. The precompile workload
+includes one `Fast` call of `symv!`, of transposed `trsv!` and `trmv!` at
+two orders, of the left `trsm!` blocks, of the recursive `getrf!` and of
+the lower `potri!` for each BLAS type. Without them the first call compiled
+for 0.4 to 1.2 s (`symv!`, `trsv!`, `trmv!`), 1.7 s (`potri!`) and 2.9 to
+4.4 s (`trsm!`) for Float64 and ComplexF32 on the Xeon; with them each
+takes at most 0.09 s, for 25.7 MiB more image (350.7 MiB) and 19 s more
+precompilation (5 min 10 s).
 
 A Fast policy with a
 profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's
