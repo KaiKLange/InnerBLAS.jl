@@ -341,3 +341,27 @@ for 25.7 MiB more image (350.7 MiB) and 19 s more precompilation (5 min
 Widened Fast TRMM and TRSM with the compute-type copies of `A` and `B`, for
 Float64 data with `Widened{Float32}`, would take 1.3 to 2.2 times the time
 of `Fast`.
+
+## Open work
+
+These measurements motivate items of the
+[implementation plan](../../doc/implementation_plan.md).
+
+- Float64 left `trsm!` solves of 8 to 12 columns at order 1536 took up to
+  1.3 times the packed time at `e6bc196`.
+- `gemm!` as inner products (`GEMM_DOTS_INNER`) for shapes of `op(A) = A`:
+  from inner dimension 256 it took 0.34 to 0.84 times the default time on
+  average by type, but up to 4.2 times at single shapes.
+- The blocked Fast TRSM at orders 256 to 384, with 16 right-hand sides and
+  from the right with `op(A) = A`, took up to 1.8 times as long as without
+  blocks; with the tiles of a measured profile the blocks took up to 1.23
+  (left) and 1.36 (right) times as long at single shapes. With the default
+  tiles TRSM takes 1.7 to 3.4 times the time of MKL at every order.
+- The M1 congruence route candidates on the Xeon (2026-11-04): `Fast()` took
+  0.74 to 1.05 times the time of the composition for complex symmetric
+  orders 24 to 48 (0.85 to 0.97 at order 32), and its split 0.62 to 0.83
+  times for Float64 `N` near `(512, 64)`.
+- Fast lower `potri!` of ComplexF64 took 1.13 to 1.28 times as long with the
+  copied adjoint of `TransposedLauum`.
+- Recursive panels inside the blocked `getrf!` took 1.1 to 1.5 times the
+  time of the default from order 256.
