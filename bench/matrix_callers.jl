@@ -18,7 +18,10 @@ function caller_operands(b, c, index, layout)
     return merge(o, (; A=caller_matrix_view(o.A, astep), B=caller_matrix_view(o.B, bstep)))
 end
 
-function matrix_callers_main(args; make_cases, make_variants, suite)
+function matrix_callers_main(args; make_cases, make_variants, suite,
+                             rounds::Integer=30, passes::Integer=3,
+                             seconds_per_round::Real=2e-4, quick::Bool=false,
+                             extra=Dict{String,Any}())
     length(args) == 3 || error("expected callers, layout and Float32, Float64, ComplexF32 or ComplexF64")
     callers = parse(Int, args[1])
     1 <= callers <= Threads.nthreads() || error("callers must fit the Julia thread count")
@@ -29,15 +32,29 @@ function matrix_callers_main(args; make_cases, make_variants, suite)
         error("expected Float32, Float64, ComplexF32 or ComplexF64")
     T = args[3] == "Float32" ? Float32 : args[3] == "Float64" ? Float64 :
         args[3] == "ComplexF32" ? ComplexF32 : ComplexF64
+    rounds >= 1 || throw(ArgumentError("rounds must be positive"))
+    passes >= 1 || throw(ArgumentError("passes must be positive"))
+    isfinite(seconds_per_round) && seconds_per_round > 0 ||
+        throw(ArgumentError("seconds_per_round must be finite and positive"))
     check_measurement_settings()
     BLAS.set_num_threads(1)
     source = measurement_source_state()
     cases = make_cases(T)
     variants = make_variants(T)
+    preparations = Dict{Tuple{Int,String},NamedTuple}()
     println("Warm $callers callers, $layout, $T"); flush(stdout)
     for (index, c) in enumerate(cases), b in variants
         make = () -> caller_operands(b, c, index, layout)
-        time_rounds(b, c, make, callers; rounds=2)
+        o = make()
+        first_call = @timed call!(b, c, restore!(c, o))
+        preparation = @timed time_rounds(b, c, make, callers; rounds=2, seconds_per_round)
+        preparation.value.allocated && error("$(b.name): warmed kernel allocates")
+        o = make()
+        check_results(b, c, o, preparation.value.results; λ=6.0).passed ||
+            error("$(b.name): numerical validation failed before timing")
+        preparations[(index, b.name)] = (; seconds=preparation.time,
+            compile_seconds=preparation.compile_time, workspace_bytes=length(o.ws),
+            first_seconds=first_call.time, first_compile_seconds=first_call.compile_time)
     end
     buffers = calibration_buffers(; callers)
     println("Calibration before"); flush(stdout)
@@ -46,32 +63,40 @@ function matrix_callers_main(args; make_cases, make_variants, suite)
         backend_version=backend_version(InnerBLASBackend()), backend_config="explicit algorithms",
         callers, t_min=Machine(before).t_min, input_seed=1, order_seed=12,
         calibration_before=before, source_state=source,
-        extra=Dict("complete"=>false, "disturbed"=>true, "layout"=>layout,
-                   "eltype"=>string(T), "passes"=>3, "rounds"=>30, "prewarmed"=>true,
-                   "quick"=>false, "protocol_version"=>2))
+        extra=merge(extra, Dict("complete"=>false, "disturbed"=>true, "layout"=>layout,
+                   "eltype"=>string(T), "passes"=>passes, "rounds"=>rounds, "prewarmed"=>true,
+                   "seconds_per_round"=>seconds_per_round,
+                   "quick"=>quick, "protocol_version"=>2)))
     path = record_path(suite, "innerblas", callers, header["run_id"])
     rows = Dict{String,Any}[]
     failed = false
     println("Record: $path"); flush(stdout)
     try
-        for pass in 1:3
+        for pass in 1:passes
             rng = StableRNG(12 + pass)
             for index in shuffle(rng, collect(eachindex(cases))), b in shuffle(rng, collect(variants))
                 c = cases[index]
                 row = merge(case_fields(c), Dict{String,Any}(
                     "input_index"=>index, "pass"=>pass, "variant"=>b.name,
-                    "algorithm"=>string(b.alg), "workspace"=>true, "layout"=>layout))
+                    "algorithm"=>string(b.alg), "workspace"=>b.workspace, "layout"=>layout))
+                preparation = preparations[(index, b.name)]
+                merge!(row, Dict("preparation_seconds"=>preparation.seconds,
+                    "preparation_compile_seconds"=>preparation.compile_seconds,
+                    "first_call_seconds"=>preparation.first_seconds,
+                    "first_call_compile_seconds"=>preparation.first_compile_seconds,
+                    "workspace_bytes"=>preparation.workspace_bytes,
+                    "aggregate_workspace_bytes"=>callers * preparation.workspace_bytes))
                 try
                     make = () -> caller_operands(b, c, index, layout)
                     o = make()
                     row["a_strides"] = collect(strides(o.A))
                     row["b_strides"] = collect(strides(o.B))
-                    t = time_rounds(b, c, make, callers; rounds=30)
+                    t = time_rounds(b, c, make, callers; rounds, seconds_per_round)
                     merge!(row, Dict("seconds_median"=>t.seconds_median,
                         "seconds_min"=>t.seconds_min, "seconds_slowest_median"=>t.slowest_median,
                         "seconds_slowest_min"=>t.slowest_min,
                         "aggregate_calls_per_second"=>t.calls_per_second,
-                        "samples"=>30 * callers, "policy"=>"rounds", "evals"=>1,
+                        "samples"=>rounds * callers, "policy"=>"rounds", "evals"=>1,
                         "batch"=>t.batch, "allocated"=>t.allocated, "cache"=>"warm"))
                     merge!(row, check_fields(check_results(b, c, o, t.results; λ=6.0)))
                     failed |= t.allocated || !row["check_passed"]
@@ -100,4 +125,3 @@ function matrix_callers_main(args; make_cases, make_variants, suite)
     failed && error("matrix caller validation failed; see $path")
     return path
 end
-

@@ -1,0 +1,185 @@
+import copy
+import csv
+import gzip
+import io
+import json
+import math
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from study_statistics import ratio_interval
+
+
+def toml_value(value):
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, dict):
+        return '{' + ', '.join(json.dumps(k) + '=' + toml_value(v)
+                               for k, v in value.items()) + '}'
+    if isinstance(value, list):
+        return '[' + ', '.join(map(toml_value, value)) + ']'
+    return json.dumps(value)
+
+
+def record(suite, baseline='default', candidate='current', count=3, paired=False):
+    calibration = dict(
+        fma={'Float64': dict(peak_gflops=1.0, peak_gflops_per_caller={'1': 1.0})},
+        level_bandwidth={'1': {'L2': {'read': 2.0}, 'memory': {'read': 3.0}}},
+        levels=[{'name': 'L2'}], load_before={}, load_after={}, power_mode={},
+        machine_settings={}, core_class={},
+    )
+    rows = []
+    for i in range(1, count + 1):
+        for variant, factor in ((baseline, 1.0), (candidate, 0.5 + i / (10 * count))):
+            row = dict(kernel='gemm!', m=7, n=5, k=256, variant=variant,
+                       eltype='Float64', seconds_min=1e-6 * factor,
+                       seconds_median=2e-6 * factor, check_passed=True,
+                       allocated=False, error_ratio=0.1)
+            row['block' if paired else 'pass'] = i
+            if paired:
+                row.update(pair='shape', order='AB' if i % 2 else 'BA')
+            rows.append(row)
+    result = dict(
+        suite=suite, run_id=suite, innerblas_commit='fixturecommit', complete=True,
+        innerblas_dirty=False, source_changed=False, t_min=1e-9,
+        calibration_before=calibration, calibration_after=copy.deepcopy(calibration),
+        calibration_drift=0.0, disturbed=False, rows=rows,
+    )
+    result['blocks' if paired else 'passes'] = count
+    return result
+
+
+class ExportStudies(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name)
+        self.bench = self.root / 'bench'
+        self.measurements = self.root / 'doc/measurements'
+        self.bench.mkdir()
+        self.measurements.mkdir(parents=True)
+        source = pathlib.Path(__file__).resolve().parent
+        for name in ('export_studies.py', 'study_statistics.py'):
+            shutil.copyfile(source / name, self.bench / name)
+
+    def write_record(self, filename, data):
+        lines = [json.dumps(k) + ' = ' + toml_value(v)
+                 for k, v in data.items() if k != 'rows']
+        for row in data['rows']:
+            lines += ['[[rows]]']
+            lines += [json.dumps(k) + ' = ' + toml_value(v) for k, v in row.items()]
+        (self.measurements / filename).write_text('\n'.join(lines) + '\n')
+
+    def run_export(self, succeeds=True):
+        output = self.root / 'output'
+        run = subprocess.run(
+            [sys.executable, str(self.bench / 'export_studies.py'), 'fixture', str(output), 'test'],
+            capture_output=True, text=True,
+        )
+        if not succeeds:
+            self.assertNotEqual(run.returncode, 0)
+            return run
+        self.assertEqual(run.returncode, 0, run.stderr)
+        runs = json.loads((output / 'test_runs.json').read_text())
+        def csv_rows(name):
+            path = output / name
+            if not path.exists():
+                return []
+            return list(csv.DictReader(io.StringIO(gzip.decompress(path.read_bytes()).decode())))
+        return runs, csv_rows('test_studies.csv.gz'), csv_rows('test_ratios.csv.gz')
+
+    def test_new_suites_use_their_baselines_and_header_counts(self):
+        self.write_record('fast-selections_fixture.toml',
+                          record('fast-selections', 'portable-fast', 'explicit-fast', 4, True))
+        self.write_record('symv-focus-rows-Float64_fixture.toml', record('symv-focus-rows-Float64'))
+        self.write_record('gemm-cache-sweep_fixture.toml',
+                          record('gemm-cache-sweep', 'baseline-neon', 'mc96-kc128', 5))
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(len(runs), 3)
+        self.assertEqual(len(rows), 2 * (4 + 3 + 5))
+        self.assertEqual(len(ratios), 6)
+        by_suite = {row['suite']: row for row in ratios if row['metric'] == 'seconds_median'}
+        selected = by_suite['fast-selections']
+        self.assertEqual(selected['baseline'], 'portable-fast')
+        self.assertEqual(selected['variant'], 'explicit-fast')
+        self.assertEqual(selected['pairs'], '4')
+        self.assertEqual(selected['interval_unavailable'], 'True')
+        self.assertEqual(selected.get('ci95_low', ''), '')
+        self.assertEqual(by_suite['gemm-cache-sweep']['baseline'], 'baseline-neon')
+        self.assertEqual(by_suite['gemm-cache-sweep']['pairs'], '5')
+        self.assertEqual(by_suite['symv-focus-rows-Float64']['baseline'], 'default')
+        self.assertEqual(by_suite['symv-focus-rows-Float64']['variant'], 'current')
+        self.assertNotEqual(by_suite['symv-focus-rows-Float64']['ci95_low'], '')
+        factors = [0.5 + i / 40 for i in range(1, 5)]
+        geometric = lambda values: math.exp(sum(map(math.log, values)) / len(values))
+        self.assertAlmostEqual(float(selected['ratio']), geometric(factors))
+        self.assertAlmostEqual(float(selected['ratio_AB']), geometric(factors[::2]))
+        self.assertAlmostEqual(float(selected['ratio_BA']), geometric(factors[1::2]))
+        self.assertAlmostEqual(float(selected['ratio_first_half']), geometric(factors[:2]))
+        self.assertAlmostEqual(float(selected['ratio_second_half']), geometric(factors[2:]))
+
+    def test_existing_exports_and_thirty_block_intervals_stay_supported(self):
+        names = ('fast-changes-', 'fast-confirm-', 'level1-', 'level2-')
+        for prefix in names:
+            self.write_record(prefix + 'fixture.toml', record(prefix + 'fixture'))
+        self.write_record('paired-fast_fixture.toml', record('paired-fast', 'unpeeled', 'fast', 30, True))
+        selected = record('fast-selections', 'portable-fast', 'explicit-fast', 30, True)
+        self.write_record('fast-selections-fixture.toml', selected)
+        self.write_record('ignored_fixture.toml', record('ignored'))
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(len(runs), 6)
+        self.assertEqual(len(rows), 4 * 6 + 2 * 60)
+        self.assertEqual(len(ratios), 12)
+        pair = next(row for row in ratios if row['suite'] == 'paired-fast')
+        self.assertEqual(pair['baseline'], 'unpeeled')
+        self.assertEqual(pair['evidence'], 'within-session-paired')
+        result = next(row for row in ratios if row['suite'] == 'fast-selections' and
+                      row['metric'] == 'seconds_min')
+        a = [row['seconds_min'] for row in selected['rows'] if row['variant'] == 'portable-fast']
+        b = [row['seconds_min'] for row in selected['rows'] if row['variant'] == 'explicit-fast']
+        expected = ratio_interval(a, b)
+        for key in ('ratio', 'ci95_low', 'ci95_high', 'ratio_median', 'log_sd'):
+            self.assertEqual(float(result[key]), expected[key])
+
+    def test_single_pass_and_timer_floor_keep_raw_rows(self):
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate', 1)
+        self.write_record('gemm-cache-sweep-fixture.toml', data)
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row['pairs'] == '1' and row['interval_unavailable'] == 'True'
+                            and row['direction'] == 'unresolved-replication' for row in ratios))
+        data['rows'][0]['seconds_min'] = 0
+        self.write_record('gemm-cache-sweep-fixture.toml', data)
+        runs, rows, ratios = self.run_export()
+        result = next(row for row in ratios if row['metric'] == 'seconds_min')
+        self.assertEqual(result['direction'], 'unresolved-timer')
+        self.assertEqual(result.get('ratio', ''), '')
+        self.assertEqual(len(rows), 2)
+
+    def test_incomplete_or_unbalanced_pairs_fail(self):
+        data = record('fast-selections', 'portable-fast', 'explicit-fast', 4, True)
+        data['rows'].pop()
+        self.write_record('fast-selections_fixture.toml', data)
+        self.run_export(succeeds=False)
+        data = record('fast-selections', 'portable-fast', 'explicit-fast', 4, True)
+        for row in data['rows']:
+            row['order'] = 'AB'
+        self.write_record('fast-selections_fixture.toml', data)
+        self.run_export(succeeds=False)
+
+    def test_dirty_source_is_rejected_and_incomplete_records_are_skipped(self):
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
+        data['innerblas_dirty'] = True
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        self.run_export(succeeds=False)
+        data['complete'] = False
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        self.assertEqual(self.run_export(), ([], [], []))
+
+
+if __name__ == '__main__':
+    unittest.main()

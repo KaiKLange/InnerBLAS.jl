@@ -20,9 +20,18 @@ end
 function call!(b::FocusVariant, c::Case{GemmKernel}, o)
     k = c.kernel
     # Wrapper entry points specialize only the requested operation pair.
-    A = k.transA == 'N' ? o.A : transpose(o.A)
-    B = k.transB == 'N' ? o.B : transpose(o.B)
-    return IB.gemm!(c.alpha, A, B, c.beta, o.y, o.ws, b.alg)
+    k.transA == 'N' && return focus_gemm_b!(o.A, b, c, o)
+    k.transA == 'C' && return focus_gemm_b!(adjoint(o.A), b, c, o)
+    return focus_gemm_b!(transpose(o.A), b, c, o)
+end
+
+# Resolve one wrapper at a time: merging three wrappers of both operands
+# exceeds inference's small-union limit and boxes the scalar/algorithm arguments.
+@noinline function focus_gemm_b!(A::AbstractMatrix, b::FocusVariant, c::Case{GemmKernel}, o)
+    k = c.kernel
+    k.transB == 'N' && return IB.gemm!(c.alpha, A, o.B, c.beta, o.y, o.ws, b.alg)
+    k.transB == 'C' && return IB.gemm!(c.alpha, A, adjoint(o.B), c.beta, o.y, o.ws, b.alg)
+    return IB.gemm!(c.alpha, A, transpose(o.B), c.beta, o.y, o.ws, b.alg)
 end
 function call!(b::FocusVariant, c::Case{SymvKernel}, o)
     f = c.kernel.herm ? IB.hemv! : IB.symv!
