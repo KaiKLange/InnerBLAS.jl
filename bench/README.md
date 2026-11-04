@@ -30,6 +30,7 @@ remain with each report.
 | [Xeon Fast policy](results/2026-10-26_xeon_fast_policy.md) | Calibrated QR/TRMM comparisons on a Xeon W-2145 |
 | [M1 derivative chains](results/2026-10-29_m1_derivative_chains.md) | Rule-level timings and allocations for dense and structured chain representations |
 | [M1 compilation](results/2026-10-29_m1_compilation.md) and [first-use probes](results/2026-10-30_m1_choice_latency.md) | Image construction and cached-image first-use observations, with separate measurement boundaries |
+| [Design measurements](results/design_measurements.md) | Measurements behind the choices of `doc/design.md`, by its sections, mostly Xeon W-2145 without stored records; not current performance guarantees |
 | [Historical profile observations](results/historical_profile_observations.md) | Preserved measurements with incomplete source or calibration metadata; not current performance guarantees |
 
 Unresolved validation, experiments and implementation work are listed only in

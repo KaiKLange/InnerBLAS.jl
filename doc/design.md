@@ -492,28 +492,19 @@ unknown from `B`, rounded to its storage type; the unpacked and packed
 `trsm!` solve copies of `A` and `B` in the compute type in their workspace,
 and their tiles round each unknown as they solve it (`RoundingPanel`), so
 the partial sums stay in the compute type, as in a register of the
-reference, and the bits are those of the reference; at order 1024 a Float16
-solve took 14 ms packed against 1.2 s, and at order 300 0.61 ms unpacked
-against 15 ms. `BySize` without a workspace runs the widened reference.
-The widened vectorized `trmm!` copies the triangle of `A` and all of `B`
-into its workspace in the compute type, runs `Vectorized` on the copies and
-stores each element once; a Float16 product of order 300 with 300 columns
-took 1.1 to 1.8 ms against 43 ms in the widened reference, and Float32 in
-Float64 1.5 to 2.5 ms against 15 to 16 ms. The widened vectorized `trsv!`
+reference, and the bits are those of the reference. `BySize` without a
+workspace runs the widened reference. The widened vectorized `trmm!` copies
+the triangle of `A` and all of `B` into its workspace in the compute type,
+runs `Vectorized` on the copies and stores each element once. The widened
+vectorized `trsv!`
 and `trmv!` copy only `x` into their workspace and read `A` by loads that
 convert its elements, since a copy of `A` costs as much as the product: the
 column form of `trsv!` rounds each unknown to the element type of `x` as
 it solves it, so that its bits are those of the widened reference. Column
 forms with an `A` without unit stride use that reference. The transposed
-solve reuses TRSM tiles on the compute-type vector copy. At order 2000 a
-Float16 `trmv!` took 0.17 to 0.19 ms and the
-column form of `trsv!` 0.18 ms against 6.5 ms in the widened reference;
-with a copy of `A` they took 3.7 ms. A 256-cube Float16 product computed in Float32
-took 0.43 ms packed against 18 ms in the widened reference on a Xeon
-W-2145, and a 128-cube one 0.11 ms unpacked against 2.3 ms. These times
-were measured on that Xeon at the commits that added the drivers
-(`d6c1594`, `a163270`, `14d8c33`) without a stored record; they show the
-size of the difference, not a current baseline. The
+solve reuses TRSM tiles on the compute-type vector copy. These drivers take
+a small fraction of the time of the widened reference
+([measurements](../bench/results/design_measurements.md#widening)). The
 entry point then reads the storage of the arrays by `storage_layout`, which
 classifies strided storage independently of its arithmetic. No default
 algorithm widens.
@@ -523,8 +514,8 @@ wrapping arithmetic: the products and updates run the reference kernels,
 except that `gemm!` with `op(A) = A` and `gemv!` with `'N'` read `A` along its
 columns, adding the columns of `A` scaled by `α op(B)[p, j]` or `α x[j]` to
 `β C` or `β y`; wrapping arithmetic is exact modulo `2^n`, so this order gives
-the bits of the reference order, about ten times as fast, as fast as the
-generic `mul!` of LinearAlgebra on the Xeon. `asum` and `iamax` run the
+the bits of the reference order and vectorizes along the columns. `asum` and
+`iamax` run the
 reference kernels too, and their keys are the absolute values of the promoted
 type, where `abs(typemin)` wraps to a negative key; `nrm2` returns the
 floating-point norm. The solves need floating-point components, the
@@ -557,13 +548,9 @@ at most 32 bits a product and a sum of two of them are exact in the type of
 twice the width, so the column operations compute each step in it and test
 or clamp its range, which vectorizes across the rows; checked 64-bit
 integers take the overflow flags of the machine operations, and the other
-types the operations of `CheckedInt` and `SaturatingInt`. On the Xeon at
-order 512, a checked `gemm!` takes 1.7 to 3.4 times as long as the wrapping
-one on `Int8` to `Int32` and 2.9 times on `Int64`, and a saturating one 1.0
-to 2.0 times on `Int8` to `Int32` and 3.8 times on `Int64`. These ratios
-and the factor of ten of the column order were measured at the commits
-that added the column orders (`f7f31de`, `dbe8af3`) without a stored
-record.
+types the operations of `CheckedInt` and `SaturatingInt`. The
+[measurements](../bench/results/design_measurements.md#integer-arithmetic)
+give the cost of the column order and of the checks.
 
 Dual numbers run the reference kernels, which apply their documented
 operations to the dual type, with the scalar extension as the oracle; a
