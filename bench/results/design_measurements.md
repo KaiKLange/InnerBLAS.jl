@@ -284,3 +284,60 @@ times for the lower one; `potri!` took 0.25 to 0.4 times as long at orders
 32 to 64, 0.4 to 0.65 times at order 128 and 0.55 to 0.85 times at order
 256. Against OpenBLAS, a Float64 upper inverse takes 0.9 to 1.4 times as
 long from order 128 to 1024.
+
+## 14. Fast selections
+
+Time of the Fast selection divided by that of the default, with AVX-512
+code unless stated:
+
+| Selection | Sizes | Ratio |
+|:--|:--|:--|
+| `Peeled` heads, from the thresholds (`bench/alignment_peeling.jl`, [report](2026-11-01_xeon_alignment_peeling.md)) | | 0.44 to 0.97 |
+| `FusedSymv` | orders 127 to 1024 | 0.40 to 0.91 |
+| `FusedSymv`, Float32 | order 32 | 1.04 |
+| `FusedSymv`, AVX2 code | orders 32 to 512 | 0.48 to 0.99 |
+| `BlockedTrsv` | | 0.62 to 1.01 |
+| `gemv_batch!` as one `gemm!`, 300 near-square shapes | | 0.05 to 1.00 |
+| Left `trsm!` blocks, default tiles, held-out shapes | orders 512 to 2048 | 0.68 to 1.06 |
+| Right `trsm!` blocks, `op(A)` transposed, held-out shapes | orders 512 to 2048 | 0.35 to 1.00 |
+| `gemm!` as inner products, held-out shapes, geometric means by type | | 0.21 to 0.36 (worst 1.04) |
+| `geqrf!` with `Peeled` products | from 512 rows | 0.85 to 0.98 |
+| `geqrf!` with `Peeled` products | below 512 rows | 1.00 to 1.04 |
+| `TransposedLauum` in `potri!` | orders 64 to 1024 | 0.52 to 0.97 |
+| `RecursiveGetrf`, real types | | 0.62 to 0.86 |
+| `RecursiveGetrf`, complex types | | 0.73 to 1.05 |
+| ComplexF32 dots with two accumulators | from 256 elements | 0.70 to 0.91 |
+
+Misaligned loads took up to twice the time of aligned ones in L1 and L2.
+Aligned operands of `symv!` and `hemv!` took at least 0.8 of the time of
+misaligned ones, so they take no head.
+
+Rejected or restricted forms:
+
+- `gemv_batch!` as one `gemm!` for short outputs with long inner
+  dimensions, tall outputs with short ones and ComplexF64 took up to 2.7
+  times as long as the batch.
+- Right `trsm!` blocks with `op(A) = A` took up to 1.29 times the time of
+  the solve.
+- `gemm!` as inner products for other flags, shorter inner dimensions and
+  larger `A` lost up to 10 times.
+- ComplexF32 dots with two accumulators at stride two took 1.10 times as
+  long.
+- A recursive `trtri!`, `X12 = -(X11 A12) X22`, took 0.74 to 0.93 times the
+  time of the default for complex types from order 96 and 0.88 to 1.01 for
+  real types from 256; with the solve by the diagonal block in place of the
+  second product, 0.96 to 1.08 times. Its residual has no depth bound.
+
+At orders up to 64 `trtri!` takes 0.3 to 0.5 times the time of MKL; from
+192 it takes 1.08 to 1.45 times (Float64) and 1.8 to 2.2 times
+(ComplexF64), in its `trmm!` and `trsm!` tiles.
+
+Without the precompiled `Fast` calls the first call compiled for 0.4 to
+1.2 s (`symv!`, `trsv!`, `trmv!`), 1.7 s (`potri!`) and 2.9 to 4.4 s
+(`trsm!`) for Float64 and ComplexF32; with them each takes at most 0.09 s,
+for 25.7 MiB more image (350.7 MiB) and 19 s more precompilation (5 min
+10 s).
+
+Widened Fast TRMM and TRSM with the compute-type copies of `A` and `B`, for
+Float64 data with `Widened{Float32}`, would take 1.3 to 2.2 times the time
+of `Fast`.

@@ -1932,143 +1932,132 @@ bytes or one column. Which elements share a lane then depends on the
 address, so a copy at another offset can give other bits; below the sizes
 the Fast methods select the default itself, and operands that start at
 multiples of 64 bytes keep its bits (for `trmv!`, the parts of the columns,
-of which those below the diagonal start at offsets of their own). The depth exceeds that of `Vectorized` by at most two, within the
-reference bounds that the Fast queries return at these sizes. On a Xeon
-W-2145 the misaligned loads took up to twice the time of aligned ones in L1
-and L2, and the peeled calls 0.44 to 0.97 of the default from the sizes
-(`bench/alignment_peeling.jl`). The calibrated Float32 Level 1
+of which those below the diagonal start at offsets of their own). The depth
+exceeds that of `Vectorized` by at most two, within the reference bounds
+that the Fast queries return at these sizes. Misaligned loads are slower
+than aligned ones in L1 and L2 ([x86 measurements](../bench/results/2026-11-01_xeon_alignment_peeling.md),
+`bench/alignment_peeling.jl`); the calibrated Float32 Level 1
 [M1 study](../bench/results/2026-11-03_m1_level1.md) bounds individual
-peeling costs and finds gains for fused AXPY_DOT; other types and the Level 2
-sizes still need stable M1 measurements. `trsv!` takes no head, since its diagonal blocks keep the reference order
-of the transposed tiles, aligned operands of `symv!` and `hemv!` took at
-least 0.8 of the time of misaligned ones, and `iamax` gives the same index
-in any grouping.
+peeling costs and finds gains for fused AXPY_DOT. `trsv!` takes no head,
+since its diagonal blocks keep the reference order of the transposed tiles;
+`symv!` and `hemv!` take none, since their aligned operands gained little;
+and `iamax` gives the same index in any grouping.
 
-Two Fast selections change the order of sums where the default's order
-costs vector width. `symv!` and `hemv!` of one BLAS element type with
-unit-stride `A` and `x` take `FusedSymv` (`src/level2/symv_fused.jl`) when
-`y` or the workspace holds the accumulators: groups of
-`SYMV_FUSED_COLUMNS` columns, each vector of rows of the group loaded once
-for the update of the other elements in column order and for one vector
-accumulator per column of its products with `x`, whose lanes `hsum` adds at
-the end of the column; the default instead keeps each column's sum in row
-order and transposes 8 × 8 blocks in registers, which caps the lanes at 8
-and is shuffle-bound. The rows of a group keep the default's operations,
-and the rows after the last full vector take the last `W` rows of the range
-with the lanes before them kept as they are. Every sum starts at `+0.0`, as
-in the default. The depth exceeds the reference by at most
-`trailing_zeros(W) + 2`: the lane chain has at most one rounding per term,
-then the tree, the rows left and, for the lower triangle, the sum before the
-lanes. `trsv!` with `op(A)` transposed takes `BlockedTrsv`
-(`src/level2/trsv_blocked.jl`) for unit-stride `A` and `x` from order
-`TRSV_FAST_ORDER + 1`: blocks of `TRSV_FAST_BLOCK` unknowns, forward from
-the first block for a lower `op(A)` and backward otherwise, each block's
-right-hand side updated by `gemv!` with `op(A)`, `α = -1` and `β = 1` over
-the unknowns solved before it, and the block solved by the default kernel.
-Its depth is that of the inner products of `gemv!` over `n` terms, their
-store, and the reference chain of a block. On a Xeon W-2145 with AVX-512
-code `FusedSymv` took 0.40 to 0.91 times the time of the default at orders
-127 to 1024 (1.04 for Float32 at order 32), and `BlockedTrsv` 0.62 to 1.01
-times; AVX2 code of `FusedSymv` took 0.48 to 0.99 times at orders 32 to
-512. A blocked
-transposed `trmv!` was not faster than the default with its peeling and is
-not selected. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns
-of a real BLAS type, or of ComplexF32 with `op(A)` transposed, with an
-`op(A)` of `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m` and
-`m <= 2n`, and a finite α, runs as one `gemm!`, packed when the workspace
-holds the query of `gemm!` and unpacked otherwise, with the same bits. The
-product stores the sum of each block of the inner dimension, which adds to
-the underflow weight, and adds α times each block sum, so a non-finite α,
-which would turn a zero block sum into NaN, keeps the batch; the Fast
-queries of `gemv!` take the maximum with those of `gemm!`.
-The rule comes from square orders and was checked on 300 other near-square
-shapes (0.05 to 1.00 times the time of the batch); short outputs with long
-inner dimensions, tall outputs with short ones and ComplexF64 took up to 2.7
-times as long and keep the batch. `trmv!` and `trsv!` with `op(A)` transposed of
-Float32 and ComplexF32, whose default vectors have 16 lanes, take 8 below
-the orders of `FAST_NARROW_ORDERS` (256 and 128), also for the diagonal
-blocks and the inner products of `BlockedTrsv`: a column's inner product and
-its reduction then cost half the lanes, which at these orders outweighs the
-narrower loads; the Fast queries add the depth of the narrow vectors. `trsm!` from the left with `Fast`, one BLAS
-type, unit-stride operands and a workspace solves an order from
-`TRSM_FAST_ORDER` with 32 to a quarter of the order columns by blocks of
-`TRSM_FAST_BLOCK` rows: the selected solve of a block, then one `gemm!` of
-its terms into the rows after it (before it for an upper `op(A)`, whose
-blocks end at the last row), the first
-block with `α` and the first update with `β = α`, as LAPACK's blocked solves
-take them. From the right with `op(A)` transposed or conjugated and 32 to a
-quarter of the order rows, blocks of `TRSM_FAST_BLOCK` columns are solved
-from the first for an upper `op(A)` and from the last for a lower one, each
-followed by one `gemm!` of its terms into the other columns; with
-`op(A) = A` this took up to 1.29 times the time of the solve and is not
-selected. Each block before an element's own adds the store of a `gemm!`
-sum, at most `cld(k, TRSM_FAST_BLOCK)` roundings (twice for a complex type)
-beyond the reference depth. On held-out shapes of orders 512 to 2048 it took
-0.68 to 1.06 times the time of the solve without blocks with the default
-tiles from the left and 0.35 to 1.00 times from the right. `Fast(profile)` and `Fast(Tuned())` take the same blocks with the
-tiles of the profile: the solves give the bits of the reference with every
-tile and the products those of the default, so a profile keeps the bits of
-`Fast()`. The tile, not the order of the sums,
-accounts for most of the distance to MKL. `gemm!` of a BLAS type with
-`op(A)` transposed and `op(B) = B`, whose rows and columns are both
-contiguous, an inner dimension of at least `GEMM_DOTS_INNER`, at most
-`GEMM_DOTS_OUTPUT` rows and columns of `C` and an `A` of at most
-`GEMM_DOTS_BYTES` takes the explicit `Vectorized` algorithm of the type's
-`gemv!`: each element is one inner product of `W` chains where a register
-tile runs one, which a small output cannot fill. Its depth and underflow
-weight are within those of the Fast queries, the maximum of the default and
-the reference. On held-out shapes it took 0.21 to 0.36 times the time of the
-default (geometric means by type, worst case 1.04); other flags, shorter
-inner dimensions and larger `A` lost up to 10 times. `geqrf!` from
-`QR_PEEL_ROWS` rows takes `Peeled` as the product role of its unblocked QR,
-alone or as the panel of the blocked one: the reflector products of parts of
-at least `PEEL_GEMV_VECTORS` vectors of a matrix whose columns share an
-offset within a cache line add the rows before the next multiple of 64 bytes
-as a head, as `gemv!` with `'C'` under `Fast` does. The rows below the
-diagonal start one row lower at each step, so every offset occurs. The QR
-depth bound covers any order of the inner products; the factorization took
-0.85 to 0.98 times the time of the default from 512 rows and 1.00 to 1.04
-below, where few products take a head. The panels of `potrf!` and `getrf!`
-take no heads: their sums run along rows, and the pivot search of `iamax`
-is exact. `potri!` with `'L'` of Float32 and Float64 and a
-workspace takes `TransposedLauum`: the product of the block row before each
-diagonal block by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of
-the adjoint in the workspace, where the default takes the transposed form,
-whose inner products keep their lane order; the other steps and the depth
-are those of the inner `Blocked`, whose TRMM depth covers every form. It
-took 0.52 to 0.97 times the time of the default at orders 64 to 1024 on a
-Xeon W-2145. `trtri!` keeps the blocked form under `Fast`. A recursive
-inverse that multiplies the block outside the diagonal by both inverted
-halves, `X12 = -(X11 A12) X22`, took 0.74 to 0.93 times the time of the
-default for complex types from order 96 and 0.88 to 1.01 for real types from
-256 on that machine, but its left residual `X A - I` contains
-`|X11| |A12| |X22| |A22|`, which `|X| |A|` does not bound when the entries of
-`X12` cancel, so no depth covers it. With the solve by the diagonal block in
-place of the second product, as in the blocked form, it took 0.96 to 1.08
-times the time. At orders up to 64 `trtri!` takes 0.3 to 0.5 times the time
-of MKL; from 192 it takes 1.08 to 1.45 times (Float64) and 1.8 to 2.2 times
-(ComplexF64) in its `trmm!` and `trsm!` tiles. `getrf!` of a BLAS type with `n <= m` and at most
-`GETRF_FAST_ORDERS` columns factors by recursion (`RecursiveGetrf`): the
-columns split in halves, the right half updated from the left by `trsm!` and
-`gemm!` with the roles of the inner `Blocked`, down to blocks of
-`GETRF_FAST_BASE` columns that take the blocked form's panel on global
-indices, with its pivot rule and interchanges. The depth is within that of
-blocks of `GETRF_FAST_BASE` columns. It took 0.62 to 0.86 times the time of
-the default for real types and 0.73 to 1.05 times for complex types on that
-machine. The dot products of ComplexF32, whose default keeps one
-accumulator, take two (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32`
-elements of an `x` of unit stride (at stride two they took 1.10 times as
-long), with the head of `Peeled{16,2}` from `PEEL_DOT_BYTES ÷ 2` per
-operand; the Fast queries, the maximum of the default and the reference,
-bound them. They took 0.70 to 0.91 times the time of the default from 256
-elements; ComplexF64 gained nothing from other widths and unrolls. The precompile workload
-includes one `Fast` call of `symv!`, of transposed `trsv!` and `trmv!` at
-two orders, of the left `trsm!` blocks, of the recursive `getrf!` and of
-the lower `potri!` for each BLAS type. Without them the first call compiled
-for 0.4 to 1.2 s (`symv!`, `trsv!`, `trmv!`), 1.7 s (`potri!`) and 2.9 to
-4.4 s (`trsm!`) for Float64 and ComplexF32 on the Xeon; with them each
-takes at most 0.09 s, for 25.7 MiB more image (350.7 MiB) and 19 s more
-precompilation (5 min 10 s).
+The other Fast selections follow. Each is selected by fixed thresholds on
+the element type, flags, layout, shape and workspace; the measurements
+behind them are in the [results](../bench/results/design_measurements.md#14-fast-selections).
+
+- `symv!` and `hemv!` of one BLAS element type with unit-stride `A` and `x`
+  take `FusedSymv` (`src/level2/symv_fused.jl`) when `y` or the workspace
+  holds the accumulators: groups of `SYMV_FUSED_COLUMNS` columns, each
+  vector of rows of the group loaded once for the update of the other
+  elements in column order and for one vector accumulator per column of its
+  products with `x`, whose lanes `hsum` adds at the end of the column. The
+  default instead keeps each column's sum in row order and transposes 8 × 8
+  blocks in registers, which caps the lanes at 8 and is shuffle-bound. The
+  rows of a group keep the default's operations, and the rows after the
+  last full vector take the last `W` rows of the range with the lanes before
+  them kept as they are. Every sum starts at `+0.0`, as in the default. The
+  depth exceeds the reference by at most `trailing_zeros(W) + 2`: the lane
+  chain has at most one rounding per term, then the tree, the rows left
+  and, for the lower triangle, the sum before the lanes.
+- `trsv!` with `op(A)` transposed takes `BlockedTrsv`
+  (`src/level2/trsv_blocked.jl`) for unit-stride `A` and `x` from order
+  `TRSV_FAST_ORDER + 1`: blocks of `TRSV_FAST_BLOCK` unknowns, forward from
+  the first block for a lower `op(A)` and backward otherwise, each block's
+  right-hand side updated by `gemv!` with `op(A)`, `α = -1` and `β = 1`
+  over the unknowns solved before it, and the block solved by the default
+  kernel. Its depth is that of the inner products of `gemv!` over `n`
+  terms, their store, and the reference chain of a block. A blocked
+  transposed `trmv!` was not faster than the default with its peeling and
+  is not selected.
+- `trmv!` and `trsv!` with `op(A)` transposed of Float32 and ComplexF32,
+  whose default vectors have 16 lanes, take 8 below the orders of
+  `FAST_NARROW_ORDERS` (256 and 128), also for the diagonal blocks and the
+  inner products of `BlockedTrsv`: a column's inner product and its
+  reduction then cost half the lanes, which at these orders outweighs the
+  narrower loads. The Fast queries add the depth of the narrow vectors.
+- `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns of a real BLAS
+  type, or of ComplexF32 with `op(A)` transposed, with an `op(A)` of
+  `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m` and `m <= 2n`, and a
+  finite α, runs as one `gemm!`, packed when the workspace holds the query
+  of `gemm!` and unpacked otherwise, with the same bits. The product stores
+  the sum of each block of the inner dimension, which adds to the underflow
+  weight, and adds α times each block sum, so a non-finite α, which would
+  turn a zero block sum into NaN, keeps the batch; the Fast queries of
+  `gemv!` take the maximum with those of `gemm!`. The rule comes from
+  square orders and was checked on other near-square shapes; short outputs
+  with long inner dimensions, tall outputs with short ones and ComplexF64
+  were slower as one `gemm!` and keep the batch.
+- `trsm!` from the left with `Fast`, one BLAS type, unit-stride operands
+  and a workspace solves an order from `TRSM_FAST_ORDER` with 32 to a
+  quarter of the order columns by blocks of `TRSM_FAST_BLOCK` rows: the
+  selected solve of a block, then one `gemm!` of its terms into the rows
+  after it (before it for an upper `op(A)`, whose blocks end at the last
+  row), the first block with `α` and the first update with `β = α`, as
+  LAPACK's blocked solves take them. From the right with `op(A)` transposed
+  or conjugated and 32 to a quarter of the order rows, blocks of
+  `TRSM_FAST_BLOCK` columns are solved from the first for an upper `op(A)`
+  and from the last for a lower one, each followed by one `gemm!` of its
+  terms into the other columns; with `op(A) = A` the blocks were slower
+  than the solve and are not selected. Each block before an element's own
+  adds the store of a `gemm!` sum, at most `cld(k, TRSM_FAST_BLOCK)`
+  roundings (twice for a complex type) beyond the reference depth.
+  `Fast(profile)` and `Fast(Tuned())` take the same blocks with the tiles of
+  the profile: the solves give the bits of the reference with every tile
+  and the products those of the default, so a profile keeps the bits of
+  `Fast()`. The tile, not the order of the sums, accounts for most of the
+  distance to MKL.
+- `gemm!` of a BLAS type with `op(A)` transposed and `op(B) = B`, whose rows
+  and columns are both contiguous, an inner dimension of at least
+  `GEMM_DOTS_INNER`, at most `GEMM_DOTS_OUTPUT` rows and columns of `C` and
+  an `A` of at most `GEMM_DOTS_BYTES` takes the explicit `Vectorized`
+  algorithm of the type's `gemv!`: each element is one inner product of `W`
+  chains where a register tile runs one, which a small output cannot fill.
+  Its depth and underflow weight are within those of the Fast queries, the
+  maximum of the default and the reference. Other flags, shorter inner
+  dimensions and larger `A` were slower and keep the default.
+- `geqrf!` from `QR_PEEL_ROWS` rows takes `Peeled` as the product role of
+  its unblocked QR, alone or as the panel of the blocked one: the reflector
+  products of parts of at least `PEEL_GEMV_VECTORS` vectors of a matrix
+  whose columns share an offset within a cache line add the rows before the
+  next multiple of 64 bytes as a head, as `gemv!` with `'C'` under `Fast`
+  does. The rows below the diagonal start one row lower at each step, so
+  every offset occurs. The QR depth bound covers any order of the inner
+  products. Below `QR_PEEL_ROWS` few products take a head. The panels of
+  `potrf!` and `getrf!` take no heads: their sums run along rows, and the
+  pivot search of `iamax` is exact.
+- `potri!` with `'L'` of Float32 and Float64 and a workspace takes
+  `TransposedLauum`: the product of the block row before each diagonal block
+  by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of the adjoint
+  in the workspace, where the default takes the transposed form, whose
+  inner products keep their lane order; the other steps and the depth are
+  those of the inner `Blocked`, whose TRMM depth covers every form.
+- `getrf!` of a BLAS type with `n <= m` and at most `GETRF_FAST_ORDERS`
+  columns factors by recursion (`RecursiveGetrf`): the columns split in
+  halves, the right half updated from the left by `trsm!` and `gemm!` with
+  the roles of the inner `Blocked`, down to blocks of `GETRF_FAST_BASE`
+  columns that take the blocked form's panel on global indices, with its
+  pivot rule and interchanges. The depth is within that of blocks of
+  `GETRF_FAST_BASE` columns.
+- The dot products of ComplexF32, whose default keeps one accumulator, take
+  two (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` elements of an `x` of
+  unit stride, with the head of `Peeled{16,2}` from `PEEL_DOT_BYTES ÷ 2` per
+  operand; the Fast queries, the maximum of the default and the reference,
+  bound them. At other strides two accumulators were slower, and
+  ComplexF64 gained nothing from other widths and unrolls.
+- `trtri!` keeps the blocked form under `Fast`. A recursive inverse that
+  multiplies the block outside the diagonal by both inverted halves,
+  `X12 = -(X11 A12) X22`, is faster for complex types, but its left
+  residual `X A - I` contains `|X11| |A12| |X22| |A22|`, which `|X| |A|`
+  does not bound when the entries of `X12` cancel, so no depth covers it.
+  With the solve by the diagonal block in place of the second product, as
+  in the blocked form, it gained nothing.
+
+The precompile workload includes one `Fast` call of `symv!`, of transposed
+`trsv!` and `trmv!` at two orders, of the left `trsm!` blocks, of the
+recursive `getrf!` and of the lower `potri!` for each BLAS type, since their
+first calls otherwise compile for seconds.
 
 A Fast policy with a
 profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs the profile's
@@ -2127,8 +2116,7 @@ select it for arrays of one storage type. Reference compositions size
 intermediates in the compute type. TRSM compute-type matrix copies require dimensions in
 the workspace query. Widened Fast TRMM and TRSM take the selection of `Fast`
 when the promoted type of the arrays is already the compute type: no output
-rounds, and the copies of `A` and `B` would cost 1.3 to 2.2 times the time of
-`Fast` for Float64 data with `Widened{Float32}`. Their workspace queries for
+rounds, and the copies of `A` and `B` would only cost time. Their workspace queries for
 the compute type cover both selections, since a widened call can also be
 sized by its compute type. Widening remains unsupported for `rotg`, primal
 factorizations and inverses, factor solves and their pullbacks, and QR
