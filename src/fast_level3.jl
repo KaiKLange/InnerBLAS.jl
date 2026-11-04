@@ -5,7 +5,8 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     m, n, k, T = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
     ws === nothing || check_workspace(:gemm!, ws,
         gemm_minimum_workspace(T, m, n, k, fast_tiles(alg, default_gemm(T), T)))
-    if gemm_dots(fa, fb, T, m, n, k) && eltype(A) === T && eltype(B) === T && eltype(C) === T
+    if gemm_dots(alg, fa, fb, T, m, n, k) &&
+       eltype(A) === T && eltype(B) === T && eltype(C) === T
         return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws, default_gemv(T))
     end
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
@@ -21,7 +22,8 @@ The shapes for which `gemm!` with `Fast` computes each element of `C` as an
 inner product of `Vectorized` (`default_gemv(T)`): a BLAS type, `op(A)`
 transposed or conjugated and `op(B) = B`, whose rows and columns are both
 contiguous in memory, an inner dimension `k` of at least
-`GEMM_DOTS_INNER`, at most `GEMM_DOTS_OUTPUT` rows and columns of `C`, and
+`GEMM_DOTS_INNER`, at most `alg.gemm_dots_max` rows and columns of `C`
+(`GEMM_DOTS_OUTPUT` by default), and
 an `A` of at most `GEMM_DOTS_BYTES`. Each element then runs `W` chains of
 fused multiply-adds where a register tile runs one. On a Xeon W-2145 with
 AVX-512 code this took 0.18 to 0.37 times the time of the default
@@ -35,9 +37,13 @@ from those of the tiles; the accuracy queries of `Fast` bound both.
 const GEMM_DOTS_INNER = 256
 const GEMM_DOTS_OUTPUT = 32
 const GEMM_DOTS_BYTES = 524288
-@inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
+@inline gemm_dots(alg::Fast, fa::OpFlag, fb::OpFlag, ::Type{T},
+                  m::Int, n::Int, k::Int) where {T} =
     is_blas_type(T) && !(fa isa NoTrans) && fb isa NoTrans && k >= GEMM_DOTS_INNER &&
-    m <= GEMM_DOTS_OUTPUT && n <= GEMM_DOTS_OUTPUT && m * k * sizeof(T) <= GEMM_DOTS_BYTES
+    m <= alg.gemm_dots_max && n <= alg.gemm_dots_max &&
+    m <= GEMM_DOTS_BYTES ÷ sizeof(T) ÷ k
+@inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
+    gemm_dots(Fast(), fa, fb, T, m, n, k)
 
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
     gemm_workspace_size(T, m, n, k, fast_tiles(alg, default_gemm(T), T))

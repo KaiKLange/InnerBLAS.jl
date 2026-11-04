@@ -104,7 +104,8 @@ end
 
 @testitem "Fast: validation, fallback types and zero scalars" setup = [TestUtils] begin
     const IB = InnerBLAS
-    for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :trmm_unpacked_max)
+    for field in (:qr_crossover, :trmm_pack_order, :trmm_pack_columns, :trmm_unpacked_max,
+                  :gemv_batch_rows, :gemm_dots_max)
         @test_throws ArgumentError IB.Fast(; (field => -1,)...)
         @test_throws ArgumentError IB.Fast(; (field => big(typemax(Int)) + 1,)...)
     end

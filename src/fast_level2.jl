@@ -170,7 +170,8 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
     d = default_algorithm(gemv_batch!, A, X, Y)
     # A product adds α times the sum of each block of the inner dimension, so
     # an infinite α would turn the zero sum of a block into NaN.
-    if batch_gemm(d, T, flag, b) && n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
+    if batch_gemm(d, T, flag, b) && m >= alg.gemv_batch_rows &&
+       n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
        isfinite(alpha)
         # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
         # workspace of its query and runs unpacked otherwise, with the same
@@ -188,8 +189,9 @@ end
 
 The batch columns and the columns of `op(A)` from which `gemv_batch!` with
 `Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
-`n <= 2m` and `m <= 2n`: for a real BLAS type with every `trans`, and for
-ComplexF32 with `'T'` or `'C'`. On a Xeon W-2145 with AVX-512 code the
+`n <= 2m` and `m <= 2n`, and `m >= alg.gemv_batch_rows`: for a real BLAS
+type with every `trans`, and for ComplexF32 with `'T'` or `'C'`. On a Xeon
+W-2145 with AVX-512 code the
 product took 0.11 to 0.90 times the time of the batch of the default from 4
 columns at square orders 16 to 512, with or without the workspace of
 `gemm!`, and 0.05 to 1.00 times (geometric mean 0.42) on 300 other

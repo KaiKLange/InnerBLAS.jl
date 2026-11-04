@@ -9,11 +9,16 @@
     @test fast isa IB.Fast{Nothing}
     @test isbitstype(typeof(fast))
     @test fast === IB.Fast(nothing)
-    tuned = IB.Fast(IB.Tuned(); qr_crossover=7, trmm_pack_order=3, trmm_unpacked_max=5)
+    tuned = IB.Fast(IB.Tuned(); qr_crossover=7, trmm_pack_order=3, trmm_unpacked_max=5,
+                    gemv_batch_rows=65, gemm_dots_max=16)
     @test tuned isa IB.Fast{IB.Tuned}
     @test tuned isa IB.Fast
     @test (tuned.qr_crossover, tuned.trmm_pack_order, tuned.trmm_pack_columns,
-           tuned.trmm_unpacked_max) == (7, 3, 128, 5)
+           tuned.trmm_unpacked_max, tuned.gemv_batch_rows, tuned.gemm_dots_max) ==
+          (7, 3, 128, 5, 65, 16)
+    @test IB.with_policy_profile(tuned, nothing) ===
+          IB.Fast(; qr_crossover=7, trmm_pack_order=3, trmm_unpacked_max=5,
+                   gemv_batch_rows=65, gemm_dots_max=16)
     @test_throws ArgumentError IB.Fast(IB.Tuned(); qr_crossover=-1)
     @test_throws MethodError IB.Fast(IB.Reference())
     # The profile of an element type without tiles holds Reference, whose gemm!

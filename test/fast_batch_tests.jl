@@ -62,6 +62,32 @@
     @test_throws DimensionMismatch IB.ger_batch!(1, X, X, zeros(5, 5, 2), IB.Fast())
 end
 
+@testitem "Fast batches: output row threshold" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261105)
+    for T in (Float32, ComplexF32), trans in ('N', 'T', 'C'),
+        (m, n) in ((63, 65), (64, 64), (65, 63)), b in (4, 8),
+        rows in (0, 65, typemax(Int)), beta in (0, -0.3)
+        alg = IB.Fast(gemv_batch_rows=rows)
+        A = test_randn(rng, T, (trans == 'N' ? (m, n) : (n, m))...)
+        X = test_randn(rng, T, n, b)
+        Y = iszero(beta) ? nan_filled(T, m, b) : test_randn(rng, T, m, b)
+        # The threshold only removes the shared-matrix route; its other
+        # type, flag and shape rules still apply.
+        selected = m >= rows && (T <: Real || trans != 'N')
+        g = IB.default_algorithm(IB.gemm!, A, X, Y)
+        bytes = max(IB.gemv_workspace_size(T, m, n, alg),
+                    IB.gemm_workspace_size(T, m, b, n, g))
+        for w in ((), (zeros(UInt8, bytes),))
+            expected = selected ? IB.gemm!(trans, 'N', 0.7, A, X, beta, copy(Y), w..., g) :
+                       IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w...)
+            @test bits_equal(IB.gemv_batch!(trans, 0.7, A, X, beta, copy(Y), w..., alg),
+                             expected)
+        end
+    end
+end
+
 @testitem "Fast batches: allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)

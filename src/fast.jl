@@ -1,6 +1,7 @@
 """
     Fast([profile]; qr_crossover=DEFAULT_QR_CROSSOVER, trmm_pack_order=16,
-         trmm_pack_columns=128, trmm_unpacked_max=0) <: Algorithm
+         trmm_pack_columns=128, trmm_unpacked_max=0, gemv_batch_rows=0,
+         gemm_dots_max=32) <: Algorithm
 
 Select implementations for vector, matrix–vector, matrix and batch
 kernels, factorizations, inverses, factor solves, weighted and triple products,
@@ -15,8 +16,8 @@ before the loop. Matrix products use their packing and triangle rules; TRSM and
 factor solves retain substitution and pivot order. Factorizations retain
 panel widths, branch rules, failure indices and partial-output behavior.
 Compositions retain their stated association and panel boundaries, except
-the congruences below. The QR and TRMM thresholds below affect their direct
-selections.
+the congruences below. The QR, TRMM, batched GEMV and GEMM thresholds below
+affect their direct selections.
 
 `profile` sets the register tiles and blocks of the level 3 selections.
 `Fast()`, a `Fast{Nothing}`, takes those of the defaults. `Fast(`[`Tuned`](@ref)`())`
@@ -153,6 +154,16 @@ with the same workspace on a Xeon W-2145 with AVX-512 code from order 128 to
 preference for nonempty outputs. A crossover of `typemax(Int)` disables the corresponding selection
 below that size.
 
+`gemv_batch_rows` is the minimum number of output rows for the shared-matrix
+`gemv_batch!` route through `gemm!`; the other shape, type and scalar rules
+below still apply. It is 0 by default. `gemm_dots_max` is the maximum number
+of rows and columns of the output for the small-output `gemm!` route through
+inner products, 32 by default; 0 disables this route for nonempty outputs.
+These explicit thresholds let a measured policy keep the ordinary batch or
+matrix driver at shapes where the alternate route loses time. For example,
+`Fast(gemv_batch_rows=65, gemm_dots_max=16)` keeps the ordinary batch below
+65 output rows and the matrix driver when either output dimension exceeds 16.
+
 `asum`, `nrm2`, `sumsq`, `dotc`, `dotu`, `dot` and `axpy_dot!`, and `gemv!`
 and `trmv!` with `'T'` or `'C'`, of one BLAS element type peel the elements
 of a unit-stride operand before its first element at a multiple of 64 bytes:
@@ -188,7 +199,8 @@ default. `trmv!` and `trsv!` with `op(A)` transposed of Float32 and
 ComplexF32 take vectors of 8 lanes in place of 16 below the orders of
 `FAST_NARROW_ORDERS` (256 and 128), which took 0.60 to 0.99 times the time
 there. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` (4) columns of a
-real type, or of ComplexF32 with `op(A)` transposed, with a near-square
+real type, or of ComplexF32 with `op(A)` transposed, with at least
+`gemv_batch_rows` output rows and a near-square
 `op(A)`, and a finite α, runs as one `gemm!` (0.05 to 1.00 times the time
 of the batch). `trsm!` from the left with a workspace, an order from
 `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by
@@ -205,7 +217,7 @@ default. The dot products of ComplexF32 take two accumulators
 (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` (256) elements, 0.70 to 0.91
 times the time of the default's one there. `gemm!` of a BLAS type with
 `op(A)` transposed, `op(B) = B`, an inner dimension of at least
-`GEMM_DOTS_INNER` (256), at most `GEMM_DOTS_OUTPUT` (32) rows and columns of
+`GEMM_DOTS_INNER` (256), at most `gemm_dots_max` (32 by default) rows and columns of
 `C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
 as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
 default on held-out shapes). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
@@ -227,16 +239,21 @@ struct Fast{P} <: Algorithm
     trmm_pack_order::Int
     trmm_pack_columns::Int
     trmm_unpacked_max::Int
+    gemv_batch_rows::Int
+    gemm_dots_max::Int
     profile::P
     function Fast(profile::Union{Nothing,Tuned,GemmProfile}=nothing;
                   qr_crossover::Integer=DEFAULT_QR_CROSSOVER, trmm_pack_order::Integer=16,
-                  trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0)
-        values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max)
+                  trmm_pack_columns::Integer=128, trmm_unpacked_max::Integer=0,
+                  gemv_batch_rows::Integer=0, gemm_dots_max::Integer=32)
+        values = (qr_crossover, trmm_pack_order, trmm_pack_columns, trmm_unpacked_max,
+                  gemv_batch_rows, gemm_dots_max)
         all(v -> 0 <= v <= typemax(Int), values) ||
             throw(ArgumentError("Fast thresholds must be nonnegative Int values"))
         profile isa GemmProfile && !fast_profile(profile) && throw_fast_profile()
         return new{typeof(profile)}(Int(qr_crossover), Int(trmm_pack_order),
-                                    Int(trmm_pack_columns), Int(trmm_unpacked_max), profile)
+                                    Int(trmm_pack_columns), Int(trmm_unpacked_max),
+                                    Int(gemv_batch_rows), Int(gemm_dots_max), profile)
     end
 end
 
@@ -294,7 +311,8 @@ end
     f(with_policy_profile(alg, p))
 with_policy_profile(alg::Fast, p) =
     Fast(p; qr_crossover=alg.qr_crossover, trmm_pack_order=alg.trmm_pack_order,
-         trmm_pack_columns=alg.trmm_pack_columns, trmm_unpacked_max=alg.trmm_unpacked_max)
+         trmm_pack_columns=alg.trmm_pack_columns, trmm_unpacked_max=alg.trmm_unpacked_max,
+         gemv_batch_rows=alg.gemv_batch_rows, gemm_dots_max=alg.gemm_dots_max)
 
 # Resolve at the public boundary, retaining the selected implementation's
 # validation, scalar conversion and alias handling. No arithmetic is duplicated.

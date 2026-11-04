@@ -47,6 +47,30 @@
     @test_throws ArgumentError IB.gemm_workspace_size(Float64, -1, 2, 3, IB.Fast())
 end
 
+@testitem "Fast GEMM: output threshold" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261105)
+    @test !IB.gemm_dots(IB.Fast(gemm_dots_max=typemax(Int)), IB.Trans(), IB.NoTrans(),
+                       Float64, typemax(Int), 1, 256)
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (m, n, k) in ((7, 5, 256), (16, 16, 257), (17, 16, 257),
+                      (16, 17, 257), (17, 23, 513), (32, 32, 1024)),
+        ta in ('T', 'C'), maximum in (0, 16, 31, IB.GEMM_DOTS_OUTPUT), beta in (0, -0.3)
+        alg = IB.Fast(gemm_dots_max=maximum)
+        A, B = test_randn(rng, T, k, m), test_randn(rng, T, k, n)
+        C = iszero(beta) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+        dots = m <= maximum && n <= maximum
+        @test IB.gemm_dots(alg, IB.op_flag(ta, T), IB.NoTrans(), T, m, n, k) == dots
+        selected = dots ? IB.default_gemv(T) : IB.default_algorithm(IB.gemm!, A, B, C)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+        for w in ((), (ws,))
+            @test bits_equal(IB.gemm!(ta, 'N', 0.7, A, B, beta, copy(C), w..., alg),
+                             IB.gemm!(ta, 'N', 0.7, A, B, beta, copy(C), w..., selected))
+        end
+    end
+end
+
 @testitem "Fast GEMM: accuracy queries and allocation" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float64, ComplexF64)
