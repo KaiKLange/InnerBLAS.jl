@@ -22,6 +22,8 @@ def toml_value(value):
                                for k, v in value.items()) + '}'
     if isinstance(value, list):
         return '[' + ', '.join(map(toml_value, value)) + ']'
+    if isinstance(value, float) and not math.isfinite(value):
+        return 'nan' if math.isnan(value) else 'inf'
     return json.dumps(value)
 
 
@@ -194,6 +196,30 @@ class ExportStudies(unittest.TestCase):
         data['calibration_drift'] = 0.0
         self.write_record('gemm-cache-sweep_fixture.toml', data)
         self.run_export(succeeds=False)
+
+    def test_incomplete_calibration_is_flagged_and_spectra_survive(self):
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
+        spectrum = {'1': {'read': [[4096, 100.0], [268435456, 10.0]]}}
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['levels'] = []
+            del data[phase]['level_bandwidth']['1']['L2']
+            data[phase]['bandwidth'] = spectrum
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        runs, rows, ratios = self.run_export()
+        self.assertFalse(runs[0]['recorded_disturbed'])
+        self.assertTrue(runs[0]['disturbed'])
+        self.assertFalse(runs[0]['calibration_complete'])
+        self.assertEqual(runs[0]['calibration_before']['bandwidth'], spectrum)
+        self.assertTrue(all(row['disturbed'] == 'True' for row in ratios))
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['calibration_version'] = 2
+            data[phase]['level_bandwidth']['1']['memory']['read'] = math.nan
+        data['calibration_drift'] = math.inf
+        data['disturbed'] = True
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        runs, _, _ = self.run_export()
+        self.assertIsNone(runs[0]['calibration_drift'])
+        self.assertIsNone(runs[0]['calibration_before']['level_bandwidth']['1']['memory']['read'])
 
     def test_dirty_source_is_rejected_and_incomplete_records_are_skipped(self):
         data = record('gemm-cache-sweep', 'baseline-default', 'candidate')

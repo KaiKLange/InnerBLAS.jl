@@ -618,6 +618,7 @@ above the previous level. A level without such a sample is unmeasured (`NaN`).
 """
 function level_values(points, levels, callers::Integer)
     result = Dict{String,Any}()
+    isempty(levels) && return Dict{String,Any}("memory" => NaN)
     lower = 0.0
     for level in levels
         share = level["bytes"] / min(callers, level["shared_by"])
@@ -631,7 +632,7 @@ function level_values(points, levels, callers::Integer)
         result[level["name"]] = isempty(inside) ? NaN : median(inside)
         lower = share
     end
-    last_share = isempty(levels) ? 0.0 : levels[end]["bytes"]
+    last_share = levels[end]["bytes"]
     outside = [p[2] for p in points if p[1] >= 4 * last_share]
     result["memory"] = isempty(outside) ? NaN : median(outside)
     return result
@@ -716,7 +717,9 @@ function calibrate(; callers=[1], quick::Bool=false,
                    buffers::CalibrationBuffers=
                        calibration_buffers(; callers=maximum(callers), quick))
     load_before = load_snapshot()
-    levels = cache_levels()
+    discovery = Sys.isapple() ? apple_cache_metadata() :
+        Dict{String,Any}("levels" => cache_levels(), "source" => "OS cache hierarchy")
+    levels = discovery["levels"]
     maxc = maximum(callers)
     maxc <= Threads.nthreads() ||
         error("calibrating $maxc callers needs at least $maxc Julia threads")
@@ -737,7 +740,7 @@ function calibrate(; callers=[1], quick::Bool=false,
                                                 vector_fmas)
         loads[name] = load_calibration(T, W, fma[name]["peak_gflops"])
     end
-    sizes, _ = calibration_sizes(; quick)
+    sizes, _ = calibration_sizes(; quick, levels)
     min_seconds = quick ? 5e-4 : 2e-2
     bandwidth = Dict{String,Any}()
     per_level = Dict{String,Any}()
@@ -746,7 +749,7 @@ function calibrate(; callers=[1], quick::Bool=false,
         bandwidth[string(c)] = sweep
         per_level[string(c)] = level_bandwidth(sweep, levels, c)
     end
-    line = cache_line_bytes()
+    line = get(discovery, "cache_line", cache_line_bytes())
     latency = latency_sweep(sizes, line; min_seconds)
     t_empty = empty_call_seconds()
     load_after = load_snapshot()
@@ -756,7 +759,9 @@ function calibrate(; callers=[1], quick::Bool=false,
                             "level_latency_ns" => level_values(latency, levels, 1),
                             "bandwidth" => bandwidth,
                             "level_bandwidth" => per_level, "levels" => levels,
-                            "cache_line" => cache_line_bytes(),
+                            "cache_line" => line, "cache_discovery" => discovery,
+                            "calibration_version" => 2,
+                            "calibration_complete" => !isempty(levels),
                             "empty_call_seconds" => t_empty,
                             "t_min" => max(50e-9, 5 * t_empty), "quick" => quick,
                             "threads" => Threads.nthreads(), "power_mode" => power_mode(),
@@ -777,6 +782,8 @@ working sets can obscure stable throughput. On a machine whose last cache is
 L2, that L2 is watched. All levels remain in the record for inspection.
 """
 function calibration_drift(before::AbstractDict, after::AbstractDict)
+    levels = get(before, "levels", [])
+    (isempty(levels) || levels != get(after, "levels", [])) && return Inf
     rel(a, b) = !isfinite(a) || !isfinite(b) ? Inf :
                 a == b ? 0.0 : abs(a - b) / max(abs(a), abs(b))
     drift = 0.0
@@ -784,7 +791,6 @@ function calibration_drift(before::AbstractDict, after::AbstractDict)
         drift = max(drift,
                     rel(before["fma"][T]["peak_gflops"], after["fma"][T]["peak_gflops"]))
     end
-    levels = before["levels"]
     watched = [isempty(levels) ? String[] : [levels[end]["name"]]; "memory"]
     for callers in keys(before["level_bandwidth"]), level in watched,
         (kind, v) in before["level_bandwidth"][callers][level]

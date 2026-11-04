@@ -16,14 +16,7 @@ class. An empty result means that the sizes are unknown.
 function cache_levels()
     levels = Dict{String,Any}[]
     if Sys.isapple()
-        l1 = sysctl_int("hw.perflevel0.l1dcachesize")
-        l2 = sysctl_int("hw.perflevel0.l2cachesize")
-        per_l2 = sysctl_int("hw.perflevel0.cpusperl2")
-        l1 === nothing || push!(levels, Dict{String,Any}("name" => "L1", "bytes" => l1,
-                                                          "shared_by" => 1))
-        l2 === nothing ||
-            push!(levels, Dict{String,Any}("name" => "L2", "bytes" => l2,
-                                           "shared_by" => something(per_l2, 1)))
+        return apple_cache_metadata()["levels"]
     elseif Sys.islinux()
         root = "/sys/devices/system/cpu/cpu0/cache"
         isdir(root) || return levels
@@ -70,13 +63,38 @@ function cache_line_bytes()
 end
 
 function sysctl_int(name::AbstractString)
+    return sysctl_probe(name).value
+end
+
+function sysctl_probe(name::AbstractString)
+    diagnostic = IOBuffer()
     out = try
-        read(pipeline(`sysctl -n $name`; stderr=devnull), String)
-    catch
-        return nothing
+        read(pipeline(`sysctl -n $name`; stderr=diagnostic), String)
+    catch err
+        err isa InterruptException && rethrow()
+        return (; value=nothing, error=String(take!(diagnostic)) * sprint(showerror, err))
     end
     value = tryparse(Int, strip(out))
-    return value
+    return (; value, error=value === nothing ? "not an integer: $(strip(out))" : "")
+end
+
+function apple_cache_metadata(; probe=sysctl_probe)
+    names = ("hw.perflevel0.l1dcachesize", "hw.perflevel0.l2cachesize",
+             "hw.perflevel0.cpusperl2", "hw.cachelinesize")
+    values = map(probe, names)
+    valid(v) = v.value !== nothing && v.value > 0
+    complete = all(valid, values[1:3])
+    levels = Dict{String,Any}[]
+    if complete
+        push!(levels, Dict("name" => "L1", "bytes" => values[1].value, "shared_by" => 1))
+        push!(levels, Dict("name" => "L2", "bytes" => values[2].value,
+                           "shared_by" => values[3].value))
+    end
+    return Dict{String,Any}("levels" => levels, "complete" => complete,
+        "source" => "sysctl hw.perflevel0; core residency unobserved",
+        "cache_line" => valid(values[4]) ? values[4].value : 64,
+        "cache_line_known" => valid(values[4]),
+        "diagnostics" => Dict(name => v.error for (name, v) in zip(names, values)))
 end
 
 # "48K", "1280K", "30M" or a plain number of bytes.

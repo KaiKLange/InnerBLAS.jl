@@ -1239,3 +1239,31 @@ end
         @test H.bl_scal!(backend, T(2 + 3im), y) ≈ T(2 + 3im) .* T[1 + 2im, 3 - 4im]
     end
 end
+
+@testitem "harness: unavailable cache discovery cannot qualify calibration" setup = [Harness] begin
+    denied(name) = (; value=nothing, error="Operation not permitted")
+    metadata = Harness.apple_cache_metadata(; probe=denied)
+    @test !metadata["complete"] && isempty(metadata["levels"])
+    @test !metadata["cache_line_known"]
+    @test all(==("Operation not permitted"), values(metadata["diagnostics"]))
+    reported = Dict("hw.perflevel0.l1dcachesize" => 128 * 2^10,
+                    "hw.perflevel0.l2cachesize" => 12 * 2^20,
+                    "hw.perflevel0.cpusperl2" => 4, "hw.cachelinesize" => 128)
+    probe(name) = (; value=reported[name], error="")
+    metadata = Harness.apple_cache_metadata(; probe)
+    @test metadata["complete"] && metadata["cache_line"] == 128
+    before = Harness.synthetic_calibration()
+    for v in values(before["fma"]); v["peak_gflops"] = 10.0; end
+    after = deepcopy(before)
+    @test Harness.calibration_drift(before, after) == 0
+    after["levels"][1]["bytes"] *= 2
+    @test isinf(Harness.calibration_drift(before, after))
+    before["levels"] = []
+    after = deepcopy(before)
+    # Stable cache samples conceal changed DRAM in the all-size median.
+    a = [[4096.0, 100.0], [8192.0, 100.0], [2.0^28, 10.0]]
+    b = [[4096.0, 100.0], [8192.0, 100.0], [2.0^28, 5.0]]
+    @test isnan(Harness.level_values(a, [], 1)["memory"])
+    @test isnan(Harness.level_values(b, [], 1)["memory"])
+    @test isinf(Harness.calibration_drift(before, after))
+end

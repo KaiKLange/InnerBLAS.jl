@@ -154,7 +154,11 @@ bandwidth by avoiding write allocation.
 The default drift limit is 5%, a fixed convention: no record measures the
 distribution of calibration drift between quiet runs. The drift check compares FMA throughput for
 every recorded caller count and bandwidth at the last cache level and in
-memory. A missing or nonfinite comparison also marks the run as disturbed.
+memory. A missing or nonfinite comparison, unknown cache hierarchy, or changed cache metadata
+also marks the run as disturbed. Unknown cache sizes cannot identify memory
+bandwidth: the per-level summary is unmeasured, while the full working-set
+spectrum is retained. Calibration records retain cache-discovery diagnostics;
+on macOS the benchmark process must be permitted to query `sysctl`.
 Earlier cache levels are excluded; L2 is included when it is the last level.
 This flag describes measurement conditions, not numerical accuracy or the
 significance of a time difference. Keep correctness, allocation and source

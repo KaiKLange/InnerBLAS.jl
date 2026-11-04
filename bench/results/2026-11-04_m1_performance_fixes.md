@@ -6,6 +6,20 @@ SYMV/HEMV row driver, caller-owned triangular preparation, a cache-block sweep,
 and bounded real triangular image coverage. Portable Fast thresholds and the
 profile tables retain their existing values.
 
+## Calibration qualification
+
+All ten throughput records lack cache metadata. Their reported "memory"
+bandwidth is a median over the entire working-set sweep, including cache-sized
+points, due to the empty-hierarchy fallback in the measured harness. The
+reported drift values below do not establish DRAM stability. Reclassifying the
+retained spectra using this host's currently reported 128 KiB L1 and 12 MiB L2
+changes the two Fast runs to 17.03% and 6.13% drift, the one-caller GEMM run to
+7.81%, Float64 SYMV to 17.04%, and ComplexF64 SYMV to 12.51%. Float32 and
+ComplexF32 SYMV repeats remain below 5%. This is retrospective sensitivity,
+not a controlled repeat or evidence of past core placement. The paired ratios
+remain observations conditional on those sessions; profile adoption requires
+new measurements with complete calibration.
+
 ## Fast shape controls
 
 `Fast(gemv_batch_rows=65)` retains the shared-A batch-through-GEMM route only

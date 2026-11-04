@@ -19,6 +19,7 @@ def watched_levels(c):
  return ([c['levels'][-1]['name']] if c['levels'] else [])+['memory']
 def drift(r):
  a,b=r['calibration_before'],r['calibration_after'];values=[]
+ if a.get('calibration_version',1)>=2 and (not a['levels'] or a['levels']!=b['levels']):return math.inf
  for typ,d in a['fma'].items():
   values.append(rel(d['peak_gflops'],b['fma'][typ]['peak_gflops']))
   for c,v in d.get('peak_gflops_per_caller',{}).items():values.append(rel(v,b['fma'][typ]['peak_gflops_per_caller'][c]))
@@ -26,6 +27,11 @@ def drift(r):
   for level in watched_levels(a):
    for kind,v in ls[level].items():values.append(rel(v,b['level_bandwidth'][c][level][kind]))
  return max(values)
+def json_safe(value):
+ if isinstance(value,float) and not math.isfinite(value):return None
+ if isinstance(value,dict):return {k:json_safe(v) for k,v in value.items()}
+ if isinstance(value,list):return [json_safe(v) for v in value]
+ return value
 def descriptive_ratio(a,b):
  ratios=[y/x for x,y in zip(a,b)]
  return dict(pairs=len(ratios),ratio=math.exp(statistics.mean(map(math.log,ratios))),
@@ -46,12 +52,17 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
  assert all(x.get('error_ratio',0)<=1 for x in r['rows']),p
  summary={k:v for k,v in r.items() if k!='rows'}
  summary.update(file=p.name,sha256=hashlib.sha256(raw).hexdigest(),row_count=len(r['rows']),below_t_min_rows=sum(not resolved(x,r) for x in r['rows']))
- # Retain every metric watched by the full calibration gate.
+ # Retain spectra so classification can be checked without local raw files.
+ complete=bool(r['calibration_before']['levels']) and r['calibration_before']['levels']==r['calibration_after']['levels']
+ summary['recorded_disturbed']=r['disturbed']
+ summary['calibration_complete']=complete
+ summary['disturbed']=r['disturbed'] or not complete
+ r['disturbed']=summary['disturbed']
  for phase in ('calibration_before','calibration_after'):
-  c=r[phase];watched=watched_levels(c)
-  summary[phase]={k:c[k] for k in ('load_before','load_after','power_mode','machine_settings','levels','core_class')}
-  summary[phase]['fma']={t:{k:d[k] for k in ('peak_gflops','peak_gflops_per_caller')} for t,d in c['fma'].items()}
-  summary[phase]['level_bandwidth']={n:{k:v for k,v in d.items() if k in watched} for n,d in c['level_bandwidth'].items()}
+  c=r[phase]
+  summary[phase]={k:c[k] for k in ('load_before','load_after','power_mode','machine_settings',
+   'levels','core_class','fma','level_bandwidth','bandwidth','latency','cache_line',
+   'cache_discovery','calibration_version','calibration_complete') if k in c}
  records.append(summary)
  for x in r['rows']:rows.append(dict(x,run_id=r['run_id'],suite=r['suite'],eltype=r.get('eltype',x.get('eltype','')),calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],above_t_min=resolved(x,r)))
  print(r['suite'],r['run_id'][:8],len(r['rows']),round(100*r['calibration_drift'],2),'CALIBRATION FLAG' if r['disturbed'] else 'CALIBRATION OK')
@@ -108,7 +119,7 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
 if rows:
  fields=sorted(set().union(*(x.keys() for x in rows)));s=io.StringIO();w=csv.DictWriter(s,fields);w.writeheader();w.writerows(rows)
  (out/f'{prefix}_studies.csv.gz').write_bytes(gzip.compress(s.getvalue().encode(),mtime=0))
-(out/f'{prefix}_runs.json').write_text(json.dumps(records,indent=2,allow_nan=False)+'\n')
+(out/f'{prefix}_runs.json').write_text(json.dumps(json_safe(records),indent=2,allow_nan=False)+'\n')
 if comparisons:
  fields=sorted(set().union(*(x.keys() for x in comparisons)));s=io.StringIO();w=csv.DictWriter(s,fields);w.writeheader();w.writerows(comparisons)
  (out/f'{prefix}_ratios.csv.gz').write_bytes(gzip.compress(s.getvalue().encode(),mtime=0))
