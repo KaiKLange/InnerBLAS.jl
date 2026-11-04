@@ -879,10 +879,6 @@ an explicit acknowledgement that the default arithmetic changes.
 
 ## 5. Level 2 kernels
 
-The timings in this section were measured on a Xeon W-2145 at the commits
-that added each path, without stored records; they show the size of a
-difference, not a current baseline.
-
 GEMV without transpose accumulates each output in reference order. Small and
 medium matrices use register blocks of rows. A unit-stride remainder whose
 row count is not a power of two uses one pass over the columns, including
@@ -924,8 +920,8 @@ symmetric element access, the other triangle read from the stored one,
 conjugated for HEMV after the conversion to the compute type, and the
 diagonal of HEMV its real part with a zero imaginary part, the complex
 number of the dense matrix, so the bits are those of `gemv!('N')` on
-the dense matrix for every algorithm and layout. The vectorized path takes the stored triangle column by
-column: the rows of a column beside the diagonal update their accumulators
+the dense matrix for every algorithm and layout. The vectorized path takes
+the stored triangle column by column: the rows of a column beside the diagonal update their accumulators
 as the column form of GEMV does, and the column's own element sums the
 products of the same rows one at a time, which keeps the order of the
 reference; a lane-grouped sum of that half would be another algorithm.
@@ -938,12 +934,10 @@ wider algorithms take 8 lanes. For a real type with unit-stride columns
 and a dense matrix of at most `SYMV_PAIR_BYTES = 2^21` bytes, two groups
 run at once over the rows that both take, so that the passes hold two
 independent chains of sums; each element keeps its operations and their
-order. On the Xeon this takes 0.81 to 0.97 times the single groups at
-orders 32 to 512 and gains nothing on larger matrices, which stream from
-the L3 cache. On the Xeon at orders 8 to 2048 the groups take
-Float64 1.1 to 1.75 times OpenBLAS, Float32 1.05 to 2.2 times, ComplexF64
-0.52 to 1.25 times and ComplexF32 0.86 to 1.7 times; with 16 lanes, whose
-sums ran one element at a time, Float32 and ComplexF32 took 5 to 12 times. The
+order. Larger matrices stream from the L3 cache, where the pairs gain
+nothing. Groups of 16 lanes, whose sums ran one element at a time, were
+several times slower for Float32 and ComplexF32
+([measurements](../bench/results/design_measurements.md#symv-and-hemv)). The
 accumulators are `y` when `β == 0`, `y` has unit stride and holds the
 compute type, and otherwise a `symv_workspace_size` buffer. Without one, an
 `A` of unit stride takes blocks of `SYMV_ROW_VECTORS = 4` vectors of rows,
@@ -952,10 +946,7 @@ registers and are stored at the end of the block: a block of W columns on
 the stored side of a vector of rows is W columns of `A`, one on the other
 side a block of rows transposed in registers, and the diagonal block of the
 vector is read one element per lane, so each stored element is read twice.
-Other layouts run the reference loops. On the Xeon, with `β != 0`, the
-blocks took 0.74 to 3.0 times OpenBLAS at orders 8 to 2048, where the
-reference loops took 10 to 25 times. The depth and the
-underflow weight are those of the reference GEMV with `n` columns.
+Other layouts run the reference loops. The depth and the underflow weight are those of the reference GEMV with `n` columns.
 
 SYR and HER update one stored triangle of a square matrix with the rank-one
 product of a vector with its transpose, or its conjugate transpose with a
@@ -968,8 +959,9 @@ returns after the entry checks without a read or a write, the diagonal
 bits included, as the reference `zher` does. The vectorized path calls the
 column update of `ger!` with the addresses offset to the first row of the
 triangle; the columns are taken one at a time, since the update is bound by
-the bandwidth of the triangle: at order 2000 a Float64 `syr!` takes 1.0 ms,
-half of `ger!` and as long as OpenBLAS, and `syr2!` 1.2 ms. The depth and
+the bandwidth of the triangle
+([measurements](../bench/results/design_measurements.md#syr-and-syr2)). The
+depth and
 the underflow weight are those of `ger!` on an `n × n` matrix. SYR2 and
 HER2 apply the two rank-one updates of
 the rank-two product one after the other, each the column update of GER,
@@ -982,8 +974,8 @@ TRSV uses substitution in a fixed order, identical to a one-column left TRSM.
 The untransposed SIMD path solves groups and applies their columns in order;
 the transposed path loads contiguous blocks and transposes them in registers.
 Both take `x` by its stride when `A` has unit stride: the transposed path
-loads and stores the elements of a strided `x` one at a time, at most 12
-percent slower than a contiguous one at orders 32 to 2048 on the Xeon.
+loads and stores the elements of a strided `x` one at a time
+([measurements](../bench/results/design_measurements.md#trsv)).
 The defaults remain an exception to the nominal register budget: narrower
 column groups slow the untransposed solves, and narrower complex transposed
 tiles are an explicit option rather than a default.

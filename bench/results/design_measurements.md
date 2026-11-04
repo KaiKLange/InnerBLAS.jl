@@ -38,3 +38,32 @@ about ten times as fast as the reference order, as fast as the generic
 times as long as the wrapping one on `Int8` to `Int32` and 2.9 times on
 `Int64`, and a saturating one 1.0 to 2.0 times on `Int8` to `Int32` and 3.8
 times on `Int64`. The column orders were added at `f7f31de` and `dbe8af3`.
+
+## 5. Level 2 kernels
+
+### SYMV and HEMV
+
+Two column groups at once over a dense matrix of at most `SYMV_PAIR_BYTES`
+took 0.81 to 0.97 times the single groups at orders 32 to 512 and gained
+nothing on larger matrices. Against OpenBLAS at orders 8 to 2048:
+
+| Type | Groups of `SYMV_COLUMNS` | Groups of 16 lanes |
+|:--|:--|:--|
+| Float64 | 1.1 to 1.75 | |
+| Float32 | 1.05 to 2.2 | 5 to 12 |
+| ComplexF64 | 0.52 to 1.25 | |
+| ComplexF32 | 0.86 to 1.7 | 5 to 12 |
+
+With `β != 0` and no workspace, the blocks of `SYMV_ROW_VECTORS` rows took
+0.74 to 3.0 times OpenBLAS at orders 8 to 2048, the reference loops 10 to 25
+times.
+
+### SYR and SYR2
+
+At order 2000 a Float64 `syr!` takes 1.0 ms, half of `ger!` and as long as
+OpenBLAS, and `syr2!` 1.2 ms.
+
+### TRSV
+
+The transposed path with a strided `x` is at most 12 percent slower than with
+a contiguous one at orders 32 to 2048.
