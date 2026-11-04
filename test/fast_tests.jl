@@ -214,3 +214,43 @@ end
         end
     end
 end
+
+@testitem "Fast: QR heads of the reflector products" setup = [TestUtils, GeqrfCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261105)
+    r = IB.QR_PEEL_ROWS
+    # A matrix whose columns all start at the offset `off` within a cache line.
+    function placed(T, m, n, off)
+        e = 64 ÷ sizeof(T)
+        P = test_randn(rng, T, e * cld(m + e, e), n)
+        first = Int((-UInt(pointer(P))) & UInt(63)) ÷ sizeof(T) + off
+        return view(P, (first + 1):(first + m), :)
+    end
+    for T in (Float32, Float64, ComplexF32, ComplexF64), (m, n) in ((r - 1, 24), (r, 40), (r + 37, 9)),
+        off in (0, 1)
+        A = placed(T, m, n, off)
+        A0 = copy(A)
+        tau = zeros(T, n)
+        for ws in (nothing, zeros(UInt8, IB.geqrf_workspace_size(T, m, n, IB.Fast())))
+            copyto!(A, A0)
+            w = ws === nothing ? () : (ws,)
+            IB.geqrf!(A, tau, w..., IB.Fast())
+            inner = IB.fast_qr(T, ws, IB.Fast())
+            expected = m >= r ? IB.peeled_panel(inner) : inner
+            E, et = placed(T, m, n, off), zeros(T, n)
+            copyto!(E, A0)
+            IB.geqrf!(E, et, w..., expected)
+            @test bits_equal(A, E) && bits_equal(tau, et)
+            R = T <: Complex ? ComplexF64 : Float64
+            err, scale = qr_residuals(R, A0, A, tau)
+            @test all(err .<= 50max(m, n) * eps(real(T)) .* max.(scale, 1))
+        end
+    end
+    @test IB.peeled_panel(IB.vectorized_geqrf(Float64)).product isa IB.Peeled
+    @test IB.peeled_panel(IB.blocked_geqrf(Float64)).panel.product isa IB.Peeled
+    @test IB.peeled_panel(IB.Reference()) === IB.Reference()
+    A = randn(rng, r, 8)
+    M, V = typeof(A), Vector{Float64}
+    @test isempty(allocations(IB.geqrf!, M, V, typeof(IB.Fast())))
+end

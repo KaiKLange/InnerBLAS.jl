@@ -2121,7 +2121,18 @@ tile runs one, which a small output cannot fill. Its depth and underflow
 weight are within those of the Fast queries, the maximum of the default and
 the reference. On held-out shapes it took 0.21 to 0.36 times the time of the
 default (geometric means by type, worst case 1.04); other flags, shorter
-inner dimensions and larger `A` lost up to 10 times. `potri!` with `'L'` of Float32 and Float64 and a
+inner dimensions and larger `A` lost up to 10 times. `geqrf!` from
+`QR_PEEL_ROWS` rows takes `Peeled` as the product role of its unblocked QR,
+alone or as the panel of the blocked one: the reflector products of parts of
+at least `PEEL_GEMV_VECTORS` vectors of a matrix whose columns share an
+offset within a cache line add the rows before the next multiple of 64 bytes
+as a head, as `gemv!` with `'C'` under `Fast` does. The rows below the
+diagonal start one row lower at each step, so every offset occurs. The QR
+depth bound covers any order of the inner products; the factorization took
+0.85 to 0.98 times the time of the default from 512 rows and 1.00 to 1.04
+below, where few products take a head. The panels of `potrf!` and `getrf!`
+take no heads: their sums run along rows, and the pivot search of `iamax`
+is exact. `potri!` with `'L'` of Float32 and Float64 and a
 workspace takes `TransposedLauum`: the product of the block row before each
 diagonal block by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of
 the adjoint in the workspace, where the default takes the transposed form,

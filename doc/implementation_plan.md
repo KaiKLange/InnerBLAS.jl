@@ -169,9 +169,8 @@ items are measured with the harness before and after the change.
 - Obtain stable M1 alignment-peeling measurements for Float64 and complex
   Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
   [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing
-  additional types and machines. Pass `Fast`
-  to the reductions of the unblocked factorization panels, whose column
-  views start at one offset per step, and measure them.
+  additional types and machines. Measure the heads of the QR reflector
+  products (`QR_PEEL_ROWS`) on the M1.
 - The explicit Float64 NRM2 candidates of the
   [held-out M1 results](../bench/results/2026-11-03_m1_level1.md) do not
   transfer to x86, where both regress and `Nrm2Sequential` takes 1.09–1.19

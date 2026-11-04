@@ -345,3 +345,21 @@ end
     end
     return nothing
 end
+
+# ---- the reflector products of geqrf! -------------------------------------
+
+reflect_product(alg::Peeled) = alg
+
+# The products of the rows below j of the columns c, ... with the reflector,
+# with the head of rows of `gemv!` with 'C' (`gemv_t_sums`): for a
+# unit-stride matrix whose columns all start at one offset within a cache
+# line and parts of `PEEL_GEMV_VECTORS` vectors and more, the rows before the
+# first at a multiple of 64 bytes, which the reflector, in the same rows of
+# column j, shares. Below that size, the products of `Vectorized`.
+@inline function reflector_products(::Peeled{W}, ::Val{G}, lay::Layout, A::AbstractMatrix{T},
+                                    a, x, j::Int, rows::Int, c::Int) where {W,G,T}
+    rows > 0 || return ntuple(_ -> zero(T), Val(G))
+    h = lay isa UnitStride && rows >= PEEL_GEMV_VECTORS * W &&
+        (stride(A, 2) * sizeof(T)) % 64 == 0 ? peel_count(T, pointer(ColumnAddress(A), j + 1, c)) : 0
+    return gemv_t_sums(Val(W), Val(G), lay, T, adjoint_flag(T), a, x, rows, c, h)
+end

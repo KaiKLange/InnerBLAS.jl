@@ -206,7 +206,9 @@ times the time of the default's one there. `gemm!` of a BLAS type with
 `GEMM_DOTS_INNER` (256), at most `GEMM_DOTS_OUTPUT` (32) rows and columns of
 `C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
 as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
-default on held-out shapes).
+default on held-out shapes). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
+the heads of `Peeled` in the reflector products of its unblocked panel
+(0.85 to 0.98 times the time).
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
@@ -393,9 +395,35 @@ fast_qr(::Type{T}, ::Workspace, alg::Fast) where {T} = fast_qr(T, alg)
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector,
                         ws::Union{Workspace,Nothing}, alg::Fast)
     inner = fast_qr(eltype(A), ws, alg)
+    # One call per algorithm type, which a union of the two would box.
+    size(A, 1) >= QR_PEEL_ROWS && return geqrf_checked!(A, tau, ws, peeled_panel(inner))
     return geqrf_checked!(A, tau, ws, inner)
 end
 
+"""
+    QR_PEEL_ROWS = 512
+
+The rows from which `geqrf!` with `Fast` takes the heads of `Peeled` in the
+reflector products of its unblocked QR, alone or as the panel of the
+blocked one: the rows below the diagonal start one row lower at each step,
+so that their offset within a cache line changes from column to column. The
+products of the parts of at least `PEEL_GEMV_VECTORS` vectors of a matrix
+whose columns all start at one offset take the rows up to the next multiple
+of 64 bytes first. On a Xeon W-2145 with AVX-512 code the factorization took
+0.85 to 0.98 times the time of the default from 512 rows, and 1.00 to 1.04
+times at 64 to 256 rows, where few products take a head.
+"""
+const QR_PEEL_ROWS = 512
+
+# The unblocked QR, alone or as the panel of the blocked one, with the heads
+# of rows of `Peeled` in its reflector products: the rows below the diagonal
+# start one row lower at each step, so that their offset within a cache line
+# changes from column to column.
+peeled_panel(alg::Unblocked{N,Vectorized{W,U}}) where {N,W,U} =
+    Unblocked(alg.norm, Peeled{W,U}(), alg.update)
+peeled_panel(alg::Blocked) =
+    Blocked(alg.nb, alg.update, alg.solve, peeled_panel(alg.panel); crossover=alg.crossover)
+peeled_panel(alg::Algorithm) = alg
 
 geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     geqrf_workspace_size(T, m, n, fast_qr(T, alg))

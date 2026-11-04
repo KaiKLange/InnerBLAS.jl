@@ -27,11 +27,15 @@ function geqrf_kernel!(alg::Unblocked, A::AbstractMatrix, tau::AbstractVector, m
         # element as the reference does, also for s == 0 or s == 1.
         m > j && scal_kernel!(alg.update, layout(tail), s, tail, m - j)
         A[j, j] = beta
-        j < n && reflect_columns!(loop_algorithm(alg.product), alg.update, layout(A), A, j,
+        j < n && reflect_columns!(reflect_product(alg.product), alg.update, layout(A), A, j,
                                   m, n, -conj(t))
     end
     return nothing
 end
+
+# The algorithm of the reflector products: the loops of `product`, and for
+# `Peeled` (src/fast_peel.jl) the loops with a head of rows.
+reflect_product(alg::Algorithm) = loop_algorithm(alg)
 
 # The columns j + 1, ..., n under the reflector of column j, with α =
 # -conj(tau): groups of `2 ger_group(T)` columns of a unit-stride matrix,
