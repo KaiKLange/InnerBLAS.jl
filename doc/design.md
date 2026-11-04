@@ -1692,10 +1692,9 @@ in place by vectors along the columns, with that block transposed in
 registers once, and their own terms and division by transposed squares of
 columns. A lower panel of fewer than `LOWER_BLOCK_ORDER` columns, 32, and
 the last block of fewer than 8 columns take the columns one at a time, by 4
-vectors of rows at once and masked vectors for the rows left. At order 64
-the blocks took 0.27 to 0.46 times the time of an upper panel that
-transposes the earlier rows again for each row, and 0.54 to 0.7 times that
-of the lower panel by columns. Each block stores its elements only after
+vectors of rows at once and masked vectors for the rows left. The blocks
+transpose the earlier rows once, where a panel by rows would transpose them
+again for each row ([measurements](../bench/results/design_measurements.md#lu-panels)). Each block stores its elements only after
 its pivots, completing the rows or columns before a pivot that fails, so a
 pivot that fails leaves the later elements as the reference does. The
 `Blocked` panel argument may be `Vectorized{W,1}()` with W equal to 2, 4
@@ -1796,13 +1795,10 @@ vectorized panel and the crossover `DEFAULT_QR_CROSSOVER = 64`, LAPACK's
 `nx`: once at most 64 reflectors remain, the panel factors the whole
 trailing matrix, so a matrix of at most 64 rows or columns takes the
 unblocked vectorized form, which is faster there than every block width.
-`Blocked` takes the crossover as a keyword, for `geqrf!` alone. On a Xeon
-W-2145 `blocked_geqrf` takes 0.5 to 0.8 times as long as LAPACK at orders
-32 to 256 and 1.0 to 1.1 times at 512 to 1024 for Float64, and 0.5 to 1.5
-times for ComplexF64; the default takes 0.5 to 0.7 times at orders 16 to
-128 and 1.2 to 4.4 times at 256 to 1024, where one pass per reflector
-reads the trailing matrix from memory, and the reference loops 2 to 14
-times from order 64.
+`Blocked` takes the crossover as a keyword, for `geqrf!` alone. From order
+256 the unblocked default is slower than the blocked form, since one pass per
+reflector reads the trailing matrix from memory
+([measurements](../bench/results/design_measurements.md#qr)).
 
 TRTRI, the inverse of a triangular matrix, takes the order of LAPACK's
 `trti2`: for an upper triangle the columns in increasing order, the
@@ -1821,10 +1817,7 @@ complex type: the rows beyond a
 group by vectors in registers for all its columns, which take the terms of
 the earlier columns, then for each column in turn those of the group's
 columns before it and the scaling, and the rows of the group one element
-at a time. On a Xeon W-2145 the inverse took 0.25 to 0.46 times as long
-as the products by TRMV and SCAL column by column at orders 32 and 64, and
-the blocked `trtri!` 0.24 to 0.55 times as long up to order 64 and 0.4 to
-0.8 times at order 128. The `Blocked(nb, update, solve,
+at a time ([measurements](../bench/results/design_measurements.md#trtri)). The `Blocked(nb, update, solve,
 panel)` algorithm is LAPACK's `trtri`: the block column beside the
 diagonal block is multiplied by the inverse of the blocks before it with
 TRMM and the algorithm `panel`, solved from the right with the diagonal
@@ -1835,10 +1828,8 @@ TRMV with `'N'` the reference order, the bits depend on `nb` only, and the
 default is `Blocked` with `DEFAULT_FACTORIZATION_NB` and the defaults of
 GEMM, TRSM and TRMM, with the same bits with and without a workspace. The
 query `trtri_workspace_size` includes the packed blocks of the products by
-TRMM, which a call takes when its workspace holds them, with the same bits;
-on a Xeon W-2145 they took 0.91 and 0.82 times as long at orders 512 and
-1024 for Float64 and 0.82 and 0.74 times for ComplexF64. The
-bound is that of the theory, chapter "Factorizations, inverses and
+TRMM, which a call takes when its workspace holds them, with the same bits.
+The bound is that of the theory, chapter "Factorizations, inverses and
 solves": the left residual `X A - I` at the depth `max(Dy, 2)` for a real
 and `Dy + 6` for a complex type, `Dy` that of the TRMV of order `n - 1`,
 and for a block column the sum of the depths of its TRMM and TRSM. The
@@ -1846,11 +1837,7 @@ tests add the error of the scaling to the underflow weight, multiplied by
 the largest diagonal element. A `panel` that is a `BySize` of GEMM, or
 `Tuned()` for that of the profile, takes its tile in the products of TRMM,
 with the bits of the default, and inverts the diagonal blocks with the
-default `Vectorized`. On a Xeon W-2145 a Float64 upper inverse takes 0.4 to
-0.6 times as long as OpenBLAS from order 128 to 512 and 0.85 times at order
-1024; with `Tuned()` as panel, update and solve the inverses of order 1024
-take 0.44 to 0.52 times for the real types and 0.92 to 1.21 times for the
-complex ones, which took 1.5 to 2.1 times with the default.
+default `Vectorized`.
 
 POTRI, the inverse of a Hermitian positive definite matrix from its
 Cholesky factor, composes TRTRI with the same algorithm and the product of
@@ -1871,18 +1858,14 @@ vectors of the rows that end at the group's last column, and the lower one
 by groups of rows, each by vectors of columns, which read the rows of `X`
 by transposed blocks and are transposed back into columns for the stores.
 The vector whose lanes are the indices of the group is taken last, since
-the others read those elements, and no vector reads the other triangle. At
-order 64 on a Xeon W-2145 the upper product took 0.05 to 0.1 times as long
-as the scalar one and the lower product 0.1 to 0.11 times; `potri!` took 0.25 to 0.4 times as long at
-orders 32 to 64, 0.4 to 0.65 times at order 128 and 0.55 to 0.85 times at
-order 256. Its bits are
+the others read those elements, and no vector reads the other triangle
+([measurements](../bench/results/design_measurements.md#potri)). Its bits are
 those of the composition: they depend on `nb`, on the `kc` of `update` and
 for the lower triangle on `panel`, whose vectorized TRMM with the adjoint
 from the left accumulates in lanes. The bound is the forward bound of the
 theory from the residual of TRTRI and the error of the product, whose
 depth is that of the reference product of a block or its TRMM plus that of
-GEMM over the columns beyond it. On a Xeon W-2145 a Float64 upper inverse
-takes 0.9 to 1.4 times as long as OpenBLAS from order 128 to 1024.
+GEMM over the columns beyond it.
 
 POTRS and GETRS solve with the factors of POTRF and GETRF for a matrix of
 right-hand sides, as LAPACK does: POTRS by two TRSM calls with the factor

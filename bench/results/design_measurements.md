@@ -241,3 +241,46 @@ AVX-512 profile at orders 512 and 1024, the products with a workspace took
 times that of OpenBLAS and the real ones 1.03 to 1.39 times, and the left
 products with `op(A) = A` without a workspace 0.55 to 0.64 times the time of
 the default.
+
+## 13. Factorizations
+
+### LU panels
+
+At order 64 the vectorized panel blocks took 0.27 to 0.46 times the time of
+an upper panel that transposes the earlier rows again for each row, and
+0.54 to 0.7 times that of the lower panel by columns.
+
+### QR
+
+Time divided by that of LAPACK:
+
+| Algorithm | Type | Orders | Ratio |
+|:--|:--|:--|:--|
+| `blocked_geqrf` | Float64 | 32 to 256 | 0.5 to 0.8 |
+| `blocked_geqrf` | Float64 | 512 to 1024 | 1.0 to 1.1 |
+| `blocked_geqrf` | ComplexF64 | | 0.5 to 1.5 |
+| Default, unblocked | | 16 to 128 | 0.5 to 0.7 |
+| Default, unblocked | | 256 to 1024 | 1.2 to 4.4 |
+| Reference loops | | from 64 | 2 to 14 |
+
+### TRTRI
+
+The vectorized inverse by groups of 4 columns took 0.25 to 0.46 times as
+long as the products by TRMV and SCAL column by column at orders 32 and 64,
+and the blocked `trtri!` 0.24 to 0.55 times as long up to order 64 and 0.4
+to 0.8 times at order 128. The packed blocks of the products by TRMM took
+0.91 and 0.82 times as long at orders 512 and 1024 for Float64 and 0.82 and
+0.74 times for ComplexF64. Against OpenBLAS, a Float64 upper inverse takes
+0.4 to 0.6 times as long from order 128 to 512 and 0.85 times at order 1024;
+with `Tuned()` as panel, update and solve the inverses of order 1024 take
+0.44 to 0.52 times for the real types and 0.92 to 1.21 times for the
+complex ones, which took 1.5 to 2.1 times with the default.
+
+### POTRI
+
+At order 64 the vectorized product of the diagonal block took 0.05 to 0.1
+times as long as the scalar one for the upper triangle and 0.1 to 0.11
+times for the lower one; `potri!` took 0.25 to 0.4 times as long at orders
+32 to 64, 0.4 to 0.65 times at order 128 and 0.55 to 0.85 times at order
+256. Against OpenBLAS, a Float64 upper inverse takes 0.9 to 1.4 times as
+long from order 128 to 1024.
