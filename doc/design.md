@@ -2121,7 +2121,12 @@ columns split in halves, the right half updated from the left by `trsm!` and
 indices, with its pivot rule and interchanges. The depth is within that of
 blocks of `GETRF_FAST_BASE` columns. It took 0.62 to 0.86 times the time of
 the default for real types and 0.73 to 1.05 times for complex types on that
-machine. The precompile workload does not include
+machine. The dot products of ComplexF32, whose default keeps one
+accumulator, take two (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32`
+elements, with the head of `Peeled{16,2}` from `PEEL_DOT_BYTES ÷ 2` per
+operand; the Fast queries, the maximum of the default and the reference,
+bound them. They took 0.70 to 0.91 times the time of the default from 256
+elements; ComplexF64 gained nothing from other widths and unrolls. The precompile workload does not include
 these calls: their
 first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
 (`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.

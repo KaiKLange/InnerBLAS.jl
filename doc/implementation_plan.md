@@ -157,8 +157,10 @@ items are measured with the harness before and after the change.
   order on the Xeon, mostly in the tile and the diagonal blocks, not in the
   order of the sums.
 - Measure the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast
-  TRSV (`BlockedTrsv`) and the shared-A `gemv_batch!` through `gemm!`
-  (`GEMV_BATCH_GEMM_COLUMNS`) on the M1, against MKL in the harness and with
+  TRSV (`BlockedTrsv`), the shared-A `gemv_batch!` through `gemm!`
+  (`GEMV_BATCH_GEMM_COLUMNS`), the left TRSM blocks (`TRSM_FAST_BLOCK`), the
+  recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
+  and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) on the M1, against MKL in the harness and with
   concurrent callers, and record their compilation cost and image size. Fast
   SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
   Check the narrow vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`)

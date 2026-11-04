@@ -158,7 +158,7 @@ and `trmv!` with `'T'` or `'C'`, of one BLAS element type peel the elements
 of a unit-stride operand before its first element at a multiple of 64 bytes:
 from `PEEL_ASUM_BYTES` (32 KiB) for `asum`, `PEEL_NRM2_BYTES` (32 KiB) for
 `nrm2` and `sumsq`, `PEEL_DOT_BYTES ÷ U` per operand (8 KiB for real types,
-16 KiB for ComplexF64, 32 KiB for ComplexF32) for dot products and
+16 KiB for the complex types) for dot products and
 `PEEL_AXPY_DOT_VECTORS` (128) vectors for `axpy_dot!`, whose operands start
 at the same offset within a cache line, for `gemv!` from columns of
 `PEEL_GEMV_VECTORS` (16) vectors in a matrix of `PEEL_GEMV_BYTES` (16 KiB)
@@ -199,7 +199,9 @@ types) and at least as many rows factors by recursion (`RecursiveGetrf`),
 and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies
 by copied adjoints of its diagonal blocks (`TransposedLauum`); on a Xeon
 W-2145 they took 0.62 to 1.05 and 0.52 to 0.97 times the time of the
-default.
+default. The dot products of ComplexF32 take two accumulators
+(`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` (256) elements, 0.70 to 0.91
+times the time of the default's one there.
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
@@ -296,9 +298,30 @@ end
 for f in (:dot, :dotc, :dotu)
     @eval @inline function $f(x::AbstractVector, y::AbstractVector, ::Fast)
         d = default_algorithm($f, x, y)
+        # Each branch calls one algorithm type, which a union of the four
+        # would box (`FAST_DOT_COMPLEXF32`).
+        if fast_dot_width(d, x) isa Vectorized{16,2}
+            two = Vectorized{16,2}()
+            return peel_size($f, two, x) ? $f(x, y, Peeled{16,2}()) : $f(x, y, two)
+        end
         return $f(x, y, fast_peeled(d, peel_size($f, d, x)))
     end
 end
+
+"""
+    FAST_DOT_COMPLEXF32 = 256
+
+The length from which the dot products of ComplexF32 with `Fast` take two
+accumulators (`Vectorized{16,2}`) in place of the one of the default, whose
+chain of fused multiply-adds bounds its speed. On a Xeon W-2145 with AVX-512
+code the two took 0.66 to 0.88 times the time of the default from 256 to
+32768 elements and 1.03 to 1.12 times below; ComplexF64, whose default has
+two, gained at most 4 percent from other widths and unrolls.
+"""
+const FAST_DOT_COMPLEXF32 = 256
+@inline fast_dot_width(::Vectorized{16,1}, x::AbstractVector{ComplexF32}) =
+    length(x) >= FAST_DOT_COMPLEXF32 ? Vectorized{16,2}() : Vectorized{16,1}()
+@inline fast_dot_width(d::Algorithm, ::AbstractVector) = d
 for f in (:asum, :nrm2, :sumsq)
     @eval @inline $f(x::AbstractVector, ::Fast) =
         $f(x, fast_peeled(default_algorithm($f, x), peel_size($f, x)))

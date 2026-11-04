@@ -108,7 +108,10 @@ end
         e = 64 ÷ sizeof(T)
         d = IB.default_algorithm(IB.dotc, zeros(T, 1), zeros(T, 1))
         W, U = typeof(d).parameters
-        tdot = IB.PEEL_DOT_BYTES ÷ U ÷ sizeof(T)
+        # The dot products of ComplexF32 take two accumulators from
+        # FAST_DOT_COMPLEXF32 elements, and their head from half the bytes.
+        Ud = typeof(IB.fast_dot_width(d, zeros(T, IB.FAST_DOT_COMPLEXF32))).parameters[2]
+        tdot = IB.PEEL_DOT_BYTES ÷ Ud ÷ sizeof(T)
         kernels = Any[(IB.asum, IB.PEEL_ASUM_BYTES ÷ sizeof(T)),
                       (IB.nrm2, IB.PEEL_NRM2_BYTES ÷ sizeof(T)),
                       (IB.dotc, tdot), (IB.dotu, tdot), (IB.dot, tdot)]
@@ -116,8 +119,10 @@ end
             x, y = placed(T, n, off), placed(T, n, off)
             args = f in (IB.asum, IB.nrm2) ? (x,) : (x, y)
             computed = f(args..., IB.Fast())
-            # Below the threshold and for an aligned operand, the default bits.
-            (n < t || off == 0) && @test isequal(computed, f(args...))
+            # Below the threshold and for an aligned operand, the default bits,
+            # with the accumulators of `fast_dot_width` for the dot products.
+            plain = f in (IB.asum, IB.nrm2) ? f(args...) : f(args..., IB.fast_dot_width(d, x))
+            (n < t || off == 0) && @test isequal(computed, plain)
             D = IB.rounding_depth(f, IB.Fast(), T, n)
             μ = IB.underflow_weight(f, IB.Fast(), T, n)
             if f === IB.asum
@@ -182,9 +187,10 @@ end
         # Operands at different offsets within a cache line take no head.
         n = IB.PEEL_DOT_BYTES ÷ sizeof(T)
         x, y = placed(T, n, 1), placed(T, n, 2)
-        @test isequal(IB.dotc(x, y, IB.Fast()), IB.dotc(x, y))
+        @test isequal(IB.dotc(x, y, IB.Fast()), IB.dotc(x, y, IB.fast_dot_width(d, x)))
         y = view(collect(y), 1:2:n)
-        @test isequal(IB.dotc(view(x, 1:2:n), y, IB.Fast()), IB.dotc(view(x, 1:2:n), y))
+        xs = view(x, 1:2:n)
+        @test isequal(IB.dotc(xs, y, IB.Fast()), IB.dotc(xs, y, IB.fast_dot_width(d, xs)))
         y, z = placed(T, n, 1), placed(T, n, 2)
         y1, y2 = copy(y), copy(y)
         @test isequal(IB.axpy_dot!(2, x, y1, z, IB.Fast()), IB.axpy_dot!(2, x, y2, z))
@@ -204,4 +210,27 @@ end
         end
         @test isempty(allocations(IB.axpy_dot!, T, V, V, V, typeof(IB.Fast())))
     end
+end
+
+@testitem "Fast level 1: two accumulators for ComplexF32 dot products" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2381)
+    t = IB.FAST_DOT_COMPLEXF32
+    for T in (ComplexF32, ComplexF64, Float32), n in (t - 1, t, t + 37, 4t), f in (IB.dot, IB.dotc, IB.dotu)
+        x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+        d = IB.default_algorithm(f, x, y)
+        expected = T === ComplexF32 && n >= t ? IB.Vectorized{16,2}() : d
+        @test IB.fast_dot_width(d, x) === expected
+        r = f(x, y, IB.Fast())
+        @test isequal(r, f(x, y, expected))
+        exact = f(to_reference(x), to_reference(y))
+        bound = product_bound(abs_dot(x, y), IB.rounding_depth(f, IB.Fast(), T, n),
+                              complex_factor(T, 1, 0), IB.underflow_weight(f, IB.Fast(), T, n), T)
+        @test error_ratio(r, exact, bound) <= 1
+        @test IB.rounding_depth(f, IB.Fast(), T, n) >= IB.rounding_depth(f, IB.Vectorized{16,2}(), T, n)
+    end
+    x = ones(ComplexF32, 2t)
+    @test isempty(allocations(IB.dotc, typeof(x), typeof(x), typeof(IB.Fast())))
 end
