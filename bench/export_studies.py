@@ -91,11 +91,14 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
     orders=[ts[i]['order'] for i in ids]
     assert orders==[vs[base][i]['order'] for i in ids]
     assert orders.count('AB')==orders.count('BA')==count//2
-   for metric in ('seconds_min','seconds_median'):
+   rounds=any(ts[i].get('policy')=='rounds' for i in ids)
+   metrics=('seconds_min','seconds_median')+ (('seconds_slowest_min','seconds_slowest_median') if rounds else ())
+   for metric in metrics:
     a=[vs[base][i][metric] for i in ids];b=[ts[i][metric] for i in ids]
     item=dict(zip(keys,key),run_id=r['run_id'],suite=r['suite'],
       eltype=r.get('eltype',ts[ids[0]].get('eltype','')),baseline=base,variant=name,
-      metric=metric,calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],
+      metric=metric,metric_scope='synchronized-round' if 'slowest' in metric else 'individual-call',
+      headline=metric==('seconds_slowest_min' if rounds else 'seconds_min'),calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],
       evidence='within-session-paired' if paired else 'exploratory-three-pass' if count==3 else
                f'exploratory-{count}-pass')
     # Keep unresolved comparisons as well as raw rows. Do not turn a

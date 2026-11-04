@@ -223,6 +223,11 @@ capacity and memory bandwidth available to one caller can fall as other
 callers become active. Split long measurements into batches if calibration
 cannot remain stable.
 
+Concurrent study exports retain individual-call latency and synchronized-round
+ratios separately. The headline for rounds is the minimum slowest-caller time;
+the median slowest-caller time describes typical round completion. A missing
+round statistic is an export error, not a reason to substitute pooled latency.
+
 ### 1.3 Timing protocol
 
 Single-caller warm cases use Chairmarks samples, keeping minimum, median, and

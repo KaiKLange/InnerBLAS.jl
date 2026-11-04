@@ -221,6 +221,26 @@ class ExportStudies(unittest.TestCase):
         self.assertIsNone(runs[0]['calibration_drift'])
         self.assertIsNone(runs[0]['calibration_before']['level_bandwidth']['1']['memory']['read'])
 
+    def test_synchronized_rounds_expose_a_slow_worker(self):
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
+        for row in data['rows']:
+            row['policy'] = 'rounds'
+            factor = 1.0 if row['variant'] == 'baseline-default' else 2.0
+            row['seconds_slowest_min'] = 4e-6 * factor
+            row['seconds_slowest_median'] = 5e-6 * factor
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        _, _, ratios = self.run_export()
+        by_metric = {row['metric']: row for row in ratios}
+        self.assertEqual(len(ratios), 4)
+        self.assertLess(float(by_metric['seconds_min']['ratio']), 1)
+        self.assertEqual(float(by_metric['seconds_slowest_min']['ratio']), 2)
+        self.assertEqual(by_metric['seconds_slowest_min']['headline'], 'True')
+        self.assertEqual(by_metric['seconds_min']['headline'], 'False')
+        self.assertEqual(by_metric['seconds_slowest_median']['metric_scope'], 'synchronized-round')
+        del data['rows'][0]['seconds_slowest_min']
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        self.run_export(succeeds=False)
+
     def test_dirty_source_is_rejected_and_incomplete_records_are_skipped(self):
         data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
         data['innerblas_dirty'] = True
