@@ -28,7 +28,11 @@ work initiated by InnerBLAS, not a guarantee that Julia never compiles during
 precompilation and fresh-process image-reuse tests. The workload covers the
 existing native default vector, matrix and factorization entries, with their
 flags and scalar kinds, and a bounded set of `Fast()` entries for dot, norm,
-AXPY, GEMV, GEMM and TRSM. The tests use non-unit scalars and short dimensions
+AXPY, GEMV, GEMM and TRSM. For Float32 and Float64 it also covers right-side
+TRSM with the explicit NEON profile and normal or transposed flags, and
+workspace-backed transposed left TRMM with `Fast()` and
+`Fast(trmm_pack_columns=32)`. These algorithms remain explicit inputs on every
+target. The tests use non-unit scalars and short dimensions
 to check reuse beyond the build inputs. This is a signature coverage promise,
 not a promise that every method of every public function is precompiled.
 
@@ -38,9 +42,10 @@ so the image does not retain operand arrays.
 Each call runs at top level under PrecompileTools; the catalogue does not
 produce a large specialized function containing the whole workload.
 
-The same catalogue supplies optional budget probes for explicit profiles,
-profile measurement, widening and a triple product. Optional probes are not
-added to the package image. Generic element types, additional layouts,
+The same catalogue supplies budget probes for the explicit triangular choices,
+other profiles, profile measurement, widening and a triple product. Optional
+probes beyond the declared core are not added to the package image.
+Generic element types, additional layouts,
 profiles, precision combinations and differentiated callers may compile on
 first use. Loading the EnzymeCore or ForwardDiff extension does not run a
 measurement or warm its entire method set.

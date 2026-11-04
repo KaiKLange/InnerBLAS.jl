@@ -77,10 +77,8 @@ adapters, generated inputs, numerical checks, timing, and calibration.
 | `dev/hash_outputs.jl` | Hashes of the output bits of every public kernel over a fixed grid |
 | `doc/measurements/` | Default output directory of records; ignored by git |
 
-Each command's header lists its options. `bench/tune_gemm.jl` raises an explicit
-error; it is reserved for a `gemm!` sweep of the cache blocks `mc`, `kc` and
-`nc` and the thresholds, which is not implemented. Measurement-specific
-scripts are separate from the general harness.
+Each command's header lists its options. Measurement-specific scripts are
+separate from the general harness.
 
 Run the policy comparison with
 `julia --startup-file=no --check-bounds=auto --project=bench bench/fast_policy.jl`.
@@ -703,6 +701,62 @@ queries; batched GEMV uses the GEMV bound for each output column. These are
 one-caller studies, not library comparisons. The grids
 are executable in `fast_changes.jl`; broader layouts, exceptional values and
 concurrent callers remain covered by tests or separate measurements.
+
+### Cache blocks and packing thresholds
+
+Run the GEMM sweep with explicit register profile, cache blocks and caller counts:
+
+```sh
+julia -t2 --project=bench bench/tune_gemm.jl Float64 --profile=neon --callers=1,2 --quick
+julia -t2 --project=bench bench/tune_gemm.jl ComplexF32 --profile=neon --mc=96,192 --kc=128,256 --nc=128,256 --thresholds=profile,packed,unpacked,work:262144 --flags=N/N,T/N,C/N --shapes=17x23x513,32x32x1024,256x256x256 --callers=1,2
+```
+
+`--quick` supplies a smaller default grid; explicitly supplied blocks and
+shapes take precedence. `--dry-run` validates the configuration and prints
+the algorithms without calibration or timing. `--layout` is `dense`, `padded`,
+`strided-a`, `strided-b` or `strided-ab`. Blocks and dimensions are positive
+integers; `--flags` lists operation pairs. `--rounds`, `--study-passes` and
+`--seconds` control the synchronized round count, shuffled passes and target
+seconds per round. Each caller count runs sequentially in the same process;
+compilation fields therefore describe incremental first use in case order.
+Use separate processes for independent first-use measurements.
+
+The baseline is the unchanged named profile. Candidates retain its register
+tile and row-load block and vary `mc`, `kc`, `nc` and the packing cutoffs.
+`profile` retains the named cutoffs, `packed` and `unpacked` force a driver
+for practical sizes, and `work:N` packs from N multiply-adds. Changing `kc`
+changes arithmetic association and remains an explicit algorithm input.
+Every caller owns its operands and algorithm-sized workspace. Numerical and
+allocation checks precede calibration and are repeated after timing. Records
+include first-call and worker-preparation compilation, per-caller and aggregate
+workspace capacity, loaded cache/native image bytes when available, load time,
+source identity and full calibration. The load field includes harness loading;
+it is not an isolated package-load or image-build measurement. Compare image
+builds with `budget.jl`. Check held-out shapes, worst slowdowns, layouts and
+caller counts before adopting a measured candidate.
+
+### Explicit Fast choices and triangular preparation
+
+`bench/fast_selections.jl [seconds] [blocks] [order_seed]` compares portable
+Fast with explicit `gemv_batch_rows` and `gemm_dots_max` choices. It retains
+neighboring shapes where the portable choice gains, uses balanced adjacent
+AB/BA blocks, and checks numerical results, zero allocations and source identity.
+Run it twice with different order seeds, for example 721 and 722.
+
+`bench/symv_focus.jl rows Float32 0.01` compares the current no-workspace
+SYMV/HEMV row driver with the scalar-store/scalar-remainder baseline and
+benchmark alternatives. Replace Float32 with another BLAS type. Every variant
+must match the baseline bytes before numerical and allocation validation.
+
+Include `bench/profile_preparation.jl` to prepare caller-owned triangular
+choices outside timed work. `prepare_trsm!(...; register_file=:neon)` obtains
+the named profile, allocates its workspace and warms the exact arrays and
+flags. `prepare_trmm!(...; policy=Fast(trmm_pack_columns=32))` does the same
+for the explicit TRMM policy. Both restore the output after warming and
+return `(alg, ws)`; use separate preparation for each concurrent caller.
+The measured benefits depend on type, flags and layout. No helper detects
+the machine. Run `bench/profile_preparation.jl Float64 neon output.toml`
+for fresh-process setup and first/second-call compilation records.
 
 ### Paired time ratios
 

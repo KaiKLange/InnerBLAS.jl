@@ -670,6 +670,24 @@ the speed only.
 and direct pullbacks. It reuses existing implementations and generic fallbacks.
 Coverage does not imply a speedup for each call.
 
+`Fast(gemv_batch_rows=r, gemm_dots_max=d)` controls two shape selections.
+Shared-matrix GEMV batches use GEMM only with at least `r` output rows;
+small-output GEMM uses inner products only when both output dimensions are
+at most `d`. The defaults are 0 and 32. A zero `gemm_dots_max` disables inner
+products for nonempty outputs. These values are explicit caller inputs, as
+are the TRMM packing thresholds. For the measured M1 cases, a minimum of 65
+batch output rows avoids the Float32 transposed regressions near order 64;
+an output maximum of 16 for ComplexF32 or 31 for Float64 avoids the measured
+larger-output GEMM regressions while retaining the smaller-output gains.
+Measure neighboring shapes, layouts and caller counts before using these
+values for another workload. The workspace and accuracy queries take the
+same policy as execution.
+
+A profile changes the tiles of a Fast policy while retaining its threshold
+fields. Compare it with the same threshold fields when checking the stated
+bit equality of profiled and unprofiled calls; changing a shape threshold
+can select another arithmetic schedule.
+
 | Family | Selection and constraints |
 | --- | --- |
 | Level 1, level 2 and serial batches | Existing defaults; batches resolve once outside the loop. `sumsq` uses the default norm schedule, and `nrm2_batch!` includes the output type in promotion. `asum`, `nrm2`, `sumsq`, the dot products, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'` peel the elements before the first multiple of 64 bytes of a misaligned unit-stride operand, so that the vector loads after them do not cross cache lines: `asum`, `nrm2` and `sumsq` from 32 KiB (`PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`), the dot products from `PEEL_DOT_BYTES ÷ U` per operand at the same offset (8 KiB for real types, 16 KiB for the complex types), `axpy_dot!` from `PEEL_AXPY_DOT_VECTORS` (128) vectors per operand at the same offset, and `gemv!` and `trmv!` for columns that all start at one offset, of `PEEL_GEMV_VECTORS` (16) vectors and more, `gemv!` in a matrix of `PEEL_GEMV_BYTES` (16 KiB) and more. The bits then depend on the address of the operand. `symv!` and `hemv!` with unit-stride `A` and `x` and a workspace, or `β == 0` and a unit-stride `y`, sum the products of each column with `x` in vector lanes, and `trsv!` with `'T'` or `'C'` and unit-stride operands solves from order 65 by blocks of 32 unknowns with the inner products of `gemv!`; both change the order of the sums, and on a Xeon W-2145 took 0.4 to 1.0 times the time of the default. `gemv_batch!` of at least 4 columns, with a near-square `op(A)`, a finite α and a real type, or ComplexF32 with `'T'` or `'C'`, runs as one `gemm!` (`GEMV_BATCH_GEMM_COLUMNS`); the queries of `gemv!` cover its bound. `trmv!` and `trsv!` with `'T'` or `'C'` of Float32 and ComplexF32 take vectors of 8 lanes below orders 256 and 128 (`FAST_NARROW_ORDERS`). The dot products of ComplexF32 take two accumulators from 256 elements of an `x` that is not strided with another stride than one (`FAST_DOT_COMPLEXF32`). |
@@ -956,11 +974,42 @@ larger problem across tasks is up to the caller; for example, the rows of
 a product can be split into blocks, each computed by `gemm!` on views, and
 the bits of each element do not depend on the split.
 
-The package image precompiles a declared core set of default calls for the
-four BLAS types on `Vector` and `Matrix` arguments (see
+The package image precompiles a declared core set of default and Fast calls
+for the four BLAS types on `Vector` and `Matrix` arguments. It also covers
+Float32 and Float64 right-side TRSM with the explicit NEON profile and normal
+or transposed flags, and real transposed left TRMM with a workspace and
+`Fast()` or `Fast(trmm_pack_columns=32)` (see
 [Compilation and startup](compilation.md)). Other argument types and explicit
-algorithms compile at their first call; call them once at setup when
-first-call latency matters.
+algorithms can compile at their first call. Warm the exact entry during setup
+when first-call latency matters, and restore an in-place operand afterward:
+
+```@example guide
+function right_solve!(alg, ws, A, B)
+    IB.trsm!('R', 'L', 'N', 'N', 0.75, A, B, ws, alg)
+end
+
+# Name the table selected for the application's code and workload.
+alg = IB.gemm_profile(Float64, :neon).trsm
+A = fill(0.01, 33, 33)
+for i in 1:33
+    A[i, i] = 2.0
+end
+B = ones(8, 33)
+ws = Vector{UInt8}(undef, IB.trsm_workspace_size(Float64, 'R', 8, 33, alg))
+initial_B = copy(B)
+right_solve!(alg, ws, A, B)
+copyto!(B, initial_B)
+# Repeated work uses the same concrete algorithm and private workspace.
+right_solve!(alg, ws, A, B)
+nothing # hide
+```
+
+The repository helper `bench/profile_preparation.jl` supplies
+`prepare_trsm!(...; register_file)` and `prepare_trmm!(...; policy)` for this
+setup. They return an algorithm and a private workspace after warming the
+exact entry and restoring `B`. Run preparation for each caller before its
+repeated work. The table, policy, flags, scalar types and array layouts remain
+application choices.
 
 ## Accuracy queries
 

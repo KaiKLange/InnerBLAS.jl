@@ -610,9 +610,12 @@ allocations. Replacements preserve the element type and validate the index.
 `src/precompile.jl` executes the core catalogue in
 `src/precompile/workloads.jl` for the four BLAS element types on vectors and
 matrices. The same catalogue drives fresh-process reuse tests and bounded Fast
-probes. Operand preparation is outside the compiled calls; optional profile,
-precision and composition probes are not part of the package image. Explicit
-profiles and other argument types can compile on first use. `bench/budget.jl`
+probes. For Float32 and Float64 it also covers right-side NEON-profile TRSM
+with normal and transposed flags, and workspace-backed real transposed left
+TRMM with `Fast()` and `Fast(trmm_pack_columns=32)`. These explicit parameters
+run on every target. Operand preparation is outside the compiled calls;
+the other optional profile, precision and composition probes are not part
+of the package image. Other profiles and argument types can compile on first use. `bench/budget.jl`
 measures package-image size, compilation, loading, and first-call costs in
 fresh processes. Native section records use the platform size tool, with
 explicit unknown status if it is unavailable or ambiguous. Section sizes can
@@ -626,8 +629,16 @@ stores. First-call probes must separate compilation of a profile-selecting
 caller from compilation of the chosen kernel; use a top-level call or an
 explicit inference boundary. Fresh-process tests check reuse of default calls
 for all four types, including non-unit and zero scalars, public workspace-size
-queries, GEMV with a workspace, rank-k kernels and real dot products on
-misaligned vector views.
+queries, GEMV with a workspace, rank-k kernels, real dot products on
+misaligned vector views and the bounded explicit triangular calls.
+
+`bench/profile_preparation.jl` prepares the measured explicit triangular
+choices on the caller's exact arrays, flags and scalar types. Each call
+allocates its own workspace, warms the public entry and restores the output
+in a `finally` block. The caller names the TRSM register file or supplies a
+TRMM Fast policy. Its fresh-process probe measures preparation separately
+from subsequent top-level calls; warming views or additional profiles belongs
+in application setup.
 
 The budget harness accepts `--eltypes` and a `--kernels` regular expression
 for its first-call and retained-instance workload. These filters do not reduce
@@ -968,8 +979,10 @@ run over the columns of the dense matrix in increasing order in registers and
 are stored at the end of the block: a block of W columns on the stored side of
 a vector of rows is W columns of `A`, one on the other side a block of rows
 transposed in registers, and the diagonal block of the vector is read one
-element per lane, so each stored element is read twice. Other layouts run the
-reference loops. The depth and the underflow weight are those of the reference
+element per lane, so each stored element is read twice. The final stores use
+the vector forms of `finish`; remainder rows take vectors of halving width,
+each retaining increasing column order. Other layouts run the reference
+loops. The depth and the underflow weight are those of the reference
 GEMV with `n` columns.
 
 SYR and HER update one stored triangle of a square matrix with the rank-one
@@ -2017,7 +2030,8 @@ are in the
   narrower loads. The Fast queries add the depth of the narrow vectors.
 - `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` columns of a real BLAS
   type, or of ComplexF32 with `op(A)` transposed, with an `op(A)` of
-  `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m` and `m <= 2n`, and a
+  `m × n` for `GEMV_BATCH_GEMM_ROWS <= n`, `n <= 2m`, `m <= 2n` and
+  `m >= alg.gemv_batch_rows` (0 by default), and a
   finite α, runs as one `gemm!`, packed when the workspace holds the query
   of `gemm!` and unpacked otherwise, with the same bits. The product stores
   the sum of each block of the inner dimension, which adds to the underflow
@@ -2048,7 +2062,8 @@ are in the
   distance to MKL.
 - `gemm!` of a BLAS type with `op(A)` transposed and `op(B) = B`, whose rows
   and columns are both contiguous, an inner dimension of at least
-  `GEMM_DOTS_INNER`, at most `GEMM_DOTS_OUTPUT` rows and columns of `C` and
+  `GEMM_DOTS_INNER`, at most `alg.gemm_dots_max` rows and columns of `C`
+  (`GEMM_DOTS_OUTPUT`, 32, by default) and
   an `A` of at most `GEMM_DOTS_BYTES` takes the explicit `Vectorized`
   algorithm of the type's `gemv!`: each element is one inner product of `W`
   chains where a register tile runs one, which a small output cannot fill.
@@ -2095,7 +2110,9 @@ are in the
 The precompile workload includes one `Fast` call of `symv!`, of transposed
 `trsv!` and `trmv!` at two orders, of the left `trsm!` blocks, of the
 recursive `getrf!` and of the lower `potri!` for each BLAS type, since their
-first calls otherwise compile for seconds.
+first calls otherwise compile for seconds. For Float32 and Float64 it also
+includes workspace-backed transposed left TRMM with both `Fast()` and
+`Fast(trmm_pack_columns=32)`, covering their unpacked and packed selections.
 
 A Fast policy with a profile (`Fast(Tuned())` or `Fast(p)`, section 10) runs
 the profile's algorithms where `Fast()` runs the default tile of a level 3

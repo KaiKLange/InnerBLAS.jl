@@ -124,10 +124,10 @@ items are measured with the harness before and after the change.
   regresses at seven; evaluate both time and per-caller workspace capacity
   when extending the selection policy. Left-normal Float64 order 384 also
   lacks calibrated single-caller evidence.
-- Implement the reserved cache-block sweep of `bench/tune_gemm.jl` for `mc`,
-  `kc`, `nc` and the thresholds, with several caller counts; `kc` stays
-  explicit because it changes the association. Report image size and
-  first-call compilation alongside throughput.
+- Extend the cache-block sweeps of `bench/tune_gemm.jl` to held-out shapes,
+  all register profiles, layouts and several caller counts before changing
+  profile blocks or packing thresholds. Record image-build costs alongside
+  the sweep's loaded-image size and first-call compilation.
 
 ## Fast policy performance
 
@@ -161,6 +161,8 @@ items are measured with the harness before and after the change.
   [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md)
   confirm transposed regressions from forced unpacked and NEON choices; normal
   Float64 batches and their smaller repeats exceeded calibration limits.
+  Validate the explicit `gemm_dots_max` and `gemv_batch_rows` controls beyond
+  the paired M1 cases before selecting broader machine profiles.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
   and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
