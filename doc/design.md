@@ -2139,7 +2139,17 @@ the adjoint in the workspace, where the default takes the transposed form,
 whose inner products keep their lane order; the other steps and the depth
 are those of the inner `Blocked`, whose TRMM depth covers every form. It
 took 0.52 to 0.97 times the time of the default at orders 64 to 1024 on a
-Xeon W-2145. `getrf!` of a BLAS type with `n <= m` and at most
+Xeon W-2145. `trtri!` keeps the blocked form under `Fast`. A recursive
+inverse that multiplies the block outside the diagonal by both inverted
+halves, `X12 = -(X11 A12) X22`, took 0.74 to 0.93 times the time of the
+default for complex types from order 96 and 0.88 to 1.01 for real types from
+256 on that machine, but its left residual `X A - I` contains
+`|X11| |A12| |X22| |A22|`, which `|X| |A|` does not bound when the entries of
+`X12` cancel, so no depth covers it. With the solve by the diagonal block in
+place of the second product, as in the blocked form, it took 0.96 to 1.08
+times the time. At orders up to 64 `trtri!` takes 0.3 to 0.5 times the time
+of MKL; from 192 it takes 1.08 to 1.45 times (Float64) and 1.8 to 2.2 times
+(ComplexF64) in its `trmm!` and `trsm!` tiles. `getrf!` of a BLAS type with `n <= m` and at most
 `GETRF_FAST_ORDERS` columns factors by recursion (`RecursiveGetrf`): the
 columns split in halves, the right half updated from the left by `trsm!` and
 `gemm!` with the roles of the inner `Blocked`, down to blocks of
