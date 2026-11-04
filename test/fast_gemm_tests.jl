@@ -65,3 +65,58 @@ end
                                  Int, typeof(A), Vector{UInt8}, typeof(IB.Fast())))
     end
 end
+
+@testitem "Fast GEMM: inner products for small outputs with long inner dimensions" setup = [TestUtils] begin
+    using StableRNGs, LinearAlgebra
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(20261104)
+    k0, o = IB.GEMM_DOTS_INNER, IB.GEMM_DOTS_OUTPUT
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (m, n, k) in ((1, 1, k0), (o, o, k0 + 3), (5, 1, 2k0), (1, 7, 3k0 + 1), (o + 1, 3, k0),
+                      (3, o + 1, k0), (4, 4, k0 - 1), (2, 2, IB.GEMM_DOTS_BYTES ÷ (2sizeof(T)) + 1)),
+        ta in ('N', 'T', 'C'), tb in ('N', 'T')
+
+        A = test_randn(rng, T, (ta == 'N' ? (m, k) : (k, m))...)
+        B = test_randn(rng, T, (tb == 'N' ? (k, n) : (n, k))...)
+        C = test_randn(rng, T, m, n)
+        fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
+        dots = IB.gemm_dots(fa, fb, T, m, n, k)
+        @test dots == (ta != 'N' && tb == 'N' && k >= k0 && m <= o && n <= o &&
+                       m * k * sizeof(T) <= IB.GEMM_DOTS_BYTES)
+        α, β = T(0.7), T(-0.3)
+        out = IB.gemm!(ta, tb, α, A, B, β, copy(C), IB.Fast())
+        alg = dots ? IB.default_gemv(T) : IB.default_algorithm(IB.gemm!, A, B, C)
+        @test bits_equal(out, IB.gemm!(ta, tb, α, A, B, β, copy(C), alg))
+        # A workspace and a profile give the same bits.
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, IB.Fast()))
+        @test bits_equal(out, IB.gemm!(ta, tb, α, A, B, β, copy(C), ws, IB.Fast()))
+        p = IB.gemm_profile(T, :avx512)
+        wp = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, IB.Fast(p)))
+        @test bits_equal(out, IB.gemm!(ta, tb, α, A, B, β, copy(C), wp, IB.Fast(p)))
+        dots || continue
+        opA = ta == 'T' ? transpose(A) : adjoint(A)
+        exact = to_reference(α) .* (to_reference(opA) * to_reference(B)) .+
+                to_reference(β) .* to_reference(C)
+        S = abs(to_reference(α)) .* (abs.(to_reference(opA)) * abs.(to_reference(B))) .+
+            abs(to_reference(β)) .* abs.(to_reference(C))
+        D = IB.rounding_depth(IB.gemm!, IB.Fast(), T, m, n, k)
+        μ = IB.underflow_weight(IB.gemm!, IB.Fast(), T, α, m, n, k)
+        @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
+        # β == 0 does not read C; an infinite element of A gives the class of the reference.
+        @test !any(isnan, IB.gemm!(ta, tb, α, A, B, 0, fill(T(NaN), m, n), IB.Fast()))
+        Ai = copy(A); Ai[k, 1] = T(Inf)
+        @test classes_match(IB.gemm!(ta, tb, α, Ai, B, 0, zeros(T, m, n), IB.Fast()),
+                            IB.gemm!(ta, tb, α, Ai, B, 0, zeros(T, m, n), IB.Reference()))
+    end
+    # Strided operands take the same algorithm.
+    A, B = randn(rng, 600, 6), randn(rng, 600, 4)
+    As, Bs = view(repeat(A; inner=(1, 2)), :, 1:2:12), view(repeat(B; inner=(1, 2)), :, 1:2:8)
+    Cs = view(zeros(6, 8), :, 1:2:8)
+    @test bits_equal(IB.gemm!('T', 'N', 1, As, Bs, 0, Cs, IB.Fast()),
+                     IB.gemm!('T', 'N', 1, A, B, 0, zeros(6, 4), IB.default_gemv(Float64)))
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(IB.Fast())))
+    end
+end

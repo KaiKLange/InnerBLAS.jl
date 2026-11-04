@@ -133,14 +133,15 @@ items are measured with the harness before and after the change.
   support dense and padded real TRMM, but the four-caller Float64 repeat
   exceeded calibration limits. Cross-machine validation remains open; these
   results do not justify changing portable defaults or the complex preference.
-- Obtain stable normal Float64 measurements near small-output, long-inner
-  GEMM, with stored and transposed operands, and extend transpose-dependent
-  profile comparisons to concurrent callers and layouts before proposing a
-  threshold or a `Fast` selection of the explicit `Vectorized` `gemm!`.
-  Account for lane reductions and repeated matrix reads. The
-  [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md) confirm
-  transposed regressions from forced unpacked and NEON choices; normal
-  Float64 batches and their smaller repeats exceeded calibration limits.
+- Check the `Fast` selection of the explicit `Vectorized` `gemm!` for small
+  outputs with long inner dimensions (`GEMM_DOTS_INNER`), set on the Xeon,
+  on the M1, with strided and view operands and with concurrent callers, and
+  measure whether some shapes of `op(A) = A` can join it: from inner
+  dimension 256 it took 0.34 to 0.84 times the default time on average by
+  type on the Xeon, but up to 4.2 times at single shapes. The [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md)
+  confirm transposed regressions from forced unpacked and NEON choices;
+  normal Float64 batches and their smaller repeats exceeded calibration
+  limits.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
   and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before

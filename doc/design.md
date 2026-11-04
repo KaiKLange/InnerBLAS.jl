@@ -2111,7 +2111,17 @@ tiles. `Fast(profile)` and `Fast(Tuned())` take the same blocks with the
 tiles of the profile: the solves give the bits of the reference with every
 tile and the products those of the default, so a profile keeps the bits of
 `Fast()`. The tile, not the order of the sums,
-accounts for most of the distance to MKL. `potri!` with `'L'` of Float32 and Float64 and a
+accounts for most of the distance to MKL. `gemm!` of a BLAS type with
+`op(A)` transposed and `op(B) = B`, whose rows and columns are both
+contiguous, an inner dimension of at least `GEMM_DOTS_INNER`, at most
+`GEMM_DOTS_OUTPUT` rows and columns of `C` and an `A` of at most
+`GEMM_DOTS_BYTES` takes the explicit `Vectorized` algorithm of the type's
+`gemv!`: each element is one inner product of `W` chains where a register
+tile runs one, which a small output cannot fill. Its depth and underflow
+weight are within those of the Fast queries, the maximum of the default and
+the reference. On held-out shapes it took 0.21 to 0.36 times the time of the
+default (geometric means by type, worst case 1.04); other flags, shorter
+inner dimensions and larger `A` lost up to 10 times. `potri!` with `'L'` of Float32 and Float64 and a
 workspace takes `TransposedLauum`: the product of the block row before each
 diagonal block by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of
 the adjoint in the workspace, where the default takes the transposed form,

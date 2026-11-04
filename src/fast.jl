@@ -201,7 +201,12 @@ by copied adjoints of its diagonal blocks (`TransposedLauum`); on a Xeon
 W-2145 they took 0.62 to 1.05 and 0.52 to 0.97 times the time of the
 default. The dot products of ComplexF32 take two accumulators
 (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` (256) elements, 0.70 to 0.91
-times the time of the default's one there.
+times the time of the default's one there. `gemm!` of a BLAS type with
+`op(A)` transposed, `op(B) = B`, an inner dimension of at least
+`GEMM_DOTS_INNER` (256), at most `GEMM_DOTS_OUTPUT` (32) rows and columns of
+`C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
+as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
+default on held-out shapes).
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
@@ -390,6 +395,7 @@ function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector,
     inner = fast_qr(eltype(A), ws, alg)
     return geqrf_checked!(A, tau, ws, inner)
 end
+
 
 geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     geqrf_workspace_size(T, m, n, fast_qr(T, alg))
