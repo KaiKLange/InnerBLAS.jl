@@ -1053,16 +1053,13 @@ The four-parameter constructor sets `KB = W`.
   transposed. A stored real B is broadcast from the addresses of its `NR`
   columns, computed once per tile and kept opaque to the compiler, which
   otherwise derives each from the one before at every step; the NN form then
-  takes the instructions per step of NT (Float64 at order 32 on the Xeon:
-  1.26 us against 1.53 us with addresses derived from the column stride at
-  each step, NT 1.13 us). A complex B keeps its stride.
-  The tiles take the groups of `NR` columns over all rows while the columns
+  takes the instructions per step of NT
+  ([measurements](../bench/results/design_measurements.md#unpacked-tiles)). A complex B keeps its stride. The
+  tiles take the groups of `NR` columns over all rows while the columns
   of A in a block of steps span less than 1 MiB, the level 2 cache of the
   Xeon (`GEMM_COLUMN_BLOCK_SPAN`), and otherwise blocks of rows of 256 KiB
   of A (`GEMM_ROW_BLOCK_SPAN`), each for all the groups, which keeps the
-  block in cache: on the
-  Xeon such products took 0.3 to 0.95 times as long, square ones 0.83 to
-  1.07 times. The order changes the speed and not the bits.
+  block in cache. The order changes the speed and not the bits.
 - With A transposed and B stored, row panels supply A. `KB` consecutive elements
   of each row can be loaded and transposed in registers, retaining step order.
 - With both operands transposed, the driver computes `transpose(C)` with swapped
@@ -1098,33 +1095,21 @@ and underflow weight are those of `gemv!` with the same algorithm. Each
 element runs `W` independent chains where a tile runs one per element, so
 it suits outputs smaller than a tile with a long inner dimension; it reads
 `op(A)` once per block of `DOTS_COLUMNS = 2` columns of `C`, whose
-elements share each vector of `op(A)`. On the Xeon, against OpenBLAS at
-`k = 256` to 4096 with `op(A)` transposed: Float64 and Float32 outputs of
-one element 0.6 to 1.0 times (the default 4 to 13 times), 2 × 2 to
-16 × 16 elements 1.0 to 1.5 times (the default 1.7 to 22 times); a single
-row of `A` with `op(A) = A` 0.1 to 0.2 times; ComplexF64 outputs up to
-64 × 64 0.1 to 1.9 times (the default 0.6 to 2.7). Four columns per
-block of these row loads lost up to 3.5 times at `k = 256` for the real
-types. With `op(A) = A` and unit-stride columns, blocks of
+elements share each vector of `op(A)`. With `op(A) = A` and unit-stride
+columns, blocks of
 `DOTS_ROWS = 4` rows of a real type load the vectors of the rows of `A`
 from blocks of 4 rows and `W` columns, the 4 × 4 blocks of each vector
 transposed in registers, with the same elements in each lane, for
 `DOTS_ROW_COLUMNS = 5` columns of `C`, and the rows left gather their
 elements. The shuffles of a transpose run on the port of half the FMAs of
-the Xeon, so a block of `W` rows for 2 columns was bound by them. At
-`k = 256` to 4096 and 4 × 4 to 64 × 64 elements this takes Float64 0.46 to
-2.0 times OpenBLAS and Float32 0.73 to 2.6 times, against 1.1 to 2.3 and
-2.1 to 4.8 times with square blocks for 2 columns and 2.7 to 5.1 and 2.4
-to 8.3 when every row gathered; with AVX2 code the blocks take 0.45 to
-0.92 times the square blocks. The lanes of all the elements of a block
-are summed by one combined tree (`hsums`) with the additions of `hsum` for
-each element, which took 0.85 to 0.97 times the separate trees at
-`k = 64` to 256; the few columns of `gemv!` keep separate trees, since
-the combined tree took up to 1.14 times as long there. At 64 × 64 × 8192, where `A` streams from
-L3 for each block of columns, Float64 takes 4.4 times and Float32 8.6
-times. The complex types gather, at 0.5 to 4.0 times: with AVX2 code
-their transposed blocks took up to 1.3 times as long. The default
-keeps the blocks of the reference, which compositions state for their
+the Xeon, so a block of `W` rows for 2 columns was bound by them. The lanes
+of all the elements of a block are summed by one combined tree (`hsums`)
+with the additions of `hsum` for each element; the few columns of `gemv!`
+keep separate trees, where the combined tree was slower. The complex types
+gather, since their transposed blocks were slower with AVX2 code. The
+algorithm suits outputs that fit in cache; where `A` streams from L3 for
+each block of columns it is several times slower than OpenBLAS
+([measurements](../bench/results/design_measurements.md#vectorized-gemm)). The default keeps the blocks of the reference, which compositions state for their
 updates; `getrf!` rejects `Vectorized` for its updates.
 
 ## 8. Packing and workspace
@@ -1194,14 +1179,13 @@ depth of the compute type.
 the threshold for the operand form is met, and at every size for an operand
 without unit-stride columns, which the unpacked driver reads by the reference
 loops, when the workspace holds the packed blocks; the rank-k products and the
-left `trsm!` with a strided `A` and a unit-stride `B` take the same rule (on
-the Xeon 2 to 25 times faster than the reference loops), and so do the
+left `trsm!` with a strided `A` and a unit-stride `B` take the same rule, and
+so do the
 widened `gemm!` and rank-k products of `Widened{F}(BySize)`, with the packed
 blocks in the compute type. On the right the
 tiles read the elements of `A` one at a time by its strides, so a strided
 `A` takes the unpacked and packed drivers by the thresholds of a unit-stride
-one, at 1.0 to 1.4 times its time (Float64 and ComplexF64, orders 16 to
-1024, against 9 to 120 times in the reference loops). A product with
+one ([measurements](../bench/results/design_measurements.md#packing-rules-of-bysize)). A product with
 `op(A)` transposed and a stored `B`, with at least 128 columns of `C` and 4
 per row, at least one 64-byte vector of the real type of rows, an `op(A)`
 of at most 128 KiB (`GEMM_COPY_A_BYTES`) and no packing by `a_columns`,
@@ -1210,14 +1194,11 @@ blocks transposed in registers, and runs the unpacked driver of `op(A) = A`
 on the copy: the packed driver copies all of `op(B)` for few rows of `C`
 and the unpacked driver of `op(A)` transposed loads the rows of `A` by
 transposes, while the copy costs the `m k` elements of `op(A)` and the
-unpacked driver of `op(A) = A` streams the columns of `B`. On a Xeon W-2145
-these products of 8 to 128 rows took 0.33 to 1.07 times as long, 0.67 to
-0.98 times on the geometric mean of each type and profile; narrower ones,
-and fewer rows, took up to 4 times as long with the copy. The query covers
-the copy, and the least workspace that a call accepts is still that of the
-packed driver. Otherwise it applies
-the unpacked driver to the same blocks of `packed.kc` steps. Workspace presence and thresholds
-change speed only. The default `kc` is `PROFILE_KC = 256`; a product with
+unpacked driver of `op(A) = A` streams the columns of `B`; narrower products
+and fewer rows were slower with the copy. The query covers the copy, and the
+least workspace that a call accepts is still that of the packed driver.
+Otherwise it applies the unpacked driver to the same blocks of `packed.kc`
+steps. Workspace presence and thresholds change speed only. The default `kc` is `PROFILE_KC = 256`; a product with
 `k <= 256` matches the single reference accumulation.
 
 A `PackThreshold(rows, cols, k, work)` requires all four lower bounds, including

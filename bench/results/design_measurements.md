@@ -67,3 +67,61 @@ OpenBLAS, and `syr2!` 1.2 ms.
 
 The transposed path with a strided `x` is at most 12 percent slower than with
 a contiguous one at orders 32 to 2048.
+
+## 7. Unpacked `gemm`
+
+### Unpacked tiles
+
+Float64 NN at order 32: 1.26 µs with the column addresses of a stored real
+`B` computed once per tile, 1.53 µs with addresses derived from the column
+stride at each step; NT took 1.13 µs. Products whose columns of `A` in a
+block of steps span at least `GEMM_COLUMN_BLOCK_SPAN`, run by blocks of rows
+of `GEMM_ROW_BLOCK_SPAN`, took 0.3 to 0.95 times as long as by groups of
+columns over all rows, square ones 0.83 to 1.07 times.
+
+### `Vectorized` gemm
+
+Against OpenBLAS at `k = 256` to 4096:
+
+| Shape | `Vectorized` | Default |
+|:--|:--|:--|
+| `op(A)` transposed, Float64 and Float32, one element | 0.6 to 1.0 | 4 to 13 |
+| `op(A)` transposed, Float64 and Float32, 2 × 2 to 16 × 16 | 1.0 to 1.5 | 1.7 to 22 |
+| `op(A) = A`, a single row of `A` | 0.1 to 0.2 | |
+| `op(A)` transposed, ComplexF64 up to 64 × 64 | 0.1 to 1.9 | 0.6 to 2.7 |
+
+Four columns per block of row loads, in place of `DOTS_COLUMNS = 2`, lost up
+to 3.5 times at `k = 256` for the real types.
+
+With `op(A) = A` and unit-stride columns, at `k = 256` to 4096 and 4 × 4 to
+64 × 64 elements, against OpenBLAS:
+
+| Row loads | Float64 | Float32 |
+|:--|:--|:--|
+| Blocks of `DOTS_ROWS` rows for `DOTS_ROW_COLUMNS` columns | 0.46 to 2.0 | 0.73 to 2.6 |
+| Square blocks of `W` rows for 2 columns | 1.1 to 2.3 | 2.1 to 4.8 |
+| Every row gathered | 2.7 to 5.1 | 2.4 to 8.3 |
+
+With AVX2 code the blocks of `DOTS_ROWS` rows take 0.45 to 0.92 times the
+square blocks. At 64 × 64 × 8192, where `A` streams from L3 for each block
+of columns, Float64 takes 4.4 times OpenBLAS and Float32 8.6 times. The
+complex types gather, at 0.5 to 4.0 times OpenBLAS; with AVX2 code their
+transposed blocks took up to 1.3 times as long as the gathers. The combined
+tree `hsums` took 0.85 to 0.97 times the separate trees at `k = 64` to 256,
+and up to 1.14 times in the few columns of `gemv!`.
+
+## 9. Blocked `gemm`
+
+### Packing rules of `BySize`
+
+The rank-k products and the left `trsm!` with a strided `A` and a
+unit-stride `B`, packed by the rule for operands without unit-stride
+columns, are 2 to 25 times faster than in the reference loops. On the right, a strided `A` read by the tiles takes 1.0 to
+1.4 times the time of a unit-stride one (Float64 and ComplexF64, orders 16
+to 1024), against 9 to 120 times in the reference loops.
+
+The copy of `op(A)` (`GEMM_COPY_A_BYTES`) for products with `op(A)`
+transposed and a stored `B` of 8 to 128 rows took 0.33 to 1.07 times as
+long as without it, 0.67 to 0.98 times on the geometric mean of each type
+and profile; narrower products, and fewer rows, took up to 4 times as long
+with the copy.
