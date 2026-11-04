@@ -108,8 +108,11 @@
         # rank-k drivers, the masked tiles and their stores also count the
         # nine flag pairs of gemmt! in the package image, which syr2k! and
         # her2k! share, and the tiles count the symmetric panels of the
-        # unpacked symm! and hemm! on either side.
-        bounds = Dict("gemm_unpacked_blocks!" => 136, "gemm_kernel!" => 112,
+        # unpacked symm! and hemm! on either side. The bounded Float32 and
+        # Float64 NEON right-TRSM and Fast left-transposed TRMM image calls
+        # add 28 unpacked and 16 packed driver instances; their register tiles
+        # reuse the existing specializations, so the tile bounds stay fixed.
+        bounds = Dict("gemm_unpacked_blocks!" => 164, "gemm_kernel!" => 128,
                       "rank_k_blocks!" => 38, "rank_k_packed!" => 38, "gemm_tile!" => 274,
                       "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 340,
                       "gemm_tile_store!" => 660)

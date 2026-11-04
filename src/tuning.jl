@@ -412,8 +412,10 @@ type other than the four BLAS types, both algorithms are [`Reference`](@ref).
 `default_algorithm(trsm!, T)`, without reference to a register file. An
 unknown register file raises an `ArgumentError`.
 
-The first call of `gemm!` with a profile's algorithm compiles it, unless it is
-the default: the package image holds the default algorithms only.
+The first call of `gemm!` with a profile's algorithm can compile it. The
+package image covers the default product algorithms and a bounded set of
+explicit triangular calls, including right-side Float32 and Float64 TRSM
+with `gemm_profile(T, :neon).trsm` on matrices with native real scalars.
 Run-time character flags can compile all four real or nine complex operation
 pairs at once. The matrix-wrapper form specializes on the requested pair and
 defers other pairs until used. Warm the chosen entry form before timing.

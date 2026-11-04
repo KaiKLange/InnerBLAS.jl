@@ -37,7 +37,7 @@ end
     cases = B.matrix_budget_calls()
     @test length(unique(first.(B.CALLS))) == length(B.CALLS)
     @test length(cases) == 20
-    for case in cases
+    for case in (cases..., B.CompilationWorkloads.triangular_choice_probes()...)
         name, call, setup = case
         code = B.budget_first_call_code("Float64", case)
         @test Meta.parseall(code) isa Expr

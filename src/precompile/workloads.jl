@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_v2"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_v3"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -41,6 +41,14 @@ function core_setup(; reuse=false)
     wsy = zeros(UInt8,InnerBLAS.symv_workspace_size(T,m,InnerBLAS.Fast()))
     wsgf = zeros(UInt8,InnerBLAS.getrf_workspace_size(T,96,96,InnerBLAS.Fast()))
     wsof = zeros(UInt8,InnerBLAS.potri_workspace_size(T,96,InnerBLAS.Fast()))
+    if T <: Real
+        neon_trsm = InnerBLAS.gemm_profile(T,:neon).trsm
+        H = ones(T,40,520)
+        wsneon = zeros(UInt8,InnerBLAS.trsm_workspace_size(T,'R',40,520,neon_trsm))
+        fast_trmm = InnerBLAS.Fast(trmm_pack_columns=32)
+        wsm = zeros(UInt8,max(InnerBLAS.trmm_workspace_size(T,'L',520,40,fast_trmm),
+                             InnerBLAS.trmm_workspace_size(T,'L',520,40,InnerBLAS.Fast())))
+    end
     big = ones(T,InnerBLAS.REALIGN_BYTES ÷ sizeof(T) + W)
     views = [view(big,(1+o):(InnerBLAS.REALIGN_BYTES ÷ sizeof(T)+o)) for o in 1:(W-1)]
     """
@@ -163,6 +171,16 @@ function core_calls(T; fast=true)
                          ("getrf!","copy(S),ipiv,wsgf"),("potri!","'L',copy(S),wsof"))
             add(f,"$args,InnerBLAS.Fast()")
         end
+        if T <: Real
+            # A bounded set of explicit choices measured by the M1 harness.
+            # Parameters are caller inputs on every target; no target is queried.
+            for trans in ('N','T')
+                add("trsm!","'R','L','$trans','N',a,F,H,wsneon,neon_trsm")
+            end
+            for alg in ("InnerBLAS.Fast()", "fast_trmm")
+                add("trmm!","'L','L','T','N',a,F,G,wsm,$alg")
+            end
+        end
     end
     if T <: Real
         for o in 1:(64 ÷ sizeof(T) - 1), f in ("dotc","dotu")
@@ -251,7 +269,7 @@ const LEGACY_PROBES = (map(case -> (case..., SETUP), SMALL_CALLS)..., matrix_bud
 
 function core_probes()
     calls = core_calls(Float64)
-    chosen = filter(c -> occursin("InnerBLAS.Fast()",c),calls)
+    chosen = filter(c -> occursin("InnerBLAS.Fast()",c) && !occursin("wsm",c),calls)
     return Tuple(("core " * call,call,core_setup(;reuse=true)) for call in chosen)
 end
 
@@ -269,7 +287,20 @@ function optional_probes()
     )
 end
 
-budget_probes() = (LEGACY_PROBES...,core_probes()...,optional_probes()...)
+function triangular_choice_probes()
+    return (
+        ("explicit right trsm neon", "InnerBLAS.trsm!('R','L','N','N',a,A,B,ws,alg)",
+         "A=fill(T(1/513),513,513); for i in 1:513; A[i,i]=2; end; B=ones(T,48,513); " *
+         "a=real(T)(0.75); alg=InnerBLAS.gemm_profile(T,:neon).trsm; " *
+         "ws=Vector{UInt8}(undef,InnerBLAS.trsm_workspace_size(T,'R',48,513,alg))"),
+        ("explicit transposed trmm cap32", "InnerBLAS.trmm!('L','L','T','N',a,A,B,ws,alg)",
+         "A=fill(T(1/384),384,384); B=ones(T,384,48); a=real(T)(0.75); " *
+         "alg=InnerBLAS.Fast(trmm_pack_columns=32); " *
+         "ws=Vector{UInt8}(undef,InnerBLAS.trmm_workspace_size(T,'L',384,48,alg))"),
+    )
+end
+
+budget_probes() = (LEGACY_PROBES...,core_probes()...,optional_probes()...,triangular_choice_probes()...)
 
 # Classify the cost without conflating first use of Tuned with a kernel call
 # whose concrete profile was prepared before the timer.
