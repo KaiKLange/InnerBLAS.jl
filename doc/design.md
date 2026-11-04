@@ -1303,17 +1303,9 @@ at compile time behind a function barrier. The derivative kernels of the
 Enzyme rules run a profile policy as `Fast()` with its thresholds, as they
 run the default for `Tuned()`.
 
-On a Xeon W-2145 with AVX-512 code and one caller (`bench/fast_tuned.jl`),
-`Fast(Tuned())` took 0.62 to 0.71 of the time of `Fast()` for Float64
-`sycong!` and 0.44 to 0.49 for ComplexF64 `hecong!` on the composition route
-from order 128 to 1024, and 0.69 to 0.90 and 0.51 to 0.88 on the split route
-of tall bases (`m` from 256 to 1024, `n` from 64 to 256). That is at most
-0.04 more than `Tuned()` and mostly less, except for the complex `'C'` shape
-256 by 64 (0.57 against 0.51). On the small routes of order 64 it took the
-time of `Fast()`, which those routes keep, while `Tuned()` took 0.52 to 0.70.
-For `gemm!` and `trsm!` from order 64 to 1024 it took 0.45 to 0.88 of the
-time of `Fast()`, as `Tuned()` does. `Fast(tuned_profile(T))` took the time
-of `Fast(Tuned())` within a few percent at these sizes.
+`bench/fast_tuned.jl` compares `Fast(Tuned())` with `Fast()` and `Tuned()`
+([measurements](../bench/results/design_measurements.md#fasttuned)). On the small congruence routes, which
+`Fast(Tuned())` keeps, it takes the time of `Fast()`.
 
 The tables rest on the following measurements, which need repeating after a
 change to the kernels they select:
@@ -1347,11 +1339,8 @@ takes the whole tile when its micro-panel has rows in its last vector: a
 real tile of several vectors, and a complex tile of two; other crossings use
 one-vector pieces and skip pieces wholly outside the triangle, since a tile
 mostly of padded rows, and complex tiles of more vectors on NEON, cost more
-than the pieces. On the Xeon whole real crossings took the Float64 products
-of the AVX-512 profile 4 to 12 percent less time, Float32 the same; the
-rank-k thresholds of that profile still separate the faster driver, within 6
-percent at the threshold itself. Packed crossings and complete unpacked diagonal rows use plain input loads;
-genuinely partial rows retain masks or row-panel edge handling. Output masks
+than the pieces ([measurements](../bench/results/design_measurements.md#rank-k-crossings)). Packed crossings and
+complete unpacked diagonal rows use plain input loads; genuinely partial rows retain masks or row-panel edge handling. Output masks
 always restrict stores to the requested triangle.
 
 GEMM and rank-k share the `ProductBlocks` reduction schedule: identical block
@@ -1404,8 +1393,8 @@ access mirrors the other triangle, conjugated with a real diagonal for
 HEMM, so that the same algorithm with the same workspace gives the same
 bits as `gemm!('N', 'N')` on the dense copy, and the other triangle of `A`
 is never read. The view has the generic layout: the packed driver packs
-it with the structured packers of the view, which split the steps of each micro-panel into the stored region, packed
-by vectors as the stored matrix, the mirrored region, packed by vectors
+it with the structured packers of the view, which split the steps of each
+micro-panel into the stored region, packed by vectors as the stored matrix, the mirrored region, packed by vectors
 from the transposed positions with the packer of `'T'`, or of `'C'` for a
 Hermitian view, and the steps that cross the diagonal, packed through the
 view's element access; a stored matrix without unit-stride columns and a
@@ -1421,20 +1410,14 @@ accumulators of the one before it, so the bits are those of the tile on the
 view. A widened tile reads the view through `SymmetricPanel` alone, whose loads
 of a piece of a column take one vector in the stored triangle, one stored
 element per lane along a row in the other triangle, and single elements
-across the diagonal. This holds for a stored matrix with unit-stride columns, of the compute
-type or, for a widened algorithm, of the storage type through a
-`ConvertedPanel`, whose loads convert the stored elements exactly; other
-matrices take the reference loops. Without a workspace a widened Float16
-product of order 200 took 1.0 ms (0.72 ms with `A` on the right) against
-0.24 ms packed and 15 ms in the widened reference loops. The packed driver is faster at
-every size, so `BySize` with a workspace runs its packed algorithm at
-every size: both drivers of `BySize` run the same blocks of `kc` steps, so
-the bits do not change. At order 200 a Float64 product took 0.25 ms packed
-and 0.45 ms unpacked with `A` on the left and 0.42 ms with `A` on the
-right, against 0.63 and 1.24 ms with element loads in the other triangle,
-and 12 ms in the reference loops; a ComplexF64 product took 1.5 ms packed
-and 2.2 to 2.4 ms unpacked, about the time of the unpacked `gemm!`. For a
-small order, a `BySize` call whose workspace also holds the dense matrix,
+across the diagonal. This holds for a stored matrix with unit-stride
+columns, of the compute type or, for a widened algorithm, of the storage
+type through a `ConvertedPanel`, whose loads convert the stored elements
+exactly; other matrices take the reference loops. The packed driver is
+faster at every size, so `BySize` with a workspace runs its packed algorithm
+at every size: both drivers of `BySize` run the same blocks of `kc` steps, so
+the bits do not change ([measurements](../bench/results/design_measurements.md#symm-and-hemm)). For a small
+order, a `BySize` call whose workspace also holds the dense matrix,
 as `symm_workspace_size` gives it, copies the stored triangle and the
 transposes of its blocks into it and runs `gemm!` with the `BySize` on it,
 with the same bits: the packers of the view take the steps that cross the
@@ -1444,16 +1427,10 @@ column, transposed in registers, with loads masked to the stored triangle.
 It applies to an `A` of a BLAS type equal to the compute type with
 unit-stride columns, up to 4 times the rows of the micro-panel of the
 packed tile for a real type and 2 times for a complex one and up to 256
-KiB of dense matrix; on a Xeon W-2145 these products took 0.34 to 0.95
-times as long, the least with the tiles of the AVX-512 profile (Float32
-0.34 to 0.81 up to order 256), and the default complex tiles gained
-nothing. Each
-range is a function of its own, not inlined into the tile: inlined, the
-ranges of both triangles in every tile added 43 MB to the package image
-(274 to 314 MB) for 10 percent at order 200 and 25 to 30 percent at order
-32. The tiles of the panel on either side, in
-the package image for the precompiled calls without a workspace, take
-19 MB of it (of 240 MB with bounds checks). The default is the `BySize` of GEMM, and
+KiB of dense matrix. Each range is a function of its own, not inlined into
+the tile: inlined, the ranges of both triangles in every tile cost about a
+seventh of the package image for a gain of a tenth to a quarter of the time.
+The default is the `BySize` of GEMM, and
 `symm_workspace_size` is the query of GEMM for the product's shape with
 the packed algorithm of a `BySize` or, for a small order of a BLAS type,
 the dense matrix and the `gemm!` workspace on it when that is larger.

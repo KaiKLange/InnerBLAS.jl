@@ -125,3 +125,56 @@ transposed and a stored `B` of 8 to 128 rows took 0.33 to 1.07 times as
 long as without it, 0.67 to 0.98 times on the geometric mean of each type
 and profile; narrower products, and fewer rows, took up to 4 times as long
 with the copy.
+
+## 10. Profiles and setup-time tuning
+
+### Fast(Tuned())
+
+With `bench/fast_tuned.jl`, time of `Fast(Tuned())` divided by that of
+`Fast()`:
+
+| Kernel and route | Sizes | Ratio |
+|:--|:--|:--|
+| Float64 `sycong!`, composition | orders 128 to 1024 | 0.62 to 0.71 |
+| ComplexF64 `hecong!`, composition | orders 128 to 1024 | 0.44 to 0.49 |
+| Float64 `sycong!`, split route of tall bases | `m` 256 to 1024, `n` 64 to 256 | 0.69 to 0.90 |
+| ComplexF64 `hecong!`, split route of tall bases | same | 0.51 to 0.88 |
+| `gemm!` and `trsm!` | orders 64 to 1024 | 0.45 to 0.88 |
+
+That is at most 0.04 more than `Tuned()` and mostly less, except for the
+complex `'C'` shape 256 by 64 (0.57 against 0.51). On the small congruence
+routes of order 64 `Fast(Tuned())` took the time of `Fast()`, while
+`Tuned()` took 0.52 to 0.70. For `gemm!` and `trsm!` `Tuned()` gives the
+same ratios. `Fast(tuned_profile(T))` took the time of `Fast(Tuned())`
+within a few percent at these sizes.
+
+## 11. Rank-k products, SYMM and HEMM
+
+### Rank-k crossings
+
+Whole real crossings of the diagonal took the Float64 products of the
+AVX-512 profile 4 to 12 percent less time than one-vector pieces, Float32
+the same. The rank-k thresholds of that profile still separate the faster
+driver, within 6 percent at the threshold itself.
+
+### SYMM and HEMM
+
+At order 200:
+
+| Product | Packed | Unpacked | Element loads in the other triangle | Reference loops |
+|:--|:--|:--|:--|:--|
+| Float64, `A` on the left | 0.25 ms | 0.45 ms | 0.63 ms | 12 ms |
+| Float64, `A` on the right | | 0.42 ms | 1.24 ms | |
+| ComplexF64 | 1.5 ms | 2.2 to 2.4 ms | | |
+| Float16 widened to Float32, left | 0.24 ms | 1.0 ms | | 15 ms (widened) |
+| Float16 widened to Float32, right | | 0.72 ms | | |
+
+The unpacked ComplexF64 product takes about the time of the unpacked
+`gemm!`. A small order with the dense copy of the stored triangle took 0.34
+to 0.95 times as long as the packers of the view, the least with the tiles
+of the AVX-512 profile (Float32 0.34 to 0.81 up to order 256); the default
+complex tiles gained nothing. Inlining the ranges of both triangles into
+every tile added 43 MB to the package image (274 to 314 MB) for 10 percent
+at order 200 and 25 to 30 percent at order 32. The tiles of the panel on
+either side, in the package image for the precompiled calls without a
+workspace, take 19 MB of it (of 240 MB with bounds checks).
