@@ -190,8 +190,11 @@ items are measured with the harness before and after the change.
   held-out shapes. The [screening results](../bench/results/2026-11-01_m1_sycong.md)
   identify complex symmetric order 32 (composition faster than the unprofiled
   Fast tile) and real `N` at `(m,n)=(512,64)` (composition faster than Fast's
-  split) as candidates. Keep these choices explicit until cross-machine
-  evidence supports a portable change. Obtain stable measurements for large
+  split) as candidates. On the Xeon (2026-11-04) neither transfers: `Fast()`
+  took 0.74 to 1.05 times the time of the composition for complex symmetric
+  orders 24 to 48 (0.85 to 0.97 at order 32), and its split 0.62 to 0.83
+  times for Float64 `N` near `(512, 64)`. A route for the M1 would be a
+  profile choice, not a portable one. Obtain stable measurements for large
   ComplexF64 cases in both orientations and small Float64 `N`, whose repeats
   exceeded the drift gate. Extend to Float32, upper triangles, strided views
   and concurrent callers; separate packing/setup from packed-operand reuse.
