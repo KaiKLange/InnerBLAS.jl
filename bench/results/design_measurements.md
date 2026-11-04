@@ -178,3 +178,66 @@ every tile added 43 MB to the package image (274 to 314 MB) for 10 percent
 at order 200 and 25 to 30 percent at order 32. The tiles of the panel on
 either side, in the package image for the precompiled calls without a
 workspace, take 19 MB of it (of 240 MB with bounds checks).
+
+## 12. `trsm` and `trmm`
+
+### TRSM copies
+
+Float64 at order 2048: a right-side copy of 116 or 120 rows, leading
+dimension 128, and a left-side `kc` of 244 or 248, leading dimension 256, ran
+within the variation of their neighbours. `gemm!` on operands of leading
+dimension 4096 ran within 4 percent of 4112 for every pair of flags at
+orders 512 and 1024.
+
+### TRSM right-hand sides
+
+A tile of `NR` columns takes about twice as long as `trsv!` for one column
+at orders 64 to 256, and for one complex row 3 to 8 times as long at orders
+64 to 1024. A strided `B` without unit-stride columns (orders 64 to 1024,
+rows two elements apart): a left solve by the tiles takes 1.1 to 2.4 times
+as long as with unit-stride columns and a right solve 1.3 to 5 times,
+against 10 to 35 times in the reference loops.
+
+### TRSM column form
+
+Time divided by that of `trsv!` on each column:
+
+| ComplexF64 columns | Orders | Column form | Tiles |
+|:--|:--|:--|:--|
+| 2 to 4 | from 256 | 0.33 to 0.8 | 1.0 to 2.0 |
+| 5 to 16 | from 1024 | 0.33 to 0.49 | 0.9 to 1.5 |
+
+Below the `wide` orders of `TRSM_COLUMN_ORDERS`, the column form took up to
+2.9 times as long as the complex tiles of the AVX-512 profile.
+
+### TRSM packing
+
+The packed complex tiles of the AVX-512 profile pay from order 384 or 448
+with 12 columns. Left solves of 5 to 12 columns took up to 2.9 times as long
+packed as unpacked, in the tiles or in the column form; packing pays from 12
+to 24 columns at order 2048 and from 24 to 96 at order 512.
+
+### TRMM
+
+| Form | Comparison | Ratio |
+|:--|:--|:--|
+| Left, `op(A) = A`, vector-by-vector steps, AVX-512 profile tile, real | orders 32 to 128 | 0.35 to 0.8 |
+| same | from order 256 | 0.75 to 0.95 |
+| same, complex | | 0.6 to 0.97 |
+| Left, `op(A)` transposed, real: lanes against scalar loops, AVX-512 code | | 0.70 to 0.95 |
+| same, AVX2 code | | 0.87 to 1.0 |
+| Left, `op(A)` transposed, complex: masked loads against loads per lane, ComplexF32 | orders 16 to 64 | 0.6 to 0.85 |
+| same, ComplexF64 | orders 16 to 64 | 0.85 to 0.95 |
+
+In the real transposed form, the scalar loops, whose lengths change from
+element to element, took half the time of the product at order 128. Blocks of steps of a power-of-two stride that
+spanned 1 MiB took up to twice as long as those of `trmm_tile_steps`.
+
+Against OpenBLAS, a Float64 product of order 1024 takes 1.9 times as long
+with the workspace and the default tile, 1.2 times with the packed algorithm
+of the AVX-512 profile, and 2.6 to 4.3 times without a workspace. With the
+AVX-512 profile at orders 512 and 1024, the products with a workspace took
+0.49 to 0.81 times the time of the default, the complex ones 0.71 to 1.08
+times that of OpenBLAS and the real ones 1.03 to 1.39 times, and the left
+products with `op(A) = A` without a workspace 0.55 to 0.64 times the time of
+the default.

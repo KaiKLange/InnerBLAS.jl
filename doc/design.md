@@ -1486,11 +1486,8 @@ retaining the full packed panel stride; row edges use masked stores. A copy
 with `rows` rows has leading dimension
 `8*cld(rows, 8) + 8`: padding breaks power-of-two strides for power-of-two
 row counts of at least 16, but not for every row count. The remaining cases
-cost nothing measurable on a Xeon W-2145: a right-side copy of 116 or 120
-rows, leading dimension 128, and a left-side `kc` of 244 or 248, leading
-dimension 256, ran within the variation of their neighbours (Float64,
-order 2048), and `gemm!` on operands of leading dimension 4096 ran within
-4 percent of 4112 for every pair of flags at orders 512 and 1024. The left side copies
+cost nothing measurable ([measurements](../bench/results/design_measurements.md#trsm-copies)). The left side
+copies
 the triangle, the right side copies a block of B and reads its diagonal
 triangle directly from A; a transposed copy of the diagonal triangle gave no
 gain. Alpha is applied on each element's first read. An output without
@@ -1498,26 +1495,22 @@ unit-stride columns takes the unpacked tiles (below), and other layouts the
 reference loops.
 
 One right-hand side, a `B` of one column on the left or of one row on the
-right, its elements `ldb` apart, takes the vectorized kernel of `trsv!` in the unpacked
-driver: `trsv!` gives each element the operations of `trsm!` for one column,
+right, its elements `ldb` apart, takes the vectorized kernel of `trsv!` in
+the unpacked driver: `trsv!` gives each element the operations of `trsm!` for one column,
 and a row solves `op(A)^T x = α b` with the same terms in the same order. The
 products of a complex row have the unknown as the first factor, which orders
 the two products of the imaginary part the other way, so a complex row runs
 the column form and the transposed tiles of `trsv!` with the swapped product
 form (`TileProduct{CV,false,true}`, `CV` for `op(A) = Aᴴ`, whose `op(A)^T` is
-`conj(A)`). On the Xeon a tile of `NR` columns, which solves its columns
-together, takes about twice as long as `trsv!` for one column at orders 64
-to 256, and for one complex row, which fills one row of each vector, 3 to 8
-times as long at orders 64 to 1024.
+`conj(A)`). A tile of `NR` columns solves its columns together, and for one
+complex row fills one row of each vector, so it is slower than `trsv!`
+([measurements](../bench/results/design_measurements.md#trsm-right-hand-sides)).
 
 A strided `B` without unit-stride columns takes the unpacked tiles when `A`
 has unit-stride columns, with either driver: the tiles load, solve and store
 its elements one at a time, by lanes, and read `A` as for a unit-stride `B`.
 On the right they solve the rows of `B` as the columns of `transpose(B)`,
-`op(A)^T X^T = α B^T`, with the swapped product form of a complex row. On
-the Xeon (orders 64 to 1024, rows two elements apart) a left solve takes
-1.1 to 2.4 times as long as with unit-stride columns and a right solve 1.3
-to 5 times, against 10 to 35 times in the reference loops. A
+`op(A)^T X^T = α B^T`, with the swapped product form of a complex row. A
 `PermutedDimsArray` is not a strided array and takes the reference loops.
 
 Two or more columns on the left with `op(A) = A` take the column form of
@@ -1527,16 +1520,12 @@ and a last group of the columns left. Each vector of a column of `A` is
 loaded once for all the columns of a group, and `A` is read as streams,
 where a tile reads 64 bytes of each earlier column per block of rows. Every
 element receives the operations of `trsv!` on its column, so the bits are
-unchanged. On the Xeon, from order 256, two to four ComplexF64 columns take
-0.33 to 0.8 times as long as `trsv!` on each column in the column form and
-1.0 to 2.0 times in the tiles, and 5 to 16 columns from order 1024 0.33 to
-0.49 times against 0.9 to 1.5 times; below the orders of the table the tiles
-are faster, most for three and four real columns and for ComplexF32, and
-five or more Float32 columns take the tiles at every order. The complex
-tiles of 64-byte vectors, those of the AVX-512 profile, take the later
-orders of the `wide` entries, 256 to 1536: they solve blocks of twice as
-many rows, and below those orders the column form took up to 2.9 times as
-long as them with AVX-512 code.
+unchanged. Below the orders of the table the tiles are faster, most for
+three and four real columns and for ComplexF32, and five or more Float32
+columns take the tiles at every order. The complex tiles of 64-byte
+vectors, those of the AVX-512 profile, take the later orders of the `wide`
+entries, 256 to 1536: they solve blocks of twice as many rows
+([measurements](../bench/results/design_measurements.md#trsm-column-form)).
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
@@ -1550,12 +1539,10 @@ a real type or 16384 elements of a complex type. The threshold `large` of a
 left solve applies above order `kc`, where the packed blocks of `A` serve
 several blocks of rows; it is an entry of `TRSM_THRESHOLDS` per profile,
 because the packed complex tiles of the AVX-512 profile run at about twice
-the rate of the default ones and pay from order 384 or 448 with 12
-columns. Narrower solves need a matching threshold, since packing them was
-slower in shape sweeps on both sides: on the Xeon, left solves of 5 to 12
-columns took up to 2.9 times as long packed as unpacked, in the tiles or in
-the column form; packing pays from 12 to 24 columns at order 2048 and from
-24 to 96 at order 512, and below order `kc` only with `op(A)` transposed.
+the rate of the default ones. Narrower solves need a matching threshold,
+since packing them was slower in shape sweeps on both sides
+([measurements](../bench/results/design_measurements.md#trsm-packing)); below order `kc` packing pays only with
+`op(A)` transposed.
 A power-of-two column stride of B still packs by the stride threshold.
 The threshold combines size, a stride-based cache-span estimate, and a condition
 for columns not aligned to 64 bytes. This constant is a selection heuristic,
@@ -1600,7 +1587,7 @@ For arrays of unit stride the vectorized algorithms run these forms:
 - Left with `op(A) = A`: blocks of steps in the order of the terms, of 16
   to 64 steps, as many columns of `A` as span 768 KiB
   (`trmm_tile_steps`; blocks of a power-of-two stride that spanned 1 MiB
-  took up to twice as long). Block `K` adds its terms to the rows before
+  were slower). Block `K` adds its terms to the rows before
   it, in blocks of 256 rows across all columns, by register tiles that
   continue the sums `B` holds, and then the tiles of its diagonal block
   start each element from zero: in the first `R W` steps of a tile, each
@@ -1609,11 +1596,9 @@ For arrays of unit stride the vectorized algorithms run these forms:
   nor change (`trmm_tile!`). With unit-stride columns the steps run
   vector by vector: a step on the rows of one vector of the tile masks
   that vector only, takes the vectors on the side of the triangle whole
-  and skips the others, which it would not change. With the tile of the
-  AVX-512 profile this took 0.35 to 0.8 times as long at orders 32 to
-  128 and 0.75 to 0.95 times from order 256 for a real type, and 0.6 to
-  0.97 times for a complex type. The inputs of block `K` are read before it is
-  written, so the product runs in place. The tile is that of the unpacked
+  and skips the others, which it would not change
+  ([measurements](../bench/results/design_measurements.md#trmm)). The inputs of block `K` are read before it
+  is written, so the product runs in place. The tile is that of the unpacked
   default `gemm!`.
 - Left with `op(A)` transposed and a real type: the inner products of TRMV
   on groups of `trmm_columns(T)`, 4, columns, 2 elements at a time, in blocks
@@ -1622,19 +1607,15 @@ For arrays of unit stride the vectorized algorithms run these forms:
   group are summed in the lanes of one chain: their parts are loaded by
   masked vectors, those of `A` padded with `-0.0`, whose products leave
   each sum unchanged, and transposed in registers, so that each step is one
-  `fma` for all the elements in the order of the scalar loop of TRMV. The
-  scalar loops, whose lengths change from element to element, took half
-  the time at order 128; the lanes take 0.70 to 0.95 times the time of
-  the scalar loops with AVX-512 code and 0.87 to 1.0 with AVX2 code.
+  `fma` for all the elements in the order of the scalar loop of TRMV, in
+  place of scalar loops whose lengths change from element to element.
 - Left with `op(A)` transposed and a complex type: the blocks and tiles of
   `op(A) = A`, which read `op(A)` from `A` (`TransposedA`), with the bits
   of the reference order. The triangle of a full tile loads the elements of
   each row of `op(A)` from a column of `A` by vectors masked to the stored
   triangle, without a unit diagonal, and transposes them in registers; that
   of a partial tile loads one element per lane. The other steps read `op(A)`
-  by the transposed blocks of the TRSM tiles. On the Xeon the masked loads
-  took 0.6 to 0.85 times the time of the loads per lane for ComplexF32 and
-  0.85 to 0.95 times for ComplexF64 at orders 16 to 64.
+  by the transposed blocks of the TRSM tiles.
 - Right: blocks of 4 vectors of rows (2 for a complex type) of 4 output
   columns accumulated in registers over all their terms in the order of
   the column form, the first 3 steps with the terms of only some columns of
@@ -1658,22 +1639,14 @@ the tiles above multiply, on a copy of the triangle of `op(A)` for a
 transposed flag, or, on the right, the column form. Every element thus
 receives the operations of the reference order, for every block size and
 tile, so `kc` does not change the bits. TRMM reads only the stored
-triangle. On a Xeon W-2145 a Float64 product of order 1024 takes 1.9 times
-as long as OpenBLAS with the workspace and the default tile and 1.2 times
-with the packed algorithm of the AVX-512 profile, and 2.6 to 4.3 times
-without a workspace.
+triangle.
 
 A `BySize` of `gemm!` gives the bits of the default `Vectorized`: the same
 inner products and orders, with its unpacked tile for the left products with
 `op(A) = A` and its packed algorithm for the products that pack with a
 workspace; the complex left products with `op(A)` transposed keep the tile
 of the default `gemm!`, which was faster up to order 128. `Tuned()` stands
-for the `BySize` of the profile. With the AVX-512 profile on the Xeon at
-orders 512 and 1024, the products with a workspace took 0.49 to 0.81 times
-the time of the default, the complex ones 0.71 to 1.08 times that of
-OpenBLAS and the real ones 1.03 to 1.39 times, and the left products with
-`op(A) = A` without a workspace 0.55 to 0.64 times the time of the
-default.
+for the `BySize` of the profile.
 
 ## 13. Factorizations
 
