@@ -5,9 +5,39 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
     m, n, k, T = gemm_entry(fa, fb, alpha, A, B, beta, C, nothing)
     ws === nothing || check_workspace(:gemm!, ws,
         gemm_minimum_workspace(T, m, n, k, fast_tiles(alg, default_gemm(T), T)))
+    if gemm_dots(fa, fb, T, m, n, k) && eltype(A) === T && eltype(B) === T && eltype(C) === T
+        return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws, default_gemv(T))
+    end
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
 end
+
+"""
+    GEMM_DOTS_INNER = 256
+    GEMM_DOTS_OUTPUT = 32
+    GEMM_DOTS_BYTES = 524288
+
+The shapes for which `gemm!` with `Fast` computes each element of `C` as an
+inner product of `Vectorized` (`default_gemv(T)`): a BLAS type, `op(A)`
+transposed or conjugated and `op(B) = B`, whose rows and columns are both
+contiguous in memory, an inner dimension `k` of at least
+`GEMM_DOTS_INNER`, at most `GEMM_DOTS_OUTPUT` rows and columns of `C`, and
+an `A` of at most `GEMM_DOTS_BYTES`. Each element then runs `W` chains of
+fused multiply-adds where a register tile runs one. On a Xeon W-2145 with
+AVX-512 code this took 0.18 to 0.37 times the time of the default
+(geometric means by type and inner dimension from 256) on the shapes of the
+rule, and 0.21 to 0.36 with a worst case of 1.04 on 177 held-out shapes.
+Shorter inner dimensions lost up to 1.43 times from 64 outputs, an `A` of 1
+MiB up to 1.6 times, and other flags up to 10 times, where the strided
+loads of a row of `op(A)` or a column of `op(B)` bound the speed. The bits differ
+from those of the tiles; the accuracy queries of `Fast` bound both.
+"""
+const GEMM_DOTS_INNER = 256
+const GEMM_DOTS_OUTPUT = 32
+const GEMM_DOTS_BYTES = 524288
+@inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
+    is_blas_type(T) && !(fa isa NoTrans) && fb isa NoTrans && k >= GEMM_DOTS_INNER &&
+    m <= GEMM_DOTS_OUTPUT && n <= GEMM_DOTS_OUTPUT && m * k * sizeof(T) <= GEMM_DOTS_BYTES
 
 gemm_workspace_size(::Type{T}, m::Integer, n::Integer, k::Integer, alg::Fast) where {T} =
     gemm_workspace_size(T, m, n, k, fast_tiles(alg, default_gemm(T), T))
@@ -102,22 +132,149 @@ function trsm_checked!(side::Union{Bool,Val{true},Val{false}}, upper::Bool, fa::
                        unit::Bool, alpha::Number, A::AbstractMatrix, B::AbstractMatrix,
                        ws::Union{Workspace,Nothing}, alg::Fast)
     left = side isa Bool ? side : side === Val(true)
-    m, n, T = trsm_entry(left, alpha, A, B, nothing)
+    m, n, T, αT = trsm_entry(left, alpha, A, B, nothing)
     ws === nothing ||
         check_workspace(:trsm!, ws, trsm_workspace_size(T, left ? 'L' : 'R', m, n, alg))
-    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws,
-                         fast_tiles(alg, default_algorithm(trsm!, A, B), T))
+    resolved = fast_tiles(alg, default_algorithm(trsm!, A, B), T)
+    if ws !== nothing && !exact_zero(αT) && eltype(A) === T && eltype(B) === T &&
+       layout(A, B) isa UnitStride
+        # The solves of every tile give the bits of the reference, and the
+        # products of a profile those of the default, so that a profile
+        # gives the bits of `Fast()`.
+        g = fast_tiles(alg, default_gemm(T), T)
+        if left && trsm_blocks(T, m, n)
+            trsm_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, m)
+            return B
+        elseif !left && !(fa isa NoTrans) && trsm_blocks(T, n, m)
+            trsm_right_blocks!(upper, fa, unit, αT, A, B, ws, resolved, g, n)
+            return B
+        end
+    end
+    return trsm_checked!(side, upper, fa, unit, alpha, A, B, ws, resolved)
 end
 
-trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
-                     alg::Fast) where {T} =
-    trsm_workspace_size(T, side, m, n, fast_tiles(alg, default_trsm(T), T))
-trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
-    trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T))
+"""
+    TRSM_FAST_BLOCK = 64
+    TRSM_FAST_ORDER = 512
 
-# Every selected solve retains the reference substitution order and bound.
-rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number} =
-    rounding_depth(f, Reference(), T, k)
+The rows of a block of `trsm!` from the left with `Fast`, and the order
+from which it takes the blocks, for `B` of at least 32 and at most a quarter
+of the order columns, with a workspace. Each block is solved by the
+selected `trsm!` and subtracted from the rows after it (or before it, for an
+upper `op(A)`) by one `gemm!`, which sums the block's terms of each element
+before it subtracts them: the order of the sums depends on the block size.
+From the right with `op(A)` transposed or conjugated, `B` of at least 32 and
+at most a quarter of the order rows takes blocks of as many columns, each
+subtracted from the columns after it (before it, for a lower `op(A)`).
+A profile takes the same blocks with its tiles: the solves give the bits of
+the reference with every tile and the products the bits of the default, so
+the bits are those of `Fast()`.
+On a Xeon W-2145 with AVX-512 code this took 0.68 to 1.06 times the time of
+the solve without blocks (geometric means 0.82 to 0.91 by type) on held-out
+shapes of orders 512 to 2048 with the default tiles; with the tiles of a
+measured profile it took up to 1.23 times as long, and at orders 256 to 384
+and with 16 columns up to 1.8 times in some cases. From the right with
+`op(A)` transposed it took 0.35 to 1.00 times the time (geometric means 0.59
+to 0.86 by type) on held-out shapes of orders 512 to 2048 with the default
+tiles, and up to 1.36 times at single shapes with the tiles of a profile;
+with `op(A) = A` it took up to 1.29 times as long and keeps the solve.
+"""
+const TRSM_FAST_BLOCK = 64
+const TRSM_FAST_ORDER = 512
+# For the order `k` of A and the `r` right-hand sides.
+@inline trsm_blocks(::Type{T}, k::Integer, r::Integer) where {T} =
+    is_blas_type(T) && k >= TRSM_FAST_ORDER && 32 <= r <= k ÷ 4
+
+# op(A) X = α B by blocks of TRSM_FAST_BLOCK rows of X: forward from the
+# first row for a lower op(A), backward from the last for an upper one. The first block takes α in its solve and
+# the first update scales the other rows by α (β = α), later updates add with
+# β = 1, as the blocked solves of LAPACK do.
+@noinline function trsm_blocks!(upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                A::AbstractMatrix{T}, B::AbstractMatrix{T}, ws::Workspace,
+                                ts::Algorithm, g::Algorithm, m::Int) where {T}
+    nb = TRSM_FAST_BLOCK
+    forward = upper == !(fa isa NoTrans)
+    op(r, c) = fa isa NoTrans ? view(A, r, c) : view(A, c, r)
+    scale = α
+    if forward
+        i0 = 1
+        while i0 <= m
+            i1 = min(i0 + nb - 1, m)
+            r = i0:i1
+            trsm_checked!(true, upper, fa, unit, i0 == 1 ? α : one(real(T)), view(A, r, r),
+                          view(B, r, :), ws, ts)
+            if i1 < m
+                rest = (i1 + 1):m
+                gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
+                              i0 == 1 ? α : one(real(T)), view(B, rest, :), ws, g)
+            end
+            i0 = i1 + 1
+        end
+    else
+        i1 = m
+        while i1 >= 1
+            i0 = max(i1 - nb + 1, 1)
+            r = i0:i1
+            trsm_checked!(true, upper, fa, unit, i1 == m ? α : one(real(T)), view(A, r, r),
+                          view(B, r, :), ws, ts)
+            if i0 > 1
+                rest = 1:(i0 - 1)
+                gemm_checked!(fa, NoTrans(), -one(real(T)), op(rest, r), view(B, r, :),
+                              i1 == m ? α : one(real(T)), view(B, rest, :), ws, g)
+            end
+            i1 = i0 - 1
+        end
+    end
+    return nothing
+end
+
+# X op(A) = α B by blocks of TRSM_FAST_BLOCK columns of X: forward from the
+# first column for an upper op(A), backward from the last for a lower one,
+# with α in the first block as `trsm_blocks!` takes it.
+@noinline function trsm_right_blocks!(upper::Bool, fa::OpFlag, unit::Bool, α::Number,
+                                      A::AbstractMatrix{T}, B::AbstractMatrix{T},
+                                      ws::Workspace, ts::Algorithm, g::Algorithm,
+                                      n::Int) where {T}
+    nb = TRSM_FAST_BLOCK
+    forward = upper == (fa isa NoTrans)
+    # The rows c and columns r of op(A), with the flag of op(A).
+    op(c, r) = fa isa NoTrans ? view(A, c, r) : view(A, r, c)
+    blocks = forward ? (1:nb:n) : (n:-nb:1)
+    for (q, e) in enumerate(blocks)
+        c = forward ? (e:min(e + nb - 1, n)) : (max(e - nb + 1, 1):e)
+        a = q == 1 ? α : one(real(T))
+        trsm_checked!(false, upper, fa, unit, a, view(A, c, c), view(B, :, c), ws, ts)
+        rest = forward ? ((last(c) + 1):n) : (1:(first(c) - 1))
+        isempty(rest) || gemm_checked!(NoTrans(), fa, -one(real(T)), view(B, :, c),
+                                       op(c, rest), a, view(B, :, rest), ws, g)
+    end
+    return nothing
+end
+
+function trsm_workspace_size(::Type{T}, side::AbstractChar, m::Integer, n::Integer,
+                             alg::Fast) where {T}
+    ts = fast_tiles(alg, default_trsm(T), T)
+    bytes = trsm_workspace_size(T, side, m, n, ts)
+    left = uppercase(side) == 'L'
+    trsm_blocks(T, left ? m : n, left ? n : m) || return bytes
+    nb = TRSM_FAST_BLOCK
+    g = fast_tiles(alg, default_gemm(T), T)
+    left && return max(bytes, trsm_workspace_size(T, side, nb, n, ts),
+                       gemm_workspace_size(T, m - nb, n, nb, g))
+    return max(bytes, trsm_workspace_size(T, side, m, nb, ts),
+               gemm_workspace_size(T, m, n - nb, nb, g))
+end
+trsm_workspace_size(::Type{T}, alg::Fast) where {T} =
+    max(trsm_workspace_size(T, fast_tiles(alg, default_trsm(T), T)),
+        is_blas_type(T) ? gemm_workspace_size(T, fast_tiles(alg, default_gemm(T), T)) : 0)
+
+# The blocks (`TRSM_FAST_BLOCK`) add, per block before an element's own, the
+# store of the sum of `gemm!`; every other solve keeps the reference order.
+function rounding_depth(f::typeof(trsm!), ::Fast, ::Type{T}, k::Integer) where {T<:Number}
+    d = rounding_depth(f, Reference(), T, k)
+    (is_blas_type(T) && k >= TRSM_FAST_ORDER) || return d
+    return d + (T <: Complex ? 2 : 1) * cld(Int(k), TRSM_FAST_BLOCK)
+end
 underflow_weight(f::typeof(trsm!), ::Fast, ::Type{T}, alpha::Number,
                   k::Integer) where {T<:Number} = underflow_weight(f, Reference(), T, alpha, k)
 
@@ -196,13 +353,20 @@ getrs_workspace_size(::Type{T}, n::Integer, m::Integer, alg::Fast) where {T} =
 
 potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
     potrf_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potrf!, A), eltype(A)))
-getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing},
-               alg::Fast) =
-    getrf_checked!(A, ipiv, ws, fast_tiles(alg, default_algorithm(getrf!, A, ipiv), eltype(A)))
+function getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector,
+                        ws::Union{Workspace,Nothing}, alg::Fast)
+    blk = fast_tiles(alg, default_algorithm(getrf!, A, ipiv), eltype(A))
+    # Small factorizations take the recursion (`RecursiveGetrf`).
+    blk isa Blocked && return getrf_checked!(A, ipiv, ws, RecursiveGetrf(blk))
+    return getrf_checked!(A, ipiv, ws, blk)
+end
 potrf_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     potrf_workspace_size(T, n, fast_tiles(alg, default_potrf(T), T))
-getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
-    getrf_workspace_size(T, m, n, fast_tiles(alg, default_getrf(T), T))
+function getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T}
+    blk = fast_tiles(alg, default_getrf(T), T)
+    blk isa Blocked && return getrf_workspace_size(T, m, n, RecursiveGetrf(blk))
+    return getrf_workspace_size(T, m, n, blk)
+end
 # The default `Blocked` with profile roles is built behind the barrier.
 potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                alg::Fast{Tuned}) =
@@ -218,20 +382,40 @@ rounding_depth(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number
     rounding_depth(potrf!, default_potrf(T), T, n)
 underflow_weight(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
     underflow_weight(potrf!, default_potrf(T), T, n)
-rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
-    rounding_depth(getrf!, default_getrf(T), T, m, n)
+# The recursion sums each element's terms in at most log2(n / base) groups
+# and a base block, within the bound of blocks of GETRF_FAST_BASE columns.
+function rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    d = default_getrf(T)
+    D = rounding_depth(getrf!, d, T, m, n)
+    (d isa Blocked && getrf_recursion(T, m, n)) || return D
+    return max(D, rounding_depth(getrf!, Blocked(GETRF_FAST_BASE, d.update, d.solve), T, m, n))
+end
 underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
     underflow_weight(getrf!, default_getrf(T), T, m, n)
 
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
                 ws::Union{Workspace,Nothing}, alg::Fast) =
     trtri_checked!(uplo, unit, A, ws, fast_tiles(alg, default_algorithm(trtri!, A), eltype(A)))
-potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
-    potri_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potri!, A), eltype(A)))
+function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+                        alg::Fast)
+    blk = fast_tiles(alg, default_algorithm(potri!, A), eltype(A))
+    # The lower product of a real type takes copied adjoints of the diagonal
+    # blocks (`TransposedLauum`).
+    if uplo isa Lower && eltype(A) <: Union{Float32,Float64} && blk isa Blocked &&
+       ws !== nothing
+        return potri_checked!(uplo, A, ws, TransposedLauum(blk))
+    end
+    return potri_checked!(uplo, A, ws, blk)
+end
 trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     trtri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
-potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
-    potri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
+function potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T}
+    blk = fast_tiles(alg, default_trtri(T), T)
+    T <: Union{Float32,Float64} && blk isa Blocked &&
+        return potri_workspace_size(T, n, TransposedLauum(blk))
+    return potri_workspace_size(T, n, blk)
+end
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                alg::Fast{Tuned}) =
     with_tuned(a -> trtri_checked!(uplo, unit, A, ws, a), alg, eltype(A))

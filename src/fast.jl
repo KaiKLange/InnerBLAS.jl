@@ -158,7 +158,7 @@ and `trmv!` with `'T'` or `'C'`, of one BLAS element type peel the elements
 of a unit-stride operand before its first element at a multiple of 64 bytes:
 from `PEEL_ASUM_BYTES` (32 KiB) for `asum`, `PEEL_NRM2_BYTES` (32 KiB) for
 `nrm2` and `sumsq`, `PEEL_DOT_BYTES ÷ U` per operand (8 KiB for real types,
-16 KiB for ComplexF64, 32 KiB for ComplexF32) for dot products and
+16 KiB for the complex types) for dot products and
 `PEEL_AXPY_DOT_VECTORS` (128) vectors for `axpy_dot!`, whose operands start
 at the same offset within a cache line, for `gemv!` from columns of
 `PEEL_GEMV_VECTORS` (16) vectors in a matrix of `PEEL_GEMV_BYTES` (16 KiB)
@@ -169,6 +169,48 @@ head then start at multiples of 64 bytes; on a Xeon W-2145 these calls took
 The bits then depend on the address of the operand: the same array gives
 the same bits on every call, and a copy at another offset can give others.
 Shorter calls run the default.
+
+`symv!` and `hemv!` of one BLAS element type with unit-stride `A` and `x`,
+when `y` (for `β == 0`, with unit stride and the compute type) or the
+workspace holds the accumulators, take the stored triangle by groups of
+`SYMV_FUSED_COLUMNS` (2) columns, each column vector loaded once for the
+update of the other elements and for a vector accumulator of the products of
+the column with `x`, summed by the tree of `hsum` at the end of the column.
+`trsv!` with `op(A)` transposed, one BLAS element type and unit-stride `A`
+and `x` solves from order `TRSV_FAST_ORDER + 1` (65) by blocks of
+`TRSV_FAST_BLOCK` (32) unknowns, the terms of the unknowns before a block by
+`gemv!` with `op(A)`. On a Xeon W-2145 with AVX-512 code these took 0.40 to
+0.91 (`symv!`, `hemv!`) and 0.62 to 1.01 (`trsv!`) times the time of the
+default at orders 127 to 1024, and on the same machine with AVX2 code
+`symv!` and `hemv!` took 0.48 to 0.99 times at orders 32 to 512. Their bits depend on the vector
+width and the group or block size, not on addresses; other calls run the
+default. `trmv!` and `trsv!` with `op(A)` transposed of Float32 and
+ComplexF32 take vectors of 8 lanes in place of 16 below the orders of
+`FAST_NARROW_ORDERS` (256 and 128), which took 0.60 to 0.99 times the time
+there. `gemv_batch!` of at least `GEMV_BATCH_GEMM_COLUMNS` (4) columns of a
+real type, or of ComplexF32 with `op(A)` transposed, with a near-square
+`op(A)`, and a finite α, runs as one `gemm!` (0.05 to 1.00 times the time
+of the batch). `trsm!` from the left with a workspace, an order from
+`TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by
+blocks of `TRSM_FAST_BLOCK` (64) rows with one `gemm!` update per block
+(0.68 to 1.06 times the time of the solve without blocks), and from the
+right with `op(A)` transposed and 32 to a quarter of the order rows by
+blocks of as many columns (0.35 to 1.00 times). `getrf!` of a
+BLAS type with at most `GETRF_FAST_ORDERS` columns (128, 64 for complex
+types) and at least as many rows factors by recursion (`RecursiveGetrf`),
+and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies
+by copied adjoints of its diagonal blocks (`TransposedLauum`); on a Xeon
+W-2145 they took 0.62 to 1.05 and 0.52 to 0.97 times the time of the
+default. The dot products of ComplexF32 take two accumulators
+(`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` (256) elements, 0.70 to 0.91
+times the time of the default's one there. `gemm!` of a BLAS type with
+`op(A)` transposed, `op(B) = B`, an inner dimension of at least
+`GEMM_DOTS_INNER` (256), at most `GEMM_DOTS_OUTPUT` (32) rows and columns of
+`C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
+as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
+default on held-out shapes). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
+the heads of `Peeled` in the reflector products of its unblocked panel
+(0.85 to 0.98 times the time).
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does
@@ -265,9 +307,32 @@ end
 for f in (:dot, :dotc, :dotu)
     @eval @inline function $f(x::AbstractVector, y::AbstractVector, ::Fast)
         d = default_algorithm($f, x, y)
+        # Each branch calls one algorithm type, which a union of the four
+        # would box (`FAST_DOT_COMPLEXF32`).
+        if fast_dot_width(d, x) isa Vectorized{16,2}
+            two = Vectorized{16,2}()
+            return peel_size($f, two, x) ? $f(x, y, Peeled{16,2}()) : $f(x, y, two)
+        end
         return $f(x, y, fast_peeled(d, peel_size($f, d, x)))
     end
 end
+
+"""
+    FAST_DOT_COMPLEXF32 = 256
+
+The length from which the dot products of ComplexF32 with `Fast` take two
+accumulators (`Vectorized{16,2}`) in place of the one of the default, whose
+chain of fused multiply-adds bounds its speed, for an `x` that is not strided
+with a stride other than one. On a Xeon W-2145 with AVX-512 code the two took
+0.66 to 0.88 times the time of the default from 256 to 32768 elements and
+1.03 to 1.12 times below, and 1.10 times at stride two, where the loads bound
+the speed; ComplexF64, whose default has two, gained at most 4 percent from
+other widths and unrolls.
+"""
+const FAST_DOT_COMPLEXF32 = 256
+@inline fast_dot_width(::Vectorized{16,1}, x::AbstractVector{ComplexF32}) =
+    unit_length(x) >= FAST_DOT_COMPLEXF32 ? Vectorized{16,2}() : Vectorized{16,1}()
+@inline fast_dot_width(d::Algorithm, ::AbstractVector) = d
 for f in (:asum, :nrm2, :sumsq)
     @eval @inline $f(x::AbstractVector, ::Fast) =
         $f(x, fast_peeled(default_algorithm($f, x), peel_size($f, x)))
@@ -332,8 +397,35 @@ fast_qr(::Type{T}, ::Workspace, alg::Fast) where {T} = fast_qr(T, alg)
 function geqrf_checked!(A::AbstractMatrix, tau::AbstractVector,
                         ws::Union{Workspace,Nothing}, alg::Fast)
     inner = fast_qr(eltype(A), ws, alg)
+    # One call per algorithm type, which a union of the two would box.
+    size(A, 1) >= QR_PEEL_ROWS && return geqrf_checked!(A, tau, ws, peeled_panel(inner))
     return geqrf_checked!(A, tau, ws, inner)
 end
+
+"""
+    QR_PEEL_ROWS = 512
+
+The rows from which `geqrf!` with `Fast` takes the heads of `Peeled` in the
+reflector products of its unblocked QR, alone or as the panel of the
+blocked one: the rows below the diagonal start one row lower at each step,
+so that their offset within a cache line changes from column to column. The
+products of the parts of at least `PEEL_GEMV_VECTORS` vectors of a matrix
+whose columns all start at one offset take the rows up to the next multiple
+of 64 bytes first. On a Xeon W-2145 with AVX-512 code the factorization took
+0.85 to 0.98 times the time of the default from 512 rows, and 1.00 to 1.04
+times at 64 to 256 rows, where few products take a head.
+"""
+const QR_PEEL_ROWS = 512
+
+# The unblocked QR, alone or as the panel of the blocked one, with the heads
+# of rows of `Peeled` in its reflector products: the rows below the diagonal
+# start one row lower at each step, so that their offset within a cache line
+# changes from column to column.
+peeled_panel(alg::Unblocked{N,Vectorized{W,U}}) where {N,W,U} =
+    Unblocked(alg.norm, Peeled{W,U}(), alg.update)
+peeled_panel(alg::Blocked) =
+    Blocked(alg.nb, alg.update, alg.solve, peeled_panel(alg.panel); crossover=alg.crossover)
+peeled_panel(alg::Algorithm) = alg
 
 geqrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
     geqrf_workspace_size(T, m, n, fast_qr(T, alg))

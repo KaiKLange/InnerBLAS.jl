@@ -78,3 +78,81 @@ end
         end
     end
 end
+
+@testitem "Fast batches: gemv_batch! as one gemm!" setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2331)
+    c, r = IB.GEMV_BATCH_GEMM_COLUMNS, IB.GEMV_BATCH_GEMM_ROWS
+    for T in (Float32, Float64, ComplexF32, ComplexF64), trans in ('N', 'T', 'C'),
+        (m, n) in ((r, r), (r - 1, r - 1), (2r, r), (2r + 1, r), (r, 2r + 1), (40, 33), (100, 64)),
+        b in (c - 1, c, 2c + 1), (α, β) in ((0.7, 0), (0.7, -0.3), (0, 0.5))
+
+        A = trans == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+        X = test_randn(rng, T, n, b)
+        Y = iszero(β) ? nan_filled(T, m, b) : test_randn(rng, T, m, b)
+        flag = IB.op_flag(trans, T)
+        gemm = IB.batch_gemm(IB.default_gemv(T), T, flag, b) && n >= r && n <= 2m && m <= 2n
+        g = IB.default_algorithm(IB.gemm!, A, X, Y)
+        ws = zeros(UInt8, max(IB.gemv_workspace_size(T, m, n, IB.Fast()),
+                              IB.gemm_workspace_size(T, m, b, n, g)))
+        for w in ((), (ws,))
+            out = IB.gemv_batch!(trans, α, A, X, β, copy(Y), w..., IB.Fast())
+            expected = gemm ? IB.gemm!(trans, 'N', α, A, X, β, copy(Y), w..., g) :
+                       IB.gemv_batch!(trans, α, A, X, β, copy(Y), w...)
+            @test bits_equal(out, expected)
+            # The packed and the unpacked product give the same bits.
+            gemm && @test bits_equal(out, IB.gemv_batch!(trans, α, A, X, β, copy(Y), IB.Fast()))
+            opA = trans == 'N' ? A : trans == 'T' ? transpose(A) : adjoint(A)
+            Yr = iszero(β) ? zeros(reference_type(T), m, b) : to_reference(Y)
+            exact = to_reference(α) .* (to_reference(opA) * to_reference(X)) .+ to_reference(β) .* Yr
+            S = abs(to_reference(α)) .* (abs.(to_reference(opA)) * abs.(to_reference(X))) .+
+                abs(to_reference(β)) .* abs.(Yr)
+            D = IB.rounding_depth(IB.gemv!, IB.Fast(), T, m, n)
+            μ = IB.underflow_weight(IB.gemv!, IB.Fast(), T, α, m, n)
+            @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
+        end
+    end
+    # Products near the subnormal range with a small α: the product stores the
+    # sum of each block of the inner dimension, which the queries of gemv!
+    # bound (the bound of the batch alone was exceeded 1.4 times here).
+    for T in (Float32, ComplexF32), (m, n) in ((300, 600), (300, 300))
+        R = real(T)
+        α = R(2)^-20
+        a = sqrt(10 * Float64(nextfloat(zero(R))) / (Float64(α) * sqrt(n)))
+        A = R(a) .* test_randn(rng, T, n, m)
+        X = R(a) .* test_randn(rng, T, n, 8)
+        out = IB.gemv_batch!('T', α, A, X, 0, zeros(T, m, 8), IB.Fast())
+        @test bits_equal(out, IB.gemm!('T', 'N', α, A, X, 0, zeros(T, m, 8)))
+        exact = to_reference(α) .* (transpose(to_reference(A)) * to_reference(X))
+        S = abs(to_reference(α)) .* (abs.(transpose(to_reference(A))) * abs.(to_reference(X)))
+        D = IB.rounding_depth(IB.gemv!, IB.Fast(), T, m, n)
+        μ = IB.underflow_weight(IB.gemv!, IB.Fast(), T, α, m, n)
+        @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, 0), μ, T)) <= 1
+        @test μ >= IB.underflow_weight(IB.gemm!, IB.Fast(), T, α, m, 8, n)
+    end
+    # A non-finite α keeps the batch: a zero block sum times an infinite α
+    # would give NaN where the batch gives an infinity.
+    for α in (Inf, -Inf, NaN)
+        A = randn(rng, 600, 40); X = randn(rng, 600, 8)
+        A[1:256, :] .= 0
+        out = IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8), IB.Fast())
+        @test bits_equal(out, IB.gemv_batch!('T', α, A, X, 0, zeros(40, 8)))
+        isnan(α) || @test !any(isnan, out)
+    end
+    # Strided operands, a short workspace and allocation.
+    A, X = randn(rng, 40, 40), view(randn(rng, 80, 8), 1:2:80, :)
+    Y = view(zeros(40, 16), :, 1:2:16)
+    @test IB.gemv_batch!('T', 1, A, X, 0, Y, IB.Fast()) ==
+          IB.gemm!('T', 'N', 1, A, X, 0, zero(Y))
+    short = zeros(UInt8, IB.gemv_workspace_size(Float64, 40, 40, IB.Fast()))
+    @test IB.gemv_batch!('N', 1, A, X, 0, copy(Y), short, IB.Fast()) ==
+          IB.gemv_batch!('N', 1, A, X, 0, copy(Y), IB.Fast())
+    for T in (Float64, ComplexF32)
+        M = Matrix{T}
+        @test isempty(allocations(IB.gemv_batch!, Char, Int, M, M, Int, M, typeof(IB.Fast())))
+        @test isempty(allocations(IB.gemv_batch!, Char, Int, M, M, Int, M, Vector{UInt8},
+                                  typeof(IB.Fast())))
+    end
+end

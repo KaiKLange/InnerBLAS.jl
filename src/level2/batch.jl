@@ -117,6 +117,14 @@ the columns in turn. `Y` must not alias `A` or `X`. `alg` defaults to the
 default of `gemv!` for the element types,
 [`default_algorithm(gemv_batch!, A, X, Y)`](@ref default_algorithm).
 
+With [`Fast`](@ref), a batch of at least 4 columns of one real BLAS type,
+or of ComplexF32 with `'T'` or `'C'`, with an `op(A)` of `m × n` for
+`16 <= n`, `n <= 2m` and `m <= 2n`, and a finite α, is computed as one
+[`gemm!`](@ref)`(trans, 'N', α, A, X, β, Y)`, with other bits: packed when
+`ws` holds [`gemm_workspace_size`](@ref)`(T, m, b, n)` bytes, unpacked
+otherwise, with the same bits. The accuracy queries of `gemv!` with `Fast`
+bound both forms.
+
 Raises the errors of `gemv!`, with a `DimensionMismatch` unless the sizes
 and the column counts fit.
 """

@@ -57,7 +57,10 @@ type, for an algorithm other than [`Reference`](@ref), `Blocked` or `Fast()`, fo
 `nb` above the `kc` of a packed `update`, and for a workspace of fewer
 bytes than the query. `alg` defaults to [`default_algorithm(potrf!, A)`](@ref
 default_algorithm), a `Blocked` of [`DEFAULT_FACTORIZATION_NB`](@ref) columns with
-the default algorithms of `herk!` and `trsm!`.
+the default algorithms of `herk!` and `trsm!`. The algorithms of a profile,
+`Blocked(DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)` with `p` from
+[`tuned_profile`](@ref) or [`gemm_profile`](@ref), give the same bits and
+take less time where the profile's tiles fill more of the vector registers.
 """
 function potrf!(uplo::AbstractChar, A::AbstractMatrix,
                 alg::Algorithm=default_algorithm(potrf!, A))

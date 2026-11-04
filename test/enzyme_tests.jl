@@ -34,6 +34,16 @@
                                      (0.5, Active), (A, Duplicated), (B, Const), (β, Const),
                                      (C, Duplicated); rng)
     end
+    # One array as A and B: the contributions of both roles add in its shadow.
+    gram!(α, A, β, C) = IB.gemm!('N', 'C', α, A, A, β, C)
+    for T in (Float64, ComplexF64)
+        A, C = test_randn(rng, T, 3, 4), test_randn(rng, T, 3, 3)
+        α, β = T <: Complex ? T(0.7 - 0.2im) : T(0.7), T(-0.4)
+        test_reverse(gram!, Duplicated, (α, Active), (A, Duplicated), (β, Active),
+                     (copy(C), Duplicated); rng)
+        test_forward(gram!, Duplicated, (α, Duplicated), (A, Duplicated), (β, Duplicated),
+                     (copy(C), Duplicated); rng)
+    end
     for T in (Float64, ComplexF64), side in ('L', 'R'), (uplo, ta, diag) in (('U', 'N', 'N'),
                                                                           ('L', 'T', 'U'),
                                                                           ('U', 'C', 'N'))
@@ -420,6 +430,14 @@ end
     both(IB.gemm3!, Duplicated, ('R', Const), ('C', Const), ('N', Const), (α, Active),
          (V, Duplicated), (A, Duplicated), (U, Duplicated), (β, Active), (copy(C), Duplicated),
          (ws(), Const); rng)
+    # One array as V and U, the congruence of a general A: the contributions
+    # of both roles add in its shadow.
+    congruence!(order, α, U, A, β, C, w) = IB.gemm3!(order, 'C', 'N', α, U, A, U, β, C, w)
+    Ua, Aa = test_randn(rng, T, 3, 2), test_randn(rng, T, 3, 3)
+    for order in ('L', 'R')
+        both(congruence!, Duplicated, (order, Const), (α, Active), (Ua, Duplicated),
+             (Aa, Duplicated), (β, Active), (copy(C), Duplicated), (ws(), Const); rng)
+    end
 end
 
 @testitem "Enzyme rules: complex triple gemmw! agrees with finite differences" setup = [

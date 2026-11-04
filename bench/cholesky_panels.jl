@@ -1,5 +1,6 @@
 # Compare the default Cholesky panel with an explicit four-column panel.
 # Usage: julia -t1 --project=bench bench/cholesky_panels.jl Float64 L [full]
+# The element type is Float32, Float64, ComplexF32 or ComplexF64.
 # Quick calibration (or full with the third argument) brackets three shuffled
 # passes. Copies are outside each
 # timed factorization; all policies use nb=64, the same update and solve.
@@ -45,7 +46,9 @@ function cholesky_case(T, u, n, rng)
     return cases
 end
 function cholesky_panels_main(args)
-    T = Dict("Float64" => Float64, "ComplexF64" => ComplexF64)[args[1]]
+    types = Dict(string(T) => T for T in (Float32, Float64, ComplexF32, ComplexF64))
+    haskey(types, args[1]) || error("expected one of $(join(sort(collect(keys(types))), ", "))")
+    T = types[args[1]]
     u = only(args[2]); u in ('L', 'U') || error("expected L or U")
     quick = !(length(args) >= 3 && args[3] == "full")
     BLAS.set_num_threads(1)

@@ -313,6 +313,10 @@ end
         @test isempty(allocations(IB.potrf!, Char, M, Ws))
         @test isempty(allocations(IB.potrf!, Char, M, IB.Reference))
         @test isempty(allocations(IB.potrf!, Char, M, Ws, typeof(default)))
+        # The algorithms of a profile, which give the bits of the default.
+        p = IB.gemm_profile(T, :avx512)
+        profiled = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
+        @test isempty(allocations(IB.potrf!, Char, M, Ws, typeof(profiled)))
         @test isempty(allocations(IB.potrf!, Char, typeof(view(zeros(T, 4, 4), 1:2:3, :)), Ws))
         n = 100
         A = spd_matrix(rng, T, 'L', n)

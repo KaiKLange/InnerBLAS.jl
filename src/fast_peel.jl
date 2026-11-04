@@ -20,7 +20,9 @@ unaligned, with the lanes after `h` set to zero (`head_lanes`), added to the
 first accumulator; the vectors then start at element `h + 1`. `nrm2` adds
 the head as its last partial vector and moves the lanes as after a block,
 `axpy_dot!` first updates the head elements one at a time, and `trmv!` gives
-the part of each column of at least W rows the head of its own address. The
+the part of each column of at least W rows the head of its own address,
+except that the parts of a lower triangular `op(A)`, which all start at row
+1, share one head in the groups of columns whose parts all have W rows. The
 tail after the last full vector is that of `Vectorized`, except for
 `gemv!`: the last vector of the column with the rows before the tail zero,
 so that a column of few vectors adds no rows serially. Which elements share
@@ -55,17 +57,24 @@ fast_peeled(alg::Algorithm, ::Bool) = alg
 # Whether the operands reach the sizes of the head (the kernels also test
 # the layout and the addresses).
 peel_size(f::Union{typeof(asum),typeof(nrm2),typeof(sumsq)}, x::AbstractVector) =
-    length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
+    unit_length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
 peel_size(::DotKernel, ::Vectorized{W,U}, x::AbstractVector) where {W,U} =
-    length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
+    unit_length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
 peel_size(::typeof(axpy_dot!), ::Vectorized{W}, x::AbstractVector) where {W} =
-    length(x) >= PEEL_AXPY_DOT_VECTORS * W
+    unit_length(x) >= PEEL_AXPY_DOT_VECTORS * W
 peel_size(::typeof(gemv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
     !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W &&
     length(A) * sizeof(eltype(A)) >= PEEL_GEMV_BYTES
 peel_size(::typeof(trmv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
     !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W
 peel_size(f, ::Algorithm, args...) = false
+
+# The length of a vector operand for the size rules of `Fast` that apply to
+# unit stride, and 0 for a strided operand of another stride, so that its
+# length, a division for a view with a step range, is not computed again
+# before the kernel.
+@inline unit_length(x::StridedVector) = stride(x, 1) == 1 ? vector_length(x) : 0
+@inline unit_length(x::AbstractVector) = vector_length(x)
 
 """
     PEEL_ASUM_BYTES = 32768
@@ -83,12 +92,14 @@ const PEEL_ASUM_BYTES = 32768
 The size of each misaligned operand, divided by the number `U` of
 accumulators, from which `dotc`, `dotu` and `dot` with `Fast` add a head
 (`Peeled`), for operands at the same offset within a cache line: 8 KiB for
-the four accumulators of a real type, 16 KiB for the two of ComplexF64 and
-32 KiB for the one of ComplexF32. With fewer accumulators the chains, not the
-loads, limit the loop of a smaller operand in L1. On a Xeon W-2145 the peeled
-loads took 0.62 to 0.82 of the time from 16 KiB for ComplexF64 and 0.71 to
-0.75 from 32 KiB for ComplexF32, and at 16 KiB ComplexF32 took 1.02 to 1.05
-of the time with a head.
+the four accumulators of a real type and 16 KiB for the two of the complex
+types (ComplexF32 takes two from `FAST_DOT_COMPLEXF32` elements). With fewer
+accumulators the chains, not the loads, limit the loop of a smaller operand
+in L1. On a Xeon W-2145 the peeled loads took 0.62 to 0.82 of the time from
+16 KiB for ComplexF64, and for ComplexF32 with two accumulators 0.83 to 0.88
+at 16 KiB and 0.62 to 0.73 from 24 KiB, and 0.99 to 1.03 below 16 KiB; with
+one accumulator ComplexF32 took 1.02 to 1.05 of the time with a head at 16
+KiB.
 """
 const PEEL_DOT_BYTES = 32768
 
@@ -273,8 +284,9 @@ end
 # offset within a cache line: each part of a column of at least W rows
 # takes the head of the rows before its first row at a multiple of 64 bytes
 # (`trmv_dot_heads`). The parts of the columns of a lower triangular `op(A)`
-# start at row 1 and share one head; those of an upper one start below the
-# diagonal, each at its own offset.
+# start at row 1 and share one head, computed once per group, so that the
+# loops of an aligned matrix are those of the default; those of an upper
+# one start below the diagonal, each at its own offset.
 @inline function trmv_kernel!(alg::Peeled{W,U}, lay::Layout, lower::Bool, unit::Bool,
                               fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector,
                               n::Int) where {W,U,T}
@@ -332,4 +344,22 @@ end
         gemv_t!(Val(W), Val(U), lay, T, flag, α, a, xa, β, ya, n, m, h)
     end
     return nothing
+end
+
+# ---- the reflector products of geqrf! -------------------------------------
+
+reflect_product(alg::Peeled) = alg
+
+# The products of the rows below j of the columns c, ... with the reflector,
+# with the head of rows of `gemv!` with 'C' (`gemv_t_sums`): for a
+# unit-stride matrix whose columns all start at one offset within a cache
+# line and parts of `PEEL_GEMV_VECTORS` vectors and more, the rows before the
+# first at a multiple of 64 bytes, which the reflector, in the same rows of
+# column j, shares. Below that size, the products of `Vectorized`.
+@inline function reflector_products(::Peeled{W}, ::Val{G}, lay::Layout, A::AbstractMatrix{T},
+                                    a, x, j::Int, rows::Int, c::Int) where {W,G,T}
+    rows > 0 || return ntuple(_ -> zero(T), Val(G))
+    h = lay isa UnitStride && rows >= PEEL_GEMV_VECTORS * W &&
+        (stride(A, 2) * sizeof(T)) % 64 == 0 ? peel_count(T, pointer(ColumnAddress(A), j + 1, c)) : 0
+    return gemv_t_sums(Val(W), Val(G), lay, T, adjoint_flag(T), a, x, rows, c, h)
 end

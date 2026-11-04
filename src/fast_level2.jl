@@ -20,7 +20,7 @@ function symv_checked!(kernel::Symbol, herm::Val, uplo::UpLo, alpha::Number,
     ws === nothing || check_workspace(kernel, ws, symv_workspace_size(T, n, alg))
     f = herm === Val(true) ? hemv! : symv!
     return symv_checked!(kernel, herm, uplo, alpha, A, x, beta, y, ws,
-                         default_algorithm(f, A, x, y))
+                         fused_symv(default_algorithm(f, A, x, y), T))
 end
 
 function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
@@ -32,9 +32,36 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     T = promote_type(eltype(A), eltype(x))
     ws === nothing || check_workspace(kernel, ws, trsv_workspace_size(T, n, alg))
     d = default_algorithm(f, A, x)
+    narrow = fast_narrow(f, d, flag, n)
+    f === trsv! &&
+        return triangular_checked!(f, upper, flag, unit, A, x, ws, fast_trsv(narrow, flag))
+    narrow === d || return triangular_checked!(f, upper, flag, unit, A, x, ws, narrow)
     return triangular_checked!(f, upper, flag, unit, A, x, ws,
                                fast_peeled(d, peel_size(f, d, flag, A)))
 end
+
+"""
+    FAST_NARROW_ORDERS = (trmv = 256, trsv = 128)
+
+The orders below which `trmv!` and `trsv!` with `op(A)` transposed and `Fast`
+take vectors of 8 lanes for the types whose default has 16 (Float32 and
+ComplexF32): the inner products and the reductions of a column then cost
+half the lanes. On a Xeon W-2145 with AVX-512 code `trmv!` took 0.60 to 0.99
+times the time of the default below order 256 and 0.96 to 1.19 times from
+it, and `trsv!` took 0.67 to 0.95 times up to order 64 and, by blocks
+(`BlockedTrsv`), 0.85 to 0.97 times the time of blocks of 16 lanes at
+orders 96 and 127, and up to 1.09 times from order 160 for ComplexF32. The
+types with 8 lanes took up to 2.2 times as long with 4.
+"""
+const FAST_NARROW_ORDERS = (trmv=256, trsv=128)
+@inline fast_narrow_order(::typeof(trmv!)) = FAST_NARROW_ORDERS.trmv
+@inline fast_narrow_order(::typeof(trsv!)) = FAST_NARROW_ORDERS.trsv
+@inline fast_narrow(f, ::Vectorized{16,U}, ::Union{Trans,ConjTrans}, n::Int) where {U} =
+    n < fast_narrow_order(f) ? Vectorized{8,U}() : Vectorized{16,U}()
+@inline fast_narrow(f, d::Algorithm, ::OpFlag, ::Int) = d
+# The algorithm of a transposed call for the type-only queries.
+@inline fast_transposed(f, ::Type{T}, n::Integer) where {T} =
+    fast_narrow(f, default_algorithm(f, T), Trans(), Int(n))
 
 for f in (:ger!, :geru!, :gerc!)
     @eval $f(alpha::Number, x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
@@ -61,26 +88,65 @@ trsv_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
 
 function rounding_depth(f::Union{typeof(gemv!),GerKernel}, ::Fast, ::Type{T},
                         m::Integer, n::Integer) where {T<:Number}
-    return max(rounding_depth(f, default_algorithm(f, T), T, m, n),
-               rounding_depth(f, Reference(), T, m, n))
+    d = max(rounding_depth(f, default_algorithm(f, T), T, m, n),
+            rounding_depth(f, Reference(), T, m, n))
+    f === gemv! && is_blas_type(T) || return d
+    # The batches that `gemv_batch!` computes as one `gemm!`, whose bounds do
+    # not depend on the number of columns (`GEMV_BATCH_GEMM_COLUMNS`).
+    return max(d, rounding_depth(gemm!, Fast(), T, m, GEMV_BATCH_GEMM_COLUMNS, n))
 end
 function underflow_weight(f::Union{typeof(gemv!),GerKernel}, ::Fast, ::Type{T},
                           alpha::Number, m::Integer, n::Integer) where {T<:Number}
-    return max(underflow_weight(f, default_algorithm(f, T), T, alpha, m, n),
-               underflow_weight(f, Reference(), T, alpha, m, n))
+    μ = max(underflow_weight(f, default_algorithm(f, T), T, alpha, m, n),
+            underflow_weight(f, Reference(), T, alpha, m, n))
+    f === gemv! && is_blas_type(T) || return μ
+    # `gemm!` stores the sum of each block of the inner dimension.
+    return max(μ, underflow_weight(gemm!, Fast(), T, alpha, m, GEMV_BATCH_GEMM_COLUMNS, n))
 end
 function rounding_depth(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T},
                         n::Integer) where {T<:Number}
-    return max(rounding_depth(f, default_algorithm(f, T), T, n),
-               rounding_depth(f, Reference(), T, n))
+    d = max(rounding_depth(f, default_algorithm(f, T), T, n),
+            rounding_depth(f, Reference(), T, n))
+    is_blas_type(T) || return d
+    # The narrow vectors of a transposed call (`FAST_NARROW_ORDERS`).
+    narrow = fast_transposed(f, T, n)
+    d = max(d, rounding_depth(f, narrow, T, n))
+    f === trsv! && trsv_blocked(T, n) || return d
+    # The blocks of `trsv!` with op(A) transposed (src/level2/trsv_blocked.jl):
+    # the inner products of `gemv!` over the unknowns before a block, their
+    # store, then the reference chain of the diagonal block.
+    W = vector_width(narrow)
+    blocked = rounding_depth(dotc, Vectorized{W,1}(), T, n) + (T <: Complex ? 2 : 1) +
+              rounding_depth(trsv!, Reference(), T, TRSV_FAST_BLOCK)
+    return max(d, blocked)
 end
 function underflow_weight(f::Union{typeof(trsv!),typeof(trmv!)}, ::Fast, ::Type{T},
                           n::Integer) where {T<:Number}
-    return max(underflow_weight(f, default_algorithm(f, T), T, n),
-               underflow_weight(f, Reference(), T, n))
+    w = max(underflow_weight(f, default_algorithm(f, T), T, n),
+            underflow_weight(f, Reference(), T, n))
+    f === trsv! && trsv_blocked(T, n) || return w
+    blocked = underflow_weight(gemv!, Reference(), T, 1, 1, n) +
+              underflow_weight(trsv!, Reference(), T, TRSV_FAST_BLOCK)
+    return max(w, blocked)
 end
-# SYMV/HEMV use a common reference bound for every algorithm. The
-# rank-1/2 bounds delegate to GER, whose Fast methods cover both selections.
+@inline trsv_blocked(::Type{T}, n::Integer) where {T} =
+    is_blas_type(T) && n > TRSV_FAST_ORDER
+# Each element passes the terms of its column's lane sum, at most one per
+# vector of W rows, the tree of `hsum` and the addition of the rows left and,
+# for the lower triangle, of the sum before them: at most
+# `trailing_zeros(W) + 2` roundings beyond the reference, whose chain has one
+# rounding per term.
+function rounding_depth(f::SymvKernel, ::Fast, ::Type{T}, n::Integer) where {T<:Number}
+    reference = rounding_depth(f, Reference(), T, n)
+    (n == 0 || !is_blas_type(T)) && return reference
+    W = vector_width(default_gemv(T))
+    return reference + trailing_zeros(W) + 2
+end
+@inline vector_width(::Vectorized{W}) where {W} = W
+
+# SYMV/HEMV use a common reference bound for every algorithm except Fast
+# (src/level2/symv_fused.jl). The rank-1/2 bounds delegate to GER, whose
+# Fast methods cover both selections.
 
 # Resolve once for the whole batch, including the output type of batched norms.
 for f in (:ger_batch!, :gerc_batch!)
@@ -98,9 +164,47 @@ function gemv_batch_checked!(flag::OpFlag, alpha::Number, A::AbstractMatrix,
                              X::AbstractMatrix, beta::Number, Y::AbstractMatrix,
                              ws::Union{Workspace,Nothing}, alg::Fast)
     check_arrays(:gemv_batch!, A, X, Y)
-    m, n, _ = check_gemv_batch_dims(flag, A, X, Y)
+    m, n, b = check_gemv_batch_dims(flag, A, X, Y)
     T = promote_type(eltype(A), eltype(X), eltype(Y))
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
-    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws,
-                               default_algorithm(gemv_batch!, A, X, Y))
+    d = default_algorithm(gemv_batch!, A, X, Y)
+    # A product adds α times the sum of each block of the inner dimension, so
+    # an infinite α would turn the zero sum of a block into NaN.
+    if batch_gemm(d, T, flag, b) && n >= GEMV_BATCH_GEMM_ROWS && n <= 2m && m <= 2n &&
+       isfinite(alpha)
+        # One product of `op(A)`, `m × n`, with the columns of X: `gemm!` packs with a
+        # workspace of its query and runs unpacked otherwise, with the same
+        # bits (src/level3/gemm/bysize.jl).
+        g = default_algorithm(gemm!, A, X, Y)
+        gws = ws !== nothing && length(ws) >= gemm_workspace_size(T, m, b, n, g) ? ws : nothing
+        return gemm_checked!(flag, NoTrans(), alpha, A, X, beta, Y, gws, g)
+    end
+    return gemv_batch_checked!(flag, alpha, A, X, beta, Y, ws, d)
 end
+
+"""
+    GEMV_BATCH_GEMM_COLUMNS = 4
+    GEMV_BATCH_GEMM_ROWS = 16
+
+The batch columns and the columns of `op(A)` from which `gemv_batch!` with
+`Fast` computes the batch as one `gemm!`, for an `op(A)` of `m × n` with
+`n <= 2m` and `m <= 2n`: for a real BLAS type with every `trans`, and for
+ComplexF32 with `'T'` or `'C'`. On a Xeon W-2145 with AVX-512 code the
+product took 0.11 to 0.90 times the time of the batch of the default from 4
+columns at square orders 16 to 512, with or without the workspace of
+`gemm!`, and 0.05 to 1.00 times (geometric mean 0.42) on 300 other
+near-square shapes from 17 to 700. ComplexF64, and the complex types with
+`'N'`, took up to 2.7 times as long at order 128, and other shapes up to 1.7
+times as long (`op(A)` of 300 × 8, 8 × 300, 40 × 160, 50 × 1000 and 3 × 3);
+they keep the batch. So does a non-finite α: the product adds α times the
+sum of each block of the inner dimension, and an infinite α would turn a
+zero block sum into NaN where the batch gives an infinity. The accuracy
+queries of `gemv!` with `Fast` cover the bound of the product.
+"""
+const GEMV_BATCH_GEMM_COLUMNS = 4
+const GEMV_BATCH_GEMM_ROWS = 16
+@inline batch_gemm(::Vectorized, ::Type{T}, ::OpFlag, b::Int) where {T<:Real} =
+    b >= GEMV_BATCH_GEMM_COLUMNS
+@inline batch_gemm(::Vectorized, ::Type{ComplexF32}, ::Union{Trans,ConjTrans}, b::Int) =
+    b >= GEMV_BATCH_GEMM_COLUMNS
+@inline batch_gemm(::Algorithm, ::Type, ::OpFlag, ::Int) = false

@@ -5,10 +5,11 @@
 Overwrite `y` with `α*A*x + β*y` for a symmetric `A` given by its triangle
 `uplo`, the symmetric matrix-vector product of the BLAS `symv`, or for a
 Hermitian `A`, the product of `hemv`. `A` is `n × n` for `x` and `y` of
-length `n`, and must not alias `x` or `y`; `uplo` is `'U'` for the upper
-triangle, `i <= j`, and `'L'` for the lower one. The other triangle is not
-read, and `hemv!` reads only the real part of the diagonal. `hemv!` with a
-real `A` is `symv!`, also for complex `x` or `y`.
+length `n`; `y` must not alias `A` or `x`, which may alias each other.
+`uplo` is `'U'` for the upper triangle, `i <= j`, and `'L'` for the lower
+one. The other triangle is not read, and `hemv!` reads only the real part
+of the diagonal. `hemv!` with a real `A` is `symv!`, also for complex `x`
+or `y`.
 
 The kernel computes in `T`, the promotion of the element types of `A`, `x`
 and `y`, with `α` and `β` converted as in [`gemv!`](@ref). Each element of
@@ -22,7 +23,7 @@ real part with a zero imaginary part, the complex number that the dense
 matrix holds, so that its product takes the zero terms of a complex
 product. The bits are
 those of `gemv!('N')` on the dense symmetric or Hermitian matrix for every
-algorithm and layout.
+explicit algorithm and layout.
 
 The vectorized algorithm takes the stored triangle column by column: the
 rows of a column above (`'U'`) or below (`'L'`) the diagonal update the
@@ -34,7 +35,10 @@ of [`symv_workspace_size`](@ref) bytes. Without one, an `A` of unit stride
 takes blocks of [`SYMV_ROW_VECTORS`](@ref) vectors of rows, whose sums run
 over the columns of the dense matrix in registers, and reads each stored
 element twice; other layouts run the reference loops. Both give the same
-bits.
+bits. With [`Fast`](@ref), one BLAS element type with unit-stride `A` and `x`
+takes the products of each column with `x` in the lanes of a vector per
+column, summed at the end of the column, when `y` or the workspace holds the
+accumulators, with other bits.
 
 With `β == 0`, `y` is not read. An empty `A` returns `y` unchanged; with
 `α == 0` after conversion, `y` is scaled by `β` without reading `A` or `x`.

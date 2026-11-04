@@ -74,8 +74,14 @@ real; a complex scalar converts to `T`. A complex scalar with a nonzero
 imaginary part is rejected for real data, and so is a complex result for a
 real output. Arrays need concrete element types and one-based axes.
 
-**Aliasing.** The inputs and the output must not share memory unless a
-docstring says so. Aliasing is not checked.
+**Aliasing.** Arrays that a kernel only reads may share memory with each
+other, wholly or in part, and give the bits of separate copies, except that
+`Fast` can select by address. The same array for `V` and `U` of
+[`gemm3!`](@ref) gives the congruence `op(U)*A*op(U)` of a general `A`, and
+the same array for `A` and `B` of [`gemm!`](@ref) with `transB = 'C'`
+gives `A*Aᴴ`. An array that a kernel writes, its output, an operand updated
+in place or a workspace, must not share memory with another argument unless
+a docstring says so. Aliasing is not checked.
 
 **Layouts.** Kernels accept dense arrays, strided views, reversed views and
 other `AbstractArray`s. Contiguous columns take the fast paths; other
@@ -357,8 +363,11 @@ factors rather than dense diagonal matrices or explicit inverses, and share
 repeated factor snapshots within a call. Their arithmetic does not depend on
 the association of the primal call. The arrays
 are `Const`, `Duplicated` or `BatchDuplicated` and the scalars `Const`,
-`Active`, `Duplicated` or `BatchDuplicated`. A width above one, several
-directions in one call, calls the kernel once and computes the tangent or
+`Active`, `Duplicated` or `BatchDuplicated`. An array in several read-only
+roles, such as one array as `V` and `U` of `gemm3!`, has one shadow: the
+forward rules take its tangent in each role, and the reverse rules add the
+cotangent of each role to it. A width above one, several directions in one
+call, calls the kernel once and computes the tangent or
 the cotangent of each direction with the rules of width one, so it costs
 one call and the derivatives of each direction. A call that no rule takes, such as one on a packed operand,
 raises an `ArgumentError`. A reverse rule copies the inputs that the
@@ -468,6 +477,28 @@ its triangle; this costs twice the multiplications of LAPACK's reduction.
 `Blocked(nb, update, solve)` is that reduction, an explicit choice with
 other bits: blocks of `nb` columns in place, with `hemm!` and `her2k!` by
 `update` and `trsm!` or `trmm!` by `solve` beside each diagonal block.
+
+The default `update` of `potrf!` and `getrf!` runs the portable register
+tile of the matrix products, which leaves wide vector registers partly
+unused, and the update takes most of the time from orders of a few hundred.
+Their bits do not depend on the tiles of `update` and `solve`, because `nb`
+does not exceed `kc`, so the algorithms of a profile tuned to the machine
+(see [Profiles tuned to a machine](@ref)) give the bits of the default call
+in less time:
+
+```julia
+p = IB.tuned_profile(Float64)     # measures once, at setup
+alg = IB.Blocked(IB.DEFAULT_FACTORIZATION_NB, p.bysize, p.trsm)
+ws = zeros(UInt8, IB.potrf_workspace_size(Float64, n, alg))
+IB.potrf!('L', A, ws, alg)        # the bits of IB.potrf!('L', A)
+```
+
+On a Xeon W-2145 with AVX-512 code, `potrf!` took 0.75–0.9 of the time of
+the default call for real types and 0.54–0.69 for complex types at orders
+256 and 1024, and `getrf!` at order 512 took 0.92 of it for Float64 and
+0.67 for ComplexF64. `Blocked(DEFAULT_FACTORIZATION_NB, Tuned(), Tuned())`
+and `Fast(Tuned())` select the same algorithms but resolve the profile at
+each call and can allocate.
 For `geqrf!` the default, `vectorized_geqrf(T)`, composes the vectorized
 `nrm2`, `gemv!` and `gerc!` column by column without a workspace;
 `blocked_geqrf(T)` is the faster explicit choice for large matrices, with
@@ -641,11 +672,11 @@ Coverage does not imply a speedup for each call.
 
 | Family | Selection and constraints |
 | --- | --- |
-| Level 1, level 2 and serial batches | Existing defaults; batches resolve once outside the loop. `sumsq` uses the default norm schedule, and `nrm2_batch!` includes the output type in promotion. `asum`, `nrm2`, `sumsq`, the dot products, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'` peel the elements before the first multiple of 64 bytes of a misaligned unit-stride operand, so that the vector loads after them do not cross cache lines: `asum`, `nrm2` and `sumsq` from 32 KiB (`PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`), the dot products from `PEEL_DOT_BYTES ÷ U` per operand at the same offset (8 KiB for real types, 16 KiB for ComplexF64, 32 KiB for ComplexF32), `axpy_dot!` from `PEEL_AXPY_DOT_VECTORS` (128) vectors per operand at the same offset, and `gemv!` and `trmv!` for columns that all start at one offset, of `PEEL_GEMV_VECTORS` (16) vectors and more, `gemv!` in a matrix of `PEEL_GEMV_BYTES` (16 KiB) and more. The bits then depend on the address of the operand. |
-| GEMM, structured matrix products and TRSM | Existing defaults, including their packing, triangle access, substitution order and generic fallbacks. SYMM/HEMM pack at every size when eligible and workspace is supplied. |
+| Level 1, level 2 and serial batches | Existing defaults; batches resolve once outside the loop. `sumsq` uses the default norm schedule, and `nrm2_batch!` includes the output type in promotion. `asum`, `nrm2`, `sumsq`, the dot products, `axpy_dot!`, and `gemv!` and `trmv!` with `'T'` or `'C'` peel the elements before the first multiple of 64 bytes of a misaligned unit-stride operand, so that the vector loads after them do not cross cache lines: `asum`, `nrm2` and `sumsq` from 32 KiB (`PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`), the dot products from `PEEL_DOT_BYTES ÷ U` per operand at the same offset (8 KiB for real types, 16 KiB for the complex types), `axpy_dot!` from `PEEL_AXPY_DOT_VECTORS` (128) vectors per operand at the same offset, and `gemv!` and `trmv!` for columns that all start at one offset, of `PEEL_GEMV_VECTORS` (16) vectors and more, `gemv!` in a matrix of `PEEL_GEMV_BYTES` (16 KiB) and more. The bits then depend on the address of the operand. `symv!` and `hemv!` with unit-stride `A` and `x` and a workspace, or `β == 0` and a unit-stride `y`, sum the products of each column with `x` in vector lanes, and `trsv!` with `'T'` or `'C'` and unit-stride operands solves from order 65 by blocks of 32 unknowns with the inner products of `gemv!`; both change the order of the sums, and on a Xeon W-2145 took 0.4 to 1.0 times the time of the default. `gemv_batch!` of at least 4 columns, with a near-square `op(A)`, a finite α and a real type, or ComplexF32 with `'T'` or `'C'`, runs as one `gemm!` (`GEMV_BATCH_GEMM_COLUMNS`); the queries of `gemv!` cover its bound. `trmv!` and `trsv!` with `'T'` or `'C'` of Float32 and ComplexF32 take vectors of 8 lanes below orders 256 and 128 (`FAST_NARROW_ORDERS`). The dot products of ComplexF32 take two accumulators from 256 elements of an `x` that is not strided with another stride than one (`FAST_DOT_COMPLEXF32`). |
+| GEMM, structured matrix products and TRSM | Existing defaults, including their packing, triangle access, substitution order and generic fallbacks. SYMM/HEMM pack at every size when eligible and workspace is supplied. `trsm!` from the left with `Fast`, a BLAS type, a workspace, an order from `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by blocks of 64 rows with `gemm!` updates, and from the right with `op(A)` transposed and 32 to a quarter of the order rows by blocks of 64 columns, which changes the order of the sums. `gemm!` with `op(A)` transposed, `op(B) = B`, an inner dimension from 256, at most 32 rows and columns of `C` and an `A` of at most 512 KiB computes each element as an inner product of the `Vectorized` `gemv!` (`GEMM_DOTS_INNER`). `geqrf!` from 512 rows takes the alignment heads in the reflector products of its unblocked panel (`QR_PEEL_ROWS`). |
 | QR | With workspace and a BLAS element type, `blocked_geqrf(T)` with `qr_crossover`; without workspace, the unblocked default. |
 | TRMM | Eligible real transposed left products pack from order `trmm_pack_order` (16) with at least `min(trmm_pack_columns, order ÷ 4)` columns (`trmm_pack_columns` is 128). Complex transposed left products avoid packing within `trmm_unpacked_max`, which is 0 (off) by default. Other calls retain the default choice. |
-| Other factorizations, inverses and factor solves | Existing defaults; pivot, positivity, singularity and partial-output rules remain unchanged. |
+| Other factorizations, inverses and factor solves | Existing defaults; pivot, positivity, singularity and partial-output rules remain unchanged. `getrf!` of a BLAS type with at most 128 columns (64 for complex types) and at least as many rows factors by recursion (`RecursiveGetrf`), and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies by copied adjoints of the diagonal blocks (`TransposedLauum`); both change the order of the sums. |
 | Weighted, triple and congruence products; generalized reductions | Existing compositions, explicit GEMM3 association and panel boundaries. `sycong!` and `hecong!` with arrays of one BLAS type take, with both orders at most 64, the triangle of `gemm3!` with the order `'L'` and the dense matrix of `A`, bit for bit, by tiles that read the triangle of `A` and store only the triangle of `C`, with other bits than the default, except for both orders at most 2, which take the reference loops, and a complex type at shapes with both orders at least 24 and one at least 40, listed in the `sycong!` docstring, which takes the composition, both with the bits of the default; at larger orders the split form of `Split` for a tall basis and otherwise panels of 1024 columns of `C`. The thresholds are fixed and listed in the `Fast` and `sycong!` docstrings. `Split(Fast())` keeps the split-triangle composition. |
 | Direct pullbacks | Existing derivative compositions. The QR pullback requires `primal_workspace=true` or `false` to reproduce the primal selection; factors and cotangents must have the same element type. |
 | Prepacking | `pack_b` and `pack_triangle` resolve once and store a concrete packed algorithm. Triangle packing takes `Val('L')` or `Val('R')`; its size query also accepts a character. Reuse calls take the packed operand without another Fast argument. |
@@ -799,6 +830,10 @@ alg = IB.tuned_profile(Float64).bysize     # measures once, at setup
 # ... later, inside the hot loop:
 # IB.gemm!('N', 'N', 1.0, A, B, 0.0, C, ws, alg)
 ```
+
+The factorizations take the profile's algorithms as the inner algorithms
+of `Blocked`; for `potrf!` and `getrf!` these give the bits of the default
+call (see the section on factorizations).
 
 `Fast(Tuned())` combines the profile with the selections of [`Fast`](@ref):
 the routes of the congruences, the packing rule of TRMM, the update role of

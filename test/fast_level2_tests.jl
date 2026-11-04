@@ -19,18 +19,39 @@
             compare_call(IB.gemv!, (trans, 1.25, B, v, 0, out))
             ws = zeros(UInt8, IB.gemv_workspace_size(T, m, k, IB.Fast()))
             compare_call(IB.gemv!, (trans, 1.25, B, v, 0, out, ws))
-            for uplo in ('U', 'L'), diag in ('N', 'U'), f in (IB.trsv!, IB.trmv!)
-                compare_call(f, (uplo, trans, diag, A, x))
+            flag = IB.op_flag(trans, T)
+            for uplo in ('U', 'L'), diag in ('N', 'U')
+                # Narrow vectors for 16 lanes and op(A) transposed below
+                # FAST_NARROW_ORDERS, and otherwise the default with peeling.
+                dm = IB.default_algorithm(IB.trmv!, A, x)
+                narrow = IB.fast_narrow(IB.trmv!, dm, flag, n)
+                if narrow === dm
+                    compare_call(IB.trmv!, (uplo, trans, diag, A, x))
+                else
+                    @test isequal(IB.trmv!(uplo, trans, diag, A, copy(x), IB.Fast()),
+                                  IB.trmv!(uplo, trans, diag, A, copy(x), narrow))
+                end
+                # trsv! with op(A) transposed takes blocks from an order
+                # (test/fast_trsv_tests.jl).
+                d = IB.fast_narrow(IB.trsv!, IB.default_algorithm(IB.trsv!, A, x), flag, n)
+                alg = trans == 'N' ? d : IB.fast_trsv(d, IB.Trans())
+                @test isequal(IB.trsv!(uplo, trans, diag, A, copy(x), IB.Fast()),
+                              IB.trsv!(uplo, trans, diag, A, copy(x), alg))
             end
         end
         for f in (IB.ger!, IB.geru!, IB.gerc!)
             compare_call(f, (1.25, x, y, A))
         end
         for uplo in ('U', 'L')
+            # SYMV and HEMV take the lane sums of FusedSymv for a BLAS type
+            # (test/fast_symv_tests.jl) and the default otherwise.
+            fused = IB.fused_symv(IB.default_algorithm(IB.symv!, A, x, y), T)
             for f in (IB.symv!, IB.hemv!)
-                compare_call(f, (uplo, 1.25, A, x, 0.5, y))
+                @test isequal(f(uplo, 1.25, A, x, 0.5, copy(y), IB.Fast()),
+                              f(uplo, 1.25, A, x, 0.5, copy(y), fused))
                 ws = zeros(UInt8, IB.symv_workspace_size(T, n, IB.Fast()))
-                compare_call(f, (uplo, 1.25, A, x, 0.5, y, ws))
+                @test isequal(f(uplo, 1.25, A, x, 0.5, copy(y), ws, IB.Fast()),
+                              f(uplo, 1.25, A, x, 0.5, copy(y), ws, fused))
             end
             for f in (IB.syr!, IB.her!)
                 compare_call(f, (uplo, 1.25, x, A))
@@ -61,8 +82,10 @@ end
             end
         end
         for f in (IB.symv!, IB.hemv!)
+            alg = IB.layout(M) isa IB.UnitStride ? IB.fused_symv(IB.default_gemv(Float64), Float64) :
+                  IB.default_gemv(Float64)
             @test f('L', 1, M, x, 0, zeros(7), IB.Fast()) ==
-                  f('L', 1, M, x, 0, zeros(7))
+                  f('L', 1, M, x, 0, zeros(7), alg)
         end
         for f in (IB.ger!, IB.geru!, IB.gerc!)
             a, b = deepcopy(M), deepcopy(M)
@@ -231,11 +254,14 @@ end
             x = copyto!(placed(T, n, off), x0)
             IB.trmv!(uplo, trans, diag, A, x, IB.Fast())
             # Below the threshold, and for an aligned matrix whose parts all
-            # start at row 1 (op(A) lower), the default bits; the parts of an
+            # start at row 1 (op(A) lower), the default bits, with the narrow
+            # vectors of FAST_NARROW_ORDERS for 16 lanes; the parts of an
             # upper op(A) start below the diagonal, each at its own offset.
             if n < t || (off == 0 && uplo == 'U')
                 xd = copyto!(placed(T, n, off), x0)
-                @test isequal(x, IB.trmv!(uplo, trans, diag, A, xd))
+                d = IB.fast_narrow(IB.trmv!, IB.default_algorithm(IB.trmv!, A, xd),
+                                   IB.op_flag(trans, T), n)
+                @test isequal(x, IB.trmv!(uplo, trans, diag, A, xd, d))
             end
             M = to_reference(uplo == 'U' ? triu(A) : tril(A))
             diag == 'U' && (M[diagind(M)] .= 1)

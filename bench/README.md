@@ -22,6 +22,7 @@ remain with each report.
 
 | Evidence | Scope |
 |:--|:--|
+| [x86 Level 1 and Level 2, November 3](results/2026-11-03_x86_level1_level2.md) | Calibrated Level 1/2 studies, Cholesky panel widths and bounded OpenBLAS/MKL comparisons on a Xeon W-2145 |
 | [M1 Level 1, November 3](results/2026-11-03_m1_level1.md) | Calibrated held-out Float64 norm schedules and Float32 peeling; rejected cross-batch and baseline runs retained with their limits |
 | [M1 sycong screening, November 1](results/2026-11-01_m1_sycong.md) | Dense real and complex symmetric congruence routes, explicit NEON profiles, calibration limits and CPU samples |
 | [M1 summary, October 30](results/2026-10-30_m1_summary.md) | Calibrated QR/TRMM choices, GEMM/TRSM profiles, callers, views, flags and packing tradeoffs; links to each dataset |
@@ -603,8 +604,8 @@ Run one configuration per process and retain the calibration gate.
 
 `julia +1.13 -t1 --project=bench bench/cholesky_panels.jl Float64 L full`
 compares the default nb=64 factorization with the same update and solve using
-an explicit `Vectorized{4,1}()` diagonal panel. Use `ComplexF64` or `U` for the
-other batches. Three shuffled passes time complete calls with input restoration
+an explicit `Vectorized{4,1}()` diagonal panel. Use `Float32`, `ComplexF32`,
+`ComplexF64` or `U` for the other batches. Three shuffled passes time complete calls with input restoration
 outside each timer; factor-bit equality and warmed allocations are checked.
 The optional `full` argument selects full rather than quick calibration.
 [M1 results](results/2026-11-01_m1_cholesky_panels.md) include passing and disturbed

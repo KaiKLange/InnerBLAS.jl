@@ -128,8 +128,11 @@ do not commit when a check fails.
   for `gemm!`, `symm!`, `hemm!`, triangle and rank-k products and `trsm!`.
   `Widened{F}(Fast())` selects existing widened implementations where
   supported. No default algorithm widens.
-- Arguments that alias each other are unsupported unless a kernel's docstring
-  states otherwise, as in BLAS.
+- Arrays that a kernel only reads may alias each other, wholly or in part,
+  and give the bits of separate copies (with `Fast`, of copies at the same
+  addresses). An array that a kernel writes, its output, an operand updated
+  in place or a workspace, must not alias another argument unless the
+  kernel's docstring states otherwise, as in BLAS.
 - Kernels are generic over element type. Real and complex element types are
   both supported; a kernel for real numbers only must say so and raise an
   explicit error otherwise.

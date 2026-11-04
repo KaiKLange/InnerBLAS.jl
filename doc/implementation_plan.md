@@ -64,9 +64,12 @@ items are measured with the harness before and after the change.
 
 ## Measurements to repeat
 
-- Extend the explicit Cholesky panel-width measurements to Float32/ComplexF32,
-  additional layouts, concurrent callers and x86 before changing default panel
-  selection. Repeat the disturbed Float64 lower-triangle M1 batch. For large
+- Extend the explicit Cholesky panel-width measurements to Float32/ComplexF32
+  on the M1, additional layouts and concurrent callers before changing
+  default panel selection. On x86 the four-column panel is slower from order
+  64 for every BLAS type, and for ComplexF32 at nearly every order
+  ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Repeat
+  the disturbed Float64 lower-triangle M1 batch. For large
   matrices, profile the existing HERK/TRSM stages before changing their schedules.
 
 - Compare every kernel with OpenBLAS and MKL on an x86 host and with OpenBLAS
@@ -75,9 +78,11 @@ items are measured with the harness before and after the change.
   [baseline](../bench/results/2026-10-24_m1_performance.md) and
   [QR/TRMM policy](../bench/results/2026-10-24_fast_policy.md) samples exceeded
   the drift gate; they do not establish a current-source cross-platform baseline.
-  For Level 1, obtain stable paired M1 runs, extend beyond 65536 elements to
-  streaming-store sizes, and obtain x86 access for OpenBLAS/MKL comparisons
-  ([measurement scope and calibration limits](../bench/results/2026-11-03_m1_level1.md)).
+  The bounded `level1_focus` and `level2_focus` grids have accepted x86
+  comparisons with OpenBLAS and MKL ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)); run the full
+  `level1` and `level2` grids there with longer sampling. For Level 1, obtain
+  stable paired M1 runs and extend beyond 65536 elements to streaming-store
+  sizes ([measurement scope and calibration limits](../bench/results/2026-11-03_m1_level1.md)).
 - Re-measure the profile tables of `src/tuning.jl` (tiles, row blocks, GEMM,
   rank-k and TRSM thresholds) on the current kernels. The x86 entries come
   from one Xeon W-2145; repeat them on a second x86 CPU. `TRSM_COLUMN_ORDERS`
@@ -137,38 +142,56 @@ items are measured with the harness before and after the change.
   support dense and padded real TRMM, but the four-caller Float64 repeat
   exceeded calibration limits. Cross-machine validation remains open; these
   results do not justify changing portable defaults or the complex preference.
-- Obtain stable normal Float64 measurements near small-output, long-inner
-  GEMM, with stored and transposed operands, and extend transpose-dependent
-  profile comparisons to concurrent callers and layouts before proposing a
-  threshold or a `Fast` selection of the explicit `Vectorized` `gemm!`.
-  Account for lane reductions and repeated matrix reads. The
-  [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md) confirm
-  transposed regressions from forced unpacked and NEON choices; normal
-  Float64 batches and their smaller repeats exceeded calibration limits.
+- Check the `Fast` selection of the explicit `Vectorized` `gemm!` for small
+  outputs with long inner dimensions (`GEMM_DOTS_INNER`), set on the Xeon,
+  on the M1, with strided and view operands and with concurrent callers, and
+  measure whether some shapes of `op(A) = A` can join it: from inner
+  dimension 256 it took 0.34 to 0.84 times the default time on average by
+  type on the Xeon, but up to 4.2 times at single shapes. The [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md)
+  confirm transposed regressions from forced unpacked and NEON choices;
+  normal Float64 batches and their smaller repeats exceeded calibration
+  limits.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
-  blocked HEGST/SYGST and shared-A batched GEMV through GEMM. Use held-out
-  shapes and bounded regressions before adding thresholds.
-- Measure separate prototypes for GEMM trailing updates in TRSM, fused rank-2k
-  and lane-grouped SYMV/HEMV; profile real SYMV's column-group width,
-  transposes, loads and accumulator traffic first. Reuse access, arithmetic
+  and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
+  adding thresholds.
+- Measure a separate prototype for fused rank-2k. Reuse access, arithmetic
   and tile code; give new schedules valid accuracy bounds and record their
-  compilation cost before extending the specialization grid
-  (`doc/design.md`, section 14, rule 5).
+  compilation cost before extending the specialization grid (`doc/design.md`,
+  section 14, rule 5).
+- The blocked Fast TRSM (`TRSM_FAST_BLOCK`) covers the left side and the
+  right side with `op(A)` transposed: at orders 256 to 384, with 16
+  right-hand sides and from the right with `op(A) = A` it took up to 1.8
+  times as long on the Xeon. Profiles take the same blocks, for the bits of
+  `Fast()`; with the tiles of a measured profile they took up to 1.23 (left)
+  and 1.36 (right) times as long at single shapes.
+  With the default tiles TRSM takes 1.7 to 3.4 times the time of MKL at every
+  order on the Xeon, mostly in the tile and the diagonal blocks, not in the
+  order of the sums.
+- Measure the Fast SYMV/HEMV lane sums (`FusedSymv`), the blocked Fast
+  TRSV (`BlockedTrsv`), the shared-A `gemv_batch!` through `gemm!`
+  (`GEMV_BATCH_GEMM_COLUMNS`), the left TRSM blocks (`TRSM_FAST_BLOCK`), the
+  recursive LU (`RecursiveGetrf`), the lower POTRI copies (`TransposedLauum`)
+  and the ComplexF32 dot accumulators (`FAST_DOT_COMPLEXF32`) on the M1, against MKL in the harness and with
+  concurrent callers. Fast
+  SYMV/HEMV with nonzero β and no workspace keep the default's row blocks.
+  Check the narrow vectors of transposed TRMV and TRSV (`FAST_NARROW_ORDERS`)
+  on the M1, whose 128-bit registers split the vectors differently.
 - Obtain stable M1 alignment-peeling measurements for Float64 and complex
   Level 1 kernels, and for GEMV/TRMV. Use the calibrated Float32 Level 1
   [cost bounds](../bench/results/2026-11-03_m1_level1.md) when comparing
-  additional types and machines. Pass `Fast`
-  to the reductions of the unblocked factorization panels, whose column
-  views start at one offset per step, and measure them.
-- Confirm the explicit Float64 NRM2 candidates on other types and x86 before
-  selecting portable short/long schedules; include the very short lengths
-  where they regress and the existing same-arithmetic sequential schedule
-  ([held-out M1 results](../bench/results/2026-11-03_m1_level1.md)). Obtain
-  stable measurements for the remaining reductions and the cross-batch SIMD
-  prototype in `bench/level1_study.jl`. Measure additional accumulators for
-  transposed GEMV, fused rank-2 updates, and long-inner-dimension
-  triangle/Gram dot products. Keep first-index IAMAX
+  additional types and machines. Measure the heads of the QR reflector
+  products (`QR_PEEL_ROWS`) on the M1.
+- The explicit Float64 NRM2 candidates of the
+  [held-out M1 results](../bench/results/2026-11-03_m1_level1.md) do not
+  transfer to x86, where both regress and `Nrm2Sequential` takes 1.09–1.19
+  of the default time at dense lengths ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)); a short/long
+  selection would be per machine, through a profile. Obtain stable M1
+  measurements for the remaining reductions and the cross-batch SIMD
+  prototype in `bench/level1_study.jl`, which on x86 gains only for real
+  types up to 16 rows. On x86 more accumulators for transposed GEMV are
+  slower on average and the fused rank-2 prototype takes 1.3–3.5 times the
+  default time; measure long-inner-dimension triangle/Gram dot products. Keep first-index IAMAX
   ties and NaN rules, scaled norms, rounded AXPY_DOT inputs, triangular access
   and unit-diagonal rules. New schedules must preserve supported generic
   fallbacks and share execution, workspace and accuracy selection.
@@ -176,8 +199,11 @@ items are measured with the harness before and after the change.
   held-out shapes. The [screening results](../bench/results/2026-11-01_m1_sycong.md)
   identify complex symmetric order 32 (composition faster than the unprofiled
   Fast tile) and real `N` at `(m,n)=(512,64)` (composition faster than Fast's
-  split) as candidates. Keep these choices explicit until cross-machine
-  evidence supports a portable change. Obtain stable measurements for large
+  split) as candidates. On the Xeon (2026-11-04) neither transfers: `Fast()`
+  took 0.74 to 1.05 times the time of the composition for complex symmetric
+  orders 24 to 48 (0.85 to 0.97 at order 32), and its split 0.62 to 0.83
+  times for Float64 `N` near `(512, 64)`. A route for the M1 would be a
+  profile choice, not a portable one. Obtain stable measurements for large
   ComplexF64 cases in both orientations and small Float64 `N`, whose repeats
   exceeded the drift gate. Extend to Float32, upper triangles, strided views
   and concurrent callers; separate packing/setup from packed-operand reuse.
@@ -193,20 +219,31 @@ not as current baselines.
 - Compare explicit update tiles in complex POTRF/GETRF and solve/update/panel
   choices in TRTRI/POTRI. Measure complete factorizations as well as their
   constituent products.
-- Measure real transposed left TRMM without a workspace and in the
-  lower-POTRI use case, with bounded register blocks; the cases with a
-  workspace are in the Xeon and M1 TRMM packing records. Do not infer a
-  crossover from square products alone.
+- Measure real transposed left TRMM without a workspace, with bounded
+  register blocks; the cases with a workspace are in the Xeon and M1 TRMM
+  packing records. Do not infer a crossover from square products alone.
+  Fast lower POTRI of real types avoids it (`TransposedLauum`); ComplexF64
+  took 1.13–1.28 times as long with the copied adjoint and keeps it.
+- The recursive Fast LU (`RecursiveGetrf`) covers at most 128 columns (64
+  for complex types): inside the blocked form, recursive panels took 1.1 to
+  1.5 times the time of the default from order 256 on the Xeon. A recursive
+  panel with interchanges along rows, or for wide matrices, needs its own
+  measurement.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
   square orders. Compare against packing while preserving the chosen schedule.
-- Compare the workspace and no-workspace paths of SYMV for nonzero beta
-  with calibrated records; the M1 sample of 2026-10-24 exceeded the drift
-  gate.
+- On x86, SYMV and HEMV with nonzero beta take 1.3–2.3 times as long without
+  a workspace as with one, and 1.4–2.1 times their own beta = 0 time
+  ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)). Find the cost of the beta pass of the call without a
+  workspace, and repeat the comparison on the M1, whose sample of 2026-10-24
+  exceeded the drift gate.
 - Evaluate packing thresholds with more than one shape alternative for thin
   products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
   of 32, and the row-block path for stored A.
-- Measure transposed GEMV with contiguous x and strided y, and GER with
-  contiguous A and generic y, before extending per-operand access selection.
+- On x86, eight column groups take 0.68–0.88 of the time of transposed GEMV
+  with strided y for real types, and a contiguous copy of a generic y,
+  excluded from the time, 0.20–0.64 of GER's time ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)).
+  Measure the copy and its workspace at the public entry, and the M1, before
+  extending per-operand access selection.
 - Measure lane-width masks in `rget_partial`, single loads in complex gathers
   and shared B broadcasts across row-block tiles.
 - Measure fewer inline tile forwarders, substitution-direction specialization,
