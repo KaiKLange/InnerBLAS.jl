@@ -15,12 +15,13 @@ function depth_weight(::StudyBound, op::Symbol, ::Type{T}, alpha, dims::Integer.
     return (d, Float64(d) * (1 + abs(alpha)), true)
 end
 
-function trial(c, o, name, f; reset=()->restore!(c, o), extra=Dict{String,Any}())
+function trial(c, o, name, f; reset=()->restore!(c, o), extra=Dict{String,Any}(),
+               backend=StudyBound())
     fields = merge(case_fields(c), Dict{String,Any}("variant"=>name), extra)
     check = () -> begin
         reset()
         result = snapshot(f())
-        r = check_results(StudyBound(), c, o, [result])
+        r = check_results(backend, c, o, [result])
         @assert r.passed "$(fields): numerical check failed, ratio=$(r.ratio)"
         return check_fields(r)
     end
@@ -168,13 +169,16 @@ function trial_allocated(c)
     c.reset(); trial_call(c.f); c.reset()
     return @allocated trial_call(c.f)
 end
-function level2_study_main(args)
+function level2_study_main(args;
+        builders=Dict("gemv"=>gemv_trials,"symv"=>symv_trials,"rank"=>rank_trials,
+                      "batch"=>batch_trials,"peeling"=>peeling_trials),
+        seeds=Dict("gemv"=>501,"symv"=>502,"rank"=>503,"batch"=>504,"peeling"=>505),
+        prefix="level2")
     part=isempty(args) ? "gemv" : args[1]
     name=length(args)>1 ? args[2] : "Float64"
     T=Dict("Float32"=>Float32,"Float64"=>Float64,"ComplexF32"=>ComplexF32,"ComplexF64"=>ComplexF64)[name]
     seconds=length(args)>2 ? parse(Float64,args[3]) : 0.01
     isfinite(seconds) && seconds>0 || error("seconds must be positive and finite")
-    builders=Dict("gemv"=>gemv_trials,"symv"=>symv_trials,"rank"=>rank_trials,"batch"=>batch_trials,"peeling"=>peeling_trials)
     haskey(builders,part) || error("unknown study part $part")
     check_measurement_settings(); BLAS.set_num_threads(1)
     source=measurement_source_state(); list=builders[part](T)
@@ -193,8 +197,8 @@ function level2_study_main(args)
     buffers=calibration_buffers(;callers=1)
     println("Full calibration before study");flush(stdout)
     before=calibrate(;callers=[1],buffers)
-    suite="level2-$part-$name"
-    header=record_header(;suite,backend="innerblas",backend_version=string(pkgversion(IB)),backend_config="explicit study variants",callers=1,t_min=before["t_min"],input_seed=500+findfirst(==(part),["gemv","symv","rank","batch","peeling"]),order_seed=506,calibration_before=before,source_state=source,extra=Dict("complete"=>false,"disturbed"=>true,"prewarmed"=>true,"passes"=>3,"seconds_budget"=>seconds,"preparation_seconds"=>prep,"eltype"=>name,"quick"=>false))
+    suite="$prefix-$part-$name"
+    header=record_header(;suite,backend="innerblas",backend_version=string(pkgversion(IB)),backend_config="explicit study variants",callers=1,t_min=before["t_min"],input_seed=seeds[part],order_seed=506,calibration_before=before,source_state=source,extra=Dict("complete"=>false,"disturbed"=>true,"prewarmed"=>true,"passes"=>3,"seconds_budget"=>seconds,"preparation_seconds"=>prep,"eltype"=>name,"study_part"=>part,"quick"=>false))
     path=record_path(suite,"innerblas",1,header["run_id"]); rows=Dict{String,Any}[]
     try
         rng=Xoshiro(506)

@@ -669,3 +669,27 @@ Inspect real SYMV column groups with `julia --project=bench bench/level2_codegen
 It writes LLVM and native listings under `dev/asm/level2` and summarizes inner
 loops for widths 2, 4 and 8 and both triangles. The instruction counts are
 static diagnostics, not measured cache traffic or cycle counts.
+
+### Current Fast choices
+
+Run `julia -t1 --project=bench bench/fast_changes.jl PART TYPE [seconds]`
+for a bounded comparison of current public Fast choices. Parts are `symv`,
+`triangular`, `batch`, `gemm`, `trsm`, `lu`, `potri` and `qr`; types are the
+four BLAS types. Each part runs separately using the full calibration,
+three shuffled passes, restored single-call samples and pre-timing
+numerical/allocation checks of `level2_study.jl`. The record includes the
+algorithm, workspace bytes, source, seeds and compilation time. Run parts
+sequentially, and keep the 5% drift gate.
+
+The grids include neighbors of selection thresholds and fallback cases.
+SYMV/HEMV and batched GEMV include calls with and without workspace;
+triangular vectors include stride two and padded matrices. GEMM uses small
+outputs and long inner dimensions, TRSM both sides and triangles, LU square
+and tall inputs, and POTRI both triangles. QR compares Fast with the same
+outer algorithm without panel peeling, separating this change from the
+existing blocked-QR choice. Its accuracy queries are empirical budgets,
+and its records mark that limitation. All paths use their public accuracy
+queries; batched GEMV uses the GEMV bound for each output column. These are
+one-caller studies, not library comparisons. The grids
+are executable in `fast_changes.jl`; broader layouts, exceptional values and
+concurrent callers remain covered by tests or separate measurements.
