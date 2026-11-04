@@ -31,8 +31,10 @@ cycle. Two numbers describe it.
   \item The \emph{throughput} is the number of operations that can start per
     cycle. With $P$ identical pipelines it is $P$ per cycle.
 \end{itemize}
-For vector FMAs on the M1, published tables give $L = 4$ and $P = 4$. On
-typical x86 cores with AVX2, $L = 4$ and $P = 2$.
+For vector FMAs on the M1 performance core, instruction measurements give
+$L = 4$ and $P = 4$ \cite{johnson2021}. The x86 examples below use $L = 4$
+and $P = 2$. These are properties of a particular core and instruction form,
+not guarantees of NEON, AVX2 or AVX-512.
 
 An operation whose operand is the result of the previous one must wait for it.
 A chain of dependent operations, such as the accumulation
@@ -73,21 +75,23 @@ cycles, whatever $P$ is (\cref{fig:pipeline}).
   \label{fig:pipeline}
 \end{figure}
 
-With $c$ independent chains, the core starts at most $c$ operations every $L$
-cycles and at most $P$ per cycle:
+With $U$ independent hardware-vector chains, the core starts at most $U$
+operations every $L$ cycles and at most $P$ per cycle:
 \begin{equation}
-  \text{FMAs per cycle} = \min\Bigl(P,\ \frac{c}{L}\Bigr).
+  \text{FMAs per cycle} \le \min\Bigl(P,\ \frac{U}{L}\Bigr).
   \label{eq:chains}
 \end{equation}
-The pipelines are saturated when $c \ge PL$. This is an instance of
+Ignoring other bottlenecks, the bound is attained, and the pipelines are
+saturated when $U \ge PL$. This is an instance of
 \emph{Little's law} \cite{little1961}: the average number of operations in progress equals the
 rate at which they start times the time each one takes. To keep $P$ operations
 starting per cycle, each taking $L$ cycles, $PL$ operations must be in progress.
 
 \begin{example}
-  On the M1, $PL = 16$. A dot product with one vector accumulator reaches at
-  most $1/16$ of the FMA peak, and one with four vector accumulators at most $1/4$,
-  even if all data is in the fastest cache. On an AVX2 core, $PL = 8$.
+  In the M1 model, $PL = 16$. A dot product with one hardware-vector
+  accumulator reaches at most $1/16$ of the FMA peak, and one with four vector
+  accumulators at most $1/4$,
+  even if all data is in the fastest cache. In the x86 example, $PL = 8$.
 \end{example}
 
 $PL$ chains are needed only if the FMAs can start at the full rate $P$. Other
@@ -102,7 +106,7 @@ chains, with
 \end{equation}
 for data in L1. Only a kernel with much reuse from registers, such as the
 matrix multiplication microkernel of \cref{ch:gemm}, reaches $r = P$ and needs
-all $PL$ chains. On the M1, published tables give three vector loads per
+all $PL$ chains. For the M1, instruction measurements give three 128-bit loads per
 cycle, so a dot product starts at most $1.5$ FMAs per cycle, three eighths of
 peak, and needs about six chains rather than sixteen.
 
@@ -154,9 +158,11 @@ compares the two.
 \section{Registers}
 \label{sec:registers}
 
-Arithmetic instructions take their operands from registers. A core has $R$
-vector registers: 32 on NEON and AVX-512, 16 on AVX2. A value that does not fit
-in the registers is stored to memory and loaded again later (a \emph{spill}),
+Arithmetic instructions take their operands from registers. The instruction
+set exposes $R$ vector registers: 32 for AArch64 NEON and x86-64 AVX-512,
+16 for x86-64 AVX2. The core can have additional physical registers for
+renaming; these do not give compiled code more architectural registers.
+A value that does not fit in the registers is stored to memory and loaded again later (a \emph{spill}),
 which costs load and store instructions and adds latency. The register file is
 the smallest and fastest level of the memory hierarchy, and a kernel that uses
 it well keeps its most reused values there. \Cref{ch:gemm} shows that the
@@ -179,38 +185,43 @@ data. \Cref{tab:m1-hierarchy} lists typical values.
     \toprule
     Level & Capacity & Shared by & Latency \\
     \midrule
-    Registers & $32\times 16$ bytes & one core & 0 \\
-    L1 data cache & 128 KB & one core & a few cycles \\
-    L2 cache & 12 MB & four performance cores & tens of cycles \\
+    Registers & $32\times 16$ bytes & one core & included in $L$ \\
+    L1 data cache & 128 KiB & one core & a few cycles \\
+    L2 cache & 12 MiB & four performance cores & tens of cycles \\
     Main memory & GB & all cores & about 100 ns, hundreds of cycles \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \paragraph{Cache lines.} Caches move data in blocks of $\ell$ adjacent bytes,
-called \emph{lines}, aligned to multiples of $\ell$ in memory: $\ell = 128$ on
-the M1 and $\ell = 64$ on current x86 cores. A load of one element brings the
-whole line into the cache.
+called \emph{lines}, aligned to multiples of $\ell$ in memory. The examples
+use $\ell = 128$ for an M1 model, matching the cache-line size reported by
+macOS, and $\ell = 64$ for the x86 model. An operating-system report does not
+establish the transfer granularity of every cache level. The bandwidth and
+stride estimates must use the granularity of the level being modeled.
+A load that misses in that level fetches a whole line.
 
 \paragraph{Locality.} Caches help a program that uses the same data again soon
 (\emph{temporal locality}) and that uses data near data it has just used
 (\emph{spatial locality}). A unit-stride loop has perfect spatial locality: it
-uses every byte of every line it loads. A loop with stride $\sigma$ elements uses
-one element of $s$ bytes per $\sigma s$ bytes, so each line it loads carries
+uses the interior lines fully. For a long loop with positive stride $\sigma$
+elements and element size $s$, ignoring endpoint effects and assuming aligned
+elements that do not cross lines, the fetched bytes per useful byte are
 \begin{equation}
   \min\Bigl(\sigma,\ \frac{\ell}{s}\Bigr)
   \label{eq:stride-waste}
 \end{equation}
-times as many bytes as the loop uses. For \code{Float64} on the M1 a loop with
-stride 16 or more loads 16 times the data it needs.
+in the simple line model. For \code{Float64} with 128-byte transfers, a loop
+with stride 16 or more fetches 16 times the useful bytes.
 
 \paragraph{Bandwidth and prefetching.} The \emph{bandwidth} of a level is the
 number of bytes per second it can deliver to the core. It decreases from L1 to
 main memory. A load that misses in a cache waits for the next level. Cores hide
 part of this latency with hardware \emph{prefetchers}, which detect sequential
 or constant-stride access and request lines before the program needs them. A
-streaming kernel with a simple access pattern therefore runs at the bandwidth
-of the level that holds its data, not at the latency.
+streaming kernel with enough independent accesses can therefore approach
+the bandwidth of the level that holds its data. A dependency chain or too few
+outstanding requests can leave it limited by latency instead.
 
 Little's law applies here too. If a core can have at most $N$ line requests
 outstanding and each takes time $t_{\mathrm{mem}}$, its bandwidth is at most
@@ -230,7 +241,7 @@ matrices whose leading dimension times the element size is a multiple of
 $S\ell$.
 
 \begin{example}
-  A 32 KB, 8-way cache with 64-byte lines has $S = 64$ sets, and addresses that
+  A 32 KiB, 8-way cache with 64-byte lines has $S = 64$ sets, and addresses that
   differ by a multiple of $S\ell = 4096$ bytes map to the same set. A row of a
   \code{Float64} matrix with $\mathrm{ld}A = 512$ has its elements 4096 bytes
   apart, so all of them map to one set, and only 8 of them can be in the cache
@@ -238,8 +249,9 @@ $S\ell$.
 \end{example}
 
 \paragraph{Pages and the TLB.} Programs use virtual addresses, which the core
-translates to physical ones in units of \emph{pages} (4 KB on most x86 systems,
-16 KB on the M1). Recent translations are kept in a small cache, the
+translates to physical ones in units of \emph{pages} (commonly 4 KiB on x86
+and 16 KiB on macOS on the M1; this is an operating-system choice).
+Recent translations are kept in a small cache, the
 \emph{TLB}. A kernel that touches many pages, for example by walking along a row
 of a large matrix, can spend time on translation misses. Copying the data that
 a kernel reuses into a contiguous buffer (\emph{packing}, \cref{sec:packing})
@@ -269,7 +281,7 @@ of concurrent callers.
     $R$ & vector registers & 32 \\
     $N_{\mathrm{ld}}$ & vector loads per cycle & 3 \\
     $\pi$ & peak rate $2WPf$ & 51.2 GFLOP/s \\
-    $\ell$ & cache line & 128 bytes \\
+    $\ell$ & assumed transfer line & 128 bytes \\
     $s$ & element size & 8 bytes \\
     \bottomrule
   \end{tabular}
@@ -300,8 +312,10 @@ default has six logical accumulator chains. On a core with eight chains
 needed to hide FMA latency, six do not saturate the arithmetic pipelines;
 on a narrower core, splitting supplies more hardware chains. This explains
 why one portable default cannot maximize throughput on every target.
-Caller-selected profiles use measured tiles without changing the default
-arithmetic. Broadcast costs and compiler temporaries still require native
+The supplied profiles use different tiles with the same blocked arithmetic
+as the default: their \code{Packed} and \code{BySize} algorithms all use
+$\kc=256$. Their explicit \code{Unpacked} algorithm instead accumulates the
+whole inner dimension. Broadcast costs and compiler temporaries require native
 code inspection and timings, not register counts alone.
 
 \section*{Exercises}

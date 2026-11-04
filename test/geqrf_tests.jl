@@ -9,7 +9,7 @@
 using InnerBLAS, LinearAlgebra, Random
 const IB = InnerBLAS
 export qr_oracle!, qr_residuals, geqrf_ws, qr_blocked_oracle!, blocked_algorithms,
-       qr_unblocked_oracle!
+       qr_unblocked_oracle!, qr_certificate
 
 # The oracle of the stated order, written as LAPACK's geqr2 applies it: the
 # reflector of larfg from the norm of the tail, then larf with the
@@ -88,6 +88,45 @@ function qr_residuals(::Type{R}, A, F, tau) where {R}
     end
     return err, scale
 end
+# Exact a posteriori certificate. Rational arithmetic removes checker rounding,
+# including on subnormal inputs. Keep dimensions small: denominators grow with k.
+function qr_certificate(A, F, tau)
+    all(isfinite, A) && all(isfinite, F) && all(isfinite, tau) ||
+        throw(ArgumentError("a QR certificate requires finite inputs and factors"))
+    S = eltype(F) <: Complex ? Complex{Rational{BigInt}} : Rational{BigInt}
+    m, n = size(A)
+    k = min(m, n)
+    X = S.(A)
+    Q = Matrix{S}(I, m, m)
+    B = copy(X)
+    P = one(Rational{BigInt})
+    for j in 1:k
+        v = zeros(S, m)
+        v[j] = 1
+        v[(j + 1):m] .= S.(F[(j + 1):m, j])
+        t = S(tau[j])
+        h = sum(abs2, v)
+        delta = abs(abs2(t) * h - 2real(t)) * h
+        P *= 1 + delta
+        H = Matrix{S}(I, m, m) - t * (v * v')
+        Q = Q * H
+        B = H' * B
+    end
+    R = zeros(S, m, n)
+    for j in 1:n, i in 1:min(j, k)
+        R[i, j] = S(F[i, j])
+    end
+    d = P - 1
+    forward2 = vec(sum(abs2, B - R; dims=1))
+    column2 = vec(sum(abs2, X; dims=1))
+    residual2 = vec(sum(abs2, Q * R - X; dims=1))
+    # (sqrt(P) e + d a)^2 <= 2P e^2 + 2d^2 a^2.
+    bound2 = 2P .* forward2 .+ 2d^2 .* column2
+    orthogonality2 = sum(abs2, Q' * Q - Matrix{S}(I, m, m))
+    return (; residual2, bound2, forward2, column2, defect=d,
+            orthogonality2, orthogonality_bound2=m * d^2)
+end
+
 geqrf_ws(::Type{T}, m, n, alg) where {T} = zeros(UInt8, IB.geqrf_workspace_size(T, m, n, alg))
 
 # The composition of the unblocked form written with the public kernels on
@@ -537,4 +576,66 @@ end
           IB.Reference()
     @test IB.default_algorithm(IB.geqrf!, zeros(Float64, 2, 2), zeros(Float32, 2)) ===
           IB.Reference()
+end
+
+@testitem "geqrf!: exact residual and orthogonality certificates" setup = [TestUtils, GeqrfCases] begin
+    const IB = InnerBLAS
+    assert_fp_environment()
+    for T in (Float16, Float32, Float64, ComplexF16, ComplexF32, ComplexF64)
+        for (m, n) in ((0, 0), (0, 3), (3, 0), (1, 3), (3, 1), (5, 3), (3, 5), (6, 6))
+            # Dyadic, reproducible, nontrivial real and imaginary components.
+            A = [T((mod(3i + 5j, 17) - 8) / 8) for i in 1:m, j in 1:n]
+            if T <: Complex
+                A .+= [T(im * (mod(7i + 2j, 13) - 6) / 8) for i in 1:m, j in 1:n]
+            end
+            k = min(m, n)
+            b = IB.blocked_geqrf(T)
+            algs = IB.is_blas_type(T) ?
+                   (IB.Reference(), IB.vectorized_geqrf(T),
+                    IB.Unblocked(IB.Nrm2Sequential{4,2}(), IB.Vectorized{2,3}(), IB.Reference()),
+                    IB.Blocked(2, b.update.unpacked, b.solve, IB.vectorized_geqrf(T); crossover=0),
+                    IB.Blocked(2, b.update.packed, b.solve, IB.vectorized_geqrf(T); crossover=1),
+                    IB.Fast(), IB.Fast(; qr_crossover=0)) :
+                   (IB.Reference(), IB.Unblocked(IB.Reference(), IB.Reference(), IB.Reference()),
+                    IB.Blocked(2, IB.Reference(), IB.Reference(), IB.Reference(); crossover=0))
+            for alg in algs
+                F, tau = IB.geqrf!(copy(A), zeros(T, k), geqrf_ws(T, m, n, alg), alg)
+                c = qr_certificate(A, F, tau)
+                @test all(c.residual2 .<= c.bound2)
+                @test c.orthogonality2 <= c.orthogonality_bound2
+                # Regression budgets are separate from the exact certificates.
+                # They require small errors; the certificate alone holds even
+                # for inaccurate finite factors and must not be the only check.
+                budget = 64 * max(m, 1) * max(k, 1) * Rational{BigInt}(unit_roundoff(T))
+                @test c.defect <= budget
+                @test all(c.forward2 .<= budget^2 .* c.column2)
+            end
+        end
+        A = zeros(T, 3, 2)
+        F, tau = IB.geqrf!(copy(A), zeros(T, 2), IB.Reference())
+        c = qr_certificate(A, F, tau)
+        @test iszero(c.defect) && all(iszero, c.residual2)
+        @test iszero(c.orthogonality2)
+        # Subnormal output stores, with an ordinary reflector scale.
+        eta = nextfloat(zero(real(T)))
+        A = T[1 eta 0; 1 -eta eta]
+        F, tau = IB.geqrf!(copy(A), zeros(T, 2), IB.Reference())
+        c = qr_certificate(A, F, tau)
+        @test all(c.residual2 .<= c.bound2)
+        @test c.orthogonality2 <= c.orthogonality_bound2
+        # A tiny column can overflow the reciprocal in reflector construction.
+        A = reshape(T[0, eta], 2, 1)
+        F, tau = IB.geqrf!(copy(A), zeros(T, 1), IB.Reference())
+        @test !all(isfinite, F)
+        @test_throws ArgumentError qr_certificate(A, F, tau)
+    end
+    # Reject defects independently: R corruption does not affect orthogonality;
+    # reflector corruption can preserve a small residual for a zero matrix.
+    A = [1.0 0; 1 1]
+    F, tau = IB.geqrf!(copy(A), zeros(2), IB.Reference())
+    F[1, 1] += 1
+    @test maximum(qr_certificate(A, F, tau).forward2) > 1//10
+    c = qr_certificate(zeros(2, 2), zeros(2, 2), [3.0, 0])
+    @test all(iszero, c.residual2)
+    @test c.orthogonality2 == 9 && c.defect == 3
 end

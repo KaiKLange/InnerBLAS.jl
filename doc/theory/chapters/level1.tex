@@ -1,8 +1,10 @@
 \chapter{Vector kernels}
 \label{ch:level1}
 
-Level 1 kernels are bandwidth-bound (\cref{ch:roofline}). This chapter shows
-how a vector kernel is organized to reach the bandwidth, and what its
+Level 1 kernels have low arithmetic intensity (\cref{ch:roofline}). Large
+streaming calls are often bandwidth-bound; short calls and robust norms can
+instead be limited by instruction overhead or arithmetic dependencies. This
+chapter shows how a vector kernel uses the available bandwidth, and what its
 organization means for the computed result. It also treats three kernels with
 numerical questions of their own: the index of the largest element, the
 Euclidean norm, and the plane rotation.
@@ -47,12 +49,16 @@ elements in three parts (\cref{fig:loop-structure}):
 
 Unrolling gives the core independent instructions to overlap and reduces the
 loop overhead per element. For a reduction, each of the $U$ vectors of the
-body goes to its own accumulator, so $U$ is also the number of vector
-accumulators $A$. On data in L1 it must be at least $rL$, where $r$ is the FMA
-rate that the loads allow \eqref{eq:fma-rate}; for a dot product $r$ is often
-below $P$ (\cref{sec:latency-throughput}).
+body goes to its own accumulator, so $U$ is also the number of logical vector
+accumulators for real arithmetic. In the latency model for data in L1,
+reaching rate $r$ requires at least $rL$ independent hardware chains, where
+$r$ is the FMA rate that the loads allow \eqref{eq:fma-rate}; for a dot
+product $r$ is often below $P$ (\cref{sec:latency-throughput}). One logical
+vector can supply several hardware chains when the target splits it into
+narrower vectors.
 
-The parts are selected by $n$ alone. Which code runs for a given $n$ depends on
+For fixed $W$ and $U$, the basic loop partition is selected by $n$ alone.
+Its iteration counts depend on
 $\floor{n/(UW)}$ (the main-loop count) and on $n\bmod UW$ (which remainder and
 tail steps run). This is why the tests cover every $n$ from 0 to at least $3UW$
 (\cref{ch:testing}).
@@ -77,10 +83,12 @@ the loops, and the loops of the fast path contain no stride tests. In compiler
 terms, the loop-invariant test is \emph{hoisted} out of the loop and the loop
 is \emph{specialized} for each outcome.
 
-InnerBLAS preserves the evaluation order of a selected algorithm across
+The reproducible algorithms preserve their evaluation order across
 layouts. Vectorized reductions, including transposed \code{trmv!}, load
 strided or generic operands into the same lanes. An explicit \code{Reference}
-algorithm can have a different order from \code{Vectorized}.
+algorithm can have a different order from \code{Vectorized}. \code{Fast}
+permits layout-dependent reassociation; it preserves compute precision and
+the robust arithmetic, exceptional-value and zero-scalar contracts.
 
 A gather in the source need not be a gather in the machine code. Loads of the
 lanes of a vector at a common stride can be combined by the compiler into a
@@ -107,32 +115,33 @@ tail change the speed but not the bits when the scalar operations are fixed.
 An unfused multiply-add rounds the product before the addition; an FMA rounds
 only the combined result. These evaluations can produce different values.
 
-Each element is accurate to one or two roundings:
+For real arithmetic without underflow or overflow, each AXPY element has
+one or two roundings:
 $\fl(\alpha x_i + y_i) = (\alpha x_i + y_i)(1+\delta)$ with an FMA, and
 $(\alpha x_i(1+\delta_1) + y_i)(1+\delta_2)$ without.
 
 The quick paths of \cref{sec:alpha-beta} apply: \code{axpy!} with $\alpha = 0$
-returns without reading $x$. For \code{scal!} with $\alpha = 0$ the reference
-BLAS multiplies, so NaN and infinite entries of $x$ become NaN; a kernel that
-fills with zeros instead is faster but differs for such entries. Either rule is
-acceptable if it is documented. InnerBLAS fills with zeros without reading $x$,
-the rule of $\beta = 0$.
+returns without reading $x$. InnerBLAS \code{scal!} with $\alpha = 0$ fills
+with zeros without reading $x$, following its zero-scalar contract. A scaling
+implementation that multiplies every entry by zero instead produces NaN for
+NaN or infinite entries, so the two conventions are observably different.
 
 \section{Reductions: the dot product}
 \label{sec:level1-reductions}
 
-\Cref{alg:dot} is a dot product with $A$ vector accumulators of $W$ lanes, one
-vector per accumulator in each main iteration ($U = A$).
+\Cref{alg:dot} is the \code{Vectorized\{W,U\}} dot product, with $U$ vector
+accumulators of $W$ lanes and one vector per accumulator in each main
+iteration.
 
 \begin{algorithm}[htbp]
-  \caption{Dot product $s = \sum_{i=1}^n x_iy_i$ with $A$ vector accumulators.}
+  \caption{Dot product $s = \sum_{i=1}^n x_iy_i$ with $U$ vector accumulators.}
   \label{alg:dot}
   \begin{algorithmic}[1]
-    \State $\mathbf s_1,\dots,\mathbf s_A \leftarrow \mathbf 0$
+    \State $\mathbf s_1,\dots,\mathbf s_U \leftarrow \mathbf 0$
       \Comment{vectors of $W$ lanes}
     \State $i \leftarrow 1$
-    \While{$i + AW - 1 \le n$} \Comment{main loop}
-      \For{$a = 1,\dots,A$}
+    \While{$i + UW - 1 \le n$} \Comment{main loop}
+      \For{$a = 1,\dots,U$}
         \State $\mathbf s_a \leftarrow \fl\bigl(\mathbf x[i:i+W-1]\odot
           \mathbf y[i:i+W-1] + \mathbf s_a\bigr)$ \Comment{vector FMA}
         \State $i\leftarrow i+W$
@@ -143,7 +152,7 @@ vector per accumulator in each main iteration ($U = A$).
       \State $\mathbf s_a \leftarrow \fl(\mathbf x[i:i+W-1]\odot\mathbf y[i:i+W-1]
         + \mathbf s_a)$;\ $i \leftarrow i + W$;\ $a\leftarrow a+1$
     \EndWhile
-    \State $\mathbf s \leftarrow$ sum of $\mathbf s_1,\dots,\mathbf s_A$ by a fixed
+    \State $\mathbf s \leftarrow$ sum of $\mathbf s_1,\dots,\mathbf s_U$ by a fixed
       balanced tree \Comment{vertical}
     \State $s \leftarrow$ sum of the $W$ lanes of $\mathbf s$ by a fixed balanced
       tree \Comment{horizontal}
@@ -155,23 +164,27 @@ vector per accumulator in each main iteration ($U = A$).
   \end{algorithmic}
 \end{algorithm}
 
-\paragraph{Rounding depth.} A term in lane $\lambda$ of accumulator $a$ is
-rounded by every later FMA of that lane: at most $\ceil{n/(AW)}$ FMAs in total.
-Then it passes through $\ceil{\log_2 A}$ vertical additions,
-$\ceil{\log_2 W}$ horizontal additions and the final addition. A tail term
+\paragraph{Rounding depth.} For $n>0$, a term in lane $\lambda$ of
+accumulator $a$ is rounded by its own FMA and every later FMA of that lane:
+at most $\ceil{n/(UW)}$ FMAs in total.
+Then it passes through $\ceil{\log_2 U}$ vertical additions,
+$\log_2 W$ horizontal additions and the final addition. A tail term
 passes through at most $W-1$ FMAs and the final addition. So
 \begin{equation}
-  D \le \max\Bigl(\ceil{\tfrac{n}{AW}} + \ceil{\log_2 A} + \ceil{\log_2 W} + 1,
+  D \le \max\Bigl(\ceil{\tfrac{n}{UW}} + \ceil{\log_2 U} + \log_2 W + 1,
     \ W\Bigr),
   \label{eq:dot-depth}
 \end{equation}
 and \cref{thm:term-computation} gives
-$\abs{\hat s - s}\le\gamma_D\sum_i\abs{x_i}\abs{y_i}$. For $A = 16$, $W = 2$
-and $n = 1000$: $D \le 32 + 4 + 1 + 1 = 38$.
+$\abs{\hat s - s}\le\gamma_D\sum_i\abs{x_i}\abs{y_i}$ when its
+floating-point assumptions hold. The implementation requires $W$ to be a
+power of two and returns this conservative upper bound from
+\code{rounding\_depth}; for $n=0$ it returns zero. For $U = 16$, $W = 2$
+and $n = 1000$, the bound is $32 + 4 + 1 + 1 = 38$.
 
 \paragraph{Reproducibility.} For fixed input values and the floating-point
 environment of \cref{ch:reproducibility}, the result is determined by $n$,
-$A$, $W$, the reduction trees and the order of the tail. The trees are
+$U$, $W$, the reduction trees and the order of the tail. The trees are
 written as explicit lane shuffles and vector additions; a library reduction
 that lets the compiler reassociate, such as SIMD.jl's \code{sum}, has no fixed
 order (\cref{sec:reproducibility-sources}). In particular the result does not
@@ -179,30 +192,33 @@ depend on the address of $x$ or $y$. A kernel that first processes a
 few scalar elements until $x$ reaches an aligned address (a \emph{peeling}
 loop) assigns elements to lanes differently for different addresses, and its
 result then depends on where the data lies in memory
-(\cref{sec:reproducibility-sources}). No reduction of InnerBLAS peels for alignment. Elementwise kernels may
+(\cref{sec:reproducibility-sources}). The reproducible reductions do not
+peel for alignment. The \code{Fast} policy can select a peeled reduction,
+whose lane grouping and result can depend on the address. Elementwise kernels may
 store a head of fewer than $W$ elements to align a sufficiently large output;
 \code{ger!} applies this rule per column. Streamed \code{copy!} and
 \code{fill!} also align their non-temporal stores. This preserves the bits
 because each output element uses the same operations at every step width.
 
 \paragraph{Speed.} With data in L1 the kernel is limited by the number of
-chains ($A$ vectors, \cref{eq:chains}) and by the loads (two per FMA,
+chains (from $U$ logical vectors, \cref{eq:chains}) and by the loads (two per FMA,
 \cref{ex:dot-load-bound}). With data in L2 or memory it is limited by
-bandwidth, and fewer accumulators suffice. $A$ is a parameter: a larger $A$
+bandwidth, and fewer accumulators suffice. $U$ is a parameter: a larger $U$
 costs more registers and a longer remainder, and changes the bits of the
 result.
 
 \section{Complex kernels}
 \label{sec:complex-kernels}
 
-Complex vectors are stored interleaved (\cref{sec:storage}). A vector load of
-$W$ lanes brings $W/2$ complex numbers with their parts in alternating lanes.
+Complex vectors are stored interleaved (\cref{sec:storage}). The algorithm
+width $W$ counts complex elements: an interleaved load brings $2W$ real
+components, while a split representation has two vectors of $W$ real lanes.
 There are two ways to compute with them.
 \begin{itemize}
   \item \emph{Interleaved arithmetic}: keep the layout and use lane shuffles to
     form the cross products $a^rb^i$ and $a^ib^r$. Each complex multiply-add
     needs shuffles in addition to the FMAs.
-  \item \emph{Split arithmetic}: separate the parts into two registers, one
+  \item \emph{Split arithmetic}: separate the parts into two logical vectors, one
     holding real parts and one holding imaginary parts. NEON has a load
     instruction that does this while loading. Afterwards every operation is a
     real FMA on full vectors.
@@ -218,11 +234,11 @@ kernel. For \code{dotu} the update of a lane is
 and \code{dotc} reverses the signs of $a^i$; the two dot products differ only
 in these signs. Each part is then a chain of two FMAs per complex product, so
 a complex kernel has the structure of \cref{alg:dot} with every FMA count
-doubled: a term passes through at most $2\ceil{n/(AW)}$ FMAs of its lane, the
+doubled: a term passes through at most $2\ceil{n/(UW)}$ FMAs of its lane, the
 vertical and horizontal trees and the final addition, and a tail term through
 at most $2(W-1)$ FMAs and the final addition,
 \begin{equation}
-  D \le \max\Bigl(2\ceil{\tfrac{n}{AW}} + \ceil{\log_2 A} + \ceil{\log_2 W} + 1,
+  D \le \max\Bigl(2\ceil{\tfrac{n}{UW}} + \ceil{\log_2 U} + \log_2 W + 1,
     \ 2W - 1\Bigr).
   \label{eq:complex-dot-depth}
 \end{equation}
@@ -243,7 +259,13 @@ of one iteration already take 24 of the 32 vector registers.
 error bound is relative: $\abs{\hat s - s}\le\gamma_D s$. It is a reduction
 like the dot product and has the same structure. For complex types the BLAS
 defines it as $\sum_i(\abs{\re x_i} + \abs{\im x_i})$, which is $2n$ real
-terms, not as the sum of moduli.
+terms, not as the sum of moduli. Its vectorized implementation keeps the
+$2W$ components in separate interleaved lanes; unlike a complex dot product,
+it does not add two components to each lane per step. Thus, for $n>0$,
+\[
+ D\le\max\!\left(\ceil{\frac{n}{UW}}+\ceil{\log_2 U}+\log_2(2W)+1,
+                   2W-1\right).
+\]
 
 \code{iamax} returns the first index $i$ at which the key
 $\kappa_i = \abs{\re x_i} + \abs{\im x_i}$ is largest; for real types
@@ -288,13 +310,16 @@ returns a later index when the maximum occurs more than once. The tests place
 equal maxima in different lanes, accumulators and unrolled blocks to detect
 this.
 
-With NaN the order is not total: every comparison with NaN is false
-(\cref{sec:special-values}), and the result of the rule above depends on the
+With NaN the order is not total: the greater-than and equality comparisons
+with NaN are false (\cref{sec:special-values}), and the result of the rule above depends on the
 position of the NaN (\cref{ex:iamax-nan}). A kernel must choose a rule,
 implement it with explicit NaN tests, and document it. InnerBLAS uses ``the
 first NaN wins'': the result is the index of the first NaN key, so a NaN is
-never hidden behind a larger finite key. The keys themselves are computed element by element in $T$, so
-they are the same in every order, and the comparison of keys is exact.
+never hidden behind a larger finite key. An empty vector returns index zero.
+The keys themselves are computed element by element in the real component
+type of the compute type, so they are the same in every reduction order.
+The complex key's addition can round or overflow; the comparison then acts
+exactly on those computed keys, not on their unrounded mathematical values.
 
 \section{The Euclidean norm}
 \label{sec:nrm2}
@@ -363,32 +388,34 @@ $a_{\mathrm{med}}$ and $a_{\mathrm{sml}}$ are combined, and the result is the
 square root times the inverse scale factor. The rounding errors bounded below
 can carry a norm just below \code{floatmax} above it in this last scaling;
 when the computed norm exceeds \code{floatmax} by at most the relative error
-bound, the kernels return \code{floatmax}, which satisfies the bound, so the
-result is finite whenever the norm is at most \code{floatmax}.
+bound, the kernels return \code{floatmax}, which satisfies the bound. This
+finiteness guarantee requires $Du<1$, where $D$ is the algorithm's
+\code{rounding\_depth}; outside that range the saturation check returns
+infinity when the final scaling overflows.
 
 \paragraph{Accuracy.} First assume that the power-of-two scalings are exact
 and that no intermediate operation underflows or overflows. All terms are
 nonnegative, and the square root has relative error at most $\urd$.
 If the sum of squares,
-including the combination of accumulators, has rounding depth $D$, then
-$\hat\sigma = \sigma(1+\theta_D)$ for the exact sum $\sigma$, and
+including the combination of accumulators, has rounding depth $D_s$, then
+$\hat\sigma = \sigma(1+\theta_{D_s})$ for the exact sum $\sigma$, and
 \[
-  \widehat{\norm x} = \sqrt{\sigma(1+\theta_D)}\,(1+\delta)
-  = \norm{x}(1+\theta_{D+1}),
+  \widehat{\norm x} = \sqrt{\sigma(1+\theta_{D_s})}\,(1+\delta)
+  = \norm{x}(1+\theta_{D_s+1}),
 \]
 because $\abs{\sqrt{1+\theta}-1}\le\abs\theta$. The relative error is at most
-$\gamma_{D+1}$ under these assumptions. This holds when only one
+$\gamma_{D_s+1}$ under these assumptions. This holds when only one
 accumulator is nonzero, or when the combination of accumulators is a sum of
 scaled accumulators. The LAPACK 3.10 combination of $a_{\mathrm{med}}$ with
 $a_{\mathrm{sml}}$ takes square roots, a quotient and a square of the quotient
 before the final square root. These add a small, fixed number $c$ of
-roundings, and the bound becomes $\gamma_{D+c}$ with $c$ counted for the
+roundings, and the bound becomes $\gamma_{D_s+c}$ with $c$ counted for the
 implementation. If the final inverse scaling produces a subnormal result,
 it can round even though its scale factor is a power of two. When this is the
 only inexact underflow, the absolute bound is
 \[
   \abs{\widehat{\norm x}-\norm x}
-  \le \gamma_{D+c}\norm x + \etamin/2.
+  \le \gamma_{D_s+c}\norm x + \etamin/2.
 \]
 Any intermediate underflow or discarded small contribution must also be
 bounded for the implementation. A purely relative bound cannot cover all
@@ -398,11 +425,26 @@ For complex vectors, $\abs{x_i}^2 =
 (\re x_i)^2 + (\im x_i)^2$ gives $2n$ real terms. A NaN entry gives a NaN
 result, and an infinite entry without NaN gives $+\infty$, as in LAPACK 3.10.
 
+The implemented reference bound includes the combination, discarded small
+contributions and intermediate underflows: for $m>0$ real components it
+returns $D=m+5+t$, where $t$ bounds the accumulator transfers. Its underflow
+weight is $\mu=1$, so the full bound is
+\[
+ \abs{\widehat{\norm x}-\norm x}
+ \le \gamma_D\norm x+\frac{1+\gamma_D}{2}\etamin,\qquad Du<1.
+\]
+Both queries return zero for an empty vector. For \code{Float16}, the
+reference bound satisfies $Du<1$ only through 1767 real components;
+scaling prevents range failures but does not prevent a long sum of small
+positive contributions from stagnating through rounding.
+
 \paragraph{Vectorized evaluation.} The kernel keeps $U$ vectors of medium
 accumulators, one for each vector of a main-loop iteration, and one vector of
 small and one of large accumulators shared by all; each lane of these vectors
-is an accumulator. A vector whose lanes are all medium or zero updates only
-its $a_{\mathrm{med}}$; otherwise each lane selects its entry or zero for every
+is an accumulator. Here each vector has $L=W$ real lanes for real data and
+$L=2W$ component lanes for complex data. A vector whose lanes are all medium
+or zero updates only its $a_{\mathrm{med}}$; otherwise each lane selects its
+entry or zero for every
 accumulator before the scaling, so the other accumulators add exact zeros.
 Data of medium magnitudes is read in groups of iterations that only add the
 squares to the medium accumulators and track the largest and smallest
@@ -414,20 +456,31 @@ lane from them; such a group is either read again or its NaN reaches the
 medium sum, and the result is NaN in both cases. The moves are checked
 once per block of vectors, with a lane threshold
 $h_L = 2^{e_{\max} - c}$, $2^c \ge 2UL$ for $U$ vectors of $L$ lanes, so that
-the sum of the $UL$ lanes of an accumulator kind stays below $h$. A move also scales the selected accumulator or zero.
+the sum of the $UL$ lanes of an accumulator kind stays below $h$. A move
+also scales the selected accumulator or zero.
 The \code{Nrm2Sequential} schedule loads and updates one vector of each medium
 group at a time. It leaves the additions to each accumulator in the same order
 and is an explicit option when that schedule measures faster on a host.
 A compiler may evaluate a rare branch for every lane and select the result, and
 scaling an unselected small $a_{\mathrm{med}}$ by $s_{\mathrm{big}}^2$ would
-give a subnormal product, which x86 processors handle in microcode at a cost
-of about a hundred cycles (\cref{sec:reproducibility-cost}). The lane trees
-and the moves add their roundings to $D$ as in \cref{sec:level1-reductions}.
+give a subnormal product, which can incur a large assist cost on some x86
+processors (\cref{sec:reproducibility-cost}). The lane trees and the moves
+add their roundings as in \cref{sec:level1-reductions}. With
+$k=\ceil{m/(UL)}+1$, the implemented bound for a nonempty vector is
+\[
+ D=Uk+t_L+\ceil{\log_2 U}+\log_2 L+5,
+\]
+where $t_L$ bounds transfers along a lane. The factor $U$ covers the small
+and large accumulators shared by the $U$ medium groups; it cannot be omitted
+even when typical data uses only the medium groups. The final partial
+vector has zero-filled unused lanes. \code{Nrm2Sequential} uses the same
+bound and underflow weight as \code{Vectorized}.
 
 \paragraph{Sums of parts.} \code{sumsq} returns the three accumulators
 before their combination, with the depth $D$ of the norm, so that the norm of
 a vector held in parts, for instance by several threads, can be formed from
-the sums of the parts. Every accumulator that a kernel returns is at most
+the sums of the parts. For finite data with a representable norm under the
+bound's assumptions, the returned accumulators are at most
 $h = 2^{e_{\max}}$. To combine the sums $a$ and $b$ of two disjoint parts,
 each first moves an accumulator above $h/4$ into the next larger one, as
 above, with exact scalings; then the accumulators of $a$ and $b$ are added.
@@ -550,7 +603,8 @@ reference outputs.
 \label{sec:complex-rotg-unscaled-bounds}
 
 For complex $f,g$, write $A=|f|^2$, $B=|g|^2$, $H=A+B$ and
-$D=\sqrt{AH}$. In the unscaled square-root branch the exact outputs are
+$D=\sqrt{AH}$. Here $D$ denotes a local denominator, not a rounding depth.
+In the unscaled square-root branch the exact outputs are
 \[
  c=\sqrt{A/H},\qquad r=f/c,\qquad s=\bar g f/D.
 \]
@@ -855,7 +909,7 @@ sum of two products, a term computation with $k = 2$.
 
 \begin{exercise}
   \label{ex:dot-depth}
-  Evaluate \eqref{eq:dot-depth} for $A = 4$, $W = 4$ and $n = 7$, $n = 16$ and
+  Evaluate \eqref{eq:dot-depth} for $U = 4$, $W = 4$ and $n = 7$, $n = 16$ and
   $n = 10^6$. For which $n$ does the tail term dominate?
 \end{exercise}
 
@@ -864,7 +918,7 @@ sum of two products, a term computation with $k = 2$.
   Let the keys be $(3, \mathrm{NaN}, 1)$. Evaluate
   $((\kappa_1,1)\oplus(\kappa_2,2))\oplus(\kappa_3,3)$ and
   $(\kappa_1,1)\oplus((\kappa_2,2)\oplus(\kappa_3,3))$ with the rule of
-  \cref{prop:iamax} implemented by the comparison \code{a > b}.
+  \cref{prop:iamax}. Explain why an explicit rule for NaN keys is needed.
 \end{exercise}
 
 \begin{exercise}

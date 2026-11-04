@@ -147,9 +147,11 @@ concurrent calls.
 
 For an element type that `LinearAlgebra.BLAS` does not support, the test
 against the library takes a substitute. Float16 and ComplexF16 compare with
-the library on Float32 or Float64 copies of the operands, with the bound
-`storage_bound` of the test utilities, which composes `γ(D)` of the compute
-type with the storage roundings of the output type. Integer types compare
+the library on Float32 or Float64 copies of the operands, allowing for the
+error of each computation. Tests of widened products use `storage_bound`,
+which combines `γ(D)` of the compute type with the storage roundings of the
+output type. The derivation and its underflow limits are in the theory's
+section "Compute precision and storage precision". Integer types compare
 exactly with a reference in `Int128` for integers of at most 32 bits and in
 `BigInt` for wider ones (`reference_type`). Dual numbers compare by value with
 the library on the values and by tangent with the library's result for
@@ -179,9 +181,9 @@ fixture.
 
 For a product with inner dimension `k`, the elementwise check is
 
-    |Ĉ - C| <= K γ(D) S + μ η,
-    S = |α| |op(A)| |op(B)| + |β| |C₀|, γ(D) = D u / (1 - D u), u =
-    eps(real(T)) / 2, η = nextfloat(zero(real(T))).
+    |Ĉ - C| <= K γ(D) S + (1 + γ(D))/2 · μ η,
+    S = |α| |op(A)| |op(B)| + |β| |C₀|,
+    γ(D) = D u / (1 - D u),   u = eps(real(T)) / 2,   η = nextfloat(zero(real(T))).
 
 The depth `D`, factor `K` and underflow allowance `μ` follow the actual
 operations, as derived in `doc/theory/chapters/error_analysis.tex`.
@@ -250,6 +252,18 @@ operations, as derived in `doc/theory/chapters/error_analysis.tex`.
 
 The underflow weights of `axpy!`, `axpby!` and `scal!` are zero for empty
 operations. Dimension and scalar validation still applies to these queries.
+
+For a single final conversion to a narrower storage type, an arithmetic
+error bound `E` and `|c| <= S` give a total error of at most
+`(1 + u_s) E + u_s S + v η_s/2`, where `v = 1` for real storage and `√2`
+for complex storage. For blocked products, `storage_roundings` bounds the
+number of stores along a result's path. The `storage_bound` helper adds
+`(1 + γ_c(D)) (1 + γ_s(r)) (μ_c η_c + r v η_s)/2` to the relative
+bound, propagating both compute and storage underflow through later
+roundings. It covers accumulated products with gradual underflow and no
+overflow, provided `D u_c < 1` and `r u_s < 1`. A store count
+alone does not bound triangular solves or compositions that multiply stored
+intermediates by other operands.
 
 ### Reproducible test inputs
 
@@ -858,8 +872,10 @@ before the combination, with the depth of the norm, as a `SumOfSquares`, and
 `nrm2` of it gives the bits of `nrm2(x, alg)`. `sumsq(a, b)` combines the sums
 of two parts of a vector: each operand first moves an accumulator above
 `2^(e_max - 2)` into the next larger one by the exact power-of-two scaling of
-the kernel, and the accumulators are then added, so none overflows, and the
-depth grows by three. The combination is commutative, not associative; a
+the kernel, and the accumulators are then added. For finite data with a
+representable combined norm under the bound's assumptions, these additions
+do not overflow. The depth grows by three. The combination is commutative,
+not associative; a
 caller with parts on several threads fixes the order of the combinations.
 `axpy_dot!(α, x, y, z)` runs the loop of `dotc` over `z` and `y` and updates
 each vector of `y` by the operations of `axpy!` before it enters the
@@ -1785,10 +1801,25 @@ kernel of the vectorized `ger!`. The default, `vectorized_geqrf(T)`, is
 the vectorized composition: it uses no workspace, so a default call gives
 the same bits with or without one, as the cross-cutting rules require.
 The reflector scalars are an
-output vector of the element type. The depth is a stated bound of the
-residual of the computed factors, `4 k (m + 4)` roundings for a real type
-and twice that for a complex one, which the tests check columnwise with
-the exact product of the computed reflectors. The blocked form,
+output vector of the element type. The accuracy query returns the test-model
+depth `4 k (m + 4)` for a real type and twice that for a complex one, with
+underflow weight equal to the depth. Tests reconstruct the product of the
+stored reflectors in higher precision and check the residual columnwise;
+that product need not be exactly unitary. The theory derives a posteriori bounds from the stored reflector defects:
+with `δ_j = abs(abs2(τ_j) * h_j - 2real(τ_j)) * h_j`,
+`h_j = v_jᴴ v_j`, `P = prod(1 + δ_j)` and `d = P - 1`,
+`‖QᴴQ - I‖_F² <= m d²`. For `e = Qᴴa - r`, the column residual satisfies
+`‖Qr - a‖₂² <= 2P ‖e‖₂² + 2d² ‖a‖₂²`.
+The `qr_certificate` test helper evaluates these bounds and independent
+residuals with exact rational arithmetic on small matrices, including
+subnormal trailing columns, real and complex types and different schedules.
+Separate regression budgets require the defects and forward errors to be
+small; a valid certificate alone does not establish accuracy. These bounds
+require finite factors. Tiny columns can overflow the reciprocal used to
+construct a reflector, and are tested as a range limitation. The
+dimension-only constants remain empirical; they are not consequences of
+the a posteriori theorem.
+The blocked form,
 `Blocked(nb, update, solve, panel)`, factors the panel of each block with
 the algorithm `panel`, forms the triangular factor of the block's
 reflectors by `gemv!('C')` and `trmv!` with the leading one of each

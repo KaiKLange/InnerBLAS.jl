@@ -12,6 +12,15 @@ items are measured with the harness before and after the change.
 
 ## Correctness and validation priorities
 
+- Derive a priori QR residual bounds for every supported panel and block
+  schedule within an explicit range of safe reflector construction. The
+  dimension-only `4 k (m + 4)` real depth (twice that for complex data) and
+  equal underflow weight remain empirical regression budgets. The theory
+  proves a posteriori residual and orthogonality certificates, checked
+  with exact rational arithmetic; these do not prove the dimension-only
+  constants. A universal finite bound on tiny columns is impossible for
+  the current reciprocal-based reflector construction. Any scaled variant
+  must be an explicit algorithm to preserve existing reproducible bits.
 - **Resume CI when usage is available.** The account's CI allowance is
   exhausted. Validate the current main branch after usage is restored;
   startup failures with no jobs are not test results. Complete the parameter
@@ -325,8 +334,6 @@ current baselines.
   gh-pages branch on a manual trigger, which needs GitHub Pages enabled for
   that branch.
 - Registration: a version, a NEWS file and citation metadata.
-- A derivation in `doc/theory` of `storage_bound`, the bound of the test
-  utilities for the stores into a narrower type, `Widened` stores included.
 
 ## Research directions
 

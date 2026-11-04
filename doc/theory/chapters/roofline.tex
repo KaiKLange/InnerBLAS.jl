@@ -11,19 +11,22 @@ possible.
 \section{Arithmetic intensity}
 
 \begin{definition}
-  The \emph{useful bytes} $Q$ of an operation are its compulsory traffic: every
-  input element read once, and every output element written once and read once
-  if the operation reads it. The \emph{arithmetic intensity} of the operation is
+  The \emph{useful bytes} $Q$ of an operation count every required array
+  input element once, and every array output element once for writing and
+  once more if the operation reads its initial value. Scalar arguments and
+  scalar reduction results are omitted. The \emph{arithmetic intensity} is
   \[
     I = \frac{F}{Q}\quad\text{flops per byte},
   \]
   where $F$ is its nominal flop count (\cref{sec:flops}).
 \end{definition}
 
-The intensity is a property of the operation and its size, not of an
-implementation. An implementation that moves more data than $Q$, for example
-because it reads an operand twice or loads whole cache lines of strided data,
-has a lower \emph{effective} intensity.
+This intensity depends on the operation, dimensions and scalar quick paths.
+It is a minimum operand-traffic model, not a count of transfers at every cache
+level: data already resident in a faster level need not cross a slower one.
+At a specified level, an implementation that transfers more than $Q$ bytes,
+for example through rereads or partly used cache lines, has a lower
+\emph{effective} intensity.
 
 \Cref{tab:intensity} lists intensities for real types. For complex products
 such as \code{dot}, \code{gemv!} and \code{gemm!}, the leading flop count is four
@@ -35,8 +38,9 @@ doubles. Other kernels use their own counts (\cref{sec:flops}). For example,
 \begin{table}[t]
   \centering
   \caption{Nominal flops, useful bytes and arithmetic intensity for real
-  element types of size $s$ bytes. Products use
-  $\beta\ne0$. The last column is for \code{Float64} ($s = 8$).}
+  element types of size $s$ bytes. Products use nonzero $\alpha$ and
+  $\beta$; leading-order counts omit lower-order scalar work and triangle
+  diagonals. The last column is for \code{Float64} ($s = 8$).}
   \label{tab:intensity}
   \begin{tabular}{llll}
     \toprule
@@ -78,9 +82,16 @@ In this model, an operation with $I < I^*$ is \emph{bandwidth-bound}: the data
 transfer limits its rate below the arithmetic peak. With $I > I^*$, arithmetic
 sets the lower bound on time. Reaching that peak still requires enough
 independent operations and effective data reuse.
-Each level of the memory hierarchy has its own bandwidth and its own sloped
-line; the one that applies is the level that holds the operands
-(\cref{fig:roofline}).
+Each level has its own bandwidth $B_h$ and traffic $Q_h$. A model that
+counts them separately gives $t\ge\max(F/\pi,\max_h Q_h/B_h)$.
+The simpler model in \cref{fig:roofline} uses $Q$ and the bandwidth of the
+level that holds the working set. This is a useful estimate, but can miss
+extra traffic between faster levels.
+
+These inequalities require upper bounds on arithmetic and bandwidth rates.
+The harness instead uses rates achieved by calibration kernels. Its roofline
+is an empirical reference, which another access pattern can exceed; it is
+not a certified performance bound.
 
 \begin{figure}[t]
   \centering
@@ -168,11 +179,15 @@ possible, and \cref{ch:gemm} how to obtain it.
 
 Consider a machine with a \emph{fast memory} of $M$ words and an unlimited
 \emph{slow memory}. Arithmetic uses operands in fast memory only. The cost we
-count is the number $Q$ of words moved between the two memories, in either
-direction. Fast memory can stand for the registers (with slow memory the L1
+count is the number $Q_{\mathrm w}$ of words moved between the two memories,
+in either direction. Unlike the useful-byte count $Q$ above, this counts
+actual transfers in the two-level model; the corresponding bytes are
+$sQ_{\mathrm w}$. Fast memory can stand for the registers (with slow memory the L1
 cache), for the L1 cache (with slow memory the L2), and so on. We consider
 algorithms that compute every product $a_{ip}b_{pj}$ of $C = AB$ explicitly,
 each once, and add them in any order; this excludes Strassen-type algorithms.
+Inputs may already be in fast memory at the start, and outputs may remain
+there at the end.
 
 The bound uses a geometric inequality. For a finite set $V\subset\mathbb Z^3$,
 let $V_{xy}$, $V_{xz}$ and $V_{yz}$ be its projections onto the three coordinate
@@ -205,7 +220,7 @@ planes.
   Every such algorithm for $C = AB$ with $A$ of size $m\times k$ and $B$ of size
   $k\times n$ moves
   \[
-    Q \ge \frac{mnk}{2\sqrt2\,\sqrt M} - M
+    Q_{\mathrm w} \ge \frac{mnk}{2\sqrt2\,\sqrt M} - M
   \]
   words between fast and slow memory.
 \end{theorem}
@@ -229,39 +244,42 @@ planes.
   must be performed, so there are at least $mnk/(2M)^{3/2}$ segments, and all
   of them except possibly the last contain $M$ transfers:
   \[
-    Q \ge M\Bigl(\frac{mnk}{(2M)^{3/2}} - 1\Bigr)
+    Q_{\mathrm w} \ge M\Bigl(\frac{mnk}{(2M)^{3/2}} - 1\Bigr)
       = \frac{mnk}{2\sqrt2\sqrt M} - M. \qedhere
   \]
 \end{proof}
 
 The theorem limits the average work per word transferred to
 $O(\sqrt M)$ multiply-adds when the cubic term dominates. The constant is not
-the best possible: the bound $2mnk/\sqrt M - 2M$ also holds, and it is attained up to lower-order terms
-\cite{smith2019}.
+the best possible. For $C=AB$, Smith et al.\ prove the stronger total-transfer
+bound $Q_{\mathrm w}\ge 2mnk/\sqrt M-3M$ with these endpoint assumptions;
+its leading term is attainable \cite{smith2019}. The related bound
+$2mnk/\sqrt M-2M$ is a bound on reads for $C\leftarrow C+AB$.
 
 \paragraph{An algorithm that attains the order.} Divide $C$, $A$ and $B$ into
 square blocks of size $b\times b$ with $3b^2 \le M$, so one block of each fits
-in fast memory. For each block of $C$: load it, then for each of the $k/b$
-block pairs of $A$ and $B$ load both blocks and multiply, and finally store the
-block of $C$. With $m = n = k$ this moves
+in fast memory. Assume the dimensions are multiples of $b$. For each block
+of $C$: initialize it to zero, then for each of the $k/b$ block pairs of $A$
+and $B$ load both blocks and multiply, and finally store the block of $C$.
+With $m = n = k$ and initially empty fast memory, this moves
 \[
-  Q = \Bigl(\frac nb\Bigr)^2\Bigl(2b^2 + \frac nb\,2b^2\Bigr)
-    = \frac{2n^3}{b} + 2n^2
+  Q_{\mathrm w} = \Bigl(\frac nb\Bigr)^2\Bigl(b^2 + \frac nb\,2b^2\Bigr)
+    = \frac{2n^3}{b} + n^2
   \approx 2\sqrt3\,\frac{n^3}{\sqrt M}
 \]
 words for $b = \sqrt{M/3}$. This is within a constant factor of
 \cref{thm:io-lower-bound}. A better constant comes from keeping only a block
 of $C$ in fast memory and streaming $A$ and $B$ through it one column and one
-row at a time: then $b^2 + 2b \le M$, $b\approx\sqrt M$ and $Q \approx
+row at a time: then $b^2 + 2b \le M$, $b\approx\sqrt M$ and $Q_{\mathrm w} \approx
 2n^3/\sqrt M$. This is exactly the structure of the matrix multiplication
 microkernel of \cref{ch:gemm}, where the fast memory is the register file.
 
 The effective intensity of such an algorithm with respect to the slow level is
 \[
-  \frac{2n^3}{Q\,s} \approx \frac{\sqrt M}{s}\quad\text{flops per byte},
+  \frac{2n^3}{Q_{\mathrm w}\,s} \approx \frac{\sqrt M}{s}\quad\text{flops per byte},
 \]
-which grows with the capacity of the fast level. Each level of the hierarchy
-multiplies the reuse, and a blocked algorithm uses all of them
+which grows with the capacity of the fast level. Blocking at several levels
+reduces traffic separately at each boundary
 (\cref{sec:five-loops}).
 
 \section{The latency-bound regime}
@@ -297,7 +315,7 @@ latency-bound if $t_{\mathrm{roof}} < t_{\min}$.
 \begin{exercise}
   \label{ex:lower-bound-l1}
   Apply \cref{thm:io-lower-bound} with $M$ equal to the number of
-  \code{Float64} words in a 128 KB cache, for $m = n = k = 1000$. How many
+  \code{Float64} words in a 128 KiB cache, for $m = n = k = 1000$. How many
   bytes must move between L1 and L2 at least? Compare with the $3\cdot 8\cdot
   10^6$ bytes of the three matrices.
 \end{exercise}

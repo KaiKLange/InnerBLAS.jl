@@ -268,6 +268,42 @@ end
     @test_throws ArgumentError storage_bound(1.0, 4, 1, 0, Float32, Float16; roundings=-1)
 end
 
+@testitem "storage bound: propagated underflow" setup = [TestUtils] begin
+    # Check the factors separately at S=0: a relative allowance cannot hide
+    # a missing multiplier of either source of absolute error.
+    for (C, T) in ((Float32, Float16), (ComplexF32, ComplexF16))
+        R = real(reference_type(C))
+        gc, gs = gamma_bound(17, C), gamma_bound(3, T)
+        v = T <: Complex ? sqrt(R(2)) : one(R)
+        expected = (1 + gc) * (1 + gs) / 2 *
+                   (R(5) * R(smallest_subnormal(C)) + 3v * R(smallest_subnormal(T)))
+        @test storage_bound(0, 17, 2, 5, C, T; roundings=3) == expected
+        @test expected > (1 + gc) / 2 * 5 * R(smallest_subnormal(C)) +
+                         (1 + gs) / 2 * 3v * R(smallest_subnormal(T))
+        # A running product with intermediate stores and cancellation. The
+        # exact reference includes products that underflow in compute C.
+        for multiplier in (1, 3, 5), sign in (-1, 1)
+            ec, et = smallest_subnormal(C), smallest_subnormal(T)
+            pairs = [(C(et), C(multiplier / 2)), (C(ec), C(0.5)),
+                     (C(et), C(sign / 2)), (C(-et), C(multiplier / 2))]
+            if T <: Complex
+                pairs = [(a * C(1 + im), b) for (a, b) in pairs]
+            end
+            exact = zero(Complex{Rational{BigInt}})
+            scale = zero(BigFloat)
+            y = zero(T)
+            for (a, b) in pairs
+                exact += Complex{Rational{BigInt}}(a) * Complex{Rational{BigInt}}(b)
+                scale += abs(Complex{BigFloat}(a)) * abs(Complex{BigFloat}(b))
+                y = T(C(y) + a * b)
+            end
+            error = abs(Complex{BigFloat}(y) - Complex{BigFloat}(exact))
+            bound = storage_bound(scale, 16, 2, 32, C, T; roundings=length(pairs))
+            @test error <= bound
+        end
+    end
+end
+
 @testitem "allocation check" setup = [TestUtils] begin
     function sum_loop(x)
         s = zero(eltype(x))

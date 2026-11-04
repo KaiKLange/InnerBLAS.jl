@@ -2,9 +2,12 @@
 \label{ch:reproducibility}
 
 A kernel is \emph{reproducible} if it returns bitwise identical results
-whenever it is called with the same inputs, layouts and parameters under the
-same floating-point environment. The sign and payload of arithmetic NaNs are
-unspecified; their classification is preserved. The contract requires round-to-nearest,
+whenever it is called with the same input values and types and the same
+arithmetic schedule under the same floating-point environment. Explicit
+parameters select this schedule; a documented fallback, such as blocked QR
+without workspace, is also part of the selection. The sign and payload of
+arithmetic NaNs are unspecified; their classification is preserved. The
+contract requires round-to-nearest,
 ties-to-even and gradual underflow on every calling thread. For an element
 type with settings of its own, such as the precision and rounding mode of
 \code{BigFloat}, those settings are part of the environment. The caller
@@ -37,9 +40,11 @@ the caller.
     its data reaches an aligned address assigns elements to vector lanes
     according to the address. The same data at another address gives different
     bits (\cref{sec:level1-reductions}).
-  \item \emph{Dynamic block sizes.} Block sizes computed at run time from cache
-    queries, from the problem size, or from environment variables change the
-    order of summation (\cref{sec:gemm-rounding}).
+  \item \emph{Dynamic block sizes.} Block sizes selected from cache queries
+    or environment variables can change the order of summation for the same
+    operands (\cref{sec:gemm-rounding}). A rule based only on the input
+    dimensions is deterministic, but changing that rule between library
+    versions can still change the result.
   \item \emph{Fused or unfused evaluation.} A compiler that is allowed to
     contract $ab + c$ into an FMA may do so in one build and not in another.
   \item \emph{Compiler reassociation.} A library reduction that carries a
@@ -81,8 +86,12 @@ environment. The following rules describe that reproducible contract.
     a head to align stores because each element has the same arithmetic
     independently of its grouping. Streamed \code{copy!} and \code{fill!}
     likewise align their non-temporal stores. Workspace alignment changes speed
-    only (\cref{sec:workspace}).
-  \item No parameter is read from global mutable state or from the environment.
+    only (\cref{sec:workspace}). The presence or absence of workspace is a
+    separate selection input where the API documents a fallback.
+  \item Kernels read no parameter from global mutable state or from the
+    environment. The \code{Tuned()} convenience layer may resolve a profile
+    before entering them; passing the resolved algorithm makes the selected
+    parameters explicit.
   \item Kernels that rely on fusion call \code{fma} explicitly.
   \item Horizontal reductions and the trees over accumulators are written as
     explicit lane shuffles and vector additions, never as library reductions
@@ -92,9 +101,15 @@ Within this contract, the result depends on the input values, element types
 and parameters. Layout paths preserve the arithmetic of the selected algorithm,
 including the lane grouping of reductions (\cref{sec:dispatch}). Choosing a
 different algorithm can change the order, as for transposed \code{trmv!}
-with \code{Reference} instead of \code{Vectorized}. The explicit \code{Fast} policy selects existing drivers using its fields,
-shape, type, layout and workspace availability. It can therefore change the
-selected arithmetic when those inputs change, as in blocked QR, and permits reassociation and trailing-bit differences across targets, layouts,
+with \code{Reference} instead of \code{Vectorized}. An explicit
+\code{Blocked} QR call also documents a workspace-dependent schedule: it
+runs the block composition with workspace and the scalar reference without
+one (\cref{sec:qr-conventions}). Both schedules are reproducible, but their
+bits need not agree. The default unblocked QR does not have this dependency.
+
+The explicit \code{Fast} policy selects existing drivers using its fields,
+shape, type, layout and workspace availability. It permits reassociation and
+trailing-bit differences across targets, layouts,
 workspace choices and package versions. This exception also applies inside
 wrappers and compositions. It preserves compute precision, robust division
 and norms, exceptional-value handling, zero-scalar access, structure, pivot
