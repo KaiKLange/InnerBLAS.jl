@@ -155,6 +155,14 @@ distribution of calibration drift between quiet runs. The drift check compares F
 every recorded caller count and bandwidth at the last cache level and in
 memory. A missing or nonfinite comparison also marks the run as disturbed.
 Earlier cache levels are excluded; L2 is included when it is the last level.
+This flag describes measurement conditions, not numerical accuracy or the
+significance of a time difference. Keep correctness, allocation and source
+identity checks as hard requirements. A flagged calibration does not by
+itself erase a large paired speedup, and an unflagged calibration does not
+establish a small one. For relative performance, report the time ratio,
+uncertainty, absolute times and calibration flag separately. Existing report
+filters retain their conservative drift gate; the paired analysis below
+retains flagged runs and evaluates the ratios explicitly.
 For a performance claim, use AC power and a stable performance setting, close
 competing CPU- and memory-heavy work, warm the code, and allow temperature to
 stabilize. Run paired backends under the same conditions and inspect the
@@ -679,7 +687,7 @@ four BLAS types. Each part runs separately using the full calibration,
 three shuffled passes, restored single-call samples and pre-timing
 numerical/allocation checks of `level2_study.jl`. The record includes the
 algorithm, workspace bytes, source, seeds and compilation time. Run parts
-sequentially, and keep the 5% drift gate.
+sequentially, and retain the 5% drift flag.
 
 The grids include neighbors of selection thresholds and fallback cases.
 SYMV/HEMV and batched GEMV include calls with and without workspace;
@@ -693,3 +701,48 @@ queries; batched GEMV uses the GEMV bound for each output column. These are
 one-caller studies, not library comparisons. The grids
 are executable in `fast_changes.jl`; broader layouts, exceptional values and
 concurrent callers remain covered by tests or separate measurements.
+
+### Paired time ratios
+
+Run `julia -t1 --project=bench bench/paired_fast.jl 701 0.01`, then repeat
+in a fresh process with seed `702`. This bounded confirmation grid uses
+30 blocks per case, each containing adjacent baseline and Fast measurements.
+Every case has 15 AB and 15 BA blocks in seeded shuffled order; case order
+is shuffled within each block. Validation and compilation precede full
+calibration. Every timed call restores its inputs outside the timer. No
+production selection is changed by the study.
+
+Export clean-source records with Python 3.11 or later:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/export_studies.py COMMIT OUTPUT_DIR PREFIX
+```
+
+The exporter retains all completed runs, including calibration flags, and
+writes compressed timing and ratio CSVs plus source/calibration JSON. For
+each case it pairs observations by pass or block and computes
+`exp(mean(log(Fast_time / baseline_time)))`. Its two-sided 95% interval is
+the exponentiated Student-t interval for that mean log ratio, using 2 or 29
+degrees of freedom. [NIST describes the paired-mean interval](https://www.itl.nist.gov/div898/handbook/prc/section3/prc312.htm).
+An upper limit below 1 supports a speedup; a lower limit above 1 supports a
+slowdown; crossing 1 is inconclusive. Report absolute times and the size of
+the gain as well. These intervals estimate the geometric mean ratio, not a
+ratio of arithmetic mean times or a range for individual calls.
+
+Three shuffled passes are exploratory: the alternatives are not adjacent,
+the sample is small, and thousands of cases are compared without a multiple
+comparison correction. The 30-block medians provide stronger within-session
+evidence for selected cases. The unit of replication is the block, not each
+Chairmarks sample. Inspect the AB/BA and first/second-half ratios, and repeat
+in another process. The interval assumes independent, approximately normal
+log ratios; it does not cover serial dependence, systematic interference,
+other machines, or all possible inputs. Selecting cases from an earlier
+screen does not make the intervals simultaneous guarantees for that screen.
+
+Both minimum and median timing summaries are exported. Zero times and
+intervals below the harness latency floor are marked unresolved; the floor
+applies to the whole timed batch before division by its call count. Intervals
+within ten times that floor are flagged for clock-resolution sensitivity.
+Constant observed ratios are marked as having unresolved spread rather than
+claimed to have zero uncertainty. Use the median-based paired results for
+confirmation; minimum-based results retain comparability with older screens.
