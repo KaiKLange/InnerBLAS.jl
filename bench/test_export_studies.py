@@ -171,6 +171,30 @@ class ExportStudies(unittest.TestCase):
         self.write_record('fast-selections_fixture.toml', data)
         self.run_export(succeeds=False)
 
+    def test_memory_only_calibration_preserves_gate_and_summary(self):
+        data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
+        for phase in ('calibration_before', 'calibration_after'):
+            data[phase]['levels'] = []
+            del data[phase]['level_bandwidth']['1']['L2']
+        data['calibration_after']['level_bandwidth']['1']['memory']['read'] = 2.7
+        data['calibration_drift'] = (3.0 - 2.7) / 3.0
+        data['disturbed'] = True
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        runs, rows, ratios = self.run_export()
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(ratios), 2)
+        self.assertAlmostEqual(runs[0]['calibration_drift'], 0.1)
+        self.assertTrue(all(row['disturbed'] == 'True' for row in ratios))
+        for phase in ('calibration_before', 'calibration_after'):
+            self.assertEqual(runs[0][phase]['levels'], [])
+            self.assertEqual(runs[0][phase]['level_bandwidth'], data[phase]['level_bandwidth'])
+        # The exporter still rejects a record whose reported drift omits
+        # the changed memory rate when no cache levels were calibrated.
+        data['calibration_drift'] = 0.0
+        self.write_record('gemm-cache-sweep_fixture.toml', data)
+        self.run_export(succeeds=False)
+
     def test_dirty_source_is_rejected_and_incomplete_records_are_skipped(self):
         data = record('gemm-cache-sweep', 'baseline-default', 'candidate')
         data['innerblas_dirty'] = True

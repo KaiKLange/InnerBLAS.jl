@@ -15,13 +15,15 @@ def resolved(x,r):
  return x['seconds_min']>0 and x['seconds_min']*x.get('batch',1)>=r['t_min']
 def rel(a,b):
  return abs(a-b)/max(abs(a),abs(b)) if a!=b else 0.0
+def watched_levels(c):
+ return ([c['levels'][-1]['name']] if c['levels'] else [])+['memory']
 def drift(r):
  a,b=r['calibration_before'],r['calibration_after'];values=[]
  for typ,d in a['fma'].items():
   values.append(rel(d['peak_gflops'],b['fma'][typ]['peak_gflops']))
   for c,v in d.get('peak_gflops_per_caller',{}).items():values.append(rel(v,b['fma'][typ]['peak_gflops_per_caller'][c]))
  for c,ls in a['level_bandwidth'].items():
-  for level in [a['levels'][-1]['name'],'memory']:
+  for level in watched_levels(a):
    for kind,v in ls[level].items():values.append(rel(v,b['level_bandwidth'][c][level][kind]))
  return max(values)
 def descriptive_ratio(a,b):
@@ -46,10 +48,10 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
  summary.update(file=p.name,sha256=hashlib.sha256(raw).hexdigest(),row_count=len(r['rows']),below_t_min_rows=sum(not resolved(x,r) for x in r['rows']))
  # Retain every metric watched by the full calibration gate.
  for phase in ('calibration_before','calibration_after'):
-  c=r[phase];last=c['levels'][-1]['name']
+  c=r[phase];watched=watched_levels(c)
   summary[phase]={k:c[k] for k in ('load_before','load_after','power_mode','machine_settings','levels','core_class')}
   summary[phase]['fma']={t:{k:d[k] for k in ('peak_gflops','peak_gflops_per_caller')} for t,d in c['fma'].items()}
-  summary[phase]['level_bandwidth']={n:{k:v for k,v in d.items() if k in (last,'memory')} for n,d in c['level_bandwidth'].items()}
+  summary[phase]['level_bandwidth']={n:{k:v for k,v in d.items() if k in watched} for n,d in c['level_bandwidth'].items()}
  records.append(summary)
  for x in r['rows']:rows.append(dict(x,run_id=r['run_id'],suite=r['suite'],eltype=r.get('eltype',x.get('eltype','')),calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],above_t_min=resolved(x,r)))
  print(r['suite'],r['run_id'][:8],len(r['rows']),round(100*r['calibration_drift'],2),'CALIBRATION FLAG' if r['disturbed'] else 'CALIBRATION OK')
