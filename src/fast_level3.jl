@@ -278,13 +278,20 @@ getrs_workspace_size(::Type{T}, n::Integer, m::Integer, alg::Fast) where {T} =
 
 potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
     potrf_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potrf!, A), eltype(A)))
-getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector, ws::Union{Workspace,Nothing},
-               alg::Fast) =
-    getrf_checked!(A, ipiv, ws, fast_tiles(alg, default_algorithm(getrf!, A, ipiv), eltype(A)))
+function getrf_checked!(A::AbstractMatrix, ipiv::AbstractVector,
+                        ws::Union{Workspace,Nothing}, alg::Fast)
+    blk = fast_tiles(alg, default_algorithm(getrf!, A, ipiv), eltype(A))
+    # Small factorizations take the recursion (`RecursiveGetrf`).
+    blk isa Blocked && return getrf_checked!(A, ipiv, ws, RecursiveGetrf(blk))
+    return getrf_checked!(A, ipiv, ws, blk)
+end
 potrf_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     potrf_workspace_size(T, n, fast_tiles(alg, default_potrf(T), T))
-getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T} =
-    getrf_workspace_size(T, m, n, fast_tiles(alg, default_getrf(T), T))
+function getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::Fast) where {T}
+    blk = fast_tiles(alg, default_getrf(T), T)
+    blk isa Blocked && return getrf_workspace_size(T, m, n, RecursiveGetrf(blk))
+    return getrf_workspace_size(T, m, n, blk)
+end
 # The default `Blocked` with profile roles is built behind the barrier.
 potrf_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                alg::Fast{Tuned}) =
@@ -300,20 +307,40 @@ rounding_depth(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number
     rounding_depth(potrf!, default_potrf(T), T, n)
 underflow_weight(::typeof(potrf!), ::Fast, ::Type{T}, n::Integer) where {T<:Number} =
     underflow_weight(potrf!, default_potrf(T), T, n)
-rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
-    rounding_depth(getrf!, default_getrf(T), T, m, n)
+# The recursion sums each element's terms in at most log2(n / base) groups
+# and a base block, within the bound of blocks of GETRF_FAST_BASE columns.
+function rounding_depth(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer,
+                        n::Integer) where {T<:Number}
+    d = default_getrf(T)
+    D = rounding_depth(getrf!, d, T, m, n)
+    (d isa Blocked && getrf_recursion(T, m, n)) || return D
+    return max(D, rounding_depth(getrf!, Blocked(GETRF_FAST_BASE, d.update, d.solve), T, m, n))
+end
 underflow_weight(::typeof(getrf!), ::Fast, ::Type{T}, m::Integer, n::Integer) where {T<:Number} =
     underflow_weight(getrf!, default_getrf(T), T, m, n)
 
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix,
                 ws::Union{Workspace,Nothing}, alg::Fast) =
     trtri_checked!(uplo, unit, A, ws, fast_tiles(alg, default_algorithm(trtri!, A), eltype(A)))
-potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Fast) =
-    potri_checked!(uplo, A, ws, fast_tiles(alg, default_algorithm(potri!, A), eltype(A)))
+function potri_checked!(uplo::UpLo, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+                        alg::Fast)
+    blk = fast_tiles(alg, default_algorithm(potri!, A), eltype(A))
+    # The lower product of a real type takes copied adjoints of the diagonal
+    # blocks (`TransposedLauum`).
+    if uplo isa Lower && eltype(A) <: Union{Float32,Float64} && blk isa Blocked &&
+       ws !== nothing
+        return potri_checked!(uplo, A, ws, TransposedLauum(blk))
+    end
+    return potri_checked!(uplo, A, ws, blk)
+end
 trtri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
     trtri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
-potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T} =
-    potri_workspace_size(T, n, fast_tiles(alg, default_trtri(T), T))
+function potri_workspace_size(::Type{T}, n::Integer, alg::Fast) where {T}
+    blk = fast_tiles(alg, default_trtri(T), T)
+    T <: Union{Float32,Float64} && blk isa Blocked &&
+        return potri_workspace_size(T, n, TransposedLauum(blk))
+    return potri_workspace_size(T, n, blk)
+end
 trtri_checked!(uplo::UpLo, unit::Bool, A::AbstractMatrix, ws::Union{Workspace,Nothing},
                alg::Fast{Tuned}) =
     with_tuned(a -> trtri_checked!(uplo, unit, A, ws, a), alg, eltype(A))

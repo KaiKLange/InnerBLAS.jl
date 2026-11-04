@@ -203,10 +203,16 @@ not as current baselines.
 - Compare explicit update tiles in complex POTRF/GETRF and solve/update/panel
   choices in TRTRI/POTRI. Measure complete factorizations as well as their
   constituent products.
-- Measure real transposed left TRMM without a workspace and in the
-  lower-POTRI use case, with bounded register blocks; the cases with a
-  workspace are in the Xeon and M1 TRMM packing records. Do not infer a
-  crossover from square products alone.
+- Measure real transposed left TRMM without a workspace, with bounded
+  register blocks; the cases with a workspace are in the Xeon and M1 TRMM
+  packing records. Do not infer a crossover from square products alone.
+  Fast lower POTRI of real types avoids it (`TransposedLauum`); ComplexF64
+  took 1.13–1.28 times as long with the copied adjoint and keeps it.
+- The recursive Fast LU (`RecursiveGetrf`) covers at most 128 columns (64
+  for complex types): inside the blocked form, recursive panels took 1.1 to
+  1.5 times the time of the default from order 256 on the Xeon. A recursive
+  panel with interchanges along rows, or for wide matrices, needs its own
+  measurement.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
   square orders. Compare against packing while preserving the chosen schedule.
 - On x86, SYMV and HEMV with nonzero beta take 1.3–2.3 times as long without

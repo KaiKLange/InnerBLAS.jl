@@ -234,3 +234,69 @@ end
 end
 # The lanes of the panels of `getrf!` and of the lower `potrf!`.
 panel_width(::Type{T}) where {T} = default_width(T)
+
+"""
+    RecursiveGetrf(inner::Blocked)
+
+The algorithm of `getrf!` that [`Fast`](@ref) selects for a BLAS element
+type and an `m × n` matrix with `n <= m` and at most `GETRF_FAST_ORDERS`
+columns: the columns split in halves, the left half factored, the right
+half updated by the unit lower triangle of the left half (`trsm!` with
+`inner.solve`) and the product of the rows below it (`gemm!` with
+`inner.update`), then factored, down to blocks of `GETRF_FAST_BASE`
+columns, which take the panel of the blocked form. The pivot rule and the
+interchanges are those of the blocked form; the order of the sums depends
+on the recursion. Internal.
+"""
+struct RecursiveGetrf{B<:Blocked} <: Algorithm
+    inner::B
+end
+
+"""
+    GETRF_FAST_ORDERS = (real = 128, complex = 64)
+    GETRF_FAST_BASE = 16
+
+The most columns of `getrf!` with `Fast` that factor by recursion
+(`RecursiveGetrf`), and the columns of its smallest blocks. On a Xeon W-2145
+with AVX-512 code the recursion took 0.68 to 0.93 times the time of the
+blocked form at orders 64 and 128 for Float32 and Float64 and 0.83 to 0.86
+at order 64 for ComplexF64, and 1.1 to 1.5 times as long from order 256 (128
+for ComplexF64).
+"""
+const GETRF_FAST_ORDERS = (real=128, complex=64)
+const GETRF_FAST_BASE = 16
+@inline getrf_recursion_order(::Type{T}) where {T} =
+    T <: Complex ? GETRF_FAST_ORDERS.complex : GETRF_FAST_ORDERS.real
+@inline getrf_recursion(::Type{T}, m::Integer, n::Integer) where {T} =
+    is_blas_type(T) && n <= m && n <= getrf_recursion_order(T)
+
+check_getrf_algorithm(alg::RecursiveGetrf, A::AbstractMatrix) = check_getrf_algorithm(alg.inner, A)
+needs_workspace(alg::RecursiveGetrf, side::Val) = needs_workspace(alg.inner, side)
+# The products and solves of the recursion have at most m rows and n columns
+# and inner dimensions.
+function getrf_workspace_size(::Type{T}, m::Integer, n::Integer, alg::RecursiveGetrf) where {T}
+    bytes = getrf_workspace_size(T, m, n, alg.inner)
+    getrf_recursion(T, m, n) || return bytes
+    return max(bytes, gemm_workspace_size(T, m, n, n, alg.inner.update),
+               trsm_workspace_size(T, 'L', n, n, alg.inner.solve))
+end
+
+function getrf_kernel!(alg::RecursiveGetrf, A::AbstractMatrix, ipiv::AbstractVector, m::Int,
+                       n::Int, ws::Union{Workspace,Nothing})
+    getrf_recursion(eltype(A), m, n) || return getrf_kernel!(alg.inner, A, ipiv, m, n, ws)
+    return getrf_recursive!(alg.inner, A, ipiv, m, n, 1, n, 0, ws)
+end
+
+# Columns c0, ..., c1, whose rows from c0 hold the updates of the columns
+# before c0.
+function getrf_recursive!(inner::Blocked, A::AbstractMatrix, ipiv::AbstractVector, m::Int,
+                          n::Int, c0::Int, c1::Int, info::Int, ws::Union{Workspace,Nothing})
+    c1 - c0 + 1 <= GETRF_FAST_BASE && return getrf_block_panel!(A, ipiv, m, n, c0, c1, info)
+    cm = c0 + (c1 - c0 + 1) ÷ 2 - 1
+    info = getrf_recursive!(inner, A, ipiv, m, n, c0, cm, info, ws)
+    left, right = c0:cm, (cm + 1):c1
+    U12 = view(A, left, right)
+    compose_unit_trsm!(view(A, left, left), U12, ws, inner.solve)
+    compose_gemm!(view(A, (cm + 1):m, left), U12, view(A, (cm + 1):m, right), ws, inner.update)
+    return getrf_recursive!(inner, A, ipiv, m, n, cm + 1, c1, info, ws)
+end

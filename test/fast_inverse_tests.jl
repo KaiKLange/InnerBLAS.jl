@@ -16,7 +16,13 @@
             length(prefix) == 2 && prefix[2] == 'U' && foreach(i -> F[i,i] = T(NaN), 1:n)
             ws = zeros(UInt8, query(T, n, IB.Fast()))
             rest = workspace ? (ws,) : ()
-            @test isequal(f(prefix..., copy(F), rest..., IB.Fast()), f(prefix..., copy(F), rest...))
+            # The lower product of a real type with a workspace takes copied
+            # adjoints of the diagonal blocks (TransposedLauum).
+            d = IB.default_algorithm(f, zeros(T, 0, 0))
+            copied = f === IB.potri! && u == 'L' && workspace && T <: Union{Float32,Float64}
+            expected = copied ? f(prefix..., copy(F), rest..., IB.TransposedLauum(d)) :
+                       f(prefix..., copy(F), rest...)
+            @test isequal(f(prefix..., copy(F), rest..., IB.Fast()), expected)
         end
     end
     for T in (Float64, ComplexF64), (f, prefix, query) in
@@ -40,5 +46,37 @@
         @test F == I
         @test_throws DimensionMismatch f(prefix..., ones(T, 2, 3), IB.Fast())
         @test_throws ArgumentError f(prefix..., ones(Int, 2, 2), IB.Fast())
+    end
+end
+
+@testitem "Fast inverses: lower potri! with copied adjoints" setup = [TestUtils, PotriCases] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2361)
+    for T in (Float32, Float64), n in (1, 63, 64, 65, 130, 200)
+        F = cholesky_factor(rng, T, 'L', n)
+        F .+= triu(fill(T(NaN), n, n), 1)   # the other triangle is not read
+        d = IB.default_algorithm(IB.potri!, F)
+        alg = IB.TransposedLauum(d)
+        ws = zeros(UInt8, IB.potri_workspace_size(T, n, IB.Fast()))
+        @test length(ws) == IB.potri_workspace_size(T, n, alg)
+        r, info = IB.potri!('L', copy(F), ws, IB.Fast())
+        @test info == 0
+        @test bits_equal(r, first(IB.potri!('L', copy(F), ws, alg)))
+        @test all(isnan, r[i, j] for j in 1:n for i in 1:(j - 1))
+        # Without a workspace, and for the upper triangle: the default.
+        @test bits_equal(first(IB.potri!('L', copy(F), IB.Fast())), first(IB.potri!('L', copy(F))))
+        # The product of the inverse of trtri! with its adjoint within the
+        # bound of the depth of the inner algorithm.
+        X = Matrix(LowerTriangular(to_reference(first(IB.trtri!('L', 'N', copy(F), ws, d)))))
+        P = X' * X
+        SP = abs.(X)' * abs.(X)
+        EB = product_bound(SP, IB.rounding_depth(IB.potri!, IB.Fast(), T, n), 1,
+                           IB.underflow_weight(IB.potri!, IB.Fast(), T, n), T)
+        Zh = Matrix(LowerTriangular(to_reference(r)))
+        stored = [i >= j for i in 1:n, j in 1:n]
+        @test residual_ratio((Zh - P)[stored], EB[stored]) <= 1
+        @test isempty(allocations(IB.potri!, Char, Matrix{T}, Vector{UInt8}, typeof(IB.Fast())))
     end
 end

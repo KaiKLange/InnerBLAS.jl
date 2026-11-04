@@ -547,3 +547,68 @@ function underflow_weight(::typeof(potri!), alg::Blocked, ::Type{T},
     end
     return μ
 end
+
+# The product of `Fast` for the lower triangle of a real type
+# (`TransposedLauum`): the blocks of the order of `lauum_kernel!` with the
+# product of the block row before the diagonal block by the adjoint of the
+# block taken as `trmm!('L', 'U', 'N')` on a copy of that adjoint in the
+# workspace, in place of `trmm!('L', 'L', 'T')` on the block, whose inner
+# products the default keeps in its lane order. The other steps are those of
+# the inner `Blocked` algorithm.
+"""
+    TransposedLauum(inner::Blocked)
+
+The algorithm of `potri!` with `'L'` that [`Fast`](@ref) selects for
+Float32 and Float64 with a workspace: `inner` with each diagonal block's
+adjoint copied into the workspace for the product of the block row before
+it. Internal. On a Xeon W-2145 with AVX-512 code the copy and the product
+took 0.17 to 0.40 times the time of the transposed product for blocks of 64
+columns; for ComplexF64 it took 1.13 to 1.28 times as long.
+"""
+struct TransposedLauum{B<:Blocked} <: Algorithm
+    inner::B
+end
+check_potri_algorithm(alg::TransposedLauum, A::AbstractMatrix) =
+    check_potri_algorithm(alg.inner, A)
+needs_workspace(alg::TransposedLauum, side::Val) = needs_workspace(alg.inner, side)
+trtri_kernel!(alg::TransposedLauum, lower::Bool, unit::Bool, A::AbstractMatrix, n::Int,
+              ws::Union{Workspace,Nothing}) = trtri_kernel!(alg.inner, lower, unit, A, n, ws)
+function potri_workspace_size(::Type{T}, n::Integer, alg::TransposedLauum) where {T}
+    b = min(alg.inner.nb, Int(n))
+    return max(potri_workspace_size(T, n, alg.inner), b * b * sizeof(T) + 63)
+end
+rounding_depth(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
+    rounding_depth(f, alg.inner, T, n)
+underflow_weight(f::typeof(potri!), alg::TransposedLauum, ::Type{T}, n::Integer) where {T<:Number} =
+    underflow_weight(f, alg.inner, T, n)
+
+function lauum_kernel!(alg::TransposedLauum, lower::Bool, A::AbstractMatrix{T}, n::Int,
+                       ws::Union{Workspace,Nothing}) where {T}
+    inner = alg.inner
+    lower && ws !== nothing || return lauum_kernel!(inner, lower, A, n, ws)
+    o = one(real(T))
+    t = T <: Complex ? 'C' : 'T'
+    j0 = 1
+    while j0 <= n
+        j1 = min(j0 + inner.nb - 1, n)
+        block, before, after = j0:j1, 1:(j0 - 1), (j1 + 1):n
+        b = j1 - j0 + 1
+        D = view(A, block, block)
+        if j0 > 1
+            U, _ = workspace_buffer(T, ws, b, b)
+            @inbounds for j in 1:b, i in 1:j
+                U[i, j] = adjoint(D[j, i])
+            end
+            trmm!('L', 'U', 'N', 'N', o, U, view(A, block, before), inner.panel)
+        end
+        lauum_block!(true, D, b)
+        if j1 < n
+            P = view(A, after, block)
+            j0 > 1 && compose_product!(t, 'N', P, view(A, after, before),
+                                       view(A, block, before), ws, inner.update)
+            compose_rank_k!('L', t, P, D, ws, inner.update)
+        end
+        j0 = j1 + 1
+    end
+    return nothing
+end

@@ -193,7 +193,13 @@ real type, or of ComplexF32 with `op(A)` transposed, with a near-square
 `trsm!` from the left with `Fast()` (no profile), a workspace, an order from
 `TRSM_FAST_ORDER` (512) and 32 to a quarter of the order columns solves by
 blocks of `TRSM_FAST_BLOCK` (64) rows with one `gemm!` update per block
-(0.68 to 1.06 times the time of the solve without blocks).
+(0.68 to 1.06 times the time of the solve without blocks). `getrf!` of a
+BLAS type with at most `GETRF_FAST_ORDERS` columns (128, 64 for complex
+types) and at least as many rows factors by recursion (`RecursiveGetrf`),
+and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies
+by copied adjoints of its diagonal blocks (`TransposedLauum`); on a Xeon
+W-2145 they took 0.62 to 1.05 and 0.52 to 0.97 times the time of the
+default.
 
 Fast permits reassociation and trailing-bit differences between targets,
 layouts, operand addresses, workspace choices and package versions. It does

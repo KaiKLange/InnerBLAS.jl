@@ -23,8 +23,13 @@
             end
             ws = zeros(UInt8, IB.getrf_workspace_size(T, m, k, IB.Fast()))
             rest = workspace ? (ws,) : ()
-            @test isequal(IB.getrf!(copy(G), zeros(Int, n), rest..., IB.Fast()),
-                          IB.getrf!(copy(G), zeros(Int, n), rest...))
+            # BLAS types take the recursion (RecursiveGetrf) for small
+            # matrices with as many rows as columns.
+            d = IB.default_getrf(T)
+            expected = d isa IB.Blocked ?
+                       IB.getrf!(copy(G), zeros(Int, n), rest..., IB.RecursiveGetrf(d)) :
+                       IB.getrf!(copy(G), zeros(Int, n), rest...)
+            @test isequal(IB.getrf!(copy(G), zeros(Int, n), rest..., IB.Fast()), expected)
         end
     end
     strided(M) = view(repeat(M; inner=(2, 2)), 1:2:2size(M, 1), 1:2:2size(M, 2))
@@ -58,4 +63,50 @@
     end
     @test_throws ArgumentError IB.potrf!('L', ones(Int, 2, 2), IB.Fast())
     @test_throws ArgumentError IB.getrf!(ones(2, 2), zeros(Int32, 2), IB.Fast())
+end
+
+@testitem "Fast factorizations: getrf! by recursion" setup = [TestUtils] begin
+    using LinearAlgebra, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2371)
+    base = IB.GETRF_FAST_BASE
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        top = IB.getrf_recursion_order(T)
+        for (m, n) in ((base, base), (base + 1, base + 1), (2base + 3, 2base + 3), (top, top),
+                       (top + 1, top + 1), (3top, top), (top, top + 5))
+            G = test_randn(rng, T, m, n)
+            k = min(m, n)
+            ws = zeros(UInt8, IB.getrf_workspace_size(T, m, n, IB.Fast()))
+            d = IB.default_getrf(T)
+            for w in ((), (ws,))
+                A, p, info = IB.getrf!(copy(G), zeros(Int, k), w..., IB.Fast())
+                @test info == 0
+                alg = IB.getrf_recursion(T, m, n) ? IB.RecursiveGetrf(d) : d
+                @test isequal((A, p), IB.getrf!(copy(G), zeros(Int, k), w..., alg)[1:2])
+                # The backward error: P*G = L*U within the Fast depth.
+                L = tril(to_reference(A)[:, 1:k], -1)
+                foreach(i -> L[i, i] = 1, 1:k)
+                U = triu(to_reference(A)[1:k, :])
+                PG = to_reference(G)
+                for j in 1:k
+                    PG[[j, p[j]], :] = PG[[p[j], j], :]
+                end
+                D = IB.rounding_depth(IB.getrf!, IB.Fast(), T, m, n)
+                S = abs.(L) * abs.(U)
+                bound = product_bound(S, D, complex_factor(T, 1, 0),
+                                      IB.underflow_weight(IB.getrf!, IB.Fast(), T, m, n), T)
+                @test residual_ratio(L * U - PG, bound) <= 1
+            end
+            # A zero column gives the info of the default.
+            Z = copy(G)
+            Z[:, min(3, n)] .= 0
+            @test IB.getrf!(copy(Z), zeros(Int, k), IB.Fast())[3] ==
+                  IB.getrf!(copy(Z), zeros(Int, k))[3]
+        end
+        @test IB.rounding_depth(IB.getrf!, IB.Fast(), T, top, top) >=
+              IB.rounding_depth(IB.getrf!, IB.default_getrf(T), T, top, top)
+        M = Matrix{T}
+        @test isempty(allocations(IB.getrf!, M, Vector{Int}, Vector{UInt8}, typeof(IB.Fast())))
+    end
 end

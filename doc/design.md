@@ -2106,7 +2106,22 @@ beyond the reference depth. On held-out shapes of orders 512 to 2048 it took
 0.68 to 1.06 times the time of the solve without blocks with the default
 tiles; with the tiles of a profile it lost up to 23%, so `Fast(profile)` and
 `Fast(Tuned())` keep the solve. The tile, not the order of the sums,
-accounts for most of the distance to MKL. The precompile workload does not include
+accounts for most of the distance to MKL. `potri!` with `'L'` of Float32 and Float64 and a
+workspace takes `TransposedLauum`: the product of the block row before each
+diagonal block by the block's adjoint is `trmm!('L', 'U', 'N')` on a copy of
+the adjoint in the workspace, where the default takes the transposed form,
+whose inner products keep their lane order; the other steps and the depth
+are those of the inner `Blocked`, whose TRMM depth covers every form. It
+took 0.52 to 0.97 times the time of the default at orders 64 to 1024 on a
+Xeon W-2145. `getrf!` of a BLAS type with `n <= m` and at most
+`GETRF_FAST_ORDERS` columns factors by recursion (`RecursiveGetrf`): the
+columns split in halves, the right half updated from the left by `trsm!` and
+`gemm!` with the roles of the inner `Blocked`, down to blocks of
+`GETRF_FAST_BASE` columns that take the blocked form's panel on global
+indices, with its pivot rule and interchanges. The depth is within that of
+blocks of `GETRF_FAST_BASE` columns. It took 0.62 to 0.86 times the time of
+the default for real types and 0.73 to 1.05 times for complex types on that
+machine. The precompile workload does not include
 these calls: their
 first call compiled for 0.24 to 0.48 s (`symv!`) and 0.17 to 0.35 s
 (`trsv!`) for Float64 and ComplexF32, against under 0.02 s for the default.
