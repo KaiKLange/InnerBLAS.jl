@@ -234,3 +234,30 @@ end
     x = ones(ComplexF32, 2t)
     @test isempty(allocations(IB.dotc, typeof(x), typeof(x), typeof(IB.Fast())))
 end
+
+@testitem "Fast level 1: lengths of views with a step range" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(2383)
+    # The length of a step-range view without its division at step one, and
+    # no length of another stride for the unit-stride size rules.
+    p = collect(1.0:40.0)
+    for a in 1:6, s in (-3, -2, -1, 1, 2, 3), b in 1:40
+        v = view(p, a:s:b)
+        @test IB.vector_length(v) === length(v)
+        @test IB.unit_length(v) == (s == 1 ? length(v) : 0)
+    end
+    # The Fast entries select as with a unit range at step one; a strided
+    # operand takes no head and the accumulators of the default.
+    t = IB.FAST_DOT_COMPLEXF32
+    for n in (8, t - 1, t, 2t), st in (1, 2)
+        x = test_randn(rng, ComplexF32, st * n + 1)
+        y = test_randn(rng, ComplexF32, st * n + 1)
+        xs, ys = view(x, 2:st:(st * n + 1)), view(y, 2:st:(st * n + 1))
+        d = IB.default_algorithm(IB.dotc, xs, ys)
+        @test IB.fast_dot_width(d, xs) === (n >= t && st == 1 ? IB.Vectorized{16,2}() : d)
+        @test isequal(IB.dotc(xs, ys, IB.Fast()), IB.dotc(xs, ys, IB.fast_dot_width(d, xs)))
+    end
+    x = view(randn(rng, 64), 2:1:63)
+    @test isempty(allocations(IB.dotc, typeof(x), typeof(x), typeof(IB.Fast())))
+end

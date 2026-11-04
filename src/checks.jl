@@ -127,9 +127,15 @@ const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!, :gemv_batch!)
 The length of `x` as an `Int`. A range of `Int128` or `UInt64` values reports
 its length in its own type; the kernels count in `Int`. An entry point
 computes each length once and passes it to the kernel: the length of a view
-with a step range costs a division every time it is evaluated.
+with a step range costs a division every time it is evaluated, except at
+step one, where it is the difference of the ends.
 """
 vector_length(x::AbstractVector) = Int(length(x))::Int
+@inline function vector_length(x::SubArray{<:Any,1,<:Any,Tuple{StepRange{Int,Int}}})
+    r = x.indices[1]
+    # The constructor of a `StepRange` stores the last element as its stop.
+    return step(r) == 1 ? max(0, r.stop - r.start + 1) : Int(length(x))::Int
+end
 
 """
     check_lengths(kernel::Symbol, x::AbstractVector, y::AbstractVector) -> Int

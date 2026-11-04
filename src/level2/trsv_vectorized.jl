@@ -314,12 +314,23 @@ end
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
     firsts = map(c -> lower ? 1 : c + 1, cols)
     lengths = map(c -> lower ? c - 1 : n - c, cols)
-    sums = heads isa Val{true} ?
-        trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S,
-                      trmv_dot_heads(Val(W), a, cols, firsts, lengths)) :
+    sums = if heads isa Val{false}
         trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S)
+    elseif lower
+        # The parts all start at row 1, whose columns share one offset within
+        # a cache line: one head for all of them, and none for a group with
+        # a part shorter than a vector, where the loops keep the first rows
+        # common to all parts.
+        h = minimum(lengths) >= W ? first_row_head(a, cols[1]) : 0
+        h == 0 ? trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S) :
+            trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S, map(_ -> h, cols))
+    else
+        trmv_dot_sums(Val(W), lay, fa, a, x, cols, firsts, lengths, S,
+                      trmv_dot_heads(Val(W), a, cols, firsts, lengths))
+    end
     return trmv_dot_store!(fa, unit, a, x, cols, sums)
 end
+@inline first_row_head(a::ColumnAddress{T}, c::Int) where {T} = peel_count(T, pointer(a, 1, c))
 # The heads of the parts of the columns: the rows before the first row of the
 # part at a multiple of 64 bytes, for a part of at least W rows, whose first
 # vector lies within the part, and 0 for a shorter part.

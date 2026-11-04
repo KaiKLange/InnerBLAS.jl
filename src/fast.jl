@@ -313,14 +313,16 @@ end
 
 The length from which the dot products of ComplexF32 with `Fast` take two
 accumulators (`Vectorized{16,2}`) in place of the one of the default, whose
-chain of fused multiply-adds bounds its speed. On a Xeon W-2145 with AVX-512
-code the two took 0.66 to 0.88 times the time of the default from 256 to
-32768 elements and 1.03 to 1.12 times below; ComplexF64, whose default has
-two, gained at most 4 percent from other widths and unrolls.
+chain of fused multiply-adds bounds its speed, for an `x` that is not strided
+with a stride other than one. On a Xeon W-2145 with AVX-512 code the two took
+0.66 to 0.88 times the time of the default from 256 to 32768 elements and
+1.03 to 1.12 times below, and 1.10 times at stride two, where the loads bound
+the speed; ComplexF64, whose default has two, gained at most 4 percent from
+other widths and unrolls.
 """
 const FAST_DOT_COMPLEXF32 = 256
 @inline fast_dot_width(::Vectorized{16,1}, x::AbstractVector{ComplexF32}) =
-    length(x) >= FAST_DOT_COMPLEXF32 ? Vectorized{16,2}() : Vectorized{16,1}()
+    unit_length(x) >= FAST_DOT_COMPLEXF32 ? Vectorized{16,2}() : Vectorized{16,1}()
 @inline fast_dot_width(d::Algorithm, ::AbstractVector) = d
 for f in (:asum, :nrm2, :sumsq)
     @eval @inline $f(x::AbstractVector, ::Fast) =

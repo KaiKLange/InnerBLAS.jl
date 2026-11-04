@@ -230,13 +230,6 @@ not as current baselines.
   excluded from the time, 0.20–0.64 of GER's time ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)).
   Measure the copy and its workspace at the public entry, and the M1, before
   extending per-operand access selection.
-- On x86, `Fast` transposed TRMV at order 256 with an aligned matrix takes
-  1.17 times the default time for the upper triangle and 0.69 for the lower
-  one, and `Fast` AXPY_DOT of aligned ComplexF64 operands of 16 KiB 1.23
-  times ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)); find the cause before extending the thresholds.
-- The `Fast` entries of the Level 1 kernels compute the length of a
-  `StepRange` view again in `peel_size`, one integer division of 8–10 ns on
-  x86 for short vectors ([x86 results](../bench/results/2026-11-03_x86_level1_level2.md)); pass the length once.
 - Measure lane-width masks in `rget_partial`, single loads in complex gathers
   and shared B broadcasts across row-block tiles.
 - Measure fewer inline tile forwarders, substitution-direction specialization,

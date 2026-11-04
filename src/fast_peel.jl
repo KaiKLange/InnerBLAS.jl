@@ -20,7 +20,9 @@ unaligned, with the lanes after `h` set to zero (`head_lanes`), added to the
 first accumulator; the vectors then start at element `h + 1`. `nrm2` adds
 the head as its last partial vector and moves the lanes as after a block,
 `axpy_dot!` first updates the head elements one at a time, and `trmv!` gives
-the part of each column of at least W rows the head of its own address. The
+the part of each column of at least W rows the head of its own address,
+except that the parts of a lower triangular `op(A)`, which all start at row
+1, share one head in the groups of columns whose parts all have W rows. The
 tail after the last full vector is that of `Vectorized`, except for
 `gemv!`: the last vector of the column with the rows before the tail zero,
 so that a column of few vectors adds no rows serially. Which elements share
@@ -55,17 +57,24 @@ fast_peeled(alg::Algorithm, ::Bool) = alg
 # Whether the operands reach the sizes of the head (the kernels also test
 # the layout and the addresses).
 peel_size(f::Union{typeof(asum),typeof(nrm2),typeof(sumsq)}, x::AbstractVector) =
-    length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
+    unit_length(x) * sizeof(eltype(x)) >= (f === asum ? PEEL_ASUM_BYTES : PEEL_NRM2_BYTES)
 peel_size(::DotKernel, ::Vectorized{W,U}, x::AbstractVector) where {W,U} =
-    length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
+    unit_length(x) * sizeof(eltype(x)) >= PEEL_DOT_BYTES ÷ U
 peel_size(::typeof(axpy_dot!), ::Vectorized{W}, x::AbstractVector) where {W} =
-    length(x) >= PEEL_AXPY_DOT_VECTORS * W
+    unit_length(x) >= PEEL_AXPY_DOT_VECTORS * W
 peel_size(::typeof(gemv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
     !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W &&
     length(A) * sizeof(eltype(A)) >= PEEL_GEMV_BYTES
 peel_size(::typeof(trmv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
     !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W
 peel_size(f, ::Algorithm, args...) = false
+
+# The length of a vector operand for the size rules of `Fast` that apply to
+# unit stride, and 0 for a strided operand of another stride, so that its
+# length, a division for a view with a step range, is not computed again
+# before the kernel.
+@inline unit_length(x::StridedVector) = stride(x, 1) == 1 ? vector_length(x) : 0
+@inline unit_length(x::AbstractVector) = vector_length(x)
 
 """
     PEEL_ASUM_BYTES = 32768
@@ -275,8 +284,9 @@ end
 # offset within a cache line: each part of a column of at least W rows
 # takes the head of the rows before its first row at a multiple of 64 bytes
 # (`trmv_dot_heads`). The parts of the columns of a lower triangular `op(A)`
-# start at row 1 and share one head; those of an upper one start below the
-# diagonal, each at its own offset.
+# start at row 1 and share one head, computed once per group, so that the
+# loops of an aligned matrix are those of the default; those of an upper
+# one start below the diagonal, each at its own offset.
 @inline function trmv_kernel!(alg::Peeled{W,U}, lay::Layout, lower::Bool, unit::Bool,
                               fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector,
                               n::Int) where {W,U,T}
