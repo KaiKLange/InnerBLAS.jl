@@ -114,11 +114,11 @@ and up to 1.14 times in the few columns of `gemv!`.
 
 ### Packing rules of `BySize`
 
-The rank-k products and the left `trsm!` with a strided `A` and a
-unit-stride `B`, packed by the rule for operands without unit-stride
-columns, are 2 to 25 times faster than in the reference loops. On the right, a strided `A` read by the tiles takes 1.0 to
-1.4 times the time of a unit-stride one (Float64 and ComplexF64, orders 16
-to 1024), against 9 to 120 times in the reference loops.
+The rank-k products and the left `trsm!` with a strided `A` and a unit-stride
+`B`, packed by the rule for operands without unit-stride columns, are 2 to 25
+times faster than in the reference loops. On the right, a strided `A` read by
+the tiles takes 1.0 to 1.4 times the time of a unit-stride one (Float64 and
+ComplexF64, orders 16 to 1024), against 9 to 120 times in the reference loops.
 
 The copy of `op(A)` (`GEMM_COPY_A_BYTES`) for products with `op(A)`
 transposed and a stored `B` of 8 to 128 rows took 0.33 to 1.07 times as
@@ -230,8 +230,9 @@ to 24 columns at order 2048 and from 24 to 96 at order 512.
 | same, ComplexF64 | orders 16 to 64 | 0.85 to 0.95 |
 
 In the real transposed form, the scalar loops, whose lengths change from
-element to element, took half the time of the product at order 128. Blocks of steps of a power-of-two stride that
-spanned 1 MiB took up to twice as long as those of `trmm_tile_steps`.
+element to element, took half the time of the product at order 128. Blocks of
+steps of a power-of-two stride that spanned 1 MiB took up to twice as long as
+those of `trmm_tile_steps`.
 
 Against OpenBLAS, a Float64 product of order 1024 takes 1.9 times as long
 with the workspace and the default tile, 1.2 times with the packed algorithm
