@@ -2141,8 +2141,13 @@ are in the
   algorithm of the type's `gemv!`: each element is one inner product of `W`
   chains where a register tile runs one, which a small output cannot fill.
   Its depth and underflow weight are within those of the Fast queries, the
-  maximum of the default and the reference. Other flags, shorter inner
-  dimensions and larger `A` were slower and keep the default.
+  maximum of the default and the reference. With `op(A) = A` and `op(B) =
+  B` it takes the same route for one row of `C` whose row of `A` has unit
+  stride, as in a `1 × k` `Matrix` (0.07 to 0.32 times the time of the
+  default), through an entry that builds only the kernel of that row.
+  Strided rows of `A` keep the default: 2 rows gained where complex or
+  narrow, but their kernels added 7.6 MB to the package image. Other flags,
+  shorter inner dimensions and larger `A` were slower and keep the default.
 - `geqrf!` from `QR_PEEL_ROWS` rows takes `Peeled` as the product role of
   its unblocked QR, alone or as the panel of the blocked one: the reflector
   products of parts of at least `PEEL_GEMV_VECTORS` vectors of a matrix

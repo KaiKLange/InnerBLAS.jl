@@ -69,6 +69,24 @@ end
                              IB.gemm!(ta, 'N', 0.7, A, B, beta, copy(C), w..., selected))
         end
     end
+    # With op(A) = A: one row, within the maximum.
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        (m, n, k) in ((1, 1, 256), (2, 5, 257), (1, 0, 256), (1, 17, 300), (1, 33, 256),
+                      (1, 8, 256), (3, 3, 300), (1, 32, 255)),
+        maximum in (0, 1, 16, IB.GEMM_DOTS_OUTPUT), beta in (0, -0.3)
+        alg = IB.Fast(gemm_dots_max=maximum)
+        A, B = test_randn(rng, T, m, k), test_randn(rng, T, k, n)
+        C = iszero(beta) ? nan_filled(T, m, n) : test_randn(rng, T, m, n)
+        dots = k >= IB.GEMM_DOTS_INNER && m == 1 && m <= maximum && n <= maximum
+        ta = 'N'
+        @test IB.gemm_dots(alg, IB.op_flag(ta, T), IB.NoTrans(), T, m, n, k) == dots
+        selected = dots ? IB.default_gemv(T) : IB.default_algorithm(IB.gemm!, A, B, C)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, alg))
+        for w in ((), (ws,))
+            @test bits_equal(IB.gemm!(ta, 'N', 0.7, A, B, beta, copy(C), w..., alg),
+                             IB.gemm!(ta, 'N', 0.7, A, B, beta, copy(C), w..., selected))
+        end
+    end
 end
 
 @testitem "Fast GEMM: accuracy queries and allocation" setup = [TestUtils] begin
@@ -98,7 +116,8 @@ end
     k0, o = IB.GEMM_DOTS_INNER, IB.GEMM_DOTS_OUTPUT
     for T in (Float32, Float64, ComplexF32, ComplexF64),
         (m, n, k) in ((1, 1, k0), (o, o, k0 + 3), (5, 1, 2k0), (1, 7, 3k0 + 1), (o + 1, 3, k0),
-                      (3, o + 1, k0), (4, 4, k0 - 1), (2, 2, IB.GEMM_DOTS_BYTES ÷ (2sizeof(T)) + 1)),
+                      (3, o + 1, k0), (4, 4, k0 - 1), (2, 2, IB.GEMM_DOTS_BYTES ÷ (2sizeof(T)) + 1),
+                      (2, o, k0 + 5), (1, o + 1, k0)),
         ta in ('N', 'T', 'C'), tb in ('N', 'T')
 
         A = test_randn(rng, T, (ta == 'N' ? (m, k) : (k, m))...)
@@ -106,7 +125,7 @@ end
         C = test_randn(rng, T, m, n)
         fa, fb = IB.op_flag(ta, T), IB.op_flag(tb, T)
         dots = IB.gemm_dots(fa, fb, T, m, n, k)
-        @test dots == (ta != 'N' && tb == 'N' && k >= k0 && m <= o && n <= o &&
+        @test dots == (tb == 'N' && k >= k0 && m <= o && n <= o && (ta != 'N' || m == 1) &&
                        m * k * sizeof(T) <= IB.GEMM_DOTS_BYTES)
         α, β = T(0.7), T(-0.3)
         out = IB.gemm!(ta, tb, α, A, B, β, copy(C), IB.Fast())
@@ -119,7 +138,7 @@ end
         wp = zeros(UInt8, IB.gemm_workspace_size(T, m, n, k, IB.Fast(p)))
         @test bits_equal(out, IB.gemm!(ta, tb, α, A, B, β, copy(C), wp, IB.Fast(p)))
         dots || continue
-        opA = ta == 'T' ? transpose(A) : adjoint(A)
+        opA = ta == 'N' ? A : ta == 'T' ? transpose(A) : adjoint(A)
         exact = to_reference(α) .* (to_reference(opA) * to_reference(B)) .+
                 to_reference(β) .* to_reference(C)
         S = abs(to_reference(α)) .* (abs.(to_reference(opA)) * abs.(to_reference(B))) .+
@@ -129,7 +148,8 @@ end
         @test error_ratio(out, exact, product_bound(S, D, complex_factor(T, α, β), μ, T)) <= 1
         # β == 0 does not read C; an infinite element of A gives the class of the reference.
         @test !any(isnan, IB.gemm!(ta, tb, α, A, B, 0, fill(T(NaN), m, n), IB.Fast()))
-        Ai = copy(A); Ai[k, 1] = T(Inf)
+        Ai = copy(A)
+        Ai[(ta == 'N' ? (1, k) : (k, 1))...] = T(Inf)
         @test classes_match(IB.gemm!(ta, tb, α, Ai, B, 0, zeros(T, m, n), IB.Fast()),
                             IB.gemm!(ta, tb, α, Ai, B, 0, zeros(T, m, n), IB.Reference()))
     end
@@ -139,6 +159,20 @@ end
     Cs = view(zeros(6, 8), :, 1:2:8)
     @test bits_equal(IB.gemm!('T', 'N', 1, As, Bs, 0, Cs, IB.Fast()),
                      IB.gemm!('T', 'N', 1, A, B, 0, zeros(6, 4), IB.default_gemv(Float64)))
+    # With op(A) = A of one row: a row of unit stride and a strided C take the
+    # inner products; a padded or strided row of A keeps the tiles.
+    for T in (Float64, ComplexF32)
+        A, B = randn(rng, T, 1, 600), randn(rng, T, 600, 5)
+        Ap = view(randn(rng, T, 6, 600), 2:2, :); copyto!(Ap, A)
+        As = view(repeat(A; inner=(1, 2)), :, 1:2:1200)
+        Cs = view(zeros(T, 1, 10), :, 1:2:10)
+        dots = IB.gemm!('N', 'N', 1, A, B, 0, zeros(T, 1, 5), IB.default_gemv(T))
+        tiles = IB.gemm!('N', 'N', 1, A, B, 0, zeros(T, 1, 5), IB.default_gemm(T))
+        @test bits_equal(IB.gemm!('N', 'N', 1, view(A, :, :), B, 0, Cs, IB.Fast()), dots)
+        @test bits_equal(IB.gemm!('N', 'N', 1, A, B, 0, Cs, IB.Fast()), dots)
+        @test bits_equal(IB.gemm!('N', 'N', 1, Ap, B, 0, zeros(T, 1, 5), IB.Fast()), tiles)
+        @test bits_equal(IB.gemm!('N', 'N', 1, As, B, 0, zeros(T, 1, 5), IB.Fast()), tiles)
+    end
     for T in (Float64, ComplexF32)
         M = Matrix{T}
         @test isempty(allocations(IB.gemm!, Char, Char, T, M, M, T, M, typeof(IB.Fast())))

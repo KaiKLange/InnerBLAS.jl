@@ -50,6 +50,36 @@
     return nothing
 end
 
+# The Vectorized gemm! for op(A) = A of one row whose elements have unit
+# stride, and op(B) = B, by the steps of gemm_checked! and the branch of
+# gemm_kernel! for that row, which gives the same bits. The route of Fast
+# for one row calls it so that the image holds no kernels for the strided
+# rows of A, which it does not take.
+@noinline function gemm_row_checked!(α::Number, A::AbstractMatrix, B::AbstractMatrix,
+                                     β::Number, C::AbstractMatrix,
+                                     alg::Vectorized{W,U}) where {W,U}
+    m, n, k, T, αT, βT = gemm_entry(NoTrans(), NoTrans(), α, A, B, β, C, alg)
+    (m == 0 || n == 0) && return C
+    if k == 0 || exact_zero(αT)
+        scale_columns!(alg, C, βT, m, n)
+        return C
+    end
+    check_vectorized(:gemm!, A, B, C)
+    check_vectorized_length(:gemm!, m)
+    check_vectorized_length(:gemm!, n)
+    check_vectorized_length(:gemm!, k)
+    S = compute_type(alg, A, B, C)
+    GC.@preserve A B C begin
+        a = GemvMatrix(UnitStride(),
+                       ColumnAddress{eltype(A)}(first_address(A), 1, stride(A, 1)))
+        gemm_dots!(Val(W), Val(U), S, Trans(), Val(false), NoTrans(),
+                   driver_scalar(alg, T, αT), a, B, driver_scalar(alg, T, βT), C, m, n, k)
+    end
+    return C
+end
+@inline unit_row(A::AbstractMatrix) =
+    size(A, 1) == 1 && layout(A) isa Union{UnitStride,NonUnitStride} && stride(A, 2) == 1
+
 # The rows of a real A of unit-stride columns as the columns of the stored
 # matrix of gemv!: the strided view `rows`, from which single elements and
 # the groups of fewer than DOTS_ROWS rows are loaded, and the columns of A,

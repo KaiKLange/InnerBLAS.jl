@@ -7,7 +7,9 @@ function gemm_checked!(fa::OpFlag, fb::OpFlag, alpha::Number, A::AbstractMatrix,
         gemm_minimum_workspace(T, m, n, k, fast_tiles(alg, default_gemm(T), T)))
     if gemm_dots(alg, fa, fb, T, m, n, k) &&
        eltype(A) === T && eltype(B) === T && eltype(C) === T
-        return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws, default_gemv(T))
+        fa isa NoTrans || return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
+                                               default_gemv(T))
+        unit_row(A) && return gemm_row_checked!(alpha, A, B, beta, C, default_gemv(T))
     end
     return gemm_checked!(fa, fb, alpha, A, B, beta, C, ws,
                          fast_tiles(alg, default_algorithm(gemm!, A, B, C), T))
@@ -31,17 +33,30 @@ AVX-512 code this took 0.18 to 0.37 times the time of the default
 rule, and 0.21 to 0.36 with a worst case of 1.04 on 177 held-out shapes.
 Shorter inner dimensions lost up to 1.43 times from 64 outputs, an `A` of 1
 MiB up to 1.6 times, and other flags up to 10 times, where the strided
-loads of a row of `op(A)` or a column of `op(B)` bound the speed. The bits differ
-from those of the tiles; the accuracy queries of `Fast` bound both.
+loads of a row of `op(A)` or a column of `op(B)` bound the speed.
+
+With `op(A) = A` and `op(B) = B`, the same rule applies to one row of `C`
+when the elements of the row of `A` have unit stride, as in a `1 × k`
+`Matrix`: there the tile of the default runs one chain per element over a
+masked vector of rows. On the Xeon, products of 1 row and 1 to 32 columns
+took 0.07 to 0.32 times the time of the default (inner dimensions from
+256). Rows of `A` with another stride keep the default: 2 rows took 0.26 to
+0.9 times the time where complex or of at most 8 columns, but their kernels
+for the strided rows added 7.6 MB to the package image, and 2 real rows of
+16 or more columns took up to 1.1 times as long and 3 rows up to 2.1 times.
+
+The bits differ from those of the tiles; the accuracy queries of `Fast`
+bound both.
 """
 const GEMM_DOTS_INNER = 256
 const GEMM_DOTS_OUTPUT = 32
 const GEMM_DOTS_BYTES = 524288
 @inline gemm_dots(alg::Fast, fa::OpFlag, fb::OpFlag, ::Type{T},
                   m::Int, n::Int, k::Int) where {T} =
-    is_blas_type(T) && !(fa isa NoTrans) && fb isa NoTrans && k >= GEMM_DOTS_INNER &&
+    is_blas_type(T) && fb isa NoTrans && k >= GEMM_DOTS_INNER &&
     m <= alg.gemm_dots_max && n <= alg.gemm_dots_max &&
-    m <= GEMM_DOTS_BYTES ÷ sizeof(T) ÷ k
+    m <= GEMM_DOTS_BYTES ÷ sizeof(T) ÷ k &&
+    (!(fa isa NoTrans) || m == 1)
 @inline gemm_dots(fa::OpFlag, fb::OpFlag, ::Type{T}, m::Int, n::Int, k::Int) where {T} =
     gemm_dots(Fast(), fa, fb, T, m, n, k)
 

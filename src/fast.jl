@@ -229,7 +229,9 @@ the time of the default up to 256 KiB). `gemm!` of a BLAS type with
 `GEMM_DOTS_INNER` (256), at most `gemm_dots_max` (32 by default) rows and columns of
 `C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
 as an inner product of `Vectorized` (0.21 to 0.36 times the time of the
-default on held-out shapes). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
+default on held-out shapes), and so does `gemm!` with `op(A) = A` and
+`op(B) = B` for one row of `C` whose row of `A` has unit stride (0.07 to
+0.32 times). `geqrf!` from `QR_PEEL_ROWS` (512) rows takes
 the heads of `Peeled` in the reflector products of its unblocked panel
 (0.85 to 0.98 times the time).
 
