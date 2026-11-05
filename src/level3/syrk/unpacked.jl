@@ -22,8 +22,9 @@
 # `n^2 / 2` elements. A triangle with `n < max(W, NR)`, for which the tiles
 # of whole vectors and NR columns do not fit, takes tiles of one vector and
 # of NR columns or fewer on all of it (`rank_k_small!`), or for one element
-# and for few rows with `A` by rows the tiles of one column
-# (`rank_k_columns!`, `small_tiles`).
+# and for few rows and steps with `A` by rows the tiles of one column
+# (`rank_k_columns!`, `small_tiles`). With `A` by rows, so does a triangle
+# of fewer than `rank_k_small_rows` rows.
 #
 # The flags take the panels of the unpacked `gemm!`: for `op(A) = A`, the
 # tiles read the rows of `op(A)` as vectors from the columns of `A` and
@@ -151,19 +152,35 @@ end
 
 # One block of steps on the triangle: the tiles off the diagonal blocks and
 # the diagonal blocks, or for a small triangle the tiles of one vector or of
-# one column.
+# one column. A row panel of fewer than `rank_k_small_rows` rows takes the
+# tiles of one vector on all of the triangle (`rank_k_small!`) also from
+# `max(W, NR)` rows: the edges of the rows off the diagonal blocks, which a
+# row panel covers by tiles of halving width, each a pass over the steps
+# with its own transposes, cost more there than the rows that the tiles of
+# one vector compute and do not store.
 @inline function rank_k_block!(::Val{W}, ::Val{R}, ::Val{NR}, ::Val{KU}, lower::Bool, form,
                                kb::Int, αt, a, b, βt, c, n::Int) where {W,R,NR,KU}
-    if n >= max(W, NR)
+    if n >= max(W, NR) && !(a isa RowLike && n < rank_k_small_rows(tile_eltype(typeof(a))))
         rank_k_tiles!(Val(W), Val(R), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
         rank_k_diagonal_tiles!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
-    elseif small_tiles(a, n, W)
+    elseif n >= max(W, NR) || small_tiles(a, n, W, kb)
         rank_k_small!(Val(W), Val(NR), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
     else
         rank_k_columns!(Val(W), Val(R), Val(KU), lower, form, kb, αt, a, b, βt, c, n)
     end
     return nothing
 end
+
+# The orders below which a row panel (`op(A)` transposed) takes the tiles of
+# one vector on all of the triangle, per compute type. On a Xeon W-2145,
+# `syrk!` and `herk!` with `op(A)` transposed, without packing, took 0.4 to
+# 0.95 times as long below these orders with the default tiles and those of
+# the `:avx512` profile, and up to 1.09 times as long from them (Float64
+# from 48 rows, the lower triangle at 64 steps).
+@inline rank_k_small_rows(::Type{Float64}) = 40
+@inline rank_k_small_rows(::Type{ComplexF64}) = 64
+@inline rank_k_small_rows(::Type{<:Union{Float32,ComplexF32}}) = 128
+@inline rank_k_small_rows(::Type) = 0
 
 # The tiles of the triangle off the diagonal blocks: groups of NR columns,
 # then, in the upper triangle, the rows above the columns after them.
@@ -224,11 +241,20 @@ end
 end
 # Choose multi-column tiles only when enough rows are useful. Column panels
 # mask missing lanes; row panels load all W lanes, so very short row panels
-# use the one-column path instead.
-@inline small_tiles(::ColumnPanel, n::Int, W::Int) = n > 1
-@inline small_tiles(a::ConvertedPanel, n::Int, W::Int) = small_tiles(a.panel, n, W)
-@inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int) = 2n > W
-@inline small_tiles(::RowPanel{<:Complex}, n::Int, W::Int) = n >= 3 && 4n > W
+# with few steps `k` use the one-column path instead. Its tiles of one
+# column run one chain of `fma` per element, one tile after another, which
+# bounds them by latency for more steps: on a Xeon W-2145, real triangles of
+# 3 to 8 rows took 0.27 to 0.76 times as long by the tiles of one vector
+# from 64 steps, and 1.15 to 1.24 times as long at 16 steps; of 2 rows, 0.57
+# to 0.76 times from 512 steps and 0.82 to 1.08 at 64. Complex triangles of
+# 3 and 4 rows with 16 complex lanes took 0.67 to 0.83 times as long from
+# 64 steps; of 2 rows, up to 1.7 times.
+@inline small_tiles(::ColumnPanel, n::Int, W::Int, k::Int) = n > 1
+@inline small_tiles(a::ConvertedPanel, n::Int, W::Int, k::Int) = small_tiles(a.panel, n, W, k)
+@inline small_tiles(::RowPanel{<:Real}, n::Int, W::Int, k::Int) =
+    2n > W || (n >= 3 && k >= 32) || (n == 2 && k >= 128)
+@inline small_tiles(::RowPanel{<:Complex}, n::Int, W::Int, k::Int) =
+    n >= 3 && (4n > W || k >= 32)
 
 # One-column tiles for a single element or row panels below small_tiles's
 # threshold. Each column visits only its contiguous rows in the triangle,

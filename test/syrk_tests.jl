@@ -399,3 +399,51 @@ end
         @test bits_equal(f(uplo, trans, α, copy(A), β, copy(C), ws), expected)
     end
 end
+
+@testitem "syrk!, herk!, gemmt!: transposed op(A) by the tiles of one vector" setup = [
+    TestUtils, RankKCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    # op(A) transposed reads A as a row panel: below `rank_k_small_rows` and
+    # for few rows with enough steps the triangle takes the tiles of one
+    # vector (`rank_k_small!`), otherwise the tiles of one column or the
+    # general traversal; every route gives the bits of `gemm!`.
+    rng = StableRNG(5051)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        cut = IB.rank_k_small_rows(T)
+        orders = vcat(collect(1:12), [cut - 1, cut, cut + 1])
+        algs = (IB.default_gemm(T), IB.gemm_profile(T, :avx512).bysize)
+        for alg in algs, n in orders, k in (16, 40, 130), herm in (false, true),
+            uplo in ('U', 'L')
+
+            # The steps of the cut orders, enough for both small_tiles rules.
+            n > 12 && k != 40 && continue
+            trans = herm && T <: Complex ? 'C' : 'T'
+            A = test_randn(rng, T, k, n)
+            α, β = rand(rng, rank_k_scalars(T, herm))
+            C0 = test_randn(rng, T, n, n)
+            iszero(β) && fill!(C0, T(NaN))
+            G = IB.gemm!(trans, 'N', α, A, A, β, copy(C0), alg)
+            inside(i, j) = uplo == 'U' ? i <= j : i >= j
+            diagonal(i, j) = herm && T <: Complex && i == j
+            ws = zeros(UInt8, IB.syrk_workspace_size(T, n, k, alg))
+            for C in (rank_k!(herm, uplo, trans, α, A, β, copy(C0), alg),
+                      rank_k!(herm, uplo, trans, α, A, β, copy(C0), ws, alg))
+                @test all(bits_equal(C[i, j], G[i, j]) for j in 1:n, i in 1:n
+                          if inside(i, j) && !diagonal(i, j))
+                @test all(bits_equal(C[i, i], complex(real(G[i, i]), zero(real(T))))
+                          for i in 1:n if diagonal(i, i))
+                @test all(bits_equal(C[i, j], C0[i, j]) for j in 1:n, i in 1:n
+                          if !inside(i, j))
+            end
+            # gemmt! with a second operand by columns reads A by rows the same way.
+            herm && continue
+            B = test_randn(rng, T, k, n)
+            E = IB.gemm!(trans, 'N', α, A, B, β, copy(C0), alg)
+            C = IB.gemmt!(uplo, trans, 'N', α, A, B, β, copy(C0), alg)
+            @test all(bits_equal(C[i, j], inside(i, j) ? E[i, j] : C0[i, j])
+                      for j in 1:n, i in 1:n)
+        end
+    end
+end

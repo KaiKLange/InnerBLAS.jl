@@ -1434,7 +1434,16 @@ The arithmetic on the selected triangle follows GEMM with the corresponding
 operand flags and algorithm, except for HERK's real diagonal rule. The
 unpacked driver visits groups of columns, using full GEMM tiles away from the
 diagonal and restricted stores across it. Small triangles use smaller column
-groups or one-column tiles according to panel layout. The packed driver skips
+groups or one-column tiles according to panel layout. With `op(A)` transposed,
+the rows of `A` are a row panel whose edges off the diagonal blocks take tiles
+of halving width, each a pass over the steps with its own transposes; below
+`rank_k_small_rows` (40 rows for Float64, 64 for ComplexF64, 128 for the
+single-precision types) the triangle takes the one-vector column groups of a
+small triangle instead, 0.4 to 0.95 times the time on the Xeon W-2145 with the
+default and the `:avx512` tiles. One-column tiles remain for row panels of
+one row, of at most half a vector of rows (a quarter for a complex type) with
+fewer than 32 steps in the block, of two real rows with fewer than 128 steps
+and of two complex rows. The packed driver skips
 tiles outside the triangle and uses padded panels for partial tiles. A
 crossing takes the whole tile when its micro-panel has rows in its last
 vector: a real tile of several vectors, and a complex tile of two; other
