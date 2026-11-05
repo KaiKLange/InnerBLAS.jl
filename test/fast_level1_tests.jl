@@ -239,6 +239,10 @@ end
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(2383)
+    # A vector of `typemax(Int)` elements, for views with long step ranges.
+    struct LongVector <: AbstractVector{Float64} end
+    Base.size(::LongVector) = (typemax(Int),)
+    Base.getindex(::LongVector, i::Int) = 0.0
     # The length of a step-range view without its division at step one, and
     # no length of another stride for the unit-stride size rules.
     p = collect(1.0:40.0)
@@ -246,6 +250,14 @@ end
         v = view(p, a:s:b)
         @test IB.vector_length(v) === length(v)
         @test IB.unit_length(v) == (s == 1 ? length(v) : 0)
+    end
+    # Long ranges, whose difference of the ends is exact in Float64 below
+    # 2^52 and takes the integer division from there.
+    for (a, s, b) in ((1, 3, 2^52 - 2), (1, 2, 2^52 + 1), (2^52 + 1, -1, 1), (2^53, -7, 5),
+                      (1, 3, 2^60), (5, 2^61, 2^62), (2^62, -1, 1), (3, -2, 4), (9, 5, 2))
+        v = view(LongVector(), a:s:b)
+        @test v isa SubArray{Float64,1,LongVector,Tuple{StepRange{Int,Int}}}
+        @test IB.vector_length(v) === length(v)
     end
     # The Fast entries select as with a unit range at step one; a strided
     # operand takes no head and the accumulators of the default.

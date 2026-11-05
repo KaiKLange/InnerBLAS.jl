@@ -126,15 +126,26 @@ const WIDENED_VECTORIZED_KERNELS = (:dot, :dotc, :dotu, :gemv!, :gemv_batch!)
 
 The length of `x` as an `Int`. A range of `Int128` or `UInt64` values reports
 its length in its own type; the kernels count in `Int`. An entry point
-computes each length once and passes it to the kernel: the length of a view
-with a step range costs a division every time it is evaluated, except at
-step one, where it is the difference of the ends.
+computes each length once and passes it to the kernel. The length of a view
+with a step range is the difference of the ends at step one. At other steps
+it is the quotient of that difference by the step in `Float64`, which is
+exact for differences below 2^52, in place of the integer division of
+`length`, which takes about 10 ns per operand on x86.
 """
 vector_length(x::AbstractVector) = Int(length(x))::Int
 @inline function vector_length(x::SubArray{<:Any,1,<:Any,Tuple{StepRange{Int,Int}}})
     r = x.indices[1]
-    # The constructor of a `StepRange` stores the last element as its stop.
-    return step(r) == 1 ? max(0, r.stop - r.start + 1) : Int(length(x))::Int
+    s = step(r)
+    # The constructor of a `StepRange` stores the last element as its stop,
+    # so the difference is a multiple of the step, or of the other sign than
+    # the step for an empty range.
+    d, wrapped = Base.sub_with_overflow(r.stop, r.start)
+    s == 1 && !wrapped && return max(0, d + 1)
+    (wrapped || !(-(1 << 52) < d < 1 << 52)) && return Int(length(x))::Int
+    # The difference is exact in Float64, and so is its quotient by a step
+    # that divides it.
+    q = Float64(d) / Float64(s)
+    return q < 0 ? 0 : unsafe_trunc(Int, q) + 1
 end
 
 """
