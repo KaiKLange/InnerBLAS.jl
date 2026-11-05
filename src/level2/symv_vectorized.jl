@@ -460,9 +460,19 @@ end
     xi = widen_to(R, @inbounds(x[i]))
     return ntuple(@inline(c -> fma_dot(sums[c],
                                        hermitian_conj(herm,
-                                                      widen_to(R, @inbounds(A[i, j + c - 1]))),
+                                                      widen_to(R, row_element(A, i,
+                                                                              j + c - 1))),
                                        xi)), Val(C))
 end
+# The element `A[i, j]` of a row; for a real unit-stride column address by an
+# unordered load (`unordered_part`), as the compiler combines the plain loads
+# of the C elements of a row into a hardware gather. On a Xeon W-2145 that
+# took Float64 `symv!` 'L' with a workspace of orders 67 to 255 0.87 to 0.97
+# times its time, and Float32 and the upper triangle 0.99 to 1.01; complex
+# types keep plain loads, which with unordered loads measured 0.96 to 1.05.
+@inline row_element(A::GemvMatrix, i::Int, j::Int) = @inbounds A[i, j]
+@inline row_element(A::GemvMatrix{UnitStride,ColumnAddress{T}}, i::Int,
+                    j::Int) where {T<:Real} = unordered_part(A.data, i, j, 0)
 @inline function symv_diagonal(herm::Val, ::Type{R}, A::GemvMatrix, k::Int) where {R}
     d = widen_to(R, @inbounds(A[k, k]))
     return herm === Val(true) && !(d isa Real) ? complex(real(d), zero(R)) : d
