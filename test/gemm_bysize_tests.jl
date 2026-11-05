@@ -90,6 +90,29 @@ end
                     IB.PackThreshold(64, 16, 16, 64^3), IB.PackThreshold(16, 4, 8, 0),
                     IB.PackThreshold(32, 8, 2, 0))
     N, T, C = IB.NoTrans(), IB.Trans(), IB.ConjTrans()
+    # The work test compares exact products: the decision of
+    # k >= cld(cld(work, rows), cols) on random and edge values, with work
+    # and dimensions near typemax(Int).
+    division(t, r, c, k) = r >= t.rows && c >= t.cols && k >= t.k &&
+                           (t.work == 0 || (r > 0 && c > 0 && k >= cld(cld(t.work, r), c)))
+    edges = (0, 1, 2, 3, 63, 64, 65, typemax(Int) ÷ 2, typemax(Int) - 1, typemax(Int))
+    for _ in 1:20_000
+        t = IB.PackThreshold(rand(rng, 0:8), rand(rng, 0:8), rand(rng, 0:8),
+                             rand(rng, (rand(rng, edges), rand(rng, 0:10^7))))
+        r, c, k = (rand(rng, (rand(rng, edges), rand(rng, 0:300))) for _ in 1:3)
+        @test IB.packs(t, r, c, k) == division(t, r, c, k)
+    end
+    t0 = IB.PackThreshold(0, 0, 0, typemax(Int))
+    @test IB.packs(t0, typemax(Int), 1, 1) && !IB.packs(t0, typemax(Int) ÷ 2, 1, 1)
+    @test IB.packs(t0, typemax(Int) ÷ 2, 2, 2) && !IB.packs(t0, 3, 5, 7)
+    # Other integer types, beyond Int, take the divisions.
+    for d in (Int128(2)^100, big(2)^200, typemax(UInt64)),
+        t in (t0, IB.PackThreshold(1, 1, 1, 64^3))
+
+        @test IB.packs(t, d, 1, 1) == division(t, d, 1, 1)
+        @test IB.packs(t, 1, 1, d) == division(t, 1, 1, d)
+        @test IB.packs(t, 2, d, 3) == division(t, 2, d, 3)
+    end
     # A by columns: m rows, n columns, and enough work.
     @test IB.packs(alg, N, N, 64, 64, 64) && IB.packs(alg, N, T, 512, 16, 512)
     @test !IB.packs(alg, N, N, 63, 512, 512) && !IB.packs(alg, N, C, 512, 15, 512)

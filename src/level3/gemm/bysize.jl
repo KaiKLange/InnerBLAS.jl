@@ -21,11 +21,24 @@
 # against this blocked unpacked fallback, not a whole-inner-dimension call.
 
 # Whether a product with `rows` rows along the tiles, `cols` columns across
-# them and inner dimension `k` reaches the threshold `t`.
+# them and inner dimension `k` reaches the threshold `t`. For `Int`
+# dimensions the work test `rows cols k >= work` compares exact `Int128`
+# products, the decision of `k >= cld(cld(work, rows), cols)` without its two
+# divisions, which cost about 120 ns per left `trsm!` with a workspace on a
+# Xeon W-2145: when `rows cols` reaches `work`, any `k >= 1` does; otherwise
+# `rows cols` is an `Int` and its product with `k` fits an `Int128`. Other
+# integer types, as the workspace queries take, use the divisions.
 @inline function packs(t::PackThreshold, rows::Integer, cols::Integer, k::Integer)
     return rows >= t.rows && cols >= t.cols && k >= t.k &&
-           (t.work == 0 || (rows > 0 && cols > 0 && k >= cld(cld(t.work, rows), cols)))
+           (t.work == 0 || (rows > 0 && cols > 0 && work_reaches(t.work, rows, cols, k)))
 end
+@inline function work_reaches(work::Int, rows::Int, cols::Int, k::Int)
+    rc = widemul(rows, cols)
+    rc >= work && return k >= 1
+    return widemul(Int(rc), k) >= work
+end
+@inline work_reaches(work::Int, rows::Integer, cols::Integer, k::Integer) =
+    k >= cld(cld(work, rows), cols)
 # Whether a product of m × k by k × n with the flags fa and fb takes the packed
 # algorithm of `alg` when the call has a workspace.
 @inline function packs(alg::BySize, fa::OpFlag, fb::OpFlag, m::Integer, n::Integer,
