@@ -32,7 +32,10 @@ AXPY, GEMV, GEMM and TRSM. For Float32 and Float64 it also covers right-side
 TRSM with the explicit NEON profile and normal or transposed flags, and
 workspace-backed transposed left TRMM with `Fast()` and
 `Fast(trmm_pack_columns=32)`. These algorithms remain explicit inputs on every
-target. The tests use non-unit scalars and short dimensions
+target. It also covers the default calls on views that inner kernels of
+threaded code receive: GEMV and `dotc` on matrix columns, GEMM with a range of
+whole columns, SYRK, POTRF and GETRF on block views, `Fast()` GEMM on block
+views, and the default TRMM with a workspace. The tests use non-unit scalars and short dimensions
 to check reuse beyond the build inputs. This is a signature coverage promise,
 not a promise that every method of every public function is precompiled.
 

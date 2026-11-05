@@ -113,9 +113,10 @@
         # add 28 unpacked and 16 packed driver instances; their register tiles
         # reuse the existing specializations. The narrow tiles of several
         # vectors of the real types with A by columns (`narrow_vectors`) add
-        # 16 tiles and 8 stores.
-        bounds = Dict("gemm_unpacked_blocks!" => 164, "gemm_kernel!" => 128,
-                      "rank_k_blocks!" => 38, "rank_k_packed!" => 38, "gemm_tile!" => 290,
+        # 16 tiles and 8 stores. The default calls on views of the workload
+        # add 26 unpacked driver and 4 rank-k block instances.
+        bounds = Dict("gemm_unpacked_blocks!" => 190, "gemm_kernel!" => 128,
+                      "rank_k_blocks!" => 42, "rank_k_packed!" => 38, "gemm_tile!" => 290,
                       "gemm_tile_edge!" => 204, "gemm_tile_lanes!" => 340,
                       "gemm_tile_store!" => 668)
         for (name, bound) in bounds

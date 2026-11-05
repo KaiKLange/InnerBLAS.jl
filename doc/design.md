@@ -616,7 +616,14 @@ matrices. The same catalogue drives fresh-process reuse tests and bounded Fast
 probes. For Float32 and Float64 it also covers right-side NEON-profile TRSM
 with normal and transposed flags, and workspace-backed real transposed left
 TRMM with `Fast()` and `Fast(trmm_pack_columns=32)`. These explicit parameters
-run on every target. Operand preparation is outside the compiled calls;
+run on every target. Default calls on views, as an inner kernel of threaded
+code receives them, are also covered: GEMV and `dotc` on matrix columns,
+GEMM with a range of whole columns as `A`, SYRK, POTRF with a workspace and
+GETRF with and without one on block views, `Fast()` GEMM on block views, and
+the default TRMM with a workspace. On a Xeon W-2145 they add 10.9 MB (3%) to
+the image and 0.02 s to loading, and remove first calls of 0.06 to 1.4 s
+each. Default GEMM and TRSM on block views reuse the drivers
+compiled for matrices. Operand preparation is outside the compiled calls;
 the other optional profile, precision and composition probes are not part
 of the package image. Other profiles and argument types can compile on first use. `bench/budget.jl`
 measures package-image size, compilation, loading, and first-call costs in

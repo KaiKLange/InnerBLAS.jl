@@ -3,7 +3,7 @@
 # allocate kernel operands, inspect the CPU or measure profiles.
 module CompilationWorkloads
 
-const CATALOGUE_VERSION = "core_defaults_fast_triangular_v3"
+const CATALOGUE_VERSION = "core_defaults_fast_triangular_views_v4"
 const ELEMENT_TYPES = (Float32, Float64, ComplexF32, ComplexF64)
 
 function core_setup(; reuse=false)
@@ -49,6 +49,14 @@ function core_setup(; reuse=false)
         wsm = zeros(UInt8,max(InnerBLAS.trmm_workspace_size(T,'L',520,40,fast_trmm),
                              InnerBLAS.trmm_workspace_size(T,'L',520,40,InnerBLAS.Fast())))
     end
+    # Views as inner kernels of threaded code receive them: columns of a
+    # matrix, a range of whole columns, and blocks.
+    V = ones(T,64,4); xv = view(V,:,1); yv = view(V,:,2)
+    Ac = view(ones(T,64,96),:,1:64)
+    Pb = view(copy(S),3:66,5:68); Qb = view(copy(S),3:66,5:68); Rb = view(copy(S),3:66,5:68)
+    SV = ones(T,100,100); SV[3:98,3:98] .= S; Sv = view(SV,3:98,3:98)
+    GV = copy(SV); Gv = view(GV,3:98,3:98)
+    wsm2 = zeros(UInt8,InnerBLAS.trmm_workspace_size(T,'L',64,64))
     big = ones(T,InnerBLAS.REALIGN_BYTES ÷ sizeof(T) + W)
     views = [view(big,(1+o):(InnerBLAS.REALIGN_BYTES ÷ sizeof(T)+o)) for o in 1:(W-1)]
     """
@@ -152,6 +160,15 @@ function core_calls(T; fast=true)
     for tail in ("",",wsq",",InnerBLAS.Reference()",",wsf,fastq",",wsb,fastb")
         add("geqrf!","copy(S),tauv$tail")
     end
+    # Default calls on views and the default trmm! with a workspace: without
+    # these entries, each first call compiled for 0.06 to 1.4 s. Default
+    # gemm! and trsm! on block views reuse the compiled drivers of matrices.
+    add("gemv!","'N',a,P,xv,a,yv"); add("dotc","xv,yv")
+    add("gemm!","'N','N',a,Ac,P,a,Q")
+    add("syrk!","'L','N',a,Pb,a,Rb")
+    add("potrf!","'L',Sv,wsp")
+    for tail in ("",",wsg"); add("getrf!","Gv,ipiv$tail"); end
+    add("trmm!","'L','L','N','N',a,P,Q,wsm2")
     # A bounded Fast entry set shares the existing default kernels. Profile
     # sweeps, additional precision types and differentiated callers remain optional.
     if fast
@@ -159,6 +176,7 @@ function core_calls(T; fast=true)
                          ("gemv!","'N',a,A,x,a,y"),("gemv!","'T',a,A,x,a,y"),
                          ("gemm!","'N','N',a,A,A,a,C"),
                          ("gemm!","'N','N',a,P,P,a,Q,ws"),
+                         ("gemm!","'N','N',a,Pb,Qb,a,Rb"),
                          ("trsm!","'L','L','N','N',a,A,C"),
                          # The selections of Fast with their own kernels: the
                          # lanes of symv!, the blocks and narrow vectors of
