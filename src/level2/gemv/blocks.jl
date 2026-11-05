@@ -2,9 +2,10 @@
 
 # The 'N' form: blocks of U vectors of W rows, then blocks of U ÷ 2, U ÷ 4,
 # ..., 1 vectors, then vectors of halving width, each a pass over all
-# columns. For unit stride, rows left that these would take in more than one
-# pass take one pass instead: the whole vectors and, if needed, a masked
-# vector for the rows after them (`gemv_n_rest_call!`).
+# columns. For a unit-stride matrix, rows left that these would take in more
+# than one pass take one pass instead: the whole vectors and, if needed, a
+# masked vector for the rows after them (`gemv_n_rest_call!`), stored by the
+# layout of y (`lay`).
 @inline function gemv_n!(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, α::Number, A, x,
                          β::Number, y, m::Int, n::Int) where {W,U,S}
     i = 1
@@ -12,9 +13,15 @@
         gemv_n_block!(Val(W), Val(U), lay, S, α, A, x, β, y, i, n)
         i += U * W
     end
+    gemv_n_rest_rows!(Val(W), Val(U), lay, S, α, A, x, β, y, i, m, n)
+    return nothing
+end
+# The rows from i to m after the blocks of U vectors.
+@inline function gemv_n_rest_rows!(::Val{W}, ::Val{U}, lay::Layout, ::Type{S}, α::Number, A,
+                                   x, β::Number, y, i::Int, m::Int, n::Int) where {W,U,S}
     rows = m - i + 1
-    if lay isa UnitStride && rows > 0 && !ispow2(rows)
-        gemv_n_rest_call!(Val(W), Val(U - 1), S, α, A, x, β, y, i, m, n)
+    if unit_rows(A) && rows > 0 && !ispow2(rows)
+        gemv_n_rest_call!(Val(W), Val(U - 1), lay, S, α, A, x, β, y, i, m, n)
     else
         i = gemv_n_vectors!(Val(W), Val(U ÷ 2), lay, S, α, A, x, β, y, i, m, n)
         gemv_n_rows!(Val(W ÷ 2), lay, S, α, A, x, β, y, i, m, n)
@@ -26,42 +33,50 @@ end
 # and an optional masked tail. Keep this call out of line to isolate its register
 # allocation. A narrower vector that covers the rows in one pass avoids
 # this call's setup.
-@noinline function gemv_n_rest_call!(::Val{W}, ::Val{R}, ::Type{S}, α::Number, A, x,
-                                     β::Number, y, i::Int, m::Int, n::Int) where {W,R,S}
+@noinline function gemv_n_rest_call!(::Val{W}, ::Val{R}, lay::Layout, ::Type{S}, α::Number,
+                                     A, x, β::Number, y, i::Int, m::Int,
+                                     n::Int) where {W,R,S}
     vectors, tail = divrem(m - i + 1, W)
-    gemv_n_rest!(Val(W), Val(R), S, α, A, x, β, y, i, n, vectors, tail)
+    gemv_n_rest!(Val(W), Val(R), lay, S, α, A, x, β, y, i, n, vectors, tail)
     return nothing
 end
+# Whether the matrix operand has unit-stride columns, which the masked loads
+# of `gemv_n_partial!` require.
+@inline unit_rows(::GemvMatrix{UnitStride}) = true
+@inline unit_rows(A) = false
 # `vectors` whole vectors, at most R, and an optional tail of fewer than W rows.
-@inline function gemv_n_rest!(::Val{W}, ::Val{R}, ::Type{S}, α::Number, A, x, β::Number, y,
-                              i::Int, n::Int, vectors::Int, tail::Int) where {W,R,S}
+@inline function gemv_n_rest!(::Val{W}, ::Val{R}, lay::Layout, ::Type{S}, α::Number, A, x,
+                              β::Number, y, i::Int, n::Int, vectors::Int,
+                              tail::Int) where {W,R,S}
     if vectors == R
         if iszero(tail)
-            gemv_n_block!(Val(W), Val(R), UnitStride(), S, α, A, x, β, y, i, n)
+            gemv_n_block!(Val(W), Val(R), lay, S, α, A, x, β, y, i, n)
         else
-            gemv_n_partial!(Val(W), Val(R), S, α, A, x, β, y, i, n, tail)
+            gemv_n_partial!(Val(W), Val(R), lay, S, α, A, x, β, y, i, n, tail)
         end
     else
-        gemv_n_rest!(Val(W), Val(R - 1), S, α, A, x, β, y, i, n, vectors, tail)
+        gemv_n_rest!(Val(W), Val(R - 1), lay, S, α, A, x, β, y, i, n, vectors, tail)
     end
     return nothing
 end
 # With no whole vectors, the caller supplies a non-power-of-two tail.
 # Choose the smallest halving width that holds it; it cannot fill that width.
-@inline function gemv_n_rest!(::Val{W}, ::Val{0}, ::Type{S}, α::Number, A, x, β::Number, y,
-                              i::Int, n::Int, vectors::Int, tail::Int) where {W,S}
+@inline function gemv_n_rest!(::Val{W}, ::Val{0}, lay::Layout, ::Type{S}, α::Number, A, x,
+                              β::Number, y, i::Int, n::Int, vectors::Int,
+                              tail::Int) where {W,S}
     if W > 1 && 2tail <= W
-        gemv_n_rest!(Val(W ÷ 2), Val(0), S, α, A, x, β, y, i, n, 0, tail)
+        gemv_n_rest!(Val(W ÷ 2), Val(0), lay, S, α, A, x, β, y, i, n, 0, tail)
     else
-        gemv_n_partial!(Val(W), Val(0), S, α, A, x, β, y, i, n, tail)
+        gemv_n_partial!(Val(W), Val(0), lay, S, α, A, x, β, y, i, n, tail)
     end
     return nothing
 end
 
 # Rows i, ..., i + R W + tail - 1 of y, all n columns: R whole vectors and a
 # vector of `tail` rows, 0 < tail < W. Masked loads and stores keep to the
-# rows of the call. Unit stride only.
-@inline function gemv_n_partial!(::Val{W}, ::Val{R}, ::Type{S}, α::Real, A,
+# rows of the call. The matrix has unit-stride columns; `y` is stored by its
+# layout `lay`, the partial vector by `store_partial!`.
+@inline function gemv_n_partial!(::Val{W}, ::Val{R}, lay::Layout, ::Type{S}, α::Real, A,
                                  x::VecLike{<:Real}, β::Real, y, i::Int, n::Int,
                                  tail::Int) where {W,R,S}
     V = Vec{W,S}
@@ -74,14 +89,12 @@ end
         last = fma(aget_partial(V, A, k, j, tail), xj, last)
     end
     for r in 1:R
-        store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, accs[r])
+        store_block!(lay, Val(W), α, β, y, i + (r - 1) * W, accs[r])
     end
-    mask = Vec{W,Int}(ntuple(identity, Val(W))) <= tail
-    q = pointer(y, k)
-    store_lanes(finish(α, β, last, MaskedLoad(q, mask)), q, mask)
+    store_partial!(lay, α, β, y, k, tail, last)
     return nothing
 end
-@inline function gemv_n_partial!(::Val{W}, ::Val{R}, ::Type{S}, α::Number, A,
+@inline function gemv_n_partial!(::Val{W}, ::Val{R}, lay::Layout, ::Type{S}, α::Number, A,
                                  x::VecLike{<:Complex}, β::Number, y, i::Int, n::Int,
                                  tail::Int) where {W,R,S}
     F = real(S)
@@ -98,13 +111,44 @@ end
         lr, li = split_fma(Val(false), lr, li, ar, ai, xr, xi)
     end
     for r in 1:R
-        store_block!(UnitStride(), Val(W), α, β, y, i + (r - 1) * W, res[r], ims[r])
+        store_block!(lay, Val(W), α, β, y, i + (r - 1) * W, res[r], ims[r])
     end
+    store_partial!(lay, α, β, y, k, tail, lr, li)
+    return nothing
+end
+
+# The store of the first `tail` lanes of the partial vector to `y[k], ...`:
+# a masked vector store for unit stride, one element at a time by the
+# scalar finish otherwise, which gives each lane the bits of the vector
+# finish.
+@inline function store_partial!(::UnitStride, α::Real, β::Real, y, k::Int, tail::Int,
+                                v::Vec{W}) where {W}
+    mask = Vec{W,Int}(ntuple(identity, Val(W))) <= tail
+    q = pointer(y, k)
+    store_lanes(finish(α, β, v, MaskedLoad(q, mask)), q, mask)
+    return nothing
+end
+@inline function store_partial!(::Layout, α::Real, β::Real, y, k::Int, tail::Int,
+                                v::Vec)
+    @inbounds for l in 1:tail
+        y[k + l - 1] = finish(α, β, v[l], ElementLoad(y, k + l - 1))
+    end
+    return nothing
+end
+@inline function store_partial!(::UnitStride, α::Number, β::Number, y, k::Int, tail::Int,
+                                lr::Vec{W}, li::Vec{W}) where {W}
     Rt = real(eltype(y))
     mask = Vec{2W,Int}(ntuple(identity, Val(2W))) <= 2tail
     q = Ptr{Rt}(pointer(y, k))
     vstore(lanes(Vec{2W,Rt}, interleave(finish(α, β, (lr, li), MaskedLoad(q, mask))...)), q,
            mask)
+    return nothing
+end
+@inline function store_partial!(::Layout, α::Number, β::Number, y, k::Int, tail::Int,
+                                lr::Vec, li::Vec)
+    @inbounds for l in 1:tail
+        y[k + l - 1] = finish(α, β, complex(lr[l], li[l]), ElementLoad(y, k + l - 1))
+    end
     return nothing
 end
 @inline gemv_n_vectors!(::Val{W}, ::Val{0}, ::Layout, ::Type, α, A, x, β, y, i::Int, m::Int,

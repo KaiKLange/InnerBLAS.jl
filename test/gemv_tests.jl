@@ -490,8 +490,10 @@ end
     using StableRNGs
     const IB = InnerBLAS
     rng = StableRNG(929)
+    # Step 0 gives a generic vector.
     function stepped(v, step)
         step == 1 && return copy(v)
+        step == 0 && return GenericVector(copy(v))
         owner = fill(eltype(v)(123), 2length(v) + 2)
         indices = isempty(v) ? (1:2:0) : step == 2 ? (2:2:(2length(v))) : ((2length(v)):-2:2)
         out = view(owner, indices)
@@ -510,11 +512,11 @@ end
                 y0 = iszero(beta) ? nan_filled(T, ny) : test_randn(rng, T, ny)
                 expected = IB.gemv!(flag, alpha, A, x0, beta, copy(y0), default)
                 ws = zeros(UInt8, IB.gemv_workspace_size(T, ny, nx, alg))
-                for sx in (1, 2, -2), sy in (1, 2, -2)
+                for sx in (1, 2, -2, 0), sy in (1, 2, -2, 0)
                     x, y = stepped(x0, sx), stepped(y0, sy)
                     IB.gemv!(flag, alpha, A, x, beta, y, ws, alg)
-                    @test bits_equal(y, expected)
-                    if sy != 1
+                    @test bits_equal(collect(y), expected)
+                    if abs(sy) == 2
                         @test all(==(T(123)), parent(y)[1:2:end])
                         @test parent(y)[end] == T(123)
                     end
@@ -531,5 +533,7 @@ end
         @test isempty(allocations(IB.gemv!, Char, T, Matrix{T}, V, T, V, typeof(default)))
         @test isempty(allocations(IB.gemv!, Char, T, Matrix{T}, V, T, Vector{T},
                                   Vector{UInt8}, typeof(alg)))
+        @test isempty(allocations(IB.gemv!, Char, T, Matrix{T}, Vector{T}, T,
+                                  GenericVector{T}, typeof(default)))
     end
 end

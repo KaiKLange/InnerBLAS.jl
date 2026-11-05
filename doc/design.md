@@ -915,9 +915,11 @@ an explicit acknowledgement that the default arithmetic changes.
 ## 5. Level 2 kernels
 
 GEMV without transpose accumulates each output in reference order. Small and
-medium matrices use register blocks of rows. A unit-stride remainder whose
-row count is not a power of two uses one pass over the columns, including
-remainders of three whole vectors; only a partial final vector needs a mask.
+medium matrices use register blocks of rows. For a unit-stride matrix, a
+remainder whose row count is not a power of two uses one pass over the
+columns, including remainders of three whole vectors; only a partial final
+vector needs a mask. A strided or generic `y` takes the same pass and stores
+the partial vector one element at a time.
 The column-streaming path visits
 groups of columns over output accumulators when the matrix reaches
 `GEMV_COLUMNS_BYTES = 1 MiB` and `GEMV_COLUMNS_MIN = 32` columns. With beta zero
@@ -938,6 +940,9 @@ GEMV processes them one at a time. Neither changes a column's arithmetic.
 GEMV carries the matrix load layout separately from vector addressing, so
 strided vectors retain contiguous real matrix loads; ComplexF64 keeps
 two-component loads when the vector loop gathers.
+The transposed form loads `x` by its own layout, since it reads and writes
+`y` one element at a time, so a strided or generic `y` keeps vector loads of
+a unit-stride `x`.
 The scalar tail of a column loads each element of a strided real matrix with
 an unordered atomic load: with plain loads, LLVM combined the loads of a group
 of columns into a hardware gather, which took about 30 cycles per row on a
@@ -951,7 +956,8 @@ GER reads vector operands and updates columns; `geru!` leaves the
 second complex operand unconjugated and `gerc!` conjugates it. Like GEMV, it
 loads and stores the matrix by its own layout and loads `x` by its own, so a
 contiguous matrix keeps vector access and column groups with a strided or
-reversed `x` or `y`.
+reversed `x` or `y`, and with a generic `y` of the element type of `A`, which
+is read one element per column.
 
 SYMV and HEMV multiply a symmetric or Hermitian matrix given by one stored
 triangle with a vector: the reference is the GEMV reference with a symmetric

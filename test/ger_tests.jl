@@ -196,6 +196,8 @@ end
             @test isempty(allocations(f, T, Vr, Vr, Mr))
         end
         @test isempty(allocations(IB.ger!, R, S, V, Ms))
+        # A generic y keeps the layouts of x and A.
+        @test isempty(allocations(IB.gerc!, T, V, GenericVector{T}, M))
         @test isempty(allocations(IB.ger!, Int, V, V, M, IB.Reference))
     end
     rng = StableRNG(83)
@@ -256,17 +258,19 @@ end
     const IB = InnerBLAS
     assert_fp_environment()
     rng = StableRNG(86)
+    # Step 0 gives a generic vector.
     function stepped(v, step)
         step == 1 && return copy(v)
+        step == 0 && return GenericVector(copy(v))
         owner = fill(eltype(v)(123), 2length(v) + 2)
         indices = isempty(v) ? (1:2:0) : step == 2 ? (2:2:(2length(v))) : ((2length(v)):-2:2)
         out = view(owner, indices)
         copyto!(out, v)
         return out
     end
-    # A unit-stride matrix with strided or reversed x and y keeps the bits
-    # of the reference kernel through the groups, the single columns, the
-    # aligned heads and every remainder.
+    # A unit-stride matrix with strided, reversed or generic x and y keeps
+    # the bits of the reference kernel through the groups, the single
+    # columns, the aligned heads and every remainder.
     for T in (Float32, Float64, ComplexF32, ComplexF64)
         G = IB.ger_group(T)
         k = IB.ALIGN_HEAD_BYTES ÷ sizeof(T)
@@ -280,7 +284,9 @@ end
                 expected = f(α, x0, y0, copy(A0), IB.Reference())
                 # A column stride that is a multiple of 64 bytes takes the
                 # groups; one that is not takes one column per pass.
-                for ld in (m, m + 64 ÷ sizeof(T) + 1), sx in (1, 2, -2), sy in (1, 2, -2)
+                for ld in (m, m + 64 ÷ sizeof(T) + 1), sx in (1, 2, -2, 0),
+                    sy in (1, 2, -2, 0)
+
                     P = zeros(T, ld + 1, n)
                     A = view(P, 2:(m + 1), :)
                     copyto!(A, A0)

@@ -11,14 +11,14 @@
 # or with `-0.0` in place of `β*y` when `β == 0`. This is the evaluation of
 # the reference kernel for every element, so the results equal the reference
 # kernel's bit for bit for every `W`, `U` and layout, except for the sign and
-# payload of NaN results (`Vectorized`). For unit stride, when the number of
-# rows after the last block is not a power of two, they take one more pass
-# over all columns, with the whole vectors left and, when needed, a masked
-# vector after them; otherwise they take the blocks of the other layouts.
-# Other layouts take blocks of `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of
-# each as fit, and then vectors of halving width, each a pass over all
-# columns. A complex
-# type keeps a vector of real and a vector of imaginary parts per row vector
+# payload of NaN results (`Vectorized`). For a unit-stride matrix, when the
+# number of rows after the last block is not a power of two, they take one
+# more pass over all columns, with the whole vectors left and, when needed, a
+# masked vector after them, stored by the layout of `y`; otherwise they take
+# the blocks of the other layouts. Other layouts take blocks of
+# `U ÷ 2, U ÷ 4, ..., 1` vectors, as many of each as fit, and then vectors
+# of halving width, each a pass over all columns. A complex type keeps a
+# vector of real and a vector of imaginary parts per row vector
 # (`split_fma`, the operations of `fma_dot` lane by lane) and loads `x[j]`
 # as two broadcasts.
 #
@@ -50,7 +50,8 @@
 # Each `y[j]` is therefore the inner product of the column with `x` as
 # `dotu(A[:, j], x, Vectorized{W,1}())` computes it for `'T'` and `dotc` for
 # `'C'`, then stored as above. The columns after the last group are taken in
-# groups of halving width, each column an independent chain.
+# groups of halving width, each column an independent chain. `x` is loaded
+# by its own layout: `y` is read and written one element at a time.
 #
 # Rounding depth: `'N'` has the depth of the reference kernel, `k + 1` for a
 # real and `2k + 2` for a complex type with `k` columns of `op(A)`; `'T'` has
@@ -98,7 +99,7 @@ default_gemv(::Type{T}) where {T} =
                               y::AbstractVector, m::Int, n::Int,
                               ws::Union{Workspace,Nothing}=nothing)
     alay = layout(A)
-    looplay = flag isa NoTrans ? _combine(alay, layout(y)) : lay
+    looplay = flag isa NoTrans ? _combine(alay, layout(y)) : layout(x)
     gemv_layout_kernel!(alg, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
                         compute_type(alg, A, x, y))
     return nothing
@@ -110,7 +111,7 @@ end
                               y::AbstractVector, m::Int, n::Int,
                               ws::Union{Workspace,Nothing}=nothing)
     alay = storage_layout(A)
-    looplay = flag isa NoTrans ? _combine(alay, storage_layout(y)) : lay
+    looplay = flag isa NoTrans ? _combine(alay, storage_layout(y)) : storage_layout(x)
     gemv_layout_kernel!(alg.inner, alay, lay, looplay, flag, α, A, x, β, y, m, n, ws,
                         compute_type(alg, A, x, y))
     return nothing
@@ -132,7 +133,7 @@ for (signature, columns_condition) in (
         check_vectorized_length(:gemv!, n)
         GC.@preserve A x y ws begin
             a = GemvMatrix(alay, matrix_address(alay, A))
-            xa, ya = address(vlay, x), address(vlay, y)
+            xa, ya = address(flag isa NoTrans ? vlay : lay, x), address(vlay, y)
             if flag isa NoTrans
                 columns = $columns_condition
                 # The accumulators are y itself only when y holds the compute

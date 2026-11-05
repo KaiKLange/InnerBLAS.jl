@@ -30,7 +30,8 @@
 # so a unit-stride matrix keeps vector loads and stores with a strided or
 # reversed `x` or `y`; the vectors of a strided `x` are loaded one element at
 # a time, once per group. Operands of different element types take the
-# generic layout. `y` is read one element per column in every layout.
+# generic layout. `y` is read one element per column in every layout, so a
+# generic `y` leaves the matrix and `x` their own layouts.
 #
 # The default: two vectors per iteration, as for `axpy!`, of 64 bytes for a
 # real and 32 bytes for a complex type, whose scalar broadcasts, the parts
@@ -53,21 +54,28 @@ default_ger(::Type{T}) where {T} =
 @inline function ger_kernel!(alg::Vectorized, lay::Layout, conj_y::Val, α::Number,
                              x::AbstractVector, y::AbstractVector, A::AbstractMatrix,
                              m::Int, n::Int)
-    alay, xlay = ger_layouts(lay, x, A)
+    alay, xlay = ger_layouts(lay, x, y, A)
     ger_layout_kernel!(alg, alay, xlay, conj_y, α, x, y, A, m, n)
     return nothing
 end
 
 """
     ger_layouts(layout, x, A) -> (alayout, xlayout)
+    ger_layouts(layout, x, y, A) -> (alayout, xlayout)
 
 The layouts by which the Vectorized `ger!` loads and stores `A` and loads
-`x`, given the common layout of `x`, `y` and `A`: each array's own layout if
-all three are strided with one element type, and the common layout
-otherwise.
+`x`, given the common layout of `x`, `y` and `A`, or of `x` and `A`: each
+array's own layout if all are strided with one element type, and the common
+layout otherwise. With `y`, which is read one element at a time, a generic
+common layout gives the layouts of `x` and `A` alone when `y` has their
+element type.
 """
 ger_layouts(lay::Layout, x::AbstractVector, A::AbstractMatrix) = (lay, lay)
 ger_layouts(::NonUnitStride, x::AbstractVector, A::AbstractMatrix) = (layout(A), layout(x))
+ger_layouts(lay::Layout, x::AbstractVector, y::AbstractVector, A::AbstractMatrix) =
+    ger_layouts(lay, x, A)
+ger_layouts(lay::GenericLayout, x::AbstractVector, y::AbstractVector, A::AbstractMatrix) =
+    eltype(y) === eltype(A) ? ger_layouts(layout(x, A), x, A) : (lay, lay)
 
 @noinline function ger_layout_kernel!(alg::Vectorized, alay::Layout, xlay::Layout,
                                       conj_y::Val, α::Number, x::AbstractVector{T},
