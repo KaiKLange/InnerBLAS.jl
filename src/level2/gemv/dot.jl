@@ -93,9 +93,19 @@ end
                                    xv, accs[c])), Val(C))
 end
 @inline function gemv_t_tail(tails::NTuple{C,T}, A, xi::T, i::Int, j::Int) where {C,T}
-    return ntuple(@inline(c -> fma(widen_to(T, @inbounds(A[i, j + c - 1])), xi, tails[c])),
+    return ntuple(@inline(c -> fma(widen_to(T, tail_element(A, i, j + c - 1)), xi, tails[c])),
                   Val(C))
 end
+# An element of the scalar tail of a column. A strided matrix of a real
+# floating-point type loads it by an unordered atomic load, as `gather_vec`
+# does: with plain loads, LLVM's SLP vectorizer combined the loads of the C
+# columns of a row into one hardware gather, which took about 30 cycles per
+# row on a Xeon W-2145 with the microcode mitigation of gather data sampling.
+# The value loaded is the same.
+@inline tail_element(A, i::Int, j::Int) = @inbounds A[i, j]
+@inline tail_element(A::GemvMatrix, i::Int, j::Int) = tail_element(A.data, i, j)
+@inline tail_element(A::ColumnAddress{T}, i::Int, j::Int) where {T<:Base.IEEEFloat} =
+    unsafe_load(pointer(A, i, j), :unordered)
 @inline function gemv_t_sums(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag, A,
                              x::VecLike{<:Complex}, m::Int, j::Int, h::Int=0) where {W,C,S}
     F = real(S)

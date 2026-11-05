@@ -937,7 +937,11 @@ groups of halving width, each column an independent chain; column-streaming
 GEMV processes them one at a time. Neither changes a column's arithmetic.
 GEMV carries the matrix load layout separately from vector addressing, so
 strided vectors retain contiguous real matrix loads; ComplexF64 keeps
-two-component loads when the vector loop gathers. Automatic column streaming
+two-component loads when the vector loop gathers.
+The scalar tail of a column loads each element of a strided real matrix with
+an unordered atomic load: with plain loads, LLVM combined the loads of a group
+of columns into a hardware gather, which took about 30 cycles per row on a
+Xeon W-2145 with the microcode mitigation of gather data sampling. Automatic column streaming
 requires all three operands to have unit stride; explicit Streaming permits
 strided x with contiguous A and y. Parameters and arithmetic order are
 unchanged. The row tail is one masked pass: unmasked pieces dispatched at run
