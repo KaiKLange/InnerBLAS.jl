@@ -46,13 +46,18 @@ end
 # to W with the other lanes zero in both operands (`head_lanes`), the
 # vectors start at row `h + 1`, and the rows after the last of them are
 # added by the vector of the last W rows with the rows before them zero, so
-# that no row is added serially.
+# that no row is added serially. With `h = m < W`, the column is one vector
+# of a masked load of its m rows, with the other lanes zero; the matrix then
+# has unit-stride columns.
 @inline function gemv_t_sums(::Val{W}, ::Val{C}, lay::Layout, ::Type{S}, flag::OpFlag, A,
                              x::VecLike{<:Real}, m::Int, j::Int, h::Int=0) where {W,C,S}
     V = Vec{W,S}
     accs = ntuple(_ -> zero(V), Val(C))
     i = 1
-    if h > 0
+    if h > 0 && m < W
+        accs = gemv_t_short(accs, A, rget_partial(lay, V, x, 1, m), m, j)
+        i = m + 1
+    elseif h > 0
         keep = head_lanes(Val(W), h)
         accs = gemv_t_masked(keep, accs, lay, A, vifelse(keep, vget(lay, V, x, 1), zero(V)),
                              1, j)
@@ -92,6 +97,11 @@ end
     return ntuple(@inline(c -> fma(vifelse(keep, aget(lay, V, A, i, j + c - 1), zero(V)),
                                    xv, accs[c])), Val(C))
 end
+# The products of the m < W rows of the columns j, ... of A by masked loads
+# with `xv`, which is zero after lane m. A function of its own, as
+# `gemv_t_masked`.
+@inline gemv_t_short(accs::NTuple{C,V}, A, xv::V, m::Int, j::Int) where {C,V<:Vec} =
+    ntuple(@inline(c -> fma(aget_partial(V, A, 1, j + c - 1, m), xv, accs[c])), Val(C))
 @inline function gemv_t_tail(tails::NTuple{C,T}, A, xi::T, i::Int, j::Int) where {C,T}
     return ntuple(@inline(c -> fma(widen_to(T, tail_element(A, i, j + c - 1)), xi, tails[c])),
                   Val(C))
@@ -114,7 +124,11 @@ end
     res = ntuple(_ -> zero(V), Val(C))
     ims = ntuple(_ -> zero(V), Val(C))
     i = 1
-    if h > 0
+    if h > 0 && m < W
+        xr, xi = deinterleave(rget_partial(lay, Vec{2W,F}, x, 1, m))
+        res, ims = gemv_t_short(conj_a, res, ims, A, xr, xi, m, j)
+        i = m + 1
+    elseif h > 0
         res, ims = gemv_t_masked(conj_a, head_lanes(Val(W), h), res, ims, lay, A, x, 1, j)
         i = h + 1
     end
@@ -164,6 +178,14 @@ end
                                ar, ai = asget(lay, V, A, i, j + c - 1)
                                split_fma(conj_a, res[c], ims[c], vifelse(keep, ar, zero(V)),
                                          vifelse(keep, ai, zero(V)), xr, xi)
+                           end), Val(C))
+    return (map(first, pairs), map(last, pairs))
+end
+@inline function gemv_t_short(conj_a::Val, res::NTuple{C,V}, ims::NTuple{C,V}, A, xr::V,
+                              xi::V, m::Int, j::Int) where {C,V<:Vec}
+    pairs = ntuple(@inline(c -> begin
+                               ar, ai = asget_partial(V, A, 1, j + c - 1, m)
+                               split_fma(conj_a, res[c], ims[c], ar, ai, xr, xi)
                            end), Val(C))
     return (map(first, pairs), map(last, pairs))
 end

@@ -12,7 +12,8 @@ reductions of `Fast` (`asum`, `nrm2` and `sumsq`, the dot products,
 internal algorithm: `Fast` selects it for the BLAS types from the sizes of
 `PEEL_ASUM_BYTES`, `PEEL_NRM2_BYTES`, `PEEL_DOT_BYTES`,
 `PEEL_AXPY_DOT_VECTORS`, `PEEL_GEMV_VECTORS` and `PEEL_GEMV_BYTES` up
-(`peel_size`), and the default below them; on other operands it runs
+(`peel_size`), and for `gemv!` also from the rows after the last vector of
+`GEMV_HEAD_ROWS` up, and the default below them; on other operands it runs
 `Vectorized{W,U}()` with its bits.
 
 The head of `0 < h < W` elements is the first vector of the operand, loaded
@@ -25,7 +26,11 @@ except that the parts of a lower triangular `op(A)`, which all start at row
 1, share one head in the groups of columns whose parts all have W rows. The
 tail after the last full vector is that of `Vectorized`, except for
 `gemv!`: the last vector of the column with the rows before the tail zero,
-so that a column of few vectors adds no rows serially. Which elements share
+so that a column of few vectors adds no rows serially. `gemv!` without a head
+of the address takes the `r = k mod W` rows after the last vector of a
+column of k rows as its head, for `r >= GEMV_HEAD_ROWS`, so that the rows
+after its last vector are none, or for `k < W` its rows as one masked
+vector. Which elements share
 a lane therefore depends on the address of the operand, so the bits do too:
 the same array gives the same bits on every call, and a copy at another
 offset within a cache line can give others. Each element still enters once,
@@ -63,8 +68,9 @@ peel_size(::DotKernel, ::Vectorized{W,U}, x::AbstractVector) where {W,U} =
 peel_size(::typeof(axpy_dot!), ::Vectorized{W}, x::AbstractVector) where {W} =
     unit_length(x) >= PEEL_AXPY_DOT_VECTORS * W
 peel_size(::typeof(gemv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
-    !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W &&
-    length(A) * sizeof(eltype(A)) >= PEEL_GEMV_BYTES
+    !(flag isa NoTrans) && (size(A, 1) >= PEEL_GEMV_VECTORS * W &&
+                            length(A) * sizeof(eltype(A)) >= PEEL_GEMV_BYTES ||
+                            head_rows(Val(W), size(A, 1)) > 0)
 peel_size(::typeof(trmv!), ::Vectorized{W}, flag::OpFlag, A::AbstractMatrix) where {W} =
     !(flag isa NoTrans) && size(A, 1) >= PEEL_GEMV_VECTORS * W
 peel_size(f, ::Algorithm, args...) = false
@@ -119,6 +125,28 @@ and L2.
 """
 const PEEL_GEMV_VECTORS = 16
 const PEEL_GEMV_BYTES = 16384
+
+"""
+    GEMV_HEAD_ROWS = 4
+
+The rows after the last vector of a column from which `gemv!` with `'T'` or
+`'C'` and `Fast` takes them as a masked head when the alignment adds no head
+(`Peeled`): for columns of `k` rows and `r = k mod W >= GEMV_HEAD_ROWS`, the
+rows 1 to r enter as the first vector with the other lanes zero, and the
+vectors start at row `r + 1`, so that no row is added serially; columns of
+`k < W` rows are then one masked vector, for vectors of 16 lanes only. A
+unit-stride matrix of the element type of the call only. On a Xeon W-2145
+with AVX-512 code, 32 columns took 0.41 to 0.91 of the time of the default
+from r = 4, and 0.92 to 1.25 for r = 1 and 2; columns shorter than 8 lanes
+took up to 2.4 times as long, and for 16 lanes 0.34 to 0.85 from 4 rows.
+"""
+const GEMV_HEAD_ROWS = 4
+
+# The head of rows of `GEMV_HEAD_ROWS` for columns of `k` rows, or 0.
+@inline function head_rows(::Val{W}, k::Int) where {W}
+    r = k % W
+    return r >= GEMV_HEAD_ROWS && (k > W || W >= 16) ? r : 0
+end
 
 """
     peel_count(T, p::Ptr) -> Int
@@ -313,12 +341,16 @@ end
                               A::AbstractMatrix{T}, x::AbstractVector, β::Number,
                               y::AbstractVector, m::Int, n::Int,
                               ws::Union{Workspace,Nothing}=nothing) where {W,U,T}
-    h = flag isa NoTrans ? 0 : peel_rows(Val(W), A, n, m, compute_type(A, x, y))
+    S = compute_type(A, x, y)
+    h = flag isa NoTrans ? 0 : peel_rows(Val(W), A, n, m, S)
+    if h == 0 && !(flag isa NoTrans) && S === T && layout(A) isa UnitStride
+        h = head_rows(Val(W), n)
+    end
     h == 0 && return gemv_kernel!(Vectorized{W,U}(), lay, flag, α, A, x, β, y, m, n, ws)
     check_vectorized(:gemv!, A, x, y)
     check_vectorized_length(:gemv!, m)
     check_vectorized_length(:gemv!, n)
-    peeled_gemv_t!(Val(W), Val(U), lay, flag, α, A, x, β, y, m, n, h)
+    peeled_gemv_t!(Val(W), Val(U), layout(x), lay, flag, α, A, x, β, y, m, n, h)
     return nothing
 end
 
@@ -335,14 +367,16 @@ end
 end
 
 # The dot form of `gemv_layout_kernel!` with a head of `h` rows: the stored
-# matrix has `n` rows, the length of x, and `m` columns.
-@noinline function peeled_gemv_t!(::Val{W}, ::Val{U}, lay::Layout, flag::OpFlag, α::Number,
-                                  A::AbstractMatrix{T}, x::AbstractVector, β::Number,
-                                  y::AbstractVector, m::Int, n::Int, h::Int) where {W,U,T}
+# matrix has `n` rows, the length of x, and `m` columns. `x` is loaded by its
+# own layout `xlay`, `y` by the common layout `lay`.
+@noinline function peeled_gemv_t!(::Val{W}, ::Val{U}, xlay::Layout, lay::Layout,
+                                  flag::OpFlag, α::Number, A::AbstractMatrix{T},
+                                  x::AbstractVector, β::Number, y::AbstractVector, m::Int,
+                                  n::Int, h::Int) where {W,U,T}
     GC.@preserve A x y begin
         a = GemvMatrix(UnitStride(), matrix_address(UnitStride(), A))
-        xa, ya = address(lay, x), address(lay, y)
-        gemv_t!(Val(W), Val(U), lay, T, flag, α, a, xa, β, ya, n, m, h)
+        xa, ya = address(xlay, x), address(lay, y)
+        gemv_t!(Val(W), Val(U), xlay, T, flag, α, a, xa, β, ya, n, m, h)
     end
     return nothing
 end

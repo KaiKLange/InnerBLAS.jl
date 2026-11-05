@@ -1990,7 +1990,15 @@ vectors start at the next multiple of 64 bytes. `nrm2` takes the head as its
 last partial vector and then moves the lanes as after a block; `axpy_dot!`
 updates the head elements one at a time before their vector enters; `gemv!`
 also adds the rows after its last vector by the last vector of the column with
-the other rows zero; `trmv!` gives each part of a column of at least `W` rows
+the other rows zero, and without a head of the address takes the `k mod W`
+rows after the last vector of a unit-stride column of `k` rows as its head
+when they number `GEMV_HEAD_ROWS` (4) or more, at any column stride and from
+any size, and a column of 4 to 15 rows, with vectors of 16 lanes, as one
+masked vector. The column is then the `Vectorized{W,1}` dot of the column
+and `x` with `W - r` zeros after row `r`, whose depth the queries of `Fast`
+cover. On a Xeon W-2145 these took 0.34 to 0.91 of the time of the default
+from 4 rows; 1 and 2 rows, and short columns of 8 lanes, were slower.
+`trmv!` gives each part of a column of at least `W` rows
 the head of its own address. The dot products and `axpy_dot!` take the head
 only for operands at the same offset within a cache line, and `gemv!` and
 `trmv!` for a column stride of a multiple of 64 bytes or one column. Which

@@ -185,7 +185,10 @@ end
             y0 = iszero(β) ? nan_filled(T, n) : test_randn(rng, T, n)
             y = IB.gemv!(trans, α, A, x, β, copy(y0), IB.Fast())
             peels = m >= rows && m * n * sizeof(T) >= IB.PEEL_GEMV_BYTES && off != 0
-            peels || @test isequal(y, IB.gemv!(trans, α, A, x, β, copy(y0)))
+            # Without a head of the address, the rows after the last vector
+            # can form the head (`GEMV_HEAD_ROWS`).
+            peels || IB.head_rows(Val(W), m) > 0 ||
+                @test isequal(y, IB.gemv!(trans, α, A, x, β, copy(y0)))
             opA = trans == 'T' ? transpose(to_reference(A)) : adjoint(to_reference(A))
             exact = to_reference(α) .* (opA * to_reference(x))
             iszero(β) || (exact .+= to_reference(β) .* to_reference(y0))
