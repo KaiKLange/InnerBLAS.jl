@@ -76,3 +76,33 @@ end
     end
     @test_throws ErrorException H.profile_preparation_code(Float64, :neon, "gemm")
 end
+
+@testitem "harness: exact right solve preparation reduces unused scratch" setup = [PreparationHarness] begin
+    H=PreparationHarness
+    IB=H.InnerBLAS
+    for T in (Float64,ComplexF64), trans in ('N','T','C'), layout in (:dense,:padded,:rowstride)
+        n,m=129,7
+        A=H.fixture(T,n,n,layout)
+        for i in 1:n; A[i,i]=2; end
+        B=H.fixture(T,m,n,layout); saved=copy(B)
+        profile=IB.gemm_profile(T,:default).trsm
+        full=H.prepare_trsm!('R','U',trans,'N',0.75,A,B;register_file=:default)
+        exact=H.prepare_trsm!('R','U',trans,'N',0.75,A,B;register_file=:default,resolve_unpacked=true)
+        @test isequal(B,saved)
+        @test exact.alg isa IB.Unpacked || exact.alg === profile
+        if trans != 'N'
+            @test exact.alg isa IB.Unpacked
+            @test isempty(exact.ws)
+        end
+        @test length(full.ws)>=length(exact.ws)
+        IB.trsm!('R','U',trans,'N',0.75,A,B,full.ws,full.alg); expected=copy(B)
+        copyto!(B,saved)
+        IB.trsm!('R','U',trans,'N',0.75,A,B,exact.ws,exact.alg)
+        @test isequal(B,expected)
+    end
+    n,m=513,48
+    A=H.fixture(ComplexF64,n,n,:padded); B=H.fixture(ComplexF64,m,n,:dense)
+    profile=IB.gemm_profile(ComplexF64,:default).trsm
+    @test H.prepared_trsm_algorithm('R','C',A,B,profile) === profile
+    @test H.prepared_trsm_algorithm('L','N',A,copy(transpose(B)),profile) === profile
+end

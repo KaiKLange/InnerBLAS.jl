@@ -17,6 +17,25 @@ function warm_triangular!(kernel, side, uplo, trans, diag, alpha, A, B, ws, alg)
     return (; alg, ws)
 end
 
+function prepared_trsm_algorithm(side, trans, A, B, profile)
+    IB = InnerBLAS
+    left = IB.side_flag(side)
+    fa = IB.op_flag(trans, eltype(A))
+    T = promote_type(eltype(A), eltype(B))
+    # Right solves have no extra layout-dependent packing fallback. Retain
+    # the full policy for mixed storage and for left solves.
+    left && return profile
+    eltype(A) === T && eltype(B) === T || return profile
+    inner = IB.trsm_side_algorithm(profile, Val(false))
+    inner isa IB.BySize || return profile
+    m, n = size(B)
+    (m == 0 || n == 0) && return inner.unpacked
+    lay = IB.layout(B)
+    packed = IB.trsm_packs(inner, T, false, !(fa isa IB.NoTrans), m, n,
+                          IB.column_bytes(lay, B), IB.columns_aligned(lay, B))
+    return packed ? profile : inner.unpacked
+end
+
 """
     prepare_trsm!(side, uplo, trans, diag, alpha, A, B; register_file)
 
@@ -26,12 +45,19 @@ including when the warm call raises. Preparation allocates and compiles;
 call it before latency-sensitive work, once for each concurrent caller.
 
 The caller chooses `register_file` from measurements of its workload and the
-code target it runs. In the bounded M1 measurements, `:neon` improves real
+code target it runs. With `resolve_unpacked=true`, a right solve whose exact
+flags and B layout select the unpacked driver stores that explicit algorithm
+and allocates no byte scratch. Reprepare when dimensions, flags, storage types
+or layout change; the choice is tied to this call, not a general profile.
+Left solves and packed selections retain the original profile.
+In the bounded M1 measurements, `:neon` improves real
 right solves. Other element types, flags and layouts require their own timings.
 """
-function prepare_trsm!(side, uplo, trans, diag, alpha, A, B; register_file::Symbol)
+function prepare_trsm!(side, uplo, trans, diag, alpha, A, B; register_file::Symbol,
+                       resolve_unpacked::Bool=false)
     T = promote_type(eltype(A), eltype(B))
-    alg = InnerBLAS.gemm_profile(T, register_file).trsm
+    profile = InnerBLAS.gemm_profile(T, register_file).trsm
+    alg = resolve_unpacked ? prepared_trsm_algorithm(side, trans, A, B, profile) : profile
     ws = Vector{UInt8}(undef, InnerBLAS.trsm_workspace_size(T, side, size(B)..., alg))
     return warm_triangular!(InnerBLAS.trsm!, side, uplo, trans, diag, alpha, A, B, ws, alg)
 end
