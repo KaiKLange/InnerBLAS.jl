@@ -946,7 +946,9 @@ a unit-stride `x`.
 The scalar tail of a column loads each element of a strided real matrix with
 an unordered atomic load: with plain loads, LLVM combined the loads of a group
 of columns into a hardware gather, which took about 30 cycles per row on a
-Xeon W-2145 with the microcode mitigation of gather data sampling. Automatic column streaming
+Xeon W-2145 with the microcode mitigation of gather data sampling. The
+opt-in codegen check `Codegen: GEMV, GER and batch kernels avoid gathers`
+counts the gathers of these kernels. Automatic column streaming
 requires all three operands to have unit stride; explicit Streaming permits
 strided x with contiguous A and y. Parameters and arithmetic order are
 unchanged. The row tail is one masked pass: unmasked pieces dispatched at run
