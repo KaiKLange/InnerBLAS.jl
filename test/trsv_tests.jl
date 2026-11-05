@@ -344,6 +344,35 @@ end
     end
 end
 
+@testitem "trmv!: overlapping last vectors of the column form" setup = [TestUtils,
+                                                                      TriangularCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(176)
+    # From TRMV_OVERLAP_LANES lanes, W ÷ 2 or more elements after the last full
+    # vector of a group take an overlapping vector: the bits of the reference
+    # for every remainder, for widths below, at and above the bound, with
+    # unit-stride, strided and reversed views of x.
+    L = IB.TRMV_OVERLAP_LANES
+    for T in (Float32, Float64, ComplexF32, ComplexF64),
+        alg in (IB.Vectorized{L ÷ 2,2}(), IB.Vectorized{L,1}(), IB.Vectorized{L,3}(),
+                IB.Vectorized{2L,2}())
+
+        W = typeof(alg).parameters[1]
+        for uplo in ('U', 'L'), diag in ('N', 'U'), n in [0:(3W + 1); 5W + W ÷ 2]
+            A, x = triangular_operands(rng, T, uplo, diag, n)
+            y = IB.trmv!(uplo, 'N', diag, A, copy(x), IB.Reference())
+            @test bits_equal(IB.trmv!(uplo, 'N', diag, A, copy(x), alg), y)
+            for (name, xv) in vector_variants(x)
+                name in ("stride 2", "reversed") || continue
+                IB.trmv!(uplo, 'N', diag, A, xv, alg)
+                @test bits_equal(collect(xv), y)
+            end
+        end
+    end
+end
+
 @testitem "trsv!, trmv!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)

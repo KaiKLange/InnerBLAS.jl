@@ -263,7 +263,15 @@ end
 end
 
 # The column form of trmv! for op(A) = A: groups of C columns, increasing for
-# an upper and decreasing for a lower triangle, then single columns.
+# an upper and decreasing for a lower triangle, then single columns. At
+# `TRMV_OVERLAP_LANES` lanes or more, W ÷ 2 or more elements of a group after
+# its last full vector take one overlapping vector (`columns_update!`) in
+# place of one element at a time. On a Xeon W-2145 that took Float32 and
+# ComplexF32 calls of orders 32 to 256 0.79 to 0.98 times their time, where
+# the overlap of any remainder took up to 1.16 times at order 24 and up to
+# 1.46 at 40 for ComplexF32; at 8 lanes, Float64 and ComplexF64 took 0.92 to
+# 1.13 times with any remainder.
+const TRMV_OVERLAP_LANES = 16
 @inline function trmv_columns!(::Val{W}, ::Val{C}, ::Type{S}, lower::Bool, unit::Bool,
                                a::ColumnAddress{T}, x, n::Int) where {W,C,S,T}
     s = 1
@@ -288,7 +296,8 @@ end
     cols = ntuple(@inline(q -> lower ? n - s - q + 2 : s + q - 1), Val(C))
     xs = ntuple(@inline(q -> widen_to(F, @inbounds(x[cols[q]]))), Val(C))
     first, last = lower ? (cols[1] + 1, n) : (1, cols[1] - 1)
-    columns_update!(Val(W), a, xs, cols, x, first, last, TileProduct{false,false,false}())
+    columns_update!(Val(W), a, xs, cols, x, first, last, TileProduct{false,false,false}(),
+                    Val(W >= TRMV_OVERLAP_LANES))
     ys = ntuple(Val(C)) do q
         @inline
         c = cols[q]
@@ -308,10 +317,15 @@ end
 # by the columns in their order, by vectors of W elements, then the elements
 # left one at a time. The elements of `xs` have the compute type, which sets
 # the vectors. `form` states the complex products, with the columns of A as
-# the vector operand; a real product ignores it.
+# the vector operand; a real product ignores it. With `overlap` and a
+# unit-stride `x`, W ÷ 2 or more elements left after at least one vector take
+# the last W rows instead, as a vector that overlaps the one before, and store
+# only the lanes of the elements left, with the operations of each element
+# unchanged.
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Real},
                                  xs::Tuple{S,Vararg{S}}, cols::NTuple{C,Int}, x, first::Int,
-                                 last::Int, ::TileProduct) where {W,C,S<:Real}
+                                 last::Int, ::TileProduct,
+                                 overlap::Val=Val(false)) where {W,C,S<:Real}
     V = Vec{W,S}
     lay, xl = UnitStride(), address_layout(x)
     bs = map(V, xs)
@@ -319,6 +333,14 @@ end
     @inbounds while i + W - 1 <= last
         yput!(xl, x, i, columns_step(lay, a, i, cols, bs, vget(xl, V, x, i)))
         i += W
+    end
+    @inbounds if overlap === Val(true) && xl isa UnitStride &&
+                 first < i <= last - (W ÷ 2 - 1)
+        r = last - W + 1
+        keep = !head_lanes(Val(W), i - r)
+        old = vget(xl, V, x, r)
+        yput!(xl, x, r, vifelse(keep, columns_step(lay, a, r, cols, bs, old), old))
+        return nothing
     end
     @inbounds while i <= last
         t = widen_to(S, x[i])
@@ -332,7 +354,8 @@ end
 end
 @inline function columns_update!(::Val{W}, a::ColumnAddress{<:Complex},
                                  xs::Tuple{Complex{F},Vararg{Complex{F}}}, cols::NTuple{C,Int},
-                                 x, first::Int, last::Int, form::TileProduct) where {W,C,F}
+                                 x, first::Int, last::Int, form::TileProduct,
+                                 overlap::Val=Val(false)) where {W,C,F}
     V = Vec{W,F}
     lay, xl = UnitStride(), address_layout(x)
     brs = map(z -> V(real(z)), xs)
@@ -342,6 +365,15 @@ end
         ysput!(xl, x, i,
                columns_step(lay, form, a, i, cols, brs, bis, sget(xl, V, x, i)...)...)
         i += W
+    end
+    @inbounds if overlap === Val(true) && xl isa UnitStride &&
+                 first < i <= last - (W ÷ 2 - 1)
+        r = last - W + 1
+        keep = !head_lanes(Val(W), i - r)
+        oldr, oldi = sget(xl, V, x, r)
+        newr, newi = columns_step(lay, form, a, r, cols, brs, bis, oldr, oldi)
+        ysput!(xl, x, r, vifelse(keep, newr, oldr), vifelse(keep, newi, oldi))
+        return nothing
     end
     @inbounds while i <= last
         t = widen_to(F, x[i])

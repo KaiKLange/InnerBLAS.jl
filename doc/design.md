@@ -1051,7 +1051,10 @@ The defaults remain an exception to the nominal register budget: narrower
 column groups slow the untransposed solves, and narrower complex transposed
 tiles are an explicit option rather than a default.
 TRMV preserves input values while overwriting its vector. Its untransposed SIMD
-path matches the reference; its transposed path reduces the off-diagonal inner
+path matches the reference; at 16 lanes or more (`TRMV_OVERLAP_LANES`), with
+a unit-stride `x`, half a vector or more of elements of a group after its
+last full vector take one vector that overlaps the one before and stores only
+their lanes. Its transposed path reduces the off-diagonal inner
 product in lanes and adds the diagonal term. The transposed vectorized path
 uses that lane grouping for every layout, while an explicit Reference call
 uses serial accumulation. TRMV starts accumulations from positive zero, so an
