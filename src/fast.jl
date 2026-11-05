@@ -213,9 +213,16 @@ types) and at least as many rows factors by recursion (`RecursiveGetrf`),
 and `potri!` with `'L'` of Float32 and Float64 with a workspace multiplies
 by copied adjoints of its diagonal blocks (`TransposedLauum`); on a Xeon
 W-2145 they took 0.62 to 1.05 and 0.52 to 0.97 times the time of the
-default. The dot products of ComplexF32 take two accumulators
-(`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` (256) elements, 0.70 to 0.91
-times the time of the default's one there. `gemm!` of a BLAS type with
+default. Below the sizes of the heads, the real dot products, `asum` and
+`axpy_dot!` of unit-stride operands from `W` elements and of lengths that
+are not multiples of `W` add the elements after the last full vector as one
+vector with the other lanes zero (`Masked`) in place of a serial tail (0.44
+to 0.97 times the time), and `asum` takes `FAST_ASUM_WIDE_U` (4)
+accumulators from `FAST_ASUM_WIDE_BYTES` (4 KiB) (0.80 to 0.92 times). The
+complex dot products of unit-stride operands from `FAST_INTERLEAVED_MIN` (7)
+elements accumulate the products of the interleaved components, one fused
+multiply-add per product in place of two (`Interleaved`, 0.35 to 0.97 times
+the time of the default up to 256 KiB). `gemm!` of a BLAS type with
 `op(A)` transposed, `op(B) = B`, an inner dimension of at least
 `GEMM_DOTS_INNER` (256), at most `gemm_dots_max` (32 by default) rows and columns of
 `C` and an `A` of at most `GEMM_DOTS_BYTES` (512 KiB) computes each element
@@ -322,36 +329,30 @@ for f in (:copy!, :swap!)
     @eval $f(x::AbstractVector, y::AbstractVector, ::Fast) =
         $f(x, y, default_algorithm($f, x, y))
 end
+# The real dot products, `asum` and `axpy_dot!` take the masked tail of
+# `Masked` below the sizes of `Peeled`, and the complex dot products the
+# interleaved accumulators of `Interleaved` (src/fast_level1.jl). Each
+# branch calls one algorithm type, which a union of them would box.
 for f in (:dot, :dotc, :dotu)
     @eval @inline function $f(x::AbstractVector, y::AbstractVector, ::Fast)
         d = default_algorithm($f, x, y)
-        # Each branch calls one algorithm type, which a union of the four
-        # would box (`FAST_DOT_COMPLEXF32`).
-        if fast_dot_width(d, x) isa Vectorized{16,2}
-            two = Vectorized{16,2}()
-            return peel_size($f, two, x) ? $f(x, y, Peeled{16,2}()) : $f(x, y, two)
+        d isa Vectorized || return $f(x, y, d)
+        if eltype(x) <: Complex
+            fast_interleaves(x) || return $f(x, y, d)
+            return $f(x, y, fast_interleaved(eltype(x)))
         end
-        return $f(x, y, fast_peeled(d, peel_size($f, d, x)))
+        peel_size($f, d, x) && return $f(x, y, fast_peeled(d, true))
+        return masked_tail(d, x) ? $f(x, y, masked(d)) : $f(x, y, d)
     end
 end
-
-"""
-    FAST_DOT_COMPLEXF32 = 256
-
-The length from which the dot products of ComplexF32 with `Fast` take two
-accumulators (`Vectorized{16,2}`) in place of the one of the default, whose
-chain of fused multiply-adds bounds its speed, for an `x` that is not strided
-with a stride other than one. On a Xeon W-2145 with AVX-512 code the two took
-0.66 to 0.88 times the time of the default from 256 to 32768 elements and
-1.03 to 1.12 times below, and 1.10 times at stride two, where the loads bound
-the speed; ComplexF64, whose default has two, gained at most 4 percent from
-other widths and unrolls.
-"""
-const FAST_DOT_COMPLEXF32 = 256
-@inline fast_dot_width(::Vectorized{16,1}, x::AbstractVector{ComplexF32}) =
-    unit_length(x) >= FAST_DOT_COMPLEXF32 ? Vectorized{16,2}() : Vectorized{16,1}()
-@inline fast_dot_width(d::Algorithm, ::AbstractVector) = d
-for f in (:asum, :nrm2, :sumsq)
+@inline function asum(x::AbstractVector, ::Fast)
+    d = default_algorithm(asum, x)
+    d isa Vectorized || return asum(x, d)
+    peel_size(asum, x) && return asum(x, fast_peeled(d, true))
+    fast_asum_wide(x) && return asum(x, wide_asum(d))
+    return masked_tail(d, x) ? asum(x, masked(d)) : asum(x, d)
+end
+for f in (:nrm2, :sumsq)
     @eval @inline $f(x::AbstractVector, ::Fast) =
         $f(x, fast_peeled(default_algorithm($f, x), peel_size($f, x)))
 end
@@ -370,7 +371,10 @@ rotg(a::Number, b::Number, ::Fast) = rotg(a, b, default_algorithm(rotg, a, b))
 @inline function axpy_dot!(alpha::Number, x::AbstractVector, y::AbstractVector,
                            z::AbstractVector, ::Fast)
     d = default_algorithm(axpy_dot!, x, y, z)
-    return axpy_dot!(alpha, x, y, z, fast_peeled(d, peel_size(axpy_dot!, d, x)))
+    d isa Vectorized || return axpy_dot!(alpha, x, y, z, d)
+    peel_size(axpy_dot!, d, x) && return axpy_dot!(alpha, x, y, z, fast_peeled(d, true))
+    masked_tail(d, x) && return axpy_dot!(alpha, x, y, z, masked(d))
+    return axpy_dot!(alpha, x, y, z, d)
 end
 
 # A query knows the compute type, not whether mixed operands selected Reference.

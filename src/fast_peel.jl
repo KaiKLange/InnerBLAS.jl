@@ -93,7 +93,8 @@ The size of each misaligned operand, divided by the number `U` of
 accumulators, from which `dotc`, `dotu` and `dot` with `Fast` add a head
 (`Peeled`), for operands at the same offset within a cache line: 8 KiB for
 the four accumulators of a real type and 16 KiB for the two of the complex
-types (ComplexF32 takes two from `FAST_DOT_COMPLEXF32` elements). With fewer
+types (the complex dot products of `Fast` take `Interleaved`, with its head
+from `INTERLEAVED_PEEL_BYTES`). With fewer
 accumulators the chains, not the loads, limit the loop of a smaller operand
 in L1. On a Xeon W-2145 the peeled loads took 0.62 to 0.82 of the time from
 16 KiB for ComplexF64, and for ComplexF32 with two accumulators 0.83 to 0.88

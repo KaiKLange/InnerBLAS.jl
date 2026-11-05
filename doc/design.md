@@ -1980,7 +1980,8 @@ only for operands at the same offset within a cache line, and `gemv!` and
 `trmv!` for a column stride of a multiple of 64 bytes or one column. Which
 elements share a lane then depends on the address, so a copy at another offset
 can give other bits; below the sizes the Fast methods select the default
-itself, and operands that start at multiples of 64 bytes keep its bits (for
+itself, or the masked tails of the real reductions described below, and
+operands that start at multiples of 64 bytes keep its bits (for
 `trmv!`, the parts of the columns, of which those below the diagonal start at
 offsets of their own). The depth exceeds that of `Vectorized` by at most two,
 within the reference bounds that the Fast queries return at these sizes.
@@ -2093,12 +2094,28 @@ are in the
   columns that take the blocked form's panel on global indices, with its
   pivot rule and interchanges. The depth is within that of blocks of
   `GETRF_FAST_BASE` columns.
-- The dot products of ComplexF32, whose default keeps one accumulator, take
-  two (`Vectorized{16,2}`) from `FAST_DOT_COMPLEXF32` elements of an `x` of
-  unit stride, with the head of `Peeled{16,2}` from `PEEL_DOT_BYTES ÷ 2` per
-  operand; the Fast queries, the maximum of the default and the reference,
-  bound them. At other strides two accumulators were slower, and
-  ComplexF64 gained nothing from other widths and unrolls.
+- The real dot products, `asum` and `axpy_dot!` of unit-stride operands of
+  one BLAS type below the sizes of `Peeled`, from `W` elements and at
+  lengths that are not multiples of `W`, take `Masked{W,U}`
+  (`src/fast_level1.jl`): the loop of `Vectorized{W,U}` in which the elements
+  after the last full vector enter the last block as one vector loaded with
+  the other lanes zero, in place of the serial tail. `axpy_dot!` stores only
+  the lanes of its elements and zeroes the others before they enter, so a
+  nonfinite α adds no NaN. The depth is that of `Vectorized` without its tail
+  term. Shorter calls and lengths without a tail take the default, whose
+  serial loop is faster below `W`. `asum` takes `FAST_ASUM_WIDE_U` (4)
+  accumulators from `FAST_ASUM_WIDE_BYTES` (4 KiB), where the chains of
+  three accumulators bound the speed in L1.
+- `dotc`, `dotu` and `dot` of unit-stride operands of one complex BLAS type
+  take `Interleaved{W,U}` (`FAST_INTERLEAVED_U` pairs of vectors of 64
+  bytes) from `FAST_INTERLEAVED_MIN` (7) elements: the accumulators `a` and
+  `b` take `x .* y` and `x .* swap(y)` on the interleaved components, and the
+  even and odd lanes are added or subtracted after the accumulator tree. Each product enters one
+  lane by one fused multiply-add, where the split form of the default
+  chains two, and only `y` is shuffled. The last elements enter as a masked
+  vector, and operands of `INTERLEAVED_PEEL_BYTES` and more at one offset
+  within a cache line take the head of `Peeled`. The Fast queries, the
+  maximum of the default and the reference, bound both selections.
 - `trtri!` keeps the blocked form under `Fast`. A recursive inverse that
   multiplies the block outside the diagonal by both inverted halves,
   `X12 = -(X11 A12) X22`, is faster for complex types, but its left
