@@ -313,6 +313,37 @@ end
     @test IB.trsv_workspace_size(Float64, 5, IB.Reference()) == 0
 end
 
+@testitem "trsv!, trmv!: a strided x without a workspace in groups of columns" setup = [
+    TestUtils, TriangularCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(175)
+    # Without a workspace, the column forms take a strided x in groups of
+    # STRIDED_GROUP_COLUMNS columns from STRIDED_GROUP_ORDER: the bits of the
+    # unit-stride call and of the reference, for every remainder of the groups
+    # and of the vectors around the order.
+    G, C = IB.STRIDED_GROUP_ORDER, IB.STRIDED_GROUP_COLUMNS
+    @test IB.strided_groups(IB.UnitStride(), Val(4), 1000) == false
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!),
+        alg in triangular_algorithms(T)
+
+        W, U = alg isa IB.Vectorized ? typeof(alg).parameters : (4, 1)
+        for uplo in ('U', 'L'), diag in ('N', 'U'),
+            n in [(G - 2):(G + 3C + 1); G + 2W + 3; G + 3C * W + 1]
+
+            A, x = triangular_operands(rng, T, uplo, diag, n)
+            y = f(uplo, 'N', diag, A, copy(x), alg)
+            @test bits_equal(y, f(uplo, 'N', diag, A, copy(x), IB.Reference()))
+            for (name, xv) in vector_variants(x)
+                name in ("stride 2", "reversed") || continue
+                f(uplo, 'N', diag, A, xv, alg)
+                @test bits_equal(collect(xv), y)
+            end
+        end
+    end
+end
+
 @testitem "trsv!, trmv!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)

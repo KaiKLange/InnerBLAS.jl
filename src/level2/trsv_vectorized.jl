@@ -46,9 +46,15 @@ function trsv_kernel!(alg::Vectorized{W,U}, lay::Layout, flags::TrsmFlags, fa::O
     if T <: BlasFloat && fa isa NoTrans && strided_vector_of(lay, A, x)
         # The column form loads A by vectors and x by its own layout.
         S = compute_type(alg, A, x)
-        GC.@preserve A x trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
-                                       ColumnAddress(A), vector_address(lay, x), n,
-                                       eltype(x))
+        if strided_groups(lay, Val(U), n)
+            GC.@preserve A x trsv_columns!(Val(W), Val(STRIDED_GROUP_COLUMNS), S,
+                                           flags.forward, flags.unit, ColumnAddress(A),
+                                           vector_address(lay, x), n, eltype(x))
+        else
+            GC.@preserve A x trsv_columns!(Val(W), Val(U), S, flags.forward, flags.unit,
+                                           ColumnAddress(A), vector_address(lay, x), n,
+                                           eltype(x))
+        end
     elseif T <: BlasFloat && strided_vector_of(lay, A, x)
         # Blocks of one vector: see `TRANSPOSED_VECTORS`. A strided x is read
         # and stored one element at a time.
@@ -71,7 +77,11 @@ function trmv_kernel!(alg::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool
     S = compute_type(alg, A, x)
     if fa isa NoTrans
         # The column form loads A by vectors and x by its own layout.
-        if strided_vector_of(lay, A, x)
+        if strided_vector_of(lay, A, x) && strided_groups(lay, Val(U), n)
+            GC.@preserve A x trmv_columns!(Val(W), Val(STRIDED_GROUP_COLUMNS), S, lower,
+                                           unit, ColumnAddress(A), vector_address(lay, x),
+                                           n)
+        elseif strided_vector_of(lay, A, x)
             GC.@preserve A x trmv_columns!(Val(W), Val(U), S, lower, unit, ColumnAddress(A),
                                            vector_address(lay, x), n)
         else
@@ -168,6 +178,19 @@ end
 @inline strided_vector_of(::UnitStride, A::AbstractMatrix, x::AbstractVector) = true
 @inline strided_vector_of(::Layout, A::AbstractMatrix, x::AbstractVector) =
     storage_layout(A) isa UnitStride && storage_layout(x) isa NonUnitStride
+# Whether the column forms take groups of `STRIDED_GROUP_COLUMNS` columns in
+# place of U: a strided `x` is loaded and stored element by element once per
+# group, and the terms of each element keep their order for every group size,
+# so the bits do not depend on it. On a Xeon W-2145 without a workspace and
+# with `x` of stride 2, groups of 8 took 0.57 to 0.93 times the time of the
+# default groups for orders 40 to 64 and 0.38 to 0.90 for 127 to 256, except
+# Float32 `trsv!` at 40 and 48 (0.99 to 1.03), and 1.04 to 1.26 times at order
+# 31 and below.
+const STRIDED_GROUP_COLUMNS = 8
+const STRIDED_GROUP_ORDER = 40
+@inline strided_groups(::UnitStride, ::Val{U}, n::Int) where {U} = false
+@inline strided_groups(::Layout, ::Val{U}, n::Int) where {U} =
+    U < STRIDED_GROUP_COLUMNS && n >= STRIDED_GROUP_ORDER
 # The stride of `x` for the tiles of `trsm!`: `nothing` for unit stride.
 @inline row_stride(::UnitStride, x::AbstractVector) = nothing
 @inline row_stride(::Layout, x::AbstractVector) = stride(x, 1)

@@ -48,8 +48,9 @@ A workspace `ws` of [`trsv_workspace_size`](@ref) bytes, which must not
 alias `A` or `x`, lets `Vectorized` copy a strided `x` of the element type of
 a unit-stride `A` of a BLAS type into it for the column form, from order 32,
 and copy the result back, with the same bits: without it, the column form
-loads and stores the strided elements once per group of `U` columns. A
-transposed `op(A)` does not use it.
+loads and stores the strided elements once per group of `U` columns, or of 8
+columns from order 40 for `U < 8`, which gives the same bits. A transposed
+`op(A)` does not use it.
 
 [`Widened{F}`](@ref Widened)`(Reference())` computes in
 `promote_type(F, T)`. `Widened{F}(Vectorized{W,U}())`, for arrays of one

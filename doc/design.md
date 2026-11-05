@@ -1041,7 +1041,8 @@ Both take `x` by its stride when `A` has unit stride: the transposed path
 loads and stores the elements of a strided `x` one at a time
 ([measurements](../bench/results/design_measurements.md#trsv)). The column
 form loads and stores the elements of a strided `x` once per group of
-columns; with a workspace of `trsv_workspace_size` bytes, the vectorized
+columns, of at least 8 columns from order 40 (`STRIDED_GROUP_COLUMNS`), as the
+bits do not depend on the group size; with a workspace of `trsv_workspace_size` bytes, the vectorized
 column forms of TRSV and TRMV and the transposed TRMV run on a copy of a
 strided `x` of the element type of a unit-stride `A` in it from order 32,
 copied back once, with the same bits; below it the two copies cost more than
