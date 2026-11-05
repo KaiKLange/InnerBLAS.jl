@@ -117,6 +117,11 @@ the columns in turn. `Y` must not alias `A` or `X`. `alg` defaults to the
 default of `gemv!` for the element types,
 [`default_algorithm(gemv_batch!, A, X, Y)`](@ref default_algorithm).
 
+With a `Vectorized` algorithm and unit-stride `A`, `X` and `Y`, the
+columns are taken in pairs, each pair by one pass over `A` that loads each
+vector of `A` once for both, except that `'N'` takes single columns where
+`gemv!` takes its column form. The bits are those of the single calls.
+
 With [`Fast`](@ref), a batch of at least 4 columns of one real BLAS type,
 or of ComplexF32 with `'T'` or `'C'`, with an `op(A)` of `m × n` for
 `16 <= n`, `n <= 2m` and `m <= 2n`, and a finite α, is computed as one
@@ -162,7 +167,13 @@ function gemv_batch_checked!(flag::OpFlag, α::Number, A::AbstractMatrix, X::Abs
     βT = convert_scalar(:gemv_batch!, :β, T, β)
     ws === nothing || check_workspace(:gemv_batch!, ws, gemv_workspace_size(T, m, n, alg))
     (m == 0 || b == 0) && return Y
-    for i in 1:b
+    k = 1
+    if !(n == 0 || exact_zero(αT))
+        while k < b && gemv_pair!(alg, flag, αT, A, X, βT, Y, k, m, n, ws)
+            k += 2
+        end
+    end
+    for i in k:b
         x, y = view(X, :, i), view(Y, :, i)
         if n == 0 || exact_zero(αT)
             scale_output!(alg, y, βT, m)

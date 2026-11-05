@@ -1053,7 +1053,13 @@ algorithm, the compute type, the scalars and the workspace once and then runs
 the kernel of the single call on the views of each problem in the order of
 the batch index, so every problem gives the bits of the single call, with
 its quick paths. For small problems the checks and the dispatch dominate a
-single call; a batch pays them once. The batch runs on the calling thread;
+single call; a batch pays them once. With a `Vectorized` algorithm and
+unit-stride `A`, `X` and `Y`, `gemv_batch!` takes the columns in pairs: the
+blocks of `'N'` and the groups of `U` columns of `'T'` and `'C'` run for
+both columns, loading each vector of `A` once, and the rows and columns
+after them run the loops of the single call for each column; `'N'` takes
+single columns where `gemv!` takes its column form. Each element keeps the
+operations of the single call. The batch runs on the calling thread;
 a caller splits a batch into ranges of views to spread it over threads.
 
 ## 6. `gemm` microkernel

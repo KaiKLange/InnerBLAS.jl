@@ -77,6 +77,57 @@
     end
 end
 
+@testitem "batch: pairs of columns give the bits of the single calls" setup = [TestUtils] begin
+    using StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(3502)
+    # The Vectorized batch takes unit-stride columns in pairs: the blocks of
+    # 'N' and the groups of 'T' and 'C' for both columns, then the rows and
+    # columns after them for each. The sizes cover every remainder up to
+    # three blocks or groups, with an odd and an even batch count.
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        default = IB.default_algorithm(IB.gemv!, T)
+        W, U = typeof(default).parameters
+        for alg in (default, IB.Vectorized{W,3}()), ta in ('N', 'T', 'C'),
+            (α, β) in ((T(0.5), T(-1.5)), (T(-2), zero(T)))
+
+            Wa, Ua = typeof(alg).parameters
+            shapes = ta == 'N' ? [(m, n) for m in 0:(3Ua * Wa + 1) for n in (1, 4)] :
+                     [(m, n) for m in 0:(3Ua + 1) for n in (1, Wa - 1, 2Wa + 3)]
+            for (m, n) in shapes, b in (2, 5)
+                G = ta == 'N' ? test_randn(rng, T, m, n) : test_randn(rng, T, n, m)
+                X = test_randn(rng, T, n, b)
+                Y = iszero(β) ? nan_filled(T, m, b) : test_randn(rng, T, m, b)
+                expected = copy(Y)
+                for i in 1:b
+                    IB.gemv!(ta, α, G, X[:, i], β, view(expected, :, i), alg)
+                end
+                @test bits_equal(IB.gemv_batch!(ta, α, G, X, β, copy(Y), alg), expected)
+            end
+        end
+    end
+    # 'N' from the size of the column form: single columns with β == 0 or a
+    # workspace, pairs otherwise, with the bits of the single calls.
+    for T in (Float64, ComplexF32)
+        n = IB.GEMV_COLUMNS_MIN
+        m = cld(IB.GEMV_COLUMNS_BYTES, n * sizeof(T)) + 3
+        G, X = test_randn(rng, T, m, n), test_randn(rng, T, n, 3)
+        ws = zeros(UInt8, IB.gemv_workspace_size(T, m, n))
+        for β in (zero(T), T(0.5)), w in (nothing, ws)
+            Y = iszero(β) ? nan_filled(T, m, 3) : test_randn(rng, T, m, 3)
+            expected = copy(Y)
+            for i in 1:3
+                y = view(expected, :, i)
+                w === nothing ? IB.gemv!('N', T(2), G, X[:, i], β, y) :
+                IB.gemv!('N', T(2), G, X[:, i], β, y, w)
+            end
+            got = w === nothing ? IB.gemv_batch!('N', T(2), G, X, β, copy(Y)) :
+                  IB.gemv_batch!('N', T(2), G, X, β, copy(Y), w)
+            @test bits_equal(got, expected)
+        end
+    end
+end
+
 @testitem "batch: errors before any write and allocation" setup = [TestUtils] begin
     using LinearAlgebra
     const IB = InnerBLAS
