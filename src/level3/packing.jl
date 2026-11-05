@@ -335,9 +335,12 @@ function pack_b_vectors!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T},
                 transpose_columns!(Val(PW), Val(NR), src + p * sizeof(T), s,
                                    base + p * NR * sizeof(T), NR)
             end
-            pack_b_scalar!(Val(NR), fb, B, base, pc, jc + jr, NR, kv, kb - 1)
+            T <: Real || pack_b_scalar!(Val(NR), fb, B, base, pc, jc + jr, NR, kv, kb - 1)
             jr += NR
         end
+        T <: Real && kv < kb &&
+            pack_b_tails!(Val(NR), q + ((pc - 1) + (jc - 1) * s) * sizeof(T), s, b, kv, kb,
+                          full)
     else
         jr = 0
         while jr < full
@@ -349,6 +352,26 @@ function pack_b_vectors!(::Val{NR}, fb::OpFlag, B::AbstractMatrix{T}, b::Ptr{T},
                           base + (h * kb + p) * NR * sizeof(T))
             end
             jr += g * NR
+        end
+    end
+    return nothing
+end
+
+# Steps kv, ..., kb - 1 of the `full` columns of a real B with unit-stride
+# columns, column j at `src + j s` (in elements), into their micro-panels at
+# `b`, one element at a time by unordered loads, which keep LLVM from
+# combining the loads of the NR columns of a micro-panel into a hardware
+# gather: those take about 30 cycles each on a Xeon W-2145 under its
+# microcode mitigation, and images built with some partitions of the code
+# had them here. Out of line, once per call, so that the loop of transposes
+# keeps its registers; the complex types keep the loads of `pack_b_scalar!`.
+@noinline function pack_b_tails!(::Val{NR}, src::Ptr{T}, s::Int, b::Ptr{T}, kv::Int, kb::Int,
+                                 full::Int) where {NR,T<:Real}
+    for jr in 0:NR:(full - 1)
+        base = b + jr * kb * sizeof(T)
+        for j in 0:(NR - 1), p in kv:(kb - 1)
+            v = unsafe_load(src + (p + (jr + j) * s) * sizeof(T), :unordered)
+            unsafe_store!(base, v, p * NR + j + 1)
         end
     end
     return nothing
