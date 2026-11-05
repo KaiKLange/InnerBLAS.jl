@@ -76,7 +76,9 @@ whose elements receive the same operations; for a complex row, with the
 factors of each product in the order of `trsm!`. Two or more columns on the
 left with `op(A) = A` take the column form of `trsv!` on groups of up to four
 of them from an order of `A` that depends on the element type and the
-number of columns, with the same operations.
+number of columns, with the same operations; so do the columns that remain
+after the groups of `NR` columns of the tiles, one column at every order and
+more from the order for that many columns.
 `Packed{W,R,NR,KU}(mc, kc, nc)`, which requires
 a workspace, solves blocks of `kc` rows (side 'L') or columns (side 'R') of
 `B` with these tiles, and subtracts each solved block from the rest of `B`

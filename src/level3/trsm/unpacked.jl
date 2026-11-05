@@ -8,7 +8,8 @@
 # kernel and the results are its bits for every tile.
 #
 # Side 'L': groups of `NR` columns of `B`, then one group of the columns left
-# (`column_groups`); in each, the blocks of `R W` rows in the order of the
+# (`column_groups`), or the column form for them (`remainder_columns`); in
+# each, the blocks of `R W` rows in the order of the
 # substitution, the last one with fewer rows by masks. A tile reads the
 # columns of `op(A)` of the solved rows as vectors from the columns of `A` for
 # `op(A) = A`, and one element at a time from its rows otherwise, as
@@ -61,19 +62,21 @@ end
     if T <: BlasFloat && lay isa UnitStride
         trsm_vector!(flags, fa, α, A, B, m, n) && return nothing
         trsm_column_form!(Val(W), flags, fa, α, A, B, m, n) && return nothing
+        w = remainder_columns(Val(W), Val(NR), flags, fa, T, m, n)
         GC.@preserve A B begin
             pa, lda = first_address(A), stride(A, 2)
             pb, ldb = first_address(B), stride(B, 2)
             if is_left(flags)
                 trsm_left!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                            tile_product(T, fa, NoTrans(), Val(false)), flags.unit, fa,
-                           tile_scalar(T, α), pa, lda, pb, ldb, m, n)
+                           tile_scalar(T, α), pa, lda, pb, ldb, m, n - w)
             else
                 trsm_right!(Val(W), Val(R), Val(NR), Val(KU), flags.forward,
                             tile_product(T, NoTrans(), fa, Val(false)), flags.unit, fa,
                             tile_scalar(T, α), pa, lda, pb, ldb, m, n)
             end
         end
+        w > 0 && trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n, n - w + 1)
     elseif T <: BlasFloat && strided_rows(A, B)
         trsm_vector!(flags, fa, α, A, B, m, n, NonUnitStride()) && return nothing
         GC.@preserve A B begin
@@ -222,21 +225,39 @@ const TRSM_COLUMN_ORDERS = (Float32=(1024, 2048, 2048, typemax(Int)),
                                    A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
                                    n::Int) where {W,T}
     (is_left(flags) && column_form_applies(Val(W), fa, T, m, n)) || return false
-    trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n)
+    trsm_columns_solve!(default_triangular(T), flags, α, A, B, m, n, 1)
     return true
 end
+
+# The columns of the last group of the left tiles, `n mod NR`, that the
+# column form of `trsv!` solves instead with `op(A) = A` and more than `NR`
+# columns: one column, or the columns from the orders of
+# `TRSM_COLUMN_ORDERS` for a `B` of that many columns. The tile of a few
+# columns has as few arithmetic chains: on a Xeon W-2145 one column took
+# 0.7 times the time of a group of six. There the column form took 0.79 to
+# 0.96 times the time of the whole solve for Float64 and Float32 with one
+# column left and orders 64 to 512, and 0.86 to 0.95 for ComplexF64 at
+# orders 32 to 128; with `op(A)` transposed it gained nothing.
+@inline function remainder_columns(::Val{W}, ::Val{NR}, flags::TrsmFlags, fa::OpFlag,
+                                   ::Type{T}, m::Int, n::Int) where {W,NR,T}
+    w = n % NR
+    (is_left(flags) && fa isa NoTrans && n > NR && w > 0) || return 0
+    return w == 1 || column_form_applies(Val(W), fa, T, m, w) ? w : 0
+end
+
+# The columns j0, ..., n of B by the column form.
 @noinline function trsm_columns_solve!(::Vectorized{W,U}, flags::TrsmFlags, α::Number,
                                        A::AbstractMatrix{T}, B::AbstractMatrix, m::Int,
-                                       n::Int) where {W,U,T}
+                                       n::Int, j0::Int) where {W,U,T}
     if !exact_one(α)
-        for j in 1:n
+        for j in j0:n
             x = view(B, :, j)
             scal_kernel!(default_algorithm(scal!, x), UnitStride(), α, x, m)
         end
     end
     GC.@preserve A B begin
         a = ColumnAddress(A)
-        j = 1
+        j = j0
         while j <= n
             c = min(4, n - j + 1)
             if c == 4

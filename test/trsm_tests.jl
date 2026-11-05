@@ -704,3 +704,25 @@ end
         end
     end
 end
+
+@testitem "trsm!: left remainder columns take the column form" setup = [TestUtils, TrsmCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(20261105)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), m in (0, 1, 5, 17, 33, 97, 130, 257),
+        n in (6, 7, 8, 9, 10, 11, 13, 19), uplo in ('L', 'U'), flag in ('N', 'T'),
+        diag in ('N', 'U')
+        A, B = trsm_operands(rng, T, 'L', uplo, diag, m, n)
+        for alpha in (one(real(T)), real(T)(0.7)),
+            alg in (IB.default_algorithm(IB.trsm!, A, B), IB.Unpacked{4,1,6,1}())
+            expected = IB.trsm!('L', uplo, flag, diag, alpha, A, copy(B), IB.Reference())
+            @test bits_equal(IB.trsm!('L', uplo, flag, diag, alpha, A, copy(B), alg), expected)
+        end
+    end
+    # The orders of the column form for three and four Float64 columns.
+    for (m, n) in ((321, 9), (449, 10)), uplo in ('L', 'U')
+        A, B = trsm_operands(rng, Float64, 'L', uplo, 'N', m, n)
+        expected = IB.trsm!('L', uplo, 'N', 'N', 0.7, A, copy(B), IB.Reference())
+        @test bits_equal(IB.trsm!('L', uplo, 'N', 'N', 0.7, A, copy(B)), expected)
+    end
+end

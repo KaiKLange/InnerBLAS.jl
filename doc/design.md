@@ -1646,6 +1646,13 @@ columns take the tiles at every order. The complex tiles of 64-byte
 vectors, those of the AVX-512 profile, take the later orders of the `wide`
 entries, 256 to 1536: they solve blocks of twice as many rows
 ([measurements](../bench/results/design_measurements.md#trsm-column-form)).
+The columns left after the groups of `NR` columns of a left tile, `n mod NR`
+with more than `NR` columns, take the column form as well: one column at
+every order, by `trsv!`, and more columns from the order of the table for
+that many columns. A tile of one or two columns has as few arithmetic chains;
+on the Xeon one column took 0.7 times the time of a group of six, and the
+column form took 0.79 to 0.96 times the time of the whole solve for one
+column left at orders 64 to 512.
 
 The default `Sided(left, right)` uses separate BySize algorithms: the portable
 GEMM tile on the left and two vectors by three columns on the right. A profile
