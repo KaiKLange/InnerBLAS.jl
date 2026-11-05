@@ -1376,7 +1376,11 @@ for `gemm!`, `symm!`, `hemm!`, `gemmt!`, the rank-k and rank-2k products,
 its Sided algorithm for `trsm!`, `potrs!` and `getrs!`, and to these
 algorithms in the inner roles of `Blocked`. The slot stores both algorithms
 already boxed, so repeated calls reuse those boxes. This convenience layer can
-still allocate small scalar boxes and dispatch dynamically.
+still allocate small scalar boxes and dispatch dynamically: on the Xeon
+W-2145 `Tuned()` added 35 to 42 ns and 16 to 32 bytes to a call of `gemm!` or
+`trsm!`, of which reading the slot took 4 ns. A split over the known profile
+types would remove the dynamic call but compile every profile's kernels at the
+first call, 16 to 111 s per kernel and element type for the AVX-512 profile.
 Allocation-sensitive code resolves and passes the concrete algorithm through a
 function barrier outside its loop. Profile kernels may compile on first use;
 warm the actual signatures at setup.

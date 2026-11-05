@@ -83,9 +83,15 @@ product!(alg, A, B, C, ws) # Warm the actual entry, layout, scalars and algorith
 A setup measurement can allocate and compile many candidates. `Fast()` does
 not perform that measurement. `Tuned()` is the convenience entry that measures
 lazily and caches a profile per process; passing it inside a small-call loop
-can also incur dynamic dispatch and boxing. Explicitly resolve its concrete
-algorithm before that loop. Warm every entry form the worker will use;
-warming a character-form GEMM does not establish coverage for all wrapper,
+can also incur dynamic dispatch and boxing. On a Xeon W-2145, an order-8
+`gemm!` took 92 ns with `Tuned()` and 52 ns with the concrete
+`tuned_profile(Float64).bysize`, and allocated 32 bytes; reading the cached
+profile took 4 ns of the difference, the dynamic call of the kernel with the
+boxed algorithm about 20 ns, and mostly the boxes of the scalar arguments the
+rest. `trsm!` at order 16 took 35 to 42 ns longer and allocated 16 bytes.
+Removing that cost needs the algorithm's type at compile time, which only the
+caller has. Explicitly resolve its concrete algorithm before that loop. Warm
+every entry form the worker will use; warming a character-form GEMM does not establish coverage for all wrapper,
 view, precision or derivative signatures.
 
 For persistent application-specific coverage, place representative calls in a
