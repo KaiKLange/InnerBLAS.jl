@@ -447,3 +447,33 @@ end
         end
     end
 end
+
+@testitem "syrk!, herk!: columns a multiple of 1024 bytes apart pack with a workspace" setup = [
+    TestUtils,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    rng = StableRNG(5052)
+    for T in (Float32, Float64, ComplexF32, ComplexF64), herm in (false, true),
+        uplo in ('U', 'L'), (n, k) in ((15, 40), (16, 32), (24, 31), (24, 64), (48, 33))
+
+        f = herm ? IB.herk! : IB.syrk!
+        lda = IB.RANK_K_CONFLICT_BYTES ÷ sizeof(T)
+        rows = IB.rank_k_conflict_rows(T)
+        @test IB.packs_conflicting(IB.default_gemm(T), zeros(UInt8, 1 << 20), IB.NoTrans(),
+                                   view(zeros(T, lda, k), 1:n, :), n, k) ==
+              (n >= rows && k >= 32)
+        P = test_randn(rng, T, lda, k)
+        A = view(P, 2:(n + 1), :)
+        C0 = test_randn(rng, T, n, n)
+        α, β = real(T)(0.6), real(T)(-0.5)
+        ws = zeros(UInt8, IB.gemm_workspace_size(T, n, n, k, IB.default_gemm(T).packed))
+        expected = f(uplo, 'N', α, A, β, copy(C0))
+        @test bits_equal(f(uplo, 'N', α, A, β, copy(C0), ws), expected)
+        @test bits_equal(f(uplo, 'N', α, copy(A), β, copy(C0), ws), expected)
+        G = IB.gemm!('N', herm ? 'C' : 'T', α, A, A, β, copy(C0))
+        inside(i, j) = uplo == 'U' ? i <= j : i >= j
+        @test all(bits_equal(expected[i, j], G[i, j]) for j in 1:n, i in 1:n
+                  if inside(i, j) && !(herm && T <: Complex && i == j))
+    end
+end

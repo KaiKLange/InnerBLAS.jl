@@ -55,7 +55,8 @@ function rank_k_kernel!(alg::BySize, lay::Layout, herm::Val, uplo::UpLo, fa::OpF
                         fb::OpFlag, α::DriverScalar, A::AbstractMatrix, B::AbstractMatrix,
                         β::DriverScalar, C::AbstractMatrix, n::Int, k::Int, ws)
     if ws !== nothing &&
-       (rank_k_packs(alg, fa, n, k) || packs_strided(alg, ws, A, B, C, n, n, k))
+       (rank_k_packs(alg, fa, n, k) || packs_strided(alg, ws, A, B, C, n, n, k) ||
+        packs_conflicting(alg, ws, fa, A, n, k))
         rank_k_kernel!(alg.packed, lay, herm, uplo, fa, fb, α, A, B, β, C, n, k, ws)
     else
         rank_k_blocks!(alg.unpacked, alg.packed.kc, lay, herm, uplo isa Lower, fa, fb, α, A,
@@ -70,6 +71,34 @@ end
     packs(fa isa NoTrans ? alg.rank_k : alg.rank_k_transposed, n, n, k)
 @inline rank_k_packs_some(alg::BySize, n::Integer, k::Integer) =
     packs(alg.rank_k, n, n, k) || packs(alg.rank_k_transposed, n, n, k)
+
+# Whether a product with `op(A) = A` whose columns lie a multiple of
+# `RANK_K_CONFLICT_BYTES` apart takes the packed algorithm when the workspace
+# holds its packed blocks: from `rank_k_conflict_rows` rows and 32 steps,
+# below the threshold `rank_k`. Each tile of the unpacked driver reads one
+# column of `A` per step, and such columns fall into at most 4 of the 64
+# sets of a cache of 32 KiB and 8 ways, so the reads of a block of steps
+# evict each other; the packed blocks are contiguous. On a Xeon W-2145,
+# `syrk!` and `herk!` with `'N'` at leading dimensions of 256, 512 and 1024
+# took 0.46 to 0.94 times as long packed from these orders (Float64 of 32
+# rows and Float32 with 32 steps at a leading dimension of 256, 0.97 to
+# 1.03), and 1.5 to 1.9 times
+# as long unpacked as with a leading dimension 8 elements longer; fewer rows
+# took up to 1.84 times as long packed. A call of `potrf!` on a matrix of
+# such an order runs its trailing updates so. The bits are those of either
+# driver.
+const RANK_K_CONFLICT_BYTES = 1024
+@inline function packs_conflicting(alg::BySize, ws::Workspace, fa::OpFlag,
+                                   A::AbstractMatrix{T}, n::Int, k::Int) where {T}
+    return fa isa NoTrans && T <: BlasFloat && k >= 32 && n >= rank_k_conflict_rows(T) &&
+           layout(A) isa UnitStride &&
+           (stride(A, 2) * sizeof(T)) % RANK_K_CONFLICT_BYTES == 0 &&
+           length(ws) >= gemm_workspace_size(T, n, n, k, alg.packed)
+end
+@inline rank_k_conflict_rows(::Type{Float64}) = 24
+@inline rank_k_conflict_rows(::Type{Float32}) = 48
+@inline rank_k_conflict_rows(::Type{<:Complex}) = 16
+@inline rank_k_conflict_rows(::Type) = typemax(Int)
 
 @noinline function rank_k_blocks!(::Unpacked{W,R,NR,KU,KB}, kc::Int, lay::Layout, herm::Val,
                                   lower::Bool, fa::OpFlag, fb::OpFlag, α::DriverScalar,

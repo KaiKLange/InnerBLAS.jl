@@ -1462,7 +1462,16 @@ real-diagonal handling. Named-profile thresholds remain inputs. The row
 floor of NEON's Float32 transposed rank-k threshold (`GEMM_THRESHOLDS`)
 limits extrapolation to tiny triangles with long reductions.
 
-`BySize` uses `rank_k` and `rank_k_transposed` thresholds. Without workspace it
+`BySize` uses `rank_k` and `rank_k_transposed` thresholds. With `op(A) = A`,
+a BLAS type and columns of `A` a multiple of `RANK_K_CONFLICT_BYTES` (1024)
+apart, it also packs below the threshold, from `rank_k_conflict_rows` (24
+rows for Float64, 48 for Float32, 16 for the complex types) and 32 steps, when
+the workspace holds the packed blocks: each unpacked tile reads one column of
+`A` per step, and such columns fall into at most 4 of the 64 sets of a 32 KiB
+L1 cache of 8 ways. On the Xeon W-2145 these calls took 0.46 to 1.03 times as
+long packed at leading dimensions of 256, 512 and 1024, and 1.5 to 1.9 times
+as long unpacked as at a leading dimension 8 elements longer. Either driver
+gives the same bits. Without workspace it
 still applies the same inner blocks as the packed algorithm, with the same
 store of each block sum, scaled by alpha, into `C`, and under a widening
 algorithm the same one storage rounding per block. The workspace
