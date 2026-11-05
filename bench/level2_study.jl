@@ -160,14 +160,16 @@ end
 # solves and products never repeatedly consume an earlier sample's output.
 @noinline trial_call(f::F) where {F}=f()
 function trial_time(c;seconds=0.01)
-    setup=()->(c.reset();nothing)
-    f=_->trial_call(c.f)
+    reset,run=c.reset,c.f
+    setup=()->(reset();nothing)
+    f=_->trial_call(run)
     bench=Chairmarks.benchmark(nothing,setup,f,nothing;evals=1,seconds)
     return timing_fields(summarize(bench,"restore",1))
 end
 function trial_allocated(c)
-    c.reset(); trial_call(c.f); c.reset()
-    return @allocated trial_call(c.f)
+    reset,run=c.reset,c.f
+    reset(); trial_call(run); reset()
+    return @allocated trial_call(run)
 end
 function level2_study_main(args;
         builders=Dict("gemv"=>gemv_trials,"symv"=>symv_trials,"rank"=>rank_trials,

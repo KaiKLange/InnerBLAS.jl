@@ -815,3 +815,51 @@ within ten times that floor are flagged for clock-resolution sensitivity.
 Constant observed ratios are marked as having unresolved spread rather than
 claimed to have zero uncertainty. Use the median-based paired results for
 confirmation; minimum-based results retain comparability with older screens.
+
+### Audit follow-up measurements
+
+`audit_followup.jl` uses public entries, restored outputs, numerical and
+allocation validation, full calibration, and 30 adjacent balanced AB/BA blocks.
+It accepts `routes`, `batch`, `symv`, or `trsm`, a BLAS type, input and order seeds,
+and a per-block timing budget. Cache discovery must succeed before the run.
+The routes grid checks dense, padded and stepped inner operands; SYMV/HEMV
+separates beta, workspace and vector stride; TRSM compares explicit portable
+and NEON profiles over flags, RHS widths and matrix strides. For example:
+
+```sh
+julia +1.13 --startup-file=no --compiled-modules=existing -t1 --project=bench bench/audit_followup.jl routes Float64 811 821 0.003
+julia +1.13 --startup-file=no --compiled-modules=existing -t1 --project=bench bench/audit_followup.jl symv ComplexF32 812 822 0.003
+julia +1.13 --startup-file=no --compiled-modules=existing -t1 --project=bench bench/audit_followup.jl trsm Float64 813 823 0.003
+julia +1.13 --startup-file=no --compiled-modules=existing --project=bench bench/compare.jl symv_focus --eltypes=Float32,ComplexF32 --callers=1 --seconds=0.01 --passes=2
+```
+
+The separate-process `symv_focus` suite compares the public default with
+workspace against library backends. It does not measure Fast. Use the paired
+study for Fast comparisons; do not divide ratios from distinct timing protocols.
+On x86 add `--backends=innerblas,openblas,mkl` to the library comparison and
+repeat the paired studies with the same grids. Report calibration flags and
+held-out regressions with every selection decision.
+
+`prepare_trsm!(...; register_file, resolve_unpacked=true)` in
+`profile_preparation.jl` can retain the exact unpacked algorithm for right
+solves whose flags and layout select it. This avoids reserving unused packed
+scratch. The preparation is specific to the supplied dimensions, types,
+flags and layout; prepare again when those change. Packed choices and left
+solves retain the full profile and its conservative workspace query.
+
+`calibration_stability.jl` runs back-to-back full calibrations with reused
+buffers at every caller count up to `Threads.nthreads()`. Its record retains
+all spectra and the same drift gate as the throughput studies.
+`trsm_phase_profile.jl TYPE output.txt` samples right solves independently of
+those studies. Its inclusive stack counts overlap; they are qualitative
+attribution, not additive packing, update and solve durations.
+
+`ad_matrix_budget.jl trsm|sycong forward|reverse Float64|ComplexF64 [order] [columns]`
+runs complete Enzyme calls in an environment containing the test dependencies.
+Run each case in a fresh process. It checks directional derivatives or adjoint
+identities, records first-use and warm latency, allocations and peak RSS, and
+compares copied and read-only dense cotangent inner products. The symmetric
+congruence forward probe also validates caller-owned shared intermediates,
+including triangle expansion on each call and separate setup storage. The retained
+inferred-code groups are not a decomposition of native package-image bytes.
+These probes measure compilation and allocations, not calibrated throughput.

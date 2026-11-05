@@ -42,7 +42,7 @@ def descriptive_ratio(a,b):
 keys=('pair','kernel','m','n','k','uplo','side','trans','transA','transB','diag','alpha','beta','stride','offset','workspace','layout','y_stride','alignment_offset')
 for p in sorted((root/'doc/measurements').glob('*.toml')):
  if not p.name.startswith(('fast-changes-','fast-confirm-','level1-','level2-','paired-fast_',
-  'fast-selections-','fast-selections_','symv-focus-','gemm-cache-sweep-','gemm-cache-sweep_')):continue
+  'calibration-stability','audit-','fast-selections-','fast-selections_','symv-focus-','gemm-cache-sweep-','gemm-cache-sweep_')):continue
  raw=p.read_bytes();r=tomllib.loads(raw.decode())
  if not r.get('innerblas_commit','').startswith(commit) or not r.get('complete'):continue
  assert math.isclose(drift(r),r['calibration_drift'],abs_tol=1e-14)
@@ -67,7 +67,7 @@ for p in sorted((root/'doc/measurements').glob('*.toml')):
  for x in r['rows']:rows.append(dict(x,run_id=r['run_id'],suite=r['suite'],eltype=r.get('eltype',x.get('eltype','')),calibration_drift=r['calibration_drift'],disturbed=r['disturbed'],above_t_min=resolved(x,r)))
  print(r['suite'],r['run_id'][:8],len(r['rows']),round(100*r['calibration_drift'],2),'CALIBRATION FLAG' if r['disturbed'] else 'CALIBRATION OK')
  groups=collections.defaultdict(lambda:collections.defaultdict(dict))
- paired=r['suite'] in ('paired-fast','fast-selections')
+ paired=r['suite'] in ('paired-fast','fast-selections') or r['suite'].startswith('audit-')
  replication='block' if paired else 'pass'
  count=r.get('blocks',30) if paired else r.get('passes',3)
  assert isinstance(count,int) and count>=1,(p,'invalid replication count')

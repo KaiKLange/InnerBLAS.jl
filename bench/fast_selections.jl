@@ -3,9 +3,9 @@
 # julia -t1 --project=bench bench/fast_selections.jl [seconds] [blocks] [order_seed]
 include("fast_changes.jl")
 
-function selection_pair(label, T, m, n, k, trans, policy; batch=false, workspace=true)
+function selection_pair(label, T, m, n, k, trans, policy; batch=false, workspace=true, seed=611)
     c = Case(GemmKernel(trans, 'N', k), T, m, n; alpha=0.7, beta=-0.3)
-    rng = Xoshiro(611)
+    rng = Xoshiro(seed)
     base = make_operands(c, rng)
     bytes = max(IB.gemm_workspace_size(T, m, n, k, IB.Fast()),
                 IB.gemm_workspace_size(T, m, n, k, policy),
@@ -53,13 +53,12 @@ function selection_orders(rng, count, blocks)
     return [shuffle(rng, repeat([false, true], blocks ÷ 2)) for _ in 1:count]
 end
 
-function fast_selections_main(args)
+function fast_selections_main(args; pairs=selection_pairs(), suite="fast-selections", input_seed=611)
     seconds = isempty(args) ? 0.01 : parse(Float64, args[1])
     blocks = length(args) < 2 ? 30 : parse(Int, args[2])
     seed = length(args) < 3 ? 721 : parse(Int, args[3])
     isfinite(seconds) && seconds > 0 || error("seconds must be positive and finite")
     rng = Xoshiro(seed)
-    pairs = selection_pairs()
     orders = selection_orders(rng, length(pairs), blocks)
     check_measurement_settings()
     BLAS.set_num_threads(1)
@@ -69,14 +68,13 @@ function fast_selections_main(args)
         @assert trial_allocated(t) == 0
         trial_time(t; seconds=0.0001)
     end
-    println("Validated $(length(pairs)) explicit Fast pairs"); flush(stdout)
+    println("Validated $(length(pairs)) public-entry pairs"); flush(stdout)
     GC.gc()
     buffers = calibration_buffers(; callers=1)
     before = calibrate(; callers=[1], buffers)
-    suite = "fast-selections"
     header = record_header(; suite, backend="innerblas",
-        backend_version=string(pkgversion(IB)), backend_config="explicit Fast thresholds",
-        callers=1, t_min=before["t_min"], input_seed=611, order_seed=seed,
+        backend_version=string(pkgversion(IB)), backend_config="paired public algorithms",
+        callers=1, t_min=before["t_min"], input_seed, order_seed=seed,
         calibration_before=before, source_state=source,
         extra=Dict("complete" => false, "disturbed" => true, "prewarmed" => true,
                    "blocks" => blocks, "seconds_budget" => seconds, "quick" => false))
