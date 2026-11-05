@@ -55,9 +55,11 @@ items are measured with the harness before and after the change.
   `gerc!`, `trsv!`, `gemm!`, `herk!`, `trsm!` and `getrs!`, to `trmv!`,
   `trmm!`, `symm!`, `potrf!`, `potrs!`, `trtri!`, `potri!`, `geqrf!` and the
   batches, in a CI group with time for their compilation. Extend
-  the rule-level derivative-chain measurements of `bench/derivative_chains.jl`,
-  one shape, to small and rectangular shapes, other machines and complete
-  Enzyme calls, including first use. Use independent directional derivatives
+  the full Enzyme and shared-intermediate probes in `bench/ad_matrix_budget.jl`
+  beyond order 32 with eight columns, to other precisions, flags, scalar activity
+  and machines. Define explicit derivative scratch and tape lifetimes before
+  moving the measured forward-congruence prototype into a rule. Cover full
+  weighted and inverse-congruence AD calls as well. Use independent directional derivatives
   and adjoint identities alongside exact-composition tests. Test the
   documented QR zero-reflector branch separately from finite differences
   across its discontinuity.
@@ -149,18 +151,13 @@ items are measured with the harness before and after the change.
   and padded real TRMM, but the four-caller Float64 repeat exceeded
   calibration limits. Cross-machine validation remains open; these results do
   not justify changing portable defaults or the complex preference.
-- Validate the explicit `gemm_dots_max` and `gemv_batch_rows` controls on
-  held-out shapes, strided and view operands and concurrent callers before
-  selecting broader machine profiles. The
-  [paired M1 measurements](../bench/results/2026-11-04_m1_performance_fixes.md)
-  support narrower GEMM dot-route limits for Float64 and ComplexF32 and a
-  minimum output-row threshold for Float32 shared-A batches. Also
-  measure whether some shapes of `op(A) = A` can join the GEMM dot route:
-  on the Xeon they gain on average but lose at single shapes
-  ([measurements](../bench/results/design_measurements.md#open-work)). The
-  [held-out M1 results](../bench/results/2026-10-29_m1_gemm_heldout.md)
-  confirm transposed regressions from forced unpacked and NEON choices; normal
-  Float64 batches and their smaller repeats exceeded calibration limits.
+- Confirm the explicit ComplexF32 `gemm_dots_max=16` choice on additional
+  shapes, concurrent callers and other CPUs using the
+  [audit grid](../bench/results/2026-11-04_m1_audit_followup.md). Obtain qualified
+  evidence for Float64 cutoff 31 and Float32 batch-row threshold 65, retaining
+  the small-output dot route in the regression grid. Also measure whether some
+  shapes of `op(A) = A` can join the GEMM dot route, with held-out regressions
+  rather than an average gain deciding the scope.
 - Measure QR crossovers and TRMM packing beyond the shapes of the Xeon and
   M1 policy reports, GEMM packing and whole-inner-dimension unpacked paths,
   and blocked HEGST/SYGST. Use held-out shapes and bounded regressions before
@@ -244,12 +241,12 @@ current baselines.
   measurement.
 - Measure unpacked GEMM/SYMM/HEMM cache traffic and row-load blocks at large
   square orders. Compare against packing while preserving the chosen schedule.
-- Repeat the SYMV/HEMV vector-store and halving-tail comparisons on x86,
-  against workspace and beta = 0 calls. The
-  [M1 row-driver measurements](../bench/results/2026-11-04_m1_performance_fixes.md)
-  support the exact-bit changes at tail-heavy orders; the large ComplexF64
-  upper HEMV case has a small exploratory median slowdown. Extend the
-  comparison to public-entry timings and concurrent callers.
+- Extend the public-entry SYMV/HEMV measurements to Float64/ComplexF64,
+  concurrent callers and x86 libraries. Obtain a second qualified M1
+  default/OpenBLAS pass and compare Fast directly with library backends.
+  Repeat isolated row-driver comparisons with complete cache metadata before
+  adopting further vector-store, tail or width changes. Reduce the measured
+  small-call Fast fallback overhead.
 - Evaluate packing thresholds with more than one shape alternative for thin
   products. Include Float64 outputs of 16–24 rows, ComplexF32 row multiples
   of 32, and the row-block path for stored A.
@@ -265,8 +262,10 @@ current baselines.
   compilation time, retained code size and steady-state performance. Preserve
   explicit algorithm semantics and the bounded specialization grid.
 - Extend [first-use probes](../bench/results/2026-10-30_m1_choice_latency.md)
-  to flag pairs, views, wrappers and derivative callers, and record both
-  setup and per-caller workspace capacity. Choose target-specific CI budgets
+  to additional flag pairs, views and wrappers. Extend the full AD probes
+  and measure reductions in specialization and retained compiler data before
+  expanding precompilation. Extend exact right-solve preparation to other
+  caller workloads, recording setup and per-caller workspace capacity. Choose target-specific CI budgets
   from repeated comparable records rather than one machine's observation.
 
 ## Kernels and interfaces
