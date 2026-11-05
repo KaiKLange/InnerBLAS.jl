@@ -76,7 +76,8 @@ end
             @test a == b
             for f in (IB.trsv!, IB.trmv!)
                 a .= x; b .= x
-                f('L', trans, 'N', M, a, UInt8[], IB.Fast())
+                f('L', trans, 'N', M, a, zeros(UInt8, IB.trsv_workspace_size(Float64, 7)),
+                  IB.Fast())
                 f('L', trans, 'N', M, b)
                 @test a == b
             end

@@ -68,7 +68,7 @@ end
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, P))
         @test isempty(allocations(IB.trsv!, Char, Char, Char, M, V, Vector{UInt8}, P))
-        @test IB.trsv_workspace_size(T, n, IB.Fast()) == 0
+        @test IB.trsv_workspace_size(T, n, IB.Fast()) == n * sizeof(T) + 63
         reference = IB.rounding_depth(IB.trsv!, IB.Reference(), T, n)
         @test IB.rounding_depth(IB.trsv!, IB.Fast(), T, n) >= reference
         @test IB.rounding_depth(IB.trsv!, IB.Fast(), T, IB.TRSV_FAST_ORDER) ==

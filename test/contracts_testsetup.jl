@@ -174,19 +174,27 @@ const CONTRACTS = Contract[
     Contract(:syr!, T -> (x=vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.syr!('U', 0.5, a.x, a.A) :
                          IB.syr!('U', 0.5, a.x, a.A, alg),
-             :A, a -> IB.default_algorithm(IB.syr!, a.x, a.A), IB.Vectorized),
+             :A, a -> IB.default_algorithm(IB.syr!, a.x, a.A), IB.Vectorized,
+             (T, a) -> IB.syr_workspace_size(T, 4),
+             (a, ws) -> IB.syr!('U', 0.5, a.x, a.A, ws)),
     Contract(:her!, T -> (x=vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.her!('L', 0.5, a.x, a.A) :
                          IB.her!('L', 0.5, a.x, a.A, alg),
-             :A, a -> IB.default_algorithm(IB.her!, a.x, a.A), IB.Vectorized),
+             :A, a -> IB.default_algorithm(IB.her!, a.x, a.A), IB.Vectorized,
+             (T, a) -> IB.syr_workspace_size(T, 4),
+             (a, ws) -> IB.her!('L', 0.5, a.x, a.A, ws)),
     Contract(:syr2!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.syr2!('U', 0.5, a.x, a.y, a.A) :
                          IB.syr2!('U', 0.5, a.x, a.y, a.A, alg),
-             :A, a -> IB.default_algorithm(IB.syr2!, a.x, a.y, a.A), IB.Vectorized),
+             :A, a -> IB.default_algorithm(IB.syr2!, a.x, a.y, a.A), IB.Vectorized,
+             (T, a) -> IB.syr_workspace_size(T, 4),
+             (a, ws) -> IB.syr2!('U', 0.5, a.x, a.y, a.A, ws)),
     Contract(:her2!, T -> (x=vec4(T), y=-vec4(T), A=mat4(T)),
              (a, alg) -> alg === nothing ? IB.her2!('L', 0.5, a.x, a.y, a.A) :
                          IB.her2!('L', 0.5, a.x, a.y, a.A, alg),
-             :A, a -> IB.default_algorithm(IB.her2!, a.x, a.y, a.A), IB.Vectorized),
+             :A, a -> IB.default_algorithm(IB.her2!, a.x, a.y, a.A), IB.Vectorized,
+             (T, a) -> IB.syr_workspace_size(T, 4),
+             (a, ws) -> IB.her2!('L', 0.5, a.x, a.y, a.A, ws)),
     # The batches: two problems of the operands above.
     Contract(:ger_batch!, T -> (X=[vec4(T) -vec4(T)], Y=[-vec4(T) vec4(T)], A=cat(mat4(T), mat4(T); dims=3)),
              (a, alg) -> alg === nothing ? IB.ger_batch!(0.5, a.X, a.Y, a.A) :

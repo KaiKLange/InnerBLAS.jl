@@ -61,7 +61,7 @@ end
     @test bytes == 63 + 4 * 4
     @test IB.trsv_workspace_size(Float32, 4, WV) == bytes
     @test IB.trsv_workspace_size(Float16, 0, WV) == 63
-    @test IB.trsv_workspace_size(Float64, 40) == 0
+    @test IB.trsv_workspace_size(Float64, 40) == 40 * 8 + 63
     @test IB.trsv_workspace_size(Float16, 40, IB.Widened{Float32}(IB.Reference())) == 0
     @test_throws ArgumentError IB.trsv_workspace_size(Float16, -1, WV)
     @test_throws ArgumentError IB.trsv_workspace_size(BigFloat, 4, WV)
@@ -80,8 +80,8 @@ end
         # not used; the wrapper form takes the workspace as well.
         E = Float16[]
         @test f('U', 'N', 'N', zeros(Float16, 0, 0), E, zeros(UInt8, 63), WV) === E
-        @test f('U', 'N', 'N', Float32.(A), Float32.(x), UInt8[]) ==
-              f('U', 'N', 'N', Float32.(A), Float32.(x))
+        @test f('U', 'N', 'N', Float32.(A), Float32.(x), UInt8[], IB.Reference()) ==
+              f('U', 'N', 'N', Float32.(A), Float32.(x), IB.Reference())
         ws = zeros(UInt8, bytes)
         @test f(UpperTriangular(A), copy(x), ws, WV) == f('U', 'N', 'N', A, copy(x), ws, WV)
         for T in (Float16, BFloat16, ComplexF16)

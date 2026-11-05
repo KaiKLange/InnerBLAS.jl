@@ -70,11 +70,16 @@ end
 for f in (:syr!, :her!)
     @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, A::AbstractMatrix,
              ::Fast) = $f(uplo, alpha, x, A, default_algorithm($f, x, A))
+    @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, A::AbstractMatrix,
+             ws::Workspace, ::Fast) = $f(uplo, alpha, x, A, ws, default_algorithm($f, x, A))
 end
 for f in (:syr2!, :her2!)
     @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, y::AbstractVector,
              A::AbstractMatrix, ::Fast) = $f(uplo, alpha, x, y, A,
                                            default_algorithm($f, x, y, A))
+    @eval $f(uplo::AbstractChar, alpha::Number, x::AbstractVector, y::AbstractVector,
+             A::AbstractMatrix, ws::Workspace, ::Fast) =
+        $f(uplo, alpha, x, y, A, ws, default_algorithm($f, x, y, A))
 end
 
 # Queries cover the homogeneous default and the mixed-type reference fallback.
@@ -85,6 +90,8 @@ symv_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
     symv_workspace_size(T, n, default_algorithm(symv!, T))
 trsv_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
     trsv_workspace_size(T, n, default_algorithm(trsv!, T))
+syr_workspace_size(::Type{T}, n::Integer, ::Fast) where {T} =
+    syr_workspace_size(T, n, default_algorithm(syr!, T))
 
 function rounding_depth(f::Union{typeof(gemv!),GerKernel}, ::Fast, ::Type{T},
                         m::Integer, n::Integer) where {T<:Number}

@@ -445,7 +445,8 @@ end
                                  IB.Widened{Float64}(IB.Vectorized{8,2}())) ==
           (typemax(Int) - 63) ÷ 8 * 8 + 63
     queries = [(IB.gemv_workspace_size, (), 2), (IB.symv_workspace_size, (), 1),
-               (IB.trsv_workspace_size, (), 1), (IB.gemm_workspace_size, (), 3),
+               (IB.trsv_workspace_size, (), 1), (IB.syr_workspace_size, (), 1),
+               (IB.gemm_workspace_size, (), 3),
                (IB.gemmt_workspace_size, (), 2), (IB.gemmw_workspace_size, (), 3),
                (IB.syrk_workspace_size, (), 2), (IB.syrkw_workspace_size, (), 2),
                (IB.symm_workspace_size, ('L',), 2), (IB.symm_workspace_size, ('R',), 2),

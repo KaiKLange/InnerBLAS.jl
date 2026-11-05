@@ -525,6 +525,7 @@ given dimensions and algorithm:
 | `gemv!` | `gemv_workspace_size(T, m, n[, alg])` |
 | `symv!`, `hemv!` | `symv_workspace_size(T, n[, alg])` |
 | `trsv!`, `trmv!` | `trsv_workspace_size(T, n[, alg])` |
+| `syr!`, `her!`, `syr2!`, `her2!` | `syr_workspace_size(T, n[, alg])` |
 | `gemm!` | `gemm_workspace_size(T, m, n, k[, alg])` |
 | `symm!`, `hemm!` | `symm_workspace_size(T, side, m, n[, alg])` |
 | `syrk!`, `herk!` | `syrk_workspace_size(T, n, k[, alg])` |

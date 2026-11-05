@@ -11,7 +11,7 @@
                :gemm_workspace_size, :gemm_profile,
                :measure_gemm_profile, :syrk_workspace_size, :trsm_workspace_size,
                :trmm_workspace_size, :trsv_workspace_size,
-               :symv_workspace_size, :potrf_workspace_size, :getrf_workspace_size, :trtri_workspace_size, :potri_workspace_size, :potrs_workspace_size,
+               :symv_workspace_size, :syr_workspace_size, :potrf_workspace_size, :getrf_workspace_size, :trtri_workspace_size, :potri_workspace_size, :potrs_workspace_size,
                :getrs_workspace_size,
                :geqrf_workspace_size, :vectorized_geqrf, :blocked_geqrf, :symm_workspace_size,
                :gemmt_workspace_size, :tuned_profile, :check_environment, :gemm_tiles,

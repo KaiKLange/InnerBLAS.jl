@@ -405,7 +405,7 @@ the output exactly: NaN-filled `A`, `B` and `x` with `alpha == 0`, NaN-filled
   packed algorithm. The queries of `gemm!`, `symm!`, `syrk!`, `gemmt!`,
   `trsm!`, `potrf!`, `getrf!`, `trtri!`, `potri!`, `potrs!` and `getrs!` have
   it (`src/level3/workspace_bounds.jl`), except those of a widened tiled
-  `trsm!`; the queries of `gemv!`, `symv!`, `trsv!`, `trmm!`, `geqrf!`, the
+  `trsm!`; the queries of `gemv!`, `symv!`, `trsv!`, `syr!`, `trmm!`, `geqrf!`, the
   triple products, `hegst!` and the pullbacks grow with the dimensions or
   are not bounded this way and have none.
 - The size covers every buffer at its padded size and the worst-case alignment
@@ -1009,7 +1009,11 @@ bits included, as the reference `zher` does. The vectorized path calls the
 column update of `ger!` with the addresses offset to the first row of the
 triangle; the columns are taken one at a time, since the update is bound by
 the bandwidth of the triangle
-([measurements](../bench/results/design_measurements.md#syr-and-syr2)). The
+([measurements](../bench/results/design_measurements.md#syr-and-syr2)). With a
+workspace of `syr_workspace_size` bytes, a strided vector operand of the
+element type of a unit-stride matrix is copied into it once, and the columns
+load the copy with unit stride, with the same bits; without one, each column
+loads the strided elements of its rows again. The
 depth and
 the underflow weight are those of `ger!` on an `n × n` matrix. SYR2 and
 HER2 apply the two rank-one updates of
@@ -1024,7 +1028,13 @@ The untransposed SIMD path solves groups and applies their columns in order;
 the transposed path loads contiguous blocks and transposes them in registers.
 Both take `x` by its stride when `A` has unit stride: the transposed path
 loads and stores the elements of a strided `x` one at a time
-([measurements](../bench/results/design_measurements.md#trsv)).
+([measurements](../bench/results/design_measurements.md#trsv)). The column
+form loads and stores the elements of a strided `x` once per group of
+columns; with a workspace of `trsv_workspace_size` bytes, the vectorized
+column forms of TRSV and TRMV and the transposed TRMV run on a copy of a
+strided `x` of the element type of a unit-stride `A` in it from order 32,
+copied back once, with the same bits; below it the two copies cost more than
+they save. Calls without a workspace keep the strided loads.
 The defaults remain an exception to the nominal register budget: narrower
 column groups slow the untransposed solves, and narrower complex transposed
 tiles are an explicit option rather than a default.

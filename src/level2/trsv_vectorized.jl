@@ -90,6 +90,78 @@ function trmv_kernel!(alg::Vectorized{W,U}, lay::Layout, lower::Bool, unit::Bool
     return nothing
 end
 
+# With a workspace, the column forms of both kernels and the inner products
+# of `trmv!` run on a copy of a strided `x` of the element type of a
+# unit-stride `A` in it, at a 64-byte boundary, which is copied back once.
+# The loops load `x` by its own layout with the same operations, so the bits
+# are those of the call without a workspace; the column forms otherwise load
+# and store the strided elements of each vector once per group of `U`
+# columns, which on a Xeon W-2145 made Float32 and ComplexF32 calls of order
+# 127 to 512 take 3 to 4.4 times their unit-stride time. `trsv!` with `op(A)`
+# transposed reads each element of `x` once per block and is not copied.
+# Below order `TRIANGULAR_COPY_ORDER` the two copies cost more than they
+# save: calls of orders 4 to 16 took up to 1.2 times as long with the copy,
+# and calls of order 24 and 32 took 0.80 to 1.07 times as long.
+const TRIANGULAR_COPY_ORDER = 32
+@inline copies_vector(f, alg::Algorithm, fa::OpFlag, A::AbstractMatrix,
+                      x::AbstractVector, n::Int) = false
+@inline copies_vector(f, alg::Vectorized, fa::OpFlag, A::StridedMatrix{T},
+                      x::StridedVector{T}, n::Int) where {T<:BlasFloat} =
+    n >= TRIANGULAR_COPY_ORDER && (f === trmv! || fa isa NoTrans) &&
+    storage_layout(A) isa UnitStride && storage_layout(x) isa NonUnitStride
+
+@noinline function triangular_copied!(f::Union{typeof(trsv!),typeof(trmv!)},
+                                      alg::Vectorized{W,U}, lower::Bool, unit::Bool,
+                                      fa::OpFlag, A::AbstractMatrix{T}, x::AbstractVector{T},
+                                      n::Int, ws::Workspace) where {W,U,T}
+    kernel = f === trsv! ? :trsv! : :trmv!
+    check_vectorized(kernel, A, x)
+    check_vectorized_length(kernel, n)
+    GC.@preserve A x ws begin
+        xs = Strided(x)
+        xc = workspace_vector(T, ws, 0, n)
+        copy_elements!(xc, xs, n)
+        a = ColumnAddress(A)
+        if f === trsv!
+            trsv_columns!(Val(W), Val(U), T, lower, unit, a, xc, n, T)
+        elseif fa isa NoTrans
+            trmv_columns!(Val(W), Val(U), T, lower, unit, a, xc, n)
+        else
+            trmv_dots!(Val(W), Val(U), UnitStride(), T, lower, unit, fa, a, xc, n)
+        end
+        copy_elements!(xs, xc, n)
+    end
+    return nothing
+end
+# Vector `k` (from 0) of n elements of T in the workspace, each at a 64-byte
+# boundary and the first at the first one; the caller preserves `ws`.
+@inline function workspace_vector(::Type{T}, ws::Workspace, k::Int, n::Int) where {T}
+    offset = aligned_offset(UInt(pointer(ws, firstindex(ws))), 64) +
+             k * cld(n * sizeof(T), 64) * 64
+    return Contiguous{T}(Ptr{T}(pointer(ws, firstindex(ws) + offset)))
+end
+# The n elements of a strided vector into a contiguous one and back, by
+# real components with unordered atomic accesses to the strided side, which
+# the compiler does not combine into hardware gathers or scatters.
+@inline function copy_elements!(dst::Contiguous{T}, src::Strided{T}, n::Int) where {T}
+    F, k = real(T), sizeof(T) ÷ sizeof(real(T))
+    d, s = Ptr{F}(dst.p), Ptr{F}(src.p)
+    for i in 0:(n - 1), c in 1:k
+        unsafe_store!(d, unsafe_load(s + (i * src.s * k + c - 1) * sizeof(F), :unordered),
+                      i * k + c)
+    end
+    return nothing
+end
+@inline function copy_elements!(dst::Strided{T}, src::Contiguous{T}, n::Int) where {T}
+    F, k = real(T), sizeof(T) ÷ sizeof(real(T))
+    d, s = Ptr{F}(dst.p), Ptr{F}(src.p)
+    for i in 0:(n - 1), c in 1:k
+        unsafe_store!(d + (i * dst.s * k + c - 1) * sizeof(F), unsafe_load(s, i * k + c),
+                      :unordered)
+    end
+    return nothing
+end
+
 # Whether `A` has unit stride and `x` is strided, given their common layout:
 # the column forms and the inner products then load `A` by vectors and `x` by
 # its own layout (`vector_address`), unit-stride or strided.

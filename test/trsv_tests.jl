@@ -249,12 +249,78 @@ end
     @test_throws ArgumentError IB.trsv!('L', 'N', 'N', [1 0; 0 1], [1, 2])
 end
 
+@testitem "trsv!, trmv!: a strided x copied into the workspace" setup = [TestUtils,
+                                                                        TriangularCases] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(174)
+    # With a workspace, a strided x of a unit-stride A runs on a copy in it:
+    # the bits of the call without one, for every size of the groups and
+    # tails, flag, stride and algorithm; the bytes around the workspace are
+    # not written.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!),
+        alg in triangular_algorithms(T)
+
+        W, U = typeof(alg).parameters
+        for uplo in ('U', 'L'), trans in ('N', 'T', 'C'), diag in ('N', 'U'),
+            n in [0:(3 * U * W + 1); 4 * U * W + 3]
+
+            A, x = triangular_operands(rng, T, uplo, diag, n)
+            y = f(uplo, trans, diag, A, copy(x), alg)
+            bytes = IB.trsv_workspace_size(T, n, alg)
+            @test bytes == n * sizeof(T) + 63
+            for (name, xv) in vector_variants(x)
+                name in ("stride 2", "reversed") || continue
+                buffer = fill(0xa5, bytes + 128)
+                ws = view(buffer, 65:(64 + bytes))
+                f(uplo, trans, diag, A, xv, ws, alg)
+                @test bits_equal(collect(xv), y)
+                @test all(==(0xa5), view(buffer, 1:64))
+                @test all(==(0xa5), view(buffer, (65 + bytes):(128 + bytes)))
+            end
+        end
+    end
+    # The copy is taken from order 32: a zero-filled workspace then holds the
+    # elements of x.
+    for (n, copied) in ((31, false), (32, true))
+        A, x = triangular_operands(rng, Float64, 'L', 'N', n)
+        xv = view(zeros(2n), 1:2:(2n - 1))
+        copyto!(xv, x)
+        ws = zeros(UInt8, IB.trsv_workspace_size(Float64, n))
+        IB.trmv!('L', 'N', 'N', A, xv, ws)
+        @test any(!=(0), ws) == copied
+    end
+    A, x = triangular_operands(rng, Float64, 'L', 'N', 40)
+    xv = view(zeros(80), 1:2:79)
+    copyto!(xv, x)
+    # Every byte offset, and a workspace one byte short raises before any write.
+    for offset in 0:63
+        buffer = zeros(UInt8, IB.trsv_workspace_size(Float64, 40) + 64)
+        ws = view(buffer, (offset + 1):(offset + IB.trsv_workspace_size(Float64, 40)))
+        copyto!(xv, x)
+        IB.trsv!('L', 'N', 'N', A, xv, ws)
+        @test bits_equal(collect(xv), IB.trsv!('L', 'N', 'N', A, copy(x)))
+    end
+    copyto!(xv, x)
+    short = zeros(UInt8, IB.trsv_workspace_size(Float64, 40) - 1)
+    for f in (IB.trsv!, IB.trmv!)
+        @test_throws ArgumentError f('L', 'N', 'N', A, xv, short)
+        @test bits_equal(collect(xv), x)
+    end
+    @test IB.trsv_workspace_size(Float64, 0) == 63
+    @test IB.trsv_workspace_size(ComplexF32, 5, IB.Fast()) == 5 * 8 + 63
+    @test IB.trsv_workspace_size(Float64, 5, IB.Reference()) == 0
+end
+
 @testitem "trsv!, trmv!: allocation and depth" setup = [TestUtils] begin
     const IB = InnerBLAS
     for T in (Float32, Float64, ComplexF32, ComplexF64), f in (IB.trsv!, IB.trmv!)
         M, V = Matrix{T}, Vector{T}
         @test isempty(allocations(f, Char, Char, Char, M, V))
         @test isempty(allocations(f, Char, Char, Char, M, typeof(view(zeros(T, 4), 1:2:3))))
+        @test isempty(allocations(f, Char, Char, Char, M, typeof(view(zeros(T, 4), 1:2:3)),
+                                  Vector{UInt8}))
     end
     @test IB.rounding_depth(IB.trsv!, IB.Reference(), Float64, 7) ==
           IB.rounding_depth(IB.trsm!, IB.Reference(), Float64, 7)

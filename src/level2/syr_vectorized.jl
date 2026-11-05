@@ -36,18 +36,52 @@ end
     check_vectorized_length(:syr!, n)
     shape = element_loop(alay, alg)
     C = compute_type(alg, x, A)
+    GC.@preserve x A syr_columns!(shape, alay, xlay, C, uplo, herm, α, address(xlay, x),
+                                  matrix_address(alay, A), n)
+    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    return nothing
+end
+@inline function syr_columns!(shape, alay::Layout, xlay::Layout, ::Type{C}, uplo::UpLo,
+                              herm::Val, α::Number, xa, a, n::Int) where {C}
     lower = uplo isa Lower
-    GC.@preserve x A begin
-        xa = address(xlay, x)
-        a = matrix_address(alay, A)
-        @inbounds for j in 1:n
-            t = ger_scalar(C, herm, x[j])
-            range = triangle_rows(lower, j, n)
-            first, rows = range.start, length(range)
-            ger_column!(shape, alay, xlay, C, α, t, vector_from(xlay, xa, first),
-                        triangle_column(alay, a, j, first, rows), rows)
-        end
+    @inbounds for j in 1:n
+        t = ger_scalar(C, herm, xa[j])
+        range = triangle_rows(lower, j, n)
+        first, rows = range.start, length(range)
+        ger_column!(shape, alay, xlay, C, α, t, vector_from(xlay, xa, first),
+                    triangle_column(alay, a, j, first, rows), rows)
     end
+    return nothing
+end
+
+# With a workspace, a strided vector operand of the element type of a
+# unit-stride A is copied into it once (`workspace_vector`) and the columns
+# load the copy with unit stride, with the bits of the call without one;
+# otherwise each column loads the strided elements of its rows again, which
+# on a Xeon W-2145 made Float32 `syr!` of order 127 to 176 take 3.5 times
+# its unit-stride time.
+@inline copies_vectors(alg::Algorithm, A::AbstractMatrix, xs::AbstractVector...) = false
+@inline copies_vectors(alg::Vectorized, A::StridedMatrix{T},
+                       xs::StridedVector{T}...) where {T<:BlasFloat} =
+    storage_layout(A) isa UnitStride && any(x -> storage_layout(x) isa NonUnitStride, xs)
+# The address of the unit-stride copy of x, vector k of the workspace, or of
+# x itself if it has unit stride.
+@inline function copied_vector(x::StridedVector{T}, ws::Workspace, k::Int,
+                               n::Int) where {T}
+    storage_layout(x) isa UnitStride && return Contiguous(x)
+    xc = workspace_vector(T, ws, k, n)
+    copy_elements!(xc, Strided(x), n)
+    return xc
+end
+
+@noinline function syr_copied!(alg::Vectorized, uplo::UpLo, herm::Val, α::Number,
+                               x::StridedVector{T}, A::StridedMatrix{T}, n::Int,
+                               ws::Workspace) where {T}
+    check_vectorized(:syr!, x, A)
+    check_vectorized_length(:syr!, n)
+    lay = UnitStride()
+    GC.@preserve x A ws syr_columns!(element_loop(lay, alg), lay, lay, T, uplo, herm, α,
+                                     copied_vector(x, ws, 0, n), ColumnAddress(A), n)
     herm === Val(true) && T <: Complex && real_diagonal!(A, n)
     return nothing
 end
@@ -73,22 +107,38 @@ end
     check_vectorized_length(:syr2!, n)
     shape = element_loop(alay, alg)
     C = compute_type(alg, x, y, A)
+    GC.@preserve x y A syr2_columns!(shape, alay, xlay, ylay, C, uplo, herm, α,
+                                     address(xlay, x), address(ylay, y),
+                                     matrix_address(alay, A), n)
+    herm === Val(true) && T <: Complex && real_diagonal!(A, n)
+    return nothing
+end
+@inline function syr2_columns!(shape, alay::Layout, xlay::Layout, ylay::Layout, ::Type{C},
+                               uplo::UpLo, herm::Val, α::Number, xa, ya, a,
+                               n::Int) where {C}
     lower = uplo isa Lower
     α2 = herm === Val(true) ? conj(α) : α
-    GC.@preserve x y A begin
-        xa = address(xlay, x)
-        ya = address(ylay, y)
-        a = matrix_address(alay, A)
-        @inbounds for j in 1:n
-            ty = ger_scalar(C, herm, y[j])
-            tx = ger_scalar(C, herm, x[j])
-            range = triangle_rows(lower, j, n)
-            first, rows = range.start, length(range)
-            col = triangle_column(alay, a, j, first, rows)
-            ger_column!(shape, alay, xlay, C, α, ty, vector_from(xlay, xa, first), col, rows)
-            ger_column!(shape, alay, ylay, C, α2, tx, vector_from(ylay, ya, first), col, rows)
-        end
+    @inbounds for j in 1:n
+        ty = ger_scalar(C, herm, ya[j])
+        tx = ger_scalar(C, herm, xa[j])
+        range = triangle_rows(lower, j, n)
+        first, rows = range.start, length(range)
+        col = triangle_column(alay, a, j, first, rows)
+        ger_column!(shape, alay, xlay, C, α, ty, vector_from(xlay, xa, first), col, rows)
+        ger_column!(shape, alay, ylay, C, α2, tx, vector_from(ylay, ya, first), col, rows)
     end
+    return nothing
+end
+
+@noinline function syr2_copied!(alg::Vectorized, uplo::UpLo, herm::Val, α::Number,
+                                x::StridedVector{T}, y::StridedVector{T},
+                                A::StridedMatrix{T}, n::Int, ws::Workspace) where {T}
+    check_vectorized(:syr2!, x, y, A)
+    check_vectorized_length(:syr2!, n)
+    lay = UnitStride()
+    GC.@preserve x y A ws syr2_columns!(element_loop(lay, alg), lay, lay, lay, T, uplo,
+                                        herm, α, copied_vector(x, ws, 0, n),
+                                        copied_vector(y, ws, 1, n), ColumnAddress(A), n)
     herm === Val(true) && T <: Complex && real_diagonal!(A, n)
     return nothing
 end

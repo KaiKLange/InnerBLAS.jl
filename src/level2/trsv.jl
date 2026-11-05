@@ -44,6 +44,13 @@ nothing is read or written. A zero on a diagonal that is read gives infinite
 or NaN elements, as division by zero does; it is not checked. `x` must not
 alias `A`.
 
+A workspace `ws` of [`trsv_workspace_size`](@ref) bytes, which must not
+alias `A` or `x`, lets `Vectorized` copy a strided `x` of the element type of
+a unit-stride `A` of a BLAS type into it for the column form, from order 32,
+and copy the result back, with the same bits: without it, the column form
+loads and stores the strided elements once per group of `U` columns. A
+transposed `op(A)` does not use it.
+
 [`Widened{F}`](@ref Widened)`(Reference())` computes in
 `promote_type(F, T)`. `Widened{F}(Vectorized{W,U}())`, for arrays of one
 element type among the BLAS types, `Float16` and `ComplexF16` and a BLAS
@@ -55,8 +62,8 @@ it in the compute type and solves the copy, by the column form for
 transposed, reading `A` by vectors of `W` lanes of the compute type that
 convert its elements, and rounds each unknown to the element type of `x` as
 it solves it; otherwise it runs `Widened{F}(Reference())`. Its bits are
-those of `Widened{F}(Reference())`. A workspace given with another algorithm is
-not used.
+those of `Widened{F}(Reference())`. A workspace given with another algorithm
+is not used, except by `Vectorized` as above.
 
 With [`Fast`](@ref), `op(A)` transposed and one BLAS element type with
 unit-stride `A` and `x` solve from order 65 by blocks of 32 unknowns, the
@@ -124,7 +131,9 @@ non-unit strides and generic arrays one element at a time. The
 untransposed path loads `A` with unit stride by vectors and `x` by its own
 layout, and uses reference loops for other matrices. If `x` is empty,
 nothing is read or written.
-`x` must not alias `A`.
+`x` must not alias `A`. With a workspace of [`trsv_workspace_size`](@ref)
+bytes, `Vectorized` runs both forms on a copy of a strided `x` in it, as
+`trsv!` does for its column form, with the same bits.
 
 `Widened{F}(Vectorized{W,U}())` requires a workspace `ws` of
 [`trsv_workspace_size`](@ref) bytes, as for `trsv!`: it copies `x` into it
@@ -172,6 +181,8 @@ function triangular_checked!(f::Union{typeof(trsv!),typeof(trmv!)}, upper::Bool,
     lower = op_lower(upper, fa)
     if alg isa WidenedTriangular
         triangular_widened!(f, alg, lower, unit, fa, A, x, n, ws)
+    elseif ws !== nothing && copies_vector(f, alg, fa, A, x, n)
+        triangular_copied!(f, alg, lower, unit, fa, A, x, n, ws)
     elseif f === trsv!
         # The flags of the left side of trsm!: forward for a lower op(A).
         trsv_kernel!(alg, layout(A, x), TrsmFlags(Val(true), lower, unit), fa, A, x, n)
@@ -185,23 +196,26 @@ end
     trsv_workspace_size(T, n[, alg]) -> Int
 
 The number of bytes of workspace that `trsv!` and `trmv!` with the
-algorithm `alg` need for `x` of length `n` and element type `T`: for
-[`Widened{F}`](@ref Widened)`(Vectorized{W,U}())`, a copy of `x` in the
-compute type `promote_type(F, T)` at a 64-byte boundary, and 0 for the
-other algorithms, which need none. `alg` defaults to the
-default algorithm for arrays of element type `T`. A negative dimension or
-a byte count that does not fit `Int` raises an `ArgumentError`, and an
-algorithm that the kernels reject for arrays of element type `T` raises
-their `ArgumentError`.
+algorithm `alg` need or can use for `x` of length `n` and element type `T`:
+a copy of `x` in the compute type at a 64-byte boundary, `n * sizeof(S) + 63`
+bytes for the compute type `S`, for [`Vectorized`](@ref) and for
+[`Widened{F}`](@ref Widened)`(Vectorized{W,U}())`, whose compute type is
+`promote_type(F, T)`, and 0 for the other algorithms. The widened algorithm
+needs it; `Vectorized` uses it for a strided `x` and an `A` of unit stride
+of one BLAS element type, as the docstrings of the kernels state, and runs
+without one. `alg` defaults to the default algorithm for arrays of element
+type `T`. A negative dimension or a byte count that does not fit `Int`
+raises an `ArgumentError`, and an algorithm that the kernels reject for
+arrays of element type `T` raises their `ArgumentError`.
 """
 function trsv_workspace_size(::Type{T}, n::Integer,
                              alg::Algorithm=default_triangular(T)) where {T}
     n >= 0 || throw_workspace_dims(:trsv_workspace_size, n, 1)
     check_triangular_algorithm(:trsv!, alg, NoElements{T}())
-    alg isa WidenedTriangular || return 0
-    S = widened(alg, T)
-    n <= (typemax(Int) - 63) ÷ sizeof(S) || throw_workspace_dims(:trsv_workspace_size, n, 1)
-    return Int(n) * sizeof(S) + 63
+    alg isa Union{WidenedTriangular,Vectorized} || return 0
+    bytes = alg isa WidenedTriangular ? sizeof(widened(alg, T)) : sizeof(T)
+    n <= (typemax(Int) - 63) ÷ bytes || throw_workspace_dims(:trsv_workspace_size, n, 1)
+    return Int(n) * bytes + 63
 end
 
 # The widened vectorized trsv! and trmv!: a copy of `x` in the compute type

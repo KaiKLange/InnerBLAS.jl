@@ -78,7 +78,8 @@ the operation's docstring names: usually the operation's name with
 and a shared one for a family: `symv_workspace_size` for SYMV and HEMV,
 `symm_workspace_size` for SYMM and HEMM, `syrk_workspace_size` for SYRK and
 HERK, `gemmt_workspace_size` for GEMMT, SYR2K and HER2K,
-`trsv_workspace_size` for TRSV and TRMV, `sycong_workspace_size` for SYCONG
+`trsv_workspace_size` for TRSV and TRMV, `syr_workspace_size` for SYR, HER,
+SYR2 and HER2, `sycong_workspace_size` for SYCONG
 and HECONG, `sy2cong_workspace_size` for SY2CONG and HE2CONG,
 `syrkw_workspace_size` for SYRKW and HERKW, and
 `hegst_workspace_size` for SYGST and HEGST. The pullbacks have queries of

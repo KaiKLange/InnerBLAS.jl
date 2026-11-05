@@ -19,6 +19,7 @@ syr!
 her!
 syr2!
 her2!
+syr_workspace_size
 trmv!
 trsv!
 trsv_workspace_size

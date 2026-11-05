@@ -1,6 +1,6 @@
 """
-    InnerBLAS.syr!(uplo, α, x, A[, alg]) -> A
-    InnerBLAS.her!(uplo, α, x, A[, alg]) -> A
+    InnerBLAS.syr!(uplo, α, x, A[, ws][, alg]) -> A
+    InnerBLAS.her!(uplo, α, x, A[, ws][, alg]) -> A
 
 Overwrite the triangle `uplo` of `A` with the same triangle of
 `A + α*x*transpose(x)`, the symmetric rank-one update of the BLAS `syr`, or
@@ -34,16 +34,29 @@ hold values of `T` (`check_result_type`). `alg` defaults to
 [`default_algorithm(syr!, x, A)`](@ref default_algorithm); with
 [`Vectorized`](@ref) every layout gives the bits of the reference kernel,
 and a unit-stride `A` is loaded and stored by vectors whatever the stride
-of `x`.
+of `x`. A workspace `ws` of [`syr_workspace_size`](@ref) bytes, which must
+not alias `x` or `A`, lets `Vectorized` copy a strided `x` of the element
+type of a unit-stride `A` of a BLAS type into it once, with the same bits:
+without it, each column loads the strided elements of its rows again.
 """
 function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
               alg::Algorithm=default_algorithm(syr!, x, A))
-    syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, alg)
+    syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, nothing, alg)
+    return A
+end
+function syr!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
+              ws::Workspace, alg::Algorithm=default_algorithm(syr!, x, A))
+    syr_checked!(:syr!, Val(false), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
 function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
               alg::Algorithm=default_algorithm(her!, x, A))
-    syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, alg)
+    syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, nothing, alg)
+    return A
+end
+function her!(uplo::AbstractChar, α::Number, x::AbstractVector, A::AbstractMatrix,
+              ws::Workspace, alg::Algorithm=default_algorithm(her!, x, A))
+    syr_checked!(:her!, Val(true), uplo_flag(uplo), α, x, A, ws, alg)
     return A
 end
 
@@ -52,8 +65,8 @@ end
 const SyrKernel = Union{typeof(syr!),typeof(her!)}
 
 """
-    InnerBLAS.syr2!(uplo, α, x, y, A[, alg]) -> A
-    InnerBLAS.her2!(uplo, α, x, y, A[, alg]) -> A
+    InnerBLAS.syr2!(uplo, α, x, y, A[, ws][, alg]) -> A
+    InnerBLAS.her2!(uplo, α, x, y, A[, ws][, alg]) -> A
 
 Overwrite the triangle `uplo` of `A` with the same triangle of
 `A + α*x*transpose(y) + α*y*transpose(x)`, the symmetric rank-two update of
@@ -73,17 +86,30 @@ complex `her2!` then takes the rule of [`herk!`](@ref), the real part with
 an imaginary part of positive zero. The bits are those of two calls of
 `ger!` (`gerc!`) on the elements of the triangle.
 
-The quick paths, errors and algorithms are those of [`syr!`](@ref), with a
-`DimensionMismatch` for lengths of `x` and `y` that differ.
+The quick paths, errors, algorithms and workspace are those of
+[`syr!`](@ref), with a `DimensionMismatch` for lengths of `x` and `y` that
+differ; the workspace holds a copy of each strided vector operand.
 """
 function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, alg::Algorithm=default_algorithm(syr2!, x, y, A))
-    syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, alg)
+    syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, nothing, alg)
+    return A
+end
+function syr2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(syr2!, x, y, A))
+    syr2_checked!(:syr2!, Val(false), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
 function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
                A::AbstractMatrix, alg::Algorithm=default_algorithm(her2!, x, y, A))
-    syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, alg)
+    syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, nothing, alg)
+    return A
+end
+function her2!(uplo::AbstractChar, α::Number, x::AbstractVector, y::AbstractVector,
+               A::AbstractMatrix, ws::Workspace,
+               alg::Algorithm=default_algorithm(her2!, x, y, A))
+    syr2_checked!(:her2!, Val(true), uplo_flag(uplo), α, x, y, A, ws, alg)
     return A
 end
 
@@ -92,16 +118,22 @@ end
 const Syr2Kernel = Union{typeof(syr2!),typeof(her2!)}
 
 function syr2_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,
-                       y::AbstractVector, A::AbstractMatrix, alg::Algorithm)
+                       y::AbstractVector, A::AbstractMatrix, ws::Union{Workspace,Nothing},
+                       alg::Algorithm)
     check_arrays(kernel, x, y, A)
     n = check_syr2_dims(kernel, x, y, A)
     check_algorithm(kernel, alg, x, y, A)
     T = compute_type(alg, x, y, A)
     check_result_type(kernel, T, A, :A)
     αT = convert_scalar(kernel, :α, T, α)
+    ws === nothing || check_workspace(kernel, ws, syr_workspace_size(T, n, alg))
     (n == 0 || exact_zero(αT)) && return nothing
     h = T <: Real ? Val(false) : herm
-    syr2_kernel!(alg, layout(x, y, A), uplo, h, αT, x, y, A, n)
+    if ws !== nothing && copies_vectors(alg, A, x, y)
+        syr2_copied!(alg, uplo, h, αT, x, y, A, n, ws)
+    else
+        syr2_kernel!(alg, layout(x, y, A), uplo, h, αT, x, y, A, n)
+    end
     return nothing
 end
 
@@ -137,17 +169,44 @@ function syr2_kernel! end
 # Check the arguments and run the selected kernel; the public entry point
 # returns `A`. For a real type her! is syr!.
 function syr_checked!(kernel::Symbol, herm::Val, uplo::UpLo, α::Number, x::AbstractVector,
-                      A::AbstractMatrix, alg::Algorithm)
+                      A::AbstractMatrix, ws::Union{Workspace,Nothing}, alg::Algorithm)
     check_arrays(kernel, x, A)
     n = check_syr_dims(kernel, x, A)
     check_algorithm(kernel, alg, x, A)
     T = compute_type(alg, x, A)
     check_result_type(kernel, T, A, :A)
     αT = convert_scalar(kernel, :α, herm === Val(true) ? real(T) : T, α)
+    ws === nothing || check_workspace(kernel, ws, syr_workspace_size(T, n, alg))
     (n == 0 || exact_zero(αT)) && return nothing
     h = T <: Real ? Val(false) : herm
-    syr_kernel!(alg, layout(x, A), uplo, h, αT, x, A, n)
+    if ws !== nothing && copies_vectors(alg, A, x)
+        syr_copied!(alg, uplo, h, αT, x, A, n, ws)
+    else
+        syr_kernel!(alg, layout(x, A), uplo, h, αT, x, A, n)
+    end
     return nothing
+end
+
+"""
+    syr_workspace_size(T, n[, alg]) -> Int
+
+The number of bytes of workspace that `syr!`, `her!`, `syr2!` and `her2!`
+with the algorithm `alg` can use for vectors of length `n` in the compute
+type `T`: for [`Vectorized`](@ref), copies of the two vector operands at
+64-byte boundaries, `2 * (n * sizeof(T) + 63)` bytes, and 0 for the other
+algorithms. The kernels run without a workspace and copy only a strided
+vector operand of the element type of a unit-stride `A` of a BLAS type.
+`alg` defaults to the default algorithm for arrays of element type `T`. A
+negative dimension or a byte count that does not fit `Int` raises an
+`ArgumentError`, and an algorithm that the kernels reject for arrays of
+element type `T` raises their `ArgumentError`.
+"""
+function syr_workspace_size(::Type{T}, n::Integer, alg::Algorithm=default_ger(T)) where {T}
+    n >= 0 || throw_workspace_dims(:syr_workspace_size, n, n)
+    check_algorithm(:syr!, alg, NoElements{T}())
+    alg isa Vectorized || return 0
+    n <= (typemax(Int) ÷ 2 - 63) ÷ sizeof(T) || throw_workspace_dims(:syr_workspace_size, n, n)
+    return 2 * (Int(n) * sizeof(T) + 63)
 end
 
 """

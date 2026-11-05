@@ -258,12 +258,20 @@ end
 for f in (:syr!, :her!)
     @eval $f(u::AbstractChar, a::Number, x::AbstractVector, A::AbstractMatrix,
              alg::Widened{F,<:Fast}) where {F} = $f(u, a, x, A, fast_reference(alg))
+    @eval $f(u::AbstractChar, a::Number, x::AbstractVector, A::AbstractMatrix,
+             ws::Workspace, alg::Widened{F,<:Fast}) where {F} =
+        $f(u, a, x, A, ws, fast_reference(alg))
 end
 for f in (:syr2!, :her2!)
     @eval $f(u::AbstractChar, a::Number, x::AbstractVector, y::AbstractVector,
              A::AbstractMatrix, alg::Widened{F,<:Fast}) where {F} =
         $f(u, a, x, y, A, fast_reference(alg))
+    @eval $f(u::AbstractChar, a::Number, x::AbstractVector, y::AbstractVector,
+             A::AbstractMatrix, ws::Workspace, alg::Widened{F,<:Fast}) where {F} =
+        $f(u, a, x, y, A, ws, fast_reference(alg))
 end
+syr_workspace_size(::Type{T}, n::Integer, alg::Widened{F,<:Fast}) where {T,F<:AbstractFloat} =
+    syr_workspace_size(T, n, fast_reference(alg))
 for f in (:ger_batch!, :gerc_batch!)
     @eval $f(a::Number, X::AbstractMatrix, Y::AbstractMatrix, A::AbstractArray{<:Any,3},
              alg::Widened{F,<:Fast}) where {F} = $f(a, X, Y, A, fast_reference(alg))

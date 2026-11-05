@@ -278,3 +278,82 @@ end
     @test IB.default_algorithm(IB.her2!, zeros(Float16, 2), zeros(Float16, 2),
                                zeros(Float16, 2, 2)) === IB.Reference()
 end
+
+@testitem "syr!, her!, syr2!, her2!: strided vectors copied into the workspace" setup = [
+    TestUtils, SyrCases, TriangularCases,
+] begin
+    using Random, StableRNGs
+    const IB = InnerBLAS
+    assert_fp_environment()
+    rng = StableRNG(2207)
+    # With a workspace, a strided x or y of a unit-stride A is copied into it:
+    # the bits of the call without one for every size and layout, and the
+    # bytes around the workspace are not written.
+    for T in (Float32, Float64, ComplexF32, ComplexF64), alg in syr_algorithms(T)
+        W = alg isa IB.Vectorized ? typeof(alg).parameters[1] : 4
+        for n in [0:(3W + 1); 4W + 3], uplo in ('U', 'L')
+            bytes = IB.syr_workspace_size(T, n, alg)
+            @test bytes == (alg isa IB.Vectorized ? 2 * (n * sizeof(T) + 63) : 0)
+            x, y = test_randn(rng, T, n), test_randn(rng, T, n)
+            A0 = symmetric_matrix(rng, T, uplo, n)
+            xvs = vector_variants(x)
+            yvs = vector_variants(y)
+            for f in (IB.syr!, IB.her!)
+                α = syr_scalar(f, T)
+                expected = f(uplo, α, x, copy(A0), alg)
+                for (name, xv) in xvs
+                    name in ("contiguous", "stride 2", "reversed") || continue
+                    buffer = fill(0xa5, bytes + 128)
+                    A = f(uplo, α, xv, copy(A0), view(buffer, 65:(64 + bytes)), alg)
+                    @test bits_equal(A, expected)
+                    @test all(==(0xa5), view(buffer, 1:64))
+                    @test all(==(0xa5), view(buffer, (65 + bytes):(128 + bytes)))
+                end
+            end
+            for f in (IB.syr2!, IB.her2!)
+                α = T <: Complex ? T(0.3 - 1.1im) : T(0.7)
+                expected = f(uplo, α, x, y, copy(A0), alg)
+                for (nx, xv) in xvs, (ny, yv) in yvs
+                    (nx in ("contiguous", "stride 2") && ny in ("contiguous", "reversed")) ||
+                        continue
+                    buffer = fill(0xa5, bytes + 128)
+                    A = f(uplo, α, xv, yv, copy(A0), view(buffer, 65:(64 + bytes)), alg)
+                    @test bits_equal(A, expected)
+                    @test all(==(0xa5), view(buffer, 1:64))
+                    @test all(==(0xa5), view(buffer, (65 + bytes):(128 + bytes)))
+                end
+            end
+        end
+    end
+    # The copies are taken: a zero-filled workspace holds the elements.
+    n = 9
+    x = view(zeros(2n), 1:2:(2n - 1))
+    copyto!(x, test_randn(rng, Float64, n))
+    ws = zeros(UInt8, IB.syr_workspace_size(Float64, n))
+    IB.syr!('U', 0.5, x, zeros(n, n), ws)
+    @test any(!=(0), ws)
+    ws = zeros(UInt8, IB.syr_workspace_size(Float64, n))
+    IB.syr2!('U', 0.5, x, x, zeros(n, n), ws, IB.Fast())
+    @test any(!=(0), view(ws, (length(ws) ÷ 2 + 1):length(ws)))
+    # A workspace one byte short raises before any write; the queries.
+    A = test_randn(rng, Float64, n, n)
+    A0 = copy(A)
+    short = zeros(UInt8, IB.syr_workspace_size(Float64, n) - 1)
+    @test_throws ArgumentError IB.syr!('U', 0.5, x, A, short)
+    @test_throws ArgumentError IB.her2!('L', 0.5, x, x, A, short)
+    @test bits_equal(A, A0)
+    @test IB.syr_workspace_size(ComplexF32, 5) == 2 * (5 * 8 + 63)
+    @test IB.syr_workspace_size(Float64, 5, IB.Fast()) == IB.syr_workspace_size(Float64, 5)
+    @test IB.syr_workspace_size(Float64, 5, IB.Reference()) == 0
+    @test IB.syr_workspace_size(Float16, 5, IB.Widened{Float32}(IB.Fast())) == 0
+    @test_throws ArgumentError IB.syr_workspace_size(Float64, -1)
+    @test_throws ArgumentError IB.syr_workspace_size(Float64, typemax(Int) ÷ 8)
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        V = typeof(view(zeros(T, 4), 1:2:3))
+        S = real(T)
+        @test isempty(allocations(IB.syr!, Char, T, V, Matrix{T}, Vector{UInt8}))
+        @test isempty(allocations(IB.her!, Char, S, V, Matrix{T}, Vector{UInt8}))
+        @test isempty(allocations(IB.syr2!, Char, T, V, V, Matrix{T}, Vector{UInt8}))
+        @test isempty(allocations(IB.her2!, Char, T, V, Vector{T}, Matrix{T}, Vector{UInt8}))
+    end
+end

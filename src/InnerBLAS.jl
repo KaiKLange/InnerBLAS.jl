@@ -44,7 +44,7 @@ public default_algorithm
 public rounding_depth, underflow_weight, storage_roundings, check_environment
 public dot, dotc, dotu, axpy!, nrm2, gemv!, gemv_workspace_size, ger!, geru!, gerc!
 public SumOfSquares, sumsq, axpy_dot!
-public syr!, her!, syr2!, her2!, symv!, hemv!, symv_workspace_size
+public syr!, her!, syr2!, her2!, syr_workspace_size, symv!, hemv!, symv_workspace_size
 public ger_batch!, gerc_batch!, trsv_batch!, gemv_batch!, nrm2_batch!
 public gemm!, gemm_workspace_size, symm!, hemm!, symm_workspace_size
 public sycong!, hecong!, congruence!, sycong_workspace_size, pocong!, pocong_workspace_size
